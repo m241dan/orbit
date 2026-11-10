@@ -2,6 +2,7 @@
 
 import itertools
 import os
+import posixpath
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -134,11 +135,17 @@ def mounts(compose: str) -> dict[str, Mount]:
     return found
 
 
+def environment_value(dockerfile: str, name: str) -> str | None:
+    """The value ``dockerfile`` sets the environment variable ``name`` to, if it sets one."""
+    found = re.search(rf"^\s*(?:ENV\s+)?{name}=(\S+?)(?:\s+\\)?$", dockerfile, re.M)
+    return found.group(1) if found else None
+
+
 def environment(dockerfile: str, name: str) -> str:
     """The value ``dockerfile`` sets the environment variable ``name`` to."""
-    found = re.search(rf"^\s*(?:ENV\s+)?{name}=(\S+?)(?:\s+\\)?$", dockerfile, re.M)
-    assert found, f"the Dockerfile doesn't set {name}"
-    return found.group(1)
+    value = environment_value(dockerfile, name)
+    assert value is not None, f"the Dockerfile doesn't set {name}"
+    return value
 
 
 def copies_secret(line: str) -> bool:
@@ -573,3 +580,131 @@ def test_an_altered_link_in_the_own_dockerfile_example_is_caught() -> None:
 def test_a_readme_without_the_own_dockerfile_example_is_reported() -> None:
     with pytest.raises(AssertionError, match="your own Dockerfile"):
         own_dockerfile_example("### Hosting in a container\n")
+
+
+UV_SYNC = re.compile(r"\buv\s+sync\b(?P<options>[^&;|]*)")
+UV_PYTHON_INSTALL = re.compile(r"\buv\s+python\s+install\b(?P<versions>[^&;|]*)")
+BUNDLE_SYNC = "RUN uv sync --frozen --no-dev --no-editable --python 3.14"
+
+
+def named_stage(dockerfile: str, name: str) -> Stage:
+    """The stage of ``dockerfile`` called ``name``."""
+    found = [stage for stage in stages(dockerfile) if stage.name == name]
+    assert found, f"the Dockerfile has no stage {name}"
+    return found[0]
+
+
+def bundle_stage(dockerfile: str) -> str:
+    """The instructions of ``dockerfile``'s ``orbit-bundle`` stage."""
+    return named_stage(dockerfile, "orbit-bundle").body
+
+
+def run_commands(body: str) -> list[str]:
+    """The commands of each ``RUN`` in the stage ``body``, continuation lines joined."""
+    return [
+        step.arguments.replace("\\\n", " ") for step in instructions(body) if step.keyword == "RUN"
+    ]
+
+
+def uv_syncs(body: str) -> list[str]:
+    """The options of each ``uv sync`` the stage ``body`` runs, in order."""
+    return [
+        found["options"] for command in run_commands(body) for found in UV_SYNC.finditer(command)
+    ]
+
+
+def asks_for_python(body: str, version: str) -> bool:
+    """Whether the stage ``body`` syncs or installs with uv on Python ``version``."""
+    wanted = re.compile(rf"(?:^|\s){re.escape(version)}(?:\s|$)")
+    on_sync = any(
+        re.search(rf"--python[=\s]+{re.escape(version)}(?:\s|$)", sync) for sync in uv_syncs(body)
+    )
+    installed = any(
+        wanted.search(found["versions"])
+        for command in run_commands(body)
+        for found in UV_PYTHON_INSTALL.finditer(command)
+    )
+    return on_sync or installed
+
+
+def is_under_orbit(path: str | None) -> bool:
+    """Whether ``path`` lies inside ``/opt/orbit``, the only directory the final stage copies."""
+    return path is not None and posixpath.normpath(path).startswith("/opt/orbit/")
+
+
+@pytest.mark.parametrize("variable", ["UV_PYTHON_INSTALL_DIR", "UV_PROJECT_ENVIRONMENT"])
+def test_the_bundle_keeps_orbits_python_and_venv_under_opt_orbit(variable: str) -> None:
+    assert is_under_orbit(environment_value(bundle_stage(DOCKERFILE), variable))
+
+
+def test_the_bundle_uses_only_uvs_own_python() -> None:
+    assert environment_value(bundle_stage(DOCKERFILE), "UV_PYTHON_PREFERENCE") == "only-managed"
+
+
+def test_the_bundle_syncs_frozen_without_dev_dependencies() -> None:
+    syncs = uv_syncs(bundle_stage(DOCKERFILE))
+    assert any({"--frozen", "--no-dev"} <= set(sync.split()) for sync in syncs)
+
+
+def test_the_bundle_asks_for_python_3_14() -> None:
+    assert asks_for_python(bundle_stage(DOCKERFILE), "3.14")
+
+
+def test_the_bundles_last_sync_installs_orbit_rather_than_linking_the_source() -> None:
+    assert "--no-editable" in uv_syncs(bundle_stage(DOCKERFILE))[-1].split()
+
+
+def test_a_missing_python_install_dir_is_caught() -> None:
+    edited = DOCKERFILE.replace("    UV_PYTHON_INSTALL_DIR=/opt/orbit/python \\\n", "")
+    assert not is_under_orbit(environment_value(bundle_stage(edited), "UV_PYTHON_INSTALL_DIR"))
+
+
+def test_a_missing_managed_python_preference_is_caught() -> None:
+    edited = DOCKERFILE.replace("    UV_PYTHON_PREFERENCE=only-managed \\\n", "")
+    assert environment_value(bundle_stage(edited), "UV_PYTHON_PREFERENCE") is None
+
+
+def test_a_project_environment_outside_opt_orbit_is_caught() -> None:
+    edited = DOCKERFILE.replace(
+        "UV_PROJECT_ENVIRONMENT=/opt/orbit/.venv", "UV_PROJECT_ENVIRONMENT=/opt/orbit/../venv"
+    )
+    assert not is_under_orbit(environment_value(bundle_stage(edited), "UV_PROJECT_ENVIRONMENT"))
+
+
+def test_a_bundle_split_into_two_syncs_still_passes_the_checks() -> None:
+    edited = bundle_stage(
+        DOCKERFILE.replace(
+            BUNDLE_SYNC,
+            "RUN uv sync --frozen --no-dev --no-install-project --python 3.14\n"
+            "RUN uv sync --frozen --no-dev \\\n    --no-editable",
+        )
+    )
+    assert len(uv_syncs(edited)) == 2
+    assert asks_for_python(edited, "3.14")
+    assert "--no-editable" in uv_syncs(edited)[-1].split()
+
+
+def test_a_python_installed_before_the_sync_counts_as_asked_for() -> None:
+    edited = bundle_stage(
+        DOCKERFILE.replace(
+            BUNDLE_SYNC, "RUN uv python install 3.14\nRUN uv sync --frozen --no-dev --no-editable"
+        )
+    )
+    assert not any("--python" in sync for sync in uv_syncs(edited))
+    assert asks_for_python(edited, "3.14")
+    assert not asks_for_python(edited, "3.13")
+
+
+def test_a_last_sync_without_no_editable_is_caught() -> None:
+    edited = bundle_stage(DOCKERFILE.replace(" --no-editable --python", " --python"))
+    assert "--no-editable" not in uv_syncs(edited)[-1].split()
+
+
+def test_a_bundle_without_a_python_version_is_caught() -> None:
+    edited = bundle_stage(DOCKERFILE.replace(" --python 3.14", ""))
+    assert not asks_for_python(edited, "3.14")
+
+
+def test_a_missing_stage_is_reported() -> None:
+    with pytest.raises(AssertionError, match="orbit-bundle"):
+        bundle_stage("FROM python:3.14-slim\n")
