@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.git import GitResult, GitUnavailable, git, git_sync
 
 
@@ -65,15 +66,29 @@ async def test_a_missing_directory_makes_git_unavailable(tmp_path: Path) -> None
         git_sync(missing, "status")
 
 
-async def test_a_missing_git_makes_git_unavailable(
-    monkeypatch: pytest.MonkeyPatch, repo: Path
+async def test_a_missing_git_makes_git_unavailable_with_a_hint_to_install_it(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("PATH", str(repo))
-    message = r"^Could not start 'git': no such program\.$"
-    with pytest.raises(GitUnavailable, match=message):
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
+    message = f"Could not start 'git': no such program. {GIT_MISSING_HINT}"
+    with pytest.raises(GitUnavailable) as unavailable:
         await git(repo, "status")
-    with pytest.raises(GitUnavailable, match=message):
+    assert str(unavailable.value) == message
+    with pytest.raises(GitUnavailable) as unavailable_sync:
         git_sync(repo, "status")
+    assert str(unavailable_sync.value) == message
+
+
+async def test_a_missing_directory_without_git_says_so_without_the_hint(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
+    missing = tmp_path / "missing"
+    message = f"^Could not start 'git': there's no directory {missing} to run it in.$"
+    with pytest.raises(GitUnavailable, match=message):
+        await git(missing, "status")
+    with pytest.raises(GitUnavailable, match=message):
+        git_sync(missing, "status")
 
 
 def test_git_unavailable_is_a_tree_failure() -> None:

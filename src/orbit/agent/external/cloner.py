@@ -12,6 +12,7 @@ from pathlib import Path
 
 from orbit.agent.application.ports import CloneFailed
 from orbit.agent.domain.clones import clone_failure, clone_names, clone_progress
+from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.git import GitUnavailable, git
 from orbit.agent.external.processes import spawned, start_failure
 from orbit.protocol import WorkspaceCloning, clone_failure_message, clone_name
@@ -85,7 +86,8 @@ async def _cloned(url: str, directory: Path, progress: Callable[[WorkspaceClonin
             said = await _GitOutput(url, progress).read(process.stderr)
             status = await process.wait()
     except OSError as error:
-        raise CloneFailed(clone_failure_message(url, start_failure(command, None, error))) from None
+        failure = start_failure(command, None, error, missing_hint=GIT_MISSING_HINT)
+        raise CloneFailed(clone_failure_message(url, failure)) from None
     except GitUnavailable as error:
         raise CloneFailed(clone_failure_message(url, str(error))) from None
     if status != 0:

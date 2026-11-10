@@ -33,6 +33,7 @@ from orbit.agent import (
     read_config,
 )
 from orbit.agent.application.recovery import RecoveryFailed
+from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external import served_workspaces
 from orbit.cli import backend, served
 from orbit.cli.backend import _Backend, _backend, _Directories, _UserConfig
@@ -335,6 +336,22 @@ async def test_a_repository_git_cant_read_is_unavailable_taking_no_lock_in_it(
         await workspaces(stack, store).open(str(root))
     assert refused.value.code == INTERNAL
     assert not (root / ".orbit").exists()
+
+
+async def test_a_repository_with_no_git_on_path_is_unavailable_hinting_at_installing_it(
+    stack: ExitStack,
+    store: SqliteStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = directory(tmp_path)
+    (root / ".git").mkdir()
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
+
+    with pytest.raises(WorkspaceUnavailable) as refused:
+        await workspaces(stack, store).open(str(root))
+    assert str(refused.value).endswith(f"no such program. {GIT_MISSING_HINT}")
+    assert refused.value.code == INTERNAL
 
 
 async def test_a_store_that_fails_is_unavailable_and_lets_the_lock_go(

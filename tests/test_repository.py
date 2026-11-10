@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
     find_git_common_dir,
@@ -145,6 +146,25 @@ def test_orbits_directory_without_git_inside_a_repository_is_unreadable(
     monkeypatch.setattr(subprocess, "run", missing)
     with pytest.raises(RepositoryUnreadable, match="git"):
         orbit_dir(str(repo))
+
+
+def test_orbits_directory_with_no_git_on_path_outside_a_repository_is_in_the_workspace(
+    monkeypatch: pytest.MonkeyPatch, outside: Path, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
+    assert orbit_dir(str(outside)) == outside / ".orbit"
+
+
+def test_orbits_directory_with_no_git_on_path_inside_a_repository_hints_at_installing_it(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "no-bin"))
+    with pytest.raises(RepositoryUnreadable) as unreadable:
+        orbit_dir(str(repo))
+    assert str(unreadable.value) == (
+        f"Git can't find the repository {repo} is in:"
+        f" Could not start 'git': no such program. {GIT_MISSING_HINT}"
+    )
 
 
 def test_orbits_directory_in_a_repository_git_cant_read_is_unreadable(outside: Path) -> None:

@@ -3087,8 +3087,9 @@ again, and with none added yet it starts empty and says so. `--add` takes a proj
 any directory in a git repository for the repository's top level; a path that doesn't exist, or
 isn't a directory, stops it with status 2, as does one added now that can't be served (an
 invalid `.orbit/config.toml`, no git identity for commits, a lock that can't be made or sessions
-that can't be opened or imported), which is left as it was rather than added, as are those added
-with it. A workspace added
+that can't be opened or imported, or a repository with no git on `PATH`, whose message ends
+`Install git or put it on PATH: orbit needs it to work in a repository.`; a directory outside git
+needs no git), which is left as it was rather than added, as are those added with it. A workspace added
 earlier whose directory has gone since, or that can't be served for any of those reasons, is
 skipped, with a warning naming it and why, and the rest are served. Before it listens, each
 workspace served opens its latest session and starts its startup check and its tries of the

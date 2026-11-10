@@ -9,6 +9,7 @@ import pytest
 
 from orbit.agent import CloneFailed, Cloner
 from orbit.agent.domain.clones import AUTH_HINT
+from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.cloner import ssh_command
 from orbit.protocol import WorkspaceCloning, clone_failure_message, clone_name
 from tests.git_repo import bare_repository, started
@@ -104,7 +105,8 @@ async def test_a_clone_when_git_cant_start_fails_and_leaves_no_directory(
     with pytest.raises(CloneFailed) as failed:
         await Cloner(clones).clone("/srv/proj", Progress())
 
-    message = clone_failure_message("/srv/proj", "Could not start 'git': no such program.")
+    failure = f"Could not start 'git': no such program. {GIT_MISSING_HINT}"
+    message = clone_failure_message("/srv/proj", failure)
     assert str(failed.value) == message
     assert list(clones.iterdir()) == []
 
@@ -119,7 +121,8 @@ async def test_a_clone_with_its_ssh_command_set_when_git_cant_start_fails(
     with pytest.raises(CloneFailed) as failed:
         await Cloner(clones).clone("/srv/proj", Progress())
 
-    message = clone_failure_message("/srv/proj", "Could not start 'git': no such program.")
+    failure = f"Could not start 'git': no such program. {GIT_MISSING_HINT}"
+    message = clone_failure_message("/srv/proj", failure)
     assert str(failed.value) == message
     assert list(clones.iterdir()) == []
 

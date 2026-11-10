@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.external.processes import spawned, start_failure
 
 
@@ -78,5 +79,6 @@ def git_sync(cwd: Path | str, *args: str, stderr: bool = True) -> GitResult:
 
 
 def _unavailable(cwd: Path | str, args: tuple[str, ...], error: OSError) -> GitUnavailable:
-    """The error for ``git args`` failing to start in ``cwd`` with ``error``."""
-    return GitUnavailable(start_failure(("git", *args), cwd, error))
+    """The error for ``git args`` failing to start in ``cwd`` with ``error``, hinting at
+    installing git when it's missing."""
+    return GitUnavailable(start_failure(("git", *args), cwd, error, missing_hint=GIT_MISSING_HINT))
