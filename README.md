@@ -3842,7 +3842,9 @@ The Dockerfile has three stages:
   Code CLI pinned by the `CLAUDE_CODE_VERSION` build argument, and uv.
 - `orbit-bundle`, orbit itself: orbit's pinned uv downloads a Python 3.14 of orbit's own and
   installs orbit from the checkout with `uv sync --frozen --no-dev`, all into a self-contained
-  `/opt/orbit`.
+  `/opt/orbit`. The Python and the locked dependencies are installed in layers of their own
+  before the checkout is copied, so a rebuild after an edit or a `git pull` reinstalls only
+  orbit, until `pyproject.toml` or `uv.lock` changes.
 - the final stage, built `FROM` the `BASE_IMAGE` build argument, which copies `/opt/orbit` in,
   links `/usr/local/bin/orbit` to orbit's venv, and adds orbit's user, directories and
   environment.

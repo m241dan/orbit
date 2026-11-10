@@ -671,25 +671,17 @@ def test_a_project_environment_outside_opt_orbit_is_caught() -> None:
     assert not is_under_orbit(environment_value(bundle_stage(edited), "UV_PROJECT_ENVIRONMENT"))
 
 
-def test_a_bundle_split_into_two_syncs_still_passes_the_checks() -> None:
+def test_a_last_sync_split_over_lines_still_passes_the_checks() -> None:
     edited = bundle_stage(
-        DOCKERFILE.replace(
-            BUNDLE_SYNC,
-            "RUN uv sync --frozen --no-dev --no-install-project --python 3.14\n"
-            "RUN uv sync --frozen --no-dev \\\n    --no-editable",
-        )
+        DOCKERFILE.replace(BUNDLE_SYNC, "RUN uv sync --frozen --no-dev \\\n    --no-editable")
     )
-    assert len(uv_syncs(edited)) == 2
+    assert len(uv_syncs(edited)) == len(uv_syncs(bundle_stage(DOCKERFILE)))
     assert asks_for_python(edited, "3.14")
     assert "--no-editable" in uv_syncs(edited)[-1].split()
 
 
 def test_a_python_installed_before_the_sync_counts_as_asked_for() -> None:
-    edited = bundle_stage(
-        DOCKERFILE.replace(
-            BUNDLE_SYNC, "RUN uv python install 3.14\nRUN uv sync --frozen --no-dev --no-editable"
-        )
-    )
+    edited = bundle_stage(DOCKERFILE.replace(" --python 3.14", ""))
     assert not any("--python" in sync for sync in uv_syncs(edited))
     assert asks_for_python(edited, "3.14")
     assert not asks_for_python(edited, "3.13")
@@ -701,10 +693,114 @@ def test_a_last_sync_without_no_editable_is_caught() -> None:
 
 
 def test_a_bundle_without_a_python_version_is_caught() -> None:
-    edited = bundle_stage(DOCKERFILE.replace(" --python 3.14", ""))
+    edited = bundle_stage(
+        DOCKERFILE.replace(" --python 3.14", "").replace(
+            "uv python install 3.14", "uv python install"
+        )
+    )
     assert not asks_for_python(edited, "3.14")
 
 
 def test_a_missing_stage_is_reported() -> None:
     with pytest.raises(AssertionError, match="orbit-bundle"):
         bundle_stage("FROM python:3.14-slim\n")
+
+
+DEPENDENCY_FILES = {"pyproject.toml", "uv.lock"}
+CHECKOUT_COPY = "COPY . /opt/orbit/src\n"
+PYTHON_INSTALL = "RUN uv python install 3.14"
+
+
+def context_sources(step: Instruction) -> list[str]:
+    """The build-context paths the ``COPY`` ``step`` copies: none for another step or image."""
+    words = step.arguments.split()
+    from_elsewhere = any(word.startswith("--from") for word in words)
+    return (
+        []
+        if step.keyword != "COPY" or from_elsewhere
+        else [word for word in words[:-1] if not word.startswith("--")]
+    )
+
+
+def steps_before_checkout(body: str) -> list[Instruction]:
+    """The instructions of the stage ``body`` before it copies the whole checkout."""
+    steps = instructions(body)
+    found = [index for index, step in enumerate(steps) if context_sources(step) == ["."]]
+    assert found, "the stage doesn't copy the whole checkout"
+    return steps[: found[0]]
+
+
+def steps_before_first_copy(body: str) -> list[Instruction]:
+    """The instructions of the stage ``body`` before it copies anything from the build context."""
+    return list(itertools.takewhile(lambda step: not context_sources(step), instructions(body)))
+
+
+def installs_python(steps: list[Instruction], version: str) -> bool:
+    """Whether a ``RUN`` in ``steps`` installs Python ``version`` with uv."""
+    wanted = re.compile(rf"(?:^|\s){re.escape(version)}(?:\s|$)")
+    return any(
+        wanted.search(found["versions"])
+        for step in steps
+        if step.keyword == "RUN"
+        for found in UV_PYTHON_INSTALL.finditer(step.arguments)
+    )
+
+
+def syncs_without_the_project(steps: list[Instruction]) -> bool:
+    """Whether a ``RUN`` in ``steps`` syncs the locked dependencies without installing orbit."""
+    return any(
+        "--no-install-project" in found["options"].split()
+        for step in steps
+        if step.keyword == "RUN"
+        for found in UV_SYNC.finditer(step.arguments.replace("\\\n", " "))
+    )
+
+
+def copied_from_context(steps: list[Instruction]) -> set[str]:
+    """The build-context paths the ``COPY`` instructions in ``steps`` copy."""
+    return {source for step in steps for source in context_sources(step)}
+
+
+def test_the_bundle_installs_python_before_copying_from_the_context() -> None:
+    assert installs_python(steps_before_first_copy(bundle_stage(DOCKERFILE)), "3.14")
+
+
+def test_the_bundle_syncs_the_dependencies_without_orbit_before_copying_the_checkout() -> None:
+    assert syncs_without_the_project(steps_before_checkout(bundle_stage(DOCKERFILE)))
+
+
+def test_the_bundle_copies_only_the_dependency_files_before_the_checkout() -> None:
+    copied = copied_from_context(steps_before_checkout(bundle_stage(DOCKERFILE)))
+    assert copied <= DEPENDENCY_FILES
+
+
+def test_a_checkout_copied_first_is_caught() -> None:
+    edited = bundle_stage(
+        DOCKERFILE.replace(CHECKOUT_COPY, "").replace(
+            PYTHON_INSTALL, CHECKOUT_COPY + PYTHON_INSTALL
+        )
+    )
+    assert not installs_python(steps_before_first_copy(edited), "3.14")
+    assert not syncs_without_the_project(steps_before_checkout(edited))
+
+
+def test_source_copied_before_the_checkout_is_caught() -> None:
+    edited = bundle_stage(
+        DOCKERFILE.replace("COPY pyproject.toml uv.lock ", "COPY pyproject.toml uv.lock src ")
+    )
+    assert not copied_from_context(steps_before_checkout(edited)) <= DEPENDENCY_FILES
+
+
+def test_a_copy_from_another_image_is_not_from_the_context() -> None:
+    step = Instruction("COPY", "--from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv")
+    assert context_sources(step) == []
+
+
+def test_a_copys_options_are_not_its_sources() -> None:
+    step = Instruction("COPY", "--chown=1000:1000 pyproject.toml uv.lock /opt/orbit/src/")
+    assert context_sources(step) == ["pyproject.toml", "uv.lock"]
+
+
+def test_a_bundle_that_never_copies_the_checkout_is_reported() -> None:
+    with pytest.raises(AssertionError, match="whole checkout"):
+        steps_before_checkout(bundle_stage(DOCKERFILE.replace(CHECKOUT_COPY, "")))

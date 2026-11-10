@@ -47,7 +47,13 @@ ENV UV_PYTHON_DOWNLOADS=automatic \
     UV_PYTHON_PREFERENCE=only-managed \
     UV_PROJECT_ENVIRONMENT=/opt/orbit/.venv \
     UV_COMPILE_BYTECODE=1
+# The Python, then the locked dependencies, then orbit itself, each in its own layer: an edit to
+# the checkout reinstalls only orbit, and the Python and the dependencies stay cached until
+# pyproject.toml or uv.lock changes.
+RUN uv python install 3.14 && rm -rf /root/.cache/uv
 WORKDIR /opt/orbit/src
+COPY pyproject.toml uv.lock /opt/orbit/src/
+RUN uv sync --frozen --no-dev --no-install-project --python 3.14 && rm -rf /root/.cache/uv
 COPY . /opt/orbit/src
 RUN uv sync --frozen --no-dev --no-editable --python 3.14 && rm -rf /root/.cache/uv
 
