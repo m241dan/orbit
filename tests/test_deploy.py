@@ -805,6 +805,7 @@ def test_a_readme_without_the_own_dockerfile_example_is_reported() -> None:
 UV_SYNC = re.compile(r"\buv\s+sync\b(?P<options>[^&;|]*)")
 UV_PYTHON_INSTALL = re.compile(r"\buv\s+python\s+install\b(?P<versions>[^&;|]*)")
 BUNDLE_SYNC = "RUN uv sync --frozen --no-dev --no-editable --python 3.14"
+DEPENDENCY_SYNC = "RUN uv sync --frozen --no-dev --no-install-project --python 3.14"
 
 
 def named_stage(dockerfile: str, name: str) -> Stage:
@@ -831,6 +832,12 @@ def uv_syncs(body: str) -> list[str]:
     return [
         found["options"] for command in run_commands(body) for found in UV_SYNC.finditer(command)
     ]
+
+
+def syncs_frozen_without_dev(body: str) -> bool:
+    """Whether the stage ``body`` syncs, and every ``uv sync`` in it is frozen and skips dev."""
+    syncs = uv_syncs(body)
+    return bool(syncs) and all({"--frozen", "--no-dev"} <= set(sync.split()) for sync in syncs)
 
 
 def asks_for_python(body: str, version: str) -> bool:
@@ -862,8 +869,7 @@ def test_the_bundle_uses_only_uvs_own_python() -> None:
 
 
 def test_the_bundle_syncs_frozen_without_dev_dependencies() -> None:
-    syncs = uv_syncs(bundle_stage(DOCKERFILE))
-    assert any({"--frozen", "--no-dev"} <= set(sync.split()) for sync in syncs)
+    assert syncs_frozen_without_dev(bundle_stage(DOCKERFILE))
 
 
 def test_the_bundle_asks_for_python_3_14() -> None:
@@ -897,6 +903,7 @@ def test_a_last_sync_split_over_lines_still_passes_the_checks() -> None:
     )
     assert len(uv_syncs(edited)) == len(uv_syncs(bundle_stage(DOCKERFILE)))
     assert asks_for_python(edited, "3.14")
+    assert syncs_frozen_without_dev(edited)
     assert "--no-editable" in uv_syncs(edited)[-1].split()
 
 
@@ -905,6 +912,24 @@ def test_a_python_installed_before_the_sync_counts_as_asked_for() -> None:
     assert not any("--python" in sync for sync in uv_syncs(edited))
     assert asks_for_python(edited, "3.14")
     assert not asks_for_python(edited, "3.13")
+
+
+@pytest.mark.parametrize(
+    ("sync", "flag"),
+    [(BUNDLE_SYNC, " --no-dev"), (BUNDLE_SYNC, " --frozen"), (DEPENDENCY_SYNC, " --no-dev")],
+)
+def test_a_single_sync_with_dev_dependencies_or_unfrozen_is_caught(sync: str, flag: str) -> None:
+    assert sync in DOCKERFILE
+    edited = bundle_stage(DOCKERFILE.replace(sync, sync.replace(flag, "")))
+    assert not syncs_frozen_without_dev(edited)
+
+
+def test_a_bundle_that_never_syncs_is_caught() -> None:
+    edited = bundle_stage(
+        DOCKERFILE.replace(f"{DEPENDENCY_SYNC} && ", "RUN ").replace(f"{BUNDLE_SYNC} && ", "RUN ")
+    )
+    assert not uv_syncs(edited)
+    assert not syncs_frozen_without_dev(edited)
 
 
 def test_a_last_sync_without_no_editable_is_caught() -> None:
