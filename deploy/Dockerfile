@@ -10,7 +10,8 @@
 #   /opt/orbit, at the paths it has in the final image.
 # - the final stage: BASE_IMAGE with /opt/orbit copied in, `orbit` on PATH and orbit's user,
 #   directories and environment. BASE_IMAGE names the image that supplies the toolchain: the
-#   toolchain stage by default, or your own developer image with --build-arg BASE_IMAGE=...
+#   toolchain stage by default, or your own glibc Linux developer image with
+#   --build-arg BASE_IMAGE=...
 ARG BASE_IMAGE=toolchain
 
 FROM node:24-bookworm-slim AS node
@@ -56,24 +57,41 @@ FROM ${BASE_IMAGE}
 ARG UID=1000
 ARG GID=1000
 
+# The base may end as a user of its own: the setup runs as root. It installs nothing but orbit,
+# and its shell steps are POSIX sh, as the base may have no bash.
+USER root
+
 # Only `orbit` goes on PATH: orbit's Python stays private, so it never shadows the base's.
 COPY --from=orbit-bundle /opt/orbit /opt/orbit
+RUN /opt/orbit/.venv/bin/python -c '' \
+    || { echo "orbit's layer needs a glibc Linux base image" >&2; exit 1; }
 RUN ln -sf /opt/orbit/.venv/bin/orbit /usr/local/bin/orbit
 
-# The repository is bind-mounted, owned by the host's user rather than the container's.
-RUN git config --system --add safe.directory /workspace
-
-RUN groupadd --gid "${GID}" orbit \
-    && useradd --uid "${UID}" --gid "${GID}" --create-home --shell /bin/bash orbit \
-    && install -d -m 700 -o orbit -g orbit \
+# A user and a group the base already has with the build's ids are reused, or `orbit` is made.
+# Either way HOME is /home/orbit, and a reused user's passwd entry is left as it is.
+RUN { command -v groupadd && command -v useradd; } >/dev/null \
+    || { echo "orbit's layer needs groupadd and useradd in the base image (shadow-utils or passwd)" >&2; exit 1; }
+RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
+    && { getent passwd "${UID}" >/dev/null \
+        || useradd --uid "${UID}" --gid "${GID}" --no-create-home --home-dir /home/orbit \
+            --shell /bin/sh orbit; } \
+    && install -d -o "${UID}" -g "${GID}" /home/orbit \
+    && install -d -m 700 -o "${UID}" -g "${GID}" \
         /home/orbit/.config/orbit /home/orbit/.local/state/orbit /home/orbit/.claude
 
+# The repository is bind-mounted, owned by the host's user rather than the container's, so git
+# trusts it through the environment, which needs no git at build time.
 ENV HOME=/home/orbit \
     ORBIT_CONFIG_DIR=/home/orbit/.config/orbit \
     ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \
-    CLAUDE_CONFIG_DIR=/home/orbit/.claude
+    CLAUDE_CONFIG_DIR=/home/orbit/.claude \
+    GIT_CONFIG_COUNT=1 \
+    GIT_CONFIG_KEY_0=safe.directory \
+    GIT_CONFIG_VALUE_0=/workspace
 
-USER orbit
+USER ${UID}:${GID}
 WORKDIR /workspace
 EXPOSE 7433
 ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]
+# Cleared, so a base's own CMD isn't passed to orbit as arguments.
+CMD []

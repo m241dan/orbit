@@ -3853,6 +3853,18 @@ the agents' `python` and the tools their checks run are the base's, not orbit's.
 setting it to a developer image of your own, one that supplies git and the agent CLI, puts orbit
 on top of that toolchain instead.
 
+The final stage works on any glibc Linux base, and installs nothing onto it but orbit: no git,
+agent CLI, curl, Node or uv, and no package manager runs. It sets up as root, even when the base
+ends as a user of its own, and ends as the build's `UID` and `GID`. A user the base already has
+with that `UID` is reused, as is a group with that `GID`, with their entries left as they are;
+otherwise it makes `orbit` for either. Either way `HOME` is `/home/orbit`, with orbit's
+directories under it owned by those ids. Git trusts `/workspace` through the environment
+(`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and `GIT_CONFIG_VALUE_0`), so a base without git still
+builds. The base's own `ENTRYPOINT`, `CMD`, `HOME`, `ORBIT_*` variables and
+`/usr/local/bin/orbit` are replaced by orbit's. The build stops with `orbit's layer needs a glibc
+Linux base image` on a base orbit's Python can't run on, such as Alpine, and with `orbit's layer
+needs groupadd and useradd in the base image (shadow-utils or passwd)` on one without those.
+
 The compose file runs one service, `orbit`, as your user (`user: "${UID:-1000}:${GID:-1000}"`,
 so the commits it makes in your checkout are yours), with these mounts:
 

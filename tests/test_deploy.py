@@ -1,5 +1,6 @@
 """The container files in ``deploy/``, read as text: they match orbit and keep secrets out."""
 
+import itertools
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -327,3 +328,171 @@ def test_compose_passes_the_base_image_from_its_own_variable() -> None:
 def test_a_base_image_compose_doesnt_pass_is_caught() -> None:
     edited = COMPOSE.replace('        BASE_IMAGE: "${ORBIT_BASE_IMAGE:-toolchain}"\n', "")
     assert build_argument(edited, "BASE_IMAGE") is None
+
+
+INSTRUCTION = re.compile(r"^(?P<keyword>[A-Z]+)\s+(?P<arguments>(?:.*\\\n)*.*)$", re.M)
+PACKAGE_MANAGER = re.compile(r"\b(?:apt-get|apt|dnf|yum|apk)\b")
+GLIBC_MESSAGE = "orbit's layer needs a glibc Linux base image"
+USERADD_MESSAGE = (
+    "orbit's layer needs groupadd and useradd in the base image (shadow-utils or passwd)"
+)
+
+
+@dataclass(frozen=True)
+class Instruction:
+    """A Dockerfile instruction's keyword and its arguments, continuation lines included."""
+
+    keyword: str
+    arguments: str
+
+
+def instructions(body: str) -> list[Instruction]:
+    """The instructions in the stage ``body``, in order, leaving out comments."""
+    return [
+        Instruction(found["keyword"], found["arguments"]) for found in INSTRUCTION.finditer(body)
+    ]
+
+
+def final_instructions(dockerfile: str) -> list[Instruction]:
+    """The instructions of the last stage of ``dockerfile``."""
+    return instructions(stages(dockerfile)[-1].body)
+
+
+def setup_user(body: str) -> str:
+    """The user the stage ``body`` sets before its first ``RUN`` or ``COPY``, or nothing."""
+    users = [
+        step.arguments
+        for step in itertools.takewhile(
+            lambda step: step.keyword not in {"RUN", "COPY"}, instructions(body)
+        )
+        if step.keyword == "USER"
+    ]
+    return users[-1] if users else ""
+
+
+def final_user(body: str) -> str:
+    """The user the stage ``body`` ends as, or nothing when it sets none."""
+    users = [step.arguments for step in instructions(body) if step.keyword == "USER"]
+    return users[-1] if users else ""
+
+
+def runs_package_manager(body: str) -> bool:
+    """Whether a ``RUN`` in the stage ``body`` calls a package manager."""
+    return any(
+        step.keyword == "RUN" and PACKAGE_MANAGER.search(step.arguments)
+        for step in instructions(body)
+    )
+
+
+def step_after(steps: list[Instruction], keyword: str, arguments: str) -> Instruction | None:
+    """The instruction in ``steps`` right after the one with ``keyword`` and ``arguments``."""
+    found = [
+        following
+        for step, following in itertools.pairwise(steps)
+        if (step.keyword, step.arguments) == (keyword, arguments)
+    ]
+    return found[0] if found else None
+
+
+def test_the_final_stage_sets_up_as_root() -> None:
+    assert setup_user(stages(DOCKERFILE)[-1].body) == "root"
+
+
+def test_a_final_stage_setting_up_as_the_bases_user_is_caught() -> None:
+    edited = DOCKERFILE.replace("USER root\n", "")
+    assert setup_user(stages(edited)[-1].body) == ""
+
+
+def test_the_final_stage_ends_as_the_build_ids() -> None:
+    assert final_user(stages(DOCKERFILE)[-1].body) == "${UID}:${GID}"
+
+
+def test_a_final_stage_ending_as_root_is_caught() -> None:
+    edited = DOCKERFILE.replace("USER ${UID}:${GID}\n", "USER root\n")
+    assert final_user(stages(edited)[-1].body) == "root"
+
+
+def test_a_stage_without_a_user_has_none() -> None:
+    assert final_user("RUN true\n") == ""
+
+
+def test_glibc_is_checked_right_after_orbit_is_copied() -> None:
+    check = step_after(
+        final_instructions(DOCKERFILE), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
+    )
+    assert check is not None
+    assert check.keyword == "RUN"
+    assert f"{PRIVATE_PYTHON} -c ''" in check.arguments
+    assert GLIBC_MESSAGE in check.arguments
+
+
+def test_a_missing_glibc_check_is_caught() -> None:
+    edited = DOCKERFILE.replace(GLIBC_MESSAGE, "")
+    assert GLIBC_MESSAGE not in stages(edited)[-1].body
+
+
+def test_a_step_never_followed_has_nothing_after_it() -> None:
+    assert step_after(final_instructions(DOCKERFILE), "EXPOSE", "8080") is None
+
+
+def test_the_final_stage_fails_without_groupadd_and_useradd() -> None:
+    final = stages(DOCKERFILE)[-1].body
+    assert USERADD_MESSAGE in final
+    assert "command -v groupadd" in final
+    assert "command -v useradd" in final
+
+
+def test_the_final_stage_reuses_a_user_and_group_with_the_build_ids() -> None:
+    final = stages(DOCKERFILE)[-1].body
+    assert 'getent passwd "${UID}"' in final
+    assert 'getent group "${GID}"' in final
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("GIT_CONFIG_COUNT", "1"),
+        ("GIT_CONFIG_KEY_0", "safe.directory"),
+        ("GIT_CONFIG_VALUE_0", "/workspace"),
+    ],
+)
+def test_git_trusts_the_workspace_through_the_environment(variable: str, value: str) -> None:
+    assert environment(stages(DOCKERFILE)[-1].body, variable) == value
+
+
+def test_the_dockerfile_runs_no_git_config() -> None:
+    assert "git config --system" not in DOCKERFILE
+
+
+def test_a_git_config_at_build_time_is_caught() -> None:
+    edited = f"{DOCKERFILE}RUN git config --system --add safe.directory /workspace\n"
+    assert "git config --system" in stages(edited)[-1].body
+
+
+def test_only_the_toolchain_stage_runs_a_package_manager() -> None:
+    using = [stage.name for stage in stages(DOCKERFILE) if runs_package_manager(stage.body)]
+    assert using == ["toolchain"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "RUN apt-get update && apt-get install -y git",
+        "RUN dnf install -y git",
+        "RUN yum install -y git",
+        "RUN apk add git",
+    ],
+)
+def test_a_package_manager_in_the_final_stage_is_caught(line: str) -> None:
+    assert runs_package_manager(stages(f"{DOCKERFILE}{line}\n")[-1].body)
+
+
+def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:
+    steps = final_instructions(DOCKERFILE)
+    entrypoint = '["orbit", "serve", "--add", "/workspace"]'
+    assert step_after(steps, "ENTRYPOINT", entrypoint) == Instruction("CMD", "[]")
+
+
+def test_a_kept_base_command_is_caught() -> None:
+    edited = DOCKERFILE.replace("CMD []\n", "")
+    assert Instruction("CMD", "[]") not in final_instructions(edited)
