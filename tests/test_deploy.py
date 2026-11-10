@@ -1,6 +1,7 @@
 """The container files in ``deploy/``, read as text: they match orbit and keep secrets out."""
 
 import itertools
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,8 @@ DOCKERFILE = (ROOT / "deploy" / "Dockerfile").read_text()
 COMPOSE = (ROOT / "deploy" / "compose.yaml").read_text()
 DEPLOY_README = (ROOT / "deploy" / "README.md").read_text()
 DOCKERIGNORE = (ROOT / ".dockerignore").read_text()
+README = (ROOT / "README.md").read_text()
+SMOKE = ROOT / "deploy" / "smoke.sh"
 
 SHORT_MOUNT = re.compile(
     r"^\s+- (?P<source>[^\s:\"]+):(?P<target>/[^\s:]+)(?P<read_only>:ro)?$", re.M
@@ -260,7 +263,7 @@ def test_the_build_context_leaves_out_secrets(pattern: str) -> None:
 
 def test_the_deploy_readme_points_at_the_main_readme_section() -> None:
     assert "../README.md#hosting-in-a-container" in DEPLOY_README
-    assert "\n### Hosting in a container\n" in (ROOT / "README.md").read_text()
+    assert "\n### Hosting in a container\n" in README
 
 
 def test_the_final_stage_builds_on_the_base_image_argument() -> None:
@@ -496,3 +499,77 @@ def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:
 def test_a_kept_base_command_is_caught() -> None:
     edited = DOCKERFILE.replace("CMD []\n", "")
     assert Instruction("CMD", "[]") not in final_instructions(edited)
+
+
+OWN_DOCKERFILE = re.compile(
+    r"^#### Adding orbit in your own Dockerfile\n.*?^```dockerfile\n(?P<body>.*?)^```$",
+    re.M | re.S,
+)
+
+
+def own_dockerfile_example(readme: str) -> str:
+    """The Dockerfile ``readme`` shows for adding orbit to an image of your own."""
+    found = OWN_DOCKERFILE.search(readme)
+    assert found, "the README has no example of adding orbit in your own Dockerfile"
+    return found["body"]
+
+
+def orbit_steps(body: str) -> list[Instruction]:
+    """The instructions in ``body`` that copy orbit's bundle in and start ``orbit serve``."""
+    return [
+        step
+        for step in instructions(body)
+        if step.keyword == "ENTRYPOINT" or step.arguments.startswith("--from=orbit-bundle ")
+    ]
+
+
+def test_the_smoke_script_is_executable() -> None:
+    assert SMOKE.is_file()
+    assert os.access(SMOKE, os.X_OK)
+
+
+def test_the_readme_documents_the_smoke_script_and_the_base_image_variable() -> None:
+    assert "deploy/smoke.sh" in README
+    assert "ORBIT_BASE_IMAGE" in README
+    assert "smoke.sh" in DEPLOY_README
+
+
+def test_the_own_dockerfile_example_copies_and_starts_orbit_as_the_image_does() -> None:
+    example = own_dockerfile_example(README)
+    final = stages(DOCKERFILE)[-1].body
+    assert orbit_steps(example) == orbit_steps(final)
+    assert [step.keyword for step in orbit_steps(example)] == ["COPY", "ENTRYPOINT"]
+    assert links(example) == links(final)
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "HOME",
+        "ORBIT_CONFIG_DIR",
+        "ORBIT_STATE_DIR",
+        "CLAUDE_CONFIG_DIR",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_KEY_0",
+        "GIT_CONFIG_VALUE_0",
+    ],
+)
+def test_the_own_dockerfile_example_sets_the_images_environment(variable: str) -> None:
+    expected = environment(stages(DOCKERFILE)[-1].body, variable)
+    assert environment(own_dockerfile_example(README), variable) == expected
+
+
+def test_an_altered_entrypoint_in_the_own_dockerfile_example_is_caught() -> None:
+    entrypoint = 'ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]'
+    edited = own_dockerfile_example(README).replace(entrypoint, 'ENTRYPOINT ["orbit", "serve"]')
+    assert orbit_steps(edited) != orbit_steps(stages(DOCKERFILE)[-1].body)
+
+
+def test_an_altered_link_in_the_own_dockerfile_example_is_caught() -> None:
+    edited = own_dockerfile_example(README).replace("/usr/local/bin/orbit", "/usr/bin/orbit")
+    assert links(edited) != links(stages(DOCKERFILE)[-1].body)
+
+
+def test_a_readme_without_the_own_dockerfile_example_is_reported() -> None:
+    with pytest.raises(AssertionError, match="your own Dockerfile"):
+        own_dockerfile_example("### Hosting in a container\n")
