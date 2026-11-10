@@ -41,6 +41,11 @@ def healthcheck(compose: str) -> str:
     return found.group(1) if found else ""
 
 
+def private_python_healthchecks(compose: str) -> list[str]:
+    """The arguments after orbit's Python of each healthcheck in ``compose``, commented included."""
+    return re.findall(rf'test: \["CMD", "{re.escape(PRIVATE_PYTHON)}", (.+)$', compose, re.M)
+
+
 @dataclass(frozen=True)
 class Stage:
     """A Dockerfile stage's base image, its name (empty when it has none) and its instructions."""
@@ -178,8 +183,23 @@ def test_a_healthcheck_on_another_path_is_caught() -> None:
 
 
 def test_the_healthcheck_runs_orbits_private_python_rather_than_curl() -> None:
-    assert healthcheck(COMPOSE).startswith(f'["CMD", "{PRIVATE_PYTHON}", "-c", ')
+    assert healthcheck(COMPOSE).startswith(f'["CMD", "{PRIVATE_PYTHON}", "-I", "-c", ')
     assert "curl" not in healthcheck(COMPOSE)
+
+
+def test_both_healthchecks_run_orbits_python_isolated_from_the_bases_variables() -> None:
+    found = private_python_healthchecks(COMPOSE)
+    assert len(found) == 2
+    assert all(arguments.startswith('"-I", "-c", ') for arguments in found)
+
+
+def test_a_healthcheck_that_lets_in_the_bases_python_variables_is_caught() -> None:
+    edited = COMPOSE.replace(f'"{PRIVATE_PYTHON}", "-I", ', f'"{PRIVATE_PYTHON}", ', 1)
+    assert edited != COMPOSE
+    assert not healthcheck(edited).startswith(f'["CMD", "{PRIVATE_PYTHON}", "-I", ')
+    assert not all(
+        arguments.startswith('"-I", ') for arguments in private_python_healthchecks(edited)
+    )
 
 
 def test_a_healthcheck_with_curl_is_caught() -> None:
@@ -321,14 +341,51 @@ def test_orbits_venv_put_on_path_is_caught(line: str) -> None:
     assert puts_on_path(f"{DOCKERFILE}{line}\n", "/opt/orbit/.venv/bin")
 
 
-def test_only_orbit_is_linked_onto_path_from_the_venv() -> None:
-    final_links = links(stages(DOCKERFILE)[-1].body)
-    assert final_links == {"/usr/local/bin/orbit": "/opt/orbit/.venv/bin/orbit"}
+ORBIT_LAUNCHER = f'#!/bin/sh\nexec {PRIVATE_PYTHON} -I -m orbit "$@"\n'
+LAUNCHER = re.compile(
+    r"rm -f (?P<path>\S+) && printf '(?P<script>[^']*)' > (?P=path) && chmod 755 (?P=path)"
+)
 
 
-def test_a_missing_orbit_link_is_caught() -> None:
-    edited = DOCKERFILE.replace("ln -sf /opt/orbit/.venv/bin/orbit", "true")
-    assert "/usr/local/bin/orbit" not in links(stages(edited)[-1].body)
+def launchers(body: str) -> dict[str, str]:
+    """The script each ``RUN`` in ``body`` writes in place of any file, made executable, by path."""
+    return {
+        found["path"]: found["script"].replace("\\n", "\n")
+        for step in instructions(body)
+        if step.keyword == "RUN"
+        for found in LAUNCHER.finditer(one_line(step.arguments))
+    }
+
+
+def test_only_orbit_goes_on_path_as_a_launcher_running_orbits_python_isolated() -> None:
+    final = stages(DOCKERFILE)[-1].body
+    assert launchers(final) == {"/usr/local/bin/orbit": ORBIT_LAUNCHER}
+    assert links(final) == {}
+
+
+def test_a_launcher_that_lets_in_the_bases_python_variables_is_caught() -> None:
+    edited = DOCKERFILE.replace(" -I -m orbit", " -m orbit")
+    assert edited != DOCKERFILE
+    assert launchers(stages(edited)[-1].body)["/usr/local/bin/orbit"] != ORBIT_LAUNCHER
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("printf '#!/bin/sh", "true '#!/bin/sh"),
+        ("rm -f /usr/local/bin/orbit \\\n    && ", ""),
+        ("chmod 755 /usr/local/bin/orbit", "chmod 644 /usr/local/bin/orbit"),
+    ],
+)
+def test_a_missing_kept_or_unexecutable_launcher_is_caught(old: str, new: str) -> None:
+    edited = DOCKERFILE.replace(old, new)
+    assert edited != DOCKERFILE
+    assert "/usr/local/bin/orbit" not in launchers(stages(edited)[-1].body)
+
+
+def test_a_symlink_from_the_venv_onto_path_is_caught() -> None:
+    edited = f"{DOCKERFILE}RUN ln -sf /opt/orbit/.venv/bin/orbit /usr/local/bin/orbit\n"
+    assert links(stages(edited)[-1].body) == {"/usr/local/bin/orbit": "/opt/orbit/.venv/bin/orbit"}
 
 
 def test_compose_passes_the_base_image_from_its_own_variable() -> None:
@@ -432,8 +489,18 @@ def test_glibc_is_checked_right_after_orbit_is_copied() -> None:
     )
     assert check is not None
     assert check.keyword == "RUN"
-    assert f"{PRIVATE_PYTHON} -c ''" in check.arguments
+    assert f"{PRIVATE_PYTHON} -I -c ''" in check.arguments
     assert GLIBC_MESSAGE in check.arguments
+
+
+def test_a_glibc_check_that_lets_in_the_bases_python_variables_is_caught() -> None:
+    edited = DOCKERFILE.replace(f"{PRIVATE_PYTHON} -I -c ''", f"{PRIVATE_PYTHON} -c ''")
+    assert edited != DOCKERFILE
+    check = step_after(
+        final_instructions(edited), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
+    )
+    assert check is not None
+    assert f"{PRIVATE_PYTHON} -I -c ''" not in check.arguments
 
 
 def test_a_missing_glibc_check_is_caught() -> None:
@@ -675,6 +742,7 @@ def test_the_own_dockerfile_example_copies_and_starts_orbit_as_the_image_does() 
     final = stages(DOCKERFILE)[-1].body
     assert orbit_steps(example) == orbit_steps(final)
     assert [step.keyword for step in orbit_steps(example)] == ["COPY", "ENTRYPOINT"]
+    assert launchers(example) == launchers(final)
     assert links(example) == links(final)
 
 
@@ -701,9 +769,9 @@ def test_an_altered_entrypoint_in_the_own_dockerfile_example_is_caught() -> None
     assert orbit_steps(edited) != orbit_steps(stages(DOCKERFILE)[-1].body)
 
 
-def test_an_altered_link_in_the_own_dockerfile_example_is_caught() -> None:
+def test_an_altered_launcher_in_the_own_dockerfile_example_is_caught() -> None:
     edited = own_dockerfile_example(README).replace("/usr/local/bin/orbit", "/usr/bin/orbit")
-    assert links(edited) != links(stages(DOCKERFILE)[-1].body)
+    assert launchers(edited) != launchers(stages(DOCKERFILE)[-1].body)
 
 
 def test_a_readme_without_the_own_dockerfile_example_is_reported() -> None:

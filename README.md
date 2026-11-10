@@ -3846,12 +3846,15 @@ The Dockerfile has three stages:
   before the checkout is copied, so a rebuild after an edit or a `git pull` reinstalls only
   orbit, until `pyproject.toml` or `uv.lock` changes.
 - the final stage, built `FROM` the `BASE_IMAGE` build argument, which copies `/opt/orbit` in,
-  links `/usr/local/bin/orbit` to orbit's venv, and adds orbit's user, directories and
-  environment.
+  writes `/usr/local/bin/orbit`, a `/bin/sh` launcher running `/opt/orbit/.venv/bin/python -I -m
+  orbit`, and adds orbit's user, directories and environment.
 
 `BASE_IMAGE` defaults to `toolchain`, so a plain build gives the same tools as before. Orbit runs
 on its own private Python under `/opt/orbit`, whatever the base: only `orbit` goes on `PATH`, so
-the agents' `python` and the tools their checks run are the base's, not orbit's. Compose passes
+the agents' `python` and the tools their checks run are the base's, not orbit's. Orbit's Python
+runs isolated (`-I`) in the launcher, the glibc check and the healthchecks, so a `PYTHONPATH` or
+`PYTHONHOME` the base sets can't shadow orbit's locked packages or stop its interpreter, while
+the agents orbit starts still see them. Compose passes
 `BASE_IMAGE` from `ORBIT_BASE_IMAGE` (in `deploy/.env` or the shell), defaulting to `toolchain`;
 setting it to a developer image of your own, one that supplies git and the agent CLI, puts orbit
 on top of that toolchain instead.
@@ -3937,7 +3940,7 @@ certificate instead) as in **Two machines** above, name the server in `[remotes]
 `orbit chat --remote work`.
 
 The healthcheck asks `/readyz` inside the container every 30 seconds with orbit's private Python
-(`/opt/orbit/.venv/bin/python`, so the base needn't have curl), leaving the certificate unchecked
+(`/opt/orbit/.venv/bin/python -I`, so the base needn't have curl), leaving the certificate unchecked
 as it connects to `127.0.0.1`. So `docker compose ps` shows the container healthy once `orbit
 serve` answers 200: `pass` when it's serving, or `warn` (`read_only`) when another orbit owns the
 repository. A 503 (`starting`, `shutting_down` or `storage_halted`, see **Health checks** above)
@@ -4023,7 +4026,9 @@ ARG GID=1000
 USER root
 
 COPY --from=orbit-bundle /opt/orbit /opt/orbit
-RUN ln -sf /opt/orbit/.venv/bin/orbit /usr/local/bin/orbit
+RUN rm -f /usr/local/bin/orbit \
+    && printf '#!/bin/sh\nexec /opt/orbit/.venv/bin/python -I -m orbit "$@"\n' > /usr/local/bin/orbit \
+    && chmod 755 /usr/local/bin/orbit
 
 RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
     && { getent passwd "${UID}" >/dev/null \

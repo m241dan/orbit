@@ -54,10 +54,10 @@ services:
           create_host_path: false
     ports:
       - "7433:7433"
-    # /readyz asked with orbit's own Python, as the base may have no curl, and the certificate
-    # unchecked, as with curl -k.
+    # /readyz asked with orbit's own Python, as the base may have no curl, isolated (-I) from the
+    # base's PYTHONPATH and PYTHONHOME, and the certificate unchecked, as with curl -k.
     healthcheck:
-      test: ["CMD", "/opt/orbit/.venv/bin/python", "-c", "import ssl, sys, urllib.request; sys.exit(urllib.request.urlopen('https://127.0.0.1:7433/readyz', context=ssl._create_unverified_context(), timeout=4).status != 200)"]
+      test: ["CMD", "/opt/orbit/.venv/bin/python", "-I", "-c", "import ssl, sys, urllib.request; sys.exit(urllib.request.urlopen('https://127.0.0.1:7433/readyz', context=ssl._create_unverified_context(), timeout=4).status != 200)"]
       interval: 30s
       timeout: 5s
       start_period: 30s
@@ -70,7 +70,7 @@ services:
 #
 #    network_mode: host
 #    healthcheck:
-#      test: ["CMD", "/opt/orbit/.venv/bin/python", "-c", "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:7433/readyz', timeout=4).status != 200)"]
+#      test: ["CMD", "/opt/orbit/.venv/bin/python", "-I", "-c", "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:7433/readyz', timeout=4).status != 200)"]
 
 volumes:
   orbit-state:

@@ -1,5 +1,10 @@
 """The CLI's help: every command, and each command's options, listed."""
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from typer.testing import CliRunner
 
@@ -102,3 +107,29 @@ def test_init_help_describes_force_for_the_user_config_as_well_as_the_projects()
 
     text = " ".join(result.output.replace("│", " ").split())
     assert "Replace an existing .orbit/config.toml, or with --user your own config.toml," in text
+
+
+def test_python_isolated_dash_m_orbit_runs_as_orbit_whatever_the_python_variables(
+    tmp_path: Path,
+) -> None:
+    shadowing = tmp_path / "site-packages"
+    (shadowing / "pydantic").mkdir(parents=True)
+    (shadowing / "pydantic" / "__init__.py").write_text("raise ImportError('shadowed')\n")
+    environment = {
+        **os.environ,
+        "PYTHONPATH": str(shadowing),
+        "PYTHONHOME": str(tmp_path / "nowhere"),
+        "COLUMNS": "200",
+    }
+
+    result = subprocess.run(
+        [sys.executable, "-I", "-m", "orbit", "--help"],
+        capture_output=True,
+        text=True,
+        env=environment,
+        cwd=tmp_path,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Usage: orbit [OPTIONS] COMMAND" in result.stdout

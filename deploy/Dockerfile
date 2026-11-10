@@ -8,9 +8,9 @@
 #   uv), the default base of the final stage.
 # - orbit-bundle: orbit and its own Python, built with orbit's pinned uv into a self-contained
 #   /opt/orbit, at the paths it has in the final image.
-# - the final stage: BASE_IMAGE with /opt/orbit copied in, `orbit` on PATH and orbit's user,
-#   directories and environment. BASE_IMAGE names the image that supplies the toolchain: the
-#   toolchain stage by default, or your own glibc Linux developer image with
+# - the final stage: BASE_IMAGE with /opt/orbit copied in, an `orbit` launcher on PATH and
+#   orbit's user, directories and environment. BASE_IMAGE names the image that supplies the
+#   toolchain: the toolchain stage by default, or your own glibc Linux developer image with
 #   --build-arg BASE_IMAGE=...
 ARG BASE_IMAGE=toolchain
 
@@ -67,11 +67,15 @@ ARG GID=1000
 # and its shell steps are POSIX sh, as the base may have no bash.
 USER root
 
-# Only `orbit` goes on PATH: orbit's Python stays private, so it never shadows the base's.
+# Only `orbit` goes on PATH: orbit's Python stays private, so it never shadows the base's. It
+# runs isolated (-I), so the base's PYTHONPATH and PYTHONHOME can't reach it, while they stay in
+# the environment of the agents orbit starts. The launcher replaces any orbit the base has.
 COPY --from=orbit-bundle /opt/orbit /opt/orbit
-RUN /opt/orbit/.venv/bin/python -c '' \
+RUN /opt/orbit/.venv/bin/python -I -c '' \
     || { echo "orbit's layer needs a glibc Linux base image" >&2; exit 1; }
-RUN ln -sf /opt/orbit/.venv/bin/orbit /usr/local/bin/orbit
+RUN rm -f /usr/local/bin/orbit \
+    && printf '#!/bin/sh\nexec /opt/orbit/.venv/bin/python -I -m orbit "$@"\n' > /usr/local/bin/orbit \
+    && chmod 755 /usr/local/bin/orbit
 
 # A user and a group the base already has with the build's ids are reused, or `orbit` is made.
 # Either way HOME is /home/orbit, and a reused user's passwd entry is left as it is.

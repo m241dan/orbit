@@ -48,8 +48,8 @@ This is the record of what was agreed for building orbit's container image as a 
 ## Decided by the planner
 
 22. The stages are named `toolchain` and `orbit-bundle`, and the compose variable `ORBIT_BASE_IMAGE`.
-23. `orbit-bundle` builds on `debian:bookworm-slim` with orbit's pinned uv, the Python in `/opt/orbit/python` (`UV_PYTHON_INSTALL_DIR`, `UV_PYTHON_PREFERENCE=only-managed`) and the venv in `/opt/orbit/.venv`. `/usr/local/bin/orbit` is a symlink to the venv's `orbit` script, whose first line points at the private Python.
-24. The glibc check runs `/opt/orbit/.venv/bin/python -c ''` in the final stage and prints the message of 18 if it fails.
+23. `orbit-bundle` builds on `debian:bookworm-slim` with orbit's pinned uv, the Python in `/opt/orbit/python` (`UV_PYTHON_INSTALL_DIR`, `UV_PYTHON_PREFERENCE=only-managed`) and the venv in `/opt/orbit/.venv`. `/usr/local/bin/orbit` is a POSIX sh launcher, `exec /opt/orbit/.venv/bin/python -I -m orbit "$@"`, written in the final stage with mode 755 over any orbit the base has. Over a symlink to the venv's `orbit` script: its shebang runs the private Python unisolated, so a base's `PYTHONPATH` shadows orbit's locked packages and a `PYTHONHOME` stops the interpreter. `-I` ignores them in orbit's Python alone, without clearing them from the environment of the agents orbit starts; the glibc check (24) and both healthchecks (12) run the private Python with `-I` too.
+24. The glibc check runs `/opt/orbit/.venv/bin/python -I -c ''` in the final stage and prints the message of 18 if it fails.
 25. `smoke.sh` uses `orbit --help`, as orbit has no `--version`, and checks that the base's `python3`, if any, isn't under `/opt/orbit`, and that a base without git makes `orbit serve --add /workspace` exit with status 2 and the git message.
 26. The git hint is passed as `start_failure`'s `missing_hint` by the git wrapper in `orbit.agent.external.git`.
 
