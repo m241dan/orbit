@@ -458,6 +458,135 @@ def test_the_final_stage_reuses_a_user_and_group_with_the_build_ids() -> None:
     assert 'getent group "${GID}"' in final
 
 
+GROUP_FALLBACK = re.compile(
+    r'getent group "\$\{GID\}" >/dev/null \|\| groupadd --gid "\$\{GID\}" orbit\b'
+)
+USER_FALLBACK = re.compile(
+    r'getent passwd "\$\{UID\}" >/dev/null \|\| useradd (?P<options>[^;&|]*)'
+)
+INSTALL_DIRECTORY = re.compile(
+    r"\binstall -d (?P<options>(?:-\S+ \S+ )*)(?P<paths>[^-&;|}][^&;|}]*)"
+)
+FAILURE_BRANCH = re.compile(r"\|\| \{ (?P<branch>[^}]*)\}")
+BUILD_IDS = {"-o": '"${UID}"', "-g": '"${GID}"'}
+PRIVATE_DIRECTORIES = [
+    "/home/orbit/.config/orbit",
+    "/home/orbit/.local/state/orbit",
+    "/home/orbit/.claude",
+]
+
+
+def one_line(arguments: str) -> str:
+    """The instruction ``arguments`` on one line, with continuations joined and spaces collapsed."""
+    return " ".join(arguments.replace("\\\n", " ").split())
+
+
+def final_commands(dockerfile: str) -> list[str]:
+    """The commands of each ``RUN`` in ``dockerfile``'s last stage, each on one line."""
+    return [
+        one_line(step.arguments) for step in final_instructions(dockerfile) if step.keyword == "RUN"
+    ]
+
+
+def falls_back_to_creating(command: str) -> bool:
+    """Whether ``command`` makes the group and the user only when getent finds no build id."""
+    user = USER_FALLBACK.search(command)
+    return (
+        GROUP_FALLBACK.search(command) is not None
+        and user is not None
+        and "--home-dir /home/orbit" in user["options"]
+    )
+
+
+def directory_options(command: str) -> dict[str, dict[str, str]]:
+    """The options of each ``install -d`` in ``command``, by the directory it makes."""
+    return {
+        path: dict(itertools.batched(found["options"].split(), 2, strict=True))
+        for found in INSTALL_DIRECTORY.finditer(command)
+        for path in found["paths"].split()
+    }
+
+
+def final_directory_options(dockerfile: str) -> dict[str, dict[str, str]]:
+    """The options of each ``install -d`` in ``dockerfile``'s last stage, by directory."""
+    return {
+        path: options
+        for command in final_commands(dockerfile)
+        for path, options in directory_options(command).items()
+    }
+
+
+def exits_on_failure(command: str, message: str) -> bool:
+    """Whether ``command``'s ``|| { ... }`` branch with ``message`` ends with ``exit 1``."""
+    return any(
+        [piece.strip() for piece in found["branch"].split(";") if piece.strip()][-1] == "exit 1"
+        for found in FAILURE_BRANCH.finditer(command)
+        if message in found["branch"]
+    )
+
+
+def test_the_final_stage_makes_the_group_and_user_only_when_getent_finds_none() -> None:
+    assert any(falls_back_to_creating(command) for command in final_commands(DOCKERFILE))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (">/dev/null || groupadd", ">/dev/null; groupadd"),
+        (">/dev/null || groupadd", ">/dev/null && groupadd"),
+        ("        || useradd", "        ; useradd"),
+        ("        || useradd", "        && useradd"),
+        ("--home-dir /home/orbit ", ""),
+    ],
+)
+def test_a_group_or_user_made_regardless_or_without_its_home_is_caught(old: str, new: str) -> None:
+    edited = DOCKERFILE.replace(old, new)
+    assert edited != DOCKERFILE
+    assert not any(falls_back_to_creating(command) for command in final_commands(edited))
+
+
+def test_a_user_fallback_on_the_same_line_still_passes() -> None:
+    edited = DOCKERFILE.replace(">/dev/null \\\n        || useradd", ">/dev/null || useradd")
+    assert edited != DOCKERFILE
+    assert any(falls_back_to_creating(command) for command in final_commands(edited))
+
+
+def test_orbits_home_is_owned_by_the_build_ids() -> None:
+    assert final_directory_options(DOCKERFILE)["/home/orbit"] == BUILD_IDS
+
+
+@pytest.mark.parametrize("directory", PRIVATE_DIRECTORIES)
+def test_each_volume_directory_is_private_to_the_build_ids(directory: str) -> None:
+    assert final_directory_options(DOCKERFILE)[directory] == {"-m": "700", **BUILD_IDS}
+
+
+def test_directories_owned_by_the_name_orbit_are_caught() -> None:
+    edited = DOCKERFILE.replace('-o "${UID}" -g "${GID}"', "-o orbit -g orbit")
+    assert edited != DOCKERFILE
+    options = final_directory_options(edited)
+    assert options["/home/orbit"] != BUILD_IDS
+    assert all(options[path] != {"-m": "700", **BUILD_IDS} for path in PRIVATE_DIRECTORIES)
+
+
+def test_the_glibc_check_exits_when_orbits_python_cant_run() -> None:
+    check = step_after(
+        final_instructions(DOCKERFILE), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
+    )
+    assert check is not None
+    assert exits_on_failure(one_line(check.arguments), GLIBC_MESSAGE)
+
+
+def test_the_groupadd_and_useradd_check_exits_when_either_is_missing() -> None:
+    assert any(exits_on_failure(command, USERADD_MESSAGE) for command in final_commands(DOCKERFILE))
+
+
+@pytest.mark.parametrize("message", [GLIBC_MESSAGE, USERADD_MESSAGE])
+def test_a_check_that_carries_on_past_its_message_is_caught(message: str) -> None:
+    edited = DOCKERFILE.replace(f'{message}" >&2; exit 1; }}', f'{message}" >&2; }}')
+    assert edited != DOCKERFILE
+    assert not any(exits_on_failure(command, message) for command in final_commands(edited))
+
+
 @pytest.mark.parametrize(
     ("variable", "value"),
     [
