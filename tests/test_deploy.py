@@ -21,6 +21,7 @@ LONG_MOUNT = re.compile(
     r"^(?P<indent> +)- type: (?P<type>\w+)\n(?P<body>(?:(?P=indent)  .+\n)+)", re.M
 )
 SECRET = re.compile(r"\.env|token|key|\.pem", re.I)
+PRIVATE_PYTHON = "/opt/orbit/.venv/bin/python"
 
 
 def published_ports(compose: str) -> list[tuple[int, int]]:
@@ -33,6 +34,57 @@ def healthcheck(compose: str) -> str:
     """The healthcheck's command in ``compose``, or nothing without one."""
     found = re.search(r"^\s+healthcheck:\n\s+test: (.+)$", compose, re.M)
     return found.group(1) if found else ""
+
+
+@dataclass(frozen=True)
+class Stage:
+    """A Dockerfile stage's base image, its name (empty when it has none) and its instructions."""
+
+    base: str
+    name: str
+    body: str
+
+
+STAGE = re.compile(r"^FROM\s+(?P<base>\S+)(?:\s+AS\s+(?P<name>\S+))?\n", re.M | re.I)
+
+
+def stages(dockerfile: str) -> list[Stage]:
+    """The stages of ``dockerfile``, in order, each with the instructions up to the next."""
+    starts = list(STAGE.finditer(dockerfile))
+    ends = [start.start() for start in starts[1:]] + [len(dockerfile)]
+    return [
+        Stage(start["base"], start["name"] or "", dockerfile[start.end() : end])
+        for start, end in zip(starts, ends, strict=True)
+    ]
+
+
+def stage_names(dockerfile: str) -> list[str]:
+    """The names of the named stages in ``dockerfile``."""
+    return [stage.name for stage in stages(dockerfile) if stage.name]
+
+
+def global_argument(dockerfile: str, name: str) -> str | None:
+    """The default of the build argument ``name`` declared before the first ``FROM``, if any."""
+    preamble = dockerfile[: first.start()] if (first := STAGE.search(dockerfile)) else dockerfile
+    found = re.search(rf"^ARG\s+{name}=(\S+)$", preamble, re.M)
+    return found.group(1) if found else None
+
+
+def puts_on_path(dockerfile: str, directory: str) -> bool:
+    """Whether ``dockerfile`` sets ``PATH`` to include ``directory``."""
+    return bool(re.search(rf"^\s*(?:ENV\s+)?PATH[=\s].*{re.escape(directory)}", dockerfile, re.M))
+
+
+def links(instructions: str) -> dict[str, str]:
+    """The target of each symbolic link ``instructions`` make with ``ln -s``, by the link's path."""
+    found = re.findall(r"\bln\s+-sf?\s+(\S+)\s+(\S+)", instructions)
+    return {link: target for target, link in found}
+
+
+def build_argument(compose: str, name: str) -> str | None:
+    """The value ``compose`` passes the build argument ``name``, if it passes one."""
+    found = re.search(rf'^\s+{name}: "(.+)"$', compose, re.M)
+    return found.group(1) if found else None
 
 
 @dataclass(frozen=True)
@@ -112,6 +164,19 @@ def test_the_healthcheck_asks_readyz_on_the_default_port() -> None:
 
 def test_a_healthcheck_on_another_path_is_caught() -> None:
     assert "/readyz" not in healthcheck(COMPOSE.replace("/readyz", "/healthz"))
+
+
+def test_the_healthcheck_runs_orbits_private_python_rather_than_curl() -> None:
+    assert healthcheck(COMPOSE).startswith(f'["CMD", "{PRIVATE_PYTHON}", "-c", ')
+    assert "curl" not in healthcheck(COMPOSE)
+
+
+def test_a_healthcheck_with_curl_is_caught() -> None:
+    edited = COMPOSE.replace(
+        healthcheck(COMPOSE), '["CMD", "curl", "-fsk", "https://127.0.0.1:7433/readyz"]'
+    )
+    assert PRIVATE_PYTHON not in healthcheck(edited)
+    assert "curl" in healthcheck(edited)
 
 
 def test_without_a_healthcheck_there_is_no_command() -> None:
@@ -195,3 +260,70 @@ def test_the_build_context_leaves_out_secrets(pattern: str) -> None:
 def test_the_deploy_readme_points_at_the_main_readme_section() -> None:
     assert "../README.md#hosting-in-a-container" in DEPLOY_README
     assert "\n### Hosting in a container\n" in (ROOT / "README.md").read_text()
+
+
+def test_the_final_stage_builds_on_the_base_image_argument() -> None:
+    assert stages(DOCKERFILE)[-1].base == "${BASE_IMAGE}"
+
+
+def test_a_final_stage_on_a_fixed_base_is_caught() -> None:
+    edited = DOCKERFILE.replace("FROM ${BASE_IMAGE}\n", "FROM python:3.14-slim\n")
+    assert stages(edited)[-1].base == "python:3.14-slim"
+
+
+def test_the_base_image_defaults_to_the_toolchain_stage() -> None:
+    assert global_argument(DOCKERFILE, "BASE_IMAGE") == "toolchain"
+    assert "toolchain" in stage_names(DOCKERFILE)
+
+
+def test_a_base_image_argument_declared_inside_a_stage_is_caught() -> None:
+    edited = DOCKERFILE.replace("ARG BASE_IMAGE=toolchain\n", "").replace(
+        "FROM ${BASE_IMAGE}\n", "FROM ${BASE_IMAGE}\nARG BASE_IMAGE=toolchain\n"
+    )
+    assert global_argument(edited, "BASE_IMAGE") is None
+
+
+def test_a_dockerfile_without_a_stage_has_its_arguments_global() -> None:
+    assert global_argument("ARG BASE_IMAGE=toolchain\n", "BASE_IMAGE") == "toolchain"
+
+
+def test_the_final_stage_copies_orbit_from_the_bundle_stage() -> None:
+    assert "orbit-bundle" in stage_names(DOCKERFILE)
+    final = stages(DOCKERFILE)[-1].body
+    assert re.search(r"^COPY --from=orbit-bundle /opt/orbit /opt/orbit$", final, re.M)
+
+
+def test_orbit_built_in_the_final_stage_is_caught() -> None:
+    edited = DOCKERFILE.replace("COPY --from=orbit-bundle /opt/orbit /opt/orbit\n", "")
+    assert "COPY --from=orbit-bundle" not in stages(edited)[-1].body
+
+
+def test_orbits_venv_is_not_on_path() -> None:
+    assert not puts_on_path(DOCKERFILE, "/opt/orbit/.venv/bin")
+
+
+@pytest.mark.parametrize(
+    "line",
+    ['ENV PATH="/opt/orbit/.venv/bin:${PATH}"', "ENV PATH /opt/orbit/.venv/bin:/usr/bin"],
+)
+def test_orbits_venv_put_on_path_is_caught(line: str) -> None:
+    assert puts_on_path(f"{DOCKERFILE}{line}\n", "/opt/orbit/.venv/bin")
+
+
+def test_only_orbit_is_linked_onto_path_from_the_venv() -> None:
+    final_links = links(stages(DOCKERFILE)[-1].body)
+    assert final_links == {"/usr/local/bin/orbit": "/opt/orbit/.venv/bin/orbit"}
+
+
+def test_a_missing_orbit_link_is_caught() -> None:
+    edited = DOCKERFILE.replace("ln -sf /opt/orbit/.venv/bin/orbit", "true")
+    assert "/usr/local/bin/orbit" not in links(stages(edited)[-1].body)
+
+
+def test_compose_passes_the_base_image_from_its_own_variable() -> None:
+    assert build_argument(COMPOSE, "BASE_IMAGE") == "${ORBIT_BASE_IMAGE:-toolchain}"
+
+
+def test_a_base_image_compose_doesnt_pass_is_caught() -> None:
+    edited = COMPOSE.replace('        BASE_IMAGE: "${ORBIT_BASE_IMAGE:-toolchain}"\n', "")
+    assert build_argument(edited, "BASE_IMAGE") is None

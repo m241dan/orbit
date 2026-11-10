@@ -3830,11 +3830,28 @@ certificate is made, see **Keeping the CA's key offline** above); the laptop kee
 ### Hosting in a container
 
 The recommended way to host the control plane is in a container, built from this repository's
-own files: `deploy/Dockerfile` makes an image of `orbit serve` (Python 3.14, git, Node.js LTS and
-the Claude Code CLI pinned by the `CLAUDE_CODE_VERSION` build argument, and orbit installed from
-the checkout with `uv sync --frozen --no-dev`), and `deploy/compose.yaml` runs it over TLS. The
-image holds no credential: Claude's login, the token, the certificates and their keys live in
-volumes, and `.dockerignore` keeps `.env`, `orbit-config`, keys and `.git` out of the build.
+own files: `deploy/Dockerfile` makes an image of `orbit serve`, and `deploy/compose.yaml` runs it
+over TLS. The image holds no credential: Claude's login, the token, the certificates and their
+keys live in volumes, and `.dockerignore` keeps `.env`, `orbit-config`, keys and `.git` out of the
+build.
+
+The Dockerfile has three stages:
+
+- `toolchain`, the tools the agents work with: Python 3.14, git, curl, Node.js LTS, the Claude
+  Code CLI pinned by the `CLAUDE_CODE_VERSION` build argument, and uv.
+- `orbit-bundle`, orbit itself: orbit's pinned uv downloads a Python 3.14 of orbit's own and
+  installs orbit from the checkout with `uv sync --frozen --no-dev`, all into a self-contained
+  `/opt/orbit`.
+- the final stage, built `FROM` the `BASE_IMAGE` build argument, which copies `/opt/orbit` in,
+  links `/usr/local/bin/orbit` to orbit's venv, and adds orbit's user, directories and
+  environment.
+
+`BASE_IMAGE` defaults to `toolchain`, so a plain build gives the same tools as before. Orbit runs
+on its own private Python under `/opt/orbit`, whatever the base: only `orbit` goes on `PATH`, so
+the agents' `python` and the tools their checks run are the base's, not orbit's. Compose passes
+`BASE_IMAGE` from `ORBIT_BASE_IMAGE` (in `deploy/.env` or the shell), defaulting to `toolchain`;
+setting it to a developer image of your own, one that supplies git and the agent CLI, puts orbit
+on top of that toolchain instead.
 
 The compose file runs one service, `orbit`, as your user (`user: "${UID:-1000}:${GID:-1000}"`,
 so the commits it makes in your checkout are yours), with these mounts:
@@ -3904,11 +3921,12 @@ To connect from another machine, copy `ca.pem` and the token (under `mtls`, make
 certificate instead) as in **Two machines** above, name the server in `[remotes]`, and run
 `orbit chat --remote work`.
 
-The healthcheck asks `/readyz` with `curl` inside the container every 30 seconds, so `docker
-compose ps` shows the container healthy once `orbit serve` answers 200: `pass` when it's serving,
-or `warn` (`read_only`) when another orbit owns the repository. A 503 (`starting`,
-`shutting_down` or `storage_halted`, see **Health checks** above) marks it unhealthy; storage
-halted needs your attention, not a restart.
+The healthcheck asks `/readyz` inside the container every 30 seconds with orbit's private Python
+(`/opt/orbit/.venv/bin/python`, so the base needn't have curl), leaving the certificate unchecked
+as it connects to `127.0.0.1`. So `docker compose ps` shows the container healthy once `orbit
+serve` answers 200: `pass` when it's serving, or `warn` (`read_only`) when another orbit owns the
+repository. A 503 (`starting`, `shutting_down` or `storage_halted`, see **Health checks** above)
+marks it unhealthy; storage halted needs your attention, not a restart.
 
 To back up the store, back it up inside the container and copy the backup out:
 
