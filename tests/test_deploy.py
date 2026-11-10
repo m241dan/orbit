@@ -717,13 +717,25 @@ def own_dockerfile_example(readme: str) -> str:
     return found["body"]
 
 
-def orbit_steps(body: str) -> list[Instruction]:
-    """The instructions in ``body`` that copy orbit's bundle in and start ``orbit serve``."""
-    return [
-        step
-        for step in instructions(body)
-        if step.keyword == "ENTRYPOINT" or step.arguments.startswith("--from=orbit-bundle ")
-    ]
+def checks_base(step: Instruction) -> bool:
+    """Whether ``step`` is one of the final stage's checks that the base can take orbit's layer.
+
+    The README's own-Dockerfile example leaves these out on purpose: its base is the reader's.
+    """
+    return step.keyword == "RUN" and (
+        f"{PRIVATE_PYTHON} -I -c ''" in step.arguments
+        or "command -v groupadd && command -v useradd" in step.arguments
+    )
+
+
+def example_steps(readme: str) -> list[Instruction]:
+    """The instructions of ``readme``'s own-Dockerfile example, leaving out its ``FROM``."""
+    return instructions(stages(own_dockerfile_example(readme))[-1].body)
+
+
+def repeated_steps(dockerfile: str) -> list[Instruction]:
+    """The final stage instructions of ``dockerfile`` the example repeats: all but its checks."""
+    return [step for step in final_instructions(dockerfile) if not checks_base(step)]
 
 
 def test_the_smoke_script_is_executable() -> None:
@@ -737,41 +749,52 @@ def test_the_readme_documents_the_smoke_script_and_the_base_image_variable() -> 
     assert "smoke.sh" in DEPLOY_README
 
 
-def test_the_own_dockerfile_example_copies_and_starts_orbit_as_the_image_does() -> None:
-    example = own_dockerfile_example(README)
-    final = stages(DOCKERFILE)[-1].body
-    assert orbit_steps(example) == orbit_steps(final)
-    assert [step.keyword for step in orbit_steps(example)] == ["COPY", "ENTRYPOINT"]
-    assert launchers(example) == launchers(final)
-    assert links(example) == links(final)
+def test_the_own_dockerfile_example_repeats_the_final_stage_but_its_base_checks() -> None:
+    assert example_steps(README) == repeated_steps(DOCKERFILE)
+
+
+def test_the_base_checks_are_exactly_the_glibc_and_groupadd_runs() -> None:
+    checks = [step for step in final_instructions(DOCKERFILE) if checks_base(step)]
+    assert [step.keyword for step in checks] == ["RUN", "RUN"]
+    assert GLIBC_MESSAGE in checks[0].arguments
+    assert USERADD_MESSAGE in checks[1].arguments
 
 
 @pytest.mark.parametrize(
-    "variable",
+    ("old", "new"),
     [
-        "HOME",
-        "ORBIT_CONFIG_DIR",
-        "ORBIT_STATE_DIR",
-        "CLAUDE_CONFIG_DIR",
-        "GIT_CONFIG_COUNT",
-        "GIT_CONFIG_KEY_0",
-        "GIT_CONFIG_VALUE_0",
+        ("CMD []\n", ""),
+        (" /home/orbit/.claude\n", "\n"),
+        ("USER ${UID}:${GID}\n", ""),
+        ("USER root\n", ""),
+        ("WORKDIR /workspace\n", ""),
+        ("EXPOSE 7433\n", "EXPOSE 8080\n"),
+        ("ARG GID=1000\n", ""),
+        ('"--add", "/workspace"]', '"--add", "/repo"]'),
+        ("> /usr/local/bin/orbit", "> /usr/bin/orbit"),
+        ("    GIT_CONFIG_COUNT=1 \\\n", ""),
     ],
 )
-def test_the_own_dockerfile_example_sets_the_images_environment(variable: str) -> None:
-    expected = environment(stages(DOCKERFILE)[-1].body, variable)
-    assert environment(own_dockerfile_example(README), variable) == expected
+def test_an_own_dockerfile_example_drifting_from_the_final_stage_is_caught(
+    old: str, new: str
+) -> None:
+    edited = README.replace(old, new, 1)
+    assert edited != README
+    assert example_steps(edited) != repeated_steps(DOCKERFILE)
 
 
-def test_an_altered_entrypoint_in_the_own_dockerfile_example_is_caught() -> None:
-    entrypoint = 'ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]'
-    edited = own_dockerfile_example(README).replace(entrypoint, 'ENTRYPOINT ["orbit", "serve"]')
-    assert orbit_steps(edited) != orbit_steps(stages(DOCKERFILE)[-1].body)
-
-
-def test_an_altered_launcher_in_the_own_dockerfile_example_is_caught() -> None:
-    edited = own_dockerfile_example(README).replace("/usr/local/bin/orbit", "/usr/bin/orbit")
-    assert launchers(edited) != launchers(stages(DOCKERFILE)[-1].body)
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (" /home/orbit/.claude\n", " /home/orbit/.claude /home/orbit/.cache\n"),
+        ("    GIT_CONFIG_COUNT=1 \\\n", "    ORBIT_EXTRA=1 \\\n    GIT_CONFIG_COUNT=1 \\\n"),
+        ("CMD []\n", "CMD []\nRUN true\n"),
+    ],
+)
+def test_a_final_stage_step_the_example_lacks_is_caught(old: str, new: str) -> None:
+    edited = DOCKERFILE.replace(old, new)
+    assert edited != DOCKERFILE
+    assert example_steps(README) != repeated_steps(edited)
 
 
 def test_a_readme_without_the_own_dockerfile_example_is_reported() -> None:
