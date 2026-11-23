@@ -31,10 +31,8 @@ from orbit.agent.domain.roles import Role, check_enabled
 from orbit.agent.domain.skills import check_task_skills
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
-    CONFIGURE_CHECKS,
     INVALID,
     NOT_CONFIGURED,
-    SUPER_REVIEW,
     UNKNOWN,
     AcceptTask,
     AddTask,
@@ -425,12 +423,10 @@ class WorkCommands:
         await seat.reset()
 
     async def _fire_trigger(self, command: FireTrigger) -> None:
-        """Run the built-in trigger ``command`` names; refused for any other name, one that
-        wouldn't fire by hand, or any input, since the built-ins take none."""
+        """Run the built-in trigger ``command`` names, the super review; refused for any other
+        name, one that wouldn't fire by hand, or any input, since it takes none."""
         self._check_trigger(command)
-        configure = self._parts.turns.configure_checks
-        runs = {SUPER_REVIEW: self._super_review, CONFIGURE_CHECKS: configure}
-        await runs[command.trigger]()
+        await self._super_review()
 
     def _check_trigger(self, command: FireTrigger) -> None:
         """Refuse a trigger that isn't built in, or whose configured trigger wouldn't fire by
@@ -441,10 +437,7 @@ class WorkCommands:
             raise unknown(f"No trigger {command.trigger!r}", "the triggers are", names)
         if command.input:
             raise Refused(INVALID, f"The {command.trigger} trigger takes no input.")
-        if command.trigger == SUPER_REVIEW:
-            self._check_super_review()
-        else:
-            self._parts.turns.check_configure_checks()
+        self._check_super_review()
 
     async def _decide(self, command: DecideProposal, command_id: str) -> None:
         """Settle the proposal ``command`` decides and publish the decision; refused when none

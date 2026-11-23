@@ -1,6 +1,6 @@
-"""Each task's ``orbit.task`` span links to what started its run: the ``RunTasks`` or
-``FireTrigger`` command, or the review whose suggestions it runs, even once the run starts again
-after Claude's usage limit or an outage of its API stopped it."""
+"""Each task's ``orbit.task`` span links to what started its run: the ``RunTasks`` command, or
+the review whose suggestions it runs, even once the run starts again after Claude's usage limit
+or an outage of its API stopped it."""
 
 import asyncio
 from collections.abc import Mapping
@@ -14,9 +14,7 @@ from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.review_trace import REVIEW_SPAN
 from orbit.agent.application.task_trace import TASK_SPAN
 from orbit.protocol import (
-    CONFIGURE_CHECKS,
     AddTask,
-    FireTrigger,
     Notice,
     ResumeStorage,
     RunTasks,
@@ -26,7 +24,6 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     START,
     Call,
-    Configurator,
     FakeStore,
     FakeTree,
     Script,
@@ -35,7 +32,6 @@ from tests.agent_fakes import (
     close,
     events_until,
     idle,
-    no_steps,
     payloads,
     publish,
     run,
@@ -195,16 +191,6 @@ async def test_a_run_an_outage_stopped_started_again_once_a_halt_lifts_links_to_
     again = task_spans(traced, "1")[-1]
     assert attributes(again)["orbit.task.status"] == "completed"
     assert linked_to(again, run_tasks)
-
-
-async def test_a_configurator_run_links_to_its_fire_trigger_command() -> None:
-    traced = Traced()
-    plane, _ = traced_plane(traced, Configurator(), verification=no_steps())
-    await send(plane, FireTrigger(trigger=CONFIGURE_CHECKS))
-    await events_until(plane, idle())
-    await close(plane)
-
-    assert linked_to(traced.task(), traced.command("fire_trigger"))
 
 
 async def test_a_run_of_the_work_a_review_queued_links_its_tasks_to_that_review() -> None:

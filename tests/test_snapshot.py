@@ -14,7 +14,6 @@ from orbit.agent.application.startup_check import CheckSite, StartupCheck
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.usage import UsageReport
 from orbit.protocol import (
-    CONFIGURATOR,
     PLANNER_LANE,
     STARTUP_TASK,
     WORK_LANE,
@@ -40,6 +39,8 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     CLAUDE_MODELS,
     LIMITS,
+    PROPOSER,
+    PROPOSING_ROLES,
     STEP,
     FakeTree,
     Source,
@@ -56,7 +57,7 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.connection_helpers import published
-from tests.proposal_fakes import CONFIGURE, LINT, proposes
+from tests.proposal_fakes import LINT, PROPOSE, proposes
 from tests.waiting import eventually
 
 
@@ -149,8 +150,8 @@ async def test_with_no_usage_fetched_the_catalog_is_followed_by_the_snapshot() -
 
 
 async def proposal_waiting(session: WorkspaceHost) -> ChecksProposed:
-    """Run a configurator task in ``session`` up to the proposal it waits on."""
-    await send(session, AddTask(task=CONFIGURE))
+    """Run a proposer's task in ``session`` up to the proposal it waits on."""
+    await send(session, AddTask(task=PROPOSE))
     await send(session, RunTasks())
     events = await events_until(session, of_type(ChecksProposed))
     proposal = events[-1]
@@ -159,12 +160,13 @@ async def proposal_waiting(session: WorkspaceHost) -> ChecksProposed:
 
 
 def proposing() -> WorkspaceHost:
-    """A session whose configurator proposes a lint step for the frontend to decide on."""
+    """A session whose proposer proposes a lint step for the frontend to decide on."""
     replies: list[str] = []
     session, _, _ = session_for(
         proposes({"steps": [LINT]}, replies=replies),
         verification=verified(Steps(True, True)),
         tree=FakeTree(),
+        roles=PROPOSING_ROLES,
     )
     return session
 
@@ -191,7 +193,7 @@ async def test_an_unanswered_call_is_an_open_request_of_its_agent_until_replied_
     await session.close()
 
     [request] = waiting.open_requests
-    assert (waiting.agent_id, waiting.role, waiting.task_id) == ("agent-1", CONFIGURATOR, "1")
+    assert (waiting.agent_id, waiting.role, waiting.task_id) == ("agent-1", PROPOSER, "1")
     assert request.tool == "propose_checks"
     assert all(not agent.open_requests for agent in agents)
 

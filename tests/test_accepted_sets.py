@@ -1,6 +1,6 @@
 """Accepted sets and triggers: merged over those configured, as the config they're written into
-reads them, and used from the next task on: told to the next configurator, the trigger running
-its set at its commit count, and a set come to hold merges holding them as it fails."""
+reads them, and used from the next task on: the trigger running its set at its commit count, and
+a set come to hold merges holding them as it fails."""
 
 import asyncio
 from collections.abc import Callable
@@ -16,32 +16,29 @@ from orbit.agent.domain.checks import (
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import (
-    CONFIGURE_CHECKS,
     TASK_CHECKS,
     AgentStarted,
     Event,
-    FireTrigger,
     TasksChanged,
 )
 from tests.agent_fakes import (
     LINT,
+    PROPOSING_ROLES,
     TRIGGERS,
-    Configurator,
     FakeTree,
     Script,
     Steps,
     claims_done,
     holds_of,
-    send,
+    run,
     session_for,
     sets_of,
     settle,
     start,
-    until_idle,
     verified,
 )
 from tests.merge_hold_helpers import LandingTree, Seen, SetSteps
-from tests.proposal_fakes import Review, proposes
+from tests.proposal_fakes import PROPOSE, Review, proposes
 from tests.waiting import eventually
 
 MUTATION = VerificationStep("Mutation", ("mutmut", "run"), "mutation")
@@ -66,7 +63,7 @@ def mutation_proposal(**trigger: object) -> dict[str, object]:
 
 
 def proposing(proposal: dict[str, object]) -> Script:
-    """A configurator that proposes ``proposal`` and completes."""
+    """A proposer that proposes ``proposal`` and completes."""
     script: Script = proposes(proposal, replies=[])
     return script
 
@@ -133,25 +130,6 @@ def test_a_proposed_trigger_is_merged_over_the_built_in_one_of_its_name() -> Non
 # Used from the next task on
 
 
-async def test_the_next_configurator_is_told_the_accepted_set_its_steps_effect_and_trigger() -> (
-    None
-):
-    configurator = Configurator()
-    session, _, _ = session_for(
-        proposing(mutation_proposal()),
-        configurator,
-        verification=verified(Steps(*[True] * 4)),
-        proposal_review=Review(ProposalDecision("accept")),
-    )
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
-    await asyncio.wait_for(until_idle(session), 5)
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
-    await asyncio.wait_for(until_idle(session), 5)
-    [prompt] = configurator.tasks
-    assert "Task checks: every task, when orbit opens\n- Lint: ruff check" in prompt
-    assert "Set mutation: every 10 commits, holds merges\n- Mutation: mutmut run" in prompt
-
-
 def checkers(events: list[Event]) -> list[AgentStarted]:
     return [e for e in events if isinstance(e, AgentStarted) and e.agent_id == "set-mutation"]
 
@@ -178,9 +156,9 @@ async def test_the_accepted_trigger_runs_its_set_at_its_commit_count() -> None:
         tree=FakeTree(),
         review=True,
         triggers=NO_REVIEW,
+        roles=PROPOSING_ROLES,
     )
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
-    await asyncio.wait_for(until_idle(session), 5)
+    await asyncio.wait_for(run(session, PROPOSE), 5)
     await start(session, "One.", "Two.")
     events = await asyncio.wait_for(settle(session, until=landed(3)), 10)
     await session.close()
@@ -197,10 +175,10 @@ async def test_a_set_the_accepted_checks_make_hold_merges_holds_them_on_its_next
         proposal_review=Review(ProposalDecision("accept")),
         tree=LandingTree(),
         triggers=NO_REVIEW,
+        roles=PROPOSING_ROLES,
     )
     seen = Seen(session)
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
-    await asyncio.wait_for(until_idle(session), 5)
+    await asyncio.wait_for(run(session, PROPOSE), 5)
     sets, holds = sets_of(session), holds_of(session)
     assert sets is not None and holds is not None and not holds.held
 

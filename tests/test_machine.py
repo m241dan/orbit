@@ -1,4 +1,4 @@
-"""The machine line a configurator is told: how many CPUs and how much memory the machine has."""
+"""The machine line a trigger's {checks} tells: how many CPUs and how much memory there is."""
 
 import pytest
 

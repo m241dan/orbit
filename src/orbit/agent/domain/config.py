@@ -11,7 +11,7 @@ from pydantic_core import PydanticCustomError
 
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.checks import Setup, VerificationConfig, check_sets
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.config_errors import ConfigError, refuse_removed_tables, validation_problems
 from orbit.agent.domain.layers import (
     NO_USER_ROLES,
     Layer,
@@ -276,9 +276,11 @@ def load_layered(
     :func:`~orbit.agent.domain.mcp_servers.merge_servers`).
 
     Raises :class:`ConfigError` naming the first setting of a later version of orbit ``data`` sets,
-    if any, ahead of anything else, then saying what became of a built-in role it sets that orbit no
-    longer ships (see :data:`~orbit.agent.domain.roles.RETIRED_ROLES`), then showing the new form
-    of each role's tools it gives the old way (see
+    if any, ahead of anything else, then each removed table it sets, such as
+    ``[roles.configurator]`` (see :func:`~orbit.agent.domain.config_errors.refuse_removed_tables`),
+    then saying what became of a built-in role it sets that orbit no longer ships (see
+    :data:`~orbit.agent.domain.roles.RETIRED_ROLES`), then showing the new form of each role's
+    tools it gives the old way (see
     :func:`~orbit.agent.domain.roles.old_tools_problems`); otherwise naming each
     problem if it's invalid, as it is when a set's table is for a set no step is in (see
     :func:`~orbit.agent.domain.checks.check_sets`), a trigger breaks a rule of
@@ -293,6 +295,7 @@ def load_layered(
     problems but for those of its server overrides.
     """
     _refuse_later_settings(data)
+    refuse_removed_tables(data)
     roles = data.get("roles", {})
     if not isinstance(roles, dict):
         return LayeredConfig(_validated(data), {})  # Refused: the roles aren't a table.

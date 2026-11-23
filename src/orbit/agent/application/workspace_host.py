@@ -299,7 +299,7 @@ class WorkspaceHost:
     tasks and its lane, unless an enabled role shares it; it queues no reviews, and the work
     asked of it is refused.
 
-    A task whose role works in the worktree, such as a coder's or configurator's, takes one of
+    A task whose role works in the worktree, such as a coder's, takes one of
     :attr:`coder_slots` as it starts, waiting in line for one while every one is taken, and
     gives it back once it ends; the control plane serving the host shares its slots across its
     workspaces.
@@ -749,7 +749,6 @@ class WorkspaceHost:
             self._work,
             self._lanes,
             self._tasks,
-            self._verifier,
             self._desk,
             self._events.put_nowait,
             self._gate,
@@ -757,7 +756,6 @@ class WorkspaceHost:
             lambda: self._states.check(),
             self._lanes.work,
             self._outages,
-            self._triggers,
         )
         return WorkTurns(parts)
 

@@ -63,7 +63,6 @@ STRIP = [
     "planner",
     "experimenter",
     "coder",
-    "configurator",
     "review",
     "super-review",
 ]
@@ -121,7 +120,6 @@ def test_the_shipped_triggers_drop_the_reviewer_tab_and_pin_review_and_super_rev
         "planner",
         "experimenter",
         "coder",
-        "configurator",
         REVIEW,
         trigger_tab_key("super-review"),
     ]
@@ -305,7 +303,6 @@ def test_a_tasks_notes_go_under_the_tab_its_agent_writes_into() -> None:
         (task("coder", "super-merge-pass"), "coder"),
         (task("coder", "manual"), "coder"),
         (task("coder", "startup-fix"), "coder"),
-        (task("configurator", "configure-checks"), "configurator"),
         (task("reviewer", "manual"), None),
         (task("bugs-reviewer", "nowhere"), None),
         (None, None),
@@ -335,7 +332,7 @@ async def test_with_the_shipped_catalog_the_strip_has_review_tabs_and_no_reviewe
 async def test_a_lens_agents_entries_go_to_the_review_tab_labelled_by_role_marking_it() -> None:
     shell = Shell()
     await shell.feed(CATALOG, started("agent-1", BUGS_REVIEWER, "review"), said("agent-1"))
-    assert shell.tab_strip == [*STRIP[:5], "● review *", "super-review"]
+    assert shell.tab_strip == [*STRIP[:4], "● review *", "super-review"]
     entries = shell.window.conversation.entries(REVIEW)
     assert [entry.text for entry in entries] == ["▶ agent-1 (bugs-reviewer) started", "hmm"]
     assert entries[-1].speaker == BUGS_REVIEWER
@@ -352,11 +349,11 @@ async def test_two_lens_agents_running_at_once_both_write_into_the_review_tab() 
     )
     await shell.click_tab("● review *")
     assert shell.shown()[-2:] == ["one", "two"]
-    assert shell.tab_strip[5] == "● review"
+    assert shell.tab_strip[4] == "● review"
     await shell.feed(exited("agent-1"))
-    assert shell.tab_strip[5] == "● review"
+    assert shell.tab_strip[4] == "● review"
     await shell.feed(exited("agent-2"))
-    assert shell.tab_strip[5] == "review"
+    assert shell.tab_strip[4] == "review"
 
 
 async def test_a_second_lens_agent_of_a_role_is_numbered_and_headed_when_it_speaks() -> None:
@@ -407,7 +404,7 @@ async def test_a_merge_pass_tasks_notes_go_under_the_review_tab_marking_it() -> 
     tasks = TasksChanged(tasks=(task("reviewer", "merge-pass", "5"),))
     skipped = VerificationSkipped(task_id="5", reason="no_changes")
     await shell.feed(CATALOG, tasks, TaskStarted(task_id="5"), skipped)
-    assert shell.tab_strip == [*STRIP[:5], "review *", "super-review"]
+    assert shell.tab_strip == [*STRIP[:4], "review *", "super-review"]
     entries = shell.window.conversation.entries(REVIEW)
     assert [entry.text for entry in entries] == [
         "Task 1: do 5",
@@ -468,7 +465,7 @@ async def test_a_lens_agent_running_from_before_the_log_writes_into_the_review_t
     agents = (running("agent-7", BUGS_REVIEWER, "review"),)
     await shell.feed(CATALOG, EMPTY.model_copy(update={"agents": agents}))
     await shell.feed(said("agent-7"))
-    assert shell.tab_strip[5] == "● review *"
+    assert shell.tab_strip[4] == "● review *"
     assert shell.window.conversation.entries(REVIEW)[-1].speaker == BUGS_REVIEWER
 
 
@@ -480,4 +477,4 @@ async def test_the_widget_shows_the_review_tabs_the_catalog_names() -> None:
     app = OrbitApp(session)
     async with app.run_test() as pilot:
         await feed_events(session, pilot, CATALOG, started("agent-1", BUGS_REVIEWER, "review"))
-        assert tab_strip(app) == [*STRIP[:5], "● review", "super-review"]
+        assert tab_strip(app) == [*STRIP[:4], "● review", "super-review"]

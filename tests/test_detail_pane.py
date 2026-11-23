@@ -116,7 +116,7 @@ async def test_a_dialog_over_the_conversation_leaves_the_pane_open() -> None:
     async with app.run_test(size=(80, 30)) as pilot:
         await feed_events(session, pilot, read("c1"), done("c1", "x"))
         await inspecting(pilot)
-        await pilot.press("ctrl+e")
+        await pilot.press("ctrl+n")
         assert isinstance(app.screen, ConfirmScreen)
         await pilot.press("n")
         assert pane(app).opened and app.focused is app.query_one(Transcript).shown

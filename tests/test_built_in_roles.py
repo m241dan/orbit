@@ -9,10 +9,9 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.skill_delivery import SkillDelivery
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.external.built_in_roles import read_built_in_roles, read_instruction_files
-from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library, skill_names
+from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     LENS_REVIEWERS,
@@ -144,29 +143,6 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "consult_limit_per_hour": 6,
         "copy_ttl_hours": 24,
         "skills": (),
-    },
-    "configurator": {
-        "model": None,
-        "tools": {
-            "orbit": ("get_task", "propose_checks", "report_progress", "give_up"),
-            "workspace": "read",
-            "web": True,
-            "mcp": (),
-        },
-        "blocking_findings": False,
-        "verify": False,
-        "timeout_minutes": None,
-        "lane": "work",
-        "workspace": "worktree",
-        "conversation": False,
-        "merge": False,
-        "enabled": True,
-        "effort": None,
-        "runtime": "claude",
-        "consults": (),
-        "consult_limit_per_hour": 6,
-        "copy_ttl_hours": 24,
-        "skills": ("python", "cpp"),
     },
 }
 """Each built-in role's fields but its instructions: those orbit has always had, where it
@@ -311,35 +287,6 @@ def test_the_review_roles_and_planner_read_but_leave_changes_to_the_coder() -> N
     roles = read_built_in_roles()
     for name in ("reviewer", "style-reviewer", "planner"):
         assert "read and search the code" in roles[name].instructions
-
-
-def test_the_configurator_looks_for_the_projects_own_checks() -> None:
-    instructions = read_built_in_roles()["configurator"].instructions
-    for hint in ("pre-commit", "package.json", "pyproject.toml", "Makefile", "quick", "setup"):
-        assert hint in instructions
-    assert "your work is reading and proposing" in instructions
-
-
-def test_the_configurator_proposes_from_the_suggested_checks_of_the_skills_that_fit() -> None:
-    instructions = read_built_in_roles()["configurator"].instructions
-    assert "Suggested checks of the language skills that fit the project" in instructions
-
-
-def test_the_configurator_sets_up_the_include_checker_before_proposing_it() -> None:
-    instructions = " ".join(read_built_in_roles()["configurator"].instructions.split())
-    assert "`python3 tools/check_includes.py`: copy `cpp`'s `scripts/check_includes.py`" in (
-        instructions
-    )
-    assert "to `tools/check_includes.py`, and write `include-rules.toml`" in instructions
-    assert "with the user" in instructions
-
-
-def test_the_configurator_is_launched_with_the_python_and_cpp_skills(tmp_path: Path) -> None:
-    library = read_skill_library(str(tmp_path))
-    delivery = SkillDelivery(library, (), lambda agent_id: None)
-    told = delivery.instructions(read_built_in_roles()["configurator"], None)
-    for name in ("python", "cpp"):
-        assert library.skills[name].body.rstrip() in told, name
 
 
 def test_the_readme_lists_each_built_in_roles_tools() -> None:
@@ -703,9 +650,3 @@ def test_the_coder_keeps_tests_independent_as_code_style_says() -> None:
     text = role_text("coder")
     assert text.endswith(CODER_DEFERS_TEST_ISOLATION)
     assert "isolated from real files" not in text
-
-
-def test_the_configurator_proposes_slower_checks_as_sets_with_triggers() -> None:
-    instructions = read_built_in_roles()["configurator"].instructions
-    for hint in ("task checks", "named sets", "every 10 commits", "holds merges", "by hand"):
-        assert hint in instructions

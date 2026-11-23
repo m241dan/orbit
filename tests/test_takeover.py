@@ -14,10 +14,12 @@ from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import (
     BUSY,
-    CONFIGURE_CHECKS,
+    CODER,
     INTERNAL,
     INVALID,
     STORAGE_FAILED,
+    SUPER_LENS_REVIEWERS,
+    SUPER_REVIEW,
     ActivateSession,
     AddTask,
     Catalog,
@@ -43,13 +45,14 @@ from tests.agent_fakes import (
     COMMAND_ID,
     LOCK_RETRY,
     OWNER,
+    SHIPPED_TRIGGERS,
     Call,
-    Configurator,
     FakeFallback,
     FakeLock,
     FakeStore,
     FakeTree,
     Steps,
+    board,
     claims_done,
     commands_of,
     events_until,
@@ -61,6 +64,7 @@ from tests.agent_fakes import (
     review_count_of,
     send,
     session_for,
+    settle,
     sole,
     switcher_of,
     tasks_of,
@@ -679,12 +683,14 @@ class BlockedRecovery:
 async def test_work_sent_while_taking_over_runs_after_the_work_queued_before() -> None:
     lock, recovery = FakeLock(), BlockedRecovery()
     session, _, launcher = session_for(
-        Configurator(),
-        claims_done,
+        *[claims_done] * 4,  # The coder's task, then the super review's three lenses.
         verification=verified(Steps(True)),
         owner=OWNER,
         lock=lock,
         recover=recovery,
+        tree=FakeTree(),
+        review=True,
+        triggers={SUPER_REVIEW: SHIPPED_TRIGGERS[SUPER_REVIEW]},
     )
     await send(session, AddTask(task=TaskSpec(prompt="Add a flag.")))
     await send(session, RunTasks())
@@ -693,15 +699,15 @@ async def test_work_sent_while_taking_over_runs_after_the_work_queued_before() -
 
     taking = asyncio.create_task(send(session, TakeOwnership(take=True)))
     await recovery.started.wait()
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
+    await send(session, FireTrigger(trigger=SUPER_REVIEW))
     assert launcher.launches == []
     queued_then = session.queued_work
-    assert queued_then == (RunTasks(), FireTrigger(trigger=CONFIGURE_CHECKS))
+    assert queued_then == (RunTasks(), FireTrigger(trigger=SUPER_REVIEW))
     recovery.release.set()
     await taking
-    events = await events_until(session, idle())
+    events = await asyncio.wait_for(settle(session), 10)
 
-    assert len(launcher.launches) == 2  # The configurator goes first, as it does while running.
+    assert [state.task.role for state in board(events)] == [CODER, *SUPER_LENS_REVIEWERS]
     assert not any(isinstance(event, ErrorOccurred) for event in events)
     assert session.queued_work == ()
     await session.close()

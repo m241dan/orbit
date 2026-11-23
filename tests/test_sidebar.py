@@ -96,7 +96,7 @@ async def test_ctrl_b_while_typing_leaves_the_sidebar_alone() -> None:
 async def test_ctrl_b_does_nothing_over_a_modal_screen() -> None:
     app = OrbitApp(FakeSession())
     async with app.run_test() as pilot:
-        await pilot.press("ctrl+e", "ctrl+b")
+        await pilot.press("ctrl+n", "ctrl+b")
         assert len(app.screen_stack) == 2
         await pilot.press("escape")
         assert sidebar_shown(app)

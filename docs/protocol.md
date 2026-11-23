@@ -95,7 +95,7 @@ its id, label, path, sessions and `read_only`, true when another orbit owns its 
 URL, whose directory purging it deletes, then the agents' roles, the triggers (see
 [Trigger tabs](#trigger-tabs)) and the lanes, each listed if any workspace served has it: a role that's disabled (`enabled = false`) is left out, as
 are the triggers that queue only disabled roles' tasks (`super-review` once its three lens
-reviewers are, `configure-checks` the configurator's) and its lane, unless an enabled role shares it. An agent role is `conversational`
+reviewers are) and its lane, unless an enabled role shares it. An agent role is `conversational`
 when the user can message it: the planner, and any other enabled role with `conversation = true`,
 whose lane is listed too. Each agent role also carries its `lane` and the defaults of a task in
 it, its `model`, `workspace_level`, `web`, `tool_access` and `effort`, as a `Settings` holds
@@ -477,7 +477,7 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   lane of its own (a lane other than the work lane whose tasks start by themselves, such as a
   custom role's), a `review` of task `task_id`, the task
   whose work it reviews, a `planner` turn and the `startup_check`, whose `task_id` is null. A server runs at most
-  `max_coders` tasks whose roles work in the worktree, such as the coder's and the configurator's,
+  `max_coders` tasks whose roles work in the worktree, such as the coder's,
   at once across its workspaces (see the README); a
   task run whose next such task waits for one has `waiting_for_coder` with `position`, its place
   in line, 1 next, across every workspace, and `busy`, how many coders hold the slots meanwhile;
@@ -494,7 +494,7 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   one as on `DEFAULT_RUNTIME`, Claude, the only runtime before it. All three are set as the run
   stops and cleared once it starts again, once its wait is cancelled (`CancelTurn`), dropped (a
   switch to another session, or the server closing), or replaced by a run the user starts
-  (`RunTasks`, or `FireTrigger` for `configure-checks`); a wait that ends while storage is halted
+  (`RunTasks`); a wait that ends while storage is halted
   keeps them until the halt lifts. All three are null for any other session. Meanwhile the work
   lane waits, keeping its order, and the lanes whose tasks start by themselves start none whose
   role runs on the paused runtime, running their tasks on other runtimes.
@@ -560,7 +560,7 @@ close the offer they show.
 
 ## The user's messages and decisions
 
-A configurator's proposal reaches the frontend as `ChecksProposed(agent_id, task_id, steps,
+An agent's proposal of checks reaches the frontend as `ChecksProposed(agent_id, task_id, steps,
 setup, sets, triggers, reports)`, once its checks all passed: each `ProposedStep` has its `name`,
 its `command` and the named `set` it's in, null for one of the task checks; `sets` says whether
 each set the steps are in holds merges, by name; `triggers` holds the `ProposedTrigger`s that

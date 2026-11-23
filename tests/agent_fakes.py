@@ -90,6 +90,7 @@ from orbit.agent.external.mcp_host import list_every_tool
 from orbit.protocol import (
     AGENT_FAILED,
     BUILT_IN_ROLE_NAMES,
+    CODER,
     LENS_REVIEWERS,
     PLANNER,
     PROTOCOL_VERSION,
@@ -160,6 +161,30 @@ def with_orbit_tools(role: Role, tools: tuple[str, ...], **fields: object) -> Ro
     table, with ``fields`` changed too."""
     table = role.tools.model_copy(update={"orbit": tools})
     return role.model_copy(update={**fields, "tools": table})
+
+
+PROPOSER = "proposer"
+"""A project's own role that proposes checks with ``propose_checks``, as no shipped role does."""
+
+PROPOSER_ROLE = ROLES[CODER].model_copy(
+    update={
+        "instructions": "You propose this project's checks.",
+        "skills": (),
+        "verify": False,
+        "merge": False,
+        "tools": ROLES[CODER].tools.model_copy(
+            update={
+                "orbit": ("get_task", "propose_checks", "report_progress", "give_up"),
+                "workspace": "read",
+            }
+        ),
+    }
+)
+""":data:`PROPOSER`'s role: it works in the worktree, in the work lane, proposing checks without
+being verified or merging."""
+
+PROPOSING_ROLES = {**ROLES, PROPOSER: PROPOSER_ROLE}
+"""The built-in roles and :data:`PROPOSER`."""
 
 
 ONE_AT_A_TIME = ReviewLimits(slots=1)
@@ -1664,8 +1689,8 @@ def stepless(tasks: Tasks) -> Verifier:
     return Verifier(no_steps(), tasks, unheard)
 
 
-class Configurator:
-    """A configurator that fetches its task, records it, and stops without proposing."""
+class Proposer:
+    """A proposer that fetches its task, records it, and stops without proposing."""
 
     def __init__(self) -> None:
         self.tasks: list[str] = []

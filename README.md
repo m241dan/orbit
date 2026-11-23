@@ -102,7 +102,6 @@ In the app:
 | `ctrl+t` | Jump to the **planner** tab; again, to each other conversational role's tab in turn, and from the last, back to the tab you were on (with the built-in roles alone, the planner tab, the experimenter's, and back) |
 | `ctrl+r` | Run the tasks that haven't completed yet (without task checks, their work lands unverified; see [Verification steps](#verification-steps)) |
 | `ctrl+g` | Ask for a super review of the whole codebase now (works while tasks run; hidden while the `style-reviewer`, `drift-reviewer` and `scaling-reviewer` are all disabled) |
-| `ctrl+e` | Set up (or redo) the verification steps: after you confirm (`y` to go ahead, `n`/`esc` to cancel), queue a configurator task first and run it (see [Setting up verification](#setting-up-verification); hidden while the `configurator` is disabled) |
 | `ctrl+f` | Release the merge hold by hand, though the sets holding it haven't passed: after you confirm (`y` to release, `n`/`esc` to cancel), the work waiting lands (see [Verification steps](#verification-steps); shown only while merges are held) |
 | `ctrl+o` | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (default, then its runtime's aliases: fable, opus, sonnet, haiku and those your `config.toml` adds, each with the id it resolves to muted beside it when that's another; see [Models and their aliases](#models-and-their-aliases); new tasks opened there default to it too) |
 | `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [How agents reach orbit](#how-agents-reach-orbit)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |
@@ -116,7 +115,6 @@ In the app:
 | `ctrl+x` | Stop the turn of the conversational role whose tab is shown, or the planner's on any other tab, leaving the task run going |
 | `ctrl+n` | Reset the conversational role whose tab is shown, or the planner on any other tab: after you confirm (`y` to go ahead, `n`/`esc` to cancel), end its conversation so the next prompt starts a fresh one, the planner's with its role read again from `.orbit/config.toml` and your `config.toml` (see [Planning with the planner](#planning-with-the-planner)) |
 | `enter` / `esc` | On a storage halt: try again, or close it; `j`/`k` (or the arrow keys) scroll a long explanation (see [Storage failures](#storage-failures)) |
-| `a` / `r` / `x` | On a proposal of checks: accept it, ask for changes (type them, `enter` sends, `esc` goes back), or end the task (see [Setting up verification](#setting-up-verification)) |
 | `ctrl+c` | Quit |
 
 In a picker, `j`/`k` (or the arrow keys) move and `enter` chooses. In the list of sessions, `r`
@@ -420,7 +418,7 @@ agent's id in a muted row whenever the speaker changes, its tool calls, prefixed
 its requests to orbit and orbit's replies (`agent-1 → orbit complete_task … ✓ …`) in their own
 colour. The tabs above it narrow it: **All** shows everything,
 then come a pinned tab for each built-in role, labelled by its name: **planner**,
-**experimenter**, **coder**, **reviewer** and **configurator**, but that of a role whose agents
+**experimenter**, **coder** and **reviewer**, but that of a role whose agents
 start only from triggers with a `tab` (see [Triggers](#triggers)), which with the shipped
 triggers leaves out **reviewer**, as only `merge-pass` and `super-merge-pass` queue its tasks; then
 one for each tab the triggers name, labelled by it, with the shipped ones **review**, which the
@@ -634,7 +632,7 @@ when a limit still reached stops it again at once. The conversation says when
 (`Claude's usage limit is reached, so the run stopped. It starts again by itself at Wed 21 Oct
 18:01 UTC; ctrl+r starts it now and ctrl+s cancels that.`) and again as it starts. The task that
 hit the limit runs again first, afresh, as any rerun does. While the run waits, `ctrl+r` starts it
-at once, as does a confirmed `ctrl+e`, configurator first; `ctrl+s` cancels the wait (`The run
+at once; `ctrl+s` cancels the wait (`The run
 won't start again by itself.`), and switching sessions or quitting drops it. [docs/00016-bugfix-fix-chains-and-usage-limits.md](docs/00016-bugfix-fix-chains-and-usage-limits.md)
 records the requirements.
 
@@ -842,8 +840,8 @@ over. It's listed in the agents pane as `startup-check`, where `c` cancels it. W
 the conversation notes `✅ Startup check passed`, or on a failure the step that failed (`setup`
 if the setup command did) and its output, with a 📝 draft task "Fix failing check:
 <step>" whose prompt holds that output, from the `startup-fix` trigger (its origin
-`startup-fix`; none while the `coder` is disabled), and a reminder that `ctrl+e` reconfigures the
-steps if they're what's wrong. Having no task checks skips it, and
+`startup-fix`; none while the `coder` is disabled), and a reminder to work with the planner to
+change the steps if they're what's wrong. Having no task checks skips it, and
 `[triggers.startup-check] enabled = false` turns it off, as
 `[triggers.startup-fix] enabled = false` does the draft.
 
@@ -852,8 +850,8 @@ task's verification is skipped (`⏩ Verification skipped: no verification steps
 and nothing is held back, in the work lane or the lanes that start by themselves, so a task a
 trigger queues, such as a super review, runs as it would with checks. The conversation says so at
 startup (`No verification steps — work with the planner to set them up.`), and the verification
-panel says the same while no steps are reported. No configurator starts by itself; `ctrl+e` still
-starts one (see [Setting up verification](#setting-up-verification)).
+panel says the same while no steps are reported (see
+[Setting up verification](#setting-up-verification)).
 
 When a task's work lands and changes `.orbit/config.toml`, orbit reads the file's
 `[[verification.steps]]`, `[verification.sets]`, `[setup]` and `[triggers]` again and uses them
@@ -892,113 +890,42 @@ an agent can explain the failure but can't fix it.
 
 ### Setting up verification
 
-Checks are now set up with the planner: ask it for them, and it plans tasks that write
-`.orbit/config.toml`'s `[verification]`, `[setup]` and `[triggers]`, which orbit picks up when the
-task that changes the file lands (see [Planning with the planner](#planning-with-the-planner) and
-[Verification steps](#verification-steps)). The configurator described below still works until
-it's removed.
+Checks are set up with the planner, like any other work: ask it for them (the conversation's
+`No verification steps — work with the planner to set them up.` is the prompt to), and it plans
+tasks whose coder edits `.orbit/config.toml`. Its instructions carry what to look for: the checks
+the project already runs, in its CI workflows, `.pre-commit-config.yaml`, `pyproject.toml`,
+`package.json` scripts, the Makefile and so on, alongside the Suggested checks of the language
+skills that fit it (`python`'s and `cpp`'s `checks.md`, each a table of what a check catches, its
+tool and command, and where it fits). Three parts of the file make up the checks (see
+[Verification steps](#verification-steps) for their format):
 
-A task in the `configurator` role works out a project's verification steps for you. Its agent
-inspects the repository (CI workflows, `.pre-commit-config.yaml`, `package.json` scripts,
-`pyproject.toml`, the Makefile and so on) and proposes the checks the project already uses,
-alongside those its language skills suggest (the `configurator`'s skills are `python` and `cpp`,
-each with a Suggested checks table of what a check catches, its tool and command, and where it
-fits), quick ones first, plus a setup command and the files whose changes should rerun it. Quick
-checks it proposes as task checks; slower ones, such as mutation testing or benchmarks, in named
-sets, each with the triggers that would run it (such as every 10 commits, or by hand) and whether
-it holds merges when it fails (see [Verification steps](#verification-steps)). With a mutation
-testing or benchmark set it also proposes a report, routing the set's failures to the lens the
-Suggested checks name, `tests-reviewer` or `scaling-reviewer`, with a prompt of its own, unless
-you drop it. It's told this machine's size, how many CPUs and how much memory, read when orbit
-opens the workspace, and sets each build and test step's parallelism to fit it (such as `cmake
---build build/asan -j 2`), with headroom for sanitizer builds. It doesn't edit files.
+- `[verification]`: the steps, each one program and its arguments with no shell, in check mode
+  and with quiet output, quick ones first, its build and test parallelism set for this machine.
+  Steps in no set are the task checks, run before every task lands; slower ones, such as mutation
+  testing or benchmarks, go in named sets, and `[verification.sets.<name>]` gives a set
+  `holds_merges = true` when the project can't ship without it.
+- `[setup]`: the command that makes a fresh worktree ready, such as `uv sync --frozen`, and the
+  files whose changes run it again, usually the lock file.
+- `[triggers]`: what runs each named set, every so many commits (`on = "commits"`, `every = 10`,
+  `checks = "<set>"`) or by hand, and the `set_finished` triggers that hand a set's failures to a
+  lens, such as mutation testing to `tests-reviewer` and benchmarks to `scaling-reviewer`, with a
+  prompt of their own (see [Triggers](#triggers)).
 
-`ctrl+e` starts one whenever you like; orbit starts none by itself (see
-[Verification steps](#verification-steps)). It asks for
-confirmation first, so a stray keypress does nothing:
-`y` goes ahead, `n` or `esc` cancels (`enter` doesn't answer). Once confirmed, it fires the
-`configure-checks` trigger (see [Triggers](#triggers)): the task, its origin `configure-checks`,
-goes to the front of the task list and runs straight away (if tasks are already running, it runs
-next). It works whether or not steps are configured: its prompt
-lists the steps and setup configured now, if any, so the agent builds on them, which makes `ctrl+e`
-the way to reconfigure too. While a configurator task is queued or running, a confirmed `ctrl+e`
-doesn't add another; the conversation says `A configurator task is already queued or running.`,
-and the one queued runs if no run is going. With `[triggers.configure-checks] enabled = false`,
-the trigger leaves the Catalog, hiding `ctrl+e`, and firing it is refused as an unknown trigger.
+The task that writes them lands unverified, as no checks were configured when it ran, and orbit
+picks the checks up as it lands: from the next task on, tasks are verified with the new task
+checks and their worktrees set up with the new setup, the task checks run at once as the startup
+check against the new base, and the sets and triggers are used as the file now reads them (see
+[Verification steps](#verification-steps)). Changing the checks later works the same way: ask the
+planner, and the change counts once its task lands.
 
-A window shows each proposal before any of it runs: the setup command and the files it watches,
-then the steps in order, each with its name and command, and the line `Nothing has run yet:
-accepting tries the setup and each step here, then saves them if all pass.` A proposal with sets shows the task checks
-first, under `Task checks: every task`, then each set under a line saying when its triggers run
-it and whether it holds merges, such as `Set mutation: every 10 commits, reports` (or `by hand`,
-`no trigger`, `holds merges`), each step keeping its number, and after its steps the lens each of
-its reports queues, such as `mutation → tests-reviewer when it fails` (or `when it finishes`).
-Then:
-
-| Key | Action |
-|---|---|
-| `a` | Accept the proposal and try it: the setup, then each step in order, those in sets included, in the agent's working directory; if all pass, the checks are saved and the task completes |
-| `r` | Ask for changes: type what should change, `enter` sends it to the agent, `esc` goes back to the proposal |
-| `x` | End the task; it's marked 🛑 cancelled |
-
-Your decision is noted in the conversation (`orbit → agent-3: proposal accepted`, `… changes
-asked for: add mypy`, `… task ended`), and orbit's reply to the agent completes its request's
-line above. A decision that's refused, or can't be sent, leaves the conversation and its proposal's
-window comes back, next if another is showing, so you can decide again. If a step fails when
-tried, the agent gets the step's name and its output and is asked to revise; its revision opens a
-new window, again before anything runs. `ctrl+s` during the trial stops it, killing the running
-step, and nothing is saved. The agent revises up to `fix_attempts` times. If it's cancelled or exits while its proposal is showing, the window
-closes and the task is cancelled. When several agents propose checks, their windows come one at a
-time, in the order they proposed.
-
-Accepted checks take effect at once. Orbit itself (not the agent) writes them into
-`.orbit/config.toml`, replacing its task checks' `[[verification.steps]]` tables, and those of
-each set the proposal has steps in, with the proposal's (each with its `set`, if it's in one), and
-its `[setup]`, and leaving every other line as it was, the comments after them included. A step
-in a set the proposal has no steps in stays as written, with its comments, after the new steps
-(or where it was, if another table comes between), so no proposed step may take its name: orbit
-refuses such a proposal, naming the step and its set, for the agent to rename it, and should the
-file have gained such a step since, the write fails, changing nothing, and the task ends in error.
-Each set the proposal has steps in gets the
-table the window showed for it: a set that holds merges gets its `[verification.sets.<name>]`
-table with `holds_merges = true`, in place of the file's table for it, and a set that reports,
-whether the proposal says so or leaves it out of its sets, loses the table it had. A set's table
-that no step is in once the checks are written goes too, so the file still loads. Each trigger
-proposed gets its `[triggers.<name>]` table, in place of the file's for it, appended if the file
-has none. Sets and triggers the proposal doesn't affect stay as they are.
-
-A report, proposed in `reports` by name, routes a set's runs to a lens role: its `set`, the
-`role` it queues, the `status` it takes (`failed`, the default, or `any`) and an inline `prompt`
-using `{set}`, `{status}`, `{commit}` and `{output}`. Accepted, it's written as a trigger table
-beside the others, such as:
-
-```toml
-[triggers.mutation-report]
-on = "set_finished"
-role = "tests-reviewer"
-when = {set = "mutation", status = "failed"}
-prompt = """Mutation testing failed at {commit}: report the surviving mutants that matter as findings.
-
-{output}"""
-```
-
-with no `status` in `when` for one on `any`. Orbit refuses a proposal, naming the report and why,
-when a report's role isn't an enabled role granted `report_finding` (`reports.mutation-report.role:
-coder isn't an enabled role granted report_finding; those are …`), its set is neither proposed nor
-configured, its prompt uses another variable (`{diff} isn't a variable of set_finished`), or its
-name is a built-in or proposed trigger's. Without a file,
-it starts one from the reference config (see [Starting from the reference config](#starting-from-the-reference-config)),
-with the steps, setup and the tables of the sets that hold merges in place of its commented-out
-examples of them, under the lines saying what they are, and the triggers and reports at the end; without a
-setup, or a set that holds merges, the example of one stays. In the worktree the change is committed as
-"Configure verification steps", with the steps listed in the body, and lands on the base like any
-task's work; with `--no-worktree` the file is written in the workspace's directory and not
-committed.
-The next task is verified with the new task checks, and its worktree set up with the new setup,
-without a restart, and the sets and triggers are used as the file now reads them: a new set runs
-when its trigger fires, a set that now holds merges holds them on its next failure, the hold of one that no longer does is dropped, and the next ctrl+e
-tells the configurator about them all. Agents can't change their checks any other way: orbit
-reads the file only at startup.
+The `configurator` role of earlier versions, with its `ctrl+e` and the `configure-checks` and
+`set-up-verification` triggers, is gone. A project file or user config that sets anything under
+`[roles.configurator]`, `[triggers.configure-checks]` or `[triggers.set-up-verification]` is
+refused at load, naming each (`roles.configurator was removed: set up verification with the
+planner.`), as is a landed one when orbit reads the checks again. A configurator task saved with a
+session, queued, running or finished, is dropped as the session opens, with one notice however
+many it held: `Dropped a configurator task saved with this session: set up verification with the
+planner.`
 
 ### Where tasks run, and how their work lands
 
@@ -1434,7 +1361,7 @@ is paused); it resumes with the next commit from one of your tasks. A review may
 refused when any task on the board, whatever its status, or any earlier suggestion of the session
 has the same title (compared on one line, ignoring case and spacing; a reworded repeat gets
 through). Each reviewer is also told the titles of the tasks still queued or running, so it can
-steer clear of them (other than the reviews and configurator tasks orbit queues for itself), and
+steer clear of them (other than the reviews orbit queues for itself), and
 the subjects of the commits that merged into the base after the last one it reviews, as they stand
 when the review starts, or starts again after a pause (the first 40, oldest first, the rest
 counted), so it can check its findings against work that may already have dealt with them, even
@@ -1602,7 +1529,6 @@ you queue keeps its own settings. Built in, every one with web access:
 | `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
 | `planner` | `propose_task`, `report_progress`, `save_report`, `list_reports`, `read_report` | no | default / `read` | `code-style` |
 | `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
-| `configurator` | `get_task`, `propose_checks`, `report_progress`, `give_up` | no | default / `read` | `python`, `cpp` |
 | `fit-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-fit` |
 | `bugs-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-bugs` |
 | `tests-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-tests` |
@@ -1895,8 +1821,7 @@ and what they run on:
   none is. A disabled `reviewer` queues no merge pass, and a disabled super-review lens is left
   out of each super review, which queues the others; with all three disabled there are no super
   reviews, however many commits land, and the `super-review` trigger leaves the Catalog, hiding
-  `ctrl+g`, as a disabled `configurator` does `configure-checks` and `ctrl+e`, and firing either
-  is then refused as an unknown trigger. A message to a disabled
+  `ctrl+g`, and firing it is then refused as an unknown trigger. A message to a disabled
   `planner`, or resetting its
   conversation, is refused (`planner is disabled in this project's configuration.`), as are adding
   a task in a disabled role, editing one into it or accepting a draft in it, naming the role, and
@@ -1927,7 +1852,7 @@ and what they run on:
   `--runtime NAME` on `orbit chat` or `orbit serve` sets it for a run. Orbit starts agents only on
   the runtimes its enabled roles run on, once it finds each one's executable on your `PATH`; one
   that's missing stops `orbit chat` with status 2 before anything runs, naming the roles, the
-  runtime and what to install (`Roles planner, coder, reviewer, configurator use
+  runtime and what to install (`Roles planner, coder, reviewer use
   the runtime claude, but claude isn't on PATH. Install Claude Code, or set those roles' runtime
   to one you have.`), and makes a workspace `orbit serve` can't open. The Catalog lists each
   role's `runtime`, and telemetry's `orbit.runtime` is it. Each runtime says what it can do:
@@ -2008,8 +1933,7 @@ workspace level, web access and effort as that workspace configures them; its **
 role's (see [Tasks](#tasks)). `ctrl+y` picks the effort of the conversational role whose tab is
 shown, or the planner's elsewhere, as `ctrl+o` and `ctrl+l` pick its model and workspace level.
 
-The `coder` works in lane `work` in a `worktree` and merges; the `configurator` works in `work` in
-a `worktree` and doesn't merge; the `reviewer` and the lens reviewers work in `review` on a
+The `coder` works in lane `work` in a `worktree` and merges; the `reviewer` and the lens reviewers work in `review` on a
 `snapshot`; the `planner` works in `planner` in your `checkout`, in conversation; all are enabled
 and run on `claude`, and none sets an effort.
 A role whose fields don't go together is refused, naming the role and the rule: `merge = true`
@@ -2234,8 +2158,7 @@ super reviews
 events queue their tasks. Orbit opening a workspace fires the `session_started` triggers, once,
 not as you switch sessions, nor while another orbit owns the repository: `startup-check` runs the
 [startup check](#verification-steps), and the step it fails fires the `startup_check_failed`
-triggers, whose `startup-fix` adds the draft fixing it. A confirmed `ctrl+e` fires
-`configure-checks` by hand (see [Verification steps](#verification-steps)). Once those have fired, the `schedule` triggers fire on their `cron`, as long as the workspace is
+triggers, whose `startup-fix` adds the draft fixing it. Once those have fired, the `schedule` triggers fire on their `cron`, as long as the workspace is
 open (below).
 `task_landed` and `task_finished` are
 the work lane's tasks' (a review's end isn't one), landings count toward the `commits` triggers
@@ -2251,8 +2174,8 @@ every = 2
 checks = "mutation"
 ```
 
-No shipped trigger listens on `set_finished`; the configurator proposes such triggers as
-reports (see [Setting up verification](#setting-up-verification)). This one hands a failing
+No shipped trigger listens on `set_finished`; the planner plans such triggers as reports (see
+[Setting up verification](#setting-up-verification)). This one hands a failing
 `mutation` run to the
 `tests-reviewer`, whose findings go through the merge pass as a set report (see
 [Reviews](#reviews)), in place of the notice:
@@ -2285,7 +2208,6 @@ The shipped triggers are data in
 | `super-merge-pass` | `reviews_finished` | `findings = "some"`, `review = "super"` | a `reviewer` task, from `merge-pass.md` | `tab = "super-review"` |
 | `super-review` | `commits` | `origin = ["manual", "planner"]` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `super-review.md` | `every = 10`, guard `suggestions-pending`, manual as `Super review`, `tab = "super-review"` |
 | `super-fix-review` | `task_landed` | `review = "batch"` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
-| `configure-checks` | `manual` | every one | a `configurator` task, from `configure-checks.md` | manual as `Set up checks` |
 | `startup-check` | `session_started` | `verification = "configured"` | runs the task checks, `checks = "task-checks"` | |
 | `startup-fix` | `startup_check_failed` | every one | a `coder` task, from `startup-fix.md` | `draft = true` |
 
@@ -2375,8 +2297,7 @@ its name in braces:
 When an event fires, each enabled trigger on it fires in turn, in configuration order (the
 shipped ones, then the project's), if its role, or one of its list's, is enabled, its `when` takes the event, its `paths`, if it has
 them, match a path the landing changed, and none of its guards holds it back. Its prompt is rendered from its template, and its task added at the end
-of the task list for its role (a `configurator`'s at the front, as the checks it sets up verify the
-rest), with that role's settings, or as a draft for you to accept with `draft = true`; the task's origin is the trigger's name, so the task list and the task's span
+of the task list for its role, with that role's settings, or as a draft for you to accept with `draft = true`; the task's origin is the trigger's name, so the task list and the task's span
 (`orbit.trigger`; see [Telemetry](#telemetry)) say which trigger queued it, and a review's
 suggestions take its task's origin, the name of the trigger that queued the review. A task whose
 role's lane starts by itself, such as `review`, starts there once the lane is free; one in the work lane
@@ -2419,9 +2340,9 @@ into one review, whose suggestions form a batch at round 1, and the super review
 and its sample. Its suggestions take its name as their origin, as its task does: those of a
 project's `[triggers.audit]` say `audit`, and, as a trigger never fires on its own tasks, their
 landings don't count toward it. Fired by hand, a trigger fires at once, whatever its `when` and
-guards, if it and its role are enabled, and its count starts again. So `super-review` and
-`configure-checks` are in the Catalog, with `ctrl+g` and `ctrl+e`, and can be fired, only while
-their triggers, as configured, would fire: a disabled trigger is left out, and one whose `role` a
+guards, if it and its role are enabled, and its count starts again. So `super-review` is
+in the Catalog, with `ctrl+g`, and can be fired, only while its trigger, as configured, would
+fire: a disabled trigger is left out, and one whose `role` a
 project sets is offered while that role is enabled, whatever the roles it replaced
 (`[triggers.super-review] role = ["arch-reviewer"]` keeps `ctrl+g` while `arch-reviewer` is
 enabled, with the three super-review lenses disabled, and hides it while `arch-reviewer` is
@@ -2608,9 +2529,7 @@ Each role names the skills its agents get in its `skills` (see
 the `coder` `code-style` and `security`, the `reviewer` those and the review lenses `review-fit`,
 `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`,
 `review-style`, `review-drift` and `review-scaling`, each lens reviewer `code-style` and its own
-lens (the `security-reviewer` `security` too), the
-`configurator` the languages `python` and `cpp`, for their suggested checks, and the
-`experimenter` none. A project's `skills` for a role replaces orbit's list
+lens (the `security-reviewer` `security` too), and the `experimenter` none. A project's `skills` for a role replaces orbit's list
 whole, so it can drop a default as well as add a skill, orbit's or its own. The reference config
 shows each built-in role's list, or, for one too long for its line, how many it holds and the
 command that lists them (`# skills: 8 of orbit's own; orbit config show roles.reviewer.skills
@@ -2910,12 +2829,12 @@ included, from its task's list, `task`. With `use = ["python", "application"]`:
 
 ```
 $ orbit config show --skills
-skill                planner   experimenter   coder    reviewer        configurator   …
-application          mapped    mapped         mapped   mapped          mapped         …
-code-style           role      —              role     role            task           …
-cpp                  —         —              task     reviewed task   role           …
+skill                planner   experimenter   coder    reviewer        …
+application          mapped    mapped         mapped   mapped          …
+code-style           role      —              role     role            …
+cpp                  —         —              task     reviewed task   …
 ...
-review-style         —         —              task     role            task           …
+review-style         —         —              task     role            …
 
 role: in the role's skills.
 task: when the task's list names it.
@@ -3287,7 +3206,7 @@ browse_root = "/srv/repos"  # the one tree frontends may browse and add from; un
 ```
 
 **Taking turns.** `max_coders` (4 unless set; 0 for no cap) caps how many tasks whose roles have
-`workspace = "worktree"`, the coder's and configurator's among the built-in roles, run at once
+`workspace = "worktree"`, the coder's among the built-in roles, run at once
 across every workspace the server serves: tasks, fixes and startup-check fixes alike. Each task takes a coder's slot as its agent starts and gives it back once it has
 ended, its verification and merge included, however it ends; while every slot is taken, it
 waits in line behind those that asked before it, and a workspace's next task joins the back, so
@@ -4092,7 +4011,7 @@ owner, such as "Read-only: an orbit chat, pid 4242 owns this repository. Tasks y
 until this orbit owns it.", and the prompt's title carries a "read-only" mark. `orbit serve`'s
 first line says so too, for each workspace it's read-only in, and the workspace's entry in its
 catalog is marked read-only. Running
-tasks (`ctrl+r`) and the triggers (`ctrl+g`, `ctrl+e`) are accepted and queued, in order, but
+tasks (`ctrl+r`) and the triggers (`ctrl+g`) are accepted and queued, in order, but
 nothing runs: no task, review, startup check or `schedule` trigger. Those an owning orbit would refuse, such as a super
 review with reviews off, are refused just the same. It notes no work left in `.git/orbit` by
 earlier runs, since what's there may be the owner's running work. The planner, the sessions, drafts
@@ -4191,8 +4110,7 @@ ended. The asker's turn hearing the replies starts its own trace too, linked to 
 consultation's span. Each review, a reviewer's or a super reviewer's, is one span,
 `orbit.review`, starting its own trace: who queued it, the commits, round and batch it reviewed,
 its cap, the suggestions it made and had refused, and what it cost. Work that runs on in the background links
-to what started it rather than nesting under it: each task's span links to the `RunTasks` (or,
-for a configurator, `FireTrigger`) command that started its run, or to the review whose
+to what started it rather than nesting under it: each task's span links to the `RunTasks` command that started its run, or to the review whose
 suggestions it runs, and keeps that link when a run the usage limit or an API outage stopped
 starts again; each review's links to the task whose landing made it due, or, for a super review,
 to the
@@ -4358,7 +4276,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     `.orbit/config.toml`, checking the skills its roles name, naming the file that named them,
     and that its `[[skills]]` paths are in the workspace, and for
     `orbit config show` what the configuration is resolved from
-    (`read_config_sources`), and writes the configurator's checks into it (`write_checks`),
+    (`read_config_sources`), and writes accepted checks into it (`write_checks`),
     starting a missing file from the reference config, and `role_instructions` the instructions files its roles and your
     personal roles name (`resolve_instructions`);
     `built_in_roles` reads the built-in roles from `instructions/roles.toml` and their
@@ -4426,7 +4344,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     the work lane: it runs the board's tasks one at a time, queues a fix after each failed step
     and lands work that passes, and `WorkTurns` (in `work_turns`) decides when it runs: when the
     user asks (`ctrl+r`), when a review queues work
-    unless the user held it, first for a configurator, which `configure-checks` queues,
+    unless the user held it,
     and again by itself once the usage limit
     that stopped it resets, timed by a
     `LimitPause` (in `limit_pause`), saying meanwhile until when, why and on which runtime it's
@@ -4436,7 +4354,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     `TaskTracing` (in `task_trace`), current while it runs so what runs it records on it, and
     linked to the span that started its run, which `WorkTurns` keeps for the run.
     `AgentRun` (in `agent_run`) sees one task through one agent, and a
-    `ProposalTrial` (in `proposal_trial`) has the user decide on the checks a configurator
+    `ProposalTrial` (in `proposal_trial`) has the user decide on the checks an agent
     proposes and tries those they accept; `AgentDesk` (in `desk`) launches agents and routes their calls by token,
     delivering each the skills it's given, in its instructions and through `read_skill`, with
     `SkillDelivery` (in `skill_delivery`), tracing each agent's process as an `orbit.agent.process` span and each of its calls as an
@@ -4453,8 +4371,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     (in `lane_runner`), which starts its tasks by itself, one at a time, or for the review lane up
     to `review_slots` at once through `SideBySide` (in `orbit.execution.side_by_side`), unless a
     halt stops it,
-    skipping those on the runtime whose pause the work lane waits out and, while verification is
-    missing, as the session's `SessionGate` says, all but the configurator's, and `Lanes` (also
+    skipping those on the runtime whose pause the work lane waits out, and `Lanes` (also
     there) holds the lanes by name; `TriggerEngine` (in `triggers`) fires the triggers on the
     events of a task's end, queuing their tasks; `ReviewLane` (in `review_lane`)
     finds the reviews due, which the lens triggers queue and it books into batches, queues
@@ -4514,9 +4431,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     `agents`: agent ids and tokens), `roles` (built-in roles, loaded from their `roles.toml` and
     given their instructions, which of a role's fields go together, and the tasks orbit queues in
     them), `config` (`OrbitConfig`: the
-    limits, roles, verification steps, setup and skills by path a project file sets over the built-in defaults, and the skills in effect), `skills` (`Skill`, `SkillFile` and `SkillLibrary`, a skill built from its folder's files with its `SKILL.md`'s front matter, `parse_front_matter`, checked as Claude Code checks skills, and the library of the package's skill folders with the project's laid over them file by file, `load_skill_library`; `check_role_skills`, which checks the skills a role names against the library; and `SkillMapping`, a `[[skills]]` entry, whose paths and skills `check_skill_mappings` checks against the paths in the project and the library), `layers` (the layers a setting comes from, the user config's role fields and personal roles, and each role resolved across them field by field), `config_report` (what `orbit config show` reports: each setting in effect by its dotted key with the layer it came from, and a key's settings; and the skill map, `skill_map`, where each role's agents get each skill), `config_update` (what `orbit init --update` adds to a project file from the reference config: the keys a table it has doesn't mention, after the table's last line, and the tables it lacks, at the end, never changing a line of it; and the lines `orbit init --roles` adds, pointing each built-in role at its copy of its instructions; and the checks the configurator writes, in place of a file's steps and setup without changing its other lines, or of the reference config's examples of them) and `config_errors` (`ConfigError`,
+    limits, roles, verification steps, setup and skills by path a project file sets over the built-in defaults, and the skills in effect), `skills` (`Skill`, `SkillFile` and `SkillLibrary`, a skill built from its folder's files with its `SKILL.md`'s front matter, `parse_front_matter`, checked as Claude Code checks skills, and the library of the package's skill folders with the project's laid over them file by file, `load_skill_library`; `check_role_skills`, which checks the skills a role names against the library; and `SkillMapping`, a `[[skills]]` entry, whose paths and skills `check_skill_mappings` checks against the paths in the project and the library), `layers` (the layers a setting comes from, the user config's role fields and personal roles, and each role resolved across them field by field), `config_report` (what `orbit config show` reports: each setting in effect by its dotted key with the layer it came from, and a key's settings; and the skill map, `skill_map`, where each role's agents get each skill), `config_update` (what `orbit init --update` adds to a project file from the reference config: the keys a table it has doesn't mention, after the table's last line, and the tables it lacks, at the end, never changing a line of it; and the lines `orbit init --roles` adds, pointing each built-in role at its copy of its instructions; and the checks an accepted proposal writes, in place of a file's steps and setup without changing its other lines, or of the reference config's examples of them) and `config_errors` (`ConfigError`,
     and what's wrong with an invalid file or proposal), `server` (`ServerSettings`, the user config's `[server]` with its `TlsSettings`, which files each TLS mode needs, where now falls in a certificate's validity, and which hosts are loopback), `certificate_list` (what `orbit certs list` shows of each certificate: its expiry, days left, fingerprint and marks), `client_bundle` (what `orbit certs client --bundle` puts in a client's bundle: the CA, its certificate and key, and the `[remotes.<name>]` lines naming them where it's unpacked, which connect to a `wss://` URL alone), `remotes` (`RemoteSettings`, a `[remotes.<name>]` table, and which credentials go together), `ownership` (`WorkspaceOwner`, who a workspace lock names, and the read-only note), `checks` (the verification steps, the
-    setup step that makes a fresh worktree ready, and the checks a configurator proposes),
+    setup step that makes a fresh worktree ready, and the checks an agent proposes),
     the `Catalog` (in `catalog`: the workspace and its sessions, the agents' roles, the triggers and
     the lanes), `ReviewPlanner` (in `reviews`: when to review, batches, rounds and caps),
     `review_sample` (which code files a super review samples, rotating through them:

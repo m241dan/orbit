@@ -101,7 +101,7 @@ async def test_the_startup_checks_result_is_noted_in_the_transcript() -> None:
         assert text == (
             f"❌ Startup check failed: Lint\n\n{tail}\n\n"
             "📝 Added a draft task: Fix failing check: Lint. If the steps themselves are wrong,"
-            " press ctrl+e to reconfigure them."
+            " work with the planner to change them."
         )
 
 

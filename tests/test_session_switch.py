@@ -7,7 +7,7 @@ from typing import Any
 from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
 from orbit.agent.domain.activity import PLANNER_ANSWERING, REVIEW_RUNNING, TASKS_RUNNING
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
-from orbit.agent.domain.sessions import SessionRecord
+from orbit.agent.domain.sessions import DROPPED_TASKS_NOTE, REMOVED_ROLE, SessionRecord
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -220,6 +220,30 @@ async def test_opening_a_session_without_interruptions_only_notes_its_resumption
     session, _ = switching(store_with(saved("auth", state("1", "completed"))))
     events = await opened(session, ActivateSession(session="auth"))
     assert messages(Notice, events) == [NO_STEPS_NOTE, 'Resumed "auth" (last active Oct 16 18:02)']
+    await session.close()
+
+
+async def test_opening_a_session_drops_its_configurator_tasks_noting_it_once() -> None:
+    configuring = TaskSpec(prompt="Set up checks.", role=REMOVED_ROLE)
+    record = saved(
+        "auth",
+        state("1", "completed"),
+        TaskState(id="2", task=configuring, status="pending"),
+        TaskState(id="3", task=configuring, status="completed"),
+        state("4", "pending"),
+    )
+    store = store_with(record)
+    session, _ = switching(store)
+    events = await opened(session, ActivateSession(session="auth"))
+
+    board = last_of(Snapshot, events).tasks
+    assert [t.id for t in board] == ["1", "4"]
+    assert messages(Notice, events) == [
+        NO_STEPS_NOTE,
+        'Resumed "auth" (last active Oct 16 18:02)',
+        DROPPED_TASKS_NOTE,
+    ]
+    assert store.last.tasks == board
     await session.close()
 
 

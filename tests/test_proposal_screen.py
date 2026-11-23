@@ -30,7 +30,7 @@ PROPOSAL = ChecksProposed(
     ),
     setup=ProposedSetup(command=("uv", "sync"), watch=("uv.lock", "pyproject.toml")),
 )
-STARTED = AgentStarted(agent_id="agent-3", role="configurator", task_id="7")
+STARTED = AgentStarted(agent_id="agent-3", role="coder", task_id="7")
 
 
 def entries(app: OrbitApp) -> list[str]:
@@ -83,7 +83,7 @@ async def test_a_accepts_and_notes_it_in_the_conversation() -> None:
         assert not isinstance(app.screen, ProposalScreen)
         assert entries(app)[-1] == "orbit → agent-3: proposal accepted"
         # Under its role's tab, too.
-        assert app.query_one(Transcript).entries("configurator")[-1].text == entries(app)[-1]
+        assert app.query_one(Transcript).entries("coder")[-1].text == entries(app)[-1]
 
 
 async def test_a_decision_shows_once_when_the_backend_echoes_it() -> None:
@@ -111,7 +111,7 @@ async def test_another_frontends_decision_shows_under_the_agents_tab() -> None:
     async with app.run_test() as pilot:
         await feed_events(session, pilot, STARTED, revise)
         assert entries(app)[-1] == "orbit → agent-3: changes asked for: More."
-        assert app.query_one(Transcript).entries("configurator")[-1].text == entries(app)[-1]
+        assert app.query_one(Transcript).entries("coder")[-1].text == entries(app)[-1]
 
 
 async def test_the_proposal_closes_when_its_agent_exits_or_is_cancelled() -> None:

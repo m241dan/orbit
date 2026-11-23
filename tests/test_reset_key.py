@@ -59,3 +59,7 @@ async def test_a_reset_draws_a_rule_under_the_planner_tab_and_all() -> None:
             await pilot.pause()
         planner = app.query_one(Transcript).entries(PLANNER)
         assert [(e.text, e.kind) for e in planner][-1] == rule
+
+
+def test_a_confirmation_answers_yes_with_confirm_unless_told_otherwise() -> None:
+    assert ConfirmScreen("Sure?", "Really.").yes == "confirm"

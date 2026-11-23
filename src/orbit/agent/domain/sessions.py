@@ -51,6 +51,16 @@ from orbit.protocol import (
 FORMAT_VERSION = 30
 """The version of the record format this orbit writes, and the newest it reads."""
 
+REMOVED_ROLE = "configurator"
+"""The built-in role orbit no longer ships whose saved tasks a session drops as it opens, queued,
+running or finished: setting up verification with the planner replaced it."""
+
+DROPPED_TASKS_NOTE = (
+    "Dropped a configurator task saved with this session: set up verification with the planner."
+)
+"""What the user is told on opening a session that saved tasks for :data:`REMOVED_ROLE`, once
+however many it saved."""
+
 _OLD_SUPER_REVIEW_ORIGIN = "super_review"
 """The origin of the tasks a super review suggested before version 19, which named it so rather
 than by its trigger's name."""
@@ -672,6 +682,19 @@ def resumed_notes(record: SessionRecord, interrupted: int) -> tuple[str, ...]:
     if interrupted == 1:
         return resumed, "1 task was interrupted and is cancelled."
     return resumed, f"{interrupted} tasks were interrupted and are cancelled."
+
+
+def drop_removed_tasks(record: SessionRecord) -> SessionRecord:
+    """``record`` without its tasks for :data:`REMOVED_ROLE`, whatever their status."""
+    kept = tuple(state for state in record.tasks if state.task.role != REMOVED_ROLE)
+    return record.model_copy(update={"tasks": kept})
+
+
+def dropped_notes(record: SessionRecord) -> tuple[str, ...]:
+    """What to tell the user on opening ``record`` of the tasks :func:`drop_removed_tasks`
+    drops from it: :data:`DROPPED_TASKS_NOTE` once if it drops any, nothing otherwise."""
+    dropped = any(state.task.role == REMOVED_ROLE for state in record.tasks)
+    return (DROPPED_TASKS_NOTE,) if dropped else ()
 
 
 def reviews_cancelled_at_upgrade(record: SessionRecord) -> tuple[str, ...]:

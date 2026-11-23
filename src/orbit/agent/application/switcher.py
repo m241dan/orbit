@@ -33,6 +33,8 @@ from orbit.agent.domain.sessions import (
     EMPTY_NAME,
     SavedWaiting,
     SessionRecord,
+    drop_removed_tasks,
+    dropped_notes,
     resumed_notes,
     reviews_cancelled_at_upgrade,
     session_name,
@@ -240,9 +242,10 @@ class SessionSwitcher:
         """Open the saved session ``session_id`` in place of this one, without running
         anything: what was running when it was saved is cancelled, and ended with the reviews
         the upgrade to lens reviewers cancelled, with a notice naming the commits they leave
-        unreviewed; returns the id of the session left if its lock was held, then let go of or
-        deleted, or none, as :meth:`activate` does. Refused while anything runs, or if it can't
-        be opened; opening this session does nothing, returning :data:`ALREADY_OPEN`."""
+        unreviewed, and its configurator tasks are dropped, with a notice saying so; returns the
+        id of the session left if its lock was held, then let go of or deleted, or none, as
+        :meth:`activate` does. Refused while anything runs, or if it can't be opened; opening
+        this session does nothing, returning :data:`ALREADY_OPEN`."""
         if session_id == self._keeper.id:
             return ALREADY_OPEN
         self._may_switch()
@@ -251,12 +254,17 @@ class SessionSwitcher:
         if not isinstance(opened, Opened):
             await self._stay_consultations()
             return opened
-        record = opened.record
+        record = drop_removed_tasks(opened.record)
         tasks, count = interrupted(record.tasks)
         cancelled = reviews_cancelled_at_upgrade(record)
         stopped = [*_stopped(record.tasks, tasks), *cancelled]
         await self._switched(opened.left, stopped, record.last_active)
-        for note in (*resumed_notes(record, count), *unreviewed_notes(record, cancelled)):
+        notes = (
+            *resumed_notes(record, count),
+            *dropped_notes(opened.record),
+            *unreviewed_notes(record, cancelled),
+        )
+        for note in notes:
             await self._events.put(Notice(message=note))
         return opened.left.id
 
@@ -297,10 +305,12 @@ class SessionSwitcher:
         if refusal is not None:
             raise Refused(BUSY, refusal)
 
-    def _load(self, record: SessionRecord) -> None:
-        """Hold what ``record`` does, its tasks as interrupted; refused while anything runs."""
+    def _load(self, saved: SessionRecord) -> None:
+        """Hold what ``saved`` does, its tasks as interrupted, but its configurator tasks;
+        refused while anything runs."""
         self._may_switch()
         self._leaving()
+        record = drop_removed_tasks(saved)
         tasks = interrupted(record.tasks)[0]
         self.spent = record.spent
         self.spend = RoleSpend(record.role_spent, record.caused_spent)

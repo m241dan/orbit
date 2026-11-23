@@ -9,7 +9,6 @@ from typing import Protocol
 from orbit import __version__
 from orbit.protocol import (
     BUSY,
-    CONFIGURE_CHECKS,
     INTERNAL,
     PROTOCOL_VERSION,
     SUPER_REVIEW,
@@ -47,9 +46,6 @@ from orbit.tui.view.approvals import ApprovalQueue, ApprovalsView
 from orbit.tui.view.commands import CommandDesk, Send
 from orbit.tui.view.common import EntryKind
 from orbit.tui.view.confirm import (
-    CONFIGURE_MESSAGE,
-    CONFIGURE_TITLE,
-    CONFIGURE_YES,
     RELEASE_TITLE,
     RELEASE_YES,
     RESET_YES,
@@ -551,17 +547,6 @@ class Frontend:
     async def super_review(self) -> None:
         # Reviews have their own lane, so this works while tasks run.
         await self._act("super_review", FireTrigger(trigger=SUPER_REVIEW))
-
-    def configure_checks(self) -> None:
-        """Ask first, so a stray key doesn't queue a configurator."""
-        # The backend queues it first and runs it, or says one is already on its way.
-        command = FireTrigger(trigger=CONFIGURE_CHECKS)
-        self._app.confirm(
-            CONFIGURE_TITLE,
-            CONFIGURE_MESSAGE,
-            CONFIGURE_YES,
-            lambda: self._act("configure_checks", command),
-        )
 
     @property
     def merges_held(self) -> bool:

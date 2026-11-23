@@ -22,15 +22,13 @@ runs; no set takes the name."""
 
 
 SUPER_REVIEW = "super-review"
-CONFIGURE_CHECKS = "configure-checks"
-"""The built-in triggers' names: a super review now, and a configurator task to set up checks.
-The super review's tasks, and those it suggests, take its name as their origin."""
+"""The built-in trigger's name: a super review now. The super review's tasks, and those it
+suggests, take its name as their origin."""
 
 
 PLANNER = "planner"
 CODER = "coder"
 REVIEWER = "reviewer"
-CONFIGURATOR = "configurator"
 EXPERIMENTER = "experimenter"
 FIT_REVIEWER = "fit-reviewer"
 BUGS_REVIEWER = "bugs-reviewer"
@@ -59,7 +57,7 @@ SUPER_LENS_REVIEWERS = (STYLE_REVIEWER, DRIFT_REVIEWER, SCALING_REVIEWER)
 then through one review lens, and the fixes of the findings it raised, reporting findings for
 the merge pass to file."""
 
-PINNED_ROLE_NAMES = (PLANNER, EXPERIMENTER, CODER, REVIEWER, CONFIGURATOR)
+PINNED_ROLE_NAMES = (PLANNER, EXPERIMENTER, CODER, REVIEWER)
 """The built-in roles with a pinned tab, in the order the TUI's strip shows them; a lens
 reviewer's agents each get a tab of their own, as other roles' do."""
 

@@ -10,7 +10,6 @@ from orbit.agent.domain.refusals import Refused
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
-    CONFIGURATOR,
     INVALID,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
@@ -246,10 +245,6 @@ class TaskBoard:
             and _in_roles(state.task.role, roles, exclude)
         ]
 
-    def has_waiting(self, role: str) -> bool:
-        """Whether a task in ``role`` is still to run, or running."""
-        return any(state.task.role == role and state.status in WAITING for state in self._tasks)
-
     def add_draft(
         self,
         task: TaskSpec,
@@ -347,10 +342,9 @@ class TaskBoard:
         self, task: TaskSpec, trigger: TaskOrigin, queued_as: QueuedAs = "task"
     ) -> str:
         """Add ``task``, which the trigger named ``trigger`` queued as ``queued_as``, a plain
-        task unless given, from that trigger: a configurator's at the front, to run next, as the
-        steps it sets up verify the others, and any other at the end; returns its id."""
+        task unless given, from that trigger, at the end; returns its id."""
         state = self._new(task, origin=trigger, queued_as=queued_as)
-        self._insert(0 if task.role == CONFIGURATOR else len(self._tasks), state)
+        self._insert(len(self._tasks), state)
         return state.id
 
     def _insert(self, index: int, state: TaskState) -> None:

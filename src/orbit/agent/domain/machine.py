@@ -1,5 +1,5 @@
-"""The machine orbit runs on, as a configurator is told it: how many CPUs the process may use
-and how much memory there is, either unknown where it can't be read."""
+"""The machine orbit runs on, as a trigger's ``{checks}`` tells it: how many CPUs the process
+may use and how much memory there is, either unknown where it can't be read."""
 
 from dataclasses import dataclass
 from typing import NewType
@@ -11,7 +11,7 @@ GIB = 2**30
 """The bytes in a GiB."""
 
 ADVICE = "Set each build and test step's parallelism to fit it."
-"""What the machine line asks of a configurator."""
+"""What the machine line asks of the agent told it."""
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ class Machine:
 
 
 def describe_machine(machine: Machine) -> str:
-    """The line telling a configurator ``machine``'s size and to fit parallelism to it, naming
+    """The line telling an agent ``machine``'s size and to fit parallelism to it, naming
     what's known of it; empty when nothing is."""
     facts = tuple(fact for fact in (_cpus(machine.cpus), _memory(machine.memory)) if fact)
     return f"This machine: {', '.join(facts)}. {ADVICE}" if facts else ""

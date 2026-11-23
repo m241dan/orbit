@@ -78,6 +78,22 @@ def test_a_user_configs_role_table_sets_that_roles_model_and_effort() -> None:
 
 
 @pytest.mark.parametrize(
+    ("data", "key"),
+    [
+        ({"roles": {"configurator": {"model": "sonnet"}}}, "roles.configurator"),
+        ({"triggers": {"configure-checks": {}}}, "triggers.configure-checks"),
+        ({"triggers": {"set-up-verification": {}}}, "triggers.set-up-verification"),
+    ],
+)
+def test_a_user_config_setting_a_removed_table_is_told_to_set_up_verification_with_the_planner(
+    data: dict[str, object], key: str
+) -> None:
+    with pytest.raises(ConfigError) as raised:
+        user(data)
+    assert str(raised.value) == f"{key} was removed: set up verification with the planner."
+
+
+@pytest.mark.parametrize(
     ("roles", "key"),
     [
         ({"coder": {"verify": False}}, "roles.coder.verify"),
@@ -445,7 +461,7 @@ def test_the_notice_of_a_replaced_personal_role_names_it() -> None:
         (
             {"instructions": "You help.", "lane": "helper"},
             'roles: the enabled roles with workspace = "worktree" must share one lane, but lane'
-            " 'work' has ['coder', 'configurator'] and lane 'helper' has ['helper']",
+            " 'work' has ['coder'] and lane 'helper' has ['helper']",
         ),
         (
             {**HELPER, "lane": "planner"},

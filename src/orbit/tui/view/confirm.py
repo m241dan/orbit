@@ -6,10 +6,6 @@ from dataclasses import dataclass
 from orbit.protocol import PLANNER
 from orbit.wording import word_undone
 
-CONFIGURE_TITLE = "Set up checks?"
-CONFIGURE_MESSAGE = "A configurator task will go to the front of the task list and run now."
-CONFIGURE_YES = "set up"
-
 RESET_YES = "reset"
 
 RELEASE_TITLE = "Release the merge hold?"

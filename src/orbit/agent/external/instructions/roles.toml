@@ -86,22 +86,6 @@ orbit = [
 workspace = "read"
 web = true
 
-[roles.configurator]
-instructions = "configurator.md"
-skills = ["python", "cpp"]
-verify = false
-lane = "work"
-workspace = "worktree"
-conversation = false
-merge = false
-enabled = true
-runtime = "claude"
-
-[roles.configurator.tools]
-orbit = ["get_task", "propose_checks", "report_progress", "give_up"]
-workspace = "read"
-web = true
-
 # The per-commit lens reviewers: each reviews a landed commit through one review lens and reports
 # findings, which the reviewer, the merge pass, then files as tasks or dismisses.
 

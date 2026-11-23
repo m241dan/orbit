@@ -17,14 +17,18 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.sessions import (
+    DROPPED_TASKS_NOTE,
     EMPTY_NAME,
     FORMAT_VERSION,
+    REMOVED_ROLE,
     SavedConversation,
     SessionRecord,
     Unreadable,
     check_addressed_session,
     default_name,
     deletion_refusal,
+    drop_removed_tasks,
+    dropped_notes,
     imported_note,
     newest_first,
     openable,
@@ -492,6 +496,51 @@ def test_resuming_a_session_names_it_and_when_it_was_last_active() -> None:
 def test_resuming_says_how_many_tasks_were_interrupted() -> None:
     assert resumed_notes(record(), 1)[1:] == ("1 task was interrupted and is cancelled.",)
     assert resumed_notes(record(), 3)[1:] == ("3 tasks were interrupted and are cancelled.",)
+
+
+def removed_roles(task_id: str, status: TaskStatus) -> TaskState:
+    """Task ``task_id``, ``status`` so, for the role orbit no longer ships."""
+    return task(task_id, status).model_copy(
+        update={"task": TaskSpec(prompt="x", role=REMOVED_ROLE)}
+    )
+
+
+def test_the_removed_role_is_the_configurator() -> None:
+    assert REMOVED_ROLE == "configurator"
+    assert DROPPED_TASKS_NOTE == (
+        "Dropped a configurator task saved with this session: set up verification with the planner."
+    )
+
+
+@pytest.mark.parametrize("status", ["pending", "running", "completed", "cancelled", "draft"])
+def test_a_removed_roles_task_is_dropped_whatever_its_status(status: TaskStatus) -> None:
+    kept = drop_removed_tasks(
+        record((task("1"), removed_roles("2", status), task("3", "completed")))
+    )
+    assert [state.id for state in kept.tasks] == ["1", "3"]
+
+
+def test_a_record_without_a_removed_roles_task_keeps_every_task() -> None:
+    saved = record((task("1"), task("2", "completed")))
+    assert drop_removed_tasks(saved) == saved
+
+
+@pytest.mark.parametrize(
+    ("tasks", "notes"),
+    [
+        ((), ()),
+        ((task("1"),), ()),
+        ((removed_roles("1", "pending"),), (DROPPED_TASKS_NOTE,)),
+        (
+            (removed_roles("1", "pending"), task("2"), removed_roles("3", "completed")),
+            (DROPPED_TASKS_NOTE,),
+        ),
+    ],
+)
+def test_dropping_removed_roles_tasks_is_noted_once_however_many(
+    tasks: tuple[TaskState, ...], notes: tuple[str, ...]
+) -> None:
+    assert dropped_notes(record(tasks)) == notes
 
 
 def cancelled_at_upgrade(task_id: str) -> TaskState:

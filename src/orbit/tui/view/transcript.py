@@ -256,7 +256,7 @@ def startup_entry(event: StartupChecked) -> tuple[str, EntryKind]:
     return (
         f"❌ Startup check failed: {event.step}\n\n{tail}\n\n"
         f"📝 Added a draft task: Fix failing check: {event.step}. If the steps themselves are"
-        " wrong, press ctrl+e to reconfigure them.",
+        " wrong, work with the planner to change them.",
         "error",
     )
 

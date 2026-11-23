@@ -56,7 +56,8 @@ from orbit.protocol import (
 )
 from orbit.tracing import NoSpan, Span, current_span, use_span
 from tests.agent_fakes import (
-    ROLES,
+    PROPOSER,
+    PROPOSING_ROLES,
     STEP,
     URL,
     Call,
@@ -616,7 +617,10 @@ async def started(
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
 
-    roles = {**ROLES, role: ROLES[role].model_copy(update={"timeout_minutes": timeout_minutes})}
+    roles = {
+        **PROPOSING_ROLES,
+        role: PROPOSING_ROLES[role].model_copy(update={"timeout_minutes": timeout_minutes}),
+    }
     desk = desk_for(publish, works, roles=roles, proposal_review=Undecided())
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a", role=role))
@@ -636,9 +640,9 @@ async def test_a_proposal_in_a_run_without_a_verifier_is_refused() -> None:
         replies.append(await call("propose_checks", steps=[LINT]))
         return "completed"
 
-    desk = desk_for(ignore, proposes, proposal_review=Undecided())
+    desk = desk_for(ignore, proposes, roles=PROPOSING_ROLES, proposal_review=Undecided())
     tasks = TaskBoard()
-    task_id = tasks.add(TaskSpec(prompt="a", role="configurator"))
+    task_id = tasks.add(TaskSpec(prompt="a", role=PROPOSER))
     # A run in a lane that verifies nothing, such as the review lane's, is given no verifier.
     outcome = await asyncio.wait_for(
         AgentRun(task_id, Tasks(tasks, ignore), None, desk).run(None, "."), 5
@@ -662,7 +666,7 @@ async def test_a_claim_left_queued_when_the_run_is_cancelled_is_answered() -> No
 
 
 async def test_a_proposal_left_queued_when_the_run_is_cancelled_is_answered() -> None:
-    assert await cancelled_while_queued("configurator", "propose_checks", steps=[LINT]) == CANCELLED
+    assert await cancelled_while_queued(PROPOSER, "propose_checks", steps=[LINT]) == CANCELLED
 
 
 async def test_a_claim_left_queued_when_the_run_times_out_is_answered() -> None:
@@ -1027,8 +1031,8 @@ async def held_reply(tool: str, events: list[Event], **options: Any) -> Reply:
         await asyncio.shield(calls[0])
         return "completed"
 
-    session, _, _ = session_for(calls_once, **options)
-    task = TaskSpec(prompt="a", role="configurator" if proposing else "coder")
+    session, _, _ = session_for(calls_once, roles=PROPOSING_ROLES, **options)
+    task = TaskSpec(prompt="a", role=PROPOSER if proposing else "coder")
     events.extend(await asyncio.wait_for(run(session, task), 5))
     return await asyncio.wait_for(calls[0], 5)
 

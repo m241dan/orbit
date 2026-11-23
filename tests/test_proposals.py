@@ -1,4 +1,4 @@
-"""The configurator at work: orbit tries the checks it proposes, then the user decides."""
+"""A proposer at work: orbit tries the checks it proposes, then the user decides."""
 
 import asyncio
 from collections.abc import Callable, Iterator
@@ -33,9 +33,14 @@ from orbit.protocol import (
 )
 from tests.agent_fakes import (
     COMMAND_ID,
+    PROPOSER,
+    PROPOSING_ROLES,
     Call,
+    FakeHost,
     FakeStore,
     FakeTree,
+    Script,
+    ScriptedLauncher,
     Steps,
     board,
     events_until,
@@ -47,8 +52,16 @@ from tests.agent_fakes import (
     session_for,
     verified,
 )
-from tests.proposal_fakes import CONFIGURE, LINT, SETUP, TESTS, Review, proposes
+from tests.proposal_fakes import LINT, PROPOSE, SETUP, TESTS, Review, proposes
 from tests.waiting import eventually
+
+
+def proposer_session(
+    *scripts: Script, **options: Any
+) -> tuple[WorkspaceHost, FakeHost, ScriptedLauncher]:
+    """A session whose agents play ``scripts``, as :func:`session_for` builds it from
+    ``options``, with :data:`PROPOSER`'s role among its roles."""
+    return session_for(*scripts, roles=PROPOSING_ROLES, **options)
 
 
 def status(events: list[Event]) -> str:
@@ -72,13 +85,13 @@ async def configure(
     *arguments: dict[str, Any], review: Review | None, steps: Steps, **options: Any
 ) -> tuple[list[Event], list[str]]:
     replies: list[str] = []
-    session, _, _ = session_for(
+    session, _, _ = proposer_session(
         proposes(*arguments, replies=replies),
         verification=verified(steps),
         proposal_review=review,
         **options,
     )
-    events = await asyncio.wait_for(run(session, CONFIGURE), 5)
+    events = await asyncio.wait_for(run(session, PROPOSE), 5)
     return events, replies
 
 
@@ -175,7 +188,7 @@ async def test_a_proposal_failing_when_revisions_run_out_says_so_without_a_fix_t
         limits=Limits(max_attempts=1),
     )
     assert "all 1 revisions" in replies[1]
-    assert [task.task.role for task in board(events)] == ["configurator"]
+    assert [task.task.role for task in board(events)] == [PROPOSER]
     assert why(events) == LINT_FAILED
 
 
@@ -199,8 +212,8 @@ async def test_invalid_proposals_are_refused_with_the_reason() -> None:
         await call("give_up", reason="Can't propose anything valid.")
         return "completed"
 
-    session, _, _ = session_for(script, verification=verified(steps), proposal_review=Review())
-    events = await asyncio.wait_for(run(session, CONFIGURE), 5)
+    session, _, _ = proposer_session(script, verification=verified(steps), proposal_review=Review())
+    events = await asyncio.wait_for(run(session, PROPOSE), 5)
     assert steps.runs == []
     assert status(events) == "gave_up"
 
@@ -220,22 +233,24 @@ async def test_proposals_before_get_task_or_without_verification_are_refused() -
         await call("give_up", reason="stop")
         return "completed"
 
-    session, _, _ = session_for(early, verification=verified(Steps()), proposal_review=Review())
-    await asyncio.wait_for(run(session, CONFIGURE), 5)
-    session, _, _ = session_for(unreviewed, proposal_review=Review())
-    await asyncio.wait_for(run(session, CONFIGURE), 5)
+    session, _, _ = proposer_session(
+        early, verification=verified(Steps()), proposal_review=Review()
+    )
+    await asyncio.wait_for(run(session, PROPOSE), 5)
+    session, _, _ = proposer_session(unreviewed, proposal_review=Review())
+    await asyncio.wait_for(run(session, PROPOSE), 5)
 
 
 async def test_a_task_cancelled_while_its_proposal_runs_answers_the_agent() -> None:
     steps = Steps(True)
     steps.gate = asyncio.Event()
     replies: list[str] = []
-    session, _, _ = session_for(
+    session, _, _ = proposer_session(
         proposes({"steps": [LINT]}, replies=replies),
         verification=verified(steps),
         proposal_review=Review(ProposalDecision("accept")),
     )
-    running = asyncio.create_task(run(session, CONFIGURE))
+    running = asyncio.create_task(run(session, PROPOSE))
     await eventually(lambda: steps.runs)
     await send(session, CancelTurn())
     events = await asyncio.wait_for(running, 5)
@@ -268,8 +283,10 @@ async def test_an_agent_exiting_while_its_proposal_is_shown_drops_it_and_cancels
         propose.cancel()
         return "completed"
 
-    session, _, _ = session_for(leaves, verification=verified(Steps(True)), proposal_review=review)
-    events = await asyncio.wait_for(run(session, CONFIGURE), 5)
+    session, _, _ = proposer_session(
+        leaves, verification=verified(Steps(True)), proposal_review=review
+    )
+    events = await asyncio.wait_for(run(session, PROPOSE), 5)
     assert review.dropped
     assert status(events) == "cancelled"
 
@@ -278,9 +295,9 @@ Decide = Callable[[ChecksProposed], Command]
 
 
 async def decided(session: WorkspaceHost, decide: Decide) -> list[Event]:
-    """Run a configurator task, answering each proposal it shows with ``decide``; returns the
+    """Run a proposer task, answering each proposal it shows with ``decide``; returns the
     events until the session goes idle."""
-    await send(session, AddTask(task=CONFIGURE))
+    await send(session, AddTask(task=PROPOSE))
     await send(session, RunTasks())
     events: list[Event] = []
     async for event in payloads(session):
@@ -297,7 +314,7 @@ def frontend(
 ) -> WorkspaceHost:
     """A session without a review of its own, so its frontend decides on proposals; it's
     saved in ``store``, if given."""
-    session, _, _ = session_for(
+    session, _, _ = proposer_session(
         proposes(*arguments, replies=replies),
         verification=verified(steps),
         tree=FakeTree(),
@@ -399,7 +416,7 @@ async def test_the_frontend_can_ask_for_changes_or_end_it() -> None:
 
 
 async def test_deciding_when_no_proposal_waits_is_an_error() -> None:
-    session, _, _ = session_for()
+    session, _, _ = proposer_session()
     await send(session, DecideProposal(task_id="nope", action="accept"))
 
     events = await events_until(session, of_type(CommandRefused))
@@ -433,19 +450,19 @@ async def test_cancelling_while_the_frontend_decides_cancels_the_task() -> None:
     assert not any(isinstance(e, AgentReply) and "accepted" in e.text for e in events)
 
 
-async def test_a_configurator_that_exits_without_proposing_is_unverified() -> None:
+async def test_a_proposer_that_exits_without_proposing_is_unverified() -> None:
     async def leaves(call: Call) -> TurnEndReason:
         await call("get_task")
         return "completed"
 
-    session, _, _ = session_for(
+    session, _, _ = proposer_session(
         leaves, verification=verified(Steps()), proposal_review=Review(), tree=FakeTree()
     )
-    events = await asyncio.wait_for(run(session, CONFIGURE), 5)
+    events = await asyncio.wait_for(run(session, PROPOSE), 5)
     assert why(events) == ("unverified", NO_PROPOSAL, "")
 
 
-async def test_a_configurator_that_exits_after_a_failure_or_revise_reply_is_unverified() -> None:
+async def test_a_proposer_that_exits_after_a_failure_or_revise_reply_is_unverified() -> None:
     events, replies = await configure(
         {"steps": [LINT]},
         review=Review(ProposalDecision("accept")),

@@ -1,6 +1,8 @@
 """The error a project file or an agent's proposal raises when it's invalid, and the readable
 description of what's wrong with it."""
 
+from collections.abc import Mapping
+
 from pydantic import ValidationError
 
 INVALID_CONFIG = "Invalid orbit configuration: "
@@ -11,8 +13,41 @@ KEY_PROBLEM = "[key]"
 """What pydantic puts after a table's key in the location of a problem with the key itself."""
 
 
+REMOVED_TABLES = (
+    ("roles", "configurator"),
+    ("triggers", "configure-checks"),
+    ("triggers", "set-up-verification"),
+)
+"""The tables orbit no longer takes, as setting up verification with the planner replaced them,
+each by its top-level table and its name."""
+
+
 class ConfigError(ValueError):
     """The configuration is invalid; the message says where and why, on one line per problem."""
+
+
+def removal_error(key: str) -> str:
+    """The config error for ``key``, a name orbit no longer takes, as setting up verification
+    with the planner replaced it."""
+    return f"{key} was removed: set up verification with the planner."
+
+
+def refuse_removed_tables(data: Mapping[str, object]) -> None:
+    """Raise :class:`ConfigError` naming each table of :data:`REMOVED_TABLES` that ``data``, a
+    config file's contents, sets, on a line of its own, as :func:`removal_error` says, if it
+    sets one."""
+    removed = [
+        removal_error(f"{table}.{name}")
+        for table, name in REMOVED_TABLES
+        if _sets_table(data.get(table), name)
+    ]
+    if removed:
+        raise ConfigError("\n".join(removed))
+
+
+def _sets_table(tables: object, name: str) -> bool:
+    """Whether ``tables``, a top-level table of a config file, if it is one, has ``name``."""
+    return isinstance(tables, Mapping) and name in tables
 
 
 def validation_problems(error: ValidationError) -> str:

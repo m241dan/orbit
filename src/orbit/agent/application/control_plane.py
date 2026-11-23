@@ -187,7 +187,7 @@ class ControlPlane:
     with a path are refused as ``invalid`` outside it. Without, as for a local orbit,
     ``ListDirectory`` is refused as ``invalid``.
 
-    Tasks whose roles work in the worktree, such as coders' and configurators', share the
+    Tasks whose roles work in the worktree, such as coders', share the
     control plane's coder slots across every workspace served: as many run at once as
     :meth:`cap_coders` allows, any number until it's called, and the others wait in line, first
     come, first served, each session's state saying where.

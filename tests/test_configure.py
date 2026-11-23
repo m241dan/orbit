@@ -22,12 +22,10 @@ from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.agent.external.config_file import CONFIG_PATH
 from orbit.protocol import (
     AGENT_FAILED,
-    CONFIGURE_CHECKS,
     AddTask,
     BusyChanged,
     ErrorOccurred,
     Event,
-    FireTrigger,
     MergeResult,
     Notice,
     RunTasks,
@@ -39,6 +37,7 @@ from orbit.protocol import (
     VerificationSkipped,
 )
 from tests.agent_fakes import (
+    PROPOSING_ROLES,
     STEP,
     Call,
     FakeTree,
@@ -49,12 +48,11 @@ from tests.agent_fakes import (
     payloads,
     send,
     session_for,
-    until_idle,
     verified,
     work_lane_of,
 )
 from tests.git_repo import git, init_repo
-from tests.proposal_fakes import CONFIGURE, LINT, SETUP, TESTS, Review, proposes
+from tests.proposal_fakes import LINT, PROPOSE, SETUP, TESTS, Review, proposes
 
 CHECKS = ChecksProposal(
     steps=(VerificationStep("Lint", ("ruff", "check")), VerificationStep("Tests", ("pytest",))),
@@ -91,13 +89,14 @@ async def everything(session: WorkspaceHost, *tasks: TaskSpec) -> list[Event]:
 
 
 def accepting(*scripts: Script, steps: Steps, **options: Any) -> WorkspaceHost:
-    """A session whose configurator proposes ``CHECKS``, which the user accepts; ``scripts``
+    """A session whose proposer proposes ``CHECKS``, which the user accepts; ``scripts``
     play the agents of the tasks after it."""
     session, _, _ = session_for(
         proposes({"steps": [LINT, TESTS], "setup": SETUP}, replies=[]),
         *scripts,
         verification=verified(steps),
         proposal_review=Review(ProposalDecision("accept")),
+        roles=PROPOSING_ROLES,
         **options,
     )
     return session
@@ -106,7 +105,7 @@ def accepting(*scripts: Script, steps: Steps, **options: Any) -> WorkspaceHost:
 async def test_accepted_checks_are_written_into_the_tree_and_committed() -> None:
     tree, writer = FakeTree(), Writer()
     session = accepting(steps=Steps(True, True, True), tree=tree, write_config=writer)
-    events = await asyncio.wait_for(everything(session, CONFIGURE), 5)
+    events = await asyncio.wait_for(everything(session, PROPOSE), 5)
     assert writer.writes == [(FakeTree.path, CHECKS)]
     assert tree.commits == [configure_message(CHECKS)]
     assert tree.commits[0].startswith("Configure verification steps\n\n")
@@ -120,7 +119,7 @@ async def test_accepted_checks_are_written_into_the_tree_and_committed() -> None
 async def test_accepted_checks_land_like_task_work(result: MergeResult) -> None:
     tree = FakeTree(Merge(result, "in the way"))
     session = accepting(steps=Steps(True, True, True), tree=tree, write_config=Writer())
-    events = await asyncio.wait_for(everything(session, CONFIGURE), 5)
+    events = await asyncio.wait_for(everything(session, PROPOSE), 5)
     [merged] = [e for e in events if isinstance(e, TaskMerged)]
     assert (merged.result, merged.detail) == (result, "in the way")
 
@@ -129,7 +128,7 @@ async def test_a_rebased_config_commit_is_not_checked_again() -> None:
     tree = FakeTree(Merge("rebased"))
     steps = Steps(True, True, True)
     session = accepting(steps=steps, tree=tree, write_config=Writer())
-    events = await asyncio.wait_for(everything(session, CONFIGURE), 5)
+    events = await asyncio.wait_for(everything(session, PROPOSE), 5)
     assert steps.runs == ["setup", "Lint", "Tests"]  # Only the proposal's trial run.
     assert TaskMerged(task_id="1", result="merged", commit="c1") in events
 
@@ -137,7 +136,7 @@ async def test_a_rebased_config_commit_is_not_checked_again() -> None:
 async def test_without_a_worktree_they_are_written_here_and_not_committed() -> None:
     writer = Writer()
     session = accepting(steps=Steps(True, True, True), write_config=writer)
-    events = await asyncio.wait_for(everything(session, CONFIGURE), 5)
+    events = await asyncio.wait_for(everything(session, PROPOSE), 5)
     assert writer.writes == [(".", CHECKS)]
     assert not any(isinstance(e, TaskMerged) for e in events)
 
@@ -145,7 +144,7 @@ async def test_without_a_worktree_they_are_written_here_and_not_committed() -> N
 async def test_the_next_task_is_verified_by_the_accepted_steps_and_setup() -> None:
     tree, steps = FakeTree(), Steps(True, True, True, True, True)
     session = accepting(claims_done, steps=steps, tree=tree)
-    events = await asyncio.wait_for(everything(session, CONFIGURE, CODE), 5)
+    events = await asyncio.wait_for(everything(session, PROPOSE, CODE), 5)
     assert steps.runs == ["setup", "Lint", "Tests", "Lint", "Tests"]
     assert tree.setups == [CHECKS.setup]
     assert VerificationChanged(steps=(StepState(name="Lint"), StepState(name="Tests"))) in events
@@ -155,7 +154,7 @@ async def test_the_next_task_is_verified_by_the_accepted_steps_and_setup() -> No
 async def test_checks_that_cant_be_saved_end_the_task_in_error_and_change_nothing() -> None:
     tree, steps = FakeTree(), Steps(True, True, True, True)
     session = accepting(claims_done, steps=steps, tree=tree, write_config=unsaveable)
-    events = await asyncio.wait_for(everything(session, CONFIGURE, CODE), 5)
+    events = await asyncio.wait_for(everything(session, PROPOSE, CODE), 5)
     message = "Couldn't save the checks to .orbit/config.toml: read-only"
     assert ErrorOccurred(code=AGENT_FAILED, message=message) in events
     assert [t.status for t in board(events)] == ["error", "completed"]
@@ -183,7 +182,7 @@ class HeldWriter(Writer):
 async def test_a_stop_while_the_checks_are_saved_still_saves_and_uses_them() -> None:
     tree, writer = FakeTree(), HeldWriter()
     session = accepting(steps=Steps(True, True, True), tree=tree, write_config=writer)
-    running = asyncio.create_task(everything(session, CONFIGURE))
+    running = asyncio.create_task(everything(session, PROPOSE))
     assert await asyncio.to_thread(writer.entered.wait, 5)
 
     lane = work_lane_of(session)
@@ -206,10 +205,9 @@ async def test_accepted_checks_end_the_no_steps_state() -> None:
         claims_done,
         verification=Verification((), steps),
         proposal_review=Review(ProposalDecision("accept")),
+        roles=PROPOSING_ROLES,
     )
-    await send(session, AddTask(task=CODE))
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
-    events = await asyncio.wait_for(until_idle(session), 5)
+    events = await asyncio.wait_for(everything(session, PROPOSE, CODE), 5)
     assert Notice(message=NO_STEPS_NOTE) in events
     assert [t.status for t in board(events)] == ["completed", "completed"]
     shown = [e.steps for e in events if isinstance(e, VerificationChanged)]
@@ -252,11 +250,12 @@ async def test_in_a_real_repository_the_config_lands_on_the_base(tmp_path: Path)
         proposes(checks, replies=[]),
         verification=verified(Steps(True, True, True)),
         proposal_review=Review(ProposalDecision("accept")),
+        roles=PROPOSING_ROLES,
         tree=GitCoderTree(str(repo)),
         write_config=write_checks,
     )
     try:
-        events = await asyncio.wait_for(everything(session, CONFIGURE), 20)
+        events = await asyncio.wait_for(everything(session, PROPOSE), 20)
     finally:
         await session.close()
     [merged] = [e for e in events if isinstance(e, TaskMerged)]
@@ -277,9 +276,10 @@ async def test_without_a_worktree_the_real_file_is_written_here(
         proposes({"steps": [LINT]}, replies=[]),
         verification=verified(Steps(True)),
         proposal_review=Review(ProposalDecision("accept")),
+        roles=PROPOSING_ROLES,
         write_config=write_checks,
     )
-    await asyncio.wait_for(everything(session, CONFIGURE), 5)
+    await asyncio.wait_for(everything(session, PROPOSE), 5)
     assert read_config(str(tmp_path), tmp_path / "config").verification.steps == CHECKS.steps[:1]
     assert not (tmp_path / ".git").exists()
 
@@ -304,9 +304,10 @@ async def test_a_step_named_like_a_kept_set_step_is_refused_and_nothing_is_writt
         proposes({"steps": [LINT, {"name": "Mutation", "command": ["mutmut"]}]}, replies=replies),
         verification=Verification((STEP,), steps, sets=(CheckSet("mutation", (MUTATION,)),)),
         proposal_review=Review(ProposalDecision("accept")),
+        roles=PROPOSING_ROLES,
         write_config=write_checks,
     )
-    await asyncio.wait_for(everything(session, CONFIGURE), 5)
+    await asyncio.wait_for(everything(session, PROPOSE), 5)
     assert replies == [
         'Invalid proposal: step "Mutation" has the same name as a step in set mutation, which'
         " stays as configured since no proposed step is in that set; give it another name."

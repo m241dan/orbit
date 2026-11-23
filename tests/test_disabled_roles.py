@@ -10,8 +10,6 @@ from orbit.agent.domain.roles import Role
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     CODER,
-    CONFIGURATOR,
-    CONFIGURE_CHECKS,
     DRIFT_REVIEWER,
     EXPERIMENTER,
     INVALID,
@@ -50,11 +48,13 @@ from orbit.tui.view.triggers import trigger_key_labels
 from tests.agent_fakes import (
     ACCEPTED,
     HELLO,
+    PROPOSER,
+    PROPOSER_ROLE,
     ROLES,
     SETTLED,
     Call,
-    Configurator,
     FakeTree,
+    Proposer,
     Script,
     Steps,
     agent_exited,
@@ -135,10 +135,9 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         ("super-merge-pass", "super-review"),
         (SUPER_REVIEW, "super-review"),
         ("super-fix-review", "review"),
-        (CONFIGURE_CHECKS, None),
         ("startup-fix", None),
     ]
-    assert fireable(listed) == [SUPER_REVIEW, CONFIGURE_CHECKS]
+    assert fireable(listed) == [SUPER_REVIEW]
     assert listed.lanes == ("work", "planner", "experimenter", "review")
 
 
@@ -151,34 +150,26 @@ async def test_disabled_super_lenses_leave_the_catalog_with_their_trigger_and_ke
         EXPERIMENTER,
         CODER,
         REVIEWER,
-        CONFIGURATOR,
         *LENS_REVIEWERS,
     ]
-    assert fireable(listed) == [CONFIGURE_CHECKS]
+    assert fireable(listed) == []
     assert SUPER_REVIEW not in [trigger.name for trigger in listed.triggers]
-    assert trigger_key_labels(listed.triggers) == {"ctrl+g": None, "ctrl+e": "Set up checks"}
+    assert trigger_key_labels(listed.triggers) == {"ctrl+g": None}
     assert listed.lanes == ("work", "planner", "experimenter", "review")
 
 
 async def test_one_disabled_super_lens_leaves_the_super_review_in_the_catalog() -> None:
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=disabling(DRIFT_REVIEWER))
     listed = await catalog_of(session)
-    assert fireable(listed) == [SUPER_REVIEW, CONFIGURE_CHECKS]
-    assert DRIFT_REVIEWER not in [agent.name for agent in listed.agents]
-
-
-async def test_a_disabled_configurator_takes_its_trigger_and_key_out_of_the_catalog() -> None:
-    session, _, _ = session_for(roles=disabling(CONFIGURATOR))
-    listed = await catalog_of(session)
     assert fireable(listed) == [SUPER_REVIEW]
-    assert trigger_key_labels(listed.triggers) == {"ctrl+g": "Super review", "ctrl+e": None}
+    assert DRIFT_REVIEWER not in [agent.name for agent in listed.agents]
 
 
 async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalog() -> None:
     roles = disabling(PLANNER, REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS)
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
     listed = await catalog_of(session)
-    assert [agent.name for agent in listed.agents] == [EXPERIMENTER, CODER, CONFIGURATOR]
+    assert [agent.name for agent in listed.agents] == [EXPERIMENTER, CODER]
     assert listed.lanes == ("work", "experimenter")
 
 
@@ -187,24 +178,8 @@ async def test_firing_the_super_review_with_its_lenses_disabled_is_refused_as_un
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
     events = await refusal_of(session, FireTrigger(trigger=SUPER_REVIEW))
     await session.close()
-    message = "No trigger 'super-review'; the triggers are configure-checks."
-    assert events[-1] == refused(UNKNOWN, message)
-    assert not any(isinstance(event, TasksChanged) for event in events)
-
-
-async def test_firing_a_disabled_configurators_trigger_is_refused_as_unknown() -> None:
-    session, _, _ = session_for(verification=verified(Steps()), roles=disabling(CONFIGURATOR))
-    events = await refusal_of(session, FireTrigger(trigger=CONFIGURE_CHECKS))
-    await session.close()
-    message = "No trigger 'configure-checks'; the triggers are super-review."
-    assert events[-1] == refused(UNKNOWN, message)
-
-
-async def test_with_both_triggers_roles_disabled_a_trigger_is_refused_as_there_are_none() -> None:
-    session, _, _ = session_for(roles=disabling(*SUPER_LENS_REVIEWERS, CONFIGURATOR))
-    events = await refusal_of(session, FireTrigger(trigger=SUPER_REVIEW))
-    await session.close()
     assert events[-1] == refused(UNKNOWN, "No trigger 'super-review'; there are none.")
+    assert not any(isinstance(event, TasksChanged) for event in events)
 
 
 async def test_a_disabled_reviewer_queues_no_review_as_work_lands() -> None:
@@ -308,11 +283,11 @@ async def test_adding_a_task_in_a_disabled_role_is_refused_naming_it() -> None:
 
 async def test_editing_a_task_into_a_disabled_role_is_refused_naming_it() -> None:
     session, _, _ = session_for(roles=disabling(CODER))
-    put_on_board(session, TaskSpec(prompt="Set up checks.", role=CONFIGURATOR))
+    put_on_board(session, TaskSpec(prompt="Look into it.", role=REVIEWER))
     events = await refusal_of(session, EditTask(task_id="1", task=CODE))
     await session.close()
     assert events[-1] == disabled(CODER)
-    assert [state.task.role for state in board_of(session).tasks] == [CONFIGURATOR]
+    assert [state.task.role for state in board_of(session).tasks] == [REVIEWER]
 
 
 async def test_accepting_a_draft_in_a_disabled_role_is_refused_leaving_it_a_draft() -> None:
@@ -360,20 +335,28 @@ async def test_running_tasks_with_one_pending_in_a_disabled_role_is_refused_nami
 
 
 async def test_a_disabled_roles_task_is_left_on_the_board_by_a_run_it_does_not_block() -> None:
+    propose = TaskSpec(prompt="Propose checks.", role=PROPOSER)
+    queued: list[WorkspaceHost] = []
+
+    async def queues_meanwhile(call: Call) -> TurnEndReason:
+        put_on_board(queued[0], CODE, propose)
+        return await Proposer()(call)
+
     session, _, launcher = session_for(
-        Configurator(),
-        claims_done,
+        queues_meanwhile,
+        Proposer(),
         verification=verified(Steps(True)),
         tree=FakeTree(),
-        roles=disabling(CODER),
+        roles={**disabling(CODER), PROPOSER: PROPOSER_ROLE},
     )
-    put_on_board(session, CODE)
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
+    queued.append(session)
+    put_on_board(session, propose)
+    await send(session, RunTasks())
     events = await until_idle(session)
     await session.close()
     shown = [(t.task.role, t.status) for t in board(events)]
-    assert shown == [(CONFIGURATOR, "unverified"), (CODER, "pending")]
-    assert [launch.agent.role for launch in launcher.launches] == [CONFIGURATOR]
+    assert shown == [(PROPOSER, "unverified"), (CODER, "pending"), (PROPOSER, "unverified")]
+    assert [launch.agent.role for launch in launcher.launches] == [PROPOSER, PROPOSER]
 
 
 async def test_a_failing_startup_check_adds_no_draft_while_the_coder_is_disabled() -> None:

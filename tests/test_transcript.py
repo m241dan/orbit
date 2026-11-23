@@ -204,7 +204,7 @@ async def test_t_does_nothing_on_a_modal_screen() -> None:
     session = FakeSession()
     app = OrbitApp(session)
     async with app.run_test() as pilot:
-        await pilot.press("ctrl+e", "t")
+        await pilot.press("ctrl+n", "t")
         assert not app.query_one(Transcript).thinking_hidden
 
 

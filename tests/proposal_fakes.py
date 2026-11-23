@@ -1,4 +1,4 @@
-"""Fakes for proposing checks: scripted configurators, reviews of their proposals and the
+"""Fakes for proposing checks: scripted proposers, reviews of their proposals and the
 steps they propose."""
 
 from typing import Any
@@ -6,7 +6,7 @@ from typing import Any
 from orbit.agent.application.ports import ProposalDecision
 from orbit.agent.domain.checks import ChecksProposal
 from orbit.protocol import TaskSpec, TurnEndReason
-from tests.agent_fakes import Call
+from tests.agent_fakes import PROPOSER, Call
 
 LINT = {"name": "Lint", "command": ["ruff", "check"]}
 
@@ -17,7 +17,7 @@ TESTS = {"name": "Tests", "command": ["pytest"]}
 SETUP = {"command": ["uv", "sync"], "watch": ["uv.lock"]}
 
 
-CONFIGURE = TaskSpec(prompt="Work out this project's checks.", role="configurator")
+PROPOSE = TaskSpec(prompt="Work out this project's checks.", role=PROPOSER)
 
 
 class Review:
@@ -33,7 +33,7 @@ class Review:
 
 
 def proposes(*arguments: dict[str, Any], replies: list[str]) -> Any:
-    """A configurator that proposes each of ``arguments`` in turn, recording orbit's replies."""
+    """A proposer that proposes each of ``arguments`` in turn, recording orbit's replies."""
 
     async def script(call: Call) -> TurnEndReason:
         await call("get_task")

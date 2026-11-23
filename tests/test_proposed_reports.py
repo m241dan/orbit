@@ -1,4 +1,4 @@
-"""Reports a configurator proposes beside its checks: a named set's run routed to a lens role,
+"""Reports an agent proposes beside its checks: a named set's run routed to a lens role,
 read and refused as the config would read them, written as ``set_finished`` triggers that load,
 shown in the proposal event, and used once accepted."""
 
@@ -22,8 +22,8 @@ from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.config_file import REFERENCE
 from orbit.protocol import BUILT_IN_ROLE_NAMES, ProposedReport
-from tests.agent_fakes import Steps, run, session_for, verified
-from tests.proposal_fakes import CONFIGURE, Review, proposes
+from tests.agent_fakes import PROPOSING_ROLES, Steps, run, session_for, verified
+from tests.proposal_fakes import PROPOSE, Review, proposes
 
 ROLES = built_in_roles(
     read_built_in_roles(), {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
@@ -299,8 +299,9 @@ async def test_a_session_refuses_a_report_to_a_role_that_cant_report_findings() 
         proposes(with_report(role="coder"), PROPOSAL, replies=replies),
         verification=verified(Steps(True, True)),
         proposal_review=review,
+        roles=PROPOSING_ROLES,
     )
-    await asyncio.wait_for(run(session, CONFIGURE), 5)
+    await asyncio.wait_for(run(session, PROPOSE), 5)
     assert re.search("reports.mutation-report.role: coder isn't an enabled role", replies[0])
     [(_, accepted)] = review.proposals
     assert accepted.reports == {"mutation-report": MUTATION_REPORT}

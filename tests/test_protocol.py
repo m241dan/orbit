@@ -5,7 +5,6 @@ from pydantic import ValidationError
 
 from orbit.protocol import (
     CODER,
-    CONFIGURE_CHECKS,
     DEFAULT_RUNTIME,
     INTERNAL,
     MANUAL_ORIGIN,
@@ -352,7 +351,7 @@ def test_fire_trigger_round_trips_with_input_defaulting_to_empty() -> None:
         assert command_adapter.validate_json(command.model_dump_json()) == command
     parsed = command_adapter.validate_json('{"type": "fire_trigger", "trigger": "t"}')
     assert parsed == FireTrigger(trigger="t", input={})
-    assert SUPER_REVIEW == "super-review" and CONFIGURE_CHECKS == "configure-checks"
+    assert SUPER_REVIEW == "super-review"
 
 
 def test_task_origins_keep_the_names_saved_sessions_use() -> None:

@@ -9,8 +9,6 @@ from orbit.agent.domain.triggers import Trigger, fires_by_hand
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
-    CONFIGURATOR,
-    CONFIGURE_CHECKS,
     DRIFT_REVIEWER,
     EXPERIMENTER,
     FIT_REVIEWER,
@@ -37,7 +35,6 @@ ROLE_LABELS = {
     EXPERIMENTER: "Experimenter",
     CODER: "Coder",
     REVIEWER: "Reviewer",
-    CONFIGURATOR: "Configurator",
     FIT_REVIEWER: "Fit reviewer",
     BUGS_REVIEWER: "Bugs reviewer",
     TESTS_REVIEWER: "Tests reviewer",
@@ -50,10 +47,7 @@ ROLE_LABELS = {
 }
 """The built-in roles' labels; a custom role is labelled by its name."""
 
-TRIGGERS = (
-    TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True),
-    TriggerEntry(name=CONFIGURE_CHECKS, label="Set up checks", manual=True),
-)
+TRIGGERS = (TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True),)
 """The built-in triggers."""
 
 TRIGGER_NAMES = tuple(trigger.name for trigger in TRIGGERS)

@@ -34,7 +34,7 @@ from orbit.agent.domain.reviews import (
     tell_landed_since,
 )
 from orbit.protocol import (
-    CONFIGURATOR,
+    LOGIC_REVIEWER,
     REVIEW_ORIGIN,
     REVIEWER,
     STYLE_REVIEWER,
@@ -495,7 +495,7 @@ def test_the_tasks_orbit_queued_for_itself_are_not_listed() -> None:
     tasks = (
         orbits("1", "pending", REVIEWER),
         orbits("2", "running", STYLE_REVIEWER),
-        orbits("3", "pending", CONFIGURATOR),
+        orbits("3", "verifying", LOGIC_REVIEWER),
         state("4", status="pending", prompt="Add tests"),
         state("5", status="running", prompt="Rename x"),
         state("6", status="verifying", prompt="Tidy"),

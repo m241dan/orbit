@@ -1,8 +1,8 @@
 """What ``orbit init --update`` adds to a project's ``.orbit/config.toml`` from the reference
 config: each setting the reference has that the file doesn't mention, set or commented out; and
 what ``orbit init --roles`` adds: a commented-out line pointing each built-in role at its copy of
-its instructions. Neither changes, moves or removes any of the file's lines. Also the checks the
-configurator writes: in place of a file's verification steps and setup, changing no other line,
+its instructions. Neither changes, moves or removes any of the file's lines. Also the checks an
+accepted proposal writes: in place of a file's verification steps and setup, changing no other line,
 or of the reference config's examples of them, when it starts a file from the reference."""
 
 import re
@@ -323,8 +323,8 @@ def add_instructions(
 
 
 def with_checks(text: str, checks: ChecksProposal) -> str:
-    """``text``, a project file, with ``checks`` as its verification steps and setup, as the
-    configurator writes them.
+    """``text``, a project file, with ``checks`` as its verification steps and setup, as an
+    accepted proposal writes them.
 
     ``checks`` stand for the task checks and for each set its steps are in, so a step of the
     file's in any other set stays as written, with the comments above and in it. The file's other

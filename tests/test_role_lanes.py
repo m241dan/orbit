@@ -28,6 +28,16 @@ BUT_DRIFT = ["reviewer", *LENSES, "style-reviewer", "scaling-reviewer"]
 """The review roles but the drift reviewer, in order, as a lane's roles are listed."""
 
 
+HELPER = Role(instructions="Help.", verify=False, lane=WORK_LANE, workspace="worktree")
+"""A project's own role working in the worktree, in the work lane beside the coder."""
+
+
+def with_helper(**fields: Any) -> dict[str, Role]:
+    """The built-in roles and :data:`HELPER`, named ``helper``, with the ``fields`` given
+    changed."""
+    return {**BUILT_IN_ROLES, "helper": HELPER.model_copy(update=fields)}
+
+
 def with_roles(updates: dict[str, dict[str, Any]]) -> dict[str, Role]:
     """The built-in roles, each named in ``updates`` with the fields it gives changed."""
     changed = {
@@ -52,15 +62,14 @@ def test_conversational_roles_sharing_a_lane_are_no_clash() -> None:
 
 
 def test_enabled_worktree_roles_in_two_lanes_are_a_clash_naming_them_by_lane() -> None:
-    assert worktree_lane_clashes(with_roles({"configurator": {"lane": "setup"}})) == [
+    assert worktree_lane_clashes(with_helper(lane="setup")) == [
         'the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has ['coder'] and lane 'setup' has ['configurator']"
+        " lane 'work' has ['coder'] and lane 'setup' has ['helper']"
     ]
 
 
 def test_a_disabled_worktree_role_in_a_lane_of_its_own_is_no_clash() -> None:
-    roles = with_roles({"configurator": {"lane": "setup", "enabled": False}})
-    assert worktree_lane_clashes(roles) == []
+    assert worktree_lane_clashes(with_helper(lane="setup", enabled=False)) == []
 
 
 def test_the_enabled_review_roles_apart_are_a_clash_naming_them_by_lane() -> None:
@@ -86,18 +95,15 @@ def test_a_disabled_review_role_apart_from_the_others_is_no_clash() -> None:
 
 
 def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> None:
-    roles = with_roles(
-        {
-            "planner": {"lane": "review", "consults": ("coder",)},
-            "configurator": {"lane": "setup"},
-            "drift-reviewer": {"lane": "audit"},
-        }
+    changed = with_roles(
+        {"planner": {"lane": "review", "consults": ("coder",)}, "drift-reviewer": {"lane": "audit"}}
     )
+    roles = {**changed, "helper": HELPER.model_copy(update={"lane": "setup"})}
     assert role_clashes(roles) == [
         "the conversational role 'planner' can't share its lane 'review' with the task roles"
         f" {BUT_DRIFT}",
         'the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has ['coder'] and lane 'setup' has ['configurator']",
+        " lane 'work' has ['coder'] and lane 'setup' has ['helper']",
         "the enabled review roles must share one lane, but"
         f" lane 'review' has {BUT_DRIFT} and lane 'audit' has ['drift-reviewer']",
         "the role 'planner' can't consult 'coder', which isn't another conversational role",
@@ -106,7 +112,7 @@ def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> No
 
 def test_the_built_in_task_roles_run_in_the_work_and_review_lanes() -> None:
     assert task_lanes(BUILT_IN_ROLES) == {
-        "work": frozenset({"coder", "configurator"}),
+        "work": frozenset({"coder"}),
         "review": frozenset({"reviewer", *LENSES, *SUPERS}),
     }
 
@@ -137,8 +143,7 @@ def test_the_conversational_roles_are_the_enabled_ones_in_conversation_in_order(
 
 def test_the_merging_lane_is_the_lane_of_the_roles_that_merge() -> None:
     coder = BUILT_IN_ROLES["coder"].model_copy(update={"lane": "build"})
-    configurator = BUILT_IN_ROLES["configurator"].model_copy(update={"lane": "build"})
-    roles = {**BUILT_IN_ROLES, "coder": coder, "configurator": configurator}
+    roles = {**with_helper(lane="build"), "coder": coder}
     assert merging_lane(BUILT_IN_ROLES) == WORK_LANE
     assert merging_lane(roles) == "build"
 

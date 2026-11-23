@@ -11,25 +11,20 @@ from orbit.agent.domain.checks import steps_changed_note
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet
 from orbit.protocol import (
-    CONFIGURATOR,
-    CONFIGURE_CHECKS,
     AddTask,
     AgentStarted,
-    FireTrigger,
     RunTasks,
     StartupChecked,
     TaskSpec,
 )
 from tests.agent_fakes import (
     LINT,
-    ROLES,
     STEP,
     Steps,
     claims_done,
     send,
     session_for,
     start,
-    with_orbit_tools,
 )
 from tests.merge_hold_helpers import NO_REVIEW, STRESS, Seen, SetSteps, parts_of, status
 from tests.reload_fakes import ScriptedChecks, config_tree, configured
@@ -51,12 +46,6 @@ async def closed(session: WorkspaceHost, seen: Seen) -> None:
     await session.close()
 
 
-COMPLETING_CONFIGURATOR = with_orbit_tools(
-    ROLES[CONFIGURATOR], ("get_task", "complete_task", "report_progress")
-)
-"""A configurator that completes its task, as a planner's task setting up the checks would."""
-
-
 async def test_task_checks_a_landing_adds_run_at_once_as_the_startup_check() -> None:
     steps = Steps(True, True, True, True)
     read = ScriptedChecks(configured(LINT, TESTS, triggers=NO_REVIEW))
@@ -66,12 +55,11 @@ async def test_task_checks_a_landing_adds_run_at_once_as_the_startup_check() -> 
         verification=Verification((), steps),
         tree=config_tree("base"),
         read_checks=read,
-        roles={**ROLES, CONFIGURATOR: COMPLETING_CONFIGURATOR},
         triggers=NO_REVIEW,
         check_at_startup=True,
     )
     seen = Seen(session)
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
+    await start(session, "Set up the checks.")  # Lands unverified, as no step is configured.
     await eventually(lambda: bool(startup_checked(seen)))
     assert steps.roots == [f"{SNAPSHOT}HEAD"] * 2
 

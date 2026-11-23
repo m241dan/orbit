@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.checks import Setup, configure_prompt, configured_checks
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.reviews import (
     Finding,
@@ -125,9 +124,6 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
             guards=NARROW,
             tab="review",
         ),
-        "configure-checks": Trigger(
-            on="manual", role="configurator", manual=True, label="Set up checks"
-        ),
         "startup-check": Trigger(
             on="session_started", checks="task-checks", when={"verification": "configured"}
         ),
@@ -142,7 +138,6 @@ def test_each_prompt_is_the_text_of_the_template_beside_triggers_toml_it_names()
         "super-merge-pass": "merge-pass.md",
         "super-review": "super-review.md",
         "super-fix-review": "lens-review.md",
-        "configure-checks": "configure-checks.md",
         "startup-fix": "startup-fix.md",
     } == TEMPLATES
     for name, file in TEMPLATES.items():
@@ -353,22 +348,7 @@ def test_the_super_review_template_renders_todays_super_review_prompt_without_a_
     assert "suggestions" not in rendered
 
 
-LINT = VerificationStep("Lint", ("ruff", "check"))
 TESTS = VerificationStep("Tests", ("uv", "run", "pytest"))
-CHECKS = {
-    "nothing": ((), None),
-    "steps": ((LINT, TESTS), None),
-    "steps and a setup": ((LINT,), Setup(command=("uv", "sync"), watch=("uv.lock",))),
-    "only a setup": ((), Setup(command=("make", "deps"))),
-}
-"""What's configured when the configurator is asked for: steps and a setup."""
-
-
-@pytest.mark.parametrize("case", list(CHECKS))
-def test_the_configurators_template_renders_todays_configure_prompt(case: str) -> None:
-    steps, setup = CHECKS[case]
-    values = {"trigger": "configure-checks", "checks": configured_checks(steps, setup)}
-    assert render_template(template("configure-checks"), values) == configure_prompt(steps, setup)
 
 
 @pytest.mark.parametrize("output", ["FAILED test_x\n\nAssertionError\n", "", "x" * 20000])

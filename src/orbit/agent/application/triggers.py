@@ -25,8 +25,8 @@ review the whole codebase at the commit, each task booked into that review's bat
 
 The host raises ``session_started`` as it opens the workspace with its session, whose triggers
 with ``checks = "task-checks"`` run the startup check, and the startup check raises
-``startup_check_failed`` for the step that failed. ctrl+e fires ``configure-checks`` by hand, on
-``manual``. The schedules raise ``schedule`` for the triggers whose cron expressions came due.
+``startup_check_failed`` for the step that failed. The schedules raise ``schedule`` for the
+triggers whose cron expressions came due.
 A trigger with ``checks`` naming a set has it run, in the background, on whatever event it
 fires, or by hand. A named set's run ending raises ``set_finished``: each task of a
 finding role its triggers queue is booked into one review of the set's report, as the review
@@ -232,26 +232,12 @@ class TriggerEngine:
         event = TriggerEvent(SESSION_STARTED, fields)
         return await self.fire(event, partial(_given, self._checks(steps, sets)))
 
-    async def fire_by_hand(
-        self, name: str, steps: Sequence[VerificationStep], sets: Sequence[CheckSet] = ()
-    ) -> tuple[str, ...]:
-        """Fire the trigger ``name`` by hand, if it fires so, as :meth:`by_hand` says, whatever
-        its ``when`` and guards: its task is queued, a configurator's first, rendered from the
-        variables of ``manual``, its ``{checks}`` the task checks ``steps``, the named ``sets``
-        and the tree's setup configured now, or the set it names runs. The board is published if
-        a task was queued. Returns its id, for :meth:`run`; none if it doesn't fire or queues no
-        task."""
-        fired = self.by_hand(name)
-        if not fired:
-            return ()
-        return await self._queue(_Firing(fired, self._checks(steps, sets), None, counted=True))
-
     def _checks(
         self, steps: Sequence[VerificationStep], sets: Sequence[CheckSet]
     ) -> Mapping[str, str]:
         """The ``{checks}`` of the task checks ``steps``, the named ``sets`` with the triggers
-        that run them, and the tree's setup configured now, which a configurator is told, with
-        the machine's size (see :func:`~orbit.agent.domain.checks.configured_checks`)."""
+        that run them, and the tree's setup configured now, with the machine's size (see
+        :func:`~orbit.agent.domain.checks.configured_checks`)."""
         agents = self._desk.agents
         setup = None if agents.tree is None else agents.tree.setup
         return {"checks": configured_checks(steps, setup, sets, agents.triggers, agents.machine)}

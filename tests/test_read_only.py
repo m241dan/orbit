@@ -5,7 +5,6 @@ import pytest
 from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
 from orbit.agent.domain.ownership import WorkspaceOwner, read_only_note
 from orbit.protocol import (
-    CONFIGURE_CHECKS,
     PLANNER,
     SUPER_REVIEW,
     AddTask,
@@ -138,7 +137,7 @@ async def test_a_read_only_session_refuses_invalid_work_as_an_owning_one_does(
     await read_only.close()
 
 
-@pytest.mark.parametrize("command", [RunTasks(), FireTrigger(trigger=CONFIGURE_CHECKS)])
+@pytest.mark.parametrize("command", [RunTasks(), FireTrigger(trigger=SUPER_REVIEW)])
 async def test_a_read_only_session_without_agents_refuses_work_as_an_owning_one_does(
     command: RunTasks | FireTrigger,
 ) -> None:

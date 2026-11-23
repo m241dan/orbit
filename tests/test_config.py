@@ -332,7 +332,7 @@ def test_a_built_in_role_set_to_merge_unverified_is_refused() -> None:
     assert str(raised.value) == "roles.coder: merge = true needs verify = true"
 
 
-@pytest.mark.parametrize(("name", "merges"), [("coder", True), ("configurator", False)])
+@pytest.mark.parametrize(("name", "merges"), [("coder", True), ("reviewer", False)])
 def test_a_built_in_role_whose_verify_and_workspace_are_left_alone_keeps_its_merge(
     name: str, merges: bool
 ) -> None:
@@ -449,7 +449,7 @@ def test_worktree_roles_in_more_than_one_lane_are_refused_naming_them_and_their_
         load_config(custom(lane="b"), BUILT_IN_ROLES)
     assert str(raised.value) == (
         'roles: the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has ['coder', 'configurator'] and lane 'b' has ['x']"
+        " lane 'work' has ['coder'] and lane 'b' has ['x']"
     )
 
 
@@ -460,7 +460,6 @@ def test_worktree_roles_in_more_than_one_lane_are_refused_naming_them_and_their_
         {
             "x": {"instructions": "Do it.", "lane": "b"},
             "coder": {"enabled": False},
-            "configurator": {"enabled": False},
         },
     ],
 )
@@ -472,7 +471,6 @@ def test_a_disabled_worktree_role_can_be_in_a_lane_of_its_own(
 
 def test_worktree_roles_sharing_a_lane_other_than_work_load() -> None:
     roles = {"x": {"instructions": "Do it.", "lane": "b"}, "coder": {"lane": "b"}}
-    roles["configurator"] = {"lane": "b"}
     assert load_config({"roles": roles}, BUILT_IN_ROLES).roles["coder"].lane == "b"
 
 
@@ -541,6 +539,33 @@ def test_a_project_setting_anything_for_the_super_reviewer_is_told_what_it_becam
         load_config({"roles": {"super-reviewer": fields}}, BUILT_IN_ROLES)
     assert str(raised.value) == (
         "super-reviewer is now style-reviewer, drift-reviewer and scaling-reviewer."
+    )
+
+
+REMOVED = [
+    ({"roles": {"configurator": {"model": "sonnet"}}}, "roles.configurator"),
+    ({"triggers": {"configure-checks": {"enabled": False}}}, "triggers.configure-checks"),
+    ({"triggers": {"set-up-verification": {}}}, "triggers.set-up-verification"),
+]
+"""A project setting each table orbit no longer takes, and the key it's named by."""
+
+
+@pytest.mark.parametrize(("data", "key"), REMOVED)
+def test_a_project_setting_a_removed_table_is_told_to_set_up_verification_with_the_planner(
+    data: dict[str, object], key: str
+) -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config(data, BUILT_IN_ROLES)
+    assert str(raised.value) == f"{key} was removed: set up verification with the planner."
+
+
+def test_each_removed_table_a_project_sets_is_named_on_a_line_of_its_own() -> None:
+    data: dict[str, object] = {"roles": {"configurator": {}}, "triggers": {"configure-checks": {}}}
+    with pytest.raises(ConfigError) as raised:
+        load_config(data, BUILT_IN_ROLES)
+    assert str(raised.value) == (
+        "roles.configurator was removed: set up verification with the planner.\n"
+        "triggers.configure-checks was removed: set up verification with the planner."
     )
 
 

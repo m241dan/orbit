@@ -20,7 +20,6 @@ type ActionName = Literal[
     "stop_planner",
     "reset_planner",
     "super_review",
-    "configure_checks",
     "release_hold",
     "pick_model",
     "pick_tool_access",

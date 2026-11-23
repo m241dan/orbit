@@ -51,7 +51,6 @@ TRIGGER_NAMES = (
     "super-merge-pass",
     "super-review",
     "super-fix-review",
-    "configure-checks",
     "startup-check",
     "startup-fix",
 )
@@ -651,7 +650,6 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
         "mapped",
         "mapped",
         "mapped",
-        "role",
         *["mapped"] * lenses,
     ]
     assert (rows["python"]["coder"], rows["python"]["bugs-reviewer"]) == ("mapped", "mapped")
@@ -662,10 +660,8 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
         "—",
         "task",
         "reviewed task",
-        "role",
         *["reviewed task"] * lenses,
     ]
-    assert rows["code-style"]["configurator"] == "task"
     assert rows["code-style"]["experimenter"] == "—"
     review_style = rows["review-style"]
     assert (review_style["style-reviewer"], review_style["drift-reviewer"]) == (
@@ -701,7 +697,6 @@ def test_skills_with_json_gives_each_skills_cells_by_role(project: Path) -> None
         "experimenter": "—",
         "coder": "task",
         "reviewer": "reviewed task",
-        "configurator": "role",
         **dict.fromkeys(LENS_REVIEWERS, "reviewed task"),
         **dict.fromkeys(SUPER_LENS_REVIEWERS, "reviewed task"),
     }

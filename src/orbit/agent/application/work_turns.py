@@ -1,10 +1,10 @@
 """When the work lane runs: on the user's asking, after a review queues work unless the user
-held it or the session halted, first for a configurator, which the configure-checks trigger
-queues, and again by itself once the usage limit of the runtime that stopped it resets, or, if
-that runtime's API not answering stopped it, after a backoff that grows with each outage in a
-row, saying meanwhile until when, why and on which runtime it's paused. The lane keeps its order,
-so it waits; the lanes that start by themselves start no task on that runtime meanwhile, and run
-those with it. A run remembers what started it, which its tasks' spans link to.
+held it or the session halted, and again by itself once the usage limit of the runtime that
+stopped it resets, or, if that runtime's API not answering stopped it, after a backoff that grows
+with each outage in a row, saying meanwhile until when, why and on which runtime it's paused. The
+lane keeps its order, so it waits; the lanes that start by themselves start no task on that
+runtime meanwhile, and run those with it. A run remembers what started it, which its tasks'
+spans link to.
 
 A task in a lane that starts by itself whose agent hits its runtime's usage limit or finds its API
 not answering pauses that runtime too, timed by the same rules: each runtime has one backoff, which
@@ -24,8 +24,6 @@ from orbit.agent.application.lane_runner import Kickable
 from orbit.agent.application.lanes import Background, SessionGate, TurnSlot
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.triggers import TriggerEngine
-from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import disabled_note
@@ -44,8 +42,6 @@ from orbit.agent.domain.usage_limits import (
     tasks_resuming_note,
 )
 from orbit.protocol import (
-    CONFIGURATOR,
-    CONFIGURE_CHECKS,
     NOT_CONFIGURED,
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_USAGE_LIMIT,
@@ -58,25 +54,22 @@ from orbit.protocol import (
 from orbit.tracing import Span, current_span, use_span
 
 NO_AGENTS_MESSAGE = "Tasks need agents, and none are set up."
-CONFIGURING_NOTE = "A configurator task is already queued or running."
 TASKS_RUNNING_MESSAGE = "Tasks are already running."
 
 
 @dataclass(frozen=True)
 class WorkParts:
     """What decides when the work lane runs: the ``work`` lane and the ``lanes`` that start by
-    themselves, if any, the ``tasks`` they run, the ``verifier``, the agents' ``desk``, if any,
+    themselves, if any, the ``tasks`` they run, the agents' ``desk``, if any,
     ``post``, which publishes events without blocking, the session's ``gate``, which tells
     whether it's halted, ``usage``, the usage limits fetched last, if any, ``paused_changed``,
     called whenever :attr:`WorkTurns.paused` changes, the work lane's ``name``, the lane whose
     roles merge, each runtime's ``outages``, the ones the ``work`` lane notes its runs' stops and
-    its agents' runs in, which time every lane's pauses for an outage, and the agents'
-    ``triggers``, if any, which queue the configurator's task."""
+    its agents' runs in, which time every lane's pauses for an outage."""
 
     work: WorkLane | None
     lanes: Kickable | None
     tasks: Tasks
-    verifier: Verifier
     desk: AgentDesk | None
     post: Callable[[Event], None]
     gate: SessionGate
@@ -84,7 +77,6 @@ class WorkParts:
     paused_changed: Callable[[], None] = lambda: None
     name: BusyLane = WORK_LANE
     outages: Outages = field(default_factory=Outages)
-    triggers: TriggerEngine | None = None
 
 
 @dataclass(frozen=True)
@@ -107,7 +99,7 @@ class WorkTurns:
     either. A run a runtime's
     usage limit stopped starts again by itself once the limit resets, and one a runtime's API
     not answering stopped after a backoff, longer for each outage on that runtime in a row in any
-    lane, unless the user runs the work, sets up checks or holds it first, or
+    lane, unless the user runs the work or holds it first, or
     :meth:`forget_wait` is called as the session is left; a halt's :meth:`stop_turn` keeps the
     wait, and one ending while halted starts the run once :meth:`lifted` is called. Until the
     run starts again or its wait is cancelled or dropped, :attr:`paused` says when it starts
@@ -153,28 +145,6 @@ class WorkTurns:
         self.check_run_tasks()
         await self._start_asked()
 
-    async def configure_checks(self) -> None:
-        """Queue a configurator first, firing the configure-checks trigger by hand, and run it,
-        in place of a wait to start again, unless work is running already (then it goes next);
-        refused without agents. While one is queued or running already, none is queued,
-        which is said, and the one queued runs so; while the trigger is disabled, nothing is
-        queued and nothing starts."""
-        self.check_configure_checks()
-        if self._board.has_waiting(CONFIGURATOR):
-            self._parts.post(Notice(message=CONFIGURING_NOTE))
-        elif not await self._fire_configure():
-            return
-        if not self.running:
-            await self._start_asked()
-
-    async def _fire_configure(self) -> tuple[str, ...]:
-        """Fire the configure-checks trigger by hand, its configurator told the task checks and
-        named sets configured now; returns the ids of the tasks it queued."""
-        triggers = self._parts.triggers
-        assert triggers is not None  # Checked as it was asked for.
-        verification = self._parts.verifier.verification
-        return await triggers.fire_by_hand(CONFIGURE_CHECKS, verification.steps, verification.sets)
-
     def check_run_tasks(self) -> None:
         """Refuse :meth:`run_tasks` if it couldn't start a run at all, without agents, or if a
         task still to run is in a disabled role, which no run runs, naming that role."""
@@ -184,12 +154,6 @@ class WorkTurns:
         disabled = work.disabled_waiting
         if disabled is not None:
             raise Refused(NOT_CONFIGURED, disabled_note(disabled))
-
-    def check_configure_checks(self) -> None:
-        """Refuse :meth:`configure_checks` if it couldn't run at all: without agents, whose
-        triggers queue the configurator."""
-        if self._parts.work is None or self._parts.triggers is None:
-            raise Refused(NOT_CONFIGURED, NO_AGENTS_MESSAGE)
 
     def hold(self) -> None:
         """Cancel the run, or its wait to start again, which lets the other lanes start their

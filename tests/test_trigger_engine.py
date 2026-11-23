@@ -3,10 +3,9 @@ rendered from their templates, with their names as origins, unless a guard holds
 the review-rounds guard reviews the review the review lane finds due; landings count toward the
 commits triggers, and those that fire, or one fired by hand, review the whole codebase; opening a
 workspace fires the session_started triggers, those running the checks running them, and a step
-of the startup check failing the startup_check_failed ones; one fired by hand on manual queues its
-task, a configurator's first; a trigger naming a set runs it, on any event, counted or by hand;
-a schedule come due fires its trigger alone; and a task queued without verification steps is
-queued as any other, with no notice."""
+of the startup check failing the startup_check_failed ones; a trigger naming a set runs it, on any
+event, counted or by hand; a schedule come due fires its trigger alone; and a task queued without
+verification steps is queued as any other, with no notice."""
 
 from typing import Any
 
@@ -16,7 +15,7 @@ from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.triggers import ReviewRound, TriggerEngine, TriggerHooks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import Setup, configure_prompt, configured_checks
+from orbit.agent.domain.checks import Setup, configured_checks
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
@@ -34,8 +33,6 @@ from orbit.agent.domain.verification import CheckSet, VerificationStep, startup_
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
-    CONFIGURATOR,
-    CONFIGURE_CHECKS,
     DRIFT_REVIEWER,
     FIT_REVIEWER,
     LENS_REVIEWERS,
@@ -921,22 +918,21 @@ async def test_opening_gives_the_checks_configured_now() -> None:
     assert engine.shown()[0][3] == f"Hello. {configured_checks((LINT,), SETUP)}"
 
 
-async def test_opening_without_steps_queues_no_configurator() -> None:
+async def test_opening_without_steps_with_the_shipped_triggers_queues_nothing() -> None:
     engine = Engine(TRIGGERS)
     assert await engine.engine.started(()) == ()
     assert engine.board.tasks == ()
     assert engine.checks_run == []
 
 
-async def test_configuring_by_hand_tells_the_configurator_the_machines_size() -> None:
+async def test_opening_gives_the_machines_size_with_the_checks() -> None:
     machine = Machine(cpus=4, memory=Bytes(8 * 2**30))
-    engine = Engine(TRIGGERS, machine=machine)
-    await engine.engine.fire_by_hand(CONFIGURE_CHECKS, ())
-    prompt = engine.board.tasks[0].task.prompt
-    assert prompt == configure_prompt((), None, machine=machine)
+    engine = Engine({"hello": hello(prompt="{checks}", when={})}, machine=machine)
+    await engine.engine.started(())
+    assert engine.shown()[0][3] == configured_checks((), None, machine=machine)
 
 
-async def test_opening_with_steps_queues_no_configurator() -> None:
+async def test_opening_with_steps_with_the_shipped_triggers_runs_the_task_checks_alone() -> None:
     engine = Engine(TRIGGERS)
     assert await engine.engine.started((LINT,)) == ()
     assert engine.board.tasks == ()
@@ -1016,52 +1012,22 @@ async def test_running_kicks_the_lane_of_each_role_of_the_tasks_still_on_the_boa
     assert engine.kicked == [REVIEWER]
 
 
-# Firing by hand on manual
-
-
-async def test_configure_checks_fired_by_hand_queues_todays_configurator_first() -> None:
-    tree = FakeTree()
-    tree.setup = SETUP
-    engine = Engine(TRIGGERS, tree)
-    engine.board.add(TaskSpec(prompt="Add a flag."))
-    queued = await engine.engine.fire_by_hand(CONFIGURE_CHECKS, (LINT,))
-    first = engine.board.tasks[0]
-    assert queued == (first.id,)
-    assert (first.task.role, first.origin, first.status) == (
-        CONFIGURATOR,
-        CONFIGURE_CHECKS,
-        "pending",
-    )
-    assert first.task.prompt == configure_prompt((LINT,), SETUP)
-    assert first.task.settings == ROLES[CONFIGURATOR].settings
-    assert isinstance(engine.events[-1], TasksChanged)
-    assert engine.kicked == []
-
-
-async def test_configure_checks_fired_by_hand_tells_the_configurator_the_sets() -> None:
+async def test_opening_gives_the_sets_with_when_their_triggers_run_them() -> None:
     slow = CheckSet("slow", (VerificationStep("mutation", ("mutmut", "run"), "slow"),))
     mutation = Trigger(on="commits", every=10, checks="slow")
-    triggers = {**TRIGGERS, "mutation": mutation}
+    triggers = {"hello": hello(prompt="{checks}", when={}), "mutation": mutation}
     engine = Engine(triggers)
-    await engine.engine.fire_by_hand(CONFIGURE_CHECKS, (LINT,), (slow,))
-    prompt = engine.board.tasks[0].task.prompt
-    assert prompt == configure_prompt((LINT,), None, (slow,), triggers)
+    await engine.engine.started((LINT,), (slow,))
+    prompt = engine.shown()[0][3]
+    assert prompt == configured_checks((LINT,), None, (slow,), triggers)
     assert "Set slow: every 10 commits, reports\n- mutation: mutmut run" in prompt
 
 
-async def test_opening_tells_the_configurator_the_sets() -> None:
+async def test_opening_gives_the_sets() -> None:
     slow = CheckSet("slow", (VerificationStep("mutation", ("mutmut", "run"), "slow"),))
     engine = Engine({"hello": hello(prompt="{checks}", when={})})
     await engine.engine.started((), (slow,))
     assert engine.shown()[0][3] == configured_checks((), None, (slow,), {})
-
-
-async def test_a_disabled_trigger_fired_by_hand_queues_nothing() -> None:
-    off = TRIGGERS[CONFIGURE_CHECKS].model_copy(update={"enabled": False})
-    engine = Engine({CONFIGURE_CHECKS: off})
-    assert await engine.engine.fire_by_hand(CONFIGURE_CHECKS, ()) == ()
-    assert engine.board.tasks == ()
-    assert engine.events == []
 
 
 # Running named sets
@@ -1119,7 +1085,7 @@ async def test_counted_triggers_naming_a_set_run_it_and_the_others_are_left_to_q
 async def test_a_trigger_naming_a_set_fired_by_hand_on_manual_runs_it() -> None:
     nightly = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
     engine = Engine({"nightly": nightly})
-    assert await engine.engine.fire_by_hand("nightly", (LINT,)) == ()
+    assert engine.engine.fire_checks(engine.engine.by_hand("nightly")) == []
     assert engine.checks_run == ["slow"]
     assert engine.events == []
 
@@ -1127,8 +1093,7 @@ async def test_a_trigger_naming_a_set_fired_by_hand_on_manual_runs_it() -> None:
 async def test_a_trigger_running_the_task_checks_does_not_fire_by_hand() -> None:
     check = Trigger(on="manual", checks="task-checks", manual=True, label="Check")
     engine = Engine({"check": check})
-    assert await engine.engine.fire_by_hand("check", (LINT,)) == ()
-    assert engine.checks_run == []
+    assert engine.engine.by_hand("check") == []
 
 
 # Without verification steps

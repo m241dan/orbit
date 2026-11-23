@@ -5,7 +5,7 @@ from orbit.protocol import PLANNER, AgentExited, AgentStarted, AssistantMessage,
 from orbit.tui.view.tab_strip import ALL_TAB_ID, OPENING, PLANNER_TAB_ID, TabStrip
 from tests.frontend_fakes import opened_before
 
-STRIP = ["All", "planner", "experimenter", "coder", "reviewer", "configurator"]
+STRIP = ["All", "planner", "experimenter", "coder", "reviewer"]
 
 
 class Strip:
@@ -127,7 +127,7 @@ def test_replayed_events_open_and_close_tabs_but_mark_none_unread() -> None:
     assert strip.shown == ["All", "planner", "experimenter", "● coder", *STRIP[4:], "tester"]
     assert strip.tabs.key_of("agent-4") == "coder"
     strip.tabs.replay(exited("agent-3"))
-    assert strip.shown[-1] == "configurator"
+    assert strip.shown[-1] == "reviewer"
 
 
 def test_learning_roles_leaves_the_tabs_as_they_are() -> None:
@@ -274,4 +274,4 @@ def test_cycling_with_no_tab_active_shows_the_first_or_the_last() -> None:
     assert strip.active == ALL_TAB_ID
     strip.active = ""
     strip.tabs.cycle(-1)
-    assert strip.active == strip.id_of("configurator")
+    assert strip.active == strip.id_of("reviewer")

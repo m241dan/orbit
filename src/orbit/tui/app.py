@@ -85,7 +85,6 @@ class OrbitApp(App[None], inherit_bindings=False):
         Binding("t", "toggle_thinking", "Thinking"),
         Binding("ctrl+r", "run_tasks", "Run tasks"),
         Binding("ctrl+g", "super_review", "Super review"),
-        Binding("ctrl+e", "configure_checks", "Set up checks"),
         # check_action shows it only while merges are held.
         Binding("ctrl+f", "release_hold", "Release merges"),
         Binding("ctrl+t", "cycle_conversations", "Conversations"),
@@ -309,7 +308,6 @@ class OrbitApp(App[None], inherit_bindings=False):
             "show_spending": self._normal_mode,
             "release_cursor": self._normal_mode,
             "toggle_thinking": lambda: self._normal_mode() or self._in_transcript(),
-            "configure_checks": self._on_main_screen,
             "release_hold": self._release_offered,
             "reset_planner": self._on_main_screen,
             "list_sessions": self._on_main_screen,
@@ -414,9 +412,6 @@ class OrbitApp(App[None], inherit_bindings=False):
 
     async def action_super_review(self) -> None:
         await self._frontend.super_review()
-
-    def action_configure_checks(self) -> None:
-        self._frontend.configure_checks()
 
     def action_release_hold(self) -> None:
         self._frontend.release_hold()

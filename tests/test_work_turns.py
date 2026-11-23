@@ -1,5 +1,5 @@
-"""When the work lane runs: the user's runs, a review's wake, a hold, and the configurator; and
-without verification steps, every task runs as it would with them."""
+"""When the work lane runs: the user's runs, a review's wake and a hold; and without verification
+steps, every task runs as it would with them."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
@@ -11,11 +11,9 @@ import pytest
 from orbit.agent.application.lanes import OPEN_GATE, SessionGate
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.work_lane import Beside, RunEnd, WorkLane
 from orbit.agent.application.work_turns import (
-    CONFIGURING_NOTE,
     NO_AGENTS_MESSAGE,
     TASKS_RUNNING_MESSAGE,
     WorkParts,
@@ -29,8 +27,6 @@ from orbit.agent.domain.triggers import VerificationState
 from orbit.agent.domain.usage_limits import RESUMING_NOTE, Paused, RuntimeStop, paused_note
 from orbit.protocol import (
     BUSY,
-    CONFIGURATOR,
-    CONFIGURE_CHECKS,
     INTERNAL,
     NOT_CONFIGURED,
     PAUSED_FOR_USAGE_LIMIT,
@@ -111,7 +107,7 @@ class Halt:
 @dataclass
 class Lane:
     """Work turns over a ``work`` lane and a board, with the events they posted, what their
-    pause was each time they told it changed, and their ``verifier``, if any."""
+    pause was each time they told it changed."""
 
     turns: WorkTurns
     work: StopsCounted
@@ -120,7 +116,6 @@ class Lane:
     halt: Halt
     sleeps: Sleeps
     pauses: list[Paused | None] = field(default_factory=list)
-    verifier: Verifier | None = None
 
     def roles(self) -> list[str]:
         return [state.task.role for state in self.tasks.board.tasks]
@@ -152,8 +147,7 @@ def lane_parts(
     halted = halt or Halt()
     gate = SessionGate(lambda: halted.on, check=halted.check)
     work = StopsCounted(desk, tasks, verifier, Beside(gate=gate))
-    triggers = TriggerEngine(desk, tasks, TriggerHooks())
-    return WorkParts(work, None, tasks, verifier, desk, posted.append, gate, triggers=triggers)
+    return WorkParts(work, None, tasks, desk, posted.append, gate)
 
 
 async def lane_verified(verification: VerificationState) -> AsyncIterator[Lane]:
@@ -166,7 +160,7 @@ async def lane_verified(verification: VerificationState) -> AsyncIterator[Lane]:
     parts = replace(parts, paused_changed=lambda: pauses.append(turns.paused))
     turns = WorkTurns(parts)
     assert isinstance(parts.work, StopsCounted)
-    yield Lane(turns, parts.work, tasks, posted, halt, sleeps, pauses, parts.verifier)
+    yield Lane(turns, parts.work, tasks, posted, halt, sleeps, pauses)
     await turns.close()
     assert parts.desk is not None
     await parts.desk.stop()
@@ -259,25 +253,6 @@ async def test_a_run_for_the_user_while_halted_is_refused_as_the_halt_refuses(
     assert not lane.turns.running
 
 
-async def test_configuring_whose_save_halts_the_session_is_refused_and_starts_no_run() -> None:
-    halt = Halt()
-
-    async def halts() -> None:
-        halt.on = True
-
-    tasks = Tasks(TaskBoard(), lambda _: asyncio.sleep(0), halts)
-    parts = lane_parts(tasks, [], "configured", halt)
-    turns = WorkTurns(parts)
-    assert parts.desk is not None
-    try:
-        with pytest.raises(Refused) as refused:
-            await turns.configure_checks()
-    finally:
-        await parts.desk.stop()
-    assert (refused.value.code, str(refused.value)) == (STORAGE_FAILED, HALTED_MESSAGE)
-    assert not turns.running
-
-
 async def test_a_wake_once_the_halt_lifts_starts_waiting_work(lane: Lane) -> None:
     await add(lane)
     lane.halt.on = True
@@ -353,60 +328,12 @@ async def test_a_hold_with_nothing_running_still_holds(lane: Lane) -> None:
     assert not lane.turns.running
 
 
-async def test_configuring_while_idle_queues_the_configurator_first_and_runs_it(
-    lane: Lane,
-) -> None:
-    await add(lane)
-    await lane.turns.configure_checks()
-    assert lane.roles() == [CONFIGURATOR, "coder"]
-    assert lane.turns.running
-
-
-async def test_configuring_while_running_queues_the_configurator_first_without_starting(
-    lane: Lane,
-) -> None:
-    await add(lane)
-    await lane.turns.run_tasks()
-    await add(lane)
-    await lane.turns.configure_checks()
-    assert lane.roles() == [CONFIGURATOR, "coder", "coder"]
-    assert lane.turns.running
-
-
-async def test_configuring_with_a_configurator_queued_gives_the_notice(lane: Lane) -> None:
-    await lane.turns.configure_checks()
-    await lane.turns.configure_checks()
-    assert lane.roles() == [CONFIGURATOR]
-    assert lane.posted[-1] == Notice(message=CONFIGURING_NOTE)
-
-
-async def test_configuring_with_a_configurator_queued_and_nothing_running_runs_it(
-    lane: Lane,
-) -> None:
-    await lane.tasks.change(lambda board: board.add(CONFIGURE))
-    await lane.turns.configure_checks()
-    assert lane.roles() == [CONFIGURATOR]
-    assert lane.posted[-2] == Notice(message=CONFIGURING_NOTE)
-    assert lane.turns.running
-
-
-async def test_configuring_queues_the_configure_checks_triggers_task(lane: Lane) -> None:
-    await lane.turns.configure_checks()
-    [state] = lane.tasks.board.tasks
-    assert (state.task.role, state.origin) == (CONFIGURATOR, CONFIGURE_CHECKS)
-
-
-async def test_without_agents_runs_and_configuring_are_refused() -> None:
+async def test_without_agents_a_run_is_refused() -> None:
     tasks = Tasks(TaskBoard(), lambda _: asyncio.sleep(0))
-    verifier = Verifier(Verification((), Steps()), tasks, lambda _: asyncio.sleep(0))
-    turns = WorkTurns(WorkParts(None, None, tasks, verifier, None, lambda _: None, OPEN_GATE))
-    for attempt in (turns.run_tasks, turns.configure_checks):
-        with pytest.raises(Refused) as refused:
-            await attempt()
-        assert (refused.value.code, str(refused.value)) == (NOT_CONFIGURED, NO_AGENTS_MESSAGE)
-
-
-CONFIGURE = TaskSpec(prompt="Set up checks.", role=CONFIGURATOR)
+    turns = WorkTurns(WorkParts(None, None, tasks, None, lambda _: None, OPEN_GATE))
+    with pytest.raises(Refused) as refused:
+        await turns.run_tasks()
+    assert (refused.value.code, str(refused.value)) == (NOT_CONFIGURED, NO_AGENTS_MESSAGE)
 
 
 async def test_without_steps_a_run_starts_the_task_waiting(unset: Lane) -> None:
@@ -418,7 +345,7 @@ async def test_without_steps_a_run_starts_the_task_waiting(unset: Lane) -> None:
 
 async def test_without_steps_the_next_work_is_the_first_task(unset: Lane) -> None:
     await add(unset)
-    await unset.tasks.change(lambda board: board.add(CONFIGURE))
+    await unset.tasks.change(lambda board: board.add(TaskSpec(prompt="Tidy up.")))
     assert unset.work.next_work() == unset.tasks.board.tasks[0].id
 
 
@@ -527,10 +454,12 @@ async def test_closing_while_waiting_leaves_no_task_running(lane: Lane) -> None:
     assert asyncio.all_tasks() == {asyncio.current_task()}
 
 
-async def test_configuring_while_waiting_to_start_again_cancels_the_wait(lane: Lane) -> None:
+async def test_a_run_for_the_user_while_waiting_to_start_again_cancels_the_wait(
+    lane: Lane,
+) -> None:
     await limited(lane)
     lane.work.ends = "finished"
-    await lane.turns.configure_checks()
+    await lane.turns.run_tasks()
     await turn_ended(lane)
     lane.sleeps.release.set()
     await settled()
@@ -538,13 +467,13 @@ async def test_configuring_while_waiting_to_start_again_cancels_the_wait(lane: L
     assert RESUMING_NOTE not in notes(lane)
 
 
-async def test_a_configurator_run_limited_again_starts_again_at_the_new_reset(
+async def test_a_run_for_the_user_limited_again_starts_again_at_the_new_reset(
     lane: Lane,
 ) -> None:
     await limited(lane)
     lane.sleeps.now = START + timedelta(minutes=5)
     lane.work.ends = "limited"
-    await lane.turns.configure_checks()
+    await lane.turns.run_tasks()
     await turn_ended(lane)
     await settled()
     reset = START + timedelta(minutes=20)

@@ -19,7 +19,6 @@ from orbit.agent.domain.board import CUT_SHORT, FINAL, WAITING
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (
-    CONFIGURATOR,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
     REVIEW_ORIGIN,
@@ -36,7 +35,7 @@ DIFF_LIMIT = 30000
 # coder's prompt, and the plan it names holds the rest.
 MESSAGES_LIMIT = 30000
 # Roles of the tasks orbit queues for itself, which no reviewer would suggest.
-_ORBITS_ROLES = REVIEW_ROLES | {CONFIGURATOR}
+_ORBITS_ROLES = REVIEW_ROLES
 # Statuses of a booked task done for good: it can't run again, so the lane need not remember it.
 _DONE: frozenset[TaskStatus] = FINAL - CUT_SHORT
 # Queued tasks named in a review task, so the reviewer doesn't suggest them; the rest are counted.
@@ -831,7 +830,7 @@ def _normalized(text: str) -> str:
 
 def pending_titles(tasks: Sequence[TaskState]) -> tuple[str, ...]:
     """The first lines of the ``tasks`` still to run or running that a review could repeat:
-    not the reviews and configurator tasks orbit queues for itself."""
+    not the reviews orbit queues for itself."""
     return tuple(
         _first_line(state.task.prompt)
         for state in tasks

@@ -10,7 +10,6 @@ from orbit.agent import ControlPlane, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (
-    CONFIGURATOR,
     PLANNER,
     REVIEWER,
     Activity,
@@ -25,6 +24,8 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.agent_fakes import (
+    PROPOSER,
+    PROPOSER_ROLE,
     ROLES,
     Call,
     FakeTree,
@@ -41,11 +42,12 @@ WAITING_FIRST = Activity(kind="waiting_for_coder", position=1, busy=1)
 
 WITH_CUSTOM_ROLES = {
     **ROLES,
+    PROPOSER: PROPOSER_ROLE,
     "writer": Role(instructions="Write the docs."),
     "reader": Role(instructions="Read the code.", workspace="snapshot", verify=False),
 }
-"""The built-in roles, with ``writer`` working in the worktree and ``reader`` on a snapshot,
-both in the work lane."""
+"""The built-in roles, with ``proposer`` and ``writer`` working in the worktree and ``reader`` on
+a snapshot, all in the work lane."""
 
 
 class Gates:
@@ -189,7 +191,7 @@ async def test_a_review_starts_while_every_coder_is_busy() -> None:
     await plane.close()
 
 
-@pytest.mark.parametrize("role", [CONFIGURATOR, "writer"])
+@pytest.mark.parametrize("role", [PROPOSER, "writer"])
 async def test_a_task_whose_role_works_in_the_worktree_takes_a_coders_slot(role: str) -> None:
     gates = Gates()
     a, _ = agent_workspace("a", gates.script("worktree"), roles=WITH_CUSTOM_ROLES)

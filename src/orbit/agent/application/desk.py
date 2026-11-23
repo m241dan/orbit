@@ -151,8 +151,8 @@ class Agents:
     orbit ships, which the project's are merged over, and proposed checks' triggers checked
     against; without them, proposed triggers are checked alone. ``mcp`` proxies the MCP servers
     roles allow to their agents; without it, agents are offered none. ``machine`` is the size of
-    the machine orbit runs on, read when the workspace opens, which a configurator is told; its
-    size is unknown unless given.
+    the machine orbit runs on, read when the workspace opens, which a trigger's ``{checks}``
+    tells; its size is unknown unless given.
     """
 
     host: AgentHost

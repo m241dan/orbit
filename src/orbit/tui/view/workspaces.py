@@ -7,7 +7,6 @@ from typing import Literal
 
 from orbit.protocol import (
     CODER,
-    CONFIGURATOR,
     PLANNER,
     REVIEWER,
     Activity,
@@ -43,7 +42,7 @@ LIST_HINT = "j/k move · enter open · x remove · esc close"
 STARTUP_HINT = "j/k move · enter open · x remove · esc quit"
 PATH_HINT = "enter add · esc back"
 WORKSPACES_HINTS = ListHints(closing=LIST_HINT, quitting=STARTUP_HINT)
-ROLE_ORDER = (CODER, CONFIGURATOR, REVIEWER, PLANNER)
+ROLE_ORDER = (CODER, REVIEWER, PLANNER)
 """The order the agents summary counts the built-in roles in, before any others."""
 
 WorkspaceRow = WorkspaceEntry | AddWorkspace | WorkspaceCloning | Literal["add_path"]

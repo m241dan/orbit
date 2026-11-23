@@ -207,7 +207,7 @@ async def stop_turns_mid_run(stop: Callable[[WorkTurns], Awaitable[None]]) -> No
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     desk, verifier = desk_for(gate, tree=FakeTree()), Verifier(verified(Steps()), tasks, gate)
     work = Watched(desk, tasks, verifier, review)
-    turns = WorkTurns(WorkParts(work, review, tasks, verifier, desk, lambda _: None, OPEN_GATE))
+    turns = WorkTurns(WorkParts(work, review, tasks, desk, lambda _: None, OPEN_GATE))
     await turns.run_tasks()
     await gate.reached.wait()
     await stop(turns)

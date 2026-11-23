@@ -14,6 +14,7 @@ from orbit.agent.domain.agent_task import AgentTask, Limits
 from orbit.agent.domain.checks import ChecksProposal, Setup
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import Event, TaskSpec
+from tests.agent_fakes import PROPOSER
 from tests.waiting import eventually
 
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
@@ -59,7 +60,7 @@ async def shown(event: Event) -> None:
 
 
 def proposing() -> AgentTask:
-    work = AgentTask(TaskSpec(prompt="Work out the checks.", role="configurator"), Limits())
+    work = AgentTask(TaskSpec(prompt="Work out the checks.", role=PROPOSER), Limits())
     work.get_task()
     assert work.propose() is None
     return work

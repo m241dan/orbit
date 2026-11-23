@@ -1,8 +1,9 @@
 """The checks a project is verified and set up with: its verification steps, the task checks
 among them and the named sets the others are in, the setup that makes a fresh worktree ready, and
 the checks an agent proposes, with the triggers that would run them and the reports routing its
-sets' runs to lens roles, what a configurator is told is configured now, and the checks a config
-sets as orbit takes them on again when a landing changes it, with what's said when it does."""
+sets' runs to lens roles, what a trigger's ``{checks}`` says is configured now, and the checks a
+config sets as orbit takes them on again when a landing changes it, with what's said when it
+does."""
 
 import shlex
 from collections.abc import Collection, Mapping, Sequence
@@ -410,22 +411,6 @@ def _describe_setup(setup: Setup | None) -> list[str]:
     return [f"Setup: {shlex.join(setup.command)}{watched}"]
 
 
-def configure_prompt(
-    steps: Sequence[VerificationStep],
-    setup: Setup | None,
-    sets: Sequence[CheckSet] = (),
-    triggers: Mapping[str, Trigger] = _NO_TRIGGERS,
-    machine: Machine = _UNKNOWN_MACHINE,
-) -> str:
-    """The task for a configurator asked for from the frontend, told what's configured now and
-    ``machine``'s size (see :func:`configured_checks`)."""
-    prompt = (
-        "Set up this project's verification steps: work out the checks it uses and propose"
-        " them with propose_checks."
-    )
-    return f"{prompt} {configured_checks(steps, setup, sets, triggers, machine)}"
-
-
 def configured_checks(
     steps: Sequence[VerificationStep],
     setup: Setup | None,
@@ -433,7 +418,7 @@ def configured_checks(
     triggers: Mapping[str, Trigger] = _NO_TRIGGERS,
     machine: Machine = _UNKNOWN_MACHINE,
 ) -> str:
-    """What a configurator is told is configured now, the task checks ``steps``, the named
+    """What's configured now, the task checks ``steps``, the named
     ``sets`` with when ``triggers`` run them and those reporting them to lenses, and ``setup``
     (see :func:`describe_checks`), or that nothing is, then, after a blank line, ``machine``'s
     size (see :func:`~orbit.agent.domain.machine.describe_machine`), when any of it is known:

@@ -7,10 +7,9 @@ import pytest
 
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
-from orbit.protocol import CONFIGURATOR, TaskSpec, TaskState
+from orbit.protocol import TaskSpec, TaskState
 
 ONE = TaskSpec(prompt="one")
-CONFIGURING = TaskSpec(prompt="set up", role=CONFIGURATOR)
 
 Operation = Callable[[TaskBoard], object]
 
@@ -54,7 +53,6 @@ OPERATIONS: dict[str, Operation] = {
     "add a suggestion": lambda board: board.add_suggestion(ONE, "batch-1", 1),
     "add a suggestion first": lambda board: board.add_suggestion_first(ONE, "batch-1", 1),
     "add a draft": lambda board: board.add_draft(ONE, "planner"),
-    "add a configurator's": lambda board: board.add_triggered(CONFIGURING, "setup"),
     "add a triggered task": lambda board: board.add_triggered(ONE, "nightly"),
     "append": lambda board: board.append(board.tasks[1]),
     "remove the first": lambda board: board.remove(first_id(board)),

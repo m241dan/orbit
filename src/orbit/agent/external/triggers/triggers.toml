@@ -83,13 +83,6 @@ when = { review = "batch" }
 guards = ["review-rounds", "raised-finding"]
 tab = "review"
 
-[triggers.configure-checks]
-on = "manual"
-role = "configurator"
-prompt = "configure-checks.md"
-manual = true
-label = "Set up checks"
-
 [triggers.startup-check]
 on = "session_started"
 checks = "task-checks"

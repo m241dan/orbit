@@ -165,7 +165,6 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "reviewer",
         "planner",
         "experimenter",
-        "configurator",
         *LENS_REVIEWERS,
         "style-reviewer",
         "drift-reviewer",
@@ -210,13 +209,6 @@ def test_every_built_in_role_needs_instructions(text: str | None) -> None:
         built_in_roles(BUILT_IN_ROLES, instructions)
 
 
-def test_the_configurator_proposes_checks_without_editing_or_being_verified() -> None:
-    configurator = BUILT_IN_ROLES["configurator"]
-    assert configurator.workspace_level == "read" and not configurator.verify
-    assert configurator.tools.orbit == ("get_task", "propose_checks", "report_progress", "give_up")
-    assert "propose_checks" in ORBIT_TOOLS
-
-
 def test_a_roles_settings_are_its_model_workspace_level_web_and_effort() -> None:
     tools = RoleTools(workspace="write", web=False)
     role = Role(instructions="Do it.", model="opus", tools=tools, effort="high")
@@ -247,7 +239,7 @@ def test_a_roles_tools_table_gives_its_agents_their_level_and_web(
 
 
 SHIPPED_LEVELS: dict[str, WorkspaceLevel] = {
-    **dict.fromkeys(("planner", "reviewer", "configurator"), "read"),
+    **dict.fromkeys(("planner", "reviewer"), "read"),
     **dict.fromkeys((*LENS_REVIEWERS, *SUPER_LENS_REVIEWERS), "read"),
     "coder": "shell",
     "experimenter": "shell",

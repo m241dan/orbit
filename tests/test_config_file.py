@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import ConfigWriteFailed
+from orbit.agent.application.ports import ChecksUnreadable, ConfigWriteFailed
 from orbit.agent.domain import mapped_paths
 from orbit.agent.domain.checks import ChecksProposal, Setup, VerificationSet
 from orbit.agent.domain.config import SUPER_REVIEW_EVERY_MOVING, OrbitConfig
@@ -32,6 +32,7 @@ from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.config_file import (
     CONFIG_PATH,
     REFERENCE,
+    read_checks,
     read_config,
     read_config_sources,
     write_checks,
@@ -499,6 +500,49 @@ def test_a_project_file_setting_the_super_reviewer_fails_to_load_saying_what_it_
         read_config(str(tmp_path), config_dir)
     assert str(raised.value) == (
         f"{path}: super-reviewer is now style-reviewer, drift-reviewer and scaling-reviewer."
+    )
+
+
+REMOVED_TABLES = {
+    "roles.configurator": '[roles.configurator]\nmodel = "sonnet"\n',
+    "triggers.configure-checks": "[triggers.configure-checks]\nenabled = false\n",
+    "triggers.set-up-verification": '[triggers.set-up-verification]\non = "manual"\n',
+}
+"""Each table orbit no longer takes, by the key it's named by, as a config file sets it."""
+
+
+@pytest.mark.parametrize("key", list(REMOVED_TABLES))
+def test_a_project_file_setting_a_removed_table_fails_to_load_naming_it(
+    tmp_path: Path, config_dir: Path, key: str
+) -> None:
+    path = write(tmp_path, REMOVED_TABLES[key])
+    with pytest.raises(ConfigError) as raised:
+        read_config(str(tmp_path), config_dir)
+    assert str(raised.value) == (
+        f"{path}: {key} was removed: set up verification with the planner."
+    )
+
+
+@pytest.mark.parametrize("key", list(REMOVED_TABLES))
+def test_a_user_config_setting_a_removed_table_fails_to_load_naming_it(
+    tmp_path: Path, config_dir: Path, key: str
+) -> None:
+    path = write_user_config(config_dir, REMOVED_TABLES[key])
+    with pytest.raises(ConfigError) as raised:
+        read_config(str(tmp_path), config_dir)
+    assert str(raised.value) == (
+        f"{path}: {key} was removed: set up verification with the planner."
+    )
+
+
+def test_checks_landed_in_a_project_file_setting_a_removed_table_are_unreadable(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    path = write(tmp_path, REMOVED_TABLES["roles.configurator"])
+    with pytest.raises(ChecksUnreadable) as raised:
+        read_checks(str(tmp_path), config_dir)
+    assert str(raised.value) == (
+        f"{path}: roles.configurator was removed: set up verification with the planner."
     )
 
 
@@ -982,7 +1026,6 @@ def test_without_a_file_the_triggers_are_those_orbit_ships(tmp_path: Path) -> No
         "super-merge-pass",
         "super-review",
         "super-fix-review",
-        "configure-checks",
         "startup-check",
         "startup-fix",
     ]

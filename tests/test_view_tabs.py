@@ -141,18 +141,16 @@ def test_the_pinned_tabs_are_the_built_in_roles_in_order() -> None:
         "experimenter",
         "coder",
         "reviewer",
-        "configurator",
     )
     assert PLANNER == "planner"
     assert [tab.key for tab in PINNED_TABS] == list(ROLE_TABS)
     assert pinned_roles(PINNED_TABS) == frozenset(ROLE_TABS)
-    assert [tab.lane for tab in PINNED_TABS] == ["planner", None, None, None, None]
+    assert [tab.lane for tab in PINNED_TABS] == ["planner", None, None, None]
     assert tab_labels(PINNED_TABS) == [
         "planner",
         "experimenter",
         "coder",
         "reviewer",
-        "configurator",
     ]
 
 
@@ -220,7 +218,6 @@ def test_pinned_role_output_marks_its_tab_unless_shown() -> None:
         "experimenter",
         "coder",
         "reviewer *",
-        "configurator",
     ]
     assert track_tabs(PINNED_TABS, said, active="reviewer", roles=roles) == PINNED_TABS
     assert mark_tab_read(marked, "reviewer") == PINNED_TABS
@@ -245,7 +242,6 @@ def test_a_pinned_roles_tab_is_marked_running_from_its_agents_start_to_its_exit(
         "experimenter",
         "● coder",
         "reviewer",
-        "configurator",
     ]
     assert track_tabs(tabs, exited, roles=roles) == PINNED_TABS
 
@@ -397,7 +393,6 @@ def test_following_running_agents_counts_each_pinned_roles_agents() -> None:
         "experimenter",
         "coder",
         "● reviewer",
-        "configurator",
     ]
     assert tabs[3].running == 2
 

@@ -13,12 +13,11 @@ from orbit.agent.application.planner_seat import (
     PLANNER_BUSY_RESET,
 )
 from orbit.agent.application.ports import StoreFailed
-from orbit.agent.application.work_turns import CONFIGURING_NOTE, NO_AGENTS_MESSAGE
+from orbit.agent.application.work_turns import NO_AGENTS_MESSAGE
 from orbit.agent.domain.catalog import TRIGGERS
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     BUSY,
-    CONFIGURE_CHECKS,
     INTERNAL,
     INVALID,
     LOCKED,
@@ -52,14 +51,12 @@ from tests.agent_fakes import (
     START,
     WORKSPACE,
     Call,
-    Configurator,
     FakeStore,
     events_until,
     frontend,
     greeted,
     hangs,
     logged_with_traceback,
-    no_steps,
     queued,
     session_for,
 )
@@ -111,7 +108,7 @@ async def test_an_unknown_trigger_is_refused_as_unknown_with_its_message() -> No
     refused = await refusal(session, "c2", FireTrigger(trigger="nope"))
     await session.close()
 
-    message = "No trigger 'nope'; the triggers are super-review and configure-checks."
+    message = "No trigger 'nope'; the triggers are super-review."
     assert refused == CommandRefused(command_id="c2", code=UNKNOWN, message=message)
 
 
@@ -181,19 +178,6 @@ async def test_a_command_for_the_open_session_by_its_id_is_handled() -> None:
 
     assert isinstance(events[-2], TasksChanged)
     assert events[-1] == CommandAccepted(command_id="c8")
-
-
-async def test_a_configurator_already_queued_is_noted_and_the_command_accepted() -> None:
-    session, _, _ = session_for(Configurator(), verification=no_steps())
-    await send_as(session, "first", FireTrigger(trigger=CONFIGURE_CHECKS))
-    await send_as(session, "second", FireTrigger(trigger=CONFIGURE_CHECKS))
-    accepted = CommandAccepted(command_id="second")
-    events = await events_until(session, lambda event: event == accepted)
-    await session.close()
-
-    noted = events.index(Notice(message=CONFIGURING_NOTE))
-    assert noted > events.index(CommandAccepted(command_id="first"))
-    assert not any(isinstance(event, CommandRefused) for event in events)
 
 
 async def answering() -> WorkspaceHost:
@@ -342,16 +326,13 @@ async def test_a_cancelled_handler_is_cancelled_with_no_outcome() -> None:
     assert not any(isinstance(event, OUTCOMES) for event in queue)
 
 
-@pytest.mark.parametrize(
-    "trigger", [entry.name for entry in TRIGGERS if entry.name != CONFIGURE_CHECKS]
-)
+@pytest.mark.parametrize("trigger", [entry.name for entry in TRIGGERS])
 async def test_every_catalogued_trigger_is_run_by_fire_trigger(trigger: str) -> None:
     session, _, _ = session_for()
     refused = await refusal(session, "c1", FireTrigger(trigger=trigger))
     await session.close()
 
-    # Without reviews or steps every trigger's run but the configurator's, accepted above,
-    # refuses; one without a run would be INTERNAL.
+    # Without reviews every trigger's run refuses; one without a run would be INTERNAL.
     assert refused.code == NOT_CONFIGURED
 
 

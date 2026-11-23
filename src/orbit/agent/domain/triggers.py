@@ -1,6 +1,6 @@
 """Triggers, which turn an event into a task for a role or a run of checks, the task checks or a
 named set: the events and guards orbit knows, a trigger's fields, the package's triggers merged
-with a project's and checked against its roles and sets, the reports a configurator proposes
+with a project's and checked against its roles and sets, the reports an agent proposes
 routing a set's runs to a lens role, the sets no trigger runs, which of them fire on an event
 and which guards hold one back, which of them a landing's changed paths let fire, when one fires
 in words, the cron expressions of the ``schedule`` triggers, the tab a task's agent shows
@@ -30,7 +30,7 @@ from pydantic_core import PydanticCustomError
 
 from orbit.agent.domain.board import WAITING
 from orbit.agent.domain.code_changes import changes_code
-from orbit.agent.domain.config_errors import ConfigError, validation_problems
+from orbit.agent.domain.config_errors import ConfigError, removal_error, validation_problems
 from orbit.agent.domain.cron import cron_problem
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer
 from orbit.agent.domain.path_globs import matchable, matches_path, unmatchable_glob
@@ -591,12 +591,6 @@ def check_triggers(
     ]
     if problems:
         raise ConfigError("\n".join(problems))
-
-
-def removal_error(key: str) -> str:
-    """The config error for ``key``, a name orbit no longer takes, as setting up verification
-    with the planner replaced it."""
-    return f"{key} was removed: set up verification with the planner."
 
 
 def _removed_keys(trigger: Trigger) -> list[str]:

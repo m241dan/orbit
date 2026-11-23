@@ -1,4 +1,4 @@
-"""What a configurator is told is configured now: the task checks and setup as a list, or, with
+"""What a trigger's {checks} says is configured now: the task checks and setup as a list, or, with
 steps in named sets, the task checks, then each set with its steps, when its triggers run it and
 whether it holds merges; and when a trigger fires, in words."""
 

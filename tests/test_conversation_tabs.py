@@ -29,7 +29,7 @@ from orbit.protocol import (
 )
 from tests.frontend_fakes import Shell
 
-PINNED = ["planner", "experimenter", "coder", "reviewer", "configurator"]
+PINNED = ["planner", "experimenter", "coder", "reviewer"]
 STRIP = ["All", *PINNED]
 LINT_STEP = VerificationChanged(steps=(StepState(name="Lint"),))
 NOTES_AFTER_HEADER = [
@@ -185,7 +185,6 @@ async def test_concurrent_reviewers_share_the_reviewer_tab() -> None:
         "experimenter",
         "coder",
         "● reviewer *",
-        "configurator",
         "style-reviewer",
     ]
     await shell.click_tab("● reviewer *")
@@ -241,8 +240,8 @@ async def test_tab_and_shift_tab_cycle_the_tabs_and_wrap() -> None:
     await shell.cycle(-1)
     assert shell.active_tab == "checker"
     await shell.cycle(-1)
-    assert shell.active_tab == "configurator"
-    await shell.cycle(-1, 5)
+    assert shell.active_tab == "reviewer"
+    await shell.cycle(-1, 4)
     assert shell.active_tab == "All"
 
 
@@ -250,10 +249,10 @@ async def test_tab_with_no_agents_cycles_all_and_the_pinned_tabs() -> None:
     shell = Shell()
     await shell.cycle(1)
     assert shell.active_tab == "planner"
-    await shell.cycle(1, 5)
+    await shell.cycle(1, 4)
     assert shell.active_tab == "All"
     await shell.cycle(-1, 2)
-    assert shell.active_tab == "reviewer"
+    assert shell.active_tab == "coder"
     await shell.cycle(1, 2)
     assert shell.active_tab == "All"
     assert shell.window.conversation.only is None

@@ -15,7 +15,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pydantic_core import ErrorDetails
 
-from orbit.agent.domain.config_errors import ConfigError, dotted, validation_problems
+from orbit.agent.domain.config_errors import (
+    ConfigError,
+    dotted,
+    refuse_removed_tables,
+    validation_problems,
+)
 from orbit.agent.domain.role_lanes import role_clashes, with_enabled_consults
 from orbit.agent.domain.role_runtimes import check_runtimes
 from orbit.agent.domain.roles import ROLE_KEYS, ROLE_TABLES, Role, RoleName, old_tools_problems
@@ -166,13 +171,16 @@ def load_user_roles(data: dict[str, Any], layer: Layer, built_in: Collection[str
     ``built_in`` and sets more than those; and its ``[mcp]`` table as it gives it. Its tables but
     ``[roles]``, ``[mcp]``, ``[[skills]]`` and ``[triggers]`` are ignored.
 
-    Raises :class:`ConfigError` naming ``skills`` or ``triggers`` if it sets ``[[skills]]`` or
-    ``[triggers.<name>]``, which belong in the project file, then each role's tools it gives the
+    Raises :class:`ConfigError` naming each removed table it sets, such as
+    ``[roles.configurator]`` (see :func:`~orbit.agent.domain.config_errors.refuse_removed_tables`),
+    then ``skills`` or ``triggers`` if it sets ``[[skills]]`` or ``[triggers.<name>]``, which
+    belong in the project file, then each role's tools it gives the
     old way (see :func:`~orbit.agent.domain.roles.old_tools_problems`), and otherwise each key
     that's
     invalid, as one setting a role's field other than its model, effort and runtime is, one that
     breaks a personal role's rules, or one giving a runtime this version of orbit doesn't know.
     """
+    refuse_removed_tables(data)
     _refuse_project_tables(data)
     if old_tools := old_tools_problems(_roles_table(data)):
         raise ConfigError("\n".join(old_tools))

@@ -144,13 +144,6 @@ async def reset_planner(telemetry: Telemetry) -> Shell:
     return shell
 
 
-async def configure_checks(telemetry: Telemetry) -> Shell:
-    shell = Shell(telemetry=telemetry)
-    shell.frontend.configure_checks()
-    await _confirmed(shell)
-    return shell
-
-
 async def _settings_shown(telemetry: Telemetry) -> Shell:
     shell = Shell(telemetry=telemetry)
     await shell.feed(SettingsChanged(settings=Settings(), model_choices=("opus",)))
@@ -376,7 +369,6 @@ ACTIONS: list[tuple[str, Act, list[str]]] = [
     ("stop_planner", calling(Frontend.stop_planner), ["cancel_turn"]),
     ("reset_planner", reset_planner, ["reset_conversation"]),
     ("super_review", calling(Frontend.super_review), ["fire_trigger"]),
-    ("configure_checks", configure_checks, ["fire_trigger"]),
     ("pick_model", pick_model, ["update_settings"]),
     ("pick_tool_access", pick_tool_access, ["update_settings"]),
     ("pick_effort", pick_effort, ["update_settings"]),

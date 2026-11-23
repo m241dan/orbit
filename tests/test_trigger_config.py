@@ -75,7 +75,6 @@ def test_without_a_projects_triggers_they_are_the_packages_from_the_package() ->
         "super-merge-pass",
         "super-review",
         "super-fix-review",
-        "configure-checks",
         "startup-check",
         "startup-fix",
     ]

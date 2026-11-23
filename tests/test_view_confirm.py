@@ -1,7 +1,4 @@
 from orbit.tui.view.confirm import (
-    CONFIGURE_MESSAGE,
-    CONFIGURE_TITLE,
-    CONFIGURE_YES,
     RESET_YES,
     TAKE_OVER_NO,
     TAKE_OVER_TITLE,
@@ -23,14 +20,6 @@ def test_confirm_hint_names_what_n_does_when_it_isnt_cancelling() -> None:
 def test_the_take_over_offer_asks_to_take_over_or_stay_read_only() -> None:
     assert TAKE_OVER_TITLE == "The repository is free"
     assert (TAKE_OVER_YES, TAKE_OVER_NO) == ("take over", "stay read-only")
-
-
-def test_configure_confirmation_asks_to_set_up_checks() -> None:
-    assert CONFIGURE_TITLE == "Set up checks?"
-    assert CONFIGURE_MESSAGE == (
-        "A configurator task will go to the front of the task list and run now."
-    )
-    assert CONFIGURE_YES == "set up"
 
 
 def test_reset_confirmation_asks_to_reset_the_planner() -> None:
