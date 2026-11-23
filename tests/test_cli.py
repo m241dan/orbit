@@ -509,7 +509,7 @@ def test_chat_imports_an_older_orbits_session_files(
     greetings: list[Greeted], repo: Path, state: Path
 ) -> None:
     legacy_sessions(repo / ".git" / "orbit")
-    # Without verification, nothing queued as it opens saves the new session too.
+    # Without verification steps, nothing queued as it opens saves the new session too.
     assert runner.invoke(app, ["chat", "-C", str(repo)]).exit_code == 0
 
     assert asyncio.run(stored_ids(state, repo)) == ["abc"]
