@@ -4,7 +4,7 @@ starting a new one; refused while anything runs."""
 import asyncio
 from typing import Any
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
 from orbit.agent.domain.activity import PLANNER_ANSWERING, REVIEW_RUNNING, TASKS_RUNNING
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
 from orbit.agent.domain.sessions import SessionRecord
@@ -184,6 +184,7 @@ async def test_opening_a_session_restores_its_board_cancelling_what_was_running(
     board = last_of(Snapshot, events).tasks
     assert [t.status for t in board] == ["completed", "cancelled", "pending"]
     assert messages(Notice, events) == [
+        NO_STEPS_NOTE,  # The greeting's.
         'Resumed "auth rework" (last active Oct 16 18:02)',
         "1 task was interrupted and is cancelled.",
     ]
@@ -202,7 +203,8 @@ async def test_opening_a_session_restores_its_board_cancelling_what_was_running(
 
 async def test_opening_a_session_publishes_its_snapshot_then_the_resumed_notes() -> None:
     session, _ = switching(store_with(saved("auth", state("1", "running"))))
-    events = await events_until(session, of_type(Snapshot))  # The one after the Welcome.
+    # The snapshot after the Welcome, and the greeting's note that there are no steps.
+    await events_until(session, lambda event: event == Notice(message=NO_STEPS_NOTE))
     events = await opened(session, ActivateSession(session="auth"))
     assert [type(e) for e in events] == [
         Snapshot,
@@ -217,7 +219,7 @@ async def test_opening_a_session_publishes_its_snapshot_then_the_resumed_notes()
 async def test_opening_a_session_without_interruptions_only_notes_its_resumption() -> None:
     session, _ = switching(store_with(saved("auth", state("1", "completed"))))
     events = await opened(session, ActivateSession(session="auth"))
-    assert messages(Notice, events) == ['Resumed "auth" (last active Oct 16 18:02)']
+    assert messages(Notice, events) == [NO_STEPS_NOTE, 'Resumed "auth" (last active Oct 16 18:02)']
     await session.close()
 
 
@@ -378,6 +380,7 @@ async def test_a_session_saved_again_before_it_is_locked_opens_as_saved_last() -
     board = last_of(Snapshot, events).tasks
     assert [t.status for t in board] == ["completed", "cancelled"]
     assert messages(Notice, events) == [
+        NO_STEPS_NOTE,  # The greeting's.
         'Resumed "auth" (last active Oct 15 09:00)',
         "1 task was interrupted and is cancelled.",
     ]

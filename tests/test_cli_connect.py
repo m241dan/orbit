@@ -94,8 +94,6 @@ def test_name_opens_a_new_session_with_that_name() -> None:
         (["--tools", "write"], "--tools"),
         (["--no-web"], "--web"),
         (["--runtime", "claude"], "--runtime"),
-        (["--no-verify"], "--verify"),
-        (["--verify"], "--verify"),
         (["--no-worktree"], "--worktree"),
         (["--no-review"], "--review"),
         (["--no-usage"], "--usage"),

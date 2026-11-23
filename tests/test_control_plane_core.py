@@ -49,8 +49,8 @@ async def test_the_hosts_events_reach_every_connection() -> None:
     host = WorkspaceHost()
     plane = ControlPlane([host])
     first, second = await joined(plane, "first"), await joined(plane, "second")
-    await until(first, of_type(Snapshot))
-    await until(second, of_type(Snapshot))
+    await until(first, of_type(Notice))  # The greeting's, saying there are no steps.
+    await until(second, of_type(Notice))
 
     await host.outbox.put(NOTE)
 

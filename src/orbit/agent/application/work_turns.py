@@ -58,7 +58,6 @@ from orbit.protocol import (
 from orbit.tracing import Span, current_span, use_span
 
 NO_AGENTS_MESSAGE = "Tasks need agents, and none are set up."
-NO_VERIFY_MESSAGE = "Setting up checks needs verification on; orbit was started with --no-verify."
 CONFIGURING_NOTE = "A configurator task is already queued or running."
 TASKS_RUNNING_MESSAGE = "Tasks are already running."
 
@@ -66,7 +65,7 @@ TASKS_RUNNING_MESSAGE = "Tasks are already running."
 @dataclass(frozen=True)
 class WorkParts:
     """What decides when the work lane runs: the ``work`` lane and the ``lanes`` that start by
-    themselves, if any, the ``tasks`` they run, the ``verifier`` and agents' ``desk``, if any,
+    themselves, if any, the ``tasks`` they run, the ``verifier``, the agents' ``desk``, if any,
     ``post``, which publishes events without blocking, the session's ``gate``, which tells
     whether it's halted, ``usage``, the usage limits fetched last, if any, ``paused_changed``,
     called whenever :attr:`WorkTurns.paused` changes, the work lane's ``name``, the lane whose
@@ -77,7 +76,7 @@ class WorkParts:
     work: WorkLane | None
     lanes: Kickable | None
     tasks: Tasks
-    verifier: Verifier | None
+    verifier: Verifier
     desk: AgentDesk | None
     post: Callable[[Event], None]
     gate: SessionGate
@@ -157,7 +156,7 @@ class WorkTurns:
     async def configure_checks(self) -> None:
         """Queue a configurator first, firing the configure-checks trigger by hand, and run it,
         in place of a wait to start again, unless work is running already (then it goes next);
-        refused without verification. While one is queued or running already, none is queued,
+        refused without agents. While one is queued or running already, none is queued,
         which is said, and the one queued runs so; while the trigger is disabled, nothing is
         queued and nothing starts."""
         self.check_configure_checks()
@@ -171,9 +170,9 @@ class WorkTurns:
     async def _fire_configure(self) -> tuple[str, ...]:
         """Fire the configure-checks trigger by hand, its configurator told the task checks and
         named sets configured now; returns the ids of the tasks it queued."""
-        triggers, verifier = self._parts.triggers, self._parts.verifier
-        assert triggers is not None and verifier is not None  # Checked as it was asked for.
-        verification = verifier.verification
+        triggers = self._parts.triggers
+        assert triggers is not None  # Checked as it was asked for.
+        verification = self._parts.verifier.verification
         return await triggers.fire_by_hand(CONFIGURE_CHECKS, verification.steps, verification.sets)
 
     def check_run_tasks(self) -> None:
@@ -188,11 +187,9 @@ class WorkTurns:
 
     def check_configure_checks(self) -> None:
         """Refuse :meth:`configure_checks` if it couldn't run at all: without agents, whose
-        triggers queue the configurator, or verification."""
+        triggers queue the configurator."""
         if self._parts.work is None or self._parts.triggers is None:
             raise Refused(NOT_CONFIGURED, NO_AGENTS_MESSAGE)
-        if self._parts.verifier is None:
-            raise Refused(NOT_CONFIGURED, NO_VERIFY_MESSAGE)
 
     def hold(self) -> None:
         """Cancel the run, or its wait to start again, which lets the other lanes start their

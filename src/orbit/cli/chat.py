@@ -44,7 +44,6 @@ from orbit.cli.options import (
     TokenFileOption,
     ToolsOption,
     UsageOption,
-    VerifyOption,
     WebOption,
     WorkspaceOption,
     WorktreeOption,
@@ -69,7 +68,6 @@ def chat(
     tools: ToolsOption = None,
     web: WebOption = None,
     runtime: RuntimeOption = None,
-    verify: VerifyOption = True,
     worktree: WorktreeOption = True,
     review: ReviewOption = True,
     usage: UsageOption = True,
@@ -106,9 +104,7 @@ def chat(
     user_config = resolve_config_dir(config_dir, os.environ)
     _refuse_console(user_config)
     given = ClientFiles(token_file, ca, cert, key)
-    flags = _Backend(
-        model, tools, web, verify, worktree, review, usage, new, name, given_runtime(runtime)
-    )
+    flags = _Backend(model, tools, web, worktree, review, usage, new, name, given_runtime(runtime))
     target = named_target(connect, remote, user_config, given)
     state = resolve_state_dir(state, os.environ)
     run = TelemetryRun("orbit-chat", user_config, state, os.environ)

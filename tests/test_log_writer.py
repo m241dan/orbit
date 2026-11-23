@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import ReadFailed, StoreFailed
 from orbit.agent.domain.replay import LogBounds
@@ -121,13 +121,16 @@ def stored_session(store: FakeStore | OwnView) -> WorkspaceHost:
 
 def kept(sent: Sequence[EventEnvelope]) -> list[EventEnvelope]:
     """The envelopes of ``sent`` the log keeps: a session's, but for those answering one
-    connection, the acceptance of the Attach greeting it among them."""
+    connection, the acceptance of the Attach and the note that there are no steps greeting it
+    among them."""
     connection = Welcome | Catalog | Snapshot
-    attached = CommandAccepted(command_id=ATTACH_ID)
+    greeting = (CommandAccepted(command_id=ATTACH_ID), Notice(message=NO_STEPS_NOTE))
     return [
         e
         for e in sent
-        if e.session is not None and not isinstance(e.payload, connection) and e.payload != attached
+        if e.session is not None
+        and not isinstance(e.payload, connection)
+        and e.payload not in greeting
     ]
 
 
@@ -1230,7 +1233,7 @@ async def test_an_unexpected_log_error_halts_the_session_as_a_failing_log_does()
     await session.close()
 
     sent = delivered(session)
-    assert payloads_of(Notice, sent) == [Notice(message="n0")]
+    assert payloads_of(Notice, sent) == [Notice(message=NO_STEPS_NOTE), Notice(message="n0")]
     [error] = payloads_of(ErrorOccurred, sent)
     assert error.code == STORAGE_FAILED and "unexpected error: a bug" in error.message
 
@@ -1246,7 +1249,8 @@ async def test_a_failing_log_halts_the_session_and_the_frontend_gets_every_event
     await session.close()
 
     sent = delivered(session)
-    assert payloads_of(Notice, sent) == [Notice(message=f"n{n}") for n in range(3)]
+    published = [Notice(message=f"n{n}") for n in range(3)]
+    assert payloads_of(Notice, sent) == [Notice(message=NO_STEPS_NOTE), *published]
     [error] = payloads_of(ErrorOccurred, sent)
     assert error.code == STORAGE_FAILED and "disk full" in error.message
 

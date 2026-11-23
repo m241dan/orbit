@@ -84,9 +84,10 @@ from tests.tls_certs import DAY, Ca, ServerFiles, make_ca, make_client, make_ser
 from tests.waiting import eventually, eventually_sync
 
 runner = CliRunner()
-QUIET = ["--no-usage", "--no-verify"]
-# What a frontend receives saying Hello and attaching, up to its Attach's acceptance.
-ATTACHED = [Welcome, Catalog, Snapshot, Notice, CommandAccepted]
+QUIET = ["--no-usage"]
+# What a frontend receives saying Hello and attaching, up to its Attach's acceptance: the notices
+# name the workspace and say it has no verification steps.
+ATTACHED = [Welcome, Catalog, Snapshot, Notice, Notice, CommandAccepted]
 
 
 @pytest.fixture(autouse=True)
@@ -338,6 +339,15 @@ def test_serve_names_paths_with_braces_verbatim(
     assert after_default(output)[0] == (
         f"Serving at {url}: {project} as its owner. Frontends show the token in {config / 'token'}."
     )
+
+
+@pytest.mark.parametrize("flag", ["--no-verify", "--verify"])
+def test_serve_refuses_the_removed_verify_flags_as_no_such_option(state: Path, flag: str) -> None:
+    result = runner.invoke(app, ["serve", *QUIET, flag, "--port", "0"])
+
+    assert result.exit_code == 2
+    assert f"No such option: {flag}" in result.stderr
+    assert not RunFile(state).path.exists()
 
 
 def test_serve_stops_if_it_cant_write_its_run_file_naming_it(state: Path) -> None:

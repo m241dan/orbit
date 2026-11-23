@@ -55,6 +55,7 @@ from tests.agent_fakes import (
     FakeTree,
     desk_for,
     logged_with_traceback,
+    stepless,
 )
 from tests.waiting import eventually
 
@@ -145,7 +146,7 @@ def commands_for(
     tasks = Tasks(TaskBoard(), recorded.put)
     hooks = SeatHooks(recorded.save, lambda: None, tuple)
     seats = ConversationSeats(None, tasks, events, hooks)
-    work = WorkParts(None, None, tasks, None, None, recorded.put_nowait, OPEN_GATE)
+    work = WorkParts(None, None, tasks, stepless(tasks), None, recorded.put_nowait, OPEN_GATE)
     turns = WorkTurns(work) if outcomes is None else ScriptedTurns(work, outcomes, recorded.causes)
     parts = CommandParts(
         SessionSettings(Settings()),

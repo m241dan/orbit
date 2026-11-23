@@ -3,7 +3,7 @@ the reviews its crash interrupted ended."""
 
 import asyncio
 
-from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.ports import Reply, TreeFailed
 from orbit.agent.application.review_trace import REVIEW_SPAN
 from orbit.agent.domain.reviews import (
@@ -187,7 +187,8 @@ async def switched(
     """A session that started, then opened the session saved with ``tasks`` and ``snapshot``,
     and the events from opening it alone."""
     session, _ = switching(store_with(saved("auth", *tasks, reviews=snapshot)))
-    await events_until(session, of_type(Snapshot))  # The one after the Welcome.
+    # The snapshot after the Welcome, and the greeting's note that there are no steps.
+    await events_until(session, lambda event: event == Notice(message=NO_STEPS_NOTE))
     return session, await opened(session, ActivateSession(session="auth"))
 
 

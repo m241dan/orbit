@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent import NO_STEPS_NOTE
 from orbit.agent.application.ports import Merge
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
@@ -163,8 +164,11 @@ async def test_leftovers_from_earlier_runs_are_announced_once_at_the_start() -> 
     tree = FakeTree(leftovers=("2 commits on orbit/coder not yet merged into main.",))
     session, _, _ = session_for(tree=tree)
     stream = payloads(session)
-    first = [await anext(stream) for _ in range(2)]
-    assert first[1] == Notice(message="2 commits on orbit/coder not yet merged into main.")
+    first = [await anext(stream) for _ in range(3)]
+    assert first[1:] == [
+        Notice(message=NO_STEPS_NOTE),
+        Notice(message="2 commits on orbit/coder not yet merged into main."),
+    ]
     # A second listener isn't told again.
     waiting = asyncio.ensure_future(anext(payloads(session)))
     await quiet_within(0.01)

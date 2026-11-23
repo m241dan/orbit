@@ -41,7 +41,6 @@ uv run orbit chat --name "auth rework"         # start a new session with that n
 uv run orbit chat --model opus --tools shell   # planner's model, new tasks' level (over saved)
 uv run orbit chat --tools write --no-web       # new tasks edit files, without the web
 uv run orbit chat --runtime kiro               # run roles not naming their own runtime on kiro
-uv run orbit chat --no-verify                  # don't verify tasks (ctrl+e is refused)
 uv run orbit chat --no-review                  # don't review landed work
 uv run orbit chat --no-worktree                # tasks edit the current checkout; nothing is committed
 uv run orbit chat --no-usage                   # don't show usage limits
@@ -768,7 +767,7 @@ output ended:` followed by them, or `mutation reported: Mutation tests failed, w
 when there was none. The notice is left out when a trigger queued a task for that failure: the
 task carries the output. A trigger that a guard holds back, or that only runs another set,
 queues none, so the notice is given. Sets run only in a git repository with the
-coder's worktree, where there's a commit to snapshot, and never with `--no-verify`.
+coder's worktree, where there's a commit to snapshot.
 
 **Merge holds.** A set with `holds_merges = true` failing holds merges into your branch, with a
 notice: `Merges held: mutation failed on 1a2b3c4. A fix is queued first.` A coder's task titled
@@ -800,7 +799,7 @@ is reviewed, once no hold is left, as orbit opens if none is left by then. Switc
 keeps the work waiting with the session you leave: it lands once that session is open again and
 no hold is on, though a task of another session landing first merges those commits with its own,
 and they're then told of as landing nothing. Task checks
-never hold merges, nor does a set that only reports, and with `--no-verify` nothing does.
+never hold merges, nor does a set that only reports.
 
 To release a hold by hand, say a set that's flaky, press `ctrl+f`, shown in the footer only while
 merges are held: it asks `Release the merge hold? mutation hasn't passed.` (or `the finding from
@@ -827,8 +826,7 @@ shows up in seconds:
    `# #lizard forgives(parameter_count): <why>` on its signature.
 6. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
 
-**Startup check.** When orbit opens a workspace with verification on and at least one task check
-configured, the `startup-check` trigger (see [Triggers](#triggers)) runs the task checks once in
+**Startup check.** When orbit opens a workspace with at least one task check configured, the `startup-check` trigger (see [Triggers](#triggers)) runs the task checks once in
 the background against the base commit, so a broken setup shows up while you type your first prompt
 rather than on the first task; switching sessions doesn't run them again. It runs in a
 read-only snapshot of the base (the same kind reviews use, under `.git/orbit`), set up with the
@@ -845,7 +843,7 @@ the conversation notes `✅ Startup check passed`, or on a failure the step that
 if the setup command did) and its output, with a 📝 draft task "Fix failing check:
 <step>" whose prompt holds that output, from the `startup-fix` trigger (its origin
 `startup-fix`; none while the `coder` is disabled), and a reminder that `ctrl+e` reconfigures the
-steps if they're what's wrong. `--no-verify` skips it, as does having no task checks, and
+steps if they're what's wrong. Having no task checks skips it, and
 `[triggers.startup-check] enabled = false` turns it off, as
 `[triggers.startup-fix] enabled = false` does the draft.
 
@@ -855,8 +853,7 @@ and nothing is held back, in the work lane or the lanes that start by themselves
 trigger queues, such as a super review, runs as it would with checks. The conversation says so at
 startup (`No verification steps — work with the planner to set them up.`), and the verification
 panel says the same while no steps are reported. No configurator starts by itself; `ctrl+e` still
-starts one (see [Setting up verification](#setting-up-verification)). `--no-verify` turns
-verification off whatever the file says.
+starts one (see [Setting up verification](#setting-up-verification)).
 
 When a task's work lands and changes `.orbit/config.toml`, orbit reads the file's
 `[[verification.steps]]`, `[verification.sets]`, `[setup]` and `[triggers]` again and uses them
@@ -922,8 +919,6 @@ the way to reconfigure too. While a configurator task is queued or running, a co
 doesn't add another; the conversation says `A configurator task is already queued or running.`,
 and the one queued runs if no run is going. With `[triggers.configure-checks] enabled = false`,
 the trigger leaves the Catalog, hiding `ctrl+e`, and firing it is refused as an unknown trigger.
-With `--no-verify` there's nothing to set up checks for, so a confirmed `ctrl+e` adds no task and
-the conversation says `Setting up checks needs verification on; orbit was started with --no-verify.`
 
 A window shows each proposal before any of it runs: the setup command and the files it watches,
 then the steps in order, each with its name and command, and the line `Nothing has run yet:
@@ -1581,7 +1576,6 @@ isn't fixed.`). They're kept per repository with the sets' holds, so a restart r
 task list's title reads `Task list · merges held: blocking finding`, or `merges held: stress
 failed, blocking finding` with a set holding too; frontends see each as a `MergeHold` whose `set`
 is the lens and whose `finding` is the task's title (see [docs/protocol.md](docs/protocol.md)).
-Holds need verification on, so under `--no-verify` blocking findings hold nothing.
 
 ### Roles and `.orbit/config.toml`
 
@@ -2358,7 +2352,7 @@ its name in braces:
 
 | Event | Fires when | `when` fields | Variables |
 |---|---|---|---|
-| `session_started` | orbit opens a workspace with its session | `verification`: `configured`, `missing` or `off` | `{checks}` |
+| `session_started` | orbit opens a workspace with its session | `verification`: `configured` or `missing` | `{checks}` |
 | `task_landed` | a task's work lands, or a batch is done and due its review | `role`, `origin`; `review`: `commit` or `batch` | `{commit}`, `{task}`, `{title}`, `{diff}`, `{missing}`, `{cap}`, `{queued}`, `{landed_since}`, `{task_skills}` |
 | `task_finished` | a task finishes | `role`, `origin`, `status` | none |
 | `commits` | every `every` landings matching its `when` on `role` and `origin` | `role`, `origin` | `{commit}`, `{cap}`, `{queued}`, `{since_commits}`, `{changed_files}`, `{sample}` |
@@ -2383,7 +2377,8 @@ its own tasks finish, though another trigger may.
 A `schedule` trigger fires at each time its `cron` comes due while its workspace is open, as any
 event fires its triggers: its tasks wait in their lanes, as while the lane is busy or a runtime is
 paused; a set it names runs, or runs
-once more if it's running already, and under `--no-verify`, where no set runs, it does nothing.
+once more if it's running already, and where no set runs, without the coder's worktree in a git
+repository, it does nothing.
 Each workspace open runs its own schedules, from the triggers it opened with, so a changed `cron`
 takes effect as the workspace next opens, and closing the workspace stops them. The time each last
 fired is kept per repository, beside the super review count, so it carries on across sessions and
@@ -2544,15 +2539,17 @@ review (`triggers.tidy-up.guards: raised-finding needs review-rounds and on = "t
 on one running a set, which has no role to narrow (`triggers.tidy-up.guards: raised-finding needs
 a role; a trigger running a set has none.`). So is a `when` value its
 field never takes, alone or in a list: a `role` that isn't one (a disabled one is), a
-`verification` other than `configured`, `missing` or `off` (`triggers.tidy-up.when: missng isn't
-a value of verification; its values are configured, missing, off.`), a `findings` other than
+`verification` other than `configured` or `missing` (`triggers.tidy-up.when: missng isn't a value
+of verification; its values are configured, missing.`), a `findings` other than
 `some` or `none`, or a `review` other than `commit`, `batch`, `super` or `set` on
 `reviews_finished`, or other than `commit` or `batch` on `task_landed` (`triggers.tidy-up.when:
 nothing isn't a value of review; its values are commit, batch.`), or a `status` other than
 `passed` or `failed` on `set_finished` (`triggers.mutation-report.when: maybe isn't a value of
 status; its values are passed, failed.`), while `origin`, `step`, `task_finished`'s `status` and
 `set_finished`'s `set` take any value: a `set` naming no set, as after a rename, simply never
-matches.
+matches. `verification = "off"`, which only `--no-verify` gave before it was removed, is refused
+as removed (`triggers.tidy-up.when.verification = "off" was removed: set up verification with the
+planner.`).
 A trigger whose role is disabled loads, and never fires; one listing roles fires while any of them
 is enabled. When git can't show the diff of what
 landed, the triggers on the landing still fire and queue their tasks, which quote
@@ -3168,7 +3165,7 @@ repository needs the server's account to have access to it already: an SSH key (
 `~/.ssh`, or its agent) or a git credential helper (`git config --global credential.helper
 store`, say). A clone that fails for want of them says so: `The server's account needs access
 to this repository: an SSH key or a git credential helper.` It takes the backend flags `chat` has (`--model`, `--tools`, `--runtime`,
-`--verify`, `--worktree`, `--review`, `--usage`, `--profile`, which writes `serve.prof` and
+`--worktree`, `--review`, `--usage`, `--profile`, which writes `serve.prof` and
 `serve-blocked.log`), which apply to every workspace it serves, each reading its own
 `.orbit/config.toml`, `--state-dir` and `--config-dir`, and:
 
@@ -3635,7 +3632,7 @@ no way to turn either check off. A CA file that can't be read stops it with stat
 the token in `token` in the config directory, or in the file `--token-file <path>` names; a token
 file that can't be read stops it with status 2. To a server serving mTLS it shows the client
 certificate `--cert <path>` and `--key <path>` give instead (see **Client certificates** above). The backend flags
-(`--model`, `--tools`, `--runtime`, `--verify`, `--worktree`, `--review`, `--usage`, `--profile`)
+(`--model`, `--tools`, `--runtime`, `--worktree`, `--review`, `--usage`, `--profile`)
 configure the control plane, so with `--connect` they stop it with status 2: give them to
 `orbit serve`.
 So does `--state-dir`, which says where a control plane run here keeps its state, and so finds

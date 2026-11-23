@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent import NO_STEPS_NOTE
 from orbit.agent.domain.records import moved_note, planner_note
 from orbit.protocol import PLANNER, AddTask, Event, Notice, RunTasks, TaskSpec, TurnEndReason
 from tests.agent_fakes import (
@@ -94,7 +95,7 @@ async def test_a_record_whose_number_is_free_keeps_it() -> None:
     files = Files({"/work/coder/docs": ("00023-bugfix-pause.md",)})
     agent, events = await run(files, WRITE, tree=FakeTree())
     assert OLD in agent.briefs[0]
-    assert not [e for e in events if isinstance(e, Notice)]
+    assert [e for e in events if isinstance(e, Notice)] == [Notice(message=NO_STEPS_NOTE)]
 
 
 async def test_without_a_tree_the_workspace_itself_is_listed() -> None:

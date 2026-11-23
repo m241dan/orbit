@@ -52,6 +52,7 @@ from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.storage_halt import Retry, StorageHalt
 from orbit.agent.application.switcher import SessionSwitcher
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_commands import WorkCommands
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.application.work_turns import WorkTurns
@@ -1650,8 +1651,17 @@ async def keeps_claiming(call: Call) -> TurnEndReason:
 
 
 def no_steps() -> Verification:
-    """Verification turned on with no steps configured."""
+    """Verification with no steps configured."""
     return Verification((), Steps())
+
+
+async def unheard(event: Event) -> None:
+    """Publish ``event`` to no one."""
+
+
+def stepless(tasks: Tasks) -> Verifier:
+    """A verifier of ``tasks`` with no steps, whose progress no one hears."""
+    return Verifier(no_steps(), tasks, unheard)
 
 
 class Configurator:

@@ -48,6 +48,7 @@ from orbit.protocol import (
     CommandRefused,
     Event,
     Hello,
+    Notice,
     RunTasks,
     SessionStateChanged,
     Snapshot,
@@ -125,7 +126,8 @@ async def test_a_frontend_with_the_token_is_welcomed_with_the_catalog_and_snapsh
     async with serving() as url, frontend(url) as websocket:
         assert url.startswith("ws://127.0.0.1:") and not url.endswith(":0/")
         events = await hello(websocket)
-        assert [type(e) for e in events] == [Welcome, Catalog, Snapshot, CommandAccepted]
+        # The notice says there are no verification steps.
+        assert [type(e) for e in events] == [Welcome, Catalog, Snapshot, Notice, CommandAccepted]
 
 
 @pytest.mark.parametrize("token", [None, "wrong"])

@@ -1,6 +1,6 @@
 """Named sets run from triggers in a session: a ``commits`` trigger's set after every second
 landing, in a snapshot of the base, shown under its name; a failing reporting set's notice and
-nothing else; none under ``--no-verify`` or without a tree; cancelling a set's agent; the
+nothing else; none when it isn't configured or without a tree; cancelling a set's agent; the
 snapshot showing its panel and agent until a task takes the panel over; and a firing while halted
 run once resumed."""
 
@@ -162,14 +162,14 @@ async def test_a_passing_set_adds_no_notice() -> None:
     assert notices(events) == []
 
 
-async def test_without_verification_no_set_runs() -> None:
+async def test_without_the_set_configured_no_set_runs() -> None:
     session, _, _ = session_for(claims_done, tree=FakeTree(), triggers=slow_trigger())
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     await settled()
     await session.close()
 
-    assert sets_of(session) is None
+    assert sets_of(session) is not None
     assert started_checkers(events) == []
 
 

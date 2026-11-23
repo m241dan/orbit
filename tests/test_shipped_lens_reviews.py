@@ -8,7 +8,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-from orbit.agent import WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, WorkspaceHost
 from orbit.agent.application.ports import Reply, TreeFailed
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.endings import INTERRUPTED, QUEUED_BEFORE_LENSES
@@ -434,7 +434,7 @@ async def test_a_review_waiting_in_an_older_session_is_cancelled_closing_its_bat
         ("3", "cancelled", INTERRUPTED),
         ("4", "completed", ""),
     ]
-    assert messages(Notice, events)[1:] == [
+    assert messages(Notice, events)[2:] == [
         "1 task was interrupted and is cancelled.",
         "Reviews queued before lens reviewers were cancelled; unreviewed: 2222222.",
     ]
@@ -465,7 +465,7 @@ async def test_an_older_session_without_reviews_waiting_gives_no_notice() -> Non
     events = await opened(session, ActivateSession(session="old"))
     await session.close()
 
-    assert messages(Notice, events) == ['Resumed "old" (last active Oct 16 18:02)']
+    assert messages(Notice, events) == [NO_STEPS_NOTE, 'Resumed "old" (last active Oct 16 18:02)']
 
 
 async def test_with_a_project_reviewer_of_its_own_the_landing_queues_it_alone() -> None:

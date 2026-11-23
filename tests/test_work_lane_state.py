@@ -26,7 +26,16 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import Call, FakeTree, Script, chats, claims_done, desk_for, gives_up
+from tests.agent_fakes import (
+    Call,
+    FakeTree,
+    Script,
+    chats,
+    claims_done,
+    desk_for,
+    gives_up,
+    stepless,
+)
 from tests.lane_fakes import Gate, Hearing, no_work, running
 from tests.waiting import eventually
 
@@ -52,7 +61,7 @@ def lane_for(
     publishing with ``publish``, beside a review lane that hears."""
     desk = desk_for(publish, *scripts, tree=tree or FakeTree())
     review = Hearing(desk, tasks)
-    return WorkLane(desk, tasks, None, Beside(review)), review
+    return WorkLane(desk, tasks, stepless(tasks), Beside(review)), review
 
 
 def queueing_lane_for(
@@ -64,7 +73,7 @@ def queueing_lane_for(
     desk = desk_for(quiet, *scripts, tree=tree or FakeTree())
     hooks = ReviewHooks(no_work, no_work, SessionGate(read_only=lambda: True))
     review = ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
-    return WorkLane(desk, tasks, None, Beside(review)), review
+    return WorkLane(desk, tasks, stepless(tasks), Beside(review)), review
 
 
 def removing_once_finished(board: TaskBoard, task_id: str) -> Changed:
@@ -375,7 +384,7 @@ async def waiting_lane_for(
     await slots.acquire(*OTHERS_SLOT)
     coders = CoderSeat(lambda: slots, "ws", lambda: "s1")
     desk = desk_for(publish, *scripts, tree=FakeTree())
-    lane = WorkLane(desk, tasks, None, Beside(coders=coders))
+    lane = WorkLane(desk, tasks, stepless(tasks), Beside(coders=coders))
     return lane, slots
 
 

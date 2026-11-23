@@ -58,7 +58,6 @@ from orbit.cli.options import (
     TlsOption,
     ToolsOption,
     UsageOption,
-    VerifyOption,
     WebOption,
     WorktreeOption,
 )
@@ -80,7 +79,6 @@ def serve(
     tools: ToolsOption = None,
     web: WebOption = None,
     runtime: RuntimeOption = None,
-    verify: VerifyOption = True,
     worktree: WorktreeOption = True,
     review: ReviewOption = True,
     usage: UsageOption = True,
@@ -119,7 +117,7 @@ def serve(
         token_file = TokenFile(user_config)
         token = _frontend_token(token_file, settings)
         runtime = given_runtime(runtime)
-        flags = _Backend(model, tools, web, verify, worktree, review, usage, False, None, runtime)
+        flags = _Backend(model, tools, web, worktree, review, usage, False, None, runtime)
         clone_dir = _clone_dir(settings, state)
         run = TelemetryRun("orbit-serve", user_config, state, os.environ)
         collector = _agent_collector(run)

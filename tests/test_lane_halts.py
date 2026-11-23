@@ -22,7 +22,15 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import Call, FakeTree, Script, ScriptedLauncher, agents_for, gives_up
+from tests.agent_fakes import (
+    Call,
+    FakeTree,
+    Script,
+    ScriptedLauncher,
+    agents_for,
+    gives_up,
+    stepless,
+)
 
 WAITING = ("pending", "running")
 """The statuses of a task that hasn't ended."""
@@ -82,7 +90,7 @@ async def test_a_halt_as_a_task_ends_starts_no_other_task() -> None:
     second = session.add()
     tree = FakeTree()
     desk, launcher = session.desk(tree, gives_up, gives_up)
-    lane = WorkLane(desk, session.tasks, None, Beside(gate=session.gate))
+    lane = WorkLane(desk, session.tasks, stepless(session.tasks), Beside(gate=session.gate))
 
     assert await lane.run() == "cancelled"
 

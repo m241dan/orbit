@@ -101,9 +101,8 @@ GATE = "gate"
 """What a trigger's ``checks`` called the task checks before they had their name, read as
 :data:`~orbit.protocol.TASK_CHECKS`."""
 
-VerificationState = Literal["configured", "missing", "off"]
-"""What ``session_started``'s ``verification`` field says: verification on with at least one
-task check, on with none, or off."""
+VerificationState = Literal["configured", "missing"]
+"""What ``session_started``'s ``verification`` field says: at least one task check, or none."""
 
 VERIFICATION_STATES: tuple[str, ...] = get_args(VerificationState)
 """The values of ``session_started``'s ``verification`` field, in order."""
@@ -210,6 +209,12 @@ WHEN_VALUES: Mapping[str, Mapping[str, tuple[str, ...]]] = {
 name. Besides these, :data:`ROLE_FIELD`'s are the roles, and ``origin``, ``task_finished``'s
 ``status``, ``step`` and ``set`` take any value: origins include trigger names, steps are the
 project's own, and a set may be renamed, so a ``set`` no set has simply never matches."""
+
+REMOVED_WHEN_VALUES: Mapping[str, Mapping[str, tuple[str, ...]]] = {
+    SESSION_STARTED: {"verification": ("off",)},
+}
+"""The ``when`` values events used to give and no longer do, by event and field name: a config
+naming one is refused as naming something removed, rather than as naming an unknown value."""
 
 
 def _plain_trigger_name(name: str) -> str:
@@ -572,14 +577,38 @@ def check_triggers(
     ``raised-finding`` without ``review-rounds`` and ``task_landed``, or on a trigger running
     checks, ``every`` on another event than ``commits``, ``paths`` on another event than
     ``task_landed``, or naming no glob, ``cron`` missing on ``schedule``, on another event, or
-    not a five-field cron expression that comes due, and ``manual`` without a ``label``."""
+    not a five-field cron expression that comes due, and ``manual`` without a ``label``; a
+    ``when`` value :data:`REMOVED_WHEN_VALUES` lists is named as removed, as
+    :func:`removal_error` says, at ``triggers.<name>.when.<field> = "<value>"``."""
+    targets = _Targets(roles, sets)
     problems = [
-        f"triggers.{name}.{field}: {why}"
+        problem
         for name, trigger in triggers.items()
-        for field, why in _problems(trigger, _Targets(roles, sets))
+        for problem in (
+            *(removal_error(f"triggers.{name}.{key}") for key in _removed_keys(trigger)),
+            *(f"triggers.{name}.{field}: {why}" for field, why in _problems(trigger, targets)),
+        )
     ]
     if problems:
         raise ConfigError("\n".join(problems))
+
+
+def removal_error(key: str) -> str:
+    """The config error for ``key``, a name orbit no longer takes, as setting up verification
+    with the planner replaced it."""
+    return f"{key} was removed: set up verification with the planner."
+
+
+def _removed_keys(trigger: Trigger) -> list[str]:
+    """Each ``when`` value of ``trigger`` that :data:`REMOVED_WHEN_VALUES` says its event no
+    longer gives, as a key such as ``when.verification = "off"``."""
+    removed = REMOVED_WHEN_VALUES.get(trigger.on, {})
+    return [
+        f'when.{field} = "{value}"'
+        for field, wanted in trigger.when.items()
+        for value in _values(wanted)
+        if value in removed.get(field, ())
+    ]
 
 
 @dataclass(frozen=True)
@@ -677,18 +706,27 @@ def _variable_problems(on: str, prompt: str) -> list[tuple[str, str]]:
 
 def _when_problems(trigger: Trigger, roles: Collection[str]) -> list[tuple[str, str]]:
     """What's wrong with ``trigger``'s ``when``, field by field: one its event doesn't have, or
-    each value it never takes, a role not among ``roles`` among them."""
+    each value it never takes, a role not among ``roles`` among them, but for removed values,
+    which :func:`check_triggers` names as such."""
     fields = EVENTS[trigger.on].fields
     theirs = f"its fields are {', '.join(fields)}" if fields else "it has none"
+    fixed = WHEN_VALUES.get(trigger.on, {})
     return [
         ("when", why)
         for field, wanted in trigger.when.items()
         for why in (
-            _value_problems(field, _values(wanted), roles, WHEN_VALUES.get(trigger.on, {}))
+            _value_problems(field, _kept_values(trigger.on, field, wanted), roles, fixed)
             if field in fields
             else [f"{field} isn't a field of {trigger.on}; {theirs}."]
         )
     ]
+
+
+def _kept_values(on: str, field: str, wanted: str | tuple[str, ...]) -> tuple[str, ...]:
+    """The values ``wanted``, a ``when`` field ``field``'s on the event ``on``, allows, but for
+    those :data:`REMOVED_WHEN_VALUES` lists, refused as removed instead."""
+    removed = REMOVED_WHEN_VALUES.get(on, {}).get(field, ())
+    return tuple(value for value in _values(wanted) if value not in removed)
 
 
 def _value_problems(
@@ -1230,9 +1268,7 @@ def set_finished_values(outcome: SetOutcome) -> dict[str, str]:
     }
 
 
-def verification_state(steps: Sequence[VerificationStep] | None) -> VerificationState:
-    """What ``session_started``'s ``verification`` field says of the task checks, ``steps``,
-    none while verification is off: ``configured`` with at least one, ``missing`` with none."""
-    if steps is None:
-        return "off"
+def verification_state(steps: Sequence[VerificationStep]) -> VerificationState:
+    """What ``session_started``'s ``verification`` field says of the task checks, ``steps``:
+    ``configured`` with at least one, ``missing`` with none."""
     return "configured" if steps else "missing"

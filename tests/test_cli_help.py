@@ -20,7 +20,6 @@ _BACKEND = (
     "--model",
     "--tools",
     "--runtime",
-    "--verify",
     "--worktree",
     "--review",
     "--usage",

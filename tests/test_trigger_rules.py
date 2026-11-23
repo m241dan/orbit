@@ -542,12 +542,11 @@ def test_a_set_fires_by_hand_if_its_trigger_is_enabled_but_the_task_checks_do_no
 @pytest.mark.parametrize(
     ("steps", "state"),
     [
-        (None, "off"),
         ((), "missing"),
         ((VerificationStep("Lint", ("ruff", "check")),), "configured"),
     ],
 )
-def test_verification_is_configured_with_a_step_missing_with_none_and_off_without_it(
-    steps: tuple[VerificationStep, ...] | None, state: str
+def test_verification_is_configured_with_a_step_and_missing_with_none(
+    steps: tuple[VerificationStep, ...], state: str
 ) -> None:
     assert verification_state(steps) == state

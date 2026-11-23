@@ -80,7 +80,7 @@ def test_the_events_are_the_records_with_their_when_fields() -> None:
 
 def test_verification_findings_and_review_have_values_fixed_by_orbit_on_each_event() -> None:
     assert WHEN_VALUES == {
-        "session_started": {"verification": ("configured", "missing", "off")},
+        "session_started": {"verification": ("configured", "missing")},
         "task_landed": {"review": ("commit", "batch")},
         "reviews_finished": {
             "findings": ("some", "none"),
@@ -368,8 +368,35 @@ def test_a_when_field_of_an_event_without_fields_is_refused() -> None:
 
 def test_an_unknown_verification_is_refused_naming_it_and_the_values() -> None:
     assert problems(on="session_started", checks="gate", when={"verification": "missng"}) == (
+        "triggers.x.when: missng isn't a value of verification; its values are configured, missing."
+    )
+
+
+def test_verification_off_is_refused_as_removed() -> None:
+    assert problems(on="session_started", checks="gate", when={"verification": "off"}) == (
+        'triggers.x.when.verification = "off" was removed: set up verification with the planner.'
+    )
+
+
+def test_verification_off_among_values_is_refused_as_removed_alone() -> None:
+    when: dict[str, str | tuple[str, ...]] = {"verification": ("missing", "off")}
+    assert problems(on="session_started", checks="gate", when=when) == (
+        'triggers.x.when.verification = "off" was removed: set up verification with the planner.'
+    )
+
+
+def test_a_removed_value_is_named_before_the_trigger_s_other_problems() -> None:
+    when: dict[str, str | tuple[str, ...]] = {"verification": ("off", "missng")}
+    assert problems(on="session_started", checks="gate", when=when).splitlines() == [
+        'triggers.x.when.verification = "off" was removed: set up verification with the planner.',
         "triggers.x.when: missng isn't a value of verification; its values are configured,"
-        " missing, off."
+        " missing.",
+    ]
+
+
+def test_off_is_only_removed_from_session_started_s_verification() -> None:
+    assert problems(on="set_finished", checks="gate", when={"status": "off"}) == (
+        "triggers.x.when: off isn't a value of status; its values are passed, failed."
     )
 
 
@@ -429,7 +456,7 @@ def test_an_unknown_role_in_when_is_refused_naming_it_and_the_roles(
     [
         {"verification": "configured"},
         {"verification": "missing"},
-        {"verification": ("off", "missing")},
+        {"verification": ("configured", "missing")},
     ],
 )
 def test_each_verification_state_is_taken(when: dict[str, Any]) -> None:

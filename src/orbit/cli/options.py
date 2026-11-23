@@ -100,13 +100,6 @@ RuntimeOption = Annotated[
         f" package's and your [roles] runtime; {known_runtimes()}",
     ),
 ]
-VerifyOption = Annotated[
-    bool,
-    typer.Option(
-        help="Run the verification steps in .orbit/config.toml once at startup, and after"
-        " each task; a failure after a task goes back to the agent to fix."
-    ),
-]
 WorktreeOption = Annotated[
     bool,
     typer.Option(
@@ -238,7 +231,6 @@ _SERVE_FLAGS = (
     "tools",
     "web",
     "runtime",
-    "verify",
     "worktree",
     "review",
     "usage",

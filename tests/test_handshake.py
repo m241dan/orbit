@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from orbit import __version__
-from orbit.agent import HostParts, Verification, WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, HostParts, Verification, WorkspaceHost
 from orbit.agent.application.handshake import HELLO_AGAIN_MESSAGE, HELLO_FIRST_MESSAGE
 from orbit.agent.domain.usage import UsageReport
 from orbit.agent.domain.workspaces import ATTACH_FIRST
@@ -128,11 +128,12 @@ async def test_the_startup_notes_follow_the_workspace_note() -> None:
     notes = ("Imported 2 saved sessions.", "Something else.")
     session = WorkspaceHost(HostParts(workspace="/work", startup_notes=notes))
     await greet(session)
-    events = await published(session, 6)
+    events = await published(session, 7)
     await session.close()
 
     assert events[3:] == [
         Notice(message="Workspace: /work"),
+        Notice(message=NO_STEPS_NOTE),
         Notice(message="Imported 2 saved sessions."),
         Notice(message="Something else."),
     ]
@@ -176,7 +177,7 @@ OTHER_SESSION = "Session 'other' isn't open; the open session is session-1."
 async def test_a_misaddressed_command_is_refused_for_its_address() -> None:
     session = WorkspaceHost(HostParts(new_id=lambda: "session-1"))
     await greet(session)
-    await published(session, 5)
+    await published(session, 6)  # The greeting, its note that there are no steps among it.
     await send_as(session, "c1", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace="other")
     await send_as(session, "c2", AddTask(task=TaskSpec(prompt="Add a flag.")), session="other")
     await send_as(session, "c3", AddTask(task=TaskSpec(prompt="Add a flag.")), workspace=WORKSPACE)
@@ -222,7 +223,7 @@ async def test_a_second_hello_is_refused_as_invalid() -> None:
     session = WorkspaceHost()
     await greet(session)
     await send_as(session, "again", HELLO)
-    events = await published(session, 6)
+    events = await published(session, 7)
     await session.close()
 
     assert events[-1] == CommandRefused(

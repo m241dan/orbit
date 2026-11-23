@@ -342,14 +342,16 @@ async def test_a_cancelled_handler_is_cancelled_with_no_outcome() -> None:
     assert not any(isinstance(event, OUTCOMES) for event in queue)
 
 
-@pytest.mark.parametrize("trigger", [entry.name for entry in TRIGGERS])
+@pytest.mark.parametrize(
+    "trigger", [entry.name for entry in TRIGGERS if entry.name != CONFIGURE_CHECKS]
+)
 async def test_every_catalogued_trigger_is_run_by_fire_trigger(trigger: str) -> None:
     session, _, _ = session_for()
     refused = await refusal(session, "c1", FireTrigger(trigger=trigger))
     await session.close()
 
-    # Without reviews or verification every trigger's run refuses; one without a run would be
-    # INTERNAL.
+    # Without reviews or steps every trigger's run but the configurator's, accepted above,
+    # refuses; one without a run would be INTERNAL.
     assert refused.code == NOT_CONFIGURED
 
 

@@ -17,7 +17,6 @@ from orbit.agent.application.work_lane import Beside, RunEnd, WorkLane
 from orbit.agent.application.work_turns import (
     CONFIGURING_NOTE,
     NO_AGENTS_MESSAGE,
-    NO_VERIFY_MESSAGE,
     TASKS_RUNNING_MESSAGE,
     WorkParts,
     WorkTurns,
@@ -127,10 +126,9 @@ class Lane:
         return [state.task.role for state in self.tasks.board.tasks]
 
 
-VERIFICATIONS: dict[VerificationState, Verification | None] = {
+VERIFICATIONS: dict[VerificationState, Verification] = {
     "configured": verified(Steps()),
     "missing": Verification((), Steps()),
-    "off": None,
 }
 """A session's verification, as ``session_started`` says it is."""
 
@@ -150,8 +148,7 @@ def lane_parts(
         posted.append(event)
 
     desk = desk_for(publish, *[hangs] * 5, pause=pause or LimitPause())
-    verifying = VERIFICATIONS[verification]
-    verifier = None if verifying is None else Verifier(verifying, tasks, publish)
+    verifier = Verifier(VERIFICATIONS[verification], tasks, publish)
     halted = halt or Halt()
     gate = SessionGate(lambda: halted.on, check=halted.check)
     work = StopsCounted(desk, tasks, verifier, Beside(gate=gate))
@@ -399,21 +396,10 @@ async def test_configuring_queues_the_configure_checks_triggers_task(lane: Lane)
     assert (state.task.role, state.origin) == (CONFIGURATOR, CONFIGURE_CHECKS)
 
 
-async def test_without_verification_configuring_is_refused() -> None:
-    tasks = Tasks(TaskBoard(), lambda _: asyncio.sleep(0))
-    parts = lane_parts(tasks, [], "off")
-    assert parts.desk is not None
-    try:
-        with pytest.raises(Refused) as refused:
-            await WorkTurns(parts).configure_checks()
-    finally:
-        await parts.desk.stop()
-    assert (refused.value.code, str(refused.value)) == (NOT_CONFIGURED, NO_VERIFY_MESSAGE)
-
-
 async def test_without_agents_runs_and_configuring_are_refused() -> None:
     tasks = Tasks(TaskBoard(), lambda _: asyncio.sleep(0))
-    turns = WorkTurns(WorkParts(None, None, tasks, None, None, lambda _: None, OPEN_GATE))
+    verifier = Verifier(Verification((), Steps()), tasks, lambda _: asyncio.sleep(0))
+    turns = WorkTurns(WorkParts(None, None, tasks, verifier, None, lambda _: None, OPEN_GATE))
     for attempt in (turns.run_tasks, turns.configure_checks):
         with pytest.raises(Refused) as refused:
             await attempt()

@@ -82,14 +82,12 @@ async def test_with_the_startup_fix_trigger_disabled_a_failing_step_adds_no_draf
     assert not [e for e in events if isinstance(e, TasksChanged)]
 
 
-STATES = ("configured", "missing", "off")
+STATES = ("configured", "missing")
 """What ``session_started`` says of a host's verification."""
 
 
-def verification_for(state: str) -> Verification | None:
+def verification_for(state: str) -> Verification:
     """A host's verification, of steps that pass, as ``session_started`` says ``state``."""
-    if state == "off":
-        return None
     return checked(Steps(True, True)) if state == "configured" else Verification((), Steps())
 
 
@@ -117,7 +115,7 @@ async def test_opening_queues_the_task_of_the_project_trigger_taking_its_verific
     assert shown(changed.tasks) == [(CODER, state, "pending", "Say hello")]
 
 
-async def test_without_verification_opening_runs_no_check() -> None:
+async def test_without_steps_opening_runs_no_check() -> None:
     session, _, _ = session_for(tree=FakeTree(), check_at_startup=True)
     events = await quiet(payloads(session))
     await session.close()

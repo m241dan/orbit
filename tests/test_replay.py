@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import ControlPlane, HostParts, WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.domain.replay import LogBounds, can_replay, in_order, latest, pending_bounds
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
@@ -148,6 +148,10 @@ async def reconnected(
     return delivered(session)
 
 
+GREETING_NOTE = Notice(message=NO_STEPS_NOTE)
+"""The note that there are no steps, which the greeting of a host given no verification sends."""
+
+
 def kinds(sent: list[EventEnvelope]) -> list[type]:
     return [type(envelope.payload) for envelope in sent]
 
@@ -159,7 +163,8 @@ async def test_a_reconnecting_frontend_gets_what_it_missed_in_place_of_a_snapsho
     assert kinds(sent[:2]) == [Welcome, Catalog]
     assert sent[2:7] == notices(16, 21)
     assert sent[7].payload == Notice(message="Workspace: /work")
-    assert sent[8].payload == CommandAccepted(command_id=ATTACH_ID)
+    assert sent[8].payload == Notice(message=NO_STEPS_NOTE)
+    assert sent[9].payload == CommandAccepted(command_id=ATTACH_ID)
     assert Snapshot not in kinds(sent)
     assert isinstance(sent[-1].payload, SessionStateChanged)  # Counting the frontend, unlogged.
     assert store.appends == []  # Neither the events resent nor the greeting are logged again.
@@ -178,7 +183,7 @@ async def test_events_still_to_be_written_are_caught_up_on_once() -> None:
     await session.close()
 
     replayed = [e for e in delivered(session) if isinstance(e.payload, Notice)]
-    assert [(e.seq, e.payload) for e in replayed] == [
+    assert [(e.seq, e.payload) for e in replayed if e.payload != GREETING_NOTE] == [
         (2, Notice(message="b")),
         (3, Notice(message="c")),
     ]

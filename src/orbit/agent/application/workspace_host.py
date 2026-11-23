@@ -145,16 +145,14 @@ from orbit.tracing import NoTelemetry, Telemetry
 
 
 def _verifier(
-    verification: Verification | None,
+    verification: Verification,
     tasks: Tasks,
     events: EventSink,
     agents: Agents | None,
     telemetry: Telemetry,
-) -> Verifier | None:
-    """What checks ``tasks`` (in the agents' tree, if any), timing the steps agents' calls run
-    with ``telemetry``; none without ``verification``."""
-    if verification is None:
-        return None
+) -> Verifier:
+    """What checks ``tasks`` with ``verification`` (in the agents' tree, if any), timing the
+    steps agents' calls run with ``telemetry``."""
     verifier = Verifier(verification, tasks, events.put, agents.tree if agents else None)
     verifier.telemetry = telemetry
     return verifier
@@ -167,6 +165,16 @@ def _reviewed(agents: Agents | None, review: ProposalReview) -> Agents | None:
     return replace(agents, proposal_review=review)
 
 
+NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
+"""The output of a step run by a host given no verification, which starts with no steps."""
+
+
+async def _run_no_step(step: VerificationStep, root: str) -> tuple[bool, str]:
+    """Fail ``step``, run at ``root``, as a host given no verification can run no step."""
+    return False, NO_STEP_RUNNER
+
+
+_NO_VERIFICATION = Verification((), _run_no_step)
 _DEFAULT_STORAGE = StorageSettings()
 _NO_TELEMETRY = NoTelemetry()
 _UTC_SCHEDULES = ScheduleClock()
@@ -203,17 +211,17 @@ class _LanePauses:
 class HostParts:
     """What a :class:`WorkspaceHost` is built from, each with a default, so a caller gives only
     those it has; :class:`WorkspaceHost` says what each does. They're its ``settings``,
-    ``verification``, ``agents``, ``workspace`` and ``workspace_id``, whether to
-    ``check_at_startup``, raising ``session_started``, the ``store`` its sessions are saved in,
-    the ``clock``, ``new_id``, ``pinned``, ``pick_session``, ``name``, ``startup_notes`` and
-    ``storage`` of its sessions, the ``fallback`` and ``recover`` of a halt, the ``owner``,
-    ``lock``, ``lock_retry`` and ``lock_declined_retry`` of a takeover, whether it's
-    ``managed``, the ``ledger`` its usage is recorded in, the ``telemetry`` it's traced with,
-    the ``schedule_clock`` its ``schedule`` triggers tell the time by and what its takeover and
-    its copies' checks ``sleep`` with."""
+    ``verification`` (with no steps, and none it can run, unless given), ``agents``,
+    ``workspace`` and ``workspace_id``, whether to ``check_at_startup``, raising
+    ``session_started``, the ``store`` its sessions are saved in, the ``clock``, ``new_id``,
+    ``pinned``, ``pick_session``, ``name``, ``startup_notes`` and ``storage`` of its sessions,
+    the ``fallback`` and ``recover`` of a halt, the ``owner``, ``lock``, ``lock_retry`` and
+    ``lock_declined_retry`` of a takeover, whether it's ``managed``, the ``ledger`` its usage is
+    recorded in, the ``telemetry`` it's traced with, the ``schedule_clock`` its ``schedule``
+    triggers tell the time by and what its takeover and its copies' checks ``sleep`` with."""
 
     settings: Settings | None = None
-    verification: Verification | None = None
+    verification: Verification = _NO_VERIFICATION
     agents: Agents | None = None
     workspace: str | None = None
     check_at_startup: bool = False
@@ -788,29 +796,26 @@ class WorkspaceHost:
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 
-    def _startup_check(self, verification: Verification | None) -> StartupCheck | None:
+    def _startup_check(self, verification: Verification) -> StartupCheck | None:
         """The check a trigger with ``checks = "task-checks"`` runs as the workspace opens, if it
         raises ``session_started``, and again as a landing changes the task checks, where the
-        agents work, traced with this host's telemetry; none while verification is off, nor
-        without agents, whose triggers would run it. Without steps, it doesn't start until a
-        landing gives it some."""
+        agents work, traced with this host's telemetry; none without agents, whose triggers
+        would run it. Without steps, it doesn't start until a landing gives it some."""
         desk = self._desk
-        if not self._opens or verification is None or desk is None:
+        if not self._opens or desk is None:
             return None
         site = CheckSite(desk.agents.tree, desk.agents.root)
         check = StartupCheck(verification, site, self._events.put, self._startup_failed)
         check.tracing = StartupTracing(self.telemetry, self._workspace_id)
         return check
 
-    def _check_sets(
-        self, verification: Verification | None
-    ) -> tuple[MergeHolds | None, SetRuns | None]:
+    def _check_sets(self, verification: Verification) -> tuple[MergeHolds | None, SetRuns | None]:
         """The holds on merges of ``verification``'s named sets and their runs, as
-        :meth:`_merge_holds` and :meth:`_set_runs` say; neither while verification is off, nor
-        without agents in a tree, whose triggers run the sets in its snapshots, leaving the
-        coder's tree alone, and whose sets' runs hold merges."""
+        :meth:`_merge_holds` and :meth:`_set_runs` say; neither without agents in a tree, whose
+        triggers run the sets in its snapshots, leaving the coder's tree alone, and whose sets'
+        runs hold merges."""
         tree = self._desk.agents.tree if self._desk else None
-        if verification is None or tree is None:
+        if tree is None:
             return None, None
         holds = self._merge_holds(verification, tree)
         return holds, self._set_runs(verification, tree, holds)
@@ -867,16 +872,14 @@ class WorkspaceHost:
 
     async def _open_session(self) -> None:
         """Raise ``session_started`` in the session open once no switch is under way, as the
-        workspace opens with it, verifying tasks with the steps configured now, none while
-        verification is off, with the named sets configured, and run the tasks its triggers
-        queued, then start the schedules of the enabled ``schedule`` triggers; without agents,
-        there are no triggers to fire."""
+        workspace opens with it, verifying tasks with the steps configured now, with the named
+        sets configured, and run the tasks its triggers queued, then start the schedules of the
+        enabled ``schedule`` triggers; without agents, there are no triggers to fire."""
         engine = self._triggers
         if engine is None:
             return
         verification = self.verification
-        steps = None if verification is None else verification.steps
-        sets = () if verification is None else verification.sets
+        steps, sets = verification.steps, verification.sets
         queued = await self._switcher.between_switches(lambda: engine.started(steps, sets))
         engine.run(queued)
         self._start_schedules()
@@ -973,8 +976,8 @@ class WorkspaceHost:
         return self._desk.agents if self._desk else None
 
     @property
-    def verification(self) -> Verification | None:
-        return self._verifier.verification if self._verifier else None
+    def verification(self) -> Verification:
+        return self._verifier.verification
 
     @property
     def read_only(self) -> bool:
@@ -1345,8 +1348,8 @@ class WorkspaceHost:
         await self._accounting.publish(event)
 
     def _step_names(self) -> tuple[str, ...]:
-        """The names of the steps verifying tasks now; none without verification."""
-        return self._verifier.step_names if self._verifier else ()
+        """The names of the steps verifying tasks now."""
+        return self._verifier.step_names
 
     async def close(self) -> None:
         """Stop a storage halt under way, the tries of the repository's lock, the loading of
@@ -1470,22 +1473,21 @@ class WorkspaceHost:
         """Run the startup check again over the task checks that verify tasks now, as a landing
         changed them, stopping the one running, if any, first: now, unless the session is
         halted, else once the halt lifts; not if there's no startup check or no steps."""
-        startup, verifier = self._startup, self._verifier
-        if startup is None or verifier is None:
+        startup = self._startup
+        if startup is None:
             return
-        await startup.renew(verifier.verification)
+        await startup.renew(self._verifier.verification)
         self._check_asked = True
         self._start_startup_check()
 
     def _no_steps(self) -> bool:
-        """Whether verification is on with no steps to verify tasks."""
+        """Whether there are no steps to verify tasks."""
         return self._verification_state() == "missing"
 
     def _verification_state(self) -> VerificationState:
         """What verification is now, as ``session_started`` says it: configured with at least
-        one step, missing while it's on with none, until accepted checks set some, or off."""
-        verifier = self._verifier
-        return verification_state(None if verifier is None else verifier.verification.steps)
+        one step, missing with none, until accepted checks set some."""
+        return verification_state(self._verifier.verification.steps)
 
     async def _leftovers(self) -> list[str]:
         """Notes on the work earlier runs left in the coder's tree; none while read-only, as

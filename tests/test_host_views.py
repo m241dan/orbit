@@ -194,7 +194,7 @@ class Held:
     runners: tuple[FakeRunner, ...] = ()
     seats: FakeSeats = field(default_factory=FakeSeats)
     startup: FakeStartup | None = None
-    verifier: FakeVerifier | None = None
+    verifier: FakeVerifier = field(default_factory=FakeVerifier)
     desk: FakeDesk | None = None
     switcher: FakeSwitcher = field(default_factory=FakeSwitcher)
     states: FakeStates = field(default_factory=FakeStates)

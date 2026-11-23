@@ -182,7 +182,12 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
         (
             NIGHTLY | {"on": "session_started", "when": {"verification": "missng"}},
             "triggers.nightly.when: missng isn't a value of verification; its values are"
-            " configured, missing, off.",
+            " configured, missing.",
+        ),
+        (
+            NIGHTLY | {"on": "session_started", "when": {"verification": "off"}},
+            'triggers.nightly.when.verification = "off" was removed: set up verification with'
+            " the planner.",
         ),
         (
             NIGHTLY | {"prompt": "Tidy {diff}"},
@@ -220,6 +225,12 @@ def test_an_invalid_trigger_is_refused_naming_it_its_field_and_the_value(
 def test_a_trigger_listing_roles_loads_with_them_in_order() -> None:
     config = loaded({"triggers": {"nightly": NIGHTLY | {"role": ["reviewer", "coder"]}}})
     assert config.triggers["nightly"].roles == ("reviewer", "coder")
+
+
+def test_a_trigger_on_missing_verification_loads() -> None:
+    hello = NIGHTLY | {"on": "session_started", "when": {"verification": "missing"}}
+    config = loaded({"triggers": {"hello": hello}})
+    assert config.triggers["hello"].when == {"verification": "missing"}
 
 
 def test_a_shipped_super_review_overridden_with_one_role_queues_for_it_alone() -> None:

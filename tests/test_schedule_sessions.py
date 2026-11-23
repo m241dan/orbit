@@ -37,8 +37,10 @@ WEDNESDAY_NIGHT = datetime(2026, 3, 4, 3, tzinfo=UTC)
 THURSDAY_NIGHT = datetime(2026, 3, 5, 3, tzinfo=UTC)
 A_WEEK_AGO = TUESDAY_MORNING - timedelta(days=7)
 
-HELLO = Trigger(on="session_started", role=CODER, prompt="Say hello", when={"verification": "off"})
-"""A project's trigger queuing a coder's hello as a workspace opens without verification."""
+HELLO = Trigger(
+    on="session_started", role=CODER, prompt="Say hello", when={"verification": "missing"}
+)
+"""A project's trigger queuing a coder's hello as a workspace opens without task checks."""
 
 TIDY = Trigger(on="schedule", cron="0 3 * * *", role=CODER, prompt="Tidy up after {trigger}")
 """A project's trigger queuing a coder's tidying at 3 every night."""
@@ -51,7 +53,7 @@ NIGHTLY_MUTATION = Trigger(on="schedule", cron="0 3 * * *", checks="mutation")
 def opened(
     clock: FakeScheduleClock, store: FakeStore, **triggers: Trigger
 ) -> tuple[WorkspaceHost, FakeStore]:
-    """A session opening a workspace in a tree without verification, keeping its sessions and
+    """A session opening a workspace in a tree without task checks, keeping its sessions and
     schedules in ``store``, its schedules on ``clock``, with the shipped triggers and
     ``triggers``."""
     session = scheduled(clock, store, triggers={**TRIGGERS, **triggers})

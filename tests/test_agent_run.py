@@ -22,7 +22,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.domain.agent_task import Limits
+from orbit.agent.domain.agent_task import NO_CHECK_PROPOSALS, Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ChecksProposal
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
@@ -626,6 +626,25 @@ async def started(
     running = asyncio.create_task(agent_run.run(None, "."))
     await asyncio.wait_for(fetched.wait(), 5)
     return agent_run, running
+
+
+async def test_a_proposal_in_a_run_without_a_verifier_is_refused() -> None:
+    replies: list[Reply] = []
+
+    async def proposes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        replies.append(await call("propose_checks", steps=[LINT]))
+        return "completed"
+
+    desk = desk_for(ignore, proposes, proposal_review=Undecided())
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="a", role="configurator"))
+    # A run in a lane that verifies nothing, such as the review lane's, is given no verifier.
+    outcome = await asyncio.wait_for(
+        AgentRun(task_id, Tasks(tasks, ignore), None, desk).run(None, "."), 5
+    )
+    assert replies == [Reply(NO_CHECK_PROPOSALS, is_error=True)]
+    assert outcome.checks is None
 
 
 async def cancelled_while_queued(role: str, tool: str, **arguments: Any) -> Reply:

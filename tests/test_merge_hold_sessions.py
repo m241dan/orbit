@@ -4,7 +4,7 @@ the set run again, passing to lift the hold and land the rest, or failing until 
 two sets holding at once; a hold kept across a restart, and the work waiting under it, which lands
 and is reviewed once it lifts, as it does on opening where none is left, and on a halt lifting
 only once the holds kept are read; the work waiting kept with the session a switch leaves; the
-holds read again on taking the repository over; and none under ``--no-verify``."""
+holds read again on taking the repository over; and none without a set that holds them."""
 
 import asyncio
 from typing import Any
@@ -367,17 +367,18 @@ async def test_work_waiting_lands_on_a_halt_lifting_with_the_holds_known_and_non
     assert seen.merged() == [("1", "c1"), ("2", "c2")]
 
 
-async def test_work_waiting_across_a_restart_into_no_verify_lands_as_the_session_opens() -> None:
+async def test_work_waiting_across_a_restart_into_no_sets_lands_as_the_session_opens() -> None:
     store, tree = FakeStore(), LandingTree()
     await left_waiting(store, tree)
 
-    session = await reopened(store, tree, verification=None)
+    session = await reopened(store, tree, verification=Verification((LINT,), SetSteps()))
     seen = Seen(session)
     await eventually(lambda: len(seen.merged()) == 2)
     await eventually(lambda: store.saved[-1].waiting == ())
     seen.close()
     await session.close()
-    assert seen.merged() == [("1", "c1"), ("2", "c2")] and holds_of(session) is None
+    holds = holds_of(session)
+    assert seen.merged() == [("1", "c1"), ("2", "c2")] and holds is not None and not holds.held
 
 
 async def test_a_switch_keeps_the_work_waiting_with_the_session_left_until_it_opens_again() -> None:
@@ -428,7 +429,7 @@ async def test_taking_over_reads_the_holds_the_owner_left_again() -> None:
     assert shown.merge_holds == holds.views
 
 
-async def test_under_no_verify_nothing_holds_merges() -> None:
+async def test_without_a_set_that_holds_them_nothing_holds_merges() -> None:
     store = FakeStore()
     store.holds = (Hold("stress", "base", "Stress tests", FAILED, 1),)
     trigger = Trigger.model_validate({"on": "task_landed", "checks": "stress"})
@@ -440,7 +441,8 @@ async def test_under_no_verify_nothing_holds_merges() -> None:
     await eventually(lambda: seen.merged() == [("1", "c1")])
     seen.close()
     await session.close()
-    assert holds_of(session) is None
+    holds = holds_of(session)
+    assert holds is not None and not holds.held
 
 
 async def test_the_fix_comes_from_the_trigger_that_ran_the_set() -> None:

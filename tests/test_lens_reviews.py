@@ -676,10 +676,12 @@ async def test_a_merge_pass_files_merges_and_dismisses_every_finding_then_comple
         ("F3", "merged", "5", None),
     ]
     assert seen[0].severities == {"5": "blocking"}
-    assert shown(board(events))[3:5] == [
+    tasks = shown(board(events))
+    # The blocking task holds merges, so it runs first, in a batch of its own.
+    assert (tasks[0], tasks[4]) == (
+        (CODER, "merge", "batch-2", "completed"),
         (REVIEWER, "merge", None, "completed"),
-        (CODER, "merge", "batch-1", "completed"),
-    ]
+    )
     assert (reviews_of(store).groups, reviews_of(store).severities) == ({}, {})
 
 

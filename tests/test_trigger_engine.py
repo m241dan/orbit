@@ -899,13 +899,11 @@ async def test_opening_with_steps_runs_the_checks_of_a_trigger_running_them_queu
     assert engine.events == []
 
 
-@pytest.mark.parametrize(
-    ("steps", "state"), [((LINT,), "configured"), ((), "missing"), (None, "off")]
-)
+@pytest.mark.parametrize(("steps", "state"), [((LINT,), "configured"), ((), "missing")])
 async def test_opening_fires_the_triggers_taking_its_verification(
-    steps: tuple[VerificationStep, ...] | None, state: str
+    steps: tuple[VerificationStep, ...], state: str
 ) -> None:
-    states = ("configured", "missing", "off")
+    states = ("configured", "missing")
     triggers = {name: hello(when={"verification": name}) for name in states}
     engine = Engine(triggers)
     queued = await engine.engine.started(steps)
@@ -945,9 +943,9 @@ async def test_opening_with_steps_queues_no_configurator() -> None:
     assert engine.checks_run == [TASK_CHECKS]
 
 
-async def test_opening_with_verification_off_is_told_nothing_is_configured() -> None:
+async def test_opening_without_steps_is_told_nothing_is_configured() -> None:
     engine = Engine({"hello": hello(prompt="{checks}", when={})})
-    await engine.engine.started(None)
+    await engine.engine.started(())
     assert engine.shown()[0][3] == "Nothing is configured yet."
 
 

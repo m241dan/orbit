@@ -221,16 +221,16 @@ class TriggerEngine:
         self._run_checks = hooks.run_checks
 
     async def started(
-        self, steps: Sequence[VerificationStep] | None, sets: Sequence[CheckSet] = ()
+        self, steps: Sequence[VerificationStep], sets: Sequence[CheckSet] = ()
     ) -> tuple[str, ...]:
         """Raise ``session_started``: orbit opened the workspace with its session, verifying
-        tasks with ``steps``, the task checks, none while verification is off, which give its
-        ``verification`` and, with the named ``sets`` and the tree's setup, its ``{checks}``.
-        Those of its triggers with ``checks = "task-checks"`` run the steps, and those naming a
-        set run it. Returns the ids of the tasks the others queued."""
+        tasks with ``steps``, the task checks, which give its ``verification`` and, with the
+        named ``sets`` and the tree's setup, its ``{checks}``. Those of its triggers with
+        ``checks = "task-checks"`` run the steps, and those naming a set run it. Returns the ids
+        of the tasks the others queued."""
         fields = {"verification": verification_state(steps)}
         event = TriggerEvent(SESSION_STARTED, fields)
-        return await self.fire(event, partial(_given, self._checks(steps or (), sets)))
+        return await self.fire(event, partial(_given, self._checks(steps, sets)))
 
     async def fire_by_hand(
         self, name: str, steps: Sequence[VerificationStep], sets: Sequence[CheckSet] = ()

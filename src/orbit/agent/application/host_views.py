@@ -241,9 +241,9 @@ class SnapshotParts:
     ``transcript`` of a session's latest events, the ``switcher`` saying what the session is and
     spent, its ``settings``, the conversational roles' ``seats``, the task ``board``, the
     ``proposals`` waiting, the work lane's ``turns``, the ``lanes``, the review ``lane``, the
-    ``startup`` check, the ``verifier`` and the agent ``desk``, each of these four if there is
-    one, the sessions' ``states``, the ``views`` that make the snapshot, the agents' calls held
-    for approval (``tool_calls``), and the named ``sets``' runs, if any."""
+    ``startup`` check and the agent ``desk``, each of these three if there is one, the
+    ``verifier``, the sessions' ``states``, the ``views`` that make the snapshot, the agents'
+    calls held for approval (``tool_calls``), and the named ``sets``' runs, if any."""
 
     session: Callable[[], str]
     transcript: Callable[[str], Awaitable[Transcript]]
@@ -256,7 +256,7 @@ class SnapshotParts:
     lanes: Lanes
     lane: Reviews | None
     startup: Startup | None
-    verifier: Verifying | None
+    verifier: Verifying
     desk: Launching | None
     states: States
     views: Snapshotting
@@ -318,7 +318,7 @@ class SessionSnapshots:
         shown = sets if sets is not None else startup
         if shown is not None:
             return shown
-        return VerificationChanged(steps=parts.verifier.progress.steps if parts.verifier else ())
+        return VerificationChanged(steps=parts.verifier.progress.steps)
 
     def _running_agents(self) -> tuple[RunningAgent, ...]:
         """The agents running, the startup check first while it runs, then the sets' runs going."""

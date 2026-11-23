@@ -158,6 +158,7 @@ async def test_running_does_nothing_when_nothing_is_runnable() -> None:
     session, _, launcher = session_for()
     stream = payloads(session)
     await anext(stream)  # The snapshot.
+    await anext(stream)  # The note that there are no steps.
     await send(session, RunTasks())
     await quiet_within(0.01)
     counted = SessionStateChanged(
@@ -172,7 +173,7 @@ async def test_running_without_agents_is_refused() -> None:
     await send(session, AddTask(task=TaskSpec(prompt="a")))
     await send(session, RunTasks())
     stream = payloads(session)
-    events = [await anext(stream) for _ in range(4)]
+    events = [await anext(stream) for _ in range(5)]  # The greeting's no steps note among them.
     assert refused(NOT_CONFIGURED, "Tasks need agents, and none are set up.") in events
     assert not any(isinstance(event, ErrorOccurred) for event in events)
 
@@ -535,12 +536,6 @@ async def test_a_work_lane_without_steps_skips_verification_saying_why(
         await desk.stop()
     assert VerificationSkipped(task_id=task_id, reason=reason) in events
     assert tasks.board.get(task_id).status == "completed"
-
-
-async def test_with_verification_off_there_is_no_note() -> None:
-    session, _, _ = session_for(claims_done)
-    events = await asyncio.wait_for(run(session), 5)
-    assert not any(isinstance(e, Notice | VerificationSkipped) for e in events)
 
 
 async def test_tasks_are_verified_when_the_tree_cannot_be_read() -> None:

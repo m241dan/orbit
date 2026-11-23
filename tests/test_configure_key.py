@@ -8,14 +8,13 @@ from textual.widgets import Static
 
 from orbit.agent import NO_STEPS_NOTE, WorkspaceHost
 from orbit.agent.application.verifier import Verification
-from orbit.agent.application.work_turns import CONFIGURING_NOTE, NO_VERIFY_MESSAGE
+from orbit.agent.application.work_turns import CONFIGURING_NOTE
 from orbit.agent.domain.checks import Setup, configure_prompt
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import (
     CONFIGURE_CHECKS,
     INVALID,
-    NOT_CONFIGURED,
     UNKNOWN,
     AddTask,
     CancelTurn,
@@ -239,18 +238,6 @@ async def test_without_agents_it_is_refused_as_unknown() -> None:
     await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
     events = await until_refused(session)
     assert events[-1] == refused(UNKNOWN, "No trigger 'configure-checks'; there are none.")
-
-
-async def test_without_verification_it_is_refused_and_nothing_starts() -> None:
-    session, _, launcher = session_for(Configurator())
-    await send(session, FireTrigger(trigger=CONFIGURE_CHECKS))
-    events = await until_refused(session)
-    assert events[-1] == refused(NOT_CONFIGURED, NO_VERIFY_MESSAGE)
-    assert NO_VERIFY_MESSAGE == (
-        "Setting up checks needs verification on; orbit was started with --no-verify."
-    )
-    assert not any(isinstance(e, TasksChanged) and e.tasks for e in events)
-    assert launcher.launches == []
 
 
 async def until_refused(session: WorkspaceHost) -> list[Event]:

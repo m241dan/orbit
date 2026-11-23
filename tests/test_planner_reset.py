@@ -3,7 +3,7 @@ role is read again from the project's config."""
 
 from dataclasses import replace
 
-from orbit.agent import ConfigError, Role, WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, ConfigError, Role, WorkspaceHost
 from orbit.agent.application.planner_seat import (
     NO_PLANNER_MESSAGE,
     NOTHING_TO_RESET,
@@ -66,10 +66,16 @@ async def reset(session: WorkspaceHost) -> list[Event]:
 
 
 async def refusal(session: WorkspaceHost) -> Event:
-    """What asking to reset the planner is answered with, when it's refused."""
+    """What asking to reset the planner is answered with, when it's refused, past the greeting's
+    note that there are no steps."""
     await send(session, ResetConversation(agent=PLANNER))
-    answered = Stop("refused", lambda e: isinstance(e, CommandRefused | Notice))
+    answered = Stop("refused", lambda e: isinstance(e, CommandRefused | Notice) and not greeting(e))
     return (await events_until(session, answered))[-1]
+
+
+def greeting(event: Event) -> bool:
+    """Whether ``event`` is the greeting's note that there are no steps."""
+    return event == Notice(message=NO_STEPS_NOTE)
 
 
 async def planned_twice(launcher: ScriptedLauncher, session: WorkspaceHost) -> None:

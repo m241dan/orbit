@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, WorkspaceHost
 from orbit.agent.application.ports import Merge, Reply, TreeFailed
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.work_turns import WorkTurns
@@ -183,7 +183,7 @@ async def test_review_pauses_after_the_last_round_and_says_so() -> None:
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     assert [t.task.role for t in board(events)] == ["coder", "reviewer", "coder"]
-    notices = [e.message for e in events if isinstance(e, Notice)]
+    notices = [e.message for e in events if isinstance(e, Notice) and e.message != NO_STEPS_NOTE]
     assert len(notices) == 1 and "paused" in notices[0]
 
 

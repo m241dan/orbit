@@ -151,7 +151,7 @@ class _Waiting:
 
 
 class WorkLane:
-    """Runs ``tasks``' tasks through ``desk``'s agents, checked by ``verifier`` if any.
+    """Runs ``tasks``' tasks through ``desk``'s agents, checked by ``verifier``.
 
     Reviews are left to ``beside``'s review lane, when there's one, the tasks of the roles it
     says run elsewhere to their own lanes, and the tasks of the roles it says are disabled on
@@ -170,7 +170,7 @@ class WorkLane:
         self,
         desk: AgentDesk,
         tasks: Tasks,
-        verifier: Verifier | None,
+        verifier: Verifier,
         beside: Beside,
     ) -> None:
         self._desk = desk
@@ -485,8 +485,7 @@ class WorkLane:
 
     async def _cancelled(self) -> None:
         """The task running was cancelled: mark the step in progress cancelled."""
-        if self._verifier is not None:
-            await self._verifier.cancel()
+        await self._verifier.cancel()
 
     async def _start(self, task_id: str) -> None:
         """Say task ``task_id``, marked running, started, with every verification step pending
@@ -495,8 +494,7 @@ class WorkLane:
             self._startup.release_panel()
         if self._sets is not None:
             self._sets.release_panel()
-        if self._verifier is not None:
-            await self._verifier.reset()
+        await self._verifier.reset()
         await self._publish(TaskStarted(task_id=task_id))
 
     async def _report_to_review(self, state: TaskState, outcome: Outcome | None) -> None:
@@ -571,7 +569,7 @@ class WorkLane:
         await self._move_records(task_id, root)
         task = self._board.get(task_id).task
         verifier = self._verifier
-        before = await verifier.state_before(task, root) if verifier is not None else None
+        before = await verifier.state_before(task, root)
         with self._tracing.run() as run:
             agent = AgentRun(task_id, self._tasks, verifier, self._desk)
             outcome = await self._agent.run_alone(agent.run(before, root, run))
@@ -599,14 +597,12 @@ class WorkLane:
         user's stop doesn't reach this, as it cancels only the agent's run."""
         verifier = self._verifier
         if outcome.checks is not None:
-            assert verifier is not None  # Checks are only proposed to a verifier.
             # Waited out: a save in a thread goes on when cancelled, so the checks it saves
             # are used too.
             await waited_out(self._configure(verifier, outcome.checks, root))
         if outcome.status == "completed":
             outcome = await self._land(task_id, outcome, root)
         if outcome.failure is not None and outcome.status == "unverified":
-            assert verifier is not None  # Only verification fails.
             await self._queue_fix(verifier, task_id, outcome.failure)
         return outcome
 
@@ -625,10 +621,8 @@ class WorkLane:
         """Use ``checks`` from the next task on in place of those in use, wholesale: their setup,
         in the coder's tree, if there's one, their triggers, their named sets, which the sets'
         runs and the holds on merges take on too, releasing the holds of sets gone, and their
-        task checks. A run of a set or a verification already going finishes as it started.
-        Only while verification is on."""
+        task checks. A run of a set or a verification already going finishes as it started."""
         verifier = self._verifier
-        assert verifier is not None  # Checks are used only while verification is on.
         tree = self._desk.agents.tree
         if tree is not None:
             tree.use_setup(checks.setup)
@@ -682,9 +676,8 @@ class WorkLane:
 
     async def _config_base(self, tree: CoderTree) -> str | None:
         """The base's commit in ``tree`` before a landing, when one that changes the project's
-        config has its checks read again: while verification is on and the agents can read
-        them; none otherwise."""
-        if self._verifier is None or self._desk.agents.read_checks is None:
+        config has its checks read again: while the agents can read them; none otherwise."""
+        if self._desk.agents.read_checks is None:
             return None
         return await tree.base_commit()
 
@@ -729,7 +722,6 @@ class WorkLane:
         checks they have; task checks that changed are said, and run again as the startup
         check."""
         verifier = self._verifier
-        assert verifier is not None  # Only checks used while verification is on are read.
         in_use = self._checks_in_use(verifier)
         reloaded = checks != in_use
         span.set_attributes(
@@ -816,9 +808,10 @@ class WorkLane:
             await self._waiting_changed()
 
     async def _waiting_changed(self) -> None:
-        """Tell the holds, if any, that the work waiting changed, and save the session."""
-        if self._holds is not None:
-            self._holds.changed()
+        """Tell the holds that the work waiting changed, and save the session."""
+        holds = self._holds
+        assert holds is not None  # Work waits, or lands stacked, only in the tree, as holds do.
+        holds.changed()
         await self._save()
 
     async def _land_waiting(self) -> None:

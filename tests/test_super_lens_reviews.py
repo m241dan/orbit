@@ -201,7 +201,7 @@ async def test_a_super_reviewer_task_waiting_in_a_saved_session_is_cancelled_wit
         ("1", "completed", ""),
         ("2", "cancelled", QUEUED_FOR_RETIRED_ROLE),
     ]
-    assert messages(Notice, events)[1:] == [
+    assert messages(Notice, events)[2:] == [
         "Reviews queued before lens reviewers were cancelled; unreviewed: 5555555.",
     ]
     assert last_of(Snapshot, events).review == ReviewStatus(paused=False, open_batches=0)

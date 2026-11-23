@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from orbit import __version__
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
 from orbit.agent.application.connection import (
     QUEUE_LIMIT,
     TOO_FAR_BEHIND,
@@ -342,6 +342,7 @@ async def test_a_second_hello_greets_only_the_connection_saying_it() -> None:
     assert greeting(await received(second)) == [
         UsageChanged(limits=LIMITS),
         Notice(message="Workspace: w"),
+        Notice(message=NO_STEPS_NOTE),
         Notice(message="n"),
     ]
     await close(session)
@@ -359,7 +360,10 @@ async def test_a_second_hellos_failed_greeting_step_reaches_only_that_connection
     second = await joined(session, "second")
 
     message = "Orbit failed to finish greeting the frontend: no leftovers"
-    assert greeting(await received(second)) == [ErrorOccurred(code=INTERNAL, message=message)]
+    assert greeting(await received(second)) == [
+        Notice(message=NO_STEPS_NOTE),
+        ErrorOccurred(code=INTERNAL, message=message),
+    ]
     assert greeting(await received(first)) == []
     await session.close()
 

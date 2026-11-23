@@ -1,7 +1,7 @@
-"""Tasks without verification steps: a workspace opening with verification on and no steps
-queues no configurator and greets saying so, and the tasks a trigger queues run in their lanes,
-with no note that they wait; with ``--no-verify`` runs run too. (A run the user asks for without
-steps lands its task unverified, in ``test_task_runs``.)"""
+"""Tasks without verification steps: a workspace opening with no steps queues no configurator
+and greets saying so, and the tasks a trigger queues run in their lanes, with no note that they
+wait; a host given no verification runs them too. (A run the user asks for without steps lands
+its task unverified, in ``test_task_runs``.)"""
 
 import asyncio
 
@@ -87,7 +87,7 @@ async def test_without_steps_a_triggered_super_review_runs_in_its_lane_with_no_w
     assert not [note for note in notes(events) if "waits" in note]
 
 
-async def test_with_no_verify_opening_starts_no_configurator_and_runs_run() -> None:
+async def test_given_no_verification_opening_starts_no_configurator_and_runs_run() -> None:
     session, _, launcher = session_for(claims_done, check_at_startup=True)
     events = await run(session, CODE)
     await session.close()

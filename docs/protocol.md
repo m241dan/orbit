@@ -707,7 +707,7 @@ state go empty, a `Notice` says which sets haven't passed and which findings are
 waiting (`waiting_to_merge`) lands, in order, as when the last
 hold lifts by itself, a conflict handled as any merge's. A set that fails again afterwards starts
 a new hold, with its notice and a fix of its own. It's refused with `invalid` while no hold is
-on, as with no set that holds merges or under `--no-verify`: `Merges aren't held.` A read-only
+on, as with no set that holds merges: `Merges aren't held.` A read-only
 orbit queues it whether or not it knows of a hold, as the owner starts and lifts them, and runs
 it on the holds the owner left once it takes the repository over. It was added
 to version 2; an older backend refuses it as a command it doesn't know.

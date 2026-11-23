@@ -2,7 +2,7 @@
 
 import pytest
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
 from orbit.agent.domain.ownership import WorkspaceOwner, read_only_note
 from orbit.protocol import (
     CONFIGURE_CHECKS,
@@ -85,12 +85,12 @@ async def greeting_notes(session: WorkspaceHost) -> list[str]:
 
 async def test_a_read_only_session_publishes_no_leftovers_as_the_owner_may_be_using_them() -> None:
     session, _, _ = session_for(owner=OWNER, tree=FakeTree(leftovers=(LEFTOVER,)))
-    assert await greeting_notes(session) == [read_only_note(OWNER)]
+    assert await greeting_notes(session) == [NO_STEPS_NOTE, read_only_note(OWNER)]
 
 
 async def test_a_session_owning_the_repository_publishes_its_leftovers() -> None:
     session, _, _ = session_for(tree=FakeTree(leftovers=(LEFTOVER,)))
-    assert await greeting_notes(session) == [LEFTOVER]
+    assert await greeting_notes(session) == [NO_STEPS_NOTE, LEFTOVER]
 
 
 async def test_work_asked_of_a_read_only_session_is_accepted_and_queued_not_run() -> None:
@@ -121,7 +121,6 @@ INVALID_WORK = [
     pytest.param(FireTrigger(trigger="bogus"), id="unknown-trigger"),
     pytest.param(FireTrigger(trigger=SUPER_REVIEW, input={"x": "1"}), id="trigger-input"),
     pytest.param(FireTrigger(trigger=SUPER_REVIEW), id="super-review-without-reviews"),
-    pytest.param(FireTrigger(trigger=CONFIGURE_CHECKS), id="configure-without-verification"),
 ]
 
 

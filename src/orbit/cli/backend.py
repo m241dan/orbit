@@ -95,7 +95,7 @@ def _workspace(path: Path) -> Path:
 class _Backend:
     """What the backend flags ask for: the planner's ``model``, new tasks' workspace level
     (``tools``) and ``web`` access, each if given, and
-    whether to ``verify``, run tasks in a ``worktree``, ``review`` landed work and show the
+    whether to run tasks in a ``worktree``, ``review`` landed work and show the
     ``usage`` limits; a ``new`` session, perhaps with a ``name``; the ``runtime``, if any, of
     every role that doesn't name its own; the ``owner`` of the repository, if another orbit
     owns it, making this one read-only, with the workspace ``lock`` it tries until it's free;
@@ -105,7 +105,6 @@ class _Backend:
     model: str | None
     tools: WorkspaceLevel | None
     web: bool | None
-    verify: bool
     worktree: bool
     review: bool
     usage: bool
@@ -258,7 +257,7 @@ def _host_maker(
     notices among its startup notes, over its view of the store, as ``backend`` asks, keeping
     its sessions as the ``user`` config's storage settings say and reading its planner's role
     again over it, listing the saved sessions to pick from if ``pick_session``."""
-    verification = _verification(config) if backend.verify else None
+    verification = _verification(config)
     agents = _agents(config, root, backend, user.directory)
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 

@@ -20,6 +20,7 @@ from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.work_turns import WorkTurns
+from orbit.agent.application.workspace_host import NO_STEP_RUNNER
 from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
 from orbit.protocol import (
     AGENT_FAILED,
@@ -132,6 +133,7 @@ async def test_a_prompt_without_a_planner_is_refused() -> None:
     await send(session, SendMessage(agent=PLANNER, text="hello"))
     stream = payloads(session)
     assert isinstance(await anext(stream), Snapshot)
+    assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
     assert await anext(stream) == PLANNER_IDLE
     assert await anext(stream) == refused(
         NOT_CONFIGURED, "Planning needs agents and a planner role."
@@ -169,9 +171,11 @@ async def test_session_snapshots_its_initial_settings() -> None:
     settings = Settings(model="opus", tool_access="off")
     session = WorkspaceHost(HostParts(settings=settings))
     assert session.settings == settings
-    snapshot = await anext(payloads(session))
+    stream = payloads(session)
+    snapshot = await anext(stream)
     assert isinstance(snapshot, Snapshot)
     assert (snapshot.settings, snapshot.model_choices, snapshot.model_ids) == (settings, (), {})
+    assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
     assert only_state_queued(session)
 
 
@@ -199,6 +203,7 @@ async def test_adding_a_task_publishes_the_board_and_editing_it_publishes_the_ta
     session = WorkspaceHost()
     stream = payloads(session)
     assert isinstance(await anext(stream), Snapshot)
+    assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
 
     await send(session, AddTask(task=TaskSpec(prompt="one")))
     [added] = (await anext(stream)).tasks  # type: ignore[union-attr]
@@ -267,11 +272,20 @@ async def test_verification_without_steps_notes_that_nothing_is_verified() -> No
     assert only_state_queued(session)
 
 
+async def test_a_host_given_no_verification_has_no_steps_and_fails_a_step_it_is_asked_to_run() -> (
+    None
+):
+    verification = WorkspaceHost().verification
+    assert (verification.steps, verification.sets) == ((), ())
+    assert await verification.run_step(STEP, "/work") == (False, NO_STEP_RUNNER)
+
+
 async def test_session_notes_its_workspace_at_startup() -> None:
     session = WorkspaceHost(HostParts(workspace="/code/project"))
     stream = payloads(session)
     assert isinstance(await anext(stream), Snapshot)
     assert await anext(stream) == Notice(message="Workspace: /code/project")
+    assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
     assert only_state_queued(session)
 
 

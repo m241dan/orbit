@@ -328,8 +328,7 @@ def test_chat_keeps_sessions_in_the_store_in_the_state_directory(
 def adds_tasks(*prompts: str, before_last: Callable[[], None] = lambda: None) -> list[str]:
     """Have each chat's session given a task for each of ``prompts``, calling ``before_last``
     before the last, once the tasks before it are logged; the ids of the sessions, as they're
-    given their tasks. Such a chat runs with ``--no-verify``, so the configurator a workspace
-    without steps starts as it opens doesn't join its tasks."""
+    given their tasks."""
     ids: list[str] = []
 
     async def add(session: WorkspaceHost) -> None:
@@ -396,7 +395,7 @@ def test_chat_parks_unsaved_events_in_the_state_directory(
     launched: list[WorkspaceHost], state: Path, tmp_path: Path
 ) -> None:
     ids = adds_tasks("Saved, so its events are kept.", "parked", before_last=unwritable_log(state))
-    assert runner.invoke(app, ["chat", "--no-verify", "-C", str(tmp_path)]).exit_code == 0
+    assert runner.invoke(app, ["chat", "-C", str(tmp_path)]).exit_code == 0
 
     [session] = launched
     [session_id] = ids
@@ -424,7 +423,7 @@ def test_without_a_user_config_chat_keeps_long_text_whole_and_logs_untrimmed(
     launched: list[WorkspaceHost], tmp_path: Path
 ) -> None:
     ids = adds_tasks(LONG)
-    assert runner.invoke(app, ["chat", "--no-verify"]).exit_code == 0
+    assert runner.invoke(app, ["chat"]).exit_code == 0
 
     [session_id] = ids
     workspace = (tmp_path / "start").resolve()
@@ -434,7 +433,7 @@ def test_without_a_user_config_chat_keeps_long_text_whole_and_logs_untrimmed(
 def test_chat_without_a_user_config_writes_none(
     launched: list[WorkspaceHost], config_dir: Path
 ) -> None:
-    assert runner.invoke(app, ["chat", "--no-verify"]).exit_code == 0
+    assert runner.invoke(app, ["chat"]).exit_code == 0
 
     assert not (config_dir / "config.toml").exists()
 
@@ -445,7 +444,7 @@ def test_chat_cuts_long_text_as_the_storage_settings_in_the_config_directory_say
     config_dir.mkdir()
     (config_dir / "config.toml").write_text("[storage]\ntool_output_kb = 1\n\n[server]\n")
     ids = adds_tasks(LONG)
-    assert runner.invoke(app, ["chat", "--no-verify"]).exit_code == 0
+    assert runner.invoke(app, ["chat"]).exit_code == 0
 
     [session_id] = ids
     [prompt], _ = asyncio.run(log_of(state, (tmp_path / "start").resolve(), session_id))
@@ -460,7 +459,7 @@ def test_chat_trims_the_log_as_the_storage_settings_in_the_config_directory_say(
     (config_dir / "config.toml").write_text("[storage]\ntool_output_kb = 0\nsession_log_mb = 1\n")
     big = "x" * 400_000  # The second task list logs both, taking the log over 1 MB.
     ids = adds_tasks(big, big)
-    assert runner.invoke(app, ["chat", "--no-verify"]).exit_code == 0
+    assert runner.invoke(app, ["chat"]).exit_code == 0
 
     [session_id] = ids
     prompts, trimmed = asyncio.run(log_of(state, (tmp_path / "start").resolve(), session_id))
@@ -477,9 +476,7 @@ def test_the_config_directory_option_wins_over_the_environment(
     workspace.mkdir()
     ids = adds_tasks(LONG)
     # A relative directory is taken from where orbit started, not the workspace.
-    result = runner.invoke(
-        app, ["chat", "--no-verify", "--config-dir", "mine", "-C", str(workspace)]
-    )
+    result = runner.invoke(app, ["chat", "--config-dir", "mine", "-C", str(workspace)])
 
     assert result.exit_code == 0
     [session_id] = ids
@@ -513,7 +510,7 @@ def test_chat_imports_an_older_orbits_session_files(
 ) -> None:
     legacy_sessions(repo / ".git" / "orbit")
     # Without verification, no configurator queued as it opens saves the new session too.
-    assert runner.invoke(app, ["chat", "--no-verify", "-C", str(repo)]).exit_code == 0
+    assert runner.invoke(app, ["chat", "-C", str(repo)]).exit_code == 0
 
     assert asyncio.run(stored_ids(state, repo)) == ["abc"]
     assert (repo / ".git" / "orbit" / "sessions.imported" / "abc.json").exists()
@@ -864,12 +861,15 @@ def test_chat_without_steps_verifies_nothing(
     assert session.verification == Verification((), run_step, workspace_state)
 
 
-def test_chat_can_turn_verification_off(launched: list[WorkspaceHost]) -> None:
-    result = runner.invoke(app, ["chat", "--no-verify"])
+@pytest.mark.parametrize("flag", ["--no-verify", "--verify"])
+def test_chat_refuses_the_removed_verify_flags_as_no_such_option(
+    launched: list[WorkspaceHost], flag: str
+) -> None:
+    result = runner.invoke(app, ["chat", flag])
 
-    assert result.exit_code == 0
-    [session] = launched
-    assert session.verification is None
+    assert result.exit_code == 2
+    assert f"No such option: {flag}" in result.stderr
+    assert launched == []
 
 
 def test_chat_runs_tasks_through_agents_connected_over_mcp(launched: list[WorkspaceHost]) -> None:
@@ -960,7 +960,6 @@ def test_chat_gives_verification_the_project_files_fallback_fixes(
     result = runner.invoke(app, ["chat"])
     assert result.exit_code == 0
     [session] = launched
-    assert session.verification is not None
     assert session.verification.fallback_fixes == 7
     assert session.agents is not None
     assert session.agents.limits == Limits(max_attempts=2)
@@ -1295,12 +1294,9 @@ def test_chat_checks_the_steps_at_startup(
     )
     monkeypatch.chdir(tmp_path)
     assert runner.invoke(app, ["chat"]).exit_code == 0
-    assert runner.invoke(app, ["chat", "--no-verify"]).exit_code == 0
 
-    checked, unverified = launched
+    [checked] = launched
     assert startup_of(checked) is not None
-    # Without verification, there's nothing to check.
-    assert startup_of(unverified) is None
 
 
 @pytest.fixture
@@ -1634,7 +1630,7 @@ def directories(tmp_path: Path) -> _Directories:
     return _Directories(tmp_path, tmp_path / "state", tmp_path / "config")
 
 
-FLAGS = _Backend("opus", None, None, True, True, True, True, False, None)
+FLAGS = _Backend("opus", None, None, True, True, True, False, None)
 
 
 def test_the_in_process_setup_holds_the_workspace_lock_while_its_block_runs(
