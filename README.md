@@ -892,6 +892,12 @@ an agent can explain the failure but can't fix it.
 
 ### Setting up verification
 
+Checks are now set up with the planner: ask it for them, and it plans tasks that write
+`.orbit/config.toml`'s `[verification]`, `[setup]` and `[triggers]`, which orbit picks up when the
+task that changes the file lands (see [Planning with the planner](#planning-with-the-planner) and
+[Verification steps](#verification-steps)). The configurator described below still works until
+it's removed.
+
 A task in the `configurator` role works out a project's verification steps for you. Its agent
 inspects the repository (CI workflows, `.pre-commit-config.yaml`, `package.json` scripts,
 `pyproject.toml`, the Makefile and so on) and proposes the checks the project already uses,
@@ -1256,7 +1262,11 @@ planner hears the new path ahead of its next prompt, even after a switch or a re
 session saves what it's still to hear. Orbit keeps each move in the store, so a task in any
 session that still names the old path is pointed at the record where it's written, or else where
 the move took it, or where the other tasks on the board name it. Its first prompt, and the first after the verification steps change, tells it
-the steps each task must pass. Proposals appear in the task list as 📝 drafts, with the `coder`
+the steps each task must pass. It sets up verification with you too: when you ask for checks, or
+orbit tells it none are configured, it plans tasks that write the steps, setup and triggers into
+`.orbit/config.toml`, from the checks the project already runs and the Suggested checks of its
+language skills, and orbit picks them up as such a task lands (see
+[Setting up verification](#setting-up-verification)). Proposals appear in the task list as 📝 drafts, with the `coder`
 role's default settings, and never run on their own: on the task list, `a` accepts the highlighted
 draft (or edit it with `enter` and save, which accepts it too), and `x` removes it. Accepted tasks
 run with the rest when you press `ctrl+r`.

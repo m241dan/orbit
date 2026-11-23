@@ -3,15 +3,16 @@ Suggested checks table of what each check catches, its tool and command, and whe
 states no check as one that runs."""
 
 import re
+from pathlib import Path
 
 import pytest
 
 from orbit.agent.domain.triggers import EVENTS, SET_FINISHED, template_variables
-from orbit.agent.external.skill_files import SKILL_DIRECTORY
+from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
 from orbit.protocol import BUILT_IN_ROLE_NAMES
 
 OPENING = (
-    "Suggestions for the project's verification: the configurator proposes these, and the"
+    "Suggestions for the project's verification: the planner proposes these, and the"
     " project's .orbit/config.toml decides what runs."
 )
 HEADER = "| Check | Catches | Tool | Command | Where it fits |"
@@ -122,6 +123,23 @@ def test_each_lens_report_has_a_sample_prompt_using_only_set_finisheds_variables
     for prompt in prompts:
         assert set(template_variables(prompt)) <= set(EVENTS[SET_FINISHED].variables)
         assert "{output}" in prompt
+
+
+def test_no_shipped_skill_file_names_the_configurator(tmp_path: Path) -> None:
+    library = read_skill_library(str(tmp_path))
+    texts = {
+        f"{name}/{path}": file.text
+        for name, skill in library.skills.items()
+        for path, file in skill.files.items()
+    }
+    assert "cpp/checks.md" in texts
+    for path, text in texts.items():
+        assert "configurator" not in text.lower(), path
+
+
+def test_cpp_has_the_planners_task_copy_the_include_checker() -> None:
+    tool = suggested("cpp")["Layers"][2]
+    assert "which a task the planner plans copies from `cpp`'s" in tool
 
 
 def test_python_wraps_mutmut_so_surviving_mutants_fail_the_step() -> None:

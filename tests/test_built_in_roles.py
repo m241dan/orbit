@@ -508,6 +508,42 @@ def test_the_planner_fixes_its_own_drafts_until_the_user_accepts_them() -> None:
     assert "you can't change or remove them" not in text
 
 
+PLANNER_SETS_UP_VERIFICATION = (
+    "## Setting up verification",
+    "`.orbit/config.toml`'s `[verification]`, `[setup]` and `[triggers]`",
+    "or the orbit note says none are configured",
+    "CI workflows, `.pre-commit-config.yaml`, `pyproject.toml`, `package.json` scripts, the"
+    " Makefile",
+    "the Suggested checks in the `checks.md` of the language skills that fit the project",
+    "one program and its arguments, with no shell",
+    "check mode",
+    "quick ones first",
+    "ask the experimenter how many CPUs and how much memory this machine has",
+    "task checks",
+    "named sets",
+    '`on = "commits"`',
+    '`on = "manual"`',
+    "`holds_merges`",
+    "`set_finished` trigger",
+    "installing from the lock file",
+    "`cpp`'s `build.md`",
+    "when the task that changes `.orbit/config.toml` lands",
+    'the README\'s "Verification steps" section',
+)
+
+
+def test_the_planner_sets_up_verification_from_the_projects_checks_and_checks_md() -> None:
+    text = planner_text()
+    for passage in PLANNER_SETS_UP_VERIFICATION:
+        assert passage in text, passage
+    assert "propose_checks" not in text
+
+
+def test_the_planner_sets_up_verification_after_proposing() -> None:
+    text = planner_text()
+    assert text.index("Proposals are drafts") < text.index("## Setting up verification")
+
+
 LENS_REVIEWER_REPORTS_FINDINGS = (
     "Read the code around the diff as well as the diff itself, so you judge each line in"
     " context: what looks odd on its own may be the project's convention.",

@@ -1,6 +1,6 @@
 # Suggested checks
 
-Suggestions for the project's verification: the configurator proposes these, and the project's
+Suggestions for the project's verification: the planner proposes these, and the project's
 .orbit/config.toml decides what runs.
 
 | Check | Catches | Tool | Command | Where it fits |

@@ -30,7 +30,7 @@ Read `cpp`'s `build.md`: targets, includes and test labels.
 
 ## Suggested checks
 
-Suggestions for the project's verification: the configurator proposes these, and the project's
+Suggestions for the project's verification: the planner proposes these, and the project's
 .orbit/config.toml decides what runs. Warnings as errors, clang-tidy, formatting, function limits
 of complexity 6, 100 lines and 5 parameters, the include checker, the tests under AddressSanitizer
 and UBSan, and 100% line and branch coverage fit every task's checks; ThreadSanitizer, mutation

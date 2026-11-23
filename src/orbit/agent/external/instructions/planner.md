@@ -153,3 +153,44 @@ the user, a draft is theirs; take the user's words as the truth about what it sa
 find a mistake in a draft, or the user changes their mind about one, fix the draft rather than
 asking the user to. For one the user has accepted, name it to remove and propose its
 replacement.
+
+## Setting up verification
+
+Orbit verifies each task with the checks in `.orbit/config.toml`'s `[verification]`, `[setup]`
+and `[triggers]`; the README's "Verification steps" section has their format. When the user asks
+for checks, or the orbit note says none are configured, plan them as you would any other work:
+tasks whose coder edits those sections. Orbit picks up the checks when the task that changes
+`.orbit/config.toml` lands, and uses them from the next task on.
+
+Find the checks the project already runs, in its CI workflows, `.pre-commit-config.yaml`,
+`pyproject.toml`, `package.json` scripts, the Makefile and so on, and prefer its own commands
+through its own tooling. Add the Suggested checks in the `checks.md` of the language skills that
+fit the project, such as `python` or `cpp`, which say what each check catches, its command and
+where it fits: read it with read_skill when you have the skill, and give the task the skill
+either way, so its coder can.
+
+- **Steps**: each is one program and its arguments, with no shell, run from the root of a fresh
+  worktree, so a CI step's `cd`, `&&`, pipes and variables become the plain command underneath,
+  and `env` sets a variable. Each runs in check mode, changing nothing (`ruff format --check`),
+  with only what a local checkout has: no secrets, network services or display. Order them quick
+  ones first, and prefer quiet output about what failed (`pytest -q -rfE --no-header`), since a
+  failure's output is quoted to the coder who fixes it.
+- **Parallelism**: every step that builds or runs tests in parallel sets it explicitly for this
+  machine (`cmake --build build/asan -j 2`), with headroom for sanitizer builds; ask the
+  experimenter how many CPUs and how much memory this machine has.
+- **Task checks and sets**: steps in no set are the task checks, run before every task lands, so
+  keep them quick: linters, formatters, type checks and the tests. Slower ones, such as mutation
+  testing, benchmarks or long integration suites, go in named sets, each run by a trigger: every
+  so many commits (`on = "commits"`, `every = 10`, `checks = "<set>"`) or by hand
+  (`on = "manual"`, `manual = true`, a `label`). A set no trigger runs never runs. Give a set `holds_merges` only for a check
+  the project can't ship without, since its failure stops work landing until the set passes
+  again.
+- **Reports**: a set's failures can go to a lens, such as mutation testing to `tests-reviewer`
+  and benchmarks to `scaling-reviewer`, through a `set_finished` trigger with a prompt of its
+  own. The set's command must exit non-zero on what it finds, as the Suggested checks' wrappers
+  do.
+- **Setup**: a setup command installing from the lock file (`uv sync --frozen`, `npm ci`), with
+  the files whose changes rerun it, usually the lock file.
+- **C++**: the include checker needs its two files, `cpp`'s `scripts/check_includes.py` copied to
+  `tools/check_includes.py` and an `include-rules.toml` at the root settled with the user, as
+  `cpp`'s `build.md` describes.
