@@ -643,16 +643,22 @@ class WorkLane:
         if self._held_back(state):
             await self._wait(state, message)
             return outcome
-        before = await self._config_base(tree)
-        landing = await self._merge(
-            task_id, Lander(tree, self._recheck(state), self._publish), message, root
-        )
-        await self._reload_checks(tree, before)
+        lander = Lander(tree, self._recheck(state), self._publish)
+        landing = await self._reloading(tree, lambda: self._merge(task_id, lander, message, root))
         if landing.failure is not None:
             reason, detail = failure_reason(*landing.failure, rebased=True)
             return Outcome("unverified", landing.failure, reason=reason, detail=detail)
         self._landed_fix(state, landing)
         return outcome
+
+    async def _reloading(self, tree: CoderTree, land: Callable[[], Awaitable[Landing]]) -> Landing:
+        """What landing on ``tree`` with ``land`` came to, the checks read again after it,
+        whether or not it merged, if it changed the project's config, as
+        :meth:`_reload_checks` says."""
+        before = await self._config_base(tree)
+        landing = await land()
+        await self._reload_checks(tree, before)
+        return landing
 
     async def _config_base(self, tree: CoderTree) -> str | None:
         """The base's commit in ``tree`` before a landing, when one that changes the project's
@@ -815,10 +821,15 @@ class WorkLane:
         return bool(waiting) and not held and not self._gate.halted()
 
     async def _land_stacked(self, waiting: Sequence[_Waiting]) -> Landing:
-        """What landing the work ``waiting`` in the tree came to, rechecked after a rebase as
-        the last piece's work; what merged is noted as landed, however the landing ends."""
+        """What landing the work ``waiting`` in the tree came to, as :meth:`_merge_stacked`
+        says, the checks read again after it if it changed the project's config."""
         tree = self._desk.agents.tree
         assert tree is not None  # Only work in the tree waits.
+        return await self._reloading(tree, lambda: self._merge_stacked(tree, waiting))
+
+    async def _merge_stacked(self, tree: CoderTree, waiting: Sequence[_Waiting]) -> Landing:
+        """What landing the work ``waiting`` in ``tree`` came to, rechecked after a rebase as
+        the last piece's work; what merged is noted as landed, however the landing ends."""
         last = waiting[-1].state
         lander = Lander(tree, self._recheck(last), self._publish)
         stacked = [each.stacked for each in waiting]
