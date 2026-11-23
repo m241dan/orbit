@@ -61,7 +61,6 @@ def snapshot(*transcript: EventEnvelope, session: str = "s1") -> Snapshot:
         tasks=(TaskState(id="1", task=TaskSpec(prompt="Add a flag.", role="coder")),),
         steps=(),
         review=None,
-        proposals=(),
         agents=(),
         transcript=transcript,
     )

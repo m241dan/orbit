@@ -16,7 +16,6 @@ from orbit.agent.application.host_views import (
 )
 from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.outbox import Shown, Transcript
-from orbit.agent.application.proposals import FrontendReview
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.views import SessionParts
 from orbit.agent.domain.activity import Activity
@@ -37,7 +36,6 @@ from orbit.protocol import (
     ApprovalRequested,
     BusyLane,
     ErrorOccurred,
-    Event,
     EventEnvelope,
     Notice,
     ReviewStatus,
@@ -179,10 +177,6 @@ class FakeRoster:
     skill_mappings: tuple[SkillMapping, ...] = ()
 
 
-async def unpublished(event: Event) -> None:
-    """Publish nothing, as no proposal is shown here."""
-
-
 @dataclass
 class Held:
     """The parts of a workspace and its open session, as what's shown of them reads them;
@@ -236,7 +230,6 @@ class Held:
             self.settings,
             self.seats,
             self.board,
-            FrontendReview(unpublished, lambda task_id: "agent-1"),
             self.turns,
             Lanes(),
             self.lane,
@@ -357,7 +350,7 @@ async def test_the_snapshot_holds_the_open_sessions_own_parts() -> None:
     assert snapshot.role_settings == {PLANNER: Settings(), EXPERIMENTER: Settings(model="sonnet")}
     assert (snapshot.tasks, snapshot.approvals) == (held.board.tasks, (APPROVAL,))
     assert snapshot.tool_calls == (CALL,)
-    assert (snapshot.proposals, snapshot.viewers) == ((), 2)
+    assert snapshot.viewers == 2
 
 
 async def test_the_snapshot_holds_what_the_session_spent_by_role_and_by_asker() -> None:

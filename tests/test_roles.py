@@ -418,19 +418,15 @@ def test_consult_among_a_roles_tools_is_refused() -> None:
 
 
 @pytest.mark.parametrize(
-    ("tools", "runs", "proposes"),
+    ("tools", "runs"),
     [
-        (("get_task",), False, False),
-        (("get_task", "run_check"), True, False),
-        (("get_task", "propose_checks"), False, True),
+        (("get_task",), False),
+        (("get_task", "run_check"), True),
     ],
 )
-def test_a_roles_capabilities_follow_its_tools(
-    tools: tuple[str, ...], runs: bool, proposes: bool
-) -> None:
+def test_a_roles_capabilities_follow_its_tools(tools: tuple[str, ...], runs: bool) -> None:
     role = Role(instructions="Work.", tools=RoleTools(orbit=tools))
     assert role.runs_checks is runs
-    assert role.proposes_checks is proposes
     assert not role.proposes_tasks
 
 
@@ -442,7 +438,6 @@ def test_a_role_holding_propose_task_proposes_tasks() -> None:
 def test_each_built_in_roles_capabilities_follow_its_tools(name: str) -> None:
     role = BUILT_IN_ROLES[name]
     assert role.runs_checks is ("run_check" in role.tools.orbit)
-    assert role.proposes_checks is ("propose_checks" in role.tools.orbit)
     assert role.proposes_tasks is ("propose_task" in role.tools.orbit)
 
 

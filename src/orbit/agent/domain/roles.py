@@ -46,10 +46,8 @@ from orbit.agent.domain.tools import (
     GET_TASK,
     GIVE_UP,
     ORBIT_TOOLS,
-    PROPOSE_CHECKS,
     PROPOSE_TASK,
     READ_SKILL,
-    REPORT_FINDING,
     REPORT_PROGRESS,
     RUN_CHECK,
 )
@@ -339,12 +337,6 @@ class Role(_Config):
         return PROPOSE_TASK in self.tools.orbit
 
     @property
-    def proposes_checks(self) -> bool:
-        """Whether an agent in this role proposes verification steps rather than being
-        verified."""
-        return PROPOSE_CHECKS in self.tools.orbit
-
-    @property
     def timeout_seconds(self) -> float | None:
         """How long an agent in this role may take, in seconds; none for no limit."""
         return None if self.timeout_minutes is None else self.timeout_minutes * 60
@@ -500,14 +492,6 @@ def enabled_roles(roles: Mapping[str, Role]) -> dict[str, Role]:
     """The roles among ``roles`` that aren't disabled, by name, in their order."""
     disabled = disabled_roles(roles)
     return {name: role for name, role in roles.items() if name not in disabled}
-
-
-def finding_roles(roles: Mapping[str, Role]) -> tuple[str, ...]:
-    """The names of the enabled roles among ``roles`` granted ``report_finding``, the lenses, in
-    their order."""
-    return tuple(
-        name for name, role in enabled_roles(roles).items() if REPORT_FINDING in role.granted_tools
-    )
 
 
 def disabled_note(name: str) -> str:

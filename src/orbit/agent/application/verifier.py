@@ -83,11 +83,6 @@ class Verification:
     fallback_fixes: int = MAX_FALLBACK_FIXES
     sets: tuple[CheckSet, ...] = ()
 
-    @property
-    def configured_steps(self) -> tuple[VerificationStep, ...]:
-        """The task checks, then each set's steps, in order: every step configured."""
-        return (*self.steps, *(step for check_set in self.sets for step in check_set.steps))
-
 
 class Verifier:
     """Runs ``verification``'s steps on ``tasks``, publishing their progress as it
@@ -109,7 +104,7 @@ class Verifier:
         self._publish = publish
         self._tree = tree
         self.telemetry: Telemetry = _NO_TELEMETRY
-        # Called once the steps changed, as accepted checks set them, and are reported.
+        # Called once the steps changed, as a reloaded config sets them, and are reported.
         self.steps_changed: Callable[[], None] = _unwatched
 
     @property

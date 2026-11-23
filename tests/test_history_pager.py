@@ -39,7 +39,6 @@ def snapshot(*transcript: EventEnvelope, session: str = "s1") -> Snapshot:
         tasks=(),
         steps=(),
         review=None,
-        proposals=(),
         agents=(),
         transcript=transcript,
     )

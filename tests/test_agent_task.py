@@ -1,12 +1,10 @@
 import pytest
 
 from orbit.agent.domain.agent_task import (
-    NO_CHECK_PROPOSALS,
     NO_STEPS,
     NO_SUGGESTIONS,
     AgentTask,
     Limits,
-    invalid_proposal,
     unknown_step,
     visible_steps,
 )
@@ -225,7 +223,6 @@ def test_every_accepted_claim_keeps_its_summary() -> None:
 def test_the_refusals_for_what_orbit_isnt_offering() -> None:
     assert NO_STEPS == "No verification steps are configured."
     assert NO_SUGGESTIONS == "Orbit isn't taking suggestions."
-    assert NO_CHECK_PROPOSALS == "Orbit isn't taking check proposals."
 
 
 def test_an_unknown_step_is_refused_with_the_steps_there_are() -> None:
@@ -241,7 +238,3 @@ def test_a_verified_agent_sees_every_step() -> None:
 
 def test_an_unverified_agent_sees_no_steps() -> None:
     assert visible_steps([STEP], verify=False) == ()
-
-
-def test_an_invalid_proposal_is_refused_with_why() -> None:
-    assert invalid_proposal("no steps") == "Invalid proposal: no steps"

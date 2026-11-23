@@ -163,28 +163,22 @@ def with_orbit_tools(role: Role, tools: tuple[str, ...], **fields: object) -> Ro
     return role.model_copy(update={**fields, "tools": table})
 
 
-PROPOSER = "proposer"
-"""A project's own role that proposes checks with ``propose_checks``, as no shipped role does."""
+SURVEYOR = "surveyor"
+"""A project's own role that surveys the code without being verified, as no shipped role does."""
 
-PROPOSER_ROLE = ROLES[CODER].model_copy(
+SURVEYOR_ROLE = ROLES[CODER].model_copy(
     update={
-        "instructions": "You propose this project's checks.",
+        "instructions": "You survey this project's code.",
         "skills": (),
         "verify": False,
         "merge": False,
         "tools": ROLES[CODER].tools.model_copy(
-            update={
-                "orbit": ("get_task", "propose_checks", "report_progress", "give_up"),
-                "workspace": "read",
-            }
+            update={"orbit": ("get_task", "report_progress", "give_up"), "workspace": "read"}
         ),
     }
 )
-""":data:`PROPOSER`'s role: it works in the worktree, in the work lane, proposing checks without
-being verified or merging."""
-
-PROPOSING_ROLES = {**ROLES, PROPOSER: PROPOSER_ROLE}
-"""The built-in roles and :data:`PROPOSER`."""
+""":data:`SURVEYOR`'s role: it works in the worktree, in the work lane, without being verified or
+merging."""
 
 
 ONE_AT_A_TIME = ReviewLimits(slots=1)
@@ -1121,7 +1115,6 @@ def agents_for(
         "exit_grace": 0.5,
         "roles": ROLES,
         "triggers": TRIGGERS,
-        "built_in_triggers": SHIPPED_TRIGGERS,
         "root": ".",
     }
     options = {**defaults, "temp_dirs": FakeTempDirs(), **options}
@@ -1689,8 +1682,8 @@ def stepless(tasks: Tasks) -> Verifier:
     return Verifier(no_steps(), tasks, unheard)
 
 
-class Proposer:
-    """A proposer that fetches its task, records it, and stops without proposing."""
+class Surveyor:
+    """A surveyor that fetches its task, records it, and stops without claiming it done."""
 
     def __init__(self) -> None:
         self.tasks: list[str] = []

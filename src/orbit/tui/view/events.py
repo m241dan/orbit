@@ -13,7 +13,6 @@ from orbit.protocol import (
     AssistantMessage,
     BusyChanged,
     Catalog,
-    ChecksProposed,
     CommandAccepted,
     CommandRefused,
     ConsultationAnswered,
@@ -27,7 +26,6 @@ from orbit.protocol import (
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
-    ProposalDecided,
     ReportShown,
     ReportsListed,
     ReviewStatus,
@@ -57,15 +55,10 @@ from orbit.tui.view.progress import TaskProgress
 from orbit.tui.view.transcript import AgentNote
 
 ProgressEvent = (
-    VerificationChanged
-    | ReviewStatus
-    | ChecksProposed
-    | UsageChanged
-    | SessionStateChanged
-    | WorkspaceCloning
+    VerificationChanged | ReviewStatus | UsageChanged | SessionStateChanged | WorkspaceCloning
 )
-"""Snapshots of progress: the verification steps', whether review is paused, proposed steps,
-usage limits, a session's state and a clone's progress."""
+"""Snapshots of progress: the verification steps', whether review is paused, usage limits, a
+session's state and a clone's progress."""
 
 StreamEvent = AgentsChanged | UsageTotals | DirectoryListing
 """Snapshots of the control-plane stream: the agents running and the usage totals across the
@@ -118,8 +111,8 @@ SessionEvent = ConversationReset | Snapshot | Catalog | HistoryPage | OwnershipE
 """Events about the session viewed: a reset conversation, a snapshot, a catalog, a page of
 history or its hold on the repository."""
 
-AnswerEvent = CommandAccepted | CommandRefused | Welcome | MessageSent | ProposalDecided
-"""What the backend makes of a command: its outcome, or the message or decision it accepted."""
+AnswerEvent = CommandAccepted | CommandRefused | Welcome | MessageSent
+"""What the backend makes of a command: its outcome, or the message it accepted."""
 
 STATE_EVENTS: tuple[type[StateEvent], ...] = get_args(StateEvent)
 TASK_PROGRESS_EVENTS: tuple[type[TaskProgress], ...] = get_args(TaskProgress)

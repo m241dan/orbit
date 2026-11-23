@@ -11,26 +11,20 @@ from typing import Literal
 
 from orbit.agent.domain.verification import (
     VerificationStep,
-    failure_report,
     fix_prompt,
     step_list,
 )
 from orbit.protocol import TaskSpec
 
-Phase = Literal["assigned", "working", "verifying", "done", "fallback", "gave_up", "ended"]
+Phase = Literal["assigned", "working", "verifying", "done", "fallback", "gave_up"]
 """Where the agent's work stands.
 
 ``assigned``: started, hasn't asked for the task yet. ``working``: has it. ``verifying``: claimed
 it's done, and the checks are running. ``done``: the checks passed. ``fallback``: they failed with
 no fixes left to ask of this agent, so another one takes over. ``gave_up``: the agent said it can't.
-``ended``: the user ended it while deciding on the agent's proposal.
-
-A proposal goes through the same phases: ``verifying`` while the user decides and orbit tries it
-once accepted, ``done`` once it passes, and ``fallback`` when revisions run out or the agent exits
-without an accepted proposal (so the task ends ``unverified``, never ``completed``).
 """
 
-FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up", "ended"})
+FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up"})
 
 STOP = "End your turn now."
 REFUSALS: dict[Phase, str] = {
@@ -39,13 +33,11 @@ REFUSALS: dict[Phase, str] = {
     "done": "This task is finished. " + STOP,
     "fallback": "This task is finished. " + STOP,
     "gave_up": "This task is finished. " + STOP,
-    "ended": "This task is finished. " + STOP,
 }
 NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
 NO_FINDINGS = "Orbit isn't taking findings."
 NO_DISMISSALS = "Orbit isn't taking dismissals."
-NO_CHECK_PROPOSALS = "Orbit isn't taking check proposals."
 
 
 def visible_steps(
@@ -61,17 +53,11 @@ def unknown_step(names: Sequence[str]) -> str:
     return f"No step by that name; the steps are: {step_list(names)}."
 
 
-def invalid_proposal(reason: str) -> str:
-    """The refusal of a proposal of checks that's invalid for ``reason``."""
-    return f"Invalid proposal: {reason}"
-
-
 @dataclass(frozen=True)
 class Limits:
     """How much one agent may ask of orbit on one task.
 
-    ``max_attempts``: fixes asked of it before falling back to a fresh agent, or revisions of
-    its proposal before orbit stops asking.
+    ``max_attempts``: fixes asked of it before falling back to a fresh agent.
     ``max_checks``: verification steps it may run itself before claiming done.
     """
 
@@ -169,50 +155,6 @@ class AgentTask:
             return REFUSALS[self.phase]
         self.phase = "gave_up"
         return f"Understood; the task is marked as given up. {STOP}"
-
-    def propose(self) -> str | None:
-        """Whether the agent may submit a proposal now; ``None`` if so, else why not."""
-        if self.phase != "working":
-            return REFUSALS[self.phase]
-        self.phase = "verifying"
-        return None
-
-    def proposal_failed(self, step: VerificationStep, output: str) -> str:
-        """Trying the proposal failed at ``step``: ask for a revision."""
-        return self._revise(
-            f"Your proposed step {step.name!r} failed.\n\n{failure_report(step, output)}"
-        )
-
-    def revise(self, feedback: str) -> str:
-        """The user asked for changes to the proposal: pass on their ``feedback``."""
-        quoted = "\n".join(f"> {line}" for line in feedback.strip().splitlines())
-        return self._revise(f"The user asked for changes to your proposal:\n\n{quoted}")
-
-    def _revise(self, reason: str) -> str:
-        if not self.alive or self.attempt >= self.limits.max_attempts:
-            self.phase = "fallback"
-            return (
-                f"{reason}\n\nYou have used all {self.limits.max_attempts} revisions, so orbit"
-                f" stops here. {STOP}"
-            )
-        self.phase = "working"
-        self.attempt += 1
-        return (
-            f"{reason}\n\nRevise your proposal and call propose_checks again."
-            f" (Revision {self.attempt} of {self.limits.max_attempts}.)"
-        )
-
-    def unproposed(self) -> None:
-        """The agent exited while its work was a proposal, and none was accepted."""
-        self.phase = "fallback"
-
-    def accepted(self) -> str:
-        self.phase = "done"
-        return "The user accepted your proposal. " + STOP
-
-    def ended(self) -> str:
-        self.phase = "ended"
-        return "The user ended this task. " + STOP
 
     def request_check(self) -> str | None:
         """Whether the agent may run a verification step now; ``None`` if so, else why not."""

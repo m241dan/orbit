@@ -30,7 +30,6 @@ from orbit.protocol import (
     CancelAgent,
     CancelTurn,
     Catalog,
-    ChecksProposed,
     ConversationReset,
     EditTask,
     Effort,
@@ -498,7 +497,6 @@ def test_a_snapshot_round_trips_with_its_running_agents_and_their_open_requests(
         steps=(StepState(name="Unit tests"),),
         steps_title="Startup check",
         review=ReviewStatus(paused=False, open_batches=1),
-        proposals=(ChecksProposed(agent_id="agent-1", task_id="1", steps=()),),
         agents=(agent,),
     )
 

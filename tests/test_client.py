@@ -162,7 +162,6 @@ def snapshot(seq: int, active: bool, session: str = "earlier", workspace: str | 
         tasks=(),
         steps=(),
         review=None,
-        proposals=(),
         agents=(),
         active=active,
     )

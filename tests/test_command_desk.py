@@ -6,11 +6,11 @@ from orbit.protocol import (
     INTERNAL,
     INVALID,
     PLANNER,
+    AcceptTask,
     AddWorkspace,
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
-    DecideProposal,
     ErrorOccurred,
     Event,
     Hello,
@@ -187,11 +187,11 @@ async def test_a_failure_to_send_tells_what_awaits_it_an_internal_code() -> None
     assert codes == [INTERNAL]
 
 
-async def test_two_decisions_in_flight_each_hear_their_own_outcome() -> None:
+async def test_two_commands_in_flight_each_hear_their_own_outcome() -> None:
     desk = Desk()
-    await desk.desk.send(DecideProposal(task_id="1", action="accept"), desk.noted("first"))
+    await desk.desk.send(AcceptTask(task_id="1"), desk.noted("first"))
     first = desk.last_id
-    await desk.desk.send(DecideProposal(task_id="2", action="accept"), desk.noted("second"))
+    await desk.desk.send(AcceptTask(task_id="2"), desk.noted("second"))
     desk.desk.answer(CommandAccepted(command_id=desk.last_id))
     desk.desk.answer(CommandRefused(command_id=first, code=INVALID, message="no"))
     assert desk.log == ["second accepted", "first refused"]

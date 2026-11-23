@@ -11,7 +11,6 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.lanes import OPEN_GATE, SessionGate
 from orbit.agent.application.outbox import EventSink
 from orbit.agent.application.planner_seat import SeatHooks
-from orbit.agent.application.proposals import FrontendReview
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.tasks import Tasks
@@ -32,7 +31,6 @@ from orbit.protocol import (
     BusyChanged,
     CancelAgent,
     CancelTurn,
-    DecideProposal,
     DecideToolCall,
     EditTask,
     ErrorOccurred,
@@ -154,7 +152,6 @@ def commands_for(
         seats,
         turns,
         review_lane_for(tasks) if review else None,
-        FrontendReview(recorded.put, str),
         desk,
         None,
         recorded.save,
@@ -302,14 +299,6 @@ async def test_cancelling_an_agent_not_running_is_refused() -> None:
     commands, _ = commands_for(Recorded())
     code, message = await refusal(commands, CancelAgent(agent_id="agent-9"))
     assert (code, message) == (UNKNOWN, "No running agent 'agent-9'.")
-
-
-async def test_deciding_on_no_waiting_proposal_is_refused() -> None:
-    recorded = Recorded()
-    commands, _ = commands_for(recorded)
-    code, message = await refusal(commands, DecideProposal(task_id="7", action="accept"))
-    assert (code, message) == (UNKNOWN, "No proposal is waiting for task '7'.")
-    assert recorded.effects == []
 
 
 async def test_releasing_the_holds_while_read_only_and_none_is_on_is_refused_unqueued() -> None:

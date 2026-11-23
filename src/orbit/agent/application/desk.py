@@ -22,11 +22,9 @@ from orbit.agent.application.ports import (
     AgentLaunch,
     AgentLauncher,
     CoderTree,
-    ConfigWriter,
     Copies,
     FileNames,
     PlannerRoleReader,
-    ProposalReview,
     Publish,
     ReadChecks,
     Reply,
@@ -128,14 +126,11 @@ class Agents:
     whole in the user config. ``exit_grace`` is how long, in seconds, an agent may take to exit
     once its task is finished before it's stopped. ``tree`` is where they work and their work is
     merged from; without one they work in ``root`` and nothing is committed.
-    With ``review`` (and a tree), landed work is reviewed, and the whole codebase super
-    reviewed, within ``review_limits``. ``proposal_review`` is where the user decides on
-    proposed checks; without it, proposals are refused. ``write_config`` saves the checks the
-    user accepts into the project's config; without it, they're used but not saved.
-    ``planner_role`` reads the planner's role from the project's config again when the planner
-    is reset; without it, the planner keeps its role. ``read_checks`` reads the checks the
-    project's config sets again when a landing changes the config; without it, the checks stay
-    as the workspace opened with them. ``file_names`` lists the files in a
+    With ``review`` (and a tree), landed work is reviewed, and the whole codebase super reviewed,
+    within ``review_limits``. ``planner_role`` reads the planner's role from the project's config
+    again when the planner is reset; without it, the planner keeps its role. ``read_checks`` reads
+    the checks the project's config sets again when a landing changes the config; without it, the
+    checks stay as the workspace opened with them. ``file_names`` lists the files in a
     directory, for moving a record a task names whose number another record took; without it,
     records keep the numbers tasks give them. ``root`` is the workspace's directory, the user's
     checkout, where agents work without a tree; ``temp_dirs`` makes the empty directories
@@ -147,9 +142,7 @@ class Agents:
     given, and ``skill_mappings`` are the project's ``[[skills]]``, whose skills an agent is given
     along with its role's, in its instructions, unless its task names skills of its own.
     ``triggers`` turn events into tasks, by name, in order, each prompt its template's text;
-    without them, nothing is queued on events, reviews included. ``built_in_triggers`` are those
-    orbit ships, which the project's are merged over, and proposed checks' triggers checked
-    against; without them, proposed triggers are checked alone. ``mcp`` proxies the MCP servers
+    without them, nothing is queued on events, reviews included. ``mcp`` proxies the MCP servers
     roles allow to their agents; without it, agents are offered none. ``machine`` is the size of
     the machine orbit runs on, read when the workspace opens, which a trigger's ``{checks}``
     tells; its size is unknown unless given.
@@ -164,8 +157,6 @@ class Agents:
     tree: CoderTree | None = None
     review: bool = False
     review_limits: ReviewLimits = field(default_factory=ReviewLimits)
-    proposal_review: ProposalReview | None = None
-    write_config: ConfigWriter | None = None
     planner_role: PlannerRoleReader | None = None
     file_names: FileNames | None = None
     root: str = field(kw_only=True)
@@ -177,7 +168,6 @@ class Agents:
     skill_library: SkillLibrary = field(default_factory=SkillLibrary, kw_only=True)
     skill_mappings: tuple[SkillMapping, ...] = field(default=(), kw_only=True)
     triggers: Mapping[str, Trigger] = field(default_factory=dict, kw_only=True)
-    built_in_triggers: Mapping[str, Trigger] = field(default_factory=dict, kw_only=True)
     mcp: McpProxying | None = field(default=None, kw_only=True)
     machine: Machine = field(default_factory=Machine, kw_only=True)
     read_checks: ReadChecks | None = field(default=None, kw_only=True)
@@ -421,10 +411,6 @@ class AgentDesk:
     def _open_requests(self, agent_id: str) -> tuple[OpenRequest, ...]:
         """Agent ``agent_id``'s calls not yet answered, oldest first."""
         return tuple(request for of, request in self._requests.values() if of == agent_id)
-
-    def working_on(self, task_id: str) -> Agent:
-        """The running agent working on task ``task_id``; there must be one."""
-        return next(agent for agent in self.registry.live if agent.task_id == task_id)
 
     def close(self, agent: Agent) -> None:
         self.registry.revoke(agent.id)

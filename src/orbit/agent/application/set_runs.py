@@ -322,8 +322,7 @@ class SetRuns:
     def use_sets(self, sets: Sequence[CheckSet]) -> None:
         """Run ``sets`` from now on, as triggers name them: a set run here already runs as it's
         given from its next run on (see :meth:`SetRun.use`), and a new one gets a run of its
-        own. A set left out keeps its run, as accepted checks keep each set they have no steps
-        in."""
+        own. A set left out keeps its run."""
         self._runs = {**self._runs, **{s.name: self._run_of(s) for s in sets}}
 
     def _run_of(self, check_set: CheckSet) -> SetRun:

@@ -30,7 +30,6 @@ from orbit.protocol import (
     CancelAgent,
     CancelTurn,
     Catalog,
-    ChecksProposed,
     Command,
     CommandAccepted,
     CommandEnvelope,
@@ -39,7 +38,6 @@ from orbit.protocol import (
     ConsultationAsked,
     ConversationReset,
     DecideApproval,
-    DecideProposal,
     DecideToolCall,
     DeleteReport,
     DeleteSession,
@@ -65,9 +63,6 @@ from orbit.protocol import (
     OwnershipOffered,
     OwnershipTaken,
     ProgressNoted,
-    ProposalDecided,
-    ProposedSetup,
-    ProposedStep,
     ReleaseHold,
     RemoveTask,
     RemoveWorkspace,
@@ -176,12 +171,6 @@ HOLD = MergeHold(set="stress", commit="1a2b3c4d", reason="Stress tests failed")
 FINDING_HOLD = MergeHold(
     set="bugs-reviewer", commit="5e6f7a8b", reason="blocking finding", finding="Fix the crash"
 )
-PROPOSAL = ChecksProposed(
-    agent_id="agent-1",
-    task_id="t1",
-    steps=(ProposedStep(name="Lint", command=("ruff", "check")),),
-    setup=ProposedSetup(command=("uv", "sync"), watch=("uv.lock",)),
-)
 
 
 def command(payload: Command) -> CommandEnvelope:
@@ -211,7 +200,7 @@ def event(payload: Event) -> EventEnvelope:
 REPORT_TIME = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
 
 COMMANDS: tuple[CommandEnvelope, ...] = (
-    command(Hello(client="tui", protocol_version=2, since=4)),
+    command(Hello(client="tui", protocol_version=3, since=4)),
     command(SendMessage(agent=PLANNER, text="hello")),
     command(CancelTurn(lane=PLANNER_LANE)),
     command(UpdateSettings(settings=SETTINGS)),
@@ -224,7 +213,6 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(AcceptTask(task_id="t1")),
     command(RemoveTask(task_id="t1")),
     command(CancelAgent(agent_id="agent-1")),
-    command(DecideProposal(task_id="t1", action="revise", feedback="Add mypy")),
     command(DecideApproval(consultation=7, decision="allow_hour")),
     command(DecideToolCall(call=3, decision="deny")),
     command(Attach(workspace="w1", session="s1")),
@@ -300,12 +288,6 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(TaskMerged(task_id="t1", result="conflict", detail="README.md", commit="abc123")),
     event(Notice(message="Heads up")),
     event(REVIEW),
-    event(PROPOSAL),
-    event(
-        ProposalDecided(
-            command_id="c1", agent_id="agent-1", task_id="t1", action="revise", feedback="Add mypy"
-        )
-    ),
     event(
         UsageChanged(
             limits=(UsageLimit(label="Week", percent=42.5, resets_at=WHEN),),
@@ -388,7 +370,6 @@ EVENTS: tuple[EventEnvelope, ...] = (
             steps_title="mutation",
             steps_output="3 mutants survived",
             review=REVIEW,
-            proposals=(PROPOSAL,),
             agents=(
                 RunningAgent(
                     agent_id="agent-1",

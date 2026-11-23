@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from orbit.agent.domain.agents import Agent
-from orbit.agent.domain.checks import ChecksProposal, ConfiguredChecks, Setup
+from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.listings import FoundDirectory
@@ -33,7 +33,6 @@ from orbit.protocol import (
     Event,
     EventEnvelope,
     MergeResult,
-    ProposalAction,
     ReportShown,
     ReportSummary,
     Settings,
@@ -45,10 +44,6 @@ Publish = Callable[[Event], Awaitable[None]]
 
 StepRunner = Callable[[VerificationStep, str], Awaitable[tuple[bool, str]]]
 """Runs a verification step in a directory; returns whether it passed and its output."""
-
-ConfigWriter = Callable[[str, ChecksProposal], None]
-"""Makes accepted checks the verification steps and setup in the project config in a directory;
-raises :class:`ConfigWriteFailed` when it can't."""
 
 FileNames = Callable[[str], Collection[str]]
 """The names of the files in a directory; none when it can't be read, such as when it doesn't
@@ -77,10 +72,6 @@ class TreeFailed(Exception):
 class HostFailed(Exception):
     """A server orbit runs, such as the host agents reach it through, couldn't serve, as the
     message says."""
-
-
-class ConfigWriteFailed(Exception):
-    """Saving to the project's config file failed, as the message says."""
 
 
 class ChecksUnreadable(Exception):
@@ -433,24 +424,6 @@ class CoderTree(Protocol):
 
     def use_setup(self, setup: Setup | None) -> None:
         """Set the tree up with ``setup`` from the next :meth:`prepare` on."""
-        ...
-
-
-@dataclass(frozen=True)
-class ProposalDecision:
-    """What the user made of a proposal: ``accept`` it, have the agent ``revise`` it as
-    ``feedback`` says, or ``end`` the task."""
-
-    action: ProposalAction
-    feedback: str = ""
-
-
-class ProposalReview(Protocol):
-    """Where the user decides on the checks an agent proposed."""
-
-    async def review(self, task_id: str, proposal: ChecksProposal) -> ProposalDecision:
-        """Show the user ``proposal``, which task ``task_id``'s agent made and none of which has
-        run yet; returns their decision."""
         ...
 
 

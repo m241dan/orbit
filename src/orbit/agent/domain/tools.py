@@ -13,7 +13,6 @@ SUGGEST_TASK = "suggest_task"
 REPORT_FINDING = "report_finding"
 DISMISS_FINDING = "dismiss_finding"
 PROPOSE_TASK = "propose_task"
-PROPOSE_CHECKS = "propose_checks"
 CONSULT = "consult"
 SAVE_REPORT = "save_report"
 LIST_REPORTS = "list_reports"
@@ -38,7 +37,6 @@ ORBIT_TOOLS = (
     REPORT_FINDING,
     DISMISS_FINDING,
     PROPOSE_TASK,
-    PROPOSE_CHECKS,
     CONSULT,
     SAVE_REPORT,
     LIST_REPORTS,

@@ -6,8 +6,9 @@ generated JSON Schema in `schema/protocol.schema.json` says what each one looks 
 wire. The decisions behind all this are recorded in `docs/00002-feature-envelope-and-outcomes.md`,
 `docs/00003-feature-join-handshake.md`, `docs/00004-feature-wire-contract.md`, for the
 transport, `docs/00009-feature-serve-and-connect.md` and, for attaching to sessions,
-`docs/00010-feature-attach-and-lifecycle.md` and, for workspaces and version 2,
-`docs/00015-feature-many-workspaces.md`.
+`docs/00010-feature-attach-and-lifecycle.md`, for workspaces and version 2,
+`docs/00015-feature-many-workspaces.md` and, for version 3,
+`docs/00049-feature-verification-through-planner.md`.
 
 ## Envelopes
 
@@ -76,11 +77,15 @@ An event travels in an `EventEnvelope`:
 Every stream opens with a `Hello` command:
 
 ```json
-{"workspace":null,"traceparent":null,"tracestate":null,"command_id":"3f2a90","session":null,"payload":{"type":"hello","client":"orbit-tui 0.1.0","protocol_version":2,"since":null}}
+{"workspace":null,"traceparent":null,"tracestate":null,"command_id":"3f2a90","session":null,"payload":{"type":"hello","client":"orbit-tui 0.1.0","protocol_version":3,"since":null}}
 ```
 
 `client` names the frontend, `protocol_version` is the major version it speaks
-(`PROTOCOL_VERSION`, now `2`), and `since` is the last `seq` it saw, if it's reconnecting.
+(`PROTOCOL_VERSION`, now `3`), and `since` is the last `seq` it saw, if it's reconnecting.
+Version 3 removed proposals of checks: the `ChecksProposed` and `ProposalDecided` events, the
+`DecideProposal` command and the Snapshot's `proposals`. A `checks_proposed` or
+`proposal_decided` event a session logged before is skipped, silently, whenever the log is read,
+as any event of a type this orbit doesn't know is.
 
 The backend publishes nothing but refusals before `Hello`: a command other than `Hello` sent
 before it is refused with `invalid`, and so is a second `Hello`. A `Hello` naming another major
@@ -136,8 +141,7 @@ with `invalid`. The first `Attach` is answered in this order:
    as the startup check's or a named set's run, as `VerificationChanged` has them live, and
    `steps_output`: while a named set's failed run has the panel, the failing step's output,
    trimmed, as `VerificationChanged`'s `output` carries it; empty otherwise, and for an older
-   peer), review status, checks proposals waiting for a decision, running
-   agents (each `RunningAgent` with the `tab` its `AgentStarted` carried; see
+   peer), review status, running agents (each `RunningAgent` with the `tab` its `AgentStarted` carried; see
    [Trigger tabs](#trigger-tabs)), the consultations held for approval (`approvals`), the agents'
    calls to MCP tools held for approval (`tool_calls`; see [Held tool calls](#held-tool-calls))
    and its `transcript`: the session's last 500 logged events, oldest first, in the
@@ -234,7 +238,7 @@ counts the connections viewing the session snapshotted, the one asking included.
 
 Attaching to a saved session that isn't the open one gives a read-only view. Its `Snapshot`
 comes from the session's saved record and its last logged events: `active` false, its saved
-settings (`role_settings` holding those of each role it saved settings for) and tasks, its `transcript`, nothing busy or running, no steps, review or proposals,
+settings (`role_settings` holding those of each role it saved settings for) and tasks, its `transcript`, nothing busy or running, no steps or review,
 and `open_session` naming the open session. Nothing runs in a viewed session, and it publishes
 no events while it isn't the open one. On a view, `History`, `RenameSession`, `DeleteSession`,
 `Attach`, `ActivateSession` and `NewSession` work as usual, as does `ResumeStorage`, since a
@@ -558,32 +562,17 @@ so a frontend that connects after `OwnershipOffered` went out can still answer i
 close the offer they show.
 `TakeOwnership` is refused with `invalid` when no offer is open, as it always is for an owner.
 
-## The user's messages and decisions
-
-An agent's proposal of checks reaches the frontend as `ChecksProposed(agent_id, task_id, steps,
-setup, sets, triggers, reports)`, once its checks all passed: each `ProposedStep` has its `name`,
-its `command` and the named `set` it's in, null for one of the task checks; `sets` says whether
-each set the steps are in holds merges, by name; `triggers` holds the `ProposedTrigger`s that
-would run the checks, by name, each with the event it fires `on`, the `checks` it runs
-(`task-checks` or a set), `every`, `manual`, `label` and `enabled`, as a trigger's table has
-them; and `reports` holds the `ProposedReport`s that would route a set's runs to a lens role, by
-name, each with its `set`, the `role` it queues, the `status` it takes (`ReportStatus`: `failed`,
-the default, or `any`) and its inline `prompt`, written once accepted as a `set_finished`
-trigger. `set`, `sets`, `triggers` and `reports` are additive, so an older peer's proposal reads
-as one of task checks only, and an older frontend shows a proposal without its reports. The user decides on it with `DecideProposal`.
+## The user's messages
 
 When the backend accepts a `SendMessage`, it publishes `MessageSent(command_id, agent, text)`
-before the agent's turn on it, and when it records a `DecideProposal`, it publishes
-`ProposalDecided(command_id, agent_id, task_id, action, feedback)`, `agent_id` naming the agent
-that proposed the checks. Both come before the command's `CommandAccepted`, and both are logged,
-so a Snapshot's transcript and `HistoryPage`s hold what the user said along with what was
-answered. A refused message or decision publishes neither.
+before the agent's turn on it, before the command's `CommandAccepted`. It's logged, so a
+Snapshot's transcript and `HistoryPage`s hold what the user said along with what was answered. A
+refused message publishes none.
 
-Each carries the `command_id` of the command it accepts, so a frontend can tell its own from
-another frontend's. The TUI shows its user's prompt and decision as soon as they're sent, and
-skips the echo of a command it sent itself; it shows every other `MessageSent` and
-`ProposalDecided`, live or in a transcript, as it shows its own: the message as a prompt under
-the agent's tab, the decision as orbit's note to the agent that proposed.
+It carries the `command_id` of the command it accepts, so a frontend can tell its own from
+another frontend's. The TUI shows its user's prompt as soon as it's sent, and skips the echo of a
+command it sent itself; it shows every other `MessageSent`, live or in a transcript, as it shows
+its own: as a prompt under the agent's tab.
 
 ## Tasks, settings and stopping work
 
@@ -1027,7 +1016,7 @@ Errors, in `ErrorOccurred`:
 
 | Code | When |
 | --- | --- |
-| `agent_failed` | An agent's run or turn failed, as when orbit's MCP server couldn't start or the checks it proposed couldn't be saved, or it exited without doing its task. |
+| `agent_failed` | An agent's run or turn failed, as when orbit's MCP server couldn't start, or it exited without doing its task. |
 | `timed_out` | An agent ran out of time. |
 | `git_failed` | A git command or a worktree failed, or cloning a repository `AddWorkspace` named by its URL did. |
 | `save_failed` | Saving the session failed. |

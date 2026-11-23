@@ -72,7 +72,6 @@ def snapshot(*agents: str, planner: str | None = None, planning: bool = False) -
         tasks=(),
         steps=(),
         review=None,
-        proposals=(),
         agents=(*planners, *coders),
     )
 

@@ -32,7 +32,6 @@ from orbit.protocol import (
     ApprovalRequested,
     Attach,
     BusyLane,
-    ChecksProposed,
     Command,
     DeleteReport,
     DeleteSession,
@@ -87,7 +86,6 @@ class SessionParts(TypedDict):
     steps_title: NotRequired[str]
     steps_output: NotRequired[str]
     review: ReviewStatus | None
-    proposals: tuple[ChecksProposed, ...]
     agents: tuple[RunningAgent, ...]
     approvals: NotRequired[tuple[ApprovalRequested, ...]]
     tool_calls: NotRequired[tuple[ToolCallHeld, ...]]
@@ -271,7 +269,6 @@ class SessionViews:
             tasks=record.tasks,
             steps=(),
             review=None,
-            proposals=(),
             agents=(),
             transcript=transcript.events,
             active=False,

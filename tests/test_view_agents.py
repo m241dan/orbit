@@ -46,7 +46,6 @@ def test_a_snapshot_replaces_the_rows_with_its_agents_and_their_open_requests() 
         tasks=(),
         steps=(),
         review=None,
-        proposals=(),
         agents=(
             RunningAgent(
                 agent_id="agent-2", role="reviewer", task_id="2", open_requests=(request,)
@@ -120,7 +119,6 @@ def test_a_snapshot_keeps_each_agents_cost_and_later_turns_add_to_it() -> None:
         tasks=(),
         steps=(),
         review=None,
-        proposals=(),
         agents=(
             RunningAgent(agent_id="agent-3", role="coder", task_id="1", spent=Usage(cost_usd=0.4)),
         ),

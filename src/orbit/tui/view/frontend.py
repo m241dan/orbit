@@ -12,17 +12,14 @@ from orbit.protocol import (
     INTERNAL,
     PROTOCOL_VERSION,
     SUPER_REVIEW,
-    UNKNOWN,
     WORK_LANE,
     AcceptTask,
     AddTask,
     BusyLane,
     CancelAgent,
     CancelTurn,
-    ChecksProposed,
     Command,
     DecideApproval,
-    DecideProposal,
     DecideToolCall,
     EditTask,
     ErrorOccurred,
@@ -63,7 +60,6 @@ from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.panels import VerificationSteps
 from orbit.tui.view.place import PlaceView
 from orbit.tui.view.prompt import PromptMarks
-from orbit.tui.view.proposals import ProposalQueue, ProposalsView, decision_entry
 from orbit.tui.view.reports import ReportShelf
 from orbit.tui.view.router import (
     AppHooks,
@@ -209,7 +205,7 @@ class Parts:
     ``paging`` above it and the ``tabs`` over it; the ``prompt``, its ``marks`` and the
     ``viewing`` and ``paused`` lines by it; the sidebar's ``tasks``, ``steps``, ``usage`` and
     ``agents``; where the pickers of a session (``place``) and a workspace (``workspaces``),
-    ``proposals``, consultations held for ``approvals`` and the settings ``pickers`` show; the
+    consultations held for ``approvals`` and the settings ``pickers`` show; the
     storage ``halt`` and the ``takeover`` offer; the ``reports`` list; and the ``clock`` turns are
     timed by."""
 
@@ -227,7 +223,6 @@ class Parts:
     agents: AgentsList
     place: PlaceView
     workspaces: WorkspaceListView
-    proposals: ProposalsView
     approvals: ApprovalsView
     pickers: Pickers
     halt: StorageHalt
@@ -251,7 +246,6 @@ class Frontend:
             parts.conversation, parts.tabs, parts.tasks, parts.steps, parts.clock, self._label
         )
         self.pager = HistoryPager(parts.paging, self.feed, self.send)
-        self.proposals = ProposalQueue(parts.proposals, self.decide)
         self.approvals = ApprovalQueue(parts.approvals, self.decide_approval)
         self.windows = Windows(parts.app)
         self.corner = UsageCorner(
@@ -294,7 +288,6 @@ class Frontend:
             self.feed,
             self.pager,
             self.desk,
-            self.proposals,
             self.approvals,
             parts.pickers,
             self.navigation,
@@ -367,7 +360,7 @@ class Frontend:
         """Note the warning ``message`` from ``logger`` in the conversation."""
         self.feed.note(*warning_entry(logger, message))
 
-    # Talking to the conversational roles and deciding on proposals.
+    # Talking to the conversational roles.
 
     async def submit(self, text: str) -> None:
         """Send the prompt ``text`` to the conversational role the prompt talks to, unless it's
@@ -421,19 +414,6 @@ class Frontend:
         # Another turn holds the lane, whose end the backend reports with BusyChanged.
         if code != BUSY:
             self.router.set_busy(lane, False)
-
-    async def decide(self, proposal: ChecksProposed, decision: DecideProposal) -> None:
-        """Note the user's ``decision`` on ``proposal`` in the conversation and send it; refused
-        or not sent, the note is dropped and ``proposal`` shown again, unless it was refused as
-        no longer waiting."""
-        shown = decision_entry(proposal.agent_id, decision)
-
-        def undecide(code: str) -> None:
-            if code != UNKNOWN:
-                self.proposals.reopen(proposal)
-
-        with action("decide_proposal"):
-            await self._show_and_send(shown, proposal.agent_id, decision, Awaited(code=undecide))
 
     async def decide_approval(self, decision: DecideApproval | DecideToolCall) -> None:
         """Send the user's ``decision`` on a consultation, or an agent's call, held for

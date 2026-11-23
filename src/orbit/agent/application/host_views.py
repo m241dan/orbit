@@ -9,7 +9,6 @@ from typing import Protocol, Unpack
 
 from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.outbox import Shown, Transcript
-from orbit.agent.application.proposals import FrontendReview
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.views import SessionParts
 from orbit.agent.domain.activity import Activity
@@ -239,8 +238,8 @@ class SessionActivity:
 class SnapshotParts:
     """What the open session's snapshot is made of: the ``session`` open's id, the
     ``transcript`` of a session's latest events, the ``switcher`` saying what the session is and
-    spent, its ``settings``, the conversational roles' ``seats``, the task ``board``, the
-    ``proposals`` waiting, the work lane's ``turns``, the ``lanes``, the review ``lane``, the
+    spent, its ``settings``, the conversational roles' ``seats``, the task ``board``, the work
+    lane's ``turns``, the ``lanes``, the review ``lane``, the
     ``startup`` check and the agent ``desk``, each of these three if there is one, the
     ``verifier``, the sessions' ``states``, the ``views`` that make the snapshot, the agents'
     calls held for approval (``tool_calls``), and the named ``sets``' runs, if any."""
@@ -251,7 +250,6 @@ class SnapshotParts:
     settings: SessionSettings
     seats: Seats
     board: TaskBoard
-    proposals: FrontendReview
     turns: Turns
     lanes: Lanes
     lane: Reviews | None
@@ -288,7 +286,6 @@ class SessionSnapshots:
             steps_title=panel.title,
             steps_output=panel.output,
             review=parts.lane.status if parts.lane else None,
-            proposals=parts.proposals.waiting,
             agents=self._running_agents(),
             approvals=parts.seats.approvals,
             tool_calls=parts.tool_calls.waiting,

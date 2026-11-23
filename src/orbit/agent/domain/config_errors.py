@@ -1,5 +1,5 @@
-"""The error a project file or an agent's proposal raises when it's invalid, and the readable
-description of what's wrong with it."""
+"""The error a project file raises when it's invalid, and the readable description of what's
+wrong with it."""
 
 from collections.abc import Mapping
 

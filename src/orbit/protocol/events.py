@@ -18,16 +18,12 @@ from pydantic import (
     model_validator,
 )
 
-from orbit.protocol.commands import ApprovalDecision, ProposalAction
+from orbit.protocol.commands import ApprovalDecision
 from orbit.protocol.models import (
     TOOL_ACCESS_OF_LEVEL,
     Activity,
     Effort,
     MergeHold,
-    ProposedReport,
-    ProposedSetup,
-    ProposedStep,
-    ProposedTrigger,
     SessionRef,
     SessionState,
     SessionSummary,
@@ -333,36 +329,6 @@ class AgentExited(_Message):
     reason: AgentExitReason
 
 
-class ChecksProposed(_Message):
-    """Agent ``agent_id`` proposed these checks for task ``task_id``, and they all passed on
-    the current code; the user decides on them with ``DecideProposal``. ``sets`` says whether
-    each named set the steps are in holds merges, by name, ``triggers`` are those it
-    proposed to run the checks, by name, and ``reports`` the sets' runs it proposed to route to
-    lens roles, by name."""
-
-    type: Literal["checks_proposed"] = "checks_proposed"
-    agent_id: str
-    task_id: str
-    steps: tuple[ProposedStep, ...]
-    setup: ProposedSetup | None = None
-    sets: dict[str, bool] = Field(default_factory=dict)
-    triggers: dict[str, ProposedTrigger] = Field(default_factory=dict)
-    reports: dict[str, ProposedReport] = Field(default_factory=dict)
-
-
-class ProposalDecided(_Message):
-    """The user's decision on agent ``agent_id``'s checks proposed for task ``task_id``, sent
-    as command ``command_id``, was recorded: the ``action``, with the ``feedback`` saying what
-    to change when it's ``revise``."""
-
-    type: Literal["proposal_decided"] = "proposal_decided"
-    command_id: str
-    agent_id: str
-    task_id: str
-    action: ProposalAction
-    feedback: str = ""
-
-
 UsageStatus = Literal["ok", "rate_limited", "unavailable"]
 """Whether the latest usage fetch worked, was rate limited, or couldn't be made."""
 
@@ -512,13 +478,12 @@ class Snapshot(_Message):
     ``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane
     is ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show
     under and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has
-    them, the ``review`` status (none when reviews are off), the checks ``proposals``
-    waiting for a decision, the ``agents`` running, the consultations held for ``approvals``, the
-    agents' calls to MCP tools held for approval (``tool_calls``), the ``transcript``: the
-    session's last logged events, at most 500, oldest first, in the envelopes they were sent in,
-    and, while the session is halted because storage failed, ``storage_halt``: why, and how to
-    resume; ``read_only`` says another orbit owns the repository, so the work this one is asked
-    to run waits, and
+    them, the ``review`` status (none when reviews are off), the ``agents`` running, the
+    consultations held for ``approvals``, the agents' calls to MCP tools held for approval
+    (``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest
+    first, in the envelopes they were sent in, and, while the session is halted because storage
+    failed, ``storage_halt``: why, and how to resume; ``read_only`` says another orbit owns the
+    repository, so the work this one is asked to run waits, and
     ``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the
     offer is settled. ``active`` says whether the session is the workspace's open one, which runs
     work; one that isn't is a read-only view, from its saved record and its last logged events.
@@ -541,7 +506,6 @@ class Snapshot(_Message):
     steps_title: str = ""
     steps_output: str = ""
     review: ReviewStatus | None
-    proposals: tuple[ChecksProposed, ...]
     agents: tuple[RunningAgent, ...]
     approvals: tuple[ApprovalRequested, ...] = ()
     tool_calls: tuple[ToolCallHeld, ...] = ()
@@ -915,8 +879,6 @@ Event = Annotated[
     | TaskMerged
     | Notice
     | ReviewStatus
-    | ChecksProposed
-    | ProposalDecided
     | UsageChanged
     | MessageSent
     | ConversationReset

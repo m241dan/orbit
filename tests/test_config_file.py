@@ -1,7 +1,6 @@
 import json
 import os
 import re
-import stat
 import subprocess
 import sys
 from datetime import date
@@ -9,23 +8,21 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import ChecksUnreadable, ConfigWriteFailed
+from orbit.agent.application.ports import ChecksUnreadable
 from orbit.agent.domain import mapped_paths
-from orbit.agent.domain.checks import ChecksProposal, Setup, VerificationSet
+from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.config import SUPER_REVIEW_EVERY_MOVING, OrbitConfig
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.config_report import Written
 from orbit.agent.domain.config_update import (
     Additions,
     ConfigUpdate,
-    reference_with_checks,
     update_text,
 )
 from orbit.agent.domain.layers import PACKAGE, Layer
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, RUNTIME_NAMES, resolve_model
 from orbit.agent.domain.skills import SkillMapping
-from orbit.agent.domain.triggers import ChecksTrigger
-from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.claude_cli import ClaudeCliRunner
@@ -35,7 +32,6 @@ from orbit.agent.external.config_file import (
     read_checks,
     read_config,
     read_config_sources,
-    write_checks,
 )
 from orbit.agent.external.kiro_cli import KiroCliRunner
 from orbit.agent.external.role_instructions import resolve_instructions
@@ -1196,82 +1192,6 @@ def test_orbits_own_file_mentions_every_setting_of_the_reference() -> None:
     assert update_text(text, reference, date(2026, 10, 25)) == ConfigUpdate(text, Additions())
 
 
-ORBITS_OWN_COMMENTS = (
-    (
-        "# Quick checks first, so a failure shows up in seconds rather than after the tests.\n",
-        '[[verification.steps]]\nname = "Ruff lint"\n',
-    ),
-    (
-        "# Every function, tests included: cyclomatic complexity at most 6 and at most 100 lines."
-        " The\n# limit of 5 parameters is held by a test, tests/test_parameter_limit.py, rather"
-        " than Lizard.\n",
-        '[[verification.steps]]\nname = "Code quality (Lizard)"\n',
-    ),
-    (
-        "# The slowest check, but a task check like the rest, so every task runs it. A check to"
-        " run\n# less often would join a named set, which a trigger runs:\n"
-        '# set = "<name>"\n',
-        '[[verification.steps]]\nname = "Unit tests with 100% coverage"\n',
-    ),
-    (
-        "# Bring the worktree's environment in line with the lock file whenever it changes.\n",
-        "[setup]\n",
-    ),
-)
-"""The hand-written comments of orbit's own file, each with the start of the step or setup it
-explains, just below it."""
-
-
-SKILLS_DESCRIPTION = (
-    "# Skills for the code under some paths, given to every agent along with its role's."
-)
-SKILLS_EXAMPLE = f"""\
-{SKILLS_DESCRIPTION} For example:
-# [[skills]]
-# Files or folders in the project, relative to its root; each must exist.
-# paths = ["src"]
-# The skills that apply there, by name.
-# use = ["application", "python"]
-"""
-ORBITS_OWN_MAPPING = f"""\
-{SKILLS_DESCRIPTION}
-[[skills]]
-paths = ["src", "tests"]
-use = ["application", "python", "layers", "orbit"]
-"""
-"""Orbit's own ``[[skills]]``, in place of the reference's example of them, as its checks are."""
-
-
-def test_orbits_own_file_is_the_reference_with_its_checks_skills_and_comments(
-    config_dir: Path,
-) -> None:
-    root = Path(__file__).parent.parent
-    text = (root / CONFIG_PATH).read_text(encoding="utf-8")
-    for comment, explained in ORBITS_OWN_COMMENTS:
-        assert f"\n{comment}{explained}" in text, f"{comment!r} isn't directly above {explained!r}"
-        text = text.replace(f"\n{comment}{explained}", f"\n{explained}", 1)
-    config = read_config(str(root), config_dir)
-    checks = ChecksProposal(steps=config.verification.steps, setup=config.setup)
-    reference = reference_with_checks(REFERENCE.read_text(encoding="utf-8"), checks)
-    assert text == reference.replace(SKILLS_EXAMPLE, ORBITS_OWN_MAPPING, 1), (
-        "Regenerate orbit's .orbit/config.toml from the reference with its checks and its"
-        " [[skills]] in place of their examples, keeping its hand-written comments above its"
-        " checks."
-    )
-
-
-LINT = VerificationStep(name="Lint", command=("ruff", "check"))
-TESTS = VerificationStep(name="Tests", command=("pytest", "-q"))
-SYNC = Setup(command=("uv", "sync"), watch=("uv.lock",))
-
-
-def test_writing_checks_creates_the_file_and_its_directory(tmp_path: Path) -> None:
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT, TESTS), setup=SYNC))
-    config = read_config(str(tmp_path), tmp_path / "config")
-    assert config.verification.steps == (LINT, TESTS)
-    assert config.setup == SYNC
-
-
 REFERENCE_TEXT = REFERENCE.read_text(encoding="utf-8")
 STEPS_DESCRIPTION = (
     "# The verification steps, in order; the task checks, in no set, verify every task."
@@ -1295,16 +1215,6 @@ SETUP_EXAMPLE = f"""\
 # Files, relative to the tree, whose changes run the command again.
 # watch = ["uv.lock"]
 """
-STEP_TABLES = """\
-[[verification.steps]]
-name = "Lint"
-command = ["ruff", "check"]
-
-[[verification.steps]]
-name = "Tests"
-command = ["pytest", "-q"]
-"""
-SYNC_TABLE = '[setup]\ncommand = ["uv", "sync"]\nwatch = ["uv.lock"]\n'
 
 
 def test_the_references_examples_are_those_a_new_file_replaces() -> None:
@@ -1312,249 +1222,9 @@ def test_the_references_examples_are_those_a_new_file_replaces() -> None:
     assert SETUP_EXAMPLE in REFERENCE_TEXT
 
 
-def test_writing_checks_without_a_file_starts_it_from_the_reference(tmp_path: Path) -> None:
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT, TESTS), setup=SYNC))
-    expected = REFERENCE_TEXT.replace(STEPS_EXAMPLE, f"{STEPS_DESCRIPTION}\n{STEP_TABLES}").replace(
-        SETUP_EXAMPLE, f"{SETUP_DESCRIPTION}\n{SYNC_TABLE}"
-    )
-    assert (tmp_path / CONFIG_PATH).read_text(encoding="utf-8") == expected
-    config = read_config(str(tmp_path), tmp_path / "config")
-    assert config.verification.steps == (LINT, TESTS)
-    assert config.setup == SYNC
-
-
-def test_writing_checks_without_a_file_or_a_setup_keeps_the_references_setup_example(
-    tmp_path: Path,
-) -> None:
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT, TESTS)))
-    expected = REFERENCE_TEXT.replace(STEPS_EXAMPLE, f"{STEPS_DESCRIPTION}\n{STEP_TABLES}")
-    assert (tmp_path / CONFIG_PATH).read_text(encoding="utf-8") == expected
-    assert read_config(str(tmp_path), tmp_path / "config").setup is None
-
-
-def test_writing_checks_changes_only_the_files_steps_and_setup(tmp_path: Path) -> None:
-    before = "# Ours.\nfix_attempts = 2\n\n# Quick ones first.\n"
-    after_steps = "\n# Keep the environment in step with the lock file.\n"
-    after_setup = '\n# The roles.\n# [roles.coder]\n# model = "opus"\n'
-    steps = '[[verification.steps]]\nname = "Old"\ncommand = ["nose"]\n'
-    setup = '[setup]\ncommand = ["make"]\n'
-    path = write(tmp_path, f"{before}{steps}{after_steps}{setup}{after_setup}")
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT, TESTS), setup=SYNC))
-    assert path.read_text() == f"{before}{STEP_TABLES}{after_steps}{SYNC_TABLE}{after_setup}"
-
-
-def test_rewriting_checks_without_a_setup_removes_only_its_table(tmp_path: Path) -> None:
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT, TESTS), setup=SYNC))
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT, TESTS)))
-    expected = REFERENCE_TEXT.replace(STEPS_EXAMPLE, f"{STEPS_DESCRIPTION}\n{STEP_TABLES}").replace(
-        SETUP_EXAMPLE, f"{SETUP_DESCRIPTION}\n"
-    )
-    assert (tmp_path / CONFIG_PATH).read_text(encoding="utf-8") == expected
-
-
-def test_writing_checks_keeps_every_other_key_and_comment(tmp_path: Path) -> None:
-    path = write(
-        tmp_path,
-        """# Orbit's settings.
-fix_attempts = 3  # Plenty.
-
-[roles.coder]
-# Cheaper.
-model = "sonnet"
-""",
-    )
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-    text = path.read_text()
-    assert text.startswith("# Orbit's settings.\nfix_attempts = 3  # Plenty.\n\n[roles.coder]\n")
-    assert '# Cheaper.\nmodel = "sonnet"\n' in text
-    config = read_config(str(tmp_path), tmp_path / "config")
-    assert config.fix_attempts == 3
-    assert config.roles["coder"].model == "sonnet"
-    assert config.verification.steps == (LINT,)
-    assert config.setup is None
-
-
-def test_writing_checks_keeps_a_utf8_comment(tmp_path: Path) -> None:
-    path = tmp_path / CONFIG_PATH
-    path.parent.mkdir(parents=True)
-    path.write_text("# Réglages — orbit.\n", encoding="utf-8")
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-    assert path.read_text(encoding="utf-8").startswith("# Réglages — orbit.\n")
-    assert read_config(str(tmp_path), tmp_path / "config").verification.steps == (LINT,)
-
-
-def test_writing_checks_replaces_the_steps_and_setup_configured_before(tmp_path: Path) -> None:
-    path = write(
-        tmp_path,
-        """fix_attempts = 2
-
-# Quick ones first.
-[[verification.steps]]
-name = "Old lint"
-command = ["flake8"]
-
-[[verification.steps]]
-name = "Old tests"
-command = ["nose"]
-
-[setup]
-command = ["pip", "install", "-e", "."]
-watch = ["setup.py"]
-
-[roles.coder]
-model = "sonnet"
-""",
-    )
-    write_checks(str(tmp_path), ChecksProposal(steps=(TESTS, LINT), setup=SYNC))
-    text = path.read_text()
-    assert "flake8" not in text and "nose" not in text and "setup.py" not in text
-    assert "# Quick ones first.\n[[verification.steps]]" in text
-    config = read_config(str(tmp_path), tmp_path / "config")
-    assert config.fix_attempts == 2
-    assert config.roles["coder"].model == "sonnet"
-    assert config.verification.steps == (TESTS, LINT)
-    assert config.setup == SYNC
-
-
-def test_writing_checks_without_setup_removes_the_old_one(tmp_path: Path) -> None:
-    write(tmp_path, '[setup]\ncommand = ["make"]\n')
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-    config = read_config(str(tmp_path), tmp_path / "config")
-    assert config.setup is None
-    assert config.verification.steps == (LINT,)
-
-
-def test_writing_checks_twice_gives_the_same_file(tmp_path: Path) -> None:
-    checks = ChecksProposal(steps=(LINT, TESTS), setup=SYNC)
-    write_checks(str(tmp_path), checks)
-    first = (tmp_path / CONFIG_PATH).read_text()
-    write_checks(str(tmp_path), checks)
-    assert (tmp_path / CONFIG_PATH).read_text() == first
-
-
 A = VerificationStep(name="A", command=("a",))
 B = VerificationStep(name="B", command=("b",))
 C = VerificationStep(name="C", command=("c",), set="mutation")
-EVERY_10 = ChecksTrigger(on="commits", every=10, checks="mutation")
-SET_CHECKS = ChecksProposal(
-    steps=(A, B, C),
-    sets={"mutation": VerificationSet(holds_merges=False)},
-    triggers={"mutation-every-10": EVERY_10},
-)
-
-
-@pytest.mark.parametrize("before", [None, "fix_attempts = 2\n"])
-def test_written_sets_and_triggers_read_back_as_proposed(
-    tmp_path: Path, before: str | None
-) -> None:
-    if before is not None:
-        write(tmp_path, before)
-    write_checks(str(tmp_path), SET_CHECKS)
-    config = read_config(str(tmp_path), tmp_path / "config")
-    assert config.verification.steps == (A, B, C)
-    assert config.verification.task_checks == (A, B)
-    assert config.verification.check_sets == (CheckSet("mutation", (C,), "reports"),)
-    trigger = config.triggers["mutation-every-10"]
-    assert (trigger.on, trigger.every, trigger.checks) == ("commits", 10, "mutation")
-
-
-def test_a_holding_set_is_written_and_the_files_other_sets_and_triggers_stay(
-    tmp_path: Path,
-) -> None:
-    write(
-        tmp_path,
-        """[[verification.steps]]
-name = "Stress"
-command = ["stress"]
-set = "stress"
-
-[verification.sets.stress]
-holds_merges = true
-
-[triggers.stress-by-hand]
-on = "manual"
-checks = "stress"
-manual = true
-label = "Stress"
-""",
-    )
-    stress = VerificationStep(name="Stress", command=("stress",), set="stress")
-    holding = ChecksProposal(
-        steps=(A, C),
-        sets={"mutation": VerificationSet(holds_merges=True)},
-        triggers={"mutation-every-10": EVERY_10},
-    )
-    write_checks(str(tmp_path), holding)
-    config = read_config(str(tmp_path), tmp_path / "config")
-    assert config.verification.check_sets == (
-        CheckSet("mutation", (C,), "holds_merges"),
-        CheckSet("stress", (stress,), "holds_merges"),
-    )
-    assert config.triggers["stress-by-hand"].label == "Stress"
-    assert config.triggers["mutation-every-10"].every == 10
-
-
-def test_writing_checks_where_orbits_directory_is_a_file_raises_a_config_write_failure(
-    tmp_path: Path,
-) -> None:
-    (tmp_path / ".orbit").write_text("")
-    with pytest.raises(
-        ConfigWriteFailed, match=re.escape(f"Couldn't save the checks to {tmp_path}")
-    ):
-        write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-
-
-def test_writing_checks_into_an_unparsable_file_raises_a_config_write_failure(
-    tmp_path: Path,
-) -> None:
-    path = write(tmp_path, "fix_attempts = = 3\n")
-    with pytest.raises(ConfigWriteFailed, match=re.escape(f"Couldn't save the checks to {path}")):
-        write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-    assert path.read_text() == "fix_attempts = = 3\n"
-
-
-def test_writing_checks_into_a_non_utf8_file_raises_a_config_write_failure(tmp_path: Path) -> None:
-    path = write(tmp_path, "")
-    path.write_bytes(b"fix_attempts = 3 # \xff\n")
-    with pytest.raises(ConfigWriteFailed, match=re.escape(f"Couldn't save the checks to {path}")):
-        write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-
-
-def test_writing_checks_that_fails_leaves_the_old_file_and_no_temporary_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = write(tmp_path, "fix_attempts = 3\n")
-
-    def full(source: Path, target: Path) -> None:
-        raise OSError("No space left on device")
-
-    monkeypatch.setattr(os, "replace", full)
-    with pytest.raises(ConfigWriteFailed, match="No space left on device"):
-        write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-    assert path.read_text() == "fix_attempts = 3\n"
-    assert [p.name for p in path.parent.iterdir()] == ["config.toml"]
-
-
-def test_writing_checks_that_fails_midway_leaves_the_old_file_and_no_temporary_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = write(tmp_path, "fix_attempts = 3\n")
-
-    def full(descriptor: int) -> None:
-        raise OSError("No space left on device")
-
-    monkeypatch.setattr(os, "fsync", full)
-    with pytest.raises(ConfigWriteFailed, match="No space left on device"):
-        write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-    assert path.read_text() == "fix_attempts = 3\n"
-    assert [p.name for p in path.parent.iterdir()] == ["config.toml"]
-
-
-def test_writing_checks_keeps_the_files_mode(tmp_path: Path) -> None:
-    path = write(tmp_path, "fix_attempts = 3\n")
-    path.chmod(0o664)
-    write_checks(str(tmp_path), ChecksProposal(steps=(LINT,)))
-    assert stat.S_IMODE(path.stat().st_mode) == 0o664
 
 
 def test_a_utf8_file_is_read_under_an_ascii_locale(tmp_path: Path) -> None:

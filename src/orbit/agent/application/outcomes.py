@@ -6,7 +6,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
-    ConfigWriteFailed,
     HostFailed,
     Publish,
     TempDirFailed,
@@ -14,7 +13,6 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Failure
-from orbit.agent.domain.checks import ChecksProposal
 from orbit.agent.domain.endings import CANCELLED, Ending, bug, error
 from orbit.execution.cancelling import cancelling
 from orbit.protocol import ACTIVE_STATUSES, AGENT_FAILED, GIT_FAILED, ErrorOccurred, TaskStatus
@@ -22,14 +20,13 @@ from orbit.protocol import ACTIVE_STATUSES, AGENT_FAILED, GIT_FAILED, ErrorOccur
 
 @dataclass(frozen=True)
 class Outcome:
-    """How a task ended: its status, the failure to hand a fresh agent if it fell back, the
-    agent's summaries of what it did, one per claim, the checks the user accepted from it, and
-    why it ended badly, in a line (``reason``) and in full (``detail``)."""
+    """How a task ended: its status, the failure to hand a fresh agent if it fell back, the agent's
+    summaries of what it did, one per claim, and why it ended badly, in a line (``reason``) and in
+    full (``detail``)."""
 
     status: TaskStatus
     failure: Failure | None = None
     summaries: tuple[str, ...] = ()
-    checks: ChecksProposal | None = None
     reason: str = ""
     detail: str = ""
 
@@ -66,12 +63,10 @@ async def tree_failed(publish: Publish, exc: TreeFailed) -> Outcome:
     return await _failed(publish, GIT_FAILED, exc)
 
 
-async def run_failed(
-    publish: Publish, exc: HostFailed | TempDirFailed | ConfigWriteFailed
-) -> Outcome:
+async def run_failed(publish: Publish, exc: HostFailed | TempDirFailed) -> Outcome:
     """A task's ending in error because its run failed with ``exc``, the host agents reach orbit
-    through not serving, its temporary directory not being made or the checks it proposed not
-    saving, published with ``publish``."""
+    through not serving or its temporary directory not being made, published with
+    ``publish``."""
     return await _failed(publish, AGENT_FAILED, exc)
 
 
@@ -104,8 +99,8 @@ async def run_task_to_end(
     """How task ``task_id`` of ``tasks``, started and then ``run``, ended, recorded as its end.
     Stopped on its own, it ends as ``stop`` says; when the lane itself is stopping, it ends as
     cancelled and the cancellation goes on. A failure of the tree, of the host agents reach orbit
-    through, of making a temporary directory for the agent or of saving the config is published
-    with ``publish``; anything else is a bug."""
+    through or of making a temporary directory for the agent is published with ``publish``;
+    anything else is a bug."""
     default = ended("cancelled", (CANCELLED, ""))  # What the lane stopping leaves it as.
     return await see_to_end(
         tasks, task_id, default, _run_from_start(tasks, task_id, run, stop, publish)
@@ -130,5 +125,5 @@ async def _run_from_start(
         return ended("cancelled", (stop.reason, ""))
     except TreeFailed as exc:
         return await tree_failed(publish, exc)
-    except (HostFailed, TempDirFailed, ConfigWriteFailed) as exc:
+    except (HostFailed, TempDirFailed) as exc:
         return await run_failed(publish, exc)

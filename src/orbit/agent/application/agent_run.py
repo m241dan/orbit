@@ -4,40 +4,32 @@ The agent is a separate process that reaches orbit through the :class:`AgentHost
 arrive at the :class:`~orbit.agent.application.desk.AgentDesk`, which passes each to the
 :class:`AgentRun` for that agent.
 Verification runs in the run's own task, not in a call's, so it carries on if the agent
-disconnects while waiting for the result. So does trying a proposal of checks, and asking the
-user what they make of it, which a :class:`ProposalTrial` does.
+disconnects while waiting for the result.
 """
 
 import asyncio
-from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass
-from functools import partial
 from typing import Any, Literal
 
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import Reply, Tool
-from orbit.agent.application.proposal_trial import ProposalTrial
 from orbit.agent.application.task_trace import CHECK_RUNS, FIX_ATTEMPTS, GAVE_UP_EVENT
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Failure, Verifier, first_failure
+from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.agent_task import (
     FINISHED,
-    NO_CHECK_PROPOSALS,
     NO_DISMISSALS,
     NO_FINDINGS,
     NO_STEPS,
     NO_SUGGESTIONS,
     AgentTask,
-    invalid_proposal,
     unknown_step,
     visible_steps,
 )
 from orbit.agent.domain.agents import Agent, bootstrap_prompt
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import ChecksProposal, parse_proposal
-from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.endings import error, task_ending, timeout_ending
 from orbit.agent.domain.merge_pass import parse_dismissal, parse_review_suggestion
 from orbit.agent.domain.refusals import Refused
@@ -48,7 +40,6 @@ from orbit.agent.domain.tools import (
     DISMISS_FINDING,
     GET_TASK,
     GIVE_UP,
-    PROPOSE_CHECKS,
     REPORT_FINDING,
     REPORT_PROGRESS,
     RUN_CHECK,
@@ -84,14 +75,6 @@ class _Claim:
 
     answer: asyncio.Future[Reply]
     request: Span
-
-
-@dataclass(frozen=True)
-class _Proposal:
-    """Checks the agent proposed, and the call waiting for orbit's answer."""
-
-    checks: ChecksProposal
-    answer: asyncio.Future[Reply]
 
 
 def _answer(claim: asyncio.Future[Reply] | None, reply: Reply) -> None:
@@ -141,14 +124,11 @@ class AgentRun:
         # Its trigger's tab, if any, and if that trigger queues its role.
         self._tab = trigger_tab(desk.agents.triggers, state.origin, state.task.role)
         self._stream_task: asyncio.Task[None] | None = None  # The agent's process, once launched.
-        self._inbox: asyncio.Queue[_Claim | _Proposal | Wake] = asyncio.Queue()
+        self._inbox: asyncio.Queue[_Claim | Wake] = asyncio.Queue()
         self._checking = asyncio.Lock()  # One verification step at a time.
         self._checks: set[asyncio.Task[tuple[bool, str]]] = set()  # The agent's, in flight.
         self._failure: Failure | None = None
         self._failed_state: object = None  # The tree when verification last failed.
-        self._accepted: ChecksProposal | None = None
-        # How the last proposal failed when tried; never a fix task's failure, so kept apart.
-        self._proposal_failure: Failure | None = None
         self._agent: Agent | None = None
         self._root = desk.agents.root
         self._tools: dict[str, Tool] = {
@@ -160,7 +140,6 @@ class AgentRun:
             SUGGEST_TASK: self._suggest_task,
             REPORT_FINDING: self._report_finding,
             DISMISS_FINDING: self._dismiss_finding,
-            PROPOSE_CHECKS: self._propose_checks,
         }
 
     @property
@@ -199,10 +178,10 @@ class AgentRun:
             self._drain()
             await self._end_checks()
         status, (reason, detail) = task_ending(
-            self._work.phase, self._failure, self._proposal_failure, self._given_up, self._error
+            self._work.phase, self._failure, self._given_up, self._error
         )
         summaries = tuple(self._work.summaries)
-        return Outcome(status, self._failure, summaries, self._accepted, reason, detail)
+        return Outcome(status, self._failure, summaries, reason, detail)
 
     async def _noting(self, event: Event) -> None:
         """Publish ``event``, keeping the first error's message to say why the run ended."""
@@ -304,8 +283,6 @@ class AgentRun:
                 return
             if isinstance(item, _Claim):
                 await self._verify(before, item.answer, item.request)
-            elif isinstance(item, _Proposal):
-                await self._consider(item)
 
     async def _end_checks(self) -> None:
         """Stop the checks the agent's calls are still running: once the run is over, its tree
@@ -316,7 +293,7 @@ class AgentRun:
         """Answer the calls left in the inbox once the run loop has stopped taking them."""
         while not self._inbox.empty():
             item = self._inbox.get_nowait()
-            if isinstance(item, _Claim | _Proposal):
+            if isinstance(item, _Claim):
                 _cancel(item.answer)
 
     async def _exited(self, before: object) -> None:
@@ -329,8 +306,6 @@ class AgentRun:
             assert self._verifier is not None and self._failure is not None
             await self._verifier.skip_unchanged(self._task_id)
             self._work.failed(*self._failure)  # The agent is gone, so this falls back.
-        elif self.role.proposes_checks:
-            self._work.unproposed()  # Its work is a proposal, and none was accepted.
         else:
             await self._verify(before, None)
 
@@ -374,31 +349,6 @@ class AgentRun:
         """Have the task running again on ``board``, on its next attempt."""
         board.set_attempt(self._task_id, self._work.attempt, self._work.limits.max_attempts)
         board.set_status(self._task_id, "running")
-
-    async def _consider(self, proposal: _Proposal) -> None:
-        """Have the user decide on ``proposal``, try it if they accept it, and answer the agent."""
-        try:
-            verdict = await self._trial().decide(proposal.checks)
-        except BaseException as exc:
-            _fail(proposal.answer, exc)
-            raise
-        if verdict.accepted is not None:
-            self._accepted = verdict.accepted
-        self._proposal_failure = verdict.failure
-        _answer(proposal.answer, Reply(verdict.reply))
-
-    def _trial(self) -> ProposalTrial:
-        review = self._desk.agents.proposal_review
-        assert review is not None  # Proposals are refused without one.
-        assert self._stream_task is not None  # Proposals come from a launched agent.
-        ask = partial(review.review, self._task_id)
-        return ProposalTrial(self._work, self._run_steps, ask, self._stream_task)
-
-    async def _run_steps(self, steps: Sequence[VerificationStep]) -> Failure | None:
-        """Run ``steps`` in the agent's tree until one fails; returns that failure."""
-        assert self._verifier is not None  # Proposals are refused without one.
-        async with self._checking:
-            return await first_failure(steps, self._verifier.run_one, self._root)
 
     # Tools
 
@@ -484,26 +434,6 @@ class AgentRun:
         if isinstance(dismissed, str):
             return Reply(dismissed, is_error=True)
         return await self._desk.dismiss_finding(self._task_id, dismissed)
-
-    async def _propose_checks(self, arguments: dict[str, Any]) -> Reply:
-        if self._verifier is None or self._desk.agents.proposal_review is None:
-            return Reply(NO_CHECK_PROPOSALS, is_error=True)
-        try:
-            checks = parse_proposal(
-                arguments,
-                self._desk.agents.built_in_triggers,
-                self._verifier.verification.configured_steps,
-                self._desk.agents.roles,
-            )
-        except ConfigError as exc:
-            return Reply(invalid_proposal(str(exc)), is_error=True)
-        refusal = self._work.propose()
-        if refusal is not None:
-            return Reply(refusal, is_error=True)
-        answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
-        self._inbox.put_nowait(_Proposal(checks, answer))
-        # Shielded, like a claim: the user still decides if the agent disconnects.
-        return await asyncio.shield(answer)
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
         reason = str(arguments.get("reason", ""))

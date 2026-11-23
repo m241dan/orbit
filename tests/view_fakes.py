@@ -8,8 +8,6 @@ from rich.text import Text
 
 from orbit.protocol import (
     ApprovalDecision,
-    ChecksProposed,
-    DecideProposal,
     ReportShown,
     ReportSummary,
     TaskState,
@@ -17,7 +15,6 @@ from orbit.protocol import (
 from orbit.tui.view.approvals import Decided as ApprovalDecided_
 from orbit.tui.view.approvals import HeldRequest
 from orbit.tui.view.common import kept_highlight
-from orbit.tui.view.proposals import Decided
 from orbit.tui.view.settings import Chosen
 from orbit.tui.view.takeover import Answered
 
@@ -196,34 +193,6 @@ class OfferView:
         assert self.modal_open
         self.modal_open = False
         await self.modals[-1](take)
-
-
-class ProposalModal:
-    """Where a :class:`ProposalQueue` shows proposals, as the app's modal slot does: what it
-    opened, in turn, what it closed and the proposal shown. Only the proposal shown can be
-    decided: a closed one's screen answers nothing."""
-
-    def __init__(self) -> None:
-        self.opened: list[ChecksProposed] = []
-        self.closed: list[ChecksProposed] = []
-        self.shown: ChecksProposed | None = None
-        self._decided: Decided | None = None
-
-    def open(self, proposal: ChecksProposed, decided: Decided) -> None:
-        self.opened.append(proposal)
-        self.shown, self._decided = proposal, decided
-
-    def close(self) -> None:
-        if self.shown is not None:
-            self.closed.append(self.shown)
-        self.shown = self._decided = None
-
-    async def decide(self, decision: DecideProposal | None) -> None:
-        """Have the user decide on the proposal shown, or close it undecided."""
-        decided = self._decided
-        assert decided is not None
-        self.shown = self._decided = None
-        await decided(decision)
 
 
 class ApprovalModal:

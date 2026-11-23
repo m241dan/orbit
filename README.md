@@ -206,7 +206,7 @@ overwrites a saved session it can't read. The design, and what is deliberately l
 
 Every event of a session's conversation is kept in the store too, as its event log. The
 conversation shows where the session left off: at startup, its last 500 events, your prompts,
-the planner's turns, the agents' runs and your decisions on proposed checks under their tabs as
+the planner's turns and the agents' runs under their tabs as
 they were shown live, and the conversation carries on from there. Moving up past its first entry, with the conversation activated, pages
 back through earlier events to the session's start, or, once its log was trimmed (see
 `session_log_mb` under [Where orbit keeps things](#where-orbit-keeps-things)), to the line
@@ -4276,8 +4276,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     `.orbit/config.toml`, checking the skills its roles name, naming the file that named them,
     and that its `[[skills]]` paths are in the workspace, and for
     `orbit config show` what the configuration is resolved from
-    (`read_config_sources`), and writes accepted checks into it (`write_checks`),
-    starting a missing file from the reference config, and `role_instructions` the instructions files its roles and your
+    (`read_config_sources`), and the checks it sets again when a landing changes it
+    (`read_checks`), and `role_instructions` the instructions files its roles and your
     personal roles name (`resolve_instructions`);
     `built_in_roles` reads the built-in roles from `instructions/roles.toml` and their
     instructions from the Markdown files it names (`read_instruction_files` names them);
@@ -4353,9 +4353,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     `CoderSlots` (in `coder_slots`) first, and each is traced as an `orbit.task` span by
     `TaskTracing` (in `task_trace`), current while it runs so what runs it records on it, and
     linked to the span that started its run, which `WorkTurns` keeps for the run.
-    `AgentRun` (in `agent_run`) sees one task through one agent, and a
-    `ProposalTrial` (in `proposal_trial`) has the user decide on the checks an agent
-    proposes and tries those they accept; `AgentDesk` (in `desk`) launches agents and routes their calls by token,
+    `AgentRun` (in `agent_run`) sees one task through one agent; `AgentDesk` (in `desk`) launches agents and routes their calls by token,
     delivering each the skills it's given, in its instructions and through `read_skill`, with
     `SkillDelivery` (in `skill_delivery`), tracing each agent's process as an `orbit.agent.process` span and each of its calls as an
     `orbit.agent.request` child of it with `AgentTracing` (in `agent_trace`), and passing calls
@@ -4387,7 +4385,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     run their work through `Background` (in `lanes`), which reports a crash rather than
     losing it, and the work lane's and the planner's turns run through a `TurnSlot` each (also in
     `lanes`), which refuses a second turn and shows the lane busy while one runs;
-    `FrontendReview` (in `proposals`) is where the user decides on proposed checks; `PlannerChat`
+    `PlannerChat`
     (in `planner`) is the planner's conversation, running each turn and publishing how it ended;
     `PlannerSeat` (in `planner_seat`) is the planner's place in the session: it holds the current
     `PlannerChat` and its turns, starts, cancels and resets them, and closes the planners a
@@ -4417,7 +4415,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     it refuses commands until `Hello`, answers it with `Welcome` and publishes what the frontend
     needs to show the session, then starts the background work. `ports` defines what it needs
     from outside (`AgentHost`, `AgentLauncher`, `CoderTree`, `StepRunner`, `Workspace`,
-    `ProposalReview`, `UsageSource`, `ConfigWriter`, `SessionStore`).
+    `ReadChecks`, `UsageSource`, `SessionStore`).
   - `domain`: the rules, with no I/O: the `TaskBoard` (in `board`: task order, statuses, fix
     chains) and what a crash leaves of its tasks (`interrupted`), `endings` (why a task ended
     other than completed: a line for the board and the full text), `refusals` (`Refused`, a
@@ -4432,8 +4430,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     given their instructions, which of a role's fields go together, and the tasks orbit queues in
     them), `config` (`OrbitConfig`: the
     limits, roles, verification steps, setup and skills by path a project file sets over the built-in defaults, and the skills in effect), `skills` (`Skill`, `SkillFile` and `SkillLibrary`, a skill built from its folder's files with its `SKILL.md`'s front matter, `parse_front_matter`, checked as Claude Code checks skills, and the library of the package's skill folders with the project's laid over them file by file, `load_skill_library`; `check_role_skills`, which checks the skills a role names against the library; and `SkillMapping`, a `[[skills]]` entry, whose paths and skills `check_skill_mappings` checks against the paths in the project and the library), `layers` (the layers a setting comes from, the user config's role fields and personal roles, and each role resolved across them field by field), `config_report` (what `orbit config show` reports: each setting in effect by its dotted key with the layer it came from, and a key's settings; and the skill map, `skill_map`, where each role's agents get each skill), `config_update` (what `orbit init --update` adds to a project file from the reference config: the keys a table it has doesn't mention, after the table's last line, and the tables it lacks, at the end, never changing a line of it; and the lines `orbit init --roles` adds, pointing each built-in role at its copy of its instructions; and the checks an accepted proposal writes, in place of a file's steps and setup without changing its other lines, or of the reference config's examples of them) and `config_errors` (`ConfigError`,
-    and what's wrong with an invalid file or proposal), `server` (`ServerSettings`, the user config's `[server]` with its `TlsSettings`, which files each TLS mode needs, where now falls in a certificate's validity, and which hosts are loopback), `certificate_list` (what `orbit certs list` shows of each certificate: its expiry, days left, fingerprint and marks), `client_bundle` (what `orbit certs client --bundle` puts in a client's bundle: the CA, its certificate and key, and the `[remotes.<name>]` lines naming them where it's unpacked, which connect to a `wss://` URL alone), `remotes` (`RemoteSettings`, a `[remotes.<name>]` table, and which credentials go together), `ownership` (`WorkspaceOwner`, who a workspace lock names, and the read-only note), `checks` (the verification steps, the
-    setup step that makes a fresh worktree ready, and the checks an agent proposes),
+    and what's wrong with an invalid file), `server` (`ServerSettings`, the user config's `[server]` with its `TlsSettings`, which files each TLS mode needs, where now falls in a certificate's validity, and which hosts are loopback), `certificate_list` (what `orbit certs list` shows of each certificate: its expiry, days left, fingerprint and marks), `client_bundle` (what `orbit certs client --bundle` puts in a client's bundle: the CA, its certificate and key, and the `[remotes.<name>]` lines naming them where it's unpacked, which connect to a `wss://` URL alone), `remotes` (`RemoteSettings`, a `[remotes.<name>]` table, and which credentials go together), `ownership` (`WorkspaceOwner`, who a workspace lock names, and the read-only note), `checks` (the verification steps, the
+    setup step that makes a fresh worktree ready, and the checks a config sets as a landing
+    reloads them),
     the `Catalog` (in `catalog`: the workspace and its sessions, the agents' roles, the triggers and
     the lanes), `ReviewPlanner` (in `reviews`: when to review, batches, rounds and caps),
     `review_sample` (which code files a super review samples, rotating through them:
@@ -4457,13 +4456,13 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `place`, `opening` and `catalog`, with the pickers' models (`session_picker`, `workspace_list`,
   `workspace_picker`, `explorer` and `typing_list`), are where the frontend is and how it moves;
   each window and modal has a model (`conversation`, `log`, `tab_strip`, `prompt`, `tasks`,
-  `agents`, `panels`, `detail_views`, `working`, `history`, `task_editor`, `proposals`,
+  `agents`, `panels`, `detail_views`, `working`, `history`, `task_editor`,
   `settings`, `storage`, `takeover`, `link` and `windows`); and the rest are the rules they share
   for what each piece reads as (`events`, `transcript`, `tool_calls`, `tabs`, `detail`, `diffs`,
   `diff_numbers`, `progress`, `rules`, `turns`, `sessions`, `workspaces`, `triggers`, `confirm`,
   `outcomes` and `common`). The widgets and modals show those models (`transcript`,
   `transcript_log`, `tabs`, `tasks`, `task_editor`, `reason`, `agents`, `panels`, `detail`,
-  `working`, `proposals`, `sessions`, `workspaces`, `explorer`, `link`, `storage_halt`,
+  `working`, `sessions`, `workspaces`, `explorer`, `link`, `storage_halt`,
   `takeover` and `settings_pickers`), with `entries` for the renderables that draw an entry,
   `list_pane` for the list pane the lists share, `modal` for the slot holding a host's one modal,
   `footer` for the key footer and `widgets` for the building blocks they share; `event_stream`

@@ -116,20 +116,6 @@ class FireTrigger(_Message):
     input: dict[str, str] = Field(default={})
 
 
-ProposalAction = Literal["accept", "revise", "end"]
-"""What the user made of proposed checks: take them, ask for changes, or end the task."""
-
-
-class DecideProposal(_Message):
-    """The user's decision on the checks proposed for task ``task_id``; ``feedback`` says what
-    to change when the ``action`` is ``revise``."""
-
-    type: Literal["decide_proposal"] = "decide_proposal"
-    task_id: str
-    action: ProposalAction
-    feedback: str = ""
-
-
 ApprovalDecision = Literal["allow", "allow_hour", "deny"]
 """What the user made of a consultation held past its asker's hourly limit: let it run, let its
 asker consult freely for an hour, or deny it."""
@@ -357,7 +343,6 @@ Command = Annotated[
     | AcceptTask
     | RemoveTask
     | CancelAgent
-    | DecideProposal
     | DecideApproval
     | DecideToolCall
     | Attach

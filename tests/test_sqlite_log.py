@@ -142,3 +142,25 @@ def test_forget_log_deletes_the_sessions_events_and_its_size(
     assert sqlite_log.recent(connection, WORKSPACE, "a", 10) == []
     assert size_of(connection) is None
     assert sqlite_log.bounds(connection, WORKSPACE, "a", 1).others_seq == 1
+
+
+CHECKS_PROPOSED = (
+    '{"seq": 2, "session": "a", "payload": {"type": "checks_proposed", "agent_id": "agent-1",'
+    ' "task_id": "1", "steps": [{"name": "Tests", "command": ["pytest"], "set": null}],'
+    ' "setup": null, "sets": {}, "triggers": {}, "reports": {}}}'
+)
+PROPOSAL_DECIDED = (
+    '{"seq": 3, "session": "a", "payload": {"type": "proposal_decided", "command_id": "c1",'
+    ' "agent_id": "agent-1", "task_id": "1", "action": "accept", "feedback": ""}}'
+)
+
+
+def test_logged_proposal_events_an_older_orbit_wrote_are_skipped_on_every_read(
+    connection: sqlite3.Connection,
+) -> None:
+    sqlite_log.append(connection, WORKSPACE, "a", [notice(seq) for seq in range(1, 5)])
+    connection.execute("UPDATE events SET json = ? WHERE seq = 2", (CHECKS_PROPOSED,))
+    connection.execute("UPDATE events SET json = ? WHERE seq = 3", (PROPOSAL_DECIDED,))
+    assert sqlite_log.recent(connection, WORKSPACE, "a", 10) == [notice(1), notice(4)]
+    assert sqlite_log.before(connection, WORKSPACE, "a", 4, 10) == ([notice(1)], False)
+    assert sqlite_log.after(connection, WORKSPACE, "a", 1) == [notice(4)]

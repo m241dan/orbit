@@ -366,50 +366,6 @@ class MergeHold(_Message):
     finding: str | None = None
 
 
-class ProposedStep(_Message):
-    """A verification step an agent proposed: its ``name`` and ``command``, and the named ``set``
-    it's in; in none, it's one of the task checks."""
-
-    name: str
-    command: tuple[str, ...]
-    set: str | None = None
-
-
-class ProposedTrigger(_Message):
-    """A trigger an agent proposed to run ``checks``, ``task-checks`` or a named set: the event
-    it fires ``on``, how many landings it fires after on ``commits``, ``every``, whether the
-    user can fire it, ``manual``, under its ``label``, and whether it's ``enabled``."""
-
-    on: str
-    checks: str
-    every: int | None = None
-    manual: bool = False
-    label: str | None = None
-    enabled: bool = True
-
-
-ReportStatus = Literal["failed", "any"]
-"""Which runs of its set a proposed report takes: those that failed, or any, passed or failed."""
-
-
-class ProposedReport(_Message):
-    """A report an agent proposed, a trigger queuing a task for the lens ``role`` when a run of
-    the named ``set`` finishes with the ``status`` it takes, with the inline ``prompt``, which
-    may use ``{set}``, ``{status}``, ``{commit}`` and ``{output}``."""
-
-    set: str
-    role: str
-    status: ReportStatus = "failed"
-    prompt: str
-
-
-class ProposedSetup(_Message):
-    """The setup an agent proposed: its ``command``, and the files whose changes rerun it."""
-
-    command: tuple[str, ...]
-    watch: tuple[str, ...] = ()
-
-
 class UsageLimit(_Message):
     """How much of a subscription usage window, such as ``Session`` or ``Week``, is used, and
     when it resets (timezone-aware), if known."""

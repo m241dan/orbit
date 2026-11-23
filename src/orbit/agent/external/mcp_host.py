@@ -13,7 +13,7 @@ call does, and its reply comes back as the tool's result; every other call reach
 import asyncio
 import socket
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal
 
 import uvicorn
 from mcp.server.context import CallNext, HandlerResult, ServerMiddleware, ServerRequestContext
@@ -35,7 +35,6 @@ from orbit.agent.domain.tools import (
     LIST_REPORTS,
     MOVE_DRAFT,
     ORBIT_TOOLS,
-    PROPOSE_CHECKS,
     PROPOSE_TASK,
     READ_DRAFT,
     READ_REPORT,
@@ -89,47 +88,6 @@ READ_SKILL_DESCRIPTION = (
     "Read a file of one of your skills, by the skill's name and the file's path in it, such as"
     " testing.md."
 )
-
-
-class ProposedStep(TypedDict):
-    """A verification step: its name, the command (program and arguments) it runs, and the
-    named set it's in; in none, it's one of the task checks every task runs."""
-
-    name: str
-    command: list[str]
-    set: NotRequired[str]
-
-
-class ProposedTrigger(TypedDict):
-    """A trigger that runs checks: the event it fires on, the checks it runs ("task-checks" or
-    a named set), how many landings it fires after on "commits", whether the user can fire it,
-    under what label, and whether it's enabled."""
-
-    on: str
-    checks: str
-    every: NotRequired[int]
-    manual: NotRequired[bool]
-    label: NotRequired[str]
-    enabled: NotRequired[bool]
-
-
-class ProposedReport(TypedDict):
-    """A report routing a named set's runs to a lens role: the set, the role (one granted
-    report_finding) whose task it queues, whether it takes only failed runs ("failed", the
-    default) or "any", and the task's prompt, which may use {set}, {status}, {commit} and
-    {output}."""
-
-    set: str
-    role: str
-    status: NotRequired[Literal["failed", "any"]]
-    prompt: str
-
-
-class ProposedSetup(TypedDict):
-    """The command that readies a fresh checkout, and the files whose changes rerun it."""
-
-    command: list[str]
-    watch: NotRequired[list[str]]
 
 
 ToolCall = Callable[[Context, str, dict[str, Any]], Awaitable[str]]
@@ -224,7 +182,6 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
         return await call(ctx, READ_SKILL, {"skill": skill, "file": file})
 
     _add_review_tools(server, call)
-    _add_checks_tool(server, call)
     _add_draft_tools(server, call)
     return server
 
@@ -259,35 +216,6 @@ def _add_review_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(structured_output=False, description=DISMISS_FINDING_DESCRIPTION)
     async def dismiss_finding(finding: str, reason: str, ctx: Context) -> str:
         return await call(ctx, DISMISS_FINDING, {"finding": finding, "reason": reason})
-
-
-def _add_checks_tool(server: MCPServer, call: ToolCall) -> None:
-    """Give ``server`` the tool a role proposes checks with, passed to ``call``."""
-
-    @server.tool(structured_output=False)
-    async def propose_checks(
-        # #lizard forgives(parameter_count): the SDK takes each of the tool's arguments as one.
-        steps: list[ProposedStep],
-        ctx: Context,
-        setup: ProposedSetup | None = None,
-        sets: dict[str, bool] | None = None,
-        triggers: dict[str, ProposedTrigger] | None = None,
-        reports: dict[str, ProposedReport] | None = None,
-    ) -> str:
-        """Propose the project's verification steps, quick ones first, and optionally the
-        setup command that readies a fresh checkout with the files that should rerun it.
-        Steps in no set are the task checks every task runs; a slower step joins a named set.
-        Optionally say, in sets, whether each set holds merges when it fails (by name),
-        propose the triggers that run sets (by name), and propose reports (by name) that hand
-        a set's output to a lens role when it finishes.
-
-        The user sees the proposal first; if they accept it, orbit runs the setup and each
-        step, which can take minutes: wait for the reply. It says what the user wants
-        changed, that they ended it, what failed, or that it passed and was accepted.
-        """
-        given = {"sets": sets, "triggers": triggers, "reports": reports}
-        extras = {key: value for key, value in given.items() if value is not None}
-        return await call(ctx, PROPOSE_CHECKS, {"steps": steps, "setup": setup, **extras})
 
 
 def _add_draft_tools(server: MCPServer, call: ToolCall) -> None:

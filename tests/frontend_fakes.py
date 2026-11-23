@@ -39,7 +39,6 @@ from tests.view_fakes import (
     HaltView,
     OfferView,
     PickerScreens,
-    ProposalModal,
     ReportsView,
     StepsView,
     TaskView,
@@ -295,7 +294,7 @@ class Shell:
         self.task_view, self.steps_view, self.agents_view = TaskView(), StepsView(), AgentsView()
         self.usage, self.paging = Usage(), Paging()
         self.modals = Modals(self.send)
-        self.proposals, self.pickers = ProposalModal(), PickerScreens()
+        self.pickers = PickerScreens()
         self.approvals = ApprovalModal()
         self.halt_view, self.offer_view = HaltView(), OfferView()
         self.reports_view = ReportsView()
@@ -327,7 +326,6 @@ class Shell:
             agents=self.agents,
             place=self.modals,
             workspaces=WorkspaceViews(self.modals),
-            proposals=self.proposals,
             approvals=self.approvals,
             pickers=Pickers(self.pickers),
             halt=StorageHalt(self.halt_view, self.send),

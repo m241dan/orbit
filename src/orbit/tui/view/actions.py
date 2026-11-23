@@ -30,7 +30,6 @@ type ActionName = Literal[
     "edit_task",
     "accept_task",
     "remove_task",
-    "decide_proposal",
     "decide_approval",
     "decide_tool_call",
     "pick_session",

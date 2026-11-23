@@ -15,16 +15,14 @@ from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
 from orbit.agent.application.ports import (
     CallHandler,
     HostFailed,
-    ProposalDecision,
     Reply,
     ToolLister,
     TreeFailed,
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
-from orbit.agent.domain.agent_task import NO_CHECK_PROPOSALS, Limits
+from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import ChecksProposal
 from orbit.agent.domain.endings import BUG, STOPPED_BY_YOU
 from orbit.agent.domain.verification import failure_report
 from orbit.agent.external.mcp_host import list_every_tool
@@ -56,8 +54,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import NoSpan, Span, current_span, use_span
 from tests.agent_fakes import (
-    PROPOSER,
-    PROPOSING_ROLES,
+    ROLES,
     STEP,
     URL,
     Call,
@@ -82,7 +79,6 @@ from tests.agent_fakes import (
     session_for,
     verified,
 )
-from tests.proposal_fakes import Review
 from tests.waiting import eventually
 
 
@@ -585,19 +581,11 @@ def test_a_progress_note_is_stripped_and_cut_short_at_the_limit() -> None:
 
 
 CANCELLED = Reply("The task was cancelled.", is_error=True)
-LINT = {"name": "Lint", "command": ["ruff", "check"]}
 Publish = Callable[[Event], Awaitable[None]]
 
 
 async def ignore(event: Event) -> None:
     return None
-
-
-class Undecided:
-    """A proposal review that's never reached."""
-
-    async def review(self, task_id: str, proposal: ChecksProposal) -> ProposalDecision:
-        raise AssertionError("unreachable")
 
 
 async def started(
@@ -618,10 +606,10 @@ async def started(
         raise AssertionError("unreachable")
 
     roles = {
-        **PROPOSING_ROLES,
-        role: PROPOSING_ROLES[role].model_copy(update={"timeout_minutes": timeout_minutes}),
+        **ROLES,
+        role: ROLES[role].model_copy(update={"timeout_minutes": timeout_minutes}),
     }
-    desk = desk_for(publish, works, roles=roles, proposal_review=Undecided())
+    desk = desk_for(publish, works, roles=roles)
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a", role=role))
     board = Tasks(tasks, publish)
@@ -630,25 +618,6 @@ async def started(
     running = asyncio.create_task(agent_run.run(None, "."))
     await asyncio.wait_for(fetched.wait(), 5)
     return agent_run, running
-
-
-async def test_a_proposal_in_a_run_without_a_verifier_is_refused() -> None:
-    replies: list[Reply] = []
-
-    async def proposes(call: Call) -> TurnEndReason:
-        await call("get_task")
-        replies.append(await call("propose_checks", steps=[LINT]))
-        return "completed"
-
-    desk = desk_for(ignore, proposes, roles=PROPOSING_ROLES, proposal_review=Undecided())
-    tasks = TaskBoard()
-    task_id = tasks.add(TaskSpec(prompt="a", role=PROPOSER))
-    # A run in a lane that verifies nothing, such as the review lane's, is given no verifier.
-    outcome = await asyncio.wait_for(
-        AgentRun(task_id, Tasks(tasks, ignore), None, desk).run(None, "."), 5
-    )
-    assert replies == [Reply(NO_CHECK_PROPOSALS, is_error=True)]
-    assert outcome.checks is None
 
 
 async def cancelled_while_queued(role: str, tool: str, **arguments: Any) -> Reply:
@@ -663,10 +632,6 @@ async def cancelled_while_queued(role: str, tool: str, **arguments: Any) -> Repl
 
 async def test_a_claim_left_queued_when_the_run_is_cancelled_is_answered() -> None:
     assert await cancelled_while_queued("coder", "complete_task", summary="done") == CANCELLED
-
-
-async def test_a_proposal_left_queued_when_the_run_is_cancelled_is_answered() -> None:
-    assert await cancelled_while_queued(PROPOSER, "propose_checks", steps=[LINT]) == CANCELLED
 
 
 async def test_a_claim_left_queued_when_the_run_times_out_is_answered() -> None:
@@ -1022,18 +987,15 @@ async def held_reply(tool: str, events: list[Event], **options: Any) -> Reply:
     """The reply to the agent's call to ``tool``, made in a task of its own so it outlives
     the agent, which is stopped once the run fails; ``events`` gets the session's events."""
     calls: list[asyncio.Future[Reply]] = []
-    proposing = tool == "propose_checks"
 
     async def calls_once(call: Call) -> TurnEndReason:
         await call("get_task")
-        arguments = {"steps": [LINT]} if proposing else {"summary": "done"}
-        calls.append(asyncio.ensure_future(call(tool, **arguments)))
+        calls.append(asyncio.ensure_future(call(tool, summary="done")))
         await asyncio.shield(calls[0])
         return "completed"
 
-    session, _, _ = session_for(calls_once, roles=PROPOSING_ROLES, **options)
-    task = TaskSpec(prompt="a", role=PROPOSER if proposing else "coder")
-    events.extend(await asyncio.wait_for(run(session, task), 5))
+    session, _, _ = session_for(calls_once, **options)
+    events.extend(await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5))
     return await asyncio.wait_for(calls[0], 5)
 
 
@@ -1049,17 +1011,6 @@ async def test_a_claim_whose_failure_cannot_be_recorded_gets_an_error_reply() ->
     events: list[Event] = []
     verification = verified(Steps(False), BreakingWorkspace("before", "after"))
     reply = await held_reply("complete_task", events, verification=verification)
-    assert reply == Reply("Orbit couldn't check your work: git status failed", is_error=True)
-    assert [t.status for t in board(events)] == ["error"]
-
-
-async def test_a_proposal_whose_trial_breaks_gets_an_error_reply() -> None:
-    events: list[Event] = []
-    verification = Verification((STEP,), breaking_step)
-    review = Review(ProposalDecision("accept"))
-    reply = await held_reply(
-        "propose_checks", events, verification=verification, proposal_review=review
-    )
     assert reply == Reply("Orbit couldn't check your work: git status failed", is_error=True)
     assert [t.status for t in board(events)] == ["error"]
 

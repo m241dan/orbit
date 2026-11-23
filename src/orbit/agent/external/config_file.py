@@ -6,13 +6,12 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from orbit.agent.application.ports import ChecksUnreadable, ConfigWriteFailed
+from orbit.agent.application.ports import ChecksUnreadable
 from orbit.agent.domain.checks import CONFIG_PATH as CONFIG_PATH
-from orbit.agent.domain.checks import ChecksProposal, ConfiguredChecks
+from orbit.agent.domain.checks import ConfiguredChecks
 from orbit.agent.domain.config import LayeredConfig, OrbitConfig, Package, load_layered
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.config_report import ConfigSources, Written
-from orbit.agent.domain.config_update import reference_with_checks, with_checks
 from orbit.agent.domain.layers import Layer, SharedRuntimeError, UserConfigError, with_runtime
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.skills import (
@@ -28,7 +27,6 @@ from orbit.agent.external.runtimes import read_runtime_rules
 from orbit.agent.external.skill_files import read_skill_library
 from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_config, read_user_layer, read_user_roles
-from orbit.agent.external.whole_files import write_whole
 
 REFERENCE = files(__package__) / "reference" / "config.toml"
 """The reference config shipped with orbit, as
@@ -205,29 +203,3 @@ def _with_runtime(runtime: str | None) -> str:
     """What names the run's ``runtime``, if given, after the user config's path, as it stands in
     for the user config's runtime for every role the refused roles run on; nothing otherwise."""
     return "" if runtime is None else f" with --runtime {runtime}"
-
-
-def write_checks(root: str, checks: ChecksProposal) -> None:
-    """Make ``checks`` the verification steps and setup in ``root``'s file, replacing its steps
-    and setup and leaving its other lines as they were, as
-    :func:`~orbit.agent.domain.config_update.with_checks` does. Without a file, write the
-    reference config there, making ``.orbit/`` if it's missing, with ``checks`` in place of its
-    examples of steps and setup, as
-    :func:`~orbit.agent.domain.config_update.reference_with_checks` puts them.
-
-    Raises :class:`ConfigWriteFailed`, naming the file, when it can't be read, parsed or written.
-    """
-    path = Path(root) / CONFIG_PATH
-    try:
-        _write_checks(path, checks)
-    except (OSError, UnicodeDecodeError, ConfigError) as exc:
-        raise ConfigWriteFailed(f"Couldn't save the checks to {path}: {exc}") from exc
-
-
-def _write_checks(path: Path, checks: ChecksProposal) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        text = with_checks(path.read_text(encoding="utf-8"), checks)
-    else:
-        text = reference_with_checks(REFERENCE.read_text(encoding="utf-8"), checks)
-    write_whole(path, text)

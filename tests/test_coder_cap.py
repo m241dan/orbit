@@ -24,9 +24,9 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.agent_fakes import (
-    PROPOSER,
-    PROPOSER_ROLE,
     ROLES,
+    SURVEYOR,
+    SURVEYOR_ROLE,
     Call,
     FakeTree,
     Script,
@@ -42,11 +42,11 @@ WAITING_FIRST = Activity(kind="waiting_for_coder", position=1, busy=1)
 
 WITH_CUSTOM_ROLES = {
     **ROLES,
-    PROPOSER: PROPOSER_ROLE,
+    SURVEYOR: SURVEYOR_ROLE,
     "writer": Role(instructions="Write the docs."),
     "reader": Role(instructions="Read the code.", workspace="snapshot", verify=False),
 }
-"""The built-in roles, with ``proposer`` and ``writer`` working in the worktree and ``reader`` on
+"""The built-in roles, with ``surveyor`` and ``writer`` working in the worktree and ``reader`` on
 a snapshot, all in the work lane."""
 
 
@@ -191,7 +191,7 @@ async def test_a_review_starts_while_every_coder_is_busy() -> None:
     await plane.close()
 
 
-@pytest.mark.parametrize("role", [PROPOSER, "writer"])
+@pytest.mark.parametrize("role", [SURVEYOR, "writer"])
 async def test_a_task_whose_role_works_in_the_worktree_takes_a_coders_slot(role: str) -> None:
     gates = Gates()
     a, _ = agent_workspace("a", gates.script("worktree"), roles=WITH_CUSTOM_ROLES)

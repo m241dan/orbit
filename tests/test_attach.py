@@ -114,7 +114,6 @@ async def test_a_saved_sessions_view_carries_the_same_fields_as_ever() -> None:
         tasks=(SAVED_TASK,),
         steps=(),
         review=None,
-        proposals=(),
         agents=(),
         transcript=LOGGED,
         active=False,

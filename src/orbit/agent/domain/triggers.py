@@ -1,9 +1,8 @@
 """Triggers, which turn an event into a task for a role or a run of checks, the task checks or a
-named set: the events and guards orbit knows, a trigger's fields, the package's triggers merged
-with a project's and checked against its roles and sets, the reports an agent proposes
-routing a set's runs to a lens role, the sets no trigger runs, which of them fire on an event
-and which guards hold one back, which of them a landing's changed paths let fire, when one fires
-in words, the cron expressions of the ``schedule`` triggers, the tab a task's agent shows
+named set: the events and guards orbit knows, a trigger's fields, the package's triggers merged with
+a project's and checked against its roles and sets, the sets no trigger runs, which of them fire on
+an event and which guards hold one back, which of them a landing's changed paths let fire, when one
+fires in words, the cron expressions of the ``schedule`` triggers, the tab a task's agent shows
 under, what a named set's run ending raises, and the rendering of a trigger's prompt template.
 
 The package's triggers aren't kept here: whoever builds them passes in the contents of their
@@ -37,7 +36,7 @@ from orbit.agent.domain.path_globs import matchable, matches_path, unmatchable_g
 from orbit.agent.domain.reviews import ReviewJob, ReviewKind, drop_diff, hold_diff
 from orbit.agent.domain.roles import PLAIN_NAME
 from orbit.agent.domain.verification import VerificationStep, set_report
-from orbit.protocol import TASK_CHECKS, ReportStatus, TaskState, is_orbit_review
+from orbit.protocol import TASK_CHECKS, TaskState, is_orbit_review
 from orbit.wording import join_in_words
 
 EventName = Literal[
@@ -340,45 +339,6 @@ class Trigger(_Config):
         return (self.role,) if isinstance(self.role, str) else self.role
 
 
-class ChecksTrigger(_Config):
-    """A trigger that runs ``checks``, the task checks or a named set, as an agent proposes it:
-    the fields of a :class:`Trigger` such a trigger uses."""
-
-    on: EventName
-    checks: str
-    every: int | None = Field(default=None, gt=0)
-    manual: bool = False
-    label: str | None = None
-    enabled: bool = True
-
-    @field_validator("on", mode="before")
-    @classmethod
-    def _known_event(cls, on: object) -> object:
-        return _refuse_unknown_event(on)
-
-    def as_trigger(self) -> Trigger:
-        """The :class:`Trigger` it is, as the config would read it."""
-        return Trigger.model_validate(self.model_dump())
-
-
-class ReportTrigger(_Config):
-    """A report, as an agent proposes it: a trigger queuing a task for the lens ``role`` when a
-    run of the named ``set`` finishes, one that failed or, with ``status`` ``any``, any run,
-    with the inline ``prompt``, a template of ``set_finished``'s variables."""
-
-    set: str
-    role: str
-    status: ReportStatus = "failed"
-    prompt: str = Field(min_length=1)
-
-    def as_trigger(self) -> Trigger:
-        """The ``set_finished`` :class:`Trigger` it is, as the config would read it."""
-        status = {"status": "failed"} if self.status == "failed" else {}
-        return Trigger(
-            on=SET_FINISHED, role=self.role, prompt=self.prompt, when={"set": self.set, **status}
-        )
-
-
 def _refuse_unknown_event(on: object) -> object:
     """``on``, a trigger's event, refused if it's a name that isn't among :data:`EVENT_NAMES`."""
     if isinstance(on, str) and on not in EVENT_NAMES:
@@ -459,108 +419,6 @@ def _merged(
 def _merged_fields(shipped: Trigger | None, given: dict[str, Any]) -> dict[str, Any]:
     """The fields of a trigger, the ``shipped`` one's if any, with those ``given`` over them."""
     return ({} if shipped is None else shipped.model_dump()) | given
-
-
-def merge_proposed(
-    package: Mapping[str, Trigger], proposed: Mapping[str, ChecksTrigger]
-) -> dict[str, Trigger]:
-    """The ``proposed`` triggers, by name, as the config reads them once they're written: each
-    with the fields it sets over those of the ``package``'s trigger of its name, if any, as
-    :func:`merge_triggers` merges them."""
-    return {
-        name: Trigger.model_validate(
-            _merged_fields(package.get(name), trigger.model_dump(exclude_defaults=True))
-        )
-        for name, trigger in proposed.items()
-    }
-
-
-def check_free_names(package: Mapping[str, Trigger], names: Iterable[str]) -> None:
-    """Raise :class:`ConfigError` naming each of ``names``, proposed for triggers that run
-    checks, that a trigger of the ``package`` with a role has, on a line of its own, if any, each
-    at ``triggers.<name>.checks``: merged over that trigger, it would have a role and checks."""
-    problems = [
-        f"triggers.{name}.checks: {name} is taken by a built-in trigger, which queues"
-        f" {_tasks_of(roles)}; give this trigger another name."
-        for name in names
-        if name in package and (roles := package[name].roles)
-    ]
-    if problems:
-        raise ConfigError("\n".join(problems))
-
-
-@dataclass(frozen=True)
-class ReportTargets:
-    """What a proposed report may name: the ``lenses``, the enabled roles granted
-    ``report_finding``, it may queue a task for, the ``sets`` it may report on, and the names
-    ``taken`` by other triggers, each with whose it is, such as ``a built-in trigger``."""
-
-    lenses: Collection[str]
-    sets: Collection[str]
-    taken: Mapping[str, str]
-
-
-def check_reports(reports: Mapping[str, ReportTrigger], targets: ReportTargets) -> None:
-    """Raise :class:`ConfigError` naming each problem of each of ``reports``, on a line of its
-    own, if any, each at ``reports.<name>``, or ``reports.<name>.<field>``: a name among the
-    ``targets``' taken ones, a role not among their lenses, a set not among their sets, or a
-    prompt using a variable ``set_finished`` doesn't give."""
-    problems = [
-        f"reports.{name}{field}: {why}"
-        for name, report in reports.items()
-        for field, why in _report_problems(name, report, targets)
-    ]
-    if problems:
-        raise ConfigError("\n".join(problems))
-
-
-def _report_problems(
-    name: str, report: ReportTrigger, targets: ReportTargets
-) -> list[tuple[str, str]]:
-    """Each problem of ``report``, named ``name``, by the field it's in after a dot, or none
-    for its name, as :func:`check_reports` finds them against the ``targets`` it may name."""
-    prompt = _variable_problems(SET_FINISHED, report.prompt)
-    return [
-        *_report_name_problems(name, targets.taken),
-        *_lens_problems(report.role, targets.lenses),
-        *_report_set_problems(report.set, targets.sets),
-        *((f".{field}", why) for field, why in prompt),
-    ]
-
-
-def _report_name_problems(name: str, taken: Mapping[str, str]) -> list[tuple[str, str]]:
-    """Why a report's ``name`` is refused, if it is: it's among the ``taken`` names, as another
-    trigger's."""
-    owner = taken.get(name)
-    if owner is None:
-        return []
-    return [("", f"{name} is taken by {owner}; give this report another name.")]
-
-
-def _lens_problems(role: str, lenses: Collection[str]) -> list[tuple[str, str]]:
-    """Why the ``role`` a report queues a task for is refused, if it is: it isn't among the
-    ``lenses``, the enabled roles granted ``report_finding``."""
-    if role in lenses:
-        return []
-    known = f"those are {', '.join(lenses)}" if lenses else "none is"
-    return [(".role", f"{role} isn't an enabled role granted report_finding; {known}.")]
-
-
-def _report_set_problems(name: str, sets: Collection[str]) -> list[tuple[str, str]]:
-    """Why the set ``name`` a report names is refused, if it is: it isn't among ``sets``, those
-    a step is in, in the proposal or the project."""
-    if name in sets:
-        return []
-    known = f"the sets are {', '.join(sets)}" if sets else "no step is in a set"
-    return [(".set", f"{name} isn't a set in the proposal or the project; {known}.")]
-
-
-def _tasks_of(roles: Sequence[str]) -> str:
-    """The tasks a trigger listing ``roles`` queues, in words: ``a coder's task``, or ``tasks
-    for style-reviewer, drift-reviewer and scaling-reviewer``."""
-    if len(roles) == 1:
-        return f"a {roles[0]}'s task"
-    return f"tasks for {join_in_words(roles)}"
 
 
 def check_triggers(

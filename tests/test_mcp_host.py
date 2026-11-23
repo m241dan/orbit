@@ -116,7 +116,6 @@ async def test_offers_orbit_tools_with_their_arguments() -> None:
         severity = tools["report_finding"].input_schema["properties"]["severity"]
         assert severity["enum"] == ["blocking", "normal"]
         assert tools["propose_task"].input_schema["required"] == ["title", "prompt"]
-        assert tools["propose_checks"].input_schema["required"] == ["steps"]
         assert tools["read_skill"].input_schema["required"] == ["skill", "file"]
         assert all(tool.description for tool in tools.values())
 
@@ -137,17 +136,6 @@ async def test_propose_task_says_to_name_the_skills_the_tasks_coder_needs() -> N
         "Name in skills what the task's coder needs beyond its role's own: the language and kind"
         " of the code it changes, and the project's skills that bear on it."
     ) in (tools["propose_task"].description or "")
-
-
-async def test_propose_checks_says_the_user_decides_before_orbit_runs_the_steps() -> None:
-    async with serving(RecordingHandler()) as url, connected(url) as client:
-        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-    description = " ".join((tools["propose_checks"].description or "").split())
-    assert (
-        "The user sees the proposal first; if they accept it, orbit runs the setup and each"
-        " step, which can take minutes: wait for the reply."
-    ) in description
-    assert "then the user decides" not in description
 
 
 async def test_read_skill_says_it_reads_a_file_of_ones_skills_by_their_names() -> None:
@@ -203,42 +191,6 @@ async def test_passes_calls_with_the_token_to_the_handler_and_returns_its_text()
         ("move_draft", {"task_id": "5", "before": "3"}),
         ("move_draft", {"task_id": "5", "before": None}),
         ("read_skill", {"skill": "code-style", "file": "testing.md"}),
-        (
-            "propose_checks",
-            {
-                "steps": [{"name": "Lint", "command": ["ruff", "check"]}],
-                "setup": {"command": ["uv", "sync"], "watch": ["uv.lock"]},
-            },
-        ),
-        (
-            "propose_checks",
-            {
-                "steps": [
-                    {"name": "Lint", "command": ["ruff", "check"]},
-                    {"name": "Mutants", "command": ["mutmut", "run"], "set": "mutation"},
-                ],
-                "setup": None,
-                "sets": {"mutation": True},
-                "triggers": {
-                    "mutants": {
-                        "on": "manual",
-                        "checks": "mutation",
-                        "every": 2,
-                        "manual": True,
-                        "label": "Mutants",
-                        "enabled": False,
-                    }
-                },
-                "reports": {
-                    "mutation-report": {
-                        "set": "mutation",
-                        "role": "tests-reviewer",
-                        "status": "any",
-                        "prompt": "Report {output}.",
-                    }
-                },
-            },
-        ),
     ],
 )
 async def test_every_tool_passes_its_call_through(tool: str, arguments: dict[str, Any]) -> None:
@@ -259,14 +211,6 @@ async def test_a_suggestion_without_findings_or_severity_passes_none_and_normal(
             {"title": "Add tests", "prompt": "Cover it.", "findings": [], "severity": "normal"},
         )
     ]
-
-
-async def test_a_proposal_without_setup_passes_none() -> None:
-    handler = RecordingHandler()
-    steps = [{"name": "Tests", "command": ["pytest"]}]
-    async with serving(handler) as url, connected(url) as client:
-        await client.call_tool("propose_checks", {"steps": steps})
-    assert handler.calls == [("tok-1", "propose_checks", {"steps": steps, "setup": None})]
 
 
 async def test_a_proposed_task_without_skills_passes_none() -> None:

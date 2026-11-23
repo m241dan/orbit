@@ -21,7 +21,6 @@ from orbit.tui.event_stream import event_batches
 from orbit.tui.footer import KeyFooter
 from orbit.tui.link import LinkHost
 from orbit.tui.panels import UsagePanel, VerificationPanel
-from orbit.tui.proposals import ProposalHost
 from orbit.tui.reason import ReasonScreen
 from orbit.tui.reports import ReportsHost
 from orbit.tui.sessions import SessionsHost
@@ -125,7 +124,6 @@ class OrbitApp(App[None], inherit_bindings=False):
         self._link = link
         self._opening = opening
         self._telemetry = telemetry
-        self._proposals = ProposalHost(self.push_screen)
         self._approvals = ApprovalHost(self.push_screen)
         self._sessions = SessionsHost(
             self.push_screen, self._send, lambda: self._frontend.router.show_viewing()
@@ -209,7 +207,6 @@ class OrbitApp(App[None], inherit_bindings=False):
             agents=self._agents.agents,
             place=self._sessions,
             workspaces=self._workspaces,
-            proposals=self._proposals,
             approvals=self._approvals,
             pickers=self._pickers.model,
             halt=self._halt,

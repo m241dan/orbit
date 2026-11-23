@@ -3,7 +3,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from orbit.agent.domain.checks import ChecksProposal, describe_checks
 from orbit.protocol import TaskSpec
 
 # Git's conventional limit for a subject line, and how much of the task to quote below it.
@@ -53,15 +52,3 @@ def _lead(prompt: str) -> str:
 
 def _first_line(text: str) -> str:
     return text.strip().split("\n", 1)[0].strip()
-
-
-def configure_message(checks: ChecksProposal) -> str:
-    """The message committing accepted ``checks``: each step listed, then the setup, as
-    :func:`~orbit.agent.domain.checks.describe_checks` describes them, the steps in named sets
-    grouped by set with the triggers that run them and the reports routing them to lenses, and
-    the reports on sets kept as configured, each under its set, before the setup."""
-    triggers = checks.trigger_settings | checks.report_settings
-    described = describe_checks(
-        checks.task_checks, checks.setup, checks.check_sets, triggers, reports="all"
-    )
-    return "Configure verification steps\n\n" + described

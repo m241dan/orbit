@@ -156,7 +156,6 @@ def opened(summary: SessionSummary) -> Snapshot:
         tasks=(),
         steps=(),
         review=None,
-        proposals=(),
         agents=(),
     )
 
@@ -315,7 +314,7 @@ CODER = RunningAgent(
     agent_id="agent-3",
     role="coder",
     task_id="1",
-    open_requests=(OpenRequest(request_id="r1", tool="propose_checks"),),
+    open_requests=(OpenRequest(request_id="r1", tool="complete_task"),),
 )
 
 
@@ -330,6 +329,5 @@ SNAPSHOT = Snapshot(
     steps=(StepState(name="Unit tests", status="running"),),
     steps_title="Startup check",
     review=ReviewStatus(paused=True, open_batches=0),
-    proposals=(),
     agents=(CODER,),
 )

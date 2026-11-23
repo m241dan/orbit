@@ -6,7 +6,7 @@ ran out.
 """
 
 from orbit.agent.domain.agent_task import Phase
-from orbit.agent.domain.verification import VerificationStep, failure_reason, failure_report
+from orbit.agent.domain.verification import VerificationStep, failure_reason
 from orbit.protocol import AGENT_FAILED, TIMED_OUT, TaskStatus
 
 Ending = tuple[str, str]
@@ -16,8 +16,6 @@ STOPPED_BY_YOU = "Stopped by you"
 """Why a task the user stopped, with ctrl+s or by cancelling its agent, is cancelled."""
 REVIEW_STOPPED_BY_YOU = "Review stopped by you"
 """Why a review whose reviewer the user cancelled is cancelled."""
-ENDED_AT_PROPOSAL = "Ended at the checks proposal"
-"""Why a task the user ended while deciding on its proposal of checks is cancelled."""
 CANCELLED = "Cancelled"
 """Why a task cancelled any other way, such as by orbit quitting, is cancelled."""
 BUG = "Error: orbit hit a bug running this task"
@@ -34,9 +32,6 @@ CANCELLED_AT_UPGRADE = frozenset({QUEUED_BEFORE_LENSES, QUEUED_FOR_RETIRED_ROLE}
 """Why the tasks an upgrade cancels as their session opens are cancelled."""
 WORK_GONE = "The work it fixes isn't in the coder's tree any more; look for it in git stash list."
 """Why a fix whose tree no longer holds the work it fixes gives up before an agent starts."""
-NO_PROPOSAL = "Ended without an accepted proposal"
-"""Why a task whose agent's proposal of checks was never accepted, nor last failed, is
-unverified."""
 
 STATUSES: dict[Phase, TaskStatus] = {
     "assigned": "error",
@@ -45,7 +40,6 @@ STATUSES: dict[Phase, TaskStatus] = {
     "done": "completed",
     "fallback": "unverified",
     "gave_up": "gave_up",
-    "ended": "cancelled",
 }
 """What a task ends as when its agent's run leaves its work in each phase."""
 
@@ -95,45 +89,29 @@ def timeout_ending(
 
 def run_ending(status: TaskStatus, phase: Phase, given_up: str, failed: str | None) -> Ending:
     """Why an agent's run that left its work in ``phase`` ended its task as ``status``, other
-    than for failing verification: the agent ``given_up`` for that reason, the error message
-    ``failed`` (or else what the phase says went wrong), or the user ending it at its proposal,
-    the only way a run ends cancelled rather than being cancelled. Nothing for any other."""
+    than for failing verification: the agent ``given_up`` for that reason, or the error message
+    ``failed`` (or else what the phase says went wrong). Nothing for any other."""
     match status:
         case "gave_up":
             return gave_up(given_up)
         case "error":
             return error(failed or PHASE_ERRORS[phase])
-        case "cancelled":
-            return ENDED_AT_PROPOSAL, ""
     return "", ""
 
 
 def task_ending(
     phase: Phase,
     failure: tuple[VerificationStep, str] | None,
-    proposal_failure: tuple[VerificationStep, str] | None,
     given_up: str,
     failed: str | None,
 ) -> tuple[TaskStatus, Ending]:
     """The status a task ends as when its agent's run leaves its work in ``phase``, and why: the
-    step that last ``failure`` if it fell back for one, its proposal that was never accepted
-    (last failing as ``proposal_failure``) if it fell back without one, or else how the run
-    ended, the agent ``given_up`` for that reason or with the error message ``failed``."""
+    step that last ``failure`` if it fell back for one, or else how the run ended, the agent
+    ``given_up`` for that reason or with the error message ``failed``."""
     status = STATUSES[phase]
     if status == "unverified" and failure is not None:
         return status, failure_reason(*failure)
-    if status == "unverified":
-        return status, unaccepted(proposal_failure)
     return status, run_ending(status, phase, given_up, failed)
-
-
-def unaccepted(failed: tuple[VerificationStep, str] | None) -> Ending:
-    """Why a task ended unverified without its proposal of checks accepted: its last proposal
-    ``failed`` when tried, at that step with that output, or else :data:`NO_PROPOSAL`."""
-    if failed is None:
-        return NO_PROPOSAL, ""
-    step, output = failed
-    return f"Proposed check {step.name} failed", failure_report(step, output)
 
 
 def _headed(heading: str, text: str) -> str:

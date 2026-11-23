@@ -12,7 +12,6 @@ from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.lanes import OPEN_GATE, SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outbox import EventSink
-from orbit.agent.application.proposals import FrontendReview
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.settings import SessionSettings
@@ -39,13 +38,11 @@ from orbit.protocol import (
     CancelAgent,
     CancelTurn,
     DecideApproval,
-    DecideProposal,
     DecideToolCall,
     EditTask,
     ErrorOccurred,
     FireTrigger,
     MessageSent,
-    ProposalDecided,
     ReleaseHold,
     RemoveTask,
     ResetConversation,
@@ -71,7 +68,6 @@ WorkCommand = (
     | RemoveTask
     | FireTrigger
     | CancelAgent
-    | DecideProposal
     | DecideApproval
     | DecideToolCall
 )
@@ -84,7 +80,7 @@ QueuedWork = RunTasks | FireTrigger | ReleaseHold
 class CommandParts:
     """What the work commands act on: the session's ``settings``, the ``events`` it publishes
     into, its ``tasks``, its conversational roles' ``seats``, the work lane's ``turns``, its
-    review ``lane``, if any, the ``proposals`` waiting for the user, the ``desk`` running its
+    review ``lane``, if any, the ``desk`` running its
     agents and the ``startup`` check, if any; ``save`` saves the session and ``reviews_changed``
     saves its review state; the agents' calls held for approval are in ``tool_calls``; the
     session's ``gate`` says whether another orbit owns the
@@ -98,7 +94,6 @@ class CommandParts:
     seats: ConversationSeats
     turns: WorkTurns
     lane: ReviewLane | None
-    proposals: FrontendReview
     desk: AgentDesk | None
     startup: StartupCheck | None
     save: Callable[[], Awaitable[None]]
@@ -211,8 +206,8 @@ class WorkCommands:
                 await self._handle_tasks(command)
             case EditTask() | AcceptTask() | RemoveTask():
                 await self._handle_board(command)
-            case FireTrigger() | CancelAgent() | DecideProposal() | ResetConversation():
-                await self._handle_agents(command, command_id)
+            case FireTrigger() | CancelAgent() | ResetConversation():
+                await self._handle_agents(command)
             case _:
                 assert_never(command)
 
@@ -398,16 +393,10 @@ class WorkCommands:
         else:
             self._parts.seats.cancel(lane)
 
-    async def _handle_agents(
-        self,
-        command: FireTrigger | CancelAgent | DecideProposal | ResetConversation,
-        command_id: str,
-    ) -> None:
+    async def _handle_agents(self, command: FireTrigger | CancelAgent | ResetConversation) -> None:
         match command:
             case CancelAgent(agent_id=agent_id):
                 await self._cancel_agent(agent_id)
-            case DecideProposal():
-                await self._decide(command, command_id)
             case FireTrigger():
                 await self._fire_trigger(command)
             case ResetConversation():
@@ -438,22 +427,6 @@ class WorkCommands:
         if command.input:
             raise Refused(INVALID, f"The {command.trigger} trigger takes no input.")
         self._check_super_review()
-
-    async def _decide(self, command: DecideProposal, command_id: str) -> None:
-        """Settle the proposal ``command`` decides and publish the decision; refused when none
-        is waiting."""
-        proposal = self._parts.proposals.decide(command)
-        if proposal is None:
-            message = f"No proposal is waiting for task {command.task_id!r}."
-            raise Refused(UNKNOWN, message)
-        decided = ProposalDecided(
-            command_id=command_id,
-            agent_id=proposal.agent_id,
-            task_id=command.task_id,
-            action=command.action,
-            feedback=command.feedback,
-        )
-        await self._parts.events.put(decided)
 
     async def _cancel_agent(self, agent_id: str) -> None:
         """Stop the startup check, a set's run, or the task of an agent in a lane that starts by

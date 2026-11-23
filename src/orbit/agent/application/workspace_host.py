@@ -7,7 +7,7 @@ ports to do it, and reports what happened as events.
 
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from orbit.agent.application.closing import close_all
@@ -45,12 +45,10 @@ from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
     CoderTree,
     Fallback,
-    ProposalReview,
     RepositoryLock,
     SessionStore,
     UsageLedger,
 )
-from orbit.agent.application.proposals import FrontendReview
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
@@ -156,13 +154,6 @@ def _verifier(
     verifier = Verifier(verification, tasks, events.put, agents.tree if agents else None)
     verifier.telemetry = telemetry
     return verifier
-
-
-def _reviewed(agents: Agents | None, review: ProposalReview) -> Agents | None:
-    """``agents``, with proposals going to ``review`` unless they already go somewhere."""
-    if agents is None or agents.proposal_review is not None:
-        return agents
-    return replace(agents, proposal_review=review)
 
 
 NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
@@ -404,8 +395,7 @@ class WorkspaceHost:
         self._opening = Background("session start", self._events.put)
         self._tasks = Tasks(TaskBoard(), self._events.put, self._save)
         self._board = self._tasks.board
-        self._proposals = FrontendReview(self._events.put, self._agent_on)
-        agents = _reviewed(parts.agents, self._proposals)
+        agents = parts.agents
         self._verifier = _verifier(
             parts.verification, self._tasks, self._events, agents, parts.telemetry
         )
@@ -607,7 +597,6 @@ class WorkspaceHost:
             self._settings,
             self._seats,
             self._board,
-            self._proposals,
             self._turns,
             self._lanes,
             self._lane,
@@ -694,7 +683,6 @@ class WorkspaceHost:
             self._seats,
             self._turns,
             self._lane,
-            self._proposals,
             self._desk,
             self._startup,
             self._save,
@@ -819,8 +807,8 @@ class WorkspaceHost:
         return holds, self._set_runs(verification, tree, holds)
 
     def _set_runs(self, verification: Verification, tree: CoderTree, holds: MergeHolds) -> SetRuns:
-        """The runs of the named sets of ``verification``, and of those accepted checks add, that
-        triggers naming them ask for, in snapshots of the base of ``tree``, traced with this
+        """The runs of the named sets of ``verification``, and of those a reloaded config adds,
+        that triggers naming them ask for, in snapshots of the base of ``tree``, traced with this
         host's telemetry, the runs of those that hold merges holding them while they fail, as
         ``holds`` keeps them, and each run that ends raising ``set_finished``."""
         site = SetSite(
@@ -835,7 +823,7 @@ class WorkspaceHost:
 
     def _merge_holds(self, verification: Verification, tree: CoderTree) -> MergeHolds:
         """The holds on merges of the named sets of ``verification`` that hold them, and of those
-        accepted checks have hold them, kept in the store, each queuing as many fixes as
+        a reloaded config has hold them, kept in the store, each queuing as many fixes as
         verification's fallback fixes, a fix listing the commits of ``tree``; the review lane's
         merge passes filing blocking tasks hold them too."""
         desk = self._desk
@@ -1223,11 +1211,6 @@ class WorkspaceHost:
         self._seats.restart_expiry()
         self._tool_calls.unpause()
 
-    def _agent_on(self, task_id: str) -> str:
-        """The agent working on task ``task_id``; only asked while one is."""
-        assert self._desk is not None  # Only agents propose.
-        return self._desk.working_on(task_id).id
-
     def _trigger_engine(self) -> TriggerEngine | None:
         """What fires the agents' triggers on events, queuing their tasks on the session's board
         and running each in its role's lane if that starts by itself, or running the startup
@@ -1484,7 +1467,7 @@ class WorkspaceHost:
 
     def _verification_state(self) -> VerificationState:
         """What verification is now, as ``session_started`` says it: configured with at least
-        one step, missing with none, until accepted checks set some."""
+        one step, missing with none, until a reloaded config sets some."""
         return verification_state(self._verifier.verification.steps)
 
     async def _leftovers(self) -> list[str]:

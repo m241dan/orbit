@@ -17,7 +17,6 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     MessageSent,
-    ProposalDecided,
     RunningAgent,
     StepState,
     TaskState,
@@ -40,7 +39,6 @@ from orbit.tui.view.events import (
 )
 from orbit.tui.view.log import Entry
 from orbit.tui.view.progress import TaskProgress, progress_entry
-from orbit.tui.view.proposals import decision_entry
 from orbit.tui.view.rules import exit_rule, reset_entry, turn_rule_entry
 from orbit.tui.view.tabs import stopped_callers, unlogged_agents
 from orbit.tui.view.transcript import (
@@ -64,15 +62,11 @@ from orbit.tui.view.turns import (
 ConversationEvent = TurnEvent | CommandRefused
 """Events of an agent's turns, and refused commands, shown as errors."""
 
-UserEvent = MessageSent | ProposalDecided
-"""What the user said: their messages to agents and their decisions on proposals."""
-
-ShownEvent = FeedEvent | CommandRefused | UserEvent
+ShownEvent = FeedEvent | CommandRefused | MessageSent
 """Events the conversation shows as entries: those it shows as they come, and the answers the
 command desk hands it."""
 
 _CONVERSATION_EVENTS: tuple[type[ConversationEvent], ...] = get_args(ConversationEvent)
-_USER_EVENTS: tuple[type[UserEvent], ...] = get_args(UserEvent)
 _SHOWN_EVENTS: tuple[type[ShownEvent], ...] = get_args(ShownEvent)
 """The classes in each grouping, for ``isinstance``."""
 
@@ -224,7 +218,7 @@ class ConversationFeed:
             self._render_progress(event)
         elif in_group(event, ACTIVITY_EVENTS):
             self._render_activity(event)
-        elif in_group(event, _USER_EVENTS):
+        elif isinstance(event, MessageSent):
             self._render_user(event)
         elif in_group(event, CONSULTATION_EVENTS):
             self._render_consultation(event)
@@ -307,13 +301,9 @@ class ConversationFeed:
             case _:
                 assert_never(event)
 
-    def _render_user(self, event: UserEvent) -> None:
-        """Show the user's message as a prompt to its agent, or their decision on a proposal
-        as orbit's note to the agent that proposed it."""
-        if isinstance(event, MessageSent):
-            self.append(event.text, "prompt", event.agent)
-        else:
-            self.append(*decision_entry(event.agent_id, event), event.agent_id)
+    def _render_user(self, event: MessageSent) -> None:
+        """Show the user's message as a prompt to its agent."""
+        self.append(event.text, "prompt", event.agent)
 
     def _render_progress(self, event: TaskProgress) -> None:
         """Note a task run's progress in the transcript: under the tab its agent writes into,

@@ -1,27 +1,20 @@
 """The frontend replacing what it shows with a snapshot of the open session, without Textual: the
-sidebar and prompt, the transcript and its tabs, the calls replayed, and the proposals waiting
-and the user's decisions on them."""
+sidebar and prompt, the transcript and its tabs, and the calls replayed."""
 
 from orbit.protocol import (
     PLANNER,
     PLANNER_LANE,
-    UNKNOWN,
-    AgentExited,
     AgentRequest,
     AgentStarted,
     AssistantMessage,
     BusyChanged,
-    ChecksProposed,
     CommandAccepted,
     CommandRefused,
     ConversationReset,
-    DecideProposal,
     Event,
     EventEnvelope,
     MessageSent,
     Notice,
-    ProposalDecided,
-    ProposedStep,
     RunningAgent,
     SessionSummary,
     StepState,
@@ -34,11 +27,6 @@ from orbit.protocol import (
 from orbit.tui.view.agents import AgentRow
 from tests.frontend_fakes import Shell
 from tests.tui_fakes import CODER, PINNED, SNAPSHOT, STRIP, TASKS, opened
-
-PROPOSAL = ChecksProposed(
-    agent_id="agent-3", task_id="1", steps=(ProposedStep(name="Lint", command=("ruff",)),)
-)
-ACCEPT = DecideProposal(task_id="1", action="accept")
 
 
 def logged(*events: Event) -> tuple[EventEnvelope, ...]:
@@ -79,17 +67,6 @@ def call_statuses(shell: Shell, key: str | None) -> list[str]:
     return [entry.call.status for entry in entries if entry.call is not None]
 
 
-def decided_by(shell: Shell, agent: str) -> bool:
-    """Whether the conversation notes a decision on ``agent``'s proposal."""
-    return any(text.startswith(f"orbit → {agent}") for text, _ in shell.entries())
-
-
-async def decide(shell: Shell, decision: DecideProposal | None = ACCEPT) -> None:
-    """Have the user decide on the proposal shown, or close it undecided."""
-    await shell.proposals.decide(decision)
-    await shell.settle()
-
-
 async def test_a_snapshot_shows_its_tasks_busy_planner_agents_and_steps() -> None:
     shell = Shell()
     await shell.feed(SNAPSHOT)
@@ -97,7 +74,7 @@ async def test_a_snapshot_shows_its_tasks_busy_planner_agents_and_steps() -> Non
     assert shell.task_view.usage == "session: 2k tok · $2.00"
     assert shell.marks.title == "Prompt · planner · busy"
     assert shell.marks.subtitle == "planner's model: opus · new tasks' tools: read + web"
-    assert shell.agents.rows == (AgentRow("agent-3", "coder", "1", (("r1", "propose_checks"),)),)
+    assert shell.agents.rows == (AgentRow("agent-3", "coder", "1", (("r1", "complete_task"),)),)
     assert shell.agents_view.review == "review: paused"
     assert (shell.steps.steps, shell.steps.title) == (SNAPSHOT.steps, "Startup check")
     assert shell.window.title == "Conversation — auth rework"
@@ -139,16 +116,13 @@ async def test_a_snapshots_transcript_shows_its_turns_and_tool_calls_in_their_ta
     assert shell.tab_entries(None)[0] == "Two tasks, then."
 
 
-async def test_a_snapshots_transcript_shows_the_users_prompt_and_decision() -> None:
+async def test_a_snapshots_transcript_shows_the_users_prompt() -> None:
     shell = Shell()
     prompt = MessageSent(command_id="m", agent=PLANNER, text="add a login page")
-    decision = ProposalDecided(command_id="d", agent_id="agent-3", task_id="1", action="end")
-    transcript = logged(prompt, *PLANNER_TURN, CODER_CALL[0], decision)
+    transcript = logged(prompt, *PLANNER_TURN, CODER_CALL[0])
     await shell.feed(SNAPSHOT.model_copy(update={"transcript": transcript}))
     assert shell.tab_entries(PLANNER)[:2] == ["add a login page", "Two tasks, then."]
     assert shell.tab_entries(None)[0] == "add a login page"
-    assert shell.tab_entries(None)[-1] == "orbit → agent-3: task ended"
-    assert shell.tab_entries("coder")[-1] == "orbit → agent-3: task ended"
 
 
 async def test_a_later_snapshot_of_another_session_replaces_the_transcript() -> None:
@@ -301,141 +275,3 @@ async def test_a_snapshots_transcript_shows_a_reset_and_a_refusal_as_they_were_s
     live = shell.entries()
     await shell.feed(SNAPSHOT.model_copy(update={"transcript": tail}))
     assert shell.entries() == live
-
-
-async def test_a_snapshot_with_a_waiting_proposal_shows_it() -> None:
-    shell = Shell()
-    await shell.feed(SNAPSHOT.model_copy(update={"proposals": (PROPOSAL,)}))
-    assert shell.proposals.shown == PROPOSAL
-
-
-async def test_a_snapshot_still_waiting_on_the_shown_proposal_keeps_it() -> None:
-    shell = Shell()
-    await shell.feed(PROPOSAL)
-    await shell.feed(SNAPSHOT.model_copy(update={"proposals": (PROPOSAL,)}))
-    assert (shell.proposals.opened, shell.proposals.closed) == ([PROPOSAL], [])
-
-
-async def test_a_snapshot_without_the_shown_proposal_closes_it() -> None:
-    shell = Shell()
-    await shell.feed(PROPOSAL)
-    await shell.feed(SNAPSHOT)
-    assert shell.proposals.shown is None
-    assert shell.wire.commands == []
-
-
-async def test_a_snapshot_with_another_proposal_shows_that_one_in_place_of_the_shown() -> None:
-    shell = Shell()
-    other = PROPOSAL.model_copy(update={"task_id": "2"})
-    await shell.feed(PROPOSAL)
-    await shell.feed(SNAPSHOT.model_copy(update={"proposals": (other,)}))
-    assert shell.proposals.shown == other
-    await decide(shell)
-    assert shell.proposals.shown is None
-
-
-async def test_the_proposal_event_after_a_snapshot_showing_it_shows_it_once() -> None:
-    shell = Shell()
-    await shell.feed(SNAPSHOT.model_copy(update={"proposals": (PROPOSAL,)}))
-    await shell.feed(PROPOSAL)
-    assert shell.proposals.opened == [PROPOSAL]
-    await decide(shell)
-    assert shell.wire.commands == [ACCEPT]
-    assert shell.proposals.shown is None
-
-
-async def test_another_proposal_event_while_one_is_shown_waits_for_it() -> None:
-    shell = Shell()
-    other = PROPOSAL.model_copy(update={"task_id": "2"})
-    await shell.feed(SNAPSHOT.model_copy(update={"proposals": (PROPOSAL,)}))
-    await shell.feed(other)
-    assert shell.proposals.shown == PROPOSAL
-    await decide(shell)
-    assert shell.proposals.shown == other
-
-
-async def test_a_refused_decision_drops_its_entry_and_shows_the_proposal_again() -> None:
-    shell = Shell()
-    await shell.feed(PROPOSAL)
-    await decide(shell)
-    assert shell.proposals.shown is None
-    await shell.refuse("busy", "Not now.")
-    assert shell.entries()[-1] == ("Not now.", "error")
-    assert not decided_by(shell, "agent-3")
-    assert shell.proposals.shown == PROPOSAL
-
-
-async def test_two_decisions_in_flight_each_hear_their_own_outcome() -> None:
-    shell = Shell()
-    other = PROPOSAL.model_copy(update={"agent_id": "agent-4", "task_id": "2"})
-    await shell.feed(PROPOSAL, other)
-    await decide(shell)
-    await decide(shell, DecideProposal(task_id="2", action="accept"))
-    first, second = shell.wire.sent
-    refused = CommandRefused(command_id=first.command_id, code="busy", message="Not now.")
-    await shell.feed(CommandAccepted(command_id=second.command_id), refused)
-    assert not decided_by(shell, "agent-3")
-    assert decided_by(shell, "agent-4")
-    assert shell.proposals.shown == PROPOSAL
-
-
-async def test_a_decision_refused_as_unknown_drops_its_entry_and_leaves_the_proposal_closed() -> (
-    None
-):
-    shell = Shell()
-    await shell.feed(PROPOSAL)
-    await decide(shell)
-    message = "No proposal is waiting for task 1."
-    await shell.refuse(UNKNOWN, message)
-    assert shell.entries()[-1] == (message, "error")
-    assert not decided_by(shell, "agent-3")
-    assert shell.proposals.shown is None
-
-
-async def test_a_decision_whose_agent_exits_before_its_refusal_leaves_the_proposal_closed() -> None:
-    shell = Shell()
-    await shell.feed(PROPOSAL)
-    await decide(shell)
-    sent = shell.wire.sent[-1].command_id
-    refused = CommandRefused(command_id=sent, code="busy", message="Not now.")
-    await shell.feed(AgentExited(agent_id="agent-3", reason="killed"), refused)
-    assert not decided_by(shell, "agent-3")
-    assert shell.proposals.shown is None
-
-
-async def test_a_refused_decision_reopens_a_new_proposal_from_a_reused_agent_id() -> None:
-    shell = Shell()
-    await shell.feed(AgentExited(agent_id="agent-3", reason="finished"), PROPOSAL)
-    await decide(shell)
-    await shell.refuse("busy", "Not now.")
-    assert shell.proposals.shown == PROPOSAL
-
-
-async def test_a_refused_decision_reopens_a_snapshot_proposal_from_a_reused_agent_id() -> None:
-    shell = Shell()
-    waiting = SNAPSHOT.model_copy(update={"proposals": (PROPOSAL,)})
-    await shell.feed(AgentExited(agent_id="agent-3", reason="finished"), waiting)
-    await decide(shell)
-    await shell.refuse("busy", "Not now.")
-    assert shell.proposals.shown == PROPOSAL
-
-
-async def test_a_decision_that_failed_to_send_drops_its_entry_and_shows_the_proposal_again() -> (
-    None
-):
-    shell = Shell()
-    shell.wire.send_error = RuntimeError("the backend is gone")
-    await shell.feed(PROPOSAL)
-    await decide(shell)
-    assert shell.entries() == [("Couldn't send the command: the backend is gone", "error")]
-    assert shell.proposals.shown == PROPOSAL
-
-
-async def test_an_accepted_decision_keeps_its_entry_and_shows_the_next_proposal() -> None:
-    shell = Shell()
-    other = PROPOSAL.model_copy(update={"task_id": "2"})
-    await shell.feed(PROPOSAL, other)
-    await decide(shell)
-    await shell.accept_last()
-    assert shell.entries() == [("orbit → agent-3: proposal accepted", "agent")]
-    assert shell.proposals.shown == other

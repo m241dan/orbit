@@ -729,72 +729,6 @@
       "title": "Catalog",
       "type": "object"
     },
-    "ChecksProposed": {
-      "description": "Agent ``agent_id`` proposed these checks for task ``task_id``, and they all passed on\nthe current code; the user decides on them with ``DecideProposal``. ``sets`` says whether\neach named set the steps are in holds merges, by name, ``triggers`` are those it\nproposed to run the checks, by name, and ``reports`` the sets' runs it proposed to route to\nlens roles, by name.",
-      "properties": {
-        "agent_id": {
-          "title": "Agent Id",
-          "type": "string"
-        },
-        "reports": {
-          "additionalProperties": {
-            "$ref": "#/$defs/ProposedReport"
-          },
-          "title": "Reports",
-          "type": "object"
-        },
-        "sets": {
-          "additionalProperties": {
-            "type": "boolean"
-          },
-          "title": "Sets",
-          "type": "object"
-        },
-        "setup": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ProposedSetup"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "steps": {
-          "items": {
-            "$ref": "#/$defs/ProposedStep"
-          },
-          "title": "Steps",
-          "type": "array"
-        },
-        "task_id": {
-          "title": "Task Id",
-          "type": "string"
-        },
-        "triggers": {
-          "additionalProperties": {
-            "$ref": "#/$defs/ProposedTrigger"
-          },
-          "title": "Triggers",
-          "type": "object"
-        },
-        "type": {
-          "const": "checks_proposed",
-          "default": "checks_proposed",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "agent_id",
-        "task_id",
-        "steps",
-        "type"
-      ],
-      "title": "ChecksProposed",
-      "type": "object"
-    },
     "CommandAccepted": {
       "description": "Command ``command_id`` was handled; the events its handling published came before.",
       "properties": {
@@ -835,7 +769,6 @@
               "cancel_agent": "#/$defs/CancelAgent",
               "cancel_turn": "#/$defs/CancelTurn",
               "decide_approval": "#/$defs/DecideApproval",
-              "decide_proposal": "#/$defs/DecideProposal",
               "decide_tool_call": "#/$defs/DecideToolCall",
               "delete_report": "#/$defs/DeleteReport",
               "delete_session": "#/$defs/DeleteSession",
@@ -897,9 +830,6 @@
             },
             {
               "$ref": "#/$defs/CancelAgent"
-            },
-            {
-              "$ref": "#/$defs/DecideProposal"
             },
             {
               "$ref": "#/$defs/DecideApproval"
@@ -1193,42 +1123,6 @@
       "title": "DecideApproval",
       "type": "object"
     },
-    "DecideProposal": {
-      "description": "The user's decision on the checks proposed for task ``task_id``; ``feedback`` says what\nto change when the ``action`` is ``revise``.",
-      "properties": {
-        "action": {
-          "enum": [
-            "accept",
-            "revise",
-            "end"
-          ],
-          "title": "Action",
-          "type": "string"
-        },
-        "feedback": {
-          "default": "",
-          "title": "Feedback",
-          "type": "string"
-        },
-        "task_id": {
-          "title": "Task Id",
-          "type": "string"
-        },
-        "type": {
-          "const": "decide_proposal",
-          "default": "decide_proposal",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "task_id",
-        "action",
-        "type"
-      ],
-      "title": "DecideProposal",
-      "type": "object"
-    },
     "DecideToolCall": {
       "description": "The user's ``decision`` on the agent's call ``call`` to an MCP tool, held for approval as\n``ToolCallHeld`` said. The first decision applies; refused with ``unknown`` once it's decided,\nor for a call that isn't held.",
       "properties": {
@@ -1507,7 +1401,6 @@
               "assistant_message": "#/$defs/AssistantMessage",
               "busy_changed": "#/$defs/BusyChanged",
               "catalog": "#/$defs/Catalog",
-              "checks_proposed": "#/$defs/ChecksProposed",
               "command_accepted": "#/$defs/CommandAccepted",
               "command_refused": "#/$defs/CommandRefused",
               "consultation_answered": "#/$defs/ConsultationAnswered",
@@ -1523,7 +1416,6 @@
               "ownership_offered": "#/$defs/OwnershipOffered",
               "ownership_taken": "#/$defs/OwnershipTaken",
               "progress_noted": "#/$defs/ProgressNoted",
-              "proposal_decided": "#/$defs/ProposalDecided",
               "report_shown": "#/$defs/ReportShown",
               "reports_listed": "#/$defs/ReportsListed",
               "review_status": "#/$defs/ReviewStatus",
@@ -1628,12 +1520,6 @@
             },
             {
               "$ref": "#/$defs/ReviewStatus"
-            },
-            {
-              "$ref": "#/$defs/ChecksProposed"
-            },
-            {
-              "$ref": "#/$defs/ProposalDecided"
             },
             {
               "$ref": "#/$defs/UsageChanged"
@@ -2201,197 +2087,6 @@
         "type"
       ],
       "title": "ProgressNoted",
-      "type": "object"
-    },
-    "ProposalDecided": {
-      "description": "The user's decision on agent ``agent_id``'s checks proposed for task ``task_id``, sent\nas command ``command_id``, was recorded: the ``action``, with the ``feedback`` saying what\nto change when it's ``revise``.",
-      "properties": {
-        "action": {
-          "enum": [
-            "accept",
-            "revise",
-            "end"
-          ],
-          "title": "Action",
-          "type": "string"
-        },
-        "agent_id": {
-          "title": "Agent Id",
-          "type": "string"
-        },
-        "command_id": {
-          "title": "Command Id",
-          "type": "string"
-        },
-        "feedback": {
-          "default": "",
-          "title": "Feedback",
-          "type": "string"
-        },
-        "task_id": {
-          "title": "Task Id",
-          "type": "string"
-        },
-        "type": {
-          "const": "proposal_decided",
-          "default": "proposal_decided",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "command_id",
-        "agent_id",
-        "task_id",
-        "action",
-        "type"
-      ],
-      "title": "ProposalDecided",
-      "type": "object"
-    },
-    "ProposedReport": {
-      "description": "A report an agent proposed, a trigger queuing a task for the lens ``role`` when a run of\nthe named ``set`` finishes with the ``status`` it takes, with the inline ``prompt``, which\nmay use ``{set}``, ``{status}``, ``{commit}`` and ``{output}``.",
-      "properties": {
-        "prompt": {
-          "title": "Prompt",
-          "type": "string"
-        },
-        "role": {
-          "title": "Role",
-          "type": "string"
-        },
-        "set": {
-          "title": "Set",
-          "type": "string"
-        },
-        "status": {
-          "default": "failed",
-          "enum": [
-            "failed",
-            "any"
-          ],
-          "title": "Status",
-          "type": "string"
-        }
-      },
-      "required": [
-        "set",
-        "role",
-        "prompt"
-      ],
-      "title": "ProposedReport",
-      "type": "object"
-    },
-    "ProposedSetup": {
-      "description": "The setup an agent proposed: its ``command``, and the files whose changes rerun it.",
-      "properties": {
-        "command": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Command",
-          "type": "array"
-        },
-        "watch": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "title": "Watch",
-          "type": "array"
-        }
-      },
-      "required": [
-        "command"
-      ],
-      "title": "ProposedSetup",
-      "type": "object"
-    },
-    "ProposedStep": {
-      "description": "A verification step an agent proposed: its ``name`` and ``command``, and the named ``set``\nit's in; in none, it's one of the task checks.",
-      "properties": {
-        "command": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Command",
-          "type": "array"
-        },
-        "name": {
-          "title": "Name",
-          "type": "string"
-        },
-        "set": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Set"
-        }
-      },
-      "required": [
-        "name",
-        "command"
-      ],
-      "title": "ProposedStep",
-      "type": "object"
-    },
-    "ProposedTrigger": {
-      "description": "A trigger an agent proposed to run ``checks``, ``task-checks`` or a named set: the event\nit fires ``on``, how many landings it fires after on ``commits``, ``every``, whether the\nuser can fire it, ``manual``, under its ``label``, and whether it's ``enabled``.",
-      "properties": {
-        "checks": {
-          "title": "Checks",
-          "type": "string"
-        },
-        "enabled": {
-          "default": true,
-          "title": "Enabled",
-          "type": "boolean"
-        },
-        "every": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Every"
-        },
-        "label": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Label"
-        },
-        "manual": {
-          "default": false,
-          "title": "Manual",
-          "type": "boolean"
-        },
-        "on": {
-          "title": "On",
-          "type": "string"
-        }
-      },
-      "required": [
-        "on",
-        "checks"
-      ],
-      "title": "ProposedTrigger",
       "type": "object"
     },
     "ReleaseHold": {
@@ -3171,7 +2866,7 @@
       "type": "object"
     },
     "Snapshot": {
-      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the checks ``proposals``\nwaiting for a decision, the ``agents`` running, the consultations held for ``approvals``, the\nagents' calls to MCP tools held for approval (``tool_calls``), the ``transcript``: the\nsession's last logged events, at most 500, oldest first, in the envelopes they were sent in,\nand, while the session is halted because storage failed, ``storage_halt``: why, and how to\nresume; ``read_only`` says another orbit owns the repository, so the work this one is asked\nto run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.",
+      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, and, while the session is halted because storage\nfailed, ``storage_halt``: why, and how to resume; ``read_only`` says another orbit owns the\nrepository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.",
       "properties": {
         "active": {
           "default": true,
@@ -3247,13 +2942,6 @@
           "default": false,
           "title": "Ownership Offered",
           "type": "boolean"
-        },
-        "proposals": {
-          "items": {
-            "$ref": "#/$defs/ChecksProposed"
-          },
-          "title": "Proposals",
-          "type": "array"
         },
         "read_only": {
           "default": false,
@@ -3371,7 +3059,6 @@
         "tasks",
         "steps",
         "review",
-        "proposals",
         "agents",
         "type"
       ],
@@ -4622,5 +4309,5 @@
     }
   ],
   "title": "Orbit protocol",
-  "x-protocol-version": 2
+  "x-protocol-version": 3
 }

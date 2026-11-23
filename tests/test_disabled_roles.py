@@ -48,15 +48,15 @@ from orbit.tui.view.triggers import trigger_key_labels
 from tests.agent_fakes import (
     ACCEPTED,
     HELLO,
-    PROPOSER,
-    PROPOSER_ROLE,
     ROLES,
     SETTLED,
+    SURVEYOR,
+    SURVEYOR_ROLE,
     Call,
     FakeTree,
-    Proposer,
     Script,
     Steps,
+    Surveyor,
     agent_exited,
     board,
     board_of,
@@ -335,28 +335,28 @@ async def test_running_tasks_with_one_pending_in_a_disabled_role_is_refused_nami
 
 
 async def test_a_disabled_roles_task_is_left_on_the_board_by_a_run_it_does_not_block() -> None:
-    propose = TaskSpec(prompt="Propose checks.", role=PROPOSER)
+    survey = TaskSpec(prompt="Survey the code.", role=SURVEYOR)
     queued: list[WorkspaceHost] = []
 
     async def queues_meanwhile(call: Call) -> TurnEndReason:
-        put_on_board(queued[0], CODE, propose)
-        return await Proposer()(call)
+        put_on_board(queued[0], CODE, survey)
+        return await Surveyor()(call)
 
     session, _, launcher = session_for(
         queues_meanwhile,
-        Proposer(),
+        Surveyor(),
         verification=verified(Steps(True)),
         tree=FakeTree(),
-        roles={**disabling(CODER), PROPOSER: PROPOSER_ROLE},
+        roles={**disabling(CODER), SURVEYOR: SURVEYOR_ROLE},
     )
     queued.append(session)
-    put_on_board(session, propose)
+    put_on_board(session, survey)
     await send(session, RunTasks())
     events = await until_idle(session)
     await session.close()
     shown = [(t.task.role, t.status) for t in board(events)]
-    assert shown == [(PROPOSER, "unverified"), (CODER, "pending"), (PROPOSER, "unverified")]
-    assert [launch.agent.role for launch in launcher.launches] == [PROPOSER, PROPOSER]
+    assert shown == [(SURVEYOR, "completed"), (CODER, "pending"), (SURVEYOR, "completed")]
+    assert [launch.agent.role for launch in launcher.launches] == [SURVEYOR, SURVEYOR]
 
 
 async def test_a_failing_startup_check_adds_no_draft_while_the_coder_is_disabled() -> None:

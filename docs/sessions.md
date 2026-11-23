@@ -33,7 +33,9 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
 The conversation window's transcript isn't in the record: every event of a session is kept in the
 store's event log instead, and a reopened session shows its last 500 events, paging back to its
 start, or, once the log was trimmed, to the line "Older events were removed (session_log_mb)" (see
-README's [Sessions](../README.md#sessions)). Nor does the record hold the count of commits towards
+README's [Sessions](../README.md#sessions)). Proposals of checks an older orbit logged
+(`checks_proposed` and `proposal_decided`, from before version 31) are skipped as the log is read.
+Nor does the record hold the count of commits towards
 the next super review, the commit the last one reviewed, or how many super reviews there have been
 and which one last sampled each file, which belong to the repository and are kept in the store's
 `reviews` table, one row per workspace, or anything from `.orbit/config.toml`, which is read at

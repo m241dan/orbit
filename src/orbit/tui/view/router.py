@@ -16,7 +16,6 @@ from orbit.protocol import (
     BusyChanged,
     BusyLane,
     Catalog,
-    ChecksProposed,
     CommandRefused,
     DirectoryListing,
     ErrorOccurred,
@@ -172,16 +171,6 @@ class AgentsPane(Protocol):
     def show_review(self, status: ReviewStatus | None) -> None: ...
 
 
-class Proposals(Protocol):
-    """The proposals waiting on the user, as the router follows them."""
-
-    def show(self, event: ChecksProposed) -> None: ...
-
-    def follow(self, proposals: tuple[ChecksProposed, ...]) -> None: ...
-
-    def withdraw(self, event: Event) -> None: ...
-
-
 class Approvals(Protocol):
     """The consultations and the agents' calls held for the user's approval, as the router
     follows them."""
@@ -224,7 +213,6 @@ class Handlers:
     feed: ConversationFeed
     pager: HistoryPager
     desk: CommandDesk
-    proposals: Proposals
     approvals: Approvals
     pickers: ModelChoices
     navigation: Navigation
@@ -415,7 +403,6 @@ class EventRouter:
         self._show_merge_holds(snapshot.merge_holds, snapshot.waiting_to_merge)
         panes.verification.show(snapshot.steps, snapshot.steps_title, snapshot.steps_output)
         panes.agents.show_review(snapshot.review)
-        handlers.proposals.follow(snapshot.proposals)
         handlers.approvals.follow((*snapshot.approvals, *snapshot.tool_calls))
         # Its tasks shown first, as the transcript's notes on them read them, and its usage
         # set after, as the transcript's turns count theirs.
@@ -497,7 +484,6 @@ class EventRouter:
         # A snapshot's roles are known only once it replaces the conversation.
         if not isinstance(event, Snapshot):
             panes.transcript.track(event, panes.tabs.roles)
-        self._handlers.proposals.withdraw(event)
 
     def _show_merge_holds(self, holds: Sequence[MergeHold], waiting: Sequence[str]) -> None:
         """Show the ``holds`` on merges and the tasks whose work is ``waiting`` for them on the
@@ -533,14 +519,12 @@ class EventRouter:
         self._panes.agents.number_tasks(task_list.numbers_by_id)
 
     def _show_progress(self, event: ProgressEvent) -> None:
-        """Show the verification steps' progress, whether review is paused, proposed steps, usage
-        limits, a clone's progress or a session's state, which the pickers show."""
+        """Show the verification steps' progress, whether review is paused, usage limits, a
+        clone's progress or a session's state, which the pickers show."""
         if isinstance(event, VerificationChanged):
             self._panes.verification.show(event.steps, event.title, event.output)
         elif isinstance(event, ReviewStatus):
             self._panes.agents.show_review(event)
-        elif isinstance(event, ChecksProposed):
-            self._handlers.proposals.show(event)
         elif isinstance(event, UsageChanged):
             self._panes.usage.show(event)
         elif isinstance(event, WorkspaceCloning):

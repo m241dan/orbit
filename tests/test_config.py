@@ -1063,6 +1063,14 @@ def test_a_roles_tools_naming_read_skill_are_refused() -> None:
         load_config(tomllib.loads(toml), BUILT_IN_ROLES)
 
 
+def test_a_roles_tools_naming_the_removed_propose_checks_are_refused_as_unknown() -> None:
+    toml = '[roles.coder.tools]\norbit = ["get_task", "propose_checks"]'
+    with pytest.raises(
+        ConfigError, match=r"^roles\.coder\.tools\.orbit: .*unknown tools \['propose_checks'\]"
+    ):
+        load_config(tomllib.loads(toml), BUILT_IN_ROLES)
+
+
 def test_a_conversational_role_without_propose_task_or_get_task_loads() -> None:
     role = load_config(talker(tools={"orbit": ["report_progress"]}), BUILT_IN_ROLES).roles["x"]
     assert role.tools.orbit == ("report_progress",)

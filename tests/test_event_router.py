@@ -39,7 +39,7 @@ from orbit.tui.view.router import AppHooks, EventRouter, Handlers, Panes
 from tests.tui_fakes import SNAPSHOT
 
 # What every event reaches first, and what an event outside the conversation reaches last.
-TRACKED = ["agents.track", "tabs.track", "transcript.track", "proposals.withdraw"]
+TRACKED = ["agents.track", "tabs.track", "transcript.track"]
 
 
 def routed(event: Event) -> list[str]:
@@ -76,7 +76,6 @@ def router_of(calls: Mock) -> EventRouter:
         calls.feed,
         calls.pager,
         calls.desk,
-        calls.proposals,
         calls.approvals,
         calls.pickers,
         calls.navigation,
@@ -107,7 +106,6 @@ def test_a_snapshot_shows_its_tasks_before_its_transcript_and_its_usage_after() 
     assert routed(SNAPSHOT) == [
         "agents.track",
         "tabs.track",
-        "proposals.withdraw",
         "pickers.show_choices",
         "prompt.show_target",
         "prompt.show_busy",
@@ -121,7 +119,6 @@ def test_a_snapshot_shows_its_tasks_before_its_transcript_and_its_usage_after() 
         "refresh_keys",
         "verification.show",
         "agents.show_review",
-        "proposals.follow",
         "approvals.follow",
         "feed.replace",
         "leave_closed_detail",

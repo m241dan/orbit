@@ -53,7 +53,6 @@ from orbit.agent import (
     find_mcp_folder,
     in_git_work_tree,
     open_workspace,
-    read_built_in_triggers,
     read_checks,
     read_config,
     read_machine,
@@ -61,7 +60,6 @@ from orbit.agent import (
     run_step,
     top_level,
     workspace_state,
-    write_checks,
 )
 from orbit.cli.errors import _configured, _exit_on
 from orbit.cli.runtimes import build_runtimes
@@ -336,11 +334,10 @@ def _settings(
 def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path) -> Agents:
     """The agents that run tasks as ``config`` says in the workspace at ``root``, on the
     runtimes its enabled roles run on, given the models those runtimes take, the skills and the
-    triggers as it says, checking proposed triggers against the built-in ones, in the coder
-    tree if ``backend`` asks for a worktree and the workspace is a git work tree, reviewing
-    landed work if it asks to, sending their own telemetry to its collector, reading the
-    planner's role, and the checks a landing changes, again over the user config in
-    ``config_dir``, with its runtime, and telling them this machine's size.
+    triggers as it says, in the coder tree if ``backend`` asks for a worktree and the workspace is a
+    git work tree, reviewing landed work if it asks to, sending their own telemetry to its
+    collector, reading the planner's role, and the checks a landing changes, again over the user
+    config in ``config_dir``, with its runtime, and telling them this machine's size.
 
     Raises :class:`WorkspaceUnavailable` if a runtime the enabled roles run on isn't on PATH.
     """
@@ -357,7 +354,6 @@ def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path
         tree=tree,
         review=backend.review,
         review_limits=config.review_limits,
-        write_config=write_checks,
         planner_role=lambda: _planner_role(where, config_dir, runtime),
         file_names=file_names,
         root=where,
@@ -367,7 +363,6 @@ def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path
         skill_library=config.skill_library,
         skill_mappings=config.skills,
         triggers=config.triggers,
-        built_in_triggers=read_built_in_triggers(),
         machine=read_machine(),
         read_checks=lambda checked: read_checks(checked, config_dir, runtime),
     )

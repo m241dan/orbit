@@ -1,7 +1,7 @@
 """The protocol's names: its version, the default runtime, and the lanes, task checks, triggers,
 roles, task origins, pause reasons and pseudo-tasks both sides refer to."""
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 """The protocol's major version, which a ``Hello`` must name to be welcomed."""
 
 

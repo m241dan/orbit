@@ -16,9 +16,6 @@ from orbit.agent.application.handshake import NO_STEPS_NOTE
 from orbit.agent.application.ports import (
     AgentLauncher,
     CloneFailed,
-    ConfigWriter,
-    ProposalDecision,
-    ProposalReview,
     SessionStore,
     StepRunner,
     StoredSession,
@@ -35,7 +32,7 @@ from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.certificate_list import certificate_lines
-from orbit.agent.domain.checks import ChecksProposal, Setup
+from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.client_bundle import (
     REMOTE_FILE,
     bundle_directory,
@@ -74,7 +71,6 @@ from orbit.agent.domain.server import LocalTls, RunningServer, ServerSettings, T
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.domain.workspaces import PathKind
-from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.certificates import (
     CA_DAYS,
     CERTIFICATE_DAYS,
@@ -99,7 +95,6 @@ from orbit.agent.external.config_file import (
     read_checks,
     read_config,
     read_config_sources,
-    write_checks,
 )
 from orbit.agent.external.config_init import (
     ConfigExists,
@@ -193,14 +188,12 @@ __all__ = [
     "Browsing",
     "CertificateError",
     "CertsDir",
-    "ChecksProposal",
     "ClaudeCliRunner",
     "CloneFailed",
     "Cloner",
     "ConfigError",
     "ConfigExists",
     "ConfigReport",
-    "ConfigWriter",
     "Configuring",
     "ControlPlane",
     "ControlPlaneServer",
@@ -236,8 +229,6 @@ __all__ = [
     "PathKind",
     "PlaneParts",
     "PrivateKey",
-    "ProposalDecision",
-    "ProposalReview",
     "PurgeRefused",
     "Purged",
     "RecoveryFailed",
@@ -323,7 +314,6 @@ __all__ = [
     "orbit_dir",
     "purge",
     "purge_workspace",
-    "read_built_in_triggers",
     "read_certificate",
     "read_checks",
     "read_config",
@@ -348,5 +338,4 @@ __all__ = [
     "update_user_config",
     "workspace_state",
     "write_bundle",
-    "write_checks",
 ]

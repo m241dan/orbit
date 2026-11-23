@@ -74,7 +74,6 @@ class Held:
             tasks=(),
             steps=(),
             review=None,
-            proposals=(),
             agents=(),
         )
         return Shown(snapshot)

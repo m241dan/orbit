@@ -10,12 +10,10 @@ from orbit.protocol import (
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
-    DecideProposal,
     ErrorOccurred,
     Event,
     MessageSent,
     NotConnected,
-    ProposalDecided,
     SendMessage,
     Welcome,
 )
@@ -24,7 +22,7 @@ from orbit.tui.view.outcomes import Awaited, Outcomes, awaiting, settled
 
 Send = Callable[[CommandEnvelope], Awaitable[None]]
 """Sends a command to the open session."""
-Shown = CommandRefused | MessageSent | ProposalDecided
+Shown = CommandRefused | MessageSent
 """The answers the conversation shows."""
 
 
@@ -40,7 +38,7 @@ class CommandDesk:
         self._report = report
         self._show = show
         self._outcomes = Outcomes()  # What awaits the outcomes of the commands sent.
-        # The command ids of the messages and decisions sent, shown already, whose echo isn't.
+        # The command ids of the messages sent, shown already, whose echo isn't.
         self._echoes: set[str] = set()
 
     async def send(
@@ -64,16 +62,16 @@ class CommandDesk:
         return True
 
     def answer(self, event: AnswerEvent) -> None:
-        """Follow what the backend made of a command: its outcome, or the message or decision
-        it accepted."""
-        if isinstance(event, MessageSent | ProposalDecided):
+        """Follow what the backend made of a command: its outcome, or the message it
+        accepted."""
+        if isinstance(event, MessageSent):
             self._echo(event)
         else:
             self._outcome(event)
 
     def _remember(self, command: Command, command_id: str) -> None:
-        """Remember ``command_id`` for a message or decision, whose echo isn't shown."""
-        if isinstance(command, SendMessage | DecideProposal):
+        """Remember ``command_id`` for a message, whose echo isn't shown."""
+        if isinstance(command, SendMessage):
             self._echoes.add(command_id)
 
     def _unsent(self, command_id: str, exc: Exception, failure: str) -> None:
@@ -89,9 +87,9 @@ class CommandDesk:
         if not self._settle(command_id, refusal):
             self._report(ErrorOccurred(code=INTERNAL, message=message))
 
-    def _echo(self, event: MessageSent | ProposalDecided) -> None:
-        """Show a message or decision a frontend sent, unless it's one this one sent and showed
-        when sending it."""
+    def _echo(self, event: MessageSent) -> None:
+        """Show a message a frontend sent, unless it's one this one sent and showed when sending
+        it."""
         if event.command_id in self._echoes:
             self._echoes.discard(event.command_id)
         else:

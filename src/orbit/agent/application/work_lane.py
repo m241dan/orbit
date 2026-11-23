@@ -50,14 +50,12 @@ from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.board import CUT_SHORT, TaskBoard
 from orbit.agent.domain.checks import (
     CONFIG_PATH,
-    ChecksProposal,
     ConfiguredChecks,
-    merge_proposal,
     steps_changed_note,
     unchecked_note,
     unreadable_note,
 )
-from orbit.agent.domain.commits import commit_message, configure_message
+from orbit.agent.domain.commits import commit_message
 from orbit.agent.domain.endings import (
     STOPPED_BY_YOU,
     WORK_GONE,
@@ -592,40 +590,23 @@ class WorkLane:
         return runtime_stop(self._desk.agents, role, outcome)
 
     async def _settle(self, task_id: str, outcome: Outcome, root: str) -> Outcome:
-        """What task ``task_id``'s run ending in ``outcome`` at ``root`` comes to: the checks
-        accepted from it are used, its completed work lands, and a fallback queues a fix. The
-        user's stop doesn't reach this, as it cancels only the agent's run."""
+        """What task ``task_id``'s run ending in ``outcome`` at ``root`` comes to: its completed
+        work lands, and a fallback queues a fix. The user's stop doesn't reach this, as it
+        cancels only the agent's run."""
         verifier = self._verifier
-        if outcome.checks is not None:
-            # Waited out: a save in a thread goes on when cancelled, so the checks it saves
-            # are used too.
-            await waited_out(self._configure(verifier, outcome.checks, root))
         if outcome.status == "completed":
             outcome = await self._land(task_id, outcome, root)
         if outcome.failure is not None and outcome.status == "unverified":
             await self._queue_fix(verifier, task_id, outcome.failure)
         return outcome
 
-    async def _configure(self, verifier: Verifier, checks: ChecksProposal, root: str) -> None:
-        """Save the ``checks`` the user accepted into the config at ``root``, and use them from
-        the next task on, as :meth:`use_checks` does: their task checks and setup, and their sets
-        and triggers, as the config reads them over those configured. A failed save raises
-        :class:`ConfigWriteFailed` before anything changes, ending the task in error."""
-        agents = self._desk.agents
-        if agents.write_config is not None:
-            await asyncio.to_thread(agents.write_config, root, checks)
-        in_use = self._checks_in_use(verifier)
-        await self.use_checks(merge_proposal(in_use, agents.built_in_triggers, checks))
-
-    async def use_checks(self, checks: ConfiguredChecks) -> None:
+    async def use_checks(self, checks: ConfiguredChecks, tree: CoderTree) -> None:
         """Use ``checks`` from the next task on in place of those in use, wholesale: their setup,
-        in the coder's tree, if there's one, their triggers, their named sets, which the sets'
-        runs and the holds on merges take on too, releasing the holds of sets gone, and their
-        task checks. A run of a set or a verification already going finishes as it started."""
+        in the coder's ``tree``, their triggers, their named sets, which the sets' runs and the
+        holds on merges take on too, releasing the holds of sets gone, and their task checks. A
+        run of a set or a verification already going finishes as it started."""
         verifier = self._verifier
-        tree = self._desk.agents.tree
-        if tree is not None:
-            tree.use_setup(checks.setup)
+        tree.use_setup(checks.setup)
         self._desk.use_triggers(checks.triggers)
         verifier.use_sets(checks.sets)
         await self._use_sets(checks.sets)
@@ -651,10 +632,9 @@ class WorkLane:
             await self._holds.use_sets(holding_sets(sets))
 
     async def _land(self, task_id: str, outcome: Outcome, root: str) -> Outcome:
-        """Commit and merge a completed task's work, when it worked in the coder's tree: the
-        checks the user accepted from it, or else the work itself. A rebase is rechecked only
-        if the task's role is verified. The work has landed, for review, only once it merged:
-        the task stays completed either way, with the merge's detail."""
+        """Commit and merge a completed task's work, when it worked in the coder's tree. A rebase is
+        rechecked only if the task's role is verified. The work has landed, for review, only once it
+        merged: the task stays completed either way, with the merge's detail."""
         tree = self._desk.agents.tree
         if tree is None or self._workspace(task_id) != "worktree":
             return outcome
@@ -702,7 +682,7 @@ class WorkLane:
             await self._publish(ErrorOccurred(code=INVALID, message=unreadable_note(str(exc))))
             return
         # Waited out: the checks are used whole or not at all.
-        await waited_out(self._take_checks(checks, span))
+        await waited_out(self._take_checks(checks, tree, span))
 
     async def _config_changed(self, tree: CoderTree, before: str) -> bool:
         """Whether the commits landed on ``tree``'s base since ``before`` changed the project's
@@ -716,10 +696,10 @@ class WorkLane:
             await self._publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return False
 
-    async def _take_checks(self, checks: ConfiguredChecks, span: Span) -> None:
-        """Use ``checks``, read from the config a landing changed, from the next task on, if
-        they differ from those in use, recording on ``span`` whether they did and how many task
-        checks they have; task checks that changed are said, and run again as the startup
+    async def _take_checks(self, checks: ConfiguredChecks, tree: CoderTree, span: Span) -> None:
+        """Use ``checks``, read from the config a landing on ``tree`` changed, from the next task
+        on, if they differ from those in use, recording on ``span`` whether they did and how many
+        task checks they have; task checks that changed are said, and run again as the startup
         check."""
         verifier = self._verifier
         in_use = self._checks_in_use(verifier)
@@ -729,7 +709,7 @@ class WorkLane:
         )
         if not reloaded:
             return
-        await self.use_checks(checks)
+        await self.use_checks(checks, tree)
         if checks.task_checks != in_use.task_checks:
             await self._publish(Notice(message=steps_changed_note(checks.task_checks)))
             await self._recheck_startup()
@@ -921,7 +901,5 @@ class WorkLane:
 
 def _message(state: TaskState, outcome: Outcome) -> str:
     """The message the work of the task that is ``state``, which ended in ``outcome``, is
-    committed with: the checks the user accepted from it, or else the work itself."""
-    if outcome.checks is not None:
-        return configure_message(outcome.checks)
+    committed with."""
     return commit_message(state.task, outcome.summaries, fix=state.fixes is not None)

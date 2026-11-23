@@ -9,7 +9,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.protocol import (
     CommandEnvelope,
-    DecideProposal,
     EventEnvelope,
     Notice,
     SessionRef,
@@ -25,7 +24,6 @@ from orbit.tui.view.frontend import Frontend
 from orbit.tui.view.task_editor import SavedTask
 from orbit.tui.view.workspaces import CANCEL_INDEX
 from tests.frontend_fakes import Shell
-from tests.protocol_examples import PROPOSAL
 from tests.session_apps import CATALOG, CURRENT, OLD, SWITCH_TO_OLD
 from tests.telemetry_helpers import Traced, traceparent_of
 from tests.tui_fakes import FakeSession, changes, feed_events, opened, task
@@ -203,13 +201,6 @@ async def unsaved_task(telemetry: Telemetry) -> Shell:
     return shell
 
 
-async def decide_proposal(telemetry: Telemetry) -> Shell:
-    shell = Shell(telemetry=telemetry)
-    decision = DecideProposal(task_id=PROPOSAL.task_id, action="accept")
-    await shell.frontend.decide(PROPOSAL, decision)
-    return shell
-
-
 async def page_history(telemetry: Telemetry) -> Shell:
     shell = Shell(telemetry=telemetry)
     logged = EventEnvelope(seq=501, session=OLD.id, payload=Notice(message="hi"))
@@ -378,7 +369,6 @@ ACTIONS: list[tuple[str, Act, list[str]]] = [
     ("edit_task", edit_task, ["edit_task"]),
     ("accept_task", calling(lambda frontend: frontend.accept_task("1")), ["accept_task"]),
     ("remove_task", calling(lambda frontend: frontend.remove_task("1")), ["remove_task"]),
-    ("decide_proposal", decide_proposal, ["decide_proposal"]),
     ("pick_session", pick_session, ["attach", "activate_session"]),
     ("rename_session", rename_session, ["rename_session"]),
     ("delete_session", delete_session, ["delete_session"]),

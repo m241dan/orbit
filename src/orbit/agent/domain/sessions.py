@@ -48,7 +48,7 @@ from orbit.protocol import (
     levels_of_tool_access,
 )
 
-FORMAT_VERSION = 30
+FORMAT_VERSION = 31
 """The version of the record format this orbit writes, and the newest it reads."""
 
 REMOVED_ROLE = "configurator"
@@ -347,7 +347,9 @@ def _leveled(settings: object) -> object:
 # access maps to. Version 29 added the number of the last agent's call held for approval, which
 # an older record held none of. Version 30 changed nothing in the record but when it's saved:
 # with the protocol's ``TaskChanged``, a turn's usage is saved with its task's next change rather
-# than at once, so a record may count a running task's latest turns short.
+# than at once, so a record may count a running task's latest turns short. Version 31 changed
+# nothing in the record either: it's the first without proposed checks, which were never saved
+# with a record, and its event log reader skips the proposals an older session logged.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -378,6 +380,7 @@ _MIGRATIONS: dict[int, Migration] = {
     27: _levels_from_tool_access,
     28: _unchanged,
     29: _unchanged,
+    30: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."

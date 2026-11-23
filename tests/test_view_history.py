@@ -30,7 +30,6 @@ def snapshot(*seqs: int) -> Snapshot:
         tasks=(),
         steps=(),
         review=None,
-        proposals=(),
         agents=(),
         transcript=logged(*seqs),
     )

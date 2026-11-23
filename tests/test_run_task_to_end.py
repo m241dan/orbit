@@ -5,7 +5,6 @@ import pytest
 
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
 from orbit.agent.application.ports import (
-    ConfigWriteFailed,
     HostFailed,
     StorageFailed,
     TreeFailed,
@@ -71,13 +70,6 @@ async def test_a_tree_failure_is_published_as_git_failed_and_ends_the_task_in_er
 async def test_a_host_failure_is_published_as_agent_failed_and_ends_the_task_in_error() -> None:
     message = "Orbit's MCP server failed to start."
     run, end = await ended_by(HostFailed(message))
-    assert ErrorOccurred(code=AGENT_FAILED, message=message) in run.events
-    assert end == ("error", f"Error: {message}", message)
-
-
-async def test_a_config_write_failure_is_published_as_agent_failed_and_ends_in_error() -> None:
-    message = "Couldn't save the checks to .orbit/config.toml: read-only"
-    run, end = await ended_by(ConfigWriteFailed(message))
     assert ErrorOccurred(code=AGENT_FAILED, message=message) in run.events
     assert end == ("error", f"Error: {message}", message)
 

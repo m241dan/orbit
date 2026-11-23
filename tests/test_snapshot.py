@@ -22,8 +22,6 @@ from orbit.protocol import (
     AgentReply,
     AgentStarted,
     Catalog,
-    ChecksProposed,
-    DecideProposal,
     Event,
     NewSession,
     ReviewStatus,
@@ -39,12 +37,11 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     CLAUDE_MODELS,
     LIMITS,
-    PROPOSER,
-    PROPOSING_ROLES,
     STEP,
     FakeTree,
     Source,
     Steps,
+    claims_done,
     desk_for,
     events_until,
     fetch_usage_unseen,
@@ -57,7 +54,6 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.connection_helpers import published
-from tests.proposal_fakes import LINT, PROPOSE, proposes
 from tests.waiting import eventually
 
 
@@ -94,7 +90,7 @@ async def test_welcome_is_followed_by_a_snapshot_of_the_open_session() -> None:
     }
     assert snapshot.session == session.saved_session.summary(snapshot.tasks, Usage(), None)
     assert (snapshot.settings, snapshot.model_choices) == (Settings(), ())
-    assert (snapshot.review, snapshot.proposals, snapshot.agents) == (None, (), ())
+    assert (snapshot.review, snapshot.agents) == (None, ())
 
 
 async def test_a_session_without_verification_or_agents_snapshots_none() -> None:
@@ -149,52 +145,24 @@ async def test_with_no_usage_fetched_the_catalog_is_followed_by_the_snapshot() -
     assert [type(e).__name__ for e in events] == ["Welcome", "Catalog", "Snapshot"]
 
 
-async def proposal_waiting(session: WorkspaceHost) -> ChecksProposed:
-    """Run a proposer's task in ``session`` up to the proposal it waits on."""
-    await send(session, AddTask(task=PROPOSE))
-    await send(session, RunTasks())
-    events = await events_until(session, of_type(ChecksProposed))
-    proposal = events[-1]
-    assert isinstance(proposal, ChecksProposed)
-    return proposal
-
-
-def proposing() -> WorkspaceHost:
-    """A session whose proposer proposes a lint step for the frontend to decide on."""
-    replies: list[str] = []
-    session, _, _ = session_for(
-        proposes({"steps": [LINT]}, replies=replies),
-        verification=verified(Steps(True, True)),
-        tree=FakeTree(),
-        roles=PROPOSING_ROLES,
-    )
-    return session
-
-
-async def test_a_waiting_proposal_is_in_the_snapshot_until_decided() -> None:
-    session = proposing()
-    proposal = await proposal_waiting(session)
-    waiting = (await snapshot_of(session)).proposals
-    await send(session, DecideProposal(task_id=proposal.task_id, action="accept"))
-    decided = (await snapshot_of(session)).proposals
-    await session.close()
-
-    assert waiting == (proposal,)
-    assert decided == ()
-
-
 async def test_an_unanswered_call_is_an_open_request_of_its_agent_until_replied_to() -> None:
-    session = proposing()
-    proposal = await proposal_waiting(session)
+    steps = Steps(True)
+    steps.gate = asyncio.Event()
+    session, _, _ = session_for(claims_done, verification=verified(steps), tree=FakeTree())
+    await send(session, AddTask(task=TASKS[0]))
+    await send(session, RunTasks())
+    await eventually(lambda: steps.runs == [STEP.name])
     [waiting] = (await snapshot_of(session)).agents
-    await send(session, DecideProposal(task_id=proposal.task_id, action="accept"))
-    await events_until(session, of_type(AgentReply))
+    [request] = waiting.open_requests
+    steps.gate.set()
+    await events_until(
+        session, lambda e: isinstance(e, AgentReply) and e.request_id == request.request_id
+    )
     agents = (await snapshot_of(session)).agents
     await session.close()
 
-    [request] = waiting.open_requests
-    assert (waiting.agent_id, waiting.role, waiting.task_id) == ("agent-1", PROPOSER, "1")
-    assert request.tool == "propose_checks"
+    assert (waiting.agent_id, waiting.role, waiting.task_id) == ("agent-1", "coder", "1")
+    assert request.tool == "complete_task"
     assert all(not agent.open_requests for agent in agents)
 
 
