@@ -97,7 +97,7 @@ its commands carry none.
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
-| `orbit.action` | string | What the user did, by the TUI's own name for it: `run_tasks`, `cancel_turn`, `stop_planner`, `reset_planner`, `super_review`, `configure_checks`, `pick_model`, `pick_tool_access`, `cancel_agent`, `submit_prompt`, `add_task`, `edit_task`, `accept_task`, `remove_task`, `decide_approval`, `decide_tool_call`, `pick_session`, `rename_session`, `delete_session`, `activate_session`, `pick_workspace`, `add_workspace`, `remove_workspace`, `browse`, `page_history`, `resume_storage` or `take_ownership`. |
+| `orbit.action` | string | What the user did, by the TUI's own name for it: `run_tasks`, `cancel_turn`, `stop_planner`, `reset_planner`, `super_review`, `pick_model`, `pick_tool_access`, `cancel_agent`, `submit_prompt`, `add_task`, `edit_task`, `accept_task`, `remove_task`, `decide_approval`, `decide_tool_call`, `pick_session`, `rename_session`, `delete_session`, `activate_session`, `pick_workspace`, `add_workspace`, `remove_workspace`, `browse`, `page_history`, `resume_storage` or `take_ownership`. |
 
 An error escaping an action, a bug, gives its span the error status with the error's message, and
 an `exception` event.
@@ -333,7 +333,7 @@ One span for each verification step run for an agent's call, a child of that cal
 its `orbit.task` span too; the startup check's steps are children of its `orbit.startup_check`
 span (see **The startup check**), and a named set's of its run's `orbit.check_set` span (see
 **Named sets**); other steps run with no call to answer, as for an agent that
-exited without claiming its task done or for checks a configurator proposes, have no span.
+exited without claiming its task done, have no span.
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
@@ -395,8 +395,8 @@ Work that runs on in the background starts its own trace and links to the span t
 so no trace stays open for hours while each can still be followed back to its cause.
 
 - Each `orbit.task` span links to the span that started its run: the `orbit.command` span of the
-  `RunTasks` asking for it, or of the `FireTrigger` queueing a configurator, or the
-  `orbit.review` span of the review whose suggestions the run was started for. A run the usage
+  `RunTasks` asking for it, or the `orbit.review` span of the review whose suggestions the run
+  was started for. A run the usage
   limit stopped keeps its link when it starts again by itself, at the reset or once a halt
   lifts; work asked for while another orbit owned the repository, and run once this one owns it,
   links to its own command's span. A run started outside any span has no link; `orbit.trigger`
