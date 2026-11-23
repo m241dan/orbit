@@ -62,8 +62,8 @@ CODE = TaskSpec(prompt="Add a flag.")
 SETUP = Setup(command=("uv", "sync"), watch=("uv.lock",))
 
 
-def test_the_startup_note_says_how_to_set_steps_up() -> None:
-    assert NO_STEPS_NOTE == "No verification steps configured. Press ctrl+e to set them up."
+def test_the_startup_note_says_to_set_steps_up_with_the_planner() -> None:
+    assert NO_STEPS_NOTE == "No verification steps — work with the planner to set them up."
 
 
 def test_the_prompt_says_nothing_is_configured_yet() -> None:

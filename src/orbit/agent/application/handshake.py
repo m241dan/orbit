@@ -22,7 +22,7 @@ from orbit.protocol import (
     Welcome,
 )
 
-NO_STEPS_NOTE = "No verification steps configured. Press ctrl+e to set them up."
+NO_STEPS_NOTE = "No verification steps — work with the planner to set them up."
 HELLO_FIRST_MESSAGE = "Send Hello first."
 HELLO_AGAIN_MESSAGE = "Hello was already received."
 

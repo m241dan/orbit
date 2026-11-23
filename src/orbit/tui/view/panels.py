@@ -12,7 +12,7 @@ from orbit.tui.view.rules import duration_text
 
 # The verification panel
 
-NO_STEPS_TEXT = "No verification steps"
+NO_STEPS_TEXT = "No verification steps — work with the planner to set them up."
 
 
 def step_lines(steps: Sequence[StepState], frame: str, elapsed: int, title: str = "") -> list[str]:

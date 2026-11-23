@@ -18,7 +18,7 @@ from orbit.protocol import (
 from orbit.tui import OrbitApp
 from orbit.tui.panels import VerificationPanel
 from orbit.tui.view.common import spinner_frame
-from orbit.tui.view.panels import step_lines
+from orbit.tui.view.panels import NO_STEPS_TEXT, step_lines
 from tests.tui_fakes import FakeSession, entries, feed_events
 
 
@@ -144,10 +144,10 @@ async def test_panel_says_so_when_there_are_no_steps() -> None:
     app = PanelApp()
     async with app.run_test():
         assert app.panel.border_title == "Verification steps"
-        assert panel_text(app) == "No verification steps"
+        assert panel_text(app) == NO_STEPS_TEXT
         # The spinner's redraws keep saying so.
         app.panel.tick()
-        assert panel_text(app) == "No verification steps"
+        assert panel_text(app) == NO_STEPS_TEXT
 
 
 async def test_a_line_that_wraps_as_its_time_grows_lays_the_panel_out(

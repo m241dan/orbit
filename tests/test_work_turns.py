@@ -1,5 +1,5 @@
-"""When the work lane runs: the user's runs, a review's wake, a hold, and the configurator, the
-only task that runs while verification is missing."""
+"""When the work lane runs: the user's runs, a review's wake, a hold, and the configurator; and
+without verification steps, every task runs as it would with them."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
@@ -26,8 +26,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import STOPPED_BY_YOU
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.runtimes import CLAUDE, Failure
-from orbit.agent.domain.setup_first import CONFIGURING_MESSAGE, SET_UP_MESSAGE
-from orbit.agent.domain.triggers import VerificationState, verification_state
+from orbit.agent.domain.triggers import VerificationState
 from orbit.agent.domain.usage_limits import RESUMING_NOTE, Paused, RuntimeStop, paused_note
 from orbit.protocol import (
     BUSY,
@@ -143,9 +142,9 @@ def lane_parts(
     halt: Halt | None = None,
     pause: LimitPause | None = None,
 ) -> WorkParts:
-    """The parts of work turns whose agents all hang, verified as ``verification`` says, which
-    their gate tells as the session's does, in a session halted as ``halt`` says, timing a run
-    the usage limit stopped with ``pause``, firing the shipped triggers."""
+    """The parts of work turns whose agents all hang, verified as ``verification`` says, in a
+    session halted as ``halt`` says, timing a run the usage limit stopped with ``pause``, firing
+    the shipped triggers."""
 
     async def publish(event: Event) -> None:
         posted.append(event)
@@ -154,15 +153,9 @@ def lane_parts(
     verifying = VERIFICATIONS[verification]
     verifier = None if verifying is None else Verifier(verifying, tasks, publish)
     halted = halt or Halt()
-    gate = SessionGate(
-        lambda: halted.on,
-        check=halted.check,
-        verification=lambda: verification_state(
-            None if verifier is None else verifier.verification.steps
-        ),
-    )
+    gate = SessionGate(lambda: halted.on, check=halted.check)
     work = StopsCounted(desk, tasks, verifier, Beside(gate=gate))
-    triggers = TriggerEngine(desk, tasks, TriggerHooks(gate=gate))
+    triggers = TriggerEngine(desk, tasks, TriggerHooks())
     return WorkParts(work, None, tasks, verifier, desk, posted.append, gate, triggers=triggers)
 
 
@@ -430,94 +423,23 @@ async def test_without_agents_runs_and_configuring_are_refused() -> None:
 CONFIGURE = TaskSpec(prompt="Set up checks.", role=CONFIGURATOR)
 
 
-def refusal_of_run(lane: Lane) -> tuple[str, str]:
-    """The code and message refusing a run the user asks for."""
-    with pytest.raises(Refused) as refused:
-        lane.turns.check_run_tasks()
-    return refused.value.code, str(refused.value)
-
-
-async def test_while_verification_is_missing_a_run_is_refused_saying_to_press_ctrl_e(
-    unset: Lane,
-) -> None:
+async def test_without_steps_a_run_starts_the_task_waiting(unset: Lane) -> None:
     await add(unset)
-    assert refusal_of_run(unset) == (NOT_CONFIGURED, SET_UP_MESSAGE)
-    with pytest.raises(Refused):
-        await unset.turns.run_tasks()
-    assert not unset.turns.running
-
-
-async def test_while_a_configurators_task_waits_a_run_is_refused_as_it_works_on_it(
-    unset: Lane,
-) -> None:
-    await add(unset)
-    await unset.tasks.change(lambda board: board.add(CONFIGURE))
-    assert refusal_of_run(unset) == (NOT_CONFIGURED, CONFIGURING_MESSAGE)
-
-
-async def test_while_verification_is_missing_the_next_work_is_the_configurators(
-    unset: Lane,
-) -> None:
-    await add(unset)
-    assert unset.work.next_work() is None
-    configure = await unset.tasks.change(lambda board: board.add(CONFIGURE))
-    assert unset.work.next_work() == configure
-
-
-async def test_while_verification_is_missing_a_wake_starts_no_task_but_the_configurators(
-    unset: Lane,
-) -> None:
-    await add(unset)
-    await unset.turns.wake()
-    assert not unset.turns.running
-    await unset.turns.configure_checks()
-    assert unset.roles() == [CONFIGURATOR, "coder"]
-    assert unset.turns.running
-
-
-async def test_once_steps_are_used_the_next_work_and_runs_are_every_tasks(unset: Lane) -> None:
-    await add(unset)
-    assert unset.verifier is not None
-    await unset.verifier.use_steps(verified(Steps()).steps)
-    [task] = unset.tasks.board.tasks
-    assert unset.work.next_work() == task.id
+    unset.turns.check_run_tasks()
     await unset.turns.run_tasks()
     assert unset.turns.running
 
 
-async def test_setting_up_runs_the_configurators_task_waiting(unset: Lane) -> None:
-    await add(unset)
-    await unset.tasks.change(lambda board: board.add_first(CONFIGURE))
-    await unset.turns.set_up()
-    assert unset.turns.running
-
-
-async def test_setting_up_runs_a_configurators_task_behind_others(unset: Lane) -> None:
+async def test_without_steps_the_next_work_is_the_first_task(unset: Lane) -> None:
     await add(unset)
     await unset.tasks.change(lambda board: board.add(CONFIGURE))
-    await unset.turns.set_up()
-    assert unset.turns.running
+    assert unset.work.next_work() == unset.tasks.board.tasks[0].id
 
 
-async def test_setting_up_without_a_configurators_task_starts_nothing(unset: Lane) -> None:
+async def test_without_steps_a_wake_starts_the_task_waiting(unset: Lane) -> None:
     await add(unset)
-    await unset.turns.set_up()
-    assert not unset.turns.running
-
-
-async def test_setting_up_with_steps_starts_nothing_though_a_configurator_waits(
-    lane: Lane,
-) -> None:
-    await lane.tasks.change(lambda board: board.add(CONFIGURE))
-    await lane.turns.set_up()
-    assert not lane.turns.running
-
-
-async def test_setting_up_while_halted_starts_nothing(unset: Lane) -> None:
-    await unset.tasks.change(lambda board: board.add(CONFIGURE))
-    unset.halt.on = True
-    await unset.turns.set_up()
-    assert not unset.turns.running
+    await unset.turns.wake()
+    assert unset.turns.running
 
 
 async def test_a_wake_once_closed_starts_no_work(lane: Lane) -> None:

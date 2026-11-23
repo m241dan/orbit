@@ -1,13 +1,10 @@
 """When the work lane runs: on the user's asking, after a review queues work unless the user
 held it or the session halted, first for a configurator, which the configure-checks trigger
-queues, or which waits as the workspace opens while verification is missing, a trigger having
-queued it then or the session having been saved with it, and again by itself once the usage limit
-of the runtime that stopped it resets, or, if that runtime's API not answering stopped it, after a
-backoff that grows with each outage in a row, saying meanwhile until when, why and on which
-runtime it's paused. The lane keeps its order, so it waits; the lanes that start by themselves
-start no task on that runtime meanwhile, and run those with it. A run remembers what started it,
-which its tasks' spans link to. While verification is missing, the user's runs are refused, saying
-why, and the work lane runs only the configurator's tasks, as the session's gate says.
+queues, and again by itself once the usage limit of the runtime that stopped it resets, or, if
+that runtime's API not answering stopped it, after a backoff that grows with each outage in a
+row, saying meanwhile until when, why and on which runtime it's paused. The lane keeps its order,
+so it waits; the lanes that start by themselves start no task on that runtime meanwhile, and run
+those with it. A run remembers what started it, which its tasks' spans link to.
 
 A task in a lane that starts by itself whose agent hits its runtime's usage limit or finds its API
 not answering pauses that runtime too, timed by the same rules: each runtime has one backoff, which
@@ -32,7 +29,6 @@ from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import disabled_note
-from orbit.agent.domain.setup_first import setup_refusal
 from orbit.agent.domain.usage_limits import (
     RESUMING_NOTE,
     WAIT_CANCELLED_NOTE,
@@ -72,11 +68,11 @@ class WorkParts:
     """What decides when the work lane runs: the ``work`` lane and the ``lanes`` that start by
     themselves, if any, the ``tasks`` they run, the ``verifier`` and agents' ``desk``, if any,
     ``post``, which publishes events without blocking, the session's ``gate``, which tells
-    whether it's halted and what verification is, ``usage``, the usage limits fetched last, if
-    any, ``paused_changed``, called whenever :attr:`WorkTurns.paused` changes, the work lane's
-    ``name``, the lane whose roles merge, each runtime's ``outages``, the ones the ``work`` lane
-    notes its runs' stops and its agents' runs in, which time every lane's pauses for an outage,
-    and the agents' ``triggers``, if any, which queue the configurator's task."""
+    whether it's halted, ``usage``, the usage limits fetched last, if any, ``paused_changed``,
+    called whenever :attr:`WorkTurns.paused` changes, the work lane's ``name``, the lane whose
+    roles merge, each runtime's ``outages``, the ones the ``work`` lane notes its runs' stops and
+    its agents' runs in, which time every lane's pauses for an outage, and the agents'
+    ``triggers``, if any, which queue the configurator's task."""
 
     work: WorkLane | None
     lanes: Kickable | None
@@ -153,8 +149,8 @@ class WorkTurns:
         return self._paused
 
     async def run_tasks(self) -> None:
-        """Start a run for the user, lifting a hold; refused without agents, while verification
-        is missing, with a task still to run whose role is disabled, or while one runs."""
+        """Start a run for the user, lifting a hold; refused without agents, with a task still to
+        run whose role is disabled, or while one runs."""
         self.check_run_tasks()
         await self._start_asked()
 
@@ -180,24 +176,12 @@ class WorkTurns:
         verification = verifier.verification
         return await triggers.fire_by_hand(CONFIGURE_CHECKS, verification.steps, verification.sets)
 
-    async def set_up(self) -> None:
-        """Run the configurator's task still to run or running as the workspace opens while
-        verification is missing, whether a trigger just queued it or the session was saved with
-        it, as ctrl+e would, started by the span current, unless something runs, the user held
-        the lane or the session is halted."""
-        missing = self._parts.gate.verification() == "missing"
-        if missing and self._board.has_waiting(CONFIGURATOR):
-            await self._start(current_span(), asked=False)
-
     def check_run_tasks(self) -> None:
-        """Refuse :meth:`run_tasks` if it couldn't start a run at all, without agents; while
-        verification is missing, saying whether the configurator is working on it; or if a task
-        still to run is in a disabled role, which no run runs, naming that role."""
+        """Refuse :meth:`run_tasks` if it couldn't start a run at all, without agents, or if a
+        task still to run is in a disabled role, which no run runs, naming that role."""
         work = self._parts.work
         if work is None:
             raise Refused(NOT_CONFIGURED, NO_AGENTS_MESSAGE)
-        if self._parts.gate.verification() == "missing":
-            raise Refused(NOT_CONFIGURED, setup_refusal(self._board.tasks))
         disabled = work.disabled_waiting
         if disabled is not None:
             raise Refused(NOT_CONFIGURED, disabled_note(disabled))

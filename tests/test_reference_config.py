@@ -422,7 +422,7 @@ def test_shipped_trigger_tables_show_shipped_values() -> None:
 def test_shipped_prompts_name_the_template_shipped_with_orbit() -> None:
     assert "# prompt: orbit's own lens-review.md" in trigger_table("bugs-review")
     assert "# prompt: orbit's own merge-pass.md" in trigger_table("merge-pass")
-    assert "# prompt: orbit's own configure-checks.md" in trigger_table("set-up-verification")
+    assert "# prompt: orbit's own configure-checks.md" in trigger_table("configure-checks")
 
 
 def test_a_shipped_triggers_unset_fields_say_so() -> None:

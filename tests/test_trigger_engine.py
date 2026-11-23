@@ -5,14 +5,13 @@ commits triggers, and those that fire, or one fired by hand, review the whole co
 workspace fires the session_started triggers, those running the checks running them, and a step
 of the startup check failing the startup_check_failed ones; one fired by hand on manual queues its
 task, a configurator's first; a trigger naming a set runs it, on any event, counted or by hand;
-a schedule come due fires its trigger alone; and a task queued while verification is missing
-waits, with a notice naming its trigger, but the configurator's."""
+a schedule come due fires its trigger alone; and a task queued without verification steps is
+queued as any other, with no notice."""
 
 from typing import Any
 
 import pytest
 
-from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.triggers import ReviewRound, TriggerEngine, TriggerHooks
@@ -30,7 +29,7 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.skills import SkillMapping
-from orbit.agent.domain.triggers import Trigger, VerificationState, render_template
+from orbit.agent.domain.triggers import Trigger, render_template
 from orbit.agent.domain.verification import CheckSet, VerificationStep, startup_fix_prompt
 from orbit.protocol import (
     BUGS_REVIEWER,
@@ -64,16 +63,15 @@ COMMIT = "c1abcdef99"
 
 class Engine:
     """A trigger engine firing ``triggers`` over a board of its own, in ``tree``, with
-    ``roles`` (:data:`ROLES` unless given) and ``verification`` as its gate says it is (off
-    unless given), its ``agent_options`` going to the desk's agents, such as ``skill_mappings``
-    or ``machine``, recording what it publishes and the roles whose lanes it kicks."""
+    ``roles`` (:data:`ROLES` unless given), its ``agent_options`` going to the desk's agents,
+    such as ``skill_mappings`` or ``machine``, recording what it publishes and the roles whose
+    lanes it kicks."""
 
     def __init__(
         self,
         triggers: dict[str, Trigger],
         tree: FakeTree | None = None,
         roles: dict[str, Role] | None = None,
-        verification: VerificationState = "off",
         **agent_options: Any,
     ) -> None:
         self.events: list[Event] = []
@@ -89,8 +87,7 @@ class Engine:
         )
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.board = self.tasks.board
-        gate = SessionGate(verification=lambda: verification)
-        hooks = TriggerHooks(self.kicked.append, self.run_checks, gate)
+        hooks = TriggerHooks(self.kicked.append, self.run_checks)
         self.engine = TriggerEngine(desk, self.tasks, hooks)
 
     async def publish(self, event: Event) -> None:
@@ -926,27 +923,23 @@ async def test_opening_gives_the_checks_configured_now() -> None:
     assert engine.shown()[0][3] == f"Hello. {configured_checks((LINT,), SETUP)}"
 
 
-async def test_opening_with_verification_missing_queues_todays_configurator_first() -> None:
-    engine = Engine(TRIGGERS, verification="missing")
-    engine.board.add(TaskSpec(prompt="Add a flag."))
-    queued = await engine.engine.started(())
-    configurator = engine.board.tasks[0]
-    assert queued == (configurator.id,)
-    assert (configurator.task.role, configurator.origin) == (CONFIGURATOR, "set-up-verification")
-    assert configurator.task.prompt == configure_prompt((), None)
+async def test_opening_without_steps_queues_no_configurator() -> None:
+    engine = Engine(TRIGGERS)
+    assert await engine.engine.started(()) == ()
+    assert engine.board.tasks == ()
     assert engine.checks_run == []
 
 
-async def test_opening_tells_the_configurator_the_machines_size() -> None:
+async def test_configuring_by_hand_tells_the_configurator_the_machines_size() -> None:
     machine = Machine(cpus=4, memory=Bytes(8 * 2**30))
-    engine = Engine(TRIGGERS, verification="missing", machine=machine)
-    await engine.engine.started(())
+    engine = Engine(TRIGGERS, machine=machine)
+    await engine.engine.fire_by_hand(CONFIGURE_CHECKS, ())
     prompt = engine.board.tasks[0].task.prompt
     assert prompt == configure_prompt((), None, machine=machine)
 
 
 async def test_opening_with_steps_queues_no_configurator() -> None:
-    engine = Engine(TRIGGERS, verification="configured")
+    engine = Engine(TRIGGERS)
     assert await engine.engine.started((LINT,)) == ()
     assert engine.board.tasks == ()
     assert engine.checks_run == [TASK_CHECKS]
@@ -1140,42 +1133,16 @@ async def test_a_trigger_running_the_task_checks_does_not_fire_by_hand() -> None
     assert engine.checks_run == []
 
 
-# Setting up verification first
+# Without verification steps
 
 
-async def test_a_task_queued_while_verification_is_missing_waits_with_a_notice() -> None:
-    engine = Engine({"look": look()}, verification="missing")
+async def test_a_task_queued_without_steps_is_published_with_no_waiting_notice() -> None:
+    engine = Engine({"look": look(), "peek": look(prompt="Peek")})
+    await engine.engine.started(())
     await engine.engine.landed(ended(), COMMIT)
-    assert engine.shown() == [(REVIEWER, "look", "pending", "Look at c1abcde")]
-    assert isinstance(engine.events[-2], TasksChanged)
-    assert engine.events[-1] == Notice(message="look's task waits: set up verification first.")
-
-
-async def test_each_task_queued_while_verification_is_missing_has_its_notice() -> None:
-    engine = Engine({"look": look(), "peek": look(prompt="Peek")}, verification="missing")
-    await engine.engine.landed(ended(), COMMIT)
-    notes = [event.message for event in engine.events if isinstance(event, Notice)]
-    assert notes == [
-        "look's task waits: set up verification first.",
-        "peek's task waits: set up verification first.",
-    ]
-
-
-async def test_the_configurators_task_queued_while_verification_is_missing_has_no_notice() -> None:
-    engine = Engine(TRIGGERS, verification="missing")
-    await engine.engine.fire_by_hand(CONFIGURE_CHECKS, ())
-    assert [role for role, _, _, _ in engine.shown()] == [CONFIGURATOR]
-    assert not any(isinstance(event, Notice) for event in engine.events)
-
-
-@pytest.mark.parametrize("verification", ["configured", "off"])
-async def test_a_task_queued_with_verification_set_up_or_off_has_no_notice(
-    verification: VerificationState,
-) -> None:
-    engine = Engine({"look": look()}, verification=verification)
-    await engine.engine.landed(ended(), COMMIT)
-    assert len(engine.board.tasks) == 1
-    assert not any(isinstance(event, Notice) for event in engine.events)
+    assert [origin for _, origin, _, _ in engine.shown()] == ["look", "peek"]
+    assert isinstance(engine.events[-1], TasksChanged)
+    assert engine.notices() == []
 
 
 def nightly(**fields: object) -> Trigger:
@@ -1209,10 +1176,3 @@ async def test_a_guard_holds_back_a_schedules_task_while_its_last_still_waits() 
     await engine.engine.scheduled(("tidy",))
     assert await engine.engine.scheduled(("tidy",)) == ()
     assert len(engine.board.tasks) == 1
-
-
-async def test_a_schedules_task_waits_for_verification_to_be_set_up_with_a_notice() -> None:
-    tidy = nightly(checks=None, role=CODER, prompt="Tidy up")
-    engine = Engine({"tidy": tidy}, verification="missing")
-    await engine.engine.scheduled(("tidy",))
-    assert engine.events[-1] == Notice(message="tidy's task waits: set up verification first.")

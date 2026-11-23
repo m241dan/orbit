@@ -229,7 +229,6 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
                 "[triggers.super-review]",
                 "[triggers.super-fix-review]",
                 "[triggers.configure-checks]",
-                "[triggers.set-up-verification]",
                 "[triggers.startup-check]",
                 "[triggers.startup-fix]",
                 "[[skills]]",

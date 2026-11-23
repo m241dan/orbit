@@ -23,7 +23,6 @@ from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import WAITING, TaskBoard
 from orbit.agent.domain.endings import BUG, CANCELLED
-from orbit.agent.domain.setup_first import SET_UP_MESSAGE
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     AGENT_FAILED,
@@ -51,6 +50,7 @@ from orbit.protocol import (
     Snapshot,
     StepState,
     TaskChanged,
+    TaskMerged,
     TasksChanged,
     TaskSpec,
     TaskStarted,
@@ -497,26 +497,22 @@ async def test_a_fix_that_changes_no_files_is_verified_before_its_task_completes
     assert statuses(events) == ["completed", "completed"]
 
 
-async def test_without_steps_the_greeting_says_so_and_a_run_is_refused() -> None:
-    session, _, launcher = session_for(claims_done, verification=Verification((), Steps()))
-    await send(session, AddTask(task=TaskSpec(prompt="Add a flag.")))
-    await send(session, RunTasks())
-    events = await asyncio.wait_for(until_refused(session), 5)
+async def test_without_steps_the_greeting_says_so_and_a_run_lands_the_task_unverified() -> None:
+    steps = Steps()
+    session, _, launcher = session_for(
+        claims_done, verification=Verification((), steps), tree=FakeTree()
+    )
+    events = await asyncio.wait_for(run(session), 5)
+    await session.close()
+
+    [task] = board(events)
     assert isinstance(events[0], Snapshot)
     assert events[1] == Notice(message=NO_STEPS_NOTE)
-    assert events[-1] == refused(NOT_CONFIGURED, SET_UP_MESSAGE)
-    assert [t.status for t in board_of(session).tasks] == ["pending"]
-    assert launcher.launches == []
-
-
-async def until_refused(session: WorkspaceHost) -> list[Event]:
-    """The session's events up to and including the first refusal."""
-    events: list[Event] = []
-    async for event in payloads(session):
-        events.append(event)
-        if isinstance(event, CommandRefused):
-            return events
-    raise AssertionError("unreachable")
+    assert VerificationSkipped(task_id=task.id, reason="no_steps") in events
+    merged = [(e.task_id, e.result) for e in events if isinstance(e, TaskMerged)]
+    assert merged == [(task.id, "merged")]
+    assert [launch.agent.role for launch in launcher.launches] == [CODER]
+    assert steps.runs == []
 
 
 @pytest.mark.parametrize(("after", "reason"), [("b", "no_steps"), ("a", "no_changes")])

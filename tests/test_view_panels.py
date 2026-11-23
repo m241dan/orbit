@@ -125,4 +125,4 @@ def test_reset_label_on_another_day_names_the_day() -> None:
 
 
 def test_a_panel_without_steps_says_so() -> None:
-    assert NO_STEPS_TEXT == "No verification steps"
+    assert NO_STEPS_TEXT == "No verification steps — work with the planner to set them up."

@@ -271,12 +271,11 @@ class WorkspaceHost:
     trigger on it with ``checks = "task-checks"``, such as ``startup-check``, runs those steps
     once in the background, on the base commit, where the agents work, once the session isn't
     halted; the step that fails raises ``startup_check_failed``, whose ``startup-fix`` trigger
-    adds a draft task to fix it, unless the coder is disabled. With verification on and no
-    steps, ``set-up-verification`` queues the configurator's task first, which runs as ctrl+e's
-    does. A trigger with ``checks`` naming one of ``verification``'s sets, on whatever event,
-    runs that set in the background, in a snapshot of the base's latest commit, while the agents
-    work in a tree; one more run is queued if it fires while the set runs, and a halt cancels the
-    runs as it does the startup check. A host without agents fires no triggers.
+    adds a draft task to fix it, unless the coder is disabled. A trigger with ``checks`` naming
+    one of ``verification``'s sets, on whatever event, runs that set in the background, in a
+    snapshot of the base's latest commit, while the agents work in a tree; one more run is queued
+    if it fires while the set runs, and a halt cancels the runs as it does the startup check. A
+    host without agents fires no triggers.
 
     Once ``session_started``'s triggers have fired, the enabled ``schedule`` triggers, as they
     stand then, fire on the ``schedule_clock``: once each that came due since it last fired,
@@ -286,9 +285,7 @@ class WorkspaceHost:
     read-only host starts them only as it takes the repository over, after the work queued,
     without raising ``session_started``.
 
-    Until verification has a step, while it's on, the session's gate holds back every task but
-    the configurator's, and the user's runs are refused, saying why; accepted checks start the
-    tasks waiting in the lanes that start by themselves.
+    Without task checks, tasks run all the same, and their work lands unverified.
 
     A disabled role is left out of its catalog entries: its agents, the triggers that queue its
     tasks and its lane, unless an enabled role shares it; it queues no reviews, and the work
@@ -378,7 +375,6 @@ class WorkspaceHost:
             lambda: self._halt.halted,
             lambda: self._takeover.read_only,
             self._halt.check,
-            self._verification_state,
         )
         overflow = Overflow(parts.fallback, self._halt.log_failed)
         self._connections = Connections(self._connections_changed, lambda: self._keeper.id)
@@ -405,8 +401,6 @@ class WorkspaceHost:
         self._verifier = _verifier(
             parts.verification, self._tasks, self._events, agents, parts.telemetry
         )
-        if self._verifier is not None:  # Accepted checks let the tasks waiting for them run.
-            self._verifier.steps_changed = self._kick_lanes
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._desk = self._agent_desk(agents, parts)
         self._reports = self._kept_reports(parts.store, parts.clock)
@@ -875,9 +869,8 @@ class WorkspaceHost:
         """Raise ``session_started`` in the session open once no switch is under way, as the
         workspace opens with it, verifying tasks with the steps configured now, none while
         verification is off, with the named sets configured, and run the tasks its triggers
-        queued, and a configurator's waiting while verification is missing, queued then or saved
-        with the session, as ctrl+e would, then start the schedules of the enabled ``schedule``
-        triggers; without agents, there are no triggers to fire."""
+        queued, then start the schedules of the enabled ``schedule`` triggers; without agents,
+        there are no triggers to fire."""
         engine = self._triggers
         if engine is None:
             return
@@ -886,7 +879,6 @@ class WorkspaceHost:
         sets = () if verification is None else verification.sets
         queued = await self._switcher.between_switches(lambda: engine.started(steps, sets))
         engine.run(queued)
-        await self._turns.set_up()
         self._start_schedules()
 
     def _start_schedules(self) -> None:
@@ -1242,7 +1234,7 @@ class WorkspaceHost:
         none without agents."""
         if self._desk is None:
             return None
-        hooks = TriggerHooks(lambda role: self._lanes.kick_for(role), self._run_check, self._gate)
+        hooks = TriggerHooks(lambda role: self._lanes.kick_for(role), self._run_check)
         return TriggerEngine(self._desk, self._tasks, hooks)
 
     def _review_lane(self) -> ReviewLane | None:

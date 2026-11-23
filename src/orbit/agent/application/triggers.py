@@ -31,9 +31,6 @@ A trigger with ``checks`` naming a set has it run, in the background, on whateve
 fires, or by hand. A named set's run ending raises ``set_finished``: each task of a
 finding role its triggers queue is booked into one review of the set's report, as the review
 lane asks, and any other role's is an ordinary task.
-
-While verification is missing, every task a trigger queues waits for it to be set up, as the
-session's gate says, with a notice naming its trigger, but a configurator's, which goes first.
 """
 
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
@@ -43,7 +40,6 @@ from typing import Literal
 
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.diffs import show_diff
-from orbit.agent.application.lanes import OPEN_GATE, SessionGate
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -63,7 +59,6 @@ from orbit.agent.domain.reviews import (
     review_values,
 )
 from orbit.agent.domain.roles import Role, enabled_roles, role_task
-from orbit.agent.domain.setup_first import waiting_for_setup, waiting_note
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.triggers import (
     COMMITS,
@@ -190,12 +185,11 @@ def _no_checks(checks: str, trigger: str) -> None:
 @dataclass(frozen=True)
 class TriggerHooks:
     """What a :class:`TriggerEngine` acts through: ``kick``, which runs the tasks waiting in a
-    role's lane if it starts by itself, ``run_checks``, which runs the checks a trigger with
-    ``checks`` names, and the session's ``gate``, which says what verification is."""
+    role's lane if it starts by itself, and ``run_checks``, which runs the checks a trigger with
+    ``checks`` names."""
 
     kick: Kick = _no_kick
     run_checks: RunChecks = _no_checks
-    gate: SessionGate = OPEN_GATE
 
 
 _NO_HOOKS = TriggerHooks()
@@ -215,8 +209,7 @@ class TriggerEngine:
     """Fires the triggers of ``desk``'s agents on events, as they stand as each is raised,
     queuing their tasks on ``tasks``' board, or for those with ``checks`` having the ``hooks``'
     ``run_checks`` run the checks they name, and runs those tasks when asked, with
-    their ``kick``, each in its role's lane if that starts by itself. While their ``gate`` says
-    verification is missing, each task it queues but a configurator's is noted as waiting.
+    their ``kick``, each in its role's lane if that starts by itself.
 
     What raises an event runs the tasks it queued once it has done with them, as a lane runs the
     tasks it queues itself."""
@@ -226,7 +219,6 @@ class TriggerEngine:
         self._tasks = tasks
         self._kick = hooks.kick
         self._run_checks = hooks.run_checks
-        self._gate = hooks.gate
 
     async def started(
         self, steps: Sequence[VerificationStep] | None, sets: Sequence[CheckSet] = ()
@@ -534,24 +526,11 @@ class TriggerEngine:
 
     async def _queue(self, firing: _Firing) -> tuple[str, ...]:
         """Queue the tasks of the triggers ``firing`` that no guard holds back, publishing the
-        board if any were, then noting each that waits for verification to be set up; returns
-        their ids."""
+        board if any were; returns their ids."""
         queued = self._add(self._tasks.board, firing)
         if queued:
             await self._tasks.publish()
-            await self._note_waiting(queued)
         return queued
-
-    async def _note_waiting(self, task_ids: Sequence[str]) -> None:
-        """Say of each of the tasks ``task_ids``, just queued, that waits for verification to be
-        set up, as the gate says it is, that it waits, naming the trigger that queued it, its
-        origin."""
-        board = self._tasks.board
-        states = [board.get(task_id) for task_id in task_ids]
-        waiting = waiting_for_setup(self._gate.verification(), states)
-        for state in states:
-            if state.id in waiting:
-                await self._desk.publish(Notice(message=waiting_note(state.origin)))
 
     def _add(self, board: TaskBoard, firing: _Firing) -> tuple[str, ...]:
         """Add to ``board`` the tasks of each of the triggers ``firing`` that no guard holds

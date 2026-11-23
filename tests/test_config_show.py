@@ -52,7 +52,6 @@ TRIGGER_NAMES = (
     "super-review",
     "super-fix-review",
     "configure-checks",
-    "set-up-verification",
     "startup-check",
     "startup-fix",
 )

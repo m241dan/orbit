@@ -56,16 +56,10 @@ COMPLETING_CONFIGURATOR = with_orbit_tools(
 )
 """A configurator that completes its task, as a planner's task setting up the checks would."""
 
-UNPROMPTED = {
-    **NO_REVIEW,
-    "set-up-verification": NO_REVIEW["set-up-verification"].model_copy(update={"enabled": False}),
-}
-"""The triggers, but that queuing a configurator as a workspace opens without task checks."""
-
 
 async def test_task_checks_a_landing_adds_run_at_once_as_the_startup_check() -> None:
     steps = Steps(True, True, True, True)
-    read = ScriptedChecks(configured(LINT, TESTS, triggers=UNPROMPTED))
+    read = ScriptedChecks(configured(LINT, TESTS, triggers=NO_REVIEW))
     session, _, _ = session_for(
         claims_done,
         claims_done,
@@ -73,7 +67,7 @@ async def test_task_checks_a_landing_adds_run_at_once_as_the_startup_check() -> 
         tree=config_tree("base"),
         read_checks=read,
         roles={**ROLES, CONFIGURATOR: COMPLETING_CONFIGURATOR},
-        triggers=UNPROMPTED,
+        triggers=NO_REVIEW,
         check_at_startup=True,
     )
     seen = Seen(session)

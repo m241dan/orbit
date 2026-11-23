@@ -136,7 +136,6 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         (SUPER_REVIEW, "super-review"),
         ("super-fix-review", "review"),
         (CONFIGURE_CHECKS, None),
-        ("set-up-verification", None),
         ("startup-fix", None),
     ]
     assert fireable(listed) == [SUPER_REVIEW, CONFIGURE_CHECKS]

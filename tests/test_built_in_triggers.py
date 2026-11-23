@@ -128,12 +128,6 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
         "configure-checks": Trigger(
             on="manual", role="configurator", manual=True, label="Set up checks"
         ),
-        "set-up-verification": Trigger(
-            on="session_started",
-            role="configurator",
-            when={"verification": "missing"},
-            guards=("not-queued",),
-        ),
         "startup-check": Trigger(
             on="session_started", checks="task-checks", when={"verification": "configured"}
         ),
@@ -149,7 +143,6 @@ def test_each_prompt_is_the_text_of_the_template_beside_triggers_toml_it_names()
         "super-review": "super-review.md",
         "super-fix-review": "lens-review.md",
         "configure-checks": "configure-checks.md",
-        "set-up-verification": "configure-checks.md",
         "startup-fix": "startup-fix.md",
     } == TEMPLATES
     for name, file in TEMPLATES.items():
@@ -371,12 +364,11 @@ CHECKS = {
 """What's configured when the configurator is asked for: steps and a setup."""
 
 
-@pytest.mark.parametrize("name", ["configure-checks", "set-up-verification"])
 @pytest.mark.parametrize("case", list(CHECKS))
-def test_the_configurators_template_renders_todays_configure_prompt(name: str, case: str) -> None:
+def test_the_configurators_template_renders_todays_configure_prompt(case: str) -> None:
     steps, setup = CHECKS[case]
-    values = {"trigger": name, "checks": configured_checks(steps, setup)}
-    assert render_template(template(name), values) == configure_prompt(steps, setup)
+    values = {"trigger": "configure-checks", "checks": configured_checks(steps, setup)}
+    assert render_template(template("configure-checks"), values) == configure_prompt(steps, setup)
 
 
 @pytest.mark.parametrize("output", ["FAILED test_x\n\nAssertionError\n", "", "x" * 20000])
