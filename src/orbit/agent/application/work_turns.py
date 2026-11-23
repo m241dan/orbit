@@ -93,12 +93,11 @@ class _Restart:
 class WorkTurns:
     """Runs the work lane's turns from ``parts``, one at a time.
 
-    The user's :meth:`run_tasks` starts a run, refused while one runs or while verification is
-    missing; :meth:`hold` cancels it and keeps :meth:`wake`, a review's request, from starting
-    another until the user asks again. While the session is halted, :meth:`wake` starts nothing
-    either. A run a runtime's
-    usage limit stopped starts again by itself once the limit resets, and one a runtime's API
-    not answering stopped after a backoff, longer for each outage on that runtime in a row in any
+    The user's :meth:`run_tasks` starts a run, refused while one runs; :meth:`hold` cancels it
+    and keeps :meth:`wake`, a review's request, from starting another until the user asks again.
+    While the session is halted, :meth:`wake` starts nothing either. A run a runtime's usage
+    limit stopped starts again by itself once the limit resets, and one a runtime's API not
+    answering stopped after a backoff, longer for each outage on that runtime in a row in any
     lane, unless the user runs the work or holds it first, or
     :meth:`forget_wait` is called as the session is left; a halt's :meth:`stop_turn` keeps the
     wait, and one ending while halted starts the run once :meth:`lifted` is called. Until the
