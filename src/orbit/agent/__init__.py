@@ -95,7 +95,12 @@ from orbit.agent.external.certificates import (
 from orbit.agent.external.checks import run_step
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.cloner import Cloner
-from orbit.agent.external.config_file import read_config, read_config_sources, write_checks
+from orbit.agent.external.config_file import (
+    read_checks,
+    read_config,
+    read_config_sources,
+    write_checks,
+)
 from orbit.agent.external.config_init import (
     ConfigExists,
     ExistingFile,
@@ -320,6 +325,7 @@ __all__ = [
     "purge_workspace",
     "read_built_in_triggers",
     "read_certificate",
+    "read_checks",
     "read_config",
     "read_config_sources",
     "read_machine",

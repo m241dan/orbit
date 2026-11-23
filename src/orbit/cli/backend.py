@@ -54,6 +54,7 @@ from orbit.agent import (
     in_git_work_tree,
     open_workspace,
     read_built_in_triggers,
+    read_checks,
     read_config,
     read_machine,
     read_storage,
@@ -338,9 +339,9 @@ def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path
     runtimes its enabled roles run on, given the models those runtimes take, the skills and the
     triggers as it says, checking proposed triggers against the built-in ones, in the coder
     tree if ``backend`` asks for a worktree and the workspace is a git work tree, reviewing
-    landed work if it asks to, sending their own telemetry to its collector, and reading the
-    planner's role again over the user config in ``config_dir``, with its runtime, and
-    telling them this machine's size.
+    landed work if it asks to, sending their own telemetry to its collector, reading the
+    planner's role, and the checks a landing changes, again over the user config in
+    ``config_dir``, with its runtime, and telling them this machine's size.
 
     Raises :class:`WorkspaceUnavailable` if a runtime the enabled roles run on isn't on PATH.
     """
@@ -369,6 +370,7 @@ def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path
         triggers=config.triggers,
         built_in_triggers=read_built_in_triggers(),
         machine=read_machine(),
+        read_checks=lambda checked: read_checks(checked, config_dir, runtime),
     )
 
 

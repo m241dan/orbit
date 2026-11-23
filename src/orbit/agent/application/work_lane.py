@@ -9,16 +9,16 @@ and unreviewed, but a fix for a set held, which merges with the work stacked ben
 hold is left, the work waiting lands, in order, and is told of as landed then; the work waiting is
 saved with the session, at each change, and taken on again as the session opens. A blocking
 finding's fix merges despite the holds too. A chain of
-fixes for a set held that ends without merging is told to the holds, which queue the next. A run
-stops
-at a task its agent couldn't do for the usage limit or for the API not answering, as the
-launcher of its role's runtime tells its error, at a fix that ends in error, which must run
-before anything puts its work aside, once the session halts, and before a task its caller holds
-back.
+fixes for a set held that ends without merging is told to the holds, which queue the next. A
+landing that changes the project's config has its checks read again and used from the next task
+on, the startup check running again over task checks that changed. A run stops at a task its
+agent couldn't do for the usage limit or for the API not answering, as the launcher of its role's
+runtime tells its error, at a fix that ends in error, which must run before anything puts its
+work aside, once the session halts, and before a task its caller holds back.
 """
 
 import asyncio
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
@@ -32,20 +32,30 @@ from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import OPEN_GATE, Background, SessionGate, StoppableRun
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_to_end
+from orbit.agent.application.ports import ChecksUnreadable, CoderTree, TreeFailed
 from orbit.agent.application.record_moves import RecordMoves
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.role_workspace import workspace_for
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.startup_check import StartupCheck
-from orbit.agent.application.task_trace import TaskTracing
+from orbit.agent.application.task_trace import (
+    CHECKS_CONFIG_CHANGED,
+    CHECKS_RELOADED,
+    CHECKS_TASK_CHECKS,
+    TaskTracing,
+)
 from orbit.agent.application.tasks import Changed, Tasks, unchanged
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.board import CUT_SHORT, TaskBoard
 from orbit.agent.domain.checks import (
+    CONFIG_PATH,
     ChecksProposal,
-    merge_proposed_sets,
-    merge_proposed_triggers,
+    ConfiguredChecks,
+    merge_proposal,
+    steps_changed_note,
+    unchecked_note,
+    unreadable_note,
 )
 from orbit.agent.domain.commits import commit_message, configure_message
 from orbit.agent.domain.endings import (
@@ -67,6 +77,8 @@ from orbit.agent.domain.verification import (
 from orbit.execution.cancelling import stop, waited_out
 from orbit.protocol import (
     CHECKS_EXHAUSTED,
+    GIT_FAILED,
+    INVALID,
     ErrorOccurred,
     Notice,
     TaskMerged,
@@ -86,6 +98,10 @@ needing a slot, or the run's place in line was dropped from outside the lane, as
 stops the run or its workspace closes or switches sessions."""
 
 
+async def _not_rechecked() -> None:
+    """Run no startup check again: there's none to run."""
+
+
 @dataclass(frozen=True)
 class Beside:
     """What runs beside the work lane: the review lane, if any, and the startup check, if any,
@@ -99,8 +115,9 @@ class Beside:
     runtimes whose agents ended their runs without an outage; the ``triggers``, if any,
     which hear how each task ended, and of its landing while there's no review lane to raise
     it; the named ``sets``' runs, if any, whose panel each task takes over too; the ``holds``
-    on merges, if any, which keep a task's work waiting in the tree; and ``save``, which saves
-    the session as the work waiting changes."""
+    on merges, if any, which keep a task's work waiting in the tree; ``save``, which saves
+    the session as the work waiting changes; and ``recheck``, which runs the startup check
+    again over the task checks a landing changed."""
 
     review: ReviewLane | None = None
     startup: StartupCheck | None = None
@@ -115,6 +132,7 @@ class Beside:
     sets: SetRuns | None = None
     holds: MergeHolds | None = None
     save: Changed = unchanged
+    recheck: Callable[[], Awaitable[None]] = _not_rechecked
 
 
 @dataclass(frozen=True)
@@ -174,6 +192,7 @@ class WorkLane:
         self._sets = beside.sets
         self._holds = beside.holds
         self._save = beside.save
+        self._recheck_startup = beside.recheck
         self._waiting: list[_Waiting] = []  # The work waiting in the tree, in the order it lands.
         # The work that landed stacked beneath a task's, each with its last commit, if still
         # there, until told of.
@@ -597,20 +616,41 @@ class WorkLane:
 
     async def _configure(self, verifier: Verifier, checks: ChecksProposal, root: str) -> None:
         """Save the ``checks`` the user accepted into the config at ``root``, and use them from
-        the next task on: their task checks and setup, and their sets and triggers, as the config
-        reads them over those configured, which the sets' runs and the holds on merges take on
-        too. This, or a restart, is the only way the checks change. A failed save raises
+        the next task on, as :meth:`use_checks` does: their task checks and setup, and their sets
+        and triggers, as the config reads them over those configured. A failed save raises
         :class:`ConfigWriteFailed` before anything changes, ending the task in error."""
-        if self._desk.agents.write_config is not None:
-            await asyncio.to_thread(self._desk.agents.write_config, root, checks)
         agents = self._desk.agents
-        if agents.tree is not None:
-            agents.tree.use_setup(checks.setup)
-        triggers = merge_proposed_triggers(agents.triggers, agents.built_in_triggers, checks)
-        self._desk.use_triggers(triggers)
-        verifier.use_sets(merge_proposed_sets(verifier.verification.sets, checks))
-        await self._use_sets(verifier.verification.sets)
+        if agents.write_config is not None:
+            await asyncio.to_thread(agents.write_config, root, checks)
+        in_use = self._checks_in_use(verifier)
+        await self.use_checks(merge_proposal(in_use, agents.built_in_triggers, checks))
+
+    async def use_checks(self, checks: ConfiguredChecks) -> None:
+        """Use ``checks`` from the next task on in place of those in use, wholesale: their setup,
+        in the coder's tree, if there's one, their triggers, their named sets, which the sets'
+        runs and the holds on merges take on too, releasing the holds of sets gone, and their
+        task checks. A run of a set or a verification already going finishes as it started.
+        Only while verification is on."""
+        verifier = self._verifier
+        assert verifier is not None  # Checks are used only while verification is on.
+        tree = self._desk.agents.tree
+        if tree is not None:
+            tree.use_setup(checks.setup)
+        self._desk.use_triggers(checks.triggers)
+        verifier.use_sets(checks.sets)
+        await self._use_sets(checks.sets)
         await verifier.use_steps(checks.task_checks)
+
+    def _checks_in_use(self, verifier: Verifier) -> ConfiguredChecks:
+        """The checks in use now: ``verifier``'s task checks and sets, the coder's tree's setup,
+        if there's a tree, and the agents' triggers."""
+        tree = self._desk.agents.tree
+        return ConfiguredChecks(
+            verifier.verification.steps,
+            verifier.verification.sets,
+            None if tree is None else tree.setup,
+            self._desk.agents.triggers,
+        )
 
     async def _use_sets(self, sets: tuple[CheckSet, ...]) -> None:
         """Run the named ``sets`` as triggers name them, and have those that hold merges hold
@@ -633,14 +673,78 @@ class WorkLane:
         if self._held_back(state):
             await self._wait(state, message)
             return outcome
+        before = await self._config_base(tree)
         landing = await self._merge(
             task_id, Lander(tree, self._recheck(state), self._publish), message, root
         )
+        await self._reload_checks(tree, before)
         if landing.failure is not None:
             reason, detail = failure_reason(*landing.failure, rebased=True)
             return Outcome("unverified", landing.failure, reason=reason, detail=detail)
         self._landed_fix(state, landing)
         return outcome
+
+    async def _config_base(self, tree: CoderTree) -> str | None:
+        """The base's commit in ``tree`` before a landing, when one that changes the project's
+        config has its checks read again: while verification is on and the agents can read
+        them; none otherwise."""
+        if self._verifier is None or self._desk.agents.read_checks is None:
+            return None
+        return await tree.base_commit()
+
+    async def _reload_checks(self, tree: CoderTree, before: str | None) -> None:
+        """Use the checks the project's config sets now, as :meth:`_take_checks` does, if the
+        commits landed on ``tree``'s base since ``before``, if known, changed the config,
+        recording on the landing's span whether they did. A config that can't be read leaves
+        the checks as they are, saying why."""
+        if before is None:
+            return
+        changed = await self._config_changed(tree, before)
+        span = current_span()
+        span.set_attributes({CHECKS_CONFIG_CHANGED: changed})
+        if not changed:
+            return
+        read = self._desk.agents.read_checks
+        assert read is not None  # Only a landing whose checks can be read looks for a change.
+        try:
+            checks = await asyncio.to_thread(read, self._desk.agents.root)
+        except ChecksUnreadable as exc:
+            span.set_attributes({CHECKS_RELOADED: False})
+            await self._publish(ErrorOccurred(code=INVALID, message=unreadable_note(str(exc))))
+            return
+        # Waited out: the checks are used whole or not at all.
+        await waited_out(self._take_checks(checks, span))
+
+    async def _config_changed(self, tree: CoderTree, before: str) -> bool:
+        """Whether the commits landed on ``tree``'s base since ``before`` changed the project's
+        config; not if git can't tell, which is said."""
+        try:
+            after = await tree.base_commit()
+            return after != before and CONFIG_PATH in await tree.changed_files(before, after)
+        except TreeFailed as exc:
+            message = unchecked_note(str(exc))
+            current_span().error(message, exc)
+            await self._publish(ErrorOccurred(code=GIT_FAILED, message=message))
+            return False
+
+    async def _take_checks(self, checks: ConfiguredChecks, span: Span) -> None:
+        """Use ``checks``, read from the config a landing changed, from the next task on, if
+        they differ from those in use, recording on ``span`` whether they did and how many task
+        checks they have; task checks that changed are said, and run again as the startup
+        check."""
+        verifier = self._verifier
+        assert verifier is not None  # Only checks used while verification is on are read.
+        in_use = self._checks_in_use(verifier)
+        reloaded = checks != in_use
+        span.set_attributes(
+            {CHECKS_RELOADED: reloaded, CHECKS_TASK_CHECKS: len(checks.task_checks)}
+        )
+        if not reloaded:
+            return
+        await self.use_checks(checks)
+        if checks.task_checks != in_use.task_checks:
+            await self._publish(Notice(message=steps_changed_note(checks.task_checks)))
+            await self._recheck_startup()
 
     def _held_back(self, state: TaskState) -> bool:
         """Whether the work of the task that is ``state`` waits in the tree rather than

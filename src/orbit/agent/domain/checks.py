@@ -1,11 +1,12 @@
 """The checks a project is verified and set up with: its verification steps, the task checks
 among them and the named sets the others are in, the setup that makes a fresh worktree ready, and
 the checks an agent proposes, with the triggers that would run them and the reports routing its
-sets' runs to lens roles, and what a configurator is told is configured now."""
+sets' runs to lens roles, what a configurator is told is configured now, and the checks a config
+sets as orbit takes them on again when a landing changes it, with what's said when it does."""
 
 import shlex
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Literal
 
@@ -27,8 +28,17 @@ from orbit.agent.domain.triggers import (
     describe_firing,
     merge_proposed,
 )
-from orbit.agent.domain.verification import CheckSet, SetEffect, SetName, VerificationStep
+from orbit.agent.domain.verification import (
+    CheckSet,
+    SetEffect,
+    SetName,
+    VerificationStep,
+    step_list,
+)
 from orbit.protocol import TASK_CHECKS
+
+CONFIG_PATH = ".orbit/config.toml"
+"""Where a project's config file is, relative to its root."""
 
 
 class _Config(BaseModel):
@@ -190,6 +200,57 @@ class ChecksProposal(VerificationConfig):
 _NO_TRIGGERS: Mapping[str, Trigger] = MappingProxyType({})
 _NO_ROLES: Mapping[str, Role] = MappingProxyType({})
 _UNKNOWN_MACHINE = Machine()
+
+
+@dataclass(frozen=True)
+class ConfiguredChecks:
+    """The checks a project's config sets that orbit takes on again when a landing changes it:
+    the ``task_checks``, in order, the named ``sets``, each with its steps, the ``setup``, if
+    any, and the ``triggers``, by name, in order."""
+
+    task_checks: tuple[VerificationStep, ...] = ()
+    sets: tuple[CheckSet, ...] = ()
+    setup: Setup | None = None
+    triggers: Mapping[str, Trigger] = field(default_factory=dict)
+
+
+def merge_proposal(
+    configured: ConfiguredChecks, built_in: Mapping[str, Trigger], proposal: ChecksProposal
+) -> ConfiguredChecks:
+    """The checks once ``proposal`` is written over the ``configured`` ones, as the config reads
+    them then: its task checks and setup, and its sets and triggers merged over the configured
+    ones (see :func:`merge_proposed_sets` and :func:`merge_proposed_triggers`), its triggers
+    each over the ``built_in`` trigger of its name, if any."""
+    return ConfiguredChecks(
+        task_checks=proposal.task_checks,
+        sets=merge_proposed_sets(configured.sets, proposal),
+        setup=proposal.setup,
+        triggers=merge_proposed_triggers(configured.triggers, built_in, proposal),
+    )
+
+
+STEPS_REMOVED_NOTE = "Verification steps removed: tasks land unverified."
+"""What's said when a landing leaves the config with no task checks."""
+
+
+def steps_changed_note(steps: Sequence[VerificationStep]) -> str:
+    """What's said when a landing changes the task checks to ``steps``: their names, or that
+    tasks land unverified when there are none."""
+    if not steps:
+        return STEPS_REMOVED_NOTE
+    return f"Verification steps updated: {step_list([step.name for step in steps])}."
+
+
+def unreadable_note(error: str) -> str:
+    """What's said when a landing changes the config but it can't be read, for ``error``."""
+    return (
+        f"{CONFIG_PATH} changed but couldn't be read: {error}. Still using the checks from before."
+    )
+
+
+def unchecked_note(error: str) -> str:
+    """What's said when git can't tell whether a landing changed the config, for ``error``."""
+    return f"Couldn't tell whether {CONFIG_PATH} changed, so the checks stay as they were: {error}"
 
 
 def merge_proposed_sets(

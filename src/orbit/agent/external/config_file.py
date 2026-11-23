@@ -6,8 +6,9 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from orbit.agent.application.ports import ConfigWriteFailed
-from orbit.agent.domain.checks import ChecksProposal
+from orbit.agent.application.ports import ChecksUnreadable, ConfigWriteFailed
+from orbit.agent.domain.checks import CONFIG_PATH as CONFIG_PATH
+from orbit.agent.domain.checks import ChecksProposal, ConfiguredChecks
 from orbit.agent.domain.config import LayeredConfig, OrbitConfig, Package, load_layered
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.config_report import ConfigSources, Written
@@ -28,8 +29,6 @@ from orbit.agent.external.skill_files import read_skill_library
 from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_config, read_user_layer, read_user_roles
 from orbit.agent.external.whole_files import write_whole
-
-CONFIG_PATH = ".orbit/config.toml"
 
 REFERENCE = files(__package__) / "reference" / "config.toml"
 """The reference config shipped with orbit, as
@@ -62,6 +61,24 @@ def read_config(root: str, config_dir: Path, runtime: str | None = None) -> Orbi
     role names, and the skill's file or folder if a skill is invalid.
     """
     return _read_layered(root, config_dir, runtime).config
+
+
+def read_checks(root: str, config_dir: Path, runtime: str | None = None) -> ConfiguredChecks:
+    """The checks the configuration :func:`read_config` reads in ``root``, over the user config
+    in ``config_dir`` with the run's ``runtime``, if any, sets: its task checks, named sets,
+    setup and triggers, the built-in, the user config's and the project's.
+
+    Raises :class:`ChecksUnreadable`, naming the file, if a file can't be read or is invalid,
+    as :func:`read_config` says.
+    """
+    try:
+        config = read_config(root, config_dir, runtime)
+    except (ConfigError, OSError) as exc:
+        raise ChecksUnreadable(str(exc)) from exc
+    verification = config.verification
+    return ConfiguredChecks(
+        verification.task_checks, verification.check_sets, config.setup, config.triggers
+    )
 
 
 def read_config_sources(root: str, config_dir: Path) -> ConfigSources:

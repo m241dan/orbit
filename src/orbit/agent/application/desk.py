@@ -28,6 +28,7 @@ from orbit.agent.application.ports import (
     PlannerRoleReader,
     ProposalReview,
     Publish,
+    ReadChecks,
     Reply,
     TempDirs,
     Tool,
@@ -132,7 +133,9 @@ class Agents:
     proposed checks; without it, proposals are refused. ``write_config`` saves the checks the
     user accepts into the project's config; without it, they're used but not saved.
     ``planner_role`` reads the planner's role from the project's config again when the planner
-    is reset; without it, the planner keeps its role. ``file_names`` lists the files in a
+    is reset; without it, the planner keeps its role. ``read_checks`` reads the checks the
+    project's config sets again when a landing changes the config; without it, the checks stay
+    as the workspace opened with them. ``file_names`` lists the files in a
     directory, for moving a record a task names whose number another record took; without it,
     records keep the numbers tasks give them. ``root`` is the workspace's directory, the user's
     checkout, where agents work without a tree; ``temp_dirs`` makes the empty directories
@@ -177,6 +180,7 @@ class Agents:
     built_in_triggers: Mapping[str, Trigger] = field(default_factory=dict, kw_only=True)
     mcp: McpProxying | None = field(default=None, kw_only=True)
     machine: Machine = field(default_factory=Machine, kw_only=True)
+    read_checks: ReadChecks | None = field(default=None, kw_only=True)
 
     def runtime(self, role: str) -> str | None:
         """The runtime role ``role``'s agents run on; none for a role they don't have."""

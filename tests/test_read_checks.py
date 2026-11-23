@@ -1,0 +1,84 @@
+"""Reading the checks a project's config sets, as a landing that changes it has them read again:
+its task checks, named sets, setup and triggers, or why the file can't be read."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.application.ports import ChecksUnreadable
+from orbit.agent.domain.checks import CONFIG_PATH, ConfiguredChecks, Setup
+from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.agent.external.built_in_triggers import read_built_in_triggers
+from orbit.agent.external.config_file import read_checks
+
+CONFIG = """\
+[[verification.steps]]
+name = "Lint"
+command = ["ruff", "check"]
+
+[[verification.steps]]
+name = "Mutation"
+command = ["mutmut", "run"]
+set = "mutation"
+
+[verification.sets.mutation]
+holds_merges = true
+
+[setup]
+command = ["uv", "sync"]
+watch = ["uv.lock"]
+
+[triggers.mutation-nightly]
+on = "commits"
+every = 10
+checks = "mutation"
+"""
+
+LINT = VerificationStep("Lint", ("ruff", "check"))
+MUTATION = VerificationStep("Mutation", ("mutmut", "run"), "mutation")
+
+
+def write(root: Path, text: str) -> Path:
+    """``text`` written as the config in ``root``; returns its path."""
+    path = root / CONFIG_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    return path
+
+
+def test_a_valid_file_gives_its_task_checks_sets_setup_and_triggers(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    write(tmp_path, CONFIG)
+    nightly = Trigger(on="commits", every=10, checks="mutation")
+    assert read_checks(str(tmp_path), config_dir) == ConfiguredChecks(
+        task_checks=(LINT,),
+        sets=(CheckSet("mutation", (MUTATION,), "holds_merges"),),
+        setup=Setup(command=("uv", "sync"), watch=("uv.lock",)),
+        triggers={**read_built_in_triggers(), "mutation-nightly": nightly},
+    )
+
+
+def test_without_a_file_there_are_no_checks_but_the_built_in_triggers(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    assert read_checks(str(tmp_path), config_dir) == ConfiguredChecks(
+        triggers=read_built_in_triggers()
+    )
+
+
+def test_an_invalid_file_is_unreadable_naming_it_and_the_problem(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    path = write(tmp_path, '[[verification.steps]]\nname = ""\ncommand = ["ruff"]\n')
+    pattern = f"^{re.escape(str(path))}: .*step 1 has no name"
+    with pytest.raises(ChecksUnreadable, match=pattern):
+        read_checks(str(tmp_path), config_dir)
+
+
+def test_a_file_that_is_not_toml_is_unreadable(tmp_path: Path, config_dir: Path) -> None:
+    path = write(tmp_path, "fix_attempts = = 3\n")
+    with pytest.raises(ChecksUnreadable, match=re.escape(str(path))):
+        read_checks(str(tmp_path), config_dir)

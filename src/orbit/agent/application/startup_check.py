@@ -6,7 +6,8 @@ races with an agent in the coder's tree. It shows in the verification panel unti
 verification takes the panel over, and in the agents pane as an agent that can be cancelled. Each
 run is traced in an ``orbit.startup_check`` span, as :class:`StartupTracing` says. A trigger with
 ``checks = "task-checks"`` starts it, on ``session_started``, and the step that fails raises
-``startup_check_failed``, whose triggers may add a task to fix it.
+``startup_check_failed``, whose triggers may add a task to fix it. When a landing changes the task
+checks, it's renewed over the new ones and runs again, against the new base.
 """
 
 import asyncio
@@ -87,6 +88,21 @@ class StartupCheck:
     def started(self) -> bool:
         """Whether it was started, running or not."""
         return self._started
+
+    @property
+    def steps(self) -> tuple[VerificationStep, ...]:
+        """The steps it runs."""
+        return self._verification.steps
+
+    async def renew(self, verification: Verification) -> None:
+        """Stop the check, if it runs, and wait for it to, then have it run ``verification``'s
+        steps afresh: not started, each step pending, and shown in the verification panel once
+        it starts."""
+        await self._background.stop()
+        self._verification = verification
+        self._progress = StepProgress.of(step.name for step in verification.steps)
+        self._shown = True
+        self._started = False
 
     def release_panel(self) -> None:
         """A task's verification takes the panel over from now on."""

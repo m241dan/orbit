@@ -790,15 +790,18 @@ class WorkspaceHost:
             self._sets,
             self._holds,
             self._save,
+            self._recheck_startup,
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 
     def _startup_check(self, verification: Verification | None) -> StartupCheck | None:
         """The check a trigger with ``checks = "task-checks"`` runs as the workspace opens, if it
-        raises ``session_started``, where the agents work, traced with this host's telemetry;
-        none without steps to run, nor without agents, whose triggers would run it."""
+        raises ``session_started``, and again as a landing changes the task checks, where the
+        agents work, traced with this host's telemetry; none while verification is off, nor
+        without agents, whose triggers would run it. Without steps, it doesn't start until a
+        landing gives it some."""
         desk = self._desk
-        if not self._opens or verification is None or not verification.steps or desk is None:
+        if not self._opens or verification is None or desk is None:
             return None
         site = CheckSite(desk.agents.tree, desk.agents.root)
         check = StartupCheck(verification, site, self._events.put, self._startup_failed)
@@ -1464,12 +1467,23 @@ class WorkspaceHost:
 
     def _start_startup_check(self) -> None:
         """Start the startup check, if there is one, once a trigger asked for it, unless it was
-        started already or the session is halted."""
+        started already, it has no steps to run or the session is halted."""
         startup = self._startup
         if startup is None or not self._check_asked:
             return
-        if not startup.started and not self._halt.halted:
+        if not startup.started and startup.steps and not self._halt.halted:
             startup.start()
+
+    async def _recheck_startup(self) -> None:
+        """Run the startup check again over the task checks that verify tasks now, as a landing
+        changed them, stopping the one running, if any, first: now, unless the session is
+        halted, else once the halt lifts; not if there's no startup check or no steps."""
+        startup, verifier = self._startup, self._verifier
+        if startup is None or verifier is None:
+            return
+        await startup.renew(verifier.verification)
+        self._check_asked = True
+        self._start_startup_check()
 
     def _no_steps(self) -> bool:
         """Whether verification is on with no steps to verify tasks."""

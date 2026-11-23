@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from orbit.agent.domain.agents import Agent
-from orbit.agent.domain.checks import ChecksProposal, Setup
+from orbit.agent.domain.checks import ChecksProposal, ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.listings import FoundDirectory
@@ -54,6 +54,10 @@ FileNames = Callable[[str], Collection[str]]
 """The names of the files in a directory; none when it can't be read, such as when it doesn't
 exist."""
 
+ReadChecks = Callable[[str], ConfiguredChecks]
+"""Reads the checks the project's config in a directory sets now: its task checks, named sets,
+setup and triggers; raises :class:`ChecksUnreadable` when it can't be read or is invalid."""
+
 PlannerRoleReader = Callable[[], Role | ConfigError]
 """Reads the planner's role from the project's config again: the role, or why the config is
 invalid."""
@@ -77,6 +81,10 @@ class HostFailed(Exception):
 
 class ConfigWriteFailed(Exception):
     """Saving to the project's config file failed, as the message says."""
+
+
+class ChecksUnreadable(Exception):
+    """The project's config couldn't be read, or is invalid, as the message says."""
 
 
 class TempDirFailed(Exception):

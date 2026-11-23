@@ -834,7 +834,10 @@ rather than on the first task; switching sessions doesn't run them again. It run
 read-only snapshot of the base (the same kind reviews use, under `.git/orbit`), set up with the
 project's setup command first, so it never races with an agent in the worktree; outside a git
 repository it runs in the workspace's directory. Nothing waits for it: the prompt, the planner
-and `ctrl+r` all work meanwhile.
+and `ctrl+r` all work meanwhile. It runs again, in the background, whenever a landing changes the
+task checks (see below), over the new steps against the new base; one still running then is
+cancelled and started again over them, and while the session is halted it starts once the halt
+lifts.
 The verification panel shows its progress under a "Startup check" heading, with the same icons and
 timing as a task's verification, until a task starts and its own verification takes the panel
 over. It's listed in the agents pane as `startup-check`, where `c` cancels it. When it finishes,
@@ -862,8 +865,20 @@ editing and accepting tasks, and every conversation, the planner's included, sta
 checks are accepted, tasks run at once: the run going carries on with the next task, and the tasks
 waiting in the lanes that start by themselves start. `[triggers.set-up-verification] enabled =
 false` leaves starting the configurator to `ctrl+e`, and running is refused all the same until
-steps exist. Steps added to `.orbit/config.toml` by hand count once orbit opens the workspace
-again. `--no-verify` turns verification off whatever the file says, and nothing is refused.
+steps exist. `--no-verify` turns verification off whatever the file says, and nothing is refused.
+
+When a task's work lands and changes `.orbit/config.toml`, orbit reads the file's
+`[[verification.steps]]`, `[verification.sets]`, `[setup]` and `[triggers]` again and uses them
+from the next task on; roles and every other setting stay as the workspace opened with them. A
+verification or a set's run already going finishes with the checks it started with, and the hold
+of a set that's gone is released. When the task checks changed, the conversation says so
+(``Verification steps updated: `Lint`, `Tests`.``, or `Verification steps removed: tasks land
+unverified.` once none are left) and they run at once as the startup check, against the new base;
+a file that changed elsewhere changes nothing and says nothing. A file that can't be read leaves
+the checks as they were, with an error saying why (`.orbit/config.toml changed but couldn't be
+read: <error>. Still using the checks from before.`); the next landing that reads cleanly applies.
+Edits you make to `.orbit/config.toml` yourself, rather than a task landing them, and any change
+outside a git repository, where nothing lands, count once orbit opens the workspace again.
 
 Failures go back to the same agent, which keeps the context of what it just did. After
 `fix_attempts` in-session fixes (default 5, set in `.orbit/config.toml`), or if the agent has exited, the task
