@@ -527,10 +527,42 @@ def test_restored_ids_skip_past_tasks_removed_before_saving() -> None:
     board = TaskBoard()
     ids = [board.add(TaskSpec(prompt=str(i))) for i in range(3)]
     board.remove(ids[-1])
-    saved = board.tasks
     restored = TaskBoard()
-    restored.restore(saved)
+    restored.restore(board.tasks, board.last_id)
+    assert restored.add(FIX) == "4"
+
+
+def test_restored_ids_carry_on_after_the_highest_task_above_the_last_id_given() -> None:
+    board = TaskBoard()
+    board.restore((TaskState(id="5", task=ONE),), last_id=2)
+    assert board.add(FIX) == "6"
+
+
+def test_restored_without_a_last_id_ids_reuse_those_of_tasks_removed_before() -> None:
+    board = TaskBoard()
+    ids = [board.add(TaskSpec(prompt=str(i))) for i in range(3)]
+    board.remove(ids[-1])
+    restored = TaskBoard()
+    restored.restore(board.tasks)
     assert restored.add(FIX) == "3"
+
+
+def test_the_last_id_is_the_highest_handed_out_removed_tasks_included() -> None:
+    board = TaskBoard()
+    assert board.last_id == 0
+    first = board.add(ONE)
+    board.append(TaskState(id="x", task=TWO))
+    board.remove(board.add_first(FIX))
+    board.remove(first)
+    assert board.last_id == 3
+
+
+def test_the_last_id_restored_is_the_higher_of_the_one_given_and_the_tasks() -> None:
+    board = TaskBoard()
+    board.restore((TaskState(id="5", task=ONE),), last_id=2)
+    assert board.last_id == 5
+    board.restore((TaskState(id="5", task=ONE),), last_id=9)
+    assert board.last_id == 9
 
 
 def test_restoring_no_tasks_starts_ids_again_from_one() -> None:

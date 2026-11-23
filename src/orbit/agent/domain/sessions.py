@@ -48,7 +48,7 @@ from orbit.protocol import (
     levels_of_tool_access,
 )
 
-FORMAT_VERSION = 31
+FORMAT_VERSION = 32
 """The version of the record format this orbit writes, and the newest it reads."""
 
 REMOVED_ROLE = "configurator"
@@ -303,6 +303,22 @@ def _leveled(settings: object) -> object:
     return settings | {"workspace_level": level, "web": web}
 
 
+def _with_last_task(record: dict[str, Any]) -> dict[str, Any]:
+    """Version 31 ``record`` with the highest numeric id among its tasks, 0 with none, as the
+    last handed out to a task, so that the ids of the tasks dropped as it opens aren't handed
+    out again. Tasks that can't be read are left for the record's validation to say why."""
+    tasks = record.get("tasks", [])
+    if not isinstance(tasks, list) or not all(isinstance(task, dict) for task in tasks):
+        return record
+    return record | {"last_task": max((_number_of(task) for task in tasks), default=0)}
+
+
+def _number_of(task: dict[str, Any]) -> int:
+    """The id of ``task``, a saved task, as a number; 0 if it isn't one."""
+    task_id = task.get("id")
+    return int(task_id) if isinstance(task_id, str) and task_id.isdecimal() else 0
+
+
 # By version N: what takes a record of version N and returns its fields in version N+1's shape.
 # The upgrade sets the version for it. Version 3 dropped the planner's rounds through a migration
 # rather than by having the snapshot ignore them, so that the format stays pinned by its fixtures
@@ -350,6 +366,9 @@ def _leveled(settings: object) -> object:
 # than at once, so a record may count a running task's latest turns short. Version 31 changed
 # nothing in the record either: it's the first without proposed checks, which were never saved
 # with a record, and its event log reader skips the proposals an older session logged.
+# Version 32 added the highest id handed out to a task, which numbers new tasks on past those
+# removed or dropped: its migration takes the highest among an older record's tasks, before
+# the session opened drops any (see :func:`drop_removed_tasks`), so their ids stay used.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -381,6 +400,7 @@ _MIGRATIONS: dict[int, Migration] = {
     28: _unchanged,
     29: _unchanged,
     30: _unchanged,
+    31: _with_last_task,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -442,7 +462,8 @@ class SessionRecord(BaseModel):
     pending (``consultations``) and the number of the last asked
     (``last_consultation``), the number of the last agent's call held for approval
     (``last_tool_call``), the ``planner_notes`` the planner is still to hear, its
-    ``tasks``, the work of theirs ``waiting`` in the coder's tree for merges to resume, in the
+    ``tasks`` and the highest id handed out to one, those since removed included
+    (``last_task``), the work of theirs ``waiting`` in the coder's tree for merges to resume, in the
     order it lands, and, when reviews are on, its ``reviews``' state, and what its agents have
     ``spent`` in all, the planner and tasks since removed included: by role (``role_spent``),
     and what each role caused its consultants to spend, by asker then consultant
@@ -461,6 +482,7 @@ class SessionRecord(BaseModel):
     consultations: tuple[SavedConsultation, ...] = ()
     last_consultation: int = Field(default=0, ge=0)
     last_tool_call: int = Field(default=0, ge=0)
+    last_task: int = Field(default=0, ge=0)
     planner_notes: tuple[str, ...] = ()
     tasks: tuple[TaskState, ...] = ()
     waiting: tuple[SavedWaiting, ...] = ()

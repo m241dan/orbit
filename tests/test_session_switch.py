@@ -2,12 +2,19 @@
 starting a new one; refused while anything runs."""
 
 import asyncio
+import json
 from typing import Any
 
 from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
 from orbit.agent.domain.activity import PLANNER_ANSWERING, REVIEW_RUNNING, TASKS_RUNNING
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
-from orbit.agent.domain.sessions import DROPPED_TASKS_NOTE, REMOVED_ROLE, SessionRecord
+from orbit.agent.domain.sessions import (
+    DROPPED_TASKS_NOTE,
+    REMOVED_ROLE,
+    SessionRecord,
+    parse_record,
+    record_json,
+)
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -244,6 +251,52 @@ async def test_opening_a_session_drops_its_configurator_tasks_noting_it_once() -
         DROPPED_TASKS_NOTE,
     ]
     assert store.last.tasks == board
+    await session.close()
+
+
+def as_version_31(record: SessionRecord) -> SessionRecord:
+    """``record`` as an orbit at version 31 saved it, without the last task id handed out, read
+    back by this one."""
+    data = json.loads(record_json(record))
+    del data["last_task"]
+    reread = parse_record(json.dumps(data | {"version": 31}))
+    assert isinstance(reread, SessionRecord)
+    return reread
+
+
+async def test_a_task_added_after_dropping_the_newest_configurator_task_has_a_new_id() -> None:
+    configuring = TaskSpec(prompt="Set up checks.", role=REMOVED_ROLE)
+    record = saved(
+        "auth", state("1", "completed"), TaskState(id="2", task=configuring, status="completed")
+    )
+    session, _ = switching(store_with(as_version_31(record)))
+    await opened(session, ActivateSession(session="auth"))
+    await send(session, AddTask(task=TASK))
+    assert [t.id for t in board(await until_marked(session))] == ["1", "3"]
+    await session.close()
+
+
+async def test_a_task_added_to_a_reopened_session_skips_the_id_of_one_removed() -> None:
+    store = FakeStore()
+    session, _ = switching(store, reviews=False)
+    await send(session, AddTask(task=TASK))
+    await send(session, AddTask(task=TASK))
+    await send(session, RemoveTask(task_id="2"))
+    await until_marked(session)
+    await opened(session, NewSession())
+    await opened(session, ActivateSession(session="session-1"))
+    await send(session, AddTask(task=TASK))
+    assert [t.id for t in board(await until_marked(session))] == ["1", "3"]
+    assert store.last.last_task == 3
+    await session.close()
+
+
+async def test_a_new_session_numbers_its_tasks_from_one() -> None:
+    session, _ = switching(store_with(saved("auth", state("4", "completed"), last_task=9)))
+    await opened(session, ActivateSession(session="auth"))
+    await opened(session, NewSession())
+    await send(session, AddTask(task=TASK))
+    assert [t.id for t in board(await until_marked(session))] == ["1"]
     await session.close()
 
 

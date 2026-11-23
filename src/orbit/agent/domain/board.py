@@ -1,6 +1,5 @@
 """The task list: plain state the session publishes as snapshots."""
 
-import itertools
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
@@ -63,11 +62,17 @@ class TaskBoard:
     def __init__(self) -> None:
         self._tasks: list[TaskState] = []
         self._index: dict[str, int] = {}  # Task id -> where it is in ``_tasks``.
-        self._ids = itertools.count(1)
+        self._last_id = 0
 
     @property
     def tasks(self) -> tuple[TaskState, ...]:
         return tuple(self._tasks)
+
+    @property
+    def last_id(self) -> int:
+        """The highest numeric id the board has handed out, or restored, tasks since removed
+        included; 0 before any."""
+        return self._last_id
 
     @property
     def pending(self) -> int:
@@ -78,12 +83,13 @@ class TaskBoard:
         """The tasks still to run or running, in run order."""
         return tuple(state for state in self._tasks if state.status in WAITING)
 
-    def restore(self, tasks: Sequence[TaskState]) -> None:
+    def restore(self, tasks: Sequence[TaskState], last_id: int = 0) -> None:
         """Replace the board's tasks with ``tasks``, in order; new ids carry on after the
-        highest numeric one among them."""
+        highest numeric one among them, or after ``last_id``, the highest handed out before,
+        if that's higher."""
         self._replace_all(list(tasks))
         highest = max((int(state.id) for state in tasks if state.id.isdecimal()), default=0)
-        self._ids = itertools.count(highest + 1)
+        self._last_id = max(highest, last_id)
 
     def add(self, task: TaskSpec, fixes: str | None = None) -> str:
         """Add a pending ``task`` at the end; returns its id.
@@ -334,7 +340,7 @@ class TaskBoard:
     def append(self, state: TaskState) -> str:
         """Add ``state``, a task from another board, at the end as it is but with the next id;
         returns that id."""
-        new_id = str(next(self._ids))
+        new_id = self._next_id()
         self._insert(len(self._tasks), state.model_copy(update={"id": new_id}))
         return new_id
 
@@ -380,7 +386,12 @@ class TaskBoard:
 
     def _new(self, task: TaskSpec, **fields: Any) -> TaskState:
         """A new task state for ``task``, with the next id."""
-        return TaskState(id=str(next(self._ids)), task=task, **fields)
+        return TaskState(id=self._next_id(), task=task, **fields)
+
+    def _next_id(self) -> str:
+        """Hand out the next id, one past the last."""
+        self._last_id += 1
+        return str(self._last_id)
 
 
 def draft_line(state: TaskState) -> str:

@@ -97,7 +97,7 @@ def test_the_default_name_drops_the_days_leading_zero_but_pads_the_time() -> Non
 
 
 def test_a_new_record_carries_the_current_format_version() -> None:
-    assert record().version == FORMAT_VERSION == 31
+    assert record().version == FORMAT_VERSION == 32
 
 
 def test_a_record_round_trips_through_json() -> None:
@@ -127,6 +127,12 @@ def test_a_record_round_trips_through_json() -> None:
 
 def test_a_record_without_reviews_round_trips_through_json() -> None:
     assert parse_record(record_json(record())) == record()
+
+
+def test_a_record_round_trips_the_last_task_id_handed_out_through_json() -> None:
+    saved = record(tasks=(task("3"),)).model_copy(update={"last_task": 8})
+    reread = parse_record(record_json(saved))
+    assert isinstance(reread, SessionRecord) and reread.last_task == 8
 
 
 def test_text_that_isnt_json_is_unreadable() -> None:

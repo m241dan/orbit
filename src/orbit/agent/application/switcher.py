@@ -206,6 +206,7 @@ class SessionSwitcher:
             consultations=self._parts.seats.consultations,
             last_consultation=self._parts.seats.last_consultation,
             last_tool_call=self._parts.tool_calls.last,
+            last_task=self._parts.tasks.board.last_id,
             spend=self.spend,
         )
 
@@ -334,10 +335,10 @@ class SessionSwitcher:
     def _hold(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
         """Hold a session's ``tasks`` and what else its ``record`` holds, if it has one: its
         roles' conversations, reviews, the work waiting in the tree, the notes its planner is
-        still to hear, its roles' copies and its consultations pending, numbering its agents' calls
-        held for approval on from its own; with no fix counts."""
+        still to hear, its roles' copies and its consultations pending, numbering its tasks and its
+        agents' calls held for approval on from its own; with no fix counts."""
         parts = self._parts
-        self._replace_board(tasks)
+        self._replace_board(tasks, record)
         self._hold_waiting(record.waiting if record else ())
         if record is None:
             parts.seats.replace({})
@@ -363,13 +364,14 @@ class SessionSwitcher:
             self._parts.work.reset(waiting)
         self._kept_waiting = waiting
 
-    def _replace_board(self, tasks: tuple[TaskState, ...]) -> None:
-        """Have ``tasks`` on the board, and after them, while no session was picked yet, the
-        tasks orbit added."""
+    def _replace_board(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
+        """Have ``tasks`` on the board, numbering new ones on past the highest id its ``record``
+        handed out, if it has one, and after them, while no session was picked yet, the tasks
+        orbit added."""
         # Published in the snapshot of the session opened, in _switched, not half-switched here.
         board = self._parts.tasks.board
         carried = board.tasks if self._picking else ()
-        board.restore(tasks)
+        board.restore(tasks, record.last_task if record else 0)
         for state in carried:
             board.append(state)
 

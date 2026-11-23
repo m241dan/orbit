@@ -180,8 +180,8 @@ class Contents:
     its agents have ``spent`` in all, the ``planner_notes`` its planner is still to hear, the
     ``copies`` its conversational roles work in, by role, the ``consultations`` pending,
     the number of the last asked (``last_consultation``), the number of the last of its agents'
-    calls held for approval (``last_tool_call``), and what its agents spent by role
-    (``spend``)."""
+    calls held for approval (``last_tool_call``), the highest id handed out to one of its tasks
+    (``last_task``), and what its agents spent by role (``spend``)."""
 
     role_settings: Mapping[str, Settings]
     conversations: Mapping[str, SavedConversation]
@@ -193,6 +193,7 @@ class Contents:
     consultations: tuple[SavedConsultation, ...] = ()
     last_consultation: int = 0
     last_tool_call: int = 0
+    last_task: int = 0
     spend: RoleSpend = field(default_factory=RoleSpend)
     waiting: tuple[SavedWaiting, ...] = ()
 
@@ -344,6 +345,7 @@ class SessionKeeper:
             consultations=contents.consultations,
             last_consultation=contents.last_consultation,
             last_tool_call=contents.last_tool_call,
+            last_task=contents.last_task,
             planner_notes=contents.planner_notes,
             tasks=contents.tasks,
             waiting=contents.waiting,

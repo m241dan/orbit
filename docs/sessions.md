@@ -13,7 +13,9 @@ several lines of work apart and switch between them.
 A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`):
 
 - its id, its name, and when it was created and last active;
-- the task list, each task with its status, settings and usage;
+- the task list, each task with its status, settings and usage, and the highest id handed out to
+  a task, so that the id of a task removed, or dropped as the session opens, isn't handed out
+  again (version 32; an older record's is the highest among its saved tasks);
 - the review lane's state: the review jobs it queued, their batches and rounds, the named set
   whose report a job reviews, if it reviews one (version 27; an older record's review none), and, for each
   review with more than one task or a finding role's, while its batch is open, which of its tasks

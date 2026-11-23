@@ -55,8 +55,8 @@ BUMP = (
     "and a test that the old fixture migrates to it."
 )
 
-# Never edit these for a format change: they're what orbits at versions 1 to 31 wrote, and
-# they still need to read. A new version gets its own fixture (session-v32.json) and a
+# Never edit these for a format change: they're what orbits at versions 1 to 32 wrote, and
+# they still need to read. A new version gets its own fixture (session-v33.json) and a
 # migration test from the last one.
 SESSION_V1 = FIXTURES / "session-v1.json"
 SESSION_V2 = FIXTURES / "session-v2.json"
@@ -89,6 +89,7 @@ SESSION_V28 = FIXTURES / "session-v28.json"
 SESSION_V29 = FIXTURES / "session-v29.json"
 SESSION_V30 = FIXTURES / "session-v30.json"
 SESSION_V31 = FIXTURES / "session-v31.json"
+SESSION_V32 = FIXTURES / "session-v32.json"
 
 COUNT_CHANGED = (
     "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
@@ -203,7 +204,7 @@ def expected(
     lane: LaneSnapshot | None = None,
 ) -> SessionRecord:
     return SessionRecord(
-        version=31,
+        version=32,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -213,6 +214,7 @@ def expected(
         tasks=tasks() if states is None else states,
         reviews=reviews() if lane is None else lane,
         spent=spent,
+        last_task=4,  # The highest of its tasks' ids, as version 32's migration seeds it.
     )
 
 
@@ -772,14 +774,49 @@ def test_a_version_30_session_file_migrates_to_the_same_record() -> None:
     assert parse_record(SESSION_V30.read_text(encoding="utf-8")) == holding_calls()
 
 
-def test_a_version_31_session_file_reads_as_its_record() -> None:
-    assert parse_record(SESSION_V31.read_text(encoding="utf-8")) == holding_calls()
+def test_a_version_31_session_file_migrates_to_the_highest_task_id_as_the_last() -> None:
+    record = parse_record(SESSION_V31.read_text(encoding="utf-8"))
+    assert record == holding_calls()
+    assert isinstance(record, SessionRecord) and record.last_task == 4
 
 
-def test_a_session_record_is_written_in_the_version_31_format() -> None:
-    written = json.loads(record_json(holding_calls()))
+def test_a_version_31_session_without_tasks_migrates_to_no_last_task() -> None:
     golden = json.loads(SESSION_V31.read_text(encoding="utf-8"))
-    assert written == golden, BUMP.format(fixture=SESSION_V31.name)
+    del golden["tasks"]
+    record = parse_record(json.dumps(golden))
+    assert isinstance(record, SessionRecord) and record.last_task == 0
+
+
+def test_a_version_31_sessions_last_task_skips_ids_that_arent_numbers() -> None:
+    golden = json.loads(SESSION_V31.read_text(encoding="utf-8"))
+    golden["tasks"][3]["id"] = "draft-9"
+    record = parse_record(json.dumps(golden))
+    assert isinstance(record, SessionRecord) and record.last_task == 3
+
+
+@pytest.mark.parametrize("tasks", ["no list", ["no task"], [{"id": 7}]])
+def test_a_version_31_sessions_tasks_that_cant_be_read_are_left_to_validation(
+    tasks: object,
+) -> None:
+    golden = json.loads(SESSION_V31.read_text(encoding="utf-8"))
+    golden["tasks"] = tasks
+    assert isinstance(parse_record(json.dumps(golden)), Unreadable)
+
+
+def removing() -> SessionRecord:
+    """The golden record as version 32 keeps it, having handed out ids up to 7 to tasks since
+    removed."""
+    return holding_calls().model_copy(update={"last_task": 7})
+
+
+def test_a_version_32_session_file_reads_as_its_record() -> None:
+    assert parse_record(SESSION_V32.read_text(encoding="utf-8")) == removing()
+
+
+def test_a_session_record_is_written_in_the_version_32_format() -> None:
+    written = json.loads(record_json(removing()))
+    golden = json.loads(SESSION_V32.read_text(encoding="utf-8"))
+    assert written == golden, BUMP.format(fixture=SESSION_V32.name)
 
 
 def test_a_review_of_a_sets_report_reads_back_as_it_was_written() -> None:
@@ -792,7 +829,7 @@ def test_a_review_of_a_sets_report_reads_back_as_it_was_written() -> None:
 
 
 def test_a_record_with_work_waiting_of_no_commits_is_unreadable() -> None:
-    golden = json.loads(SESSION_V31.read_text(encoding="utf-8"))
+    golden = json.loads(SESSION_V32.read_text(encoding="utf-8"))
     golden["waiting"][0]["count"] = 0
     record = parse_record(json.dumps(golden))
     assert isinstance(record, Unreadable) and record.reason.startswith("waiting.0.count:")
