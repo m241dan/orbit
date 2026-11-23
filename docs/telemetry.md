@@ -47,7 +47,7 @@ verification fails has its own.
 | `orbit.task.reason` | string | Why the task ended badly, in one line, such as `Gave up: …` or `Unit tests failed`; absent when it didn't. |
 | `orbit.findings.fixed` | int | For a task a merge pass filed with findings, or a fix of one, how many of them its landing marked `fixed`; absent for any other task, one that didn't land, or one whose work waited under a merge hold and landed after its run ended, stacked beneath a later task's or released: its findings are still marked `fixed`, but neither its span, ended already, nor the span current then, another task's or none, carries the count. |
 | `orbit.findings.given_up` | int | For such a task, how many of them its giving up marked `given_up`; absent for any other task, or one that didn't give up. |
-| `orbit.checks.config_changed` | boolean | Whether the task's landing changed `.orbit/config.toml`; absent when nothing landed, verification is off, or the checks aren't read again. |
+| `orbit.checks.config_changed` | boolean | Whether the task's landing changed `.orbit/config.toml`; absent when nothing landed or the checks aren't read again. |
 | `orbit.checks.reloaded` | boolean | Whether the checks read from the config the landing changed were used: false when the file couldn't be read or its checks were those in use; absent when it didn't change. |
 | `orbit.checks.task_checks` | int | How many task checks the config the landing changed sets; absent when it didn't change or couldn't be read. |
 

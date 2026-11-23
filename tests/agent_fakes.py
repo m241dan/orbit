@@ -1554,7 +1554,7 @@ def work_lane_of(session: WorkspaceHost) -> WorkLane | None:
 
 
 def holds_of(session: WorkspaceHost) -> MergeHolds | None:
-    """The session's holds on merges, if its agents work in a tree with verification on."""
+    """The session's holds on merges, if its agents work in a tree."""
     return session._holds
 
 

@@ -174,7 +174,7 @@ async def lane() -> AsyncIterator[Lane]:
 
 @pytest.fixture
 async def unset() -> AsyncIterator[Lane]:
-    """Work turns whose verification is on with no steps."""
+    """Work turns whose verification has no steps."""
     async for missing in lane_verified("missing"):
         yield missing
 
