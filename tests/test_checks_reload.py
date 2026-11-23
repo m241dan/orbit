@@ -2,15 +2,25 @@
 verify the next task and run again at once, said; removed, the next task lands unverified, said;
 a config that can't be read, or that changed outside the checks, leaves them as they were; a
 landing that leaves the config alone doesn't read it; and work waiting under a hold on merges
-that lands as it lifts reads them again as any landing does."""
+that lands as it lifts reads them again as any landing does; each landing records on its task's
+span whether the config changed, whether its checks were used and how many task checks it sets."""
 
 import asyncio
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
+
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.trace import StatusCode
 
 from orbit.agent import Verification
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import ChecksUnreadable, TreeFailed
+from orbit.agent.application.task_trace import (
+    CHECKS_CONFIG_CHANGED,
+    CHECKS_RELOADED,
+    CHECKS_TASK_CHECKS,
+    TaskTracing,
+)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
@@ -37,6 +47,7 @@ from orbit.protocol import (
 from tests.agent_fakes import LINT, ROLES, STEP, FakeHalt, Steps, claims_done, desk_for
 from tests.merge_hold_helpers import NO_REVIEW, LandingTree
 from tests.reload_fakes import ScriptedChecks, config_tree, configured
+from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 TESTS = VerificationStep("Tests", ("pytest",))
@@ -93,9 +104,10 @@ def reloading(
     verification: Verification,
     tree: LandingTree,
     merges: Merges = "unholdable",
+    traced: Traced | None = None,
 ) -> Reloading:
     """A work lane on two tasks, each claimed done, as :class:`Reloading` says, given its holds
-    only if its ``merges`` are holdable."""
+    only if its ``merges`` are holdable, its tasks traced to ``traced`` if given."""
     seen = Recording()
     tasks = Tasks(TaskBoard(), seen)
     first = tasks.board.add(TaskSpec(prompt="Set up the checks."))
@@ -115,7 +127,11 @@ def reloading(
         desk,
         tasks,
         verifier,
-        Beside(recheck=recheck, holds=holds if merges == "holdable" else None),
+        Beside(
+            recheck=recheck,
+            holds=holds if merges == "holdable" else None,
+            tracing=TaskTracing() if traced is None else TaskTracing(traced.telemetry),
+        ),
     )
     holds.released = lane.release
     return Reloading(lane, verifier, seen, first, second, rechecks, holds)
@@ -235,6 +251,97 @@ async def test_when_git_cannot_tell_whether_the_config_changed_the_checks_stay_s
     message = unchecked_note("git diff failed")
     assert lane.errors() == [ErrorOccurred(code=GIT_FAILED, message=message)]
     assert lane.verifier.verification.steps == (STEP,)
+
+
+def task_span(traced: Traced, task_id: str) -> ReadableSpan:
+    """Task ``task_id``'s span."""
+    [span] = [
+        span
+        for span in traced.spans("orbit.task")
+        if span.attributes is not None and span.attributes["orbit.task.id"] == task_id
+    ]
+    return span
+
+
+def checks_attributes(traced: Traced, task_id: str) -> dict[str, Any]:
+    """The ``orbit.checks`` attributes of task ``task_id``'s span."""
+    attributes = task_span(traced, task_id).attributes or {}
+    return {name: value for name, value in attributes.items() if name.startswith("orbit.checks.")}
+
+
+async def test_a_landing_adding_task_checks_records_them_reloaded_on_its_tasks_span() -> None:
+    traced = Traced()
+    read = ScriptedChecks(configured(LINT, TESTS))
+    lane = reloading(read, Verification((), Steps(True, True)), config_tree("base"), traced=traced)
+
+    await lane.run()
+
+    assert checks_attributes(traced, lane.first) == {
+        CHECKS_CONFIG_CHANGED: True,
+        CHECKS_RELOADED: True,
+        CHECKS_TASK_CHECKS: 2,
+    }
+
+
+async def test_a_config_that_cannot_be_read_records_it_changed_but_not_reloaded() -> None:
+    traced = Traced()
+    read = ScriptedChecks(ChecksUnreadable("config.toml: step 1 has no name"))
+    lane = reloading(
+        read, Verification((STEP,), Steps(True, True)), config_tree("base"), traced=traced
+    )
+
+    await lane.run()
+
+    assert checks_attributes(traced, lane.first) == {
+        CHECKS_CONFIG_CHANGED: True,
+        CHECKS_RELOADED: False,
+    }
+
+
+async def test_a_config_changed_outside_the_checks_records_it_changed_but_not_reloaded() -> None:
+    traced = Traced()
+    read = ScriptedChecks(configured(STEP))
+    lane = reloading(
+        read, Verification((STEP,), Steps(True, True)), config_tree("base"), traced=traced
+    )
+
+    await lane.run()
+
+    assert checks_attributes(traced, lane.first) == {
+        CHECKS_CONFIG_CHANGED: True,
+        CHECKS_RELOADED: False,
+        CHECKS_TASK_CHECKS: 1,
+    }
+
+
+async def test_a_landing_that_leaves_the_config_alone_records_only_that_it_did() -> None:
+    traced = Traced()
+    lane = reloading(
+        ScriptedChecks(), Verification((STEP,), Steps(True, True)), config_tree(), traced=traced
+    )
+
+    await lane.run()
+
+    assert checks_attributes(traced, lane.first) == {CHECKS_CONFIG_CHANGED: False}
+    assert checks_attributes(traced, lane.second) == {CHECKS_CONFIG_CHANGED: False}
+
+
+async def test_when_git_cannot_tell_the_tasks_span_records_the_error_and_no_change() -> None:
+    traced = Traced()
+    tree = config_tree("base")
+    tree.failures["changed_files"] = TreeFailed("git diff failed")
+    lane = reloading(
+        ScriptedChecks(), Verification((STEP,), Steps(True, True)), tree, traced=traced
+    )
+
+    await lane.run()
+
+    first = task_span(traced, lane.first)
+    assert first.status.status_code == StatusCode.ERROR
+    assert first.status.description == unchecked_note("git diff failed")
+    [exception] = [event for event in first.events if event.name == "exception"]
+    assert (exception.attributes or {})["exception.message"] == "git diff failed"
+    assert checks_attributes(traced, lane.first) == {CHECKS_CONFIG_CHANGED: False}
 
 
 async def held(lane: Reloading) -> None:
