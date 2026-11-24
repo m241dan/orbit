@@ -25,6 +25,7 @@ from orbit.protocol import (
     MessageSent,
     OwnershipOffered,
     OwnershipTaken,
+    PlannerDepth,
     PlannerDepthChanged,
     ReportShown,
     ReportsListed,
@@ -70,6 +71,7 @@ from orbit.tui.view.navigation import Navigation
 from orbit.tui.view.reports import ReportShelf
 from orbit.tui.view.rules import reset_entry
 from orbit.tui.view.seats import Seats
+from orbit.tui.view.settings import ReportedDepth
 from orbit.tui.view.spend import UsageCorner
 from orbit.tui.view.storage import StorageHalt
 from orbit.tui.view.takeover import TakeoverOffer
@@ -109,7 +111,7 @@ class PromptPane(Protocol):
 
     def show_read_only(self, read_only: bool) -> None: ...
 
-    def show_settings(self, settings: Settings) -> None: ...
+    def show_settings(self, settings: Settings, depth: PlannerDepth | None) -> None: ...
 
 
 class StatusPane(Protocol):
@@ -396,6 +398,9 @@ class EventRouter:
         roles are known."""
         panes, handlers = self._panes, self._handlers
         handlers.pickers.show_choices(snapshot.model_choices, snapshot.model_ids)
+        self.seats.follow_depth(
+            ReportedDepth(snapshot.planner_depth, snapshot.planner_depth_in_effect)
+        )
         self.seats.replace_settings({**snapshot.role_settings, PLANNER: snapshot.settings})
         self.seats.forget_answering()
         for lane, busy in snapshot.busy.items():
@@ -426,7 +431,7 @@ class EventRouter:
     def _render_state(self, event: StateEvent) -> None:
         """Show a snapshot of backend state, or a decision it waits for."""
         match event:
-            case SettingsChanged():
+            case SettingsChanged() | PlannerDepthChanged():
                 self._follow_settings(event)
             case BusyChanged(busy=busy, lane=lane):
                 self.set_busy(lane, busy)
@@ -435,7 +440,6 @@ class EventRouter:
             case (
                 AgentsChanged()
                 | UsageTotals()
-                | PlannerDepthChanged()
                 | DirectoryListing()
                 | ReportsListed()
                 | ReportShown()
@@ -456,25 +460,24 @@ class EventRouter:
         else:
             self._handlers.approvals.settle(event)
 
-    def _follow_settings(self, event: SettingsChanged) -> None:
-        """Offer the model choices ``event`` reports, with the id each resolves to, and note its
-        role's settings, shown under the prompt while it talks to that role."""
+    def _follow_settings(self, event: SettingsChanged | PlannerDepthChanged) -> None:
+        """Note the planner's depth ``event`` reports, or offer the model choices it reports,
+        with the id each resolves to, and note its role's settings; each shows under the prompt
+        while it talks to that role."""
+        if isinstance(event, PlannerDepthChanged):
+            self.seats.follow_depth(ReportedDepth(event.depth, event.in_effect))
+            return
         self._handlers.pickers.show_choices(event.model_choices, event.model_ids)
         self.seats.follow_settings(event.role, event.settings)
 
     def _follow_stream(
         self,
-        event: AgentsChanged
-        | UsageTotals
-        | PlannerDepthChanged
-        | DirectoryListing
-        | ReportEvent
-        | ApprovalEvent,
+        event: AgentsChanged | UsageTotals | DirectoryListing | ReportEvent | ApprovalEvent,
     ) -> None:
         """Show the agents running across workspaces in the workspace picker, the server's
         directories in its explorer, the reports asked for in their list, and the consultations
         and the agents' calls held for approval in their modal; nothing shows what turns cost
-        across them, or, yet, the planner's depth."""
+        across them."""
         if isinstance(event, AgentsChanged):
             self._handlers.navigation.follow_agents(event)
         elif isinstance(event, DirectoryListing):

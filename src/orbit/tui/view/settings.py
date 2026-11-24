@@ -1,21 +1,26 @@
 """The session's settings and the pickers that change them."""
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Protocol, get_args
 
 from rich.text import Text
 
-from orbit.protocol import PLANNER, AgentEntry, Effort, Settings, WorkspaceLevel
+from orbit.protocol import PLANNER, AgentEntry, Effort, PlannerDepth, Settings, WorkspaceLevel
 from orbit.tui.view.common import model_label
 
 MODEL_TITLE = "Model"
 TOOL_ACCESS_TITLE = "Tool access"
 EFFORT_TITLE = "Effort"
 ROLE_TITLE = "Role"
+DEPTH_TITLE = "Depth"
 EFFORT_OPTIONS: tuple[Effort | None, ...] = (None, *get_args(Effort))
 """The efforts a picker offers, none (unset) first."""
 UNSET_EFFORT = "unset"
+DEPTH_OPTIONS: tuple[PlannerDepth | None, ...] = (None, *get_args(PlannerDepth))
+"""The depths the depth picker offers, none (the default) first."""
+DEFAULT_DEPTH = "default"
 LEVEL_OPTIONS: tuple[WorkspaceLevel, ...] = get_args(WorkspaceLevel)
 """The workspace levels the tool access picker offers, in order."""
 LEVEL_DESCRIPTIONS: dict[WorkspaceLevel, str] = {
@@ -116,6 +121,32 @@ def effort_labels() -> list[str]:
     return [effort_label(e) for e in EFFORT_OPTIONS]
 
 
+@dataclass(frozen=True)
+class ReportedDepth:
+    """The planner's depth as the backend reports it: the session's ``picked`` depth, none for
+    the default, and the depth ``in_effect``."""
+
+    picked: PlannerDepth | None
+    in_effect: PlannerDepth
+
+
+def depth_labels(depth: ReportedDepth) -> list[str]:
+    """The labels the depth picker shows for ``DEPTH_OPTIONS``, in the same order, the default
+    naming the depth it gives while it's the one picked, as only then is that depth known."""
+    default = DEFAULT_DEPTH if depth.picked is not None else f"{DEFAULT_DEPTH} ({depth.in_effect})"
+    return [default, *(option for option in DEPTH_OPTIONS if option is not None)]
+
+
+def depth_choice(depth: ReportedDepth) -> int:
+    """The index of ``depth``'s pick among ``DEPTH_OPTIONS``."""
+    return DEPTH_OPTIONS.index(depth.picked)
+
+
+def picked_depth(index: int) -> PlannerDepth | None:
+    """The depth of option ``index`` of the depth picker, none for the default."""
+    return DEPTH_OPTIONS[index]
+
+
 def role_label(role: AgentEntry) -> str:
     """How ``role`` shows among the roles a task can take: ``Coder · work``, its label and its
     lane, then ``personal`` for a personal role."""
@@ -129,16 +160,21 @@ def settings_fields(settings: Settings) -> tuple[str, str]:
     return model_label(settings), tools_label(settings)
 
 
-def settings_summary(settings: Settings, role: str = PLANNER) -> str:
+def settings_summary(
+    settings: Settings, role: str = PLANNER, depth: PlannerDepth | None = None
+) -> str:
     """The settings of the conversational ``role`` as the prompt shows them, its effort only
-    when it has one.
+    when it has one, and the planner's ``depth`` in effect, if given, after it.
 
     The model and effort are the role's, and the defaults for new tasks; the tool access is
     only the default for new tasks.
     """
     model, tools = settings_fields(settings)
     effort = () if settings.effort is None else (f"effort: {settings.effort}",)
-    return " · ".join((f"{role}'s model: {model}", *effort, f"new tasks' tools: {tools}"))
+    shown_depth = () if depth is None else (f"depth: {depth}",)
+    return " · ".join(
+        (f"{role}'s model: {model}", *effort, *shown_depth, f"new tasks' tools: {tools}")
+    )
 
 
 Picked = Callable[[Settings], Awaitable[None] | None]
@@ -147,11 +183,13 @@ Chosen = Callable[[int], Awaitable[None] | None]
 """Takes the index of the option picked."""
 PickedRole = Callable[[AgentEntry], None]
 """Takes the role picked."""
+PickedDepth = Callable[[PlannerDepth | None], Awaitable[None] | None]
+"""Takes the depth picked, none for the default."""
 
 
 class PickersView(Protocol):
-    """Where :class:`Pickers` show: a model picker, a tool access picker, an effort picker and a
-    role picker."""
+    """Where :class:`Pickers` show: a model picker, a tool access picker, an effort picker, a
+    role picker and a depth picker."""
 
     def label_models(self, labels: Sequence[str | Text]) -> None:
         """Label the model picker's options ``labels``."""
@@ -172,10 +210,14 @@ class PickersView(Protocol):
         """Open the role picker offering ``labels`` on option ``current``, calling ``chosen``
         with the option picked; closed, it calls nothing."""
 
+    def pick_depth(self, labels: Sequence[str], current: int | None, chosen: Chosen) -> None:
+        """Open the depth picker offering ``labels`` on option ``current``, calling ``chosen``
+        with the option picked; closed, it calls nothing."""
+
 
 class Pickers:
-    """The model, tool access, effort and role pickers, shown in ``view``, and the model choices
-    the model picker offers, with the id each resolves to, its labels following them.
+    """The model, tool access, effort, role and depth pickers, shown in ``view``, and the model
+    choices the model picker offers, with the id each resolves to, its labels following them.
 
     The settings may change while a picker is open, so a pick changes only its own setting of
     the settings as they are when picked.
@@ -220,3 +262,10 @@ class Pickers:
         current = names.index(role) if role in names else None
         labels = [role_label(entry) for entry in roles]
         self._view.pick_role(labels, current, lambda index: then(roles[index]))
+
+    def choose_depth(self, depth: ReportedDepth, then: PickedDepth) -> None:
+        """Open the depth picker on ``depth``'s pick and call ``then`` with the depth picked,
+        none for the default."""
+        self._view.pick_depth(
+            depth_labels(depth), depth_choice(depth), lambda index: then(picked_depth(index))
+        )

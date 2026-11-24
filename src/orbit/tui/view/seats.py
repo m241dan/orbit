@@ -1,11 +1,13 @@
 """The conversational roles the prompt talks to, without the widgets: which one it talks to on
-the tab shown, each one's lane and settings, and which one answers in each lane."""
+the tab shown, each one's lane and settings, the planner's depth, and which one answers in each
+lane."""
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from orbit.protocol import PLANNER, PLANNER_LANE, AgentEntry, BusyLane, Settings
+from orbit.protocol import PLANNER, PLANNER_LANE, AgentEntry, BusyLane, PlannerDepth, Settings
+from orbit.tui.view.settings import ReportedDepth
 
 
 @dataclass(frozen=True)
@@ -42,20 +44,21 @@ class SeatsPrompt(Protocol):
 
     def show_busy(self, busy: bool) -> None: ...
 
-    def show_settings(self, settings: Settings) -> None: ...
+    def show_settings(self, settings: Settings, depth: PlannerDepth | None) -> None: ...
 
 
 class Seats:
     """The conversational roles, shown on ``prompt``: those the latest catalog lists, each one's
-    settings as last reported, the one answering in each busy lane, where known, and the one the
-    prompt talks to, that of the tab shown, or the planner on any other tab; ``busy`` says
-    whether a lane is busy."""
+    settings and the planner's depth as last reported, the one answering in each busy lane,
+    where known, and the one the prompt talks to, that of the tab shown, or the planner on any
+    other tab; ``busy`` says whether a lane is busy."""
 
     def __init__(self, prompt: SeatsPrompt, busy: Callable[[BusyLane], bool]) -> None:
         self._prompt = prompt
         self._busy = busy
         self.listed: tuple[Seat, ...] = (PLANNER_SEAT,)
         self._settings: dict[str, Settings] = {}
+        self.depth: ReportedDepth | None = None  # The planner's, none before it's reported.
         self._shown: str | None = None  # The key of the tab shown.
         self._answering: dict[BusyLane, str] = {}  # The role answering in each lane, by lane.
 
@@ -108,6 +111,11 @@ class Seats:
         self._settings[role] = settings
         self._show_settings()
 
+    def follow_depth(self, depth: ReportedDepth) -> None:
+        """Note the planner's ``depth``, as reported."""
+        self.depth = depth
+        self._show_settings()
+
     def follow_message(self, role: str) -> None:
         """Note the conversational ``role`` as answering in its lane, as a message to it was
         accepted; a role not listed answers in no lane known."""
@@ -135,7 +143,14 @@ class Seats:
         self._show_settings()
 
     def _show_settings(self) -> None:
-        """Show the settings of the role the prompt talks to under it, once there are any."""
+        """Show the settings of the role the prompt talks to under it, once there are any, with
+        the depth in effect when that's the planner and its depth has been reported."""
         settings = self.settings
         if settings is not None:
-            self._prompt.show_settings(settings)
+            self._prompt.show_settings(settings, self._depth_shown())
+
+    def _depth_shown(self) -> PlannerDepth | None:
+        """The depth in effect, if the prompt talks to the planner and it's been reported."""
+        if self.depth is None or self.target.name != PLANNER:
+            return None
+        return self.depth.in_effect

@@ -6,7 +6,6 @@ from textual.widgets._footer import FooterKey
 from orbit.protocol import SUPER_REVIEW, Catalog, FireTrigger, TriggerEntry
 from orbit.tui import OrbitApp
 from orbit.tui.view.triggers import TRIGGER_KEYS, trigger_key_labels
-from orbit.tui.widgets import ConfirmScreen
 from tests.tui_fakes import FakeSession, feed_events
 
 SUPER = TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True)
@@ -45,20 +44,6 @@ async def test_before_any_catalog_the_key_shows_its_own_label() -> None:
         await settled(pilot)
         labels = footer_labels(app)
         assert "Super review" in labels and "Set up checks" not in labels
-
-
-async def test_ctrl_e_is_bound_to_nothing_and_sends_nothing() -> None:
-    session = FakeSession()
-    app = OrbitApp(session)
-    async with app.run_test(size=(300, 30)) as pilot:
-        await settled(pilot)
-        assert "ctrl+e" not in {
-            binding.key for binding in app.BINDINGS if not isinstance(binding, tuple)
-        }
-        await pilot.press("ctrl+e")
-        await settled(pilot)
-        assert not isinstance(app.screen, ConfirmScreen)
-        assert session.commands == []
 
 
 async def test_a_catalog_relabels_a_trigger_key() -> None:

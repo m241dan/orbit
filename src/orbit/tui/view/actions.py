@@ -24,6 +24,7 @@ type ActionName = Literal[
     "pick_model",
     "pick_tool_access",
     "pick_effort",
+    "pick_depth",
     "cancel_agent",
     "submit_prompt",
     "add_task",

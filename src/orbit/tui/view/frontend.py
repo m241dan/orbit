@@ -26,11 +26,13 @@ from orbit.protocol import (
     Event,
     FireTrigger,
     Hello,
+    PlannerDepth,
     ReleaseHold,
     RemoveTask,
     ResetConversation,
     RunTasks,
     SendMessage,
+    SetPlannerDepth,
     Settings,
     TaskSpec,
     TaskState,
@@ -670,3 +672,14 @@ class Frontend:
     async def _request_settings(self, name: ActionName, role: str, settings: Settings) -> None:
         # The display updates when the backend confirms with SettingsChanged.
         await self._act(name, UpdateSettings(settings=settings, role=role))
+
+    def pick_depth(self) -> None:
+        """Open the depth picker on the planner's depth, whichever role the prompt talks to,
+        requesting the depth picked, once the backend has reported it."""
+        depth = self.router.seats.depth
+        if depth is not None:
+            self._parts.pickers.choose_depth(depth, self._request_depth)
+
+    async def _request_depth(self, depth: PlannerDepth | None) -> None:
+        # The display updates when the backend confirms with PlannerDepthChanged.
+        await self._act("pick_depth", SetPlannerDepth(depth=depth))

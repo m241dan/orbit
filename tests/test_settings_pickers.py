@@ -5,8 +5,9 @@ from rich.text import Text
 from textual.app import App
 from textual.widgets import OptionList
 
-from orbit.protocol import AgentEntry, Settings
+from orbit.protocol import AgentEntry, PlannerDepth, Settings
 from orbit.tui.settings_pickers import SettingsPickers
+from orbit.tui.view.settings import ReportedDepth
 from orbit.tui.widgets import PickerScreen
 
 
@@ -125,3 +126,20 @@ async def test_choosing_a_role_offers_the_roles_given_and_passes_on_the_role_pic
         assert app.screen is app.get_screen("pick-role")
         await pilot.press("down", "enter")
         assert picked == [security]
+
+
+async def test_choosing_a_depth_offers_the_depths_and_passes_on_the_depth_picked() -> None:
+    app = PickersApp(Settings())
+    picked: list[PlannerDepth | None] = []
+    async with app.run_test() as pilot:
+        app.pickers.model.choose_depth(ReportedDepth(None, "behaviour"), picked.append)
+        await pilot.pause()
+        labels = ["default (behaviour)", "technical", "behaviour", "product"]
+        assert shown(app) == ("Depth", labels, 0)
+        assert app.screen is app.get_screen("pick-depth")
+        await pilot.press("escape")
+        app.pickers.model.choose_depth(ReportedDepth("product", "product"), picked.append)
+        await pilot.pause()
+        assert shown(app) == ("Depth", ["default", *labels[1:]], 3)
+        await pilot.press("home", "enter")
+        assert picked == [None]

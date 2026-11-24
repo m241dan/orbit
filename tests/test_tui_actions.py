@@ -11,6 +11,7 @@ from orbit.protocol import (
     CommandEnvelope,
     EventEnvelope,
     Notice,
+    PlannerDepthChanged,
     SessionRef,
     Settings,
     SettingsChanged,
@@ -166,6 +167,14 @@ async def pick_effort(telemetry: Telemetry) -> Shell:
     shell = await _settings_shown(telemetry)
     shell.frontend.pick_effort()
     await shell.pickers.pick(5)
+    return shell
+
+
+async def pick_depth(telemetry: Telemetry) -> Shell:
+    shell = Shell(telemetry=telemetry)
+    await shell.feed(PlannerDepthChanged(in_effect="behaviour"))
+    shell.frontend.pick_depth()
+    await shell.pickers.pick(3)
     return shell
 
 
@@ -363,6 +372,7 @@ ACTIONS: list[tuple[str, Act, list[str]]] = [
     ("pick_model", pick_model, ["update_settings"]),
     ("pick_tool_access", pick_tool_access, ["update_settings"]),
     ("pick_effort", pick_effort, ["update_settings"]),
+    ("pick_depth", pick_depth, ["set_planner_depth"]),
     ("cancel_agent", calling(lambda frontend: frontend.cancel_agent("a1")), ["cancel_agent"]),
     ("submit_prompt", submit_prompt, ["send_message"]),
     ("add_task", add_task, ["add_task"]),

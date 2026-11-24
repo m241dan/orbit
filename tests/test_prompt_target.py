@@ -334,7 +334,9 @@ async def test_a_snapshot_reports_each_roles_settings() -> None:
     architects = Settings(model="haiku", effort="max")
     snapshot = SNAPSHOT.model_copy(update={"role_settings": {ARCHITECT: architects}})
     await shell.feed(TALKING, snapshot)
-    assert shell.marks.subtitle == "planner's model: opus · new tasks' tools: read + web"
+    assert shell.marks.subtitle == (
+        "planner's model: opus · depth: behaviour · new tasks' tools: read + web"
+    )
     await shell.click_tab(ARCHITECT)
     assert shell.marks.subtitle == (
         "architect's model: haiku · effort: max · new tasks' tools: read + web"

@@ -41,8 +41,16 @@ def test_the_title_marks_the_planner_busy_and_the_orbit_read_only_each_until_it_
 
 def test_the_settings_show_under_the_prompt() -> None:
     prompt = Prompt()
-    prompt.marks.show_settings(Settings(model="opus", tool_access="restricted"))
+    prompt.marks.show_settings(Settings(model="opus", tool_access="restricted"), None)
     assert prompt.subtitle == "planner's model: opus · new tasks' tools: read + web"
+
+
+def test_the_planners_depth_shows_under_the_prompt_when_given() -> None:
+    prompt = Prompt()
+    prompt.marks.show_settings(Settings(), "technical")
+    assert prompt.subtitle == (
+        "planner's model: default · depth: technical · new tasks' tools: read + web"
+    )
 
 
 def test_the_title_and_placeholder_name_the_role_talked_to_keeping_the_marks() -> None:
@@ -51,7 +59,7 @@ def test_the_title_and_placeholder_name_the_role_talked_to_keeping_the_marks() -
     prompt.marks.show_target("architect", "Architect")
     assert prompt.title == "Prompt · architect · busy"
     assert prompt.placeholder == "Press i to talk to Architect, esc to stop typing"
-    prompt.marks.show_settings(Settings(effort="max"))
+    prompt.marks.show_settings(Settings(effort="max"), None)
     assert prompt.subtitle == (
         "architect's model: default · effort: max · new tasks' tools: read + web"
     )

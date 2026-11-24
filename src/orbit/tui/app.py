@@ -94,6 +94,8 @@ class OrbitApp(App[None], inherit_bindings=False):
         Binding("ctrl+l", "pick_tool_access", "Tools"),
         # While typing, the prompt's own ctrl+y (redo) comes first.
         Binding("ctrl+y", "pick_effort", "Effort"),
+        # While typing, the prompt's own ctrl+e (end of line) comes first.
+        Binding("ctrl+e", "pick_depth", "Depth"),
         Binding("ctrl+p", "list_sessions", "Sessions"),
         # check_action keeps it to a control plane in another process, which serves several.
         Binding("ctrl+w", "list_workspaces", "Workspaces"),
@@ -444,6 +446,9 @@ class OrbitApp(App[None], inherit_bindings=False):
 
     def action_pick_effort(self) -> None:
         self._frontend.pick_effort()
+
+    def action_pick_depth(self) -> None:
+        self._frontend.pick_depth()
 
     async def _send(
         self,

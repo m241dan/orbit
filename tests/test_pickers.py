@@ -1,8 +1,8 @@
 """The model and tool access pickers, without Textual: what each opens on, the model choices
 they offer, and the settings a pick passes on."""
 
-from orbit.protocol import AgentEntry, Settings
-from orbit.tui.view.settings import Pickers
+from orbit.protocol import AgentEntry, PlannerDepth, Settings
+from orbit.tui.view.settings import Pickers, ReportedDepth
 from tests.view_fakes import PickerScreens
 
 CODER = AgentEntry(name="coder", label="Coder", conversational=False, tool_access="full")
@@ -122,3 +122,16 @@ def test_the_role_picker_opens_on_nothing_for_a_role_not_offered() -> None:
     screens = Screens()
     screens.pickers.choose_role((CODER,), "writer", lambda role: None)
     assert [opened[:2] for opened in screens.opened] == [("role", None)]
+
+
+async def test_choosing_a_depth_labels_the_depths_opens_on_the_pick_and_passes_on_the_pick() -> (
+    None
+):
+    screens = Screens()
+    picked: list[PlannerDepth | None] = []
+    screens.pickers.choose_depth(ReportedDepth(picked=None, in_effect="product"), picked.append)
+    assert [opened[:2] for opened in screens.opened] == [("depth", 0)]
+    assert screens.depths == [["default (product)", "technical", "behaviour", "product"]]
+    await screens.pick(1)
+    await screens.pick(0)
+    assert picked == ["technical", None]

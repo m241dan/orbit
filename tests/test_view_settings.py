@@ -7,10 +7,14 @@ from orbit.protocol import (
     WorkspaceLevel,
 )
 from orbit.tui.view.settings import (
+    DEPTH_TITLE,
     EFFORT_TITLE,
     MODEL_TITLE,
     ROLE_TITLE,
     TOOL_ACCESS_TITLE,
+    ReportedDepth,
+    depth_choice,
+    depth_labels,
     effort_choices,
     effort_label,
     effort_labels,
@@ -19,6 +23,7 @@ from orbit.tui.view.settings import (
     model_choice_label,
     model_choices,
     model_options,
+    picked_depth,
     picked_effort,
     picked_level,
     picked_model,
@@ -33,6 +38,44 @@ def test_settings_summary_names_the_model_and_new_tasks_tool_access() -> None:
     assert settings_summary(Settings()) == "planner's model: default · new tasks' tools: read + web"
     full = Settings(model="opus", tool_access="full")
     assert settings_summary(full) == "planner's model: opus · new tasks' tools: shell + web"
+
+
+def test_settings_summary_shows_the_depth_after_the_effort() -> None:
+    planner = Settings(effort="high")
+    assert settings_summary(planner, depth="product") == (
+        "planner's model: default · effort: high · depth: product · new tasks' tools: read + web"
+    )
+    assert settings_summary(Settings(), depth="behaviour") == (
+        "planner's model: default · depth: behaviour · new tasks' tools: read + web"
+    )
+
+
+def test_the_depth_picker_is_titled_depth() -> None:
+    assert DEPTH_TITLE == "Depth"
+
+
+def test_depth_labels_name_the_depth_in_effect_beside_default_when_none_is_picked() -> None:
+    labels = depth_labels(ReportedDepth(picked=None, in_effect="product"))
+    assert labels == ["default (product)", "technical", "behaviour", "product"]
+
+
+def test_depth_labels_show_plain_default_while_a_depth_is_picked() -> None:
+    labels = depth_labels(ReportedDepth(picked="technical", in_effect="technical"))
+    assert labels == ["default", "technical", "behaviour", "product"]
+
+
+def test_depth_choice_marks_the_pick_and_default_when_none_is_picked() -> None:
+    assert depth_choice(ReportedDepth(picked=None, in_effect="product")) == 0
+    assert depth_choice(ReportedDepth(picked="behaviour", in_effect="behaviour")) == 2
+
+
+def test_picked_depth_is_none_for_default_and_the_depth_otherwise() -> None:
+    assert [picked_depth(index) for index in range(4)] == [
+        None,
+        "technical",
+        "behaviour",
+        "product",
+    ]
 
 
 def test_the_settings_are_titled_model_and_tool_access() -> None:

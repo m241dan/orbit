@@ -4,7 +4,7 @@ it, the settings."""
 
 from typing import Protocol
 
-from orbit.protocol import PLANNER, Settings
+from orbit.protocol import PLANNER, PlannerDepth, Settings
 from orbit.tui.view.settings import settings_summary
 from orbit.tui.view.transcript import prompt_placeholder, prompt_title
 
@@ -49,9 +49,10 @@ class PromptMarks:
         self.read_only = read_only
         self._show_title()
 
-    def show_settings(self, settings: Settings) -> None:
-        """Show ``settings``, those of the role it talks to, under the prompt."""
-        self._view.show_subtitle(settings_summary(settings, self.role))
+    def show_settings(self, settings: Settings, depth: PlannerDepth | None) -> None:
+        """Show ``settings``, those of the role it talks to, under the prompt, with the
+        planner's ``depth`` in effect, if given."""
+        self._view.show_subtitle(settings_summary(settings, self.role, depth))
 
     def _show_title(self) -> None:
         self._view.show_title(prompt_title(self.busy, self.read_only, self.role))
