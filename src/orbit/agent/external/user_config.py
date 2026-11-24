@@ -73,14 +73,15 @@ def read_remotes(config_dir: Path) -> dict[str, RemoteSettings]:
 
 
 def read_user_roles(config_dir: Path, built_in: Collection[str]) -> UserRoles:
-    """The role fields ``config_dir``'s file sets, those bound to the machine, and the personal
-    roles it defines beside the ``built_in`` ones, as its layer; none without a file. A
-    personal role's instructions naming a Markdown file are that file's text, taken from
-    ``config_dir``.
+    """The role fields ``config_dir``'s file sets, those bound to the machine and the planner's
+    depth, and the personal roles it defines beside the ``built_in`` ones, as its layer; none
+    without a file. A personal role's instructions naming a Markdown file are that file's text,
+    taken from ``config_dir``.
 
     Raises :class:`ConfigError`, naming the file, if it or a personal role's instructions file
     can't be read or is invalid, as it is when it sets a built-in role's field other than its
-    model, effort and runtime, or a runtime this version of orbit doesn't know.
+    model, effort and runtime, a depth for every role or for a role but the planner, a depth the
+    planner doesn't have, or a runtime this version of orbit doesn't know.
     """
     layer = read_user_layer(config_dir)
 

@@ -14,7 +14,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from orbit.agent.domain.config_update import FOR_EXAMPLE
-from orbit.agent.domain.layers import RoleFields
+from orbit.agent.domain.layers import PlannerFields, RoleFields
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.roles import Role
@@ -46,8 +46,9 @@ TABLES: tuple[tuple[str, type[BaseModel]], ...] = (
 )
 """The user config's tables of settings, each by its header and the model of its fields."""
 
-EXAMPLE_ROLE_MODEL = RoleFields(model="opus")
-"""The example of a built-in role's machine fields set for that role alone."""
+EXAMPLE_ROLE_MODEL = PlannerFields(model="opus", depth="product")
+"""The example of a built-in role's machine fields set for that role alone, the planner's, with
+its depth."""
 EXAMPLE_PERSONAL_ROLE = "helper"
 EXAMPLE_PERSONAL_FIELDS = Role(
     instructions="roles/helper.md",
@@ -76,15 +77,15 @@ EXAMPLE_SERVER = McpServer(command=("/opt/bin/github-mcp", "stdio"))
 def render_user_reference() -> str:
     """The user reference config: a short header; the ``[storage]``, ``[server]``,
     ``[telemetry]`` and ``[roles]`` tables with each field at its default, unset if it has
-    none; then examples of a built-in role's model, a personal role, an alias of a runtime's
-    models, a remote and an MCP server override. Everything is commented out, each key under
-    its description.
+    none; then examples of a built-in role's model, the planner's with its depth, a personal
+    role, an alias of a runtime's models, a remote and an MCP server override. Everything is
+    commented out, each key under its description.
     """
     sections = [
         comments(USER_HEADER),
         *(_render_table(header, model) for header, model in TABLES),
         example_table(
-            "A built-in role's model, effort or runtime, for that role alone.",
+            "A built-in role's model, effort or runtime for it alone, or the planner's depth.",
             "[roles.planner]",
             EXAMPLE_ROLE_MODEL,
         ),

@@ -241,6 +241,16 @@ def test_a_user_config_under_home_shows_from_there(project: Path, home: Path) ->
     assert result.stdout == 'roles.planner.model = "opus"   user ~/.config/orbit/config.toml\n'
 
 
+def test_the_users_planner_depth_shows_from_the_user_config_over_the_projects(
+    project: Path, config_dir: Path
+) -> None:
+    project_file(project, '[roles.planner]\ndepth = "technical"\n')
+    user_path = user_file(config_dir, '[roles.planner]\ndepth = "product"\n')
+    result = show(project, "roles.planner.depth")
+    assert result.exit_code == 0, result.output
+    assert result.stdout == f'roles.planner.depth = "product"   user {user_path}\n'
+
+
 def test_a_key_of_one_value_prints_its_line(project: Path) -> None:
     result = show(project, "server.port")
     assert result.exit_code == 0, result.output

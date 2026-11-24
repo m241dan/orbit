@@ -63,10 +63,12 @@
 # The runtime the role's agents run on, such as claude or kiro.
 # runtime: unset
 
-# A built-in role's model, effort or runtime, for that role alone. For example:
+# A built-in role's model, effort or runtime for it alone, or the planner's depth. For example:
 # [roles.planner]
 # The model the role's agents run, an alias or a full id.
 # model = "opus"
+# How deep the planner's questions go: "technical", "behaviour" or "product"; over the project's.
+# depth = "product"
 
 # A personal role, its instructions a file beside this one or the text. For example:
 # [roles.helper]

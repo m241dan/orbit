@@ -497,11 +497,15 @@ DEFAULT_DEPTH: PlannerDepth = "behaviour"
 """The planner's depth when neither the session nor its role picks one."""
 
 
+ONLY_THE_PLANNER = "depth applies only to the planner"
+"""Why a depth on any role but the planner is refused."""
+
+
 def depth_problems(roles: Mapping[str, Role]) -> list[str]:
     """Why each of ``roles`` but the planner that sets a depth is refused, naming it: depth
     applies only to the planner."""
     return [
-        f"the role {name!r} can't set depth: depth applies only to the planner"
+        f"the role {name!r} can't set depth: {ONLY_THE_PLANNER}"
         for name, role in roles.items()
         if role.depth is not None and name != PLANNER
     ]

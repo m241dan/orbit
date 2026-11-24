@@ -73,6 +73,33 @@ def test_an_invalid_role_field_names_the_file_and_the_key(tmp_path: Path) -> Non
         read_user_roles(tmp_path, BUILT_IN_ROLES)
 
 
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ('[roles]\ndepth = "product"\n', "roles.depth"),
+        ('[roles.coder]\ndepth = "product"\n', "roles.coder.depth"),
+    ],
+)
+def test_a_depth_for_any_role_but_the_planner_names_the_file(
+    tmp_path: Path, text: str, key: str
+) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text(text)
+    with pytest.raises(ConfigError) as raised:
+        read_user_roles(tmp_path, BUILT_IN_ROLES)
+    assert str(raised.value) == f"{path}: {key}: depth applies only to the planner"
+
+
+def test_an_invalid_planner_depth_names_the_file_and_the_allowed_values(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('[roles.planner]\ndepth = "deep"\n')
+    with pytest.raises(
+        ConfigError, match=f"^{re.escape(str(path))}: roles.planner.depth: "
+    ) as raised:
+        read_user_roles(tmp_path, BUILT_IN_ROLES)
+    assert "'technical', 'behaviour' or 'product'" in str(raised.value)
+
+
 def test_the_storage_settings_ignore_the_role_fields(tmp_path: Path) -> None:
     (tmp_path / "config.toml").write_text('[roles]\nmodel = "haiku"\n')
     assert read_storage(tmp_path) == StorageSettings()
@@ -130,5 +157,5 @@ def test_skills_by_path_in_the_user_config_belong_in_the_project(tmp_path: Path)
         read_user_roles(tmp_path, BUILT_IN_ROLES)
     assert str(raised.value) == (
         f"{path}: skills: belongs in the project's .orbit/config.toml; the user config sets only"
-        " a role's model, effort and runtime"
+        " a role's model, effort and runtime, and the planner's depth"
     )

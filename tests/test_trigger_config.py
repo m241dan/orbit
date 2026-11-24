@@ -359,7 +359,7 @@ def test_the_user_config_cant_set_triggers() -> None:
         load_user_roles({"triggers": {"x": NIGHTLY}}, Layer("user"), ROLES)
     assert str(raised.value) == (
         "triggers: belongs in the project's .orbit/config.toml; the user config sets only a"
-        " role's model, effort and runtime"
+        " role's model, effort and runtime, and the planner's depth"
     )
 
 

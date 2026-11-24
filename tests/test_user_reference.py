@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
-from orbit.agent.domain.layers import RoleFields
+from orbit.agent.domain.layers import PlannerFields, RoleFields
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.server import ServerSettings
 from orbit.agent.domain.storage import StorageSettings
@@ -148,6 +148,12 @@ def test_the_examples_follow_the_tables_each_under_a_line_ending_for_example() -
         assert block[1] == header
 
 
+def test_the_planner_example_sets_its_depth_under_its_description() -> None:
+    block = table("# [roles.planner]")
+    depth = block.index('# depth = "product"')
+    assert block[depth - 1] == f"# {description(PlannerFields, 'depth')}"
+
+
 def test_uncommented_tables_hold_the_defaults(config_dir: Path) -> None:
     assert read_storage(config_dir) == StorageSettings()
     assert read_server(config_dir) == ServerSettings()
@@ -161,6 +167,7 @@ def test_uncommented_role_examples_set_the_planners_model_and_a_personal_role(
     roles = read_user_roles(config_dir, BUILT_IN_ROLE_NAMES)
     assert roles.every == RoleFields()
     assert roles.named == {"planner": RoleFields(model="opus")}
+    assert roles.planner_depth == "product"
     helper = roles.personal["helper"]
     assert helper.instructions == HELPER_INSTRUCTIONS
     assert (helper.lane, helper.workspace, helper.merge, helper.verify) == (

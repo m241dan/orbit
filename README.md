@@ -984,7 +984,7 @@ your checkout out of its way, it doesn't sandbox it.
 | Temporary directories | the system's temporary directory | `orbit-agent-…`, the empty directory each run of a role whose `workspace` is `none` works in, removed after it (see [Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)) |
 | The store | the state directory | `orbit.db`, the saved sessions, their event logs, the super review count, the record moves and the schedules' last-fired times of every repository, `locks/`, and `fallback/` for events a failed write left unsaved (see [Storage failures](#storage-failures)) |
 | Config files | `.orbit/config.toml` in the repository | the verification steps, setup, roles and limits, committed with your code |
-| User config | `config.toml` in the config directory | your own settings for every repository, such as `[storage]`, `[server]`, `[remotes]`, `[telemetry]`, and in `[roles]` your machine's model, effort and runtime for roles and your personal roles, with the instructions files they name, and in `[runtimes]` the aliases of each runtime's models |
+| User config | `config.toml` in the config directory | your own settings for every repository, such as `[storage]`, `[server]`, `[remotes]`, `[telemetry]`, and in `[roles]` your machine's model, effort and runtime for roles, the planner's depth, and your personal roles, with the instructions files they name, and in `[runtimes]` the aliases of each runtime's models |
 | The token | `token` in the config directory | what frontends show `orbit serve` to connect (see [Serving the control plane](#serving-the-control-plane)) |
 | MCP credentials | `credentials.toml` in the config directory | the values MCP servers' `$NAME` references are filled from when orbit's environment doesn't set them, readable and writable by you alone (see [MCP servers](#mcp-servers)) |
 | Certificates | `certs/` in the config directory | the CA, server and client certificates and keys `orbit certs` makes for TLS and mutual TLS (see [Serving the control plane](#serving-the-control-plane)) |
@@ -1219,7 +1219,7 @@ switches. `ctrl+n` resets it, after you confirm (`y` to go ahead, `n`/`esc` to c
 change to the planner's role, or to clear a conversation grown too long. Orbit ends the planner's
 conversation, and its access to orbit, so the next prompt starts a fresh one, told the
 verification steps again, and saves the session without it. It reads `[roles.planner]` from
-`.orbit/config.toml` again, with the model, effort and runtime your `config.toml` sets for it (and the run's `--runtime`), so a change
+`.orbit/config.toml` again, with the model, effort, runtime and depth your `config.toml` sets for it (and the run's `--runtime`), so a change
 to the planner's instructions, skills, tools, workspace level, web access, model, effort or depth takes effect; other roles and
 settings stay as they were. If either file is invalid as it is now, aliases included, the planner keeps its role and orbit shows
 the problem, but still resets the conversation; so it does, too, if the role names a runtime no
@@ -1241,8 +1241,11 @@ role's is its own: one whose runtime changed leaves the others carrying on their
 
 #### How deep the planner asks
 
-`[roles.planner] depth` in `.orbit/config.toml` sets how deep the planner's questions go, and so
-which decisions it puts to you and which it makes itself:
+`[roles.planner] depth` sets how deep the planner's questions go, and so which decisions it puts
+to you and which it makes itself. Set in your own `config.toml`, it's your preference in every
+repository; set in the project's `.orbit/config.toml`, it's the team's default for anyone who
+hasn't set their own, as yours wins over the project's (see
+[Your machine's model, effort and runtime](#your-machines-model-effort-and-runtime)):
 
 - `technical`: everything `behaviour` asks, and the technical decisions too, each as a question
   with its options and their trade-offs: the architecture and where code goes, data structures
@@ -1260,8 +1263,8 @@ which decisions it puts to you and which it makes itself:
 Each depth's text is a Markdown file shipped beside the planner's instructions
 (`planner-technical.md`, `planner-behaviour.md` and `planner-product.md`), and the planner is told
 the one in effect after its instructions, its skills and its catalogue on every turn, even when
-`[roles.planner] instructions` are the project's own. A change to `depth` takes effect at the next
-`ctrl+n`, as other changes to the planner's role do.
+`[roles.planner] instructions` are the project's own. A change to `depth`, in either file, takes
+effect at the next `ctrl+n`, as other changes to the planner's role do.
 
 ### Reports
 
@@ -1868,8 +1871,8 @@ and what they run on:
   every agent's environment, so one set where orbit runs never overrides orbit's setting or the
   CLI's default.
 - `depth`: how deep the planner's questions go: `technical`, `behaviour` or `product` (see
-  [How deep the planner asks](#how-deep-the-planner-asks)); left out, `behaviour`. Only
-  `[roles.planner]` may set it: on any other role, built in or your own, it's refused (`roles: the
+  [How deep the planner asks](#how-deep-the-planner-asks)); left out, `behaviour`, and your own
+  `config.toml`'s `[roles.planner] depth` wins over it. Only `[roles.planner]` may set it: on any other role, built in or your own, it's refused (`roles: the
   role 'coder' can't set depth: depth applies only to the planner`), and any other value is
   refused, listing those three.
 - `runtime`: the runtime its agents run on. This version of orbit knows two: `claude` (Claude
@@ -2027,7 +2030,8 @@ Which models, how much effort and which runtimes a machine can run is yours to s
 project's: the `[roles]` table in your `config.toml` in the config directory (see
 [Where orbit keeps things](#where-orbit-keeps-things)) sets `model`, `effort` and `runtime` for
 every role, and a `[roles.<name>]` table sets them for one role, in every repository orbit runs
-in:
+in. `[roles.planner]` may also set the planner's `depth` (see
+[How deep the planner asks](#how-deep-the-planner-asks)):
 
 ```toml
 [roles]
@@ -2037,6 +2041,7 @@ runtime = "claude"  # every role's runtime
 
 [roles.planner]
 model = "opus"      # the planner's
+depth = "product"   # how deep the planner asks
 ```
 
 Each of a role's fields comes from the most specific place that sets it: the project's
@@ -2049,6 +2054,11 @@ project's over orbit's. A `[roles.<name>]` table that sets only `model`, `effort
 for a role neither orbit nor the project has changes nothing; one that sets any other field
 defines a personal role (see [Your personal roles](#your-personal-roles)).
 
+The planner's `depth` is the one exception: yours wins over the project's, so above the planner
+asks at `product` depth even if the project sets `[roles.planner] depth = "technical"`. A
+project's depth is only a default for those who haven't set their own; `orbit config show roles.planner.depth` names the file the depth in effect came
+from.
+
 A run's `--runtime NAME`, on `orbit chat` or `orbit serve`, is the runtime of every role that
 doesn't name its own, in the project's `.orbit/config.toml` or in a `[roles.<name>]` of yours:
 it wins over orbit's `claude` and your `[roles]` `runtime`, but a role's own runtime wins over it,
@@ -2057,11 +2067,14 @@ know stops it with status 2, naming those it does (`--runtime nope: this version
 the runtimes claude, kiro.`). `orbit chat` joining an `orbit serve` refuses it, as the server's runs
 take their runtime from `orbit serve`'s.
 
-Only `model`, `effort` and `runtime` of orbit's own roles belong to your machine: any other field
-of one, such as `[roles.coder] verify = false`, is refused, naming the file, the key and that it
-belongs in the project's `.orbit/config.toml`, so your machine can't turn off a project's
-verification; so is any other field in `[roles]` itself. `effort` takes the levels a role's does,
-and any other value is refused, listing them; `runtime` takes the runtimes this version of orbit
+Only `model`, `effort` and `runtime` of orbit's own roles, and the planner's `depth`, belong to
+your machine: any other field of one, such as `[roles.coder] verify = false`, is refused, naming
+the file, the key and that it belongs in the project's `.orbit/config.toml`, so your machine can't
+turn off a project's verification; so is any other field in `[roles]` itself. `depth` in `[roles]`,
+or in a `[roles.<name>]` for any role but the planner, built in or your own, is refused, naming
+the file and the key (`roles.coder.depth: depth applies only to the planner`). `effort` takes the
+levels a role's does, and `depth` takes `technical`, `behaviour` and `product`; any other value of
+either is refused, listing them; `runtime` takes the runtimes this version of orbit
 knows, and any other is refused, naming the key (`roles.runtime = "nope": this version of orbit
 knows the runtimes claude, kiro.`). A `[roles.<name>]` table names its role as a project's does, with
 a plain name of letters, digits, `-` and `_`, and one that doesn't is refused, naming the file and

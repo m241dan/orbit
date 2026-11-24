@@ -109,7 +109,7 @@ def test_any_other_role_field_belongs_in_the_project_file(
         user({"roles": roles})
     assert str(raised.value) == (
         f"{key}: belongs in the project's .orbit/config.toml; the user config sets only a"
-        " role's model, effort and runtime"
+        " role's model, effort and runtime, and the planner's depth"
     )
 
 
@@ -258,6 +258,82 @@ def test_every_problem_with_the_user_configs_roles_is_named_on_a_line_of_its_own
         user({"roles": {"model": 3, "coder": {"lane": "b"}}})
     lines = str(raised.value).splitlines()
     assert [line.split(":", 1)[0] for line in lines] == ["roles.model", "roles.coder.lane"]
+
+
+# The planner's depth in the user config
+
+
+def test_the_user_configs_planner_table_sets_the_planners_depth() -> None:
+    roles = user({"roles": {PLANNER: {"model": "opus", "depth": "product"}}})
+    assert roles.planner_depth == "product"
+    assert roles.named == {PLANNER: RoleFields(model="opus")}
+
+
+def test_a_user_config_setting_no_depth_leaves_the_planners_unset() -> None:
+    assert user({"roles": {PLANNER: {"model": "opus"}}}).planner_depth is None
+
+
+@pytest.mark.parametrize(
+    ("roles", "key"),
+    [
+        ({"depth": "product"}, "roles.depth"),
+        ({"coder": {"depth": "product"}}, "roles.coder.depth"),
+        ({"docs-writer": {"model": "opus", "depth": "product"}}, "roles.docs-writer.depth"),
+        ({"helper": {**HELPER, "depth": "product"}}, "roles.helper.depth"),
+    ],
+)
+def test_a_depth_in_the_user_config_for_any_role_but_the_planner_is_refused(
+    roles: dict[str, object], key: str
+) -> None:
+    with pytest.raises(ConfigError) as raised:
+        user({"roles": roles})
+    assert str(raised.value) == f"{key}: depth applies only to the planner"
+
+
+def test_a_personal_role_named_depth_isnt_a_misplaced_depth() -> None:
+    assert user({"roles": {"depth": HELPER}}).personal == {"depth": Role.model_validate(HELPER)}
+
+
+def test_each_misplaced_depth_is_named_on_a_line_of_its_own() -> None:
+    with pytest.raises(ConfigError) as raised:
+        user({"roles": {"depth": "product", "coder": {"depth": "technical"}}})
+    lines = str(raised.value).splitlines()
+    assert [line.split(":", 1)[0] for line in lines] == ["roles.depth", "roles.coder.depth"]
+
+
+def test_a_depth_the_planner_doesnt_have_is_refused_listing_those_it_does() -> None:
+    with pytest.raises(ConfigError, match=r"^roles\.planner\.depth: ") as raised:
+        user({"roles": {PLANNER: {"depth": "deep"}}})
+    assert "'technical', 'behaviour' or 'product'" in str(raised.value)
+
+
+def test_the_users_planner_depth_applies_when_the_project_sets_none() -> None:
+    resolved = resolve_roles(
+        PACKAGE_ROLES, user({"roles": {PLANNER: {"depth": "product"}}}), NO_PROJECT_ROLES
+    )
+    assert resolved.roles[PLANNER].depth == "product"
+    assert resolved.layers[PLANNER]["depth"] == USER
+
+
+def test_the_users_planner_depth_wins_over_the_projects() -> None:
+    resolved = resolve_roles(
+        PACKAGE_ROLES,
+        user({"roles": {PLANNER: {"model": "opus", "depth": "product"}}}),
+        project({PLANNER: {"model": "sonnet", "depth": "technical"}}),
+    )
+    planner = resolved.roles[PLANNER]
+    assert (planner.depth, resolved.layers[PLANNER]["depth"]) == ("product", USER)
+    assert (planner.model, resolved.layers[PLANNER]["model"]) == ("sonnet", PROJECT)
+
+
+def test_the_projects_planner_depth_applies_when_the_user_sets_none() -> None:
+    resolved = resolve_roles(
+        PACKAGE_ROLES,
+        user({"roles": {PLANNER: {"model": "opus"}}}),
+        project({PLANNER: {"depth": "technical"}}),
+    )
+    assert resolved.roles[PLANNER].depth == "technical"
+    assert resolved.layers[PLANNER]["depth"] == PROJECT
 
 
 # Resolving the roles

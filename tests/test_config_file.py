@@ -1059,7 +1059,7 @@ def test_triggers_in_the_user_config_name_it(tmp_path: Path, config_dir: Path) -
         read_config(str(tmp_path), config_dir)
     assert str(raised.value) == (
         f"{path}: triggers: belongs in the project's .orbit/config.toml; the user config sets"
-        " only a role's model, effort and runtime"
+        " only a role's model, effort and runtime, and the planner's depth"
     )
 
 
