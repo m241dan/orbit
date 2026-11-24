@@ -146,10 +146,10 @@ class Agents:
     ``triggers`` turn events into tasks, by name, in order, each prompt its template's text;
     without them, nothing is queued on events, reviews included. ``mcp`` proxies the MCP servers
     roles allow to their agents; without it, agents are offered none. ``machine`` is the size of
-    the machine orbit runs on, read when the workspace opens, which a trigger's ``{checks}``
-    tells; its size is unknown unless given. ``planner_depths`` are the texts the planner is told
-    for each of its depths, by depth, the one in effect after its instructions; without them, it's
-    told none.
+    the machine orbit runs on, read when the workspace opens, which the planner hears with the
+    verification steps and a trigger's ``{checks}`` tells; its size is unknown unless given.
+    ``planner_depths`` are the texts the planner is told for each of its depths, by depth, the one
+    in effect after its instructions; without them, it's told none.
     """
 
     host: AgentHost

@@ -5,8 +5,9 @@ The planner is one agent for the whole session, as is each other conversational 
 prompt is a turn of its conversation, resumed from the last, so it remembers what was said; it
 proposes tasks with ``propose_task``, and they wait on the board as drafts until the user accepts
 them. Its first prompt, and the first after the verification steps change, tells it the steps
-each task must pass; the next prompt also carries what orbit told it since, such as a record that
-moved, or that the user changed its depth. A restored session carries on its saved conversation,
+each task must pass and the machine's size as orbit read it, if any of it is known; the next
+prompt also carries what orbit told it since, such as a record that moved, or that the user
+changed its depth. A restored session carries on its saved conversation,
 or starts a fresh one if that can't be resumed. A conversation runs in one directory, as its
 role's workspace says, from its first turn until it ends, as Claude Code resumes a conversation
 only from the directory it ran in; a role working in a copy has its session's copy, which
@@ -29,6 +30,7 @@ from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
 from orbit.agent.domain.consultations import CANCELLED, failed
 from orbit.agent.domain.endings import timeout_ending
+from orbit.agent.domain.machine import describe_machine
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import depth_note
 from orbit.agent.domain.skills import proposed_skills
@@ -397,10 +399,16 @@ class PlannerChat:
         return self._root
 
     def _with_notes(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
-        """``prompt``, after a note of ``steps`` if the planner hasn't heard them, and then
-        ``notes``."""
-        heard = () if steps == self._told else (steps_note(steps),)
+        """``prompt``, after a note of ``steps`` and the machine's size, when any of it is known,
+        if the planner hasn't heard the steps, and then ``notes``."""
+        heard = () if steps == self._told else self._steps_notes(steps)
         return "\n\n".join((*heard, *notes, prompt))
+
+    def _steps_notes(self, steps: tuple[str, ...]) -> tuple[str, ...]:
+        """The note of ``steps``, then the line of the machine's size, when any of it is
+        known."""
+        machine_line = describe_machine(self._desk.agents.machine)
+        return (steps_note(steps), machine_line) if machine_line else (steps_note(steps),)
 
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         role = self._desk.agents.roles[self._role]

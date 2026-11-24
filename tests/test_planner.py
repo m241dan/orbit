@@ -14,6 +14,7 @@ from orbit.agent.application.planner_trace import TURN_SPAN
 from orbit.agent.application.ports import Reply, ResumeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.machine import Bytes, Machine, describe_machine
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, Failure
 from orbit.agent.domain.usage_limits import outage_note
@@ -386,6 +387,26 @@ async def test_the_planner_hears_the_steps_on_its_first_turn_and_when_they_chang
     steps.append(("Ruff lint", "Unit tests"))
     more = await turn(chat, launcher, "More.")
     assert more == f"{steps_note(('Ruff lint', 'Unit tests'))}\n\nMore."
+
+
+async def test_the_planner_hears_the_machines_size_after_the_steps_when_it_is_known() -> None:
+    machine = Machine(cpus=4, memory=Bytes(8 * 2**30))
+    session, _, launcher = session_for(machine=machine)
+    launcher.planner_turns = [chats, chats]
+    await plan(session, "Plan.")
+    await plan(session, "More.")
+
+    first, second = launcher.launches
+    assert first.prompt == f"{steps_note(())}\n\n{describe_machine(machine)}\n\nPlan."
+    assert second.prompt == "More."
+
+
+async def test_the_planner_hears_no_machine_line_when_neither_cpus_nor_memory_is_known() -> None:
+    session, _, launcher = session_for(machine=Machine())
+    launcher.planner_turns = [chats]
+    await plan(session, "Plan.")
+
+    assert launcher.launches[0].prompt == f"{steps_note(())}\n\nPlan."
 
 
 async def test_the_planner_hears_the_steps_again_after_a_turn_that_raised() -> None:

@@ -1191,7 +1191,9 @@ planner hears the new path ahead of its next prompt, even after a switch or a re
 session saves what it's still to hear. Orbit keeps each move in the store, so a task in any
 session that still names the old path is pointed at the record where it's written, or else where
 the move took it, or where the other tasks on the board name it. Its first prompt, and the first after the verification steps change, tells it
-the steps each task must pass. It sets up verification with you too: when you ask for checks, or
+the steps each task must pass and this machine's size, as orbit reads it when the workspace opens
+(`This machine: 4 CPUs, 7.6 GiB of memory.`), either fact left out when it can't be read and the
+line left out when neither can, so it sets build and test parallelism to fit. It sets up verification with you too: when you ask for checks, or
 orbit tells it none are configured, it plans tasks that write the steps, setup and triggers into
 `.orbit/config.toml`, from the checks the project already runs and the Suggested checks of its
 language skills, and orbit picks them up as such a task lands (see

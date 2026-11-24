@@ -1,5 +1,6 @@
-"""The machine orbit runs on, as a trigger's ``{checks}`` tells it: how many CPUs the process
-may use and how much memory there is, either unknown where it can't be read."""
+"""The machine orbit runs on, as the planner hears it with the verification steps and a trigger's
+``{checks}`` tells it: how many CPUs the process may use and how much memory there is, either
+unknown where it can't be read."""
 
 from dataclasses import dataclass
 from typing import NewType

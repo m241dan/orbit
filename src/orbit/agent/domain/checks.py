@@ -298,7 +298,7 @@ def configured_checks(
     ``sets`` with when ``triggers`` run them and those reporting them to lenses, and ``setup``
     (see :func:`describe_checks`), or that nothing is, then, after a blank line, ``machine``'s
     size (see :func:`~orbit.agent.domain.machine.describe_machine`), when any of it is known:
-    the ``{checks}`` a trigger's template uses."""
+    the ``{checks}`` a user's trigger template uses."""
     machine_line = describe_machine(machine)
     configured = _describe_configured(describe_checks(steps, setup, sets, triggers))
     return f"{configured}\n\n{machine_line}" if machine_line else configured

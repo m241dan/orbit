@@ -508,7 +508,7 @@ PLANNER_SETS_UP_VERIFICATION = (
     "one program and its arguments, with no shell",
     "check mode",
     "quick ones first",
-    "ask the experimenter how many CPUs and how much memory this machine has",
+    "machine line orbit gives you with the steps",
     "task checks",
     "named sets",
     '`on = "commits"`',
@@ -527,6 +527,7 @@ def test_the_planner_sets_up_verification_from_the_projects_checks_and_checks_md
     for passage in PLANNER_SETS_UP_VERIFICATION:
         assert passage in text, passage
     assert "propose_checks" not in text
+    assert "ask the experimenter how many CPUs" not in text
 
 
 def test_the_planner_sets_up_verification_after_proposing() -> None:

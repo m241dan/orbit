@@ -176,8 +176,8 @@ either way, so its coder can.
   ones first, and prefer quiet output about what failed (`pytest -q -rfE --no-header`), since a
   failure's output is quoted to the coder who fixes it.
 - **Parallelism**: every step that builds or runs tests in parallel sets it explicitly for this
-  machine (`cmake --build build/asan -j 2`), with headroom for sanitizer builds; ask the
-  experimenter how many CPUs and how much memory this machine has.
+  machine (`cmake --build build/asan -j 2`), with headroom for sanitizer builds, to fit the
+  machine line orbit gives you with the steps (`This machine: 4 CPUs, 7.6 GiB of memory.`).
 - **Task checks and sets**: steps in no set are the task checks, run before every task lands, so
   keep them quick: linters, formatters, type checks and the tests. Slower ones, such as mutation
   testing, benchmarks or long integration suites, go in named sets, each run by a trigger: every
