@@ -15,7 +15,7 @@ from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.triggers import ReviewRound, TriggerEngine, TriggerHooks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import Setup, configured_checks
+from orbit.agent.domain.checks import ConfiguredChecks, Setup, configured_checks
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
@@ -60,9 +60,9 @@ COMMIT = "c1abcdef99"
 
 class Engine:
     """A trigger engine firing ``triggers`` over a board of its own, in ``tree``, with
-    ``roles`` (:data:`ROLES` unless given), its ``agent_options`` going to the desk's agents,
-    such as ``skill_mappings`` or ``machine``, recording what it publishes and the roles whose
-    lanes it kicks."""
+    ``roles`` (:data:`ROLES` unless given), its ``agent_options`` going to the agents of its
+    ``desk``, such as ``skill_mappings``, ``machine`` or ``task_checks``, recording what it
+    publishes and the roles whose lanes it kicks."""
 
     def __init__(
         self,
@@ -82,6 +82,7 @@ class Engine:
             roles=roles or ROLES,
             **agent_options,
         )
+        self.desk = desk
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.board = self.tasks.board
         hooks = TriggerHooks(self.kicked.append, self.run_checks)
@@ -889,8 +890,8 @@ def hello(**fields: object) -> Trigger:
 async def test_opening_with_steps_runs_the_checks_of_a_trigger_running_them_queuing_nothing() -> (
     None
 ):
-    engine = Engine({"startup-check": STARTUP_CHECK})
-    assert await engine.engine.started((LINT,)) == ()
+    engine = Engine({"startup-check": STARTUP_CHECK}, task_checks=(LINT,))
+    assert await engine.engine.started() == ()
     assert engine.checks_run == [TASK_CHECKS]
     assert engine.board.tasks == ()
     assert engine.events == []
@@ -902,8 +903,8 @@ async def test_opening_fires_the_triggers_taking_its_verification(
 ) -> None:
     states = ("configured", "missing")
     triggers = {name: hello(when={"verification": name}) for name in states}
-    engine = Engine(triggers)
-    queued = await engine.engine.started(steps)
+    engine = Engine(triggers, task_checks=steps)
+    queued = await engine.engine.started()
     assert engine.shown() == [(CODER, state, "pending", "Say hello")]
     assert queued == (engine.board.tasks[0].id,)
     assert isinstance(engine.events[-1], TasksChanged)
@@ -913,14 +914,14 @@ async def test_opening_fires_the_triggers_taking_its_verification(
 async def test_opening_gives_the_checks_configured_now() -> None:
     tree = FakeTree()
     tree.setup = SETUP
-    engine = Engine({"hello": hello(prompt="Hello. {checks}")}, tree)
-    await engine.engine.started((LINT,))
+    engine = Engine({"hello": hello(prompt="Hello. {checks}")}, tree, task_checks=(LINT,))
+    await engine.engine.started()
     assert engine.shown()[0][3] == f"Hello. {configured_checks((LINT,), SETUP)}"
 
 
 async def test_opening_without_steps_with_the_shipped_triggers_queues_nothing() -> None:
     engine = Engine(TRIGGERS)
-    assert await engine.engine.started(()) == ()
+    assert await engine.engine.started() == ()
     assert engine.board.tasks == ()
     assert engine.checks_run == []
 
@@ -928,43 +929,49 @@ async def test_opening_without_steps_with_the_shipped_triggers_queues_nothing() 
 async def test_opening_gives_the_machines_size_with_the_checks() -> None:
     machine = Machine(cpus=4, memory=Bytes(8 * 2**30))
     engine = Engine({"hello": hello(prompt="{checks}", when={})}, machine=machine)
-    await engine.engine.started(())
+    await engine.engine.started()
     assert engine.shown()[0][3] == configured_checks((), None, machine=machine)
 
 
 async def test_opening_with_steps_with_the_shipped_triggers_runs_the_task_checks_alone() -> None:
-    engine = Engine(TRIGGERS)
-    assert await engine.engine.started((LINT,)) == ()
+    engine = Engine(TRIGGERS, task_checks=(LINT,))
+    assert await engine.engine.started() == ()
     assert engine.board.tasks == ()
     assert engine.checks_run == [TASK_CHECKS]
 
 
 async def test_opening_without_steps_is_told_nothing_is_configured() -> None:
     engine = Engine({"hello": hello(prompt="{checks}", when={})})
-    await engine.engine.started(())
+    await engine.engine.started()
     assert engine.shown()[0][3] == "Nothing is configured yet."
 
 
 async def test_the_triggers_on_opening_each_fire_in_their_order() -> None:
-    engine = Engine({"hello": hello(), "startup-check": STARTUP_CHECK, "bye": hello(prompt="Bye")})
-    await engine.engine.started((LINT,))
+    engine = Engine(
+        {"hello": hello(), "startup-check": STARTUP_CHECK, "bye": hello(prompt="Bye")},
+        task_checks=(LINT,),
+    )
+    await engine.engine.started()
     assert [prompt for _, _, _, prompt in engine.shown()] == ["Say hello", "Bye"]
     assert engine.checks_run == [TASK_CHECKS]
 
 
 async def test_a_guard_holds_back_a_trigger_running_the_checks() -> None:
     engine = Engine(
-        {"startup-check": STARTUP_CHECK.model_copy(update={"guards": ("suggestions-pending",)})}
+        {"startup-check": STARTUP_CHECK.model_copy(update={"guards": ("suggestions-pending",)})},
+        task_checks=(LINT,),
     )
     review = TaskSpec(prompt="Review commit c0", role=REVIEWER)
     engine.board.add_triggered(review, "review", "review")
-    await engine.engine.started((LINT,))
+    await engine.engine.started()
     assert engine.checks_run == []
 
 
 async def test_a_disabled_trigger_running_the_checks_runs_nothing() -> None:
-    engine = Engine({"startup-check": STARTUP_CHECK.model_copy(update={"enabled": False})})
-    await engine.engine.started((LINT,))
+    engine = Engine(
+        {"startup-check": STARTUP_CHECK.model_copy(update={"enabled": False})}, task_checks=(LINT,)
+    )
+    await engine.engine.started()
     assert engine.checks_run == []
 
 
@@ -1016,17 +1023,28 @@ async def test_opening_gives_the_sets_with_when_their_triggers_run_them() -> Non
     slow = CheckSet("slow", (VerificationStep("mutation", ("mutmut", "run"), "slow"),))
     mutation = Trigger(on="commits", every=10, checks="slow")
     triggers = {"hello": hello(prompt="{checks}", when={}), "mutation": mutation}
-    engine = Engine(triggers)
-    await engine.engine.started((LINT,), (slow,))
+    engine = Engine(triggers, task_checks=(LINT,), sets=(slow,))
+    await engine.engine.started()
     prompt = engine.shown()[0][3]
     assert prompt == configured_checks((LINT,), None, (slow,), triggers)
     assert "Set slow: every 10 commits, reports\n- mutation: mutmut run" in prompt
 
 
+async def test_opening_after_the_checks_change_gives_the_new_ones() -> None:
+    slow = CheckSet("slow", (VerificationStep("mutation", ("mutmut", "run"), "slow"),))
+    triggers = {"hello": hello(prompt="{checks}", when={"verification": "missing"})}
+    engine = Engine(triggers, task_checks=(LINT,))
+    engine.desk.use_checks(ConfiguredChecks((), (slow,), SETUP, triggers))
+    await engine.engine.started()
+    assert [prompt for _, _, _, prompt in engine.shown()] == [
+        configured_checks((), SETUP, (slow,), triggers)
+    ]
+
+
 async def test_opening_gives_the_sets() -> None:
     slow = CheckSet("slow", (VerificationStep("mutation", ("mutmut", "run"), "slow"),))
-    engine = Engine({"hello": hello(prompt="{checks}", when={})})
-    await engine.engine.started((), (slow,))
+    engine = Engine({"hello": hello(prompt="{checks}", when={})}, sets=(slow,))
+    await engine.engine.started()
     assert engine.shown()[0][3] == configured_checks((), None, (slow,), {})
 
 
@@ -1050,10 +1068,12 @@ async def test_a_landing_runs_the_set_a_trigger_names_queuing_nothing() -> None:
 
 
 async def test_a_trigger_naming_a_set_fires_on_any_event_its_when_takes() -> None:
-    engine = Engine({"slow": slow(on="task_finished", when={"status": "completed"})})
+    engine = Engine(
+        {"slow": slow(on="task_finished", when={"status": "completed"})}, task_checks=(LINT,)
+    )
     await engine.engine.finished(ended(status="unverified"))
     await engine.engine.finished(ended())
-    await engine.engine.started((LINT,))
+    await engine.engine.started()
     assert engine.checks_run == ["slow"]
 
 
@@ -1101,7 +1121,7 @@ async def test_a_trigger_running_the_task_checks_does_not_fire_by_hand() -> None
 
 async def test_a_task_queued_without_steps_is_published_with_no_waiting_notice() -> None:
     engine = Engine({"look": look(), "peek": look(prompt="Peek")})
-    await engine.engine.started(())
+    await engine.engine.started()
     await engine.engine.landed(ended(), COMMIT)
     assert [origin for _, origin, _, _ in engine.shown()] == ["look", "peek"]
     assert isinstance(engine.events[-1], TasksChanged)

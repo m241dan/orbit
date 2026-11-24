@@ -29,6 +29,7 @@ from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
     AgentLaunch,
     CallHandler,
+    CoderTree,
     HostFailed,
     LockLeft,
     Merge,
@@ -59,7 +60,7 @@ from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import Setup
+from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -83,6 +84,7 @@ from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
+from orbit.agent.domain.verification import CheckSet
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.kiro_cli import KiroCliRunner
@@ -1101,24 +1103,42 @@ def agents_for(
     ``<tokens>-2`` and so on.
 
     ``options`` go to :class:`Agents`, such as ``limits``, ``tree``, ``roles`` (:data:`ROLES`
-    unless given) or ``triggers`` (:data:`TRIGGERS` unless given); agents work in ``root``, ``.``
-    unless given, or in ``temp_dirs``, new :class:`FakeTempDirs` unless given, and have
-    ``exit_grace``, half a second unless given, to exit. The launcher runs the roles on Claude,
-    and ``launchers`` among ``options``, by runtime, those on others.
+    unless given) or ``checks``, else built as :func:`checks_for` says from the ``task_checks``,
+    ``sets`` and ``triggers`` among them; agents work in ``root``, ``.`` unless given, or in
+    ``temp_dirs``, new :class:`FakeTempDirs` unless given, and have ``exit_grace``, half a
+    second unless given, to exit. The launcher runs the roles on Claude, and ``launchers``
+    among ``options``, by runtime, those on others.
     """
     host = host or FakeHost()
     launcher = ScriptedLauncher(host, *scripts, reviewers=reviewers)
     numbers = itertools.count(1)
     launchers = {CLAUDE: launcher, **options.pop("launchers", {})}
+    checks = checks_for(
+        options.pop("task_checks", ()),
+        options.pop("sets", ()),
+        options.get("tree"),
+        options.pop("triggers", TRIGGERS),
+    )
     defaults = {
         "limits": Limits(),
         "exit_grace": 0.5,
         "roles": ROLES,
-        "triggers": TRIGGERS,
+        "checks": checks,
         "root": ".",
     }
     options = {**defaults, "temp_dirs": FakeTempDirs(), **options}
     return Agents(host, launchers, lambda: f"{tokens}-{next(numbers)}", **options), launcher
+
+
+def checks_for(
+    task_checks: tuple[VerificationStep, ...],
+    sets: tuple[CheckSet, ...],
+    tree: CoderTree | None,
+    triggers: Mapping[str, Trigger],
+) -> ConfiguredChecks:
+    """The checks of agents with the ``task_checks``, the named ``sets``, the setup of their
+    ``tree``, if any, and the ``triggers``, as a config sets them for the tree and agents both."""
+    return ConfiguredChecks(task_checks, sets, None if tree is None else tree.setup, triggers)
 
 
 def desk_for(publish: Publish, *scripts: Script, **options: Any) -> AgentDesk:
@@ -1153,7 +1173,9 @@ def session_for(
     """
     host_options = {name: value for name, value in options.items() if name in HOST_OPTIONS}
     agent_options = {name: value for name, value in options.items() if name not in HOST_OPTIONS}
-    agents, launcher = agents_for(*scripts, reviewers=reviewers, **agent_options)
+    agents, launcher = agents_for(
+        *scripts, reviewers=reviewers, **{**checks_options(host_options), **agent_options}
+    )
     defaults: dict[str, Any] = {
         "clock": Ticks(),
         "new_id": lambda: "session-1",
@@ -1164,6 +1186,13 @@ def session_for(
     if usage is not None:
         served(session, usage)
     return session, launcher.host, launcher
+
+
+def checks_options(host_options: Mapping[str, Any]) -> dict[str, Any]:
+    """The task checks of the ``verification`` among ``host_options``, if given, as the agents'
+    too, as a config sets them for both."""
+    verification = host_options.get("verification")
+    return {} if verification is None else {"task_checks": verification.steps}
 
 
 COMMAND_ID = "command"

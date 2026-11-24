@@ -77,9 +77,10 @@ def mutation_triggers(**more: Trigger) -> dict[str, Trigger]:
     return {**TRIGGERS, **off, "run-mutation": RUN_MUTATION} | more
 
 
-def with_mutation(steps: Steps) -> Verification:
-    """Verification with the task check Lint and the set mutation, played by ``steps``."""
-    return Verification((LINT,), steps, sets=(MUTATION_SET,))
+def with_mutation(steps: Steps) -> dict[str, Any]:
+    """The session options verifying with the task check Lint, with the set mutation, played by
+    ``steps``."""
+    return {"verification": Verification((LINT,), steps), "sets": (MUTATION_SET,)}
 
 
 def reporting(
@@ -92,7 +93,7 @@ def reporting(
     defaults: dict[str, Any] = {
         "triggers": mutation_triggers(),
         "review": True,
-        "verification": with_mutation(steps),
+        **with_mutation(steps),
     }
     session, _, _ = session_for(
         *scripts, reviewers=reviewers, tree=FakeTree(), **(defaults | options)
@@ -238,7 +239,8 @@ async def test_a_listening_trigger_that_only_runs_another_set_leaves_the_notice(
         steps,
         claims_done,
         triggers=mutation_triggers(**{"run-smoke": run_smoke}),
-        verification=Verification((LINT,), steps, sets=(MUTATION_SET, CheckSet("smoke", (SMOKE,)))),
+        verification=Verification((LINT,), steps),
+        sets=(MUTATION_SET, CheckSet("smoke", (SMOKE,))),
     )
     exited = agent_exited("set-smoke")
     await start(session)
@@ -317,7 +319,7 @@ async def test_the_startup_check_failing_raises_no_set_finished() -> None:
     triggers = mutation_triggers(ended=any_end)
     fix_off = triggers["startup-fix"].model_copy(update={"enabled": False})
     session, _, _ = session_for(
-        verification=with_mutation(Steps(False)),
+        **with_mutation(Steps(False)),
         tree=FakeTree(),
         review=True,
         check_at_startup=True,

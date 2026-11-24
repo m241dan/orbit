@@ -600,28 +600,16 @@ class WorkLane:
             await self._queue_fix(verifier, task_id, outcome.failure)
         return outcome
 
-    async def use_checks(self, checks: ConfiguredChecks, tree: CoderTree) -> None:
-        """Use ``checks`` from the next task on in place of those in use, wholesale: their setup,
-        in the coder's ``tree``, their triggers, their named sets, which the sets' runs and the
-        holds on merges take on too, releasing the holds of sets gone, and their task checks. A
-        run of a set or a verification already going finishes as it started."""
-        verifier = self._verifier
+    async def _use_checks(self, checks: ConfiguredChecks, tree: CoderTree) -> None:
+        """Use ``checks`` from the next task on in place of those in use, wholesale, as the
+        agents' checks: their setup, in the coder's ``tree``, their named sets, which the sets'
+        runs and the holds on merges take on, releasing the holds of sets gone, and their task
+        checks, which the verifier verifies with. A run of a set or a verification already going
+        finishes as it started."""
+        self._desk.use_checks(checks)
         tree.use_setup(checks.setup)
-        self._desk.use_triggers(checks.triggers)
-        verifier.use_sets(checks.sets)
         await self._use_sets(checks.sets)
-        await verifier.use_steps(checks.task_checks)
-
-    def _checks_in_use(self, verifier: Verifier) -> ConfiguredChecks:
-        """The checks in use now: ``verifier``'s task checks and sets, the coder's tree's setup,
-        if there's a tree, and the agents' triggers."""
-        tree = self._desk.agents.tree
-        return ConfiguredChecks(
-            verifier.verification.steps,
-            verifier.verification.sets,
-            None if tree is None else tree.setup,
-            self._desk.agents.triggers,
-        )
+        await self._verifier.use_steps(checks.task_checks)
 
     async def _use_sets(self, sets: tuple[CheckSet, ...]) -> None:
         """Run the named ``sets`` as triggers name them, and have those that hold merges hold
@@ -707,15 +695,14 @@ class WorkLane:
         on, if they differ from those in use, recording on ``span`` whether they did and how many
         task checks they have; task checks that changed are said, and run again as the startup
         check."""
-        verifier = self._verifier
-        in_use = self._checks_in_use(verifier)
+        in_use = self._desk.agents.checks
         reloaded = checks != in_use
         span.set_attributes(
             {CHECKS_RELOADED: reloaded, CHECKS_TASK_CHECKS: len(checks.task_checks)}
         )
         if not reloaded:
             return
-        await self.use_checks(checks, tree)
+        await self._use_checks(checks, tree)
         if checks.task_checks != in_use.task_checks:
             await self._publish(Notice(message=steps_changed_note(checks.task_checks)))
             await self._recheck_startup()

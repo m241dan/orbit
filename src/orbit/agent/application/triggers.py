@@ -90,7 +90,7 @@ from orbit.agent.domain.triggers import (
     sift_changes,
     verification_state,
 )
-from orbit.agent.domain.verification import CheckSet, VerificationStep, failure_report
+from orbit.agent.domain.verification import VerificationStep, failure_report
 from orbit.protocol import (
     CODER,
     Notice,
@@ -220,27 +220,26 @@ class TriggerEngine:
         self._kick = hooks.kick
         self._run_checks = hooks.run_checks
 
-    async def started(
-        self, steps: Sequence[VerificationStep], sets: Sequence[CheckSet] = ()
-    ) -> tuple[str, ...]:
+    async def started(self) -> tuple[str, ...]:
         """Raise ``session_started``: orbit opened the workspace with its session, verifying
-        tasks with ``steps``, the task checks, which give its ``verification`` and, with the
-        named ``sets`` and the tree's setup, its ``{checks}``. Those of its triggers with
-        ``checks = "task-checks"`` run the steps, and those naming a set run it. Returns the ids
-        of the tasks the others queued."""
-        fields = {"verification": verification_state(steps)}
+        tasks with the task checks configured now, which give its ``verification`` and, with
+        the rest of the checks configured, its ``{checks}``. Those of its triggers with
+        ``checks = "task-checks"`` run the task checks, and those naming a set run it. Returns
+        the ids of the tasks the others queued."""
+        fields = {"verification": verification_state(self._desk.agents.checks.task_checks)}
         event = TriggerEvent(SESSION_STARTED, fields)
-        return await self.fire(event, partial(_given, self._checks(steps, sets)))
+        return await self.fire(event, partial(_given, self._checks()))
 
-    def _checks(
-        self, steps: Sequence[VerificationStep], sets: Sequence[CheckSet]
-    ) -> Mapping[str, str]:
-        """The ``{checks}`` of the task checks ``steps``, the named ``sets`` with the triggers
-        that run them, and the tree's setup configured now, with the machine's size (see
+    def _checks(self) -> Mapping[str, str]:
+        """The ``{checks}`` of the checks configured now, the task checks, the named sets with
+        the triggers that run them and the setup, with the machine's size (see
         :func:`~orbit.agent.domain.checks.configured_checks`)."""
         agents = self._desk.agents
-        setup = None if agents.tree is None else agents.tree.setup
-        return {"checks": configured_checks(steps, setup, sets, agents.triggers, agents.machine)}
+        checks = agents.checks
+        text = configured_checks(
+            checks.task_checks, checks.setup, checks.sets, checks.triggers, agents.machine
+        )
+        return {"checks": text}
 
     async def check_failed(self, step: VerificationStep, output: str) -> tuple[str, ...]:
         """Raise ``startup_check_failed``: ``step`` of the startup check failed with ``output``,

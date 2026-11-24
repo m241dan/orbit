@@ -8,6 +8,7 @@ import asyncio
 from orbit.agent import Verification, VerificationStep, WorkspaceHost
 from orbit.agent.application.startup_check import CANCELLED_NOTE
 from orbit.agent.domain.checks import steps_changed_note
+from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet
 from orbit.protocol import (
@@ -26,7 +27,7 @@ from tests.agent_fakes import (
     session_for,
     start,
 )
-from tests.merge_hold_helpers import NO_REVIEW, STRESS, Seen, SetSteps, parts_of, status
+from tests.merge_hold_helpers import NO_REVIEW, SOAK, STRESS, Seen, SetSteps, parts_of, status
 from tests.reload_fakes import ScriptedChecks, config_tree, configured
 from tests.waiting import eventually
 
@@ -144,7 +145,8 @@ async def test_the_hold_of_a_set_a_landing_removes_is_released() -> None:
     steps = SetSteps(stress=[False])
     session, _, _ = session_for(
         claims_done,
-        verification=Verification((LINT,), steps, sets=(STRESS,)),
+        verification=Verification((LINT,), steps),
+        sets=(STRESS,),
         tree=config_tree("base"),
         read_checks=ScriptedChecks(configured(LINT)),
         triggers=NO_REVIEW,
@@ -159,6 +161,36 @@ async def test_the_hold_of_a_set_a_landing_removes_is_released() -> None:
     await closed(session, seen)
 
     assert seen.merged() == [("1", "c1")]
+
+
+async def test_a_landing_changing_only_the_sets_runs_and_holds_the_new_ones_without_a_word() -> (
+    None
+):
+    steps = SetSteps(stress=[False], soak=[False])
+    session, _, _ = session_for(
+        claims_done,
+        verification=Verification((LINT,), steps),
+        sets=(STRESS,),
+        tree=config_tree("base"),
+        read_checks=ScriptedChecks(configured(LINT, sets=(SOAK,))),
+        triggers=NO_REVIEW,
+    )
+    seen = Seen(session)
+    sets, holds = parts_of(session)
+    sets.run("stress", "nightly")
+    await eventually(lambda: holds.held)
+
+    await start(session)
+    await eventually(lambda: not holds.held)
+    sets.run("soak", "nightly")
+    await eventually(lambda: holds.held)
+    await closed(session, seen)
+
+    assert steps.runs == ["stress", "soak"]
+    assert [hold.name for hold in holds.holds if isinstance(hold, Hold)] == ["soak"]
+    assert len(holds.holds) == 1
+    assert session.agents is not None and session.agents.checks.sets == (SOAK,)
+    assert [note for note in seen.notices() if not note.startswith("Merges held")] == []
 
 
 async def test_without_a_startup_check_changed_task_checks_only_verify_the_next_task() -> None:

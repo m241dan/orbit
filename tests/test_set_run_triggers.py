@@ -54,10 +54,10 @@ SNAPSHOT = "/work/review-base"
 CHECKER = RunningAgent(agent_id="set-slow", role="checker", task_id="startup")
 
 
-def with_slow(steps: Any) -> Verification:
-    """Verification with the task check Lint and the set slow, their steps played by
-    ``steps``."""
-    return Verification((LINT,), steps, sets=(SLOW,))
+def with_slow(steps: Any) -> dict[str, Any]:
+    """The session options verifying with the task check Lint, with the set slow, their steps
+    played by ``steps``."""
+    return {"verification": Verification((LINT,), steps), "sets": (SLOW,)}
 
 
 def slow_trigger(**fields: object) -> dict[str, Trigger]:
@@ -110,7 +110,7 @@ async def test_a_commits_trigger_runs_its_set_in_a_snapshot_after_every_second_l
         claims_done,
         claims_done,
         claims_done,
-        verification=with_slow(steps),
+        **with_slow(steps),
         tree=tree,
         review=True,
         triggers=slow_trigger(on="commits", every=2, when={}),
@@ -134,7 +134,7 @@ async def landed_with_slow(steps: Steps) -> tuple[list[Event], WorkspaceHost]:
     """The events of a session whose one task lands, firing slow, played by ``steps``, until
     slow's run ends, and the session."""
     session, _, _ = session_for(
-        claims_done, verification=with_slow(steps), tree=FakeTree(), triggers=slow_trigger()
+        claims_done, **with_slow(steps), tree=FakeTree(), triggers=slow_trigger()
     )
     await start(session)
     events = await asyncio.wait_for(settle(session, until=checked(1)), 10)
@@ -176,7 +176,7 @@ async def test_without_the_set_configured_no_set_runs() -> None:
 async def test_without_a_tree_no_set_runs_as_its_trigger_fires() -> None:
     steps = Steps(True, True)
     triggers = slow_trigger(on="task_finished", when={})
-    session, _, _ = session_for(claims_done, verification=with_slow(steps), triggers=triggers)
+    session, _, _ = session_for(claims_done, **with_slow(steps), triggers=triggers)
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     await settled()
@@ -209,7 +209,7 @@ def running_sets(session: WorkspaceHost) -> SetRuns:
 
 async def test_cancelling_a_sets_agent_stops_its_run() -> None:
     _, runner = gated_snapshot()
-    session, _, _ = session_for(verification=with_slow(runner), tree=FakeTree())
+    session, _, _ = session_for(**with_slow(runner), tree=FakeTree())
     sets = running_sets(session)
     await eventually(lambda: sets.agents)
     await send(session, CancelAgent(agent_id="set-slow"))
@@ -226,7 +226,7 @@ async def test_cancelling_a_sets_agent_stops_its_run() -> None:
 
 async def test_the_snapshot_shows_a_sets_run_until_a_task_takes_the_panel_over() -> None:
     gate, runner = gated_snapshot()
-    session, _, _ = session_for(claims_done, verification=with_slow(runner), tree=FakeTree())
+    session, _, _ = session_for(claims_done, **with_slow(runner), tree=FakeTree())
     sets = running_sets(session)
     await eventually(lambda: sets.agents)
     shown = await snapshot_of(session)
@@ -252,7 +252,7 @@ async def test_the_snapshot_carries_a_failing_sets_output_as_its_panel_does() ->
     async def survived(step: VerificationStep, root: str) -> tuple[bool, str]:
         return step != MUTATION, "3 mutants survived"
 
-    session, _, _ = session_for(verification=with_slow(survived), tree=FakeTree())
+    session, _, _ = session_for(**with_slow(survived), tree=FakeTree())
     running_sets(session)
     events = await events_until(session, agent_exited("set-slow"))
     shown = await snapshot_of(session)
@@ -270,7 +270,7 @@ async def test_the_snapshot_carries_a_failing_sets_output_as_its_panel_does() ->
 
 async def test_a_set_fired_while_halted_runs_once_resumed() -> None:
     steps = Steps(True)
-    session, _, _ = session_for(verification=with_slow(steps), tree=FakeTree(), store=FakeStore())
+    session, _, _ = session_for(**with_slow(steps), tree=FakeTree(), store=FakeStore())
     halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
     await settled()
     running_sets(session)

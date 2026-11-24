@@ -47,7 +47,8 @@ async def held_session(
     store = FakeStore()
     session, _, _ = session_for(
         *scripts,
-        verification=Verification((LINT,), steps, fallback_fixes=fixes, sets=(STRESS,)),
+        verification=Verification((LINT,), steps, fallback_fixes=fixes),
+        sets=(STRESS,),
         tree=tree or LandingTree(),
         store=store,
         triggers=NO_REVIEW,

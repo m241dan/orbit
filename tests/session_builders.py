@@ -25,6 +25,7 @@ from tests.agent_fakes import (
     Steps,
     Ticks,
     agents_for,
+    checks_options,
     send,
     until_marked,
 )
@@ -65,7 +66,7 @@ def switching(
     run through agents playing ``scripts``, reviewing them if ``reviews``, in ``tree`` (a new
     :class:`FakeTree` unless given); ``session`` goes to :class:`HostParts`."""
     tree = (tree or FakeTree()) if reviews else None
-    agents, launcher = agents_for(*scripts, tree=tree, review=reviews)
+    agents, launcher = agents_for(*scripts, tree=tree, review=reviews, **checks_options(session))
     ids = iter(f"session-{n}" for n in range(1, 100))
     built = WorkspaceHost(
         HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids), **session)

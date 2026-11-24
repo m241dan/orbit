@@ -56,7 +56,8 @@ def restored(**options: Any) -> tuple[WorkspaceHost, SetSteps, Seen]:
     store.holds = (KEPT,)
     steps = SetSteps(stress=[True])
     defaults: dict[str, Any] = {
-        "verification": Verification((LINT,), steps, sets=(STRESS,)),
+        "verification": Verification((LINT,), steps),
+        "sets": (STRESS,),
         "tree": LandingTree(),
         "store": store,
         "triggers": NO_REVIEW,
@@ -79,7 +80,8 @@ async def test_a_hold_lifting_as_a_fix_runs_lands_the_work_beneath_with_it() -> 
     session, _, _ = session_for(
         waits_for(a_done),
         waits_for(fix_done),
-        verification=Verification((LINT,), steps, sets=(STRESS,)),
+        verification=Verification((LINT,), steps),
+        sets=(STRESS,),
         tree=LandingTree(),
         triggers=NO_REVIEW,
     )
@@ -116,7 +118,8 @@ async def test_work_beneath_whose_commits_were_dropped_landed_nothing() -> None:
         waits_for(a_done),
         claims_done,
         reviewers=(claims_done,),
-        verification=Verification((LINT,), steps, sets=(STRESS,)),
+        verification=Verification((LINT,), steps),
+        sets=(STRESS,),
         tree=SquashingTree(),
         review=True,
     )
@@ -144,7 +147,8 @@ async def test_work_waiting_around_a_fix_that_conflicted_lands_with_its_own_comm
         claims_done,
         claims_done,
         claims_done,
-        verification=Verification((LINT,), SetSteps(stress=[True]), sets=(STRESS,)),
+        verification=Verification((LINT,), SetSteps(stress=[True])),
+        sets=(STRESS,),
         tree=LandingTree(conflict),
         store=store,
         triggers=NO_REVIEW,

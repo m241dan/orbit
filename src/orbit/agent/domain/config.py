@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from pydantic_core import PydanticCustomError
 
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.checks import Setup, VerificationConfig, check_sets
+from orbit.agent.domain.checks import ConfiguredChecks, Setup, VerificationConfig, check_sets
 from orbit.agent.domain.config_errors import ConfigError, refuse_removed_tables, validation_problems
 from orbit.agent.domain.layers import (
     NO_USER_ROLES,
@@ -218,6 +218,14 @@ class OrbitConfig(_FileConfig):
     notices: tuple[str, ...] = ()
     models: dict[str, ModelAliases] = {}
     skill_library: SkillLibrary = SkillLibrary()
+
+    @property
+    def checks(self) -> ConfiguredChecks:
+        """The checks it sets: its task checks, named sets, setup and triggers."""
+        verification = self.verification
+        return ConfiguredChecks(
+            verification.task_checks, verification.check_sets, self.setup, self.triggers
+        )
 
 
 @dataclass(frozen=True)

@@ -13,6 +13,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent import Verification
+from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import ChecksUnreadable, TreeFailed
 from orbit.agent.application.task_trace import (
@@ -45,7 +46,7 @@ from orbit.protocol import (
     VerificationSkipped,
 )
 from tests.agent_fakes import LINT, ROLES, STEP, FakeHalt, Steps, claims_done, desk_for
-from tests.merge_hold_helpers import NO_REVIEW, LandingTree
+from tests.merge_hold_helpers import NO_REVIEW, STRESS, LandingTree
 from tests.reload_fakes import ScriptedChecks, config_tree, configured
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -68,8 +69,9 @@ class Recording:
 class Reloading:
     """A work lane that reads its checks again with ``read`` as landings in ``tree`` change the
     config, verified by ``verifier``, publishing to ``seen``, with the ids of its two tasks,
-    ``first`` and ``second``, how many times it ran the startup check again, ``rechecks``, and
-    the ``holds`` on its merges, none on unless put on."""
+    ``first`` and ``second``, how many times it ran the startup check again, ``rechecks``, the
+    ``holds`` on its merges, none on unless put on, and the ``desk`` whose agents' checks are
+    those in use."""
 
     lane: WorkLane
     verifier: Verifier
@@ -78,6 +80,7 @@ class Reloading:
     second: str
     rechecks: list[None]
     holds: MergeHolds
+    desk: AgentDesk
 
     async def run(self) -> None:
         """Run both tasks to their end."""
@@ -112,7 +115,15 @@ def reloading(
     tasks = Tasks(TaskBoard(), seen)
     first = tasks.board.add(TaskSpec(prompt="Set up the checks."))
     second = tasks.board.add(TaskSpec(prompt="Add a flag."))
-    desk = desk_for(seen, claims_done, claims_done, tree=tree, read_checks=read, triggers=NO_REVIEW)
+    desk = desk_for(
+        seen,
+        claims_done,
+        claims_done,
+        tree=tree,
+        read_checks=read,
+        task_checks=verification.steps,
+        triggers=NO_REVIEW,
+    )
     verifier = Verifier(verification, tasks, seen, tree)
     rechecks: list[None] = []
 
@@ -134,7 +145,7 @@ def reloading(
         ),
     )
     holds.released = lane.release
-    return Reloading(lane, verifier, seen, first, second, rechecks, holds)
+    return Reloading(lane, verifier, seen, first, second, rechecks, holds, desk)
 
 
 def unrun(name: str, trigger: str) -> None:
@@ -195,6 +206,7 @@ async def test_the_next_landing_that_reads_cleanly_applies() -> None:
     await lane.run()
 
     assert lane.verifier.verification.steps == (STEP, LINT)
+    assert lane.desk.agents.checks == configured(STEP, LINT)
     assert lane.notices() == [steps_changed_note((STEP, LINT))]
     assert read.roots == [".", "."]
 
@@ -312,6 +324,33 @@ async def test_a_config_changed_outside_the_checks_records_it_changed_but_not_re
         CHECKS_RELOADED: False,
         CHECKS_TASK_CHECKS: 1,
     }
+
+
+async def test_a_reload_identical_to_the_checks_in_use_records_it_and_changes_nothing() -> None:
+    traced = Traced()
+    setup = Setup(command=("uv", "sync"))
+    in_use = configured(STEP, sets=(STRESS,), setup=setup)
+    tree = config_tree("base")
+    lane = reloading(
+        ScriptedChecks(configured(STEP, sets=(STRESS,), setup=setup)),
+        Verification((STEP,), Steps(True, True)),
+        tree,
+        traced=traced,
+    )
+    lane.desk.use_checks(in_use)
+
+    await lane.run()
+
+    assert checks_attributes(traced, lane.first) == {
+        CHECKS_CONFIG_CHANGED: True,
+        CHECKS_RELOADED: False,
+        CHECKS_TASK_CHECKS: 1,
+    }
+    assert lane.desk.agents.checks is in_use
+    assert tree.setup is None
+    assert lane.verifier.verification.steps == (STEP,)
+    assert lane.notices() == []
+    assert lane.rechecks == []
 
 
 async def test_a_landing_that_leaves_the_config_alone_records_only_that_it_did() -> None:

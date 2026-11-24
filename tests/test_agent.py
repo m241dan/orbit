@@ -276,7 +276,7 @@ async def test_a_host_given_no_verification_has_no_steps_and_fails_a_step_it_is_
     None
 ):
     verification = WorkspaceHost().verification
-    assert (verification.steps, verification.sets) == ((), ())
+    assert verification.steps == ()
     assert await verification.run_step(STEP, "/work") == (False, NO_STEP_RUNNER)
 
 

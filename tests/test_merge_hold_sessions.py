@@ -70,7 +70,8 @@ async def test_held_work_waits_unreviewed_lands_beneath_the_fix_and_the_rest_onc
         waits_for(fix_done, "Fix stress"),
         claims_done,
         reviewers=(claims_done,) * 2,
-        verification=Verification((LINT,), steps, sets=(STRESS,)),
+        verification=Verification((LINT,), steps),
+        sets=(STRESS,),
         tree=LandingTree(),
         review=True,
     )
@@ -132,7 +133,8 @@ async def test_a_set_failing_after_each_fix_stops_queuing_fixes_at_the_limit() -
         claims_done,
         claims_done,
         claims_done,
-        verification=Verification((LINT,), steps, fallback_fixes=3, sets=(STRESS,)),
+        verification=Verification((LINT,), steps, fallback_fixes=3),
+        sets=(STRESS,),
         tree=LandingTree(),
         triggers=NO_REVIEW,
     )
@@ -160,7 +162,8 @@ async def test_with_two_sets_holding_work_lands_only_once_both_pass() -> None:
         claims_done,
         claims_done,
         claims_done,
-        verification=Verification((LINT,), steps, sets=(STRESS, SOAK)),
+        verification=Verification((LINT,), steps),
+        sets=(STRESS, SOAK),
         tree=LandingTree(),
         triggers=NO_REVIEW,
     )
@@ -190,7 +193,8 @@ async def test_a_hold_is_kept_across_closing_and_reopening() -> None:
     store = FakeStore()
     steps = SetSteps(stress=[False])
     session, _, _ = session_for(
-        verification=Verification((LINT,), steps, sets=(STRESS,)),
+        verification=Verification((LINT,), steps),
+        sets=(STRESS,),
         tree=LandingTree(),
         store=store,
         triggers=NO_REVIEW,
@@ -203,7 +207,8 @@ async def test_a_hold_is_kept_across_closing_and_reopening() -> None:
 
     reopened, _, _ = session_for(
         claims_done,
-        verification=Verification((LINT,), SetSteps(), sets=(STRESS,)),
+        verification=Verification((LINT,), SetSteps()),
+        sets=(STRESS,),
         tree=LandingTree(),
         store=store,
         triggers=NO_REVIEW,
@@ -229,7 +234,8 @@ def held_session(store: FakeStore, tree: LandingTree, **options: Any) -> Workspa
     """A session saved in ``store``, working in ``tree``, whose coder's tasks claim done and
     whose stress set holds merges, passing when run, with ``options`` over the default."""
     defaults: dict[str, Any] = {
-        "verification": Verification((LINT,), SetSteps(stress=[True]), sets=(STRESS,)),
+        "verification": Verification((LINT,), SetSteps(stress=[True])),
+        "sets": (STRESS,),
         "tree": tree,
         "store": store,
         "triggers": NO_REVIEW,
@@ -371,7 +377,7 @@ async def test_work_waiting_across_a_restart_into_no_sets_lands_as_the_session_o
     store, tree = FakeStore(), LandingTree()
     await left_waiting(store, tree)
 
-    session = await reopened(store, tree, verification=Verification((LINT,), SetSteps()))
+    session = await reopened(store, tree, verification=Verification((LINT,), SetSteps()), sets=())
     seen = Seen(session)
     await eventually(lambda: len(seen.merged()) == 2)
     await eventually(lambda: store.saved[-1].waiting == ())
@@ -410,7 +416,8 @@ async def test_taking_over_reads_the_holds_the_owner_left_again() -> None:
     store = FakeStore()
     store.holds = (Hold("stress", "c4", "Stress tests", FAILED, 1),)
     session, _, _ = session_for(
-        verification=Verification((LINT,), SetSteps(), sets=(STRESS, SOAK)),
+        verification=Verification((LINT,), SetSteps()),
+        sets=(STRESS, SOAK),
         tree=LandingTree(),
         store=store,
         triggers=NO_REVIEW,
@@ -450,7 +457,8 @@ async def test_the_fix_comes_from_the_trigger_that_ran_the_set() -> None:
     trigger = Trigger.model_validate({"on": "task_finished", "checks": "stress"})
     session, _, _ = session_for(
         claims_done,
-        verification=Verification((LINT,), steps, sets=(STRESS,)),
+        verification=Verification((LINT,), steps),
+        sets=(STRESS,),
         tree=LandingTree(),
         triggers={**NO_REVIEW, "stress-check": trigger},
     )

@@ -829,10 +829,12 @@ def test_chat_verifies_tasks_with_only_the_task_checks(
     assert result.exit_code == 0
     [session] = launched
     # The startup check, run_check and the task brief all take the verifier's steps; the named
-    # sets run as their triggers ask.
+    # sets, the agents' checks with them, run as their triggers ask.
     steps = (VerificationStep("A", ("a",)), VerificationStep("B", ("b",)))
     slow = CheckSet("slow", (VerificationStep("C", ("c",), "slow"),))
-    assert session.verification == Verification(steps, run_step, workspace_state, sets=(slow,))
+    assert session.verification == Verification(steps, run_step, workspace_state)
+    assert session.agents is not None
+    assert (session.agents.checks.task_checks, session.agents.checks.sets) == (steps, (slow,))
 
 
 def test_chat_with_only_steps_in_sets_has_no_task_checks(
@@ -848,7 +850,9 @@ def test_chat_with_only_steps_in_sets_has_no_task_checks(
     assert result.exit_code == 0
     [session] = launched
     slow = CheckSet("slow", (VerificationStep("C", ("c",), "slow"),))
-    assert session.verification == Verification((), run_step, workspace_state, sets=(slow,))
+    assert session.verification == Verification((), run_step, workspace_state)
+    assert session.agents is not None
+    assert (session.agents.checks.task_checks, session.agents.checks.sets) == ((), (slow,))
 
 
 def test_chat_without_steps_verifies_nothing(

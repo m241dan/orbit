@@ -115,7 +115,7 @@ from orbit.agent.domain.triggers import (
     verification_state,
 )
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
-from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     INVALID,
@@ -800,21 +800,29 @@ class WorkspaceHost:
         return check
 
     def _check_sets(self, verification: Verification) -> tuple[MergeHolds | None, SetRuns | None]:
-        """The holds on merges of ``verification``'s named sets and their runs, as
-        :meth:`_merge_holds` and :meth:`_set_runs` say; neither without agents in a tree, whose
-        triggers run the sets in its snapshots, leaving the coder's tree alone, and whose sets'
-        runs hold merges."""
-        tree = self._desk.agents.tree if self._desk else None
-        if tree is None:
+        """The holds on merges of the agents' named sets and their runs, through
+        ``verification``, as :meth:`_merge_holds` and :meth:`_set_runs` say; neither without
+        agents in a tree, whose triggers run the sets in its snapshots, leaving the coder's tree
+        alone, and whose sets' runs hold merges."""
+        agents = self.agents
+        if agents is None or agents.tree is None:
             return None, None
-        holds = self._merge_holds(verification, tree)
-        return holds, self._set_runs(verification, tree, holds)
+        sets = agents.checks.sets
+        holds = self._merge_holds(sets, verification, agents.tree)
+        return holds, self._set_runs(sets, verification, agents.tree, holds)
 
-    def _set_runs(self, verification: Verification, tree: CoderTree, holds: MergeHolds) -> SetRuns:
-        """The runs of the named sets of ``verification``, and of those a reloaded config adds,
-        that triggers naming them ask for, in snapshots of the base of ``tree``, traced with this
-        host's telemetry, the runs of those that hold merges holding them while they fail, as
-        ``holds`` keeps them, and each run that ends raising ``set_finished``."""
+    def _set_runs(
+        self,
+        sets: tuple[CheckSet, ...],
+        verification: Verification,
+        tree: CoderTree,
+        holds: MergeHolds,
+    ) -> SetRuns:
+        """The runs of the named ``sets``, and of those a reloaded config gives, that triggers
+        naming them ask for, through ``verification``'s step runner, in snapshots of the base of
+        ``tree``, traced with this host's telemetry, the runs of those that hold merges holding
+        them while they fail, as ``holds`` keeps them, and each run that ends raising
+        ``set_finished``."""
         site = SetSite(
             tree,
             verification.run_step,
@@ -823,13 +831,15 @@ class WorkspaceHost:
             holds.heard,
             self._set_finished,
         )
-        return SetRuns(verification.sets, site, SetTracing(self.telemetry, self._workspace_id))
+        return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 
-    def _merge_holds(self, verification: Verification, tree: CoderTree) -> MergeHolds:
-        """The holds on merges of the named sets of ``verification`` that hold them, and of those
-        a reloaded config has hold them, kept in the store, each queuing as many fixes as
-        verification's fallback fixes, a fix listing the commits of ``tree``; the review lane's
-        merge passes filing blocking tasks hold them too."""
+    def _merge_holds(
+        self, sets: tuple[CheckSet, ...], verification: Verification, tree: CoderTree
+    ) -> MergeHolds:
+        """The holds on merges of those of the named ``sets`` that hold them, and of those a
+        reloaded config has hold them, kept in the store, each queuing as many fixes as
+        ``verification``'s fallback fixes, a fix listing the commits of ``tree``; the review
+        lane's merge passes filing blocking tasks hold them too."""
         desk = self._desk
         assert desk is not None  # Only agents work in a tree.
         parts = HoldParts(
@@ -842,7 +852,7 @@ class WorkspaceHost:
             lambda role: self._lanes.kick_for(role),
             self._rerun_set,
         )
-        holds = MergeHolds(holding_sets(verification.sets), verification.fallback_fixes, parts)
+        holds = MergeHolds(holding_sets(sets), verification.fallback_fixes, parts)
         holds.changed = lambda: self._states.check()
         holds.released = self._release_waiting
         if self._lane is not None:
@@ -862,15 +872,13 @@ class WorkspaceHost:
 
     async def _open_session(self) -> None:
         """Raise ``session_started`` in the session open once no switch is under way, as the
-        workspace opens with it, verifying tasks with the steps configured now, with the named
-        sets configured, and run the tasks its triggers queued, then start the schedules of the
-        enabled ``schedule`` triggers; without agents, there are no triggers to fire."""
+        workspace opens with it, with the checks configured now, and run the tasks its triggers
+        queued, then start the schedules of the enabled ``schedule`` triggers; without agents,
+        there are no triggers to fire."""
         engine = self._triggers
         if engine is None:
             return
-        verification = self.verification
-        steps, sets = verification.steps, verification.sets
-        queued = await self._switcher.between_switches(lambda: engine.started(steps, sets))
+        queued = await self._switcher.between_switches(engine.started)
         engine.run(queued)
         self._start_schedules()
 

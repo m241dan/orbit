@@ -15,7 +15,6 @@ from orbit.agent.application.task_trace import (
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.verification import (
     MAX_FALLBACK_FIXES,
-    CheckSet,
     StepProgress,
     VerificationStep,
     may_change_files,
@@ -73,15 +72,14 @@ class Verification:
 
     ``steps``, the task checks, run in order through ``run_step`` until one fails. ``workspace``
     tells whether a task changed any files; without it, every task counts as changing them.
-    A task's chain of fixes may queue ``fallback_fixes`` fix tasks for each step. The named
-    ``sets`` run through ``run_step`` too, as triggers ask, rather than verifying tasks.
+    A task's chain of fixes may queue ``fallback_fixes`` fix tasks for each step; the named sets
+    run through ``run_step`` too, as triggers ask, rather than verifying tasks.
     """
 
     steps: tuple[VerificationStep, ...]
     run_step: StepRunner
     workspace: Workspace | None = None
     fallback_fixes: int = MAX_FALLBACK_FIXES
-    sets: tuple[CheckSet, ...] = ()
 
 
 class Verifier:
@@ -122,10 +120,6 @@ class Verifier:
         self._progress = StepProgress.of(step.name for step in steps)
         await self.publish_steps()
         self.steps_changed()
-
-    def use_sets(self, sets: tuple[CheckSet, ...]) -> None:
-        """Have ``sets`` as the named sets from now on."""
-        self.verification = replace(self.verification, sets=sets)
 
     async def reset(self) -> None:
         """A task starts: report every step pending again."""

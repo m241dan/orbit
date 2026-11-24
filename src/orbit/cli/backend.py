@@ -321,12 +321,9 @@ def _open(state: Path) -> SqliteStore:
 
 
 def _verification(config: OrbitConfig) -> Verification:
-    """What verifies tasks with ``config``'s task checks, and runs its named sets as triggers
-    ask, run as processes."""
+    """What verifies tasks with ``config``'s task checks, run as processes."""
     checks = config.verification
-    return Verification(
-        checks.task_checks, run_step, workspace_state, config.fallback_fixes, checks.check_sets
-    )
+    return Verification(checks.task_checks, run_step, workspace_state, config.fallback_fixes)
 
 
 def _settings(
@@ -342,7 +339,7 @@ def _settings(
 def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path) -> Agents:
     """The agents that run tasks as ``config`` says in the workspace at ``root``, on the
     runtimes its enabled roles run on, given the models those runtimes take, the skills and the
-    triggers as it says, in the coder tree if ``backend`` asks for a worktree and the workspace is a
+    checks as it says, in the coder tree if ``backend`` asks for a worktree and the workspace is a
     git work tree, reviewing landed work if it asks to, sending their own telemetry to its
     collector, reading the planner's role, and the checks a landing changes, again over the user
     config in ``config_dir``, with its runtime, and telling them this machine's size.
@@ -370,7 +367,7 @@ def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path
         models=config.models,
         skill_library=config.skill_library,
         skill_mappings=config.skills,
-        triggers=config.triggers,
+        checks=config.checks,
         machine=read_machine(),
         read_checks=lambda checked: read_checks(checked, config_dir, runtime),
     )

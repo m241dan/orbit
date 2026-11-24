@@ -63,7 +63,8 @@ async def read_only_on(store: FakeStore) -> WorkspaceHost:
     """A session whose sets hold merges, read-only on a repository whose holds ``store`` keeps,
     once it's offered the repository."""
     session, _, _ = session_for(
-        verification=Verification((LINT,), SetSteps(), sets=(STRESS,)),
+        verification=Verification((LINT,), SetSteps()),
+        sets=(STRESS,),
         tree=LandingTree(),
         store=store,
         triggers=NO_REVIEW,
@@ -117,7 +118,8 @@ async def test_release_hold_lands_the_waiting_work_and_a_failure_then_holds_anew
     session, _, _ = session_for(
         claims_done,
         claims_done,
-        verification=Verification((LINT,), steps, sets=(STRESS,)),
+        verification=Verification((LINT,), steps),
+        sets=(STRESS,),
         tree=LandingTree(),
         triggers=NO_REVIEW,
     )
@@ -152,7 +154,8 @@ async def test_release_hold_lands_the_waiting_work_and_a_failure_then_holds_anew
 
 async def test_release_hold_with_no_hold_on_is_refused() -> None:
     session, _, _ = session_for(
-        verification=Verification((LINT,), SetSteps(), sets=(STRESS,)),
+        verification=Verification((LINT,), SetSteps()),
+        sets=(STRESS,),
         tree=LandingTree(),
         triggers=NO_REVIEW,
     )

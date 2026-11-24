@@ -73,10 +73,7 @@ def read_checks(root: str, config_dir: Path, runtime: str | None = None) -> Conf
         config = read_config(root, config_dir, runtime)
     except (ConfigError, OSError) as exc:
         raise ChecksUnreadable(str(exc)) from exc
-    verification = config.verification
-    return ConfiguredChecks(
-        verification.task_checks, verification.check_sets, config.setup, config.triggers
-    )
+    return config.checks
 
 
 def read_config_sources(root: str, config_dir: Path) -> ConfigSources:

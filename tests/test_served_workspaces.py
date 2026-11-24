@@ -497,7 +497,7 @@ async def test_a_workspace_served_at_start_runs_its_startup_check_with_no_fronte
     host = WorkspaceHost(
         HostParts(
             verification=Verification((STEP,), steps),
-            agents=agents_for(root="/src/a")[0],
+            agents=agents_for(root="/src/a", task_checks=(STEP,))[0],
             check_at_startup=True,
             workspace="/src/a",
             workspace_id="a",

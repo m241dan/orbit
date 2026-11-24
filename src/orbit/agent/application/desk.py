@@ -37,6 +37,7 @@ from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import Caller, McpProxying, ToolProxy
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.agents import Agent, AgentRegistry
+from orbit.agent.domain.checks import ConfiguredChecks
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
@@ -143,11 +144,13 @@ class Agents:
     without them is given models as they are. ``skill_library`` holds the skills agents can be
     given, and ``skill_mappings`` are the project's ``[[skills]]``, whose skills an agent is given
     along with its role's, in its instructions, unless its task names skills of its own.
-    ``triggers`` turn events into tasks, by name, in order, each prompt its template's text;
-    without them, nothing is queued on events, reviews included. ``mcp`` proxies the MCP servers
-    roles allow to their agents; without it, agents are offered none. ``machine`` is the size of
-    the machine orbit runs on, read when the workspace opens, which the planner hears with the
-    verification steps and a trigger's ``{checks}`` tells; its size is unknown unless given.
+    ``checks`` are the checks the project's config sets now: its task checks, named sets, setup
+    and triggers, which turn events into tasks, by name, in order, each prompt its template's
+    text; without triggers, nothing is queued on events, reviews included. ``mcp`` proxies the
+    MCP servers roles allow to their agents; without it, agents are offered none. ``machine`` is
+    the size of the machine orbit runs on, read when the workspace opens, which the planner hears
+    with the verification steps and a trigger's ``{checks}`` tells; its size is unknown unless
+    given.
     ``planner_depths`` are the texts the planner is told for each of its depths, by depth, the one
     in effect after its instructions; without them, it's told none.
     """
@@ -171,11 +174,16 @@ class Agents:
     copies: Copies | None = field(default=None, kw_only=True)
     skill_library: SkillLibrary = field(default_factory=SkillLibrary, kw_only=True)
     skill_mappings: tuple[SkillMapping, ...] = field(default=(), kw_only=True)
-    triggers: Mapping[str, Trigger] = field(default_factory=dict, kw_only=True)
+    checks: ConfiguredChecks = field(default_factory=ConfiguredChecks, kw_only=True)
     mcp: McpProxying | None = field(default=None, kw_only=True)
     machine: Machine = field(default_factory=Machine, kw_only=True)
     read_checks: ReadChecks | None = field(default=None, kw_only=True)
     planner_depths: Mapping[PlannerDepth, str] = field(default_factory=dict, kw_only=True)
+
+    @property
+    def triggers(self) -> Mapping[str, Trigger]:
+        """The triggers, by name, in order: those of the checks configured now."""
+        return self.checks.triggers
 
     def runtime(self, role: str) -> str | None:
         """The runtime role ``role``'s agents run on; none for a role they don't have."""
@@ -389,9 +397,9 @@ class AgentDesk:
         """Have ``role`` as the role ``name`` from now on."""
         self.agents = replace(self.agents, roles={**self.agents.roles, name: role})
 
-    def use_triggers(self, triggers: Mapping[str, Trigger]) -> None:
-        """Have ``triggers`` as the triggers, by name, in order, from now on."""
-        self.agents = replace(self.agents, triggers=triggers)
+    def use_checks(self, checks: ConfiguredChecks) -> None:
+        """Have ``checks`` as the checks the project's config sets, whole, from now on."""
+        self.agents = replace(self.agents, checks=checks)
 
     def open(
         self,

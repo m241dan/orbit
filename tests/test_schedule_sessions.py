@@ -170,7 +170,8 @@ async def test_a_schedule_runs_its_set_at_its_time_and_again_at_the_next() -> No
     session = scheduled(
         clock,
         FakeStore(),
-        verification=Verification((), steps, sets=(CheckSet("mutation", (MUTATION,)),)),
+        verification=Verification((), steps),
+        sets=(CheckSet("mutation", (MUTATION,)),),
         triggers={**TRIGGERS, "startup-check": off, "nightly": NIGHTLY_MUTATION},
     )
     await greeted(session)
