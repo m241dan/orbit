@@ -5,7 +5,7 @@ import asyncio
 import json
 from typing import Any
 
-from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
+from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.domain.activity import PLANNER_ANSWERING, REVIEW_RUNNING, TASKS_RUNNING
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
 from orbit.agent.domain.sessions import (
@@ -49,6 +49,7 @@ from orbit.protocol import (
     Usage,
     VerificationChanged,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ROLES,
     FakeStore,

@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from orbit.agent import (
-    NO_STEPS_NOTE,
     Verification,
     VerificationStep,
     WorkspaceHost,
@@ -63,6 +62,7 @@ from orbit.protocol import (
     VerificationSkipped,
     VerificationStarted,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ACCEPTED,
     ATTACH_ID,

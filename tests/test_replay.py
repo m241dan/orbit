@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import NO_STEPS_NOTE, ControlPlane, HostParts, WorkspaceHost
+from orbit.agent import ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.domain.replay import LogBounds, can_replay, in_order, latest, pending_bounds
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
@@ -20,6 +20,7 @@ from orbit.protocol import (
     Snapshot,
     Welcome,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ATTACH_ID,
     HELLO_ID,

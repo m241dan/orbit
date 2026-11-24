@@ -3,7 +3,7 @@ role is read again from the project's config."""
 
 from dataclasses import replace
 
-from orbit.agent import NO_STEPS_NOTE, ConfigError, Role, WorkspaceHost
+from orbit.agent import ConfigError, Role, WorkspaceHost
 from orbit.agent.application.planner_seat import (
     NO_PLANNER_MESSAGE,
     NOTHING_TO_RESET,
@@ -32,6 +32,7 @@ from orbit.protocol import (
     TasksChanged,
     TaskSpec,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     CLAUDE_MODELS,
     ROLES,

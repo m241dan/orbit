@@ -12,7 +12,6 @@ from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.credentials import LayeredCredentials
 from orbit.agent.application.desk import Agents
-from orbit.agent.application.handshake import NO_STEPS_NOTE
 from orbit.agent.application.ports import (
     AgentLauncher,
     CloneFailed,
@@ -178,7 +177,6 @@ __all__ = [
     "LIMIT_KEYS",
     "MAPPED_CELL",
     "NEVER_CELL",
-    "NO_STEPS_NOTE",
     "REMOTE_FILE",
     "REVIEWED_TASK_CELL",
     "ROLE_CELL",

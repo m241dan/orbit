@@ -9,10 +9,9 @@ from rich.text import Text
 from orbit.protocol import StepState, UsageChanged, UsageLimit, output_tail
 from orbit.tui.view.common import STEP_ICONS, spinner_frame
 from orbit.tui.view.rules import duration_text
+from orbit.wording import NO_STEPS_NOTE
 
 # The verification panel
-
-NO_STEPS_TEXT = "No verification steps — work with the planner to set them up."
 
 
 def step_lines(steps: Sequence[StepState], frame: str, elapsed: int, title: str = "") -> list[str]:
@@ -57,7 +56,7 @@ class VerificationSteps:
         # The running step and when it started, by ``clock``.
         self._running_step: int | None = None
         self._since = 0.0
-        self._text = NO_STEPS_TEXT  # What the panel shows now.
+        self._text = NO_STEPS_NOTE  # What the panel shows now.
         self._height: int | None = None  # Its rows when last drawn, if its width was known.
 
     def show(self, steps: Sequence[StepState], title: str = "", output: str = "") -> None:
@@ -76,7 +75,7 @@ class VerificationSteps:
         now = self._clock()
         steps = step_lines(self.steps, spinner_frame(now), int(now - self._since), self.title)
         lines = steps + output_tail(self.output)
-        text = "\n".join(lines) or NO_STEPS_TEXT
+        text = "\n".join(lines) or NO_STEPS_NOTE
         if text != self._text:
             # Spinner frames keep every line's length, so only a change in the wrapped
             # height needs a layout.

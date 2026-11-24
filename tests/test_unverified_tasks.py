@@ -5,7 +5,6 @@ its task unverified, in ``test_task_runs``.)"""
 
 import asyncio
 
-from orbit.agent import NO_STEPS_NOTE
 from orbit.protocol import (
     CODER,
     SUPER_LENS_REVIEWERS,
@@ -15,6 +14,7 @@ from orbit.protocol import (
     Notice,
     TaskSpec,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     FakeTree,
     Steps,
@@ -93,7 +93,3 @@ async def test_given_no_verification_opening_starts_nothing_and_runs_run() -> No
 
     assert statuses(events) == ["completed"]
     assert [launch.agent.role for launch in launcher.launches] == [CODER]
-
-
-def test_the_startup_note_says_to_set_steps_up_with_the_planner() -> None:
-    assert NO_STEPS_NOTE == "No verification steps — work with the planner to set them up."

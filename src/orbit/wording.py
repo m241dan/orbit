@@ -3,6 +3,9 @@
 from collections.abc import Sequence
 from typing import Literal
 
+NO_STEPS_NOTE = "No verification steps — work with the planner to set them up."
+"""What the verification panel and the greeting's notice say when no steps are configured."""
+
 Conjunction = Literal["and", "or"]
 """The word that joins the last of a list to the rest: all of them, or any one."""
 

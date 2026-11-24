@@ -21,8 +21,8 @@ from orbit.protocol import (
     UsageChanged,
     Welcome,
 )
+from orbit.wording import NO_STEPS_NOTE
 
-NO_STEPS_NOTE = "No verification steps — work with the planner to set them up."
 HELLO_FIRST_MESSAGE = "Send Hello first."
 HELLO_AGAIN_MESSAGE = "Hello was already received."
 

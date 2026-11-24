@@ -8,7 +8,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-from orbit.agent import NO_STEPS_NOTE, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Reply, TreeFailed
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.endings import INTERRUPTED, QUEUED_BEFORE_LENSES
@@ -40,6 +40,7 @@ from orbit.protocol import (
     TaskStatus,
     TurnEndReason,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     Call,

@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from orbit import __version__
-from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
+from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.connection import (
     QUEUE_LIMIT,
     TOO_FAR_BEHIND,
@@ -47,6 +47,7 @@ from orbit.protocol import (
     Welcome,
     WorkspaceEntry,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     HELLO,
     LIMITS,

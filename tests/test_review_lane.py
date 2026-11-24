@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import NO_STEPS_NOTE, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Merge, Reply, TreeFailed
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.work_turns import WorkTurns
@@ -46,6 +46,7 @@ from orbit.protocol import (
     TaskStatus,
     TurnEndReason,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ONE_AT_A_TIME,
     ROLES,

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
+from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import ReadFailed, StoreFailed
 from orbit.agent.domain.replay import LogBounds
@@ -37,6 +37,7 @@ from orbit.protocol import (
     Welcome,
     decode_event,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ATTACH_ID,
     COMMAND_ID,

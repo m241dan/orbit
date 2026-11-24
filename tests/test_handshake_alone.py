@@ -11,7 +11,6 @@ from orbit import __version__
 from orbit.agent.application.handshake import (
     HELLO_AGAIN_MESSAGE,
     HELLO_FIRST_MESSAGE,
-    NO_STEPS_NOTE,
     Handshake,
     HandshakeParts,
     HostGreeting,
@@ -32,6 +31,7 @@ from orbit.protocol import (
     UsageChanged,
     Welcome,
 )
+from orbit.wording import NO_STEPS_NOTE
 
 CATALOG = Catalog(workspaces=(), agents=(), triggers=(), lanes=())
 USAGE = UsageChanged(detail="fetched")

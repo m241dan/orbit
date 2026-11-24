@@ -2,7 +2,7 @@
 
 import pytest
 
-from orbit.agent import NO_STEPS_NOTE, HostParts, WorkspaceHost
+from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.domain.ownership import WorkspaceOwner, read_only_note
 from orbit.protocol import (
     PLANNER,
@@ -20,6 +20,7 @@ from orbit.protocol import (
     Snapshot,
     TaskSpec,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ACCEPTED,
     FakeTree,

@@ -6,7 +6,6 @@ from collections.abc import Sequence
 import pytest
 
 from orbit.agent import (
-    NO_STEPS_NOTE,
     HostParts,
     Verification,
     VerificationStep,
@@ -49,6 +48,7 @@ from orbit.protocol import (
     VerificationChanged,
     VerificationFinished,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ACCEPTED,
     STEP,

@@ -3,7 +3,7 @@ the reviews its crash interrupted ended."""
 
 import asyncio
 
-from orbit.agent import NO_STEPS_NOTE, ControlPlane, PlaneParts, WorkspaceHost
+from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.ports import Reply, TreeFailed
 from orbit.agent.application.review_trace import REVIEW_SPAN
 from orbit.agent.domain.reviews import (
@@ -33,6 +33,7 @@ from orbit.protocol import (
     TaskStatus,
     TurnEndReason,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ONE_AT_A_TIME,
     Call,

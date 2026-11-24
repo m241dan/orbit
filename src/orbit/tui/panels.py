@@ -9,8 +9,9 @@ from textual.app import ComposeResult
 from textual.widgets import Static
 
 from orbit.protocol import StepState, UsageChanged
-from orbit.tui.view.panels import NO_STEPS_TEXT, VerificationSteps, usage_lines
+from orbit.tui.view.panels import VerificationSteps, usage_lines
 from orbit.tui.widgets import SidePanel, Ticker
+from orbit.wording import NO_STEPS_NOTE
 
 
 class VerificationPanel(SidePanel):
@@ -26,7 +27,7 @@ class VerificationPanel(SidePanel):
         self._ticker = Ticker(self, self.tick)
 
     def compose(self) -> ComposeResult:
-        yield Static(NO_STEPS_TEXT)
+        yield Static(NO_STEPS_NOTE)
 
     @property
     def ticking(self) -> bool:

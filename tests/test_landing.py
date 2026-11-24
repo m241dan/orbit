@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import NO_STEPS_NOTE
 from orbit.agent.application.ports import Merge
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
@@ -24,6 +23,7 @@ from orbit.protocol import (
     TurnEndReason,
     VerificationStarted,
 )
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ROLES,
     STEP,

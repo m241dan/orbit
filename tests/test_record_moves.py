@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import NO_STEPS_NOTE
 from orbit.agent.domain.records import moved_note, planner_note
 from orbit.protocol import PLANNER, AddTask, Event, Notice, RunTasks, TaskSpec, TurnEndReason
+from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ROLES,
     Call,

@@ -1,11 +1,12 @@
 """The wording the backend and the frontends share: words joined as `a, b and c` or `a, b or c`,
-and what releasing merge holds leaves undone."""
+what releasing merge holds leaves undone, and what is said when no verification steps are
+configured."""
 
 import pytest
 
 from orbit.agent.domain.merge_holds import word_released
 from orbit.tui.view.confirm import release_message
-from orbit.wording import join_in_words, word_undone, word_unfixed, word_unpassed
+from orbit.wording import NO_STEPS_NOTE, join_in_words, word_undone, word_unfixed, word_unpassed
 
 
 @pytest.mark.parametrize(
@@ -103,3 +104,7 @@ def test_the_confirmation_and_the_notice_word_a_release_the_same(
     undone = word_undone(sets, lenses)
     assert release_message(sets, lenses) == f"{undone}."
     assert word_released(sets, lenses) == f"Merges resumed by hand; {undone}."
+
+
+def test_no_steps_note_says_to_set_steps_up_with_the_planner() -> None:
+    assert NO_STEPS_NOTE == "No verification steps — work with the planner to set them up."
