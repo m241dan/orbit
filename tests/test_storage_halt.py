@@ -31,6 +31,7 @@ from orbit.agent.domain.storage_halt import (
     StorageFault,
     halting_message,
 )
+from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.protocol import (
     PLANNER,
@@ -311,7 +312,7 @@ class FullStore(FakeStore):
         super().__init__()
         self.saved = [SessionRecord(id="other", name="other", created=START, last_active=START)]
 
-    async def save(self, record: SessionRecord) -> None:
+    async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         raise StorageFailed(
             "Couldn't save the session other: database or disk is full",
             "/state/orbit.db",

@@ -80,6 +80,7 @@ from orbit.agent.domain.runtimes import (
 )
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import claude_failure
@@ -599,6 +600,8 @@ class FakeStore:
         self.elsewhere: set[str] = set()
         self.broken: dict[str, str] = {}
         self.deleted: list[str] = []
+        # The task rows each save said had changed, none for a save of every task.
+        self.changes: list[TaskRows | None] = []
         self.delete_failure: str | None = None
         self.lock_left: str | None = None
         self.release_failure: str | None = None
@@ -640,11 +643,12 @@ class FakeStore:
     def last(self) -> SessionRecord:
         return self.saved[-1]
 
-    async def save(self, record: SessionRecord) -> None:
+    async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         if self.failure is not None:
             raise StoreFailed(self.failure)
         await asyncio.sleep(0)  # Saving takes a while, as writing a file does.
         self.saved.append(record)
+        self.changes.append(changed)
 
     async def load(self, session_id: str) -> SessionRecord | Unreadable:
         if self.load_failure is not None:

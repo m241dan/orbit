@@ -25,6 +25,7 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import Capabilities, Failure
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import StorageErrorKind
+from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.usage import UsageFetch
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
 from orbit.agent.domain.verification import VerificationStep
@@ -584,9 +585,11 @@ class SessionStore(EventLog, Protocol):
     """Where saved sessions are kept, each locked while an orbit has it open, with their events'
     log and the repository's count of commits since the last super review."""
 
-    async def save(self, record: SessionRecord) -> None:
+    async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         """Save ``record``, replacing the one saved with its id; raises :class:`StoreFailed`, a
-        :class:`StorageFailed` when the database failed, when it can't."""
+        :class:`StorageFailed` when the database failed, when it can't. Given ``changed``, the
+        tasks ``record`` holds differ from those saved with its id only in the rows ``changed``
+        writes and removes, so a store keeping each task apart need write no other."""
         ...
 
     async def load(self, session_id: str) -> SessionRecord | Unreadable:

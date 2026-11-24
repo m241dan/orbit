@@ -34,6 +34,10 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
 - the depth picked for the planner, if one was, which it asks at over its role's (version 33;
   an older record picks none).
 
+From version 34, the store keeps the record's tasks apart from the rest of it, each in a row of
+its own in the `session_tasks` table, at its place in run order; an older record holds its tasks
+itself until it's next saved.
+
 The conversation window's transcript isn't in the record: every event of a session is kept in the
 store's event log instead, and a reopened session shows its last 500 events, paging back to its
 start, or, once the log was trimmed, to the line "Older events were removed (session_log_mb)" (see
@@ -58,7 +62,10 @@ startup as before.
   A turn's usage alone isn't saved: it's saved with its task's next change, such as its status's
   or its end, or with any other change to the session (version 30), so that a turn costs the
   same however long the task list grows; a crash loses at most what a running task's turns cost
-  since its last change.
+  since its last change. A save writes the record without its tasks, and the rows of only the
+  tasks added, changed, moved or taken off since the last save, which the task list keeps track
+  of (version 34), so saving a change to one task costs the same however many tasks the session
+  has had; a session's first save, as when it's opened or started, writes every task's row.
   A failed write to the store, whether the record, the event log or the review count, halts the
   session rather than carrying on: events that couldn't be saved are parked in a fallback file
   until "Try again" (`ResumeStorage`) succeeds and appends them to the log (see README's

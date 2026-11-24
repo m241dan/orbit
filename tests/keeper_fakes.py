@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from orbit.agent.application.keeper import Contents, SessionKeeper
+from orbit.agent.domain.task_rows import TaskRows
 from orbit.protocol import PLANNER, ErrorOccurred, Event, Settings, TaskState, Usage
 from tests import server_fakes
 
@@ -15,6 +16,10 @@ EMPTY = Contents(
 
 
 WITH_TASK = replace(EMPTY, tasks=(TASK,))
+"""Holding :data:`TASK`, as first saved: unchanged when saved again."""
+
+WITHOUT_TASK = replace(EMPTY, changed=TaskRows(removed=frozenset({TASK.id})))
+"""Holding no task once :data:`WITH_TASK` was saved: its task taken off."""
 
 
 class Published:

@@ -6,6 +6,7 @@ from typing import Any
 from orbit.agent.domain.endings import INTERRUPTED
 from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
@@ -57,12 +58,17 @@ def _cut_short(state: TaskState) -> bool:
 
 
 class TaskBoard:
-    """Tasks in run order, each with a stable id."""
+    """Tasks in run order, each with a stable id, keeping track of the changes to them since
+    they were last taken (:meth:`take_changes`)."""
 
     def __init__(self) -> None:
         self._tasks: list[TaskState] = []
         self._index: dict[str, int] = {}  # Task id -> where it is in ``_tasks``.
         self._last_id = 0
+        # The ids of the tasks added, changed or moved, and of those taken off, since the
+        # changes were last taken; no id is in both, and those touched are all on the board.
+        self._touched: set[str] = set()
+        self._removed: set[str] = set()
 
     @property
     def tasks(self) -> tuple[TaskState, ...]:
@@ -78,6 +84,19 @@ class TaskBoard:
     def pending(self) -> int:
         """How many tasks are pending, waiting to run."""
         return sum(state.status == "pending" for state in self._tasks)
+
+    def take_changes(self) -> TaskRows:
+        """The rows of the tasks added, changed or moved in run order, and the ids of those taken
+        off, since the changes were last taken, from now on taken."""
+        changes = TaskRows(
+            written={
+                task_id: TaskRow(self._index[task_id], self._tasks[self._index[task_id]])
+                for task_id in self._touched
+            },
+            removed=frozenset(self._removed),
+        )
+        self._touched, self._removed = set(), set()
+        return changes
 
     def list_waiting(self) -> tuple[TaskState, ...]:
         """The tasks still to run or running, in run order."""
@@ -145,7 +164,7 @@ class TaskBoard:
             "edited": False,
         }
         fresh |= _NO_REASON
-        self._tasks[self.position(task_id)] = current.model_copy(update=fresh)
+        self._put(self.position(task_id), current.model_copy(update=fresh))
 
     def move_records(self, moves: Mapping[str, str]) -> None:
         """Name each record ``moves`` maps by its new path in every task that hasn't completed,
@@ -154,7 +173,7 @@ class TaskBoard:
             prompt = renumbered(state.task.prompt, moves)
             if state.status != "completed" and prompt != state.task.prompt:
                 task = state.task.model_copy(update={"prompt": prompt})
-                self._tasks[index] = state.model_copy(update={"task": task})
+                self._put(index, state.model_copy(update={"task": task}))
 
     def get(self, task_id: str) -> TaskState:
         return self._tasks[self.position(task_id)]
@@ -177,19 +196,19 @@ class TaskBoard:
         """Reword task ``task_id`` as ``prompt``, leaving the rest of it as it is."""
         index = self.position(task_id)
         task = self._tasks[index].task.model_copy(update={"prompt": prompt})
-        self._tasks[index] = self._tasks[index].model_copy(update={"task": task})
+        self._put(index, self._tasks[index].model_copy(update={"task": task}))
 
     def set_attempt(self, task_id: str, attempt: int, max_attempts: int) -> None:
         """Task ``task_id``'s agent has been asked for fix ``attempt`` of ``max_attempts``."""
         index = self.position(task_id)
         update = {"attempt": attempt, "max_attempts": max_attempts}
-        self._tasks[index] = self._tasks[index].model_copy(update=update)
+        self._put(index, self._tasks[index].model_copy(update=update))
 
     def add_usage(self, task_id: str, usage: Usage) -> None:
         """Count ``usage``, what a turn run for task ``task_id`` cost, towards its total."""
         index = self.position(task_id)
         total = self._tasks[index].usage + usage
-        self._tasks[index] = self._tasks[index].model_copy(update={"usage": total})
+        self._put(index, self._tasks[index].model_copy(update={"usage": total}))
 
     def finish(self, task_id: str, status: TaskStatus, reason: str = "", detail: str = "") -> None:
         """Record how task ``task_id`` ended, and why: ``reason`` in a line, ``detail`` in full.
@@ -292,7 +311,7 @@ class TaskBoard:
         state = self.draft_of(task_id, role)
         kept = task.model_copy(update={"skills": state.task.skills})
         edited = state.model_copy(update={"task": kept, "edited": True})
-        self._tasks[self.position(task_id)] = edited
+        self._put(self.position(task_id), edited)
 
     def remove_draft(self, task_id: str, role: str) -> None:
         """Take draft ``task_id``, which ``role`` proposed, off the list. Raises ``Refused`` as
@@ -320,7 +339,7 @@ class TaskBoard:
             raise Refused(INVALID, f"Task {task_id!r} isn't a draft.")
         self.set_status(task_id, "pending")
         index = self.position(task_id)
-        self._tasks[index] = self._tasks[index].model_copy(update={"edited": False})
+        self._put(index, self._tasks[index].model_copy(update={"edited": False}))
 
     def remove(self, task_id: str) -> None:
         """Take ``task_id`` off the list. Raises ``Refused`` if it can't be.
@@ -332,10 +351,9 @@ class TaskBoard:
         if removed.status in ACTIVE_STATUSES:
             raise Refused(BUSY, f"Task {task_id!r} can't be removed while it runs.")
         self._delete(self.position(task_id))
-        self._tasks = [
-            state.model_copy(update={"fixes": removed.fixes}) if state.fixes == task_id else state
-            for state in self._tasks
-        ]
+        for index, state in enumerate(self._tasks):
+            if state.fixes == task_id:
+                self._put(index, state.model_copy(update={"fixes": removed.fixes}))
 
     def append(self, state: TaskState) -> str:
         """Add ``state``, a task from another board, at the end as it is but with the next id;
@@ -354,35 +372,51 @@ class TaskBoard:
         return state.id
 
     def _insert(self, index: int, state: TaskState) -> None:
-        """Put ``state`` at ``index`` in run order, keeping the id lookup in step: at the end in
-        constant time, elsewhere re-indexing the tasks after it, as the list shifts them."""
+        """Put ``state`` at ``index`` in run order, keeping the id lookup and the changes in
+        step: at the end in constant time, elsewhere re-indexing the tasks after it, as the list
+        shifts them."""
         self._tasks.insert(index, state)
+        self._removed.discard(state.id)
         if index == len(self._tasks) - 1:
             self._index[state.id] = index
+            self._touched.add(state.id)
             return
         self._reindex(index)
 
+    def _put(self, index: int, state: TaskState) -> None:
+        """Make ``state``, a task's new state, the one at ``index``, noting it changed."""
+        self._tasks[index] = state
+        self._touched.add(state.id)
+
     def _delete(self, index: int) -> None:
-        """Take the task at ``index`` out of run order, keeping the id lookup in step."""
-        del self._index[self._tasks.pop(index).id]
+        """Take the task at ``index`` out of run order, keeping the id lookup and the changes in
+        step."""
+        task_id = self._tasks.pop(index).id
+        del self._index[task_id]
+        self._touched.discard(task_id)
+        self._removed.add(task_id)
         self._reindex(index)
 
     def _replace_all(self, tasks: list[TaskState]) -> None:
-        """Make ``tasks`` the board's, in order, indexing them by id."""
+        """Make ``tasks`` the board's, in order, indexing them by id, noting the tasks it had
+        that it doesn't any more as taken off."""
+        kept = {state.id for state in tasks}
+        self._removed = (self._removed | self._index.keys()) - kept
+        self._touched = set()
         self._tasks = tasks
         self._index = {}
         self._reindex(0)
 
     def _reindex(self, start: int) -> None:
-        """Index by id the tasks from ``start`` on, whose places shifted."""
-        self._index.update(
-            (state.id, index) for index, state in enumerate(self._tasks[start:], start)
-        )
+        """Index by id the tasks from ``start`` on, whose places shifted, noting them moved."""
+        shifted = [(state.id, index) for index, state in enumerate(self._tasks[start:], start)]
+        self._index.update(shifted)
+        self._touched.update(task_id for task_id, _ in shifted)
 
     def _update(self, task_id: str, update: dict[str, str]) -> None:
         """Change task ``task_id``'s fields as ``update`` says."""
         index = self.position(task_id)
-        self._tasks[index] = self._tasks[index].model_copy(update=update)
+        self._put(index, self._tasks[index].model_copy(update=update))
 
     def _new(self, task: TaskSpec, **fields: Any) -> TaskState:
         """A new task state for ``task``, with the next id."""

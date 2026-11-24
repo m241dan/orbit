@@ -16,7 +16,7 @@ from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.reviews import BatchSnapshot, LaneSnapshot, PlannerSnapshot, ReviewJob
 from orbit.agent.domain.roles import Role, RoleTools
-from orbit.agent.domain.sessions import SessionRecord, parse_record, record_json
+from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     CODER,
@@ -55,6 +55,7 @@ from tests.agent_fakes import (
     super_every,
 )
 from tests.session_builders import opened, saved, store_with
+from tests.task_rows_helpers import reread
 from tests.waiting import eventually
 
 AUDIT = "audit"
@@ -490,7 +491,7 @@ that books no review."""
 
 def read_back(*tasks: TaskState, reviews: LaneSnapshot | None = None) -> SessionRecord:
     """The session ``auth``, saved with ``tasks`` and ``reviews``, as it's read back."""
-    record = parse_record(record_json(saved("auth", *tasks, reviews=reviews)))
+    record = reread(saved("auth", *tasks, reviews=reviews))
     assert isinstance(record, SessionRecord)
     return record
 

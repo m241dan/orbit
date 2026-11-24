@@ -49,8 +49,12 @@ from orbit.protocol import (
     levels_of_tool_access,
 )
 
-FORMAT_VERSION = 33
+FORMAT_VERSION = 34
 """The version of the record format this orbit writes, and the newest it reads."""
+
+ROWS_VERSION = 34
+"""The first version of the record format whose tasks are kept apart from it, each in a row of
+its own."""
 
 REMOVED_ROLE = "configurator"
 """The built-in role orbit no longer ships whose saved tasks a session drops as it opens, queued,
@@ -96,8 +100,9 @@ def _without_rounds(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def _unchanged(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 26 or 32
-    ``record`` as it is: the next version only added fields that have defaults."""
+    """Version 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 26, 32 or 33
+    ``record`` as it is: the next version only added fields that have defaults, or kept its
+    tasks elsewhere."""
     return record
 
 
@@ -371,7 +376,10 @@ def _number_of(task: dict[str, Any]) -> int:
 # removed or dropped: its migration takes the highest among an older record's tasks, before
 # the session opened drops any (see :func:`drop_removed_tasks`), so their ids stay used.
 # Version 33 added the depth the session picks for the planner, which an older record picks
-# none of, so the planner asks at its role's.
+# none of, so the planner asks at its role's. Version 34 changed nothing in the record as it's
+# read, but where its tasks are kept: each in a row of its own beside the record, which holds the
+# rest, so that saving a change to one task writes that task's row rather than every task the
+# session has had; an older record holds its tasks itself.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -405,6 +413,7 @@ _MIGRATIONS: dict[int, Migration] = {
     30: _unchanged,
     31: _with_last_task,
     32: _unchanged,
+    33: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -516,26 +525,55 @@ def default_name(when: datetime) -> str:
 
 
 def record_json(record: SessionRecord) -> str:
-    """``record`` as JSON text, for :func:`parse_record` to read back."""
-    return record.model_dump_json(indent=2)
+    """``record`` but its tasks as JSON text, for :func:`parse_record` to read back with the
+    tasks' own rows."""
+    return record.model_dump_json(indent=2, exclude={"tasks"})
 
 
-def parse_record(text: str) -> SessionRecord | Unreadable:
-    """The record in JSON ``text``, upgraded from an older format if need be, its tasks still to
-    start for a retired role cancelled, or why it's unreadable."""
+def task_json(state: TaskState) -> str:
+    """``state``, one of a record's tasks, as the JSON text of its row, for :func:`parse_record`
+    to read back with the record."""
+    return state.model_dump_json()
+
+
+def parse_record(text: str, tasks: Sequence[str] = ()) -> SessionRecord | Unreadable:
+    """The record in JSON ``text``, holding the tasks whose rows are the JSON ``tasks``, in run
+    order, from :data:`ROWS_VERSION` on, or those it holds itself before; upgraded from an older
+    format if need be, its tasks still to start for a retired role cancelled, or why it's
+    unreadable."""
     try:
         data = from_json(text)
     except ValueError as error:
         return Unreadable(f"it isn't JSON: {error}")
     if not isinstance(data, dict):
         return Unreadable("it isn't a JSON object")
-    upgraded = _upgraded(data)
+    rows = _parsed_rows(tasks)
+    if isinstance(rows, Unreadable):
+        return rows
+    upgraded = _upgraded(_with_rows(data, rows))
     if isinstance(upgraded, Unreadable):
         return upgraded
     try:
         return SessionRecord.model_validate(upgraded)
     except ValidationError as error:
         return Unreadable(_first_problem(error))
+
+
+def _parsed_rows(tasks: Sequence[str]) -> list[Any] | Unreadable:
+    """The tasks' rows, the JSON ``tasks``, as read, or why one is unreadable."""
+    try:
+        return [from_json(task) for task in tasks]
+    except ValueError as error:
+        return Unreadable(f"a task's row isn't JSON: {error}")
+
+
+def _with_rows(data: dict[str, Any], rows: list[Any]) -> dict[str, Any]:
+    """``data``, a record, holding the tasks read from their own ``rows`` if its version keeps
+    them so; a version that can't be read is left for the upgrade to say why."""
+    version = data.get("version")
+    if type(version) is not int or version < ROWS_VERSION:
+        return data
+    return data | {"tasks": rows}
 
 
 def _upgraded(data: dict[str, Any]) -> dict[str, Any] | Unreadable:

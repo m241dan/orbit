@@ -23,7 +23,7 @@ from orbit.agent.domain.reviews import (
     ReviewLimits,
     pause_notice,
 )
-from orbit.agent.domain.sessions import SessionRecord, parse_record, record_json
+from orbit.agent.domain.sessions import SessionRecord, parse_record
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
@@ -59,6 +59,7 @@ from tests.agent_fakes import (
     verified,
 )
 from tests.session_builders import last_of, messages, opened, saved, store_with, switching
+from tests.task_rows_helpers import held_fields
 
 CODE = ("src/x.py",)
 """What each commit landed changes: code, so every lens reviews it."""
@@ -139,7 +140,8 @@ def find_diff_quotes(events: list[Event], store: FakeStore) -> list[str]:
     """The boards published in ``events`` and the records saved in ``store``, as JSON, that
     quote :data:`LONG_DIFF`."""
     boards = [e.model_dump_json() for e in events if isinstance(e, TasksChanged | Snapshot)]
-    return [text for text in [*boards, *map(record_json, store.saved)] if "a changed line" in text]
+    records = [json.dumps(held_fields(record)) for record in store.saved]
+    return [text for text in [*boards, *records] if "a changed line" in text]
 
 
 def quotes_trimmed_diff(brief: str) -> bool:
@@ -416,7 +418,7 @@ def saved_before_lenses() -> SessionRecord:
     )
     coder = TaskState(id="1", task=TaskSpec(prompt="Make it faster."), status="completed")
     tasks = (coder, review("2", "pending"), review("3", "running"), review("4", "completed"))
-    old = json.loads(record_json(saved("old", *tasks, reviews=reviews)))
+    old = held_fields(saved("old", *tasks, reviews=reviews))
     record = parse_record(json.dumps(old | {"version": 25}))
     assert isinstance(record, SessionRecord)
     return record

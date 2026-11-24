@@ -1,0 +1,4424 @@
+{
+  "$defs": {
+    "AcceptTask": {
+      "description": "Make draft task ``task_id`` (one the planner proposed) a real task, to be run.",
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "accept_task",
+          "default": "accept_task",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "type"
+      ],
+      "title": "AcceptTask",
+      "type": "object"
+    },
+    "ActivateSession": {
+      "description": "Make the saved session ``session`` the workspace's open one: its tasks, review state,\nplanner conversation and settings replace the open session's, and nothing runs until asked.\nThe connection views it, live; the others keep viewing what they viewed, the session left a\nread-only view. Refused with ``busy`` unless the open session is idle.",
+      "properties": {
+        "session": {
+          "title": "Session",
+          "type": "string"
+        },
+        "type": {
+          "const": "activate_session",
+          "default": "activate_session",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "type"
+      ],
+      "title": "ActivateSession",
+      "type": "object"
+    },
+    "Activity": {
+      "description": "Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs\nor the task whose work a review reviews, and none otherwise, such as for a super review;\n``position`` is where a task run ``waiting_for_coder`` waits in line, 1 next, and ``busy``\nhow many coders run meanwhile, taking the slots it waits for; both are none otherwise.",
+      "properties": {
+        "busy": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Busy"
+        },
+        "kind": {
+          "enum": [
+            "task_run",
+            "waiting_for_coder",
+            "review",
+            "planner",
+            "startup_check"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Activity",
+      "type": "object"
+    },
+    "AddTask": {
+      "description": "Append ``task`` to the backend's task list.",
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskSpec"
+        },
+        "type": {
+          "const": "add_task",
+          "default": "add_task",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "type"
+      ],
+      "title": "AddTask",
+      "type": "object"
+    },
+    "AddWorkspace": {
+      "description": "Serve the workspace at ``path``, or a clone of the repository at ``url``; exactly one is\ngiven, else it's refused with ``invalid``. A control-plane command: its envelope's\n``workspace`` is ``null``; a local orbit, which serves its own repository alone, refuses it\nwith ``invalid``.\n\n``path`` is an absolute path on the server's host to a directory: a repository's top level,\nwhich a path inside it stands for, or a plain directory. It's registered, or found by its\npath, opens its most recently active session, takes its lock and runs its startup check, and\na ``Catalog`` listing it follows. Accepted, changing nothing, for a workspace already served;\nrefused with ``invalid`` for a relative path or a file, and ``unknown`` for a path there's\nnothing at.\n\n``url`` is an ``https://``, ``ssh://`` or ``file://`` URL, a scp-style ``user@host:path`` or\nan absolute path on the server's host; anything else is refused with ``invalid``, and a URL\nalready being cloned with ``busy``. It's accepted at once and cloned in the background into\nthe server's clone directory, with ``WorkspaceCloning`` events reporting git's progress; the\nclone is then served as one added by its path is, and a ``Catalog`` listing it follows, or\na control-plane ``ErrorOccurred`` coded ``git_failed`` gives git's message.",
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "type": {
+          "const": "add_workspace",
+          "default": "add_workspace",
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "AddWorkspace",
+      "type": "object"
+    },
+    "AgentEntry": {
+      "description": "An agent role ``name``, shown as ``label``; ``conversational`` if the user can message\nit. It runs in ``lane``, and its ``model``, ``workspace_level``, ``web`` and ``effort`` are\nthe defaults of a task in it, as ``Settings`` hold them, with the ``tool_access`` older\npeers know them by. It's ``personal`` if the user's own config defines it, rather than orbit\nor the project. Its agents run on ``runtime``, such as ``claude``; ``usage_known`` is false\nwhen that runtime doesn't report what their turns cost, so their usage is unknown. Its\n``skills`` are those the role gives its agents, by name, in order.",
+      "properties": {
+        "conversational": {
+          "title": "Conversational",
+          "type": "boolean"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "lane": {
+          "default": "work",
+          "title": "Lane",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "personal": {
+          "default": false,
+          "title": "Personal",
+          "type": "boolean"
+        },
+        "runtime": {
+          "default": "claude",
+          "title": "Runtime",
+          "type": "string"
+        },
+        "skills": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Skills",
+          "type": "array"
+        },
+        "tool_access": {
+          "default": "restricted",
+          "enum": [
+            "off",
+            "restricted",
+            "full"
+          ],
+          "title": "Tool Access",
+          "type": "string"
+        },
+        "usage_known": {
+          "default": true,
+          "title": "Usage Known",
+          "type": "boolean"
+        },
+        "web": {
+          "default": true,
+          "title": "Web",
+          "type": "boolean"
+        },
+        "workspace_level": {
+          "default": "read",
+          "enum": [
+            "none",
+            "read",
+            "write",
+            "shell"
+          ],
+          "title": "Workspace Level",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "conversational"
+      ],
+      "title": "AgentEntry",
+      "type": "object"
+    },
+    "AgentExited": {
+      "description": "Agent ``agent_id``'s process ended.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "finished",
+            "crashed",
+            "killed"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "type": {
+          "const": "agent_exited",
+          "default": "agent_exited",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "reason",
+        "type"
+      ],
+      "title": "AgentExited",
+      "type": "object"
+    },
+    "AgentRef": {
+      "description": "Agent ``agent_id``, running in the ``role`` on task ``task_id``, in the session\n``session`` of the workspace ``workspace``.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "session": {
+          "title": "Session",
+          "type": "string"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "workspace": {
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "session",
+        "agent_id",
+        "role",
+        "task_id"
+      ],
+      "title": "AgentRef",
+      "type": "object"
+    },
+    "AgentReply": {
+      "description": "Orbit's answer to request ``request_id``.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "is_error": {
+          "default": false,
+          "title": "Is Error",
+          "type": "boolean"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "type": {
+          "const": "agent_reply",
+          "default": "agent_reply",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "request_id",
+        "text",
+        "type"
+      ],
+      "title": "AgentReply",
+      "type": "object"
+    },
+    "AgentRequest": {
+      "description": "Agent ``agent_id`` called one of orbit's tools; an ``AgentReply`` with the same\n``request_id`` follows.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "type": {
+          "const": "agent_request",
+          "default": "agent_request",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "request_id",
+        "tool",
+        "arguments",
+        "type"
+      ],
+      "title": "AgentRequest",
+      "type": "object"
+    },
+    "AgentStarted": {
+      "description": "Agent ``agent_id`` was started in the ``role`` to work on task ``task_id``, showing under\nthe ``tab`` of the trigger that queued its task, if it has one.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "tab": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tab"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "agent_started",
+          "default": "agent_started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "role",
+        "task_id",
+        "type"
+      ],
+      "title": "AgentStarted",
+      "type": "object"
+    },
+    "AgentsChanged": {
+      "description": "Every agent running in any workspace served, oldest first; sent whole to the connections\nwatching the control-plane stream as they start watching and whenever an agent starts or\nexits. A control-plane event, never logged.",
+      "properties": {
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/AgentRef"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "type": {
+          "const": "agents_changed",
+          "default": "agents_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agents",
+        "type"
+      ],
+      "title": "AgentsChanged",
+      "type": "object"
+    },
+    "ApprovalDecided": {
+      "description": "Consultation ``consultation``, held for approval, was settled with ``decision``: by a\n``DecideApproval``, or ``deny`` as it expired or the session holding it was left (it's\nanswered as interrupted as that session opens again); a frontend still asking about it\nstops.",
+      "properties": {
+        "consultation": {
+          "title": "Consultation",
+          "type": "integer"
+        },
+        "decision": {
+          "enum": [
+            "allow",
+            "allow_hour",
+            "deny"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "type": {
+          "const": "approval_decided",
+          "default": "approval_decided",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consultation",
+        "decision",
+        "type"
+      ],
+      "title": "ApprovalDecided",
+      "type": "object"
+    },
+    "ApprovalRequested": {
+      "description": "The conversational role ``asker`` asked the role ``consultant`` consultation\n``consultation``, whose message's first line is ``title``, past its hourly limit, having\nasked ``asked`` in the past hour: it's held until the user answers with ``DecideApproval``,\nor expires, denied, after an hour with no frontend connected.",
+      "properties": {
+        "asked": {
+          "minimum": 0,
+          "title": "Asked",
+          "type": "integer"
+        },
+        "asker": {
+          "title": "Asker",
+          "type": "string"
+        },
+        "consultant": {
+          "title": "Consultant",
+          "type": "string"
+        },
+        "consultation": {
+          "title": "Consultation",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "approval_requested",
+          "default": "approval_requested",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consultation",
+        "asker",
+        "consultant",
+        "title",
+        "asked",
+        "type"
+      ],
+      "title": "ApprovalRequested",
+      "type": "object"
+    },
+    "AssistantMessage": {
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "assistant_message",
+          "default": "assistant_message",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn_id",
+        "text",
+        "type"
+      ],
+      "title": "AssistantMessage",
+      "type": "object"
+    },
+    "Attach": {
+      "description": "View the session ``session`` of the workspace ``workspace``: the connection gets its\n``Snapshot``, then its events from then on, in place of those of the session it viewed. A\nsession other than the workspace's open one is a read-only view. A connection's first\n``Attach`` after ``Hello`` is answered, for a ``Hello`` whose ``since`` it can catch up from\non the workspace's open session, by that session's events after it in place of the\n``Snapshot``. Refused with ``unknown`` for a workspace not served or a session there's none\nof.",
+      "properties": {
+        "session": {
+          "title": "Session",
+          "type": "string"
+        },
+        "type": {
+          "const": "attach",
+          "default": "attach",
+          "title": "Type",
+          "type": "string"
+        },
+        "workspace": {
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "session",
+        "type"
+      ],
+      "title": "Attach",
+      "type": "object"
+    },
+    "BusyChanged": {
+      "description": "Whether ``lane`` has work in progress; new work for that lane is rejected while busy.",
+      "properties": {
+        "busy": {
+          "title": "Busy",
+          "type": "boolean"
+        },
+        "lane": {
+          "default": "work",
+          "title": "Lane",
+          "type": "string"
+        },
+        "type": {
+          "const": "busy_changed",
+          "default": "busy_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "busy",
+        "type"
+      ],
+      "title": "BusyChanged",
+      "type": "object"
+    },
+    "CancelAgent": {
+      "description": "Stop agent ``agent_id``'s work: a review on its own, or the run (or planner turn) it's in.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "cancel_agent",
+          "default": "cancel_agent",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "type"
+      ],
+      "title": "CancelAgent",
+      "type": "object"
+    },
+    "CancelTurn": {
+      "description": "Stop the work in ``lane``: the planner's turn, the task run, or the task running in a lane\nthat starts by itself.",
+      "properties": {
+        "lane": {
+          "default": "work",
+          "title": "Lane",
+          "type": "string"
+        },
+        "type": {
+          "const": "cancel_turn",
+          "default": "cancel_turn",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "CancelTurn",
+      "type": "object"
+    },
+    "Catalog": {
+      "description": "What exists: the ``workspaces`` served and their sessions, the ``agents``' roles, the\n``triggers`` and the ``lanes``; sent after ``Welcome`` and, to the connections attached,\nwhenever the sessions change.",
+      "properties": {
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/AgentEntry"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "lanes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Lanes",
+          "type": "array"
+        },
+        "triggers": {
+          "items": {
+            "$ref": "#/$defs/TriggerEntry"
+          },
+          "title": "Triggers",
+          "type": "array"
+        },
+        "type": {
+          "const": "catalog",
+          "default": "catalog",
+          "title": "Type",
+          "type": "string"
+        },
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceEntry"
+          },
+          "title": "Workspaces",
+          "type": "array"
+        }
+      },
+      "required": [
+        "workspaces",
+        "agents",
+        "triggers",
+        "lanes",
+        "type"
+      ],
+      "title": "Catalog",
+      "type": "object"
+    },
+    "CommandAccepted": {
+      "description": "Command ``command_id`` was handled; the events its handling published came before.",
+      "properties": {
+        "command_id": {
+          "title": "Command Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "command_accepted",
+          "default": "command_accepted",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command_id",
+        "type"
+      ],
+      "title": "CommandAccepted",
+      "type": "object"
+    },
+    "CommandEnvelope": {
+      "description": "A command, ``payload``, with the ``command_id`` its sender chose for it, and the\n``workspace`` and ``session`` it's for: ``None`` means the one the connection is attached\nto and the session it views.",
+      "properties": {
+        "command_id": {
+          "minLength": 1,
+          "title": "Command Id",
+          "type": "string"
+        },
+        "payload": {
+          "discriminator": {
+            "mapping": {
+              "accept_task": "#/$defs/AcceptTask",
+              "activate_session": "#/$defs/ActivateSession",
+              "add_task": "#/$defs/AddTask",
+              "add_workspace": "#/$defs/AddWorkspace",
+              "attach": "#/$defs/Attach",
+              "cancel_agent": "#/$defs/CancelAgent",
+              "cancel_turn": "#/$defs/CancelTurn",
+              "decide_approval": "#/$defs/DecideApproval",
+              "decide_tool_call": "#/$defs/DecideToolCall",
+              "delete_report": "#/$defs/DeleteReport",
+              "delete_session": "#/$defs/DeleteSession",
+              "edit_task": "#/$defs/EditTask",
+              "fire_trigger": "#/$defs/FireTrigger",
+              "hello": "#/$defs/Hello",
+              "history": "#/$defs/History",
+              "list_directory": "#/$defs/ListDirectory",
+              "list_reports": "#/$defs/ListReports",
+              "new_session": "#/$defs/NewSession",
+              "release_hold": "#/$defs/ReleaseHold",
+              "remove_task": "#/$defs/RemoveTask",
+              "remove_workspace": "#/$defs/RemoveWorkspace",
+              "rename_session": "#/$defs/RenameSession",
+              "reset_conversation": "#/$defs/ResetConversation",
+              "resume_storage": "#/$defs/ResumeStorage",
+              "run_tasks": "#/$defs/RunTasks",
+              "send_message": "#/$defs/SendMessage",
+              "set_planner_depth": "#/$defs/SetPlannerDepth",
+              "show_report": "#/$defs/ShowReport",
+              "take_ownership": "#/$defs/TakeOwnership",
+              "update_settings": "#/$defs/UpdateSettings",
+              "watch": "#/$defs/Watch"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Hello"
+            },
+            {
+              "$ref": "#/$defs/SendMessage"
+            },
+            {
+              "$ref": "#/$defs/CancelTurn"
+            },
+            {
+              "$ref": "#/$defs/UpdateSettings"
+            },
+            {
+              "$ref": "#/$defs/SetPlannerDepth"
+            },
+            {
+              "$ref": "#/$defs/AddTask"
+            },
+            {
+              "$ref": "#/$defs/EditTask"
+            },
+            {
+              "$ref": "#/$defs/RunTasks"
+            },
+            {
+              "$ref": "#/$defs/ReleaseHold"
+            },
+            {
+              "$ref": "#/$defs/FireTrigger"
+            },
+            {
+              "$ref": "#/$defs/AcceptTask"
+            },
+            {
+              "$ref": "#/$defs/RemoveTask"
+            },
+            {
+              "$ref": "#/$defs/CancelAgent"
+            },
+            {
+              "$ref": "#/$defs/DecideApproval"
+            },
+            {
+              "$ref": "#/$defs/DecideToolCall"
+            },
+            {
+              "$ref": "#/$defs/Attach"
+            },
+            {
+              "$ref": "#/$defs/ActivateSession"
+            },
+            {
+              "$ref": "#/$defs/NewSession"
+            },
+            {
+              "$ref": "#/$defs/RenameSession"
+            },
+            {
+              "$ref": "#/$defs/DeleteSession"
+            },
+            {
+              "$ref": "#/$defs/ResetConversation"
+            },
+            {
+              "$ref": "#/$defs/History"
+            },
+            {
+              "$ref": "#/$defs/ResumeStorage"
+            },
+            {
+              "$ref": "#/$defs/TakeOwnership"
+            },
+            {
+              "$ref": "#/$defs/AddWorkspace"
+            },
+            {
+              "$ref": "#/$defs/RemoveWorkspace"
+            },
+            {
+              "$ref": "#/$defs/Watch"
+            },
+            {
+              "$ref": "#/$defs/ListDirectory"
+            },
+            {
+              "$ref": "#/$defs/ListReports"
+            },
+            {
+              "$ref": "#/$defs/ShowReport"
+            },
+            {
+              "$ref": "#/$defs/DeleteReport"
+            }
+          ],
+          "title": "Payload"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session"
+        },
+        "traceparent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traceparent"
+        },
+        "tracestate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tracestate"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace"
+        }
+      },
+      "required": [
+        "command_id",
+        "payload"
+      ],
+      "title": "CommandEnvelope",
+      "type": "object"
+    },
+    "CommandRefused": {
+      "description": "Command ``command_id`` was refused, for the reason ``code`` names (one of the refusal\ncodes, such as :data:`UNKNOWN`), and ``message`` says why; it changed nothing, unless the\ncode is :data:`INTERNAL`, which means orbit failed partway through handling it, so it may\nhave changed something.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "command_id": {
+          "title": "Command Id",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "type": {
+          "const": "command_refused",
+          "default": "command_refused",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command_id",
+        "code",
+        "message",
+        "type"
+      ],
+      "title": "CommandRefused",
+      "type": "object"
+    },
+    "ConsultationAnswered": {
+      "description": "The role ``consultant`` answered consultation ``consultation`` from the role ``asker``,\ntitled ``title``, with ``reply``, its turn's last message, which goes to the asker as a\nmessage; ``interrupted`` says why, for one that didn't run to its end.",
+      "properties": {
+        "asker": {
+          "title": "Asker",
+          "type": "string"
+        },
+        "consultant": {
+          "title": "Consultant",
+          "type": "string"
+        },
+        "consultation": {
+          "title": "Consultation",
+          "type": "integer"
+        },
+        "interrupted": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interrupted"
+        },
+        "reply": {
+          "title": "Reply",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "consultation_answered",
+          "default": "consultation_answered",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consultation",
+        "asker",
+        "consultant",
+        "title",
+        "reply",
+        "type"
+      ],
+      "title": "ConsultationAnswered",
+      "type": "object"
+    },
+    "ConsultationAsked": {
+      "description": "The conversational role ``asker`` asked the role ``consultant`` consultation\n``consultation``, whose message's first line is ``title``; it's ``position`` in the\nconsultant's line, 1 once it runs next or runs. Published again as its position changes.",
+      "properties": {
+        "asker": {
+          "title": "Asker",
+          "type": "string"
+        },
+        "consultant": {
+          "title": "Consultant",
+          "type": "string"
+        },
+        "consultation": {
+          "title": "Consultation",
+          "type": "integer"
+        },
+        "position": {
+          "minimum": 1,
+          "title": "Position",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "consultation_asked",
+          "default": "consultation_asked",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consultation",
+        "asker",
+        "consultant",
+        "title",
+        "position",
+        "type"
+      ],
+      "title": "ConsultationAsked",
+      "type": "object"
+    },
+    "ConversationReset": {
+      "description": "The conversation of the agent ``agent`` ended at the user's ``ResetConversation``; its\nnext message starts a fresh one.",
+      "properties": {
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "type": {
+          "const": "conversation_reset",
+          "default": "conversation_reset",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "type"
+      ],
+      "title": "ConversationReset",
+      "type": "object"
+    },
+    "DecideApproval": {
+      "description": "The user's ``decision`` on consultation ``consultation``, held for approval as\n``ApprovalRequested`` said. The first decision applies; refused with ``unknown`` once it's\ndecided, or for a consultation that isn't held.",
+      "properties": {
+        "consultation": {
+          "minimum": 1,
+          "title": "Consultation",
+          "type": "integer"
+        },
+        "decision": {
+          "enum": [
+            "allow",
+            "allow_hour",
+            "deny"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "type": {
+          "const": "decide_approval",
+          "default": "decide_approval",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consultation",
+        "decision",
+        "type"
+      ],
+      "title": "DecideApproval",
+      "type": "object"
+    },
+    "DecideToolCall": {
+      "description": "The user's ``decision`` on the agent's call ``call`` to an MCP tool, held for approval as\n``ToolCallHeld`` said. The first decision applies; refused with ``unknown`` once it's decided,\nor for a call that isn't held.",
+      "properties": {
+        "call": {
+          "minimum": 1,
+          "title": "Call",
+          "type": "integer"
+        },
+        "decision": {
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "type": {
+          "const": "decide_tool_call",
+          "default": "decide_tool_call",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call",
+        "decision",
+        "type"
+      ],
+      "title": "DecideToolCall",
+      "type": "object"
+    },
+    "DeleteReport": {
+      "description": "Delete the workspace's report ``id``; reports are deleted only so, by the user. Refused\nwith ``unknown`` for a report there's none of.",
+      "properties": {
+        "id": {
+          "maximum": 9223372036854775807,
+          "minimum": 1,
+          "title": "Id",
+          "type": "integer"
+        },
+        "type": {
+          "const": "delete_report",
+          "default": "delete_report",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "title": "DeleteReport",
+      "type": "object"
+    },
+    "DeleteSession": {
+      "description": "Delete the saved session ``session_id``; refused for the open session, or one open in\nanother orbit. A ``Catalog`` follows.",
+      "properties": {
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "delete_session",
+          "default": "delete_session",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "type"
+      ],
+      "title": "DeleteSession",
+      "type": "object"
+    },
+    "DirectoryEntry": {
+      "description": "A directory ``name``d in a ``DirectoryListing``: whether it ``is_repository``, holding\n``.git``, the id of the ``workspace`` served there, if any, whether it's ``hidden``, its name\nstarting with ``.``, and, for a symlink, its ``target`` as the link gives it.",
+      "properties": {
+        "hidden": {
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "is_repository": {
+          "title": "Is Repository",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace"
+        }
+      },
+      "required": [
+        "name",
+        "is_repository",
+        "hidden"
+      ],
+      "title": "DirectoryEntry",
+      "type": "object"
+    },
+    "DirectoryListing": {
+      "description": "The directories in the directory at ``path`` on the server's host, which ``ListDirectory``\nasked for, repositories first, then by name, at most 2,000 of them: ``truncated`` if there\nare more, ``total`` counting them all. ``parent`` is the directory above it, ``None`` at the\nfilesystem's root or the server's ``browse_root``. A control-plane event, sent to the\nconnection that asked alone and never logged.",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/DirectoryEntry"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "total": {
+          "minimum": 0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "directory_listing",
+          "default": "directory_listing",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "entries",
+        "total",
+        "type"
+      ],
+      "title": "DirectoryListing",
+      "type": "object"
+    },
+    "EditTask": {
+      "description": "Replace task ``task_id`` with ``task`` and make it pending again.\n\nRejected while that task runs.",
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskSpec"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "edit_task",
+          "default": "edit_task",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "task",
+        "type"
+      ],
+      "title": "EditTask",
+      "type": "object"
+    },
+    "ErrorOccurred": {
+      "description": "An error with no command behind it, of the kind ``code`` names (one of the error codes,\nsuch as :data:`AGENT_FAILED`, or a refusal code where it fits), and ``message`` says what;\n``url`` names the repository whose clone failed, if that's the error.",
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "error_occurred",
+          "default": "error_occurred",
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "type"
+      ],
+      "title": "ErrorOccurred",
+      "type": "object"
+    },
+    "EventEnvelope": {
+      "description": "An event, ``payload``, with its place ``seq`` in the backend's stream, counted from 1,\nand the ``session`` it belongs to, if any.",
+      "properties": {
+        "payload": {
+          "discriminator": {
+            "mapping": {
+              "agent_exited": "#/$defs/AgentExited",
+              "agent_reply": "#/$defs/AgentReply",
+              "agent_request": "#/$defs/AgentRequest",
+              "agent_started": "#/$defs/AgentStarted",
+              "agents_changed": "#/$defs/AgentsChanged",
+              "approval_decided": "#/$defs/ApprovalDecided",
+              "approval_requested": "#/$defs/ApprovalRequested",
+              "assistant_message": "#/$defs/AssistantMessage",
+              "busy_changed": "#/$defs/BusyChanged",
+              "catalog": "#/$defs/Catalog",
+              "command_accepted": "#/$defs/CommandAccepted",
+              "command_refused": "#/$defs/CommandRefused",
+              "consultation_answered": "#/$defs/ConsultationAnswered",
+              "consultation_asked": "#/$defs/ConsultationAsked",
+              "conversation_reset": "#/$defs/ConversationReset",
+              "directory_listing": "#/$defs/DirectoryListing",
+              "error_occurred": "#/$defs/ErrorOccurred",
+              "history_page": "#/$defs/HistoryPage",
+              "log_gap": "#/$defs/LogGap",
+              "message_sent": "#/$defs/MessageSent",
+              "notice": "#/$defs/Notice",
+              "ownership_declined": "#/$defs/OwnershipDeclined",
+              "ownership_offered": "#/$defs/OwnershipOffered",
+              "ownership_taken": "#/$defs/OwnershipTaken",
+              "planner_depth_changed": "#/$defs/PlannerDepthChanged",
+              "progress_noted": "#/$defs/ProgressNoted",
+              "report_shown": "#/$defs/ReportShown",
+              "reports_listed": "#/$defs/ReportsListed",
+              "review_status": "#/$defs/ReviewStatus",
+              "session_state_changed": "#/$defs/SessionStateChanged",
+              "settings_changed": "#/$defs/SettingsChanged",
+              "snapshot": "#/$defs/Snapshot",
+              "startup_checked": "#/$defs/StartupChecked",
+              "task_changed": "#/$defs/TaskChanged",
+              "task_gave_up": "#/$defs/TaskGaveUp",
+              "task_merged": "#/$defs/TaskMerged",
+              "task_started": "#/$defs/TaskStarted",
+              "tasks_changed": "#/$defs/TasksChanged",
+              "tool_call_decided": "#/$defs/ToolCallDecided",
+              "tool_call_finished": "#/$defs/ToolCallFinished",
+              "tool_call_held": "#/$defs/ToolCallHeld",
+              "tool_call_started": "#/$defs/ToolCallStarted",
+              "turn_finished": "#/$defs/TurnFinished",
+              "turn_started": "#/$defs/TurnStarted",
+              "usage_changed": "#/$defs/UsageChanged",
+              "usage_totals": "#/$defs/UsageTotals",
+              "verification_changed": "#/$defs/VerificationChanged",
+              "verification_finished": "#/$defs/VerificationFinished",
+              "verification_skipped": "#/$defs/VerificationSkipped",
+              "verification_started": "#/$defs/VerificationStarted",
+              "welcome": "#/$defs/Welcome",
+              "workspace_cloning": "#/$defs/WorkspaceCloning"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SettingsChanged"
+            },
+            {
+              "$ref": "#/$defs/PlannerDepthChanged"
+            },
+            {
+              "$ref": "#/$defs/TurnStarted"
+            },
+            {
+              "$ref": "#/$defs/AssistantMessage"
+            },
+            {
+              "$ref": "#/$defs/ToolCallStarted"
+            },
+            {
+              "$ref": "#/$defs/ToolCallFinished"
+            },
+            {
+              "$ref": "#/$defs/TurnFinished"
+            },
+            {
+              "$ref": "#/$defs/BusyChanged"
+            },
+            {
+              "$ref": "#/$defs/TasksChanged"
+            },
+            {
+              "$ref": "#/$defs/TaskChanged"
+            },
+            {
+              "$ref": "#/$defs/TaskStarted"
+            },
+            {
+              "$ref": "#/$defs/VerificationChanged"
+            },
+            {
+              "$ref": "#/$defs/StartupChecked"
+            },
+            {
+              "$ref": "#/$defs/VerificationStarted"
+            },
+            {
+              "$ref": "#/$defs/VerificationSkipped"
+            },
+            {
+              "$ref": "#/$defs/VerificationFinished"
+            },
+            {
+              "$ref": "#/$defs/ErrorOccurred"
+            },
+            {
+              "$ref": "#/$defs/AgentStarted"
+            },
+            {
+              "$ref": "#/$defs/AgentRequest"
+            },
+            {
+              "$ref": "#/$defs/AgentReply"
+            },
+            {
+              "$ref": "#/$defs/ProgressNoted"
+            },
+            {
+              "$ref": "#/$defs/TaskGaveUp"
+            },
+            {
+              "$ref": "#/$defs/AgentExited"
+            },
+            {
+              "$ref": "#/$defs/TaskMerged"
+            },
+            {
+              "$ref": "#/$defs/Notice"
+            },
+            {
+              "$ref": "#/$defs/ReviewStatus"
+            },
+            {
+              "$ref": "#/$defs/UsageChanged"
+            },
+            {
+              "$ref": "#/$defs/MessageSent"
+            },
+            {
+              "$ref": "#/$defs/ConversationReset"
+            },
+            {
+              "$ref": "#/$defs/ConsultationAsked"
+            },
+            {
+              "$ref": "#/$defs/ConsultationAnswered"
+            },
+            {
+              "$ref": "#/$defs/ApprovalRequested"
+            },
+            {
+              "$ref": "#/$defs/ApprovalDecided"
+            },
+            {
+              "$ref": "#/$defs/ToolCallHeld"
+            },
+            {
+              "$ref": "#/$defs/ToolCallDecided"
+            },
+            {
+              "$ref": "#/$defs/LogGap"
+            },
+            {
+              "$ref": "#/$defs/OwnershipOffered"
+            },
+            {
+              "$ref": "#/$defs/OwnershipTaken"
+            },
+            {
+              "$ref": "#/$defs/OwnershipDeclined"
+            },
+            {
+              "$ref": "#/$defs/SessionStateChanged"
+            },
+            {
+              "$ref": "#/$defs/Snapshot"
+            },
+            {
+              "$ref": "#/$defs/HistoryPage"
+            },
+            {
+              "$ref": "#/$defs/Catalog"
+            },
+            {
+              "$ref": "#/$defs/WorkspaceCloning"
+            },
+            {
+              "$ref": "#/$defs/AgentsChanged"
+            },
+            {
+              "$ref": "#/$defs/UsageTotals"
+            },
+            {
+              "$ref": "#/$defs/DirectoryListing"
+            },
+            {
+              "$ref": "#/$defs/ReportsListed"
+            },
+            {
+              "$ref": "#/$defs/ReportShown"
+            },
+            {
+              "$ref": "#/$defs/Welcome"
+            },
+            {
+              "$ref": "#/$defs/CommandAccepted"
+            },
+            {
+              "$ref": "#/$defs/CommandRefused"
+            }
+          ],
+          "title": "Payload"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session"
+        },
+        "traceparent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traceparent"
+        },
+        "tracestate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tracestate"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace"
+        }
+      },
+      "required": [
+        "seq",
+        "payload"
+      ],
+      "title": "EventEnvelope",
+      "type": "object"
+    },
+    "FireTrigger": {
+      "description": "Fire the manual trigger named ``trigger`` with ``input`` as its template values.",
+      "properties": {
+        "input": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Input",
+          "type": "object"
+        },
+        "trigger": {
+          "minLength": 1,
+          "title": "Trigger",
+          "type": "string"
+        },
+        "type": {
+          "const": "fire_trigger",
+          "default": "fire_trigger",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trigger",
+        "type"
+      ],
+      "title": "FireTrigger",
+      "type": "object"
+    },
+    "Hello": {
+      "description": "Open the stream as ``client``, speaking ``protocol_version`` of the protocol; it must\ncome before any other command. Answered with ``Welcome``, then a ``Catalog``, or refused;\nit attaches the connection to no session, which ``Attach`` does. ``since`` is the last\n``seq`` the client saw, if any; once the connection attaches to a workspace's open session,\nthat session's events after it are sent again in place of a ``Snapshot`` when they're all\nit missed.",
+      "properties": {
+        "client": {
+          "title": "Client",
+          "type": "string"
+        },
+        "protocol_version": {
+          "title": "Protocol Version",
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        },
+        "type": {
+          "const": "hello",
+          "default": "hello",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client",
+        "protocol_version",
+        "type"
+      ],
+      "title": "Hello",
+      "type": "object"
+    },
+    "History": {
+      "description": "Ask for the events of the session ``session`` logged before ``before_seq``: the latest\n``limit`` of them, at most 500, answered with ``HistoryPage``. Refused for a session that\nisn't this workspace's.",
+      "properties": {
+        "before_seq": {
+          "minimum": 1,
+          "title": "Before Seq",
+          "type": "integer"
+        },
+        "limit": {
+          "default": 200,
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "session": {
+          "title": "Session",
+          "type": "string"
+        },
+        "type": {
+          "const": "history",
+          "default": "history",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "before_seq",
+        "type"
+      ],
+      "title": "History",
+      "type": "object"
+    },
+    "HistoryPage": {
+      "description": "The events of the session ``session`` that ``History`` asked for, oldest first, in the\nenvelopes they were sent in; ``more`` says whether older ones remain, and ``trimmed``\nwhether older ones were removed from the log.",
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/EventEnvelope"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "more": {
+          "title": "More",
+          "type": "boolean"
+        },
+        "session": {
+          "title": "Session",
+          "type": "string"
+        },
+        "trimmed": {
+          "default": false,
+          "title": "Trimmed",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "history_page",
+          "default": "history_page",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "events",
+        "more",
+        "type"
+      ],
+      "title": "HistoryPage",
+      "type": "object"
+    },
+    "ListDirectory": {
+      "description": "List the directories in the directory at ``path``, an absolute path on the server's host,\nor, if it's ``None``, the server's starting directory: the one holding the served workspace\nadded last, if it's there and inside its ``browse_root``, else its ``browse_root`` if set,\nelse its account's home. Answered to this connection alone with ``DirectoryListing``, then\n``CommandAccepted``. A control-plane command: its envelope's ``workspace`` is ``null``, and\nit may come before ``Attach``. Refused with ``unknown`` for a path there's nothing at, and\n``invalid`` for a relative path, a file, a directory the server can't read, one outside its\n``browse_root`` (symlinks followed), and by a local orbit.",
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "type": {
+          "const": "list_directory",
+          "default": "list_directory",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ListDirectory",
+      "type": "object"
+    },
+    "ListReports": {
+      "description": "Ask for the workspace's saved reports, answered to this connection alone with\n``ReportsListed``.",
+      "properties": {
+        "type": {
+          "const": "list_reports",
+          "default": "list_reports",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ListReports",
+      "type": "object"
+    },
+    "LogGap": {
+      "description": "The session's events ``first_seq`` to ``last_seq`` were lost: a write to the store failed\nand they reached neither the log nor a fallback file.",
+      "properties": {
+        "first_seq": {
+          "title": "First Seq",
+          "type": "integer"
+        },
+        "last_seq": {
+          "title": "Last Seq",
+          "type": "integer"
+        },
+        "type": {
+          "const": "log_gap",
+          "default": "log_gap",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "first_seq",
+        "last_seq",
+        "type"
+      ],
+      "title": "LogGap",
+      "type": "object"
+    },
+    "MergeHold": {
+      "description": "A hold on merges into the user's branch: a named set's, the ``set`` that failed, the\n``commit`` it failed on and why (``reason``), such as ``Stress tests failed``; or a blocking\nfinding's, the lens role that raised it as ``set``, the ``commit`` reviewed, ``reason``\n``blocking finding``, and the title of the task it was filed as, ``finding``, which a set's\nhold has none of.",
+      "properties": {
+        "commit": {
+          "title": "Commit",
+          "type": "string"
+        },
+        "finding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finding"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "set": {
+          "title": "Set",
+          "type": "string"
+        }
+      },
+      "required": [
+        "set",
+        "commit",
+        "reason"
+      ],
+      "title": "MergeHold",
+      "type": "object"
+    },
+    "MessageSent": {
+      "description": "The user's message ``text`` to the agent ``agent``, sent as command ``command_id``, was\naccepted; the agent's turn on it follows.",
+      "properties": {
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "command_id": {
+          "title": "Command Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "type": {
+          "const": "message_sent",
+          "default": "message_sent",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command_id",
+        "agent",
+        "text",
+        "type"
+      ],
+      "title": "MessageSent",
+      "type": "object"
+    },
+    "NewSession": {
+      "description": "Make a new, empty session ``name``d so, or by the time it started if ``name`` is none, the\nopen one, as ``ActivateSession`` does a saved one, and refused as it is.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "type": {
+          "const": "new_session",
+          "default": "new_session",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "NewSession",
+      "type": "object"
+    },
+    "Notice": {
+      "description": "Something worth the user's attention that isn't an error.",
+      "properties": {
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "type": {
+          "const": "notice",
+          "default": "notice",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message",
+        "type"
+      ],
+      "title": "Notice",
+      "type": "object"
+    },
+    "OpenRequest": {
+      "description": "A call ``request_id`` to orbit's ``tool`` that an agent made and orbit hasn't answered.",
+      "properties": {
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "tool"
+      ],
+      "title": "OpenRequest",
+      "type": "object"
+    },
+    "OwnershipDeclined": {
+      "description": "The offer of the repository was declined, so this orbit stays read-only and lets the\nrepository go; the offer is settled.",
+      "properties": {
+        "type": {
+          "const": "ownership_declined",
+          "default": "ownership_declined",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "OwnershipDeclined",
+      "type": "object"
+    },
+    "OwnershipOffered": {
+      "description": "The repository this read-only orbit waits on is free, and this orbit holds it until the\nuser answers with ``TakeOwnership``; sent once for each time it's found free.",
+      "properties": {
+        "type": {
+          "const": "ownership_offered",
+          "default": "ownership_offered",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "OwnershipOffered",
+      "type": "object"
+    },
+    "OwnershipTaken": {
+      "description": "This orbit owns the repository now, so it's no longer read-only and runs its work; the\noffer is settled.",
+      "properties": {
+        "type": {
+          "const": "ownership_taken",
+          "default": "ownership_taken",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "OwnershipTaken",
+      "type": "object"
+    },
+    "PlannerDepthChanged": {
+      "description": "The depth the session picks for the planner, ``depth``, none for its role's, sent after\nevery change to it and after the planner's conversation is reset, with the depth it asks at,\n``in_effect``: the one picked, else its role's, else ``behaviour``.",
+      "properties": {
+        "depth": {
+          "anyOf": [
+            {
+              "enum": [
+                "technical",
+                "behaviour",
+                "product"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Depth"
+        },
+        "in_effect": {
+          "enum": [
+            "technical",
+            "behaviour",
+            "product"
+          ],
+          "title": "In Effect",
+          "type": "string"
+        },
+        "type": {
+          "const": "planner_depth_changed",
+          "default": "planner_depth_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "in_effect",
+        "type"
+      ],
+      "title": "PlannerDepthChanged",
+      "type": "object"
+    },
+    "ProgressNoted": {
+      "description": "A short status note an agent reported while working on task ``task_id``.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "progress_noted",
+          "default": "progress_noted",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "task_id",
+        "note",
+        "type"
+      ],
+      "title": "ProgressNoted",
+      "type": "object"
+    },
+    "ReleaseHold": {
+      "description": "Release every hold on merges into the user's branch by hand, though the sets holding them\nhaven't passed: the work waiting lands, in order, as when the last hold lifts. Refused while\nno hold is on.",
+      "properties": {
+        "type": {
+          "const": "release_hold",
+          "default": "release_hold",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ReleaseHold",
+      "type": "object"
+    },
+    "RemoveTask": {
+      "description": "Take task ``task_id`` off the list; rejected while it runs.",
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "remove_task",
+          "default": "remove_task",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "type"
+      ],
+      "title": "RemoveTask",
+      "type": "object"
+    },
+    "RemoveWorkspace": {
+      "description": "Stop serving the workspace ``workspace``, by its id: its lock is let go, its sessions are\nkept for when it's added again, and a ``Catalog`` without it follows; the connection sending\nit, if attached there, is attached to no workspace again. A control-plane command: its\nenvelope's ``workspace`` is ``null``. Refused with ``unknown`` for a workspace not served,\n``busy`` while it runs work or another connection views one of its sessions, ``invalid`` by\na local orbit, and the code the store gives, still served, if it can't stop flagging it\nserved. With ``purge``, under the same refusals, its records are deleted too: its sessions,\nevents, logs, review count, record moves, session locks, fallback files and registry entry,\nand, for a clone orbit made, its directory; refused too, removing nothing, with ``busy``\nwhile another orbit owns its repository, with ``invalid``, listing what would be lost, while\nthat clone holds work its remote doesn't, and with the code the failure gives if what it\nwould lose can't be found out. If deleting fails once it's removed, it's refused with the\ncode the failure gives (``Removed \u2026, but couldn't purge it: \u2026; run orbit db forget \u2026 to\nfinish.``): it stays removed, so purging it again can't finish, but ``orbit db forget`` on\nthe server's machine can.",
+      "properties": {
+        "purge": {
+          "default": false,
+          "title": "Purge",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "remove_workspace",
+          "default": "remove_workspace",
+          "title": "Type",
+          "type": "string"
+        },
+        "workspace": {
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "type"
+      ],
+      "title": "RemoveWorkspace",
+      "type": "object"
+    },
+    "RenameSession": {
+      "description": "Name the session ``session_id`` ``name``; refused for an empty name, or a session that's\nunreadable or open in another orbit. A ``Catalog`` follows.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "rename_session",
+          "default": "rename_session",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "name",
+        "type"
+      ],
+      "title": "RenameSession",
+      "type": "object"
+    },
+    "ReportShown": {
+      "description": "The report ``id`` that ``ShowReport`` asked for: its ``title``, its Markdown ``body``,\nthe role it's by (``author``) and when it was saved (``time``); sent to the connection that\nasked alone and never logged.",
+      "properties": {
+        "author": {
+          "title": "Author",
+          "type": "string"
+        },
+        "body": {
+          "title": "Body",
+          "type": "string"
+        },
+        "id": {
+          "minimum": 1,
+          "title": "Id",
+          "type": "integer"
+        },
+        "time": {
+          "format": "date-time",
+          "title": "Time",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "report_shown",
+          "default": "report_shown",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "body",
+        "author",
+        "time",
+        "type"
+      ],
+      "title": "ReportShown",
+      "type": "object"
+    },
+    "ReportSummary": {
+      "description": "A report saved in the workspace, as ``ReportsListed`` lists it: its ``id``, numbered in\nthe workspace from 1, its ``title``, the role it's by (``author``) and when it was saved\n(``time``).",
+      "properties": {
+        "author": {
+          "title": "Author",
+          "type": "string"
+        },
+        "id": {
+          "minimum": 1,
+          "title": "Id",
+          "type": "integer"
+        },
+        "time": {
+          "format": "date-time",
+          "title": "Time",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "author",
+        "time"
+      ],
+      "title": "ReportSummary",
+      "type": "object"
+    },
+    "ReportsListed": {
+      "description": "The workspace's saved reports, newest first, which ``ListReports`` asked for; sent to the\nconnection that asked alone and never logged.",
+      "properties": {
+        "reports": {
+          "items": {
+            "$ref": "#/$defs/ReportSummary"
+          },
+          "title": "Reports",
+          "type": "array"
+        },
+        "type": {
+          "const": "reports_listed",
+          "default": "reports_listed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reports",
+        "type"
+      ],
+      "title": "ReportsListed",
+      "type": "object"
+    },
+    "ResetConversation": {
+      "description": "End the conversation of the agent ``agent``, so its next message starts a fresh one, and\nre-read its role from the project's config. Refused while the agent answers.",
+      "properties": {
+        "agent": {
+          "minLength": 1,
+          "title": "Agent",
+          "type": "string"
+        },
+        "type": {
+          "const": "reset_conversation",
+          "default": "reset_conversation",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "type"
+      ],
+      "title": "ResetConversation",
+      "type": "object"
+    },
+    "ResumeStorage": {
+      "description": "Retry the writes to the store that halted the session, and lift the halt once they work,\nlogging what was parked in the fallback file; refused with ``storage_failed`` while they\nstill fail. Does nothing while the session isn't halted.",
+      "properties": {
+        "type": {
+          "const": "resume_storage",
+          "default": "resume_storage",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ResumeStorage",
+      "type": "object"
+    },
+    "ReviewStatus": {
+      "description": "Whether review is paused, and how many review batches are still open; sent on changes.",
+      "properties": {
+        "open_batches": {
+          "title": "Open Batches",
+          "type": "integer"
+        },
+        "paused": {
+          "title": "Paused",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "review_status",
+          "default": "review_status",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paused",
+        "open_batches",
+        "type"
+      ],
+      "title": "ReviewStatus",
+      "type": "object"
+    },
+    "RunTasks": {
+      "description": "Run the task list: every task that hasn't finished, in order, each in a new context.\n\nTasks added while it runs join in. Rejected while a run is in progress (the planner's\nturns don't count); ``CancelTurn`` stops the task in progress and the run.",
+      "properties": {
+        "type": {
+          "const": "run_tasks",
+          "default": "run_tasks",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "RunTasks",
+      "type": "object"
+    },
+    "RunningAgent": {
+      "description": "Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its\n``open_requests``, oldest first, what its finished turns cost so far (``spent``), and the\n``tab`` it shows under, as its ``AgentStarted`` has it.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "open_requests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/OpenRequest"
+          },
+          "title": "Open Requests",
+          "type": "array"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "spent": {
+          "$ref": "#/$defs/Usage"
+        },
+        "tab": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tab"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "role",
+        "task_id"
+      ],
+      "title": "RunningAgent",
+      "type": "object"
+    },
+    "SendMessage": {
+      "description": "Send ``text`` to the conversational agent ``agent``, which answers in its own lane.",
+      "properties": {
+        "agent": {
+          "minLength": 1,
+          "title": "Agent",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "type": {
+          "const": "send_message",
+          "default": "send_message",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "text",
+        "type"
+      ],
+      "title": "SendMessage",
+      "type": "object"
+    },
+    "SessionRef": {
+      "description": "A session, by its ``id`` and its ``name``.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "SessionRef",
+      "type": "object"
+    },
+    "SessionStateChanged": {
+      "description": "Session ``session`` is now ``active`` (the workspace's open session) or not, in\n``state``, with ``viewers`` connections viewing it, ``activity`` in progress in it, and,\nwhile its run waits to start again by itself, starting again at ``paused_until``, stopped\nfor ``paused_for`` on the runtime ``paused_runtime``, and what it spent by role\n(``role_spent``) and what each role caused its consultants to spend, by asker then consultant\n(``caused_spent``), as its turns end, or none for a session that isn't open, and the named\nsets holding merges (``merge_holds``) with the ids of the tasks whose work waits for them to\nlift (``waiting_to_merge``), empty for a session that isn't open; sent to every connection\nwhenever one of them changes, and never logged.",
+      "properties": {
+        "active": {
+          "title": "Active",
+          "type": "boolean"
+        },
+        "activity": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Activity"
+          },
+          "title": "Activity",
+          "type": "array"
+        },
+        "caused_spent": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/Usage"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Caused Spent"
+        },
+        "merge_holds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MergeHold"
+          },
+          "title": "Merge Holds",
+          "type": "array"
+        },
+        "paused_for": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paused For"
+        },
+        "paused_runtime": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paused Runtime"
+        },
+        "paused_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paused Until"
+        },
+        "role_spent": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/Usage"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role Spent"
+        },
+        "session": {
+          "title": "Session",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "idle"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "type": {
+          "const": "session_state_changed",
+          "default": "session_state_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "viewers": {
+          "minimum": 0,
+          "title": "Viewers",
+          "type": "integer"
+        },
+        "waiting_to_merge": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Waiting To Merge",
+          "type": "array"
+        }
+      },
+      "required": [
+        "session",
+        "active",
+        "state",
+        "viewers",
+        "type"
+      ],
+      "title": "SessionStateChanged",
+      "type": "object"
+    },
+    "SessionSummary": {
+      "description": "A saved session as the list of sessions shows it: how many of its tasks stand at each\nstatus in ``counts``, and what they cost together in ``usage``. ``current`` marks the\nsession open here, ``locked`` one open in another orbit, and ``unreadable`` says why a\nsession can't be opened, if it can't. In a ``Catalog``, ``active`` marks the workspace's\nopen session, ``state`` says whether it's running, ``viewers`` counts the connections\nviewing it, ``activity`` says what's in progress in it, and, while its run waits to start\nagain by itself, ``paused_until`` says when it does, ``paused_for`` why and\n``paused_runtime`` on which runtime.",
+      "properties": {
+        "active": {
+          "default": false,
+          "title": "Active",
+          "type": "boolean"
+        },
+        "activity": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Activity"
+          },
+          "title": "Activity",
+          "type": "array"
+        },
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "propertyNames": {
+            "enum": [
+              "draft",
+              "pending",
+              "running",
+              "verifying",
+              "completed",
+              "unverified",
+              "gave_up",
+              "cancelled",
+              "error"
+            ]
+          },
+          "title": "Counts",
+          "type": "object"
+        },
+        "current": {
+          "default": false,
+          "title": "Current",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "last_active": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Active"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "paused_for": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paused For"
+        },
+        "paused_runtime": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paused Runtime"
+        },
+        "paused_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paused Until"
+        },
+        "state": {
+          "default": "idle",
+          "enum": [
+            "running",
+            "idle"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "unreadable": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unreadable"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage",
+          "default": {
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cost_usd": 0.0,
+            "credits": 0.0,
+            "duration_ms": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "turns": 0
+          }
+        },
+        "viewers": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Viewers",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "SessionSummary",
+      "type": "object"
+    },
+    "SetPlannerDepth": {
+      "description": "Pick the depth the planner asks at for the session, ``depth``, or none for its role's,\nthe config's; it applies from the planner's next prompt.",
+      "properties": {
+        "depth": {
+          "anyOf": [
+            {
+              "enum": [
+                "technical",
+                "behaviour",
+                "product"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depth"
+        },
+        "type": {
+          "const": "set_planner_depth",
+          "default": "set_planner_depth",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "depth",
+        "type"
+      ],
+      "title": "SetPlannerDepth",
+      "type": "object"
+    },
+    "Settings": {
+      "description": "Per-session agent configuration. ``model=None`` means the backend's default, and\n``effort=None`` the CLI's. The agent works in its workspace at ``workspace_level``, with\nweb access if ``web``; ``tool_access`` says as much to older peers, and agrees with them\n(see :func:`agreeing_tool_access`).",
+      "properties": {
+        "effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "tool_access": {
+          "default": "restricted",
+          "enum": [
+            "off",
+            "restricted",
+            "full"
+          ],
+          "title": "Tool Access",
+          "type": "string"
+        },
+        "web": {
+          "default": true,
+          "title": "Web",
+          "type": "boolean"
+        },
+        "workspace_level": {
+          "default": "read",
+          "enum": [
+            "none",
+            "read",
+            "write",
+            "shell"
+          ],
+          "title": "Workspace Level",
+          "type": "string"
+        }
+      },
+      "title": "Settings",
+      "type": "object"
+    },
+    "SettingsChanged": {
+      "description": "The current settings of the conversational role ``role``, the planner unless given, sent\nafter every change to them, with the ``model_choices`` they may choose from, its runtime's\naliases, and the id each resolves to, ``model_ids``, by alias.",
+      "properties": {
+        "model_choices": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Model Choices",
+          "type": "array"
+        },
+        "model_ids": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Model Ids",
+          "type": "object"
+        },
+        "role": {
+          "default": "planner",
+          "title": "Role",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "type": {
+          "const": "settings_changed",
+          "default": "settings_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "settings",
+        "type"
+      ],
+      "title": "SettingsChanged",
+      "type": "object"
+    },
+    "ShowReport": {
+      "description": "Ask for the workspace's report ``id``, answered to this connection alone with\n``ReportShown``. Refused with ``unknown`` for a report there's none of.",
+      "properties": {
+        "id": {
+          "maximum": 9223372036854775807,
+          "minimum": 1,
+          "title": "Id",
+          "type": "integer"
+        },
+        "type": {
+          "const": "show_report",
+          "default": "show_report",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "title": "ShowReport",
+      "type": "object"
+    },
+    "Snapshot": {
+      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, and, while the session is halted because storage\nfailed, ``storage_halt``: why, and how to resume; ``read_only`` says another orbit owns the\nrepository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.",
+      "properties": {
+        "active": {
+          "default": true,
+          "title": "Active",
+          "type": "boolean"
+        },
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/RunningAgent"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "approvals": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ApprovalRequested"
+          },
+          "title": "Approvals",
+          "type": "array"
+        },
+        "busy": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Busy",
+          "type": "object"
+        },
+        "caused_spent": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/Usage"
+            },
+            "type": "object"
+          },
+          "title": "Caused Spent",
+          "type": "object"
+        },
+        "merge_holds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MergeHold"
+          },
+          "title": "Merge Holds",
+          "type": "array"
+        },
+        "model_choices": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Model Choices",
+          "type": "array"
+        },
+        "model_ids": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Model Ids",
+          "type": "object"
+        },
+        "open_session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ownership_offered": {
+          "default": false,
+          "title": "Ownership Offered",
+          "type": "boolean"
+        },
+        "planner_depth": {
+          "anyOf": [
+            {
+              "enum": [
+                "technical",
+                "behaviour",
+                "product"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Planner Depth"
+        },
+        "planner_depth_in_effect": {
+          "default": "behaviour",
+          "enum": [
+            "technical",
+            "behaviour",
+            "product"
+          ],
+          "title": "Planner Depth In Effect",
+          "type": "string"
+        },
+        "read_only": {
+          "default": false,
+          "title": "Read Only",
+          "type": "boolean"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role_settings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Settings"
+          },
+          "title": "Role Settings",
+          "type": "object"
+        },
+        "role_spent": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Usage"
+          },
+          "title": "Role Spent",
+          "type": "object"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionSummary"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepState"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "steps_output": {
+          "default": "",
+          "title": "Steps Output",
+          "type": "string"
+        },
+        "steps_title": {
+          "default": "",
+          "title": "Steps Title",
+          "type": "string"
+        },
+        "storage_halt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storage Halt"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskState"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "tool_calls": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ToolCallHeld"
+          },
+          "title": "Tool Calls",
+          "type": "array"
+        },
+        "transcript": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EventEnvelope"
+          },
+          "title": "Transcript",
+          "type": "array"
+        },
+        "type": {
+          "const": "snapshot",
+          "default": "snapshot",
+          "title": "Type",
+          "type": "string"
+        },
+        "viewers": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Viewers",
+          "type": "integer"
+        },
+        "waiting_to_merge": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Waiting To Merge",
+          "type": "array"
+        }
+      },
+      "required": [
+        "session",
+        "settings",
+        "model_choices",
+        "busy",
+        "tasks",
+        "steps",
+        "review",
+        "agents",
+        "type"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    },
+    "StartupChecked": {
+      "description": "The verification steps ran once on the base commit at startup. Unless they all\n``passed``, ``step`` failed with ``output`` (its end), and a draft task to fix it was added.",
+      "properties": {
+        "output": {
+          "default": "",
+          "title": "Output",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "step": {
+          "default": "",
+          "title": "Step",
+          "type": "string"
+        },
+        "type": {
+          "const": "startup_checked",
+          "default": "startup_checked",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "passed",
+        "type"
+      ],
+      "title": "StartupChecked",
+      "type": "object"
+    },
+    "StepState": {
+      "description": "One verification step and how it fared after the current task.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "running",
+            "passed",
+            "failed",
+            "cancelled",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "StepState",
+      "type": "object"
+    },
+    "TakeOwnership": {
+      "description": "Answer ``OwnershipOffered``: with ``take``, this read-only orbit owns the repository from\nnow on and runs the work it queued; else it lets the repository go again, stays read-only\nand offers it once more when it's next free. Refused with ``invalid`` when no offer is\nopen.",
+      "properties": {
+        "take": {
+          "title": "Take",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "take_ownership",
+          "default": "take_ownership",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "take",
+        "type"
+      ],
+      "title": "TakeOwnership",
+      "type": "object"
+    },
+    "TaskChanged": {
+      "description": "One ``task`` of the task list as it is now, sent after a change to it alone, such as to its\nstatus, prompt, attempt or usage; it takes the place of the task with its id, and the rest of\nthe list stays as it is.",
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskState"
+        },
+        "type": {
+          "const": "task_changed",
+          "default": "task_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "type"
+      ],
+      "title": "TaskChanged",
+      "type": "object"
+    },
+    "TaskGaveUp": {
+      "description": "The agent working on task ``task_id`` reported it can't do it, and why.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "task_gave_up",
+          "default": "task_gave_up",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "task_id",
+        "reason",
+        "type"
+      ],
+      "title": "TaskGaveUp",
+      "type": "object"
+    },
+    "TaskMerged": {
+      "description": "Task ``task_id``'s work was committed as ``commit``, and this came of merging it;\n``detail`` says why when it wasn't merged.",
+      "properties": {
+        "commit": {
+          "default": "",
+          "title": "Commit",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "result": {
+          "enum": [
+            "merged",
+            "rebased",
+            "conflict",
+            "blocked",
+            "detached"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "task_merged",
+          "default": "task_merged",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "result",
+        "type"
+      ],
+      "title": "TaskMerged",
+      "type": "object"
+    },
+    "TaskSpec": {
+      "description": "One queued prompt, run in its own fresh context with its own settings.\n\n``role`` names the kind of agent that takes it, such as ``coder`` or ``reviewer``.\n``skills`` are the skills its agent gets after its role's and before the project's mapped\nones, by name; each skill is given once, where first named.",
+      "properties": {
+        "prompt": {
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "role": {
+          "default": "coder",
+          "minLength": 1,
+          "title": "Role",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings",
+          "default": {
+            "effort": null,
+            "model": null,
+            "tool_access": "restricted",
+            "web": true,
+            "workspace_level": "read"
+          }
+        },
+        "skills": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Skills",
+          "type": "array"
+        }
+      },
+      "required": [
+        "prompt"
+      ],
+      "title": "TaskSpec",
+      "type": "object"
+    },
+    "TaskStarted": {
+      "description": "Task ``task_id`` begins; its turn's events follow.",
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "task_started",
+          "default": "task_started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "type"
+      ],
+      "title": "TaskStarted",
+      "type": "object"
+    },
+    "TaskState": {
+      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``attempt`` counts the fixes asked of the agent working on it, out\nof ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`).",
+      "properties": {
+        "attempt": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "batch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batch"
+        },
+        "edited": {
+          "default": false,
+          "title": "Edited",
+          "type": "boolean"
+        },
+        "fixes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fixes"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "max_attempts": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "origin": {
+          "default": "manual",
+          "title": "Origin",
+          "type": "string"
+        },
+        "proposed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proposed By"
+        },
+        "queued_as": {
+          "default": "task",
+          "enum": [
+            "task",
+            "review"
+          ],
+          "title": "Queued As",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "reason_detail": {
+          "default": "",
+          "title": "Reason Detail",
+          "type": "string"
+        },
+        "round": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Round",
+          "type": "integer"
+        },
+        "status": {
+          "default": "pending",
+          "enum": [
+            "draft",
+            "pending",
+            "running",
+            "verifying",
+            "completed",
+            "unverified",
+            "gave_up",
+            "cancelled",
+            "error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/TaskSpec"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage",
+          "default": {
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cost_usd": 0.0,
+            "credits": 0.0,
+            "duration_ms": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "turns": 0
+          }
+        }
+      },
+      "required": [
+        "id",
+        "task"
+      ],
+      "title": "TaskState",
+      "type": "object"
+    },
+    "TasksChanged": {
+      "description": "The whole task list, sent after every change to which tasks it holds or their order, and\nafter a change to several of its tasks at once.",
+      "properties": {
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskState"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "type": {
+          "const": "tasks_changed",
+          "default": "tasks_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tasks",
+        "type"
+      ],
+      "title": "TasksChanged",
+      "type": "object"
+    },
+    "ToolCallDecided": {
+      "description": "The agent's call ``call``, held for approval, was settled with ``decision``; a frontend\nstill asking about it stops.",
+      "properties": {
+        "call": {
+          "minimum": 1,
+          "title": "Call",
+          "type": "integer"
+        },
+        "decision": {
+          "enum": [
+            "allowed",
+            "declined",
+            "expired",
+            "withdrawn"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "type": {
+          "const": "tool_call_decided",
+          "default": "tool_call_decided",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call",
+        "decision",
+        "type"
+      ],
+      "title": "ToolCallDecided",
+      "type": "object"
+    },
+    "ToolCallFinished": {
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "is_error": {
+          "default": false,
+          "title": "Is Error",
+          "type": "boolean"
+        },
+        "output": {
+          "title": "Output",
+          "type": "string"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "tool_call_finished",
+          "default": "tool_call_finished",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn_id",
+        "call_id",
+        "output",
+        "type"
+      ],
+      "title": "ToolCallFinished",
+      "type": "object"
+    },
+    "ToolCallHeld": {
+      "description": "Agent ``agent_id``, in the role ``role``, called the tool ``tool``, by orbit's name for it,\nof the MCP server ``server``, with ``arguments``: the server's ``approve`` holds the call\nuntil the user answers with ``DecideToolCall``, or it expires, declined, after an hour with no\nfrontend connected. ``call`` numbers it in the session, from 1.",
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        },
+        "call": {
+          "minimum": 1,
+          "title": "Call",
+          "type": "integer"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "server": {
+          "title": "Server",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "type": {
+          "const": "tool_call_held",
+          "default": "tool_call_held",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call",
+        "agent_id",
+        "role",
+        "server",
+        "tool",
+        "arguments",
+        "type"
+      ],
+      "title": "ToolCallHeld",
+      "type": "object"
+    },
+    "ToolCallStarted": {
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        },
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "tool_call_started",
+          "default": "tool_call_started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn_id",
+        "call_id",
+        "name",
+        "arguments",
+        "type"
+      ],
+      "title": "ToolCallStarted",
+      "type": "object"
+    },
+    "TriggerEntry": {
+      "description": "A trigger ``name``, shown as ``label``; ``manual`` if the user fires it, the ``tab`` its\nagents share, if any, and the ``roles`` of the tasks it queues.",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "manual": {
+          "title": "Manual",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "roles": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "tab": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tab"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "manual"
+      ],
+      "title": "TriggerEntry",
+      "type": "object"
+    },
+    "TurnFinished": {
+      "description": "The turn ended for ``reason``; ``usage`` says what it cost, when the runner knows.",
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "reason": {
+          "enum": [
+            "completed",
+            "cancelled",
+            "max_steps",
+            "error"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "turn_finished",
+          "default": "turn_finished",
+          "title": "Type",
+          "type": "string"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "turn_id",
+        "reason",
+        "type"
+      ],
+      "title": "TurnFinished",
+      "type": "object"
+    },
+    "TurnStarted": {
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "turn_started",
+          "default": "turn_started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn_id",
+        "type"
+      ],
+      "title": "TurnStarted",
+      "type": "object"
+    },
+    "UpdateSettings": {
+      "description": "Replace the session's settings for the conversational role ``role``, the planner unless\ngiven; they apply from its next turn.",
+      "properties": {
+        "role": {
+          "default": "planner",
+          "minLength": 1,
+          "title": "Role",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "type": {
+          "const": "update_settings",
+          "default": "update_settings",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "settings",
+        "type"
+      ],
+      "title": "UpdateSettings",
+      "type": "object"
+    },
+    "Usage": {
+      "description": "What turns cost: tokens of each kind, dollars, credits, model round trips and time taken.\n\nA runtime that charges in credits, as Kiro does, reports them apart from dollars, rather than\nat a rate. Usages add up, so a task's total is the sum of its turns'.",
+      "properties": {
+        "cache_creation_input_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cache Creation Input Tokens",
+          "type": "integer"
+        },
+        "cache_read_input_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cache Read Input Tokens",
+          "type": "integer"
+        },
+        "cost_usd": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "credits": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Credits",
+          "type": "number"
+        },
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "input_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "turns": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Turns",
+          "type": "integer"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
+    "UsageChanged": {
+      "description": "The usage limits of the subscription to the runtime ``runtime``, such as ``claude``,\nsent after every fetch.\n\nUnless the ``status`` is ``ok``, ``limits`` are the last good ones; ``detail`` says why\nusage is unavailable, and ``retry_at`` when a rate-limited fetch is tried again.",
+      "properties": {
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "limits": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/UsageLimit"
+          },
+          "title": "Limits",
+          "type": "array"
+        },
+        "retry_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry At"
+        },
+        "runtime": {
+          "default": "claude",
+          "title": "Runtime",
+          "type": "string"
+        },
+        "status": {
+          "default": "ok",
+          "enum": [
+            "ok",
+            "rate_limited",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "type": {
+          "const": "usage_changed",
+          "default": "usage_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "UsageChanged",
+      "type": "object"
+    },
+    "UsageLimit": {
+      "description": "How much of a subscription usage window, such as ``Session`` or ``Week``, is used, and\nwhen it resets (timezone-aware), if known.",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "percent": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Percent",
+          "type": "number"
+        },
+        "resets_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resets At"
+        }
+      },
+      "required": [
+        "label",
+        "percent"
+      ],
+      "title": "UsageLimit",
+      "type": "object"
+    },
+    "UsageTotal": {
+      "description": "What turns cost ``today``, since midnight in the server's local time, and over the\n``lifetime``; only their tokens of each kind and cost are counted.",
+      "properties": {
+        "lifetime": {
+          "$ref": "#/$defs/Usage"
+        },
+        "today": {
+          "$ref": "#/$defs/Usage"
+        }
+      },
+      "required": [
+        "today",
+        "lifetime"
+      ],
+      "title": "UsageTotal",
+      "type": "object"
+    },
+    "UsageTotals": {
+      "description": "What turns cost in each workspace that recorded any, by its id, and in ``total``; sent to\nthe connections watching the control-plane stream as they start watching and after each\nturn finishes. A control-plane event, never logged.",
+      "properties": {
+        "total": {
+          "$ref": "#/$defs/UsageTotal"
+        },
+        "type": {
+          "const": "usage_totals",
+          "default": "usage_totals",
+          "title": "Type",
+          "type": "string"
+        },
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceUsage"
+          },
+          "title": "Workspaces",
+          "type": "array"
+        }
+      },
+      "required": [
+        "workspaces",
+        "total",
+        "type"
+      ],
+      "title": "UsageTotals",
+      "type": "object"
+    },
+    "VerificationChanged": {
+      "description": "The verification steps and their progress, sent on connect and after every change.\n\nNot sent when no steps are configured. ``title`` names what the steps are checking when\nit isn't the current task, such as the startup check; the panel shows it as a heading.\n``output`` is the failing step's output, trimmed, when they're a named set's and its run\nfailed; empty otherwise.",
+      "properties": {
+        "output": {
+          "default": "",
+          "title": "Output",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepState"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "const": "verification_changed",
+          "default": "verification_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "steps",
+        "type"
+      ],
+      "title": "VerificationChanged",
+      "type": "object"
+    },
+    "VerificationFinished": {
+      "description": "Step ``step`` (an index into the steps) finished checking task ``task_id``.",
+      "properties": {
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "step": {
+          "title": "Step",
+          "type": "integer"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "verification_finished",
+          "default": "verification_finished",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "step",
+        "passed",
+        "type"
+      ],
+      "title": "VerificationFinished",
+      "type": "object"
+    },
+    "VerificationSkipped": {
+      "description": "Task ``task_id`` completed but has nothing to verify, so no step runs.",
+      "properties": {
+        "reason": {
+          "enum": [
+            "tools_off",
+            "no_changes",
+            "unchanged",
+            "no_steps"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "verification_skipped",
+          "default": "verification_skipped",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "reason",
+        "type"
+      ],
+      "title": "VerificationSkipped",
+      "type": "object"
+    },
+    "VerificationStarted": {
+      "description": "Step ``step`` (an index into the steps) begins checking task ``task_id``.",
+      "properties": {
+        "step": {
+          "title": "Step",
+          "type": "integer"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "verification_started",
+          "default": "verification_started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "step",
+        "type"
+      ],
+      "title": "VerificationStarted",
+      "type": "object"
+    },
+    "Watch": {
+      "description": "Receive the optional ``streams`` named from now on, in place of those watched before:\n``(\"control_plane\",)`` turns the control-plane stream on, ``()`` turns every stream off. A\ncontrol-plane command: its envelope's ``workspace`` is ``null``, and it may come before\n``Attach``. Refused with ``unknown``, changing nothing, for a stream there's none of.",
+      "properties": {
+        "streams": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Streams",
+          "type": "array"
+        },
+        "type": {
+          "const": "watch",
+          "default": "watch",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Watch",
+      "type": "object"
+    },
+    "Welcome": {
+      "description": "``Hello`` ``command_id`` was received, in place of its ``CommandAccepted``: the backend,\norbit ``server_version``, publishes its events from here on.",
+      "properties": {
+        "command_id": {
+          "title": "Command Id",
+          "type": "string"
+        },
+        "server_version": {
+          "title": "Server Version",
+          "type": "string"
+        },
+        "type": {
+          "const": "welcome",
+          "default": "welcome",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command_id",
+        "server_version",
+        "type"
+      ],
+      "title": "Welcome",
+      "type": "object"
+    },
+    "WorkspaceCloning": {
+      "description": "The repository at ``url``, which ``AddWorkspace`` asked to serve, is being cloned, as\n``name``, the name its directory is given: git is at ``phase``, such as ``Receiving\nobjects``, ``percent`` of the way through it if git says. The last, once the clone is\nserved, gives the ``workspace`` it's served as. A control-plane event, sent to every\nconnection and never logged.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Percent"
+        },
+        "phase": {
+          "title": "Phase",
+          "type": "string"
+        },
+        "type": {
+          "const": "workspace_cloning",
+          "default": "workspace_cloning",
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace"
+        }
+      },
+      "required": [
+        "url",
+        "phase",
+        "type"
+      ],
+      "title": "WorkspaceCloning",
+      "type": "object"
+    },
+    "WorkspaceEntry": {
+      "description": "Workspace ``id``, shown as ``label``, at ``path`` on the backend's host, if it has one,\nwhether it's ``read_only``, as another orbit owns its repository, whether it's ``managed``,\na clone orbit made at ``path``, which purging it deletes, its ``sessions`` as the list of\nsessions shows them, the ``agents`` of its enabled roles, with their lanes and defaults,\nand its ``mapped_skills``, those its project's ``[[skills]]`` entries use, in order, each\nonce.",
+      "properties": {
+        "agents": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AgentEntry"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "managed": {
+          "default": false,
+          "title": "Managed",
+          "type": "boolean"
+        },
+        "mapped_skills": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Mapped Skills",
+          "type": "array"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "read_only": {
+          "default": false,
+          "title": "Read Only",
+          "type": "boolean"
+        },
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/SessionSummary"
+          },
+          "title": "Sessions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "sessions"
+      ],
+      "title": "WorkspaceEntry",
+      "type": "object"
+    },
+    "WorkspaceUsage": {
+      "description": "What the turns of the workspace ``workspace`` cost, today and over its lifetime.",
+      "properties": {
+        "lifetime": {
+          "$ref": "#/$defs/Usage"
+        },
+        "today": {
+          "$ref": "#/$defs/Usage"
+        },
+        "workspace": {
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "today",
+        "lifetime",
+        "workspace"
+      ],
+      "title": "WorkspaceUsage",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/CommandEnvelope"
+    },
+    {
+      "$ref": "#/$defs/EventEnvelope"
+    }
+  ],
+  "title": "Orbit protocol",
+  "x-protocol-version": 3
+}

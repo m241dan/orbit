@@ -44,6 +44,7 @@ from orbit.agent.domain.sessions import (
     session_name,
     stored_summary,
     summarize,
+    task_json,
     tasks_summary,
     unreviewed_notes,
 )
@@ -58,6 +59,7 @@ from orbit.protocol import (
     TaskStatus,
     Usage,
 )
+from tests.task_rows_helpers import reread
 
 CREATED = datetime(2026, 10, 7, 9, 5, tzinfo=UTC)
 ACTIVE = datetime(2026, 10, 17, 14, 30, tzinfo=timezone(timedelta(hours=2)))
@@ -97,7 +99,7 @@ def test_the_default_name_drops_the_days_leading_zero_but_pads_the_time() -> Non
 
 
 def test_a_new_record_carries_the_current_format_version() -> None:
-    assert record().version == FORMAT_VERSION == 33
+    assert record().version == FORMAT_VERSION == 34
 
 
 def test_a_record_round_trips_through_json() -> None:
@@ -122,17 +124,17 @@ def test_a_record_round_trips_through_json() -> None:
         tasks=(task("1", "completed", Usage(input_tokens=5, cost_usd=0.5)), task("3")),
         reviews=reviews,
     )
-    assert parse_record(record_json(saved)) == saved
+    assert reread(saved) == saved
 
 
 def test_a_record_without_reviews_round_trips_through_json() -> None:
-    assert parse_record(record_json(record())) == record()
+    assert reread(record()) == record()
 
 
 def test_a_record_round_trips_the_last_task_id_handed_out_through_json() -> None:
     saved = record(tasks=(task("3"),)).model_copy(update={"last_task": 8})
-    reread = parse_record(record_json(saved))
-    assert isinstance(reread, SessionRecord) and reread.last_task == 8
+    read = reread(saved)
+    assert isinstance(read, SessionRecord) and read.last_task == 8
 
 
 def test_text_that_isnt_json_is_unreadable() -> None:
@@ -191,7 +193,7 @@ def version_1(tasks: tuple[TaskState, ...]) -> dict[str, Any]:
     data = json.loads(record_json(record(tasks)))
     assert isinstance(data, dict)
     del data["spent"]
-    return data | {"version": 1}
+    return data | {"version": 1, "tasks": [json.loads(task_json(state)) for state in tasks]}
 
 
 def test_a_version_1_record_has_spent_what_its_tasks_did() -> None:
@@ -346,7 +348,7 @@ def test_a_record_keeps_why_its_tasks_ended() -> None:
         update={"reason": "Unit tests failed", "reason_detail": "1 failed"}
     )
     saved = record(tasks=(ended,))
-    assert parse_record(record_json(saved)) == saved
+    assert reread(saved) == saved
 
 
 def test_a_saved_planner_snapshot_has_no_rounds() -> None:
@@ -360,8 +362,8 @@ def test_a_record_missing_a_field_is_unreadable() -> None:
 
 
 def test_a_record_with_an_invalid_field_is_unreadable() -> None:
-    data = fields() | {"tasks": [{"id": "1"}]}
-    assert parse_record(json.dumps(data)) == Unreadable("tasks.0.task: Field required")
+    read = parse_record(json.dumps(fields()), [json.dumps({"id": "1"})])
+    assert read == Unreadable("tasks.0.task: Field required")
 
 
 def test_a_record_with_a_naive_time_is_unreadable() -> None:
@@ -608,7 +610,7 @@ def test_a_task_waiting_for_the_super_reviewer_is_cancelled_as_its_record_is_rea
         in_role("3", "super-reviewer", "completed"),
         in_role("4", "drift-reviewer", "pending"),
     )
-    read = parse_record(record_json(record(tasks)))
+    read = reread(record(tasks))
     assert isinstance(read, SessionRecord)
     assert [(t.id, t.status, t.reason) for t in read.tasks] == [
         ("1", "cancelled", QUEUED_FOR_RETIRED_ROLE),
@@ -626,7 +628,7 @@ def test_a_super_reviewer_task_cancelled_as_its_record_is_read_is_one_cancelled_
         jobs={"1": ReviewJob(commits=("5555555abc",), round=0, batch=None, whole=True)},
         batches={"1": "b1"},
     )
-    read = parse_record(record_json(record((in_role("1", "super-reviewer", "pending"),), reviews)))
+    read = reread(record((in_role("1", "super-reviewer", "pending"),), reviews))
     assert isinstance(read, SessionRecord)
     assert reviews_cancelled_at_upgrade(read) == ("1",)
     assert unreviewed_notes(read, ("1",)) == (
@@ -635,7 +637,8 @@ def test_a_super_reviewer_task_cancelled_as_its_record_is_read_is_one_cancelled_
 
 
 def test_a_record_whose_tasks_cannot_be_read_is_left_for_validation_to_refuse() -> None:
-    data = json.loads(record_json(record()))
+    # Of a version that holds its tasks itself, as only then may they not be a list.
+    data = json.loads(record_json(record())) | {"version": 33}
     assert isinstance(parse_record(json.dumps(data | {"tasks": "none"})), Unreadable)
     odd = data | {"tasks": ["odd", {"id": "1", "task": "odd", "status": "pending"}]}
     assert isinstance(parse_record(json.dumps(odd)), Unreadable)

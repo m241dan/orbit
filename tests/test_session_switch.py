@@ -13,8 +13,8 @@ from orbit.agent.domain.sessions import (
     REMOVED_ROLE,
     SessionRecord,
     parse_record,
-    record_json,
 )
+from orbit.agent.domain.task_rows import TaskRows
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -89,6 +89,7 @@ from tests.session_builders import (
     store_with,
     switching,
 )
+from tests.task_rows_helpers import held_fields
 
 
 def state(task_id: str, status: TaskStatus) -> TaskState:
@@ -258,7 +259,7 @@ async def test_opening_a_session_drops_its_configurator_tasks_noting_it_once() -
 def as_version_31(record: SessionRecord) -> SessionRecord:
     """``record`` as an orbit at version 31 saved it, without the last task id handed out, read
     back by this one."""
-    data = json.loads(record_json(record))
+    data = held_fields(record)
     del data["last_task"]
     reread = parse_record(json.dumps(data | {"version": 31}))
     assert isinstance(reread, SessionRecord)
@@ -698,10 +699,10 @@ class HeldStore(FakeStore):
         super().__init__()
         self.gate = asyncio.Event()
 
-    async def save(self, record: SessionRecord) -> None:
+    async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         if record.spent != Usage():
             await self.gate.wait()
-        await super().save(record)
+        await super().save(record, changed)
 
 
 async def test_a_planner_turn_cancelled_once_it_finished_ends_once_and_is_saved_spent() -> None:
@@ -779,10 +780,10 @@ class HeldSaves(FakeStore):
         super().__init__()
         self.hold: Holding | None = None
 
-    async def save(self, record: SessionRecord) -> None:
+    async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         if self.hold is not None:
             await self.hold()
-        await super().save(record)
+        await super().save(record, changed)
 
 
 def latest(store: FakeStore) -> dict[str, SessionRecord]:

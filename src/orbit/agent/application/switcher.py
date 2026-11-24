@@ -192,7 +192,8 @@ class SessionSwitcher:
 
     def contents(self) -> Contents:
         """What the session holds now, to save, with what it was opened with in place of the
-        reviews and the work waiting it has no lanes to hold."""
+        reviews and the work waiting it has no lanes to hold, and the changes to its tasks'
+        rows since this was last asked, taken from the board."""
         lane, work = self._parts.lane, self._parts.work
         return Contents(
             role_settings=self._settings.roles,
@@ -209,6 +210,7 @@ class SessionSwitcher:
             last_tool_call=self._parts.tool_calls.last,
             last_task=self._parts.tasks.board.last_id,
             spend=self.spend,
+            changed=self._parts.tasks.board.take_changes(),
         )
 
     async def save(self) -> None:

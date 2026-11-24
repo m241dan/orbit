@@ -45,6 +45,7 @@ from orbit.agent.domain.sessions import (
     viewable,
 )
 from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.task_rows import NO_ROWS, TaskRows, merge_rows
 from orbit.protocol import (
     INTERNAL,
     INVALID,
@@ -183,11 +184,13 @@ class Contents:
     its conversational roles work in, by role, the ``consultations`` pending, the number of the
     last asked (``last_consultation``), the number of the last of its agents'
     calls held for approval (``last_tool_call``), the highest id handed out to one of its tasks
-    (``last_task``), and what its agents spent by role (``spend``)."""
+    (``last_task``), what its agents spent by role (``spend``), and the rows of its tasks
+    ``changed`` since they were last taken. Contents are equal when they hold the same but for
+    their tasks, which their changes tell apart, so telling costs no more as the tasks grow."""
 
     role_settings: Mapping[str, Settings]
     conversations: Mapping[str, SavedConversation]
-    tasks: tuple[TaskState, ...]
+    tasks: tuple[TaskState, ...] = field(compare=False)
     reviews: LaneSnapshot | None
     spent: Usage
     planner_notes: tuple[str, ...] = ()
@@ -199,6 +202,7 @@ class Contents:
     last_task: int = 0
     spend: RoleSpend = field(default_factory=RoleSpend)
     waiting: tuple[SavedWaiting, ...] = ()
+    changed: TaskRows = field(default=NO_ROWS, compare=False)
 
 
 class SessionKeeper:
@@ -234,6 +238,7 @@ class SessionKeeper:
         self.name = default_name(self.created)
         self.used = False
         self._saved: tuple[str, Contents] | None = None  # The name and contents last saved.
+        self._unsaved = NO_ROWS  # The changes to the task rows taken, and not saved since.
         self._locked: bool | None = None  # Whether the lock was taken; None until tried.
         self._closed = False
         self._renaming: _Renaming | None = None  # The rename whose save failed, to retry.
@@ -294,9 +299,11 @@ class SessionKeeper:
             return await self._save(self._store, self._held(contents))
 
     def _held(self, contents: Callable[[], Contents]) -> Contents:
-        """What ``contents`` says the session holds now, marking it used once it has a task."""
+        """What ``contents`` says the session holds now, marking it used once it has a task, and
+        keeping the changes to its tasks' rows it took until they're saved."""
         held = contents()
         self.used = self.used or bool(held.tasks)
+        self._unsaved = merge_rows(self._unsaved, held.changed)
         return held
 
     async def _save(self, store: SessionStore, contents: Contents) -> StoreFailed | None:
@@ -312,8 +319,10 @@ class SessionKeeper:
 
     def _due(self, contents: Contents) -> bool:
         """Whether ``contents`` are to be saved: the session is open, used (as it is once it has
-        a task) and holds something it didn't when it was last saved, its name included."""
-        return not self._closed and self.used and (self.name, contents) != self._saved
+        a task) and holds something it didn't when it was last saved, its name included, or
+        changes to its tasks not saved since."""
+        changed = bool(self._unsaved) or (self.name, contents) != self._saved
+        return not self._closed and self.used and changed
 
     async def _lock(self, store: SessionStore) -> StoreFailed | bool:
         """Lock the session in ``store`` on its first save; returns whether it's locked, or the
@@ -335,8 +344,9 @@ class SessionKeeper:
         return acquired
 
     async def _write(self, store: SessionStore, contents: Contents) -> StoreFailed | None:
-        """Save ``contents`` as the session in ``store``, now its last active time; returns the
-        error when it fails."""
+        """Save ``contents`` as the session in ``store``, now its last active time, writing the
+        rows of the tasks changed since it was last saved, or every task's on its first save;
+        returns the error when it fails, keeping those changes to save next time."""
         record = SessionRecord(
             id=self.id,
             name=self.name,
@@ -358,10 +368,11 @@ class SessionKeeper:
             role_spent=contents.spend.by_role,
             caused_spent=contents.spend.caused,
         )
-        error = await outcome(store.save(record))
+        changed = None if self._saved is None else self._unsaved
+        error = await outcome(store.save(record, changed))
         if isinstance(error, StoreFailed):
             return error
-        self._saved = (record.name, contents)
+        self._saved, self._unsaved = (record.name, contents), NO_ROWS
         return None
 
     async def summaries(self) -> tuple[SessionSummary, ...]:
@@ -590,6 +601,7 @@ class SessionKeeper:
             self._forget(self.id)
         self.id, self.name, self.created = session_id, name, created
         self.used, self._saved, self._locked = False, None, None
+        self._unsaved = NO_ROWS
         return left
 
     def retried(self, contents: Callable[[], Contents]) -> RecordRetry:

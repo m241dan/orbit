@@ -6,8 +6,9 @@ by a single thread: every database call runs there, a statement or a transaction
 caller that's cancelled while awaiting one never leaves the connection mid-transaction. The schema
 and opening it are :mod:`sqlite_schema`'s, the events' log's statements :mod:`sqlite_log`'s, the
 turns' usage :mod:`sqlite_usage`'s, the reports :mod:`sqlite_reports`'s, and copying it to a
-backup :mod:`sqlite_backup`'s; this module holds the sessions', review counts', merge holds' and
-schedules' last-fired times' statements, and runs them all on the database's thread.
+backup :mod:`sqlite_backup`'s; this module holds the sessions' and their tasks' rows', review
+counts', merge holds' and schedules' last-fired times' statements, and runs them all on the
+database's thread.
 
 Session locks are :class:`SessionLocks` lock files in ``locks/<workspace id>`` in the state
 directory, so that a crash leaves no stale lock behind.
@@ -17,11 +18,12 @@ import asyncio
 import logging
 import shutil
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import groupby
 from pathlib import Path
 from typing import Self
 
@@ -44,7 +46,14 @@ from orbit.agent.domain.repository_state import (
     sampled_json,
 )
 from orbit.agent.domain.reviews import SuperReviewCount
-from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record, record_json
+from orbit.agent.domain.sessions import (
+    SessionRecord,
+    Unreadable,
+    parse_record,
+    record_json,
+    task_json,
+)
+from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
 from orbit.agent.external import sqlite_log, sqlite_reports, sqlite_usage
 from orbit.agent.external.session_locks import SessionLocks, check_session_id
@@ -78,6 +87,16 @@ class SessionRow:
 
 
 @dataclass(frozen=True)
+class SavedText:
+    """A saved session's text: its ``id``, its ``record``'s and its ``tasks``' rows', in run
+    order."""
+
+    id: str
+    record: str
+    tasks: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class NewRows:
     """Rows to save unless already saved: the sessions' ``rows`` and the ``review_count``, if
     any."""
@@ -99,6 +118,25 @@ def _review_columns(count: SuperReviewCount) -> tuple[int, str | None, int, str]
         count.super_reviews,
         sampled_json(count.sampled),
     )
+
+
+def _task_columns(
+    workspace: str, session_id: str, rows: Iterable[TaskRow]
+) -> list[tuple[str, str, str, int, str]]:
+    """``rows``, of the session ``session_id`` in the workspace ``workspace``, as the
+    ``session_tasks`` table's columns."""
+    return [
+        (workspace, session_id, row.state.id, row.position, task_json(row.state)) for row in rows
+    ]
+
+
+def _grouped(tasks: Iterable[tuple[str, str]]) -> dict[str, tuple[str, ...]]:
+    """The texts of ``tasks``, pairs of a session's id and a task's text, grouped by session;
+    those of a session together, in order."""
+    return {
+        session_id: tuple(text for _, text in pairs)
+        for session_id, pairs in groupby(tasks, key=lambda pair: pair[0])
+    }
 
 
 def _remove_tree(directory: Path) -> None:
@@ -194,10 +232,14 @@ class SqliteStore:
         except sqlite3.Error as error:
             raise StoreError(self._message(message, error)) from error
 
-    async def save(self, workspace: str, record: SessionRecord) -> None:
+    async def save(
+        self, workspace: str, record: SessionRecord, changed: TaskRows | None = None
+    ) -> None:
+        """Save ``record`` in the workspace ``workspace``, and its tasks, each in a row of its
+        own: every one, or, given ``changed``, only the rows it writes and removes."""
         check_session_id(record.id)
         message = f"Couldn't save the session {record.id} to"
-        await self._or_raise(message, self._save, workspace, record, write=True)
+        await self._or_raise(message, self._save, workspace, record, changed, write=True)
 
     async def load(self, workspace: str, session_id: str) -> SessionRecord | Unreadable:
         check_session_id(session_id)
@@ -526,20 +568,55 @@ class SqliteStore:
         if self._connection is not None:
             self._connection.close()
 
-    def _save(self, workspace: str, record: SessionRecord) -> None:
+    def _save(self, workspace: str, record: SessionRecord, changed: TaskRows | None) -> None:
+        with transaction(self._db):
+            self._db.execute(
+                """INSERT INTO sessions (workspace_id, id, name, last_active, record)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (workspace_id, id) DO UPDATE SET
+                    name = excluded.name, last_active = excluded.last_active,
+                    record = excluded.record
+                """,
+                (
+                    workspace,
+                    record.id,
+                    record.name,
+                    record.last_active.isoformat(),
+                    record_json(record),
+                ),
+            )
+            if changed is None:
+                self._replace_tasks(workspace, record)
+            else:
+                self._change_tasks(workspace, record.id, changed)
+
+    def _replace_tasks(self, workspace: str, record: SessionRecord) -> None:
+        """Make ``record``'s tasks those saved with it, each in its row."""
         self._db.execute(
-            """INSERT INTO sessions (workspace_id, id, name, last_active, record)
+            "DELETE FROM session_tasks WHERE workspace_id = ? AND session_id = ?",
+            (workspace, record.id),
+        )
+        rows = (TaskRow(position, state) for position, state in enumerate(record.tasks))
+        self._db.executemany(
+            """INSERT INTO session_tasks (workspace_id, session_id, task_id, position, task)
+            VALUES (?, ?, ?, ?, ?)""",
+            _task_columns(workspace, record.id, rows),
+        )
+
+    def _change_tasks(self, workspace: str, session_id: str, changed: TaskRows) -> None:
+        """Write the rows of the session ``session_id``'s tasks ``changed`` writes, and delete
+        those it removes."""
+        self._db.executemany(
+            """INSERT INTO session_tasks (workspace_id, session_id, task_id, position, task)
             VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (workspace_id, id) DO UPDATE SET
-                name = excluded.name, last_active = excluded.last_active, record = excluded.record
-            """,
-            (
-                workspace,
-                record.id,
-                record.name,
-                record.last_active.isoformat(),
-                record_json(record),
-            ),
+            ON CONFLICT (workspace_id, session_id, task_id) DO UPDATE SET
+                position = excluded.position, task = excluded.task""",
+            _task_columns(workspace, session_id, changed.written.values()),
+        )
+        self._db.executemany(
+            """DELETE FROM session_tasks
+            WHERE workspace_id = ? AND session_id = ? AND task_id = ?""",
+            [(workspace, session_id, task_id) for task_id in changed.removed],
         )
 
     def _insert_new(
@@ -574,14 +651,30 @@ class SqliteStore:
             "SELECT record FROM sessions WHERE workspace_id = ? AND id = ?",
             (workspace, session_id),
         ).fetchone()
-        return Unreadable("it isn't saved") if row is None else parse_record(str(row[0]))
+        if row is None:
+            return Unreadable("it isn't saved")
+        tasks = self._db.execute(
+            """SELECT task FROM session_tasks WHERE workspace_id = ? AND session_id = ?
+            ORDER BY position""",
+            (workspace, session_id),
+        )
+        return parse_record(str(row[0]), [str(text) for (text,) in tasks])
 
-    def _rows(self, workspace: str) -> list[tuple[str, str]]:
+    def _rows(self, workspace: str) -> list[SavedText]:
         rows = self._db.execute(
             "SELECT id, record FROM sessions WHERE workspace_id = ? ORDER BY id",
             (workspace,),
+        ).fetchall()
+        tasks = self._db.execute(
+            """SELECT session_id, task FROM session_tasks WHERE workspace_id = ?
+            ORDER BY session_id, position""",
+            (workspace,),
         )
-        return [(str(session_id), str(text)) for session_id, text in rows]
+        grouped = _grouped((str(session_id), str(text)) for session_id, text in tasks)
+        return [
+            SavedText(str(session_id), str(text), grouped.get(str(session_id), ()))
+            for session_id, text in rows
+        ]
 
     def _append(self, workspace: str, session_id: str, envelopes: Sequence[EventEnvelope]) -> int:
         """Add ``envelopes`` to the session ``session_id``'s log, but for those whose ``seq`` it
@@ -624,6 +717,10 @@ class SqliteStore:
     def _delete(self, workspace: str, session_id: str) -> None:
         with transaction(self._db):
             sqlite_log.forget_log(self._db, workspace, session_id)
+            self._db.execute(
+                "DELETE FROM session_tasks WHERE workspace_id = ? AND session_id = ?",
+                (workspace, session_id),
+            )
             self._db.execute(
                 "DELETE FROM sessions WHERE workspace_id = ? AND id = ?",
                 (workspace, session_id),
@@ -693,7 +790,7 @@ class SqliteStore:
         )
 
     def _listed(
-        self, workspace: str, locks: SessionLocks, rows: list[tuple[str, str]]
+        self, workspace: str, locks: SessionLocks, rows: list[SavedText]
     ) -> list[StoredSession]:
         """The sessions of the workspace ``workspace`` saved as ``rows``, each marked locked when
         another orbit holds it in ``locks``.
@@ -704,8 +801,10 @@ class SqliteStore:
             self._lock_dir(workspace).mkdir(parents=True, exist_ok=True)
             with locks.checking():
                 return [
-                    StoredSession(session_id, parse_record(text), locks.held_elsewhere(session_id))
-                    for session_id, text in rows
+                    StoredSession(
+                        row.id, parse_record(row.record, row.tasks), locks.held_elsewhere(row.id)
+                    )
+                    for row in rows
                 ]
         except OSError as error:
             message = f"Couldn't list the sessions in {self._database}: their locks can't be"
@@ -732,8 +831,8 @@ class WorkspaceStore:
         """Where turns' usage is recorded: the store, shared by every workspace."""
         return self._store
 
-    async def save(self, record: SessionRecord) -> None:
-        await self._store.save(self._id, record)
+    async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
+        await self._store.save(self._id, record, changed)
 
     async def load(self, session_id: str) -> SessionRecord | Unreadable:
         return await self._store.load(self._id, session_id)

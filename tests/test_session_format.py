@@ -32,6 +32,7 @@ from orbit.agent.domain.sessions import (
     Unreadable,
     parse_record,
     record_json,
+    task_json,
 )
 from orbit.protocol import (
     INVALID,
@@ -46,6 +47,7 @@ from orbit.protocol import (
     edit_refusal,
 )
 from tests.session_builders import review_count_json
+from tests.task_rows_helpers import reread
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -55,9 +57,10 @@ BUMP = (
     "and a test that the old fixture migrates to it."
 )
 
-# Never edit these for a format change: they're what orbits at versions 1 to 33 wrote, and
-# they still need to read. A new version gets its own fixture (session-v34.json) and a
-# migration test from the last one.
+# Never edit these for a format change: they're what orbits at versions 1 to 34 wrote, and
+# they still need to read. A new version gets its own fixture (session-v35.json) and a
+# migration test from the last one. From version 34 on, a fixture holds the ``record`` and its
+# ``tasks``' rows apart, as they're saved.
 SESSION_V1 = FIXTURES / "session-v1.json"
 SESSION_V2 = FIXTURES / "session-v2.json"
 SESSION_V3 = FIXTURES / "session-v3.json"
@@ -91,6 +94,7 @@ SESSION_V30 = FIXTURES / "session-v30.json"
 SESSION_V31 = FIXTURES / "session-v31.json"
 SESSION_V32 = FIXTURES / "session-v32.json"
 SESSION_V33 = FIXTURES / "session-v33.json"
+SESSION_V34 = FIXTURES / "session-v34.json"
 
 COUNT_CHANGED = (
     "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
@@ -205,7 +209,7 @@ def expected(
     lane: LaneSnapshot | None = None,
 ) -> SessionRecord:
     return SessionRecord(
-        version=33,
+        version=34,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -822,14 +826,44 @@ def picking_depth() -> SessionRecord:
     return removing().model_copy(update={"planner_depth": "product"})
 
 
-def test_a_version_33_session_file_reads_as_its_record() -> None:
+def test_a_version_33_session_file_migrates_to_the_same_record_its_tasks_held_in_it() -> None:
     assert parse_record(SESSION_V33.read_text(encoding="utf-8")) == picking_depth()
 
 
-def test_a_session_record_is_written_in_the_version_33_format() -> None:
-    written = json.loads(record_json(picking_depth()))
-    golden = json.loads(SESSION_V33.read_text(encoding="utf-8"))
-    assert written == golden, BUMP.format(fixture=SESSION_V33.name)
+def golden_rows() -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The version 34 fixture: the record, and its tasks' rows."""
+    golden = json.loads(SESSION_V34.read_text(encoding="utf-8"))
+    return golden["record"], golden["tasks"]
+
+
+def test_a_version_34_session_reads_as_its_record_holding_its_tasks_rows() -> None:
+    record, rows = golden_rows()
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == picking_depth()
+
+
+def test_a_session_record_is_written_in_the_version_34_format_its_tasks_in_rows() -> None:
+    record = picking_depth()
+    written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V34.name)
+
+
+def test_a_version_34_record_holds_the_tasks_of_its_rows_not_its_own() -> None:
+    record, rows = golden_rows()
+    read = parse_record(json.dumps(record | {"tasks": rows}), [json.dumps(rows[1])])
+    assert isinstance(read, SessionRecord) and [t.id for t in read.tasks] == ["2"]
+
+
+def test_a_version_33_record_holds_its_own_tasks_whatever_rows_it_has() -> None:
+    _, rows = golden_rows()
+    read = parse_record(SESSION_V33.read_text(encoding="utf-8"), [json.dumps(rows[1])])
+    assert read == picking_depth()
+
+
+def test_a_record_with_a_task_row_that_isnt_json_is_unreadable() -> None:
+    record, _ = golden_rows()
+    read = parse_record(json.dumps(record), ["{not json"])
+    assert isinstance(read, Unreadable) and read.reason.startswith("a task's row isn't JSON:")
 
 
 def test_a_review_of_a_sets_report_reads_back_as_it_was_written() -> None:
@@ -838,11 +872,11 @@ def test_a_review_of_a_sets_report_reads_back_as_it_was_written() -> None:
     assert lane is not None
     job = ReviewJob(commits=("c9",), round=0, batch=None, check_set="mutation")
     reported = record.model_copy(update={"reviews": lane.model_copy(update={"jobs": {"8": job}})})
-    assert parse_record(record_json(reported)) == reported
+    assert reread(reported) == reported
 
 
 def test_a_record_with_work_waiting_of_no_commits_is_unreadable() -> None:
-    golden = json.loads(SESSION_V33.read_text(encoding="utf-8"))
+    golden, _ = golden_rows()
     golden["waiting"][0]["count"] = 0
     record = parse_record(json.dumps(golden))
     assert isinstance(record, Unreadable) and record.reason.startswith("waiting.0.count:")

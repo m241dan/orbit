@@ -16,7 +16,7 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
     ReviewLimits,
 )
-from orbit.agent.domain.sessions import SessionRecord, parse_record, record_json
+from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
@@ -51,6 +51,7 @@ from tests.agent_fakes import (
     settle,
 )
 from tests.session_builders import last_of, messages, opened, saved, store_with, switching
+from tests.task_rows_helpers import reread
 
 SUPER_TASKS = [(role, SUPER_REVIEW, None, "completed") for role in SUPER_LENS_REVIEWERS]
 """The three lens tasks a super review queues, as they end."""
@@ -189,7 +190,7 @@ def saved_with_a_super_reviewer_waiting() -> SessionRecord:
 async def test_a_super_reviewer_task_waiting_in_a_saved_session_is_cancelled_with_a_notice() -> (
     None
 ):
-    record = parse_record(record_json(saved_with_a_super_reviewer_waiting()))
+    record = reread(saved_with_a_super_reviewer_waiting())
     assert isinstance(record, SessionRecord)
     store = store_with(record)
     session, _ = switching(store)

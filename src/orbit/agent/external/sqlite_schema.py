@@ -159,6 +159,18 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         # trigger name of ISO times; none for the counts saved before schedules were kept.
         "ALTER TABLE reviews ADD COLUMN fired TEXT NOT NULL DEFAULT '{}'",
     ),
+    (
+        # Each saved session's tasks, a row each, at its position in run order, from 0, as JSON;
+        # a record saved before keeps its tasks itself, until it's saved again.
+        """CREATE TABLE session_tasks (
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            session_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            task TEXT NOT NULL,
+            PRIMARY KEY (workspace_id, session_id, task_id)
+        )""",
+    ),
 )
 
 

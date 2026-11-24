@@ -27,6 +27,7 @@ from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
 from orbit.agent.domain.sessions import OPEN_UNDELETABLE, OPEN_UNRENAMABLE, SessionRecord
 from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.external.session_locks import SessionLocks
 from orbit.protocol import (
     BUSY,
@@ -39,10 +40,11 @@ from orbit.protocol import (
     ErrorOccurred,
     Notice,
     Settings,
+    TaskState,
     Usage,
 )
 from tests.agent_fakes import HALTED, START, FakeHalt, FakeStore, Ticks
-from tests.keeper_fakes import EMPTY, TASK, WITH_TASK, Published, save
+from tests.keeper_fakes import EMPTY, TASK, WITH_TASK, WITHOUT_TASK, Published, save
 from tests.session_builders import on_claude
 from tests.waiting import eventually
 
@@ -156,7 +158,7 @@ async def test_a_session_that_had_a_task_stays_used_without_it() -> None:
     store = FakeStore()
     keeper, _ = keeper_for(store)
     await save(keeper, WITH_TASK)
-    await save(keeper, EMPTY)
+    await save(keeper, WITHOUT_TASK)
     assert [r.tasks for r in store.saved] == [(TASK,), ()]
 
 
@@ -172,7 +174,7 @@ async def test_each_save_is_last_active_when_it_was_saved() -> None:
     store = FakeStore()
     keeper, _ = keeper_for(store)
     await save(keeper, WITH_TASK)
-    await save(keeper, EMPTY)
+    await save(keeper, WITHOUT_TASK)
     assert [r.last_active for r in store.saved] == [
         START + timedelta(minutes=1),
         START + timedelta(minutes=2),
@@ -186,7 +188,7 @@ async def test_saves_at_once_are_written_in_turn_the_newest_last() -> None:
     current = [WITH_TASK]
     first = asyncio.ensure_future(keeper.save(lambda: current[0]))
     await asyncio.sleep(0)  # The first save is writing.
-    current[0] = EMPTY
+    current[0] = WITHOUT_TASK
     await asyncio.gather(first, keeper.save(lambda: current[0]))
     assert [r.tasks for r in store.saved] == [(TASK,), ()]
 
@@ -199,10 +201,10 @@ class HeldStore(FakeStore):
         self.begun = asyncio.Event()
         self.go_on = asyncio.Event()
 
-    async def save(self, record: SessionRecord) -> None:
+    async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         self.begun.set()
         await self.go_on.wait()
-        await super().save(record)
+        await super().save(record, changed)
 
 
 async def test_a_rename_while_a_save_is_written_is_saved_after_it() -> None:
@@ -429,7 +431,7 @@ async def test_saves_that_work_tell_the_halt_nothing() -> None:
     store = FakeStore()
     keeper, halt = halting_keeper(store)
     await save(keeper, WITH_TASK)
-    await save(keeper, EMPTY)
+    await save(keeper, WITHOUT_TASK)
     assert halt.failures == [] and len(store.saved) == 2
 
 
@@ -1069,3 +1071,59 @@ async def test_a_session_halted_as_an_open_catches_up_keeps_the_logged_events_it
     opened = await keeper.open("other", loads)
     assert isinstance(opened, Opened) and opened.left == Left(None)
     assert keeper.id == "other" and forgotten == []
+
+
+# The rows of the session's tasks each save writes
+
+SECOND = TaskState(id="2", task=TASK.task)
+
+
+def changing(*states: TaskState) -> Contents:
+    """Holding :data:`TASK` and :data:`SECOND`, with ``states``' rows changed since last taken."""
+    rows = {state.id: TaskRow(int(state.id) - 1, state) for state in states}
+    return replace(EMPTY, tasks=(TASK, SECOND), changed=TaskRows(written=rows))
+
+
+async def test_the_first_save_of_a_session_writes_every_tasks_row() -> None:
+    store = FakeStore()
+    keeper, _ = keeper_for(store)
+    await save(keeper, changing(SECOND))
+    assert store.changes == [None]
+
+
+async def test_a_later_save_writes_only_the_rows_changed_since_the_last() -> None:
+    store = FakeStore()
+    keeper, _ = keeper_for(store)
+    await save(keeper, WITH_TASK)
+    await save(keeper, changing(SECOND))
+    assert store.changes == [None, changing(SECOND).changed]
+    assert store.last.tasks == (TASK, SECOND)
+
+
+async def test_a_failed_save_writes_its_changed_rows_with_the_next() -> None:
+    store = FakeStore()
+    keeper, _ = keeper_for(store)
+    await save(keeper, WITH_TASK)
+    store.failure = "disk full"
+    await save(keeper, changing(TASK))
+    store.failure = None
+    assert await keeper.retry(lambda: changing(SECOND)) is None
+    assert store.changes == [None, changing(TASK, SECOND).changed]
+
+
+async def test_rows_written_are_not_written_again() -> None:
+    store = FakeStore()
+    keeper, _ = keeper_for(store)
+    await save(keeper, WITH_TASK)
+    await save(keeper, changing(SECOND))
+    await save(keeper, changing())
+    assert len(store.saved) == 2
+
+
+async def test_a_new_session_writes_every_tasks_row_on_its_first_save() -> None:
+    store = FakeStore()
+    keeper, _ = keeper_for(store)
+    await save(keeper, WITH_TASK)
+    await keeper.renew(None, no_commit)
+    await save(keeper, changing(SECOND))
+    assert store.changes == [None, None]
