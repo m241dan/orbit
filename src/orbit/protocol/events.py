@@ -24,6 +24,7 @@ from orbit.protocol.models import (
     Activity,
     Effort,
     MergeHold,
+    PlannerDepth,
     SessionRef,
     SessionState,
     SessionSummary,
@@ -58,6 +59,16 @@ class SettingsChanged(_Message):
     model_choices: tuple[str, ...] = ()
     role: str = PLANNER
     model_ids: dict[str, str] = Field(default_factory=dict)
+
+
+class PlannerDepthChanged(_Message):
+    """The depth the session picks for the planner, ``depth``, none for its role's, sent after
+    every change to it and after the planner's conversation is reset, with the depth it asks at,
+    ``in_effect``: the one picked, else its role's, else ``behaviour``."""
+
+    type: Literal["planner_depth_changed"] = "planner_depth_changed"
+    depth: PlannerDepth | None = None
+    in_effect: PlannerDepth
 
 
 # Turn events carry ``agent_id`` when an agent runs the turn, and none when orbit ends it itself.
@@ -492,6 +503,8 @@ class Snapshot(_Message):
     each role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the
     named sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the
     tasks whose verified work waits in the coder's tree for them to lift, in the order it lands.
+    ``planner_depth`` is the depth the session picks for the planner, none for its role's, and
+    ``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.
     """
 
     type: Literal["snapshot"] = "snapshot"
@@ -520,6 +533,8 @@ class Snapshot(_Message):
     caused_spent: dict[str, dict[str, Usage]] = Field(default_factory=dict)
     merge_holds: tuple[MergeHold, ...] = ()
     waiting_to_merge: tuple[str, ...] = ()
+    planner_depth: PlannerDepth | None = None
+    planner_depth_in_effect: PlannerDepth = "behaviour"
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
     @field_validator("transcript", mode="before")
@@ -855,6 +870,7 @@ class ReportShown(_Message):
 
 Event = Annotated[
     SettingsChanged
+    | PlannerDepthChanged
     | TurnStarted
     | AssistantMessage
     | ToolCallStarted

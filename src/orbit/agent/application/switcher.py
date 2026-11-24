@@ -202,6 +202,7 @@ class SessionSwitcher:
             reviews=lane.snapshot() if lane else self._kept_reviews,
             spent=self.spent,
             planner_notes=self._parts.seats.notes,
+            planner_depth=self._settings.depth,
             copies=self._parts.seats.copies,
             consultations=self._parts.seats.consultations,
             last_consultation=self._parts.seats.last_consultation,
@@ -315,7 +316,7 @@ class SessionSwitcher:
         tasks = interrupted(record.tasks)[0]
         self.spent = record.spent
         self.spend = RoleSpend(record.role_spent, record.caused_spent)
-        self._settings.resume(record.role_settings)
+        self._settings.resume(record.role_settings, record.planner_depth)
         self._hold(tasks, record)
 
     def _clear(self) -> None:

@@ -119,6 +119,7 @@ from orbit.agent.domain.verification import VerificationStep
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     INVALID,
+    PLANNER,
     REVIEW_ROLES,
     TASK_CHECKS,
     ActivateSession,
@@ -367,7 +368,9 @@ class WorkspaceHost:
             parts.sleep,
         )
         settings = parts.settings or Settings()
-        self._settings = SessionSettings(settings, parts.pinned, self._model_aliases)
+        self._settings = SessionSettings(
+            settings, parts.pinned, self._model_aliases, self._planner_role
+        )
         self._storage = parts.storage
         self._halt = self._storage_halt()
         self._gate = SessionGate(
@@ -468,6 +471,7 @@ class WorkspaceHost:
             agents, self._publish_agents, parts.telemetry, parts.workspace_id, self._tool_calls
         )
         desk.session = lambda: self._keeper.id
+        desk.planner_depth = lambda: self._settings.depth
         return desk
 
     def _conversation_seats(self) -> ConversationSeats:
@@ -956,6 +960,10 @@ class WorkspaceHost:
         """The models role ``role``'s agents may be given, those its runtime takes; none
         without agents, or if they aren't known."""
         return self._desk.agents.model_aliases(role) if self._desk else None
+
+    def _planner_role(self) -> Role | None:
+        """The planner's role as it is now; none without agents or a planner role."""
+        return self._desk.agents.roles.get(PLANNER) if self._desk else None
 
     @property
     def agents(self) -> Agents | None:

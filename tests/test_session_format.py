@@ -55,8 +55,8 @@ BUMP = (
     "and a test that the old fixture migrates to it."
 )
 
-# Never edit these for a format change: they're what orbits at versions 1 to 32 wrote, and
-# they still need to read. A new version gets its own fixture (session-v33.json) and a
+# Never edit these for a format change: they're what orbits at versions 1 to 33 wrote, and
+# they still need to read. A new version gets its own fixture (session-v34.json) and a
 # migration test from the last one.
 SESSION_V1 = FIXTURES / "session-v1.json"
 SESSION_V2 = FIXTURES / "session-v2.json"
@@ -90,6 +90,7 @@ SESSION_V29 = FIXTURES / "session-v29.json"
 SESSION_V30 = FIXTURES / "session-v30.json"
 SESSION_V31 = FIXTURES / "session-v31.json"
 SESSION_V32 = FIXTURES / "session-v32.json"
+SESSION_V33 = FIXTURES / "session-v33.json"
 
 COUNT_CHANGED = (
     "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
@@ -204,7 +205,7 @@ def expected(
     lane: LaneSnapshot | None = None,
 ) -> SessionRecord:
     return SessionRecord(
-        version=32,
+        version=33,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -809,14 +810,26 @@ def removing() -> SessionRecord:
     return holding_calls().model_copy(update={"last_task": 7})
 
 
-def test_a_version_32_session_file_reads_as_its_record() -> None:
-    assert parse_record(SESSION_V32.read_text(encoding="utf-8")) == removing()
+def test_a_version_32_session_file_migrates_to_no_planner_depth() -> None:
+    record = parse_record(SESSION_V32.read_text(encoding="utf-8"))
+    assert record == removing()
+    assert isinstance(record, SessionRecord) and record.planner_depth is None
 
 
-def test_a_session_record_is_written_in_the_version_32_format() -> None:
-    written = json.loads(record_json(removing()))
-    golden = json.loads(SESSION_V32.read_text(encoding="utf-8"))
-    assert written == golden, BUMP.format(fixture=SESSION_V32.name)
+def picking_depth() -> SessionRecord:
+    """The golden record as version 33 keeps it, having picked the product depth for the
+    planner."""
+    return removing().model_copy(update={"planner_depth": "product"})
+
+
+def test_a_version_33_session_file_reads_as_its_record() -> None:
+    assert parse_record(SESSION_V33.read_text(encoding="utf-8")) == picking_depth()
+
+
+def test_a_session_record_is_written_in_the_version_33_format() -> None:
+    written = json.loads(record_json(picking_depth()))
+    golden = json.loads(SESSION_V33.read_text(encoding="utf-8"))
+    assert written == golden, BUMP.format(fixture=SESSION_V33.name)
 
 
 def test_a_review_of_a_sets_report_reads_back_as_it_was_written() -> None:
@@ -829,7 +842,7 @@ def test_a_review_of_a_sets_report_reads_back_as_it_was_written() -> None:
 
 
 def test_a_record_with_work_waiting_of_no_commits_is_unreadable() -> None:
-    golden = json.loads(SESSION_V32.read_text(encoding="utf-8"))
+    golden = json.loads(SESSION_V33.read_text(encoding="utf-8"))
     golden["waiting"][0]["count"] = 0
     record = parse_record(json.dumps(golden))
     assert isinstance(record, Unreadable) and record.reason.startswith("waiting.0.count:")

@@ -38,6 +38,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     Notice,
+    PlannerDepth,
     Settings,
     TurnEndReason,
 )
@@ -274,6 +275,18 @@ class PlannerSeat:
         """Have the planner, if there is one, hear ``note`` ahead of its next prompt."""
         if self._planner is not None:
             self._planner.tell(note)
+
+    def change_depth(self, depth: PlannerDepth) -> None:
+        """Have the planner, if there is one, hear with its next prompt that it asks at
+        ``depth`` now, as :meth:`PlannerChat.change_depth` says."""
+        if self._planner is not None:
+            self._planner.change_depth(depth)
+
+    @property
+    def has_conversation(self) -> bool:
+        """Whether there's a conversation a reset would end: the planner's, or one opened from
+        another runtime than its role's."""
+        return self._planner is not None and self._has_conversation(self._planner)
 
     async def submit(self, text: str, settings: Settings) -> None:
         """Start a turn of the planner's conversation on ``text`` with ``settings``, in its

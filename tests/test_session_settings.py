@@ -1,8 +1,9 @@
 """Tests for the settings of the session open, by conversational role."""
 
 from orbit.agent.application.settings import SessionSettings
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE, ModelAliases, starting_with
-from orbit.protocol import PLANNER, Settings, SettingsChanged
+from orbit.protocol import PLANNER, PlannerDepthChanged, Settings, SettingsChanged
 
 GIVEN = Settings(model="opus", tool_access="restricted")
 SAVED = Settings(model="sonnet", tool_access="full")
@@ -128,3 +129,48 @@ def test_changed_for_a_role_carries_its_settings_and_its_runtimes_choices() -> N
         model_ids={"auto": "kiro-auto"},
     )
     assert settings.changed("architect") == changed
+
+
+def technical_planner() -> Role | None:
+    """A planner's role whose config sets the technical depth."""
+    return Role(instructions="Plan.", depth="technical")
+
+
+def test_the_planners_depth_starts_unpicked_at_its_roles() -> None:
+    settings = SessionSettings(GIVEN, planner=technical_planner)
+    assert (settings.depth, settings.depth_in_effect) == (None, "technical")
+
+
+def test_without_a_planners_role_the_depth_in_effect_is_behaviour() -> None:
+    assert SessionSettings(GIVEN).depth_in_effect == "behaviour"
+
+
+def test_a_picked_depth_is_in_effect_over_the_roles() -> None:
+    settings = SessionSettings(GIVEN, planner=technical_planner)
+    settings.pick_depth("product")
+    assert (settings.depth, settings.depth_in_effect) == ("product", "product")
+
+
+def test_the_depth_in_effect_of_another_pick_is_that_pick_else_the_roles() -> None:
+    settings = SessionSettings(GIVEN, planner=technical_planner)
+    assert (settings.in_effect("product"), settings.in_effect(None)) == ("product", "technical")
+
+
+def test_depth_changed_carries_the_pick_and_the_depth_in_effect() -> None:
+    settings = SessionSettings(GIVEN, planner=technical_planner)
+    assert settings.depth_changed() == PlannerDepthChanged(depth=None, in_effect="technical")
+    settings.pick_depth("behaviour")
+    assert settings.depth_changed() == PlannerDepthChanged(depth="behaviour", in_effect="behaviour")
+
+
+def test_resume_takes_the_saved_depth() -> None:
+    settings = SessionSettings(GIVEN)
+    settings.resume({}, "product")
+    assert settings.depth == "product"
+
+
+def test_resume_without_a_saved_depth_unpicks_it() -> None:
+    settings = SessionSettings(GIVEN)
+    settings.pick_depth("product")
+    settings.resume({PLANNER: SAVED})
+    assert settings.depth is None

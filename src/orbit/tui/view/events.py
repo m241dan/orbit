@@ -26,6 +26,7 @@ from orbit.protocol import (
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
+    PlannerDepthChanged,
     ReportShown,
     ReportsListed,
     ReviewStatus,
@@ -78,6 +79,7 @@ settling."""
 
 StateEvent = (
     SettingsChanged
+    | PlannerDepthChanged
     | BusyChanged
     | TasksChanged
     | TaskChanged

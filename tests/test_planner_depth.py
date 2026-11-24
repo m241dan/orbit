@@ -1,5 +1,6 @@
 """The planner's depth: the text of the depth in effect follows the planner's instructions in
-every turn's launch, whatever its instructions are, and no other role is told one."""
+every turn's launch, whatever its instructions are, and no other role is told one; the session
+picks one over its role's, saving it, and the planner hears of a change with its next prompt."""
 
 import asyncio
 from collections.abc import Mapping
@@ -10,29 +11,51 @@ import pytest
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply
-from orbit.agent.domain.roles import Role
+from orbit.agent.domain.roles import Role, depth_note
 from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.protocol import (
+    NOT_ACTIVE,
     PLANNER,
     REVIEWER,
+    ActivateSession,
+    Attach,
+    Command,
+    CommandAccepted,
+    CommandRefused,
     ConversationReset,
     Event,
     PlannerDepth,
+    PlannerDepthChanged,
     ResetConversation,
+    SendMessage,
+    SetPlannerDepth,
     Settings,
+    Snapshot,
+    TurnStarted,
+    UpdateSettings,
 )
 from tests.agent_fakes import (
+    OWNER,
     ROLES,
+    WORKSPACE,
+    FakeStore,
+    ScriptedLauncher,
     agents_for,
     chats,
     claims_done,
     events_until,
+    gated_planner,
     of_type,
     plan,
     run,
     send,
     session_for,
+    snapshot_of,
+    until_idle,
 )
+from tests.attach_fakes import outcome, snapshot_in, stored, viewing, workspace
+from tests.connection_helpers import joined, received, say
+from tests.session_builders import last_of, opened, saved, store_with, switching
 
 DEPTHS: Mapping[PlannerDepth, str] = {
     "technical": "## Depth: technical\n\nAsk about the design too.",
@@ -130,3 +153,232 @@ async def test_a_reviewer_is_told_no_depth() -> None:
     launch = await desk.launch(reviewer, "Review.", Settings(), ".")
     await desk.stop()
     assert launch.instructions == "You are orbit's reviewer."
+
+
+def picking_session(
+    roles: Mapping[str, Role] | None = None, **options: Any
+) -> tuple[WorkspaceHost, ScriptedLauncher]:
+    """A session whose planner's role sets the technical depth, unless ``roles`` say otherwise,
+    told :data:`DEPTHS`, chatting through every turn; ``options`` go to :func:`session_for`."""
+    session, _, launcher = session_for(
+        roles=planner_at("technical") if roles is None else roles,
+        planner_depths=DEPTHS,
+        **options,
+    )
+    launcher.planner_turns = [chats] * 4
+    return session, launcher
+
+
+async def pick(session: WorkspaceHost, depth: PlannerDepth | None) -> list[Event]:
+    """The events from picking ``depth`` for the planner of ``session`` until it's accepted."""
+    await send(session, SetPlannerDepth(depth=depth))
+    return await events_until(session, of_type(CommandAccepted))
+
+
+def prompts(launcher: ScriptedLauncher) -> list[str]:
+    """What each turn ``launcher`` launched was prompted with, but the first, in order."""
+    return [launch.prompt for launch in launcher.launches[1:]]
+
+
+async def test_picking_a_depth_publishes_it_saves_it_and_the_next_turn_asks_at_it() -> None:
+    store = FakeStore()
+    session, launcher = picking_session(store=store)
+    await plan(session, "Plan.")
+    events = await pick(session, "product")
+    picked = store.last.planner_depth
+    await plan(session, "Go on.")
+    await session.close()
+    assert PlannerDepthChanged(depth="product", in_effect="product") in events
+    assert picked == "product"
+    assert launcher.launches[-1].instructions.endswith(DEPTHS["product"])
+
+
+async def test_the_prompt_after_a_change_carries_its_note_first_and_the_one_after_none() -> None:
+    session, launcher = picking_session()
+    await plan(session, "Plan.")
+    await pick(session, "product")
+    await plan(session, "Go on.")
+    await plan(session, "And then.")
+    await session.close()
+    note = depth_note("technical", "product")
+    assert prompts(launcher) == [f"{note}\n\nGo on.", "And then."]
+
+
+async def test_a_change_made_as_the_planner_answers_is_heard_only_with_the_next_prompt() -> None:
+    gate = asyncio.Event()
+    session, launcher = picking_session()
+    launcher.planner_turns = [chats, gated_planner(gate), chats]
+    await plan(session, "Plan.")
+    await send(session, SendMessage(agent=PLANNER, text="Go on."))
+    await events_until(session, of_type(TurnStarted))
+    events = await pick(session, "product")
+    gate.set()
+    await until_idle(session, None)
+    await plan(session, "And then.")
+    await session.close()
+    assert PlannerDepthChanged(depth="product", in_effect="product") in events
+    note = depth_note("technical", "product")
+    assert prompts(launcher) == ["Go on.", f"{note}\n\nAnd then."]
+
+
+@pytest.mark.parametrize(
+    ("picks", "heard"),
+    [
+        (("product", "behaviour"), f"{depth_note('technical', 'behaviour')}\n\nGo on."),
+        (("product", "technical"), "Go on."),
+    ],
+    ids=["to another depth", "back to the depth last heard"],
+)
+async def test_changes_before_a_prompt_leave_one_note_from_the_depth_last_heard(
+    picks: tuple[PlannerDepth, ...], heard: str
+) -> None:
+    session, launcher = picking_session()
+    await plan(session, "Plan.")
+    for depth in picks:
+        await pick(session, depth)
+    await plan(session, "Go on.")
+    await session.close()
+    assert prompts(launcher) == [heard]
+
+
+def tell(session: WorkspaceHost, note: str) -> None:
+    """Have the planner of ``session`` hear ``note`` with its next prompt, as orbit tells it of
+    a record that moved."""
+    session._seats.tell(note)
+
+
+async def test_a_depth_note_keeps_its_place_among_the_others_as_it_changes() -> None:
+    session, launcher = picking_session()
+    await plan(session, "Plan.")
+    tell(session, "First.")
+    await pick(session, "product")
+    tell(session, "Last.")
+    await pick(session, "behaviour")
+    await plan(session, "Go on.")
+    await session.close()
+    note = depth_note("technical", "behaviour")
+    assert prompts(launcher) == [f"First.\n\n{note}\n\nLast.\n\nGo on."]
+
+
+async def test_a_depth_picked_before_the_first_prompt_is_asked_at_without_a_note() -> None:
+    session, launcher = picking_session()
+    await pick(session, "product")
+    await plan(session, "Plan.")
+    await session.close()
+    [launch] = launcher.launches
+    assert "changed your depth" not in launch.prompt
+    assert launch.instructions.endswith(DEPTHS["product"])
+
+
+async def test_picking_the_depth_in_effect_publishes_it_but_queues_no_note() -> None:
+    session, launcher = picking_session(ROLES)
+    await plan(session, "Plan.")
+    events = await pick(session, "behaviour")
+    await plan(session, "Go on.")
+    await session.close()
+    assert PlannerDepthChanged(depth="behaviour", in_effect="behaviour") in events
+    assert prompts(launcher) == ["Go on."]
+
+
+async def test_picking_no_depth_returns_to_the_roles_saying_which_it_is() -> None:
+    session, _ = picking_session()
+    await pick(session, "product")
+    events = await pick(session, None)
+    await session.close()
+    assert PlannerDepthChanged(depth=None, in_effect="technical") in events
+
+
+async def test_the_snapshot_carries_the_depth_picked_and_the_one_in_effect() -> None:
+    session, _ = picking_session()
+    unpicked = await snapshot_of(session)
+    await pick(session, "product")
+    picked = await snapshot_of(session)
+    await session.close()
+    assert (unpicked.planner_depth, unpicked.planner_depth_in_effect) == (None, "technical")
+    assert (picked.planner_depth, picked.planner_depth_in_effect) == ("product", "product")
+
+
+async def test_an_opened_session_asks_at_its_saved_depth() -> None:
+    session, _ = switching(store_with(saved("auth", planner_depth="product")))
+    events = await opened(session, ActivateSession(session="auth"))
+    await session.close()
+    snapshot = last_of(Snapshot, events)
+    assert (snapshot.planner_depth, snapshot.planner_depth_in_effect) == ("product", "product")
+
+
+async def test_a_saved_sessions_view_shows_its_saved_depth() -> None:
+    store = stored()
+    store.saved[0] = store.saved[0].model_copy(update={"planner_depth": "technical"})
+    session = workspace(store)
+    viewer = await viewing_events(session)
+    await session.close()
+    snapshot = snapshot_in(viewer)
+    assert (snapshot.planner_depth, snapshot.planner_depth_in_effect) == ("technical", "technical")
+
+
+async def viewing_events(session: WorkspaceHost) -> list[Event]:
+    """What a connection attaching to the saved session ``earlier`` of ``session`` reads."""
+    connection = await joined(session, "viewer", read=True)
+    await say(connection, "attach", Attach(workspace=WORKSPACE, session="earlier"))
+    return await received(connection)
+
+
+async def reset_events(session: WorkspaceHost) -> list[Event]:
+    """The events from resetting the planner of ``session`` until the reset is accepted."""
+    await send(session, ResetConversation(agent=PLANNER))
+    return await events_until(session, of_type(CommandAccepted))
+
+
+async def test_a_reset_keeps_the_depth_picked_and_publishes_it_after_the_reset() -> None:
+    reread = planner_at("product")[PLANNER]
+    session, launcher = picking_session(planner_role=lambda: reread)
+    await plan(session, "Plan.")
+    await pick(session, "behaviour")
+    events = await reset_events(session)
+    await plan(session, "Plan again.")
+    await session.close()
+    changed = PlannerDepthChanged(depth="behaviour", in_effect="behaviour")
+    assert events[-3:] == [ConversationReset(agent=PLANNER), changed, events[-1]]
+    assert launcher.launches[-1].instructions.endswith(DEPTHS["behaviour"])
+    assert "changed your depth" not in launcher.launches[-1].prompt
+
+
+async def test_a_reset_without_a_pick_publishes_the_depth_the_project_sets_now() -> None:
+    reread = planner_at("product")[PLANNER]
+    session, _ = picking_session(planner_role=lambda: reread)
+    await plan(session, "Plan.")
+    events = await reset_events(session)
+    await session.close()
+    assert PlannerDepthChanged(depth=None, in_effect="product") in events
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{"roles": planner_at("technical", enabled=False)}, {"owner": OWNER}],
+    ids=["disabled planner", "read-only orbit"],
+)
+async def test_a_depth_is_picked_where_the_planners_settings_are_set(
+    options: dict[str, Any],
+) -> None:
+    session, _ = picking_session(**options)
+    await send(session, UpdateSettings(settings=Settings(model="haiku")))
+    settings_outcome = (await events_until(session, of_type(CommandAccepted)))[-1]
+    events = await pick(session, "product")
+    await session.close()
+    assert settings_outcome == events[-1] == CommandAccepted(command_id="command")
+    assert PlannerDepthChanged(depth="product", in_effect="product") in events
+
+
+@pytest.mark.parametrize(
+    "command", [SetPlannerDepth(depth="product"), UpdateSettings(settings=Settings())]
+)
+async def test_a_view_of_a_saved_session_refuses_a_depth_as_it_does_settings(
+    command: Command,
+) -> None:
+    session = workspace(stored())
+    viewer = await viewing(session, "viewer")
+    await say(viewer, "pick", command)
+    events = await received(viewer)
+    await session.close()
+    refusal = outcome(events)
+    assert isinstance(refusal, CommandRefused) and refusal.code == NOT_ACTIVE

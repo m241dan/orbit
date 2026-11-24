@@ -155,7 +155,10 @@ with `invalid`. The first `Attach` is answered in this order:
    and its consultant (`caused_spent[asker][consultant]`), both saved with the session and
    empty for an older peer. The session's total counts each turn once. `merge_holds` and
    `waiting_to_merge` are as `SessionStateChanged` has them (see
-   [Session state](#session-state)); empty for an older peer. Attaching to the open
+   [Session state](#session-state)); empty for an older peer. `planner_depth` and
+   `planner_depth_in_effect` are as `PlannerDepthChanged` has them (see `SetPlannerDepth` under
+   [Tasks, settings and stopping work](#tasks-settings-and-stopping-work)); an older peer's read
+   as none picked and `behaviour`. Attaching to the open
    session after a `Hello` whose `since` orbit can catch up from gets the open session's events
    after it here instead, in their original envelopes (see
    [Sequencing and reconnecting](#sequencing-and-reconnecting)).
@@ -638,6 +641,18 @@ conversational here (`Role 'coder' has no settings of its own; the roles with th
 and with `not_configured` for a disabled one, as `SendMessage` to it is, but the planner: its
 settings can still be set while it's disabled, as new tasks start with them. It's refused with
 `invalid` for a model the role's runtime doesn't take, as `AddTask` is.
+
+`SetPlannerDepth(depth)` picks the depth the planner asks at for the session, `technical`,
+`behaviour` or `product`, or `null` for its role's, the config's; it applies from the planner's
+next prompt. It publishes `PlannerDepthChanged(depth, in_effect)` to every connection on the
+session, `depth` the pick and `in_effect` the depth the planner asks at (the pick, else its
+role's, else `behaviour`), and saves the session, which keeps the pick. A change to the depth in
+effect is told to the planner as a note with its next prompt, once it has had one; a newer change
+replaces a note not yet sent, and a change back to the depth it was last prompted at drops it.
+A `ResetConversation` of the planner keeps the pick and, as it reads the planner's role again,
+publishes `PlannerDepthChanged` after `ConversationReset`. It's refused where `UpdateSettings`
+is, and set, like the planner's settings, while the planner is disabled. Both were added to
+version 3.
 
 A `SettingsChanged`'s `model_choices` are the aliases of the models its role's runtime takes, in
 order (`fable`, `opus`, `sonnet` and `haiku` for Claude, and those the user's `config.toml` adds

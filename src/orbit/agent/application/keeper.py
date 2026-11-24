@@ -53,6 +53,7 @@ from orbit.protocol import (
     UNKNOWN,
     ErrorOccurred,
     Notice,
+    PlannerDepth,
     SessionSummary,
     Settings,
     TaskState,
@@ -178,8 +179,9 @@ class Contents:
     runtime it ran on (``conversations``), its ``tasks``, the work of theirs ``waiting`` in the
     coder's tree for merges to resume, in the order it lands, its ``reviews``' state, if any, what
     its agents have ``spent`` in all, the ``planner_notes`` its planner is still to hear, the
-    ``copies`` its conversational roles work in, by role, the ``consultations`` pending,
-    the number of the last asked (``last_consultation``), the number of the last of its agents'
+    depth it picks for its planner (``planner_depth``; none for its role's), the ``copies``
+    its conversational roles work in, by role, the ``consultations`` pending, the number of the
+    last asked (``last_consultation``), the number of the last of its agents'
     calls held for approval (``last_tool_call``), the highest id handed out to one of its tasks
     (``last_task``), and what its agents spent by role (``spend``)."""
 
@@ -189,6 +191,7 @@ class Contents:
     reviews: LaneSnapshot | None
     spent: Usage
     planner_notes: tuple[str, ...] = ()
+    planner_depth: PlannerDepth | None = None
     copies: Mapping[str, SavedCopy] = field(default_factory=dict)
     consultations: tuple[SavedConsultation, ...] = ()
     last_consultation: int = 0
@@ -347,6 +350,7 @@ class SessionKeeper:
             last_tool_call=contents.last_tool_call,
             last_task=contents.last_task,
             planner_notes=contents.planner_notes,
+            planner_depth=contents.planner_depth,
             tasks=contents.tasks,
             waiting=contents.waiting,
             reviews=contents.reviews,

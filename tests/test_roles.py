@@ -13,6 +13,7 @@ from orbit.agent.domain.roles import (
     built_in_roles,
     check_enabled,
     depth_in_effect,
+    depth_note,
     disabled_roles,
     edits_files,
     enabled_roles,
@@ -551,3 +552,17 @@ def test_the_depth_in_effect_is_the_pick_else_the_roles_else_behaviour(
 ) -> None:
     role = PLANNER_ROLE.model_copy(update={"depth": configured})
     assert depth_in_effect(picked, role) == expected
+
+
+@pytest.mark.parametrize(("picked", "expected"), [("product", "product"), (None, "behaviour")])
+def test_without_a_planners_role_the_depth_in_effect_is_the_pick_else_behaviour(
+    picked: PlannerDepth | None, expected: PlannerDepth
+) -> None:
+    assert depth_in_effect(picked, None) == expected
+
+
+def test_the_depth_note_names_the_depth_last_heard_and_the_new_one() -> None:
+    assert depth_note("behaviour", "product") == (
+        "The user changed your depth from behaviour to product: from now on, ask as the Depth "
+        "section of your instructions says. Decisions already made stand."
+    )

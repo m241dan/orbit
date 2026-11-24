@@ -62,6 +62,7 @@ from orbit.protocol import (
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
+    PlannerDepthChanged,
     ProgressNoted,
     ReleaseHold,
     RemoveTask,
@@ -79,6 +80,7 @@ from orbit.protocol import (
     SessionRef,
     SessionStateChanged,
     SessionSummary,
+    SetPlannerDepth,
     Settings,
     SettingsChanged,
     ShowReport,
@@ -205,6 +207,8 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(CancelTurn(lane=PLANNER_LANE)),
     command(UpdateSettings(settings=SETTINGS)),
     command(UpdateSettings(role="architect", settings=SETTINGS)),
+    command(SetPlannerDepth(depth="product")),
+    command(SetPlannerDepth(depth=None)),
     command(AddTask(task=SPEC)),
     command(EditTask(task_id="t1", task=SPEC)),
     command(RunTasks()),
@@ -246,6 +250,8 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(SettingsChanged(role="architect", settings=SETTINGS)),
+    event(PlannerDepthChanged(depth="technical", in_effect="technical")),
+    event(PlannerDepthChanged(in_effect="behaviour")),
     event(TurnStarted(turn_id="turn-1", agent_id="agent-1")),
     event(AssistantMessage(turn_id="turn-1", agent_id="agent-1", text="Done")),
     event(

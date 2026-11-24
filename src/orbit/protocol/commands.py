@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter
 
-from orbit.protocol.models import Settings, TaskSpec, _Message
+from orbit.protocol.models import PlannerDepth, Settings, TaskSpec, _Message
 from orbit.protocol.names import PLANNER, WORK_LANE, BusyLane
 
 
@@ -49,6 +49,14 @@ class UpdateSettings(_Message):
     type: Literal["update_settings"] = "update_settings"
     settings: Settings
     role: str = Field(default=PLANNER, min_length=1)
+
+
+class SetPlannerDepth(_Message):
+    """Pick the depth the planner asks at for the session, ``depth``, or none for its role's,
+    the config's; it applies from the planner's next prompt."""
+
+    type: Literal["set_planner_depth"] = "set_planner_depth"
+    depth: PlannerDepth | None
 
 
 class AddTask(_Message):
@@ -335,6 +343,7 @@ Command = Annotated[
     | SendMessage
     | CancelTurn
     | UpdateSettings
+    | SetPlannerDepth
     | AddTask
     | EditTask
     | RunTasks

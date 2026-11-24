@@ -40,6 +40,7 @@ from orbit.protocol import (
     ListReports,
     MergeHold,
     NewSession,
+    PlannerDepth,
     RenameSession,
     ResumeStorage,
     ReviewStatus,
@@ -80,6 +81,8 @@ class SessionParts(TypedDict):
     session: SessionSummary
     settings: Settings
     role_settings: dict[str, Settings]
+    planner_depth: NotRequired[PlannerDepth | None]
+    planner_depth_in_effect: NotRequired[PlannerDepth]
     busy: dict[BusyLane, bool]
     tasks: tuple[TaskState, ...]
     steps: tuple[StepState, ...]
@@ -265,6 +268,8 @@ class SessionViews:
             session=summarize(record),
             settings=record.role_settings.get(PLANNER, Settings()),
             role_settings=dict(record.role_settings),
+            planner_depth=record.planner_depth,
+            planner_depth_in_effect=parts.settings.in_effect(record.planner_depth),
             busy={WORK_LANE: False, PLANNER_LANE: False},
             tasks=record.tasks,
             steps=(),

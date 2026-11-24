@@ -31,6 +31,8 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   one from another runtime than its role now runs on isn't resumed, and messages to that role are
   refused until it's reset;
 - each conversational role's model, tool access and effort, the planner's also new tasks'.
+- the depth picked for the planner, if one was, which it asks at over its role's (version 33;
+  an older record picks none).
 
 The conversation window's transcript isn't in the record: every event of a session is kept in the
 store's event log instead, and a reopened session shows its last 500 events, paging back to its

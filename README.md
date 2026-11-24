@@ -190,6 +190,7 @@ several complete as far as they agree, listed under the field. `esc` returns to 
 
 A session is what orbit is working on: its task list, its review batches and rounds (see
 [Reviews](#reviews)), the planner's conversation, the planner's model and new tasks' workspace level and web access,
+the depth picked for the planner, if one was (see [How deep the planner asks](#how-deep-the-planner-asks)),
 and its name and when it was created and last active. The count of commits towards the next super
 review isn't a session's: it belongs to the repository, kept in the store beside its sessions, and
 carries on across sessions and restarts.
@@ -1265,6 +1266,17 @@ Each depth's text is a Markdown file shipped beside the planner's instructions
 the one in effect after its instructions, its skills and its catalogue on every turn, even when
 `[roles.planner] instructions` are the project's own. A change to `depth`, in either file, takes
 effect at the next `ctrl+n`, as other changes to the planner's role do.
+
+A session can pick its own depth over the config's (the protocol's `SetPlannerDepth`, or none to
+go back to the config's), saved with the session, so opening it again asks at that depth; a
+`ctrl+n` keeps it. A new depth takes effect from the next prompt: the conversation carries on,
+and the decisions already made stand. Once the planner has had a prompt, the next one tells it of
+the change first, such as "The user changed your depth from behaviour to product: from now on,
+ask as the Depth section of your instructions says. Decisions already made stand.", one note
+from the depth it was last prompted at to the latest, and none if you change back to that depth
+or pick the one already in effect. A depth is picked whenever the planner's settings can be set:
+also while the planner is disabled, and in a read-only orbit, but not in a read-only view of
+another session.
 
 ### Reports
 

@@ -280,6 +280,8 @@ class SessionSnapshots:
             session=parts.switcher.summary(last_active),
             settings=parts.settings.current,
             role_settings={role: parts.settings.of(role) for role in parts.seats.names},
+            planner_depth=parts.settings.depth,
+            planner_depth_in_effect=parts.settings.depth_in_effect,
             busy=self._busy(),
             tasks=parts.board.tasks,
             steps=panel.steps,

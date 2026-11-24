@@ -22,6 +22,7 @@ from orbit.protocol import (
     OwnershipDeclined,
     OwnershipOffered,
     OwnershipTaken,
+    PlannerDepthChanged,
     ReportShown,
     ReportsListed,
     ReportSummary,
@@ -209,6 +210,10 @@ def test_the_streams_agents_and_listings_reach_the_navigation_and_its_totals_not
     assert routed(agents) == [*TRACKED, "navigation.follow_agents"]
     assert routed(listing) == [*TRACKED, "navigation.follow_listing"]
     assert routed(totals) == TRACKED
+
+
+def test_the_planners_depth_reaches_nothing_but_what_every_event_does() -> None:
+    assert routed(PlannerDepthChanged(depth="product", in_effect="product")) == TRACKED
 
 
 def test_consultations_reach_the_feed() -> None:

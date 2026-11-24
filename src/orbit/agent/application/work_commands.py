@@ -32,6 +32,7 @@ from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     INVALID,
     NOT_CONFIGURED,
+    PLANNER,
     UNKNOWN,
     AcceptTask,
     AddTask,
@@ -43,11 +44,13 @@ from orbit.protocol import (
     ErrorOccurred,
     FireTrigger,
     MessageSent,
+    PlannerDepth,
     ReleaseHold,
     RemoveTask,
     ResetConversation,
     RunTasks,
     SendMessage,
+    SetPlannerDepth,
     Settings,
     TaskSpec,
     TaskState,
@@ -59,6 +62,7 @@ WorkCommand = (
     SendMessage
     | CancelTurn
     | UpdateSettings
+    | SetPlannerDepth
     | ResetConversation
     | AddTask
     | RunTasks
@@ -198,6 +202,7 @@ class WorkCommands:
                 SendMessage()
                 | CancelTurn()
                 | UpdateSettings()
+                | SetPlannerDepth()
                 | DecideApproval()
                 | DecideToolCall()
             ):
@@ -213,7 +218,12 @@ class WorkCommands:
 
     async def _handle_prompts(
         self,
-        command: SendMessage | CancelTurn | UpdateSettings | DecideApproval | DecideToolCall,
+        command: SendMessage
+        | CancelTurn
+        | UpdateSettings
+        | SetPlannerDepth
+        | DecideApproval
+        | DecideToolCall,
         command_id: str,
     ) -> None:
         match command:
@@ -223,8 +233,8 @@ class WorkCommands:
                 await self._send_message(command, command_id)
             case CancelTurn(lane=lane):
                 await self._cancel_turn(lane)
-            case UpdateSettings(settings=settings, role=role):
-                await self._update_settings(settings, role)
+            case UpdateSettings() | SetPlannerDepth():
+                await self._change_settings(command)
             case _:
                 assert_never(command)
 
@@ -236,6 +246,14 @@ class WorkCommands:
         else:
             await self._parts.seats.decide(command)
 
+    async def _change_settings(self, command: UpdateSettings | SetPlannerDepth) -> None:
+        """Change what ``command`` changes: a conversational role's settings, or the depth the
+        planner asks at."""
+        if isinstance(command, SetPlannerDepth):
+            await self._set_planner_depth(command.depth)
+        else:
+            await self._update_settings(command.settings, command.role)
+
     async def _update_settings(self, settings: Settings, role: str) -> None:
         """Have the conversational role ``role`` use ``settings``, publishing them, then save;
         refused for a role without a seat, or with a model or levels its runtime doesn't
@@ -245,6 +263,16 @@ class WorkCommands:
         self._check_model(role, settings)
         self._parts.settings.update(settings, role)
         await self._parts.events.put(self._parts.settings.changed(role))
+        await self._parts.save()
+
+    async def _set_planner_depth(self, depth: PlannerDepth | None) -> None:
+        """Have the planner ask at ``depth``, or at its role's without one, from its next prompt,
+        publishing the change, then save; the planner hears of a change to the depth it asks
+        at with its next prompt. Like its settings, it's set while the planner is disabled."""
+        settings = self._parts.settings
+        settings.pick_depth(depth)
+        await self._parts.events.put(settings.depth_changed())
+        self._parts.seats.planner.change_depth(settings.depth_in_effect)
         await self._parts.save()
 
     async def _send_message(self, command: SendMessage, command_id: str) -> None:
@@ -405,11 +433,15 @@ class WorkCommands:
                 assert_never(command)
 
     async def _reset_conversation(self, command: ResetConversation) -> None:
-        """Reset the conversation of the conversational role the command names; refused for
-        any other agent."""
+        """Reset the conversation of the conversational role the command names, publishing
+        the depth the planner asks at once its conversation is reset, as its role is read again;
+        refused for any other agent."""
         problem = f"Agent {command.agent!r} has no conversation to reset"
         seat = self._parts.seats.seat(command.agent, problem, "the agents with one are")
+        rereads = command.agent == PLANNER and seat.has_conversation
         await seat.reset()
+        if rereads:  # The planner's role was read again, and the depth it gives with it.
+            await self._parts.events.put(self._parts.settings.depth_changed())
 
     async def _fire_trigger(self, command: FireTrigger) -> None:
         """Run the built-in trigger ``command`` names, the super review; refused for any other

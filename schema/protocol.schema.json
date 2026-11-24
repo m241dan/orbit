@@ -787,6 +787,7 @@
               "resume_storage": "#/$defs/ResumeStorage",
               "run_tasks": "#/$defs/RunTasks",
               "send_message": "#/$defs/SendMessage",
+              "set_planner_depth": "#/$defs/SetPlannerDepth",
               "show_report": "#/$defs/ShowReport",
               "take_ownership": "#/$defs/TakeOwnership",
               "update_settings": "#/$defs/UpdateSettings",
@@ -806,6 +807,9 @@
             },
             {
               "$ref": "#/$defs/UpdateSettings"
+            },
+            {
+              "$ref": "#/$defs/SetPlannerDepth"
             },
             {
               "$ref": "#/$defs/AddTask"
@@ -1415,6 +1419,7 @@
               "ownership_declined": "#/$defs/OwnershipDeclined",
               "ownership_offered": "#/$defs/OwnershipOffered",
               "ownership_taken": "#/$defs/OwnershipTaken",
+              "planner_depth_changed": "#/$defs/PlannerDepthChanged",
               "progress_noted": "#/$defs/ProgressNoted",
               "report_shown": "#/$defs/ReportShown",
               "reports_listed": "#/$defs/ReportsListed",
@@ -1448,6 +1453,9 @@
           "oneOf": [
             {
               "$ref": "#/$defs/SettingsChanged"
+            },
+            {
+              "$ref": "#/$defs/PlannerDepthChanged"
             },
             {
               "$ref": "#/$defs/TurnStarted"
@@ -2056,6 +2064,49 @@
         "type"
       ],
       "title": "OwnershipTaken",
+      "type": "object"
+    },
+    "PlannerDepthChanged": {
+      "description": "The depth the session picks for the planner, ``depth``, none for its role's, sent after\nevery change to it and after the planner's conversation is reset, with the depth it asks at,\n``in_effect``: the one picked, else its role's, else ``behaviour``.",
+      "properties": {
+        "depth": {
+          "anyOf": [
+            {
+              "enum": [
+                "technical",
+                "behaviour",
+                "product"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Depth"
+        },
+        "in_effect": {
+          "enum": [
+            "technical",
+            "behaviour",
+            "product"
+          ],
+          "title": "In Effect",
+          "type": "string"
+        },
+        "type": {
+          "const": "planner_depth_changed",
+          "default": "planner_depth_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "in_effect",
+        "type"
+      ],
+      "title": "PlannerDepthChanged",
       "type": "object"
     },
     "ProgressNoted": {
@@ -2738,6 +2789,39 @@
       "title": "SessionSummary",
       "type": "object"
     },
+    "SetPlannerDepth": {
+      "description": "Pick the depth the planner asks at for the session, ``depth``, or none for its role's,\nthe config's; it applies from the planner's next prompt.",
+      "properties": {
+        "depth": {
+          "anyOf": [
+            {
+              "enum": [
+                "technical",
+                "behaviour",
+                "product"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Depth"
+        },
+        "type": {
+          "const": "set_planner_depth",
+          "default": "set_planner_depth",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "depth",
+        "type"
+      ],
+      "title": "SetPlannerDepth",
+      "type": "object"
+    },
     "Settings": {
       "description": "Per-session agent configuration. ``model=None`` means the backend's default, and\n``effort=None`` the CLI's. The agent works in its workspace at ``workspace_level``, with\nweb access if ``web``; ``tool_access`` says as much to older peers, and agrees with them\n(see :func:`agreeing_tool_access`).",
       "properties": {
@@ -2866,7 +2950,7 @@
       "type": "object"
     },
     "Snapshot": {
-      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, and, while the session is halted because storage\nfailed, ``storage_halt``: why, and how to resume; ``read_only`` says another orbit owns the\nrepository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.",
+      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, and, while the session is halted because storage\nfailed, ``storage_halt``: why, and how to resume; ``read_only`` says another orbit owns the\nrepository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.",
       "properties": {
         "active": {
           "default": true,
@@ -2942,6 +3026,33 @@
           "default": false,
           "title": "Ownership Offered",
           "type": "boolean"
+        },
+        "planner_depth": {
+          "anyOf": [
+            {
+              "enum": [
+                "technical",
+                "behaviour",
+                "product"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Planner Depth"
+        },
+        "planner_depth_in_effect": {
+          "default": "behaviour",
+          "enum": [
+            "technical",
+            "behaviour",
+            "product"
+          ],
+          "title": "Planner Depth In Effect",
+          "type": "string"
         },
         "read_only": {
           "default": false,

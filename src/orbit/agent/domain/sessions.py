@@ -41,6 +41,7 @@ from orbit.protocol import (
     PLANNER,
     SUPER_REVIEW,
     WRONG_SESSION,
+    PlannerDepth,
     SessionSummary,
     Settings,
     TaskState,
@@ -48,7 +49,7 @@ from orbit.protocol import (
     levels_of_tool_access,
 )
 
-FORMAT_VERSION = 32
+FORMAT_VERSION = 33
 """The version of the record format this orbit writes, and the newest it reads."""
 
 REMOVED_ROLE = "configurator"
@@ -95,8 +96,8 @@ def _without_rounds(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def _unchanged(record: dict[str, Any]) -> dict[str, Any]:
-    """Version 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23 or 26 ``record``
-    as it is: the next version only added fields that have defaults."""
+    """Version 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 26 or 32
+    ``record`` as it is: the next version only added fields that have defaults."""
     return record
 
 
@@ -369,6 +370,8 @@ def _number_of(task: dict[str, Any]) -> int:
 # Version 32 added the highest id handed out to a task, which numbers new tasks on past those
 # removed or dropped: its migration takes the highest among an older record's tasks, before
 # the session opened drops any (see :func:`drop_removed_tasks`), so their ids stay used.
+# Version 33 added the depth the session picks for the planner, which an older record picks
+# none of, so the planner asks at its role's.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -401,6 +404,7 @@ _MIGRATIONS: dict[int, Migration] = {
     29: _unchanged,
     30: _unchanged,
     31: _with_last_task,
+    32: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -461,7 +465,8 @@ class SessionRecord(BaseModel):
     (``conversations``), the copies those working in one work in (``copies``), the consultations
     pending (``consultations``) and the number of the last asked
     (``last_consultation``), the number of the last agent's call held for approval
-    (``last_tool_call``), the ``planner_notes`` the planner is still to hear, its
+    (``last_tool_call``), the ``planner_notes`` the planner is still to hear, the depth it
+    picks for the planner (``planner_depth``; none for its role's), its
     ``tasks`` and the highest id handed out to one, those since removed included
     (``last_task``), the work of theirs ``waiting`` in the coder's tree for merges to resume, in the
     order it lands, and, when reviews are on, its ``reviews``' state, and what its agents have
@@ -484,6 +489,7 @@ class SessionRecord(BaseModel):
     last_tool_call: int = Field(default=0, ge=0)
     last_task: int = Field(default=0, ge=0)
     planner_notes: tuple[str, ...] = ()
+    planner_depth: PlannerDepth | None = None
     tasks: tuple[TaskState, ...] = ()
     waiting: tuple[SavedWaiting, ...] = ()
     reviews: LaneSnapshot | None = None
