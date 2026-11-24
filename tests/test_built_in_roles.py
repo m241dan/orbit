@@ -10,13 +10,18 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.external.built_in_roles import read_built_in_roles, read_instruction_files
+from orbit.agent.external.built_in_roles import (
+    read_built_in_roles,
+    read_instruction_files,
+    read_planner_depths,
+)
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     LENS_REVIEWERS,
     PINNED_ROLE_NAMES,
     SUPER_LENS_REVIEWERS,
+    PlannerDepth,
 )
 
 FOLDER = files("orbit.agent.external") / "instructions"
@@ -37,6 +42,12 @@ LENS_FILE = "lens-reviewer.md"
 """The instructions file every per-commit lens reviewer shares."""
 SUPER_LENS_FILE = "super-lens-reviewer.md"
 """The instructions file every lens reviewer of the super review shares."""
+DEPTH_FILES: dict[PlannerDepth, str] = {
+    "technical": "planner-technical.md",
+    "behaviour": "planner-behaviour.md",
+    "product": "planner-product.md",
+}
+"""The Markdown file each of the planner's depths is in, by depth."""
 REVIEWER_SKILLS = (
     "code-style",
     "security",
@@ -68,6 +79,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "merge": True,
         "enabled": True,
         "effort": None,
+        "depth": None,
         "runtime": "claude",
         "consults": (),
         "consult_limit_per_hour": 6,
@@ -86,6 +98,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "merge": False,
         "enabled": True,
         "effort": None,
+        "depth": None,
         "runtime": "claude",
         "consults": (),
         "consult_limit_per_hour": 6,
@@ -115,6 +128,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "merge": False,
         "enabled": True,
         "effort": None,
+        "depth": None,
         "runtime": "claude",
         "consults": ("experimenter",),
         "consult_limit_per_hour": 6,
@@ -138,6 +152,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
         "merge": False,
         "enabled": True,
         "effort": None,
+        "depth": None,
         "runtime": "claude",
         "consults": (),
         "consult_limit_per_hour": 6,
@@ -208,7 +223,8 @@ def readme_column(name: str, column: int) -> tuple[str, ...]:
 
 def test_there_is_one_markdown_file_per_pinned_role_and_one_each_kind_of_lens_shares() -> None:
     names = {entry.name for entry in FOLDER.iterdir() if entry.name.endswith(".md")}
-    assert names == {f"{name}.md" for name in PINNED_ROLE_NAMES} | {LENS_FILE, SUPER_LENS_FILE}
+    roles = {f"{name}.md" for name in PINNED_ROLE_NAMES} | {LENS_FILE, SUPER_LENS_FILE}
+    assert names == roles | set(DEPTH_FILES.values())
 
 
 def test_each_built_in_role_is_told_its_file() -> None:
@@ -277,6 +293,33 @@ def test_a_missing_or_malformed_roles_toml_raises_config_error_naming_it(
         (tmp_path / "roles.toml").write_text(roles_toml, encoding="utf-8")
     with pytest.raises(ConfigError, match=f"^{re.escape(str(tmp_path / 'roles.toml'))}: "):
         read_built_in_roles(tmp_path)
+
+
+def test_each_of_the_planners_depths_is_the_text_of_its_file() -> None:
+    depths = read_planner_depths()
+    assert tuple(depths) == tuple(DEPTH_FILES)
+    for depth, file in DEPTH_FILES.items():
+        assert depths[depth] == (FOLDER / file).read_text(encoding="utf-8").strip()
+        assert depths[depth].startswith(f"## Depth: {depth}\n\n")
+
+
+def test_the_behaviour_depth_asks_as_the_planner_does_today() -> None:
+    assert read_planner_depths()["behaviour"] == (
+        "## Depth: behaviour\n\nThe user has chosen behaviour depth: interrogate as above."
+    )
+
+
+def test_the_planners_depths_are_read_from_the_directory_given(tmp_path: Path) -> None:
+    for depth, file in DEPTH_FILES.items():
+        (tmp_path / file).write_text(f"Ask at {depth} depth.\n", encoding="utf-8")
+    assert read_planner_depths(tmp_path)["product"] == "Ask at product depth."
+
+
+def test_a_missing_depth_file_raises_config_error_naming_it(tmp_path: Path) -> None:
+    (tmp_path / "planner-technical.md").write_text("Technical.", encoding="utf-8")
+    missing = re.escape(str(tmp_path / "planner-behaviour.md"))
+    with pytest.raises(ConfigError, match=f"^{missing}: "):
+        read_planner_depths(tmp_path)
 
 
 def test_the_coder_leaves_committing_to_orbit() -> None:

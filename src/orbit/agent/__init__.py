@@ -71,6 +71,7 @@ from orbit.agent.domain.server import LocalTls, RunningServer, ServerSettings, T
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.domain.workspaces import PathKind
+from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.agent.external.certificates import (
     CA_DAYS,
     CERTIFICATE_DAYS,
@@ -320,6 +321,7 @@ __all__ = [
     "read_config_sources",
     "read_machine",
     "read_package_models",
+    "read_planner_depths",
     "read_remotes",
     "read_server",
     "read_storage",

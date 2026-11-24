@@ -28,7 +28,7 @@ from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.reference_config import REFERENCE_WIDTH, reference_config
-from orbit.protocol import BUILT_IN_ROLE_NAMES
+from orbit.protocol import BUILT_IN_ROLE_NAMES, PLANNER
 
 MODULE = "orbit.agent.external.reference_config"
 COMMITTED = files("orbit.agent.external") / "reference" / "config.toml"
@@ -203,6 +203,7 @@ def test_uncommented_built_in_tables_set_each_field_with_a_value() -> None:
         "model",
         "timeout_minutes",
         "effort",
+        "depth",
     }
     assert roles["drift-reviewer"]["model"] == "opus"
 
@@ -304,10 +305,18 @@ def test_limits_come_in_order_each_under_its_description() -> None:
 
 
 @pytest.mark.parametrize("name", BUILT_IN_ROLE_NAMES)
-def test_each_built_in_table_lists_every_role_field_but_its_tools(name: str) -> None:
+def test_each_built_in_table_lists_every_role_field_but_its_tools_and_others_depth(
+    name: str,
+) -> None:
     keys = [key for line in table(name) if (key := named(line))]
 
-    assert keys == OWN_FIELDS
+    assert keys == [key for key in OWN_FIELDS if key != "depth" or name == PLANNER]
+
+
+def test_the_planners_depth_is_unset_under_its_description() -> None:
+    planner = table(PLANNER)
+    assert described("depth", planner) == f"# {Role.model_fields['depth'].description}"
+    assert "# depth: unset" in planner
 
 
 @pytest.mark.parametrize("name", BUILT_IN_ROLE_NAMES)
@@ -322,7 +331,7 @@ def test_each_built_in_roles_tools_table_follows_it_under_its_description(name: 
 
 def test_each_role_field_is_under_its_description() -> None:
     for key in OWN_FIELDS:
-        assert described(key, table("coder")) == f"# {Role.model_fields[key].description}"
+        assert described(key, table(PLANNER)) == f"# {Role.model_fields[key].description}"
     for key, field in RoleTools.model_fields.items():
         assert described(key, tools_table("coder")) == f"# {field.description}"
 

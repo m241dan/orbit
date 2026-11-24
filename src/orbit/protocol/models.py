@@ -144,6 +144,11 @@ def agreeing_tool_access(data: Any) -> Any:
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 """How hard the agent thinks, from ``low`` to ``max``: the levels the Claude CLI offers."""
 
+PlannerDepth = Literal["technical", "behaviour", "product"]
+"""How deep the planner's questions go: ``technical`` puts the technical decisions to the user
+too, ``behaviour`` asks about what's built and how it behaves, and ``product`` only about its
+top-level behaviour."""
+
 
 class Settings(_Message):
     """Per-session agent configuration. ``model=None`` means the backend's default, and

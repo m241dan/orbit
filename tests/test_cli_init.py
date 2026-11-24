@@ -162,7 +162,8 @@ def test_update_adds_what_the_file_doesnt_mention_and_says_what(project: Path) -
     path.write_text('[roles.coder]\nmodel = "opus"\n')
     result = init(project, "--update")
     assert result.exit_code == 0, result.output
-    fields = ", ".join(key for key in Role.model_fields if key not in {"model", *ROLE_TABLES})
+    left_out = {"model", "depth", *ROLE_TABLES}  # Set, the planner's alone, or a table.
+    fields = ", ".join(key for key in Role.model_fields if key not in left_out)
     roles = ", ".join(
         table
         for name in BUILT_IN_ROLE_NAMES

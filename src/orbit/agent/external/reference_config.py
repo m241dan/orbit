@@ -29,6 +29,7 @@ from orbit.agent.external.toml_comments import (
     field_descriptions,
     setting_line,
 )
+from orbit.protocol import PLANNER
 
 REFERENCE_PATH = Path("src/orbit/agent/external/reference/config.toml")
 """Where the reference is written, relative to the current directory: the copy shipped with
@@ -99,8 +100,9 @@ explaining it."""
 def reference_config() -> str:
     """The reference config: a short header; the limits at their defaults; examples of a
     verification step in a named set, of that set's table, and of a setup; each built-in role's
-    table with every field at its shipped value, a list too long for a line in short, followed by
-    its tools table; an example of a role of a project's own; each
+    table with every field at its shipped value but the depth only the planner has, a list too
+    long for a line in short, followed by its tools table; an example of a role of a project's
+    own; each
     shipped trigger's table with every field at its shipped value; an example of skills by path;
     examples of an MCP server orbit starts, of one at a URL, and of the example role's tools
     using them; and the settings of a later version of orbit under :data:`LATER_HEADING`.
@@ -162,12 +164,14 @@ def _limits(defaults: OrbitConfig, descriptions: Mapping[str, str]) -> list[str]
 
 def _built_in(name: str, role: Role, file: str) -> list[list[str]]:
     """Built-in role ``name``'s tables: its own, each of ``role``'s fields under its description,
-    its instructions being orbit's own ``file``; then each of its fields that's a table of its
-    own, under its description, its fields under theirs."""
+    its instructions being orbit's own ``file``, and its depth left out unless it's the planner;
+    then each of its fields that's a table of its own, under its description, its fields under
+    theirs."""
     descriptions = field_descriptions(Role)
     values = role.model_dump(mode="json")
+    left_out = {*ROLE_TABLES, *(() if name == PLANNER else ("depth",))}
     own = described(
-        {key: value for key, value in values.items() if key not in ROLE_TABLES},
+        {key: value for key, value in values.items() if key not in left_out},
         descriptions,
         lambda key, value: _role_field(f"roles.{name}", key, value, file),
     )

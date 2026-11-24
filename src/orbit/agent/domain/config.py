@@ -40,7 +40,13 @@ from orbit.agent.domain.role_runtimes import (
     model_problems,
     runtime_problems,
 )
-from orbit.agent.domain.roles import RETIRED_ROLES, Role, RoleName, old_tools_problems
+from orbit.agent.domain.roles import (
+    RETIRED_ROLES,
+    Role,
+    RoleName,
+    depth_problems,
+    old_tools_problems,
+)
 from orbit.agent.domain.runtimes import (
     UNCHECKED,
     ModelAliases,
@@ -157,7 +163,7 @@ class _FileConfig(_Config):
     @field_validator("roles")
     @classmethod
     def _lanes_apart(cls, roles: dict[str, Role]) -> dict[str, Role]:
-        clashes = role_clashes(roles)
+        clashes = role_clashes(roles) + depth_problems(roles)
         if clashes:
             raise PydanticCustomError("role_lanes", "; ".join(clashes))
         return with_enabled_consults(roles)

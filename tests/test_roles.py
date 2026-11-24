@@ -12,6 +12,7 @@ from orbit.agent.domain.roles import (
     ServerGrant,
     built_in_roles,
     check_enabled,
+    depth_in_effect,
     disabled_roles,
     edits_files,
     enabled_roles,
@@ -31,6 +32,7 @@ from orbit.protocol import (
     NOT_CONFIGURED,
     SUPER_LENS_REVIEWERS,
     Effort,
+    PlannerDepth,
     Settings,
     TaskSpec,
     WorkspaceLevel,
@@ -529,3 +531,23 @@ def test_a_servers_empty_tools_list_is_refused() -> None:
 def test_a_servers_table_refuses_fields_it_doesnt_have() -> None:
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         RoleTools.model_validate({"mcp": [{"server": "github", "approve": True}]})
+
+
+PLANNER_ROLE = Role(instructions="Plan.")
+"""A planner's role that sets no depth."""
+
+
+@pytest.mark.parametrize(
+    ("picked", "configured", "expected"),
+    [
+        ("product", "technical", "product"),
+        ("technical", None, "technical"),
+        (None, "product", "product"),
+        (None, None, "behaviour"),
+    ],
+)
+def test_the_depth_in_effect_is_the_pick_else_the_roles_else_behaviour(
+    picked: PlannerDepth | None, configured: PlannerDepth | None, expected: PlannerDepth
+) -> None:
+    role = PLANNER_ROLE.model_copy(update={"depth": configured})
+    assert depth_in_effect(picked, role) == expected

@@ -41,6 +41,7 @@ from orbit.agent import (
     WorkspaceRegistry,
     WorkspaceStore,
     file_names,
+    read_planner_depths,
     run_step,
     workspace_state,
 )
@@ -1065,6 +1066,30 @@ def test_chat_takes_the_user_configs_personal_roles(
     assert session.agents is not None
     assert session.agents.roles["helper"].instructions == "You help."
     assert session.personal == {"helper"}
+
+
+def test_chat_tells_the_planner_the_depths_orbit_ships(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert runner.invoke(app, ["chat"]).exit_code == 0
+    [session] = launched
+    assert session.agents is not None
+    assert session.agents.planner_depths == read_planner_depths()
+
+
+def test_chat_exits_with_status_2_naming_a_depth_file_it_cant_read(
+    launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def unreadable() -> dict[str, str]:
+        raise ConfigError("/orbit/instructions/planner-product.md: No such file or directory")
+
+    monkeypatch.setattr("orbit.cli.backend.read_planner_depths", unreadable)
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["chat"])
+    assert result.exit_code == 2
+    assert "planner-product.md: No such file or directory" in result.output
+    assert launched == []
 
 
 def test_chat_notes_a_project_role_replacing_a_personal_one_after_the_snapshot(

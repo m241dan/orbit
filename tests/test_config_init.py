@@ -214,7 +214,9 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
             keys={
                 "": LIMIT_KEYS,
                 "[roles.coder]": tuple(
-                    key for key in Role.model_fields if key not in {"model", *ROLE_TABLES}
+                    key
+                    for key in Role.model_fields
+                    if key not in {"model", "depth", *ROLE_TABLES}  # depth is the planner's.
                 ),
             },
             tables=(

@@ -39,7 +39,13 @@ from orbit.agent.domain.sessions import SavedCopy
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
-from orbit.protocol import BUILT_IN_ROLE_NAMES, LENS_REVIEWERS, SUPER_LENS_REVIEWERS, Settings
+from orbit.protocol import (
+    BUILT_IN_ROLE_NAMES,
+    LENS_REVIEWERS,
+    PLANNER,
+    SUPER_LENS_REVIEWERS,
+    Settings,
+)
 from tests.agent_fakes import CLAUDE_MODELS, EVERYTHING, KNOWN_RULES, LIMITED_RUNTIME
 
 INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
@@ -586,6 +592,36 @@ def test_an_effort_claude_doesnt_offer_is_refused_listing_those_it_does(effort: 
     with pytest.raises(ConfigError, match=r"^roles\.reviewer\.effort: ") as raised:
         load_config({"roles": {"reviewer": {"effort": effort}}}, BUILT_IN_ROLES)
     assert "'low', 'medium', 'high', 'xhigh' or 'max'" in str(raised.value)
+
+
+def test_the_planner_has_no_depth_unless_a_file_sets_one() -> None:
+    assert load_config({}, BUILT_IN_ROLES).roles[PLANNER].depth is None
+
+
+@pytest.mark.parametrize("depth", ["technical", "behaviour", "product"])
+def test_a_file_sets_the_planners_depth(depth: str) -> None:
+    roles = {PLANNER: {"depth": depth}}
+    assert load_config({"roles": roles}, BUILT_IN_ROLES).roles[PLANNER].depth == depth
+
+
+def test_a_depth_orbit_doesnt_know_is_refused_listing_those_it_does() -> None:
+    with pytest.raises(ConfigError, match=r"^roles\.planner\.depth: ") as raised:
+        load_config({"roles": {PLANNER: {"depth": "deep"}}}, BUILT_IN_ROLES)
+    assert "'technical', 'behaviour' or 'product'" in str(raised.value)
+
+
+def test_a_depth_on_a_built_in_role_but_the_planner_is_refused() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config({"roles": {"coder": {"depth": "product"}}}, BUILT_IN_ROLES)
+    assert str(raised.value) == (
+        "roles: the role 'coder' can't set depth: depth applies only to the planner"
+    )
+
+
+def test_a_depth_on_a_projects_own_role_is_refused() -> None:
+    reader = custom(lane="x", workspace="snapshot", verify=False, depth="technical")
+    with pytest.raises(ConfigError, match=r"the role 'x' can't set depth: depth applies only to"):
+        load_config(reader, BUILT_IN_ROLES)
 
 
 # Personal roles

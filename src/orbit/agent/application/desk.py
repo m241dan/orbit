@@ -42,7 +42,7 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.refusals import failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
-from orbit.agent.domain.roles import Role
+from orbit.agent.domain.roles import Role, depth_in_effect
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
 from orbit.agent.domain.tools import ORBIT_TOOLS, READ_SKILL
@@ -50,6 +50,7 @@ from orbit.agent.domain.triggers import Trigger
 from orbit.execution.cancelling import cancel_and_wait
 from orbit.protocol import (
     INTERNAL,
+    PLANNER,
     AgentExited,
     AgentReply,
     AgentRequest,
@@ -57,6 +58,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     OpenRequest,
+    PlannerDepth,
     ProgressNoted,
     RunningAgent,
     Settings,
@@ -145,7 +147,9 @@ class Agents:
     without them, nothing is queued on events, reviews included. ``mcp`` proxies the MCP servers
     roles allow to their agents; without it, agents are offered none. ``machine`` is the size of
     the machine orbit runs on, read when the workspace opens, which a trigger's ``{checks}``
-    tells; its size is unknown unless given.
+    tells; its size is unknown unless given. ``planner_depths`` are the texts the planner is told
+    for each of its depths, by depth, the one in effect after its instructions; without them, it's
+    told none.
     """
 
     host: AgentHost
@@ -171,6 +175,7 @@ class Agents:
     mcp: McpProxying | None = field(default=None, kw_only=True)
     machine: Machine = field(default_factory=Machine, kw_only=True)
     read_checks: ReadChecks | None = field(default=None, kw_only=True)
+    planner_depths: Mapping[PlannerDepth, str] = field(default_factory=dict, kw_only=True)
 
     def runtime(self, role: str) -> str | None:
         """The runtime role ``role``'s agents run on; none for a role they don't have."""
@@ -329,7 +334,7 @@ class AgentDesk:
         """How to start ``agent`` in its role: told ``prompt``, with ``settings`` (or its role's
         effort, if they set none), their model resolved to the id its runtime is given, in
         ``cwd``, in the session open, its instructions delivering the skills it's given, its
-        role's and its task's.
+        role's and its task's, and, for the planner, followed by its depth's text.
 
         Raises :class:`~orbit.agent.domain.runtimes.UnknownModel` if their model doesn't
         resolve, as one saved before its alias was taken out of the user config doesn't.
@@ -344,13 +349,22 @@ class AgentDesk:
             prompt,
             own,
             cwd,
-            self._delivery.instructions(role, agent.id),
+            self._instructions(agent, role),
             role.granted_tools,
             self._workspace_id,
             self.session(),
         )
         self._launches[agent.id] = launch
         return launch
+
+    def _instructions(self, agent: Agent, role: Role) -> str:
+        """What ``agent``, in ``role``, is told: what its skills' delivery says, then, for the
+        planner, after a blank line, the text of the depth in effect, if there's one for it."""
+        told = self._delivery.instructions(role, agent.id)
+        if agent.role != PLANNER:
+            return told
+        depth = self.agents.planner_depths.get(depth_in_effect(None, role))
+        return told if depth is None else f"{told}\n\n{depth}"
 
     def launched(self, agent_id: str | None) -> AgentLaunch | None:
         """How agent ``agent_id``, if it's running, was last launched; none before it was."""

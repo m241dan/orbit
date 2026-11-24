@@ -1220,7 +1220,7 @@ change to the planner's role, or to clear a conversation grown too long. Orbit e
 conversation, and its access to orbit, so the next prompt starts a fresh one, told the
 verification steps again, and saves the session without it. It reads `[roles.planner]` from
 `.orbit/config.toml` again, with the model, effort and runtime your `config.toml` sets for it (and the run's `--runtime`), so a change
-to the planner's instructions, skills, tools, workspace level, web access, model or effort takes effect; other roles and
+to the planner's instructions, skills, tools, workspace level, web access, model, effort or depth takes effect; other roles and
 settings stay as they were. If either file is invalid as it is now, aliases included, the planner keeps its role and orbit shows
 the problem, but still resets the conversation; so it does, too, if the role names a runtime no
 role ran on when orbit started, or a model the aliases orbit started with don't resolve
@@ -1238,6 +1238,30 @@ opens as usual, its conversation kept but not carried on, and a prompt to the pl
 its tab) to start one on kiro.`. `ctrl+n` drops that conversation, and the next prompt starts one
 on the planner's runtime. Another conversational role's conversation works the same way, and each
 role's is its own: one whose runtime changed leaves the others carrying on theirs.
+
+#### How deep the planner asks
+
+`[roles.planner] depth` in `.orbit/config.toml` sets how deep the planner's questions go, and so
+which decisions it puts to you and which it makes itself:
+
+- `technical`: everything `behaviour` asks, and the technical decisions too, each as a question
+  with its options and their trade-offs: the architecture and where code goes, data structures
+  and libraries, how the work splits into tasks, and the test strategy. Names of functions,
+  modules and fields stay the planner's.
+- `behaviour`, the default: what's built and how it behaves, edge cases and outcomes, as described
+  above, with the implementation left to the planner.
+- `product`: only the top-level behaviour, what you can do and see and what's in scope, in as many
+  rounds as that takes, with no edge-case table. It still asks about choices that are hard to
+  undo, such as a stored format, a protocol change, a public API or a new dependency, in terms of
+  what each locks in and what changing it later would cost; its questions list their options
+  without trade-offs, then its recommendation, and Decided for you shows only the few decisions
+  you'd most likely override.
+
+Each depth's text is a Markdown file shipped beside the planner's instructions
+(`planner-technical.md`, `planner-behaviour.md` and `planner-product.md`), and the planner is told
+the one in effect after its instructions, its skills and its catalogue on every turn, even when
+`[roles.planner] instructions` are the project's own. A change to `depth` takes effect at the next
+`ctrl+n`, as other changes to the planner's role do.
 
 ### Reports
 
@@ -1843,6 +1867,11 @@ and what they run on:
   conversation notes (see [Running agents on Kiro](#running-agents-on-kiro)). `CLAUDE_CODE_EFFORT_LEVEL` is removed from
   every agent's environment, so one set where orbit runs never overrides orbit's setting or the
   CLI's default.
+- `depth`: how deep the planner's questions go: `technical`, `behaviour` or `product` (see
+  [How deep the planner asks](#how-deep-the-planner-asks)); left out, `behaviour`. Only
+  `[roles.planner]` may set it: on any other role, built in or your own, it's refused (`roles: the
+  role 'coder' can't set depth: depth applies only to the planner`), and any other value is
+  refused, listing those three.
 - `runtime`: the runtime its agents run on. This version of orbit knows two: `claude` (Claude
   Code, the `claude` CLI), which every role runs on unless it says otherwise, and `kiro` (Kiro,
   the `kiro-cli` CLI; see [Running agents on Kiro](#running-agents-on-kiro)); any other value is

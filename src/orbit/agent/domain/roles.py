@@ -14,7 +14,8 @@ that role; a task the user
 queues keeps its own settings, but one without an effort runs with its role's. It also says
 which lane runs it, where it works, whether you talk to it, whether its work merges and whether
 it's enabled, which are checked here role by role. Where a role works decides whether its tasks
-take a coder's slot, and the work asked of a disabled role is refused.
+take a coder's slot, and the work asked of a disabled role is refused. Only the planner may set a
+depth, how deep its questions go.
 """
 
 import re
@@ -55,7 +56,9 @@ from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     DEFAULT_RUNTIME,
     NOT_CONFIGURED,
+    PLANNER,
     Effort,
+    PlannerDepth,
     Settings,
     TaskSpec,
     WorkspaceLevel,
@@ -255,6 +258,13 @@ class Role(_Config):
         description=(
             'Its effort: "low", "medium", "high", "xhigh" or "max";'
             " unset, the user config's, else the CLI's."
+        ),
+    )
+    depth: PlannerDepth | None = Field(
+        default=None,
+        description=(
+            'How deep the planner\'s questions go: "technical", "behaviour" or "product";'
+            ' unset, "behaviour".'
         ),
     )
     runtime: str = Field(
@@ -481,6 +491,26 @@ def _task_problems(role: Role) -> list[str]:
     if role.consults:
         problems.append("consults needs conversation = true")
     return problems
+
+
+DEFAULT_DEPTH: PlannerDepth = "behaviour"
+"""The planner's depth when neither the session nor its role picks one."""
+
+
+def depth_problems(roles: Mapping[str, Role]) -> list[str]:
+    """Why each of ``roles`` but the planner that sets a depth is refused, naming it: depth
+    applies only to the planner."""
+    return [
+        f"the role {name!r} can't set depth: depth applies only to the planner"
+        for name, role in roles.items()
+        if role.depth is not None and name != PLANNER
+    ]
+
+
+def depth_in_effect(picked: PlannerDepth | None, role: Role) -> PlannerDepth:
+    """The depth the planner, in ``role``, asks at: the one ``picked``, else its role's, else
+    :data:`DEFAULT_DEPTH`."""
+    return picked or role.depth or DEFAULT_DEPTH
 
 
 def disabled_roles(roles: Mapping[str, Role]) -> frozenset[str]:

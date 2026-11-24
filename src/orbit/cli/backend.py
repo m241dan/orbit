@@ -3,7 +3,7 @@ share."""
 
 import asyncio
 import secrets
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -56,6 +56,7 @@ from orbit.agent import (
     read_checks,
     read_config,
     read_machine,
+    read_planner_depths,
     read_storage,
     run_step,
     top_level,
@@ -63,7 +64,7 @@ from orbit.agent import (
 )
 from orbit.cli.errors import _configured, _exit_on
 from orbit.cli.runtimes import build_runtimes
-from orbit.protocol import PLANNER, Settings, WorkspaceLevel
+from orbit.protocol import PLANNER, PlannerDepth, Settings, WorkspaceLevel
 from orbit.telemetry import AgentCollector
 from orbit.tracing import Gauges, NoGauges, NoTelemetry, Telemetry
 
@@ -231,32 +232,39 @@ def _opened(
 
 def _maker(flags: _Backend, user: _UserConfig, *, pick_session: bool) -> HostMaker:
     """What gives, for a served workspace and its configuration, what builds its host as
-    ``flags`` ask, with the ``user`` config, listing the saved sessions to pick from if
-    ``pick_session``."""
+    ``flags`` ask, with the ``user`` config and the planner's depths orbit ships, listing the
+    saved sessions to pick from if ``pick_session``.
+
+    Exits with status 2 if a depth's file can't be read.
+    """
+    depths = _configured(read_planner_depths)
 
     def make(
         workspace: ServedWorkspace, config: OrbitConfig
     ) -> Callable[[OpenedStore], WorkspaceHost]:
         backend = replace(flags, owner=workspace.owner, lock=workspace.lock)
-        return _host_maker(backend, workspace.root, config, user, pick_session=pick_session)
+        return _host_maker(backend, workspace.root, config, user, depths, pick_session=pick_session)
 
     return make
 
 
 def _host_maker(
+    # #lizard forgives(parameter_count): Entry wires a host from each of these, read apart.
     backend: _Backend,
     root: Path,
     config: OrbitConfig,
     user: _UserConfig,
+    depths: Mapping[PlannerDepth, str],
     *,
     pick_session: bool,
 ) -> Callable[[OpenedStore], WorkspaceHost]:
     """What builds the host of the workspace at ``root``, configured as ``config`` says, its
     notices among its startup notes, over its view of the store, as ``backend`` asks, keeping
     its sessions as the ``user`` config's storage settings say and reading its planner's role
-    again over it, listing the saved sessions to pick from if ``pick_session``."""
+    again over it, telling the planner its ``depths``' texts, listing the saved sessions to pick
+    from if ``pick_session``."""
     verification = _verification(config)
-    agents = _agents(config, root, backend, user.directory)
+    agents = replace(_agents(config, root, backend, user.directory), planner_depths=depths)
     settings, pinned = _settings(backend.model, backend.tools, backend.web)
 
     def make(opened: OpenedStore) -> WorkspaceHost:
