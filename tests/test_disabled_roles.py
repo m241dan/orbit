@@ -13,7 +13,10 @@ from orbit.protocol import (
     DRIFT_REVIEWER,
     EXPERIMENTER,
     INVALID,
+    KNOWLEDGE_REVIEW,
+    KNOWLEDGE_REVIEWER,
     KNOWLEDGE_REVIEWERS,
+    KNOWLEDGE_SWEEP,
     LENS_REVIEWERS,
     NOT_CONFIGURED,
     PLANNER,
@@ -140,7 +143,7 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         ("super-fix-review", "review"),
         ("startup-fix", None),
     ]
-    assert fireable(listed) == [SUPER_REVIEW]
+    assert fireable(listed) == [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP]
     assert listed.lanes == ("work", "planner", "experimenter", "review")
 
 
@@ -156,17 +159,29 @@ async def test_disabled_super_lenses_leave_the_catalog_with_their_trigger_and_ke
         *LENS_REVIEWERS,
         *KNOWLEDGE_REVIEWERS,
     ]
-    assert fireable(listed) == []
+    assert fireable(listed) == [KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP]
     assert SUPER_REVIEW not in [trigger.name for trigger in listed.triggers]
-    assert trigger_key_labels(listed.triggers) == {"ctrl+g": None}
+    assert trigger_key_labels(listed.triggers)["ctrl+g"] is None
     assert listed.lanes == ("work", "planner", "experimenter", "review")
 
 
 async def test_one_disabled_super_lens_leaves_the_super_review_in_the_catalog() -> None:
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=disabling(DRIFT_REVIEWER))
     listed = await catalog_of(session)
-    assert fireable(listed) == [SUPER_REVIEW]
+    assert fireable(listed)[0] == SUPER_REVIEW
     assert DRIFT_REVIEWER not in [agent.name for agent in listed.agents]
+
+
+async def test_a_disabled_knowledge_reviewer_leaves_neither_knowledge_trigger_fireable() -> None:
+    roles = disabling(KNOWLEDGE_REVIEWER)
+    session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
+    listed = await catalog_of(session)
+    assert fireable(listed) == [SUPER_REVIEW]
+    assert trigger_key_labels(listed.triggers) == {
+        "ctrl+g": "Super review",
+        "ctrl+d": None,
+        "ctrl+u": None,
+    }
 
 
 async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalog() -> None:
@@ -184,7 +199,8 @@ async def test_firing_the_super_review_with_its_lenses_disabled_is_refused_as_un
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
     events = await refusal_of(session, FireTrigger(trigger=SUPER_REVIEW))
     await session.close()
-    assert events[-1] == refused(UNKNOWN, "No trigger 'super-review'; there are none.")
+    message = "No trigger 'super-review'; the triggers are knowledge-review and knowledge-sweep."
+    assert events[-1] == refused(UNKNOWN, message)
     assert not any(isinstance(event, TasksChanged) for event in events)
 
 

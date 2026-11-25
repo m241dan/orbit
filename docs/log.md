@@ -2,6 +2,11 @@
 
 ## 2026-11-25
 
+- The [knowledge review](reviews/knowledge-reviews.md) and the
+  [knowledge sweep](reviews/knowledge-sweeps.md) can be fired by hand, with `ctrl+d` and `ctrl+u`
+  or `FireTrigger`: each reviews the base branch's latest commit and restarts only its own
+  trigger's count.
+
 - Turned `docs/` into an OKF bundle checked by `okflint validate`, with `okf-base.yaml` at the
   repository root and a `Docs (okflint)` verification step.
 - Moved the numbered requirements records into [plans](plans/index.md) as `type: plan`, with

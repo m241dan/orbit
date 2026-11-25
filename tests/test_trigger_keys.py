@@ -1,14 +1,24 @@
-"""ctrl+g: the key that fires a trigger, labelled in the footer from the catalog."""
+"""ctrl+g, ctrl+d and ctrl+u: the keys that fire the built-in triggers, each labelled in the
+footer from the catalog."""
 
 from textual.pilot import Pilot
 from textual.widgets._footer import FooterKey
 
-from orbit.protocol import SUPER_REVIEW, Catalog, FireTrigger, TriggerEntry
+from orbit.protocol import (
+    KNOWLEDGE_REVIEW,
+    KNOWLEDGE_SWEEP,
+    SUPER_REVIEW,
+    Catalog,
+    FireTrigger,
+    TriggerEntry,
+)
 from orbit.tui import OrbitApp
 from orbit.tui.view.triggers import TRIGGER_KEYS, trigger_key_labels
 from tests.tui_fakes import FakeSession, feed_events
 
 SUPER = TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True)
+KNOWLEDGE = TriggerEntry(name=KNOWLEDGE_REVIEW, label="Knowledge review", manual=True)
+SWEEP = TriggerEntry(name=KNOWLEDGE_SWEEP, label="Knowledge sweep", manual=True)
 
 
 def catalog_of(*triggers: TriggerEntry) -> Catalog:
@@ -27,15 +37,23 @@ async def settled(pilot: Pilot[None]) -> None:
 
 def test_each_key_takes_its_triggers_label() -> None:
     renamed = SUPER.model_copy(update={"label": "Whole review"})
-    assert trigger_key_labels((renamed,)) == {"ctrl+g": "Whole review"}
+    assert trigger_key_labels((renamed, KNOWLEDGE, SWEEP)) == {
+        "ctrl+g": "Whole review",
+        "ctrl+d": "Knowledge review",
+        "ctrl+u": "Knowledge sweep",
+    }
 
 
 def test_a_key_whose_trigger_is_missing_has_no_label() -> None:
-    assert trigger_key_labels(()) == {"ctrl+g": None}
+    assert trigger_key_labels(()) == {"ctrl+g": None, "ctrl+d": None, "ctrl+u": None}
 
 
-def test_the_key_fires_the_built_in_trigger() -> None:
-    assert dict(TRIGGER_KEYS) == {"ctrl+g": SUPER_REVIEW}
+def test_each_key_fires_its_built_in_trigger() -> None:
+    assert dict(TRIGGER_KEYS) == {
+        "ctrl+g": SUPER_REVIEW,
+        "ctrl+d": KNOWLEDGE_REVIEW,
+        "ctrl+u": KNOWLEDGE_SWEEP,
+    }
 
 
 async def test_before_any_catalog_the_key_shows_its_own_label() -> None:
@@ -80,3 +98,38 @@ async def test_a_trigger_back_in_a_later_catalog_shows_its_key_again() -> None:
         assert "Super review" in footer_labels(app)
         await pilot.press("ctrl+g")
         assert session.commands == [FireTrigger(trigger=SUPER_REVIEW)]
+
+
+async def test_ctrl_d_fires_the_knowledge_review_labelled_from_the_catalog() -> None:
+    session = FakeSession()
+    app = OrbitApp(session)
+    renamed = KNOWLEDGE.model_copy(update={"label": "Docs review"})
+    async with app.run_test(size=(300, 30)) as pilot:
+        await feed_events(session, pilot, catalog_of(renamed))
+        await settled(pilot)
+        assert "Docs review" in footer_labels(app)
+        await pilot.press("ctrl+d")
+        assert session.commands == [FireTrigger(trigger=KNOWLEDGE_REVIEW)]
+
+
+async def test_ctrl_u_fires_the_knowledge_sweep() -> None:
+    session = FakeSession()
+    app = OrbitApp(session)
+    async with app.run_test(size=(300, 30)) as pilot:
+        await feed_events(session, pilot, catalog_of(SWEEP))
+        await settled(pilot)
+        assert "Knowledge sweep" in footer_labels(app)
+        await pilot.press("ctrl+u")
+        assert session.commands == [FireTrigger(trigger=KNOWLEDGE_SWEEP)]
+
+
+async def test_a_catalog_without_the_knowledge_triggers_hides_their_keys() -> None:
+    session = FakeSession()
+    app = OrbitApp(session)
+    async with app.run_test(size=(300, 30)) as pilot:
+        await feed_events(session, pilot, catalog_of(SUPER))
+        await settled(pilot)
+        labels = footer_labels(app)
+        assert "Knowledge review" not in labels and "Knowledge sweep" not in labels
+        await pilot.press("ctrl+d", "ctrl+u")
+        assert session.commands == []

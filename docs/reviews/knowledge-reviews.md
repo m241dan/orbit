@@ -77,8 +77,19 @@ A `commits` trigger is a knowledge review if its template names `{touched_concep
 `{concept_sample}` or `{all_concepts}` (see [Template variables](../triggers/variables.md)); any
 other `commits` trigger that fires on the same landing joins the super review. The
 [knowledge sweep](knowledge-sweeps.md) is one too, keeping its own commit and sampling nothing,
-so it moves neither this trigger's commit nor the rotation. Unlike `super-review`, the
-`knowledge-review` trigger can't be fired by hand yet.
+so it moves neither this trigger's commit nor the rotation.
+
+## Fired by hand
+
+`ctrl+d` (a frontend sends `FireTrigger` with `knowledge-review`) fires the trigger at once,
+whatever its `when` and guards, as `ctrl+g` fires the super review: a knowledge review of the
+base branch's latest commit, the codebase as you have it, its count starting again. It leaves the
+super review's count, commit and sample as they are, and the knowledge sweep's count too. A
+disabled trigger, or one whose `knowledge-reviewer` is disabled, isn't offered, and firing it is
+refused as an unknown trigger; without reviews it's refused as not configured; and when git can't
+read the base commit the review is skipped, saying why (`Knowledge review skipped: …`). The key
+is labelled in the footer from the Catalog, and hidden while the trigger can't be fired (see
+[Commit-count triggers](../triggers/commits.md)).
 
 The [OKF bundle plan](../plans/00052-feature-okf-bundle.md) records why the bundle is kept in step
 with the code this way.

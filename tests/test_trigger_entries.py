@@ -7,6 +7,9 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     DRIFT_REVIEWER,
+    KNOWLEDGE_REVIEW,
+    KNOWLEDGE_REVIEWER,
+    KNOWLEDGE_SWEEP,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
     TriggerEntry,
@@ -69,23 +72,40 @@ def test_a_trigger_named_in_two_workspaces_is_listed_as_the_first_has_it() -> No
 
 
 def test_the_shipped_built_in_triggers_are_offered_with_their_roles_enabled() -> None:
-    assert trigger_names(SHIPPED_TRIGGERS, ROLES) == (SUPER_REVIEW,)
+    names = trigger_names(SHIPPED_TRIGGERS, ROLES)
+    assert names == (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP)
+
+
+def test_the_shipped_knowledge_triggers_are_manual_with_their_labels_and_tab() -> None:
+    entries = {entry.name: entry for entry in trigger_entries(SHIPPED_TRIGGERS, ROLES)}
+    assert [
+        (entries[name].manual, entries[name].label, entries[name].tab)
+        for name in (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP)
+    ] == [
+        (True, "Knowledge review", "knowledge-review"),
+        (True, "Knowledge sweep", "knowledge-review"),
+    ]
+
+
+def test_the_knowledge_triggers_are_not_offered_with_the_knowledge_reviewer_disabled() -> None:
+    names = trigger_names(SHIPPED_TRIGGERS, roles_with(KNOWLEDGE_REVIEWER))
+    assert names == (SUPER_REVIEW,)
 
 
 def test_the_super_review_is_offered_while_any_of_its_lenses_is_enabled() -> None:
     names = trigger_names(SHIPPED_TRIGGERS, roles_with(*SUPER_LENS_REVIEWERS[1:]))
-    assert names == (SUPER_REVIEW,)
+    assert SUPER_REVIEW in names
 
 
 def test_the_super_review_is_not_offered_with_all_its_lenses_disabled() -> None:
     names = trigger_names(SHIPPED_TRIGGERS, roles_with(*SUPER_LENS_REVIEWERS))
-    assert names == ()
+    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP)
 
 
 def test_a_super_review_overridden_to_an_enabled_role_is_offered_without_its_lenses() -> None:
     triggers = {**SHIPPED_TRIGGERS, SUPER_REVIEW: ARCH_SUPER}
     roles = roles_with(*SUPER_LENS_REVIEWERS)
-    assert trigger_names(triggers, roles) == (SUPER_REVIEW,)
+    assert SUPER_REVIEW in trigger_names(triggers, roles)
     entries = {entry.name: entry for entry in trigger_entries(triggers, roles)}
     assert (entries[SUPER_REVIEW].manual, entries[SUPER_REVIEW].roles) == (True, (ARCH,))
 
@@ -93,10 +113,11 @@ def test_a_super_review_overridden_to_an_enabled_role_is_offered_without_its_len
 def test_a_super_review_overridden_to_a_disabled_role_is_not_offered_beside_its_lenses() -> None:
     triggers = {**SHIPPED_TRIGGERS, SUPER_REVIEW: ARCH_SUPER}
     roles = roles_with(arch=False)
-    assert trigger_names(triggers, roles) == ()
+    assert SUPER_REVIEW not in trigger_names(triggers, roles)
     assert SUPER_REVIEW not in [entry.name for entry in trigger_entries(triggers, roles)]
 
 
 def test_a_disabled_built_in_trigger_is_not_offered() -> None:
     off = SHIPPED_TRIGGERS[SUPER_REVIEW].model_copy(update={"enabled": False})
-    assert trigger_names({**SHIPPED_TRIGGERS, SUPER_REVIEW: off}, ROLES) == ()
+    names = trigger_names({**SHIPPED_TRIGGERS, SUPER_REVIEW: off}, ROLES)
+    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP)

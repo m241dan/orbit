@@ -3,6 +3,8 @@ tasks announced, the wait for a coder, and what running, reviewing and editing s
 
 from orbit.protocol import (
     BUSY,
+    KNOWLEDGE_REVIEW,
+    KNOWLEDGE_SWEEP,
     NOT_CONFIGURED,
     SUPER_REVIEW,
     UNKNOWN,
@@ -106,6 +108,20 @@ async def test_a_super_review_is_asked_for_even_while_busy() -> None:
     await shell.feed(BusyChanged(busy=True))
     await shell.frontend.super_review()
     assert shell.wire.commands == [FireTrigger(trigger=SUPER_REVIEW)]
+
+
+async def test_a_knowledge_review_is_asked_for_even_while_busy() -> None:
+    shell = Shell()
+    await shell.feed(BusyChanged(busy=True))
+    await shell.frontend.knowledge_review()
+    assert shell.wire.commands == [FireTrigger(trigger=KNOWLEDGE_REVIEW)]
+
+
+async def test_a_knowledge_sweep_is_asked_for_even_while_busy() -> None:
+    shell = Shell()
+    await shell.feed(BusyChanged(busy=True))
+    await shell.frontend.knowledge_sweep()
+    assert shell.wire.commands == [FireTrigger(trigger=KNOWLEDGE_SWEEP)]
 
 
 async def test_the_list_shows_each_tasks_usage_and_the_sessions_total() -> None:

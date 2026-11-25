@@ -12,7 +12,9 @@ from orbit.protocol import (
     DRIFT_REVIEWER,
     EXPERIMENTER,
     FIT_REVIEWER,
+    KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWER,
+    KNOWLEDGE_SWEEP,
     LOGIC_REVIEWER,
     PERFORMANCE_REVIEWER,
     PLANNER,
@@ -49,13 +51,17 @@ ROLE_LABELS = {
 }
 """The built-in roles' labels; a custom role is labelled by its name."""
 
-TRIGGERS = (TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True),)
-"""The built-in triggers."""
+TRIGGERS = (
+    TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True),
+    TriggerEntry(name=KNOWLEDGE_REVIEW, label="Knowledge review", manual=True),
+    TriggerEntry(name=KNOWLEDGE_SWEEP, label="Knowledge sweep", manual=True),
+)
+"""The built-in triggers, which the user can fire by hand."""
 
 TRIGGER_NAMES = tuple(trigger.name for trigger in TRIGGERS)
 """The built-in triggers' names."""
 
-_BUILT_IN_LABELS = {trigger.name: trigger.label for trigger in TRIGGERS}
+BUILT_IN_LABELS = {trigger.name: trigger.label for trigger in TRIGGERS}
 """The built-in triggers' labels, by name."""
 
 NO_WORKSPACE_LABEL = "default"
@@ -179,7 +185,7 @@ def _listed_triggers(
 def _trigger_entry(name: str, trigger: Trigger, manual: bool) -> TriggerEntry:
     """The catalog's entry for ``trigger``, named ``name``, ``manual`` if the user can fire
     it."""
-    label = _BUILT_IN_LABELS.get(name) or trigger.label or name
+    label = BUILT_IN_LABELS.get(name) or trigger.label or name
     return TriggerEntry(name=name, label=label, manual=manual, tab=trigger.tab, roles=trigger.roles)
 
 

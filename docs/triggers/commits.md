@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Commit-count triggers
-description: How a commits trigger counts landings and comes due, firing a trigger by hand, and when super-review can be fired.
+description: How a commits trigger counts landings and comes due, firing a trigger by hand, and when the super review and the knowledge triggers can be fired.
 covers:
   - src/orbit/agent/domain/triggers.py
   - src/orbit/agent/application/triggers.py
@@ -33,7 +33,11 @@ on its own tasks, their landings don't count toward it.
 
 Fired by hand, a trigger fires at once, whatever its `when` and guards, if it and its role are
 enabled, and its count starts again, giving its event's variables, as the super review gives
-those of `commits`. So `super-review` is in the Catalog, with `ctrl+g`, and can be fired, only
+those of `commits`. The built-in triggers can be fired by hand: `super-review` with `ctrl+g`, and
+the knowledge triggers, `knowledge-review` with `ctrl+d` and `knowledge-sweep` with `ctrl+u`, each
+a knowledge review of its own that leaves the super review's count, commit and sample alone (see
+[Knowledge reviews](../reviews/knowledge-reviews.md)). Each is in the Catalog, with its key, and
+can be fired, only
 while its trigger, as configured, would fire: a disabled trigger is left out, and one whose `role`
 a project sets is offered while that role is enabled, whatever the roles it replaced
 (`[triggers.super-review] role = ["arch-reviewer"]` keeps `ctrl+g` while `arch-reviewer` is

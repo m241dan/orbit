@@ -35,8 +35,9 @@ remaining tasks were dropped stays `in-progress` until a sweep finds it built.
 Like the knowledge review it's held back by `bundle-present` while the commit doesn't track
 `docs/index.md`, staying due, and waits while suggested tasks or reviews are pending, as
 `suggestions-pending` says (see [Guards](../triggers/guards.md)). Its trigger sets `manual = true`
-and `label = "Knowledge sweep"`, but, as with the knowledge review, only the super review can be
-fired by hand yet.
+and `label = "Knowledge sweep"`: `ctrl+u` (or `FireTrigger` with `knowledge-sweep`) fires it at
+once, a sweep of the base branch's latest commit, its count starting again, as the
+[knowledge review](knowledge-reviews.md) is fired by hand.
 
 ## Booked as a super review
 

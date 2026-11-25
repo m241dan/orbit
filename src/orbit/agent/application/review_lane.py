@@ -24,7 +24,8 @@ commits is queued by the triggers it guards, from their templates. It counts eac
 ``commits`` triggers too, and a super review is queued by those that fire, or by the super-review
 trigger fired by hand; those of them that run a named set run it instead, and each whose template
 names the docs bundle's concepts queues a knowledge review of its own, booked as a super review
-but counted apart from it. A named set's run
+but counted apart from it, as the knowledge-review and knowledge-sweep triggers do fired by hand.
+A named set's run
 ending raises ``set_finished``, and the tasks of finding roles its triggers queue are booked into
 one review of the set's report, read in a snapshot of the commit it ran on, which fans in to its
 merge passes as any review does, its batch at round 1.
@@ -64,6 +65,7 @@ from orbit.agent.application.triggers import (
     TriggerHooks,
 )
 from orbit.agent.domain.board import FINAL, TaskBoard
+from orbit.agent.domain.catalog import BUILT_IN_LABELS
 from orbit.agent.domain.endings import REVIEW_STOPPED_BY_YOU
 from orbit.agent.domain.knowledge import (
     Bundle,
@@ -469,18 +471,36 @@ class ReviewLane:
         """Fire the super-review trigger by hand, its count starting again: a super review of
         the codebase as the user has it, the base's latest commit. (The coder's tree may lag
         behind it, or not exist yet.) Nothing is queued if the trigger is disabled."""
-        fired = self._triggers.by_hand(SUPER_REVIEW)
+        await self._fire_by_hand(SUPER_REVIEW, self._super_review)
+
+    async def knowledge_review(self, name: str) -> None:
+        """Fire the knowledge trigger ``name``, such as the knowledge review or the knowledge
+        sweep, by hand, its count starting again: a knowledge review of the codebase at the
+        base's latest commit, as :meth:`super_review` reviews it, which leaves the super
+        review's commit, count and sample as they are. Nothing is queued if the trigger is
+        disabled."""
+        await self._fire_by_hand(
+            name, lambda fired, commit: self._knowledge_review(fired[0], commit)
+        )
+
+    async def _fire_by_hand(
+        self, name: str, start: Callable[[Sequence[tuple[str, Trigger]], str], _Whole]
+    ) -> None:
+        """Fire the trigger ``name`` by hand, its count starting again, queueing the review
+        ``start`` makes of the triggers fired, by name, at the base's latest commit; nothing if
+        the trigger is disabled, or, with ``GIT_FAILED`` published, if git can't read that
+        commit."""
+        fired = self._triggers.by_hand(name)
         if not fired:
             return
         try:
             commit = await self._tree.base_commit()
         except TreeFailed as exc:  # Git failed; the review is skipped rather than the run.
-            await self._publish(
-                ErrorOccurred(code=GIT_FAILED, message=f"Super review skipped: {exc}")
-            )
+            label = BUILT_IN_LABELS.get(name, name)
+            await self._publish(ErrorOccurred(code=GIT_FAILED, message=f"{label} skipped: {exc}"))
             return
-        self.planner.counts = restart_counts(self.planner.counts, (SUPER_REVIEW,))
-        await self._queue_whole(self._super_review(fired, commit))
+        self.planner.counts = restart_counts(self.planner.counts, (name,))
+        await self._queue_whole(start(fired, commit))
 
     def _super_review(self, fired: Sequence[tuple[str, Trigger]], commit: str) -> _Whole:
         """A super review of the codebase at ``commit`` by the triggers ``fired``, by name, told

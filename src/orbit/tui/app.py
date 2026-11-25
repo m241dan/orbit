@@ -84,6 +84,10 @@ class OrbitApp(App[None], inherit_bindings=False):
         Binding("t", "toggle_thinking", "Thinking"),
         Binding("ctrl+r", "run_tasks", "Run tasks"),
         Binding("ctrl+g", "super_review", "Super review"),
+        # While typing, the prompt's own ctrl+d (delete) and ctrl+u (delete to the line's
+        # start) come first.
+        Binding("ctrl+d", "knowledge_review", "Knowledge review"),
+        Binding("ctrl+u", "knowledge_sweep", "Knowledge sweep"),
         # check_action shows it only while merges are held.
         Binding("ctrl+f", "release_hold", "Release merges"),
         Binding("ctrl+t", "cycle_conversations", "Conversations"),
@@ -411,6 +415,12 @@ class OrbitApp(App[None], inherit_bindings=False):
 
     async def action_super_review(self) -> None:
         await self._frontend.super_review()
+
+    async def action_knowledge_review(self) -> None:
+        await self._frontend.knowledge_review()
+
+    async def action_knowledge_sweep(self) -> None:
+        await self._frontend.knowledge_sweep()
 
     def action_release_hold(self) -> None:
         self._frontend.release_hold()

@@ -25,7 +25,7 @@ owner, such as "Read-only: an orbit chat, pid 4242 owns this repository. Tasks y
 until this orbit owns it.", and the prompt's title carries a "read-only" mark. `orbit serve`'s
 first line says so too, for each workspace it's read-only in, and the workspace's entry in its
 catalog is marked read-only. Running
-tasks (`ctrl+r`) and the triggers (`ctrl+g`) are accepted and queued, in order, but
+tasks (`ctrl+r`) and the triggers (`ctrl+g`, `ctrl+d`, `ctrl+u`) are accepted and queued, in order, but
 nothing runs: no task, review, startup check or `schedule` trigger. Those an owning orbit would refuse, such as a super
 review with reviews off, are refused just the same. It notes no work left in `.git/orbit` by
 earlier runs, since what's there may be the owner's running work. The planner, the sessions, drafts

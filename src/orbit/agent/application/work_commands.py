@@ -22,7 +22,7 @@ from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.catalog import trigger_names
+from orbit.agent.domain.catalog import BUILT_IN_LABELS, trigger_names
 from orbit.agent.domain.merge_holds import NOT_HELD
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
@@ -33,6 +33,7 @@ from orbit.protocol import (
     INVALID,
     NOT_CONFIGURED,
     PLANNER,
+    SUPER_REVIEW,
     UNKNOWN,
     AcceptTask,
     AddTask,
@@ -444,10 +445,16 @@ class WorkCommands:
             await self._parts.events.put(self._parts.settings.depth_changed())
 
     async def _fire_trigger(self, command: FireTrigger) -> None:
-        """Run the built-in trigger ``command`` names, the super review; refused for any other
-        name, one that wouldn't fire by hand, or any input, since it takes none."""
+        """Run the built-in trigger ``command`` names: the super review, or a knowledge review,
+        such as the knowledge sweep; refused for any other name, one that wouldn't fire by hand,
+        or any input, since they take none."""
         self._check_trigger(command)
-        await self._super_review()
+        lane = self._parts.lane
+        assert lane is not None  # _check_trigger refuses a review without reviews.
+        if command.trigger == SUPER_REVIEW:
+            await lane.super_review()
+        else:
+            await lane.knowledge_review(command.trigger)
 
     def _check_trigger(self, command: FireTrigger) -> None:
         """Refuse a trigger that isn't built in, or whose configured trigger wouldn't fire by
@@ -458,7 +465,7 @@ class WorkCommands:
             raise unknown(f"No trigger {command.trigger!r}", "the triggers are", names)
         if command.input:
             raise Refused(INVALID, f"The {command.trigger} trigger takes no input.")
-        self._check_super_review()
+        self._check_reviews(command.trigger)
 
     async def _cancel_agent(self, agent_id: str) -> None:
         """Stop the startup check, a set's run, or the task of an agent in a lane that starts by
@@ -493,12 +500,9 @@ class WorkCommands:
         startup.cancel()
         return True
 
-    def _check_super_review(self) -> None:
-        """Refuse a super review without reviews."""
+    def _check_reviews(self, trigger: str) -> None:
+        """Refuse the built-in ``trigger``, a review, without reviews."""
         if self._parts.lane is None:
-            message = "Super reviews need reviews turned on, inside a git repository."
+            reviews = f"{BUILT_IN_LABELS[trigger]}s"
+            message = f"{reviews} need reviews turned on, inside a git repository."
             raise Refused(NOT_CONFIGURED, message)
-
-    async def _super_review(self) -> None:
-        assert self._parts.lane is not None  # _check_trigger refuses a super review without.
-        await self._parts.lane.super_review()

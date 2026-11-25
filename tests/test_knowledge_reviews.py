@@ -1,7 +1,7 @@
-"""Knowledge reviews: every so many landings, a review of whether the docs bundle says what the
-code does, told of the concepts the changes since its trigger's last review touched and a
-rotating sample of the rest, booked as a super review but counted apart from it; and the
-knowledge sweep, told of every concept, which leaves the knowledge review's rotation and
+"""Knowledge reviews: every so many landings, or fired by hand, a review of whether the docs
+bundle says what the code does, told of the concepts the changes since its trigger's last review
+touched and a rotating sample of the rest, booked as a super review but counted apart from it;
+and the knowledge sweep, told of every concept, which leaves the knowledge review's rotation and
 commit as they are."""
 
 import asyncio
@@ -10,19 +10,36 @@ from typing import Any
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits
+from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.triggers import Trigger
-from orbit.protocol import KNOWLEDGE_REVIEWER, SUPER_LENS_REVIEWERS, SUPER_REVIEW, Event, TaskState
+from orbit.protocol import (
+    GIT_FAILED,
+    KNOWLEDGE_REVIEWER,
+    NOT_CONFIGURED,
+    SUPER_LENS_REVIEWERS,
+    SUPER_REVIEW,
+    UNKNOWN,
+    CommandRefused,
+    ErrorOccurred,
+    Event,
+    FireTrigger,
+    TaskState,
+)
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     FakeTree,
     board,
     claims_done,
+    events_until,
     files,
     lane_of,
+    of_type,
+    refused,
     reports,
+    send,
     session_for,
     settle,
+    settled,
     start,
 )
 
@@ -301,3 +318,95 @@ async def test_after_a_sweep_the_next_knowledge_review_samples_and_lists_as_with
     assert planner.knowledge == KnowledgeCount(
         {KNOWLEDGE: "c2", SWEEP: "c2"}, 4, {"docs/a.md": 1, "docs/b.md": 2, "docs/c.md": 4}
     )
+
+
+async def test_a_knowledge_review_fired_by_hand_reviews_the_base_and_restarts_only_its_count() -> (
+    None
+):
+    tree = FakeTree()
+    bundled(tree, tree.base)
+    host = session(claims_done, tree=tree, triggers=SHIPPED_TRIGGERS)
+    planner = lane_of(host).planner
+    planner.counts = {KNOWLEDGE: 4, SWEEP: 7, SUPER_REVIEW: 3}
+    planner.super_count = SuperReviewCount(3, "s0", 2, {"src/a.py": 1})
+    await send(host, FireTrigger(trigger=KNOWLEDGE))
+    events = await asyncio.wait_for(settle(host), 10)
+    [review] = knowledge_tasks(events)
+    assert review.origin == KNOWLEDGE
+    assert review.task.prompt.startswith("Knowledge review of the docs bundle at base\n\n")
+    assert not of_role(events, SUPER_LENS_REVIEWERS[0])
+    assert planner.counts == {KNOWLEDGE: 0, SWEEP: 7, SUPER_REVIEW: 3}
+    count = planner.super_count
+    assert (count.last_super_commit, count.super_reviews, count.sampled) == (
+        "s0",
+        2,
+        {"src/a.py": 1},
+    )
+    assert count.knowledge.commits == {KNOWLEDGE: "base"}
+
+
+async def test_a_knowledge_sweep_fired_by_hand_lists_every_concept_at_the_base() -> None:
+    tree = FakeTree()
+    bundled(tree, tree.base)
+    host = session(claims_done, tree=tree, triggers={SWEEP: SHIPPED_TRIGGERS[SWEEP]})
+    planner = lane_of(host).planner
+    planner.counts = {SWEEP: 12}
+    await send(host, FireTrigger(trigger=SWEEP))
+    events = await asyncio.wait_for(settle(host), 10)
+    [sweep] = knowledge_tasks(events)
+    assert sweep.origin == SWEEP and sweep.task.prompt.startswith(
+        f"Knowledge sweep of the docs bundle at base\n\n{EVERY}\n- docs/a.md"
+    )
+    assert planner.counts == {SWEEP: 0}
+    assert planner.knowledge == KnowledgeCount({SWEEP: "base"})
+
+
+async def test_a_disabled_knowledge_review_fired_by_hand_is_refused_and_queues_nothing() -> None:
+    off = SHIPPED_TRIGGERS[KNOWLEDGE].model_copy(update={"enabled": False})
+    host = session(tree=FakeTree(), triggers={KNOWLEDGE: off})
+    lane_of(host).planner.counts = {KNOWLEDGE: 4}
+    await send(host, FireTrigger(trigger=KNOWLEDGE))
+    events = await events_until(host, of_type(CommandRefused))
+    await settled()
+    await host.close()
+    assert events[-1] == refused(UNKNOWN, "No trigger 'knowledge-review'; there are none.")
+    assert host._board.tasks == ()
+    assert lane_of(host).planner.counts == {KNOWLEDGE: 4}
+
+
+async def test_a_knowledge_review_asked_of_the_lane_with_its_trigger_disabled_queues_nothing() -> (
+    None
+):
+    off = SHIPPED_TRIGGERS[KNOWLEDGE].model_copy(update={"enabled": False})
+    tree = FakeTree()
+    host = session(tree=tree, triggers={KNOWLEDGE: off})
+    lane_of(host).planner.counts = {KNOWLEDGE: 4}
+    await lane_of(host).knowledge_review(KNOWLEDGE)
+    await settled()
+    await host.close()
+    assert host._board.tasks == ()
+    assert lane_of(host).planner.counts == {KNOWLEDGE: 4}
+    assert tree.snapshots == []
+
+
+async def test_without_reviews_a_knowledge_review_is_refused() -> None:
+    host, _, _ = session_for(tree=FakeTree(), triggers={KNOWLEDGE: SHIPPED_TRIGGERS[KNOWLEDGE]})
+    await send(host, FireTrigger(trigger=KNOWLEDGE))
+    events = await events_until(host, of_type(CommandRefused))
+    await host.close()
+    message = "Knowledge reviews need reviews turned on, inside a git repository."
+    assert events[-1] == refused(NOT_CONFIGURED, message)
+
+
+async def test_a_knowledge_review_by_hand_is_skipped_when_the_base_commit_cannot_be_read() -> None:
+    tree = FakeTree()
+    tree.failures["base_commit"] = TreeFailed("git rev-parse failed: unknown revision")
+    host = session(tree=tree, triggers={KNOWLEDGE: SHIPPED_TRIGGERS[KNOWLEDGE]})
+    lane_of(host).planner.counts = {KNOWLEDGE: 4}
+    await send(host, FireTrigger(trigger=KNOWLEDGE))
+    events = await events_until(host, of_type(ErrorOccurred))
+    await host.close()
+    message = "Knowledge review skipped: git rev-parse failed: unknown revision"
+    assert events[-1] == ErrorOccurred(code=GIT_FAILED, message=message)
+    assert host._board.tasks == ()
+    assert lane_of(host).planner.counts == {KNOWLEDGE: 4}

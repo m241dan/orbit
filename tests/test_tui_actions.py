@@ -369,6 +369,8 @@ ACTIONS: list[tuple[str, Act, list[str]]] = [
     ("stop_planner", calling(Frontend.stop_planner), ["cancel_turn"]),
     ("reset_planner", reset_planner, ["reset_conversation"]),
     ("super_review", calling(Frontend.super_review), ["fire_trigger"]),
+    ("knowledge_review", calling(Frontend.knowledge_review), ["fire_trigger"]),
+    ("knowledge_sweep", calling(Frontend.knowledge_sweep), ["fire_trigger"]),
     ("pick_model", pick_model, ["update_settings"]),
     ("pick_tool_access", pick_tool_access, ["update_settings"]),
     ("pick_effort", pick_effort, ["update_settings"]),

@@ -25,6 +25,12 @@ SUPER_REVIEW = "super-review"
 """The built-in trigger's name: a super review now. The super review's tasks, and those it
 suggests, take its name as their origin."""
 
+KNOWLEDGE_REVIEW = "knowledge-review"
+"""The built-in trigger's name: a knowledge review of the docs bundle now."""
+
+KNOWLEDGE_SWEEP = "knowledge-sweep"
+"""The built-in trigger's name: a knowledge sweep of every concept and plan now."""
+
 
 PLANNER = "planner"
 CODER = "coder"

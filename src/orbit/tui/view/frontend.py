@@ -10,6 +10,8 @@ from orbit import __version__
 from orbit.protocol import (
     BUSY,
     INTERNAL,
+    KNOWLEDGE_REVIEW,
+    KNOWLEDGE_SWEEP,
     PROTOCOL_VERSION,
     SUPER_REVIEW,
     WORK_LANE,
@@ -529,6 +531,16 @@ class Frontend:
     async def super_review(self) -> None:
         # Reviews have their own lane, so this works while tasks run.
         await self._act("super_review", FireTrigger(trigger=SUPER_REVIEW))
+
+    async def knowledge_review(self) -> None:
+        """Ask the backend for a knowledge review of the docs bundle now, even while tasks
+        run."""
+        await self._act("knowledge_review", FireTrigger(trigger=KNOWLEDGE_REVIEW))
+
+    async def knowledge_sweep(self) -> None:
+        """Ask the backend for a knowledge sweep of every concept and plan now, even while
+        tasks run."""
+        await self._act("knowledge_sweep", FireTrigger(trigger=KNOWLEDGE_SWEEP))
 
     @property
     def merges_held(self) -> bool:
