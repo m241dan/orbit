@@ -39,8 +39,8 @@ or `-C`, which work on a project, nor `--config-dir` without `--user`; each stop
 before writing anything.
 
 `orbit serve` writes the same file when the config directory it uses has no `config.toml`, and
-says so before its banner (see The default user config under
-[Serving the control plane](../../README.md#serving-the-control-plane)); `orbit chat` never writes
+says so before its banner (see
+[The default user config](../serving/default-user-config.md)); `orbit chat` never writes
 one.
 
 The [default user config plan](../plans/00044-feature-default-user-config.md) records the

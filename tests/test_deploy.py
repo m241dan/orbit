@@ -16,7 +16,10 @@ DOCKERFILE = (ROOT / "deploy" / "Dockerfile").read_text()
 COMPOSE = (ROOT / "deploy" / "compose.yaml").read_text()
 DEPLOY_README = (ROOT / "deploy" / "README.md").read_text()
 DOCKERIGNORE = (ROOT / ".dockerignore").read_text()
-README = (ROOT / "README.md").read_text()
+SERVING = ROOT / "docs" / "serving"
+CONTAINER_DOC = (SERVING / "container.md").read_text()
+OWN_IMAGE_DOC = (SERVING / "own-image.md").read_text()
+SMOKE_DOC = (SERVING / "smoke-test.md").read_text()
 SMOKE = ROOT / "deploy" / "smoke.sh"
 
 SHORT_MOUNT = re.compile(
@@ -288,9 +291,10 @@ def test_the_build_context_leaves_out_secrets(pattern: str) -> None:
     assert pattern in DOCKERIGNORE.splitlines()
 
 
-def test_the_deploy_readme_points_at_the_main_readme_section() -> None:
-    assert "../README.md#hosting-in-a-container" in DEPLOY_README
-    assert "\n### Hosting in a container\n" in README
+def test_the_deploy_readme_points_at_the_container_docs() -> None:
+    assert "../docs/serving/container.md" in DEPLOY_README
+    assert "../docs/serving/smoke-test.md" in DEPLOY_README
+    assert "\n# Hosting in a container\n" in CONTAINER_DOC
 
 
 def test_the_final_stage_builds_on_the_base_image_argument() -> None:
@@ -705,22 +709,22 @@ def test_a_kept_base_command_is_caught() -> None:
 
 
 OWN_DOCKERFILE = re.compile(
-    r"^#### Adding orbit in your own Dockerfile\n.*?^```dockerfile\n(?P<body>.*?)^```$",
+    r"^## Adding orbit in your own Dockerfile\n.*?^```dockerfile\n(?P<body>.*?)^```$",
     re.M | re.S,
 )
 
 
-def own_dockerfile_example(readme: str) -> str:
-    """The Dockerfile ``readme`` shows for adding orbit to an image of your own."""
-    found = OWN_DOCKERFILE.search(readme)
-    assert found, "the README has no example of adding orbit in your own Dockerfile"
+def own_dockerfile_example(doc: str) -> str:
+    """The Dockerfile ``doc`` shows for adding orbit to an image of your own."""
+    found = OWN_DOCKERFILE.search(doc)
+    assert found, "the doc has no example of adding orbit in your own Dockerfile"
     return found["body"]
 
 
 def checks_base(step: Instruction) -> bool:
     """Whether ``step`` is one of the final stage's checks that the base can take orbit's layer.
 
-    The README's own-Dockerfile example leaves these out on purpose: its base is the reader's.
+    The docs' own-Dockerfile example leaves these out on purpose: its base is the reader's.
     """
     return step.keyword == "RUN" and (
         f"{PRIVATE_PYTHON} -I -c ''" in step.arguments
@@ -728,9 +732,9 @@ def checks_base(step: Instruction) -> bool:
     )
 
 
-def example_steps(readme: str) -> list[Instruction]:
-    """The instructions of ``readme``'s own-Dockerfile example, leaving out its ``FROM``."""
-    return instructions(stages(own_dockerfile_example(readme))[-1].body)
+def example_steps(doc: str) -> list[Instruction]:
+    """The instructions of ``doc``'s own-Dockerfile example, leaving out its ``FROM``."""
+    return instructions(stages(own_dockerfile_example(doc))[-1].body)
 
 
 def repeated_steps(dockerfile: str) -> list[Instruction]:
@@ -743,14 +747,14 @@ def test_the_smoke_script_is_executable() -> None:
     assert os.access(SMOKE, os.X_OK)
 
 
-def test_the_readme_documents_the_smoke_script_and_the_base_image_variable() -> None:
-    assert "deploy/smoke.sh" in README
-    assert "ORBIT_BASE_IMAGE" in README
+def test_the_docs_document_the_smoke_script_and_the_base_image_variable() -> None:
+    assert "deploy/smoke.sh" in SMOKE_DOC
+    assert "ORBIT_BASE_IMAGE" in OWN_IMAGE_DOC
     assert "smoke.sh" in DEPLOY_README
 
 
 def test_the_own_dockerfile_example_repeats_the_final_stage_but_its_base_checks() -> None:
-    assert example_steps(README) == repeated_steps(DOCKERFILE)
+    assert example_steps(OWN_IMAGE_DOC) == repeated_steps(DOCKERFILE)
 
 
 def test_the_base_checks_are_exactly_the_glibc_and_groupadd_runs() -> None:
@@ -778,8 +782,8 @@ def test_the_base_checks_are_exactly_the_glibc_and_groupadd_runs() -> None:
 def test_an_own_dockerfile_example_drifting_from_the_final_stage_is_caught(
     old: str, new: str
 ) -> None:
-    edited = README.replace(old, new, 1)
-    assert edited != README
+    edited = OWN_IMAGE_DOC.replace(old, new, 1)
+    assert edited != OWN_IMAGE_DOC
     assert example_steps(edited) != repeated_steps(DOCKERFILE)
 
 
@@ -794,12 +798,12 @@ def test_an_own_dockerfile_example_drifting_from_the_final_stage_is_caught(
 def test_a_final_stage_step_the_example_lacks_is_caught(old: str, new: str) -> None:
     edited = DOCKERFILE.replace(old, new)
     assert edited != DOCKERFILE
-    assert example_steps(README) != repeated_steps(edited)
+    assert example_steps(OWN_IMAGE_DOC) != repeated_steps(edited)
 
 
-def test_a_readme_without_the_own_dockerfile_example_is_reported() -> None:
+def test_a_doc_without_the_own_dockerfile_example_is_reported() -> None:
     with pytest.raises(AssertionError, match="your own Dockerfile"):
-        own_dockerfile_example("### Hosting in a container\n")
+        own_dockerfile_example("# Hosting in a container\n")
 
 
 UV_SYNC = re.compile(r"\buv\s+sync\b(?P<options>[^&;|]*)")

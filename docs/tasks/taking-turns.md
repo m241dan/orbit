@@ -11,7 +11,7 @@ covers:
 # Taking turns
 
 `max_coders` (4 unless set; 0 for no cap), in the `[server]` table of your `config.toml` (see
-[Serving the control plane](../../README.md#serving-the-control-plane)), caps how many tasks whose
+[The server settings](../serving/server-settings.md)), caps how many tasks whose
 roles have `workspace = "worktree"`, the coder's among the built-in roles, run at once across every
 workspace the server serves: tasks, fixes and startup-check fixes alike. Reviews, super reviews, the
 planner and tasks of roles working elsewhere don't count and never wait, and a run stopped at the

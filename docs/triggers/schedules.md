@@ -31,7 +31,7 @@ Each workspace open runs its own schedules, from the triggers it opened with, so
 takes effect as the workspace next opens, and closing the workspace stops them. The time each last
 fired is kept per repository, beside the super review count, so it carries on across sessions and
 restarts. A read-only orbit fires none, and keeps no times, until it takes the repository over
-(see [Owning the repository](../../README.md#owning-the-repository)), when its schedules start as
+(see [Owning the repository](../workspaces/owning-the-repository.md)), when its schedules start as
 on opening.
 
 ## Missed times

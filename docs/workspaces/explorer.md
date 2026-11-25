@@ -23,7 +23,7 @@ It fills the screen: the path or URL field at the top (below), the directory lis
 and its directories below, repositories first, marked `⎇`, a workspace served marked `(served)` and
 a symlink `→ <target>`. It starts in the directory holding the workspace added last, else the
 server's `browse_root`, else its account's home (see Browsing in
-[Serving the control plane](../../README.md#serving-the-control-plane)).
+[The server settings](../serving/server-settings.md)).
 
 `j`/`k` move; `l` or `enter` lists the highlighted directory, and `h` the one above; `enter` on a
 workspace served opens its session picker, as picking it in the list does; `a` adds the

@@ -1,5 +1,5 @@
-# Orbit's control plane in a container, served over TLS: see "Hosting in a container" in
-# README.md. Run it from this directory (deploy/) with `docker compose up -d --build`.
+# Orbit's control plane in a container, served over TLS: see docs/serving/container.md. Run it
+# from this directory (deploy/) with `docker compose up -d --build`.
 #
 # orbit-config/ (next to this file, chmod 700) is orbit's config directory. Its config.toml
 # must serve TLS on every address in the container, with the certificate and key in it:

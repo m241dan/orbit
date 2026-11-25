@@ -48,7 +48,7 @@ While you view one, the line above the prompt says what the active session is do
 - `viewing <name>; <active> is idle (enter to switch)` otherwise.
 
 This is not the prompt title's `read-only` mark, which means another orbit owns the repository
-(see [Owning the repository](../../README.md#owning-the-repository)): each has its own fix, and
+(see [Owning the repository](../workspaces/owning-the-repository.md)): each has its own fix, and
 both can show at once.
 
 ## Making it the active session

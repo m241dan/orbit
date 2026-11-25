@@ -10,3 +10,5 @@
 - [The task list follows the running task](task-list.md): following, holding and letting go of the
   task list.
 - [Hiding the sidebar](sidebar.md): giving the conversation the full width.
+- [Keys](keys.md): every key the app answers to, and the pickers' keys.
+- [The command line](commands.md): every orbit command and its common flags.

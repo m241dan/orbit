@@ -12,7 +12,7 @@ covers:
 # The workspace picker
 
 Connected to an `orbit serve` (see
-[Serving the control plane](../../README.md#serving-the-control-plane)), a chat starts with the
+[Running orbit serve](../serving/orbit-serve.md)), a chat starts with the
 workspace picker, as one server serves many workspaces; `ctrl+w` opens it again later. A chat
 running its own control plane works on its repository alone, so it has no workspace picker and
 opens on that repository.
@@ -45,8 +45,8 @@ opens on that repository.
 to that workspace.
 
 `x` asks whether to stop serving the highlighted workspace: `Keep its sessions` (preselected) keeps
-them for when it's added again, `Delete its sessions too` purges its records (see Purging in
-[Serving the control plane](../../README.md#serving-the-control-plane)) and, for a clone the server
+them for when it's added again, `Delete its sessions too` purges its records (see
+[Purging](../serving/purging.md)) and, for a clone the server
 made, names its directory, which goes too, and `Cancel` or `esc` removes nothing. It's refused,
 saying why under the list, while the workspace runs work or another frontend views one of its
 sessions, or, when purging, while another orbit owns its repository, naming it, or its clone holds

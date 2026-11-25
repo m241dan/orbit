@@ -1,0 +1,29 @@
+# Serving
+
+- [Running orbit serve](orbit-serve.md): the control plane on its own, its flags, what it prints,
+  one per state directory, and stopping it.
+- [The default user config](default-user-config.md): the `config.toml` `orbit serve` writes when
+  there's none.
+- [The server settings](server-settings.md): the `[server]` table, browsing, and its paths and
+  errors.
+- [Cloning](cloning.md): adding a workspace by URL, and the server account's git credentials.
+- [Purging](purging.md): removing a workspace with its records, and when that's refused.
+- [Health checks](health-checks.md): `/healthz` and `/readyz`.
+- [The token](token.md): what frontends show to connect, and rotating it.
+- [TLS](tls.md): the three modes, and the checks on the certificate and key.
+- [Certificates](certificates.md): `orbit certs init`, `server` and `list`.
+- [Client certificates](client-certificates.md): mutual TLS and `orbit certs client`.
+- [Bundles](bundles.md): one tar with all a client machine needs.
+- [Revoking a client certificate](revoking.md): `revoked`, read for each new connection.
+- [Keeping the CA's key offline](ca-key-offline.md): moving `ca-key.pem` off the server.
+- [Certificates with openssl](openssl.md): making them all by hand.
+- [TLS and connection errors](connection-errors.md): every message, and its fix.
+- [Connecting](connecting.md): `orbit chat --connect`, and reconnecting.
+- [Finding the server](finding-the-server.md): how a chat finds the `orbit serve` running here,
+  and `--local`.
+- [Named remotes](remotes.md): `[remotes.<name>]` and `--remote`.
+- [Checking on a server](status.md): `orbit status`, and the control-plane stream.
+- [Two machines](two-machines.md): a server and a laptop, end to end.
+- [Hosting in a container](container.md): `deploy/Dockerfile` and `deploy/compose.yaml`.
+- [Orbit on your own image](own-image.md): orbit's layer on a developer image of your own.
+- [The container smoke test](smoke-test.md): `deploy/smoke.sh`.

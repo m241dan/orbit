@@ -13,7 +13,7 @@ covers:
 # The session picker
 
 Every chat, in process or connected to an `orbit serve` (see
-[Serving the control plane](../../README.md#serving-the-control-plane)), starts with the session
+[Running orbit serve](../serving/orbit-serve.md)), starts with the session
 picker, connected once you've picked the workspace (see
 [The workspace picker](../workspaces/workspace-picker.md)).
 

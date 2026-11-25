@@ -1,0 +1,12 @@
+# Development
+
+- [Developing orbit](setup.md): setting up a clone, the checks every change passes, and where the
+  conventions live.
+- [Code types](code-types.md): the five code types, where each lives, and the import contracts.
+- [Architecture](architecture.md): the packages, how the frontend and backend meet, and the
+  composition root.
+- [The backend's code](backend.md): `orbit.agent`'s external, application and domain layers.
+- [The frontend's code](frontend.md): `orbit.tui`, its view and its widgets.
+- [Execution](execution.md): `orbit.execution`'s helpers for how work runs.
+- [Profiling](profiling.md): `--profile` and the logs of a blocked event loop.
+- [Kiro fixtures](kiro-fixtures.md): capturing what `kiro-cli` prints for the tests.

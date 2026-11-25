@@ -63,3 +63,15 @@
   `CommandAccepted`, trimmed events not counting as another session's, and the schema's examples.
   `tests/test_protocol_doc.py` and `tests/test_deprecated.py` read the concepts now, and a
   fixture shows the doc test failing when a message's concept stops naming it.
+- Migrated the README's remaining sections and slimmed it to its intro, Install, a Quick start and
+  a Documentation section linking [the root index](index.md) and every area index. Serving the
+  control plane, which no earlier task had moved, became the [serving](serving/index.md) area, a
+  concept per topic from `orbit serve` to TLS, certificates, connecting, `orbit status` and the
+  container; Owning the repository went to [workspaces](workspaces/owning-the-repository.md); the
+  Usage section's commands and keys to [The command line](tui/commands.md) and [Keys](tui/keys.md);
+  and Development and Architecture to the new [development](development/index.md) area, with
+  [Code types](development/code-types.md) from the `layers` skill and
+  [Execution](development/execution.md) from the execution and cancel sweep plans.
+  `tests/test_tls_messages.py` reads the [connection errors](serving/connection-errors.md) table and
+  `tests/test_deploy.py` the container concepts, and the root index now introduces the bundle and
+  links all 17 areas.

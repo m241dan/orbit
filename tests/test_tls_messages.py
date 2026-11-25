@@ -1,5 +1,5 @@
 """The server's and the client's TLS and connection messages: each says what's wrong in its
-first sentence, which README.md's table of TLS and connection errors lists."""
+first sentence, which the table in docs/serving/connection-errors.md lists."""
 
 from pathlib import Path
 from types import ModuleType
@@ -9,7 +9,7 @@ import pytest
 from orbit.agent.external import tls_messages
 from orbit.client import messages
 
-README = Path(__file__).parent.parent / "README.md"
+ERRORS_DOC = Path(__file__).parent.parent / "docs" / "serving" / "connection-errors.md"
 
 
 def _first_sentence(message: str) -> str:
@@ -18,13 +18,15 @@ def _first_sentence(message: str) -> str:
 
 
 @pytest.mark.parametrize("message", tls_messages.ALL + messages.ALL)
-def test_each_messages_first_sentence_is_in_the_readmes_error_table(message: str) -> None:
+def test_each_messages_first_sentence_is_in_the_docs_error_table(message: str) -> None:
     first = _first_sentence(message)
     assert "{" not in first
     rows = [
-        line for line in README.read_text(encoding="utf-8").splitlines() if line.startswith("|")
+        line for line in ERRORS_DOC.read_text(encoding="utf-8").splitlines() if line.startswith("|")
     ]
-    assert any(f"| {first} |" in row for row in rows), f"{first!r} is missing from README.md"
+    assert any(f"| {first} |" in row for row in rows), (
+        f"{first!r} is missing from {ERRORS_DOC.name}"
+    )
 
 
 @pytest.mark.parametrize("module", [tls_messages, messages])

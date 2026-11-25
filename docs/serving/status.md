@@ -1,0 +1,66 @@
+---
+type: concept
+title: Checking on a server
+description: What orbit status says a running control plane is doing, as text or JSON, and the control-plane stream it watches.
+covers:
+  - src/orbit/cli/status.py
+  - src/orbit/cli/status_report.py
+  - src/orbit/agent/application/control_stream.py
+---
+
+# Checking on a server
+
+`orbit status` prints what a running control plane is doing, then exits: the
+server's URL and version; each workspace it serves, by label and path, with its sessions, the
+active one marked `active`, each `running` or `idle`, or `waiting for a coder: 2nd in line`
+while its run waits for a coder's slot, and `run paused: usage limit on claude; starts again at
+18:01` while its run is paused; the agents running, by workspace, role and task; and what turns have
+cost in all, today and over the lifetime, in tokens and dollars, with credits beside them once any
+were spent (`15,301,112 tokens · $12.10 · 0.62 credits`), and credits alone, without a token count, when no tokens were (`2.00 credits`):
+
+```
+orbit serve 0.1.0 at ws://127.0.0.1:7433/
+
+Workspaces
+  orbit  /home/me/code/orbit
+    Oct 25 09:12 · active · running
+    docs · idle · run paused: usage limit on claude; starts again at 18:01
+
+Agents
+  orbit · coder · task 3
+
+Usage
+  today     1,204,880 tokens · $0.84
+  lifetime  15,301,112 tokens · $12.10
+```
+
+It asks the `orbit serve` running here, found as `orbit chat` finds it (see [Finding the
+server](finding-the-server.md)), or the one `--connect <url>` or `--remote <name>` names, showing it the token or
+client certificate `orbit chat` would, with the same `--token-file`, `--ca`, `--cert`, `--key`,
+`--state-dir` and `--config-dir` (`--state-dir` can't go with `--connect` or `--remote`). It
+connects as a frontend, says `Hello` as `orbit-status`, watches the control-plane stream (see
+[Watching what runs](#watching-what-runs) below), prints what it's told and disconnects. `--json` prints the same as
+one JSON object instead: `url`, `server_version`, `workspaces` (each with `id`, `label`, `path`
+and `sessions`, each with `id`, `name`, `active`, `state`, `waiting_for_coder`,
+`coder_position`, `paused_until`, `paused_for` and `paused_runtime`), `agents` (each with `workspace`,
+`workspace_label`, `session`, `agent_id`, `role` and `task_id`) and `usage` (`today` and
+`lifetime`, each with `tokens`, `cost_usd` and `credits`). It exits with status 0 once it has printed; 1
+when no `orbit serve` is running here, saying `No orbit serve is running for this account.`; and
+2 when the control plane can't be asked, saying why: a connection, TLS or credential error, with
+its message from [TLS and connection errors](connection-errors.md) (a token refused says `The control plane
+refused the token.`), a server that can't be reached, is shutting down, closes the connection or
+refuses its `Hello`, usage totals it can't read, saying `The control plane couldn't read its usage
+totals:` and the server's reason, or no answer within 10 seconds.
+
+## Watching what runs
+
+A frontend that shows more than one workspace at a time can watch
+the control-plane stream, with the protocol's `Watch(["control_plane"])` (see
+[The control-plane stream](../protocol/control-plane-stream.md)): it's told every agent running in
+any workspace served (its workspace, session, role and task), again whenever one starts or
+exits, and what turns have cost in each workspace and in all, today (since midnight in the
+server's local time) and over its lifetime, again after each turn finishes. `Watch([])` stops
+it; a frontend that never watches is sent neither.
+
+The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
+records the requirements.

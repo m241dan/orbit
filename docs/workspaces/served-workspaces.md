@@ -36,8 +36,8 @@ whether a server serves it, whether it's a clone orbit made (managed) and when i
 server serves the workspaces flagged as served, so it isn't tied to the directory it starts in:
 `orbit serve --add` and a frontend's `AddWorkspace` flag a workspace, `RemoveWorkspace` clears the
 flag, and with none flagged a server starts empty. There's one `orbit serve` per state directory,
-kept so by its serve lock and found through `run/server.json` there (see Finding the server in
-[Serving the control plane](../../README.md#serving-the-control-plane)).
+kept so by its serve lock and found through `run/server.json` there (see
+[Finding the server](../serving/finding-the-server.md)).
 
 ## Adding and removing
 
@@ -51,15 +51,15 @@ one of its sessions; otherwise it lets its lock go, keeps its sessions for when 
 and returns the frontend that removed it to [the workspace picker](workspace-picker.md). With
 `purge`, its records go too, and a managed clone's directory, unless the clone holds work its
 remote doesn't have; a directory orbit didn't clone into is never deleted. `orbit db forget`
-purges a workspace no server serves with the same rules (see Purging in
-[Serving the control plane](../../README.md#serving-the-control-plane)).
+purges a workspace no server serves with the same rules (see
+[Purging](../serving/purging.md)).
 
 ## Cloning and re-attaching
 
 A workspace can also be added by a repository's URL: the server clones it into its `clone_dir`,
 in the background, reporting git's progress to every frontend, then serves it like any added
-workspace, marked managed (see Cloning in
-[Serving the control plane](../../README.md#serving-the-control-plane)).
+workspace, marked managed (see
+[Cloning](../serving/cloning.md)).
 
 A repository that's moved keeps its sessions: registering a path orbit doesn't know takes over the
 one workspace whose fingerprint matches and whose path has gone, with its sessions and events (see

@@ -74,7 +74,7 @@ notice and a fix of its own. Frontends send `ReleaseHold`, which is refused with
 held.` while no hold is on. A read-only orbit queues it, as the owner may start or lift holds
 meanwhile, and on taking the repository over reads the holds the owner left before running it, so
 the release lifts the holds on then, or is refused if none is (see
-[Owning the repository](../../README.md#owning-the-repository)).
+[Owning the repository](../workspaces/owning-the-repository.md)).
 
 The [check sets and merge holds plan](../plans/00041-feature-check-sets-and-merge-holds.md) records
 the requirements.

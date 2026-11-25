@@ -1,0 +1,48 @@
+---
+type: concept
+title: Developing orbit
+description: Setting up a clone to work on orbit, the checks every change passes, and where the conventions live.
+covers:
+  - pyproject.toml
+  - .pre-commit-config.yaml
+  - .orbit/config.toml
+  - okf-base.yaml
+  - tests/test_parameter_limit.py
+---
+
+# Developing orbit
+
+To develop orbit itself, work in a clone and run it with `uv run`:
+
+```sh
+uv sync
+uv run pre-commit install
+```
+
+Write tests first. Coverage is held at 100% (`fail_under` in `pyproject.toml`); only
+untestable boilerplate is excluded (`__main__.py`, `assert_never` arms, `TYPE_CHECKING`).
+
+```sh
+uv run pytest --cov     # tests; fails below 100% coverage
+uv run ruff check .     # lint
+uv run ruff format .    # format
+uv run okflint validate # the docs bundle: front matter and links
+uv run mypy             # type-check
+uv run lint-imports     # enforce frontend/backend separation
+uv run lizard src tests -w -C 6 -L 100   # code quality: complexity and length per function
+```
+
+The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
+`pytest` runs, rather than by Lizard.
+
+Orbit verifies its own agents' work with the same checks: `.orbit/config.toml` lists them as its
+verification steps, the quick ones first (see [Verification steps](../verification/steps.md)).
+`okflint validate` checks the docs bundle against `okf-base.yaml`, and
+`tests/test_docs_links.py` checks the relative links in the README and every doc, which okflint
+skips in indexes and the log.
+
+Orbit's conventions live in skills, which orbit gives its own agents: `code-style`, `python` and
+`application` among the skills it ships (see [The skills orbit ships](../skills/shipped.md)), and
+the project's own `layers` and `orbit` in `.orbit/skills/` (see
+[The project's skills](../skills/project-skills.md)). `CLAUDE.md` points a session outside orbit
+at them. Where each kind of code goes is in [Code types](code-types.md).

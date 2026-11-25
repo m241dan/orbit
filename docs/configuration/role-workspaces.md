@@ -33,7 +33,7 @@ work lane. A temporary directory that can't be made ends the task in error befor
 in a snapshot of the last commit they review, whatever the reviewers' `workspace`; a `reviewer`
 task you add works in its role's. Outside a git repository, or with `--no-worktree`, `worktree` and
 `snapshot` work in place. Tasks in a role with `workspace = "worktree"` count toward `max_coders`
-(see Taking turns under [Serving the control plane](../../README.md#serving-the-control-plane)).
+(see [Taking turns](../tasks/taking-turns.md)).
 
 ## Copies
 

@@ -1,6 +1,6 @@
 """What a frontend says when it can't connect to a control plane: each message's first sentence
-says what's wrong, the rest names the URL or file and the fix. README.md's table of TLS and
-connection errors lists each first sentence."""
+says what's wrong, the rest names the URL or file and the fix. The table in
+docs/serving/connection-errors.md lists each first sentence."""
 
 from orbit.protocol.transport import KEY_READABLE as KEY_READABLE
 
@@ -141,4 +141,4 @@ ALL = (
     CERT_WITHOUT_KEY,
     LOCAL_CLIENT_CERT_MISSING,
 )
-"""Every message, for README.md's table to list."""
+"""Every message, for the table in docs/serving/connection-errors.md to list."""

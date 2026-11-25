@@ -1,0 +1,88 @@
+---
+type: concept
+title: Architecture
+description: The packages orbit is made of, how the frontend and the backend meet through the protocol, and the composition root that wires them.
+covers:
+  - src/orbit/protocol/*.py
+  - src/orbit/client/*.py
+  - src/orbit/tracing/*.py
+  - src/orbit/wording.py
+  - src/orbit/telemetry/*.py
+  - src/orbit/cli/*.py
+  - pyproject.toml
+---
+
+# Architecture
+
+```
+orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agent
+(Textual)  ◀──Event────                          ◀──  (agentic loop)
+```
+
+- `orbit.protocol`: pydantic models (`Command`s in, `Event`s out), the `Session`
+  interface, the `Link` a session to a control plane elsewhere reports its state through (in
+  `link`, with `NotConnected`), the WebSocket transport's close codes, 401 status, default
+  message limit, `bearer_header` and its reader `bearer_token` (in `transport`), which the
+  control plane, the MCP host and `orbit.client` share. It imports no other orbit package. [The orbit protocol](../protocol/index.md) describes the protocol, its conversation rules and
+  codes, and `schema/protocol.schema.json` is its JSON Schema.
+- `orbit.client`: the frontends' side of a control plane in another process. `WebSocketSession`
+  (in `session`) is a `Session` over a WebSocket (the `websockets` library) that reconnects with
+  backoff, but not after a close that would recur (1000 or 1009), sends its last `Hello` again
+  with `since`, and reports how the link stands through
+  `orbit.protocol`'s `Link`; `read_token` (in `token`) reads the token it shows, and `accepts`
+  (in `probe`) asks a control plane whether it takes it; both open the WebSocket through
+  `open_connection` (in `upgrade`), which raises `TokenRejected` on a 401. It imports no
+  orbit package but `orbit.protocol`, and only `orbit.cli` imports it.
+- `orbit.tracing`: the tracing port, standard library only. `Telemetry` starts `Span`s, each a
+  child of the current span, which a `ContextVar` keeps (`current_span`), so it follows the
+  code across awaits and into the tasks started under it, and linked to any others it's given;
+  it carries the current span's trace context in an envelope (`carry`) and finds the remote
+  span one carries (`carried`), knowing envelopes only as `Carrier`s. `NoTelemetry` records
+  and carries nothing but still nests spans. `Gauges` reports live values, each gauge a
+  callback read as metrics are collected; `NoGauges` reports nothing. It imports no orbit package, and neither
+  `orbit.protocol` nor the backend's domain imports it. Trace context crosses the wire in the
+  envelopes' `traceparent` and `tracestate`, which `orbit.protocol`'s `trace_carrier` and
+  `with_trace_carrier` read and set.
+- `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
+  only: `join_in_words` joins words as `a, b and c`. It imports no orbit package.
+- `orbit.telemetry`: the tracing port over the OpenTelemetry SDK, the only package that imports
+  `opentelemetry`, and only `orbit.cli` imports it. `TelemetrySettings` is the user config's
+  `[telemetry]`; `start_telemetry` gives `Off`, importing nothing of OpenTelemetry, or an
+  `OtelTelemetry` (in `otel`), whose spans nest under `orbit.tracing`'s current span and are
+  batched to an OTLP, console or `OtlpJsonFileExporter` (in `file_exporter`) exporter, whose
+  `MetricsFromSpans` (in `metrics`) records metrics from those spans as they end, exported every
+  `metrics_interval_s` by the matching OTLP, console or `OtlpJsonMetricsFileExporter` exporter
+  with the observable gauges its `OtelGauges` (in `gauges`) registers, and which carries trace
+  context into and out of envelopes with the W3C propagator; each gives the CLI the `Gauges` it
+  hands the control plane. It knows neither the
+  backend nor the frontends.
+- `orbit.tui`: the frontend, the TUI, described in [The frontend's code](frontend.md).
+- `orbit.agent`: the backend, described in [The backend's code](backend.md).
+- `orbit.execution`: how work runs, described in [Execution](execution.md).
+- `orbit.cli`: the composition root, and the only place the two sides are wired together: it
+  plugs the external adapters into a `WorkspaceHost`, builds a `ControlPlane` around it and
+  hands that to the TUI, with the telemetry both trace with. It runs the backend on its own
+  thread and event loop through
+  `ThreadedSession` (from `orbit.execution.threads`), so neither side's work stalls the other. `orbit serve`
+  plugs them in the same way but hands the `ControlPlane` to `ControlPlaneServer` instead, on the main thread's event loop. `orbit chat --connect` builds no
+  backend: it hands the TUI an `orbit.client.WebSocketSession`, which runs on the TUI's own event
+  loop, and telemetry of its own; neither does a chat that `discover_control_plane` finds a
+  running `orbit serve` for.
+  It's a module per command (`chat`, `serve`, `status`, `init`, `certs`, `config` for `orbit config show`, and
+  `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for both chat
+  and serve, `status_report` what `orbit status` reports and how it prints it, `config_text` how
+  `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how
+  they exit; its `__init__` registers the commands on the app. `orbit status` joins a control
+  plane as `orbit chat --connect` does, through an `orbit.client.WebSocketSession`, on an event
+  loop of its own.
+
+These rules are enforced by `lint-imports` (see `[tool.importlinter]` in `pyproject.toml`, and
+[Code types](code-types.md)).
+
+The protocol names configured things, not built-in roles: `SendMessage`, `FireTrigger` and
+`ResetConversation` name the agent or trigger they're for, lane and task-origin names
+(`BusyLane`, `TaskOrigin`) are plain strings, and the names orbit fixes, such as `WORK_LANE` and
+`SUPER_REVIEW`, are constants in `orbit.protocol` that the TUI and the backend both use; the
+backend refuses a name it doesn't know, naming the valid ones. So new roles and triggers don't
+grow the protocol. The [generic commands plan](../plans/00001-refactor-generic-commands.md)
+records why.

@@ -1,0 +1,204 @@
+---
+type: concept
+title: The backend's code
+description: The three layers of orbit.agent, the external adapters, the application's workflows and the domain's rules.
+covers:
+  - src/orbit/agent/**/*.py
+---
+
+# The backend's code
+
+`orbit.agent` is the backend, with no UI imports. It has three layers, `external`,
+`application` and `domain`, each importing only the ones below it, as the import contracts hold
+(see [Code types](code-types.md)). The CLI wires its adapters in (see
+[Architecture](architecture.md)).
+
+## External
+
+Adapters that reach outside the backend. `ClaudeCliRunner` launches agents as
+`claude -p --output-format stream-json` runs connected to orbit (`run_agent`, and `converse`
+for the planner, which resumes its Claude session turn after turn); `McpHost` is orbit's
+MCP server, whose middleware lists each agent's own tools and passes its calls to proxied
+ones on; `StdioConnector` (in `mcp_stdio`) starts an external MCP server's command as a child
+process and speaks MCP with it, and `EnvironmentCredentials` (in `environment_credentials`)
+fills its variables in from orbit's environment, and `CredentialsFile` (in `credentials_file`)
+from `credentials.toml` in the config directory; `GitCoderTree` is the coder's worktree and its snapshots; `repository` finds the
+git repository a workspace is in, fingerprints it, and places orbit's directory in it
+(`orbit_dir`: `.git/orbit`, or `.orbit` outside git); `config_file` reads
+`.orbit/config.toml`, checking the skills its roles name, naming the file that named them,
+and that its `[[skills]]` paths are in the workspace, and for
+`orbit config show` what the configuration is resolved from
+(`read_config_sources`), and the checks it sets again when a landing changes it
+(`read_checks`), and `role_instructions` the instructions files its roles and your
+personal roles name (`resolve_instructions`);
+`built_in_roles` reads the built-in roles from `instructions/roles.toml` and their
+instructions from the Markdown files it names (`read_instruction_files` names them);
+`skill_files` reads the skills shipped in `skills/` and the project's in `.orbit/skills/`,
+a folder each, file by file (`read_skill_library`), with the shipped skills' names
+(`skill_names`) and each file of a skill's folder (`skill_paths`);
+`reference_config` generates the reference config from the models and the built-in roles,
+every setting a project can change commented out at its default under what it does
+(`render_reference()`), and `uv run python -m orbit.agent.external.reference_config` writes
+it to `reference/config.toml`, the copy shipped with orbit, which a test keeps in step;
+`config_init` writes that copy to a project's `.orbit/config.toml` for `orbit init`
+(`init_config`), keeping a file it replaces as the next free numbered backup, and for
+`orbit init --update` adds to the file what it doesn't mention (`update_config`), and for
+`orbit init --roles` copies the built-in roles' instructions beside it and adds the
+commented-out lines that switch the roles to their copies (`add_roles`), and for
+`orbit init --skill` copies orbit's skills into the project's `.orbit/skills/`
+(`add_skills`), and for `orbit init --user` writes the user reference config,
+`reference/user-config.toml`, which `render_user_reference` generates from the user settings'
+models (`render_user_reference()`) and `uv run python -m orbit.agent.external.user_reference`
+writes, to your own `config.toml` (`init_user_config`), and for `orbit init --user --update`
+adds to that file what the user reference has that it doesn't mention (`update_user_config`); `checks`
+runs a verification step as a process (`run_step`); `processes` runs a program to completion
+without leaving it behind; `workspace`
+fingerprints the git working tree; `usage_api` fetches the Claude subscription's usage
+limits (`UsageApi`) with the token in `~/.claude/.credentials.json`; `local_zone` is the
+machine's local time zone as the C library tells it (`LocalZone`), which the `schedule`
+triggers' cron expressions are read in; `sqlite_store` is the
+`SessionStore` port's adapter (`SqliteStore`): saved sessions and each repository's super
+review count, record moves and schedules' last-fired times in `orbit.db` in the state directory, with `session_locks`' lock files while
+an orbit has a session open, `sqlite_schema` creating, migrating and opening the database,
+`sqlite_log` holding the events' log's statements, `sqlite_backup` copying it to a backup and `sqlite_errors` telling its errors apart;
+`directories` picks the state and config directories (`resolve_state_dir`,
+`resolve_config_dir`); `session_import` imports the session files
+older orbits saved in orbit's directory, under the names `session_files` gives. `WorkspaceLock`
+(in `workspace_lock`) is the lock the orbit owning a repository holds.
+`ControlPlaneServer` (in `control_plane`) is the server adapter: it serves `ControlPlane`
+over a WebSocket (starlette on uvicorn, through `embedded_server`'s `EmbeddedServer`, which
+leaves signals to the program), one `SessionConnection` per frontend that shows the token,
+turning frames into commands and events into frames, and traces each WebSocket it accepts
+in an `orbit.connection` span until it closes; `TokenFile` (in `token_file`) is the
+token it checks, read afresh for each frontend, and rotates it, `tls_warnings` (in `tls`) checks
+the server's TLS settings, key and certificate before it listens, with the messages in
+`tls_messages`, `RunFile` (in `run_file`) says where it listens, both written through
+`whole_files`, and `user_config` reads `[storage]`, `[server]`, `[remotes]` and `[roles]`.
+
+## Application
+
+`ControlPlane` (in `control_plane`) is what frontends connect to: each
+`SessionConnection` (in `connection`) from its `connect()` implements `Session`. It owns
+what's shared: the connections, the `Outbox` (in `outbox`), which stamps each event with its
+`seq`, the session it belongs to and the trace context of the span current, every stream's
+`Handshake` and the `UsageMonitor`; it routes every command to the `WorkspaceHost` of the
+workspace it's for, handling each in an `orbit.command` span (`command_span`, in
+`command_trace`) and recording a connection's `Hello`, attaching and detaching on its
+`orbit.connection` span (in `connection_trace`), and passes each host's events to the
+connections; `PlaneGauges` (in `plane_gauges`) registers its live gauges with the `Gauges`
+port; frontends add and
+remove workspaces through its
+`WorkspaceSource` port, which `orbit serve` fills and a local orbit doesn't. `WorkspaceHost` (in `workspace_host`) is one workspace's
+backend: its open session, lanes, agents and workspace lock; it takes the commands routed
+to it, asks the domain what follows, drives the ports and publishes its events.
+`SessionActivity`, `SessionSnapshots` and `CatalogEntries` (in `host_views`) assemble what
+the frontends see of it: what's in progress in its open session, the session's snapshot and
+the workspace's entry in the catalog. `Tasks` (in
+`tasks`) holds the `TaskBoard`, marks tasks running and finished, and is the one place that
+publishes the board, whole, once its callers have changed it. `WorkLane` (in `work_lane`) is
+the work lane: it runs the board's tasks one at a time, queues a fix after each failed step
+and lands work that passes, and `WorkTurns` (in `work_turns`) decides when it runs: when the
+user asks (`ctrl+r`), when a review queues work
+unless the user held it,
+and again by itself once the usage limit
+that stopped it resets, timed by a
+`LimitPause` (in `limit_pause`), saying meanwhile until when, why and on which runtime it's
+paused, which
+`SessionStates` (in `session_state`) publishes with the session's state; each coder's task takes one of the control plane's
+`CoderSlots` (in `coder_slots`) first, and each is traced as an `orbit.task` span by
+`TaskTracing` (in `task_trace`), current while it runs so what runs it records on it, and
+linked to the span that started its run, which `WorkTurns` keeps for the run.
+`AgentRun` (in `agent_run`) sees one task through one agent; `AgentDesk` (in `desk`) launches agents and routes their calls by token,
+delivering each the skills it's given, in its instructions and through `read_skill`, with
+`SkillDelivery` (in `skill_delivery`), tracing each agent's process as an `orbit.agent.process` span and each of its calls as an
+`orbit.agent.request` child of it with `AgentTracing` (in `agent_trace`), and passing calls
+to MCP servers' tools to a `ToolProxy` (in `tool_proxy`), which owns the workspace's
+connections to the servers, lazy, shared or the agent's own, closed when idle, holds the
+calls that need the user's approval in the session's `ToolCallApprovals` (in
+`tool_call_approvals`), and traces each call as an `orbit.mcp.call` span, filling the
+servers' variables from
+`LayeredCredentials` (in `credentials`), orbit's environment first, then `credentials.toml`;
+`Verifier` (in `verifier`) runs the steps, each run for an agent's call timed as an
+`orbit.verify.step` child of the call's span; `Lander` (in `landing`) commits and merges
+verified work; every lane of the roles' but the one whose roles merge runs on a `LaneRunner`
+(in `lane_runner`), which starts its tasks by itself, one at a time, or for the review lane up
+to `review_slots` at once through `SideBySide` (in `orbit.execution.side_by_side`), unless a
+halt stops it,
+skipping those on the runtime whose pause the work lane waits out, and `Lanes` (also
+there) holds the lanes by name; `TriggerEngine` (in `triggers`) fires the triggers on the
+events of a task's end, queuing their tasks; `ReviewLane` (in `review_lane`)
+finds the reviews due, which the lens triggers queue and it books into batches, queues
+the super review and runs them on its lane's runner, beside the work, each traced as
+an `orbit.review` span by `ReviewTracing` (in `review_trace`), and the lane's tasks of other
+roles as the runner runs any lane's; `StartupCheck`
+(in `startup_check`) runs the steps once on the base commit as orbit starts, each run traced
+as an `orbit.startup_check` span by `StartupTracing` (in `startup_trace`); `SetRuns` (in
+`set_runs`) runs the named sets triggers name, each in a snapshot of the base's latest
+commit, one run at a time with one more queued behind it, each run traced as an
+`orbit.check_set` span by `SetTracing` (in `set_trace`); `UsageMonitor`
+(in `usage_monitor`) fetches the usage limits on a schedule and after an agent's turn; these
+run their work through `Background` (in `lanes`), which reports a crash rather than
+losing it, and the work lane's and the planner's turns run through a `TurnSlot` each (also in
+`lanes`), which refuses a second turn and shows the lane busy while one runs;
+`PlannerChat`
+(in `planner`) is the planner's conversation, running each turn and publishing how it ended;
+`PlannerSeat` (in `planner_seat`) is the planner's place in the session: it holds the current
+`PlannerChat` and its turns, starts, cancels and resets them, and closes the planners a
+switch or reset retired once that's done; each turn is traced as an `orbit.planner.turn`
+span by `PlannerTracing` (in `planner_trace`), current while it runs so the `PlannerChat`
+records on it; `SessionKeeper` (in `keeper`) is the open session:
+it saves it after every change once it's used, and opens, renames and deletes saved sessions
+through the store, each under its lock; `SessionSwitcher` (in `switcher`) switches the
+session between saved ones: it lists, opens, renames and deletes them through the keeper,
+opens another or a new one in place of the one open, and holds what the session's agents have
+spent, which `UsageAccounting` (in `usage_accounting`) adds each of their turns' cost to, by
+role and under the role consulting, and records; `WorkCommands` (in `work_commands`) handles the other commands, the prompts, tasks,
+board and agents' work, refusing those that name no such agent, lane or trigger, and
+queueing those that start work while the session is read-only; `Takeover` (in `takeover`)
+keeps whether the session is read-only, which the other parts read through it, tries a
+read-only session's workspace lock, through the `RepositoryLock` port, until the
+repository is free, and holds the offer of it until the user answers;
+`ReviewCount` (in `review_count`) keeps the repository's super review count apart from
+any one session; `Schedules` (in `schedules`) fires the `schedule` triggers once the
+workspace opens, or once a read-only orbit takes the repository over, on a `ScheduleClock` the CLI gives the machine's local time zone, and
+`FiredTimes` keeps the time each last fired; `RecordMoves` (in `record_moves`) moves a record a task names whose
+number another record took, keeping each move in the store and telling the planner; `SessionSettings` (in `settings`) holds the open session's settings, at
+first those given at startup (a session opened brings its saved ones, but for the pinned
+ones, which keep the given), and the models they may choose from; `outcome` and
+`ReportedOnce` (in `failures`) turn a failing call to the store into its error and report a
+failing save once, until a save works again; `Handshake` (in `handshake`) opens every stream:
+it refuses commands until `Hello`, answers it with `Welcome` and publishes what the frontend
+needs to show the session, then starts the background work. `ports` defines what it needs
+from outside (`AgentHost`, `AgentLauncher`, `CoderTree`, `StepRunner`, `Workspace`,
+`ReadChecks`, `UsageSource`, `SessionStore`).
+
+## Domain
+
+The rules, with no I/O: the `TaskBoard` (in `board`: task order, statuses, fix
+chains) and what a crash leaves of its tasks (`interrupted`), `endings` (why a task ended
+other than completed: a line for the board and the full text), `refusals` (`Refused`, a
+command the rules won't carry out, and why), `verification` (`StepProgress`, each
+verification step's status, kept by the `Verifier` and the startup check; when a task needs
+verifying, how many fixes to try per step, and the fix prompt), `usage_limits` (whether an
+agent's error says it hit Claude's usage limit, and when a run a runtime's limit or outage
+stopped starts again),
+`AgentTask` (in `agent_task`:
+what orbit replies to an agent, and when its work is verified), the `AgentRegistry` (in
+`agents`: agent ids and tokens), `roles` (built-in roles, loaded from their `roles.toml` and
+given their instructions, which of a role's fields go together, and the tasks orbit queues in
+them), `config` (`OrbitConfig`: the
+limits, roles, verification steps, setup and skills by path a project file sets over the built-in defaults, and the skills in effect), `skills` (`Skill`, `SkillFile` and `SkillLibrary`, a skill built from its folder's files with its `SKILL.md`'s front matter, `parse_front_matter`, checked as Claude Code checks skills, and the library of the package's skill folders with the project's laid over them file by file, `load_skill_library`; `check_role_skills`, which checks the skills a role names against the library; and `SkillMapping`, a `[[skills]]` entry, whose paths and skills `check_skill_mappings` checks against the paths in the project and the library), `layers` (the layers a setting comes from, the user config's role fields and personal roles, and each role resolved across them field by field), `config_report` (what `orbit config show` reports: each setting in effect by its dotted key with the layer it came from, and a key's settings; and the skill map, `skill_map`, where each role's agents get each skill), `config_update` (what `orbit init --update` adds to a project file from the reference config: the keys a table it has doesn't mention, after the table's last line, and the tables it lacks, at the end, never changing a line of it; and the lines `orbit init --roles` adds, pointing each built-in role at its copy of its instructions; and the checks an accepted proposal writes, in place of a file's steps and setup without changing its other lines, or of the reference config's examples of them) and `config_errors` (`ConfigError`,
+and what's wrong with an invalid file), `server` (`ServerSettings`, the user config's `[server]` with its `TlsSettings`, which files each TLS mode needs, where now falls in a certificate's validity, and which hosts are loopback), `certificate_list` (what `orbit certs list` shows of each certificate: its expiry, days left, fingerprint and marks), `client_bundle` (what `orbit certs client --bundle` puts in a client's bundle: the CA, its certificate and key, and the `[remotes.<name>]` lines naming them where it's unpacked, which connect to a `wss://` URL alone), `remotes` (`RemoteSettings`, a `[remotes.<name>]` table, and which credentials go together), `ownership` (`WorkspaceOwner`, who a workspace lock names, and the read-only note), `checks` (the verification steps, the
+setup step that makes a fresh worktree ready, and the checks a config sets as a landing
+reloads them),
+the `Catalog` (in `catalog`: the workspace and its sessions, the agents' roles, the triggers and
+the lanes), `ReviewPlanner` (in `reviews`: when to review, batches, rounds and caps),
+`review_sample` (which code files a super review samples, rotating through them:
+`CODE_EXTENSIONS`, `sample_files` and `with_sample`), commit
+messages (`commits`), `coder_tree` (how the coder's work is merged into the base branch, how
+its worktree catches up with that branch, and the notes on what earlier runs left) and `usage` (parsing the subscription's usage limits, and when to fetch
+them again). `sessions` holds the rules of saved sessions: the `SessionRecord` and its format
+(versioned, with upgrades from older ones, or why a file is unreadable), how the list of
+sessions summarizes and orders them, when one may be opened, renamed or deleted, and the
+notes and settings a resumed session starts with, and the note on sessions imported from an
+older orbit's files.

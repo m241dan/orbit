@@ -1,0 +1,49 @@
+---
+type: concept
+title: Code types
+description: The five code types, where each lives in orbit, and the import contracts that keep them apart.
+covers:
+  - pyproject.toml
+  - .orbit/skills/layers/SKILL.md
+  - tests/test_contracts.py
+---
+
+# Code types
+
+Every piece of orbit's code is one of five types, each with its own rules and tests, as the
+`code-style` skill sets out: Domain holds the rules, Application the workflows, External one
+adapter per outside system, Execution how work runs, and Entry builds and starts everything.
+Imports point down: Entry, then External, then Application, then Domain, with Execution beside
+Domain at the bottom.
+
+| Type | Where it lives |
+|---|---|
+| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.protocol` (wire models) |
+| Application | `orbit.agent.application`, with its ports and their exceptions in `application/ports.py`; the controllers in `orbit.tui.view` |
+| External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; the Textual widgets in `orbit.tui` |
+| Execution | `orbit.execution` (see [Execution](execution.md)) |
+| Entry | `orbit.cli` and `orbit.__main__` |
+| Ports and tools | `orbit.tracing` (the tracing port, standard library only) and `orbit.profiling` (wired in by the CLI) |
+| Shared wording | `orbit.wording`: pure helpers for words both the backend's domain and the TUI's view use, such as `join_in_words` |
+
+The project's `layers` skill, in `.orbit/skills/layers/SKILL.md`, is this map as orbit's agents
+get it, with where new ports, adapters, messages and tests go.
+
+## The import contracts
+
+`pyproject.toml`'s import contracts, checked by `lint-imports`, keep this shape:
+
+- The backend (`orbit.agent`) and the frontend (`orbit.tui`) are independent. They meet only in
+  `orbit.cli`, through `orbit.protocol`, which imports neither.
+- The backend is layered external > application > domain, and uses no UI library (textual,
+  rich, typer). The domain does no I/O.
+- `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx.
+- The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, which
+  imports no orbit package; only `orbit.telemetry` uses OpenTelemetry, and only the CLI uses
+  `orbit.telemetry`, `orbit.profiling` and `orbit.client`, which imports no orbit package but the
+  protocol.
+- `orbit.execution` imports no orbit package, and neither the domain nor the protocol imports it.
+- `orbit.wording` imports no orbit package, so the domain and the view may both use it.
+
+A change that adds a package or an outside dependency adds its contract. Test modules never
+import each other, which `tests/test_contracts.py` holds.

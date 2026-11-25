@@ -1,0 +1,25 @@
+---
+type: concept
+title: The container smoke test
+description: deploy/smoke.sh, which builds the image on several bases and checks that orbit runs on each.
+covers:
+  - deploy/smoke.sh
+---
+
+# The container smoke test
+
+`deploy/smoke.sh`, run by hand from the repository's top level with Docker and BuildKit, builds the
+image on the default base, `ubuntu:24.04` and `mcr.microsoft.com/devcontainers/base:ubuntu`, or on
+the bases you name (`default` meaning the `toolchain` stage). On each it checks that `orbit --help`
+runs, that the base's `python3`, if any, isn't orbit's under `/opt/orbit`, and, on a base without
+git, that `orbit serve --add /workspace` on a throwaway repository exits with status 2 and the hint
+to install git. It prints `PASS` or `FAIL` per base, exits non-zero if any failed, and removes the
+`orbit-smoke:*` images it built unless `KEEP=1`:
+
+```sh
+deploy/smoke.sh
+deploy/smoke.sh default my-dev:latest
+KEEP=1 deploy/smoke.sh ubuntu:24.04
+```
+
+The [layered image plan](../plans/00048-feature-layered-image.md) records the requirements.

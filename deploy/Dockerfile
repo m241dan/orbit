@@ -1,4 +1,4 @@
-# Orbit's control plane, `orbit serve`, in a container: see "Hosting in a container" in README.md.
+# Orbit's control plane, `orbit serve`, in a container: see docs/serving/container.md.
 # Build it from the repository root, as deploy/compose.yaml does:
 #   docker build -f deploy/Dockerfile -t orbit .
 # The image holds no credential: Claude's login, the token and the certificates live in volumes.

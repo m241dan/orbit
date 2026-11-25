@@ -1,0 +1,41 @@
+---
+type: concept
+title: Execution
+description: orbit.execution, the helpers that know how work runs and nothing of what it is, and the thin wrappers the backend keeps around them.
+covers:
+  - src/orbit/execution/*.py
+  - src/orbit/agent/application/lanes.py
+---
+
+# Execution
+
+`orbit.execution` holds the helpers that know how work runs and nothing of what the work is, so
+the backend, the TUI and the CLI can all use them. It imports no orbit package, and neither the
+backend's domain nor the protocol imports it (see [Code types](code-types.md)).
+
+- `cancelling`: `cancelling()`, whether the task running now is being cancelled; `stop(task)`,
+  which cancels a task and waits for it to end, a cancellation meant for the caller going on;
+  `stop_all(tasks)`, which cancels each and waits for all, raising none of their outcomes;
+  `cancel_and_wait(task)`, which cancels it and waits until it's done, raising nothing of its
+  own, so the caller reads its outcome after; `shielded(future)`, a future's result that
+  cancelling the awaiter doesn't cancel; and `waited_out(work)`, work that is always waited out.
+- `background`: `Background` runs work in the background, one piece at a time, passing on a
+  failure that escapes it rather than losing it with its task, and starting nothing once closed.
+- `turns`: `TurnSlot` runs one turn at a time, refusing a second with its own `SlotBusy` while
+  one runs and showing the slot busy meanwhile.
+- `side_by_side`: `SideBySide` runs the jobs a callback picks, up to a number at once, each a
+  task of its own, as the review lane does up to `review_slots`.
+- `sleeping`: `sleep_for` waits out a length of time, through a port tests replace with a clock
+  of their own.
+- `threads`: `ThreadedSession` runs a session on its own thread and event loop, as the CLI runs
+  an in-process backend beside the TUI.
+
+The classes are generic cores taking callbacks. `orbit.agent.application.lanes` keeps
+`Background`, `TurnSlot`, `SessionGate` and `OPEN_GATE` under their names as thin wrappers that
+add what only the backend knows, the crash report, `BusyChanged`, `Refused(BUSY)` and starting
+with no current span, so their importers needn't change. Code that cancels a task and waits for
+it does so through these helpers, so a cancellation meant for the caller is never swallowed.
+
+The [orbit.execution plan](../plans/00038-refactor-orbit-execution.md) records why the helpers
+moved out of the backend, and the [cancel sweep plan](../plans/00039-refactor-cancel-sweep.md)
+why `stop_all` and `cancel_and_wait` joined them.
