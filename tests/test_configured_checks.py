@@ -4,7 +4,7 @@ whether it holds merges; and when a trigger fires, in words."""
 
 import pytest
 
-from orbit.agent.domain.checks import Setup, configured_checks, describe_checks
+from orbit.agent.domain.checks import Setup, describe_checks, describe_configured_checks
 from orbit.agent.domain.machine import ADVICE, Bytes, Machine
 from orbit.agent.domain.triggers import Trigger, describe_firing
 from orbit.agent.domain.verification import CheckSet, VerificationStep
@@ -25,7 +25,7 @@ def checks_trigger(checks: str, **fields: object) -> Trigger:
 
 
 def test_with_task_checks_only_the_text_is_todays() -> None:
-    assert configured_checks((LINT, TESTS), SETUP) == (
+    assert describe_configured_checks((LINT, TESTS), SETUP) == (
         "Configured now (build on these):\n\n"
         "Steps:\n- Lint: ruff check\n- Tests: pytest\n\n"
         "Setup: uv sync (again when uv.lock changes)"
@@ -33,7 +33,7 @@ def test_with_task_checks_only_the_text_is_todays() -> None:
 
 
 def test_with_nothing_configured_it_says_so() -> None:
-    assert configured_checks((), None, (), {}) == "Nothing is configured yet."
+    assert describe_configured_checks((), None, (), {}) == "Nothing is configured yet."
 
 
 CONFIGURED = "Configured now (build on these):\n\nSteps:\n- Lint: ruff check"
@@ -60,7 +60,7 @@ CONFIGURED = "Configured now (build on these):\n\nSteps:\n- Lint: ruff check"
 def test_the_machine_line_follows_a_blank_line_when_anything_of_the_machine_is_known(
     steps: tuple[VerificationStep, ...], machine: Machine, checks: str
 ) -> None:
-    assert configured_checks(steps, None, (), {}, machine) == checks
+    assert describe_configured_checks(steps, None, (), {}, machine) == checks
 
 
 def test_with_steps_in_sets_each_set_is_named_with_its_steps_triggers_and_holds() -> None:
@@ -70,7 +70,7 @@ def test_with_steps_in_sets_each_set_is_named_with_its_steps_triggers_and_holds(
         "bench": Trigger(on="manual", checks="perf", manual=True, label="Bench"),
         "look": Trigger(on="task_landed", role="reviewer", prompt="Look"),
     }
-    assert configured_checks((LINT, TESTS), SETUP, (SLOW, PERF), triggers) == (
+    assert describe_configured_checks((LINT, TESTS), SETUP, (SLOW, PERF), triggers) == (
         "Configured now (build on these):\n\n"
         "Task checks: every task, when orbit opens\n- Lint: ruff check\n- Tests: pytest\n\n"
         "Set slow: every 10 commits, holds merges\n- mutation: mutmut run\n\n"
@@ -124,7 +124,7 @@ def test_a_set_failure_report_is_named_under_its_set_after_its_steps() -> None:
         "mutation": checks_trigger("slow"),
         "mutation-report": report_trigger(status="failed"),
     }
-    assert configured_checks((LINT,), None, (SLOW,), triggers) == (
+    assert describe_configured_checks((LINT,), None, (SLOW,), triggers) == (
         "Configured now (build on these):\n\n"
         "Task checks: every task\n- Lint: ruff check\n\n"
         "Set slow: every 10 commits, holds merges\n- mutation: mutmut run\n"

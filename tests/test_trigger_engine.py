@@ -15,7 +15,7 @@ from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.triggers import ReviewRound, TriggerEngine, TriggerHooks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import ConfiguredChecks, Setup, configured_checks
+from orbit.agent.domain.checks import ConfiguredChecks, Setup, describe_configured_checks
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
@@ -916,7 +916,7 @@ async def test_opening_gives_the_checks_configured_now() -> None:
     tree.setup = SETUP
     engine = Engine({"hello": hello(prompt="Hello. {checks}")}, tree, task_checks=(LINT,))
     await engine.engine.started()
-    assert engine.shown()[0][3] == f"Hello. {configured_checks((LINT,), SETUP)}"
+    assert engine.shown()[0][3] == f"Hello. {describe_configured_checks((LINT,), SETUP)}"
 
 
 async def test_opening_without_steps_with_the_shipped_triggers_queues_nothing() -> None:
@@ -930,7 +930,7 @@ async def test_opening_gives_the_machines_size_with_the_checks() -> None:
     machine = Machine(cpus=4, memory=Bytes(8 * 2**30))
     engine = Engine({"hello": hello(prompt="{checks}", when={})}, machine=machine)
     await engine.engine.started()
-    assert engine.shown()[0][3] == configured_checks((), None, machine=machine)
+    assert engine.shown()[0][3] == describe_configured_checks((), None, machine=machine)
 
 
 async def test_opening_with_steps_with_the_shipped_triggers_runs_the_task_checks_alone() -> None:
@@ -1026,7 +1026,7 @@ async def test_opening_gives_the_sets_with_when_their_triggers_run_them() -> Non
     engine = Engine(triggers, task_checks=(LINT,), sets=(slow,))
     await engine.engine.started()
     prompt = engine.shown()[0][3]
-    assert prompt == configured_checks((LINT,), None, (slow,), triggers)
+    assert prompt == describe_configured_checks((LINT,), None, (slow,), triggers)
     assert "Set slow: every 10 commits, reports\n- mutation: mutmut run" in prompt
 
 
@@ -1037,7 +1037,7 @@ async def test_opening_after_the_checks_change_gives_the_new_ones() -> None:
     engine.desk.use_checks(ConfiguredChecks((), (slow,), SETUP, triggers))
     await engine.engine.started()
     assert [prompt for _, _, _, prompt in engine.shown()] == [
-        configured_checks((), SETUP, (slow,), triggers)
+        describe_configured_checks((), SETUP, (slow,), triggers)
     ]
 
 
@@ -1045,7 +1045,7 @@ async def test_opening_gives_the_sets() -> None:
     slow = CheckSet("slow", (VerificationStep("mutation", ("mutmut", "run"), "slow"),))
     engine = Engine({"hello": hello(prompt="{checks}", when={})}, sets=(slow,))
     await engine.engine.started()
-    assert engine.shown()[0][3] == configured_checks((), None, (slow,), {})
+    assert engine.shown()[0][3] == describe_configured_checks((), None, (slow,), {})
 
 
 # Running named sets

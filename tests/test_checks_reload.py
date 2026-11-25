@@ -29,9 +29,9 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import (
     STEPS_REMOVED_NOTE,
     Setup,
-    steps_changed_note,
-    unchecked_note,
-    unreadable_note,
+    word_steps_changed,
+    word_unchecked,
+    word_unreadable,
 )
 from orbit.agent.domain.merge_holds import BlockingTask
 from orbit.agent.domain.verification import VerificationStep
@@ -161,7 +161,7 @@ async def test_task_checks_a_landing_adds_verify_the_next_task_and_run_again_at_
 
     assert VerificationSkipped(task_id=lane.first, reason="no_steps") in lane.seen.events
     assert steps.runs == ["Lint", "Tests"]
-    assert lane.notices() == [steps_changed_note((LINT, TESTS))]
+    assert lane.notices() == [word_steps_changed((LINT, TESTS))]
     assert lane.notices() == ["Verification steps updated: `Lint`, `Tests`."]
     assert lane.rechecks == [None]
     assert read.roots == ["."]
@@ -189,7 +189,7 @@ async def test_a_config_that_cannot_be_read_keeps_the_checks_and_says_why() -> N
     await lane.run()
 
     assert steps.runs == ["Unit tests", "Unit tests"]
-    message = unreadable_note("config.toml: step 1 has no name")
+    message = word_unreadable("config.toml: step 1 has no name")
     assert lane.errors() == [ErrorOccurred(code=INVALID, message=message)]
     assert message == (
         ".orbit/config.toml changed but couldn't be read: config.toml: step 1 has no name."
@@ -207,7 +207,7 @@ async def test_the_next_landing_that_reads_cleanly_applies() -> None:
 
     assert lane.verifier.verification.steps == (STEP, LINT)
     assert lane.desk.agents.checks == configured(STEP, LINT)
-    assert lane.notices() == [steps_changed_note((STEP, LINT))]
+    assert lane.notices() == [word_steps_changed((STEP, LINT))]
     assert read.roots == [".", "."]
 
 
@@ -260,7 +260,7 @@ async def test_when_git_cannot_tell_whether_the_config_changed_the_checks_stay_s
     await lane.run()
 
     assert read.roots == []
-    message = unchecked_note("git diff failed")
+    message = word_unchecked("git diff failed")
     assert lane.errors() == [ErrorOccurred(code=GIT_FAILED, message=message)]
     assert lane.verifier.verification.steps == (STEP,)
 
@@ -377,7 +377,7 @@ async def test_when_git_cannot_tell_the_tasks_span_records_the_error_and_no_chan
 
     first = task_span(traced, lane.first)
     assert first.status.status_code == StatusCode.ERROR
-    assert first.status.description == unchecked_note("git diff failed")
+    assert first.status.description == word_unchecked("git diff failed")
     [exception] = [event for event in first.events if event.name == "exception"]
     assert (exception.attributes or {})["exception.message"] == "git diff failed"
     assert checks_attributes(traced, lane.first) == {CHECKS_CONFIG_CHANGED: False}
@@ -400,7 +400,7 @@ async def test_held_work_changing_the_task_checks_reloads_them_as_the_hold_lifts
     await held(lane)
 
     assert lane.verifier.verification.steps == (LINT, TESTS)
-    assert lane.notices() == [steps_changed_note((LINT, TESTS))]
+    assert lane.notices() == [word_steps_changed((LINT, TESTS))]
     assert lane.rechecks == [None]
     assert read.roots == ["."]
 
@@ -424,7 +424,7 @@ async def test_held_work_leaving_the_config_unreadable_keeps_the_checks_and_says
     await held(lane)
 
     assert lane.verifier.verification.steps == (STEP,)
-    message = unreadable_note("config.toml: step 1 has no name")
+    message = word_unreadable("config.toml: step 1 has no name")
     assert lane.errors() == [ErrorOccurred(code=INVALID, message=message)]
     assert lane.notices() == []
     assert lane.rechecks == []

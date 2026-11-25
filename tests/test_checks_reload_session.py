@@ -7,7 +7,7 @@ import asyncio
 
 from orbit.agent import Verification, VerificationStep, WorkspaceHost
 from orbit.agent.application.startup_check import CANCELLED_NOTE
-from orbit.agent.domain.checks import steps_changed_note
+from orbit.agent.domain.checks import word_steps_changed
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet
@@ -71,7 +71,7 @@ async def test_task_checks_a_landing_adds_run_at_once_as_the_startup_check() -> 
 
     assert startup_checked(seen) == [StartupChecked(passed=True)]
     assert steps.runs == ["Lint", "Tests", "Lint", "Tests"]
-    assert steps_changed_note((LINT, TESTS)) in seen.notices()
+    assert word_steps_changed((LINT, TESTS)) in seen.notices()
 
 
 class HeldAtStartup(Steps):
@@ -210,4 +210,4 @@ async def test_without_a_startup_check_changed_task_checks_only_verify_the_next_
 
     assert steps.runs == ["Unit tests", "Lint"]
     assert startup_checked(seen) == []
-    assert seen.notices() == [steps_changed_note((LINT,))]
+    assert seen.notices() == [word_steps_changed((LINT,))]

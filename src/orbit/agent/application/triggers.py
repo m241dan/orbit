@@ -43,7 +43,7 @@ from orbit.agent.application.diffs import show_diff
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.checks import configured_checks
+from orbit.agent.domain.checks import describe_configured_checks
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.reviews import (
     ReviewJob,
@@ -233,10 +233,10 @@ class TriggerEngine:
     def _checks(self) -> Mapping[str, str]:
         """The ``{checks}`` of the checks configured now, the task checks, the named sets with
         the triggers that run them and the setup, with the machine's size (see
-        :func:`~orbit.agent.domain.checks.configured_checks`)."""
+        :func:`~orbit.agent.domain.checks.describe_configured_checks`)."""
         agents = self._desk.agents
         checks = agents.checks
-        text = configured_checks(
+        text = describe_configured_checks(
             checks.task_checks, checks.setup, checks.sets, checks.triggers, agents.machine
         )
         return {"checks": text}

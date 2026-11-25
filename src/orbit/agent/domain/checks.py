@@ -167,7 +167,7 @@ STEPS_REMOVED_NOTE = "Verification steps removed: tasks land unverified."
 """What's said when a landing leaves the config with no task checks."""
 
 
-def steps_changed_note(steps: Sequence[VerificationStep]) -> str:
+def word_steps_changed(steps: Sequence[VerificationStep]) -> str:
     """What's said when a landing changes the task checks to ``steps``: their names, or that
     tasks land unverified when there are none."""
     if not steps:
@@ -175,14 +175,14 @@ def steps_changed_note(steps: Sequence[VerificationStep]) -> str:
     return f"Verification steps updated: {step_list([step.name for step in steps])}."
 
 
-def unreadable_note(error: str) -> str:
+def word_unreadable(error: str) -> str:
     """What's said when a landing changes the config but it can't be read, for ``error``."""
     return (
         f"{CONFIG_PATH} changed but couldn't be read: {error}. Still using the checks from before."
     )
 
 
-def unchecked_note(error: str) -> str:
+def word_unchecked(error: str) -> str:
     """What's said when git can't tell whether a landing changed the config, for ``error``."""
     return f"Couldn't tell whether {CONFIG_PATH} changed, so the checks stay as they were: {error}"
 
@@ -287,7 +287,7 @@ def _describe_setup(setup: Setup | None) -> list[str]:
     return [f"Setup: {shlex.join(setup.command)}{watched}"]
 
 
-def configured_checks(
+def describe_configured_checks(
     steps: Sequence[VerificationStep],
     setup: Setup | None,
     sets: Sequence[CheckSet] = (),

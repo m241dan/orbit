@@ -51,9 +51,9 @@ from orbit.agent.domain.board import CUT_SHORT, TaskBoard
 from orbit.agent.domain.checks import (
     CONFIG_PATH,
     ConfiguredChecks,
-    steps_changed_note,
-    unchecked_note,
-    unreadable_note,
+    word_steps_changed,
+    word_unchecked,
+    word_unreadable,
 )
 from orbit.agent.domain.commits import commit_message
 from orbit.agent.domain.endings import (
@@ -632,23 +632,27 @@ class WorkLane:
             await self._wait(state, message)
             return outcome
         lander = Lander(tree, self._recheck(state), self._publish)
-        landing = await self._reloading(tree, lambda: self._merge(task_id, lander, message, root))
+        landing = await self._land_reloading_checks(
+            tree, lambda: self._merge(task_id, lander, message, root)
+        )
         if landing.failure is not None:
             reason, detail = failure_reason(*landing.failure, rebased=True)
             return Outcome("unverified", landing.failure, reason=reason, detail=detail)
         self._landed_fix(state, landing)
         return outcome
 
-    async def _reloading(self, tree: CoderTree, land: Callable[[], Awaitable[Landing]]) -> Landing:
+    async def _land_reloading_checks(
+        self, tree: CoderTree, land: Callable[[], Awaitable[Landing]]
+    ) -> Landing:
         """What landing on ``tree`` with ``land`` came to, the checks read again after it,
         whether or not it merged, if it changed the project's config, as
         :meth:`_reload_checks` says."""
-        before = await self._config_base(tree)
+        before = await self._read_config_base(tree)
         landing = await land()
         await self._reload_checks(tree, before)
         return landing
 
-    async def _config_base(self, tree: CoderTree) -> str | None:
+    async def _read_config_base(self, tree: CoderTree) -> str | None:
         """The base's commit in ``tree`` before a landing, when one that changes the project's
         config has its checks read again: while the agents can read them; none otherwise."""
         if self._desk.agents.read_checks is None:
@@ -673,7 +677,7 @@ class WorkLane:
             checks = await asyncio.to_thread(read, self._desk.agents.root)
         except ChecksUnreadable as exc:
             span.set_attributes({CHECKS_RELOADED: False})
-            await self._publish(ErrorOccurred(code=INVALID, message=unreadable_note(str(exc))))
+            await self._publish(ErrorOccurred(code=INVALID, message=word_unreadable(str(exc))))
             return
         # Waited out: the checks are used whole or not at all.
         await waited_out(self._take_checks(checks, tree, span))
@@ -685,7 +689,7 @@ class WorkLane:
             after = await tree.base_commit()
             return after != before and CONFIG_PATH in await tree.changed_files(before, after)
         except TreeFailed as exc:
-            message = unchecked_note(str(exc))
+            message = word_unchecked(str(exc))
             current_span().error(message, exc)
             await self._publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return False
@@ -704,7 +708,7 @@ class WorkLane:
             return
         await self._use_checks(checks, tree)
         if checks.task_checks != in_use.task_checks:
-            await self._publish(Notice(message=steps_changed_note(checks.task_checks)))
+            await self._publish(Notice(message=word_steps_changed(checks.task_checks)))
             await self._recheck_startup()
 
     def _held_back(self, state: TaskState) -> bool:
@@ -812,7 +816,7 @@ class WorkLane:
         says, the checks read again after it if it changed the project's config."""
         tree = self._desk.agents.tree
         assert tree is not None  # Only work in the tree waits.
-        return await self._reloading(tree, lambda: self._merge_stacked(tree, waiting))
+        return await self._land_reloading_checks(tree, lambda: self._merge_stacked(tree, waiting))
 
     async def _merge_stacked(self, tree: CoderTree, waiting: Sequence[_Waiting]) -> Landing:
         """What landing the work ``waiting`` in ``tree`` came to, rechecked after a rebase as

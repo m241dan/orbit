@@ -99,7 +99,7 @@ def task_label(
     label.append_text(role_tag(state.task.role, notes.lane))
     label.append("\n")
     indent = " " * (len(head) + cell_len(icon) + 1)
-    label.append(indent + _details(state, notes), style="dim")
+    label.append(indent + _describe_details(state, notes), style="dim")
     if state.reason:
         label.append("\n")
         label.append_text(_reason_line(f"{indent}↳ {state.reason}", width))
@@ -154,7 +154,7 @@ def next_lane(lane: str | None, present: Sequence[str]) -> str | None:
     return cycle[(cycle.index(lane) + 1) % len(cycle)]
 
 
-def _details(state: TaskState, notes: RowNotes) -> str:
+def _describe_details(state: TaskState, notes: RowNotes) -> str:
     """What a row says under its title: the settings, the fix it's on, what it spent, or that
     that's unknown if ``notes`` say so, that it's waiting for a coder, if pending and they say
     so, that a role edited it, if it's a draft it did, the skills its agent gets, if any, and
@@ -162,29 +162,29 @@ def _details(state: TaskState, notes: RowNotes) -> str:
     return "".join(
         (
             " · ".join(settings_fields(state.task.settings)),
-            _fix_part(state),
-            _spent(state.usage, notes.usage_unknown),
-            _waiting_part(state, notes.waiting),
-            _edited_part(state),
+            _describe_fix(state),
+            _describe_spent(state.usage, notes.usage_unknown),
+            _describe_waiting(state, notes.waiting),
+            _describe_edited(state),
             _describe_skills(notes.role_skills, state.task.skills, notes.mapped_skills),
             _describe_merging(notes.merging),
         )
     )
 
 
-def _fix_part(state: TaskState) -> str:
+def _describe_fix(state: TaskState) -> str:
     """What a row's details say of the fix ``state`` is on: ``· fix 1/3``; nothing before its
     first."""
     return f" · fix {state.attempt}/{state.max_attempts}" if state.attempt else ""
 
 
-def _waiting_part(state: TaskState, note: str | None) -> str:
+def _describe_waiting(state: TaskState, note: str | None) -> str:
     """What a row's details say while ``state`` is pending and waits for a coder, as ``note``
     says; nothing otherwise."""
     return f" · {note}" if note is not None and state.status == "pending" else ""
 
 
-def _edited_part(state: TaskState) -> str:
+def _describe_edited(state: TaskState) -> str:
     """What a row's details say of the role that edited ``state``, if it's a draft that role
     edited: ``· edited by planner``; nothing otherwise."""
     return f" · edited by {state.proposed_by}" if state.edited and state.status == "draft" else ""
@@ -208,7 +208,7 @@ def _describe_skills(role: Sequence[str], task: Sequence[str], mapped: Sequence[
     return f" · skills: {shown}" if shown else ""
 
 
-def _spent(usage: Usage, unknown: bool) -> str:
+def _describe_spent(usage: Usage, unknown: bool) -> str:
     """What a row's details end with for what its task spent, ``usage``: that it's unknown, if
     it is, else the usage, if any."""
     if unknown:
