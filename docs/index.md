@@ -22,17 +22,18 @@ The Open Knowledge Format bundle of what orbit is and how it works, with the pla
 - [Configuration](configuration/index.md): roles and their fields, `.orbit/config.toml`, your own
   `config.toml` and personal roles, the reference config and `orbit init`, and
   `orbit config show`.
-- [Runtimes](runtimes/index.md): what a role's agents may use, its workspace level and web access,
-  and the MCP servers orbit proxies to them.
+- [Runtimes](runtimes/index.md): how agents reach orbit, running them on Claude Code or Kiro, what a
+  role's agents may use, its workspace level and web access, and the MCP servers orbit proxies to
+  them.
 - [Triggers](triggers/index.md): the events that start agents and check runs, the built-in
   triggers, their fields, guards and variables, and schedules.
 - [Skills](skills/index.md): what a skill is, orbit's and the project's, mapping paths to skills,
   and how agents get and read them.
+- [Telemetry](telemetry/index.md): turning it on, the exporters, the spans orbit records and how
+  traces connect, its metrics and gauges, and agents' own telemetry.
 - [Plans](plans/index.md): the requirements records, newest first.
 
 ## Concepts
 
 - [The orbit protocol](protocol.md): how a frontend talks to orbit's backend by sending commands
   and reading events.
-- [Telemetry](telemetry.md): the spans, metrics and live gauges orbit records once telemetry is
-  turned on.

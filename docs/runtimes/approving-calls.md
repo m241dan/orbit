@@ -26,7 +26,7 @@ A call held for an hour with no frontend connected expires, declined, with the s
 agent. When the agent's run ends, or you cancel the agent, while its call is held, the call is
 withdrawn and answered, and the question closes; leaving the session, or orbit closing, declines
 every call held. Each held call's `orbit.mcp.call` span records how it was settled and how long it
-waited (see [Telemetry](../telemetry.md)). Calls to a server's other tools are never held.
+waited (see [Agent spans](../telemetry/agent-spans.md)). Calls to a server's other tools are never held.
 
 The protocol carries held calls as `ToolCallHeld` and `ToolCallDecided`, and a frontend's answer
 as `DecideToolCall` (see [the orbit protocol](../protocol.md)). The

@@ -1,7 +1,20 @@
 # Runtimes
 
+- [How agents reach orbit](reaching-orbit.md): orbit's MCP server and each agent's token.
+- [Running agents on Claude Code](claude.md): the flags and variables the `claude` CLI is started
+  with.
+- [Workspace levels and web access](workspace-levels.md): `none`, `read`, `write` and `shell`,
+  web access, the older tool access, and picking them in the TUI.
 - [What a role's agents may use](role-tools.md): a role's tools table, orbit's tools, the
   workspace level, web access and MCP servers.
+- [Running agents on Kiro](kiro.md): putting roles on Kiro, starting `kiro-cli`, its stream and
+  its credits.
+- [Kiro's agent configs](kiro-agent-configs.md): the config written for each Kiro agent's run, and
+  the tools each level gives.
+- [Kiro's models and effort](kiro-models.md): Kiro's aliases and full ids, and effort its models
+  ignore.
+- [Kiro's limits and errors](kiro-errors.md): which errors pause the run, the hourly retry, and
+  which fail the task.
 - [MCP servers](mcp-servers.md): the external servers a project declares for its roles, and what's
   refused.
 - [MCP credentials](mcp-credentials.md): the variables servers reference, from orbit's environment

@@ -49,3 +49,11 @@
   the still-true decisions of those areas' plans folded in. The built-in triggers table the tests
   read is now [The built-in triggers](triggers/built-in.md), and the reference config's short form
   of the reviewer's skills follows the code, `11 of orbit's own`.
+- Migrated the runtime and telemetry docs into the [runtimes](runtimes/index.md) and
+  [telemetry](telemetry/index.md) areas: README's How agents reach orbit, Running agents on Kiro
+  and Telemetry sections, and `docs/telemetry.md`, split into concepts with the still-true
+  decisions of those areas' plans folded in. The workspace levels have their own concept,
+  [Workspace levels and web access](runtimes/workspace-levels.md); Kiro's stream and stop reasons
+  are described from the code; the TUI's action names follow the code, adding `release_hold`,
+  `pick_effort` and `pick_depth`; and `orbit.agent.request` lists the `orbit.skill.name` and
+  `orbit.skill.file` its `read_skill` calls carry.

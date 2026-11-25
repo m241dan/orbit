@@ -52,7 +52,7 @@ is halted runs once storage resumes. If the trigger fires again while its set ru
 queued, on the latest commit as it starts; further firings meanwhile fold into that one. Sets run
 only in a git repository with the coder's worktree, where there's a commit to snapshot. Each run is
 traced as an `orbit.check_set` span naming the set in `orbit.verify.set` (see
-[Telemetry](../telemetry.md)).
+[Check spans](../telemetry/check-spans.md)).
 
 ## What a run reports
 

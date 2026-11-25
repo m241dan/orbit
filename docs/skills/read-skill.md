@@ -26,4 +26,4 @@ own skills keeps them out of guidance meant for other roles.
 
 Each call's request span carries `orbit.skill.name` and `orbit.skill.file`, as asked, refused or
 not, and the process span lists the files read as `orbit.agent.skill_files` (see
-[Telemetry](../telemetry.md)).
+[Agent spans](../telemetry/agent-spans.md)).

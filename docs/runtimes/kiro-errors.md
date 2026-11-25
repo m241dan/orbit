@@ -1,0 +1,26 @@
+---
+type: concept
+title: Kiro's limits and errors
+description: Which of a Kiro agent's errors pause the run as an outage or its usage limit, the hourly retry, and which fail the task.
+covers:
+  - src/orbit/agent/domain/usage_limits.py
+  - src/orbit/agent/external/kiro_cli.py
+---
+
+# Kiro's limits and errors
+
+An agent's error is Kiro's API not answering when it names a
+connection failure (`dispatch failure`, as Kiro says when it can't reach its service), an HTTP
+server error (`HTTP 503`, `status code: 500`) or an overload, which pauses the run as an outage
+does (see [API outages](../tasks/api-outages.md)), and ends a conversational role's turn in error
+(`Kiro's API isn't answering, so the planner couldn't reply; send your message again later.`);
+otherwise it's Kiro's usage limit when it mentions a limit, a quota or credits (`Monthly credit
+limit reached`), which pauses the run too. Kiro's limits reset monthly and its errors give no
+reset time, so a run its limit stopped tries again every hour (see
+[Usage limits](../tasks/usage-limits.md)). Any other error fails the task with Kiro's own message.
+
+Kiro's wordings for its limits and outages are mostly guessed, so if one of
+them fails a task rather than pausing the run, or an error that's neither pauses it, please report
+its message. Which runtime's work a pause stops is in [Pauses](../tasks/pauses.md).
+
+The [Kiro runtime plan](../plans/00032-feature-kiro-runtime.md) records the requirements.

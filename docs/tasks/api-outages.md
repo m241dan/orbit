@@ -34,7 +34,7 @@ with its role and its role's runtime, in place of the API's own text (`Claude's 
 answering, so the planner couldn't reply; send your message again later.`), and nothing is sent
 again by itself. A task in any lane, a review's included, pauses its runtime (see
 [Pauses](pauses.md)); what Kiro's outages look like is under
-[Running agents on Kiro](../../README.md#running-agents-on-kiro).
+[Kiro's limits and errors](../runtimes/kiro-errors.md).
 
 The [pause runs when Claude is down plan](../plans/00023-bugfix-pause-runs-when-claude-is-down.md)
 records the requirements.

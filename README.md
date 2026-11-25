@@ -4,7 +4,7 @@ Orbit command-line tool.
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/) and the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) (`claude`) on your `PATH`. Orbit runs on Python 3.14, which uv fetches if it isn't installed. Roles you put on Kiro need the Kiro CLI (`kiro-cli`) instead (see [Running agents on Kiro](#running-agents-on-kiro)).
+Requires [uv](https://docs.astral.sh/uv/) and the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) (`claude`) on your `PATH`. Orbit runs on Python 3.14, which uv fetches if it isn't installed. Roles you put on Kiro need the Kiro CLI (`kiro-cli`) instead (see [Running agents on Kiro](docs/runtimes/kiro.md)).
 
 Install orbit once, from a clone or straight from git, and use it on any project:
 
@@ -53,12 +53,15 @@ uv run pre-commit install
 - [Configuration](docs/configuration/index.md): roles and their fields, `.orbit/config.toml`, your
   own `config.toml` and personal roles, the reference config and `orbit init`, and
   `orbit config show`.
-- [Runtimes](docs/runtimes/index.md): what a role's agents may use, its workspace level and web
-  access, and the MCP servers orbit proxies to them.
+- [Runtimes](docs/runtimes/index.md): how agents reach orbit, running them on Claude Code or Kiro,
+  what a role's agents may use, its workspace level and web access, and the MCP servers orbit
+  proxies to them.
 - [Triggers](docs/triggers/index.md): the events that start agents and check runs, the built-in
   triggers, their fields, guards and variables, and schedules.
 - [Skills](docs/skills/index.md): what a skill is, orbit's and the project's, mapping paths to
   skills, and how agents get and read them.
+- [Telemetry](docs/telemetry/index.md): turning it on, the exporters, the spans orbit records and
+  how traces connect, its metrics and gauges, and agents' own telemetry.
 
 ## Usage
 
@@ -133,7 +136,7 @@ In the app:
 | `ctrl+g` | Ask for a super review of the whole codebase now (works while tasks run; hidden while the `style-reviewer`, `drift-reviewer` and `scaling-reviewer` are all disabled) |
 | `ctrl+f` | Release the merge hold by hand, though the sets holding it haven't passed: after you confirm (`y` to release, `n`/`esc` to cancel), the work waiting lands (see [Merge holds](docs/verification/merge-holds.md); shown only while merges are held) |
 | `ctrl+o` | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (default, then its runtime's aliases: fable, opus, sonnet, haiku and those your `config.toml` adds, each with the id it resolves to muted beside it when that's another; see [Models and their aliases](docs/configuration/models.md); new tasks opened there default to it too) |
-| `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [How agents reach orbit](#how-agents-reach-orbit)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |
+| `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [Workspace levels and web access](docs/runtimes/workspace-levels.md)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |
 | `ctrl+y` | Pick the effort of the conversational role whose tab is shown, or the planner's on any other tab (unset, low, medium, high, xhigh, max; it's that role's own, so new tasks still start with effort unset); not while typing, where it's the prompt's redo |
 | `ctrl+e` | Pick the planner's depth, on any tab (default, naming the depth it gives, then technical, behaviour, product; see [How deep the planner asks](docs/planning/depth.md)); not while typing, where it moves to the end of the line |
 | `ctrl+p` | Session picker: view or switch to a saved session, or start a new one (see [The session picker](docs/sessions/session-picker.md)) |
@@ -151,142 +154,6 @@ In a picker, `j`/`k` (or the arrow keys) move and `enter` chooses. In the list o
 renames the highlighted session and `x` deletes it (see [The session picker](docs/sessions/session-picker.md)); in the list of
 workspaces, `x` removes the highlighted workspace (see [The workspace picker](docs/workspaces/workspace-picker.md)); in the list of
 reports, `x` deletes the highlighted report (see [Reports](docs/planning/reports.md)).
-
-### How agents reach orbit
-
-Orbit starts its MCP server the first time a task runs, on a random port on `127.0.0.1`. Each agent
-gets its own unguessable token, sent as `Authorization: Bearer …` with every call; orbit ignores calls
-whose token it didn't issue, and revokes a token when its agent's run ends. The token is passed to
-the CLI in the `ORBIT_AGENT_TOKEN` environment variable, which the MCP config references, so it never
-appears in the process list. Agents are started with `--strict-mcp-config` (only orbit's server),
-`--allowedTools` naming the role's orbit tools (allowed at every access level) and
-`--disallowedTools` naming orbit's others,
-`ENABLE_TOOL_SEARCH=false` (orbit's tools are loaded up front),
-`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (your Claude Code auto-memory, which worktrees share with the
-repository, stays out of agents' context), and without `CLAUDE_CODE_EFFORT_LEVEL` (an agent's effort
-is orbit's `--effort`, from its task, session or role as `.orbit/config.toml` and your
-`config.toml` set it, or the CLI's default; see
-[Effort](docs/configuration/effort.md)).
-
-A model picked with `ctrl+o` applies from the planner's next prompt and keeps its conversation
-(with `default` picked, the planner uses `[roles.planner] model` if the config sets one), as does
-an effort picked with `ctrl+y`; the workspace level picked with `ctrl+l` is what new tasks start
-with in the task editor, keeping their web access. On another conversational role's tab, the three
-pick that role's settings instead, leaving the planner's as they were. All are saved with the
-session. `ctrl+l` does not change the planner's own level, which its role's tools give
-(`[roles.planner.tools] workspace` in `.orbit/config.toml`, `read` by default).
-
-What an agent may use is its **workspace level** and whether it has **web access**, set apart, so
-an agent at any level may have the web or not. The levels, each allowing what the one before it
-does:
-
-- `none`: no built-in tools for the workspace; agents have only orbit's tools (`--tools ""`), or
-  only `WebSearch` and `WebFetch` with web access (`--tools "WebSearch,WebFetch"`, both allowed).
-- `read` (default): read and search the workspace. Agents start in Claude Code's `--restricted`
-  mode, which removes Bash and the other tools that run code and ignores your user, project and
-  local settings files; `Read`, `Glob` and `Grep` are allowed, with `WebSearch` with web access,
-  and `Edit`, `Write` and `NotebookEdit` are disallowed. `WebFetch` isn't allowed, as
-  `--restricted` disables it. The project's `CLAUDE.md` still loads: `--restricted` skips it, so
-  orbit names the agent's directory with `--add-dir` and sets
-  `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`.
-- `write`: also edit files, but run no commands. As at `read`, under `--restricted`, with `Edit`,
-  `Write` and `NotebookEdit` allowed too and approved as they come (`--permission-mode
-  acceptEdits`), and `Bash`, `PowerShell` and `Monitor`, which run commands, disallowed.
-- `shell`: also run commands. Every tool call is auto-approved (`--permission-mode
-  bypassPermissions`), so Claude can edit files and run commands without asking.
-
-Without web access, `WebSearch` and `WebFetch` are disallowed at every level. Older frontends
-and saved sessions speak of **tool access** instead, which orbit maps both ways: `off` is `none`
-without web, `restricted` is `read` with web and `full` is `shell` with web; `write` reads as
-`full` to them. A role sets its level and web access in its `[roles.<name>.tools]` table (see
-[What a role's agents may use](docs/runtimes/role-tools.md)); every shipped role has web, and
-`read` or `shell`.
-
-### Running agents on Kiro
-
-A role can run on [Kiro](https://kiro.dev) rather than Claude Code. Install the Kiro CLI, which
-puts `kiro-cli` on your `PATH`, and log in once with `kiro-cli login`; agents use that login. Then
-put roles on Kiro, in `.orbit/config.toml` or your `config.toml` (see
-[Your machine's model, effort and runtime](docs/configuration/user-layer.md)), or every role
-that doesn't name its own runtime for a run with `--runtime kiro`:
-
-```toml
-[roles.coder]
-runtime = "kiro"
-model = "sonnet"  # Kiro's claude-sonnet-4.5; left out, Kiro picks with auto
-```
-
-Orbit looks for `kiro-cli` only when an enabled role runs on Kiro, and `orbit chat` stops with
-status 2 when it's missing (`Roles coder use the runtime kiro, but kiro-cli isn't on PATH. Install
-the Kiro CLI and log in, or set those roles' runtime to one you have.`). Each Kiro agent runs
-`kiro-cli chat --output-format stream-json --agent orbit-<agent id>-<random hex> --agent-engine v2
---require-mcp-startup` in its workspace, with `--model` and `--effort` when it has them,
-`--resume-id <session id>` on a conversation's later turns, so conversational roles such as the
-planner carry their conversations on, and the message telling it to fetch its task. Kiro's agent
-engine is pinned to V2, the one orbit was built and tested against, so a new default engine can't
-change how agents run unnoticed. `--require-mcp-startup` has Kiro exit before the run starts,
-spending no credits, when it can't reach orbit's MCP server: the agent crashes with `Kiro couldn't
-connect to orbit's MCP server at <url>`, which never pauses the run. A run `kiro-cli` exits from
-without saying how it ended is a crash too, with what it printed on stderr. Kiro's agents don't
-get orbit's OTLP headers, which may hold your collector's key.
-
-**Agent configs.** Kiro takes an agent's prompt, MCP servers and tools from its agent config, so
-orbit writes one for each agent's run, `~/.kiro/agents/orbit-<agent id>-<random hex>.json`, named
-for that run alone, so runs in other workspaces or projects never share or shadow it, readable by
-you alone as it holds the agent's token, just before the agent starts, and removes it when the agent ends,
-cancelled or crashed included; one a crash of orbit itself left behind is removed a day later, the
-next time orbit starts its Kiro runtime. The config's prompt is orbit's rules and then the role's
-instructions with the agent's skills (see [Delivering skills](docs/skills/delivery.md)), as Claude's agents get them; its only MCP server is orbit's, by URL with the
-agent's token (`includeMcpJson` is off, so no `mcp.json` of yours or the workspace's adds
-others); and its tools are the orbit tools the role is granted, each named `@orbit/<tool>` (such
-as `@orbit/get_task`), so, as on Claude, the agent isn't offered orbit's others, and the built-ins
-the agent's workspace level and web access allow, all trusted up front:
-
-- `none`: the role's orbit tools alone.
-- `read`: the role's orbit tools and Kiro's read-only built-ins, `read`, `glob` and `grep`,
-  which read and search files but neither write them nor run commands.
-- `write`: those and `write`, which creates and edits files.
-- `shell`: the role's orbit tools and every built-in (`@builtin`), which edit files and run
-  commands without asking; without web access, every built-in but the web's and the experimental
-  ones, named one by one.
-
-With web access, `web_search` and `web_fetch` are added at `none`, `read` and `write`.
-
-**Credits.** Kiro charges in credits, not tokens or dollars: a Kiro turn's cost is the credits it
-reports, counted apart from dollars and never converted, so a task row shows `0.62 credits` and a
-total holding both `$0.84 · 0.62 credits` (see [What tasks spend](docs/tasks/spending.md)).
-
-**Models.** Orbit gives Kiro the aliases `auto` (Kiro picks a model as it goes), `sonnet`
-(`claude-sonnet-4.5`) and `haiku` (`claude-haiku-4.5`); Kiro has no Opus or Fable, so `opus` and
-`fable` aren't aliases on Kiro rather than quietly meaning another model. A role on Kiro with no
-model passes none, and Kiro uses `auto`. Any of Kiro's models can be named by its full id, a name of
-lowercase letters, digits, dots and dashes with at least one dash, such as `glm-5` or
-`qwen3-coder-next` (`kiro-cli chat --list-models` lists those your login has). A bare word, such
-as `opus`, is taken for a mistyped alias and refused as the configuration loads:
-`roles.coder.model = "opus": the runtime kiro takes the aliases auto, sonnet, haiku or a full id
-of lowercase letters, digits, dots and dashes, with at least one dash.`. That includes the built-in
-super-review lenses' `opus`, so a `drift-reviewer` on Kiro needs a model of Kiro's
-(`[roles.drift-reviewer] model = "sonnet"`). Your `config.toml`'s `[runtimes.kiro.models]` adds
-aliases (see [Models and their aliases](docs/configuration/models.md)).
-
-**Effort.** Kiro takes every effort level, but whether it's used is up to the model, and Kiro says
-when its model takes none, as `auto` doesn't. An agent given an effort on such a model runs
-without it, and the conversation says so once for each role in a session (`kiro's model auto
-ignores effort; coder runs without it.`), and again after orbit restarts or you switch sessions.
-
-**Usage limits and errors.** An agent's error is Kiro's API not answering when it names a
-connection failure (`dispatch failure`, as Kiro says when it can't reach its service), an HTTP
-server error (`HTTP 503`, `status code: 500`) or an overload, which pauses the run as an outage
-does, and ends a conversational role's turn in error (`Kiro's API isn't answering, so the planner
-couldn't reply; send your message again later.`); otherwise it's Kiro's usage limit when it
-mentions a limit, a quota or credits (`Monthly credit limit reached`), which pauses the run too.
-Kiro's limits reset monthly and its errors give no reset time, so a run its limit stopped tries
-again every hour (see [Usage limits](docs/tasks/usage-limits.md)). Any other error fails the task with
-Kiro's own message. Kiro's wordings for its limits and outages are mostly guessed, so if one of
-them fails a task rather than pausing the run, or an error that's neither pauses it, please report
-its message.
-[docs/plans/00032-feature-kiro-runtime.md](docs/plans/00032-feature-kiro-runtime.md) records the
-requirements.
 
 ### Serving the control plane
 
@@ -1320,168 +1187,6 @@ read-only: the orbit lets the lock go again, so another orbit can take it, and a
 another orbit has owned the repository and gone, or after 5 minutes if it's still free. Under `orbit serve`, every frontend connected asks, as does
 one that connects while the question is open; once one answers, the others close the modal. An
 orbit that owns the repository never asks.
-
-### Telemetry
-
-Orbit can export what it does as OpenTelemetry spans and metrics, to a collector over OTLP, to
-stderr, or to files. It's off unless the user config turns it on, and then needs an extra that installs the
-OpenTelemetry SDK: `orbit[telemetry]` for OTLP over HTTP, the console and the files, or
-`orbit[telemetry-grpc]` for OTLP over gRPC.
-
-```sh
-uv tool install '/path/to/orbit[telemetry]'    # or: pip install 'orbit[telemetry]'
-```
-
-Telemetry configured without its extra stops `orbit chat` and `orbit serve` with status 2:
-`Telemetry is configured but not installed: pip install 'orbit[telemetry]'`. With it off, orbit
-imports nothing of the SDK. `[telemetry]` in the user config sets it up:
-
-```toml
-[telemetry]
-exporter = "otlp"                 # "none" (the default), "otlp", "console" or "file"
-endpoint = "http://localhost:4318"  # the collector's base URL; the exporter's default if unset
-protocol = "http/protobuf"        # or "grpc"
-headers_file = "otel-headers"     # headers sent to the collector; chmod 600
-file_max_mb = 50                  # the file exporter's files grow to this size each
-file_keep = 5                     # and this many are kept
-metrics_interval_s = 60           # metrics are exported this often, in seconds
-service_name = "orbit"            # the service.name spans and metrics are sent under
-```
-
-Over HTTP, orbit adds `/v1/traces` to `endpoint` for spans and `/v1/metrics` for metrics; over
-gRPC it's used as it is, such as `collector:4317`. `headers_file` is taken from the config directory if relative, with `~`
-expanded, and holds one `Name: value` per line, such as `Authorization: Bearer …`; blank lines and
-lines starting with `#` are ignored. As it holds secrets, it must be readable by you alone: one
-others can read stops orbit with status 2 and `run chmod 600 <path>`. The standard variables
-override the configuration: `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` for spans and
-`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` for metrics, each used as it is, or else
-`OTEL_EXPORTER_OTLP_ENDPOINT`, a base URL, for `endpoint`; and `OTEL_EXPORTER_OTLP_HEADERS` and
-then `OTEL_EXPORTER_OTLP_TRACES_HEADERS` for spans or `OTEL_EXPORTER_OTLP_METRICS_HEADERS` for
-metrics (`name=value` pairs separated by commas) over the headers file's, header by header. An unknown key in `[telemetry]`, or a value it doesn't take, stops orbit
-with status 2 and a message naming the file and the key.
-
-`"console"` writes each span, and the metrics each `metrics_interval_s`, to stderr as JSON, and is
-for `orbit serve` alone: as the TUI uses the terminal, `orbit chat`, running its own control plane
-or joining one, stops with status 2 before the TUI starts, suggesting `"file"` or `"otlp"`
-instead. `"file"` writes OTLP JSON, as the Collector's `otlpjsonfile` receiver reads it, to the
-state directory, readable by you alone: spans, one `ExportTraceServiceRequest` per line, to
-`telemetry/spans-*.jsonl`, and metrics, one `ExportMetricsServiceRequest` per line, to
-`telemetry/metrics-*.jsonl`. Each starts a new file before one would grow past `file_max_mb`,
-deleting its oldest so `file_keep` of each remain.
-
-Every span is kept: there's no sampling. Spans describe the orbit that made them with
-`service.name`, `service.version`, `service.namespace` (`orbit-serve`, or `orbit-chat` for a chat,
-running its own control plane or joining one), `service.instance.id`, new each start, and
-`host.name`, as do metrics. Spans are
-batched and sent in the background, and metrics every `metrics_interval_s`; when `orbit chat`
-closes, or `orbit serve` stops gracefully, orbit waits at most 5 seconds for the spans and metrics
-not yet sent, then logs one warning naming how many spans it dropped, such as `Telemetry dropped 3 spans it couldn't export.` `orbit serve` logs warnings, from
-orbit and OpenTelemetry alike (an unreachable collector, say, or a span file that can't be
-written), to stderr. `orbit chat` keeps them
-off the screen while the TUI runs, showing each kind (the same logger and message) once per run as
-a transcript note (`⚠ Telemetry: …` for telemetry's), and prints every one to stderr, in order,
-after it closes, followed by the dropped spans' warning. Orbit's unexpected errors are printed
-after it closes with their tracebacks; those the conversation already shows aren't noted again,
-while the rest, such as a failure flagging a workspace served or not as orbit cleans up after
-another, are noted like any warning.
-
-Each task the work lane runs is one span, `orbit.task`, starting its own trace: who the task is
-(workspace, session, id, title, role, model and who queued it), what its turns cost in tokens,
-dollars and credits, how long it waited for a coder's slot, its fix attempts and the checks its agent ran,
-how verification and merging came out, and its final status and reason, with each verification
-step, a give-up and a merge conflict as events, and its wait and run as child spans. Each command
-a frontend sends is one span, `orbit.command`: its type, the workspace and session it's for, the
-client that sent it and whether it was accepted or refused, with the code; it's a child of the
-span whose trace context its envelope carries, if any, else it starts its own trace, and the
-events it publishes carry its own. Each planner turn is one span, `orbit.planner.turn`, a child of
-the `SendMessage` command's: the workspace, session and model, what the turn cost, the drafts it
-proposed and how it ended. Each consulted turn runs in an `orbit.consultation` span, starting its
-own trace linked to the asking turn's: who asked whom, how long it waited in line and how it
-ended. The asker's turn hearing the replies starts its own trace too, linked to each
-consultation's span. Each review, a reviewer's or a super reviewer's, is one span,
-`orbit.review`, starting its own trace: who queued it, the commits, round and batch it reviewed,
-its cap, the suggestions it made and had refused, and what it cost. Work that runs on in the background links
-to what started it rather than nesting under it: each task's span links to the `RunTasks` command that started its run, or to the review whose
-suggestions it runs, and keeps that link when a run the usage limit or an API outage stopped
-starts again; each review's links to the task whose landing made it due, or, for a super review,
-to the
-`FireTrigger` command or the landing that called for it. Each agent process is one span,
-`orbit.agent.process`, under the task's run, the planner's turn or the review it works for: its
-role, the skills its instructions delivered, how it exited, its turns, the tools it called, as
-sorted names with their counts, and the skills' files it read with `read_skill`; each
-call it makes to orbit's tools is a child span, `orbit.agent.request`, with the tool and whether
-the reply was an error (a `read_skill` call's with the skill and file asked for,
-`orbit.skill.name` and `orbit.skill.file`, refused or not), and each verification step a call
-runs, verifying a `complete_task` claim or for `run_check`, is a child of that call, `orbit.verify.step`, with its name and result; a
-call to a proxied MCP tool is a child `orbit.mcp.call`, linked to the agent's process, with the
-server, the tool and how it came out, never its arguments or result. Each
-run of the startup check is one span, `orbit.startup_check`, starting its own trace: the
-workspace, how it came out (`passed`, `failed` or `cancelled`), the step that failed and whether
-it added a draft task to fix it, with each step it ran a child `orbit.verify.step`. Each run of
-a named set is one span, `orbit.check_set`, starting its own trace: the workspace, the set
-(`orbit.verify.set`), how it came out and the step that failed, with each step it ran a child
-`orbit.verify.step`. Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own trace,
-from when it's accepted until it's closed: where it connected from, the client and protocol
-version its `Hello` gave, and, as events, that `hello`, a `reconnect` with the `seq` it catches up
-from and how many were stamped since, each `attach` (with the workspace and session) and
-`detach`, and the `close`, with its code and reason. Spans hold no prompts, agent messages, tool
-arguments or replies, diffs or check output. [docs/telemetry.md](docs/telemetry.md) lists every span, attribute, event
-and link.
-
-Metrics come from the spans, recorded as each ends, for backends that can't derive them: how many
-tasks ran, by final status, role and workspace (`orbit.tasks`); how long verification steps
-(`orbit.verify.step.duration`, by step and result) and agent processes (`orbit.agent.duration`, by
-role and runtime) ran; the tokens tasks, planner turns and reviews used, by model, kind of token
-and role (`gen_ai.client.token.usage`), and what they cost, in dollars (`orbit.cost`) and in
-credits (`orbit.credits`); and the suggestions
-reviews made and had refused (`orbit.review.suggestions`). They go where the spans go, every
-`metrics_interval_s` seconds, 60 unless set; a value that isn't a whole number of seconds, at
-least 1, stops orbit with status 2 naming the key. With `exporter = "none"`, orbit records none.
-Live gauges, read from the control plane as the metrics are exported, go with them: the agents
-running, by role and workspace (`orbit.agents.active`), the tasks waiting for a coder's slot
-(`orbit.queue.depth`), the pending tasks of each workspace's open session (`orbit.tasks.pending`),
-the frontends connected (`orbit.frontends.connected`) and the bytes each workspace's sessions' events
-take in the store (`orbit.event_log.size`). [docs/telemetry.md](docs/telemetry.md) lists every
-metric, with its kind, unit, attributes and source.
-
-With `exporter = "otlp"`, the agents orbit runs send the Claude Code CLI's own telemetry, its
-metrics and logs, to the same collector, so they land beside orbit's. Each agent's environment
-gets `CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_METRICS_EXPORTER=otlp`, `OTEL_LOGS_EXPORTER=otlp`,
-`OTEL_EXPORTER_OTLP_PROTOCOL` (the `protocol`), `OTEL_EXPORTER_OTLP_ENDPOINT` (the collector's base
-URL: `OTEL_EXPORTER_OTLP_ENDPOINT` in orbit's environment, else `endpoint`, else OTLP's default,
-`http://localhost:4318`, or `http://localhost:4317` over gRPC) and `OTEL_RESOURCE_ATTRIBUTES`,
-labelling what it sends with `orbit.task.id` (the planner, having no task, has none),
-`orbit.agent.id`, `orbit.role` and `orbit.workspace.id`. The headers are never passed, from the
-headers file or the environment: an agent can run any command, so it could leak the collector's
-key. Agents don't inherit `OTEL_EXPORTER_OTLP_HEADERS`, nor the traces', metrics' or logs' own
-headers variables, so a collector that needs headers won't receive agents' telemetry. With
-`"console"`, `"file"` or `"none"`, orbit passes agents none of these variables.
-
-The TUI traces what the user does: each action that sends commands, such as pressing ctrl+r or
-picking a session, is one span, `orbit.tui.action`, with `orbit.action` naming it (`run_tasks`,
-`submit_prompt`, `pick_session` and so on), and every command it sends carries its trace context,
-so their `orbit.command` spans are its children and one trace reads from the key pressed to what
-its commands did. An action sending several commands, such as picking a session (`Attach`, then
-`ActivateSession`), is one span; one sending nothing, such as hiding the sidebar, has none, and
-what the TUI sends on its own, such as its `Hello`, carries no trace context. A chat running its
-own control plane traces its TUI with the control plane's telemetry. A chat joining one
-(`--connect`, `--remote`, or an `orbit serve` found running here) starts its own from the
-`[telemetry]` in the user config where it runs, the frontend user's, as the control plane's
-collector may be out of its reach, and flushes and stops it as it closes; without one, its
-commands carry no trace context, and their `orbit.command` spans start traces of their own.
-
-Traces connect from the key the user pressed onwards. An `orbit.tui.action` span is the parent
-of the `orbit.command` spans of the commands it sent. A `SendMessage` command's span is the
-parent of the `orbit.planner.turn` it asked for, which is the parent of the planner's
-`orbit.agent.process`. Each task of the run a `RunTasks` command started is a trace of its own,
-its `orbit.task` span linking to that command's; the task's run is the parent of the coder's
-`orbit.agent.process`, which is the parent of the agent's `orbit.agent.request`s to orbit, each
-the parent of the `orbit.verify.step`s it ran. A review a task's landing made due is a trace of its
-own too, its `orbit.review` span linking to that task's and the parent of the reviewer's process;
-the tasks running its suggestions link to the review in turn. So a task can be followed back to
-the command that started its run, and that command to what the user did in the TUI. The startup
-check and each connection are traces of their own, linked to nothing, as no command asks for
-either.
 
 ## Development
 

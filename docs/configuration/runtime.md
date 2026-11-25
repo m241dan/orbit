@@ -13,7 +13,7 @@ covers:
 
 A role's `runtime` is the runtime its agents run on. This version of orbit knows two: `claude`
 (Claude Code, the `claude` CLI), which every role runs on unless it says otherwise, and `kiro`
-(Kiro, the `kiro-cli` CLI; see [Running agents on Kiro](../../README.md#running-agents-on-kiro));
+(Kiro, the `kiro-cli` CLI; see [Running agents on Kiro](../runtimes/kiro.md));
 any other value is refused, naming the role: `roles.coder.runtime = "nope": this version of orbit
 knows the runtimes claude, kiro.`. Your `config.toml` can set it for every role or for one (see
 [Your machine's model, effort and runtime](user-layer.md)), and `--runtime NAME` on `orbit chat`

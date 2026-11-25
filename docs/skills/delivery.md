@@ -76,6 +76,6 @@ skill files, carries the change. A skill edited while a session is open reaches 
 workspace opens again.
 
 The process span records the skills delivered, as `orbit.agent.skills` (see
-[Telemetry](../telemetry.md)). The [skill delivery plan](../plans/00037-feature-skill-delivery.md)
+[Agent spans](../telemetry/agent-spans.md)). The [skill delivery plan](../plans/00037-feature-skill-delivery.md)
 and the [skills add to the mapping plan](../plans/00045-feature-skills-add-to-mapping.md) record the
 requirements.

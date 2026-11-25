@@ -20,7 +20,7 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   mustn't list.
 - `workspace`: what its agents may do in their workspace, its **workspace level**: `none`, `read`
   (the default), `write` or `shell` (see the levels under
-  [How agents reach orbit](../../README.md#how-agents-reach-orbit)). The `coder` and the
+  [Workspace levels and web access](workspace-levels.md)). The `coder` and the
   `experimenter` have `shell`, every other built-in role `read`.
 - `web`: whether its agents may search and fetch the web, `true` by default, as it is for every
   built-in role.

@@ -37,7 +37,7 @@ replaces a pause another lane started, as it must wait anyway. During a pause an
 the work lane runs its queued tasks in order up to the first one whose role runs on the paused
 runtime, then waits for that pause to end and goes on from there. With every role on Claude, the
 work lane and every lane's tasks wait out Claude's pause. What Kiro's limits and outages look like
-is under [Running agents on Kiro](../../README.md#running-agents-on-kiro).
+is under [Kiro's limits and errors](../runtimes/kiro-errors.md).
 
 ## The paused line
 

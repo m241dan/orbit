@@ -22,7 +22,7 @@ with a leading or trailing `/`, a `//`, or a `.` or `..` part, such as `src/exte
 
 Git is asked what changed only while a trigger with `paths` listens, and if it can't say, the
 trigger fires all the same, the failure an `orbit.trigger.paths_failed` event on the span current
-(see [Telemetry](../telemetry.md)), so no review is skipped unseen.
+(see [Task spans](../telemetry/task-spans.md)), so no review is skipped unseen.
 
 No shipped trigger sets `paths`: `security-review` reviews every commit that changes code, as its
 `code-changed` guard decides (see [Guards](guards.md)), until a project narrows it further. A

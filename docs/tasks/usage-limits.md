@@ -32,7 +32,7 @@ While the run waits, `ctrl+r` starts it at once; `ctrl+s` cancels the wait (`The
 again by itself.`), and switching sessions or quitting drops it. A review's work doesn't start it
 early, and a wait ending while the session's storage is halted starts nothing. Which runtime's
 work the pause stops, and the line that shows it, are in [Pauses](pauses.md); what Kiro's limits
-look like is under [Running agents on Kiro](../../README.md#running-agents-on-kiro).
+look like is under [Kiro's limits and errors](../runtimes/kiro-errors.md).
 
 The [fix chains and usage limits plan](../plans/00016-bugfix-fix-chains-and-usage-limits.md)
 records the requirements.

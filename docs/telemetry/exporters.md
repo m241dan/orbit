@@ -1,0 +1,30 @@
+---
+type: concept
+title: Exporters
+description: Where spans and metrics go, a collector over OTLP, stderr as JSON for orbit serve alone, or rotated OTLP JSON files in the state directory.
+covers:
+  - src/orbit/telemetry/exporters.py
+  - src/orbit/telemetry/file_exporter.py
+  - src/orbit/cli/telemetry.py
+---
+
+# Exporters
+
+`[telemetry] exporter` says where spans and metrics go (see [Turning telemetry on](turning-on.md)):
+nowhere with `"none"`, the default; to a collector over OTLP with `"otlp"`, over HTTP or gRPC as
+`protocol` says; to stderr with `"console"`; or to files with `"file"`. Metrics go where the spans
+go, every `metrics_interval_s` seconds.
+
+`"console"` writes each span, and the metrics each `metrics_interval_s`, to stderr as JSON, and is
+for `orbit serve` alone: as the TUI uses the terminal, `orbit chat`, running its own control plane
+or joining one, stops with status 2 before the TUI starts, suggesting `"file"` or `"otlp"`
+instead.
+
+`"file"` writes OTLP JSON, as the Collector's `otlpjsonfile` receiver reads it, to the
+state directory, readable by you alone: spans, one `ExportTraceServiceRequest` per line, to
+`telemetry/spans-*.jsonl`, and metrics, one `ExportMetricsServiceRequest` per line, to
+`telemetry/metrics-*.jsonl`. Each starts a new file before one would grow past `file_max_mb`,
+deleting its oldest so `file_keep` of each remain.
+
+The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md) and the
+[metrics and status plan](../plans/00025-feature-metrics-and-status.md) record the requirements.

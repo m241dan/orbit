@@ -36,7 +36,7 @@ event, its `paths`, if it has them, match a path the landing changed (see
 prompt is rendered from its template, and its task added at the end of the task list for its
 role, with that role's settings, or as a draft for you to accept with `draft = true`; the task's
 origin is the trigger's name, so the task list and the task's span (`orbit.trigger`; see
-[Telemetry](../telemetry.md)) say which trigger queued it, and a review's suggestions take its
+[Task spans](../telemetry/task-spans.md)) say which trigger queued it, and a review's suggestions take its
 task's origin, the name of the trigger that queued the review. A task saved with the origin
 `super_review`, from before triggers, reads as `super-review`.
 

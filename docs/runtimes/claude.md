@@ -1,0 +1,29 @@
+---
+type: concept
+title: Running agents on Claude Code
+description: How orbit starts the claude CLI for an agent, with only orbit's MCP server, its role's orbit tools, and the variables it sets and removes.
+covers:
+  - src/orbit/agent/external/claude_cli.py
+  - src/orbit/agent/domain/tools.py
+---
+
+# Running agents on Claude Code
+
+Every role runs on Claude Code, the `claude` CLI, unless it names another runtime (see
+[A role's runtime](../configuration/runtime.md)). Agents are started with `--strict-mcp-config`
+(only orbit's server), `--allowedTools` naming the role's orbit tools (allowed at every access
+level) and `--disallowedTools` naming orbit's others, `ENABLE_TOOL_SEARCH=false` (orbit's tools are
+loaded up front), `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (your Claude Code auto-memory, which worktrees
+share with the repository, stays out of agents' context), and without `CLAUDE_CODE_EFFORT_LEVEL`
+(an agent's effort is orbit's `--effort`, from its task, session or role as `.orbit/config.toml`
+and your `config.toml` set it, or the CLI's default; see [Effort](../configuration/effort.md)).
+
+The agent's token reaches the CLI in `ORBIT_AGENT_TOKEN`, which the MCP config references (see
+[How agents reach orbit](reaching-orbit.md)). Which of Claude Code's built-in tools an agent has,
+and the mode it starts in, follow its workspace level and web access (see
+[Workspace levels and web access](workspace-levels.md)). With the OTLP exporter, the CLI also sends
+its own metrics and logs to orbit's collector (see
+[Agents' own telemetry](../telemetry/agent-telemetry.md)).
+
+What Claude's outages look like is under [API outages](../tasks/api-outages.md), and its model
+aliases under [Models and their aliases](../configuration/models.md).

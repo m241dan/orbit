@@ -67,6 +67,6 @@ killed), and the calls in flight are answered with an error. If listing the prox
 unexpectedly, orbit reports the error and the agent still gets its orbit tools, with none proxied.
 
 Each proxied call records an `orbit.mcp.call` span with its server, tool and outcome, never its
-arguments or results (see [Telemetry](../telemetry.md)). The
+arguments or results (see [Agent spans](../telemetry/agent-spans.md)). The
 [tools and MCP servers plan](../plans/00043-feature-tools-and-mcp-servers.md) records the
 requirements.

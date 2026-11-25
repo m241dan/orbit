@@ -54,4 +54,5 @@ recorded `fixed`, or, if it or a fix of it gives up, `given_up`; one that ends o
 `filed`. Each review keeps its findings until the batches they were filed into, its own and a
 blocking finding's batch of its own (see [Blocking findings](blocking-findings.md)), have been
 reviewed, closed or dropped, then forgets them, so the saved session doesn't grow. The outcomes are
-counted on spans (see [Telemetry](../telemetry.md)).
+counted on spans (see [Task spans](../telemetry/task-spans.md) and
+[Review spans](../telemetry/review-spans.md)).

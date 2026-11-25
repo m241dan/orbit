@@ -1,0 +1,79 @@
+---
+type: concept
+title: Spans
+description: What orbit records as OpenTelemetry spans once telemetry is turned on, how they're named, what they never hold, and which concept lists each.
+covers:
+  - src/orbit/tracing/*.py
+  - src/orbit/agent/application/*_trace.py
+---
+
+# Spans
+
+What orbit records as OpenTelemetry spans, the metrics it records from them, the live gauges it
+reports, and what its agents send of their own, once telemetry is turned on (see
+[Turning telemetry on](turning-on.md)). Span names are low-cardinality and start with
+`orbit.`; metric and attribute names follow OpenTelemetry's GenAI conventions where one fits
+(`gen_ai.*`) and start with `orbit.` otherwise.
+
+Nothing a person or an agent wrote travels on a span beyond what is listed in these concepts: no
+prompt, agent message, tool arguments or replies, diff or check output. A task's title is its
+prompt's first line, and its reason the one line the task list shows.
+
+## The spans
+
+- Each task the work lane runs is one span, `orbit.task`, starting its own trace: who the task is
+  (workspace, session, id, title, role, model and who queued it), what its turns cost in tokens,
+  dollars and credits, how long it waited for a coder's slot, its fix attempts and the checks its
+  agent ran, how verification and merging came out, and its final status and reason, with each
+  verification step, a give-up and a merge conflict as events, and its wait and run as child
+  spans (see [Task spans](task-spans.md)).
+- Each command a frontend sends is one span, `orbit.command`: its type, the workspace and session
+  it's for, the client that sent it and whether it was accepted or refused, with the code; it's a
+  child of the span whose trace context its envelope carries, if any, else it starts its own
+  trace, and the events it publishes carry its own (see [Command spans](command-spans.md)).
+- The TUI traces what the user does: each action that sends commands, such as pressing ctrl+r or
+  picking a session, is one span, `orbit.tui.action`, with `orbit.action` naming it (`run_tasks`,
+  `submit_prompt`, `pick_session` and so on), and every command it sends carries its trace
+  context, so their `orbit.command` spans are its children and one trace reads from the key
+  pressed to what its commands did (see [The TUI's spans](tui-spans.md)).
+- Each planner turn is one span, `orbit.planner.turn`, a child of the `SendMessage` command's:
+  the workspace, session and model, what the turn cost, the drafts it proposed and how it ended.
+  Each consulted turn runs in an `orbit.consultation` span, starting its own trace linked to the
+  asking turn's: who asked whom, how long it waited in line and how it ended. The asker's turn
+  hearing the replies starts its own trace too, linked to each consultation's span (see
+  [Planner and consultation spans](planner-spans.md)).
+- Each review, a reviewer's or a super reviewer's, is one span, `orbit.review`, starting its own
+  trace: who queued it, the commits, round and batch it reviewed, its cap, the suggestions it made
+  and had refused, and what it cost (see [Review spans](review-spans.md)).
+- Each agent process is one span, `orbit.agent.process`, under the task's run, the planner's turn
+  or the review it works for: its role, the skills its instructions delivered, how it exited, its
+  turns, the tools it called, as sorted names with their counts, and the skills' files it read
+  with `read_skill`; each call it makes to orbit's tools is a child span, `orbit.agent.request`,
+  with the tool and whether the reply was an error (a `read_skill` call's with the skill and file
+  asked for, `orbit.skill.name` and `orbit.skill.file`, refused or not), and each verification
+  step a call runs, verifying a `complete_task` claim or for `run_check`, is a child of that call,
+  `orbit.verify.step`, with its name and result; a call to a proxied MCP tool is a child
+  `orbit.mcp.call`, linked to the agent's process, with the server, the tool and how it came out,
+  never its arguments or result (see [Agent spans](agent-spans.md)).
+- Each run of the startup check is one span, `orbit.startup_check`, starting its own trace: the
+  workspace, how it came out (`passed`, `failed` or `cancelled`), the step that failed and whether
+  it added a draft task to fix it, with each step it ran a child `orbit.verify.step`. Each run of
+  a named set is one span, `orbit.check_set`, starting its own trace: the workspace, the set
+  (`orbit.verify.set`), how it came out and the step that failed, with each step it ran a child
+  `orbit.verify.step` (see [Check spans](check-spans.md)).
+- Each frontend's WebSocket to `orbit serve` is one span, `orbit.connection`, starting its own
+  trace, from when it's accepted until it's closed: where it connected from, the client and
+  protocol version its `Hello` gave, and, as events, that `hello`, a `reconnect` with the `seq` it
+  catches up from and how many were stamped since, each `attach` (with the workspace and session)
+  and `detach`, and the `close`, with its code and reason (see
+  [Connection spans](connection-spans.md)).
+
+Work that runs on in the background links to what started it rather than nesting under it: each
+task's span links to the `RunTasks` command that started its run, or to the review whose
+suggestions it runs, and keeps that link when a run the usage limit or an API outage stopped
+starts again; each review's links to the task whose landing made it due, or, for a super review,
+to the `FireTrigger` command or the landing that called for it (see
+[How traces connect](traces.md)).
+
+The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md) and the
+[remaining spans plan](../plans/00022-feature-remaining-spans.md) record the requirements.

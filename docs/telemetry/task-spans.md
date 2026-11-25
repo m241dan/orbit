@@ -1,0 +1,83 @@
+---
+type: concept
+title: Task spans
+description: The orbit.task span of each task run through the work lane, with its wait and run children, attributes and events.
+covers:
+  - src/orbit/agent/application/task_trace.py
+  - src/orbit/agent/application/span_usage.py
+---
+
+# Task spans
+
+## `orbit.task`
+
+One span for each run of a task through the work lane, from when the task is ready to run (before
+any wait for a coder's slot) until its status is final, after its work is merged. Each starts its
+own trace: it's a root span, linked to the span that started its run (see [How traces connect](traces.md)). A task run
+again, such as after the usage limit stopped it, has a span for each run; a fix task queued after
+verification fails has its own.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.workspace.id` | string | The workspace's id (`unregistered` for one no store registers). |
+| `orbit.session.id` | string | The id of the session open as the task started. |
+| `orbit.task.id` | string | The task's id on the session's task list. |
+| `orbit.task.title` | string | The task's prompt's first line, cut to 71 characters. |
+| `orbit.role` | string | The role that takes the task, such as `coder` or `reviewer`. |
+| `orbit.runtime` | string | The runtime the task's role runs on, such as `claude`; absent for a role the session doesn't have, whose task fails without an agent. |
+| `gen_ai.request.model` | string | The model the task's agent is launched with; absent when the task names none (the CLI's default). |
+| `orbit.trigger` | string | Who queued the task, its origin: the trigger that queued it, by name, such as `review`, `super-review` or a project's own, as a review's suggestion takes the origin of the review that suggested it, the name of the trigger that queued that review; or `manual` or `planner`. |
+| `orbit.task.fixes` | string | For a fix task, the id of the task it fixes; absent otherwise. |
+| `orbit.task.fix_attempts` | int | How many times the agent was told its work failed verification and asked to fix it. |
+| `orbit.task.wait_ms` | double | How long the task waited in line for a coder's slot, in milliseconds; 0 when it didn't. |
+| `orbit.task.check_runs` | int | How many verification steps the agent ran itself (`run_check`). |
+| `gen_ai.usage.input_tokens` | int | Input tokens over every turn run for the task. |
+| `gen_ai.usage.output_tokens` | int | Output tokens over those turns. |
+| `gen_ai.usage.cache_creation.input_tokens` | int | Input tokens written to the cache over those turns. |
+| `gen_ai.usage.cache_read.input_tokens` | int | Input tokens read from the cache over those turns. |
+| `orbit.cost.usd` | double | What those turns cost, in US dollars. |
+| `orbit.cost.credits` | double | What those turns cost in credits, for a runtime that charges in them, such as Kiro; absent when they cost none. |
+| `orbit.verify.result` | string | How the task's last verification came out: `passed`, `failed` or `skipped`; absent when it wasn't verified. |
+| `orbit.verify.failed_step` | string | The step that last failed verification, if one did, even if a later verification passed. |
+| `orbit.merge.result` | string | What came of merging the task's work: `merged`, `rebased`, `conflict`, `blocked` or `detached`; absent when it wasn't merged. |
+| `orbit.task.status` | string | The task's final status, such as `completed`, `unverified`, `gave_up`, `error` or `cancelled`; `pending` if the run stopped before it started. |
+| `orbit.task.reason` | string | Why the task ended badly, in one line, such as `Gave up: …` or `Unit tests failed`; absent when it didn't. |
+| `orbit.findings.fixed` | int | For a task a merge pass filed with findings, or a fix of one, how many of them its landing marked `fixed`; absent for any other task, one that didn't land, or one whose work waited under a merge hold and landed after its run ended, stacked beneath a later task's or released: its findings are still marked `fixed`, but neither its span, ended already, nor the span current then, another task's or none, carries the count. |
+| `orbit.findings.given_up` | int | For such a task, how many of them its giving up marked `given_up`; absent for any other task, or one that didn't give up. |
+| `orbit.checks.config_changed` | boolean | Whether the task's landing changed `.orbit/config.toml`; absent when nothing landed or the checks aren't read again. |
+| `orbit.checks.reloaded` | boolean | Whether the checks read from the config the landing changed were used: false when the file couldn't be read or its checks were those in use; absent when it didn't change. |
+| `orbit.checks.task_checks` | int | How many task checks the config the landing changed sets; absent when it didn't change or couldn't be read. |
+
+The usage, status and reason are those the task list holds as the span ends; a task removed from
+it by then has none of them.
+
+A task that ends in error, or whose run breaks on a bug, has the span's error status with its
+reason as the message, and an `exception` event with that message.
+
+Events:
+
+| Event | Attributes | Meaning |
+| --- | --- | --- |
+| `orbit.verify.step` | `name` (string), `result` (string: `passed` or `failed`), `duration_ms` (double) | A verification step of the task's ran, for that long. The steps an agent runs itself aren't events. |
+| `orbit.task.gave_up` | | The agent gave up; `orbit.task.reason` says why. |
+| `orbit.merge.conflict` | | The task's work conflicted with the base branch. |
+| `orbit.trigger.paths_failed` | `orbit.trigger` (string), `error` (string) | Git couldn't list the paths the task's commit changed, so the trigger named, which has `paths`, fired all the same; `error` is git's. A batch's review notes it on the span current as the batch is done. |
+| `exception` | `exception.type`, `exception.message` | The task ended in error. |
+
+## `orbit.task.wait`
+
+A child of `orbit.task`, timing the task's wait in line for a coder's slot; only a task that
+waited has one.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.wait.position` | int | The task's place in line as it started waiting, 1 next. |
+| `orbit.wait.slots_busy` | int | How many coders held slots as it started waiting. |
+
+## `orbit.task.run`
+
+A child of `orbit.task`, timing the task's run from its agent's start until its work is settled
+and merged. It has no attributes; its agent's `orbit.agent.process` span is its child.
+
+The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md) records the
+requirements.

@@ -1,0 +1,95 @@
+---
+type: concept
+title: Agent spans
+description: The orbit.agent.process span of each agent process, and its orbit.agent.request, orbit.mcp.call and orbit.verify.step children.
+covers:
+  - src/orbit/agent/application/agent_trace.py
+  - src/orbit/agent/application/tool_proxy.py
+---
+
+# Agent spans
+
+## `orbit.agent.process`
+
+One span for each agent process orbit runs, from its start until it exits: a task's agent, a
+child of the task's `orbit.task.run`; the planner's, one for each turn's process, a child of the
+`orbit.planner.turn`; and a reviewer's, a child of the `orbit.review`. A planner turn whose saved
+conversation couldn't be resumed runs a second process, and has a span for each.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.agent.id` | string | The agent's id, such as `agent-3`; the planner's is the same for each of its turns. |
+| `orbit.role` | string | The agent's role, such as `coder`, `planner` or `reviewer`. |
+| `orbit.runtime` | string | The runtime the agent's role runs on, such as `claude`. |
+| `orbit.agent.skills` | string[] | The skills its instructions delivered, by name, in their order: its role's, then the project's `[[skills]]` entries'; empty for none. |
+| `orbit.agent.exit_reason` | string | How the process ended: `finished`, `crashed` (it failed, or a turn ended in error) or `killed` (orbit stopped it, as when the user stops the task or cancels the turn). |
+| `orbit.agent.turns` | int | How many turns the process started. |
+| `orbit.agent.tool_names` | string[] | The tools the agent called, by name as the CLI reports them (`Bash`, `Edit`, `mcp__orbit__get_task`, …), sorted. |
+| `orbit.agent.tool_counts` | int[] | How many times it called each of those tools, in the same order. |
+| `orbit.agent.tool_calls_total` | int | How many tool calls it made in all. |
+| `orbit.agent.skill_files` | string[] | The skills' files it read with `read_skill`, each as `<skill>/<file>` (such as `code-style/testing.md`), sorted, once each however often it read them; a refused read isn't one. Empty for none. |
+
+A process that fails, rather than ending a turn in error, has the span's error status with the
+failure's message, and an `exception` event.
+
+## `orbit.agent.request`
+
+One span for each call an agent makes to one of orbit's tools (`get_task`, `complete_task`,
+`run_check`, `report_progress`, `propose_task` and so on), from when orbit receives it until it
+replies; its duration is the span's own. It's a child of the calling agent's
+`orbit.agent.process` span, though orbit's MCP server handles the call apart from the agent's
+work, and current while the call is handled, so the events it publishes carry its trace context.
+A call arriving once the agent's process has ended is a child of the span current, if any. A call
+with a token orbit doesn't know has no span. Neither the call's arguments nor its reply are
+recorded.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.agent.tool` | string | The tool called, such as `complete_task`. |
+| `orbit.agent.request.error` | boolean | Whether orbit's reply was an error, such as a refusal or the reply to a call orbit stopped handling; a check that ran and failed isn't one. |
+| `orbit.skill.name` | string | For a `read_skill` call, the skill asked for, refused or not; absent for any other call. |
+| `orbit.skill.file` | string | For a `read_skill` call, the file of it asked for, refused or not; absent for any other call. |
+
+A `complete_task` call's span lasts until its claim is verified, as the agent waits that long
+for the reply.
+
+## `orbit.mcp.call`
+
+One span for each call an agent makes to a proxied tool, one of an external MCP server's (see
+[Proxied tools](../runtimes/proxied-tools.md)), from when orbit takes it on until it's answered: connecting to
+the server, if that's needed, and the call itself. It's a child of the call's
+`orbit.agent.request` span, and linked to the calling agent's `orbit.agent.process` span (or the
+span current, once its process has ended). A call to a server the agent's role doesn't allow is
+refused without one. Neither the call's arguments nor its result are recorded.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.mcp.server` | string | The server, by its name in `[mcp.<name>]`, such as `github`. |
+| `orbit.mcp.tool` | string | The tool, by orbit's name for it, such as `github__get_issue`. |
+| `orbit.mcp.outcome` | string | How the call came out: `ok`, `tool_error` (the tool answered with an error), `failed` (the server failed to start, crashed, didn't answer in time or dropped the connection), `refused` (the role doesn't allow the tool), `declined` (held for approval, the user declined it or it expired) or `stopped` (the agent's run ended, or orbit closed, before it was answered). |
+| `orbit.mcp.approval` | string | For a call held for the user's approval (see [Approving calls](../runtimes/approving-calls.md)), how it was settled: `allowed`, `declined`, `expired` (no frontend was connected for an hour) or `withdrawn` (the agent's run ended while it was held); absent for a call that wasn't held. |
+| `orbit.mcp.approval_wait_ms` | int | For a call held for approval, how long it was held, in milliseconds; absent for a call that wasn't held. |
+
+A `failed` or `refused` call has the span's error status with the reason; a `tool_error` call
+doesn't, as its message is the tool's result.
+
+A refused call to a proxied tool, with a span or without, is recorded as an `orbit.mcp.refused`
+event on the calling agent's `orbit.agent.process` span, with `orbit.mcp.tool`, orbit's name for
+the tool.
+
+## `orbit.verify.step`
+
+One span for each verification step run for an agent's call, a child of that call's
+`orbit.agent.request` span: each step verifying a `complete_task` claim, and the step a
+`run_check` runs. Its duration is the step's own. The steps verifying a task are still events of
+its `orbit.task` span too; the startup check's steps are children of its `orbit.startup_check`
+span (see [Check spans](check-spans.md)), and a named set's of its run's `orbit.check_set` span (see
+[Check spans](check-spans.md)); other steps run with no call to answer, as for an agent that
+exited without claiming its task done, have no span.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.verify.step.name` | string | The step's name, such as `Unit tests`. |
+| `orbit.verify.step.result` | string | How it came out: `passed` or `failed`; absent when it was cut short. |
+
+The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.

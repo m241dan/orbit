@@ -21,7 +21,7 @@ role, and what the task editor fills in when you pick the role, and is saved wit
 session. An agent runs with its task's effort, or for a conversational role its session's, and
 otherwise with its role's, passed to the CLI as `--effort`; with none, no flag is passed and the
 CLI's default applies. A model on Kiro may ignore it, which the conversation notes (see
-[Running agents on Kiro](../../README.md#running-agents-on-kiro)). `CLAUDE_CODE_EFFORT_LEVEL` is
+[Kiro's models and effort](../runtimes/kiro-models.md)). `CLAUDE_CODE_EFFORT_LEVEL` is
 removed from every agent's environment, so one set where orbit runs never overrides orbit's
 setting or the CLI's default.
 
