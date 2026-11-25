@@ -548,7 +548,8 @@ PLANNER_WRITES_THE_BUNDLE = (
     "- **Where**: `docs/plans/`.",
     "a five-digit number one above the highest numbered file in `docs/plans/`",
     "- **Front matter**: `type: plan`, `title`, `status: in-progress` and `date`",
-    "the same task adds the record to `docs/plans/index.md` and a line to `docs/log.md`",
+    "the same task adds the record to `docs/plans/index.md` and a line to `docs/log.md`,"
+    " creating either when it's missing.",
     "- **Status**: the plan's last task's prompt sets the record's `status: done`; when the plan"
     " is replaced, the replacement plan's last task does.",
     "the first replacement task also updates its decisions and plan. No task other than the first"
