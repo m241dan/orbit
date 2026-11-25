@@ -32,6 +32,11 @@ command = ["uv", "run", "ruff", "check"]
 name = "Ruff format"
 command = ["uv", "run", "ruff", "format", "--check"]
 
+# The docs bundle: front matter on every doc and no broken links, as okf-base.yaml sets out.
+[[verification.steps]]
+name = "Docs (okflint)"
+command = ["uv", "run", "okflint", "validate"]
+
 [[verification.steps]]
 name = "Type check (mypy)"
 command = ["uv", "run", "mypy"]

@@ -1,14 +1,20 @@
+---
+type: concept
+title: The orbit protocol
+description: How a frontend talks to orbit's backend by sending commands and reading events.
+---
+
 # The orbit protocol
 
-A frontend talks to orbit's backend by sending commands and reading events. This document says
-how that conversation goes. The models in `orbit.protocol` define every message, and the
-generated JSON Schema in `schema/protocol.schema.json` says what each one looks like on the
-wire. The decisions behind all this are recorded in `docs/00002-feature-envelope-and-outcomes.md`,
-`docs/00003-feature-join-handshake.md`, `docs/00004-feature-wire-contract.md`, for the
-transport, `docs/00009-feature-serve-and-connect.md` and, for attaching to sessions,
-`docs/00010-feature-attach-and-lifecycle.md`, for workspaces and version 2,
-`docs/00015-feature-many-workspaces.md` and, for version 3,
-`docs/00049-feature-verification-through-planner.md`.
+A frontend talks to orbit's backend by sending commands and reading events. This document says how
+that conversation goes. The models in `orbit.protocol` define every message, and the generated JSON
+Schema in `schema/protocol.schema.json` says what each one looks like on the wire. The decisions
+behind all this are recorded in `docs/plans/00002-feature-envelope-and-outcomes.md`,
+`docs/plans/00003-feature-join-handshake.md`, `docs/plans/00004-feature-wire-contract.md`, for the
+transport, `docs/plans/00009-feature-serve-and-connect.md` and, for attaching to sessions,
+`docs/plans/00010-feature-attach-and-lifecycle.md`, for workspaces and version 2,
+`docs/plans/00015-feature-many-workspaces.md` and, for version 3,
+`docs/plans/00049-feature-verification-through-planner.md`.
 
 ## Envelopes
 

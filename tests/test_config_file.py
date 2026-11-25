@@ -1130,6 +1130,7 @@ def test_resolving_a_directory_raises_config_error_naming_it(tmp_path: Path) -> 
 ORBITS_OWN_STEPS = [
     ("Ruff lint", ("uv", "run", "ruff", "check")),
     ("Ruff format", ("uv", "run", "ruff", "format", "--check")),
+    ("Docs (okflint)", ("uv", "run", "okflint", "validate")),
     ("Type check (mypy)", ("uv", "run", "mypy")),
     ("Import contracts", ("uv", "run", "lint-imports")),
     (
@@ -1140,7 +1141,7 @@ ORBITS_OWN_STEPS = [
 ]
 
 
-def test_orbit_verifies_itself_with_its_six_steps_quick_ones_first(config_dir: Path) -> None:
+def test_orbit_verifies_itself_with_its_seven_steps_quick_ones_first(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
     assert [(s.name, s.command) for s in steps] == ORBITS_OWN_STEPS

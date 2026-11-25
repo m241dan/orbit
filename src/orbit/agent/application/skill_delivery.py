@@ -1,6 +1,6 @@
 """Skill delivery: the skills each agent is given, its role's, its task's and those the
 project's ``[[skills]]`` entries map, delivered in its instructions, read through ``read_skill``
-and noted on its process as it reads them (see ``docs/00037-feature-skill-delivery.md``)."""
+and noted on its process as it reads them (see ``docs/plans/00037-feature-skill-delivery.md``)."""
 
 from collections.abc import Callable, Sequence
 from typing import Any

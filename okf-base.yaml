@@ -1,0 +1,11 @@
+okf_version: "0.2"
+base:
+  name: orbit-docs
+  roots:
+    - path: "docs"
+  reserved_files:
+    index: index.md
+    log: log.md
+hygiene:
+  broken_links: error
+  okf_v02_shapes: "off"

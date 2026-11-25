@@ -42,6 +42,7 @@ dev = [
     "jsonschema>=4.26.0",
     "lizard>=1.24.1",
     "mypy>=2.4.0",
+    "okflint==0.5.1",
     "opentelemetry-exporter-otlp-proto-grpc>=1.45.1",
     "opentelemetry-exporter-otlp-proto-http>=1.45.1",
     "opentelemetry-sdk>=1.45.1",

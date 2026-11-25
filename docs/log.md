@@ -1,0 +1,12 @@
+# Log
+
+## 2026-11-25
+
+- Turned `docs/` into an OKF bundle checked by `okflint validate`, with `okf-base.yaml` at the
+  repository root and a `Docs (okflint)` verification step.
+- Moved the numbered requirements records into [plans](plans/index.md) as `type: plan`, with
+  their old `docs/000NN-` paths rewritten.
+- Gave the reference docs `type: concept` front matter and listed them in the
+  [root index](index.md).
+- Added `tests/test_docs_links.py`, which checks the relative links in the README and every doc,
+  indexes and this log included.

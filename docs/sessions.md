@@ -1,3 +1,9 @@
+---
+type: concept
+title: Saved sessions
+description: How orbit keeps the work in progress so you can come back to it.
+---
+
 # Saved sessions
 
 How orbit keeps the work in progress so you can come back to it, and what is deliberately left for

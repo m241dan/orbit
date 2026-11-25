@@ -1,3 +1,9 @@
+---
+type: concept
+title: Telemetry
+description: The spans, metrics and live gauges orbit records once telemetry is turned on.
+---
+
 # Telemetry
 
 What orbit records as OpenTelemetry spans, the metrics it records from them, the live gauges it

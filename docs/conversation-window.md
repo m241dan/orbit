@@ -1,3 +1,9 @@
+---
+type: concept
+title: Conversation window requirements
+description: The agreed requirements for improving orbit's conversation window, and what is left for later.
+---
+
 # Conversation window requirements
 
 The agreed requirements for improving orbit's conversation window, and what is deliberately left

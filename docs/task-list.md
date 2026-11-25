@@ -1,3 +1,9 @@
+---
+type: concept
+title: Task list requirements
+description: The agreed requirements for making orbit's task list follow the task that's running.
+---
+
 # Task list requirements
 
 The agreed requirements for making orbit's task list follow the task that's running, and what is

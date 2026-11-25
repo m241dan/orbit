@@ -1,0 +1,54 @@
+# Plans
+
+- [OKF bundle requirements](00052-feature-okf-bundle.md): the docs become a checked OKF bundle.
+- [Review-fix placement requirements](00051-feature-review-fix-placement.md): where a review's fix tasks go on the board.
+- [Planner depth requirements](00050-feature-planner-depth.md): each user chooses how deep the planner's questions go.
+- [Verification through the planner requirements](00049-feature-verification-through-planner.md): optional verification, set up through the planner.
+- [Layered image requirements](00048-feature-layered-image.md): orbit's container image as a layer over any developer image.
+- [Review checks before trial requirements](00047-feature-review-checks-before-trial.md): proposed checks shown to the user before they run.
+- [Review code changes only requirements](00046-feature-review-code-changes-only.md): no code reviews of landings that change no code.
+- [Skills add to the mapping requirements](00045-feature-skills-add-to-mapping.md): how role, task and path skills combine.
+- [Default user config requirements](00044-feature-default-user-config.md): a default user `config.toml`.
+- [Tools and MCP servers requirements](00043-feature-tools-and-mcp-servers.md): workspace levels, web tools and MCP servers.
+- [Lens reviews and schedules requirements](00042-feature-lens-reviews-and-schedules.md): one reviewer per lens, and scheduled reviews.
+- [Check sets and merge holds requirements](00041-feature-check-sets-and-merge-holds.md): named check sets and merge holds.
+- [Triggers requirements](00040-feature-triggers.md): triggers turn events into tasks and check runs.
+- [Cancel sweep requirements](00039-refactor-cancel-sweep.md): hand-written cancel-and-wait code moves onto `orbit.execution`.
+- [orbit.execution requirements](00038-refactor-orbit-execution.md): generic concurrency helpers move into `orbit.execution`.
+- [Skill delivery requirements](00037-feature-skill-delivery.md): skills delivered to every agent and named by tasks.
+- [Planner decides implementation requirements](00036-feature-planner-decides-implementation.md): the planner asks about behaviour and decides the implementation.
+- [Skills as configuration requirements](00035-feature-skills-as-configuration.md): skills loaded from the package and the project.
+- [Role fixes drafts requirements](00034-feature-role-fixes-drafts.md): a conversational role fixes its drafts until they're accepted.
+- [Consultants requirements](00033-feature-consultants.md): conversational consultants the planner asks.
+- [Kiro runtime requirements](00032-feature-kiro-runtime.md): `kiro-cli` as a second agent runtime.
+- [Runtime port requirements](00031-feature-runtime-port.md): the agent runtime becomes a choice per role.
+- [Reference config requirements](00030-feature-reference-config.md): a generated reference `config.toml` and `orbit init`.
+- [User layer and config show requirements](00029-feature-user-layer-and-config-show.md): the user config layer and `orbit config show`.
+- [Lanes from roles requirements](00028-feature-lanes-from-roles.md): lanes, workspaces, conversations and effort driven by role fields.
+- [Roles as data requirements](00027-feature-roles-as-data.md): the built-in roles become data.
+- [orbit certs requirements](00026-feature-orbit-certs.md): `orbit certs` for a private CA and its certificates.
+- [Metrics and status requirements](00025-feature-metrics-and-status.md): metrics, collector settings for agents and `orbit status`.
+- [Review loop repeats requirements](00024-bugfix-review-loop-repeats.md): reviews stop suggesting work that landed or is queued.
+- [Pause runs when Claude is down requirements](00023-bugfix-pause-runs-when-claude-is-down.md): runs pause while Claude's API is down.
+- [Remaining spans requirements](00022-feature-remaining-spans.md): spans for the rest of orbit's work.
+- [Telemetry pipeline requirements](00021-feature-telemetry-pipeline.md): the span port and the OpenTelemetry pipeline.
+- [Workspace explorer requirements](00020-feature-workspace-explorer.md): a file explorer in the workspace picker.
+- [Planner asks before proposing requirements](00019-bugfix-planner-asks-before-proposing.md): the planner asks before it proposes.
+- [Coder cap and control-plane stream requirements](00018-feature-coder-cap-and-control-plane-stream.md): a cap on coders across workspaces and a control-plane stream.
+- [Clones, re-attaching and purging requirements](00017-feature-clones-and-purging.md): re-attaching moved repositories, cloning from a URL and purging.
+- [Fix chains and usage limits requirements](00016-bugfix-fix-chains-and-usage-limits.md): fix chains, and pausing runs at the usage limit.
+- [Many workspaces requirements](00015-feature-many-workspaces.md): one control plane serves many workspaces.
+- [Seq reuse and forgotten-session replay requirements](00014-bugfix-seq-reuse-and-forgotten-replay.md): `seq` numbers never reused, and no replay of a forgotten session.
+- [Startup check in session views requirements](00013-bugfix-startup-check-in-session-views.md): the startup check no longer blocks switching sessions.
+- [Health checks and container hosting requirements](00012-feature-health-and-container.md): health checks and a sample container setup.
+- [TLS, mTLS and named remotes requirements](00011-feature-tls-and-remotes.md): TLS, mutual TLS and named remotes.
+- [Attach and session lifecycle requirements](00010-feature-attach-and-lifecycle.md): sessions belong to the control plane and connections attach to them.
+- [Serve and connect requirements](00009-feature-serve-and-connect.md): `orbit serve` on a loopback WebSocket, and `orbit chat` connecting to it.
+- [Event log requirements](00008-feature-event-log.md): every session event kept in the store as its transcript.
+- [Step names in lists requirements](00007-bugfix-step-names-in-lists.md): unambiguous lists of verification step names.
+- [SQLite store requirements](00006-feature-sqlite-store.md): saved sessions move into one SQLite store per user.
+- [List pane hidden-crash requirements](00005-bugfix-list-pane-hidden-crash.md): no crash when the sidebar is hidden while a task runs.
+- [Wire contract requirements](00004-feature-wire-contract.md): the JSON wire encoding, the generated schema and the protocol document.
+- [Join handshake requirements](00003-feature-join-handshake.md): the `Hello`, `Welcome`, `Catalog` and `Snapshot` handshake.
+- [Envelope and outcomes requirements](00002-feature-envelope-and-outcomes.md): one envelope for every message and exactly one outcome per command.
+- [Generic commands requirements](00001-refactor-generic-commands.md): commands that named built-in roles become generic.

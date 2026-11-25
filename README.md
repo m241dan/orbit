@@ -635,7 +635,7 @@ when a limit still reached stops it again at once. The conversation says when
 18:01 UTC; ctrl+r starts it now and ctrl+s cancels that.`) and again as it starts. The task that
 hit the limit runs again first, afresh, as any rerun does. While the run waits, `ctrl+r` starts it
 at once; `ctrl+s` cancels the wait (`The run
-won't start again by itself.`), and switching sessions or quitting drops it. [docs/00016-bugfix-fix-chains-and-usage-limits.md](docs/00016-bugfix-fix-chains-and-usage-limits.md)
+won't start again by itself.`), and switching sessions or quitting drops it. [docs/plans/00016-bugfix-fix-chains-and-usage-limits.md](docs/plans/00016-bugfix-fix-chains-and-usage-limits.md)
 records the requirements.
 
 **API outages.** When an agent's error says Claude's API isn't answering (`API Error: 500`,
@@ -656,7 +656,7 @@ wait as they do there. Reviews and planner turns don't pause: a planner turn, or
 role's, ends in error saying so, with its role and its role's runtime, in place of the API's own
 text (`Claude's API isn't answering, so the planner couldn't reply; send your message again
 later.`), and nothing is sent again by itself.
-[docs/00023-bugfix-pause-runs-when-claude-is-down.md](docs/00023-bugfix-pause-runs-when-claude-is-down.md)
+[docs/plans/00023-bugfix-pause-runs-when-claude-is-down.md](docs/plans/00023-bugfix-pause-runs-when-claude-is-down.md)
 records the requirements.
 
 **Pauses per runtime.** A pause belongs to the runtime whose agent hit the limit or the outage,
@@ -678,7 +678,7 @@ started, the work lane runs its queued tasks in order up to the first one whose 
 paused runtime, then waits for that pause to end and goes on from there. With every role on
 Claude, the work lane and every lane's tasks wait out Claude's pause. What Kiro's limits and outages look like is under
 [Running agents on Kiro](#running-agents-on-kiro).
-[docs/00031-feature-runtime-port.md](docs/00031-feature-runtime-port.md) records the requirements.
+[docs/plans/00031-feature-runtime-port.md](docs/plans/00031-feature-runtime-port.md) records the requirements.
 
 While a run waits to start again, after a usage limit or an outage, a line by the prompt says so,
 with the runtime it's paused on and the time it starts again in local time: `run paused: claude's
@@ -2042,7 +2042,7 @@ line, commented out, that switches each role to its copy (see
 [Starting from the reference config](#starting-from-the-reference-config)). Its last sections, for
 a later version of orbit, are commented out and refused while uncommented (see below). Orbit's
 own [`.orbit/config.toml`](.orbit/config.toml) is the worked example: the reference with orbit's
-six verification steps and its setup filled in, under its own comments on why.
+seven verification steps and its setup filled in, under its own comments on why.
 
 `orbit chat` reads `.orbit/config.toml` at startup, and `orbit serve` at startup and as a frontend
 adds a workspace; each refuses an invalid one, naming each problem by its key, with list entries
@@ -3058,7 +3058,7 @@ again every hour (see **Usage limits** under [Tasks](#tasks)). Any other error f
 Kiro's own message. Kiro's wordings for its limits and outages are mostly guessed, so if one of
 them fails a task rather than pausing the run, or an error that's neither pauses it, please report
 its message.
-[docs/00032-feature-kiro-runtime.md](docs/00032-feature-kiro-runtime.md) records the
+[docs/plans/00032-feature-kiro-runtime.md](docs/plans/00032-feature-kiro-runtime.md) records the
 requirements.
 
 ### Usage limits
