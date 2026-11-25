@@ -106,7 +106,7 @@ In the app:
 | `ctrl+o` | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (default, then its runtime's aliases: fable, opus, sonnet, haiku and those your `config.toml` adds, each with the id it resolves to muted beside it when that's another; see [Models and their aliases](#models-and-their-aliases); new tasks opened there default to it too) |
 | `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [How agents reach orbit](#how-agents-reach-orbit)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |
 | `ctrl+y` | Pick the effort of the conversational role whose tab is shown, or the planner's on any other tab (unset, low, medium, high, xhigh, max; it's that role's own, so new tasks still start with effort unset); not while typing, where it's the prompt's redo |
-| `ctrl+e` | Pick the planner's depth, on any tab (default, naming the depth it gives while it's the one picked, then technical, behaviour, product; see [How deep the planner asks](#how-deep-the-planner-asks)); not while typing, where it moves to the end of the line |
+| `ctrl+e` | Pick the planner's depth, on any tab (default, naming the depth it gives, then technical, behaviour, product; see [How deep the planner asks](#how-deep-the-planner-asks)); not while typing, where it moves to the end of the line |
 | `ctrl+p` | Session picker: view or switch to a saved session, or start a new one (see [Sessions](#sessions)) |
 | `ctrl+w` | Workspace picker, connected to an `orbit serve`: move to another workspace it serves, add one or remove one (see [Workspaces](#workspaces)); not while typing |
 | `ctrl+k` | Reports: the workspace's saved reports, newest first; `enter` shows one, `y` copies it there, `x` deletes the highlighted one after you confirm (see [Reports](#reports)) |
@@ -1271,8 +1271,7 @@ the one in effect after its instructions, its skills and its catalogue on every 
 effect at the next `ctrl+n`, as other changes to the planner's role do.
 
 A session can pick its own depth over the config's with `ctrl+e`, on any tab: the picker opens on
-the session's pick and offers `default` first, which goes back to the config's depth and, while
-it's the one picked, names the depth it gives, as in `default (behaviour)`, then `technical`,
+the session's pick and offers `default` first, which goes back to the config's depth and names the depth it gives, as in `default (behaviour)`, then `technical`,
 `behaviour` and `product` (the protocol's `SetPlannerDepth`, none for `default`). The pick is
 saved with the session, so opening it again asks at that depth; a `ctrl+n` keeps it. Under the
 prompt, the planner's settings line always shows the depth in effect, after its effort, as in

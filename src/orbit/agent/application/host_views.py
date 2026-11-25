@@ -282,6 +282,7 @@ class SessionSnapshots:
             role_settings={role: parts.settings.of(role) for role in parts.seats.names},
             planner_depth=parts.settings.depth,
             planner_depth_in_effect=parts.settings.depth_in_effect,
+            planner_depth_default=parts.settings.depth_default,
             busy=self._busy(),
             tasks=parts.board.tasks,
             steps=panel.steps,

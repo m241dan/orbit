@@ -399,7 +399,11 @@ class EventRouter:
         panes, handlers = self._panes, self._handlers
         handlers.pickers.show_choices(snapshot.model_choices, snapshot.model_ids)
         self.seats.follow_depth(
-            ReportedDepth(snapshot.planner_depth, snapshot.planner_depth_in_effect)
+            ReportedDepth(
+                snapshot.planner_depth,
+                snapshot.planner_depth_in_effect,
+                snapshot.planner_depth_default,
+            )
         )
         self.seats.replace_settings({**snapshot.role_settings, PLANNER: snapshot.settings})
         self.seats.forget_answering()
@@ -465,7 +469,7 @@ class EventRouter:
         with the id each resolves to, and note its role's settings; each shows under the prompt
         while it talks to that role."""
         if isinstance(event, PlannerDepthChanged):
-            self.seats.follow_depth(ReportedDepth(event.depth, event.in_effect))
+            self.seats.follow_depth(ReportedDepth(event.depth, event.in_effect, event.default))
             return
         self._handlers.pickers.show_choices(event.model_choices, event.model_ids)
         self.seats.follow_settings(event.role, event.settings)

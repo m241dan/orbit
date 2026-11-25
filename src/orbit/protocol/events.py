@@ -64,11 +64,13 @@ class SettingsChanged(_Message):
 class PlannerDepthChanged(_Message):
     """The depth the session picks for the planner, ``depth``, none for its role's, sent after
     every change to it and after the planner's conversation is reset, with the depth it asks at,
-    ``in_effect``: the one picked, else its role's, else ``behaviour``."""
+    ``in_effect``: the one picked, else its role's, else ``behaviour``; and the depth it would ask
+    at with none picked, ``default``: its role's, else ``behaviour``, as an older peer's reads."""
 
     type: Literal["planner_depth_changed"] = "planner_depth_changed"
     depth: PlannerDepth | None = None
     in_effect: PlannerDepth
+    default: PlannerDepth = "behaviour"
 
 
 # Turn events carry ``agent_id`` when an agent runs the turn, and none when orbit ends it itself.
@@ -535,6 +537,7 @@ class Snapshot(_Message):
     waiting_to_merge: tuple[str, ...] = ()
     planner_depth: PlannerDepth | None = None
     planner_depth_in_effect: PlannerDepth = "behaviour"
+    planner_depth_default: PlannerDepth = "behaviour"
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
     @field_validator("transcript", mode="before")

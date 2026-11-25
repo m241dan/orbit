@@ -83,6 +83,7 @@ class SessionParts(TypedDict):
     role_settings: dict[str, Settings]
     planner_depth: NotRequired[PlannerDepth | None]
     planner_depth_in_effect: NotRequired[PlannerDepth]
+    planner_depth_default: NotRequired[PlannerDepth]
     busy: dict[BusyLane, bool]
     tasks: tuple[TaskState, ...]
     steps: tuple[StepState, ...]
@@ -270,6 +271,7 @@ class SessionViews:
             role_settings=dict(record.role_settings),
             planner_depth=record.planner_depth,
             planner_depth_in_effect=parts.settings.in_effect(record.planner_depth),
+            planner_depth_default=parts.settings.depth_default,
             busy={WORK_LANE: False, PLANNER_LANE: False},
             tasks=record.tasks,
             steps=(),

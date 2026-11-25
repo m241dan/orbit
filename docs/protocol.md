@@ -155,8 +155,9 @@ with `invalid`. The first `Attach` is answered in this order:
    and its consultant (`caused_spent[asker][consultant]`), both saved with the session and
    empty for an older peer. The session's total counts each turn once. `merge_holds` and
    `waiting_to_merge` are as `SessionStateChanged` has them (see
-   [Session state](#session-state)); empty for an older peer. `planner_depth` and
-   `planner_depth_in_effect` are as `PlannerDepthChanged` has them (see `SetPlannerDepth` under
+   [Session state](#session-state)); empty for an older peer. `planner_depth`,
+   `planner_depth_in_effect` and `planner_depth_default` are as `PlannerDepthChanged` has them
+   (see `SetPlannerDepth` under
    [Tasks, settings and stopping work](#tasks-settings-and-stopping-work)); an older peer's read
    as none picked and `behaviour`. Attaching to the open
    session after a `Hello` whose `since` orbit can catch up from gets the open session's events
@@ -644,9 +645,10 @@ settings can still be set while it's disabled, as new tasks start with them. It'
 
 `SetPlannerDepth(depth)` picks the depth the planner asks at for the session, `technical`,
 `behaviour` or `product`, or `null` for its role's, the config's; it applies from the planner's
-next prompt. It publishes `PlannerDepthChanged(depth, in_effect)` to every connection on the
-session, `depth` the pick and `in_effect` the depth the planner asks at (the pick, else its
-role's, else `behaviour`), and saves the session, which keeps the pick. A change to the depth in
+next prompt. It publishes `PlannerDepthChanged(depth, in_effect, default)` to every connection on
+the session, `depth` the pick, `in_effect` the depth the planner asks at (the pick, else its
+role's, else `behaviour`) and `default` the one it would ask at with none picked (its role's,
+else `behaviour`; an older peer's reads as `behaviour`), and saves the session, which keeps the pick. A change to the depth in
 effect is told to the planner as a note with its next prompt, once it has had one; a newer change
 replaces a note not yet sent, and a change back to the depth it was last prompted at drops it.
 A `ResetConversation` of the planner keeps the pick and, as it reads the planner's role again,

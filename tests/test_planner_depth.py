@@ -190,7 +190,7 @@ async def test_picking_a_depth_publishes_it_saves_it_and_the_next_turn_asks_at_i
     picked = store.last.planner_depth
     await plan(session, "Go on.")
     await session.close()
-    assert PlannerDepthChanged(depth="product", in_effect="product") in events
+    assert PlannerDepthChanged(depth="product", in_effect="product", default="technical") in events
     assert picked == "product"
     assert launcher.launches[-1].instructions.endswith(DEPTHS["product"])
 
@@ -218,7 +218,7 @@ async def test_a_change_made_as_the_planner_answers_is_heard_only_with_the_next_
     await until_idle(session, None)
     await plan(session, "And then.")
     await session.close()
-    assert PlannerDepthChanged(depth="product", in_effect="product") in events
+    assert PlannerDepthChanged(depth="product", in_effect="product", default="technical") in events
     note = depth_note("technical", "product")
     assert prompts(launcher) == ["Go on.", f"{note}\n\nAnd then."]
 
@@ -278,7 +278,9 @@ async def test_picking_the_depth_in_effect_publishes_it_but_queues_no_note() -> 
     events = await pick(session, "behaviour")
     await plan(session, "Go on.")
     await session.close()
-    assert PlannerDepthChanged(depth="behaviour", in_effect="behaviour") in events
+    assert (
+        PlannerDepthChanged(depth="behaviour", in_effect="behaviour", default="behaviour") in events
+    )
     assert prompts(launcher) == ["Go on."]
 
 
@@ -287,17 +289,40 @@ async def test_picking_no_depth_returns_to_the_roles_saying_which_it_is() -> Non
     await pick(session, "product")
     events = await pick(session, None)
     await session.close()
-    assert PlannerDepthChanged(depth=None, in_effect="technical") in events
+    assert PlannerDepthChanged(depth=None, in_effect="technical", default="technical") in events
 
 
-async def test_the_snapshot_carries_the_depth_picked_and_the_one_in_effect() -> None:
+def reported_depth(snapshot: Snapshot) -> tuple[PlannerDepth | None, PlannerDepth, PlannerDepth]:
+    """The planner's depth as ``snapshot`` reports it: the pick, the depth in effect, and its
+    role's."""
+    return (
+        snapshot.planner_depth,
+        snapshot.planner_depth_in_effect,
+        snapshot.planner_depth_default,
+    )
+
+
+async def test_the_snapshot_carries_the_depth_picked_the_one_in_effect_and_the_roles() -> None:
     session, _ = picking_session()
     unpicked = await snapshot_of(session)
     await pick(session, "product")
     picked = await snapshot_of(session)
     await session.close()
-    assert (unpicked.planner_depth, unpicked.planner_depth_in_effect) == (None, "technical")
-    assert (picked.planner_depth, picked.planner_depth_in_effect) == ("product", "product")
+    assert reported_depth(unpicked) == (None, "technical", "technical")
+    assert reported_depth(picked) == ("product", "product", "technical")
+
+
+async def test_the_snapshot_carries_the_roles_depth_as_a_reset_reads_it_again() -> None:
+    reread = planner_at("product")[PLANNER]
+    session, _ = picking_session(planner_role=lambda: reread)
+    await plan(session, "Plan.")
+    await pick(session, "behaviour")
+    before = await snapshot_of(session)
+    await reset_events(session)
+    after = await snapshot_of(session)
+    await session.close()
+    assert reported_depth(before) == ("behaviour", "behaviour", "technical")
+    assert reported_depth(after) == ("behaviour", "behaviour", "product")
 
 
 async def opened_after(
@@ -316,13 +341,13 @@ async def opened_after(
 
 async def test_an_opened_session_asks_at_its_saved_depth() -> None:
     snapshot, launch = await opened_after(saved("auth", planner_depth="product"), ())
-    assert (snapshot.planner_depth, snapshot.planner_depth_in_effect) == ("product", "product")
+    assert reported_depth(snapshot) == ("product", "product", "technical")
     assert launch.instructions.endswith(DEPTHS["product"])
 
 
 async def test_an_opened_session_saved_without_a_depth_drops_the_depth_picked_before() -> None:
     snapshot, launch = await opened_after(saved("auth"), ("product",))
-    assert (snapshot.planner_depth, snapshot.planner_depth_in_effect) == (None, "technical")
+    assert reported_depth(snapshot) == (None, "technical", "technical")
     assert launch.instructions.endswith(DEPTHS["technical"])
 
 
@@ -333,7 +358,7 @@ async def test_a_saved_sessions_view_shows_its_saved_depth() -> None:
     viewer = await viewing_events(session)
     await session.close()
     snapshot = snapshot_in(viewer)
-    assert (snapshot.planner_depth, snapshot.planner_depth_in_effect) == ("technical", "technical")
+    assert reported_depth(snapshot) == ("technical", "technical", "behaviour")
 
 
 async def viewing_events(session: WorkspaceHost) -> list[Event]:
@@ -357,7 +382,7 @@ async def test_a_reset_keeps_the_depth_picked_and_publishes_it_after_the_reset()
     events = await reset_events(session)
     await plan(session, "Plan again.")
     await session.close()
-    changed = PlannerDepthChanged(depth="behaviour", in_effect="behaviour")
+    changed = PlannerDepthChanged(depth="behaviour", in_effect="behaviour", default="product")
     assert events[-3:] == [ConversationReset(agent=PLANNER), changed, events[-1]]
     assert launcher.launches[-1].instructions.endswith(DEPTHS["behaviour"])
     assert "changed your depth" not in launcher.launches[-1].prompt
@@ -369,7 +394,7 @@ async def test_a_reset_without_a_pick_publishes_the_depth_the_project_sets_now()
     await plan(session, "Plan.")
     events = await reset_events(session)
     await session.close()
-    assert PlannerDepthChanged(depth=None, in_effect="product") in events
+    assert PlannerDepthChanged(depth=None, in_effect="product", default="product") in events
 
 
 @pytest.mark.parametrize(
@@ -386,7 +411,7 @@ async def test_a_depth_is_picked_where_the_planners_settings_are_set(
     events = await pick(session, "product")
     await session.close()
     assert settings_outcome == events[-1] == CommandAccepted(command_id="command")
-    assert PlannerDepthChanged(depth="product", in_effect="product") in events
+    assert PlannerDepthChanged(depth="product", in_effect="product", default="technical") in events
 
 
 @pytest.mark.parametrize(

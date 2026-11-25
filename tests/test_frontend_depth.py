@@ -100,18 +100,32 @@ async def test_picking_the_current_depth_still_sends_it() -> None:
 
 async def test_the_depth_picker_opens_on_default_while_none_is_picked() -> None:
     shell = Shell()
-    await reported(shell, PlannerDepthChanged(depth=None, in_effect="product"))
+    await reported(shell, PlannerDepthChanged(depth=None, in_effect="product", default="product"))
     shell.frontend.pick_depth()
     assert [opened[:2] for opened in shell.pickers.opened] == [("depth", 0)]
     assert shell.pickers.depths == [["default (product)", *DEPTHS]]
 
 
-async def test_the_depth_picker_opens_on_the_pick() -> None:
+async def test_the_depth_picker_opens_on_the_pick_naming_the_defaults_depth() -> None:
     shell = Shell()
-    await reported(shell, PlannerDepthChanged(depth="behaviour", in_effect="behaviour"))
+    changed = PlannerDepthChanged(depth="technical", in_effect="technical", default="product")
+    await reported(shell, changed)
     shell.frontend.pick_depth()
-    assert [opened[:2] for opened in shell.pickers.opened] == [("depth", 2)]
-    assert shell.pickers.depths == [["default", *DEPTHS]]
+    assert [opened[:2] for opened in shell.pickers.opened] == [("depth", 1)]
+    assert shell.pickers.depths == [["default (product)", *DEPTHS]]
+
+
+async def test_a_snapshots_pick_opens_the_depth_picker_naming_the_defaults_depth() -> None:
+    shell = Shell()
+    depth = {
+        "planner_depth": "technical",
+        "planner_depth_in_effect": "technical",
+        "planner_depth_default": "product",
+    }
+    await shell.feed(SNAPSHOT.model_copy(update=depth))
+    shell.frontend.pick_depth()
+    assert [opened[:2] for opened in shell.pickers.opened] == [("depth", 1)]
+    assert shell.pickers.depths == [["default (product)", *DEPTHS]]
 
 
 async def test_a_depth_pick_shows_only_once_the_backend_confirms_it() -> None:

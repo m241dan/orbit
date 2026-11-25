@@ -156,11 +156,23 @@ def test_the_depth_in_effect_of_another_pick_is_that_pick_else_the_roles() -> No
     assert (settings.in_effect("product"), settings.in_effect(None)) == ("product", "technical")
 
 
-def test_depth_changed_carries_the_pick_and_the_depth_in_effect() -> None:
+def test_depth_changed_carries_the_pick_the_depth_in_effect_and_the_roles() -> None:
     settings = SessionSettings(GIVEN, planner=technical_planner)
-    assert settings.depth_changed() == PlannerDepthChanged(depth=None, in_effect="technical")
+    unpicked = settings.depth_changed()
     settings.pick_depth("behaviour")
-    assert settings.depth_changed() == PlannerDepthChanged(depth="behaviour", in_effect="behaviour")
+    assert unpicked == PlannerDepthChanged(depth=None, in_effect="technical", default="technical")
+    assert settings.depth_changed() == PlannerDepthChanged(
+        depth="behaviour", in_effect="behaviour", default="technical"
+    )
+
+
+def test_depth_changed_carries_the_roles_depth_as_it_changes() -> None:
+    roles = [technical_planner()]
+    settings = SessionSettings(GIVEN, planner=lambda: roles[-1])
+    settings.pick_depth("behaviour")
+    before = settings.depth_changed()
+    roles.append(Role(instructions="Plan.", depth="product"))
+    assert (before.default, settings.depth_changed().default) == ("technical", "product")
 
 
 def test_resume_takes_the_saved_depth() -> None:

@@ -115,10 +115,20 @@ class SessionSettings:
         """Have the planner ask at ``depth`` from now on, or at its role's without one."""
         self._depth = depth
 
+    @property
+    def depth_default(self) -> PlannerDepth:
+        """The depth the planner asks at with none picked: its role's."""
+        return self.in_effect(None)
+
     def depth_changed(self) -> PlannerDepthChanged:
         """The event saying the depth the session picks for the planner is now its current one,
-        with the depth it asks at."""
-        return PlannerDepthChanged(depth=self._depth, in_effect=self.depth_in_effect)
+        with the depth it asks at and the one it would ask at with none picked."""
+        role = self._planner()
+        return PlannerDepthChanged(
+            depth=self._depth,
+            in_effect=depth_in_effect(self._depth, role),
+            default=depth_in_effect(None, role),
+        )
 
     def changed(self, role: str = PLANNER) -> SettingsChanged:
         """The event saying the conversational role ``role``'s settings are now its current

@@ -2067,8 +2067,18 @@
       "type": "object"
     },
     "PlannerDepthChanged": {
-      "description": "The depth the session picks for the planner, ``depth``, none for its role's, sent after\nevery change to it and after the planner's conversation is reset, with the depth it asks at,\n``in_effect``: the one picked, else its role's, else ``behaviour``.",
+      "description": "The depth the session picks for the planner, ``depth``, none for its role's, sent after\nevery change to it and after the planner's conversation is reset, with the depth it asks at,\n``in_effect``: the one picked, else its role's, else ``behaviour``; and the depth it would ask\nat with none picked, ``default``: its role's, else ``behaviour``, as an older peer's reads.",
       "properties": {
+        "default": {
+          "default": "behaviour",
+          "enum": [
+            "technical",
+            "behaviour",
+            "product"
+          ],
+          "title": "Default",
+          "type": "string"
+        },
         "depth": {
           "anyOf": [
             {
@@ -3043,6 +3053,16 @@
           ],
           "default": null,
           "title": "Planner Depth"
+        },
+        "planner_depth_default": {
+          "default": "behaviour",
+          "enum": [
+            "technical",
+            "behaviour",
+            "product"
+          ],
+          "title": "Planner Depth Default",
+          "type": "string"
         },
         "planner_depth_in_effect": {
           "default": "behaviour",

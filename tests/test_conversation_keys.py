@@ -67,7 +67,9 @@ async def test_ctrl_e_picks_the_planners_depth() -> None:
     session = FakeSession()
     app = OrbitApp(session)
     async with app.run_test() as pilot:
-        await feed_events(session, pilot, PlannerDepthChanged(in_effect="product"))
+        await feed_events(
+            session, pilot, PlannerDepthChanged(in_effect="product", default="product")
+        )
         await pilot.press("ctrl+e")
         labels = ["default (product)", "technical", "behaviour", "product"]
         assert picker(app) == ("Depth", labels, 0)

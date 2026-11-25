@@ -124,17 +124,20 @@ def effort_labels() -> list[str]:
 @dataclass(frozen=True)
 class ReportedDepth:
     """The planner's depth as the backend reports it: the session's ``picked`` depth, none for
-    the default, and the depth ``in_effect``."""
+    the default, the depth ``in_effect``, and the depth the ``default`` gives."""
 
     picked: PlannerDepth | None
     in_effect: PlannerDepth
+    default: PlannerDepth
 
 
 def depth_labels(depth: ReportedDepth) -> list[str]:
     """The labels the depth picker shows for ``DEPTH_OPTIONS``, in the same order, the default
-    naming the depth it gives while it's the one picked, as only then is that depth known."""
-    default = DEFAULT_DEPTH if depth.picked is not None else f"{DEFAULT_DEPTH} ({depth.in_effect})"
-    return [default, *(option for option in DEPTH_OPTIONS if option is not None)]
+    naming the depth it gives, as in ``default (product)``."""
+    return [
+        f"{DEFAULT_DEPTH} ({depth.default})",
+        *(option for option in DEPTH_OPTIONS if option is not None),
+    ]
 
 
 def depth_choice(depth: ReportedDepth) -> int:

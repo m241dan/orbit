@@ -132,14 +132,16 @@ async def test_choosing_a_depth_offers_the_depths_and_passes_on_the_depth_picked
     app = PickersApp(Settings())
     picked: list[PlannerDepth | None] = []
     async with app.run_test() as pilot:
-        app.pickers.model.choose_depth(ReportedDepth(None, "behaviour"), picked.append)
+        app.pickers.model.choose_depth(ReportedDepth(None, "behaviour", "behaviour"), picked.append)
         await pilot.pause()
         labels = ["default (behaviour)", "technical", "behaviour", "product"]
         assert shown(app) == ("Depth", labels, 0)
         assert app.screen is app.get_screen("pick-depth")
         await pilot.press("escape")
-        app.pickers.model.choose_depth(ReportedDepth("product", "product"), picked.append)
+        app.pickers.model.choose_depth(
+            ReportedDepth("product", "product", "behaviour"), picked.append
+        )
         await pilot.pause()
-        assert shown(app) == ("Depth", ["default", *labels[1:]], 3)
+        assert shown(app) == ("Depth", labels, 3)
         await pilot.press("home", "enter")
         assert picked == [None]

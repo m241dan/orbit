@@ -250,7 +250,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(SettingsChanged(role="architect", settings=SETTINGS)),
-    event(PlannerDepthChanged(depth="technical", in_effect="technical")),
+    event(PlannerDepthChanged(depth="technical", in_effect="technical", default="product")),
     event(PlannerDepthChanged(in_effect="behaviour")),
     event(TurnStarted(turn_id="turn-1", agent_id="agent-1")),
     event(AssistantMessage(turn_id="turn-1", agent_id="agent-1", text="Done")),
