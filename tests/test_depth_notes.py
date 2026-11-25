@@ -7,6 +7,7 @@ import pytest
 from orbit.agent.domain.depth_notes import (
     DepthNotes,
     change_depth,
+    drop_depth_notes,
     hear_depth,
     place_depth_note,
     restored_depth,
@@ -94,3 +95,19 @@ def test_a_restored_planner_last_heard_the_depth_its_depth_note_is_from_else_the
     notes: tuple[str, ...], expected: DepthNotes
 ) -> None:
     assert restored_depth(notes, "product") == expected
+
+
+@pytest.mark.parametrize(
+    ("notes", "expected"),
+    [
+        ((), ()),
+        (("Record moved.", "Steps changed."), ("Record moved.", "Steps changed.")),
+        (("Record moved.", TO_PRODUCT, "Steps changed."), ("Record moved.", "Steps changed.")),
+        ((TO_PRODUCT, "Record moved.", depth_note("product", "technical")), ("Record moved.",)),
+    ],
+    ids=["no notes", "no depth note", "a depth note", "several depth notes"],
+)
+def test_a_fresh_planner_hears_the_notes_but_those_of_a_change_to_its_depth(
+    notes: tuple[str, ...], expected: tuple[str, ...]
+) -> None:
+    assert drop_depth_notes(notes) == expected

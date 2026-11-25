@@ -17,6 +17,7 @@ from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.config_errors import ConfigError
+from orbit.agent.domain.depth_notes import drop_depth_notes
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.role_runtimes import check_model
 from orbit.agent.domain.roles import Role, disabled_note
@@ -449,13 +450,17 @@ class PlannerSeat:
         self, planner: PlannerChat, conversation: SavedConversation | None, notes: tuple[str, ...]
     ) -> None:
         """Have ``planner`` carry on ``conversation``, if there is one, unless it's from another
-        runtime than its role's, and hear ``notes``."""
+        runtime than its role's, and hear ``notes``; without one, a fresh conversation hears
+        its depth from its instructions, not from a note of a change to it."""
         if runtime_changed(conversation, planner.runtime):
             self._stale = conversation
         if conversation is not None and self._stale is None:
             planner.restore(conversation.handle, notes)
             return
-        for note in notes:
+        # A stale conversation keeps its notes as they are, to save, so a return to its runtime
+        # restores its depth note; its turns wait for a reset, which drops them all.
+        heard = notes if self._stale is not None else drop_depth_notes(notes)
+        for note in heard:
             planner.tell(note)
 
     async def close_retired(self) -> None:

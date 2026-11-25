@@ -1,6 +1,7 @@
 """When the planner hears of a change to its depth: nothing before its conversation's first
 prompt, nor for the depth it last heard; a newer change replaces a note no prompt has carried
-yet, in its place among the notes, and a change back drops it."""
+yet, in its place among the notes, and a change back drops it. A fresh conversation hears no
+such note."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -55,9 +56,24 @@ def restored_depth(notes: Sequence[str], in_effect: PlannerDepth) -> DepthNotes:
     that note changes from, else ``in_effect``, the depth the restored session asks at, as a
     note says it heard another."""
     changes = [
-        DepthNotes(heard, note)
-        for note in notes
-        for heard, depth in product(get_args(PlannerDepth), repeat=2)
-        if depth_note(heard, depth) == note
+        DepthNotes(heard, note) for note in notes if (heard := _changed_from(note)) is not None
     ]
     return changes[-1] if changes else DepthNotes(in_effect)
+
+
+def drop_depth_notes(notes: Sequence[str]) -> tuple[str, ...]:
+    """``notes`` without those of a change to the planner's depth, in order, for a fresh
+    conversation, which hears its depth from its instructions."""
+    return tuple(note for note in notes if _changed_from(note) is None)
+
+
+def _changed_from(note: str) -> PlannerDepth | None:
+    """The depth ``note`` says the planner's changed from, if it's the note of such a change."""
+    return next(
+        (
+            heard
+            for heard, depth in product(get_args(PlannerDepth), repeat=2)
+            if depth_note(heard, depth) == note
+        ),
+        None,
+    )

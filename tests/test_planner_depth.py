@@ -12,7 +12,7 @@ from orbit.agent import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply
 from orbit.agent.domain.roles import Role, depth_note
-from orbit.agent.domain.sessions import SessionRecord
+from orbit.agent.domain.sessions import SavedConversation, SessionRecord
 from orbit.agent.domain.verification import steps_note
 from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.protocol import (
@@ -478,3 +478,62 @@ async def test_a_change_after_a_restore_replaces_the_saved_depth_note_in_its_pla
 async def test_a_restored_session_never_prompted_is_told_no_depth_change() -> None:
     prompt = await prompt_restored(saved("auth"), ("product",))
     assert prompt == "Go on."
+
+
+ON_KIRO = SavedConversation(runtime="kiro", handle="conversation-k")
+"""A conversation saved from another runtime than the planner's role runs on, Claude."""
+
+PICKED_AFTER = pytest.mark.parametrize(
+    "depth", ["behaviour", "product", "technical"], ids=["the old one", "the same", "a third"]
+)
+"""Each depth picked after opening a session saved at product from behaviour."""
+
+
+async def noted_record(conversation: SavedConversation | None) -> SessionRecord:
+    """What a session at the behaviour depth saves after a prompt and a pick of product, with
+    notes around its depth note and ``conversation``, if any, as the planner's."""
+    record = await saved_after(("product",))
+    conversations = {} if conversation is None else {PLANNER: conversation}
+    notes = ("First.", *record.planner_notes, "Last.")
+    return record.model_copy(update={"planner_notes": notes, "conversations": conversations})
+
+
+async def prompt_fresh(record: SessionRecord, depth: PlannerDepth) -> str:
+    """What the first prompt of a new host that opens ``record``, picks ``depth`` and, if its
+    conversation is from another runtime, resets it, is, after the note of its steps."""
+    store = store_with(record)
+    session, launcher = picking_session(ROLES, store=store, new_id=lambda: "new")
+    await opened(session, ActivateSession(session=record.id))
+    await pick(session, depth)
+    if record.conversations:
+        await reset_events(session)
+    await plan(session, "Go on.")
+    await session.close()
+    return launcher.launches[-1].prompt.removeprefix(f"{steps_note(())}\n\n")
+
+
+@PICKED_AFTER
+async def test_a_fresh_conversation_hears_the_saved_notes_but_no_depth_note(
+    depth: PlannerDepth,
+) -> None:
+    prompt = await prompt_fresh(await noted_record(None), depth)
+    assert prompt == "First.\n\nLast.\n\nGo on."
+
+
+@PICKED_AFTER
+async def test_a_conversation_started_after_one_from_another_runtime_hears_no_depth_note(
+    depth: PlannerDepth,
+) -> None:
+    prompt = await prompt_fresh(await noted_record(ON_KIRO), depth)
+    assert "changed your depth" not in prompt
+    assert prompt.endswith("Go on.")
+
+
+async def test_a_conversation_from_another_runtime_saves_its_depth_note_as_it_was() -> None:
+    record = await noted_record(ON_KIRO)
+    store = store_with(record)
+    session, _ = picking_session(ROLES, store=store, new_id=lambda: "new")
+    await opened(session, ActivateSession(session=record.id))
+    await pick(session, "technical")
+    await session.close()
+    assert store.last.planner_notes == record.planner_notes
