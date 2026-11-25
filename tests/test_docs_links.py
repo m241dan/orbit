@@ -4,27 +4,68 @@ okflint doesn't check, point at files that exist."""
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
 DOCUMENTS = (ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md")))
 """The README and every Markdown file of the docs bundle."""
 FENCED_BLOCK = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[`~]*[ \t]*$", re.MULTILINE | re.DOTALL)
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)", re.DOTALL)
 LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[^)]*)?\)")
+HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.MULTILINE)
+SLUG_DROPPED = re.compile(r"[^\w\- ]")
 EXTERNAL = ("http:", "https:", "mailto:")
 
 
 def find_link_targets(text: str) -> tuple[str, ...]:
-    """The files the relative links in the Markdown ``text`` point at, without their anchors,
-    leaving out external links, bare anchors and links inside code spans and fenced blocks."""
+    """The targets of the relative links in the Markdown ``text``, anchors and bare anchors
+    included, leaving out external links and links inside code spans and fenced blocks."""
     prose = CODE_SPAN.sub("", FENCED_BLOCK.sub("", text))
-    targets = (match.group(1).partition("#")[0] for match in LINK.finditer(prose))
-    return tuple(target for target in targets if target and not target.startswith(EXTERNAL))
+    targets = (match.group(1) for match in LINK.finditer(prose))
+    return tuple(target for target in targets if not target.startswith(EXTERNAL))
+
+
+def slug_heading(heading: str) -> str:
+    """The GitHub anchor of the heading text ``heading``, before any repeat suffix: lowercased,
+    with punctuation other than ``-`` and ``_`` dropped and spaces turned into ``-``."""
+    return SLUG_DROPPED.sub("", heading.strip().lower()).replace(" ", "-")
+
+
+def suffix_repeats(slugs: tuple[str, ...]) -> tuple[str, ...]:
+    """The ``slugs``, each repeat of an earlier one suffixed ``-1``, ``-2`` and so on."""
+    return tuple(
+        f"{slug}-{count}" if (count := slugs[:index].count(slug)) else slug
+        for index, slug in enumerate(slugs)
+    )
+
+
+def find_anchors(text: str) -> frozenset[str]:
+    """The GitHub anchors of the headings in the Markdown ``text``, outside fenced blocks."""
+    headings = HEADING.finditer(FENCED_BLOCK.sub("", text))
+    return frozenset(suffix_repeats(tuple(slug_heading(match.group(1)) for match in headings)))
+
+
+def is_broken(document: Path, target: str) -> bool:
+    """Whether the link ``target`` in ``document`` names no existing file, or an anchor that no
+    heading of its Markdown file, or of ``document`` for a bare anchor, gives."""
+    path, _, anchor = target.partition("#")
+    linked = document.parent / path if path else document
+    if not linked.exists():
+        return True
+    return bool(anchor) and linked.suffix == ".md" and anchor not in find_anchors(read(linked))
+
+
+def read(document: Path) -> str:
+    """The text of ``document``."""
+    return document.read_text(encoding="utf-8")
 
 
 def find_broken_links(document: Path) -> tuple[str, ...]:
-    """The relative link targets in ``document`` that name no existing file."""
-    targets = find_link_targets(document.read_text(encoding="utf-8"))
-    return tuple(target for target in targets if not (document.parent / target).exists())
+    """The relative link targets in ``document`` that name no existing file, or a missing
+    heading of a Markdown file."""
+    return tuple(
+        target for target in find_link_targets(read(document)) if is_broken(document, target)
+    )
 
 
 def write_bundle(root: Path, documents: dict[str, str]) -> None:
@@ -74,9 +115,47 @@ def test_links_inside_fenced_blocks_are_not_checked(tmp_path: Path) -> None:
 
 
 def test_an_anchor_on_an_existing_file_and_a_bare_anchor_are_not_broken(tmp_path: Path) -> None:
-    text = "See [A's goal](plans/a.md#goal), [above](#scope) and [B](plans/b.md#goal).\n"
+    text = "# Scope\n\nSee [A](plans/a.md#a), [above](#scope) and [B](plans/b.md#goal).\n"
     write_bundle(tmp_path, {"concept.md": text})
-    assert find_broken_links(tmp_path / "concept.md") == ("plans/b.md",)
+    assert find_broken_links(tmp_path / "concept.md") == ("plans/b.md#goal",)
+
+
+def test_an_anchor_matching_no_heading_of_its_markdown_file_is_broken(tmp_path: Path) -> None:
+    write_bundle(tmp_path, {"concept.md": "See [A](plans/a.md#nope) and [A](plans/a.md#a).\n"})
+    assert find_broken_links(tmp_path / "concept.md") == ("plans/a.md#nope",)
+
+
+def test_a_bare_anchor_matching_no_heading_of_its_document_is_broken(tmp_path: Path) -> None:
+    write_bundle(tmp_path, {"concept.md": "# Scope\n\nSee [this](#nope) and [that](#scope).\n"})
+    assert find_broken_links(tmp_path / "concept.md") == ("#nope",)
+
+
+def test_an_anchor_on_a_file_that_is_not_markdown_is_not_checked(tmp_path: Path) -> None:
+    write_bundle(tmp_path, {"concept.md": "See [code](src/x.py#L3).\n", "src/x.py": ""})
+    assert find_broken_links(tmp_path / "concept.md") == ()
+
+
+@pytest.mark.parametrize(
+    ("heading", "slug"),
+    [
+        ("Models and their aliases", "models-and-their-aliases"),
+        ("Roles and `.orbit/config.toml`", "roles-and-orbitconfigtoml"),
+        ("What's new? (v2, snake_case & dashes-too)", "whats-new-v2-snake_case--dashes-too"),
+        ("Running agents on Kiro", "running-agents-on-kiro"),
+    ],
+)
+def test_a_heading_slugs_as_github_does(heading: str, slug: str) -> None:
+    assert slug_heading(heading) == slug
+
+
+def test_a_repeated_heading_gets_a_numbered_suffix() -> None:
+    text = "# Notes\n\n## Setup\n\n## Setup ##\n\n### Setup\n"
+    assert find_anchors(text) == frozenset({"notes", "setup", "setup-1", "setup-2"})
+
+
+def test_a_heading_inside_a_fenced_block_gives_no_anchor() -> None:
+    text = "# Real\n\n```markdown\n# Example\n```\n\n#not-a-heading\n"
+    assert find_anchors(text) == frozenset({"real"})
 
 
 def test_a_link_with_a_title_is_checked_by_its_target(tmp_path: Path) -> None:

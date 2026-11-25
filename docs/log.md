@@ -93,3 +93,6 @@
   replacement plan's last task when the plan is replaced, and the record's task alone creates
   `docs/log.md`, so the bootstrap ends with only the root index (see
   [Plan records](planning/plan-records.md)).
+- `tests/test_docs_links.py` now checks anchors too: an anchor on a Markdown file, or a bare
+  `#anchor` on its own document, must be the GitHub slug of one of that file's headings, outside
+  fenced blocks, so a link into a removed section fails (see [Setup](development/setup.md)).

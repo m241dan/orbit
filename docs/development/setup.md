@@ -39,7 +39,8 @@ Orbit verifies its own agents' work with the same checks: `.orbit/config.toml` l
 verification steps, the quick ones first (see [Verification steps](../verification/steps.md)).
 `okflint validate` checks the docs bundle against `okf-base.yaml`, and
 `tests/test_docs_links.py` checks the relative links in the README and every doc, which okflint
-skips in indexes and the log.
+skips in indexes and the log, and their anchors: an anchor on a Markdown file, or a bare one on
+its own document, must be the GitHub slug of one of that file's headings.
 
 Orbit's conventions live in skills, which orbit gives its own agents: `code-style`, `python` and
 `application` among the skills it ships (see [The skills orbit ships](../skills/shipped.md)), and
