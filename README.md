@@ -1360,8 +1360,16 @@ task's `Plan:` line, Change, Keep and Done), naming the findings each covers and
 `blocking` only for a blocking finding that holds up. It dismisses every other finding with
 `dismiss_finding` and a reason (`over the cap`, `covered by task 12`, `doesn't hold: <why>`), as it
 must decide every finding before it completes (below). Each task it files is a suggestion of the
-review, at the end of the queue (with the `coder` role's default settings), and once the review
-ends orbit runs them, unless you pressed `ctrl+s` since your last `ctrl+r`.
+review (with the `coder` role's default settings), placed where its trigger's `place` says, and
+once the review ends orbit runs them, unless you pressed `ctrl+s` since your last `ctrl+r`.
+`merge-pass` files with `place = "next"`, so the fixes run against code close to what was
+reviewed: right after the running task, in the order filed, behind any review suggestions already
+queued at the front, and ahead of every other pending task and the planner's drafts; with nothing
+running, ahead of the first pending task. Only the suggestions at the front count: a fix you moved
+behind the plan's tasks doesn't hold a new one back. `super-merge-pass` files with
+`place = "end"`, at the end of the queue, as a merge pass of your own does unless its trigger sets
+`place`. A blocking task that holds merges goes first either way (below), and a fallback fix
+still goes right after the task it fixes.
 
 A project can review its own way instead. To go back to a single reviewer that files tasks itself,
 disable the six lens triggers and add a role holding `suggest_task`, with a `task_landed` trigger
@@ -2268,8 +2276,8 @@ The shipped triggers are data in
 | `logic-review` | `task_landed` | every one | a `logic-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
 | `security-review` | `task_landed` | every one | a `security-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
 | `performance-review` | `task_landed` | every one | a `performance-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
-| `merge-pass` | `reviews_finished` | `findings = "some"`, `review = ["commit", "batch", "set"]` | a `reviewer` task, from `merge-pass.md` | `tab = "review"` |
-| `super-merge-pass` | `reviews_finished` | `findings = "some"`, `review = "super"` | a `reviewer` task, from `merge-pass.md` | `tab = "super-review"` |
+| `merge-pass` | `reviews_finished` | `findings = "some"`, `review = ["commit", "batch", "set"]` | a `reviewer` task, from `merge-pass.md` | `tab = "review"`, `place = "next"` |
+| `super-merge-pass` | `reviews_finished` | `findings = "some"`, `review = "super"` | a `reviewer` task, from `merge-pass.md` | `tab = "super-review"`, `place = "end"` |
 | `super-review` | `commits` | `origin = ["manual", "planner"]` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `super-review.md` | `every = 10`, guard `suggestions-pending`, manual as `Super review`, `tab = "super-review"` |
 | `super-fix-review` | `task_landed` | `review = "batch"` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
 | `startup-check` | `session_started` | `verification = "configured"` | runs the task checks, `checks = "task-checks"` | |
@@ -2310,6 +2318,12 @@ A trigger's fields:
   `super-merge-pass`'s `super-review`; left out,
   each agent shows under its role's tab or a tab of its own (see the conversation's tabs under
   [Usage](#usage)).
+- `place`: where the tasks its merge pass files go: `"next"`, right after the running task,
+  behind the review suggestions queued at the front, or `"end"`, at the end of the queue (see
+  [Reviews](#reviews)); left out, `"end"`. The shipped `merge-pass` is `"next"` and
+  `super-merge-pass` `"end"`. Any other value is refused, naming the trigger
+  (`triggers.merge-pass.place: must be "next" or "end".`); on a trigger whose tasks can't suggest,
+  it's accepted and has no effect.
 - `paths`: with `on = "task_landed"`, the globs of the paths a commit must change for the trigger
   to fire; left out, every commit. Each is matched against the repository-relative paths the
   commit changed, or any of a batch's commits did (a moved file changed both its old path and its

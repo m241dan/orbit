@@ -693,6 +693,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -723,6 +725,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -753,6 +757,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -783,6 +789,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -813,6 +821,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -843,6 +853,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -873,6 +885,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "next"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -903,6 +917,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "super-review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -933,6 +949,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "super-review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -963,6 +981,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab = "review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -993,6 +1013,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab: unset
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.
@@ -1023,6 +1045,8 @@ watch = ["uv.lock"]
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab: unset
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.
 # paths: unset
 # With on = "schedule", when it fires: five cron fields, in local time.

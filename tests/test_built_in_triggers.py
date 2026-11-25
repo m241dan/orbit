@@ -100,12 +100,14 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
             role="reviewer",
             when={"findings": "some", "review": ("commit", "batch", "set")},
             tab="review",
+            place="next",
         ),
         "super-merge-pass": Trigger(
             on="reviews_finished",
             role="reviewer",
             when={"findings": "some", "review": "super"},
             tab="super-review",
+            place="end",
         ),
         "super-review": Trigger(
             on="commits",

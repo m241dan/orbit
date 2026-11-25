@@ -130,6 +130,7 @@ from orbit.agent.domain.triggers import (
     render_held_prompt,
     render_template,
     restart_counts,
+    trigger_place,
 )
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.execution.cancelling import cancelling
@@ -142,6 +143,8 @@ from orbit.protocol import (
     Event,
     Notice,
     ReviewStatus,
+    TaskOrigin,
+    TaskSpec,
     TaskState,
 )
 from orbit.tracing import Span, current_span
@@ -598,9 +601,9 @@ class ReviewLane:
         filed: BlockingTask | None,
     ) -> tuple[str, str]:
         """Add ``suggestion``, from review task ``task_id``, booked into the review behind
-        ``batch``, to the board: at the end, in ``batch``, or, if it's ``filed`` as a blocking
-        task that holds merges, first, in a batch of its own at the same round; returns its id
-        and the batch it went into."""
+        ``batch``, to the board: in ``batch``, where the place of the trigger that queued the
+        review says, or, if it's ``filed`` as a blocking task that holds merges, first, in a
+        batch of its own at the same round; returns its id and the batch it went into."""
         # The review is running, as its agent suggests, so it's on the board. Its suggestions
         # take its origin, the trigger that queued it, whatever its job is.
         review = self._board.get(task_id)
@@ -614,13 +617,22 @@ class ReviewLane:
         def add(board: TaskBoard) -> tuple[str, str]:
             round = self.planner.round_of(batch)
             placed = self.planner.open_fix_batch(round) if first else batch
-            adding = board.add_suggestion_first if first else board.add_suggestion
+            adding = board.add_suggestion_first if first else self._placing(board, review.origin)
             new_id = adding(task, placed, round, review.origin)
             self.planner.added(placed, new_id, title)
             self._file(batch, suggestion.findings, new_id, severity)
             return new_id, placed
 
         return await self._tasks.change(add)
+
+    def _placing(
+        self, board: TaskBoard, origin: TaskOrigin
+    ) -> Callable[[TaskSpec, str, int, TaskOrigin], str]:
+        """How ``board`` adds a suggestion, other than a blocking task holding merges, from a
+        review queued by the trigger named ``origin``: next or at the end, as that trigger's
+        place says; at the end if there's no such trigger."""
+        place = trigger_place(self._desk.agents.triggers, origin)
+        return board.add_suggestion_next if place == "next" else board.add_suggestion
 
     def _filing(self, filed: BlockingTask | None) -> FindingFiling | None:
         """How the blocking task ``filed``, if any, is filed, as the holds say; none if it

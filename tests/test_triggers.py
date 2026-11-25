@@ -24,6 +24,7 @@ from orbit.agent.domain.triggers import (
     set_finished_event,
     set_finished_values,
     template_variables,
+    trigger_place,
     trigger_tab,
 )
 from orbit.agent.domain.verification import OUTPUT_LIMIT, trim_output
@@ -253,6 +254,22 @@ def test_a_merge_pass_fix_coder_has_no_tab_but_the_merge_pass_reviewer_has_its_t
         trigger_tab(SHIPPED_TRIGGERS, "merge-pass", "coder"),
         trigger_tab(SHIPPED_TRIGGERS, "merge-pass", "reviewer"),
     ) == (None, "review")
+
+
+def test_a_suggestions_place_is_that_of_the_trigger_its_merge_pass_origin_names() -> None:
+    placed = {"review": REVIEW.model_copy(update={"place": "next"}), "check": CHECK}
+    assert (trigger_place(placed, "review"), trigger_place(placed, "check")) == ("next", "end")
+
+
+def test_a_suggestions_place_is_the_end_when_its_origin_names_no_trigger() -> None:
+    assert trigger_place(PACKAGE_TRIGGERS, "planner") == "end"
+
+
+def test_the_merge_pass_files_next_and_the_super_merge_pass_at_the_end() -> None:
+    assert (
+        trigger_place(SHIPPED_TRIGGERS, "merge-pass"),
+        trigger_place(SHIPPED_TRIGGERS, "super-merge-pass"),
+    ) == ("next", "end")
 
 
 def test_the_package_keeps_its_triggers_in_order() -> None:

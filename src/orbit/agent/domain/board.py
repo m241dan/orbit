@@ -34,6 +34,9 @@ CUT_SHORT: frozenset[TaskStatus] = frozenset({"error", "cancelled"})
 # Statuses of a task whose run has ended, however it ended: not one still to run, nor a draft.
 FINAL: frozenset[TaskStatus] = CUT_SHORT | {"completed", "unverified", "gave_up"}
 
+# Statuses of a task queued but yet to start: still to run, or a draft waiting to be accepted.
+_QUEUED: frozenset[TaskStatus] = frozenset({"pending", "draft"})
+
 # What clears a task's reason for ending badly.
 _NO_REASON = {"reason": "", "reason_detail": ""}
 
@@ -151,6 +154,28 @@ class TaskBoard:
         state = self._new(task, origin=origin, batch=batch, round=round)
         self._insert(0, state)
         return state.id
+
+    def add_suggestion_next(
+        self, task: TaskSpec, batch: str, round: int, origin: TaskOrigin = REVIEW_ORIGIN
+    ) -> str:
+        """Add ``task``, suggested into ``batch``, next among the suggestions queued at the
+        front: ahead of the first pending task or draft that isn't a review suggestion, or at the
+        end without one; returns its id."""
+        state = self._new(task, origin=origin, batch=batch, round=round)
+        self._insert(self._past_queued_suggestions(), state)
+        return state.id
+
+    def _past_queued_suggestions(self) -> int:
+        """Where the first pending task or draft that isn't a review suggestion, one without a
+        batch, is in run order; the end if there's none."""
+        return next(
+            (
+                index
+                for index, state in enumerate(self._tasks)
+                if state.status in _QUEUED and state.batch is None
+            ),
+            len(self._tasks),
+        )
 
     def edit(self, task_id: str, task: TaskSpec) -> None:
         """Replace a task and make it pending again, without a reason for how it last ended.

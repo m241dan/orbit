@@ -3,7 +3,7 @@
 import asyncio
 import itertools
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -49,6 +49,7 @@ from orbit.protocol import (
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ONE_AT_A_TIME,
+    REVIEW,
     ROLES,
     TRIGGERS,
     Call,
@@ -157,6 +158,59 @@ async def test_landed_work_is_reviewed_and_suggestions_run_and_are_reviewed_in_t
     assert tree.dropped == ["/work/review-c1", "/work/review-c3"]
     review_launches = [la for la in launcher.launches if la.agent.role == "reviewer"]
     assert [la.cwd for la in review_launches] == ["/work/review-c1", "/work/review-c3"]
+
+
+async def coder_prompts_once_filed_at(place: Literal["next", "end"]) -> list[str]:
+    """The prompts of the coder's tasks, in board order, once tasks "one", "two" and "three"
+    have run and the review of "one", queued by a trigger filing at ``place``, filed "Add tests"
+    and "Rename x" while "two" ran."""
+    started, filed = asyncio.Event(), asyncio.Event()
+
+    async def runs_while_filed(call: Call) -> TurnEndReason:
+        started.set()
+        await filed.wait()
+        return await claims_done(call)
+
+    async def files_once_two_runs(call: Call) -> TurnEndReason:
+        await started.wait()
+        reason = await suggests("Add tests", "Rename x")(call)
+        filed.set()
+        return reason
+
+    placed = TRIGGERS[REVIEW].model_copy(update={"place": place})
+    session, _, _ = session_for(
+        claims_done,
+        runs_while_filed,
+        *[claims_done] * 3,
+        reviewers=(files_once_two_runs, *[suggests()] * 4),
+        tree=FakeTree(),
+        review=True,
+        triggers={**TRIGGERS, REVIEW: placed},
+    )
+    await start(session, "one", "two", "three")
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+    return [t.task.prompt.partition("\n")[0] for t in board(events) if t.task.role == "coder"]
+
+
+async def test_a_review_whose_trigger_files_next_queues_right_after_the_running_task() -> None:
+    assert await coder_prompts_once_filed_at("next") == [
+        "one",
+        "two",
+        "Add tests",
+        "Rename x",
+        "three",
+    ]
+
+
+async def test_a_review_whose_trigger_files_at_the_end_queues_behind_the_plan() -> None:
+    assert await coder_prompts_once_filed_at("end") == [
+        "one",
+        "two",
+        "three",
+        "Add tests",
+        "Rename x",
+    ]
 
 
 async def test_a_review_is_queued_with_the_effort_the_reviewer_role_sets() -> None:

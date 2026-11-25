@@ -3,7 +3,8 @@ named set: the events and guards orbit knows, a trigger's fields, the package's 
 a project's and checked against its roles and sets, the sets no trigger runs, which of them fire on
 an event and which guards hold one back, which of them a landing's changed paths let fire, when one
 fires in words, the cron expressions of the ``schedule`` triggers, the tab a task's agent shows
-under, what a named set's run ending raises, and the rendering of a trigger's prompt template.
+under, where a merge pass's tasks go, what a named set's run ending raises, and the rendering of
+a trigger's prompt template.
 
 The package's triggers aren't kept here: whoever builds them passes in the contents of their
 ``triggers.toml`` and the templates it names. ``manual`` isn't raised yet, but a trigger fired by
@@ -240,6 +241,20 @@ def _plain_tab(tab: str) -> str:
 TabName = Annotated[str, AfterValidator(_plain_tab)]
 """The name of the tab a trigger's agents share, a plain name as a trigger's is."""
 
+Place = Literal["next", "end"]
+"""Where the tasks a trigger's merge pass files go on the board: ``next``, right after the running
+task, behind the review suggestions queued at the front, or at the ``end``."""
+
+PLACES: Final = get_args(Place)
+"""The places a trigger's merge pass may file its tasks at."""
+
+
+def _refuse_unknown_place(place: object) -> object:
+    """``place``, a trigger's, refused unless it's one of :data:`PLACES`."""
+    if place not in PLACES:
+        raise PydanticCustomError("trigger_place", 'must be "next" or "end".')
+    return place
+
 
 class _Config(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -251,9 +266,9 @@ class Trigger(_Config):
     named set, as ``checks`` (``gate`` read as the task checks), the events it takes ``when`` they
     match, the ``guards`` that may hold it back, how many landings it fires after, ``every``,
     whether it's ``manual``, under its ``label``, whether its task is a ``draft``, whether it's
-    ``enabled``, the ``tab`` its agents share, if any, the ``paths`` a landing must change for
-    it to fire, if any, and, on ``schedule``, the ``cron`` expression saying when it comes
-    due."""
+    ``enabled``, the ``tab`` its agents share, if any, the ``place`` the tasks its merge pass
+    files go, the ``paths`` a landing must change for it to fire, if any, and, on ``schedule``,
+    the ``cron`` expression saying when it comes due."""
 
     on: EventName = Field(
         description='The event it fires on, such as "task_landed", "commits" or "manual".'
@@ -300,6 +315,12 @@ class Trigger(_Config):
             "The tab its agents share, a plain name; without one, their role's or their own."
         ),
     )
+    place: Place = Field(
+        default="end",
+        description=(
+            'Where the tasks its merge pass files go: "next", after the running task, or "end".'
+        ),
+    )
     paths: tuple[str, ...] | None = Field(
         default=None,
         description='With on = "task_landed", globs of the paths a commit must change to fire.',
@@ -313,6 +334,11 @@ class Trigger(_Config):
     @classmethod
     def _known_event(cls, on: object) -> object:
         return _refuse_unknown_event(on)
+
+    @field_validator("place", mode="before")
+    @classmethod
+    def _known_place(cls, place: object) -> object:
+        return _refuse_unknown_place(place)
 
     @field_validator("checks", mode="before")
     @classmethod
@@ -1083,6 +1109,13 @@ def trigger_tab(triggers: Mapping[str, Trigger], origin: str, role: str) -> str 
     it queues no task for ``role``, as a merge pass's fix coder's."""
     trigger = triggers.get(origin)
     return None if trigger is None or role not in trigger.roles else trigger.tab
+
+
+def trigger_place(triggers: Mapping[str, Trigger], origin: str) -> Place:
+    """Where the tasks a merge pass from ``origin``, its trigger's name, files go: the ``place`` of
+    the trigger among ``triggers`` with that name; the end if no trigger has it."""
+    trigger = triggers.get(origin)
+    return "end" if trigger is None else trigger.place
 
 
 @dataclass(frozen=True)

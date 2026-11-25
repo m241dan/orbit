@@ -323,6 +323,21 @@ def test_a_project_sets_a_triggers_tab() -> None:
     )
 
 
+def test_a_triggers_place_other_than_next_or_end_is_refused() -> None:
+    assert refusal({"merge-pass": {"place": "soon"}}) == (
+        'triggers.merge-pass.place: must be "next" or "end".'
+    )
+
+
+def test_a_project_trigger_without_a_place_files_at_the_end() -> None:
+    assert loaded({"triggers": {"nightly": NIGHTLY}}).triggers["nightly"].place == "end"
+
+
+def test_a_place_on_a_trigger_whose_role_cant_suggest_loads() -> None:
+    config = loaded({"triggers": {"nightly": {**NIGHTLY, "place": "next"}}})
+    assert config.triggers["nightly"].place == "next"
+
+
 def test_the_reviews_share_the_review_tab_and_the_super_review_its_own() -> None:
     tabs = {name: trigger.tab for name, trigger in SHIPPED.items() if trigger.tab is not None}
     assert tabs == {

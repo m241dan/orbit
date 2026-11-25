@@ -412,6 +412,94 @@ def test_a_suggestion_added_first_runs_next_in_its_batch_from_its_origin() -> No
     assert (state.origin, state.batch, state.round) == ("merge-pass", "batch-2", 1)
 
 
+def suggest_next(board: TaskBoard, prompt: str) -> str:
+    """Add a suggestion prompted ``prompt`` next to ``board``, in a batch of review round 1
+    from the merge pass; returns its id."""
+    return board.add_suggestion_next(TaskSpec(prompt=prompt), "batch-1", 1, "merge-pass")
+
+
+def test_suggestions_added_next_go_right_after_the_running_task_in_the_order_filed() -> None:
+    board = TaskBoard()
+    running = board.add(ONE)
+    board.set_status(running, "running")
+    board.add(TaskSpec(prompt="plan two"))
+    board.add(TaskSpec(prompt="plan three"))
+    suggest_next(board, "F1")
+    suggest_next(board, "F2")
+    assert prompts(board) == ["one", "F1", "F2", "plan two", "plan three"]
+
+
+def test_a_suggestion_added_next_runs_in_its_batch_from_its_origin() -> None:
+    board = TaskBoard()
+    fix = suggest_next(board, "F1")
+    state = board.get(fix)
+    assert (state.status, state.origin, state.batch, state.round) == (
+        "pending",
+        "merge-pass",
+        "batch-1",
+        1,
+    )
+
+
+def test_a_suggestion_added_next_goes_behind_the_suggestions_queued_at_the_front() -> None:
+    board = TaskBoard()
+    running = board.add(ONE)
+    board.set_status(running, "running")
+    board.add(TaskSpec(prompt="plan two"))
+    suggest_next(board, "F1")
+    suggest_next(board, "F2")
+    suggest_next(board, "F3")
+    assert prompts(board) == ["one", "F1", "F2", "F3", "plan two"]
+
+
+def test_with_nothing_running_a_suggestion_added_next_goes_first() -> None:
+    board = TaskBoard()
+    for prompt in ("plan one", "plan two", "plan three"):
+        board.add(TaskSpec(prompt=prompt))
+    suggest_next(board, "F1")
+    assert prompts(board) == ["F1", "plan one", "plan two", "plan three"]
+
+
+def test_a_suggestion_added_next_goes_behind_the_fixes_queued_after_a_running_fix() -> None:
+    board = TaskBoard()
+    board.add(TaskSpec(prompt="plan one"))
+    running = suggest_next(board, "F0")
+    suggest_next(board, "F1")
+    board.set_status(running, "running")
+    suggest_next(board, "F2")
+    assert prompts(board) == ["F0", "F1", "F2", "plan one"]
+
+
+def test_a_suggestion_added_next_goes_ahead_of_drafts() -> None:
+    board = TaskBoard()
+    running = board.add(ONE)
+    board.set_status(running, "running")
+    board.add_draft(TaskSpec(prompt="draft"), "planner")
+    board.add(TaskSpec(prompt="plan two"))
+    suggest_next(board, "F1")
+    assert prompts(board) == ["one", "F1", "draft", "plan two"]
+
+
+def test_a_suggestion_added_next_goes_ahead_of_the_first_task_with_a_fix_behind_it() -> None:
+    board = TaskBoard()
+    running = board.add(ONE)
+    board.set_status(running, "running")
+    board.add(TaskSpec(prompt="plan two"))
+    board.add(TaskSpec(prompt="plan three"))
+    # F1 sits behind the plan's tasks, as when the user moved it to the end.
+    board.add_suggestion(TaskSpec(prompt="F1"), "batch-1", 1, "merge-pass")
+    suggest_next(board, "F2")
+    assert prompts(board) == ["one", "F2", "plan two", "plan three", "F1"]
+
+
+def test_a_suggestion_added_next_with_no_pending_task_goes_at_the_end() -> None:
+    board = TaskBoard()
+    done = board.add(ONE)
+    board.finish(done, "completed")
+    suggest_next(board, "F1")
+    assert prompts(board) == ["one", "F1"]
+
+
 def test_editing_a_suggestion_keeps_where_it_came_from() -> None:
     board = TaskBoard()
     suggestion = board.add_suggestion(TaskSpec(prompt="tidy"), batch="batch-1", round=1)
