@@ -117,6 +117,7 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
             "sample",
             "touched_concepts",
             "concept_sample",
+            "all_concepts",
         ),
         "startup_check_failed": ("trigger", "step", "output"),
         "manual": ("trigger", "checks"),

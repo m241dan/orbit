@@ -18,5 +18,7 @@
   sample.
 - [Knowledge reviews](knowledge-reviews.md): the docs bundle checked against the code every ten
   commits, the concepts the changes touched and a rotating sample.
+- [Knowledge sweeps](knowledge-sweeps.md): every concept and plan read every fifty commits, and
+  plans left `in-progress` though built.
 - [Reviews orbit queued](booked-reviews.md): which tasks are booked as reviews, and the review lane.
 - [Reviewing your own way](own-review.md): replacing the lenses with a single reviewer of your own.

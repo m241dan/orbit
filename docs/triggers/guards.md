@@ -58,8 +58,10 @@ A trigger's `guards` name the rules that may hold it back:
   fires, as with `paths` (see [Reviewing only code changes](../reviews/code-changes-only.md)).
 
 - `bundle-present`: on `commits`, holds the trigger back while the commit the landing counted
-  doesn't track `docs/index.md`, the root of a docs bundle, so the `knowledge-review` trigger
-  stays quiet in a project without one (see [Knowledge reviews](../reviews/knowledge-reviews.md)).
+  doesn't track `docs/index.md`, the root of a docs bundle, so the `knowledge-review` and
+  `knowledge-sweep` triggers stay quiet in a project without one (see
+  [Knowledge reviews](../reviews/knowledge-reviews.md) and
+  [Knowledge sweeps](../reviews/knowledge-sweeps.md)).
   Held back, it stays due, and fires on the first landing it counts whose commit has one. Git is
   asked what the commit tracks only while a trigger it guards is due, and if it can't say, the
   trigger fires.

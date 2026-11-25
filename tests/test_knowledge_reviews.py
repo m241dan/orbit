@@ -1,6 +1,8 @@
 """Knowledge reviews: every so many landings, a review of whether the docs bundle says what the
 code does, told of the concepts the changes since its trigger's last review touched and a
-rotating sample of the rest, booked as a super review but counted apart from it."""
+rotating sample of the rest, booked as a super review but counted apart from it; and the
+knowledge sweep, told of every concept, which leaves the knowledge review's rotation and
+commit as they are."""
 
 import asyncio
 from collections.abc import Mapping
@@ -25,6 +27,8 @@ from tests.agent_fakes import (
 )
 
 KNOWLEDGE = "knowledge-review"
+SWEEP = "knowledge-sweep"
+EVERY = "Every concept (read each):"
 TOUCHED = "Concepts the changes touched (read these):"
 CONCEPTS = "Sampled concepts (read these too):"
 SINCE = "Commits since the last knowledge review:"
@@ -45,6 +49,11 @@ def knowledge_every(every: int, **others: Trigger) -> dict[str, Trigger]:
     """The shipped knowledge-review trigger, due every ``every`` landings, with ``others``."""
     shipped = SHIPPED_TRIGGERS[KNOWLEDGE]
     return {KNOWLEDGE: shipped.model_copy(update={"every": every}), **others}
+
+
+def sweep_every(every: int) -> Trigger:
+    """The shipped knowledge-sweep trigger, due every ``every`` landings."""
+    return SHIPPED_TRIGGERS[SWEEP].model_copy(update={"every": every})
 
 
 def bundled(tree: FakeTree, commit: str, bundle: Mapping[str, str] = BUNDLE) -> None:
@@ -234,3 +243,60 @@ async def test_a_knowledge_reviews_findings_are_filed_by_the_super_merge_pass_at
     assert (merge.origin, merge.status) == ("super-merge-pass", "completed")
     assert (fix.origin, fix.round) == ("super-merge-pass", 1)
     assert fix.task.prompt.startswith("Update concept A")
+
+
+async def test_a_knowledge_sweep_fires_after_fifty_landings_listing_every_concept() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1")
+    host = session(claims_done, claims_done, tree=tree, triggers={SWEEP: SHIPPED_TRIGGERS[SWEEP]})
+    planner = lane_of(host).planner
+    planner.counts = {SWEEP: 49}
+    events = await land(host, [], "one")
+    [sweep] = knowledge_tasks(events)
+    assert sweep.origin == SWEEP and sweep.task.prompt == (
+        f"Knowledge sweep of the docs bundle at c1\n\n{EVERY}\n- docs/a.md\n- docs/b.md\n"
+        f"{UNREADABLE}\n- docs/c.md\n- docs/plans/00001.md"
+    )
+    assert planner.counts == {SWEEP: 0}
+    assert planner.knowledge == KnowledgeCount({SWEEP: "c1"})
+
+
+async def test_bundle_present_holds_a_knowledge_sweep_back_without_the_index() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1", {path: text for path, text in BUNDLE.items() if path != "docs/index.md"})
+    host = session(claims_done, tree=tree, triggers={SWEEP: sweep_every(1)})
+    events = await land(host, [], "one")
+    assert knowledge_tasks(events) == []
+    assert lane_of(host).planner.counts == {SWEEP: 1}  # Held back, it stays due.
+
+
+async def test_after_a_sweep_the_next_knowledge_review_samples_and_lists_as_without_it() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1")
+    bundled(tree, "c2")
+    tree.since["c0"] = ["Change A"]
+    tree.changed["c0"] = ["src/a.py"]
+    host = session(
+        *[claims_done] * 5,
+        tree=tree,
+        triggers=knowledge_every(2, **{SWEEP: sweep_every(1)}),
+        review_limits=ReviewLimits(knowledge_sample=1),
+    )
+    planner = lane_of(host).planner
+    planner.counts = {KNOWLEDGE: 0, SWEEP: 0}
+    planner.knowledge = KnowledgeCount({KNOWLEDGE: "c0"}, 3, {"docs/a.md": 1, "docs/b.md": 2})
+    events = await land(host, [], "one")
+    assert planner.knowledge == KnowledgeCount(
+        {KNOWLEDGE: "c0", SWEEP: "c1"}, 3, {"docs/a.md": 1, "docs/b.md": 2}
+    )
+    events = await land(host, events, "two")
+    [review] = [t for t in knowledge_tasks(events) if t.origin == KNOWLEDGE]
+    assert review.task.prompt == (
+        "Knowledge review of the docs bundle at c2\n\n"
+        f"{SINCE}\n- Change A\n\n{FILES}\n- src/a.py\n\n"
+        f"{TOUCHED}\n- docs/a.md\n{UNREADABLE}\n\n{CONCEPTS}\n- docs/c.md"
+    )
+    assert ("c0", "c2") in tree.asked_changed
+    assert planner.knowledge == KnowledgeCount(
+        {KNOWLEDGE: "c2", SWEEP: "c2"}, 4, {"docs/a.md": 1, "docs/b.md": 2, "docs/c.md": 4}
+    )

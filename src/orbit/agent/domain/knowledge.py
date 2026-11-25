@@ -1,7 +1,7 @@
 """The docs bundle's concepts as a knowledge review reads them: each file's front matter, the
 concepts whose ``covers`` match the files the commits since the last review changed, and a
 sample of the others that rotates, as the super review's sample of code files does, so every
-concept comes up for review before any comes up again.
+concept comes up for review before any comes up again; or, for a knowledge sweep, every one.
 
 Front matter is the YAML between a file's opening ``---`` line and the next, read with
 :func:`yaml.safe_load`, which builds only plain data."""
@@ -78,6 +78,15 @@ def list_touched(bundle: Bundle, changed: Collection[str]) -> tuple[str, ...]:
     touched = {concept.path: concept.path for concept in touched_concepts(bundle.concepts, changed)}
     unreadable = {concept.path: word_unreadable(concept) for concept in bundle.unreadable}
     listed = touched | unreadable
+    return tuple(listed[path] for path in sorted(listed))
+
+
+def list_concepts(bundle: Bundle) -> tuple[str, ...]:
+    """What a knowledge sweep lists as every concept of ``bundle``, plans included, sorted by
+    path: the path of each, and each unreadable one worded with why."""
+    readable = {concept.path: concept.path for concept in bundle.concepts}
+    unreadable = {concept.path: word_unreadable(concept) for concept in bundle.unreadable}
+    listed = readable | unreadable
     return tuple(listed[path] for path in sorted(listed))
 
 

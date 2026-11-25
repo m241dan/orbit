@@ -1029,6 +1029,7 @@ def test_without_a_file_the_triggers_are_those_orbit_ships(tmp_path: Path) -> No
         "super-merge-pass",
         "super-review",
         "knowledge-review",
+        "knowledge-sweep",
         "super-fix-review",
         "startup-check",
         "startup-fix",

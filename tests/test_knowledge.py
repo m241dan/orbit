@@ -1,5 +1,5 @@
 """The docs bundle's concepts as a knowledge review reads them: their front matter, those the
-changes touched, and a rotating sample of the rest."""
+changes touched, a rotating sample of the rest, and every one of them for a sweep."""
 
 from collections.abc import Mapping, Sequence
 
@@ -10,6 +10,7 @@ from orbit.agent.domain.knowledge import (
     Concept,
     UnreadableConcept,
     is_bundle_file,
+    list_concepts,
     list_touched,
     parse_bundle,
     parse_front_matter,
@@ -213,3 +214,19 @@ def test_the_concepts_touched_are_listed_with_every_unreadable_one_by_path() -> 
 def test_with_nothing_changed_only_the_unreadable_concepts_are_listed() -> None:
     bundle = Bundle((concept("docs/a.md", "src/**"),), (UnreadableConcept("docs/b.md", "why"),))
     assert list_touched(bundle, []) == ("docs/b.md (unreadable: why)",)
+
+
+def test_every_concept_and_plan_is_listed_with_the_unreadable_ones_by_path() -> None:
+    bundle = Bundle(
+        concepts=(concept("docs/c.md"), concept("docs/a.md", kind="plan")),
+        unreadable=(UnreadableConcept("docs/b.md", "its front matter has no type"),),
+    )
+    assert list_concepts(bundle) == (
+        "docs/a.md",
+        "docs/b.md (unreadable: its front matter has no type)",
+        "docs/c.md",
+    )
+
+
+def test_a_bundle_without_front_matter_lists_no_concepts() -> None:
+    assert list_concepts(parse_bundle({"docs/index.md": "# Index\n"})) == ()

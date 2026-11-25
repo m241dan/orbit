@@ -53,6 +53,7 @@ _LANDED_HEADING = "Landed since (check your findings against these):"
 _SAMPLED_HEADING = "Sampled files (read these too):"
 _TOUCHED_HEADING = "Concepts the changes touched (read these):"
 _CONCEPTS_HEADING = "Sampled concepts (read these too):"
+_EVERY_CONCEPT_HEADING = "Every concept (read each):"
 
 
 @dataclass(frozen=True)
@@ -86,14 +87,16 @@ class LandedSince:
     """What landed that a review's task lists: the ``subjects`` of the commits, oldest first,
     and, for a super review, the paths of the ``files`` they changed, with the paths of the
     other code files it reads too, ``sampled``; for a knowledge review, the concepts those files
-    ``touched``, each its path, or an unreadable one's with why, and the paths of the other
-    ``concepts`` it reads too."""
+    ``touched``, each its path, or an unreadable one's with why, the paths of the other
+    ``concepts`` it reads too, and, for a knowledge sweep, ``every_concept`` of the bundle,
+    worded as those touched are."""
 
     subjects: tuple[str, ...] = ()
     files: tuple[str, ...] = ()
     sampled: tuple[str, ...] = ()
     touched: tuple[str, ...] = ()
     concepts: tuple[str, ...] = ()
+    every_concept: tuple[str, ...] = ()
 
 
 _NOTHING_LANDED = LandedSince()
@@ -966,6 +969,9 @@ def review_values(
             "sample": _paragraphs(_sampled(landed_since.sampled)),
             "touched_concepts": _paragraphs(_listed(_TOUCHED_HEADING, landed_since.touched)),
             "concept_sample": _paragraphs(_listed(_CONCEPTS_HEADING, landed_since.concepts)),
+            "all_concepts": _paragraphs(
+                _listed(_EVERY_CONCEPT_HEADING, landed_since.every_concept)
+            ),
         }
     return shared | {
         "title": _review_title(job),

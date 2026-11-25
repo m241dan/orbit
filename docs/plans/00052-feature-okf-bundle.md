@@ -1,7 +1,7 @@
 ---
 type: plan
 title: OKF bundle requirements
-status: in-progress
+status: done
 date: 2026-11-25
 ---
 

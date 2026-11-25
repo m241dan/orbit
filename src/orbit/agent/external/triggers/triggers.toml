@@ -6,9 +6,10 @@
 # by Bugs and Tests, and by the lenses guarded by raised-finding only if they raised one of its
 # findings. The super review's three lenses review the whole codebase every ten commits, and the
 # fixes of their own findings. The knowledge review checks every ten commits that the docs bundle
-# still says what the code does, in a project with one; it's booked as a super review, so the
-# super review's merge pass files its fixes. The reviews' agents share the review tab, the super
-# review's, its merge pass included, its own, and the knowledge review's its own.
+# still says what the code does, in a project with one, and the knowledge sweep every fifty reads
+# every concept and plan; each is booked as a super review, so the super review's merge pass files
+# its fixes. The reviews' agents share the review tab, the super review's, its merge pass
+# included, its own, and the knowledge review and sweep theirs.
 
 [triggers.fit-review]
 on = "task_landed"
@@ -88,6 +89,17 @@ guards = ["suggestions-pending", "bundle-present"]
 every = 10
 manual = true
 label = "Knowledge review"
+tab = "knowledge-review"
+
+[triggers.knowledge-sweep]
+on = "commits"
+role = "knowledge-reviewer"
+prompt = "knowledge-sweep.md"
+when = { origin = ["manual", "planner"] }
+guards = ["suggestions-pending", "bundle-present"]
+every = 50
+manual = true
+label = "Knowledge sweep"
 tab = "knowledge-review"
 
 [triggers.super-fix-review]

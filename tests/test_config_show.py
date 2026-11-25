@@ -56,6 +56,7 @@ TRIGGER_NAMES = (
     "super-merge-pass",
     "super-review",
     "knowledge-review",
+    "knowledge-sweep",
     "super-fix-review",
     "startup-check",
     "startup-fix",

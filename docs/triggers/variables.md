@@ -50,6 +50,12 @@ names either is a knowledge review, counted apart from the super review: its `{s
 review:`, and its `{sample}` is empty; a super review's `{touched_concepts}` and
 `{concept_sample}` are empty.
 
+`{all_concepts}` is a [knowledge sweep](../reviews/knowledge-sweeps.md)'s list: every concept and
+plan the commit tracks under `docs/`, sorted by path, unreadable ones worded with why, under
+`Every concept (read each):`; empty when the bundle has no front matter, or git can't read it. A
+`commits` trigger whose template names it is a knowledge review too, and a super review's is
+empty.
+
 ## A finished review's
 
 On `reviews_finished`, `{title}` is the merge's first line (`Merge the findings of the review of

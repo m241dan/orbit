@@ -22,8 +22,8 @@ workspace. Each `commits` trigger that fires, or that you fire yourself (`ctrl+g
 `super-review`), reviews the codebase at the commit: it renders the super review's variables, each
 task it queues is booked into one review, whose suggestions form a batch at round 1, and the super
 review's record moves on to that commit and its sample (see
-[Super reviews](../reviews/super-reviews.md)). One whose template names `{touched_concepts}` or
-`{concept_sample}` is a knowledge review instead: a review of its own, booked as a super review,
+[Super reviews](../reviews/super-reviews.md)). One whose template names `{touched_concepts}`,
+`{concept_sample}` or `{all_concepts}` is a knowledge review instead: a review of its own, booked as a super review,
 whose record of its last commit and of the concepts it sampled moves on in place of the super
 review's (see [Knowledge reviews](../reviews/knowledge-reviews.md)). Its suggestions take its name as their origin, as
 its task does: those of a project's `[triggers.audit]` say `audit`, and, as a trigger never fires

@@ -136,6 +136,7 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         ("super-merge-pass", "super-review"),
         (SUPER_REVIEW, "super-review"),
         ("knowledge-review", "knowledge-review"),
+        ("knowledge-sweep", "knowledge-review"),
         ("super-fix-review", "review"),
         ("startup-fix", None),
     ]

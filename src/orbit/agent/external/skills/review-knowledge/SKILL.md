@@ -9,7 +9,12 @@ description: Knowledge-review lens across many commits — does the docs bundle 
 
 The task lists the concepts whose `covers` match the files changed since the last knowledge
 review, and a sample of other concepts orbit chose so that, review by review, every concept gets
-read. Read each against the code it covers, at the reviewed commit.
+read; or, for a sweep, every concept and plan. Read each against the code it covers, at the
+reviewed commit.
+
+A sweep also checks every plan left `in-progress`: when the code shows every one of its decisions
+built, report it, with the fix marking it `done`. Otherwise leave the plan alone; one whose
+remaining tasks were dropped stays `in-progress`.
 
 ## Look for
 

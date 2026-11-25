@@ -68,6 +68,7 @@ from orbit.agent.domain.endings import REVIEW_STOPPED_BY_YOU
 from orbit.agent.domain.knowledge import (
     Bundle,
     is_bundle_file,
+    list_concepts,
     list_touched,
     parse_bundle,
     touched_concepts,
@@ -938,9 +939,9 @@ class ReviewLane:
     async def _with_concepts(self, landed: LandedSince, commit: str, samples: bool) -> LandedSince:
         """``landed``, what a knowledge review of ``commit`` is told, with the concepts of the
         docs bundle there whose ``covers`` match the files it changed, and every unreadable one,
-        and, if it ``samples`` them, the sample of other concepts it reads too: those sampled
-        longest ago, ties chosen at random, recorded as sampled by it. As it was, and the record
-        as it was, if git can't read the bundle."""
+        every concept, for a sweep, and, if it ``samples`` them, the sample of other concepts it
+        reads too: those sampled longest ago, ties chosen at random, recorded as sampled by it.
+        As it was, and the record as it was, if git can't read the bundle."""
         bundle = await self._read_bundle(commit)
         if bundle is None:
             return landed
@@ -949,7 +950,10 @@ class ReviewLane:
             self.planner.sample_concepts(bundle.concepts, touched, random.sample) if samples else ()
         )
         listed = list_touched(bundle, landed.files)
-        return replace(landed, touched=listed, concepts=tuple(c.path for c in sample))
+        concepts = tuple(c.path for c in sample)
+        return replace(
+            landed, touched=listed, concepts=concepts, every_concept=list_concepts(bundle)
+        )
 
     async def _read_bundle(self, commit: str) -> Bundle | None:
         """The docs bundle as ``commit`` has it, read from git; none if git can't read it."""

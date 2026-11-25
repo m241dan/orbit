@@ -83,3 +83,9 @@
   `super-merge-pass` files its fixes, but keeps its own commit and concept rotation in the store, so
   the super review's count and sample are untouched. The new [`bundle-present`](triggers/guards.md)
   guard holds it back in a commit without `docs/index.md`.
+- Added [knowledge sweeps](reviews/knowledge-sweeps.md): the `knowledge-sweep` trigger, every 50
+  commits, queues a `knowledge-reviewer` task told of every concept and plan at the commit
+  (`{all_concepts}`, unreadable ones flagged), booked as a super review, and checking each plan
+  left `in-progress`, whose fix marks it `done` once the code shows every decision built. It keeps
+  its own commit and samples nothing, so the knowledge review's commit and rotation don't move.
+  The [OKF bundle plan](plans/00052-feature-okf-bundle.md) is `done`.

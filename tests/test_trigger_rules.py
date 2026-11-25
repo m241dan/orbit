@@ -300,6 +300,7 @@ def test_a_trigger_held_back_stays_due() -> None:
         ("Review {commit}\n\n{sample}", False, False),
         ("Review {commit}\n\n{touched_concepts}", True, False),
         ("Review {commit}\n\n{concept_sample}", True, True),
+        ("Review {commit}\n\n{all_concepts}", True, False),
     ],
 )
 def test_a_trigger_reads_concepts_when_its_template_names_them(

@@ -73,9 +73,11 @@ carry on across sessions and restarts. None of it is the super review's: a knowl
 the commit the last super review reviewed, the super reviews counted and their sample of code
 files as they were, so the next super review still lists every commit since the last one.
 
-A `commits` trigger is a knowledge review if its template names `{touched_concepts}` or
-`{concept_sample}` (see [Template variables](../triggers/variables.md)); any other `commits`
-trigger that fires on the same landing joins the super review. Unlike `super-review`, the
+A `commits` trigger is a knowledge review if its template names `{touched_concepts}`,
+`{concept_sample}` or `{all_concepts}` (see [Template variables](../triggers/variables.md)); any
+other `commits` trigger that fires on the same landing joins the super review. The
+[knowledge sweep](knowledge-sweeps.md) is one too, keeping its own commit and sampling nothing,
+so it moves neither this trigger's commit nor the rotation. Unlike `super-review`, the
 `knowledge-review` trigger can't be fired by hand yet.
 
 The [OKF bundle plan](../plans/00052-feature-okf-bundle.md) records why the bundle is kept in step

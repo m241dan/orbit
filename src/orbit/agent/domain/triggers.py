@@ -138,9 +138,11 @@ BUNDLE_INDEX = "docs/index.md"
 
 TOUCHED_CONCEPTS = "touched_concepts"
 CONCEPT_SAMPLE = "concept_sample"
+ALL_CONCEPTS = "all_concepts"
 """The variables of ``commits`` naming the docs bundle's concepts: those whose ``covers`` match
-the files changed since the trigger's last review, and a rotating sample of the others. A
-trigger whose template names either is a knowledge review."""
+the files changed since the trigger's last review, a rotating sample of the others, and every
+one, plans included, for a knowledge sweep. A trigger whose template names any of them is a
+knowledge review."""
 
 REVIEW_FIELD = "review"
 """The ``when`` field saying what a review reviews: on ``task_landed``, a landing's own commit
@@ -202,6 +204,7 @@ EVENTS: Mapping[str, Event] = {
             "sample",
             TOUCHED_CONCEPTS,
             CONCEPT_SAMPLE,
+            ALL_CONCEPTS,
         ),
     ),
     STARTUP_CHECK_FAILED: Event(("step",), (TRIGGER_VARIABLE, "step", "output")),
@@ -988,9 +991,9 @@ def keep_due(counts: Mapping[str, int], held: Iterable[tuple[str, Trigger]]) -> 
 
 
 def reads_concepts(trigger: Trigger) -> bool:
-    """Whether ``trigger`` is a knowledge review: its template names :data:`TOUCHED_CONCEPTS`
-    or :data:`CONCEPT_SAMPLE`."""
-    return bool({TOUCHED_CONCEPTS, CONCEPT_SAMPLE} & set(_variables(trigger)))
+    """Whether ``trigger`` is a knowledge review: its template names :data:`TOUCHED_CONCEPTS`,
+    :data:`CONCEPT_SAMPLE` or :data:`ALL_CONCEPTS`."""
+    return bool({TOUCHED_CONCEPTS, CONCEPT_SAMPLE, ALL_CONCEPTS} & set(_variables(trigger)))
 
 
 def part_knowledge(

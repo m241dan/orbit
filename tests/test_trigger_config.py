@@ -75,6 +75,7 @@ def test_without_a_projects_triggers_they_are_the_packages_from_the_package() ->
         "super-merge-pass",
         "super-review",
         "knowledge-review",
+        "knowledge-sweep",
         "super-fix-review",
         "startup-check",
         "startup-fix",
@@ -348,6 +349,7 @@ def test_the_reviews_share_the_review_tab_and_the_super_and_knowledge_reviews_th
         "super-merge-pass": "super-review",
         "super-review": "super-review",
         "knowledge-review": "knowledge-review",
+        "knowledge-sweep": "knowledge-review",
         "super-fix-review": "review",
     }
 

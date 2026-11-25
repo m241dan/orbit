@@ -1040,6 +1040,38 @@ watch = ["uv.lock"]
 # With on = "schedule", when it fires: five cron fields, in local time.
 # cron: unset
 
+# [triggers.knowledge-sweep]
+# The event it fires on, such as "task_landed", "commits" or "manual".
+# on = "commits"
+# The role of the task it queues, or a list of roles, queuing one task each.
+# role = "knowledge-reviewer"
+# Instead of a role, the checks it runs: "task-checks", or a named set.
+# checks: unset
+# The task's prompt: the text, or a Markdown file under .orbit/ it names.
+# prompt: orbit's own knowledge-sweep.md
+# The events it takes, by their fields, each a value or a list of values.
+# when = {origin = ["manual", "planner"]}
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
+# guards = ["suggestions-pending", "bundle-present"]
+# With on = "commits", how many matching landings it fires after.
+# every = 50
+# Whether you can fire it yourself.
+# manual = true
+# What it's called where you fire it; a manual trigger needs one.
+# label = "Knowledge sweep"
+# Whether its task is added as a draft, for you to accept.
+# draft = false
+# Whether it fires at all.
+# enabled = true
+# The tab its agents share, a plain name; without one, their role's or their own.
+# tab = "knowledge-review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
+# With on = "task_landed", globs of the paths a commit must change to fire.
+# paths: unset
+# With on = "schedule", when it fires: five cron fields, in local time.
+# cron: unset
+
 # [triggers.super-fix-review]
 # The event it fires on, such as "task_landed", "commits" or "manual".
 # on = "task_landed"

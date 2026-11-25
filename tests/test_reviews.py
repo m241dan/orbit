@@ -474,6 +474,7 @@ def test_a_super_review_prompt_with_nothing_sampled_has_no_such_section() -> Non
 
 TOUCHED = "Concepts the changes touched (read these):"
 CONCEPTS = "Sampled concepts (read these too):"
+EVERY = "Every concept (read each):"
 
 
 def test_a_super_reviews_values_list_the_touched_and_sampled_concepts_under_headings() -> None:
@@ -486,6 +487,13 @@ def test_a_super_reviews_values_list_the_touched_and_sampled_concepts_under_head
 def test_a_super_reviews_values_without_concepts_leave_them_empty() -> None:
     values = review_values(SUPER, 10, (), LandedSince(sampled=("src/a.py",)))
     assert (values["touched_concepts"], values["concept_sample"]) == ("", "")
+    assert values["all_concepts"] == ""
+
+
+def test_a_super_reviews_values_list_every_concept_under_its_heading() -> None:
+    landed = LandedSince(every_concept=("docs/a.md", "docs/b.md (unreadable: why)"))
+    values = review_values(SUPER, 10, (), landed)
+    assert values["all_concepts"] == f"{EVERY}\n- docs/a.md\n- docs/b.md (unreadable: why)"
 
 
 def test_a_review_prompt_lists_no_sampled_files() -> None:
