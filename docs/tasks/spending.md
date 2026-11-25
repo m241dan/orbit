@@ -15,8 +15,8 @@ covers:
 
 Once a task has spent anything, its row ends with the tokens and dollars it spent
 (`1.2M tok · $0.84`), or `usage unknown` when its role runs on a runtime that doesn't report what
-its agents spend (see `runtime` in
-[Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)), and the task list's
+its agents spend (see
+[A role's runtime](../configuration/runtime.md)), and the task list's
 subtitle shows the open session's total (`session: 1.2M tok · $0.84`). A runtime that charges in
 credits, such as Kiro, has them shown apart from dollars rather than converted: `0.62 credits`
 alone, with no token count, for credits alone (such a runtime doesn't report tokens), and

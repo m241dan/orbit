@@ -25,7 +25,8 @@ from orbit.protocol import (
 )
 
 FOLDER = files("orbit.agent.external") / "instructions"
-README = Path(__file__).parent.parent / "README.md"
+ROLES_DOC = Path(__file__).parent.parent / "docs" / "configuration" / "roles.md"
+"""The concept whose table lists the built-in roles."""
 INSTRUCTION_FILES = {
     **{name: f"{name}.md" for name in PINNED_ROLE_NAMES},
     **dict.fromkeys(LENS_REVIEWERS, "lens-reviewer.md"),
@@ -210,12 +211,12 @@ def role_directory(tmp_path: Path, roles_toml: str, leave_out: Collection[str] =
     return tmp_path
 
 
-def readme_column(name: str, column: int) -> tuple[str, ...]:
-    """The names in backticks README.md's built-in roles table lists for the role ``name`` in its
-    ``column``, counting the role's own as 1."""
+def roles_doc_column(name: str, column: int) -> tuple[str, ...]:
+    """The names in backticks the roles concept's built-in roles table lists for the role
+    ``name`` in its ``column``, counting the role's own as 1."""
     row = next(
         line
-        for line in README.read_text(encoding="utf-8").splitlines()
+        for line in ROLES_DOC.read_text(encoding="utf-8").splitlines()
         if line.startswith(f"| `{name}` |")
     )
     return tuple(re.findall(r"`([^`]+)`", row.split("|")[column]))
@@ -332,20 +333,20 @@ def test_the_review_roles_and_planner_read_but_leave_changes_to_the_coder() -> N
         assert "read and search the code" in roles[name].instructions
 
 
-def test_the_readme_lists_each_built_in_roles_tools() -> None:
+def test_the_roles_doc_lists_each_built_in_roles_tools() -> None:
     for name, role in read_built_in_roles().items():
-        assert readme_column(name, 2) == role.tools.orbit, name
+        assert roles_doc_column(name, 2) == role.tools.orbit, name
 
 
-def test_the_readme_lists_each_built_in_roles_workspace_level() -> None:
+def test_the_roles_doc_lists_each_built_in_roles_workspace_level() -> None:
     for name, role in read_built_in_roles().items():
-        assert readme_column(name, 4)[-1] == role.workspace_level, name
+        assert roles_doc_column(name, 4)[-1] == role.workspace_level, name
         assert role.web, name
 
 
-def test_the_readme_lists_each_built_in_roles_skills() -> None:
+def test_the_roles_doc_lists_each_built_in_roles_skills() -> None:
     for name, role in read_built_in_roles().items():
-        assert readme_column(name, 5) == role.skills, name
+        assert roles_doc_column(name, 5) == role.skills, name
 
 
 def test_each_built_in_roles_skills_are_skills_orbit_ships() -> None:

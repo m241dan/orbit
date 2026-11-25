@@ -15,7 +15,7 @@ covers:
 to you and which it makes itself. Set in your own `config.toml`, it's your preference in every
 repository; set in the project's `.orbit/config.toml`, it's the team's default for anyone who
 hasn't set their own, as yours wins over the project's (see
-[Your machine's model, effort and runtime](../../README.md#your-machines-model-effort-and-runtime)):
+[Your machine's model, effort and runtime](../configuration/user-layer.md)):
 
 - `technical`: everything `behaviour` asks, and the technical decisions too, each as a question
   with its options and their trade-offs: the architecture and where code goes, data structures

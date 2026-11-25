@@ -473,6 +473,8 @@ STANDING_CONFIGS = (
     ROOT / ".orbit" / "config.toml",
     ROOT / "README.md",
     ROOT / "docs" / "reviews" / "own-review.md",
+    ROOT / "docs" / "runtimes" / "role-tools.md",
+    ROOT / "docs" / "runtimes" / "mcp-servers.md",
 )
 """The configs orbit ships or keeps that give roles' tools: the reference, the built-in roles,
 orbit's own file, and the examples in the README and the docs."""

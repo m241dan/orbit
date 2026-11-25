@@ -1,0 +1,33 @@
+---
+type: concept
+title: Role instructions
+description: What a role's agents are told about their job, shipped as Markdown beside roles.toml and replaced by a project with instructions.
+covers:
+  - src/orbit/agent/external/built_in_roles.py
+  - src/orbit/agent/external/role_instructions.py
+  - src/orbit/agent/external/instructions/*.md
+  - src/orbit/agent/external/instructions/roles.toml
+---
+
+# Role instructions
+
+The built-in roles are data shipped with the package in
+[`src/orbit/agent/external/instructions/`](../../src/orbit/agent/external/instructions/) and read
+when orbit starts: `roles.toml` has a `[roles.<name>]` table for each, with the fields of
+[A role's fields](role-fields.md), and its `instructions` name the Markdown file beside it that
+the role is told (for example `coder.md`).
+
+A project can still replace a role's instructions with `instructions` in `.orbit/config.toml`:
+one line ending in `.md` is the path of a Markdown file under `.orbit/` whose text the role is
+told (`instructions = "roles/coder.md"` reads `.orbit/roles/coder.md`), and anything else is the
+text itself. Only a file a role's `instructions` names is read, so a `.orbit/roles/reviewer.md`
+that none names changes nothing; one that's missing or can't be read is refused, naming the file
+and the role. `orbit init --roles` copies the built-in instructions there for you to start from
+(see [Copying roles' instructions and skills](copying-roles-and-skills.md)).
+
+A personal role's `instructions` naming a Markdown file are read from the config directory instead
+(see [Your personal roles](personal-roles.md)).
+
+A built-in role's instructions change only through the configuration, never by a file's name
+alone, so a stray file never silently changes an agent; the
+[roles as data plan](../plans/00027-feature-roles-as-data.md) records the requirements.

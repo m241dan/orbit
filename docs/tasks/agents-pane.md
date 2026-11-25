@@ -13,7 +13,7 @@ The **agents pane** (bottom right) lists the agents running now: each one's role
 whether it's working or waiting on orbit (say, `waiting on complete_task` while its work is
 verified). Its subtitle says whether review is active or paused. Activate it with `enter` and press
 `c` on an agent to cancel its work: for a reviewer, or any agent in a lane that starts by itself
-(see `lane` under [Roles](../../README.md#roles-and-orbitconfigtoml)), just its task (the lane's
+(see [Lanes](../configuration/lanes.md)), just its task (the lane's
 next one starts); for the planner, just its turn; for the coder, the same as `ctrl+s`. `j`/`k`
 move and `esc` leaves. Once an agent's first turn ends, its row ends with what it has cost so far
 (`agent-3 coder · task 1 · working · $0.40`).

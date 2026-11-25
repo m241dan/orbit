@@ -28,7 +28,7 @@ only `merge-pass` and `super-merge-pass` queue its tasks; then one for each tab 
 labelled by it, with the shipped ones **review**, which the lens reviews, their merge passes and
 the fix reviews share, and **super-review**, which the super review's lenses and its merge pass
 share; then one for each other conversational role the workspace you're on configures (see
-`conversation` under [Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)),
+[Conversational roles](../configuration/conversational-roles.md)),
 such as **architect**, pinned again as you move to another workspace; the task list tags each task
 with the lane its role runs in there.
 

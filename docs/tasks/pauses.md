@@ -18,7 +18,7 @@ A run stops and starts again by itself when an agent hits its runtime's
 ## Pauses per runtime
 
 A pause belongs to the runtime whose agent hit the limit or the outage, the runtime of the task's
-role (see `runtime` under [Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)),
+role (see [A role's runtime](../configuration/runtime.md)),
 and one runtime's pause never stops another's work but where order matters. The work lane keeps its
 order, so it waits out the pause, starting with the task it stopped at, even if a later task's role
 runs on another runtime. Every other lane, such as `review`, skips the tasks whose role runs on the

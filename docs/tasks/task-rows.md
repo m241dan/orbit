@@ -29,8 +29,8 @@ its row (see [What tasks spend](spending.md)).
 
 Each task shows its role as a dim tag after its title, then the lane the role runs in when that
 isn't `work` (`2. ⏳ Review the change  bugs-reviewer · review`); a coder task shows `coder`, and a
-task whose role is no longer in the workspace shows just the role's name (see `lane` under
-[Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)). With the list active,
+task whose role is no longer in the workspace shows just the role's name (see
+[Lanes](../configuration/lanes.md)). With the list active,
 `L` narrows it to one lane: all tasks, then each lane its tasks run in, in the order the roles are
 listed, then all again. While narrowed, only that lane's tasks show, still numbered as on the whole
 list, and the title names the lane: `Task list · review`, or `Task list · held · review` while

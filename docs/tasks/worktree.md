@@ -15,8 +15,8 @@ Inside a git repository, agents don't touch your checkout. The coder, and any ro
 `workspace` is `worktree`, works in orbit's own worktree, `.git/orbit/coder` on the branch
 `orbit/coder` (inside `.git`, so your checkout never sees it), and the verification steps run there
 too. Other roles' agents work where their `workspace` says: in a snapshot of the base, in an empty
-temporary directory or in your checkout, read in place (see `workspace` under
-[Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)). That worktree and the
+temporary directory or in your checkout, read in place (see
+[Where a role works](../configuration/role-workspaces.md)). That worktree and the
 snapshot worktrees reviews, the startup check, the sets' runs and roles working on a `snapshot` run
 in are all orbit keeps under `.git/orbit`; saved sessions live in the store (see
 [Saving sessions](../sessions/saving.md)).

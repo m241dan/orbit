@@ -1,0 +1,71 @@
+---
+type: concept
+title: A role's fields
+description: Every field of a [roles.<name>] table, what each sets and its default, with the smaller fields described in full.
+covers:
+  - src/orbit/agent/domain/roles.py
+  - src/orbit/agent/domain/role_lanes.py
+  - src/orbit/agent/domain/consult_limits.py
+---
+
+# A role's fields
+
+A `[roles.<name>]` table, in `roles.toml`, the project's `.orbit/config.toml` or your
+`config.toml`, sets these fields. A role says what it's told, what it may use, which lane runs it,
+where it works, whether you talk to it, whether its work merges, whether it's enabled, whether it
+may report blocking findings, how hard its agents think and what they run on:
+
+- `instructions`: what its agents are told about their job (see
+  [Role instructions](instructions.md)).
+- `model`: its tasks' model, an alias such as `opus` or a full id; left out, your `config.toml`'s,
+  else the CLI's (see [Models and their aliases](models.md)).
+- `verify`: whether its agents' claims of being done are verified, `true` by default.
+- `timeout_minutes`: how long its agents may take, in minutes; left out, no limit (see
+  [Roles](roles.md)).
+- `tools`: what its agents may use, a `[roles.<name>.tools]` table (see
+  [What a role's agents may use](../runtimes/role-tools.md)).
+- `lane`: the lane that runs the role's agents (see [Lanes](lanes.md)).
+- `workspace`: where its agent works, in whichever lane runs it (see
+  [Where a role works](role-workspaces.md)).
+- `conversation`: whether you talk to it, as you do the planner, rather than it taking tasks (see
+  [Conversational roles](conversational-roles.md)).
+- `merge`: whether its finished work is committed and merged. Left out, it merges if it can,
+  being verified and in a worktree (see [Rules across a role's fields](role-rules.md)).
+- `enabled`: whether it runs at all (see [Disabling a role](enabled.md)).
+- `blocking_findings`: whether its agents may report a finding as `blocking` with
+  `report_finding` (see [Findings](../reviews/findings.md)); left out, they may report only
+  `normal` ones.
+- `effort`: how hard its agents think (see [Effort](effort.md)).
+- `depth`: how deep the planner's questions go: `technical`, `behaviour` or `product` (see
+  [How deep the planner asks](../planning/depth.md)); left out, `behaviour`, and your own
+  `config.toml`'s `[roles.planner] depth` wins over it. Only `[roles.planner]` may set it: on any
+  other role, built in or your own, it's refused (`roles: the role 'coder' can't set depth: depth
+  applies only to the planner`), and any other value is refused, listing those three.
+- `runtime`: the runtime its agents run on (see [A role's runtime](runtime.md)).
+- `consults`: the other conversational roles a conversational role may consult, by name; none by
+  default, but the built-in `planner` consults the `experimenter` (see
+  [Consultants](../planning/consultants.md)). A disabled role is left out of others' consults (so
+  disabling the `experimenter` alone just takes it out), and a disabled role's own consults aren't
+  checked. It's refused on a role that isn't conversational, naming a role that isn't another
+  conversational role, and in a cycle (`architect` consulting the `planner` while the `planner`
+  consults `architect`), naming the roles. A role with `consults` gets the orbit tool
+  `consult(role, message)`.
+- `consult_limit_per_hour`: how many consultations it may start in a rolling hour, 6 by default;
+  0 means no limit, and a negative number is refused. Past it, a consultation is held for your
+  approval (see [Consultants](../planning/consultants.md)).
+- `copy_ttl_hours`: how long, in hours, a conversational role working in a `copy` keeps its copy
+  after its conversation's last turn, 24 by default; it must be a number more than 0 and at most
+  23,999,999,999 (the hours a timedelta holds).
+- `skills`: the skills its agents get, by name, orbit's own or the project's in `.orbit/skills/`
+  (see [Skills](../../README.md#skills)); none by default, but the built-in roles get those in the
+  table of [Roles](roles.md). A project's list replaces a built-in role's whole, so
+  `[roles.reviewer] skills = ["code-style"]` gives the reviewer just `code-style`, and `skills = []`
+  none. Every skill a role names must be one, whether the role is built in, yours or the
+  project's, enabled or not: a name that isn't stops the workspace from opening with a
+  configuration error naming the file that set the list, the project's `.orbit/config.toml` or
+  your user config, the role and the name, and listing the skills (`roles.coder.skills names pyton,
+  which isn't a skill; the skills are application, code-style, …`).
+
+Every field is optional but a new role's `instructions` (see
+[A project's own roles](project-roles.md)). The reference config lists every field of every
+built-in role at its shipped value (see [The reference config](reference-config.md)).

@@ -35,3 +35,12 @@
   in. [Consultants](planning/consultants.md) describes consulting from the asking role's side,
   beside the README's `consults` field, and the moved single-reviewer example is checked for the
   old way of giving tools as the README's examples are.
+- Migrated the configuration docs into the [configuration](configuration/index.md) and
+  [runtimes](runtimes/index.md) areas: README's Roles and `.orbit/config.toml` (with its MCP
+  servers, Proxied tools, Approving calls, Your machine's model, effort and runtime, Models and
+  their aliases and Your personal roles), Starting from the reference config and Seeing the
+  configuration in effect sections, split into concepts with the still-true decisions of those
+  areas' plans folded in. Role tools, workspace levels, web access and MCP servers went to
+  runtimes; [A role's fields](configuration/role-fields.md) also lists `model`, `verify` and
+  `timeout_minutes`, which the README's list left out. The built-in roles table the tests read is
+  now in [Roles](configuration/roles.md).

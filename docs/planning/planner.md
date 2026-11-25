@@ -40,7 +40,7 @@ remembers what you discussed. It reads your checkout and can search the web but 
 checkout, and uses the model you picked with `ctrl+o`, which is saved with the session; with
 `default` picked, it uses the planner role's model, if `.orbit/config.toml` or your `config.toml`
 sets one (see
-[Your machine's model, effort and runtime](../../README.md#your-machines-model-effort-and-runtime)).
+[Your machine's model, effort and runtime](../configuration/user-layer.md)).
 When a fact can only be found by running code, it asks a consultant rather than you (see
 [Consultants](consultants.md)).
 

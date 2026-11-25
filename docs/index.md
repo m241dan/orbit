@@ -19,6 +19,11 @@ The Open Knowledge Format bundle of what orbit is and how it works, with the pla
   consultants and reports.
 - [Reviews](reviews/index.md): lens reviews, the merge pass, findings and where their fixes go,
   batches and super reviews.
+- [Configuration](configuration/index.md): roles and their fields, `.orbit/config.toml`, your own
+  `config.toml` and personal roles, the reference config and `orbit init`, and
+  `orbit config show`.
+- [Runtimes](runtimes/index.md): what a role's agents may use, its workspace level and web access,
+  and the MCP servers orbit proxies to them.
 - [Plans](plans/index.md): the requirements records, newest first.
 
 ## Concepts

@@ -19,7 +19,7 @@ consultant rather than you: rather than asking you to run code and paste the out
 asks the experimenter, saying in the same message what it's finding out and why, and carries on
 meanwhile, asking you only about your own machine or accounts. Any conversational role can
 consult the roles its `consults` field names (see `consults` under
-[Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)); the built-in
+[A role's fields](../configuration/role-fields.md)); the built-in
 `planner` consults the `experimenter`.
 
 ## The experimenter

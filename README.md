@@ -18,11 +18,11 @@ orbit chat -C ~/code/other            # or point it at another one
 orbit works from its top level, so a subdirectory picks the whole repository; the conversation
 notes the workspace at startup. Each project brings its own verification steps, worktree setup,
 roles and limits in its `.orbit/config.toml` (see [Verification steps](docs/verification/steps.md) and
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)); without one, nothing is verified and
+[`.orbit/config.toml`](docs/configuration/project-config.md)); without one, nothing is verified and
 no setup runs. `orbit init` starts one with every setting commented out at its default (see
-[Starting from the reference config](#starting-from-the-reference-config)), and
+[The reference config](docs/configuration/reference-config.md)), and
 `orbit config show` prints every setting in effect and where it came from (see
-[Seeing the configuration in effect](#seeing-the-configuration-in-effect)).
+[Seeing the configuration in effect](docs/configuration/config-show.md)).
 
 To develop orbit itself, work in a clone and run it with `uv run`:
 
@@ -50,6 +50,11 @@ uv run pre-commit install
   consultants and reports.
 - [Reviews](docs/reviews/index.md): lens reviews, the merge pass, findings and where their fixes
   go, batches and super reviews.
+- [Configuration](docs/configuration/index.md): roles and their fields, `.orbit/config.toml`, your
+  own `config.toml` and personal roles, the reference config and `orbit init`, and
+  `orbit config show`.
+- [Runtimes](docs/runtimes/index.md): what a role's agents may use, its workspace level and web
+  access, and the MCP servers orbit proxies to them.
 
 ## Usage
 
@@ -123,7 +128,7 @@ In the app:
 | `ctrl+r` | Run the tasks that haven't completed yet (without task checks, their work lands unverified; see [Verification steps](docs/verification/steps.md)) |
 | `ctrl+g` | Ask for a super review of the whole codebase now (works while tasks run; hidden while the `style-reviewer`, `drift-reviewer` and `scaling-reviewer` are all disabled) |
 | `ctrl+f` | Release the merge hold by hand, though the sets holding it haven't passed: after you confirm (`y` to release, `n`/`esc` to cancel), the work waiting lands (see [Merge holds](docs/verification/merge-holds.md); shown only while merges are held) |
-| `ctrl+o` | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (default, then its runtime's aliases: fable, opus, sonnet, haiku and those your `config.toml` adds, each with the id it resolves to muted beside it when that's another; see [Models and their aliases](#models-and-their-aliases); new tasks opened there default to it too) |
+| `ctrl+o` | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (default, then its runtime's aliases: fable, opus, sonnet, haiku and those your `config.toml` adds, each with the id it resolves to muted beside it when that's another; see [Models and their aliases](docs/configuration/models.md); new tasks opened there default to it too) |
 | `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [How agents reach orbit](#how-agents-reach-orbit)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |
 | `ctrl+y` | Pick the effort of the conversational role whose tab is shown, or the planner's on any other tab (unset, low, medium, high, xhigh, max; it's that role's own, so new tasks still start with effort unset); not while typing, where it's the prompt's redo |
 | `ctrl+e` | Pick the planner's depth, on any tab (default, naming the depth it gives, then technical, behaviour, product; see [How deep the planner asks](docs/planning/depth.md)); not while typing, where it moves to the end of the line |
@@ -142,651 +147,6 @@ In a picker, `j`/`k` (or the arrow keys) move and `enter` chooses. In the list o
 renames the highlighted session and `x` deletes it (see [The session picker](docs/sessions/session-picker.md)); in the list of
 workspaces, `x` removes the highlighted workspace (see [The workspace picker](docs/workspaces/workspace-picker.md)); in the list of
 reports, `x` deletes the highlighted report (see [Reports](docs/planning/reports.md)).
-
-### Roles and `.orbit/config.toml`
-
-Every task names a **role**, the kind of agent that takes it (`coder` unless it says otherwise).
-A role sets what the agent is told about its job, the skills it gets (see [Skills](#skills)),
-what it may use (which of orbit's tools it may call, what it may do in its workspace and whether
-it has the web), whether its claims of being done are verified, and an optional time limit. Its
-model, workspace level and web access are the defaults for tasks orbit queues in that role; a task
-you queue keeps its own settings. Built in, every one with web access:
-
-| Role | Tools | Verified | Default model / workspace | Skills |
-|---|---|---|---|---|
-| `coder` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `security` |
-| `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
-| `planner` | `propose_task`, `report_progress`, `save_report`, `list_reports`, `read_report` | no | default / `read` | `code-style` |
-| `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
-| `fit-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-fit` |
-| `bugs-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-bugs` |
-| `tests-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-tests` |
-| `logic-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-logic` |
-| `security-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `security`, `review-security` |
-| `performance-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-performance` |
-| `style-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-style` |
-| `drift-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-drift` |
-| `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
-
-The `reviewer` is the merge pass of each review, and the six per-commit lens reviewers its lenses
-(see [Lens reviews](docs/reviews/lens-reviews.md)); they share one instructions file, `lens-reviewer.md`, each looking
-through its own lens skill, and only the `bugs-reviewer` and the `security-reviewer` have
-`blocking_findings = true`. The `style-reviewer`, `drift-reviewer` and `scaling-reviewer` are the
-super review's lenses, sharing `super-lens-reviewer.md`: each reviews the whole codebase through
-its one lens, and later the fixes of the findings it raised, reporting findings for the merge pass.
-They replace the `super-reviewer` of earlier versions: a project file that sets anything under
-`[roles.super-reviewer]` is refused at load (`super-reviewer is now style-reviewer, drift-reviewer
-and scaling-reviewer.`).
-
-Every role also has `read_skill`, which reads the files of its agents' skills (see
-[Skills](#skills)); a role's `tools.orbit` naming it is refused (`read_skill comes with every role;
-leave it out of tools.`).
-
-What a role's agents may use is its `[roles.<name>.tools]` table:
-
-- `orbit`: the orbit tools its agents may call, the Tools column above; left out of a role of
-  your own, `get_task`, `complete_task`, `report_progress` and `give_up`.
-- `workspace`: what its agents may do in their workspace: `none`, `read` (the default), `write`
-  or `shell` (see the levels under [How agents reach orbit](#how-agents-reach-orbit)). The
-  `coder` and the `experimenter` have `shell`, every other built-in role `read`.
-- `web`: whether its agents may search and fetch the web, `true` by default, as it is for every
-  built-in role.
-- `mcp`: the external MCP servers its agents may use, none by default, each declared in an
-  `[mcp.<name>]` table (see [MCP servers](#mcp-servers)): a server's name for all its tools, or
-  `{ server = "github", tools = ["get_issue", "list_issues"] }` for the tools it lists.
-
-Each is merged across the layers on its own, as a role's other fields are, so a project can set
-one and keep the rest: this keeps the reviewer's orbit tools and web access, and takes away its
-workspace:
-
-```toml
-[roles.reviewer.tools]
-workspace = "none"
-```
-
-The `tool_access` and the list of orbit's tools in `tools` that roles had before are refused as
-the configuration loads, in the project's `.orbit/config.toml` or your `config.toml`, a line for
-each showing the new form: `roles.coder.tool_access is gone; write [roles.coder.tools] workspace
-= "shell", web = true.` (`off` was `workspace = "none", web = false`, `restricted` was `workspace
-= "read", web = true` and `full` was `workspace = "shell", web = true`), and `roles.coder.tools
-is now a table; write [roles.coder.tools] orbit = ["get_task", "complete_task"].`
-
-#### MCP servers
-
-A project declares the external MCP servers its roles may use in `.orbit/config.toml`, an
-`[mcp.<name>]` table each, and a role's `[roles.<name>.tools]` names those its agents may use.
-Orbit connects to them itself and offers the allowed tools as its own, so every runtime is held
-to the same list and every call is traced (see [Proxied tools](#proxied-tools)). A server is
-started by its `command`, or reached at its `url` over streamable HTTP.
-
-```toml
-[mcp.github]
-command = ["github-mcp-server", "stdio"]
-env = { GITHUB_TOKEN = "$GITHUB_TOKEN" }
-approve = ["create_issue"]
-
-[mcp.semgrep]
-url = "http://127.0.0.1:3010/mcp"
-headers = { Authorization = "Bearer ${SEMGREP_TOKEN}" }
-
-[roles.coder.tools]
-mcp = ["semgrep", { server = "github", tools = ["get_issue", "list_issues", "create_issue"] }]
-```
-
-A server's fields:
-
-- `command`, the program that starts it and its arguments, as a list, or `url`, the HTTP or
-  HTTPS URL of one already running: exactly one of them. A `url` is `https`, or plain `http` only
-  to this machine (`localhost` or a loopback address such as `127.0.0.1`), so credentials never
-  cross the network in the clear.
-- `env`: its environment variables, a table.
-- `headers`: the HTTP headers sent with every request to it, a table; only with `url`.
-- `shared`: whether the agents share one connection to it, rather than each having its own;
-  `true` by default.
-- `idle_minutes`: how long a connection it's idle on is kept, `10` by default.
-- `timeout_seconds`: how long a call to one of its tools may take, `300` by default.
-- `approve`: which of its tools' calls wait for your approval: none (`false`, the default), all
-  (`true`), or those a list names (see [Approving calls](#approving-calls)).
-
-A value in `env` or `headers` may reference a variable as `$NAME` or `${NAME}`, which orbit fills
-in from its own environment when it starts or connects to the server, else from
-`credentials.toml` in the config directory; text without a reference is passed as it is. So the
-file names a secret rather than holding its value.
-
-`credentials.toml` is a flat table of strings, one per variable:
-
-```toml
-GITHUB_TOKEN = "ghp_..."
-SEMGREP_TOKEN = "..."
-```
-
-A variable set in orbit's environment wins over the file, which is read only for a variable the
-environment doesn't set. Orbit reads the file afresh each time it starts or connects to a server
-that needs it, so an edit applies to the next start without restarting orbit, keeps nothing of it
-past that start, and puts its values in no log, span or agent's environment. The file must be
-readable and writable by you alone (`chmod 600`), in a directory others can't write to; a missing
-file is no error, whoever can write to its directory. A file your group or others can read or write is refused, and nothing is read
-from it (`/home/you/.config/orbit/credentials.toml must be private: chmod 600 it.`), as is one
-that isn't valid TOML, naming the file and the line, or that holds a value that isn't a string,
-naming its key. A refused file fails the start of each server needing a variable the environment
-doesn't set, saying both why (`MCP server github failed: GITHUB_TOKEN isn't set in orbit's
-environment or credentials.toml. /home/you/.config/orbit/credentials.toml must be private: chmod
-600 it.`), with a notice to the workspace once per failure streak, like other server failures.
-
-A server's name is a plain name of at most 64 letters, digits, `-` and `_`, without `__`, which
-parts a server's name from its tools' in the names agents see, not ending in `_`, which would blur
-where that `__` is, and isn't the name of one of orbit's tools. Anything else is refused as the configuration loads, naming the server and the file: a
-name that breaks those rules (`mcp.get_task: get_task is one of orbit's tools; give the server
-another name`), both `command` and `url` or neither (`mcp.github: a server has either a command
-or a url`), plain `http` to another machine (`mcp.semgrep: url must use https unless it's on
-this machine.`), `headers` with a `command`, or a field a server doesn't have. So is a role naming a
-server that isn't declared (`roles.coder.tools.mcp: nope isn't a declared MCP server; the declared
-ones are github, semgrep.`), the same server twice, or an empty `tools` list. A tool `approve`
-lists must be one some role allowing the server can call: when every role allowing it lists its
-tools and none lists that one, it's refused (`mcp.github.approve: create_issue isn't a tool any
-role allowing github lists; they list get_issue.`).
-
-`tools.mcp` is merged across the layers as one field, as a role's others are. Your `config.toml`
-may set a declared server's `command`, `url`, `env` and `headers` for your machine (see
-[Your machine's model, effort and runtime](#your-machines-model-effort-and-runtime)). Orbit reads
-the servers as it opens the workspace, so a change takes effect the next time it opens, as the
-rest of the configuration does.
-
-#### Proxied tools
-
-An agent's tool list, from orbit's MCP server, holds orbit's tools for its role, none of the
-others, and then each tool its role allows from the servers it names, by the name
-`<server>__<tool>`, with the server's own description and input schema. A tool name may have
-only letters, digits, `.`, `_` and `-`, at most 128 characters in all, so a server's tool named
-otherwise is offered with each other character turned into `_` (`get issue!` becomes
-`github__get_issue_`), and a name too long is cut and ends in a short hash of the whole. So does
-a name that had characters replaced and is then the same as another of the server's tools'
-(`get issue` beside `get_issue` is offered as `github__get_issue-` and eight hex digits, while
-`get_issue` keeps `github__get_issue`), so each name stands for one tool. A call to it goes to
-the server by its own name. A call to a proxied tool the agent's role doesn't
-allow, or to one of orbit's tools it lacks, is refused (`roles.coder doesn't allow
-github__create_issue.`), and the refusal is recorded on the agent's span. A role without `mcp`
-sees orbit's tools for its role, and nothing is connected to for it.
-
-Orbit connects to a server the first time an agent's tool list or call needs it, keeps the tools
-it offers for as long as the connection lasts, and closes the connection once it has gone
-`idle_minutes` without calls; the next call connects again. A `shared` server has one connection
-for the workspace, started in a neutral directory of its own in the state directory
-(`mcp/<workspace id>/<server>`), so no agent's server edits your checkout. With `shared = false`,
-each agent gets its own, started in the agent's own workspace directory, and stopped when the
-agent's run ends. A server started by a `command` is a process of orbit's, given only `PATH` and
-`HOME` from orbit's environment and then its `env`, its `$NAME` and `${NAME}` references filled
-in from orbit's environment, else `credentials.toml`, as it starts; a variable that isn't set fails the start
-(`GITHUB_TOKEN isn't set in orbit's environment or credentials.toml.`). A server at a `url` is
-reached over streamable HTTP and sent its `headers` with every request, their references filled
-in the same way as orbit connects, a variable that isn't set failing the connection with the same
-message. Agents never see these values, and orbit puts them in no log or span. Connecting, and a
-call, waits at most the server's `timeout_seconds`.
-
-On first connecting to a server, orbit gives a notice for each tool a role's list names that the
-server doesn't offer (`github offers no tool create_isue, which roles.coder.tools.mcp names.`);
-agents never see that tool. A server that fails to start, crashes, doesn't answer in time,
-drops the connection or sends a reply orbit can't read fails the call with the reason, and its
-connection is dropped, so the next call starts it afresh. So does a server at a `url` that refuses the connection, fails the TLS
-handshake or answers with an HTTP error status; one answering 401 or 403 says so (`MCP server
-semgrep refused orbit's credentials (HTTP 401).`). The first failure gives a notice (`MCP server github failed: it exited
-with status 1. Agents' calls to it return errors until it starts.`), and the failures after it
-none, until a call it answers ends the streak. When an agent's run ends, its calls in flight are
-cancelled; when the workspace closes or orbit exits, every connection is closed, the servers
-orbit started are stopped (terminated, then killed), and the calls in flight are answered with
-an error. If listing the proxied tools fails unexpectedly, orbit reports the error and the agent
-still gets its orbit tools, with none proxied.
-
-#### Approving calls
-
-A call to a tool whose server has `approve = true`, or whose name is in the server's `approve`
-list, is held before it goes to the server, and every frontend viewing the session asks, in the
-same modal as consultations past their limit (and queued with them): `The coder wants to call
-github__create_issue with {"title": "Flaky test"}.`, its arguments as JSON, each long value cut
-short, with **a** Allow and **d** Deny. Allowed, the call goes to the server and the agent gets
-its answer as usual; denied, the agent is told `The user declined github__create_issue.` and the
-server never sees the call. The first answer from any frontend applies and closes the others';
-a read-only view of another session shows nothing to decide. A call held for an hour with no
-frontend connected expires, declined, with the same answer to the agent. When the agent's run
-ends, or you cancel the agent, while its call is held, the call is withdrawn and answered, and
-the question closes; leaving the session, or orbit closing, declines every call held. Each held
-call's `orbit.mcp.call` span records how it was settled and how long it waited (see
-[docs/telemetry.md](docs/telemetry.md)). Calls to a server's other tools are never held.
-
-The `experimenter` is a conversational role the planner consults (see `consults` below) and you
-can talk to on its own tab: it runs what it's asked to learn, such as how a library behaves, in a
-throwaway `copy` of the project that's never merged, with the network and packages it needs, and
-answers with what it observed; it saves a report when a finding will matter later. Its turns run
-in its own `experimenter` lane, for at most 30 minutes each. Rather than asking you to run code
-and paste the output, the planner asks the experimenter and carries on meanwhile, asking you only
-about your own machine or accounts.
-
-The built-in roles are data shipped with the package in
-[`src/orbit/agent/external/instructions/`](src/orbit/agent/external/instructions/) and read when
-orbit starts: `roles.toml` has a `[roles.<name>]` table for each, with the fields above, and its
-`instructions` name the Markdown file beside it that the role is told (for example `coder.md`). A
-project can still replace a role's instructions with `instructions` in `.orbit/config.toml`: one
-line ending in `.md` is the path of a Markdown file under `.orbit/` whose text the role is told
-(`instructions = "roles/coder.md"` reads `.orbit/roles/coder.md`), and anything else is the text
-itself. Only a file a role's `instructions` names is read, so a `.orbit/roles/reviewer.md` that
-none names changes nothing; one that's missing or can't be read is refused, naming the file and
-the role. `orbit init --roles` copies the built-in instructions there for you to start from (see
-[Starting from the reference config](#starting-from-the-reference-config)).
-
-A role also says which lane runs it, where it works, whether you talk to it, whether its work
-merges, whether it's enabled, whether it may report blocking findings, how hard its agents think
-and what they run on:
-
-- `lane`: the lane that runs the role's agents, a plain name of letters, digits, `-` and `_`. Each
-  lane of the enabled roles that aren't conversational runs the next task on the task list whose
-  role is in it, beside the others: one at a time, but for the review lane, which runs up to
-  `review_slots` at once (see [Lens reviews](docs/reviews/lens-reviews.md)). The lane whose roles merge (`work` for the
-  built-in roles; `work` too if none does) runs its tasks when you press `ctrl+r`, and `ctrl+s`
-  holds it. Every other lane, such as `review`, starts a task as soon as one is queued for it
-  (added, accepted or edited), and `ctrl+r` runs what waits there too; `c` on one of its agents
-  in the agents pane stops just that agent's task, the protocol's `CancelTurn` for the lane stops
-  every task running in it, and either way the lane goes on with the tasks still waiting. While the work lane waits out a runtime's usage limit or outage, no lane starts a
-  task whose role runs on that runtime; each runs its tasks on other runtimes meanwhile, and the
-  ones it skipped once the pause ends or `ctrl+s` cancels its wait (see
-  [Pauses](docs/tasks/pauses.md)). Each lane shows in the
-  Snapshot's `busy`, by name. On the task list, each task is tagged with its role, then its lane
-  when that isn't `work`, and `L` narrows the list to each lane in turn (see [What a task's row shows](docs/tasks/task-rows.md)). Orbit's reviews
-  run in one lane, the one the enabled review roles (the lens reviewers, per-commit and the super
-  review's, and the `reviewer`) share, so the config is refused, naming them and their lanes, if
-  they're in different lanes, the merging lane included; a disabled one can be in any lane. With
-  the `reviewer` disabled, reviews run in the first enabled lens reviewer's lane, the per-commit
-  ones first.
-- `workspace`: where its agent works, in whichever lane runs it: `worktree` (the coder's separate
-  worktree, readied for each task as
-  [Where tasks run](docs/tasks/worktree.md) says),
-  `snapshot` (a fresh read-only snapshot of the base commit under `.git/orbit`, made for each run
-  and dropped after it), `checkout` (your checkout, read in place), `none` (a new, empty
-  temporary directory, `orbit-agent-…` in the system's temporary directory, made for each run and
-  removed after it, however the run ends) or `copy` (a writable copy of the base commit under
-  `.git/orbit/copies`, with the project's `setup` run in it; outside a git repository, or with
-  `--no-worktree`, a copy of the workspace's directory, without `.orbit/` and `.git/`, under
-  `copies/<workspace id>` in orbit's state directory, set up there; never your checkout, and it
-  never merges). A task in a `copy` role gets a fresh copy for each run, removed after it. A
-  conversational role's copy is made at its conversation's first turn, reused by the turns after
-  it and recorded in the session, so it survives switching sessions and restarting orbit; it's
-  removed when you reset the conversation (ctrl+n), or once its role's `copy_ttl_hours` have
-  passed since the conversation's last turn, checked as orbit starts, for every saved session's
-  copies, along with copy folders no session records, and every hour while it runs; the next turn
-  makes a new one. Only work done in the worktree can land: a task in
-  another workspace commits nothing, even in the work lane. A temporary directory that can't be
-  made ends the task in error before an agent starts (`Couldn't make a temporary directory: …`).
-  Orbit's own reviews of the commits that land still run in a snapshot of the last commit they
-  review, whatever the reviewers' `workspace`; a `reviewer` task you add works in its role's. A
-  conversational role's run, the planner's included, is its whole conversation: its snapshot or
-  directory is made on its first turn and kept for the turns after, as Claude Code resumes a
-  conversation only from the directory it ran in, until the conversation ends with the session or
-  a reset; a turn whose temporary directory can't be made ends in error, and the next tries
-  again. Outside a git repository, or with `--no-worktree`, `worktree` and `snapshot` work in
-  place. Tasks in a role with `workspace = "worktree"` count toward `max_coders` (see Taking turns
-  under [Serving the control plane](#serving-the-control-plane)).
-- `conversation`: whether you talk to it, as you do the planner, rather than it taking tasks.
-  Each enabled conversational role has a seat of its own: its own conversation, which the session
-  saves and carries on when you open it again, unless the role now runs on another runtime (see
-  [Resetting the planner](docs/planning/resetting.md)), and which resetting it ends alone; its own model,
-  workspace level, web access and effort, saved with the session; and its turns in its own lane, so it answers
-  while the planner does. Conversational roles that share a lane take turns in it: a message to
-  one while another there answers is refused, naming the one answering (`The planner is already
-  answering.`), and the lane shows busy until no turn in it runs; on its tab, `enter` then says
-  the one answering is busy (`Architect is busy`), or the role shown is, when the TUI doesn't
-  know who answers, as when it opens a session mid-turn. It's listed as conversational
-  in the Catalog, and its lane in the Catalog's lanes and the Snapshot's `busy`. Each other conversational role has a pinned tab after the built-in roles':
-  `ctrl+t` goes to the planner's
-  tab, then each other conversational role's in turn, then back to the tab you were on. On a
-  conversational role's tab, the prompt talks to that role, `ctrl+x` stops
-  its turn, `ctrl+n` resets it (its role isn't read again, unlike the planner's), and `ctrl+o`,
-  `ctrl+l` and `ctrl+y` pick its settings. The protocol's `SendMessage`, `ResetConversation`,
-  `CancelTurn` and `UpdateSettings` reach it too (see [docs/protocol.md](docs/protocol.md)).
-- `merge`: whether its finished work is committed and merged.
-- `enabled`: whether it runs at all. A disabled role is left out of the Catalog's agents, and its
-  lane out of the Catalog's lanes and the Snapshot's `busy` unless an enabled role shares it. A
-  disabled lens reviewer's trigger queues nothing, so the review waits only for the lenses
-  queued; reviews of the work that lands are queued only while some enabled trigger guarded by
-  `review-rounds` can fire, so with every lens reviewer disabled (and no trigger of your own)
-  none is. A disabled `reviewer` queues no merge pass, and a disabled super-review lens is left
-  out of each super review, which queues the others; with all three disabled there are no super
-  reviews, however many commits land, and the `super-review` trigger leaves the Catalog, hiding
-  `ctrl+g`, and firing it is then refused as an unknown trigger. A message to a disabled
-  `planner`, or resetting its
-  conversation, is refused (`planner is disabled in this project's configuration.`), as are adding
-  a task in a disabled role, editing one into it or accepting a draft in it, naming the role, and
-  `ctrl+r` while a task in one is still to run. Nothing runs such a task, which stays on the task list until you edit or
-  remove it, and a failing startup check adds no draft while the `coder` is disabled. Nor can
-  agents add coder tasks then: a reviewer's `suggest_task` and a conversational role's
-  `propose_task` get an error reply naming the `coder` as disabled, adding nothing to the task
-  list or the review's batch. A disabled `planner`'s settings can still be picked with `ctrl+o`,
-  `ctrl+l` and `ctrl+y`, as new tasks start with its model, workspace level and web access.
-- `blocking_findings`: whether its agents may report a finding as `blocking` with
-  `report_finding` (see [Findings](docs/reviews/findings.md)); left out, they may report only `normal` ones.
-- `effort`: how hard its agents think: `low`, `medium`, `high`, `xhigh` or `max`, the levels
-  `claude --help` lists; any other value is refused, listing those. Left out, the effort your `config.toml`'s `[roles.<name>]` or `[roles]`
-  sets, if it sets one (see [Your machine's model, effort and runtime](#your-machines-model-effort-and-runtime)), else the CLI's default.
-  Like its model, workspace level and web access, it's the default for tasks orbit queues in the role, and what
-  the task editor fills in when you pick the role, and is saved with them and the session. An agent runs with its task's effort, or for a conversational
-  role its session's, and otherwise with its role's, passed to the CLI as `--effort`; with none,
-  no flag is passed and the CLI's default applies. A model on Kiro may ignore it, which the
-  conversation notes (see [Running agents on Kiro](#running-agents-on-kiro)). `CLAUDE_CODE_EFFORT_LEVEL` is removed from
-  every agent's environment, so one set where orbit runs never overrides orbit's setting or the
-  CLI's default.
-- `depth`: how deep the planner's questions go: `technical`, `behaviour` or `product` (see
-  [How deep the planner asks](docs/planning/depth.md)); left out, `behaviour`, and your own
-  `config.toml`'s `[roles.planner] depth` wins over it. Only `[roles.planner]` may set it: on any other role, built in or your own, it's refused (`roles: the
-  role 'coder' can't set depth: depth applies only to the planner`), and any other value is
-  refused, listing those three.
-- `runtime`: the runtime its agents run on. This version of orbit knows two: `claude` (Claude
-  Code, the `claude` CLI), which every role runs on unless it says otherwise, and `kiro` (Kiro,
-  the `kiro-cli` CLI; see [Running agents on Kiro](#running-agents-on-kiro)); any other value is
-  refused, naming the role: `roles.coder.runtime = "nope": this version of orbit knows the
-  runtimes claude, kiro.`. Your `config.toml` can set it for every role or for one (see
-  [Your machine's model, effort and runtime](#your-machines-model-effort-and-runtime)), and
-  `--runtime NAME` on `orbit chat` or `orbit serve` sets it for a run. Orbit starts agents only on
-  the runtimes its enabled roles run on, once it finds each one's executable on your `PATH`; one
-  that's missing stops `orbit chat` with status 2 before anything runs, naming the roles, the
-  runtime and what to install (`Roles planner, coder, reviewer use
-  the runtime claude, but claude isn't on PATH. Install Claude Code, or set those roles' runtime
-  to one you have.`), and makes a workspace `orbit serve` can't open. The Catalog lists each
-  role's `runtime`, and telemetry's `orbit.runtime` is it. Each runtime says what it can do:
-  carry a conversation on (resume), report what its agents' turns cost (usage), give its agents
-  web access, and which workspace levels and levels of `effort` it takes; Claude Code and Kiro can
-  do all of it, at every level.
-  Each runtime also takes its own models (see [Models and their aliases](#models-and-their-aliases)).
-  An enabled role asking for more than its runtime can do is refused as the configuration
-  loads, before anything runs, naming the role, the runtime, what it asks for and what the
-  runtime takes. For a runtime `lite` that took only the workspace level `read`, no effort and
-  couldn't resume, that's a workspace level its `tools.workspace` asks for that it doesn't take
-  (`roles.coder asks for workspace_level "shell", but its runtime lite accepts only
-  workspace_level "read".`), web access, for a runtime without it (`roles.reviewer asks for web =
-  true, but its runtime lite doesn't support web access.`), an `effort`
-  it doesn't take, the role's own or the one your `config.toml` sets for every role
-  (`roles.reviewer asks for effort "max", but its runtime lite accepts no effort setting.`, or,
-  for a runtime taking some, listing those), and `conversation = true` (`roles.planner asks for
-  conversation = true, but its runtime lite doesn't support resume.`). A runtime that doesn't
-  report usage is fine: its agents' turns report none, and the task list shows `usage unknown`
-  on their tasks' rows rather than what they spent. A runtime's usage limit or API outage pauses
-  only its own tasks, and the work lane, which keeps its order (see
-  [Pauses](docs/tasks/pauses.md)). A session saves each conversational role's
-  conversation with the runtime it ran on, as only that runtime can carry it on: once the role
-  runs on another runtime, the session still opens, but messages to the role are refused until
-  you reset its conversation (see [Resetting the planner](docs/planning/resetting.md)).
-- `consults`: the other conversational roles a conversational role may consult, by name;
-  none by default, but the built-in `planner` consults the `experimenter`. A disabled role is left out of others' consults
-  (so disabling the `experimenter` alone just takes it out), and a disabled role's own consults
-  aren't checked. It's refused on a role that isn't conversational, naming a role that isn't
-  another conversational role, and in a cycle (`architect` consulting the `planner` while
-  the `planner` consults `architect`), naming the roles. A role with `consults` gets the orbit
-  tool `consult(role, message)`, which returns at once (`Asked the experimenter (consultation
-  1); its reply will arrive as a message.`); the consultation waits in the consulted role's line,
-  in order with your own messages to it, and runs as one of its turns. That turn's last message
-  is the reply: it reaches the asking role as a message (`Experimenter's reply to '<first line>'
-  (consultation 1):` and the reply), starting its turn at once if it's idle, or after its turn
-  and any message of yours waiting for it, several replies waiting together in one turn. The
-  asking role always hears back: a consultation that can't reply reaches it the same way as
-  `The experimenter's consultation '<first line>' was interrupted: <why>.`, `<why>` being `it was
-  cancelled` (ctrl+x on the consulted role's tab), `it failed: <error>`, `Claude's usage limit
-  was reached` or `Claude's API wasn't answering` (naming the role's runtime), `the session was
-  switched` or `orbit restarted`. Consultations pending are saved with the session, and those
-  a switch or orbit stopping interrupted are answered so when the session opens again. A
-  message you send to a role busy with a consultation or a reply, or with one waiting, waits its
-  turn too, rather than being refused. The asking role's tab (and All) shows each consultation:
-  `→ Asked Experimenter: <first line>` once asked, ending in ` (2nd in line)` while it waits
-  behind others, updated in place as it moves up; then, once answered, `↩ Experimenter's reply
-  to '<first line>' · N lines` with the reply's first three lines, where enter opens the whole
-  reply in the detail pane, or, for one interrupted, the line `↩ Experimenter's consultation
-  '<first line>' was interrupted: <why>`. The consulted role's own tab shows its turn like any
-  other.
-- `consult_limit_per_hour`: how many consultations it may start in a rolling hour, 6 by default;
-  0 means no limit, and a negative number is refused. Past it, a consultation is held and every
-  frontend viewing the session asks: `The planner wants to ask the experimenter: '<first line>'.
-  It has asked 6 times this hour.`, with **a** Allow, **h** Allow for the rest of the hour (the
-  role then consults freely for an hour from your approval, and its other consultations held
-  start too, closing their questions) and **d** Deny. The first answer from
-  any frontend applies and closes the others'. A denied consultation reaches the asker as
-  interrupted (`you declined it`); one held for an hour with no frontend connected expires the
-  same way (`it expired waiting for approval`).
-- `copy_ttl_hours`: how long, in hours, a conversational role working in a `copy` keeps its copy
-  after its conversation's last turn, 24 by default; it must be a number more than 0
-  and at most 23,999,999,999 (the hours a timedelta holds).
-- `skills`: the skills its agents get, by name, orbit's own or the project's in `.orbit/skills/`
-  (see [Skills](#skills)); none by default, but the built-in roles get those in the table above.
-  A project's list replaces a built-in role's whole, so `[roles.reviewer] skills = ["code-style"]`
-  gives the reviewer just `code-style`, and `skills = []` none. Every skill a role names must be
-  one, whether the role is built in, yours or the project's, enabled or not: a name that isn't
-  stops the workspace from opening with a configuration error naming the file that set the list,
-  the project's `.orbit/config.toml` or your user config, the role and the name, and listing the
-  skills (`roles.coder.skills names pyton, which isn't a skill; the skills are application,
-  code-style, …`).
-
-In the TUI, the task editor's **Role** field picks a task's role among the roles enabled in the
-session's workspace that aren't conversational, each shown with its lane (`Coder · work`) and a
-personal role marked `personal` (`helper · helper · personal`), and fills in the role's model,
-workspace level, web access and effort as that workspace configures them; its **Effort** field sets the task's own effort, or leaves it unset for the
-role's (see [The task editor](docs/tasks/task-editor.md)). `ctrl+y` picks the effort of the conversational role whose tab is
-shown, or the planner's elsewhere, as `ctrl+o` and `ctrl+l` pick its model and workspace level.
-
-The `coder` works in lane `work` in a `worktree` and merges; the `reviewer` and the lens reviewers work in `review` on a
-`snapshot`; the `planner` works in `planner` in your `checkout`, in conversation; all are enabled
-and run on `claude`, and none sets an effort.
-A role whose fields don't go together is refused, naming the role and the rule: `merge = true`
-needs `workspace = "worktree"` and `verify = true`; `verify = true` needs `merge = true`, as checked
-work that doesn't merge would vanish once put aside; `workspace = "checkout"` can't have
-the workspace level `write` or `shell` in its `tools.workspace`, as the agent could
-edit your tree (`workspace = "checkout" can't have the workspace level "shell"`); `conversation = true` needs
-`get_task` left out of its `tools.orbit`, `merge = false`, `verify = false` and a
-workspace other than `worktree`; and no role that isn't conversational may share a conversational
-role's lane; a role that isn't conversational needs `get_task` in its `tools.orbit` to fetch its task.
-There's one worktree, so every enabled role with `workspace = "worktree"` must share
-one lane, or the config is refused, naming the roles and their lanes.
-
-An agent calling a tool its role doesn't have gets an error reply (the CLI only allows its role's
-tools, too, and orbit's others are disallowed so the agent doesn't see them); an agent still
-working when its role's time runs out is stopped and the task fails. The planner's limit applies to
-each of its turns: one that runs out of time is stopped and ends in error, and the next prompt
-carries on the conversation.
-
-A project can change these, orbit's limits, its verification steps (see
-[Verification steps](docs/verification/steps.md)) and its worktree setup (see
-[Where tasks run](docs/tasks/worktree.md)), in
-`.orbit/config.toml`. A role it names that's built in keeps the fields it doesn't set; any other
-name adds a role, which must set `instructions` and otherwise gets `get_task`, `complete_task`,
-`report_progress` and `give_up` as its orbit tools, the workspace level `read` with web access, the default model, its
-claims verified, no time limit, the coder's lane `work`, `worktree`, no conversation and
-enabled, no effort, the runtime `claude` and no skills. A role that doesn't set `merge` merges if it can, being verified and in a
-worktree, and a built-in role whose `verify` or `workspace` the file changes without setting
-`merge` follows the same rule, so `[roles.coder] verify = false` alone stops the coder merging. One
-in another workspace must set `verify = false`, and one with `verify = false` doesn't merge, and
-can't be made to. Every other field is optional. A role's name is a plain name of letters, digits,
-`-` and `_`, as a lane's is, since `orbit config show` keys a role's settings by it between dots
-(`roles.qa-lead.model`): one that isn't, such as `[roles."qa.lead"]`, is refused, naming its key
-and the file (`roles.qa.lead: a role's name is a plain name: letters, digits, - and _`).
-
-Every setting a project can change, with its default and what it does, is in orbit's reference
-config, [`reference/config.toml`](src/orbit/agent/external/reference/config.toml), shipped with
-orbit and generated from its own settings, roles and triggers, so it keeps up with them. `orbit init` writes
-it to `.orbit/config.toml`, every setting commented out at its default for you to uncomment what
-you change; `--update` adds the settings an older file doesn't mention, never changing a line of
-it; `--force` replaces the file, keeping the old one as a numbered backup (`config.toml.bak.1`,
-`.bak.2`, …); and `--roles` copies the built-in roles' instructions to `.orbit/roles/` with the
-line, commented out, that switches each role to its copy (see
-[Starting from the reference config](#starting-from-the-reference-config)). Its last sections, for
-a later version of orbit, are commented out and refused while uncommented (see below). Orbit's
-own [`.orbit/config.toml`](.orbit/config.toml) is the worked example: the reference with orbit's
-seven verification steps and its setup filled in, under its own comments on why.
-
-`orbit chat` reads `.orbit/config.toml` at startup, and `orbit serve` at startup and as a frontend
-adds a workspace; each refuses an invalid one, naming each problem by its key, with list entries
-counted from 1 as in `orbit config show` (for example
-`roles.coder.tools.workspace: Input should be 'none', 'read', 'write' or 'shell'`, or
-`verification.steps.1.command: Field required` for a first step without a command). The
-settings of a later version of orbit, which the reference config shows commented out, are
-refused while uncommented, naming the first: a `[models.<name>]` table, as in `[models.local]
-isn't supported by this version of orbit yet; it's in the reference config for a later version.
-Leave it commented out.`
-
-#### Your machine's model, effort and runtime
-
-Which models, how much effort and which runtimes a machine can run is yours to say, not each
-project's: the `[roles]` table in your `config.toml` in the config directory (see
-[Where orbit keeps things](docs/storage/where.md)) sets `model`, `effort` and `runtime` for
-every role, and a `[roles.<name>]` table sets them for one role, in every repository orbit runs
-in. `[roles.planner]` may also set the planner's `depth` (see
-[How deep the planner asks](docs/planning/depth.md)):
-
-```toml
-[roles]
-model = "haiku"     # every role's model
-effort = "low"      # every role's effort
-runtime = "claude"  # every role's runtime
-
-[roles.planner]
-model = "opus"      # the planner's
-depth = "product"   # how deep the planner asks
-```
-
-Each of a role's fields comes from the most specific place that sets it: the project's
-`.orbit/config.toml` for that role, then your `[roles.<name>]`, then your `[roles]`, then the
-roles shipped with orbit, then orbit's defaults. So above, every role runs on `haiku`, the
-super-review lenses' `opus` from the package included, unless the project sets a role's model; the
-planner runs on `opus` unless the project sets the planner's; and a project's
-`[roles.planner] model = "sonnet"` wins over both. Without a `[roles]` table, roles are just the
-project's over orbit's. A `[roles.<name>]` table that sets only `model`, `effort` and `runtime`
-for a role neither orbit nor the project has changes nothing; one that sets any other field
-defines a personal role (see [Your personal roles](#your-personal-roles)).
-
-The planner's `depth` is the one exception: yours wins over the project's, so above the planner
-asks at `product` depth even if the project sets `[roles.planner] depth = "technical"`. A
-project's depth is only a default for those who haven't set their own; `orbit config show roles.planner.depth` names the file the depth in effect came
-from.
-
-A run's `--runtime NAME`, on `orbit chat` or `orbit serve`, is the runtime of every role that
-doesn't name its own, in the project's `.orbit/config.toml` or in a `[roles.<name>]` of yours:
-it wins over orbit's `claude` and your `[roles]` `runtime`, but a role's own runtime wins over it,
-so a project that puts one role on a runtime keeps it there. A name this version of orbit doesn't
-know stops it with status 2, naming those it does (`--runtime nope: this version of orbit knows
-the runtimes claude, kiro.`). `orbit chat` joining an `orbit serve` refuses it, as the server's runs
-take their runtime from `orbit serve`'s.
-
-Only `model`, `effort` and `runtime` of orbit's own roles, and the planner's `depth`, belong to
-your machine: any other field of one, such as `[roles.coder] verify = false`, is refused, naming
-the file, the key and that it belongs in the project's `.orbit/config.toml`, so your machine can't
-turn off a project's verification; so is any other field in `[roles]` itself. `depth` in `[roles]`,
-or in a `[roles.<name>]` for any role but the planner, built in or your own, is refused, naming
-the file and the key (`roles.coder.depth: depth applies only to the planner`). `effort` takes the
-levels a role's does, and `depth` takes `technical`, `behaviour` and `product`; any other value of
-either is refused, listing them; `runtime` takes the runtimes this version of orbit
-knows, and any other is refused, naming the key (`roles.runtime = "nope": this version of orbit
-knows the runtimes claude, kiro.`). A `[roles.<name>]` table names its role as a project's does, with
-a plain name of letters, digits, `-` and `_`, and one that doesn't is refused, naming the file and
-the key. `[[skills]]` and `[triggers.<name>]` belong in the project's `.orbit/config.toml` too,
-and are refused as a role's field is (see [Skills](#skills) and [Triggers](#triggers)).
-
-An MCP server the project declares (see [MCP servers](#mcp-servers)) may be pointed at your
-machine's copy: an `[mcp.<name>]` table in your `config.toml` sets its `command`, `url`, `env`
-and `headers`, each replacing the project's value; setting `command` or `url` replaces how the
-server is reached, so the project's other one is dropped, and setting `command` drops the
-project's `headers` too, as only a `url` takes them:
-
-```toml
-[mcp.github]
-command = ["/opt/bin/github-mcp", "stdio"]
-```
-
-It sets nothing else of a server: any other field is refused, naming it and that it belongs in
-the project's `.orbit/config.toml`. Nor can it add a server: one the project doesn't declare is
-refused (`mcp.other: the user config can't add servers; declare it in .orbit/config.toml.`), after
-your `config.toml`'s path. A personal role naming a server the project doesn't declare is refused
-the same way, naming the role. `orbit chat` reads
-your `config.toml`'s roles as it opens its workspace, and `orbit serve`, with the config directory
-of the account it runs as, as it opens each workspace it serves; both read them again, with the
-project's, when the planner is reset. An invalid one is refused as an invalid
-`.orbit/config.toml` is: it stops `orbit chat` with status 2, and a workspace `orbit serve` can't
-open.
-
-#### Models and their aliases
-
-A model is an alias or a full id, and which names are which is up to the role's runtime. Each
-runtime has a table of aliases, each resolving to the id its agents are given: orbit ships
-them in `runtimes.toml`, beside the built-in roles' `roles.toml`: Claude's pass `fable`, `opus`,
-`sonnet` and `haiku` through as they are, for Claude Code to resolve to the latest model of each
-family, and Kiro's are `auto`, `sonnet` (`claude-sonnet-4.5`) and `haiku` (`claude-haiku-4.5`).
-Your `config.toml` adds aliases, or changes what one resolves to, in a
-`[runtimes.<name>.models]` table for a runtime this version of orbit knows:
-
-```toml
-[runtimes.claude.models]
-fast = "claude-haiku-5-5"  # a new alias
-opus = "claude-opus-5-5"   # opus pinned to one model
-```
-
-Any other name is a full id if its runtime says it looks like one: on Claude, one starting with
-`claude-`, such as `claude-sonnet-5-5`, is given to Claude Code as it is; on Kiro, one of
-lowercase letters, digits, dots and dashes with at least one dash, such as `glm-5`. A role's
-`model`, the
-project's or the one your `[roles]` or `[roles.<name>]` sets, must be an alias or a full id its
-runtime takes, or the configuration is refused as it loads, naming the role, the model and the
-aliases: `roles.reviewer.model = "sonet": the runtime claude takes the aliases fable, opus,
-sonnet, haiku or a full id starting with "claude-".`, after the path of the file that sets it;
-when your `config.toml` sets the role's runtime and the project doesn't set its model, your
-`config.toml` is named, as it is when a role asks for what a runtime it sets can't do in a field
-the project doesn't set (the project file is named for the fields it sets); a run's `--runtime` stands in for your `[roles] runtime`, so
-refusals of roles running on it name your `config.toml` followed by ` with --runtime <name>`, and
-your `config.toml`'s other errors name it alone;
-your all-roles `[roles] model` is named once, as `roles.model`. A `[runtimes.<name>]` table for a runtime
-this version of orbit doesn't know is refused, naming it (`runtimes.nope: this version of orbit
-knows the runtimes claude, kiro.`), as is one setting anything but `models`. `[runtimes]` is yours
-alone: a project's `.orbit/config.toml` setting it is refused (`runtimes: Extra inputs are not
-permitted`).
-
-The model pickers, `ctrl+o` and the task editor's **Model**, offer `default`, then the aliases of
-the runtime's models, in order, each with the id it resolves to muted beside it when that's
-another, as in `fast  claude-haiku-5-5`. A task you add or edit, or a conversational role's
-settings, with a model its role's runtime doesn't take is refused, naming the aliases
-(`coder's model "sonet" doesn't resolve: the runtime claude takes the aliases fable, opus, sonnet,
-haiku or a full id starting with "claude-".`). An agent is launched with the id its model
-resolves to, so with the table above a task on `fast` runs Claude Code with `--model
-claude-haiku-5-5`. A model that no longer resolves, such as a task's saved with an alias you've
-since taken out of your `config.toml`, or one `--model` gives, fails the agent's run as it starts,
-saying why. `--model` takes an alias or a full id, and its help lists Claude's aliases.
-
-orbit reads the alias tables once, as it opens the workspace, and keeps them until it restarts:
-resetting the planner rereads your `config.toml`, aliases included, and refuses a model the tables
-as they are now don't resolve, such as an alias you've taken out since; and the reread model must
-also be one the tables orbit opened with resolve, so one they don't, such as an alias you've added
-since, keeps the planner's role too, naming the model and the aliases.
-
-#### Your personal roles
-
-Roles of your own go with you to every repository: a `[roles.<name>]` table in your
-`config.toml` naming a role orbit doesn't ship, and setting more than its `model`, `effort` and
-`runtime`, defines a **personal role**, available in every workspace orbit opens with that config directory.
-It may set every field a role in `.orbit/config.toml` may, and is held to the same rules: like a
-role a project adds, it must set `instructions` and gets the same defaults for the rest (the
-coder's lane `work`, `worktree` and so on), and your `[roles]` `model`, `effort` and `runtime`
-apply beneath its own. Its `instructions` naming a Markdown file are read from the config directory:
-
-```toml
-[roles.helper]
-instructions = "roles/helper.md"  # the text of roles/helper.md in the config directory
-lane = "helper"
-workspace = "snapshot"
-merge = false
-verify = false
-```
-
-A personal role is checked with the rest of the workspace's roles, too: one that breaks a rule
-across roles that the others keep, such as `workspace = "worktree"` in a lane of its own beside
-the coder's, or a task role in the planner's lane, is refused naming your `config.toml`, as an
-invalid one of its own is (a missing instructions file names both files and the role). The
-Catalog marks it `personal`, and the task editor's **Role** picker shows it as
-`<label> · <lane> · personal`.
-
-A project's `.orbit/config.toml` can always define a role of the same name: the project's
-replaces yours entirely, none of your role's fields carrying over (your `[roles]` `model`,
-`effort` and `runtime` still apply beneath it, as to any of the project's roles), and the workspace's startup
-notices say so: `The project's role helper replaces your personal role of that name.`
 
 ### Triggers
 
@@ -1137,7 +497,7 @@ landed, the triggers on the landing still fire and queue their tasks, which quot
 `(Git couldn't show the diff of the reviewed commits: <why>)` in place of `{diff}`. The reference config shows each shipped
 trigger's table commented out after the roles, every field under its description, and
 `orbit config show triggers.bugs-review` lists one trigger's fields with their layers (see
-[Seeing the configuration in effect](#seeing-the-configuration-in-effect)).
+[Seeing the configuration in effect](docs/configuration/config-show.md)).
 
 `super_review_every` stays for this version as an alias for `[triggers.super-review] every`: set
 in `.orbit/config.toml`, it's the super review's `every` unless the trigger sets its own, which
@@ -1175,7 +535,7 @@ workspace opens; agents' instructions deliver those they're given, and they read
 files with `read_skill` (see below).
 
 Each role names the skills its agents get in its `skills` (see
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)): the `planner` gets `code-style`,
+[A role's fields](docs/configuration/role-fields.md)): the `planner` gets `code-style`,
 the `coder` `code-style` and `security`, the `reviewer` those and the review lenses `review-fit`,
 `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`,
 `review-style`, `review-drift` and `review-scaling`, each lens reviewer `code-style` and its own
@@ -1203,10 +563,11 @@ stays.
 ```
 
 `orbit init --skill python` copies a shipped skill's files into `.orbit/skills/python/` for you
-to start from (see [Starting from the reference config](#starting-from-the-reference-config)).
+to start from (see [Copying roles' instructions and skills](docs/configuration/copying-roles-and-skills.md)).
 `orbit config show skill_files` lists every skill's files with the layer each came from, orbit's
 or yours, and `orbit config show --skills` which agents get each skill and from where (see
-[Seeing the configuration in effect](#seeing-the-configuration-in-effect)).
+[Seeing the configuration in effect](docs/configuration/config-show.md) and
+[The skill map](docs/configuration/skill-map.md)).
 
 Hidden files and folders, whose names start with a dot, are left out, in the package and in
 `.orbit/skills/` alike, and so are files directly in `.orbit/skills/`, outside any folder, so you
@@ -1306,196 +667,13 @@ workspace reopens with changed `[[skills]]` or skill files, carries the change.
 
 An agent reads the rest of its skills' files, which their `SKILL.md`s point to, with orbit's
 `read_skill(skill, file)` tool, which every role has
-(see [Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)): it gives the text of the file
+(see [Roles](docs/configuration/roles.md)): it gives the text of the file
 at `file`, a path in the skill's folder such as `testing.md`, `SKILL.md` included, of a skill the
 agent was given. It's refused, in this order, to an agent given no skills (`You weren't
 given any skills.`), for a skill it wasn't given (`You weren't given the skill pyton; your skills
 are code-style, security, python.`), and for a file the skill doesn't have, as a path with `..`
 or an absolute one never is (`code-style has no file nope.md; its files are SKILL.md,
 testing.md.`).
-
-### Starting from the reference config
-
-`orbit init` writes orbit's reference config to the workspace's `.orbit/config.toml` (the current
-directory's, or the one `-C PATH` names, picked as `orbit chat` picks it), making `.orbit/` if it
-has to: every setting a project can change, commented out at its default under a line saying what
-it does, as in [`reference/config.toml`](src/orbit/agent/external/reference/config.toml), the copy
-shipped with orbit. Uncomment the settings you change; the others keep their defaults.
-
-A file that's already there is left as it is, and `orbit init` stops with status 2, naming it.
-`--update` brings it up to date with the reference instead, adding what it doesn't mention
-without changing, moving or removing any of its lines: a table counts as there if it's set or its
-header is commented out (`# [roles.coder]`), and a key if it's set or commented out under its
-table (`# merge = true`). A key missing from a table that's there is added, commented out under
-the line saying what it does, after the table's last line (the limits, being top-level keys,
-after the file's opening comments and top-level keys); a whole table missing is appended at the
-end, as the reference has it, all under one line
-`# Added by orbit init --update on <YYYY-MM-DD>: settings this file didn't mention.`. The settings
-of a later version of orbit that it appends go last, under the reference's own
-`# Coming in a later version of orbit; leave commented out until then.`. It prints what it added to which table, or `Nothing to add.`, and without a file it writes the
-reference as `orbit init` does. A file that isn't valid TOML is left as it is, and
-`orbit init --update` stops with status 2.
-
-`--force` replaces the file with the reference after keeping it beside it as the next free
-`config.toml.bak.N`, counting from `config.toml.bak.1`, so each `--force` keeps one more backup
-and none is overwritten; it prints where the old file was kept and where the new one is. It
-can't go with `--update`, `--roles` or `--skill`.
-
-`--roles` copies each built-in role's instructions to `.orbit/roles/<name>.md` for you to edit,
-leaving a file already there as it is and saying so (`Kept your .orbit/roles/coder.md.`), and
-adds to the file, commented out, the line that switches each role to its copy:
-`# instructions = "roles/<name>.md"`, after the last line of the role's table (set, or with its
-header commented out) unless the table already sets `instructions` or has it commented out with
-a value (the reference's `# instructions: orbit's own coder.md` is a note, so it doesn't count).
-A role whose table the file lacks gets it appended at the end, as the reference has it with that
-line after its last, under the same dated line `--update` uses. A role set only inline or by
-dotted keys (`coder = { model = "opus" }` under `[roles]`) has no lines of its own to add one
-after, so it gets none, and is named for you to set it in its inline table or dotted keys
-(`[roles.coder] is set inline or by dotted keys, so it has no table for a line: if it's an inline
-table, put instructions = "roles/coder.md" inside it; if it's set by dotted keys, add
-coder.instructions = "roles/coder.md" beside them (roles.coder.instructions at the top level).`). Like
-`--update`, it never changes, moves or removes a line, and it works on an existing file by
-itself; without a file it writes the reference first. It prints the files it copied or kept, the
-lines it added and what uncommenting them does. Each role keeps orbit's own instructions until
-you uncomment its line, and, where the role's header is commented out (`# [roles.coder]`, as in
-the reference and every table it appends), the header too: the line alone would belong to
-whatever table is set above it. The roles that need their header uncommented are named apart
-from those that don't. With `--update` too, the file is brought up to date first, so the role
-tables it appends get their lines.
-
-`--skill <name>` copies the files of one of orbit's skills (see [Skills](#skills)) to
-`.orbit/skills/<name>/` for you to edit, every file at any depth but hidden ones, making the
-folders it needs and leaving a file already there as it is. Repeat it for more skills
-(`--skill python --skill cpp`); it prints, skill by skill in the order given, that it copied the
-skill's files, if it copied any (`Copied python's files to .orbit/skills/python/.`), then each
-file it kept (`Kept your .orbit/skills/python/tests.md.`). A copied file replaces orbit's, so it
-no longer gets orbit's updates to it; delete the copies you don't change to keep getting them. A
-name that isn't one of orbit's skills stops it with status 2 before it copies anything, naming
-them all (`No skill named pyton; orbit's skills are application, code-style, …`). It doesn't
-touch `.orbit/config.toml`, and writes no reference config by itself; with `--update` or
-`--roles`, those run first.
-
-`--user` works on your own `config.toml` in the config directory instead (see
-[Where orbit keeps things](docs/storage/where.md)): `--config-dir DIR`, else the one
-`orbit serve` resolves. It writes orbit's user reference config there, making the directory
-readable by you alone if it has to: every user setting, `[storage]`, `[server]`, `[telemetry]`
-and `[roles]`, commented out at its default under a line saying what it does (a setting unset by
-default as `# clone_dir: unset`), then commented-out examples of a built-in role's model, a
-personal role, an alias of a runtime's models, a remote and an MCP server override, as in
-[`reference/user-config.toml`](src/orbit/agent/external/reference/user-config.toml), the copy
-shipped with orbit. It prints where it wrote it. A file that's already there is left as it is,
-and it stops with status 2, naming it. `--user --update` brings it up to date with the user
-reference instead, as `--update` does the project file: it adds the user settings the file
-doesn't mention, commented out, each key after its table's last line and each missing table at
-the end, under the same dated line, without changing, moving or removing any of its lines; it
-prints what it added to which table, or `Nothing to add.`, and without a file it writes the user
-reference as `--user` does. A file that isn't valid TOML is left as it is, and it stops with
-status 2, naming it. `--user --force` replaces it after keeping it as the next free
-`config.toml.bak.N`, as `--force` does the project file, and can't go with `--update`. `--user` can't go with `--roles`,
-`--skill` or `-C`, which work on a project, nor `--config-dir` without `--user`; each stops with
-status 2 before writing anything.
-
-### Seeing the configuration in effect
-
-`orbit config show` prints the configuration orbit resolves for a workspace (the current
-directory's, or the one `-C PATH` names, picked as `orbit chat` picks it) from this machine's
-files, each value with the layer it came from: the limits, each role field by field, each
-trigger field by field, the verification steps and their sets' tables, the setup, the
-`[[skills]]` entries, each MCP server field by field, every skill file, and your `config.toml`'s `[storage]`, `[server]` and `[telemetry]` (the config directory is
-`--config-dir`, as for `orbit chat`). It needs no running `orbit serve`, and writes nothing. Each
-value is a line, `<key> = <value>   <layer>`, the value as JSON, with the limits, each role, each
-trigger, each skill's files and each other section in groups of their own:
-
-```
-$ orbit config show roles.reviewer
-roles.reviewer.instructions = (reviewer.md, 64 lines)   package
-roles.reviewer.model = "sonnet"   project .orbit/config.toml
-...
-roles.reviewer.effort = "low"   user ~/.config/orbit/config.toml
-roles.reviewer.runtime = "claude"   package
-...
-roles.reviewer.tools.orbit = ["get_task", "complete_task", "report_progress", "give_up", "suggest_task", "dismiss_finding"]   package
-roles.reviewer.tools.workspace = "none"   project .orbit/config.toml
-roles.reviewer.tools.web = true   package
-```
-
-A role's `[roles.<name>.tools]` is listed field by field, `orbit`, `workspace`, `web` and `mcp`,
-each with the layer it came from, its MCP servers as a file gives them. Each MCP server is listed
-field by field as `mcp.<name>.<field>`, a group each, a field your `config.toml` overrides from
-`user`, one the project's `.orbit/config.toml` sets from `project`, and the rest from `default`;
-without servers, `mcp = {}   default`.
-
-The layers, least specific first:
-
-- `default`: orbit's own default, in no file.
-- `package`: the roles, triggers and skills shipped with orbit (see [Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml), [Triggers](#triggers) and [Skills](#skills)).
-- `user <path>`: your `config.toml` in the config directory.
-- `project <path>`: the workspace's `.orbit/config.toml`, or a skill file of its `.orbit/skills/`.
-
-A file inside the workspace shows relative to it, and one in your home directory from `~`. A
-role's instructions and a trigger's prompt show as the file they're in and their length,
-`(reviewer.md, 64 lines)` or `(lens-review.md, 9 lines)`, or `(inline, 3 lines)` for text the file
-gives itself; `--full` prints their text instead, between lines of `"""`. Each trigger is listed
-field by field as `triggers.<name>.<field>`, a field the shipped trigger sets from `package`, one
-your `.orbit/config.toml` sets from `project`, and the rest from `default`.
-
-The verification steps are numbered from 1, each with its `set`, `verification.steps.1.set`
-(`null` for a task check), and each set's table field by field as
-`verification.sets.<name>.holds_merges`, or `verification.sets = {}   default` without any.
-
-The `[[skills]]` entries are numbered from 1, as the verification steps are, `skills.1.paths`
-and `skills.1.use` from `.orbit/config.toml`, or `skills = []   default` without any. Then every
-skill file is listed, skill by skill in name order and file by file in path order, as
-`skill_files.<skill>.<path>`, each skill's files a group of their own. A file's value is its
-number of lines, `(1 line)` for one, or with `--full` its text between lines of `"""`, and its
-layer is `package` for orbit's own, or `project` with the path of yours in `.orbit/skills/`:
-
-```
-skill_files.python.SKILL.md = (84 lines)   package
-skill_files.python.tests.md = (42 lines)   project .orbit/skills/python/tests.md
-```
-
-A `KEY`, dotted as in the TOML it comes from, shows only the settings at or under it: `roles`
-every role's, `roles.reviewer` one role's, `triggers.bugs-review` one trigger's, `server.port` one
-value, `verification.steps.1` the
-first step's, `skills` the `[[skills]]` entries, `skill_files.python` the python skill's
-files and `skill_files.python.tests.md` one file, which only its whole path names:
-`skill_files.python.tests` names no setting. `--json` prints the same as one JSON object, nested by the parts of each key, each value
-an object `{"value": …, "layer": …, "file": …}` of its value, its layer's name (`default`,
-`package`, `user` or `project`) and that layer's file, its whole path, or `null` for `default`
-and `package`. Skill files nest by skill only, each keyed by its whole path,
-`{"skill_files": {"python": {"tests.md": {…}, "SKILL.md": {…}}}}`. A `KEY` that names no setting
-stops it with status 2 naming the key, and an invalid configuration with status 2 and the
-message `orbit chat` gives.
-
-`--skills` prints the workspace's skill map instead of the settings: a column for each role, in
-the configuration's order, and a row for each skill in name order, each cell saying where that
-role's agents get the skill, then a line saying what each value means. A role's cell is `role`
-when its `skills` names the skill, and otherwise `mapped` when the `[[skills]]` entries use it, as
-every agent gets the entries' skills after its role's and its task's. Otherwise the
-conversational roles, which have no task, never get it, `—`; the `reviewer` and the lens reviewers
-get it from the reviewed task's list, `reviewed task`, and every other role, your own task roles
-included, from its task's list, `task`. With `use = ["python", "application"]`:
-
-```
-$ orbit config show --skills
-skill                planner   experimenter   coder    reviewer        …
-application          mapped    mapped         mapped   mapped          …
-code-style           role      —              role     role            …
-cpp                  —         —              task     reviewed task   …
-...
-review-style         —         —              task     role            …
-
-role: in the role's skills.
-task: when the task's list names it.
-reviewed task: when the reviewed task's list names it.
-mapped: in [[skills]]; always given, after the task's list.
-—: never given.
-```
-
-With `--json` it's one JSON object, `{"skills": {"cpp": {"planner": "—", "coder": "task", …}, …}}`.
-It shows the whole map, so `--skills` with a `KEY` or `--full` stops with status 2 and
-`--skills shows the whole map; it takes no key or --full.`
 
 ### How agents reach orbit
 
@@ -1510,8 +688,8 @@ appears in the process list. Agents are started with `--strict-mcp-config` (only
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (your Claude Code auto-memory, which worktrees share with the
 repository, stays out of agents' context), and without `CLAUDE_CODE_EFFORT_LEVEL` (an agent's effort
 is orbit's `--effort`, from its task, session or role as `.orbit/config.toml` and your
-`config.toml` set it, or the CLI's default; see `effort` under
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)).
+`config.toml` set it, or the CLI's default; see
+[Effort](docs/configuration/effort.md)).
 
 A model picked with `ctrl+o` applies from the planner's next prompt and keeps its conversation
 (with `default` picked, the planner uses `[roles.planner] model` if the config sets one), as does
@@ -1544,7 +722,7 @@ Without web access, `WebSearch` and `WebFetch` are disallowed at every level. Ol
 and saved sessions speak of **tool access** instead, which orbit maps both ways: `off` is `none`
 without web, `restricted` is `read` with web and `full` is `shell` with web; `write` reads as
 `full` to them. A role sets its level and web access in its `[roles.<name>.tools]` table (see
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)); every shipped role has web, and
+[What a role's agents may use](docs/runtimes/role-tools.md)); every shipped role has web, and
 `read` or `shell`.
 
 ### Running agents on Kiro
@@ -1552,7 +730,7 @@ without web, `restricted` is `read` with web and `full` is `shell` with web; `wr
 A role can run on [Kiro](https://kiro.dev) rather than Claude Code. Install the Kiro CLI, which
 puts `kiro-cli` on your `PATH`, and log in once with `kiro-cli login`; agents use that login. Then
 put roles on Kiro, in `.orbit/config.toml` or your `config.toml` (see
-[Your machine's model, effort and runtime](#your-machines-model-effort-and-runtime)), or every role
+[Your machine's model, effort and runtime](docs/configuration/user-layer.md)), or every role
 that doesn't name its own runtime for a run with `--runtime kiro`:
 
 ```toml
@@ -1612,7 +790,7 @@ as `opus`, is taken for a mistyped alias and refused as the configuration loads:
 of lowercase letters, digits, dots and dashes, with at least one dash.`. That includes the built-in
 super-review lenses' `opus`, so a `drift-reviewer` on Kiro needs a model of Kiro's
 (`[roles.drift-reviewer] model = "sonnet"`). Your `config.toml`'s `[runtimes.kiro.models]` adds
-aliases (see [Models and their aliases](#models-and-their-aliases)).
+aliases (see [Models and their aliases](docs/configuration/models.md)).
 
 **Effort.** Kiro takes every effort level, but whether it's used is up to the model, and Kiro says
 when its model takes none, as `auto` doesn't. An agent given an effort on such a model runs

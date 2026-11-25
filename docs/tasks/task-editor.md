@@ -18,16 +18,16 @@ access and effort, set in the task editor's seven fields:
 - **Role**: the role whose agent takes the task, picked among the roles enabled in the session's
   workspace that take tasks (those that aren't conversational), each shown with its lane
   (`Coder · work`) and a personal role marked so (`helper · helper · personal`; see
-  [Your personal roles](../../README.md#your-personal-roles)), and `coder` for a new task.
+  [Your personal roles](../configuration/personal-roles.md)), and `coder` for a new task.
 - **Skills**: the skills the task's agent gets beyond its role's (see
   [Skills](../../README.md#skills)), typed on one line as comma-separated names
   (`python, application`), where the spaces around a name are ignored, a name typed twice counts
   once and an empty field names none, as a new task starts.
 - **Model**: picked as `ctrl+o` picks one (see
-  [Models and their aliases](../../README.md#models-and-their-aliases)).
+  [Models and their aliases](../configuration/models.md)).
 - **Tool access**: the workspace level, as `ctrl+l` picks it, keeping the task's web access.
 - **Effort**: unset, `low`, `medium`, `high`, `xhigh` or `max`, where unset leaves it to the
-  role's (see `effort` under [Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)).
+  role's (see [Effort](../configuration/effort.md)).
 
 ## Defaults
 

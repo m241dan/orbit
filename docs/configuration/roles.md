@@ -1,0 +1,78 @@
+---
+type: concept
+title: Roles
+description: The kind of agent each task names, what a role sets, and the roles orbit ships.
+covers:
+  - src/orbit/agent/domain/roles.py
+  - src/orbit/agent/external/built_in_roles.py
+  - src/orbit/agent/external/instructions/roles.toml
+---
+
+# Roles
+
+Every task names a **role**, the kind of agent that takes it (`coder` unless it says otherwise).
+A role sets what the agent is told about its job (see [Role instructions](instructions.md)), the
+skills it gets (see [Skills](../../README.md#skills)), what it may use (which of orbit's tools it
+may call, what it may do in its workspace and whether it has the web; see
+[What a role's agents may use](../runtimes/role-tools.md)), whether its claims of being done are
+verified, and an optional time limit. Its model, workspace level and web access are the defaults
+for tasks orbit queues in that role; a task you queue keeps its own settings. A role also says
+which lane runs it, where it works, whether you talk to it, whether its work merges, whether it's
+enabled, how hard its agents think and what they run on (see [A role's fields](role-fields.md)).
+Built in, every one with web access:
+
+| Role | Tools | Verified | Default model / workspace | Skills |
+|---|---|---|---|---|
+| `coder` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `security` |
+| `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
+| `planner` | `propose_task`, `report_progress`, `save_report`, `list_reports`, `read_report` | no | default / `read` | `code-style` |
+| `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
+| `fit-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-fit` |
+| `bugs-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-bugs` |
+| `tests-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-tests` |
+| `logic-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-logic` |
+| `security-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `security`, `review-security` |
+| `performance-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | default / `read` | `code-style`, `review-performance` |
+| `style-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-style` |
+| `drift-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-drift` |
+| `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
+
+The `reviewer` is the merge pass of each review, and the six per-commit lens reviewers its lenses
+(see [Lens reviews](../reviews/lens-reviews.md)); they share one instructions file,
+`lens-reviewer.md`, each looking through its own lens skill, and only the `bugs-reviewer` and the
+`security-reviewer` have `blocking_findings = true`. The `style-reviewer`, `drift-reviewer` and
+`scaling-reviewer` are the super review's lenses, sharing `super-lens-reviewer.md`: each reviews
+the whole codebase through its one lens, and later the fixes of the findings it raised, reporting
+findings for the merge pass. They replace the `super-reviewer` of earlier versions: a project file
+that sets anything under `[roles.super-reviewer]` is refused at load (`super-reviewer is now
+style-reviewer, drift-reviewer and scaling-reviewer.`).
+
+Every role also has `read_skill`, which reads the files of its agents' skills (see
+[Skills](../../README.md#skills)); a role's `tools.orbit` naming it is refused (`read_skill comes
+with every role; leave it out of tools.`).
+
+The `experimenter` is a conversational role the planner consults (see `consults` under
+[A role's fields](role-fields.md)) and you can talk to on its own tab: it runs what it's asked to
+learn, such as how a library behaves, in a throwaway `copy` of the project that's never merged,
+with the network and packages it needs, and answers with what it observed; it saves a report when
+a finding will matter later. Its turns run in its own `experimenter` lane, for at most 30 minutes
+each. Rather than asking you to run code and paste the output, the planner asks the experimenter
+and carries on meanwhile, asking you only about your own machine or accounts (see
+[Consultants](../planning/consultants.md)).
+
+The `coder` works in lane `work` in a `worktree` and merges; the `reviewer` and the lens reviewers
+work in `review` on a `snapshot`; the `planner` works in `planner` in your `checkout`, in
+conversation; all are enabled and run on `claude`, and none sets an effort.
+
+An agent still working when its role's time runs out (`timeout_minutes`) is stopped and the task
+fails. The planner's limit applies to each of its turns: one that runs out of time is stopped and
+ends in error, and the next prompt carries on the conversation.
+
+A project changes the built-in roles and adds its own in `.orbit/config.toml` (see
+[A project's own roles](project-roles.md)), and your own `config.toml` sets their model, effort
+and runtime on your machine (see [Your machine's model, effort and runtime](user-layer.md)) and
+adds roles of your own (see [Your personal roles](personal-roles.md)).
+
+Every role, built in or not, is described by the same data, so a project's own roles behave as
+their configuration says; the [roles as data plan](../plans/00027-feature-roles-as-data.md) and the
+[lanes from roles plan](../plans/00028-feature-lanes-from-roles.md) record the requirements.

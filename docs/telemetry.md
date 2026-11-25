@@ -310,7 +310,7 @@ for the reply.
 ### `orbit.mcp.call`
 
 One span for each call an agent makes to a proxied tool, one of an external MCP server's (see
-**Proxied tools** in the README), from when orbit takes it on until it's answered: connecting to
+[Proxied tools](runtimes/proxied-tools.md)), from when orbit takes it on until it's answered: connecting to
 the server, if that's needed, and the call itself. It's a child of the call's
 `orbit.agent.request` span, and linked to the calling agent's `orbit.agent.process` span (or the
 span current, once its process has ended). A call to a server the agent's role doesn't allow is
@@ -321,7 +321,7 @@ refused without one. Neither the call's arguments nor its result are recorded.
 | `orbit.mcp.server` | string | The server, by its name in `[mcp.<name>]`, such as `github`. |
 | `orbit.mcp.tool` | string | The tool, by orbit's name for it, such as `github__get_issue`. |
 | `orbit.mcp.outcome` | string | How the call came out: `ok`, `tool_error` (the tool answered with an error), `failed` (the server failed to start, crashed, didn't answer in time or dropped the connection), `refused` (the role doesn't allow the tool), `declined` (held for approval, the user declined it or it expired) or `stopped` (the agent's run ended, or orbit closed, before it was answered). |
-| `orbit.mcp.approval` | string | For a call held for the user's approval (see **Approving calls** in the README), how it was settled: `allowed`, `declined`, `expired` (no frontend was connected for an hour) or `withdrawn` (the agent's run ended while it was held); absent for a call that wasn't held. |
+| `orbit.mcp.approval` | string | For a call held for the user's approval (see [Approving calls](runtimes/approving-calls.md)), how it was settled: `allowed`, `declined`, `expired` (no frontend was connected for an hour) or `withdrawn` (the agent's run ended while it was held); absent for a call that wasn't held. |
 | `orbit.mcp.approval_wait_ms` | int | For a call held for approval, how long it was held, in milliseconds; absent for a call that wasn't held. |
 
 A `failed` or `refused` call has the span's error status with the reason; a `tool_error` call

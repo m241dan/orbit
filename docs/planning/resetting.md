@@ -24,7 +24,7 @@ other roles and settings stay as they were. If either file is invalid as it is n
 included, the planner keeps its role and orbit shows the problem, but still resets the
 conversation; so it does, too, if the role names a runtime no role ran on when orbit started, or a
 model the aliases orbit started with don't resolve (see
-[Models and their aliases](../../README.md#models-and-their-aliases)), both of which take
+[Models and their aliases](../configuration/models.md)), both of which take
 restarting orbit.
 
 Draft tasks stay on the task list, the planner tab keeps its history, and the conversation shows a
@@ -34,8 +34,8 @@ reset. The same `ctrl+n` resets another conversational role whose tab is shown.
 
 ## A conversation from another runtime
 
-The session keeps the planner's conversation with the runtime it ran on (see `runtime` under
-[Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)), as another runtime
+The session keeps the planner's conversation with the runtime it ran on (see
+[A role's runtime](../configuration/runtime.md)), as another runtime
 couldn't carry it on. A session opened while the planner runs on another runtime than its saved
 conversation's opens as usual, its conversation kept but not carried on, and a prompt to the
 planner is refused: `The planner's saved conversation is from claude, and it now runs on kiro;

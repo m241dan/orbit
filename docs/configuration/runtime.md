@@ -1,0 +1,71 @@
+---
+type: concept
+title: A role's runtime
+description: The runtime a role's agents run on, claude or kiro, set by the project, your machine or a run's --runtime, and checked against what the runtime can do.
+covers:
+  - src/orbit/agent/domain/runtimes.py
+  - src/orbit/agent/domain/role_runtimes.py
+  - src/orbit/agent/external/runtimes.py
+  - src/orbit/cli/runtimes.py
+---
+
+# A role's runtime
+
+A role's `runtime` is the runtime its agents run on. This version of orbit knows two: `claude`
+(Claude Code, the `claude` CLI), which every role runs on unless it says otherwise, and `kiro`
+(Kiro, the `kiro-cli` CLI; see [Running agents on Kiro](../../README.md#running-agents-on-kiro));
+any other value is refused, naming the role: `roles.coder.runtime = "nope": this version of orbit
+knows the runtimes claude, kiro.`. Your `config.toml` can set it for every role or for one (see
+[Your machine's model, effort and runtime](user-layer.md)), and `--runtime NAME` on `orbit chat`
+or `orbit serve` sets it for a run.
+
+## A run's runtime
+
+A run's `--runtime NAME`, on `orbit chat` or `orbit serve`, is the runtime of every role that
+doesn't name its own, in the project's `.orbit/config.toml` or in a `[roles.<name>]` of yours: it
+wins over orbit's `claude` and your `[roles]` `runtime`, but a role's own runtime wins over it, so
+a project that puts one role on a runtime keeps it there. A name this version of orbit doesn't
+know stops it with status 2, naming those it does (`--runtime nope: this version of orbit knows
+the runtimes claude, kiro.`). `orbit chat` joining an `orbit serve` refuses it, as the server's
+runs take their runtime from `orbit serve`'s.
+
+## Finding the runtimes
+
+Orbit starts agents only on the runtimes its enabled roles run on, once it finds each one's
+executable on your `PATH`; one that's missing stops `orbit chat` with status 2 before anything
+runs, naming the roles, the runtime and what to install (`Roles planner, coder, reviewer use the
+runtime claude, but claude isn't on PATH. Install Claude Code, or set those roles' runtime to one
+you have.`), and makes a workspace `orbit serve` can't open. The Catalog lists each role's
+`runtime`, and telemetry's `orbit.runtime` is it.
+
+## What a runtime can do
+
+Each runtime says what it can do: carry a conversation on (resume), report what its agents' turns
+cost (usage), give its agents web access, and which workspace levels and levels of `effort` it
+takes; Claude Code and Kiro can do all of it, at every level. Each runtime also takes its own
+models (see [Models and their aliases](models.md)).
+
+An enabled role asking for more than its runtime can do is refused as the configuration loads,
+before anything runs, naming the role, the runtime, what it asks for and what the runtime takes.
+For a runtime `lite` that took only the workspace level `read`, no effort and couldn't resume,
+that's a workspace level its `tools.workspace` asks for that it doesn't take (`roles.coder asks
+for workspace_level "shell", but its runtime lite accepts only workspace_level "read".`), web
+access, for a runtime without it (`roles.reviewer asks for web = true, but its runtime lite doesn't
+support web access.`), an `effort` it doesn't take, the role's own or the one your `config.toml`
+sets for every role (`roles.reviewer asks for effort "max", but its runtime lite accepts no effort
+setting.`, or, for a runtime taking some, listing those), and `conversation = true`
+(`roles.planner asks for conversation = true, but its runtime lite doesn't support resume.`).
+
+A runtime that doesn't report usage is fine: its agents' turns report none, and the task list
+shows `usage unknown` on their tasks' rows rather than what they spent. A runtime's usage limit or
+API outage pauses only its own tasks, and the work lane, which keeps its order (see
+[Pauses](../tasks/pauses.md)).
+
+## Conversations and runtimes
+
+A session saves each conversational role's conversation with the runtime it ran on, as only that
+runtime can carry it on: once the role runs on another runtime, the session still opens, but
+messages to the role are refused until you reset its conversation (see
+[Resetting the planner](../planning/resetting.md)).
+
+The [runtime port plan](../plans/00031-feature-runtime-port.md) records the requirements.
