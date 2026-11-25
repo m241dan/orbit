@@ -30,6 +30,7 @@ from orbit.agent.domain.roles import (
     ROLE_TABLES,
     Role,
     RoleName,
+    depth_problems,
     old_tools_problems,
 )
 from orbit.agent.domain.runtimes import UNCHECKED, RuntimeRules, knows_runtime, unknown_runtime
@@ -450,10 +451,16 @@ def _check_personal(roles: Mapping[str, Role], personal: Collection[str]) -> Non
     """Raise :class:`PersonalRoleError`, saying how, if the ``personal`` roles among ``roles``
     break a rule across the roles that the others keep; a rule the others break already is the
     project's to fix."""
-    clashes = role_clashes(roles)
+    problems = _role_problems(roles)
     others = {name: role for name, role in roles.items() if name not in personal}
-    if clashes and not role_clashes(others):
-        raise PersonalRoleError(f"roles: {'; '.join(clashes)}")
+    if problems and not _role_problems(others):
+        raise PersonalRoleError(f"roles: {'; '.join(problems)}")
+
+
+def _role_problems(roles: Mapping[str, Role]) -> list[str]:
+    """Why ``roles`` are refused together, as the project file's roles are: their clashes, then
+    each role but the planner that sets a depth."""
+    return role_clashes(roles) + depth_problems(roles)
 
 
 def _resolved(

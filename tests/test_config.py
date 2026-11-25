@@ -671,6 +671,39 @@ def test_the_projects_own_clash_beside_a_personal_role_is_the_projects() -> None
     assert "lane 'b' has x" in str(raised.value)
 
 
+MINE = {**HELPER, "depth": "product"}
+"""A personal role's table setting a depth, which only the planner may."""
+
+
+def test_a_user_config_giving_a_personal_role_a_depth_is_refused_naming_its_key() -> None:
+    with pytest.raises(ConfigError, match=r"^roles\.mine\.depth: depth applies only to"):
+        personal(mine=MINE)
+
+
+def test_a_personal_role_setting_a_depth_is_a_personal_role_error() -> None:
+    user = UserRoles(USER, personal={"mine": Role.model_validate(MINE)})
+    with pytest.raises(PersonalRoleError) as raised:
+        load_config({}, BUILT_IN_ROLES, user)
+    assert str(raised.value) == (
+        "roles: the role 'mine' can't set depth: depth applies only to the planner"
+    )
+
+
+def test_a_project_role_setting_a_depth_is_the_projects_to_fix() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config({"roles": {"coder": {"depth": "product"}}}, BUILT_IN_ROLES)
+    assert not isinstance(raised.value, PersonalRoleError)
+    assert "the role 'coder' can't set depth" in str(raised.value)
+
+
+def test_a_project_roles_depth_beside_a_personal_role_is_the_projects_to_fix() -> None:
+    data = {"roles": {"coder": {"depth": "product"}}}
+    with pytest.raises(ConfigError) as raised:
+        load_config(data, BUILT_IN_ROLES, personal(helper=HELPER))
+    assert not isinstance(raised.value, PersonalRoleError)
+    assert "the role 'coder' can't set depth" in str(raised.value)
+
+
 def test_a_project_role_problem_beside_a_personal_role_is_refused_with_the_rest() -> None:
     roles = {"coder": {"tools": {"workspace": "all"}}}
     with pytest.raises(ConfigError) as raised:
