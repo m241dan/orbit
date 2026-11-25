@@ -2,6 +2,10 @@
 
 ## 2026-11-25
 
+- The [knowledge review](reviews/knowledge-reviews.md) reads the docs bundle with
+  `git cat-file --batch` fed a name a line, without `-z`, which git before 2.38 lacks, and a
+  bundle git can't read goes on the span current as an `orbit.trigger.bundle_unread` event.
+
 - The [knowledge review](reviews/knowledge-reviews.md) and the
   [knowledge sweep](reviews/knowledge-sweeps.md) can be fired by hand, with `ctrl+d` and `ctrl+u`
   or `FireTrigger`: each reviews the base branch's latest commit and restarts only its own

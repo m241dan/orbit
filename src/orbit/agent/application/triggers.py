@@ -126,6 +126,11 @@ BUNDLE_FAILED_EVENT = "orbit.trigger.bundle_failed"
 """The event on the span current when git can't list the files a landing's commit tracks, for
 each trigger ``bundle-present`` guards, that fires all the same."""
 
+BUNDLE_UNREAD_EVENT = "orbit.trigger.bundle_unread"
+"""The event on the span current when git can't read the docs bundle at the commit a knowledge
+review or sweep is queued for, for each trigger it's queued by, which goes ahead without its
+concepts."""
+
 
 @dataclass(frozen=True)
 class ReviewRound:

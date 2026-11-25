@@ -10,6 +10,8 @@ from typing import Any
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.task_trace import TASK_SPAN
+from orbit.agent.application.triggers import BUNDLE_UNREAD_EVENT
 from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
@@ -42,6 +44,7 @@ from tests.agent_fakes import (
     settled,
     start,
 )
+from tests.telemetry_helpers import Traced
 
 KNOWLEDGE = "knowledge-review"
 SWEEP = "knowledge-sweep"
@@ -212,6 +215,31 @@ async def test_a_bundle_git_cannot_read_lists_no_concepts() -> None:
     events = await land(host, [], "one")
     [review] = knowledge_tasks(events)
     assert review.task.prompt == "Knowledge review of the docs bundle at c1"
+
+
+async def test_a_bundle_git_fails_to_read_queues_the_review_and_goes_on_the_span() -> None:
+    traced = Traced()
+    tree = FakeTree()
+    bundled(tree, "c1")
+    tree.failures["read_files"] = TreeFailed("git cat-file failed: unknown switch `z'")
+    host = session(
+        claims_done, claims_done, tree=tree, triggers=knowledge_every(1), telemetry=traced.telemetry
+    )
+    events = await land(host, [], "one")
+    [review] = knowledge_tasks(events)
+    assert review.task.prompt == "Knowledge review of the docs bundle at c1"
+    noted = [
+        (event.name, dict(event.attributes or {}))
+        for span in traced.spans(TASK_SPAN)
+        for event in span.events
+        if event.name == BUNDLE_UNREAD_EVENT
+    ]
+    assert noted == [
+        (
+            BUNDLE_UNREAD_EVENT,
+            {"orbit.trigger": KNOWLEDGE, "error": "git cat-file failed: unknown switch `z'"},
+        )
+    ]
 
 
 async def test_a_knowledge_review_sample_of_zero_lists_no_sampled_concepts() -> None:

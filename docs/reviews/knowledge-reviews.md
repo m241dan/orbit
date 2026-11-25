@@ -57,7 +57,11 @@ The concepts are read at the reviewed commit, through git: the Markdown files gi
 `docs/`, all read by one `git cat-file --batch` as the review is queued, each file's front
 matter parsed as YAML with `yaml.safe_load`. A file with none, such as an `index.md` or `log.md`,
 isn't a concept; one whose front matter isn't valid YAML, never closes, isn't a mapping with a text
-`type`, or has `covers` that aren't a glob or a list of globs is unreadable. When git can't read the bundle the task lists no concepts, and goes ahead.
+`type`, or has `covers` that aren't a glob or a list of globs is unreadable. Git is fed one name
+a line, as git before 2.38 can't take them NUL-ended, so a file whose name holds a newline or
+carriage return can't be read, and the bundle with it. When git can't read the bundle the task
+lists no concepts, and goes ahead, the failure an `orbit.trigger.bundle_unread` event on the span
+current, naming the trigger and git's error (see [Task spans](../telemetry/task-spans.md)).
 
 ## The rotation and the count
 

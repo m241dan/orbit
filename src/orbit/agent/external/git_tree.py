@@ -230,11 +230,13 @@ class GitCoderTree:
         return [path for path in listed.split("\0") if path]
 
     async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
-        # One git for them all, each name NUL-ended, so a name may hold a newline; the blobs
-        # as committed, before any filter or conversion the user's config sets up.
+        # One git for them all, each name on a line of its own, as git before 2.38 has no
+        # ``cat-file -z``; the blobs as committed, before any filter or conversion the user's
+        # config sets up.
+        _refuse_line_breaks(paths)
         names = [f"{commit}:{path}" for path in paths]
-        feed = "".join(f"{name}\0" for name in names).encode()
-        result = await git(self._root, "cat-file", "--batch", "-z", feed=feed)
+        feed = "".join(f"{name}\n" for name in names).encode()
+        result = await git(self._root, "cat-file", "--batch", feed=feed)
         if not result.ok:
             raise TreeFailed(f"git cat-file failed: {result.message}")
         printed = io.BytesIO(result.output)
@@ -574,6 +576,17 @@ def _listed_commit(line: str) -> Commit:
     """The commit a line of ``git log --format='%H %s'`` lists."""
     commit_id, _, subject = line.partition(" ")
     return Commit(commit_id, subject)
+
+
+def _refuse_line_breaks(paths: Sequence[str]) -> None:
+    """Refuse ``paths`` if one holds a newline or carriage return, which ``git cat-file
+    --batch``, reading a name a line, would take as two names, or as one not there.
+
+    Raises ``TreeFailed`` naming the first that does.
+    """
+    broken = next((path for path in paths if "\n" in path or "\r" in path), None)
+    if broken is not None:
+        raise TreeFailed(f"git cat-file can't read {broken!r}: its name holds a line break")
 
 
 def _read_blob(printed: BinaryIO, name: str) -> str:

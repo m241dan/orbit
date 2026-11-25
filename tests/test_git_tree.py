@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -993,10 +994,60 @@ async def test_read_files_gives_the_texts_at_the_commit_not_later_ones(repo: Pat
     assert read == {"docs/c d\u00e9.md": "---\ntype: concept\n---", "a.txt": "one"}
 
 
-async def test_read_files_reads_a_path_with_a_newline_in_its_name(repo: Path) -> None:
+async def test_read_files_keeps_blank_lines_and_non_ascii_text(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
-    commit_file(repo, "a\nb.md", "two\n", "Add AB")
-    assert await tree.read_files("HEAD", ["a\nb.md", "a.txt"]) == {"a\nb.md": "two", "a.txt": "one"}
+    commit_file(repo, "b.md", "# B\n\n\nd\u00e9j\u00e0 vu \u2014 \u65e5\u672c\n\n", "Add B")
+    read = await tree.read_files("HEAD", ["b.md", "a.txt"])
+    assert read == {"b.md": "# B\n\n\nd\u00e9j\u00e0 vu \u2014 \u65e5\u672c", "a.txt": "one"}
+
+
+async def test_read_files_feeds_cat_file_one_line_per_name_without_z(
+    monkeypatch: pytest.MonkeyPatch, repo: Path
+) -> None:
+    # Git before 2.38 knows no ``cat-file -z``; this one refuses it as they do.
+    tree = GitCoderTree(str(repo))
+    calls: list[tuple[tuple[str, ...], bytes | None]] = []
+
+    async def old_git(cwd: Path | str, *args: str, feed: bytes | None = None) -> GitResult:
+        calls.append((args, feed))
+        if args[0] == "cat-file" and "-z" in args:
+            return GitResult(129, b"", b"error: unknown switch `z'")
+        return await run_git(cwd, *args, feed=feed)
+
+    monkeypatch.setattr(git_tree, "git", old_git)
+    assert await tree.read_files("HEAD", ["a.txt"]) == {"a.txt": "one"}
+    assert calls == [(("cat-file", "--batch"), b"HEAD:a.txt\n")]
+
+
+@pytest.mark.parametrize("path", ["a\nb.md", "a\rb.md"])
+async def test_read_files_refuses_a_path_with_a_line_break_before_running_git(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, path: str
+) -> None:
+    tree = GitCoderTree(str(repo))
+    calls: list[tuple[str, ...]] = []
+
+    async def recorded(cwd: Path | str, *args: str, feed: bytes | None = None) -> GitResult:
+        calls.append(args)
+        return await run_git(cwd, *args, feed=feed)
+
+    monkeypatch.setattr(git_tree, "git", recorded)
+    with pytest.raises(
+        TreeFailed, match=re.escape(f"can't read {path!r}: its name holds a line break")
+    ):
+        await tree.read_files("HEAD", ["a.txt", path])
+    assert calls == []
+
+
+async def test_read_files_of_a_path_missing_at_the_commit_fails(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    with pytest.raises(TreeFailed, match=r"git cat-file failed to read HEAD:b\.md: .*missing"):
+        await tree.read_files("HEAD", ["a.txt", "b.md"])
+
+
+async def test_read_files_at_an_unknown_commit_fails(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    with pytest.raises(TreeFailed, match=r"git cat-file failed to read 0+:a\.txt: .*missing"):
+        await tree.read_files("0" * 40, ["a.txt"])
 
 
 async def test_read_files_is_from_the_repositorys_root_from_a_subdirectory(repo: Path) -> None:

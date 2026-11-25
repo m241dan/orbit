@@ -60,6 +60,7 @@ from orbit.agent.application.snapshots import snapshot_of
 from orbit.agent.application.task_trace import FINDINGS_FIXED, FINDINGS_GIVEN_UP
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
+    BUNDLE_UNREAD_EVENT,
     ReviewRound,
     TriggerEngine,
     TriggerHooks,
@@ -953,21 +954,24 @@ class ReviewLane:
         commit = whole.job.commits[0]
         landed = await self._since_super(whole.since, commit)
         if whole.kind == "knowledge":
-            return await self._with_concepts(landed, commit, whole.samples)
+            return await self._with_concepts(landed, whole)
         return replace(landed, sampled=await self._sample(commit, landed.files))
 
-    async def _with_concepts(self, landed: LandedSince, commit: str, samples: bool) -> LandedSince:
-        """``landed``, what a knowledge review of ``commit`` is told, with the concepts of the
-        docs bundle there whose ``covers`` match the files it changed, and every unreadable one,
-        every concept, for a sweep, and, if it ``samples`` them, the sample of other concepts it
-        reads too: those sampled longest ago, ties chosen at random, recorded as sampled by it.
-        As it was, and the record as it was, if git can't read the bundle."""
-        bundle = await self._read_bundle(commit)
+    async def _with_concepts(self, landed: LandedSince, whole: _Whole) -> LandedSince:
+        """``landed``, what ``whole``, a knowledge review, is told, with the concepts of the
+        docs bundle at its commit whose ``covers`` match the files it changed, and every
+        unreadable one, every concept, for a sweep, and, if it samples them, the sample of other
+        concepts it reads too: those sampled longest ago, ties chosen at random, recorded as
+        sampled by it. As it was, and the record as it was, if git can't read the bundle, the
+        failure noted on the span current for each trigger it's for."""
+        bundle = await self._read_bundle(whole.job.commits[0], whole.fired)
         if bundle is None:
             return landed
         touched = touched_concepts(bundle.concepts, landed.files)
         sample = (
-            self.planner.sample_concepts(bundle.concepts, touched, random.sample) if samples else ()
+            self.planner.sample_concepts(bundle.concepts, touched, random.sample)
+            if whole.samples
+            else ()
         )
         listed = list_touched(bundle, landed.files)
         concepts = tuple(c.path for c in sample)
@@ -975,14 +979,18 @@ class ReviewLane:
             landed, touched=listed, concepts=concepts, every_concept=list_concepts(bundle)
         )
 
-    async def _read_bundle(self, commit: str) -> Bundle | None:
-        """The docs bundle as ``commit`` has it, read from git; none if git can't read it."""
+    async def _read_bundle(
+        self, commit: str, fired: Sequence[tuple[str, Trigger]]
+    ) -> Bundle | None:
+        """The docs bundle as ``commit`` has it, read from git for the triggers ``fired``, by
+        name; none if git can't read it, noted on the span current for each of them."""
         try:
             tracked = await self._tree.tracked_files(commit)
             texts = await self._tree.read_files(
                 commit, [path for path in tracked if is_bundle_file(path)]
             )
-        except TreeFailed:
+        except TreeFailed as exc:  # The review goes ahead without its concepts, but not unseen.
+            _note_bundle_unread(fired, exc)
             return None
         return parse_bundle(texts)
 
@@ -1329,3 +1337,12 @@ class ReviewLane:
         holds = self.holds
         open_batches = self.planner.open_batches
         return holds is not None and any(hold.batch in open_batches for hold in holds.checking)
+
+
+def _note_bundle_unread(fired: Sequence[tuple[str, Trigger]], error: TreeFailed) -> None:
+    """Note on the span current, for each of the triggers ``fired``, by name, that the review
+    it queues goes ahead without its concepts, as git failed, as ``error`` says, to read the
+    docs bundle."""
+    span = current_span()
+    for name, _ in fired:
+        span.event(BUNDLE_UNREAD_EVENT, {"orbit.trigger": name, "error": str(error)})
