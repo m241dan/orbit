@@ -30,7 +30,7 @@ from orbit.agent.external.user_config import read_user_config, read_user_layer, 
 
 REFERENCE = files(__package__) / "reference" / "config.toml"
 """The reference config shipped with orbit, as
-:func:`~orbit.agent.external.reference_config.reference_config` generates it."""
+:func:`~orbit.agent.external.reference_config.render_reference` generates it."""
 
 
 def read_config(root: str, config_dir: Path, runtime: str | None = None) -> OrbitConfig:

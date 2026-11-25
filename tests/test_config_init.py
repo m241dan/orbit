@@ -38,7 +38,7 @@ from orbit.agent.external.config_init import (
     update_config,
     update_user_config,
 )
-from orbit.agent.external.reference_config import LATER_HEADING, reference_config
+from orbit.agent.external.reference_config import LATER_HEADING, render_reference
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names, skill_paths
 from orbit.agent.external.user_config import USER_CONFIG_FILE, USER_REFERENCE
 from orbit.agent.external.user_reference import render_user_reference
@@ -85,14 +85,14 @@ def write(root: Path, text: str) -> Path:
 
 
 def test_the_shipped_reference_is_the_reference_config() -> None:
-    assert REFERENCE.read_text(encoding="utf-8") == reference_config()
+    assert REFERENCE.read_text(encoding="utf-8") == render_reference()
 
 
 def test_without_a_file_the_reference_is_written_in_a_new_orbit_directory(tmp_path: Path) -> None:
     result = init_config(tmp_path, "keep")
     path = tmp_path / CONFIG_PATH
     assert result == InitResult(path)
-    assert path.read_text(encoding="utf-8") == reference_config()
+    assert path.read_text(encoding="utf-8") == render_reference()
     assert [p.name for p in path.parent.iterdir()] == ["config.toml"]
 
 
@@ -111,7 +111,7 @@ def test_replace_keeps_the_existing_file_as_the_first_backup(tmp_path: Path) -> 
     backup = path.with_name("config.toml.bak.1")
     assert result == InitResult(path, backup)
     assert backup.read_text() == "fix_attempts = 3\n"
-    assert path.read_text(encoding="utf-8") == reference_config()
+    assert path.read_text(encoding="utf-8") == render_reference()
 
 
 def test_replace_twice_keeps_both_earlier_files(tmp_path: Path) -> None:
@@ -121,8 +121,8 @@ def test_replace_twice_keeps_both_earlier_files(tmp_path: Path) -> None:
     second = path.with_name("config.toml.bak.2")
     assert result == InitResult(path, second)
     assert path.with_name("config.toml.bak.1").read_text() == "fix_attempts = 3\n"
-    assert second.read_text(encoding="utf-8") == reference_config()
-    assert path.read_text(encoding="utf-8") == reference_config()
+    assert second.read_text(encoding="utf-8") == render_reference()
+    assert path.read_text(encoding="utf-8") == render_reference()
 
 
 def test_replace_takes_the_first_backup_number_that_is_free(tmp_path: Path) -> None:
@@ -139,7 +139,7 @@ def test_replace_without_a_file_writes_the_reference_with_no_backup(tmp_path: Pa
     result = init_config(tmp_path, "replace")
     path = tmp_path / CONFIG_PATH
     assert result == InitResult(path)
-    assert path.read_text(encoding="utf-8") == reference_config()
+    assert path.read_text(encoding="utf-8") == render_reference()
     assert [p.name for p in path.parent.iterdir()] == ["config.toml"]
 
 
@@ -171,7 +171,7 @@ def test_update_without_a_file_writes_the_reference(tmp_path: Path) -> None:
     result = update(tmp_path)
     path = tmp_path / CONFIG_PATH
     assert result == UpdateResult(path)
-    assert path.read_text(encoding="utf-8") == reference_config()
+    assert path.read_text(encoding="utf-8") == render_reference()
 
 
 def test_update_adds_a_roles_other_fields_after_its_line_and_the_other_tables_at_the_end(
@@ -182,7 +182,7 @@ def test_update_adds_a_roles_other_fields_after_its_line_and_the_other_tables_at
     # The reference's blocks: its header, the limits, the example step and setup, the line
     # introducing the roles, a block per role, the line introducing the triggers, a block per
     # trigger, then the example of skills and a block per later-version setting.
-    _, limits, *rest = reference_config().removesuffix("\n").split("\n\n")
+    _, limits, *rest = render_reference().removesuffix("\n").split("\n\n")
     roles_line = block_starting(rest, "# The roles agents work in")
     triggers_line = block_starting(rest, "# The triggers that turn events")
     coder = block_starting(rest, "# [roles.coder]")
@@ -278,7 +278,7 @@ def test_update_doesnt_add_a_key_its_table_has_commented_out(tmp_path: Path) -> 
 
 
 def test_update_adds_each_roles_skills_line_under_its_description(tmp_path: Path) -> None:
-    reference = reference_config()
+    reference = render_reference()
     skills = re.compile(rf"# {re.escape(SKILLS_DESCRIPTION)}\n# skills[ :].*\n")
     path = write(tmp_path, skills.sub("", reference))
     result = update(tmp_path)
@@ -295,7 +295,7 @@ LATER = f"# {LATER_HEADING}"
 def own_security_reviewer() -> str:
     """The reference's settings of this version, the example role's table set with ``x`` as its
     instructions."""
-    current = reference_config().partition(LATER)[0]
+    current = render_reference().partition(LATER)[0]
     return current.replace("# [roles.license-reviewer]\n", "[roles.license-reviewer]\n").replace(
         '# instructions = "roles/license-reviewer.md"', 'instructions = "x"'
     )
@@ -307,7 +307,7 @@ def test_update_appends_the_later_settings_a_file_lacks_under_their_heading(
     text = own_security_reviewer()
     path = write(tmp_path, text)
     update(tmp_path)
-    later = reference_config().partition(LATER)[2]
+    later = render_reference().partition(LATER)[2]
     assert path.read_text(encoding="utf-8") == f"{text}{ADDED}\n\n{LATER}{later}"
 
 
@@ -321,7 +321,7 @@ def test_update_gives_a_role_of_the_files_own_no_later_key(tmp_path: Path) -> No
 
 
 def test_update_appends_a_later_table_alone_under_the_heading(tmp_path: Path) -> None:
-    text, models, rest = reference_config().partition("# A model endpoint")
+    text, models, rest = render_reference().partition("# A model endpoint")
     path = write(tmp_path, text)
     update(tmp_path)
     assert path.read_text(encoding="utf-8") == f"{text}{ADDED}\n\n{LATER}\n\n{models}{rest}"
@@ -384,7 +384,7 @@ def test_roles_without_a_file_write_the_reference_with_a_line_in_each_roles_tabl
     assert result == RolesResult(
         path, copies(tmp_path), {}, InstructionLines(commented=NAMES), config="written"
     )
-    reference = reference_config()
+    reference = render_reference()
     expected = add_instructions(reference, reference, NAMES, TODAY).text
     assert path.read_text(encoding="utf-8") == expected
 

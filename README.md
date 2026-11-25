@@ -4349,7 +4349,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
     (`skill_names`) and each file of a skill's folder (`skill_paths`);
     `reference_config` generates the reference config from the models and the built-in roles,
     every setting a project can change commented out at its default under what it does
-    (`reference_config()`), and `uv run python -m orbit.agent.external.reference_config` writes
+    (`render_reference()`), and `uv run python -m orbit.agent.external.reference_config` writes
     it to `reference/config.toml`, the copy shipped with orbit, which a test keeps in step;
     `config_init` writes that copy to a project's `.orbit/config.toml` for `orbit init`
     (`init_config`), keeping a file it replaces as the next free numbered backup, and for

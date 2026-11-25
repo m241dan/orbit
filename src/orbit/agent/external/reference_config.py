@@ -23,11 +23,14 @@ from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles, read_instruction_files
 from orbit.agent.external.built_in_triggers import read_built_in_triggers, read_template_files
 from orbit.agent.external.toml_comments import (
-    comments,
-    described,
-    example_table,
-    field_descriptions,
-    setting_line,
+    choose_output_path,
+    comment_out,
+    describe_fields,
+    describe_values,
+    render_example_table,
+    render_sections,
+    render_setting_line,
+    write_rendered,
 )
 from orbit.protocol import PLANNER
 
@@ -97,7 +100,7 @@ LATER = (
 explaining it."""
 
 
-def reference_config() -> str:
+def render_reference() -> str:
     """The reference config: a short header; the limits at their defaults; examples of a
     verification step in a named set, of that set's table, and of a setup; each built-in role's
     table with every field at its shipped value but the depth only the planner has, a list too
@@ -111,126 +114,129 @@ def reference_config() -> str:
     roles = read_built_in_roles()
     files = read_instruction_files()
     templates = read_template_files()
-    config = field_descriptions(OrbitConfig)
-    verification = field_descriptions(VerificationConfig)
+    config = describe_fields(OrbitConfig)
+    verification = describe_fields(VerificationConfig)
     sections = [
-        comments(HEADER),
-        _limits(load_config({}, roles), config),
-        example_table(verification["steps"], "[[verification.steps]]", EXAMPLE_STEP),
-        example_table(
+        comment_out(HEADER),
+        _render_limits(load_config({}, roles), config),
+        render_example_table(verification["steps"], "[[verification.steps]]", EXAMPLE_STEP),
+        render_example_table(
             verification["sets"], f"[verification.sets.{EXAMPLE_SET}]", EXAMPLE_SET_FIELDS
         ),
-        example_table(config["setup"], "[setup]", EXAMPLE_SETUP),
-        comments([config["roles"]]),
+        render_example_table(config["setup"], "[setup]", EXAMPLE_SETUP),
+        comment_out([config["roles"]]),
         *(
             section
             for name, role in roles.items()
-            for section in _built_in(name, role, files[name])
+            for section in _render_built_in_role(name, role, files[name])
         ),
-        example_table(
+        render_example_table(
             "A role of your own, which must set its instructions.",
             f"[roles.{EXAMPLE_ROLE}]",
             EXAMPLE_ROLE_FIELDS,
         ),
-        comments([config["triggers"]]),
+        comment_out([config["triggers"]]),
         *(
-            _shipped_trigger(name, trigger, templates.get(name))
+            _render_shipped_trigger(name, trigger, templates.get(name))
             for name, trigger in read_built_in_triggers().items()
         ),
-        example_table(config["skills"], "[[skills]]", EXAMPLE_SKILLS),
-        example_table(config["mcp"], "[mcp.github]", EXAMPLE_COMMAND_SERVER),
-        example_table("An MCP server that's already running.", "[mcp.semgrep]", EXAMPLE_URL_SERVER),
-        example_table(
+        render_example_table(config["skills"], "[[skills]]", EXAMPLE_SKILLS),
+        render_example_table(config["mcp"], "[mcp.github]", EXAMPLE_COMMAND_SERVER),
+        render_example_table(
+            "An MCP server that's already running.", "[mcp.semgrep]", EXAMPLE_URL_SERVER
+        ),
+        render_example_table(
             "The MCP servers a role's agents may use, in its tools table.",
             f"[roles.{EXAMPLE_ROLE}.tools]",
             EXAMPLE_ROLE_SERVERS,
         ),
-        comments([LATER_HEADING]),
-        *map(comments, LATER),
+        comment_out([LATER_HEADING]),
+        *map(comment_out, LATER),
     ]
-    return "\n\n".join("\n".join(section) for section in sections) + "\n"
+    return render_sections(sections)
 
 
 def write_reference(path: Path) -> None:
-    """Writes the reference config to ``path``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(reference_config(), encoding="utf-8")
+    """Write the reference config to ``path``."""
+    write_rendered(path, render_reference())
 
 
-def _limits(defaults: OrbitConfig, descriptions: Mapping[str, str]) -> list[str]:
+def _render_limits(defaults: OrbitConfig, descriptions: Mapping[str, str]) -> list[str]:
     """The limits at their ``defaults``, each under its line of ``descriptions``."""
-    return described({key: getattr(defaults, key) for key in LIMIT_KEYS}, descriptions)
+    return describe_values({key: getattr(defaults, key) for key in LIMIT_KEYS}, descriptions)
 
 
-def _built_in(name: str, role: Role, file: str) -> list[list[str]]:
+def _render_built_in_role(name: str, role: Role, file: str) -> list[list[str]]:
     """Built-in role ``name``'s tables: its own, each of ``role``'s fields under its description,
     its instructions being orbit's own ``file``, and its depth left out unless it's the planner;
     then each of its fields that's a table of its own, under its description, its fields under
     theirs."""
-    descriptions = field_descriptions(Role)
+    descriptions = describe_fields(Role)
     values = role.model_dump(mode="json")
     left_out = {*ROLE_TABLES, *(() if name == PLANNER else ("depth",))}
-    own = described(
+    own = describe_values(
         {key: value for key, value in values.items() if key not in left_out},
         descriptions,
-        lambda key, value: _role_field(f"roles.{name}", key, value, file),
+        lambda key, value: _render_role_field(f"roles.{name}", key, value, file),
     )
     tables = [
         [
             f"# {descriptions[key]}",
             f"# [roles.{name}.{key}]",
-            *_role_table(f"roles.{name}.{key}", model, values[key]),
+            *_render_role_table(f"roles.{name}.{key}", model, values[key]),
         ]
         for key, model in ROLE_TABLES.items()
     ]
     return [[f"# [roles.{name}]", *own], *tables]
 
 
-def _role_table(table: str, model: type[BaseModel], values: Mapping[str, Any]) -> list[str]:
+def _render_role_table(table: str, model: type[BaseModel], values: Mapping[str, Any]) -> list[str]:
     """The lines of a built-in role's ``table``, a ``model``, at its ``values``: each field under
     its description."""
-    return described(
+    return describe_values(
         values,
-        field_descriptions(model),
-        lambda key, value: _role_field(table, key, value, ""),
+        describe_fields(model),
+        lambda key, value: _render_role_field(table, key, value, ""),
     )
 
 
-def _role_field(table: str, key: str, value: Any, file: str) -> str:
+def _render_role_field(table: str, key: str, value: Any, file: str) -> str:
     """The commented-out line of the field ``key`` of a built-in role's ``table``, at its
-    ``value``: its instructions as orbit's own ``file``, and otherwise as :func:`_fitted` writes
-    it."""
+    ``value``: its instructions as orbit's own ``file``, and otherwise as
+    :func:`_fit_setting_line` writes it."""
     if key == "instructions":
         return f"# instructions: orbit's own {file}"
-    return _fitted(table, key, value)
+    return _fit_setting_line(table, key, value)
 
 
-def _shipped_trigger(name: str, trigger: Trigger, file: str | None) -> list[str]:
+def _render_shipped_trigger(name: str, trigger: Trigger, file: str | None) -> list[str]:
     """Shipped trigger ``name``'s table: each of ``trigger``'s fields under its description, its
     prompt being orbit's own ``file``, if it names one, and a field it leaves unset as unset."""
     return [
         f"# [triggers.{name}]",
-        *described(
+        *describe_values(
             trigger.model_dump(mode="json"),
-            field_descriptions(Trigger),
-            lambda key, value: _trigger_field(key, value, file),
+            describe_fields(Trigger),
+            lambda key, value: _render_trigger_field(key, value, file),
         ),
     ]
 
 
-def _trigger_field(key: str, value: Any, file: str | None) -> str:
+def _render_trigger_field(key: str, value: Any, file: str | None) -> str:
     """The commented-out line of a shipped trigger's field ``key``, at its ``value``: its prompt
-    as orbit's own ``file``, if it names one, and otherwise as :func:`setting_line` writes it."""
+    as orbit's own ``file``, if it names one, and otherwise as :func:`render_setting_line`
+    writes it."""
     if key == "prompt" and file is not None:
         return f"# prompt: orbit's own {file}"
-    return setting_line(key, value)
+    return render_setting_line(key, value)
 
 
-def _fitted(table: str, key: str, value: Any) -> str:
+def _fit_setting_line(table: str, key: str, value: Any) -> str:
     """The commented-out line giving the field ``key`` of a built-in role's ``table`` its
-    ``value`` as :func:`setting_line` writes it, if that fits in :data:`REFERENCE_WIDTH` columns or
-    it isn't a list; otherwise how many the list holds, and the command that lists them."""
-    line = setting_line(key, value)
+    ``value`` as :func:`render_setting_line` writes it, if that fits in :data:`REFERENCE_WIDTH`
+    columns or it isn't a list; otherwise how many the list holds, and the command that lists
+    them."""
+    line = render_setting_line(key, value)
     if len(line) <= REFERENCE_WIDTH or not isinstance(value, list):
         return line
     show = f"orbit config show {table}.{key}"
@@ -238,4 +244,4 @@ def _fitted(table: str, key: str, value: Any) -> str:
 
 
 if __name__ == "__main__":
-    write_reference(Path(sys.argv[1]) if len(sys.argv) > 1 else REFERENCE_PATH)
+    write_reference(choose_output_path(sys.argv, REFERENCE_PATH))

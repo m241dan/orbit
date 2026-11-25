@@ -21,11 +21,14 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.server import ServerSettings
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.toml_comments import (
-    comments,
-    described,
-    example_table,
-    field_descriptions,
-    key_line,
+    choose_output_path,
+    comment_out,
+    describe_fields,
+    describe_values,
+    render_example_table,
+    render_key_line,
+    render_sections,
+    write_rendered,
 )
 from orbit.telemetry.settings import TelemetrySettings
 
@@ -59,7 +62,7 @@ EXAMPLE_PERSONAL_FIELDS = Role(
 )
 """The example of a personal role: just the fields it sets."""
 PERSONAL_DESCRIPTIONS = {
-    **field_descriptions(Role),
+    **describe_fields(Role),
     "instructions": "What its agents are told about their job: the text, or a file in the config"
     " directory it names.",
 }
@@ -82,45 +85,44 @@ def render_user_reference() -> str:
     commented out, each key under its description.
     """
     sections = [
-        comments(USER_HEADER),
+        comment_out(USER_HEADER),
         *(_render_table(header, model) for header, model in TABLES),
-        example_table(
+        render_example_table(
             "A built-in role's model, effort or runtime for it alone, or the planner's depth.",
             "[roles.planner]",
             EXAMPLE_ROLE_MODEL,
         ),
-        example_table(
+        render_example_table(
             "A personal role, its instructions a file beside this one or the text.",
             f"[roles.{EXAMPLE_PERSONAL_ROLE}]",
             EXAMPLE_PERSONAL_FIELDS,
             PERSONAL_DESCRIPTIONS,
         ),
         _render_alias_example(),
-        example_table(
+        render_example_table(
             "A control plane orbit chat --remote work joins.",
             "[remotes.work]",
             EXAMPLE_REMOTE,
         ),
-        example_table(
+        render_example_table(
             "A project's MCP server pointed at this machine's copy.",
             "[mcp.github]",
             EXAMPLE_SERVER,
         ),
     ]
-    return "\n\n".join("\n".join(section) for section in sections) + "\n"
+    return render_sections(sections)
 
 
 def write_user_reference(path: Path) -> None:
-    """Writes the user reference config to ``path``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_user_reference(), encoding="utf-8")
+    """Write the user reference config to ``path``."""
+    write_rendered(path, render_user_reference())
 
 
 def _render_table(header: str, model: type[BaseModel]) -> list[str]:
     """The table under ``header``, each of ``model``'s fields at its default under its
     description, unset if it has none."""
     defaults: Mapping[str, Any] = model().model_dump(mode="json")
-    return [f"# [{header}]", *described(defaults, field_descriptions(model))]
+    return [f"# [{header}]", *describe_values(defaults, describe_fields(model))]
 
 
 def _render_alias_example() -> list[str]:
@@ -130,9 +132,9 @@ def _render_alias_example() -> list[str]:
         f"# Your own aliases of a runtime's models, or what one resolves to. {FOR_EXAMPLE}",
         f"# [runtimes.{EXAMPLE_RUNTIME}.models]",
         "# An alias, giving the model id it resolves to.",
-        key_line(alias, model),
+        render_key_line(alias, model),
     ]
 
 
 if __name__ == "__main__":
-    write_user_reference(Path(sys.argv[1]) if len(sys.argv) > 1 else USER_REFERENCE_PATH)
+    write_user_reference(choose_output_path(sys.argv, USER_REFERENCE_PATH))

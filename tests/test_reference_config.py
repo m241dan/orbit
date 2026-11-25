@@ -27,7 +27,7 @@ from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
-from orbit.agent.external.reference_config import REFERENCE_WIDTH, reference_config
+from orbit.agent.external.reference_config import REFERENCE_WIDTH, render_reference
 from orbit.protocol import BUILT_IN_ROLE_NAMES, PLANNER
 
 MODULE = "orbit.agent.external.reference_config"
@@ -48,7 +48,7 @@ EXAMPLE_ROLE = "license-reviewer"
 BUILT_IN = read_built_in_roles()
 SHIPPED = read_built_in_triggers()
 PACKAGE = Package(BUILT_IN, SHIPPED)
-REFERENCE = reference_config()
+REFERENCE = render_reference()
 
 
 def lines() -> list[str]:

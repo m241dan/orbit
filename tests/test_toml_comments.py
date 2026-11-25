@@ -1,15 +1,45 @@
 """Commented-out TOML lines, as orbit's reference configs write each setting."""
 
-from orbit.agent.external.toml_comments import key_line, setting_line
+from pathlib import Path
+
+from orbit.agent.external.toml_comments import (
+    choose_output_path,
+    render_key_line,
+    render_sections,
+    render_setting_line,
+    write_rendered,
+)
 
 
 def test_a_setting_without_a_value_is_written_unset() -> None:
-    assert setting_line("clone_dir", None) == "# clone_dir: unset"
+    assert render_setting_line("clone_dir", None) == "# clone_dir: unset"
 
 
 def test_a_setting_with_a_value_is_written_as_its_key_line() -> None:
-    assert setting_line("limit", 3) == key_line("limit", 3) == "# limit = 3"
+    assert render_setting_line("limit", 3) == render_key_line("limit", 3) == "# limit = 3"
 
 
 def test_a_table_value_is_written_inline() -> None:
-    assert setting_line("env", {"A": "b"}) == '# env = {A = "b"}'
+    assert render_setting_line("env", {"A": "b"}) == '# env = {A = "b"}'
+
+
+def test_sections_are_joined_by_a_blank_line_and_end_with_a_newline() -> None:
+    sections = [["# a", "# b"], ["# c"]]
+
+    assert render_sections(sections) == "# a\n# b\n\n# c\n"
+
+
+def test_rendered_text_is_written_in_new_parent_directories(tmp_path: Path) -> None:
+    path = tmp_path / "new" / "config.toml"
+
+    write_rendered(path, "# a\n")
+
+    assert path.read_text(encoding="utf-8") == "# a\n"
+
+
+def test_the_output_path_is_the_first_argument_after_the_program() -> None:
+    assert choose_output_path(["prog", "out.toml"], Path("default.toml")) == Path("out.toml")
+
+
+def test_without_arguments_the_output_path_is_the_default() -> None:
+    assert choose_output_path(["prog"], Path("default.toml")) == Path("default.toml")
