@@ -549,13 +549,17 @@ PLANNER_WRITES_THE_BUNDLE = (
     "a five-digit number one above the highest numbered file in `docs/plans/`",
     "- **Front matter**: `type: plan`, `title`, `status: in-progress` and `date`",
     "the same task adds the record to `docs/plans/index.md` and a line to `docs/log.md`",
-    "the plan's last task's prompt sets its `status: done`",
+    "- **Status**: the plan's last task's prompt sets the record's `status: done`; when the plan"
+    " is replaced, the replacement plan's last task does.",
+    "the first replacement task also updates its decisions and plan. No task other than the first"
+    " and the last touches the record.",
     "Each task's **Change** names the concepts it must update",
     "When the project has no `docs/index.md`, the plan opens, after its record, with bootstrap"
     " tasks: a survey of the code naming its areas; one task per area writing that area's"
     " concepts from the code, each with `covers`, and its `index.md`; then the root `index.md`"
-    " linking the areas, and `docs/log.md`.",
-    "With no code yet, the bootstrap is only the root `index.md` and `docs/log.md`.",
+    " linking the areas and the plans index.",
+    "The record's task has already created `docs/log.md`, so no bootstrap task creates it.",
+    "With no code yet, the bootstrap is only the root `index.md`.",
     "the plan's record first, as `Plan: docs/plans/<file>`",
     "an `okflint validate` step",
     "an `okf-base.yaml` manifest at the root",
@@ -563,6 +567,9 @@ PLANNER_WRITES_THE_BUNDLE = (
 PLANNER_RETIRED_RECORD_PHRASES = (
     "where the project keeps such records, or else `docs/`",
     "Read the code the goal touches. Open with",
+    "and the plan's last task's prompt sets its `status: done`; no other task touches it",
+    "then the root `index.md` linking the areas, and `docs/log.md`.",
+    "the bootstrap is only the root `index.md` and `docs/log.md`.",
 )
 
 

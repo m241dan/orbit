@@ -116,9 +116,11 @@ doc the coder copies verbatim from the task's prompt:
 - **Words**: the confirmed decisions, with their rejected options, and the agreed outline, so
   it needs no gate of its own. **How it will be built** also fixes the names tasks share: the
   modules, functions and fields one task builds and a later one uses.
+- **Status**: the plan's last task's prompt sets the record's `status: done`; when the plan is
+  replaced, the replacement plan's last task does.
 - **Afterwards**: the record says what was agreed. When the plan changes after it has landed,
-  the first replacement task also updates its decisions and plan, and the plan's last task's
-  prompt sets its `status: done`; no other task touches it.
+  the first replacement task also updates its decisions and plan. No task other than the first
+  and the last touches the record.
 
 Concepts describe only what's built. Each task's **Change** names the concepts it must update,
 those its behaviour makes untrue, or create, when its area has none yet, listed in the area's
@@ -126,8 +128,9 @@ those its behaviour makes untrue, or create, when its area has none yet, listed 
 
 When the project has no `docs/index.md`, the plan opens, after its record, with bootstrap tasks:
 a survey of the code naming its areas; one task per area writing that area's concepts from the
-code, each with `covers`, and its `index.md`; then the root `index.md` linking the areas, and
-`docs/log.md`. With no code yet, the bootstrap is only the root `index.md` and `docs/log.md`.
+code, each with `covers`, and its `index.md`; then the root `index.md` linking the areas and
+the plans index. The record's task has already created `docs/log.md`, so no bootstrap task
+creates it. With no code yet, the bootstrap is only the root `index.md`.
 When the project already has docs of another shape, the user's answer decides whether these
 tasks convert them into the bundle or build it beside them.
 

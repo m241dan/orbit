@@ -17,8 +17,9 @@ Every plan's first task writes the plan's record: a numbered requirements docume
 `docs/plans/`, one above the highest number there, named like
 `docs/plans/00001-feature-dark-mode.md`, with the decisions you confirmed and the tasks that carry
 them out. It opens with front matter (`type: plan`, `title`, `status: in-progress`, `date`), and
-the same task lists it in `docs/plans/index.md` and adds a line to `docs/log.md`; the plan's last
-task sets its `status: done`. Every other task's prompt opens with `Plan: docs/plans/<file>`
+the same task lists it in `docs/plans/index.md` and adds a line to `docs/log.md`, creating either when it's missing. Every plan's last task sets its
+`status: done`; when a plan is replaced, the replacement plan's last task does, and no task other
+than the first and the last touches the record. Every other task's prompt opens with `Plan: docs/plans/<file>`
 pointing at it, so coders and reviewers read the same record (see
 [Lens reviews](../reviews/lens-reviews.md)).
 
@@ -28,8 +29,8 @@ The planner reads the project's docs bundle, `docs/index.md` and the concepts of
 touches, before asking anything, and each task names the concepts it updates or creates, so the
 bundle describes what's built as each task lands. A project with no `docs/index.md` gets one
 bootstrapped by its next plan: after the record, a survey of the code, a task per area writing its
-concepts from the code, then the root index and log (with no code yet, only the root `index.md` and
-`log.md`); the planner asks first whether docs of another shape the project already has are
+concepts from the code, then the root index linking the areas and the plans index (with no code
+yet, only the root `index.md`), the record's task having already created `docs/log.md`; the planner asks first whether docs of another shape the project already has are
 converted into the bundle or kept beside it. Coders keep the concepts their change affects true,
 each with front matter `type: concept`, `title`, `description` and `covers` (globs of the code it
 describes), and add a dated line to `docs/log.md`.

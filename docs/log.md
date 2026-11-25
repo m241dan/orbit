@@ -89,3 +89,7 @@
   left `in-progress`, whose fix marks it `done` once the code shows every decision built. It keeps
   its own commit and samples nothing, so the knowledge review's commit and rotation don't move.
   The [OKF bundle plan](plans/00052-feature-okf-bundle.md) is `done`.
+- The planner now closes every plan: its last task sets the record's `status: done`, or the
+  replacement plan's last task when the plan is replaced, and the record's task alone creates
+  `docs/log.md`, so the bootstrap ends with only the root index (see
+  [Plan records](planning/plan-records.md)).
