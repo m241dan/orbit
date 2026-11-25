@@ -32,7 +32,7 @@ from orbit.agent.domain.consultations import CANCELLED, failed
 from orbit.agent.domain.endings import timeout_ending
 from orbit.agent.domain.machine import describe_machine
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.roles import depth_note
+from orbit.agent.domain.roles import depth_note, restored_depth
 from orbit.agent.domain.skills import proposed_skills
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal, task_suggestion
 from orbit.agent.domain.tools import (
@@ -175,10 +175,16 @@ class PlannerChat:
         opened."""
         return self._agent is not None or self._saved is not None
 
-    def restore(self, conversation_id: str) -> None:
+    def restore(self, conversation_id: str, notes: tuple[str, ...] = ()) -> None:
         """Carry on the saved conversation ``conversation_id`` from the first turn on, which
-        starts a fresh one instead if it can't be resumed."""
+        starts a fresh one instead if it can't be resumed, still to hear ``notes``. Having had
+        a prompt, the planner last heard the depth a note of a change among them is from, else
+        the depth in effect now, the restored session's; a change of depth replaces that note."""
         self._saved = conversation_id
+        self._notes = [*self._notes, *notes]
+        if self._role == PLANNER:
+            in_effect = self._desk.planner_depth_in_effect()
+            self._depth_heard, self._depth_note = restored_depth(notes, in_effect)
 
     @property
     def notes(self) -> tuple[str, ...]:

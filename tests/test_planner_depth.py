@@ -12,6 +12,8 @@ from orbit.agent import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply
 from orbit.agent.domain.roles import Role, depth_note
+from orbit.agent.domain.sessions import SessionRecord
+from orbit.agent.domain.verification import steps_note
 from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.protocol import (
     NOT_ACTIVE,
@@ -382,3 +384,54 @@ async def test_a_view_of_a_saved_session_refuses_a_depth_as_it_does_settings(
     await session.close()
     refusal = outcome(events)
     assert isinstance(refusal, CommandRefused) and refusal.code == NOT_ACTIVE
+
+
+async def saved_after(picks: tuple[PlannerDepth, ...], prompted: bool = True) -> SessionRecord:
+    """What a session at the behaviour depth saves after a prompt, if ``prompted``, then
+    ``picks``."""
+    store = FakeStore()
+    session, _ = picking_session(ROLES, store=store)
+    if prompted:
+        await plan(session, "Plan.")
+    for depth in picks:
+        await pick(session, depth)
+    await session.close()
+    return store.last
+
+
+async def prompt_restored(record: SessionRecord, picks: tuple[PlannerDepth, ...]) -> str:
+    """What the first prompt of a new host that opens ``record`` and then makes ``picks`` is,
+    after the note of its steps."""
+    session, launcher = picking_session(ROLES, store=store_with(record), new_id=lambda: "new")
+    await opened(session, ActivateSession(session=record.id))
+    for depth in picks:
+        await pick(session, depth)
+    await plan(session, "Go on.")
+    await session.close()
+    return launcher.launches[-1].prompt.removeprefix(f"{steps_note(())}\n\n")
+
+
+async def test_a_change_after_a_restore_is_heard_from_the_depth_last_heard() -> None:
+    record = await saved_after(())
+    prompt = await prompt_restored(record, ("product",))
+    assert prompt == f"{depth_note('behaviour', 'product')}\n\nGo on."
+
+
+async def test_a_change_back_after_a_restore_drops_the_saved_depth_note() -> None:
+    record = await saved_after(("product",))
+    prompt = await prompt_restored(record, ("behaviour",))
+    assert record.planner_notes == (depth_note("behaviour", "product"),)
+    assert prompt == "Go on."
+
+
+async def test_a_change_after_a_restore_replaces_the_saved_depth_note_in_its_place() -> None:
+    record = await saved_after(("product",))
+    noted = record.model_copy(update={"planner_notes": ("First.", *record.planner_notes, "Last.")})
+    prompt = await prompt_restored(noted, ("technical",))
+    note = depth_note("behaviour", "technical")
+    assert prompt == f"First.\n\n{note}\n\nLast.\n\nGo on."
+
+
+async def test_a_restored_session_never_prompted_is_told_no_depth_change() -> None:
+    prompt = await prompt_restored(saved("auth"), ("product",))
+    assert prompt == "Go on."

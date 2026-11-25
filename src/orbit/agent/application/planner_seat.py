@@ -452,8 +452,9 @@ class PlannerSeat:
         runtime than its role's, and hear ``notes``."""
         if runtime_changed(conversation, planner.runtime):
             self._stale = conversation
-        elif conversation is not None:
-            planner.restore(conversation.handle)
+        if conversation is not None and self._stale is None:
+            planner.restore(conversation.handle, notes)
+            return
         for note in notes:
             planner.tell(note)
 

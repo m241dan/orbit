@@ -1283,7 +1283,8 @@ and the decisions already made stand. Once the planner has had a prompt, the nex
 the change first, such as "The user changed your depth from behaviour to product: from now on,
 ask as the Depth section of your instructions says. Decisions already made stand.", one note
 from the depth it was last prompted at to the latest, and none if you change back to that depth
-or pick the one already in effect. A depth is picked whenever the planner's settings can be set:
+or pick the one already in effect. This holds across a restart or a switch back to a session
+too, as a conversation opened again remembers the depth it was last prompted at. A depth is picked whenever the planner's settings can be set:
 also while the planner is disabled, and in a read-only orbit, but not in a read-only view of
 another session.
 
