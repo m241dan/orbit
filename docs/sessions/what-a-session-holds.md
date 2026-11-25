@@ -1,0 +1,83 @@
+---
+type: concept
+title: What a session holds
+description: The work in progress a session keeps, its saved record and that record's format versions.
+covers:
+  - src/orbit/agent/domain/sessions.py
+  - src/orbit/agent/application/keeper.py
+  - src/orbit/agent/external/sqlite_store.py
+---
+
+# What a session holds
+
+A session is what orbit is working on, kept so that quitting orbit, or a crash, doesn't lose it,
+and so that you can keep several lines of work apart and switch between them: its task list, its
+review batches and rounds (see [Reviews](../../README.md#reviews)), the planner's conversation,
+the planner's model and new tasks' workspace level and web access, the depth picked for the
+planner, if one was (see [How deep the planner asks](../../README.md#how-deep-the-planner-asks)),
+and its name and when it was created and last active. The count of commits towards the next super
+review isn't a session's: it belongs to the repository, kept in the store beside its sessions, and
+carries on across sessions and restarts.
+
+## The record
+
+A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`):
+
+- its id, its name, and when it was created and last active;
+- the task list, each task with its status, settings and usage, and the highest id handed out to
+  a task, so that the id of a task removed, or dropped as the session opens, isn't handed out
+  again (version 32; an older record's is the highest among its saved tasks);
+- the review lane's state: the review jobs it queued, their batches and rounds, the named set
+  whose report a job reviews, if it reviews one (version 27; an older record's review none), and,
+  for each review with more than one task or a finding role's, while its batch is open, which of
+  its tasks are lenses, which are merge passes and which have ended, the findings they reported
+  with their outcomes and whether `reviews_finished` was raised for it, so it fans in once after a
+  restart, with the severity each task a merge pass filed was filed at;
+- the verified work waiting in the coder's worktree while merges are held, in the order it lands:
+  each task as it ended and how many commits it made, with their subjects, which find its commits
+  after a rebase, so it lands, and is reviewed, once no hold is left, after a restart too, and a
+  switch leaves it with the session it belongs to;
+- each conversational role's conversation, the planner's and any other's, as the runtime it ran
+  on and the handle that runtime carries it on by, so its next prompt resumes that conversation;
+  one from another runtime than its role now runs on isn't resumed, and messages to that role are
+  refused until it's reset;
+- each conversational role's model, tool access and effort, the planner's also new tasks';
+- the depth picked for the planner, if one was, which it asks at over its role's (version 33; an
+  older record picks none).
+
+From version 34, the store keeps the record's tasks apart from the rest of it, each in a row of
+its own in the `session_tasks` table, at its place in run order; an older record holds its tasks
+itself until it's next saved.
+
+The conversation window's transcript isn't in the record: every event of a session is kept in the
+store's event log instead (see [The conversation a session keeps](event-log.md)). Nor does the
+record hold the count of commits towards the next super review, the commit the last one reviewed,
+or how many super reviews there have been and which one last sampled each file, which belong to
+the repository and are kept in the store's `reviews` table, one row per workspace, or anything
+from `.orbit/config.toml`, which is read at startup as before.
+
+## Format versions
+
+Each record carries a format version. Older versions are upgraded as they're read (version 2 added
+what the session spent, version 3 dropped the review planner's rounds, version 4 added why each
+task ended badly, version 5 the tasks each review reviews, version 6 the titles the review planner
+has suggested, version 7 the notes the planner is still to hear, version 8 the effort in the
+session's and its tasks' settings, which a record of an older version reads as unset, version 9
+the conversation and settings of each conversational role, which an older record reads as the
+planner's, version 10 the runtime each conversation ran on, which an older record reads as
+`claude`, and version 11 the credits in what the session and its tasks spent, which an older
+record reads as none); a newer one, or a record that isn't valid JSON or doesn't fit the record,
+is unreadable. Records are kept as raw JSON text in their `sessions` row, so an unreadable one
+stays as it was: it is listed with the reason, can be deleted, and is never opened, renamed or
+overwritten.
+
+## Where it's built
+
+The domain module holds the rules (the record and its format, summaries, when a session may be
+opened, renamed or deleted, crash recovery) without I/O. The application's `SessionKeeper` decides
+when to save and drives switches through the `SessionStore` port, and `SqliteStore` in
+`sqlite_store` is the adapter, with `sqlite_schema` to create, migrate and open the database,
+`sqlite_log` for the event log's statements, `sqlite_backup` to back it up, `session_locks` for
+the locks and `session_import` to import an older orbit's files once; `session_files` only names
+those files. The TUI's `orbit.tui.view.sessions` holds the list's presentation rules, and
+`orbit.tui.sessions` the modal.

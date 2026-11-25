@@ -14,3 +14,9 @@
   with `type: plan` front matter and a `status`, coders keep the concepts true and add to this
   log, reviewers read the concepts whose `covers` include the change, and a project without
   `docs/index.md` gets its bundle bootstrapped by its next plan.
+- Migrated the workspace, session and TUI docs into the [workspaces](workspaces/index.md),
+  [sessions](sessions/index.md) and [TUI](tui/index.md) areas: README's Workspaces, Sessions and
+  Usage limits sections, and `docs/sessions.md`, `docs/task-list.md` and
+  `docs/conversation-window.md`, split into concepts with the still-true decisions of those areas'
+  plans folded in; the requirements docs' deferred lists were dropped, as concepts describe only
+  what's built. The README links each area under a new Documentation section.

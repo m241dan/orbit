@@ -31,6 +31,16 @@ uv sync
 uv run pre-commit install
 ```
 
+## Documentation
+
+[The docs bundle](docs/index.md) describes how orbit works, area by area:
+
+- [Workspaces](docs/workspaces/index.md): the projects orbit works on, and picking, adding and
+  removing them.
+- [Sessions](docs/sessions/index.md): the work in progress orbit keeps, picking and switching
+  sessions, and the usage panel.
+- [The TUI](docs/tui/index.md): the conversation window, the task list, the prompt and the sidebar.
+
 ## Usage
 
 ```sh
@@ -96,7 +106,7 @@ In the app:
 | `enter` | On the conversation's detail pane: activate it (`j`/`k` scroll it, `y` copies its call's whole output, `esc` leaves with the pane still open) |
 | `enter` | On the task list: activate and hold it (`j`/`k` move, `enter` edits a task or adds one on `+ new task`, `a` accepts a draft, `x` removes a task, `f` shows why a task failed or stopped, `L` narrows it to each lane its tasks run in, in turn, then shows them all again, `esc` leaves, the list still held) |
 | `enter` | On the agents pane: activate it (`j`/`k` move, `c` cancels the highlighted agent's work, `esc` leaves) |
-| `enter` | On the prompt, while viewing a session read-only: ask whether to make it the active session (see [Sessions](#sessions)) |
+| `enter` | On the prompt, while viewing a session read-only: ask whether to make it the active session (see [Read-only views](docs/sessions/read-only-views.md)) |
 | `t` | Hide agents' dim messages, still thinking out loud, in every tab; again, show them (works with the conversation activated too) |
 | `ctrl+b` | Hide the sidebar so the conversation takes the full width (`h`/`j`/`k`/`l` skip its windows meanwhile); again, show it as it was (not while typing) |
 | `ctrl+t` | Jump to the **planner** tab; again, to each other conversational role's tab in turn, and from the last, back to the tab you were on (with the built-in roles alone, the planner tab, the experimenter's, and back) |
@@ -107,8 +117,8 @@ In the app:
 | `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [How agents reach orbit](#how-agents-reach-orbit)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |
 | `ctrl+y` | Pick the effort of the conversational role whose tab is shown, or the planner's on any other tab (unset, low, medium, high, xhigh, max; it's that role's own, so new tasks still start with effort unset); not while typing, where it's the prompt's redo |
 | `ctrl+e` | Pick the planner's depth, on any tab (default, naming the depth it gives, then technical, behaviour, product; see [How deep the planner asks](#how-deep-the-planner-asks)); not while typing, where it moves to the end of the line |
-| `ctrl+p` | Session picker: view or switch to a saved session, or start a new one (see [Sessions](#sessions)) |
-| `ctrl+w` | Workspace picker, connected to an `orbit serve`: move to another workspace it serves, add one or remove one (see [Workspaces](#workspaces)); not while typing |
+| `ctrl+p` | Session picker: view or switch to a saved session, or start a new one (see [The session picker](docs/sessions/session-picker.md)) |
+| `ctrl+w` | Workspace picker, connected to an `orbit serve`: move to another workspace it serves, add one or remove one (see [The workspace picker](docs/workspaces/workspace-picker.md)); not while typing |
 | `ctrl+k` | Reports: the workspace's saved reports, newest first; `enter` shows one, `y` copies it there, `x` deletes the highlighted one after you confirm (see [Reports](#reports)) |
 | `u` | On a conversational role's tab: the usage breakdown by role, each role's own spend and what it caused each consultant to spend (`esc` closes; see [Tasks](#tasks)) |
 | `esc` | Stop typing, close the conversation's detail pane, leave a list or close a picker; with the conversation selected and nothing active, let go of its held entry, closing the detail pane, and follow the latest output again; with the detail pane selected, close it; with the Task list selected and nothing active, let go of the held list and follow the active task again |
@@ -119,198 +129,9 @@ In the app:
 | `ctrl+c` | Quit |
 
 In a picker, `j`/`k` (or the arrow keys) move and `enter` chooses. In the list of sessions, `r`
-renames the highlighted session and `x` deletes it (see [Sessions](#sessions)); in the list of
-workspaces, `x` removes the highlighted workspace (see [Workspaces](#workspaces)); in the list of
+renames the highlighted session and `x` deletes it (see [The session picker](docs/sessions/session-picker.md)); in the list of
+workspaces, `x` removes the highlighted workspace (see [The workspace picker](docs/workspaces/workspace-picker.md)); in the list of
 reports, `x` deletes the highlighted report (see [Reports](#reports)).
-
-### Workspaces
-
-Connected to an `orbit serve` (see [Serving the control plane](#serving-the-control-plane)), a
-chat starts with the workspace picker, as one server serves many workspaces; `ctrl+w` opens it
-again later. A chat running its own control plane works on its repository alone, so it has no
-workspace picker and opens on that repository. The picker lists:
-
-- `Add <path>` first, when the repository the chat runs in isn't among the workspaces served:
-  `enter` adds it, then goes on as for a workspace served. Only a server on this machine is
-  offered it: one the chat found running here, or one it joins by a URL whose host is loopback
-  (`127.0.0.1`, `::1`, `localhost`). A path here means nothing to a server on another host, so
-  joined by any other URL, with `--connect` or `--remote`, the picker neither offers it nor
-  highlights the workspace at it.
-- The workspaces served, each with its label, its path, its active session's name and whether
-  that one is `running` or `idle`, the agents running in it by role (`2 coders · 1 reviewer`,
-  nothing while none runs), where its active session waits in line for a coder (`waiting: 2nd`,
-  `waiting: next`; see Taking turns in [Serving the control plane](#serving-the-control-plane)),
-  and `read-only` while another orbit owns its repository. The picker watches the server's
-  control-plane stream while it's open, so the agents stay current, and stops when it closes.
-  The workspace of the repository the chat runs in, on a server on this machine, is
-  highlighted, else the first.
-- A row for each clone under way, `Cloning <name>… 42%` (or git's phase while it gives no
-  percentage), until the clone is served and listed in its place. It goes if the clone fails,
-  or the server refuses or fails to serve it, and every clone's row goes once a lost link to
-  the server is back, as clones under way stop with the server.
-- `Add a path or URL…`: `enter` opens the explorer (below).
-
-`enter` on a workspace opens its session picker, `Resume <name>` first (see
-[Sessions](#sessions)), and picking a session there moves the chat to that workspace. `x` asks
-whether to stop serving the highlighted workspace: `Keep its sessions` (preselected) keeps them
-for when it's added again, `Delete its sessions too` purges its records (see Purging in
-[Serving the control plane](#serving-the-control-plane)) and, for a clone the server made, names its directory,
-which goes too, and `Cancel` or `esc` removes nothing. It's refused, saying why under the list,
-while the workspace runs work or another frontend views one of its sessions, or, when purging,
-while another orbit owns its repository, naming it, or its clone holds work its remote doesn't,
-listing what would be lost. `esc` on
-the list quits orbit at startup, and later closes the picker. When the workspace this chat is on
-is removed, the workspace picker opens, or stays open if it's removed from there, and from then
-on it works as at startup: `esc` quits orbit, as there's no workspace left to go back to.
-
-The explorer browses the directories on the server's host, as the server lists them, so a
-frontend on another machine can find a repository there. It fills the screen: the path or URL
-field at the top (below), the directory listed as its title, and its
-directories below, repositories first, marked `⎇`, a workspace served marked `(served)` and a
-symlink `→ <target>`. It starts in the directory holding the workspace added last, else the
-server's `browse_root`, else its account's home. `j`/`k` move; `l` or `enter` lists the
-highlighted directory, and `h` the one above; `enter` on a workspace served opens its session
-picker, as picking it in the list does; `a` adds the highlighted directory, or a symlink's
-target, then opens the added workspace's session picker; `.` shows or hides hidden directories (hidden at first);
-`/` types in the field; `esc` goes back to the list. A listing that's refused, such as
-`Permission denied: <path>`, or an add that's refused, shows why under the listing, which stays
-as it was. A directory holding more than 2,000 directories lists 2,000, with a last line saying
-how many more there are, to be typed in the field instead.
-
-In the field, `enter` adds what's typed: a repository's whole URL, without spaces, as the server
-takes one (`https://…`, `ssh://…`, `file://…` or `user@host:path`), is cloned, back in the list, where its `Cloning` row shows how it goes,
-and if it fails, why shows in the field's hint, with the URL back in the field;
-anything else is added as a path on the server's host, then opens the added workspace's session
-picker, as `a` does. A refusal shows in the field's hint. `tab` completes the path's last
-directory name, from the listing shown when the path is in its directory, else from a listing
-of the path's directory asked for alone, which the explorer doesn't move to; hidden
-directories complete only while they're shown. One match completes with a trailing `/`;
-several complete as far as they agree, listed under the field. `esc` returns to the listing.
-
-### Sessions
-
-A session is what orbit is working on: its task list, its review batches and rounds (see
-[Reviews](#reviews)), the planner's conversation, the planner's model and new tasks' workspace level and web access,
-the depth picked for the planner, if one was (see [How deep the planner asks](#how-deep-the-planner-asks)),
-and its name and when it was created and last active. The count of commits towards the next super
-review isn't a session's: it belongs to the repository, kept in the store beside its sessions, and
-carries on across sessions and restarts.
-
-Orbit saves the open session after every change to its store, a SQLite database in the state
-directory (see [Where orbit keeps things](#where-orbit-keeps-things)), where each repository has
-its own sessions. Each save is one transaction, so a crash or `ctrl+c` leaves the last save whole.
-What an agent's turn cost is saved with its task's next change, such as its end, rather than at
-once, so a crash can lose what a running task's latest turns cost.
-A new session is saved once you add a task or prompt the planner; quitting before that leaves
-nothing behind. Sessions are kept until you delete them: orbit never prunes them, and never
-overwrites a saved session it can't read. The design, and what is deliberately left for later, is in
-[docs/sessions.md](docs/sessions.md).
-
-Every event of a session's conversation is kept in the store too, as its event log. The
-conversation shows where the session left off: at startup, its last 500 events, your prompts,
-the planner's turns and the agents' runs under their tabs as
-they were shown live, and the conversation carries on from there. Moving up past its first entry, with the conversation activated, pages
-back through earlier events to the session's start, or, once its log was trimmed (see
-`session_log_mb` under [Where orbit keeps things](#where-orbit-keeps-things)), to the line
-"Older events were removed (session_log_mb)".
-When the event log can't be read, such as while the database stays locked, the conversation
-opens empty, followed by an error saying its events couldn't be read and why, so an empty
-conversation isn't taken for the session's.
-
-Every chat, in process or connected to an `orbit serve` (see [Serving the control plane](#serving-the-control-plane)),
-starts with the session picker, connected once you've picked the workspace (see
-[Workspaces](#workspaces)). Connected, `Resume <name>` comes first and is highlighted: the
-session the control plane has active, which runs its work, and `enter` on it views it. A chat
-running its own control plane has no session to resume, so it has no `Resume`. The other saved
-sessions follow, the most recently active first, then `New session`; with none saved, the picker
-offers only `New session`. Each row shows the session's name, when it was last active (local time),
-`active` on the workspace's active session, `running` while it runs work (a task run, a task in a
-lane of its own, a review or a planner turn), or `waiting for a coder: 2nd in line` while its task run waits for a coder (see
-[Taking turns](#serving-the-control-plane); `next in line` when it's next), `run paused: usage
-limit on claude; starts again at 18:01` while its run waits to start again (see **Usage limits** under
-[Tasks](#tasks)), `viewed by N` when N other frontends view it, how many of its
-tasks stand at each status, by the task list's icons (`3 ✅ 2 ⏳ 1 📝`), and what they cost
-(`1.2M tok · $0.84`, with credits as in the task list); `●` marks the session this chat views. The marks follow the sessions live while
-the picker is open, as do sessions another frontend starts, renames or deletes. `j`/`k` (or the arrow keys) move and `enter` picks the highlighted session. On
-`New session`, `enter` asks for a name: `enter` starts the session, named for the date and time if
-you leave the name empty, and `esc` goes back to the list. `esc` on the list quits orbit. Any draft
-orbit added before you picked, such as a fix for a step that failed the startup check, carries over
-into the session you pick. The startup check doesn't keep you from switching: it runs on the base
-commit rather than in a session, and if it fails after you picked, its fix draft goes to the session
-active then. `--new` skips the picker and starts a new session, and `--name NAME`
-starts one named `NAME`.
-
-`ctrl+p` opens the same picker later, the session this chat views first; there `esc` closes it and
-keeps that session, as does picking it. Picking another session switches what runs only when the
-active session is idle and no other frontend views it: the session you pick becomes the active one,
-and its conversation shows in place of the one you left. Otherwise, while the active session runs
-work or another frontend views it, picking a session shows it read-only, and what runs stays as it
-was. Switching is refused while tasks run, a task runs in a lane of its own, a review runs or the
-planner answers: the picker opens
-again, saying what to stop under the list, and nothing goes to the conversation; so does any other
-pick that's refused or can't be sent. Any other frontend that was viewing the session you
-left keeps it, read-only.
-
-A read-only view shows the session as it was last saved, with its conversation's last events. You
-can browse it, rename or delete it from the picker and page back through its history, but anything
-that would change it or run work, such as a prompt, `ctrl+r` or editing a task, is refused with an
-error naming the active session and how to switch. A refused prompt leaves the conversation, and
-its text stays in the prompt box, which clears only once a prompt is accepted (and only if you
-haven't edited it since); the same goes for a prompt sent while disconnected. While you view one, the line above the prompt
-says what the active session is doing: `viewing <name>; <active> is running <what> (enter to switch
-when it's idle)` while it runs work, where `<what>` names it (`a task`, `the review of a task`,
-`the planner`, joined when several; tasks go unnumbered, since the task list shows the session
-viewed, not the active one's), `viewing <name>; <active> is waiting for a coder: 2nd in line
-(enter to switch when it's idle)` while its task run waits for a coder, after what else runs
-(`is running the planner and waiting for a coder: next in line`), and `viewing <name>; <active>
-is idle (enter to switch)` otherwise. The startup check doesn't count as running: it never keeps you from switching. This is not the prompt title's
-`read-only` mark, which means another orbit owns the repository (see [Owning the
-repository](#owning-the-repository)): each has its own fix, and both can show at once. Picking a
-session that opens read-only asks, in a modal, whether to "Make this the active session" or "Just
-look"; `enter` on the prompt, while it's selected, asks the same. Making it the active one switches
-as picking does, and is refused, with an error, if work started meanwhile; "Just look" or `esc`
-keeps the view. While the active session runs work, the modal says `<name> is running <what>;
-you can switch once it's idle.` (or `<name> is waiting for a coder: …` as the line above the
-prompt says it) and offers only "Just look". If you picked the session and were held
-back so, the modal comes back once when the active session turns idle, saying `<name> is idle now.`,
-with "Make this the active session" highlighted and "Just look"; a frontend that only views the
-session without having picked it just sees the line above the prompt change. If the session you view becomes the active one
-meanwhile, say from another frontend, the modal closes.
-
-Opening a session never starts work by
-itself: its pending tasks wait for `ctrl+r`. A task that was running or being verified when the
-session was last saved (orbit crashed, say) comes back cancelled, and orbit says how many were
-interrupted. An interrupted review ends as a cancelled one does: if its batch is then due a
-review, one is queued for the next run. A session saved by an orbit from before the lens reviewers
-(see [Reviews](#reviews)) comes back with the reviews it had waiting cancelled, as their prompts
-are for the reviewer as it was: each ends as if it suggested nothing, closing its batch, and orbit
-names the commits they leave unreviewed (`Reviews queued before lens reviewers were cancelled;
-unreviewed: 1a2b3c4, 5d6e7f8.`); a review that was running comes back interrupted, as any task
-does, and one that had ended stays as it was. A task waiting for the `super-reviewer`, which the
-super review's three lens reviewers replaced, is cancelled the same way, with the same notice
-naming the commit its super review left unreviewed, whichever orbit saved the session. The planner carries on its saved conversation, and the session's saved model, workspace level
-and web access come back, unless `--model`, `--tools` or `--web`/`--no-web` was given, which hold
-for this run. A session saved before workspace levels has its tool access mapped: `off` comes back
-as `none` without web, `restricted` as `read` with web and `full` as `shell` with web.
-
-Each session is locked while an orbit has it open: in another orbit's list it shows `open in
-another orbit`, dimmed, and can't be opened. The lock is an OS lock on a `.lock` file in the state
-directory's `locks/` folder, held while the orbit runs; when its process ends (orbit crashed, say) the lock goes with
-it, and the next orbit to open the session takes it. Two orbits share these locks when they use the
-same state directory. A saved session that can't be read shows `unreadable:` and the reason, and
-can't be opened either.
-
-In the list, `r` renames the highlighted session, the open one included: it asks for the new name,
-starting from the old one; `enter` saves it (an empty name keeps the old one) and `esc` goes back.
-Names needn't be unique. `x` deletes the highlighted session after a `y`/`n` confirm (`esc` is no):
-it leaves the store, with any stale lock, while Claude's own conversation files stay. The open session
-can't be deleted, and a session open in another orbit can be neither renamed nor deleted; an
-unreadable one can be deleted but not renamed. A refusal says why under the list, or in the name
-box's hint while it's shown, until the next rename or delete; nothing goes to the conversation.
-The list refreshes after either. On `New session`, `r` and `x` do nothing.
-
-The Conversation window's title ends with the open session's name, cut to 30 characters
-(`Conversation — auth rework`). It follows a rename of the open session and a switch to another.
 
 ### Tasks
 
@@ -345,7 +166,7 @@ you'd picked still counting as picked in this edit, unless the task has since le
 no longer be edited. `enter` on a running or verifying task, or on a review orbit
 queued, only shows why it can't be edited.
 
-The task list belongs to the open session, which orbit saves as you go (see [Sessions](#sessions)).
+The task list belongs to the open session, which orbit saves as you go (see [Saving sessions](docs/sessions/saving.md)).
 It keeps the topmost running or verifying task in view, scrolling just enough to show it with the
 row above it, and only when it would otherwise be out of view; activating the list with `enter`
 starts the highlight on that task. Activating the list, or scrolling it with the mouse wheel,
@@ -353,7 +174,7 @@ holds it: it stops scrolling by itself and its title reads `Task list · held`. 
 leaves the list still held, with its highlight where it was; `esc` again, with the Task list
 selected, lets go: the list scrolls to the running task at once and follows it again. Switching
 sessions lets go too, leaving list mode if the list was active.
-[docs/task-list.md](docs/task-list.md) records the requirements.
+[The task list follows the running task](docs/tui/task-list.md) says how.
 
 Under a task's title, its row's dim details line shows its model and workspace level, followed by
 ` + web` with web access, then what else applies, and ends with every skill the task's agent gets,
@@ -408,7 +229,7 @@ turn ends, its row ends with what it has cost so far (`agent-3 coder · task 1 �
 
 The **Usage panel** sits in the right column, between the verification panel and the agents pane.
 It stays hidden until a usage report arrives (orbit fetches it with the token in
-`~/.claude/.credentials.json`; see [Usage limits](#usage-limits)). For each limit, such as Session
+`~/.claude/.credentials.json`; see [The usage panel](docs/sessions/usage-panel.md)). For each limit, such as Session
 and Week, it shows a header with the percent used and the local reset time (`3:40pm` for today,
 `Mon 9:00am` for another day), and a bar that is green below 75%, yellow from 75% and red from 90%.
 When usage is rate limited or unavailable, it dims the last good numbers and adds a status line
@@ -583,8 +404,7 @@ the whole diff instead, unless it has no lines; a toast says `Copied N lines`. O
 an entry without details it does nothing. Copying uses the terminal's clipboard escape (OSC 52),
 which most terminals support; inside tmux it needs `set -g set-clipboard on`.
 
-The planned improvements to the conversation window, and what is deferred, are in
-[docs/conversation-window.md](docs/conversation-window.md).
+The conversation window's concepts are in [the TUI's docs](docs/tui/index.md).
 
 Each row of the task list shows its status: 📝 a draft the planner proposed, ⏳ pending, ◜ running
 (spinning), 🔍 verifying, ✅ done, ❗ failed verification, 🏳 the agent gave up, 🛑 cancelled, ❌
@@ -3076,22 +2896,6 @@ its message.
 [docs/plans/00032-feature-kiro-runtime.md](docs/plans/00032-feature-kiro-runtime.md) records the
 requirements.
 
-### Usage limits
-
-The Usage panel in the right column shows **Session** (the 5-hour window) and **Week** (all
-models): the percent used, a bar that turns yellow at 75% and red at 90%, and when each resets, in
-local time.
-
-Orbit fetches them from the same undocumented endpoint Claude Code's `/usage` uses, with your
-Claude login's OAuth token from `~/.claude/.credentials.json` (Linux), sent only to
-`api.anthropic.com`. It fetches at startup, every 5 minutes, and after an agent's turn ends (at most
-once a minute). When it can't get them (no Claude login or an API-key login, an expired login, rate
-limiting, network errors), the panel says why and greys out the last numbers. The panel itself
-is display only, but the latest usage it fetched also decides when a run stopped at the usage
-limit starts again (see **Usage limits** under [Tasks](#tasks)).
-
-`--no-usage` turns it off, and orbit then never reads the token.
-
 ### Serving the control plane
 
 `orbit serve` runs orbit's backend, the control plane, on its own: it serves the protocol (see
@@ -3148,7 +2952,8 @@ when the server stops is stopped and removed. The same URL can't be cloned twice
 `--add <url>` clones every time it's given, even a URL an earlier run cloned and still serves,
 so after the first run start the server with a plain `orbit serve`, which serves its clones
 again. In the TUI, the
-workspace picker shows a clone's progress in a row of its own (see [Workspaces](#workspaces)).
+workspace picker shows a clone's progress in a row of its own (see
+[The workspace picker](docs/workspaces/workspace-picker.md)).
 
 **Watching what runs.** A frontend that shows more than one workspace at a time can watch
 the control-plane stream, with the protocol's `Watch(["control_plane"])` (see
@@ -3178,7 +2983,7 @@ even while the server runs, and even for a clone's directory left partly deleted
 aside to `.<name>.purging` before it's deleted. A workspace no server serves, such as one only a
 local `orbit chat` used, is purged with `orbit db forget` too (see [Where orbit keeps
 things](#where-orbit-keeps-things)). In the TUI, `x` in the workspace picker offers `Delete its
-sessions too` beside keeping them (see [Workspaces](#workspaces)).
+sessions too` beside keeping them (see [The workspace picker](docs/workspaces/workspace-picker.md)).
 
 Git clones as the server's account, with its credential helpers and SSH agent, and never
 prompts: `GIT_TERMINAL_PROMPT=0`, and SSH runs with `-o BatchMode=yes` added to any
@@ -3643,8 +3448,9 @@ setting, file or URL:
 | Local discovery under mutual TLS needs a client certificate. | Set `local_client_cert` and `local_client_key` in `[server]` to a certificate the client CA signed and its key. |
 
 **Connecting.** `orbit chat --connect <url>` joins a running `orbit serve`, starting with the
-workspace picker (see [Workspaces](#workspaces)), then the session picker, which offers to resume
-the session the workspace has active (see [Sessions](#sessions)), rather than running a control
+workspace picker (see [The workspace picker](docs/workspaces/workspace-picker.md)), then the session
+picker, which offers to resume the session the workspace has active (see
+[The session picker](docs/sessions/session-picker.md)), rather than running a control
 plane of its own. It takes a `wss://` URL, to a server serving
 TLS, or a `ws://` one to loopback (`127.0.0.1`, `::1`, `localhost`); a `ws://` URL to any other
 host stops it with status 2 before connecting, as it would carry the token unencrypted. Over TLS

@@ -4,16 +4,16 @@ The Open Knowledge Format bundle of what orbit is and how it works, with the pla
 
 ## Areas
 
+- [Workspaces](workspaces/index.md): the projects orbit works on, and picking, adding and
+  removing them.
+- [Sessions](sessions/index.md): the work in progress orbit keeps, picking and switching sessions,
+  and the usage panel.
+- [The TUI](tui/index.md): the conversation window, the task list, the prompt and the sidebar.
 - [Plans](plans/index.md): the requirements records, newest first.
 
 ## Concepts
 
 - [The orbit protocol](protocol.md): how a frontend talks to orbit's backend by sending commands
   and reading events.
-- [Saved sessions](sessions.md): how orbit keeps the work in progress so you can come back to it.
 - [Telemetry](telemetry.md): the spans, metrics and live gauges orbit records once telemetry is
   turned on.
-- [Conversation window requirements](conversation-window.md): the agreed requirements for
-  improving orbit's conversation window.
-- [Task list requirements](task-list.md): the agreed requirements for making orbit's task list
-  follow the task that's running.

@@ -1,0 +1,67 @@
+---
+type: concept
+title: Saving sessions
+description: Where, when and how orbit saves the open session, and how long sessions are kept.
+covers:
+  - src/orbit/agent/application/keeper.py
+  - src/orbit/agent/external/sqlite_store.py
+  - src/orbit/agent/external/sqlite_schema.py
+  - src/orbit/agent/external/session_import.py
+  - src/orbit/agent/external/session_files.py
+---
+
+# Saving sessions
+
+Orbit saves the open session after every change to its store, a SQLite database in the state
+directory (see [Where orbit keeps things](../../README.md#where-orbit-keeps-things)), where each
+repository has its own sessions. Each save is one transaction, so a crash or `ctrl+c` leaves the
+last save whole. What an agent's turn cost is saved with its task's next change, such as its end,
+rather than at once, so a crash can lose what a running task's latest turns cost. A new session is
+saved once you add a task or prompt the planner; quitting before that leaves nothing behind.
+Sessions are kept until you delete them: orbit never prunes them, and never overwrites a saved
+session it can't read.
+
+## Where
+
+`SqliteStore` keeps them in `orbit.db` in the state directory: `--state-dir`, else
+`$ORBIT_STATE_DIR`, else `$XDG_STATE_HOME/orbit`, else `~/.local/state/orbit`. One database serves
+every repository, with each session keyed by its workspace, so the checkout never sees them.
+Sessions an older orbit saved as files are imported once, at startup (see README's
+[Where orbit keeps things](../../README.md#where-orbit-keeps-things)).
+
+## Writes
+
+Each save is one SQLite transaction, so a crash leaves the old record or the new one, never half
+of either. One connection serves the database, in WAL mode, owned by a single thread that runs
+every call. Saves run one at a time, the newest last, and only when something changed.
+
+A turn's usage alone isn't saved: it's saved with its task's next change, such as its status's or
+its end, or with any other change to the session (version 30), so that a turn costs the same
+however long the task list grows; a crash loses at most what a running task's turns cost since its
+last change.
+
+A save writes the record without its tasks, and the rows of only the tasks added, changed, moved
+or taken off since the last save, which the task list keeps track of (version 34), so saving a
+change to one task costs the same however many tasks the session has had; a task only moved, as a
+task added or taken off before it moves it, has just its position written. A session's first
+save, as when it's opened or started, writes every task's row.
+
+A failed write to the store, whether the record, the event log or the review count, halts the
+session rather than carrying on: events that couldn't be saved are parked in a fallback file until
+"Try again" (`ResumeStorage`) succeeds and appends them to the log (see README's
+[Storage failures](../../README.md#storage-failures)).
+
+## When
+
+A session is saved after every change, but only once it's used: once it has a task or you prompt
+the planner. Starting orbit and quitting leaves nothing behind.
+
+## Lifetime
+
+Sessions are kept until you delete one; no session is pruned, but a session's event log is trimmed
+of its oldest events once it grows past `session_log_mb` (see
+[Where orbit keeps things](../../README.md#where-orbit-keeps-things)). Deleting removes the record,
+its event log and its lock, not Claude's own conversation files.
+
+The [SQLite store plan](../plans/00006-feature-sqlite-store.md) records why sessions moved into
+one store per user.
