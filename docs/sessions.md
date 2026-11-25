@@ -65,7 +65,9 @@ startup as before.
   since its last change. A save writes the record without its tasks, and the rows of only the
   tasks added, changed, moved or taken off since the last save, which the task list keeps track
   of (version 34), so saving a change to one task costs the same however many tasks the session
-  has had; a session's first save, as when it's opened or started, writes every task's row.
+  has had; a task only moved, as a task added or taken off before it moves it, has just its
+  position written. A session's first save, as when it's opened or started, writes every task's
+  row.
   A failed write to the store, whether the record, the event log or the review count, halts the
   session rather than carrying on: events that couldn't be saved are parked in a fallback file
   until "Try again" (`ResumeStorage`) succeeds and appends them to the log (see README's

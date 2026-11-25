@@ -604,14 +604,22 @@ class SqliteStore:
         )
 
     def _change_tasks(self, workspace: str, session_id: str, changed: TaskRows) -> None:
-        """Write the rows of the session ``session_id``'s tasks ``changed`` writes, and delete
-        those it removes."""
+        """Write the rows of the session ``session_id``'s tasks ``changed`` writes, set the
+        positions of those it moves alone, and delete those it removes."""
         self._db.executemany(
             """INSERT INTO session_tasks (workspace_id, session_id, task_id, position, task)
             VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (workspace_id, session_id, task_id) DO UPDATE SET
                 position = excluded.position, task = excluded.task""",
             _task_columns(workspace, session_id, changed.written.values()),
+        )
+        self._db.executemany(
+            """UPDATE session_tasks SET position = ?
+            WHERE workspace_id = ? AND session_id = ? AND task_id = ?""",
+            [
+                (position, workspace, session_id, task_id)
+                for task_id, position in changed.moved.items()
+            ],
         )
         self._db.executemany(
             """DELETE FROM session_tasks

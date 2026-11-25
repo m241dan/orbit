@@ -17,11 +17,15 @@ from orbit.protocol import TaskState
 
 
 def rows_applied(tasks: Sequence[TaskState], changes: TaskRows) -> tuple[TaskState, ...]:
-    """``tasks``, as rows at their places in run order, with ``changes`` written and removed,
-    back in run order."""
+    """``tasks``, as rows at their places in run order, with ``changes`` written, moved and
+    removed, back in run order."""
     rows = {state.id: TaskRow(index, state) for index, state in enumerate(tasks)}
     kept = {task_id: row for task_id, row in rows.items() if task_id not in changes.removed}
-    ordered = sorted((kept | dict(changes.written)).values(), key=lambda row: row.position)
+    moved = {
+        task_id: TaskRow(position, rows[task_id].state)
+        for task_id, position in changes.moved.items()
+    }
+    ordered = sorted((kept | moved | dict(changes.written)).values(), key=lambda row: row.position)
     return tuple(row.state for row in ordered)
 
 

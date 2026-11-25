@@ -18,14 +18,16 @@ class TaskRow:
 @dataclass(frozen=True)
 class TaskRows:
     """Changes to a session's task rows: the rows ``written``, by task id, for tasks added or
-    changed, or moved in run order, and the ids of the tasks ``removed``. No id is in both."""
+    changed, the new positions of the tasks ``moved`` in run order and otherwise unchanged, by
+    task id, and the ids of the tasks ``removed``. No id is in more than one."""
 
     written: Mapping[str, TaskRow] = field(default_factory=dict)
+    moved: Mapping[str, int] = field(default_factory=dict)
     removed: frozenset[str] = frozenset()
 
     def __bool__(self) -> bool:
         """Whether there's any change."""
-        return bool(self.written) or bool(self.removed)
+        return bool(self.written) or bool(self.moved) or bool(self.removed)
 
 
 NO_ROWS = TaskRows()
@@ -34,11 +36,21 @@ NO_ROWS = TaskRows()
 
 def merge_rows(earlier: TaskRows, later: TaskRows) -> TaskRows:
     """The changes ``earlier``, then ``later``, made as one: a row ``later`` writes or removes
-    replaces what ``earlier`` did to it."""
+    replaces what ``earlier`` did to it, and a row ``earlier`` writes that ``later`` moves is
+    written at its new position."""
     kept = {
-        task_id: row for task_id, row in earlier.written.items() if task_id not in later.removed
+        task_id: TaskRow(later.moved.get(task_id, row.position), row.state)
+        for task_id, row in earlier.written.items()
+        if task_id not in later.removed
+    }
+    written = kept | dict(later.written)
+    moved = {
+        task_id: position
+        for task_id, position in (dict(earlier.moved) | dict(later.moved)).items()
+        if task_id not in written and task_id not in later.removed
     }
     return TaskRows(
-        written=kept | dict(later.written),
-        removed=(earlier.removed - later.written.keys()) | later.removed,
+        written=written,
+        moved=moved,
+        removed=(earlier.removed - written.keys() - moved.keys()) | later.removed,
     )

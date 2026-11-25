@@ -86,11 +86,43 @@ def test_changes_once_taken_are_not_taken_again() -> None:
     assert board.take_changes() == NO_ROWS
 
 
-def test_a_task_taken_off_is_removed_and_those_after_it_move_up() -> None:
+def test_a_task_taken_off_is_removed_and_those_after_it_move_up_unwritten() -> None:
     board = three_tasks()
     board.remove("2")
+    assert board.take_changes() == TaskRows(moved={"3": 1}, removed=frozenset({"2"}))
+
+
+def test_a_task_added_first_is_written_and_the_others_only_move() -> None:
+    board = three_tasks()
+    board.add_first(ONE)
     changes = board.take_changes()
-    assert changes.removed == {"2"} and changes.written == {"3": TaskRow(1, board.get("3"))}
+    assert changes == TaskRows(
+        written={"4": TaskRow(0, board.get("4"))}, moved={"1": 1, "2": 2, "3": 3}
+    )
+
+
+def test_a_task_changed_and_then_shifted_is_written_in_full_at_its_new_place() -> None:
+    board = three_tasks()
+    board.set_attempt("2", 1, 3)
+    board.add_first(ONE)
+    changes = board.take_changes()
+    assert changes.written["2"] == TaskRow(2, board.get("2"))
+    assert changes.moved == {"1": 1, "3": 3}
+
+
+def test_a_task_shifted_and_then_changed_is_written_in_full_alone() -> None:
+    board = three_tasks()
+    board.add_first(ONE)
+    board.set_attempt("2", 1, 3)
+    changes = board.take_changes()
+    assert changes.written["2"] == TaskRow(2, board.get("2")) and "2" not in changes.moved
+
+
+def test_a_task_shifted_and_then_taken_off_is_removed_alone() -> None:
+    board = three_tasks()
+    board.add_first(ONE)
+    board.remove("2")
+    assert board.take_changes().moved == {"1": 1, "3": 2}
 
 
 def test_a_task_added_after_it_was_taken_off_is_written_not_removed() -> None:
@@ -162,6 +194,61 @@ def test_changes_merged_are_the_changes_made_one_after_the_other() -> None:
     assert merged.removed == {"2", "4"}
 
 
+def test_a_change_after_a_move_writes_the_row_in_full_at_its_new_place() -> None:
+    board = three_tasks()
+    board.add_first(ONE)
+    earlier = board.take_changes()
+    board.set_attempt("2", 1, 3)
+    merged = merge_rows(earlier, board.take_changes())
+    assert merged.written == {"4": TaskRow(0, board.get("4")), "2": TaskRow(2, board.get("2"))}
+    assert merged.moved == {"1": 1, "3": 3}
+
+
+def test_a_move_after_a_change_writes_the_changed_row_at_its_new_place() -> None:
+    board = three_tasks()
+    board.set_attempt("2", 1, 3)
+    earlier = board.take_changes()
+    board.add_first(ONE)
+    merged = merge_rows(earlier, board.take_changes())
+    assert merged.written == {"2": TaskRow(2, board.get("2")), "4": TaskRow(0, board.get("4"))}
+    assert merged.moved == {"1": 1, "3": 3}
+
+
+def test_a_removal_after_a_move_drops_the_move() -> None:
+    board = three_tasks()
+    board.add_first(ONE)
+    earlier = board.take_changes()
+    board.remove("2")
+    merged = merge_rows(earlier, board.take_changes())
+    assert merged.moved == {"1": 1, "3": 2} and merged.removed == {"2"}
+
+
+def test_moves_merged_keep_the_latest_place() -> None:
+    board = three_tasks()
+    board.add_first(ONE)
+    earlier = board.take_changes()
+    board.add_first(ONE)
+    merged = merge_rows(earlier, board.take_changes())
+    assert merged.moved == {"1": 2, "2": 3, "3": 4}
+    assert merged.written == {"5": TaskRow(0, board.get("5")), "4": TaskRow(1, board.get("4"))}
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_changes_merged_now_and_then_keep_the_rows_in_step_through_random_changes(
+    seed: int,
+) -> None:
+    choose = random.Random(seed)
+    board = TaskBoard()
+    saved: tuple[TaskState, ...] = ()
+    unsaved = NO_ROWS
+    for _ in range(60):
+        change_at_random(board, choose)
+        unsaved = merge_rows(unsaved, board.take_changes())
+        if choose.randrange(4) == 0:
+            saved, unsaved = rows_applied(saved, unsaved), NO_ROWS
+            assert saved == board.tasks
+
+
 def test_a_row_written_after_it_was_removed_is_written_alone() -> None:
     row = TaskRow(0, TaskState(id="1", task=ONE))
     merged = merge_rows(TaskRows(removed=frozenset({"1"})), TaskRows(written={"1": row}))
@@ -172,3 +259,4 @@ def test_no_rows_are_no_change_and_any_row_is_one() -> None:
     row = TaskRow(0, TaskState(id="1", task=ONE))
     assert not NO_ROWS
     assert TaskRows(written={"1": row}) and TaskRows(removed=frozenset({"1"}))
+    assert TaskRows(moved={"1": 0})

@@ -65,9 +65,11 @@ class TaskBoard:
         self._tasks: list[TaskState] = []
         self._index: dict[str, int] = {}  # Task id -> where it is in ``_tasks``.
         self._last_id = 0
-        # The ids of the tasks added, changed or moved, and of those taken off, since the
-        # changes were last taken; no id is in both, and those touched are all on the board.
+        # The ids of the tasks added or changed, of those moved in run order, and of those taken
+        # off, since the changes were last taken; none taken off is touched or moved, and those
+        # touched or moved are all on the board. A task both touched and moved is written.
         self._touched: set[str] = set()
+        self._moved: set[str] = set()
         self._removed: set[str] = set()
 
     @property
@@ -86,16 +88,18 @@ class TaskBoard:
         return sum(state.status == "pending" for state in self._tasks)
 
     def take_changes(self) -> TaskRows:
-        """The rows of the tasks added, changed or moved in run order, and the ids of those taken
-        off, since the changes were last taken, from now on taken."""
+        """The rows of the tasks added or changed, the new positions of those only moved in run
+        order, and the ids of those taken off, since the changes were last taken, from now on
+        taken."""
         changes = TaskRows(
             written={
                 task_id: TaskRow(self._index[task_id], self._tasks[self._index[task_id]])
                 for task_id in self._touched
             },
+            moved={task_id: self._index[task_id] for task_id in self._moved - self._touched},
             removed=frozenset(self._removed),
         )
-        self._touched, self._removed = set(), set()
+        self._touched, self._moved, self._removed = set(), set(), set()
         return changes
 
     def list_waiting(self) -> tuple[TaskState, ...]:
@@ -377,11 +381,12 @@ class TaskBoard:
         shifts them."""
         self._tasks.insert(index, state)
         self._removed.discard(state.id)
+        self._touched.add(state.id)
         if index == len(self._tasks) - 1:
             self._index[state.id] = index
-            self._touched.add(state.id)
             return
-        self._reindex(index)
+        self._reindex(index + 1)
+        self._index[state.id] = index
 
     def _put(self, index: int, state: TaskState) -> None:
         """Make ``state``, a task's new state, the one at ``index``, noting it changed."""
@@ -394,24 +399,25 @@ class TaskBoard:
         task_id = self._tasks.pop(index).id
         del self._index[task_id]
         self._touched.discard(task_id)
+        self._moved.discard(task_id)
         self._removed.add(task_id)
         self._reindex(index)
 
     def _replace_all(self, tasks: list[TaskState]) -> None:
         """Make ``tasks`` the board's, in order, indexing them by id, noting the tasks it had
-        that it doesn't any more as taken off."""
+        that it doesn't any more as taken off and every task it has as written."""
         kept = {state.id for state in tasks}
         self._removed = (self._removed | self._index.keys()) - kept
-        self._touched = set()
         self._tasks = tasks
         self._index = {}
         self._reindex(0)
+        self._touched, self._moved = kept, set()
 
     def _reindex(self, start: int) -> None:
         """Index by id the tasks from ``start`` on, whose places shifted, noting them moved."""
         shifted = [(state.id, index) for index, state in enumerate(self._tasks[start:], start)]
         self._index.update(shifted)
-        self._touched.update(task_id for task_id, _ in shifted)
+        self._moved.update(task_id for task_id, _ in shifted)
 
     def _update(self, task_id: str, update: dict[str, str]) -> None:
         """Change task ``task_id``'s fields as ``update`` says."""

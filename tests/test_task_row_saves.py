@@ -52,19 +52,19 @@ async def saved_board(store: OwnView, count: int) -> tuple[SessionKeeper, TaskBo
 
 
 def log_writes(state: Path) -> None:
-    """Have the database in ``state`` log the id of each task whose row is written, in
-    ``writes``."""
+    """Have the database in ``state`` log the id of each task whose row's task is written, in
+    ``writes``: as the row is inserted, or its ``task`` column set."""
     with database(state) as connection:
         connection.execute("CREATE TABLE writes (task_id TEXT NOT NULL)")
-        for event in ("INSERT", "UPDATE"):
+        for name, event in (("insert", "INSERT"), ("update", "UPDATE OF task")):
             connection.execute(
-                f"""CREATE TRIGGER logged_{event.lower()} AFTER {event} ON session_tasks
+                f"""CREATE TRIGGER logged_{name} AFTER {event} ON session_tasks
                 BEGIN INSERT INTO writes VALUES (new.task_id); END"""
             )
 
 
 def written(state: Path) -> list[str]:
-    """The ids of the tasks whose rows were written since :func:`log_writes`, in turn."""
+    """The ids of the tasks whose rows' tasks were written since :func:`log_writes`, in turn."""
     with database(state) as connection:
         return [str(task_id) for (task_id,) in connection.execute("SELECT task_id FROM writes")]
 
@@ -115,6 +115,50 @@ async def test_removing_a_task_deletes_its_row(
     assert isinstance(loaded, SessionRecord) and loaded.tasks == board.tasks
 
 
+async def test_a_task_added_first_writes_its_row_alone_and_moves_the_others(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    keeper, board = await saved_board(store, 3)
+    before = await store.load("s1")
+    log_writes(state)
+    board.add_first(SPEC)
+    await keeper.save(lambda: contents_of(board))
+    assert written(state) == ["4"]
+    assert task_ids(state) == ["4", "1", "2", "3"]
+    reopened = await (await open_store(workspace)).load("s1")
+    assert isinstance(before, SessionRecord) and isinstance(reopened, SessionRecord)
+    assert reopened.tasks == (board.get("4"), *before.tasks)
+
+
+async def test_a_task_taken_off_near_the_front_rewrites_no_other_task(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    keeper, board = await saved_board(store, 3)
+    log_writes(state)
+    board.remove("1")
+    await keeper.save(lambda: contents_of(board))
+    assert written(state) == []
+    loaded = await store.load("s1")
+    assert task_ids(state) == ["2", "3"]
+    assert isinstance(loaded, SessionRecord) and loaded.tasks == board.tasks
+
+
+async def test_a_task_changed_and_moved_is_written_once_in_full(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    keeper, board = await saved_board(store, 3)
+    log_writes(state)
+    board.set_status("2", "running")
+    board.add_first(SPEC)
+    await keeper.save(lambda: contents_of(board))
+    assert sorted(written(state)) == ["2", "4"]
+    loaded = await store.load("s1")
+    assert isinstance(loaded, SessionRecord) and loaded.tasks == board.tasks
+
+
 def fail_task_writes(state: Path) -> None:
     """Have the database in ``state`` refuse to write a task's row while ``failing`` has a
     row."""
@@ -146,6 +190,22 @@ async def test_a_failed_save_followed_by_a_retry_saves_the_change_pending(
     loaded = await (await open_store(workspace)).load("s1")
     assert halt.failures and isinstance(loaded, SessionRecord)
     assert [(t.status, t.attempt) for t in loaded.tasks] == [("running", 0), ("pending", 1)]
+
+
+async def test_a_failed_save_of_moved_rows_is_saved_by_the_retry(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    keeper, board = await saved_board(store, 3)
+    fail_task_writes(state)
+    board.add_first(SPEC)
+    await keeper.save(lambda: contents_of(board))
+    with database(state) as connection:
+        connection.execute("DELETE FROM failing")
+    board.set_attempt("2", 1, 3)
+    assert await keeper.retry(lambda: contents_of(board)) is None
+    loaded = await (await open_store(workspace)).load("s1")
+    assert isinstance(loaded, SessionRecord) and loaded.tasks == board.tasks
 
 
 async def test_a_failed_save_leaves_the_session_as_last_saved(
