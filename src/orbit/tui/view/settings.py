@@ -124,7 +124,8 @@ def effort_labels() -> list[str]:
 @dataclass(frozen=True)
 class ReportedDepth:
     """The planner's depth as the backend reports it: the session's ``picked`` depth, none for
-    the default, the depth ``in_effect``, and the depth the ``default`` gives."""
+    the default, the depth ``in_effect``, and the depth the ``default`` gives. An older backend
+    sends no ``default``, so it reads as ``behaviour`` whatever the project sets."""
 
     picked: PlannerDepth | None
     in_effect: PlannerDepth
@@ -133,9 +134,10 @@ class ReportedDepth:
 
 def depth_labels(depth: ReportedDepth) -> list[str]:
     """The labels the depth picker shows for ``DEPTH_OPTIONS``, in the same order, the default
-    naming the depth it gives, as in ``default (product)``."""
+    naming the depth it gives, as in ``default (product)``. While nothing is picked, that is the
+    depth in effect, which an older backend reports even where its ``default`` reads wrong."""
     return [
-        f"{DEFAULT_DEPTH} ({depth.default})",
+        f"{DEFAULT_DEPTH} ({depth.in_effect if depth.picked is None else depth.default})",
         *(option for option in DEPTH_OPTIONS if option is not None),
     ]
 

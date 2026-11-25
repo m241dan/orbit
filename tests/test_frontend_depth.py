@@ -128,6 +128,21 @@ async def test_a_snapshots_pick_opens_the_depth_picker_naming_the_defaults_depth
     assert shell.pickers.depths == [["default (product)", *DEPTHS]]
 
 
+async def test_an_older_backends_default_names_the_depth_in_effect_while_none_is_picked() -> None:
+    shell = Shell()
+    await reported(shell, PlannerDepthChanged(depth=None, in_effect="product"))
+    shell.frontend.pick_depth()
+    assert shell.pickers.depths == [["default (product)", *DEPTHS]]
+
+
+async def test_an_older_snapshots_default_names_the_depth_in_effect_while_none_is_picked() -> None:
+    shell = Shell()
+    depth = {"planner_depth": None, "planner_depth_in_effect": "product"}
+    await shell.feed(SNAPSHOT.model_copy(update=depth))
+    shell.frontend.pick_depth()
+    assert shell.pickers.depths == [["default (product)", *DEPTHS]]
+
+
 async def test_a_snapshots_pick_opens_the_depth_picker_on_it() -> None:
     shell = Shell()
     depth = {"planner_depth": "product", "planner_depth_in_effect": "product"}
