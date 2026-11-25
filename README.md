@@ -17,7 +17,7 @@ orbit chat -C ~/code/other            # or point it at another one
 `-C`/`--workspace` names the project (the current directory by default). Inside a git repository,
 orbit works from its top level, so a subdirectory picks the whole repository; the conversation
 notes the workspace at startup. Each project brings its own verification steps, worktree setup,
-roles and limits in its `.orbit/config.toml` (see [Verification steps](#verification-steps) and
+roles and limits in its `.orbit/config.toml` (see [Verification steps](docs/verification/steps.md) and
 [Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)); without one, nothing is verified and
 no setup runs. `orbit init` starts one with every setting commented out at its default (see
 [Starting from the reference config](#starting-from-the-reference-config)), and
@@ -39,6 +39,10 @@ uv run pre-commit install
   removing them.
 - [Sessions](docs/sessions/index.md): the work in progress orbit keeps, picking and switching
   sessions, and the usage panel.
+- [Tasks](docs/tasks/index.md): the task list and its editor, how agents run tasks, pauses, taking
+  turns, and where tasks run and how their work lands.
+- [Verification](docs/verification/index.md): the verification steps, fixes, the startup check,
+  check sets and merge holds, and setting up verification.
 - [The TUI](docs/tui/index.md): the conversation window, the task list, the prompt and the sidebar.
 
 ## Usage
@@ -110,9 +114,9 @@ In the app:
 | `t` | Hide agents' dim messages, still thinking out loud, in every tab; again, show them (works with the conversation activated too) |
 | `ctrl+b` | Hide the sidebar so the conversation takes the full width (`h`/`j`/`k`/`l` skip its windows meanwhile); again, show it as it was (not while typing) |
 | `ctrl+t` | Jump to the **planner** tab; again, to each other conversational role's tab in turn, and from the last, back to the tab you were on (with the built-in roles alone, the planner tab, the experimenter's, and back) |
-| `ctrl+r` | Run the tasks that haven't completed yet (without task checks, their work lands unverified; see [Verification steps](#verification-steps)) |
+| `ctrl+r` | Run the tasks that haven't completed yet (without task checks, their work lands unverified; see [Verification steps](docs/verification/steps.md)) |
 | `ctrl+g` | Ask for a super review of the whole codebase now (works while tasks run; hidden while the `style-reviewer`, `drift-reviewer` and `scaling-reviewer` are all disabled) |
-| `ctrl+f` | Release the merge hold by hand, though the sets holding it haven't passed: after you confirm (`y` to release, `n`/`esc` to cancel), the work waiting lands (see [Verification steps](#verification-steps); shown only while merges are held) |
+| `ctrl+f` | Release the merge hold by hand, though the sets holding it haven't passed: after you confirm (`y` to release, `n`/`esc` to cancel), the work waiting lands (see [Merge holds](docs/verification/merge-holds.md); shown only while merges are held) |
 | `ctrl+o` | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (default, then its runtime's aliases: fable, opus, sonnet, haiku and those your `config.toml` adds, each with the id it resolves to muted beside it when that's another; see [Models and their aliases](#models-and-their-aliases); new tasks opened there default to it too) |
 | `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [How agents reach orbit](#how-agents-reach-orbit)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |
 | `ctrl+y` | Pick the effort of the conversational role whose tab is shown, or the planner's on any other tab (unset, low, medium, high, xhigh, max; it's that role's own, so new tasks still start with effort unset); not while typing, where it's the prompt's redo |
@@ -120,7 +124,7 @@ In the app:
 | `ctrl+p` | Session picker: view or switch to a saved session, or start a new one (see [The session picker](docs/sessions/session-picker.md)) |
 | `ctrl+w` | Workspace picker, connected to an `orbit serve`: move to another workspace it serves, add one or remove one (see [The workspace picker](docs/workspaces/workspace-picker.md)); not while typing |
 | `ctrl+k` | Reports: the workspace's saved reports, newest first; `enter` shows one, `y` copies it there, `x` deletes the highlighted one after you confirm (see [Reports](#reports)) |
-| `u` | On a conversational role's tab: the usage breakdown by role, each role's own spend and what it caused each consultant to spend (`esc` closes; see [Tasks](#tasks)) |
+| `u` | On a conversational role's tab: the usage breakdown by role, each role's own spend and what it caused each consultant to spend (`esc` closes; see [What tasks spend](docs/tasks/spending.md)) |
 | `esc` | Stop typing, close the conversation's detail pane, leave a list or close a picker; with the conversation selected and nothing active, let go of its held entry, closing the detail pane, and follow the latest output again; with the detail pane selected, close it; with the Task list selected and nothing active, let go of the held list and follow the active task again |
 | `ctrl+s` | Stop the task run (on any tab) |
 | `ctrl+x` | Stop the turn of the conversational role whose tab is shown, or the planner's on any other tab, leaving the task run going |
@@ -132,670 +136,6 @@ In a picker, `j`/`k` (or the arrow keys) move and `enter` chooses. In the list o
 renames the highlighted session and `x` deletes it (see [The session picker](docs/sessions/session-picker.md)); in the list of
 workspaces, `x` removes the highlighted workspace (see [The workspace picker](docs/workspaces/workspace-picker.md)); in the list of
 reports, `x` deletes the highlighted report (see [Reports](#reports)).
-
-### Tasks
-
-The task list queues prompts to run later. Each task has its own prompt, role, skills, model, tool
-access and effort, set in the task editor's seven fields: **Title**, the prompt's first line, which
-is what the task list shows; **Prompt**, the rest of it, in a box that scrolls; **Role**, the role
-whose agent takes the task, picked among the roles enabled in the session's workspace that take tasks
-(those that aren't conversational), each shown with its lane (`Coder · work`) and a personal role marked so
-(`helper · helper · personal`; see [Your personal roles](#your-personal-roles)), and `coder` for a
-new task; **Skills**, the skills the task's agent gets beyond its role's (see [Skills](#skills)),
-typed on one line as comma-separated names (`python, application`), where the spaces around a name
-are ignored, a name typed twice counts once and an empty field names none, as a new task starts;
-**Model**, picked as `ctrl+o` picks one (see
-[Models and their aliases](#models-and-their-aliases));
-**Tool access**, the workspace level, as `ctrl+l` picks it, keeping the task's web access; and **Effort**: unset, `low`, `medium`, `high`, `xhigh` or `max`, where unset
-leaves it to the role's (see `effort` under
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)). A new task starts with the model,
-workspace level and web access of the conversational role whose tab is shown (or the planner's),
-but effort unset, whatever that role's effort. Picking a role sets the model, workspace level, web
-access and effort to that role's defaults, as the session's workspace configures it, except those
-you've already picked in this edit. `j`/`k`
-pick a field, `J`/`K` scroll the prompt box one line at a time (whichever field is selected), `i`
-types in the title, prompt or skills (`esc` stops; `enter` stops in the title or skills and adds a
-line in the prompt), `enter` on role, model, tools or effort opens a picker, `ctrl+s` saves (from
-anywhere, even while typing) and `esc` discards. A task needs a title; the prompt may be empty.
-Its model must be one its role's runtime takes, or saving it is refused, naming the runtime's
-aliases, and each of its skills must be a skill, or saving it is refused, naming the first that
-isn't and listing the skills (`Task skills names pyton, which isn't a skill; the skills are
-application, code-style, …`). A refused save changes nothing: the conversation says why, and the
-editor opens again on what you saved, to fix and save again, with the model, workspace level and effort
-you'd picked still counting as picked in this edit, unless the task has since left the list or can
-no longer be edited. `enter` on a running or verifying task, or on a review orbit
-queued, only shows why it can't be edited.
-
-The task list belongs to the open session, which orbit saves as you go (see [Saving sessions](docs/sessions/saving.md)).
-It keeps the topmost running or verifying task in view, scrolling just enough to show it with the
-row above it, and only when it would otherwise be out of view; activating the list with `enter`
-starts the highlight on that task. Activating the list, or scrolling it with the mouse wheel,
-holds it: it stops scrolling by itself and its title reads `Task list · held`. The first `esc`
-leaves the list still held, with its highlight where it was; `esc` again, with the Task list
-selected, lets go: the list scrolls to the running task at once and follows it again. Switching
-sessions lets go too, leaving list mode if the list was active.
-[The task list follows the running task](docs/tui/task-list.md) says how.
-
-Under a task's title, its row's dim details line shows its model and workspace level, followed by
-` + web` with web access, then what else applies, and ends with every skill the task's agent gets,
-as it's given them at launch: its role's before a `+`, then the task's own and those the project's
-`[[skills]]` entries map, each once (`read · skills: code-style, review-bugs + python, application,
-layers, orbit`). With no role skills there's no `+` (`opus · shell + web · skills: python,
-application`), and with no skills at all the row says nothing of them. Drafts and pending tasks show
-them too. The skills follow the current configuration: a running or finished task shows what an
-agent started now would get, and a task whose role is gone shows just its own and the mapped ones.
-
-Each task shows its role as a dim tag after its title, then the lane the role runs in when that
-isn't `work` (`2. ⏳ Review the change  bugs-reviewer · review`); a coder task shows `coder`, and a
-task whose role is no longer in the workspace shows just the role's name (see `lane` under
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)). With the list active, `L` narrows
-it to one lane: all tasks, then each lane its tasks run in, in the order the roles are listed,
-then all again. While narrowed, only that lane's tasks show, still numbered as on the whole list,
-and the title names the lane: `Task list · review`, or `Task list · held · review` while held.
-Opening a session shows the whole list again.
-
-With the list active, `f` on a task that failed, gave up or stopped opens a modal saying why in
-full, titled `Why task 3 failed` (or `stopped`, for a cancelled task): the reason on the row's
-`↳` line, then the details, such as the failing step's command and output, the agent's whole
-give-up reason or the error. `j`/`k` (or the arrow keys) scroll it, `y` copies it all and `esc`
-closes it. It shows the task as it was when opened, even as the list changes underneath.
-
-`ctrl+r` runs the tasks one after another, each through a fresh **agent**: a new `claude -p`
-session connected to orbit's MCP server, so tasks don't share context with each other or with the
-planner. With no task checks configured, it runs them all the same, and their work lands
-unverified (see [Verification steps](#verification-steps)). The agent is told only who it is (`agent-1`, `agent-2`, …) and to fetch its task:
-
-1. It calls orbit's `get_task` tool and gets the task's prompt.
-2. When it thinks it's done, it calls `complete_task` with a one-line summary. Orbit runs the
-   verification steps while that call waits, and replies with the result.
-3. If a step failed, the reply quotes the start and end of its output and asks the same agent to
-   fix the cause without weakening the check, then call `complete_task` again. The row shows
-   `fix 1/5`, `fix 2/5`, …
-4. Once verification passes, the agent is told to stop. It gets a few seconds to exit on its own
-   before orbit stops it.
-
-`get_task`'s reply names the steps that will verify the agent's work. An agent may also run a
-single step itself with `run_check` (up to 20 times per task), which replies with the step's
-output if it failed and just its last line if it passed; note what it's doing with
-`report_progress`; or call `give_up` with a reason when the task can't be done.
-
-The **agents pane** (bottom right) lists the agents running now: each one's role, its task, and
-whether it's working or waiting on orbit (say, `waiting on complete_task` while its work is
-verified). Its subtitle says whether review is active or paused. Activate it with `enter` and press
-`c` on an agent to cancel its work: for a reviewer, or any agent in a lane that starts by itself
-(see `lane` under [Roles](#roles-and-orbitconfigtoml)), just its task (the lane's next one
-starts); for the planner, just its turn; for the coder, the same as `ctrl+s`. Once an agent's first
-turn ends, its row ends with what it has cost so far (`agent-3 coder · task 1 · working · $0.40`).
-
-The **Usage panel** sits in the right column, between the verification panel and the agents pane.
-It stays hidden until a usage report arrives (orbit fetches it with the token in
-`~/.claude/.credentials.json`; see [The usage panel](docs/sessions/usage-panel.md)). For each limit, such as Session
-and Week, it shows a header with the percent used and the local reset time (`3:40pm` for today,
-`Mon 9:00am` for another day), and a bar that is green below 75%, yellow from 75% and red from 90%.
-When usage is rate limited or unavailable, it dims the last good numbers and adds a status line
-(`usage: rate limited, retrying …` or `usage unavailable: …`); when there are no limits, it says
-`no usage limits reported`. It's display only: it can't be focused, and `h`/`j`/`k`/`l` skip it.
-
-The conversation shows everything in one timeline: each agent's own messages, headed by the
-agent's id in a muted row whenever the speaker changes, its tool calls, prefixed with its id, and
-its requests to orbit and orbit's replies (`agent-1 → orbit complete_task … ✓ …`) in their own
-colour. The tabs above it narrow it: **All** shows everything,
-then come a pinned tab for each built-in role, labelled by its name: **planner**,
-**experimenter**, **coder** and **reviewer**, but that of a role whose agents
-start only from triggers with a `tab` (see [Triggers](#triggers)), which with the shipped
-triggers leaves out **reviewer**, as only `merge-pass` and `super-merge-pass` queue its tasks; then
-one for each tab the triggers name, labelled by it, with the shipped ones **review**, which the
-lens reviews, their merge passes and the fix reviews share, and **super-review**, which the super
-review's lenses and its merge pass share; then one for each other
-conversational role the workspace you're on configures (see `conversation` under
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)), such as **architect**, pinned
-again as you move to another workspace; the task list tags each task with the lane its role runs
-in there. The pinned
-tabs are there from the start and keep the whole session's history; every agent in a role shares its tab (two coders running at
-once both show under **coder**), each message headed and every other entry prefixed with its
-agent's id, so you can tell them apart. Every agent of a trigger with a `tab`, in one of the
-roles that trigger queues, writes into that tab instead, its messages headed by its role rather
-than its id, under All too (`bugs-reviewer`, `tests-reviewer`, …, two lenses running at once both
-show under **review**). A task in another role that carries the trigger's name as its origin,
-such as a fix a merge pass files for the coder, stays with its role, under **coder**.
-Agents of one role at work in the same trigger's tab at once, such as the bugs lenses of two
-landed commits reviewed side by side, are numbered in the order they started: `bugs-reviewer`,
-then `bugs-reviewer 2`, which heads its messages and prefixes its other entries; once the first
-exits, the next takes the bare role.
-Whether the speaker changed is judged within the tab: under
-All, where agents interleave, messages are headed more often. The planner's messages are never
-headed. Agents in any other role, such as the startup check (`checker`), a lens reviewer from a
-trigger with no `tab`, or a custom role from
-`.orbit/config.toml`, get a temporary tab of their own after the pinned ones, labelled by role
-(`checker`, `checker 2`, …), which closes when the agent exits; their entries stay under All. A
-role's tab also shows its tasks' headers (`Task 2: …`), verification results and merge notes, so a
-coder task's whole run reads under **coder**; those of a task in a role without a pinned tab, and
-the startup check's, show only under All, as do notices. Click a tab to switch, cycle with
-`tab`/`shift+tab`, or jump to the planner tab with `ctrl+t` (again goes to each other
-conversational role's tab in turn, then back). A role's or a trigger's tab starts with `●` while one of its agents
-is running (a conversational role's while it's answering), and a tab with output you haven't seen,
-a task note included, ends in `*`. The prompt talks to the conversational role whose tab is shown,
-and to the planner on any other tab: its placeholder names the role (`Press i to talk to
-Planner, esc to stop typing`), its title reads `Prompt · <role>`, and the settings under it are
-that role's.
-
-Each entry is coloured by what it is: your prompts, agents' messages, tool calls and their output,
-verification and notices, and errors. Agents' and the planner's messages render as markdown:
-headings, emphasis, lists, tables, highlighted code and links shown as `text (url)`. They show dim
-while the agent works, as it thinks out loud between tool calls; when its turn ends, however it
-ends, even by the agent being stopped or crashing, its final answer (the messages after its last
-tool call) brightens, under All and its tab. Your own prompts stand out: each starts with `❯`, its
-following rows indented beneath it, on a faint band across the conversation's width, and renders as
-markdown too; a prompt of more than 15 lines
-starts collapsed (`❯ ▸ first line (+N lines)`), and an expanded one of several lines is marked
-`❯ ▾`. Task headers (`Task 3: …`) stay bold in the accent colour. A tool call and its result are
-one line, naming the tool and its main argument, such as the file or command, and updated in place:
-a spinner turns in front while it runs (`◜ Read src/x.py`), and once it finishes it says what it
-did, ticked `✓` or, in the error colour, crossed `✗`. A read counts its lines (`→ Read src/x.py ✓
-12 lines`); an edit counts the lines it adds and removes, leaving out unchanged ones (`✓ +3 −1`,
-summed over a MultiEdit's edits), and a write the lines it wrote (`✓ +40`); a command is ticked
-alone (`✓`) and, if it fails, shows its exit code (`✗ exit 1`, or `✗` without one); a Grep or
-Glob counts its matches (`✓ 4 matches`, `✓ 1 match`, `✓ 0 matches` when it finds nothing). Any
-other tool, any other failure, and a call whose arguments don't fit count the output's lines
-(`✓ 5 lines`, `✗ 1 line`). A call still running when its turn ends shows `→ Read src/x.py ⊘ no
-result`. A tool call's line can't be expanded; `enter` on it shows its details instead (see
-below). An agent's request to orbit and orbit's reply are one line too, naming the agent, orbit's
-tool and its main argument, and updated in place: a spinner turns in front while the agent waits
-(`◜ agent-3 → orbit complete_task Add a flag`), then the reply's first line follows, clipped to
-about 60 characters, ticked (`agent-3 → orbit complete_task Add a flag ✓ All checks passed.`) or,
-in the error colour, crossed (`✗ No task assigned.`). A request still waiting when its agent exits
-shows `⊘ no reply`, muted. A reply to no request shown gets an entry of its own (`orbit →
-agent-3: …`). Like a tool call's, a request's line can't be expanded; `enter` on it shows its
-details. An entry of more than one line can be collapsed to its first line and a
-count of the rest, marked `▸` (`▾` when expanded). Press `enter` on the conversation to move between entries with `j`/`k`, `enter` again to collapse or
-expand the one marked `▌` in the left gutter, and `esc` to leave. Leaving holds the marked entry:
-the mark stays, the conversation stops following new output, and `enter` picks up there again.
-`esc` again with the Conversation window selected lets go, closing the detail pane if it's open, and
-the conversation follows the latest output again. Each tab holds its own spot, kept while you switch tabs.
-`k` on the first entry pages back through the session's history: "Loading earlier messages…" shows
-at the top while orbit reads the events before it from the event log, up to 200 at a time, and they
-appear above, the mark staying on its entry; keep going to page back to the session's start. When
-the event log can't be read, such as while the database stays locked, orbit refuses the page with
-the reason, and `k` asks again.
-
-Every turn, the planner's and each agent's, ends with a muted rule across the conversation's width,
-under All and the agent's tab: `── done · 1m12s · ↑1.2M ↓8k ──`. It says how the turn ended
-(`done`, `stopped`, `out of steps`, or `error` in red, even when the error itself was already
-shown), how long it took (`42s`, `1m12s`, `1h03m`), and, when the turn reports its usage, the
-tokens it read (`↑`, input including cache writes and reads) and wrote (`↓`), rounded down
-(`812`, `8.4k`, `14k`, `1.2M`). An agent's rule starts with its id (`── agent-3 done · 4m10s ──`);
-the planner's doesn't.
-
-An agent's run ends in exactly one rule, with no separate exit line. When the agent exits after
-its last turn's rule, that rule stays, except that a `done` rule turns `stopped` if the agent was
-killed, or `crashed` in red if it crashed. When it exits with no rule since its last turn started,
-say crashing mid-turn, the exit draws its own: `── agent-3 crashed · 42s ──` in red, or `stopped`
-or `done` muted, timed from its last turn's start (or the agent's, if no turn started), without
-tokens. It lands under All and the agent's tab, a temporary tab included.
-
-Press `t` (with nothing being typed) to hide agents' dim messages, so only final answers, tool
-calls and everything else show, in every tab at once, tabs opened later included; the window's title
-reads `Conversation · thinking hidden` while they're hidden, and `t` again shows them. The title
-ends with the open session's name, cut to 30 characters
-(`Conversation · coder · thinking hidden — auth rework`), and follows renames and switches. A
-message that brightens at the end of its turn appears. If the marked entry is hidden, the mark moves
-to the nearest entry still shown, the one before it first. Agents' label rows follow the entries shown,
-and the setting isn't kept across restarts.
-
-A muted working row, pinned below the conversation, shows what runs right now: a line for each
-agent whose turn has started and not yet ended, oldest turn first, such as
-`◜ agent-3 · Bash uv run pytest 0:12 · 3:40`. That's the spinner, the agent (`planner` for the
-planner), its latest tool call still running, clipped to fit (`Read src/x.py (+2 running)` when
-others run alongside it), how long that call has run, and how long the turn has; an agent between
-tool calls shows just its turn's time (`◜ agent-3 · 3:40`). Times read `0:12`, `3:40`, or
-`1:02:05` from an hour. All shows every running agent, a role's tab only that role's agents, and
-the planner tab only the planner. It shows at most three lines, then `+2 more`, can't be selected,
-and takes no room while nothing in the shown tab runs.
-
-`enter` on a tool call or a request to orbit, with the conversation activated, opens a detail pane
-below the conversation and its working row, taking 40% of the conversation's height and titled
-with the entry's line and a hint (`Detail · Read src/x.py · y copy`). It shows a header in the
-form that suits the call's tool, a rule, then the output or orbit's reply:
-
-- Read: the file's path (with `offset` and `limit` if given), then its lines highlighted for the
-  file's type, with their line numbers; a file type it doesn't know stays plain.
-- Bash: `$ ` and the whole command, then the output in its own colours.
-- Grep and Glob: the pattern (and `in` the path, if given), then the matches as plain lines.
-- Edit, MultiEdit and Write: the file's path, a rule, then the change as a diff: removed lines
-  `-` in red, added lines `+` in green and unchanged ones dim, after a space. A MultiEdit shows
-  each edit's diff, a dim `⋯` between them, and a Write shows all its content as added. A change
-  with no lines, such as a Write of an empty file or a MultiEdit without edits, shows a dim `no
-  lines changed` instead. Line
-  numbers are best effort, right-aligned in a dim column before the lines: a Write's count from 1,
-  and an edit's unchanged and added lines are numbered where its new text fits, in just one
-  place, in the snippet of the file its result shows (its first line may end a line of the file
-  and its last start one, or a single line sit inside one); removed lines, edits it can't place
-  and failed calls have none. Then the output, dim, or red if the call failed.
-- Every other tool: the arguments as highlighted JSON, then the output, indented and highlighted
-  too if it's a JSON object or array.
-- A request to orbit: the arguments as highlighted JSON, then `orbit: ` and the reply, red if it's
-  an error.
-
-A call whose arguments don't fit its tool's view shows them as JSON instead. A call still running
-shows a dim `waiting for output…` until its result arrives, and the pane updates in place. Output,
-or an edit's diff, of more than 200 lines shows its first 100, a dim `… N lines omitted · y copies
-all …`, and its last 100, cut before it's highlighted. While the pane
-is open it follows the cursor as `j`/`k` move, showing a dim `No details for this entry` on other
-entries. The first `esc` closes it, staying in the list; the next leaves the list as usual.
-Switching tabs closes it, and it stays closed when you come back; leaving the list any other way
-than `tab` to the pane, such as activating the prompt, closes it too.
-
-`J`/`K` scroll the open pane a line at a time from the conversation's list. To scroll it on its
-own, `tab` from the list activates the pane, where `j`/`k` scroll it; `esc` leaves it selected and
-still open, still following the conversation's held entry. While it's open, the pane is a window
-of its own, between the conversation and the prompt: `j` from the conversation selects it, `enter`
-activates it again, `k` goes back to the conversation, `j` on to the prompt and `l` to the task
-list; the prompt's `k` still goes to the conversation. `esc` with the pane selected closes it.
-Whenever the pane closes, the conversation is selected again. The pane starts at the top for each
-entry it shows, and keeps its place as the same entry updates, such as when a running call
-finishes. When the conversation is less than 20 rows high, the open pane covers all of it, the
-entries and working row hidden, until it closes or the terminal grows; `j`/`k` still move
-between entries underneath.
-
-`y`, from the conversation's list or the activated pane while the pane is open, copies the whole
-of its call to the clipboard: all of the output or orbit's reply, lines omitted from the pane
-included, or the arguments as JSON while the call still runs or when it has no output; for an Edit, MultiEdit or Write,
-the whole diff instead, unless it has no lines; a toast says `Copied N lines`. On
-an entry without details it does nothing. Copying uses the terminal's clipboard escape (OSC 52),
-which most terminals support; inside tmux it needs `set -g set-clipboard on`.
-
-The conversation window's concepts are in [the TUI's docs](docs/tui/index.md).
-
-Each row of the task list shows its status: 📝 a draft the planner proposed, ⏳ pending, ◜ running
-(spinning), 🔍 verifying, ✅ done, ❗ failed verification, 🏳 the agent gave up, 🛑 cancelled, ❌
-failed. A task that failed, gave up or stopped shows why on a line under it (`↳ Unit tests
-failed`), cut to the list's width. Once a task has spent anything, its row ends with the tokens and dollars it
-spent (`1.2M tok · $0.84`), or `usage unknown` when its role runs on a runtime that doesn't
-report what its agents spend (see `runtime` in
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)), and the task list's subtitle shows the open session's total
-(`session: 1.2M tok · $0.84`). A runtime that charges in credits, such as Kiro, has them shown
-apart from dollars rather than converted: `0.62 credits` alone, with no token count, for credits alone (such a runtime doesn't report tokens), and
-`1.2M tok · $0.84 · 0.62 credits` for a total holding both. The total is everything the
-session's agents have spent, the planner's turns and tasks since removed included. It's saved with the session, so a session opened again (or listed
-with `ctrl+p`) shows the same total; a new session starts with none, and shows no total. Token
-counts are rounded as in a turn's rule (see above).
-
-Every window shows its usage, in the same wording (dollars, credits, or both). The conversation's
-corner shows the shown tab's: on All, the session's total (`session $2.12`); on a task role's
-pinned tab (coder, reviewer, …), what that role spent in total; on a task agent's own tab, its
-task's; on a conversational role's tab, what the role spent itself, then what its
-consultations caused each consultant to spend, and the sum: `planner $0.42 · via experimenter
-$1.10 · $1.52`, naming up to two consultants (`via 3 consultants $1.70` beyond), or just its own
-figure when it caused nothing. A consultation's cost counts for the consultant, so the session's
-total counts it once. **u** on a conversational role's tab opens the breakdown by role. While the session's run waits for a coder
-(see [Taking turns](#serving-the-control-plane)), the task about to run says so after its settings,
-with how many coders hold the slots: `⏳ waiting: 3 coders busy`, or `⏳ waiting for a coder` if
-that isn't known; it goes once the task gets a coder. A failed task doesn't stop the rest, but for
-two: a fix task that ends in error stops the run, so the work it fixes stays in the coder's tree
-until the fix runs again, and so does a task whose agent hit its runtime's usage limit or found
-its runtime's API not answering (see below);
-the next run starts with the task it stopped at, ahead of any that failed before it, and any
-run, even after switching sessions or reopening orbit, starts with a fix that ended in error or
-was cancelled;
-`ctrl+s` cancels the running task (stopping
-its agent) and skips the remaining ones. Running again skips tasks that completed, failed
-verification or were given up on, and editing a task makes it pending again. Tasks added while a
-run is going join it; the running task can't be edited.
-
-**Usage limits.** When an agent's error says it hit its runtime's usage limit, as that runtime
-tells it (for Claude, its session or weekly limit: `You've hit your session limit · resets 6pm
-(UTC)`), the run stops there rather than failing every task after it, and starts again by itself:
-when the error says the limit resets, if it says and that's still ahead; else, for a runtime that
-reports usage, a minute after the reset time the usage monitor last fetched for that runtime's
-limits used up (Claude's usage, for Claude's limit, never another runtime's); or, without one (as
-with `--no-usage`, before the usage caught up, or on a runtime that reports none), after the
-retry its runtime declares, 15 minutes on Claude and an hour on Kiro, whose limits reset monthly,
-when a limit still reached stops it again at once. The conversation says when
-(`Claude's usage limit is reached, so the run stopped. It starts again by itself at Wed 21 Oct
-18:01 UTC; ctrl+r starts it now and ctrl+s cancels that.`) and again as it starts. The task that
-hit the limit runs again first, afresh, as any rerun does. While the run waits, `ctrl+r` starts it
-at once; `ctrl+s` cancels the wait (`The run
-won't start again by itself.`), and switching sessions or quitting drops it. [docs/plans/00016-bugfix-fix-chains-and-usage-limits.md](docs/plans/00016-bugfix-fix-chains-and-usage-limits.md)
-records the requirements.
-
-**API outages.** When an agent's error says Claude's API isn't answering (`API Error: 500`,
-`502`, `503`, `504` or `529`, `overloaded_error`, `API Error (Connection error.)` or `Request timed
-out`; not a client error such as `400` or `401`), the run stops there in the same way, and starts
-again by itself after a backoff: 2 minutes, then 5, 10, 20, and every 30 minutes from then on, with
-no limit, unless the error says when the API answers again. Each runtime has one backoff, which
-every lane shares: an outage in the work lane after one in a review on the same runtime waits
-longer, and the other way round, while an outage on another runtime counts on that runtime's own
-backoff, from 2 minutes. The backoff starts over as soon as an agent on that runtime, in any lane,
-finishes its run without such an error, however its task ends, or hits its usage limit; an agent
-on another runtime finishing doesn't. The conversation says when (`Claude's API isn't answering
-(API Error: 529 Overloaded), so the run stopped. It starts again by itself at Fri 23 Oct 14:20 UTC;
-ctrl+r starts it now and ctrl+s cancels that.`) and again as it starts (`Starting the run again now
-Claude's API may be answering.`). The task it stopped at runs first, and a fix carries on from the
-coder's tree, as at the usage limit; `ctrl+r`, `ctrl+s`, switching sessions and quitting work on the
-wait as they do there. Reviews and planner turns don't pause: a planner turn, or any conversational
-role's, ends in error saying so, with its role and its role's runtime, in place of the API's own
-text (`Claude's API isn't answering, so the planner couldn't reply; send your message again
-later.`), and nothing is sent again by itself.
-[docs/plans/00023-bugfix-pause-runs-when-claude-is-down.md](docs/plans/00023-bugfix-pause-runs-when-claude-is-down.md)
-records the requirements.
-
-**Pauses per runtime.** A pause belongs to the runtime whose agent hit the limit or the outage,
-the runtime of the task's role (see `runtime` under
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)), and one runtime's pause never
-stops another's work but where order matters. The work lane keeps its order, so it waits out the
-pause, starting with the task it stopped at, even if a later task's role runs on another runtime.
-Every other lane, such as `review`, skips the tasks whose role runs on the paused runtime and runs
-its next task on a runtime that isn't paused, then the tasks it skipped once the pause ends or
-`ctrl+s` cancels it. A task in any lane can start a pause: when a review, or any task in a lane
-other than `work`, has its agent hit its runtime's usage limit or find its API down, that runtime
-pauses just as it would for the work lane, timed by the same rules, on the same backoff, and shown
-by the same line, and the task is left pending to run again once the pause ends, `ctrl+s` cancels
-it or you run the tasks. One pause shows at a time: while a runtime is paused, another runtime hitting its limit
-leaves the first pause in force, and its tasks are skipped too until that pause ends, when they
-run again (and pause their runtime then, if its limit still holds); the work lane hitting a limit
-of its own replaces a pause another lane started, as it must wait anyway. During a pause another lane
-started, the work lane runs its queued tasks in order up to the first one whose role runs on the
-paused runtime, then waits for that pause to end and goes on from there. With every role on
-Claude, the work lane and every lane's tasks wait out Claude's pause. What Kiro's limits and outages look like is under
-[Running agents on Kiro](#running-agents-on-kiro).
-[docs/plans/00031-feature-runtime-port.md](docs/plans/00031-feature-runtime-port.md) records the requirements.
-
-While a run waits to start again, after a usage limit or an outage, a line by the prompt says so,
-with the runtime it's paused on and the time it starts again in local time: `run paused: claude's
-API isn't answering; trying again at 14:20` for an outage, or `run paused: usage limit on claude;
-starts again at 18:01` for the usage limit (`run paused; starts again at 14:20` for a reason this
-orbit doesn't know, from a newer server; a pause from a server that doesn't name its runtime is
-Claude's). The session's row in the picker says the same. The line goes once the run starts again,
-`ctrl+s` cancels the wait, switching sessions drops it, or a run you start replaces it.
-
-Edge cases:
-
-- An agent that ends its turn without calling `complete_task` is taken to have finished, and its
-  work is verified. If it stops after being asked for a fix without changing anything, it isn't
-  verified again; the task falls back straight away (see below).
-- A task's agent that exits without ever calling `get_task`, or can't reach orbit's MCP server,
-  fails the task with an error. (The planner runs no task, so it has no `get_task`.)
-- Calls out of order (claiming done before fetching the task, or twice while verification runs) get
-  an error reply and change nothing.
-
-### Verification steps
-
-When an agent claims its task is done, orbit runs the task checks (the verification steps in no
-set, below) in the working directory, in order, stopping at the first failure. While that happens the task shows 🔍, the conversation notes
-each step as it starts and ends, and the panel under the task list shows each step's progress on the
-current task (⏳ pending, ◜ running (spinning) with its elapsed time, ✅ passed, ❌ failed,
-🛑 cancelled, ⏩ skipped). Each step is a command that must exit successfully.
-
-The steps come from the project's `.orbit/config.toml`, one `[[verification.steps]]` table each, run
-in the order listed. Each needs a non-empty `name` and `command` (the program and its arguments,
-run without a shell):
-
-```toml
-[[verification.steps]]
-name = "Ruff lint"
-command = ["uv", "run", "ruff", "check"]
-```
-
-A step that sets `set = "<name>"` joins a named set instead. The steps in no set are the **task
-checks**: they verify every task, an agent's `run_check` and its task's list of checks take only
-them, and they run as the startup check. A set runs only when a trigger names it with
-`checks = "<name>"` (see [Triggers](#triggers)). A set's own settings go in a
-`[verification.sets.<name>]` table:
-
-```toml
-[[verification.steps]]
-name = "Mutation tests"
-command = ["uv", "run", "mutmut", "run"]
-set = "mutation"
-
-[verification.sets.mutation]
-holds_merges = true
-```
-
-`holds_merges` says whether the set's failure holds merges until a fix lands; left out, it only
-reports. A set's name is a plain name (letters, digits, `-` and `_`) other than `task-checks`,
-which names the task checks. A `[verification.sets.<name>]` table for a set no step is in, and a
-trigger whose `checks` names neither `task-checks` nor a set a step is in, are refused at load,
-naming the setting; a set no enabled trigger runs is allowed, with a notice as the workspace opens
-(`The set mutation has no trigger, so it never runs.`). A project with no `set` anywhere has only
-task checks, as before.
-
-A trigger running a set runs its steps in order, in the background, in a read-only snapshot of
-your branch's latest commit, set up with the project's
-[setup command](#where-tasks-run-and-how-their-work-lands) first as the startup check's is, never
-in the coder's worktree, so it doesn't hold up the work or race with an agent there. The
-verification panel shows the run under the set's name, with the same step states as the startup
-check, until a task's verification takes the panel over; that run then shows no more there,
-and the set's next run takes the panel again as it starts. The agents pane and All show it as
-`checker`, its agent `set-<name>`, which you can cancel as the startup check's; a storage halt
-cancels it too, and a set fired while the session is halted runs once storage resumes. If the
-trigger fires again while its set runs, one more run is queued, on the latest commit as it
-starts; further firings meanwhile fold into that one. A failing run of any set shows the last 10
-lines of the failing step's output, trimmed as a fix task's prompt quotes it, under the set's
-steps in the panel, until the set's next run starts or another set's run or a task's
-verification takes the panel; a passing run, or one that's cancelled or couldn't run, shows none
-(frontends get it as `VerificationChanged`'s `output` and the `Snapshot`'s `steps_output`; see
-[docs/protocol.md](docs/protocol.md)). A run that lost the panel to a task's verification shows
-its output nowhere there, and doesn't take the panel back. Every run of a named set that ends,
-passed or failed, whether it reports or holds merges, raises `set_finished` (see
-[Triggers](#triggers)), so a trigger of yours can hand its output to a lens; a run that's
-cancelled, or that git couldn't start, raises nothing, nor does the startup check. A passing run
-of a set that only reports adds nothing to the conversation; a failing one that no trigger queues
-a task for, as none ships, adds a notice quoting the same last 10 lines of the output, so you can
-read them however the panel has moved on since: `mutation reported: Mutation tests failed. Its
-output ended:` followed by them, or `mutation reported: Mutation tests failed, with no output`
-when there was none. The notice is left out when a trigger queued a task for that failure: the
-task carries the output. A trigger that a guard holds back, or that only runs another set,
-queues none, so the notice is given. Sets run only in a git repository with the
-coder's worktree, where there's a commit to snapshot.
-
-**Merge holds.** A set with `holds_merges = true` failing holds merges into your branch, with a
-notice: `Merges held: mutation failed on 1a2b3c4. A fix is queued first.` A coder's task titled
-`Fix the failing set: mutation` goes to the front of the queue, its origin the trigger that ran
-the set, its prompt listing the subjects of the commits since the set last passed (when orbit has
-seen it pass since it started) and the step's output. While any hold is on, coders keep working:
-each task is verified as usual, but its work is committed in the coder's worktree and waits there
-instead of merging, in order, and isn't reviewed yet, as a commit is reviewed once it lands; a
-task's commit lands only once it does. Frontends see the holds and the waiting tasks in the
-session's state (`merge_holds` and `waiting_to_merge`; see [docs/protocol.md](docs/protocol.md)):
-the task list's title reads `Task list · merges held: mutation failed` (several sets joined with
-`, `, and `· held` after it while the list is held), and a waiting task's row ends its details
-line with ` · waiting to merge`.
-The fix lands despite the hold, together with the work stacked beneath it, the tasks that finished
-before it started; work that finishes after it keeps waiting. Once the fix lands, the set runs
-again on the new commit: passing lifts its hold (`Merges resumed: mutation passed.`), and once no
-hold is left the waiting work lands, in order, a conflict handled as any merge's. Failing again
-queues another fix, up to `fallback_fixes` fixes in all, and so does a fix that ends without
-landing (it gives up, its merge conflicts, or it fails verification and the fixes carrying on from
-it run out), the set's last failure handed on; past that the hold stays, with
-`mutation still fails after 3 fixes; merges stay held. Release with ctrl+f or fix it yourself.` A
-fix that ends in error, or that you stop or a crash cuts short, is left to run again, so it queues
-no other fix, and none is queued for its set while it waits. A commit of yours that makes the set pass lifts its hold too, the next time its trigger runs it. Two
-sets holding at once each get their own fix, and merges wait until both lift. Holds are kept per
-repository, beside the super review count, so a hold outlives restarting orbit; a set removed from
-the configuration, or that no longer holds merges, drops its hold as orbit opens. The work waiting
-is saved with its session, so it outlives a restart too: it still shows as waiting, and lands, and
-is reviewed, once no hold is left, as orbit opens if none is left by then. Switching sessions
-keeps the work waiting with the session you leave: it lands once that session is open again and
-no hold is on, though a task of another session landing first merges those commits with its own,
-and they're then told of as landing nothing. Task checks
-never hold merges, nor does a set that only reports.
-
-To release a hold by hand, say a set that's flaky, press `ctrl+f`, shown in the footer only while
-merges are held: it asks `Release the merge hold? mutation hasn't passed.` (or `the finding from
-bugs-reviewer isn't fixed.` for a blocking finding's hold), `y` releases and `n`/`esc` cancels. Releasing lifts every hold, with the notice `Merges resumed by hand; mutation
-hasn't passed.`, and the waiting work lands, in order, as when a hold lifts by itself; the title
-goes back to `Task list`. The set isn't fixed by it: the next time it runs and fails, a new hold
-starts, with its notice and a fix of its own. Frontends send `ReleaseHold`, which is refused with
-`Merges aren't held.` while no hold is on. A read-only orbit queues it, as the owner may start or
-lift holds meanwhile, and on taking the repository over reads the holds the owner left before
-running it, so the release lifts the holds on then, or is refused if none is.
-
-Orbit's own [`.orbit/config.toml`](.orbit/config.toml) lists six, quick ones first so a failure
-shows up in seconds:
-
-1. Ruff lint: `uv run ruff check`
-2. Ruff format: `uv run ruff format --check`
-3. Type check (mypy): `uv run mypy`
-4. Import contracts: `uv run lint-imports`
-5. Code quality (Lizard): `uv run lizard src tests -w -C 6 -L 100`. Every function, tests
-   included, must have a cyclomatic complexity of at most 6 and at most 100 lines. The limit of
-   5 parameters is held by a test rather than Lizard: `tests/test_parameter_limit.py`, which the
-   unit tests run, parses every function in `src` and `tests`, leaving out a method's `self` or
-   `cls` and a bare `*`; a CLI command, in `orbit.cli` or `orbit.__main__`, may pass it with
-   `# #lizard forgives(parameter_count): <why>` on its signature.
-6. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
-
-**Startup check.** When orbit opens a workspace with at least one task check configured, the `startup-check` trigger (see [Triggers](#triggers)) runs the task checks once in
-the background against the base commit, so a broken setup shows up while you type your first prompt
-rather than on the first task; switching sessions doesn't run them again. It runs in a
-read-only snapshot of the base (the same kind reviews use, under `.git/orbit`), set up with the
-project's setup command first, so it never races with an agent in the worktree; outside a git
-repository it runs in the workspace's directory. Nothing waits for it: the prompt, the planner
-and `ctrl+r` all work meanwhile. It runs again, in the background, whenever a landing changes the
-task checks (see below), over the new steps against the new base; one still running then is
-cancelled and started again over them, and while the session is halted it starts once the halt
-lifts.
-The verification panel shows its progress under a "Startup check" heading, with the same icons and
-timing as a task's verification, until a task starts and its own verification takes the panel
-over. It's listed in the agents pane as `startup-check`, where `c` cancels it. When it finishes,
-the conversation notes `✅ Startup check passed`, or on a failure the step that failed (`setup`
-if the setup command did) and its output, with a 📝 draft task "Fix failing check:
-<step>" whose prompt holds that output, from the `startup-fix` trigger (its origin
-`startup-fix`; none while the `coder` is disabled), and a reminder to work with the planner to
-change the steps if they're what's wrong. Having no task checks skips it, and
-`[triggers.startup-check] enabled = false` turns it off, as
-`[triggers.startup-fix] enabled = false` does the draft.
-
-With no task checks configured, tasks run all the same, and their work lands unverified: each
-task's verification is skipped (`⏩ Verification skipped: no verification steps configured`),
-and nothing is held back, in the work lane or the lanes that start by themselves, so a task a
-trigger queues, such as a super review, runs as it would with checks. The conversation says so at
-startup (`No verification steps — work with the planner to set them up.`), and the verification
-panel says the same while no steps are reported (see
-[Setting up verification](#setting-up-verification)).
-
-When a task's work lands and changes `.orbit/config.toml`, orbit reads the file's
-`[[verification.steps]]`, `[verification.sets]`, `[setup]` and `[triggers]` again and uses them
-from the next task on; roles and every other setting stay as the workspace opened with them. A
-verification or a set's run already going finishes with the checks it started with, and the hold
-of a set that's gone is released. When the task checks changed, the conversation says so
-(``Verification steps updated: `Lint`, `Tests`.``, or `Verification steps removed: tasks land
-unverified.` once none are left) and they run at once as the startup check, against the new base;
-a file that changed elsewhere changes nothing and says nothing. A file that can't be read leaves
-the checks as they were, with an error saying why (`.orbit/config.toml changed but couldn't be
-read: <error>. Still using the checks from before.`); the next landing that reads cleanly applies.
-Edits you make to `.orbit/config.toml` yourself, rather than a task landing them, and any change
-outside a git repository, where nothing lands, count once orbit opens the workspace again.
-
-Failures go back to the same agent, which keeps the context of what it just did. After
-`fix_attempts` in-session fixes (default 5, set in `.orbit/config.toml`), or if the agent has exited, the task
-**falls back**: it is marked ❗ and a fix task is inserted right after it, indented and numbered under
-it (`1.1`, `1.2`, …), with the same model, workspace level and web access, for a fresh agent. A task's chain of
-fallbacks gets up to `fallback_fixes` per step (default 3, also set in `.orbit/config.toml`); once a
-step has used them, orbit reports the failure and moves on to the next task. Once a fix passes, the task it fixed turns ✅, along with any earlier fixes in the
-chain. A fix carries on in the tree the task it fixes left; if that work is gone from the tree (no
-changes, and no commits the base branch lacks, as when it was put aside), the fix gives up before
-an agent starts (`Gave up: The work it fixes isn't in the coder's tree any more; look for it in git
-stash list.`) and the task it fixes stays ❗.
-
-Verification is skipped for tasks run at the workspace level `none`, for tasks that changed no files (but for a
-fix task, whose passing completes the task it fixes, so it's always verified), and for an
-agent that stopped without changing anything since its last failed check (that one falls back
-instead). Orbit compares the files git sees (tracked, plus untracked ones that aren't ignored, by
-size and modification time). Outside a git work tree it can't tell, so it verifies. A skipped task
-still counts as done; the panel shows ⏩ for each step and the conversation says why.
-
-Fixes need to edit files, so give tasks the workspace level `write` or `shell` when you want them
-fixed automatically; checks that run commands need `shell` to be run again by the agent. At `read`,
-an agent can explain the failure but can't fix it.
-
-### Setting up verification
-
-Checks are set up with the planner, like any other work: ask it for them (the conversation's
-`No verification steps — work with the planner to set them up.` is the prompt to), and it plans
-tasks whose coder edits `.orbit/config.toml`. Its instructions carry what to look for: the checks
-the project already runs, in its CI workflows, `.pre-commit-config.yaml`, `pyproject.toml`,
-`package.json` scripts, the Makefile and so on, alongside the Suggested checks of the language
-skills that fit it (`python`'s and `cpp`'s `checks.md`, each a table of what a check catches, its
-tool and command, and where it fits). Three parts of the file make up the checks (see
-[Verification steps](#verification-steps) for their format):
-
-- `[verification]`: the steps, each one program and its arguments with no shell, in check mode
-  and with quiet output, quick ones first, its build and test parallelism set for this machine.
-  Steps in no set are the task checks, run before every task lands; slower ones, such as mutation
-  testing or benchmarks, go in named sets, and `[verification.sets.<name>]` gives a set
-  `holds_merges = true` when the project can't ship without it.
-- `[setup]`: the command that makes a fresh worktree ready, such as `uv sync --frozen`, and the
-  files whose changes run it again, usually the lock file.
-- `[triggers]`: what runs each named set, every so many commits (`on = "commits"`, `every = 10`,
-  `checks = "<set>"`) or by hand, and the `set_finished` triggers that hand a set's failures to a
-  lens, such as mutation testing to `tests-reviewer` and benchmarks to `scaling-reviewer`, with a
-  prompt of their own (see [Triggers](#triggers)).
-
-The task that writes them lands unverified, as no checks were configured when it ran, and orbit
-picks the checks up as it lands: from the next task on, tasks are verified with the new task
-checks and their worktrees set up with the new setup, the task checks run at once as the startup
-check against the new base, and the sets and triggers are used as the file now reads them (see
-[Verification steps](#verification-steps)). Changing the checks later works the same way: ask the
-planner, and the change counts once its task lands.
-
-The `configurator` role of earlier versions, with its `ctrl+e` and the `configure-checks` and
-`set-up-verification` triggers, is gone. A project file or user config that sets anything under
-`[roles.configurator]`, `[triggers.configure-checks]` or `[triggers.set-up-verification]` is
-refused at load, naming each (`roles.configurator was removed: set up verification with the
-planner.`), as is a landed one when orbit reads the checks again. A configurator task saved with a
-session, queued, running or finished, is dropped as the session opens, with one notice however
-many it held: `Dropped a configurator task saved with this session: set up verification with the
-planner.`
-
-### Where tasks run, and how their work lands
-
-Inside a git repository, agents don't touch your checkout. The coder, and any role whose
-`workspace` is `worktree`, works in orbit's own worktree, `.git/orbit/coder` on the branch
-`orbit/coder` (inside `.git`, so your checkout never sees it), and the verification steps run there
-too. Other roles' agents work where their `workspace` says: in a snapshot of the base, in an empty
-temporary directory or in your checkout, read in place (see `workspace` under
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)). That worktree and the snapshot
-worktrees reviews, the startup check, the sets' runs and roles working on a `snapshot` run in are all orbit keeps
-under `.git/orbit`; saved sessions live in the store. Before each task the worktree catches up with the branch you
-had checked out when orbit started (the **base**), and the project's setup command runs in it: once
-when the worktree is first prepared, and again whenever a file it watches changes. Set it in
-`.orbit/config.toml` (without a `[setup]` table, nothing runs):
-
-```toml
-[setup]
-command = ["uv", "sync", "--frozen"]
-watch = ["uv.lock"]   # rerun when any of these files change
-```
-
-When a task passes verification, orbit commits its work there (the agent's summary as the subject,
-the task as the body) and fast-forwards the base to it, so the commit appears on your branch and in
-your checkout (`⇢ Merged into the base branch.`). If you committed to the base in the meantime, the
-work is rebased onto your commits and, if its role is verified, verified again before merging; if
-that fails, a fresh agent fixes it. When it can't be merged, it stays committed on `orbit/coder` and the conversation says why
-(`⚠ Not merged …`); orbit tries again after the next task:
-
-- `conflict`: it conflicts with your commits. Merge `orbit/coder` yourself.
-- `blocked`: uncommitted changes in your checkout are in the way. Commit or stash them.
-- `detached`: you started orbit on a detached HEAD, so there's no branch to merge into.
-
-A commit is reviewed, and counts toward a super review, only once it has merged into the base: work
-that stays on `orbit/coder`, whether it couldn't be merged or its base kept moving, is reported to
-review as ended without landing a commit. While a set holds merges (see
-[Verification steps](#verification-steps)), verified work waits on `orbit/coder` and is reviewed
-once it lands.
-
-Work is never thrown away. When a new task starts, changes a failed task left in the worktree are
-stashed (`git stash list` shows them as `orbit: unverified work …`); a fallback fix carries on from
-the work it fixes instead. At startup orbit mentions unmerged commits on `orbit/coder` and stashes
-it left behind, and snapshot worktrees in `.git/orbit` that an earlier run didn't remove (killed
-mid-review, say). It leaves those for you to remove with `git worktree remove`, since another orbit
-session on the repository may still be reading them. Outside a git repository, or with `--no-worktree`, agents work in the current
-directory and nothing is committed.
-
-At the workspace level `shell` an agent can still run commands outside its worktree; the worktree keeps
-your checkout out of its way, it doesn't sandbox it.
 
 ### Where orbit keeps things
 
@@ -1028,7 +368,7 @@ line left out when neither can, so it sets build and test parallelism to fit. It
 orbit tells it none are configured, it plans tasks that write the steps, setup and triggers into
 `.orbit/config.toml`, from the checks the project already runs and the Suggested checks of its
 language skills, and orbit picks them up as such a task lands (see
-[Setting up verification](#setting-up-verification)). Proposals appear in the task list as 📝 drafts, with the `coder`
+[Setting up verification](docs/verification/setting-up.md)). Proposals appear in the task list as 📝 drafts, with the `coder`
 role's default settings, and never run on their own: on the task list, `a` accepts the highlighted
 draft (or edit it with `enter` and save, which accepts it too), and `x` removes it. Accepted tasks
 run with the rest when you press `ctrl+r`.
@@ -1377,8 +717,8 @@ so is a `blocking` severity. The outcomes are counted on spans (see
 [docs/telemetry.md](docs/telemetry.md)).
 
 **Blocking findings.** A task a merge pass files as `blocking` holds merges into your branch, as a
-failing set that holds merges does (see *Merge holds* under
-[Verification steps](#verification-steps)), with a notice: `Merges held: a blocking finding from bugs-reviewer in 1a2b3c4: <title>. Its fix is
+failing set that holds merges does (see
+[Merge holds](docs/verification/merge-holds.md)), with a notice: `Merges held: a blocking finding from bugs-reviewer in 1a2b3c4: <title>. Its fix is
 queued first.`, naming the lens that raised the first blocking finding it files and the commit reviewed. The
 task goes to the front of the queue, in a batch of its own at the review's next round, so the work
 waiting to merge meanwhile can't keep that batch from closing, and it lands despite the hold, with
@@ -1650,10 +990,10 @@ and what they run on:
   in the agents pane stops just that agent's task, the protocol's `CancelTurn` for the lane stops
   every task running in it, and either way the lane goes on with the tasks still waiting. While the work lane waits out a runtime's usage limit or outage, no lane starts a
   task whose role runs on that runtime; each runs its tasks on other runtimes meanwhile, and the
-  ones it skipped once the pause ends or `ctrl+s` cancels its wait (see **Pauses per runtime**
-  under [Tasks](#tasks)). Each lane shows in the
+  ones it skipped once the pause ends or `ctrl+s` cancels its wait (see
+  [Pauses](docs/tasks/pauses.md)). Each lane shows in the
   Snapshot's `busy`, by name. On the task list, each task is tagged with its role, then its lane
-  when that isn't `work`, and `L` narrows the list to each lane in turn (see [Tasks](#tasks)). Orbit's reviews
+  when that isn't `work`, and `L` narrows the list to each lane in turn (see [What a task's row shows](docs/tasks/task-rows.md)). Orbit's reviews
   run in one lane, the one the enabled review roles (the lens reviewers, per-commit and the super
   review's, and the `reviewer`) share, so the config is refused, naming them and their lanes, if
   they're in different lanes, the merging lane included; a disabled one can be in any lane. With
@@ -1661,7 +1001,7 @@ and what they run on:
   ones first.
 - `workspace`: where its agent works, in whichever lane runs it: `worktree` (the coder's separate
   worktree, readied for each task as
-  [Where tasks run, and how their work lands](#where-tasks-run-and-how-their-work-lands) says),
+  [Where tasks run](docs/tasks/worktree.md) says),
   `snapshot` (a fresh read-only snapshot of the base commit under `.git/orbit`, made for each run
   and dropped after it), `checkout` (your checkout, read in place), `none` (a new, empty
   temporary directory, `orbit-agent-…` in the system's temporary directory, made for each run and
@@ -1770,8 +1110,8 @@ and what they run on:
   conversation = true, but its runtime lite doesn't support resume.`). A runtime that doesn't
   report usage is fine: its agents' turns report none, and the task list shows `usage unknown`
   on their tasks' rows rather than what they spent. A runtime's usage limit or API outage pauses
-  only its own tasks, and the work lane, which keeps its order (see **Pauses per runtime** under
-  [Tasks](#tasks)). A session saves each conversational role's
+  only its own tasks, and the work lane, which keeps its order (see
+  [Pauses](docs/tasks/pauses.md)). A session saves each conversational role's
   conversation with the runtime it ran on, as only that runtime can carry it on: once the role
   runs on another runtime, the session still opens, but messages to the role are refused until
   you reset its conversation (see [Planning with the planner](#planning-with-the-planner)).
@@ -1827,7 +1167,7 @@ In the TUI, the task editor's **Role** field picks a task's role among the roles
 session's workspace that aren't conversational, each shown with its lane (`Coder · work`) and a
 personal role marked `personal` (`helper · helper · personal`), and fills in the role's model,
 workspace level, web access and effort as that workspace configures them; its **Effort** field sets the task's own effort, or leaves it unset for the
-role's (see [Tasks](#tasks)). `ctrl+y` picks the effort of the conversational role whose tab is
+role's (see [The task editor](docs/tasks/task-editor.md)). `ctrl+y` picks the effort of the conversational role whose tab is
 shown, or the planner's elsewhere, as `ctrl+o` and `ctrl+l` pick its model and workspace level.
 
 The `coder` works in lane `work` in a `worktree` and merges; the `reviewer` and the lens reviewers work in `review` on a
@@ -1851,8 +1191,8 @@ each of its turns: one that runs out of time is stopped and ends in error, and t
 carries on the conversation.
 
 A project can change these, orbit's limits, its verification steps (see
-[Verification steps](#verification-steps)) and its worktree setup (see
-[Where tasks run, and how their work lands](#where-tasks-run-and-how-their-work-lands)), in
+[Verification steps](docs/verification/steps.md)) and its worktree setup (see
+[Where tasks run](docs/tasks/worktree.md)), in
 `.orbit/config.toml`. A role it names that's built in keeps the fields it doesn't set; any other
 name adds a role, which must set `instructions` and otherwise gets `get_task`, `complete_task`,
 `report_progress` and `give_up` as its orbit tools, the workspace level `read` with web access, the default model, its
@@ -2064,14 +1404,14 @@ super reviews
 [Reviews](#reviews) describes, and a project's own triggers on those
 events queue their tasks. Orbit opening a workspace fires the `session_started` triggers, once,
 not as you switch sessions, nor while another orbit owns the repository: `startup-check` runs the
-[startup check](#verification-steps), and the step it fails fires the `startup_check_failed`
+[startup check](docs/verification/startup-check.md), and the step it fails fires the `startup_check_failed`
 triggers, whose `startup-fix` adds the draft fixing it. Once those have fired, the `schedule` triggers fire on their `cron`, as long as the workspace is
 open (below).
 `task_landed` and `task_finished` are
 the work lane's tasks' (a review's end isn't one), landings count toward the `commits` triggers
 only while reviews are on, as the review lane counts them, and a trigger with
 `checks = "task-checks"` fires only on `session_started`, as the startup check; one naming a set
-fires on any event, and runs that set (see [Verification steps](#verification-steps)). This one
+fires on any event, and runs that set (see [Check sets](docs/verification/check-sets.md)). This one
 runs the set `mutation` after every second landing:
 
 ```toml
@@ -2082,7 +1422,7 @@ checks = "mutation"
 ```
 
 No shipped trigger listens on `set_finished`; the planner plans such triggers as reports (see
-[Setting up verification](#setting-up-verification)). This one hands a failing
+[Setting up verification](docs/verification/setting-up.md)). This one hands a failing
 `mutation` run to the
 `tests-reviewer`, whose findings go through the merge pass as a set report (see
 [Reviews](#reviews)), in place of the notice:
@@ -2132,7 +1472,7 @@ A trigger's fields:
   task of any of its roles waits, and `raised-finding` lets through only the roles that raised one
   of the batch's findings. `orbit config show` and the reference config show a list as a list.
 - `checks`: in place of a role, the checks it runs rather than queue a task: `"task-checks"`, or a
-  named set (see [Verification steps](#verification-steps)). The task checks run as the startup
+  named set (see [Check sets](docs/verification/check-sets.md)). The task checks run as the startup
   check, once, and a set each time the trigger fires, or as you fire it by hand, each shown in the
   verification panel and as `checker`, not in the task list.
   `"gate"`, their old name, is read as `"task-checks"`. A trigger has a role or `checks`, not
@@ -2517,7 +1857,7 @@ where its skills apply. A task can name skills of its own, its `skills` (see
 [docs/protocol.md](docs/protocol.md#tasks-settings-and-stopping-work)): its agent is given its
 role's skills, then the task's, then the entries', each once, where first named, so a task naming
 `python` under the entries above still gets `application` and `cpp`, with the lines saying where
-they apply; the task editor's **Skills** field sets them (see [Tasks](#tasks)). The tasks orbit
+they apply; the task editor's **Skills** field sets them (see [The task editor](docs/tasks/task-editor.md)). The tasks orbit
 makes from others take their skills from them as they're made: a review of commits names the
 skills of the tasks that landed them, in task order, each once, none coming from a task taken off
 the board since, so its reviewer gets its role's lenses and those; a super review reviews no
@@ -2862,7 +2202,7 @@ With web access, `web_search` and `web_fetch` are added at `none`, `read` and `w
 
 **Credits.** Kiro charges in credits, not tokens or dollars: a Kiro turn's cost is the credits it
 reports, counted apart from dollars and never converted, so a task row shows `0.62 credits` and a
-total holding both `$0.84 · 0.62 credits` (see [Tasks](#tasks)).
+total holding both `$0.84 · 0.62 credits` (see [What tasks spend](docs/tasks/spending.md)).
 
 **Models.** Orbit gives Kiro the aliases `auto` (Kiro picks a model as it goes), `sonnet`
 (`claude-sonnet-4.5`) and `haiku` (`claude-haiku-4.5`); Kiro has no Opus or Fable, so `opus` and
@@ -2889,7 +2229,7 @@ does, and ends a conversational role's turn in error (`Kiro's API isn't answerin
 couldn't reply; send your message again later.`); otherwise it's Kiro's usage limit when it
 mentions a limit, a quota or credits (`Monthly credit limit reached`), which pauses the run too.
 Kiro's limits reset monthly and its errors give no reset time, so a run its limit stopped tries
-again every hour (see **Usage limits** under [Tasks](#tasks)). Any other error fails the task with
+again every hour (see [Usage limits](docs/tasks/usage-limits.md)). Any other error fails the task with
 Kiro's own message. Kiro's wordings for its limits and outages are mostly guessed, so if one of
 them fails a task rather than pausing the run, or an error that's neither pauses it, please report
 its message.

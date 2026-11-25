@@ -12,7 +12,7 @@ covers:
 A long task list doesn't hide the work in progress: the list keeps the running task in view by
 itself, until you take it over, and lets go again when you're done looking. The task list belongs to
 the open session (see [What a session holds](../sessions/what-a-session-holds.md)); what its rows
-show is in README's [Tasks](../../README.md#tasks).
+show is in [What a task's row shows](../tasks/task-rows.md).
 
 ## The active task
 

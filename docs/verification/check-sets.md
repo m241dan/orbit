@@ -1,0 +1,80 @@
+---
+type: concept
+title: Check sets
+description: Named sets of verification steps that triggers run in the background, their settings, and what a run shows and reports.
+covers:
+  - src/orbit/agent/application/set_runs.py
+  - src/orbit/agent/application/set_trace.py
+  - src/orbit/agent/domain/checks.py
+  - src/orbit/agent/domain/verification.py
+---
+
+# Check sets
+
+Quick checks verify every task as the task checks (see [Verification steps](steps.md)); slower
+ones, such as mutation testing or benchmarks, go in named sets that triggers run on a cadence.
+
+## Settings
+
+A step that sets `set = "<name>"` joins a named set. A set runs only when a trigger names it with
+`checks = "<name>"` (see [Triggers](../../README.md#triggers)), on any event. A set's own settings go
+in a `[verification.sets.<name>]` table:
+
+```toml
+[[verification.steps]]
+name = "Mutation tests"
+command = ["uv", "run", "mutmut", "run"]
+set = "mutation"
+
+[verification.sets.mutation]
+holds_merges = true
+```
+
+`holds_merges` says whether the set's failure holds merges until a fix lands (see
+[Merge holds](merge-holds.md)); left out, it only reports. A set's name is a plain name (letters,
+digits, `-` and `_`) other than `task-checks`, which names the task checks, as the shipped
+`startup-check` trigger's `checks = "task-checks"` does. A `[verification.sets.<name>]` table for a
+set no step is in, and a trigger whose `checks` names neither `task-checks` nor a set a step is in,
+are refused at load, naming the setting; a set no enabled trigger runs is allowed, with a notice as
+the workspace opens (`The set mutation has no trigger, so it never runs.`).
+
+## A set's run
+
+A trigger running a set runs its steps in order, in the background, in a read-only snapshot of your
+branch's latest commit, set up with the project's setup command first (see
+[Where tasks run](../tasks/worktree.md)) as the startup check's is, never in the coder's worktree,
+so it doesn't hold up the work or race with an agent there. The verification panel shows the run
+under the set's name, with the same step states as the startup check, until a task's verification
+takes the panel over; that run then shows no more there, and the set's next run takes the panel
+again as it starts. The agents pane and All show it as `checker`, its agent `set-<name>`, which you
+can cancel as the startup check's; a storage halt cancels it too, and a set fired while the session
+is halted runs once storage resumes. If the trigger fires again while its set runs, one more run is
+queued, on the latest commit as it starts; further firings meanwhile fold into that one. Sets run
+only in a git repository with the coder's worktree, where there's a commit to snapshot. Each run is
+traced as an `orbit.check_set` span naming the set in `orbit.verify.set` (see
+[Telemetry](../telemetry.md)).
+
+## What a run reports
+
+A failing run of any set shows the last 10 lines of the failing step's output, trimmed as a fix
+task's prompt quotes it, under the set's steps in the panel, until the set's next run starts or
+another set's run or a task's verification takes the panel; a passing run, or one that's cancelled
+or couldn't run, shows none (frontends get it as `VerificationChanged`'s `output` and the
+`Snapshot`'s `steps_output`; see [the orbit protocol](../protocol.md)). A run that lost the panel to
+a task's verification shows its output nowhere there, and doesn't take the panel back.
+
+Every run of a named set that ends, passed or failed, whether it reports or holds merges, raises
+`set_finished` (see [Triggers](../../README.md#triggers)), so a trigger of yours can hand its output
+to a lens; a run that's cancelled, or that git couldn't start, raises nothing, nor does the startup
+check.
+
+A passing run of a set that only reports adds nothing to the conversation; a failing one that no
+trigger queues a task for, as none ships, adds a notice quoting the same last 10 lines of the
+output, so you can read them however the panel has moved on since: `mutation reported: Mutation
+tests failed. Its output ended:` followed by them, or `mutation reported: Mutation tests failed,
+with no output` when there was none. The notice is left out when a trigger queued a task for that
+failure: the task carries the output. A trigger that a guard holds back, or that only runs another
+set, queues none, so the notice is given.
+
+The [check sets and merge holds plan](../plans/00041-feature-check-sets-and-merge-holds.md) records
+the requirements.

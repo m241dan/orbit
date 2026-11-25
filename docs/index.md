@@ -8,6 +8,10 @@ The Open Knowledge Format bundle of what orbit is and how it works, with the pla
   removing them.
 - [Sessions](sessions/index.md): the work in progress orbit keeps, picking and switching sessions,
   and the usage panel.
+- [Tasks](tasks/index.md): the task list and its editor, how agents run tasks, pauses, taking
+  turns, and where tasks run and how their work lands.
+- [Verification](verification/index.md): the verification steps, fixes, the startup check, check
+  sets and merge holds, and setting up verification.
 - [The TUI](tui/index.md): the conversation window, the task list, the prompt and the sidebar.
 - [Plans](plans/index.md): the requirements records, newest first.
 

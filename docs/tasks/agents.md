@@ -1,0 +1,48 @@
+---
+type: concept
+title: How an agent runs a task
+description: The fresh agent each task gets, the calls it makes to orbit from get_task to complete_task, and the edge cases of calls out of order.
+covers:
+  - src/orbit/agent/domain/agent_task.py
+  - src/orbit/agent/application/agent_run.py
+---
+
+# How an agent runs a task
+
+`ctrl+r` runs the tasks one after another (see [Running the task list](runs.md)), each through a
+fresh **agent**: a new `claude -p` session connected to orbit's MCP server, so tasks don't share
+context with each other or with the planner. With no task checks configured, it runs them all the
+same, and their work lands unverified (see
+[Verification steps](../verification/steps.md#without-task-checks)). The agent is told only who it
+is (`agent-1`, `agent-2`, …) and to fetch its task:
+
+1. It calls orbit's `get_task` tool and gets the task's prompt.
+2. When it thinks it's done, it calls `complete_task` with a one-line summary. Orbit runs the
+   verification steps while that call waits, and replies with the result.
+3. If a step failed, the reply quotes the start and end of its output and asks the same agent to
+   fix the cause without weakening the check, then call `complete_task` again. The row shows
+   `fix 1/5`, `fix 2/5`, … (see [Fixing failed checks](../verification/fixes.md)).
+4. Once verification passes, the agent is told to stop. It gets a few seconds to exit on its own
+   before orbit stops it.
+
+`get_task`'s reply names the steps that will verify the agent's work. An agent may also run a
+single step itself with `run_check` (up to 20 times per task), which replies with the step's output
+if it failed and just its last line if it passed; note what it's doing with `report_progress`; or
+call `give_up` with a reason when the task can't be done. Every list of step names an agent sees,
+in `get_task`'s reply and in `run_check`'s refusal of a name that isn't a step (`No step by that
+name; the steps are: …`), quotes each name in backticks (`` `Ruff lint`, `Unit tests` ``), so a
+name with a comma in it still reads as one name.
+
+## Edge cases
+
+- An agent that ends its turn without calling `complete_task` is taken to have finished, and its
+  work is verified. If it stops after being asked for a fix without changing anything, it isn't
+  verified again; the task falls back straight away (see
+  [Fixing failed checks](../verification/fixes.md)).
+- A task's agent that exits without ever calling `get_task`, or can't reach orbit's MCP server,
+  fails the task with an error. (The planner runs no task, so it has no `get_task`.)
+- Calls out of order (claiming done before fetching the task, or twice while verification runs) get
+  an error reply and change nothing.
+
+The [step names in lists plan](../plans/00007-bugfix-step-names-in-lists.md) records why step names
+are quoted.

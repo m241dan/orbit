@@ -518,7 +518,7 @@ PLANNER_SETS_UP_VERIFICATION = (
     "installing from the lock file",
     "`cpp`'s `build.md`",
     "when the task that changes `.orbit/config.toml` lands",
-    'the README\'s "Verification steps" section',
+    "orbit's `docs/verification/steps.md` concept has their format",
 )
 
 

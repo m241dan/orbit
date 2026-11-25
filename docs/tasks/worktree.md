@@ -1,0 +1,51 @@
+---
+type: concept
+title: Where tasks run
+description: The coder's worktree under .git/orbit that agents work in apart from your checkout, the base it catches up with, and the setup command that readies it.
+covers:
+  - src/orbit/agent/external/git_tree.py
+  - src/orbit/agent/domain/coder_tree.py
+  - src/orbit/agent/application/role_workspace.py
+  - src/orbit/agent/application/snapshots.py
+---
+
+# Where tasks run
+
+Inside a git repository, agents don't touch your checkout. The coder, and any role whose
+`workspace` is `worktree`, works in orbit's own worktree, `.git/orbit/coder` on the branch
+`orbit/coder` (inside `.git`, so your checkout never sees it), and the verification steps run there
+too. Other roles' agents work where their `workspace` says: in a snapshot of the base, in an empty
+temporary directory or in your checkout, read in place (see `workspace` under
+[Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)). That worktree and the
+snapshot worktrees reviews, the startup check, the sets' runs and roles working on a `snapshot` run
+in are all orbit keeps under `.git/orbit`; saved sessions live in the store (see
+[Saving sessions](../sessions/saving.md)).
+
+## The base and the setup command
+
+Before each task the worktree catches up with the branch you had checked out when orbit started
+(the **base**), and the project's setup command runs in it: once when the worktree is first
+prepared, and again whenever a file it watches changes. Set it in `.orbit/config.toml` (without a
+`[setup]` table, nothing runs):
+
+```toml
+[setup]
+command = ["uv", "sync", "--frozen"]
+watch = ["uv.lock"]   # rerun when any of these files change
+```
+
+The startup check's and the sets' snapshots are set up with the same command first (see
+[The startup check](../verification/startup-check.md) and
+[Check sets](../verification/check-sets.md)). A landing that changes `[setup]` sets up worktrees
+with the new command from the next task on (see
+[Checks reloaded on landing](../verification/reloading-checks.md)).
+
+## Without a worktree
+
+Outside a git repository, or with `--no-worktree`, agents work in the current directory and nothing
+is committed.
+
+At the workspace level `shell` an agent can still run commands outside its worktree; the worktree
+keeps your checkout out of its way, it doesn't sandbox it.
+
+How a task's work leaves the worktree for your branch is in [How work lands](landing.md).

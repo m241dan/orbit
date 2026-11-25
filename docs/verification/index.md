@@ -1,0 +1,14 @@
+# Verification
+
+- [Verification steps](steps.md): the task checks, their format, the verification panel, and when
+  verification is skipped.
+- [Fixing failed checks](fixes.md): the same agent's fixes, falling back to a fix task, and fix
+  chains.
+- [The startup check](startup-check.md): the task checks run in the background as a workspace opens.
+- [Check sets](check-sets.md): named sets of steps that triggers run, and what their runs report.
+- [Merge holds](merge-holds.md): how a failing set holds merges until a fix lands, and releasing a
+  hold.
+- [Checks reloaded on landing](reloading-checks.md): how a landed change to `.orbit/config.toml`
+  changes the checks.
+- [Setting up verification](setting-up.md): how the planner sets up the checks, and what replaced
+  the configurator.

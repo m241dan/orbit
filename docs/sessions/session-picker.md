@@ -27,9 +27,9 @@ active first, then `New session`; with none saved, the picker offers only `New s
 Each row shows the session's name, when it was last active (local time), `active` on the
 workspace's active session, `running` while it runs work (a task run, a task in a lane of its own,
 a review or a planner turn), or `waiting for a coder: 2nd in line` while its task run waits for a
-coder (see Taking turns in [Serving the control plane](../../README.md#serving-the-control-plane);
+coder (see [Taking turns](../tasks/taking-turns.md);
 `next in line` when it's next), `run paused: usage limit on claude; starts again at 18:01` while
-its run waits to start again (see **Usage limits** under [Tasks](../../README.md#tasks)),
+its run waits to start again (see [Pauses](../tasks/pauses.md)),
 `viewed by N` when N other frontends view it, how many of its tasks stand at each status, by the
 task list's icons (`3 ✅ 2 ⏳ 1 📝`), and what they cost (`1.2M tok · $0.84`, with credits as in
 the task list); `●` marks the session this chat views. The marks follow the sessions live while

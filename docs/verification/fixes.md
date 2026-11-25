@@ -1,0 +1,48 @@
+---
+type: concept
+title: Fixing failed checks
+description: How a failed check goes back to the same agent, when a task falls back to a fix task for a fresh agent, and how far a chain of fixes goes.
+covers:
+  - src/orbit/agent/domain/verification.py
+  - src/orbit/agent/domain/agent_task.py
+  - src/orbit/agent/domain/board.py
+  - src/orbit/agent/domain/endings.py
+  - src/orbit/agent/application/work_lane.py
+---
+
+# Fixing failed checks
+
+Failures go back to the same agent, which keeps the context of what it just did: the reply to its
+`complete_task` quotes the start and end of the failing step's output and asks it to fix the cause
+without weakening the check (see [How an agent runs a task](../tasks/agents.md)), and its row shows
+`fix 1/5`, `fix 2/5`, ….
+
+## Falling back
+
+After `fix_attempts` in-session fixes (default 5, set in `.orbit/config.toml`), or if the agent has
+exited, the task **falls back**: it is marked ❗ and a fix task is inserted right after it, indented
+and numbered under it (`1.1`, `1.2`, …), with the same model, workspace level and web access, for a
+fresh agent. An agent that stops after being asked for a fix without changing anything isn't
+verified again; its task falls back straight away.
+
+A task's chain of fallbacks gets up to `fallback_fixes` per step (default 3, also set in
+`.orbit/config.toml`); once a step has used them, orbit reports the failure and moves on to the
+next task. Once a fix passes, the task it fixed turns ✅, along with any earlier fixes in the chain.
+
+## A fix carries on from the work it fixes
+
+A fix carries on in the tree the task it fixes left; if that work is gone from the tree (no changes,
+and no commits the base branch lacks, as when it was put aside), the fix gives up before an agent
+starts (`Gave up: The work it fixes isn't in the coder's tree any more; look for it in git stash
+list.`) and the task it fixes stays ❗. A fix task is always verified when it claims done, even if
+it changed nothing, as its passing completes the task it fixes. A fix that ends in error stops the
+run, so the work it fixes stays in the tree (see [Running the task list](../tasks/runs.md)).
+
+## Tool access
+
+Fixes need to edit files, so give tasks the workspace level `write` or `shell` when you want them
+fixed automatically; checks that run commands need `shell` to be run again by the agent. At `read`,
+an agent can explain the failure but can't fix it.
+
+The [fix chains and usage limits plan](../plans/00016-bugfix-fix-chains-and-usage-limits.md)
+records why a fix is always verified and gives up when its work is gone.

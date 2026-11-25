@@ -28,8 +28,7 @@ opens on that repository.
 - The workspaces served, each with its label, its path, its active session's name and whether
   that one is `running` or `idle`, the agents running in it by role (`2 coders · 1 reviewer`,
   nothing while none runs), where its active session waits in line for a coder (`waiting: 2nd`,
-  `waiting: next`; see Taking turns in
-  [Serving the control plane](../../README.md#serving-the-control-plane)), and `read-only` while
+  `waiting: next`; see [Taking turns](../tasks/taking-turns.md)), and `read-only` while
   another orbit owns its repository. The picker watches the server's control-plane stream while
   it's open, so the agents stay current, and stops when it closes. The workspace of the
   repository the chat runs in, on a server on this machine, is highlighted, else the first.

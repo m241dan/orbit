@@ -20,3 +20,11 @@
   `docs/conversation-window.md`, split into concepts with the still-true decisions of those areas'
   plans folded in; the requirements docs' deferred lists were dropped, as concepts describe only
   what's built. The README links each area under a new Documentation section.
+- Migrated the task and verification docs into the [tasks](tasks/index.md) and
+  [verification](verification/index.md) areas: README's Tasks, Verification steps, Setting up
+  verification and Where tasks run sections, split into concepts with the still-true decisions of
+  those areas' plans folded in. The Tasks section's conversation-window text the [TUI](tui/index.md)
+  concepts already held was dropped, and its tabs went to [the conversation's tabs](tasks/tabs.md);
+  orbit's own steps now list `Docs (okflint)`, and reviews pausing their runtime at an outage
+  follows the code. The planner's instructions point at
+  [verification steps](verification/steps.md) for the checks' format.

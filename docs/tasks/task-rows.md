@@ -1,0 +1,60 @@
+---
+type: concept
+title: What a task's row shows
+description: A task row's status icon, role and lane tags, details line of model, tools and skills, and narrowing the list to one lane.
+covers:
+  - src/orbit/tui/tasks.py
+  - src/orbit/tui/view/tasks.py
+  - src/orbit/tui/view/common.py
+---
+
+# What a task's row shows
+
+The task list belongs to the open session, which orbit saves as you go (see
+[Saving sessions](../sessions/saving.md)); how it keeps the running task in view, and is held and
+let go, is in [The task list follows the running task](../tui/task-list.md).
+
+## Status
+
+Each row of the task list shows its status: 📝 a draft the planner proposed, ⏳ pending, ◜ running
+(spinning), 🔍 verifying, ✅ done, ❗ failed verification, 🏳 the agent gave up, 🛑 cancelled, ❌
+failed. A task that failed, gave up or stopped shows why on a line under it (`↳ Unit tests
+failed`), cut to the list's width; `f` shows it in full (see [Why a task ended](why-a-task-ended.md)).
+While its agent fixes a failed check, the row shows `fix 1/5`, `fix 2/5`, … (see
+[How an agent runs a task](agents.md)). A fix task is indented and numbered under the task it fixes
+(`1.1`, `1.2`, …; see [Fixing failed checks](../verification/fixes.md)). What a task has spent ends
+its row (see [What tasks spend](spending.md)).
+
+## Role and lane
+
+Each task shows its role as a dim tag after its title, then the lane the role runs in when that
+isn't `work` (`2. ⏳ Review the change  bugs-reviewer · review`); a coder task shows `coder`, and a
+task whose role is no longer in the workspace shows just the role's name (see `lane` under
+[Roles and `.orbit/config.toml`](../../README.md#roles-and-orbitconfigtoml)). With the list active,
+`L` narrows it to one lane: all tasks, then each lane its tasks run in, in the order the roles are
+listed, then all again. While narrowed, only that lane's tasks show, still numbered as on the whole
+list, and the title names the lane: `Task list · review`, or `Task list · held · review` while
+held. Opening a session shows the whole list again.
+
+## The details line
+
+Under a task's title, its row's dim details line shows its model and workspace level, followed by
+` + web` with web access, then what else applies, and ends with every skill the task's agent gets,
+as it's given them at launch: its role's before a `+`, then the task's own and those the project's
+`[[skills]]` entries map, each once (`read · skills: code-style, review-bugs + python, application,
+layers, orbit`). With no role skills there's no `+` (`opus · shell + web · skills: python,
+application`), and with no skills at all the row says nothing of them. Drafts and pending tasks show
+them too. The skills follow the current configuration: a running or finished task shows what an
+agent started now would get, and a task whose role is gone shows just its own and the mapped ones.
+
+While a set holds merges, a task whose verified work waits to merge ends its details line with
+` · waiting to merge` (see [Merge holds](../verification/merge-holds.md)). While the session's run
+waits for a coder, the task about to run says so after its settings (see
+[Taking turns](taking-turns.md)).
+
+## Keys
+
+With the list active, `j`/`k` move, `enter` edits a task or adds one on `+ new task` (see
+[The task editor](task-editor.md)), `a` accepts a draft, `x` removes a task, `f` shows why a task
+failed or stopped, `L` narrows it to each lane its tasks run in, in turn, then shows them all
+again, and `esc` leaves, the list still held.

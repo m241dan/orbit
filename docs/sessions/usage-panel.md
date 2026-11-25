@@ -26,6 +26,6 @@ once a minute). When it can't get them (no Claude login or an API-key login, an 
 limiting, network errors), the panel dims the last good numbers and adds a status line saying why
 (`usage: rate limited, retrying …` or `usage unavailable: …`). The panel itself is
 display only, but the latest usage it fetched also decides when a run stopped at the usage limit
-starts again (see **Usage limits** under [Tasks](../../README.md#tasks)).
+starts again (see [Usage limits](../tasks/usage-limits.md)).
 
 `--no-usage` turns it off, and orbit then never reads the token.

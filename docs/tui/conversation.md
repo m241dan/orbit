@@ -21,7 +21,7 @@ thinking out loud and final answers were rejected: they lose causality (a turn r
 → Read X → so change Y → Edit Y", and split across windows the reasoning no longer sits next to the
 calls it explains), they cost screen space, multiplied by tabs, and the final answer is only known
 when the turn ends, so nothing could go in its window until then. Which tab shows what is in
-README's [Tasks](../../README.md#tasks).
+[The conversation's tabs](../tasks/tabs.md).
 
 ## Markdown
 

@@ -1,0 +1,23 @@
+# Tasks
+
+- [The task editor](task-editor.md): a task's seven fields, its defaults, and when saving it is
+  refused.
+- [What a task's row shows](task-rows.md): status, role and lane tags, the details line, and
+  narrowing the list to a lane.
+- [Why a task ended](why-a-task-ended.md): the reason under a failed or stopped task, and the modal
+  showing it in full.
+- [What tasks spend](spending.md): tokens, dollars and credits per task, role and session, and the
+  breakdown by role.
+- [Running the task list](runs.md): what `ctrl+r` runs, which failures stop a run, and stopping,
+  rerunning and editing.
+- [How an agent runs a task](agents.md): the fresh agent each task gets and its calls to orbit.
+- [The agents pane](agents-pane.md): the agents running now, and cancelling one's work.
+- [The conversation's tabs](tabs.md): which tab shows each role's, trigger's and agent's work.
+- [Usage limits](usage-limits.md): how a run stops at a usage limit and when it starts again.
+- [API outages](api-outages.md): how a run stops while the API isn't answering, and its backoff.
+- [Pauses](pauses.md): which runtime a pause stops, what each lane does meanwhile, and the paused
+  line.
+- [Taking turns](taking-turns.md): the cap on coders across workspaces, and the line tasks wait in.
+- [Where tasks run](worktree.md): the coder's worktree, the base and the setup command.
+- [How work lands](landing.md): committing and merging verified work, and keeping work that didn't
+  land.

@@ -181,9 +181,9 @@ replacement.
 ## Setting up verification
 
 Orbit verifies each task with the checks in `.orbit/config.toml`'s `[verification]`, `[setup]`
-and `[triggers]`; the README's "Verification steps" section has their format. When the user asks
-for checks, or the orbit note says none are configured, plan them as you would any other work:
-tasks whose coder edits those sections. Orbit picks up the checks when the task that changes
+and `[triggers]`; orbit's `docs/verification/steps.md` concept has their format. When the user
+asks for checks, or the orbit note says none are configured, plan them as you would any other
+work: tasks whose coder edits those sections. Orbit picks up the checks when the task that changes
 `.orbit/config.toml` lands, and uses them from the next task on.
 
 Find the checks the project already runs, in its CI workflows, `.pre-commit-config.yaml`,

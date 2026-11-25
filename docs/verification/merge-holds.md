@@ -1,0 +1,80 @@
+---
+type: concept
+title: Merge holds
+description: How a failing set that holds merges stops work landing on your branch until a fix lands and it passes, and releasing a hold by hand.
+covers:
+  - src/orbit/agent/domain/merge_holds.py
+  - src/orbit/agent/application/merge_holds.py
+  - src/orbit/agent/application/landing.py
+  - src/orbit/tui/view/tasks.py
+  - src/orbit/tui/view/confirm.py
+---
+
+# Merge holds
+
+A [set](check-sets.md) with `holds_merges = true` failing holds merges into your branch, with a
+notice: `Merges held: mutation failed on 1a2b3c4. A fix is queued first.` A blocking finding a merge
+pass files holds merges too, until its fix is reviewed (see [Reviews](../../README.md#reviews)).
+Task checks never hold merges, nor does a set that only reports.
+
+## The fix
+
+A coder's task titled `Fix the failing set: mutation` goes to the front of the queue, its origin
+the trigger that ran the set, its prompt listing the subjects of the commits since the set last
+passed (when orbit has seen it pass since it started) and the step's output.
+
+## Work waits while merges are held
+
+While any hold is on, coders keep working: each task is verified as usual, but its work is
+committed in the coder's worktree and waits there instead of merging, in order, and isn't reviewed
+yet, as a commit is reviewed once it lands; a task's commit lands only once it does. Frontends see
+the holds and the waiting tasks in the session's state (`merge_holds` and `waiting_to_merge`; see
+[the orbit protocol](../protocol.md)): the task list's title reads `Task list · merges held:
+mutation failed` (several sets joined with `, `, and `· held` after it while the list is held), and
+a waiting task's row ends its details line with ` · waiting to merge`.
+
+The fix lands despite the hold, together with the work stacked beneath it, the tasks that finished
+before it started; work that finishes after it keeps waiting. Once the fix lands, the set runs again
+on the new commit: passing lifts its hold (`Merges resumed: mutation passed.`), and once no hold is
+left the waiting work lands, in order, a conflict handled as any merge's (see
+[How work lands](../tasks/landing.md)).
+
+## When the fix doesn't work
+
+Failing again queues another fix, up to `fallback_fixes` fixes in all, and so does a fix that ends
+without landing (it gives up, its merge conflicts, or it fails verification and the fixes carrying
+on from it run out), the set's last failure handed on; past that the hold stays, with `mutation
+still fails after 3 fixes; merges stay held. Release with ctrl+f or fix it yourself.` A fix that
+ends in error, or that you stop or a crash cuts short, is left to run again, so it queues no other
+fix, and none is queued for its set while it waits. A commit of yours that makes the set pass lifts
+its hold too, the next time its trigger runs it. Two sets holding at once each get their own fix,
+and merges wait until both lift.
+
+## Holds outlive restarts
+
+Holds are kept per repository, beside the super review count, each with the commit it failed on and
+the fixes tried, so a hold outlives restarting orbit; a set removed from the configuration, or that
+no longer holds merges, drops its hold as orbit opens, or as a landing changes the checks (see
+[Checks reloaded on landing](reloading-checks.md)). The work waiting is saved with its session, so
+it outlives a restart too: it still shows as waiting, and lands, and is reviewed, once no hold is
+left, as orbit opens if none is left by then. Switching sessions keeps the work waiting with the
+session you leave: it lands once that session is open again and no hold is on, though a task of
+another session landing first merges those commits with its own, and they're then told of as
+landing nothing.
+
+## Releasing a hold by hand
+
+To release a hold by hand, say a set that's flaky, press `ctrl+f`, shown in the footer only while
+merges are held: it asks `Release the merge hold? mutation hasn't passed.` (or `the finding from
+bugs-reviewer isn't fixed.` for a blocking finding's hold), `y` releases and `n`/`esc` cancels.
+Releasing lifts every hold, with the notice `Merges resumed by hand; mutation hasn't passed.`, and
+the waiting work lands, in order, as when a hold lifts by itself; the title goes back to `Task
+list`. The set isn't fixed by it: the next time it runs and fails, a new hold starts, with its
+notice and a fix of its own. Frontends send `ReleaseHold`, which is refused with `Merges aren't
+held.` while no hold is on. A read-only orbit queues it, as the owner may start or lift holds
+meanwhile, and on taking the repository over reads the holds the owner left before running it, so
+the release lifts the holds on then, or is refused if none is (see
+[Owning the repository](../../README.md#owning-the-repository)).
+
+The [check sets and merge holds plan](../plans/00041-feature-check-sets-and-merge-holds.md) records
+the requirements.
