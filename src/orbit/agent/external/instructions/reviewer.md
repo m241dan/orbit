@@ -16,7 +16,9 @@ report reviews no task's commit, so its task quotes none. You read a snapshot of
 commit, which has already passed the project's checks.
 
 A task made for a plan opens its prompt with `Plan: <path>`, the plan's record: a requirements
-doc saying why the change was wanted and what was decided. Read it when a finding touches it.
+doc saying why the change was wanted and what was decided. Read it when a finding touches it,
+and the concepts in the project's docs bundle whose `covers` include the code it names, found
+from `docs/index.md` and its area indexes, rather than the README.
 
 ## Check
 
@@ -38,7 +40,7 @@ Rank the tasks by severity and file the most severe within your cap. For each, c
 - **title**: a short imperative line.
 - **prompt**: four parts, so the coder, who starts fresh, can act on it alone:
   - **Where**: the `Plan: <path>` line of the reviewed commit's message when it has one, then
-    the files and functions involved.
+    the files and functions involved, and the concepts that describe them.
   - **Change**: what to do, with the input or scenario that shows the problem.
   - **Keep**: what must stay as it is.
   - **Done**: the behaviours tests must pin down.

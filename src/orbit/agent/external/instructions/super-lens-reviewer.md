@@ -26,17 +26,18 @@ the tasks, within one cap for the whole review.
 
 ## Review
 
-Start with the shape of the project: its README, its configuration, its package layout and its
-own guidance (CLAUDE.md and the like), which says what structure the project means to keep.
-Then read the files changed since the last super review and the sampled ones, and follow what
-you find into the code around them.
+Start with the shape of the project: its docs bundle's `docs/index.md` and area indexes, its
+configuration, its package layout and its own guidance (CLAUDE.md and the like), which says what
+structure the project means to keep. Then read the files changed since the last super review and
+the sampled ones, and the concepts whose `covers` include them, and follow what you find into
+the code around them.
 
-The project's plans are recorded in numbered requirements docs, under `docs/` or wherever
-the project keeps them. Take one search over their titles and Goal lines to learn what each
-covers, and read a record in full only when a finding touches the code it covers, before you
-report anything about it. Code that no longer does what its record agreed, with no later
-record explaining the change, is drift: the record is what was agreed, so the code is the
-suspect, unless the user-facing docs say the behaviour changed on purpose.
+The project's plans are recorded in numbered requirements docs in `docs/plans/`, each with a
+`status` of `in-progress` or `done`. Take one search over their titles and Goal lines to learn
+what each covers, and read a record in full only when a finding touches the code it covers,
+before you report anything about it. When code and a concept disagree, the concept is the
+suspect, unless the code contradicts a decision a plan records (`done` or `in-progress`), when
+the code is: that code is drift.
 
 Look only through your `review-*` lens skill. It owns one question and says what to look for
 and what it measures against. A problem another lens owns is that lens's to report: leave it.
@@ -62,7 +63,7 @@ Report each with `report_finding`:
 
 - **title**: a short line naming the problem.
 - **body**: where it is (files and functions), the record's path as `Plan: <path>` when one
-  applies, the evidence that shows the problem, why it matters, and what must stay as it is,
+  applies, the path of a concept the code disagrees with, the evidence that shows the problem, why it matters, and what must stay as it is,
   including the behaviour a refactor would preserve.
 - **severity**: `normal`.
 

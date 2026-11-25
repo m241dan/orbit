@@ -28,8 +28,8 @@ description: Review lens for one commit — can the change give wrong results or
   swallowed; cleanup that doesn't run when the work is cancelled.
 - A feature grown from one case to many, with places still assuming one.
 - Behaviour the task said to keep, now broken.
-- Behaviour that contradicts the commit message, the docs or the README, including docs the
-  change left stale.
+- Behaviour that contradicts the commit message, the docs or the project's docs bundle (its
+  concepts), including docs the change left stale.
 
 ## Measure against
 

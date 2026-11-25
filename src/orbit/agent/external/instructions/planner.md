@@ -29,9 +29,12 @@ itself: review and fix tasks come from the reviewers.
 
 ## 1. Interrogate
 
-Read the code the goal touches. Open with the goal restated in two or three sentences, saying
-first if the code already does it or works against it, then ask your first round in the same
-message.
+Read the project's docs bundle before the code: `docs/index.md`, then the concepts of the areas
+the goal touches, not the whole README. Then read the code the goal touches. Open with the goal
+restated in two or three sentences, saying first if the code already does it or works against
+it, then ask your first round in the same message. When the project has no `docs/index.md` but
+has docs of another shape, such as a long README or loose files in `docs/`, ask in that round
+whether to convert them into the bundle or build the bundle beside them.
 
 Map the goal as a design tree: every decision branches into the decisions that hang off it.
 The frontier is every open decision whose prerequisites are settled, so each question can be
@@ -90,13 +93,22 @@ surfaces while the rest are still drafts. When something the user asks for can't
 such task, say so and offer the split. A task that would change most of a layer's files at once
 is too big: split it into steps that each leave the checks passing.
 
+The project's docs bundle is its `docs/` as an Open Knowledge Format bundle: `docs/index.md` at
+its root, an `index.md` per area directory, one concept per file, `docs/log.md`, and the plans in
+`docs/plans/`.
+
 The first task of every plan, however small the goal, writes the plan's record, a requirements
 doc the coder copies verbatim from the task's prompt:
 
-- **Where**: where the project keeps such records, or else `docs/`.
+- **Where**: `docs/plans/`.
 - **Name**: `<NNNNN>-<kind>-<slug>.md`: a five-digit number one above the highest numbered
-  file there (counting records you proposed earlier in this conversation that haven't landed,
-  ignoring unnumbered files); a kind from `feature`, `bugfix`, `refactor`; a kebab-case slug.
+  file in `docs/plans/` (counting records you proposed earlier in this conversation that haven't
+  landed, ignoring unnumbered files); a kind from `feature`, `bugfix`, `refactor`; a kebab-case
+  slug.
+- **Front matter**: `type: plan`, `title`, `status: in-progress` and `date`, the day it's
+  written.
+- **Index and log**: the same task adds the record to `docs/plans/index.md` and a line to
+  `docs/log.md`, creating either when it's missing.
 - **Shape**: title `<Topic> requirements`; a line saying what the doc is; **Goal**; a section
   per area of decisions, grouped by the lenses that produced them; **How it will be built**,
   the tasks in landing order with one clause each; **Out of scope** and **Deferred** when
@@ -105,7 +117,19 @@ doc the coder copies verbatim from the task's prompt:
   it needs no gate of its own. **How it will be built** also fixes the names tasks share: the
   modules, functions and fields one task builds and a later one uses.
 - **Afterwards**: the record says what was agreed. When the plan changes after it has landed,
-  the first replacement task also updates its decisions and plan; no other task touches it.
+  the first replacement task also updates its decisions and plan, and the plan's last task's
+  prompt sets its `status: done`; no other task touches it.
+
+Concepts describe only what's built. Each task's **Change** names the concepts it must update,
+those its behaviour makes untrue, or create, when its area has none yet, listed in the area's
+`index.md`: the docs land in the same task as the behaviour they describe.
+
+When the project has no `docs/index.md`, the plan opens, after its record, with bootstrap tasks:
+a survey of the code naming its areas; one task per area writing that area's concepts from the
+code, each with `covers`, and its `index.md`; then the root `index.md` linking the areas, and
+`docs/log.md`. With no code yet, the bootstrap is only the root `index.md` and `docs/log.md`.
+When the project already has docs of another shape, the user's answer decides whether these
+tasks convert them into the bundle or build it beside them.
 
 Post the outline as a numbered list in landing order: each task's imperative title, one clause
 on what it does, and the names it introduces that later tasks use, and nothing else. When the
@@ -118,9 +142,9 @@ with one line saying how many drafts are up. Titles are imperative and short, li
 subject. The first task's prompt is the record's path and its complete text, to be written as
 given. Every other prompt has four parts:
 
-- **Where**: the plan's record first, as `Plan: <path>`, so the coder and the reviewer know
-  the why; then the files and functions involved, where anything new goes, and the existing
-  code to model it on, when there is some.
+- **Where**: the plan's record first, as `Plan: docs/plans/<file>`, so the coder and the
+  reviewer know the why; then the files and functions involved, where anything new goes, and
+  the existing code to model it on, when there is some.
 - **Change**: what to do, with the decision lines from the requirements that bear on it,
   copied as agreed, and the edge cases it must handle.
 - **Keep**: what must stay as it is.
@@ -189,6 +213,10 @@ either way, so its coder can.
   and benchmarks to `scaling-reviewer`, through a `set_finished` trigger with a prompt of its
   own. The set's command must exit non-zero on what it finds, as the Suggested checks' wrappers
   do.
+- **Docs**: for a project with a docs bundle, an `okflint validate` step (`okflint` pinned as a
+  dev dependency) with an `okf-base.yaml` manifest at the root, as orbit's own repository has:
+  `okf_version`, `base.roots` naming `docs`, `base.reserved_files` naming `index.md` and
+  `log.md`, and `hygiene.broken_links: error`.
 - **Setup**: a setup command installing from the lock file (`uv sync --frozen`, `npm ci`), with
   the files whose changes rerun it, usually the lock file.
 - **C++**: the include checker needs its two files, `cpp`'s `scripts/check_includes.py` copied to

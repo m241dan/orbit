@@ -535,11 +535,51 @@ def test_the_planner_sets_up_verification_after_proposing() -> None:
     assert text.index("Proposals are drafts") < text.index("## Setting up verification")
 
 
+PLANNER_WRITES_THE_BUNDLE = (
+    "Read the project's docs bundle before the code: `docs/index.md`, then the concepts of the"
+    " areas the goal touches, not the whole README.",
+    "ask in that round whether to convert them into the bundle or build the bundle beside them.",
+    "- **Where**: `docs/plans/`.",
+    "a five-digit number one above the highest numbered file in `docs/plans/`",
+    "- **Front matter**: `type: plan`, `title`, `status: in-progress` and `date`",
+    "the same task adds the record to `docs/plans/index.md` and a line to `docs/log.md`",
+    "the plan's last task's prompt sets its `status: done`",
+    "Each task's **Change** names the concepts it must update",
+    "When the project has no `docs/index.md`, the plan opens, after its record, with bootstrap"
+    " tasks: a survey of the code naming its areas; one task per area writing that area's"
+    " concepts from the code, each with `covers`, and its `index.md`; then the root `index.md`"
+    " linking the areas, and `docs/log.md`.",
+    "With no code yet, the bootstrap is only the root `index.md` and `docs/log.md`.",
+    "the plan's record first, as `Plan: docs/plans/<file>`",
+    "an `okflint validate` step",
+    "an `okf-base.yaml` manifest at the root",
+)
+PLANNER_RETIRED_RECORD_PHRASES = (
+    "where the project keeps such records, or else `docs/`",
+    "Read the code the goal touches. Open with",
+)
+
+
+def test_the_planner_writes_its_records_and_bootstraps_concepts_in_the_docs_bundle() -> None:
+    text = planner_text()
+    for passage in PLANNER_WRITES_THE_BUNDLE:
+        assert passage in text, passage
+    for phrase in PLANNER_RETIRED_RECORD_PHRASES:
+        assert phrase not in text, phrase
+
+
+def test_the_planner_suggests_okflint_among_the_verification_steps() -> None:
+    text = planner_text()
+    assert text.index("## Setting up verification") < text.index("`okflint validate`")
+
+
 LENS_REVIEWER_REPORTS_FINDINGS = (
     "Read the code around the diff as well as the diff itself, so you judge each line in"
     " context: what looks odd on its own may be the project's convention.",
     "A task made for a plan opens its prompt with `Plan: <path>`, the plan's record: a"
     " requirements doc saying why the change was wanted and what was decided. Read it.",
+    "Read, too, the concepts in the project's docs bundle whose `covers` include the changed"
+    " code, found from `docs/index.md` and its area indexes, rather than the README",
     "Look only through your `review-*` lens skill.",
     "Report each problem worth fixing with `report_finding`:",
     "**body**: where it is (file and function or line), the input or scenario that shows it, and"
@@ -560,11 +600,14 @@ MERGE_PASS_FILES_AND_DISMISSES = (
     " them.",
     "Rank the tasks by severity and file the most severe within your cap. For each, call"
     " `suggest_task` with:",
+    "Read it when a finding touches it, and the concepts in the project's docs bundle whose"
+    " `covers` include the code it names, found from `docs/index.md` and its area indexes,"
+    " rather than the README.",
     "it quotes each reviewed commit's message under `Reviewed commit <id>:`; the message's body"
     " is the prompt the coder was given, so you know what was asked. A super review or a set"
     " report reviews no task's commit, so its task quotes none.",
     "**Where**: the `Plan: <path>` line of the reviewed commit's message when it has one, then"
-    " the files and functions involved.",
+    " the files and functions involved, and the concepts that describe them.",
     "**Change**: what to do, with the input or scenario that shows the problem.",
     "**Keep**: what must stay as it is.",
     "**Done**: the behaviours tests must pin down.",
@@ -615,16 +658,17 @@ SUPER_LENS_LOOKS_THROUGH_ITS_LENS = (
     " The task lists the commits landed since the last super review, the files they changed, and"
     " a sample of other code files orbit chose so that, review by review, every code file gets"
     " read.",
-    "Start with the shape of the project: its README, its configuration, its package layout and"
-    " its own guidance (CLAUDE.md and the like), which says what structure the project means to"
-    " keep. Then read the files changed since the last super review and the sampled ones, and"
-    " follow what you find into the code around them.",
-    "The project's plans are recorded in numbered requirements docs, under `docs/` or wherever"
-    " the project keeps them. Take one search over their titles and Goal lines to learn what each"
-    " covers, and read a record in full only when a finding touches the code it covers, before"
-    " you report anything about it. Code that no longer does what its record agreed, with no"
-    " later record explaining the change, is drift: the record is what was agreed, so the code is"
-    " the suspect, unless the user-facing docs say the behaviour changed on purpose.",
+    "Start with the shape of the project: its docs bundle's `docs/index.md` and area indexes, its"
+    " configuration, its package layout and its own guidance (CLAUDE.md and the like), which says"
+    " what structure the project means to keep. Then read the files changed since the last super"
+    " review and the sampled ones, and the concepts whose `covers` include them, and follow what"
+    " you find into the code around them.",
+    "The project's plans are recorded in numbered requirements docs in `docs/plans/`, each with a"
+    " `status` of `in-progress` or `done`. Take one search over their titles and Goal lines to"
+    " learn what each covers, and read a record in full only when a finding touches the code it"
+    " covers, before you report anything about it.",
+    "When code and a concept disagree, the concept is the suspect, unless the code contradicts a"
+    " decision a plan records (`done` or `in-progress`), when the code is: that code is drift.",
     "Look only through your `review-*` lens skill. It owns one question and says what to look for"
     " and what it measures against. A problem another lens owns is that lens's to report: leave"
     " it. The checks pass and every commit has had its own review, so look for what only shows"
@@ -637,6 +681,8 @@ SUPER_LENS_LOOKS_THROUGH_ITS_LENS = (
     "Report each with `report_finding`:",
 )
 SUPER_LENS_RETIRED_PHRASES = (
+    "its README",
+    "the user-facing docs say the behaviour changed on purpose",
     "**Latent bugs**",
     "**Structure that no longer fits**",
     "call suggest_task",
@@ -694,3 +740,45 @@ def test_the_coder_keeps_tests_independent_as_code_style_says() -> None:
     text = role_text("coder")
     assert text.endswith(CODER_DEFERS_TEST_ISOLATION)
     assert "isolated from real files" not in text
+
+
+CODER_KEEPS_THE_BUNDLE_TRUE = (
+    "When the project has a docs bundle, keep it true",
+    "Update the concepts your change makes untrue; when the area you change has no concept for"
+    " it yet, create one and list it in the area's `index.md`. Concepts describe only what's"
+    " built.",
+    "`type: concept`, `title`, `description` (one line) and `covers`, globs of the code it"
+    " describes, relative to the repository root.",
+    "add a list item saying what changed to `docs/log.md`, under a `## YYYY-MM-DD` heading",
+)
+
+
+def test_the_coder_updates_the_concepts_its_change_affects_and_the_log() -> None:
+    text = role_text("coder")
+    for passage in CODER_KEEPS_THE_BUNDLE_TRUE:
+        assert passage in text, passage
+
+
+README_RULES = (
+    "README update",
+    "updates the README",
+    "README updated",
+    "its README,",
+)
+"""Phrases that told agents to read or update the README for the project's behaviour."""
+
+
+def shipped_texts() -> list[str]:
+    """Every shipped instruction file, skill's ``SKILL.md`` and ``code-style``'s ``writing.md``,
+    with every run of whitespace made a single space."""
+    instructions = [path for path in FOLDER.iterdir() if path.name.endswith(".md")]
+    skills = [SKILL_DIRECTORY / name / "SKILL.md" for name in skill_names()]
+    paths = [*instructions, *skills, SKILL_DIRECTORY / "code-style" / "writing.md"]
+    return [" ".join(path.read_text(encoding="utf-8").split()) for path in paths]
+
+
+@pytest.mark.parametrize("phrase", README_RULES)
+def test_no_shipped_instruction_or_skill_points_agents_at_the_readme_for_behaviour(
+    phrase: str,
+) -> None:
+    assert not any(phrase in text for text in shipped_texts())

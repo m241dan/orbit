@@ -126,7 +126,7 @@ commit.
 ## Docs, comments and telemetry
 
 Each function's doc says in short plain English what it returns or does ("The tasks that …").
-Comments are rare and explain why. A change users can see updates the README in the same change.
-Record one wide span per unit of work, with errors on it.
+Comments are rare and explain why. A change users can see updates the project's docs bundle (its
+concepts) in the same change. Record one wide span per unit of work, with errors on it.
 
 Read `code-style`'s `writing.md` and `telemetry.md`.

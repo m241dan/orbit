@@ -1,6 +1,6 @@
 ---
 name: review-fit
-description: Review lens for one commit — does the change do what its task and the plan's record asked, no more and no less, with the README updated for anything users see? Use when reviewing a change against the task that asked for it.
+description: Review lens for one commit — does the change do what its task and the plan's record asked, no more and no less, with the docs bundle's concepts updated for what it changes? Use when reviewing a change against the task that asked for it.
 ---
 
 # Fit lens
@@ -11,13 +11,16 @@ description: Review lens for one commit — does the change do what its task and
 
 - Behaviour the task asked for that is missing or only partly there.
 - Done items met on one path but not on every ending path and call site.
-- Decisions in the plan's record that the change ignores or contradicts.
+- Decisions in the plan named by `Plan:` that the change ignores or contradicts.
 - Work the task didn't ask for: changes in files it didn't need, features beyond its scope.
-- A change users can see (a key, a flag, a config setting, a role) without its README update.
+- A change that leaves the concepts it affects untrue, or a new behaviour in an area with no
+  concept for it, without the concept written and listed in the area's `index.md`, or without
+  its line in `docs/log.md`.
 
 ## Measure against
 
-The task's prompt, its Keep and Done parts where it has them, and the plan's record it names.
+The task's prompt, its Keep and Done parts where it has them, the plan named by `Plan:`, and
+the concepts whose `covers` include the changed code.
 
 ## Leave to the other lenses
 

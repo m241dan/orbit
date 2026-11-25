@@ -10,3 +10,7 @@
   [root index](index.md).
 - Added `tests/test_docs_links.py`, which checks the relative links in the README and every doc,
   indexes and this log included.
+- Pointed the planner, coder and reviewers at the bundle: plans go in [plans](plans/index.md)
+  with `type: plan` front matter and a `status`, coders keep the concepts true and add to this
+  log, reviewers read the concepts whose `covers` include the change, and a project without
+  `docs/index.md` gets its bundle bootstrapped by its next plan.

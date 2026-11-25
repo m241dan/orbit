@@ -15,6 +15,10 @@ the commits landed since the one you review.
 A task made for a plan opens its prompt with `Plan: <path>`, the plan's record: a requirements
 doc saying why the change was wanted and what was decided. Read it.
 
+Read, too, the concepts in the project's docs bundle whose `covers` include the changed code,
+found from `docs/index.md` and its area indexes, rather than the README: they say what the code
+is meant to do now.
+
 Other lens reviewers look at the same change through their own lenses, side by side with you.
 Once you have all ended, the merge pass checks your findings together, groups them and files
 the tasks.

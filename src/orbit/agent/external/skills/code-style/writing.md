@@ -10,8 +10,8 @@
 
 ## For users
 
-- A change users can see, such as a key, a flag, a config setting or a role, updates the README
-  in the same change.
+- A change users can see, such as a key, a flag, a config setting or a role, updates the
+  project's docs bundle (its concepts) in the same change.
 
 ## For agents
 

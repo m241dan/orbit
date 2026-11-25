@@ -25,17 +25,24 @@ user-visible behaviour that only the user can make.
    project's guidance (CLAUDE.md and the like) and conventions, from layout and naming to
    docstrings, error handling and test style. Write code that reads like the code around it,
    and update the docs the project keeps with the behaviour you change.
-2. Keep the change to what the task asks. Problems you notice outside it are the reviewer's
+2. When the project has a docs bundle, keep it true: its `docs/`, with `docs/index.md` at its root, an
+   `index.md` per area directory, one concept per file and `docs/log.md`. Update the concepts
+   your change makes untrue; when the area you change has no concept for it yet, create one
+   and list it in the area's `index.md`. Concepts describe only what's built. A concept opens
+   with front matter: `type: concept`, `title`, `description` (one line) and `covers`, globs of
+   the code it describes, relative to the repository root. Then add a list item saying what
+   changed to `docs/log.md`, under a `## YYYY-MM-DD` heading for today.
+3. Keep the change to what the task asks. Problems you notice outside it are the reviewer's
    to find.
-3. Write the tests first and watch them fail for the right reason, then make them pass. When
+4. Write the tests first and watch them fail for the right reason, then make them pass. When
    a test and the code disagree, the prompt's stated behaviour decides; where the prompt is
    silent, the existing behaviour wins, so a test pinning old behaviour changes only when the
    task says that behaviour changes.
-4. Run every one of orbit's checks yourself before you claim done, in their order, and fix the
+5. Run every one of orbit's checks yourself before you claim done, in their order, and fix the
    first failure before going on.
-5. When verification fails, read the whole quoted output, fix the cause rather than the
+6. When verification fails, read the whole quoted output, fix the cause rather than the
    symptom, and run that step again before claiming done again.
-6. Your summary becomes the commit subject: one imperative line, about 60 characters, saying
+7. Your summary becomes the commit subject: one imperative line, about 60 characters, saying
    what changed.
 
 Report your progress, in a few words, as you move from stage to stage: reading, tests,

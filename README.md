@@ -1181,10 +1181,21 @@ a blank title is refused with `A task needs a title.`), and its row's details th
 ` · edited by <role>` until you accept or edit it; `remove_draft(task_id)` withdraws one
 (`Removed draft task 5.`), and `move_draft(task_id, before)` puts one right before `before`, another of its drafts, or at the end of the list without `before` (`Moved draft task 5 before 3.`, `Moved draft task 5 to the end.`), leaving it as it was otherwise. All three are refused as `read_draft` is, for `before` too, and a move before itself is refused (`A draft can't move before itself.`). A role's `tools` naming a draft tool
 is refused (`read_draft comes with propose_task; list that instead.`). Every plan's first task writes the plan's record: a numbered requirements
-document in `docs/` (or wherever the project keeps such records), named like
-`docs/00001-feature-dark-mode.md`, with the decisions you confirmed and the tasks that carry them
-out. Every other task's prompt opens with `Plan: <path>` pointing at it, so coders and reviewers
-read the same record. A task's record keeps its number unless another record has taken it by the
+document in `docs/plans/`, one above the highest number there, named like
+`docs/plans/00001-feature-dark-mode.md`, with the decisions you confirmed and the tasks that carry
+them out. It opens with front matter (`type: plan`, `title`, `status: in-progress`, `date`), and
+the same task lists it in `docs/plans/index.md` and adds a line to `docs/log.md`; the plan's last
+task sets its `status: done`. Every other task's prompt opens with `Plan: docs/plans/<file>`
+pointing at it, so coders and reviewers read the same record. The planner reads the project's
+docs bundle, `docs/index.md` and the concepts of the areas the goal touches, before asking
+anything, and each task names the concepts it updates or creates, so the bundle describes what's
+built as each task lands. A project with no `docs/index.md` gets one bootstrapped by its next
+plan: after the record, a survey of the code, a task per area writing its concepts from the code,
+then the root index and log (with no code yet, only the root `index.md` and `log.md`); the
+planner asks first whether docs of another shape the project already has are converted into the
+bundle or kept beside it. Coders keep the concepts their change affects true, each with front
+matter `type: concept`, `title`, `description` and `covers` (globs of the code it describes), and
+add a dated line to `docs/log.md`. A task's record keeps its number unless another record has taken it by the
 time the task runs, such as one planned in another session: orbit then gives the record the next
 free number, in that task and in every task that names it and hasn't completed, and says so. The
 planner hears the new path ahead of its next prompt, even after a switch or a restart, as the
@@ -1323,8 +1334,9 @@ review of one commit may run beside one of the next. Cancelling one stops only i
 usage limit or outage leaves the task it stopped to run again, lets the others running finish and
 starts no other on that runtime until the pause ends; and `review_slots = 1` runs them one at a
 time. A lens reviewer judges the change against its
-task's prompt and, when the prompt opens with `Plan: <path>`, against that plan's record, looking
-only through its lens skill (`review-fit`, `review-bugs`, `review-tests`, `review-logic`,
+task's prompt and, when the prompt opens with `Plan: <path>`, against that plan's record, and
+reads the concepts whose `covers` include the changed code, found from `docs/index.md`, rather
+than the README, looking only through its lens skill (`review-fit`, `review-bugs`, `review-tests`, `review-logic`,
 `review-security` or `review-performance`, each saying what it looks for and what blocks; see
 [Skills](#skills)). It files no tasks: it reports each problem worth fixing with `report_finding`,
 a title and a body saying where it is, the scenario that shows it and why it matters, and a lens
@@ -1435,11 +1447,14 @@ not those of suggested tasks, the `super-review` trigger reviews the **whole cod
 latest commit through three **super-review lenses**, one agent each: from one firing and one
 rendering of its template, it queues a task for each of the roles it lists, the `style-reviewer`,
 `drift-reviewer` and `scaling-reviewer` (Opus by default; their origin `super-review`), each in a
-read-only snapshot of that commit. Starting from the project's shape, each reads the commits since
+read-only snapshot of that commit. Starting from the project's shape, `docs/index.md` and its
+area indexes among it, each reads the commits since
 the last super review and a rotating sample of other code files (below) through its one lens skill,
 `review-style`, `review-drift` or `review-scaling`, each asking what has built up across commits
 (see [Skills](#skills)), and reports findings with `report_finding`, as a per-commit lens does,
-rather than filing tasks. The three tasks form one review, of kind `super`: once they have all
+rather than filing tasks. Where code and a concept disagree, the concept is the suspect, unless
+the code contradicts a decision a plan in `docs/plans/` records (`done` or `in-progress`), when
+the code is. The three tasks form one review, of kind `super`: once they have all
 ended, the `super-merge-pass` trigger queues the merge pass, from the same `merge-pass.md` and
 under the **super-review** tab beside them, which checks and groups their findings and files up
 to `super_review_suggestions` tasks (default 10) from them, its `{cap}`, dismissing the rest. Those form a batch at round 1 and
