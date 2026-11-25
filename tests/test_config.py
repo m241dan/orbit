@@ -46,6 +46,7 @@ from orbit.protocol import (
     SUPER_LENS_REVIEWERS,
     Settings,
 )
+from orbit.wording import join_in_words
 from tests.agent_fakes import CLAUDE_MODELS, EVERYTHING, KNOWN_RULES, LIMITED_RUNTIME
 
 INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
@@ -455,7 +456,7 @@ def test_worktree_roles_in_more_than_one_lane_are_refused_naming_them_and_their_
         load_config(custom(lane="b"), BUILT_IN_ROLES)
     assert str(raised.value) == (
         'roles: the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has ['coder'] and lane 'b' has ['x']"
+        " lane 'work' has coder and lane 'b' has x"
     )
 
 
@@ -495,20 +496,20 @@ BUT_DRIFT = ["reviewer", *LENSES, SUPERS[0], SUPERS[2]]
     [
         (
             {"drift-reviewer": {"lane": "audit"}},
-            f"lane 'review' has {BUT_DRIFT} and lane 'audit' has ['drift-reviewer']",
+            f"lane 'review' has {join_in_words(BUT_DRIFT)} and lane 'audit' has drift-reviewer",
         ),
         (
             {"drift-reviewer": {"lane": "work"}},
-            f"lane 'review' has {BUT_DRIFT} and lane 'work' has ['drift-reviewer']",
+            f"lane 'review' has {join_in_words(BUT_DRIFT)} and lane 'work' has drift-reviewer",
         ),
         (
             {"reviewer": {"lane": "work"}},
-            f"lane 'work' has ['reviewer'] and lane 'review' has {[*LENSES, *SUPERS]}",
+            f"lane 'work' has reviewer and lane 'review' has {join_in_words([*LENSES, *SUPERS])}",
         ),
         (
             {"bugs-reviewer": {"lane": "audit"}},
-            f"lane 'review' has {['reviewer', *LENSES[:1], *LENSES[2:], *SUPERS]}"
-            " and lane 'audit' has ['bugs-reviewer']",
+            f"lane 'review' has {join_in_words(['reviewer', *LENSES[:1], *LENSES[2:], *SUPERS])}"
+            " and lane 'audit' has bugs-reviewer",
         ),
     ],
 )
@@ -667,7 +668,7 @@ def test_the_projects_own_clash_beside_a_personal_role_is_the_projects() -> None
     with pytest.raises(ConfigError) as raised:
         load_config(custom(lane="b"), BUILT_IN_ROLES, personal(helper=helper))
     assert not isinstance(raised.value, PersonalRoleError)
-    assert "lane 'b' has ['x']" in str(raised.value)
+    assert "lane 'b' has x" in str(raised.value)
 
 
 def test_a_project_role_problem_beside_a_personal_role_is_refused_with_the_rest() -> None:

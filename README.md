@@ -1192,7 +1192,7 @@ session saves what it's still to hear. Orbit keeps each move in the store, so a 
 session that still names the old path is pointed at the record where it's written, or else where
 the move took it, or where the other tasks on the board name it. Its first prompt, and the first after the verification steps change, tells it
 the steps each task must pass and this machine's size, as orbit reads it when the workspace opens
-(`This machine: 4 CPUs, 7.6 GiB of memory.`), either fact left out when it can't be read and the
+(`This machine: 4 CPUs and 7.6 GiB of memory.`), either fact left out when it can't be read and the
 line left out when neither can, so it sets build and test parallelism to fit. It sets up verification with you too: when you ask for checks, or
 orbit tells it none are configured, it plans tasks that write the steps, setup and triggers into
 `.orbit/config.toml`, from the checks the project already runs and the Suggested checks of its
@@ -2495,7 +2495,7 @@ configured now, under `Configured now (build on these):`, or `Nothing is configu
 steps in named sets, the task checks come first, then each set with its steps, whether it holds
 merges and when its triggers run it (`Set slow: every 10 commits, holds merges`); it ends,
 after a blank line, with this machine's size and the advice to fit parallelism to it (`This
-machine: 4 CPUs, 7.6 GiB of memory. Set each build and test step's parallelism to fit it.`),
+machine: 4 CPUs and 7.6 GiB of memory. Set each build and test step's parallelism to fit it.`),
 either fact left out when it can't be read and the line left out when neither can. A
 list-like variable gives its list under its heading, or nothing when the list is empty, and a
 paragraph left empty is dropped, so the shipped templates read as orbit's tasks do. Braces around

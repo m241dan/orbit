@@ -17,6 +17,7 @@ from orbit.agent.domain.role_lanes import (
 from orbit.agent.domain.roles import Role, built_in_roles
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.protocol import BUILT_IN_ROLE_NAMES, LENS_REVIEWERS, SUPER_LENS_REVIEWERS, WORK_LANE
+from orbit.wording import join_in_words
 
 INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 BUILT_IN_ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
@@ -64,7 +65,19 @@ def test_conversational_roles_sharing_a_lane_are_no_clash() -> None:
 def test_enabled_worktree_roles_in_two_lanes_are_a_clash_naming_them_by_lane() -> None:
     assert worktree_lane_clashes(with_helper(lane="setup")) == [
         'the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has ['coder'] and lane 'setup' has ['helper']"
+        " lane 'work' has coder and lane 'setup' has helper"
+    ]
+
+
+def test_worktree_roles_in_three_lanes_are_named_lane_by_lane_in_words() -> None:
+    roles = {
+        "x": HELPER.model_copy(update={"lane": "a"}),
+        "y": HELPER.model_copy(update={"lane": "b"}),
+        "z": HELPER.model_copy(update={"lane": "c"}),
+    }
+    assert worktree_lane_clashes(roles) == [
+        'the enabled roles with workspace = "worktree" must share one lane, but'
+        " lane 'a' has x, lane 'b' has y and lane 'c' has z"
     ]
 
 
@@ -75,15 +88,15 @@ def test_a_disabled_worktree_role_in_a_lane_of_its_own_is_no_clash() -> None:
 def test_the_enabled_review_roles_apart_are_a_clash_naming_them_by_lane() -> None:
     assert review_lane_clashes(with_roles({"drift-reviewer": {"lane": "audit"}})) == [
         "the enabled review roles must share one lane, but"
-        f" lane 'review' has {BUT_DRIFT} and lane 'audit' has ['drift-reviewer']"
+        f" lane 'review' has {join_in_words(BUT_DRIFT)} and lane 'audit' has drift-reviewer"
     ]
 
 
 def test_a_lens_reviewer_apart_from_the_other_review_roles_is_a_clash() -> None:
     assert review_lane_clashes(with_roles({"tests-reviewer": {"lane": "audit"}})) == [
         "the enabled review roles must share one lane, but lane 'review' has"
-        f" {['reviewer', *(n for n in LENSES if n != 'tests-reviewer'), *SUPERS]}"
-        " and lane 'audit' has ['tests-reviewer']"
+        f" {join_in_words(['reviewer', *(n for n in LENSES if n != 'tests-reviewer'), *SUPERS])}"
+        " and lane 'audit' has tests-reviewer"
     ]
 
 
@@ -103,9 +116,9 @@ def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> No
         "the conversational role 'planner' can't share its lane 'review' with the task roles"
         f" {BUT_DRIFT}",
         'the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has ['coder'] and lane 'setup' has ['helper']",
+        " lane 'work' has coder and lane 'setup' has helper",
         "the enabled review roles must share one lane, but"
-        f" lane 'review' has {BUT_DRIFT} and lane 'audit' has ['drift-reviewer']",
+        f" lane 'review' has {join_in_words(BUT_DRIFT)} and lane 'audit' has drift-reviewer",
         "the role 'planner' can't consult 'coder', which isn't another conversational role",
     ]
 

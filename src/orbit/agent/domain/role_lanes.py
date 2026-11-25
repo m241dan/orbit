@@ -18,6 +18,7 @@ from orbit.protocol import (
     SUPER_LENS_REVIEWERS,
     WORK_LANE,
 )
+from orbit.wording import join_in_words
 
 _REVIEW_LANE_ORDER = (REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS)
 """The review roles, in the order :func:`review_lane` looks for an enabled one."""
@@ -70,7 +71,9 @@ def _lanes_apart(who: str, roles: Mapping[str, Role]) -> list[str]:
         lanes.setdefault(role.lane, []).append(name)
     if len(lanes) < 2:
         return []
-    named = " and ".join(f"lane {lane!r} has {names}" for lane, names in lanes.items())
+    named = join_in_words(
+        [f"lane {lane!r} has {join_in_words(names)}" for lane, names in lanes.items()]
+    )
     return [f"{who} must share one lane, but {named}"]
 
 

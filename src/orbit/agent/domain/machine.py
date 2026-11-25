@@ -5,6 +5,8 @@ unknown where it can't be read."""
 from dataclasses import dataclass
 from typing import NewType
 
+from orbit.wording import join_in_words
+
 Bytes = NewType("Bytes", int)
 """A size in bytes."""
 
@@ -26,11 +28,11 @@ class Machine:
 
 def describe_machine(machine: Machine) -> str:
     """The line telling an agent ``machine``'s size and to fit parallelism to it, naming
-    what's known of it; empty when nothing is."""
+    what's known of it, as ``4 CPUs and 7.6 GiB of memory``; empty when nothing is."""
     facts = tuple(
         fact for fact in (_describe_cpus(machine.cpus), _describe_memory(machine.memory)) if fact
     )
-    return f"This machine: {', '.join(facts)}. {ADVICE}" if facts else ""
+    return f"This machine: {join_in_words(facts)}. {ADVICE}" if facts else ""
 
 
 def _describe_cpus(cpus: int | None) -> str:

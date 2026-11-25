@@ -12,7 +12,7 @@ ADVICE = "Set each build and test step's parallelism to fit it."
     [
         (
             Machine(cpus=4, memory=Bytes(8_160_000_000)),
-            f"This machine: 4 CPUs, 7.6 GiB of memory. {ADVICE}",
+            f"This machine: 4 CPUs and 7.6 GiB of memory. {ADVICE}",
         ),
         (Machine(cpus=4), f"This machine: 4 CPUs. {ADVICE}"),
         (Machine(cpus=1), f"This machine: 1 CPU. {ADVICE}"),

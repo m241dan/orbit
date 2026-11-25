@@ -711,7 +711,7 @@ def test_a_personal_role_breaking_a_rule_across_the_roles_names_the_user_config(
     assert str(raised.value).startswith(
         f'{path}: roles: the enabled roles with workspace = "worktree" must share one lane'
     )
-    assert "lane 'helper' has ['helper']" in str(raised.value)
+    assert "lane 'helper' has helper" in str(raised.value)
 
 
 ROLE_NAME_RULE = "a role's name is a plain name: letters, digits, - and _"

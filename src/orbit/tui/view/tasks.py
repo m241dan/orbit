@@ -274,7 +274,8 @@ def task_list_title(
 def merges_held(sets: Sequence[str], findings: int = 0) -> str:
     """What the task list's title says while the ``sets`` and ``findings`` blocking findings
     hold merges: ``merges held: stress failed``, several sets joined with commas, then
-    ``blocking finding``, or ``blocking findings`` for several."""
+    ``blocking finding``, or ``blocking findings`` for several. Commas rather than words, as
+    the title shares one border line with the list's other parts and has little room."""
     blocking = "blocking finding" if findings == 1 else "blocking findings"
     parts = [*([f"{', '.join(sets)} failed"] if sets else []), *([blocking] if findings else [])]
     return f"merges held: {', '.join(parts)}"

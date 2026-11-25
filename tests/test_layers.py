@@ -537,7 +537,7 @@ def test_the_notice_of_a_replaced_personal_role_names_it() -> None:
         (
             {"instructions": "You help.", "lane": "helper"},
             'roles: the enabled roles with workspace = "worktree" must share one lane, but lane'
-            " 'work' has ['coder'] and lane 'helper' has ['helper']",
+            " 'work' has coder and lane 'helper' has helper",
         ),
         (
             {**HELPER, "lane": "planner"},

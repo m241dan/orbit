@@ -45,7 +45,7 @@ CONFIGURED = "Configured now (build on these):\n\nSteps:\n- Lint: ruff check"
         (
             (LINT,),
             Machine(cpus=4, memory=Bytes(8 * 2**30)),
-            f"{CONFIGURED}\n\nThis machine: 4 CPUs, 8.0 GiB of memory. {ADVICE}",
+            f"{CONFIGURED}\n\nThis machine: 4 CPUs and 8.0 GiB of memory. {ADVICE}",
         ),
         ((LINT,), Machine(cpus=2), f"{CONFIGURED}\n\nThis machine: 2 CPUs. {ADVICE}"),
         ((LINT,), Machine(), CONFIGURED),
