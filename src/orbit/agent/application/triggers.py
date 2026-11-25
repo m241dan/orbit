@@ -228,18 +228,13 @@ class TriggerEngine:
         the ids of the tasks the others queued."""
         fields = {"verification": verification_state(self._desk.agents.checks.task_checks)}
         event = TriggerEvent(SESSION_STARTED, fields)
-        return await self.fire(event, partial(_given, self._checks()))
+        return await self.fire(event, partial(_given, self._fill_checks_field()))
 
-    def _checks(self) -> Mapping[str, str]:
-        """The ``{checks}`` of the checks configured now, the task checks, the named sets with
-        the triggers that run them and the setup, with the machine's size (see
-        :func:`~orbit.agent.domain.checks.describe_configured_checks`)."""
+    def _fill_checks_field(self) -> Mapping[str, str]:
+        """Fill the ``{checks}`` field with the checks configured now and the machine's size
+        (see :func:`~orbit.agent.domain.checks.describe_configured_checks`)."""
         agents = self._desk.agents
-        checks = agents.checks
-        text = describe_configured_checks(
-            checks.task_checks, checks.setup, checks.sets, checks.triggers, agents.machine
-        )
-        return {"checks": text}
+        return {"checks": describe_configured_checks(agents.checks, agents.machine)}
 
     async def check_failed(self, step: VerificationStep, output: str) -> tuple[str, ...]:
         """Raise ``startup_check_failed``: ``step`` of the startup check failed with ``output``,

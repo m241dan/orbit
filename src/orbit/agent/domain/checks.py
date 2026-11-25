@@ -6,12 +6,11 @@ them on again when a landing changes it, with what's said when it does."""
 import shlex
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from types import MappingProxyType
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.machine import Machine, describe_machine
+from orbit.agent.domain.machine import Machine, append_machine_line
 from orbit.agent.domain.triggers import (
     SET_FINISHED,
     Trigger,
@@ -147,7 +146,6 @@ def setup_step(setup: Setup) -> VerificationStep:
     return VerificationStep("setup", setup.command)
 
 
-_NO_TRIGGERS: Mapping[str, Trigger] = MappingProxyType({})
 _UNKNOWN_MACHINE = Machine()
 
 
@@ -198,18 +196,14 @@ _REPORT_PHRASES: Mapping[tuple[str, ...], str] = {
 any other, or none, does when its set finishes."""
 
 
-def describe_checks(
-    steps: Sequence[VerificationStep],
-    setup: Setup | None,
-    sets: Sequence[CheckSet] = (),
-    triggers: Mapping[str, Trigger] = _NO_TRIGGERS,
-) -> str:
-    """``steps``, the task checks, one per line, then ``setup``; each part only if there is
-    one. With named ``sets``, the task checks come under a line saying when they run, then each
-    set with its steps, under a line saying when those of ``triggers`` that run it fire and
-    whether it holds merges, then the ``set_finished`` triggers reporting it to a lens."""
+def describe_checks(checks: ConfiguredChecks) -> str:
+    """``checks``' task checks, one per line, then its setup; each part only if there is one.
+    With named sets, the task checks come under a line saying when they run, then each set with
+    its steps, under a line saying when the triggers that run it fire and whether it holds
+    merges, then the ``set_finished`` triggers reporting it to a lens."""
+    steps, sets, triggers = checks.task_checks, checks.sets, checks.triggers
     groups = _describe_groups(steps, sets, triggers) if sets else _describe_steps(steps)
-    return "\n\n".join([*groups, *_describe_setup(setup)])
+    return "\n\n".join([*groups, *_describe_setup(checks.setup)])
 
 
 def _describe_steps(steps: Sequence[VerificationStep]) -> list[str]:
@@ -288,20 +282,12 @@ def _describe_setup(setup: Setup | None) -> list[str]:
 
 
 def describe_configured_checks(
-    steps: Sequence[VerificationStep],
-    setup: Setup | None,
-    sets: Sequence[CheckSet] = (),
-    triggers: Mapping[str, Trigger] = _NO_TRIGGERS,
-    machine: Machine = _UNKNOWN_MACHINE,
+    checks: ConfiguredChecks, machine: Machine = _UNKNOWN_MACHINE
 ) -> str:
-    """What's configured now, the task checks ``steps``, the named
-    ``sets`` with when ``triggers`` run them and those reporting them to lenses, and ``setup``
-    (see :func:`describe_checks`), or that nothing is, then, after a blank line, ``machine``'s
-    size (see :func:`~orbit.agent.domain.machine.describe_machine`), when any of it is known:
-    the ``{checks}`` a user's trigger template uses."""
-    machine_line = describe_machine(machine)
-    configured = _describe_configured(describe_checks(steps, setup, sets, triggers))
-    return f"{configured}\n\n{machine_line}" if machine_line else configured
+    """The ``{checks}`` a user's trigger template uses. It lists what ``checks`` configure now
+    (see :func:`describe_checks`), or says nothing is configured yet. When any of ``machine``
+    is known, its line follows after a blank line."""
+    return append_machine_line(_describe_configured(describe_checks(checks)), machine)
 
 
 def _describe_configured(current: str) -> str:

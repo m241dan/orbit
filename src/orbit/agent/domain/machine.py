@@ -35,6 +35,13 @@ def describe_machine(machine: Machine) -> str:
     return f"This machine: {join_in_words(facts)}. {ADVICE}" if facts else ""
 
 
+def append_machine_line(text: str, machine: Machine) -> str:
+    """``text``, then ``machine``'s line (see :func:`describe_machine`) after a blank line, when
+    any of the machine is known; ``text`` alone when nothing is."""
+    machine_line = describe_machine(machine)
+    return f"{text}\n\n{machine_line}" if machine_line else text
+
+
 def _describe_cpus(cpus: int | None) -> str:
     """The count of ``cpus``, as ``4 CPUs`` or ``1 CPU``; empty when unknown."""
     if cpus is None:

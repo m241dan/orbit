@@ -37,7 +37,7 @@ from orbit.agent.domain.depth_notes import (
     restored_depth,
 )
 from orbit.agent.domain.endings import timeout_ending
-from orbit.agent.domain.machine import describe_machine
+from orbit.agent.domain.machine import append_machine_line
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.skills import proposed_skills
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal, task_suggestion
@@ -371,7 +371,7 @@ class PlannerChat:
         steps, notes = self._step_names(), tuple(self._notes)
         self._prompted()
         launch = await self._desk.launch(
-            self._agent, self._with_notes(prompt, steps, notes), own, root
+            self._agent, self._prefix_notes(prompt, steps, notes), own, root
         )
         with self._desk.traced(self._agent, current_span()) as process:
             async for event in self._desk.agents.launcher(self._role).converse(turn_id, launch):
@@ -405,17 +405,16 @@ class PlannerChat:
             self._root = await self._workspace.enter_async_context(where)
         return self._root
 
-    def _with_notes(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
-        """``prompt``, after a note of ``steps`` and the machine's size, when any of it is known,
-        if the planner hasn't heard the steps, and then ``notes``."""
-        heard = () if steps == self._told else self._steps_notes(steps)
+    def _prefix_notes(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
+        """Put before ``prompt`` a note of ``steps`` and the machine's size, when any of it is
+        known, if the planner hasn't heard the steps, and then ``notes``."""
+        heard = () if steps == self._told else (self._word_steps_and_machine(steps),)
         return "\n\n".join((*heard, *notes, prompt))
 
-    def _steps_notes(self, steps: tuple[str, ...]) -> tuple[str, ...]:
-        """The note of ``steps``, then the line of the machine's size, when any of it is
-        known."""
-        machine_line = describe_machine(self._desk.agents.machine)
-        return (steps_note(steps), machine_line) if machine_line else (steps_note(steps),)
+    def _word_steps_and_machine(self, steps: tuple[str, ...]) -> str:
+        """The note of ``steps``, then the line of the machine's size after a blank line, when
+        any of it is known."""
+        return append_machine_line(steps_note(steps), self._desk.agents.machine)
 
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         role = self._desk.agents.roles[self._role]
