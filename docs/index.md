@@ -31,9 +31,7 @@ The Open Knowledge Format bundle of what orbit is and how it works, with the pla
   and how agents get and read them.
 - [Telemetry](telemetry/index.md): turning it on, the exporters, the spans orbit records and how
   traces connect, its metrics and gauges, and agents' own telemetry.
+- [The orbit protocol](protocol/index.md): how a frontend talks to orbit's backend by sending
+  commands and reading events: envelopes, the handshake, sessions and workspaces, every command
+  and event, the wire format, the transport and the codes.
 - [Plans](plans/index.md): the requirements records, newest first.
-
-## Concepts
-
-- [The orbit protocol](protocol.md): how a frontend talks to orbit's backend by sending commands
-  and reading events.

@@ -8,7 +8,7 @@ from orbit.agent.domain.records import (
 )
 
 CREATE = "Create `docs/00024-feature-metrics.md` with exactly the text below."
-DOCS = ("00023-bugfix-pause.md", "00024-bugfix-review-loop.md", "protocol.md")
+DOCS = ("00023-bugfix-pause.md", "00024-bugfix-review-loop.md", "index.md")
 
 
 def test_the_directories_a_prompt_names_records_in() -> None:
@@ -17,7 +17,7 @@ def test_the_directories_a_prompt_names_records_in() -> None:
 
 
 def test_only_five_digit_numbered_markdown_files_are_records() -> None:
-    prompt = "See docs/protocol.md, docs/0001-a.md, docs/000012-b.md and docs/00012-c.txt."
+    prompt = "See docs/index.md, docs/0001-a.md, docs/000012-b.md and docs/00012-c.txt."
     assert record_directories(prompt) == ()
 
 

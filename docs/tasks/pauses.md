@@ -50,6 +50,6 @@ Claude's). The session's row in the picker says the same (see
 [The session picker](../sessions/session-picker.md)). The line goes once the run starts again,
 `ctrl+s` cancels the wait, switching sessions drops it, or a run you start replaces it. Frontends
 get it as the session's `paused_until`, `paused_for` and `paused_runtime` (see
-[the orbit protocol](../protocol.md)).
+[Session state](../protocol/session-state.md)).
 
 The [runtime port plan](../plans/00031-feature-runtime-port.md) records the requirements.

@@ -13,7 +13,7 @@ covers:
 # A task's skills
 
 A task can name skills of its own, its `skills` (see
-[the protocol](../protocol.md#tasks-settings-and-stopping-work)): its agent is given its role's
+[the protocol's tasks](../protocol/tasks.md)): its agent is given its role's
 skills, then the task's, then the entries', each once, where first named, so a task naming
 `python` under the entries in [Mapping paths to skills](mapping.md) still gets `application` and
 `cpp`, with the lines saying where they apply. The task editor's **Skills** field sets them (see

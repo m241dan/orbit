@@ -158,7 +158,7 @@ reports, `x` deletes the highlighted report (see [Reports](docs/planning/reports
 ### Serving the control plane
 
 `orbit serve` runs orbit's backend, the control plane, on its own: it serves the protocol (see
-[docs/protocol.md](docs/protocol.md#transport)) over a WebSocket, and the work goes on with no
+[Transport](docs/protocol/transport.md)) over a WebSocket, and the work goes on with no
 frontend connected (to host it in a container, see
 [Hosting in a container](#hosting-in-a-container)). One server serves many projects, its
 workspaces, each with its own sessions, open session, work and lock, and it isn't tied to the
@@ -176,7 +176,7 @@ skipped, with a warning naming it and why, and the rest are served. Before it li
 workspace served opens its latest session and starts its startup check and its tries of the
 lock, with no frontend needed; a store that fails as one opens stops it with status 2. Frontends add and remove workspaces as it runs, with the protocol's
 `AddWorkspace` and `RemoveWorkspace` (see
-[docs/protocol.md](docs/protocol.md#workspaces)): adding takes an absolute path on the server's
+[Workspaces](docs/protocol/workspaces.md)): adding takes an absolute path on the server's
 host, a repository's top level stands for any directory in it, and the workspace opens its
 latest session, takes its lock and runs its startup check, as at start; adding one already
 served changes nothing. Removing one lets its lock go and keeps its sessions for when it's added
@@ -216,7 +216,7 @@ workspace picker shows a clone's progress in a row of its own (see
 
 **Watching what runs.** A frontend that shows more than one workspace at a time can watch
 the control-plane stream, with the protocol's `Watch(["control_plane"])` (see
-[docs/protocol.md](docs/protocol.md#the-control-plane-stream)): it's told every agent running in
+[The control-plane stream](docs/protocol/control-plane-stream.md)): it's told every agent running in
 any workspace served (its workspace, session, role and task), again whenever one starts or
 exits, and what turns have cost in each workspace and in all, today (since midnight in the
 server's local time) and over its lifetime, again after each turn finishes. `Watch([])` stops
@@ -368,7 +368,7 @@ across every workspace the server serves: tasks, fixes and startup-check fixes a
 ended, its verification and merge included, however it ends; while every slot is taken, it
 waits in line behind those that asked before it, and a workspace's next task joins the back, so
 workspaces take turns. A run waiting stays running, and its session's state says where it is
-in line (`waiting_for_coder`, see [docs/protocol.md](docs/protocol.md#session-state)), which the
+in line (`waiting_for_coder`, see [Session state](docs/protocol/session-state.md)), which the
 session picker, the line above the prompt of a session viewed read-only, the task list and the
 workspace picker show (`waiting for a coder: 2nd in line`, `⏳ waiting: 4 coders busy`,
 `waiting: 2nd`);
@@ -381,7 +381,7 @@ no slot until it starts again. A local `orbit chat` serves one workspace and has
 
 **Browsing.** Frontends can list the directories on the server's host, as its account sees
 them, to find a repository to add (the protocol's `ListDirectory`, see
-[docs/protocol.md](docs/protocol.md#workspaces)): repositories first, each marked, and the
+[Browsing the server's directories](docs/protocol/browsing.md)): repositories first, each marked, and the
 workspace served at each, if any; the listing comes from the server, so it's the server's
 filesystem a frontend on another machine browses. With `browse_root` set, an absolute directory,
 frontends may browse and add workspaces by path within it alone, symlinks followed, so a link
@@ -1225,7 +1225,7 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   interface, the `Link` a session to a control plane elsewhere reports its state through (in
   `link`, with `NotConnected`), the WebSocket transport's close codes, 401 status, default
   message limit, `bearer_header` and its reader `bearer_token` (in `transport`), which the
-  control plane, the MCP host and `orbit.client` share. It imports no other orbit package. `docs/protocol.md` describes the protocol, its conversation rules and
+  control plane, the MCP host and `orbit.client` share. It imports no other orbit package. [The orbit protocol](docs/protocol/index.md) describes the protocol, its conversation rules and
   codes, and `schema/protocol.schema.json` is its JSON Schema.
 - `orbit.client`: the frontends' side of a control plane in another process. `WebSocketSession`
   (in `session`) is a `Session` over a WebSocket (the `websockets` library) that reconnects with

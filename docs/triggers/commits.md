@@ -36,4 +36,4 @@ a project sets is offered while that role is enabled, whatever the roles it repl
 (`[triggers.super-review] role = ["arch-reviewer"]` keeps `ctrl+g` while `arch-reviewer` is
 enabled, with the three super-review lenses disabled, and hides it while `arch-reviewer` is
 disabled, with them enabled). A frontend fires one with `FireTrigger` (see
-[The orbit protocol](../protocol.md)).
+[Trigger tabs](../protocol/trigger-tabs.md)).

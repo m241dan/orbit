@@ -31,7 +31,7 @@ planner's tab, then each other conversational role's in turn, then back to the t
 a conversational role's tab, the prompt talks to that role, `ctrl+x` stops its turn, `ctrl+n`
 resets it (its role isn't read again, unlike the planner's), and `ctrl+o`, `ctrl+l` and `ctrl+y`
 pick its settings. The protocol's `SendMessage`, `ResetConversation`, `CancelTurn` and
-`UpdateSettings` reach it too (see [the orbit protocol](../protocol.md)).
+`UpdateSettings` reach it too (see [Conversations](../protocol/conversations.md)).
 
 ## What it needs
 

@@ -1,4 +1,4 @@
-"""The codes a refusal or an error carries, as described in ``docs/protocol.md``."""
+"""The codes a refusal or an error carries, as described in ``docs/protocol/codes.md``."""
 
 NOT_CONFIGURED = "not_configured"
 """A refusal's code: what the command needs isn't set up, such as agents or verification."""
@@ -62,7 +62,7 @@ REFUSAL_CODES = (
     INCOMPATIBLE,
     STORAGE_FAILED,
 )
-"""The codes a ``CommandRefused`` carries, as described in ``docs/protocol.md``; it may also
+"""The codes a ``CommandRefused`` carries, as described in ``docs/protocol/codes.md``; it may also
 carry ``INTERNAL`` when orbit failed handling the command."""
 
 ERROR_CODES = (
@@ -75,4 +75,4 @@ ERROR_CODES = (
     INTERNAL,
 )
 """The codes an ``ErrorOccurred`` carries, besides a refusal code where it fits, as described
-in ``docs/protocol.md``."""
+in ``docs/protocol/codes.md``."""

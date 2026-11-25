@@ -1,0 +1,66 @@
+---
+type: concept
+title: Tasks
+description: The session's task list, the events that publish it, and the commands that add, edit, accept and remove tasks, with the fields a task carries.
+covers:
+  - src/orbit/protocol/models.py
+  - src/orbit/protocol/boards.py
+  - src/orbit/protocol/edits.py
+  - src/orbit/protocol/skills.py
+  - src/orbit/agent/application/tasks.py
+---
+
+# Tasks
+
+The task list is the session's. A change to which tasks it holds, or their order, or to several of
+them at once publishes the whole list again in a `TasksChanged`; a change to one task alone, such
+as to its status, prompt, attempt or what a turn cost, publishes just that task in a
+`TaskChanged`, which takes the place of the task with its id, the rest of the list staying as it
+is (`replace_task` in `orbit.protocol`, which both sides follow). Either comes before the
+command's `CommandAccepted`. Both are logged, so a frontend catching up on what it missed applies
+them in order; the Snapshot carries the whole list. An older frontend skips `TaskChanged`, as an
+event it doesn't know, and shows a task as the last `TasksChanged` left it until the next. A
+command naming a task there's none of is refused with `unknown`: `No task with id 't9'.`
+
+- `AddTask(task)` appends `task`, a `TaskSpec` with its `prompt`, `settings`, `role` and
+  `skills`, to the list as a pending task, with the next id. It's refused with `not_configured`
+  for a disabled role: `coder is disabled in this project's configuration.`, with `invalid`
+  for a model its role's runtime doesn't take, naming the runtime's aliases: `coder's model
+  "sonet" doesn't resolve: the runtime claude takes the aliases fable, opus, sonnet, haiku or a
+  full id starting with "claude-".`, and with `unknown` for a skill that isn't one, naming the
+  first such and listing the skills in name order: `Task skills names pyton, which isn't a skill;
+  the skills are application, code-style, cpp, python.`
+- `EditTask(task_id, task)` replaces task `task_id`'s `TaskSpec` with `task` and makes it pending
+  again, its attempts and the reason it last ended cleared; an edited task in a review batch has
+  to finish again before the batch does. It's refused with `not_configured` for a disabled role,
+  with `invalid` for a model its role's runtime doesn't take and with `unknown` for a skill that
+  isn't one, as `AddTask` is, and with `busy` while the task runs or is verified (`Task 't3'
+  can't be edited while it runs.`), and with `invalid` for a review orbit queued itself, a task
+  whose `queued_as` is `review`, whatever its role, whose batch is spent: `Reviews can't be
+  edited; remove it instead.`
+- A `TaskSpec`'s `skills` are the skills its agent gets beyond its role's, by name, such as
+  `["python", "application"]`: the agent is given its role's skills, then these, then the
+  project's mapped skills, each once, where first named (`given_skills` in `orbit.protocol`
+  combines them). It was added to version 2; a task without it names none.
+- A `TaskState`'s `proposed_by` names the conversational role that proposed a draft, such as
+  `planner` or `architect`, and is `null` for every other task, a draft orbit added itself
+  included. It was added to version 2; a task without it reads as `null`.
+- A `TaskState`'s `edited` says that role edited the draft since proposing it; accepting or
+  editing the task clears it. It was added to version 2; a task without it reads as `false`.
+- A `TaskState`'s `queued_as` says what orbit queued the task as: `review` for a review it booked
+  into its review lane, reviewing work it picked (the commits that landed, or the codebase at
+  one) and suggesting into a batch of its own, whatever the task's role, as each task a `commits`
+  trigger queues is; `task` for every other, a review the user or the planner added, or a
+  `reviewer`'s task from a trigger that books no review, included. A frontend follows the same
+  rule as `EditTask`'s refusal: a `review` can't be edited. It was added to version 2; a task
+  without it reads as `task`.
+- `AcceptTask(task_id)` makes the draft task `task_id`, one the planner proposed, a pending
+  task, to be run. It's refused with `not_configured` for a draft in a disabled role, as `AddTask`
+  and `EditTask` are, leaving it a draft, and with `invalid` for a task that isn't a draft: `Task
+  't3' isn't a draft.`
+- `RemoveTask(task_id)` takes task `task_id` off the list, and out of its review batch, if any;
+  the tasks fixing it fix what it fixed instead, or become tasks of their own. It's refused with
+  `busy` while the task runs: `Task 't3' can't be removed while it runs.`
+
+Each task's settings are a `Settings` (see [Settings](settings.md)), and stopping the work they
+start is told in [Stopping work](stopping-work.md).

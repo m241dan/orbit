@@ -54,7 +54,7 @@ hand; stress hasn't passed and the finding from bugs-reviewer isn't fixed.`). Th
 repository with the sets' holds, so a restart restores them. The task list's title reads `Task list
 · merges held: blocking finding`, or `merges held: stress failed, blocking finding` with a set
 holding too; frontends see each as a `MergeHold` whose `set` is the lens and whose `finding` is the
-task's title (see [the orbit protocol](../protocol.md)).
+task's title (see [Session state](../protocol/session-state.md)).
 
 The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md)
 records why a hold lifts only once a review shows the fix worked.

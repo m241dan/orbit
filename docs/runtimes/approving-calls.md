@@ -29,6 +29,6 @@ every call held. Each held call's `orbit.mcp.call` span records how it was settl
 waited (see [Agent spans](../telemetry/agent-spans.md)). Calls to a server's other tools are never held.
 
 The protocol carries held calls as `ToolCallHeld` and `ToolCallDecided`, and a frontend's answer
-as `DecideToolCall` (see [the orbit protocol](../protocol.md)). The
+as `DecideToolCall` (see [Held tool calls](../protocol/held-tool-calls.md)). The
 [tools and MCP servers plan](../plans/00043-feature-tools-and-mcp-servers.md) records the
 requirements.

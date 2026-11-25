@@ -1,5 +1,5 @@
 """The WebSocket transport's numbers, which the control plane and its frontends share, as
-described in ``docs/protocol.md``."""
+described in ``docs/protocol/transport.md``."""
 
 import ipaddress
 from collections.abc import Mapping

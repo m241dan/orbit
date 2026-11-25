@@ -60,7 +60,7 @@ A failing run of any set shows the last 10 lines of the failing step's output, t
 task's prompt quotes it, under the set's steps in the panel, until the set's next run starts or
 another set's run or a task's verification takes the panel; a passing run, or one that's cancelled
 or couldn't run, shows none (frontends get it as `VerificationChanged`'s `output` and the
-`Snapshot`'s `steps_output`; see [the orbit protocol](../protocol.md)). A run that lost the panel to
+`Snapshot`'s `steps_output`; see [The handshake](../protocol/handshake.md#the-first-attach)). A run that lost the panel to
 a task's verification shows its output nowhere there, and doesn't take the panel back.
 
 Every run of a named set that ends, passed or failed, whether it reports or holds merges, raises

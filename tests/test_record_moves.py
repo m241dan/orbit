@@ -28,7 +28,7 @@ OLD, NEW = "docs/00024-feature-metrics.md", "docs/00025-feature-metrics.md"
 NEW_ELSEWHERE = "docs/00030-feature-metrics.md"  # Where a move in an earlier run took it.
 WRITE = TaskSpec(prompt=f"Write the metrics record\n\nCreate `{OLD}` with exactly this text.")
 LATER = TaskSpec(prompt=f"Export metrics\n\nPlan: {OLD}")
-TAKEN = ("00023-bugfix-pause.md", "00024-bugfix-review-loop.md", "protocol.md")
+TAKEN = ("00023-bugfix-pause.md", "00024-bugfix-review-loop.md", "index.md")
 
 
 class Files:

@@ -1,12 +1,10 @@
 """The deprecated messages: listed, documented, and gone by the next major protocol version."""
 
-from pathlib import Path
 from typing import Any, get_args
 
 import orbit.protocol
 from orbit.protocol import DEPRECATED_MESSAGES, PROTOCOL_VERSION, Command, Event
-
-PROTOCOL_DOC = Path(__file__).parent.parent / "docs" / "protocol.md"
+from tests.protocol_docs import find_section, read_concept
 
 DEPRECATED_IN_VERSION = 2
 """The protocol version the messages in ``DEPRECATED_MESSAGES`` were deprecated in."""
@@ -36,6 +34,6 @@ def test_deprecated_messages_are_removed_past_the_version_they_were_deprecated_i
 
 
 def test_the_protocol_doc_names_every_deprecated_message_for_removal() -> None:
-    section = PROTOCOL_DOC.read_text().split("\n## Deprecated\n", 1)[1].split("\n## ", 1)[0]
+    section = find_section(read_concept("compatibility.md"), "Deprecated")
     for message in DEPRECATED_MESSAGES:
         assert f"`{message.__name__}`" in section

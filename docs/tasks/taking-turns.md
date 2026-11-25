@@ -34,7 +34,7 @@ put ahead of the one it waited for.
 ## Showing the wait
 
 The session's state says where a waiting run is in line (`waiting_for_coder`, see
-[the orbit protocol](../protocol.md#session-state)), which the session picker, the line above the
+[Session state](../protocol/session-state.md)), which the session picker, the line above the
 prompt of a session viewed read-only, the task list and the workspace picker show (`waiting for a
 coder: 2nd in line`, `⏳ waiting: 4 coders busy`, `waiting: 2nd`). On the task list, the task about
 to run says so after its settings, with how many coders hold the slots: `⏳ waiting: 3 coders busy`,

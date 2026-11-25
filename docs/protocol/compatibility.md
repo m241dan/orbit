@@ -1,0 +1,35 @@
+---
+type: concept
+title: Compatibility
+description: The additive rule that lets older and newer peers talk, what needs a new major PROTOCOL_VERSION, and the deprecated messages.
+covers:
+  - src/orbit/protocol/wire.py
+  - src/orbit/protocol/models.py
+  - src/orbit/protocol/deprecated.py
+  - src/orbit/protocol/codes.py
+---
+
+# Compatibility
+
+A peer may be older or newer than the one it talks to, so changes to the protocol are additive:
+
+- Decoding from the wire is tolerant. Fields a decoder doesn't know are ignored, and event types
+  it doesn't know are skipped (see [Wire format](wire-format.md)). Messages built in-process are
+  strict, so a typo in a field name still fails there.
+- Something is added only as a new field, with a default where older peers won't send it, or
+  as a new message type.
+- A new value in an existing `Literal` field, removing a field or a message, or changing what
+  one means breaks older peers, and needs a new major `PROTOCOL_VERSION`.
+
+Codes are plain strings rather than `Literal`s, so a new code doesn't break decoding; a
+frontend should treat a code it doesn't know as a generic refusal or error (see
+[Codes](codes.md)). The same goes for the open sets a newer peer may extend, such as a pause's
+`paused_for` (see [Session state](session-state.md)).
+
+## Deprecated
+
+Deprecated messages are listed in `DEPRECATED_MESSAGES` in `orbit.protocol`, to be removed at
+the next major `PROTOCOL_VERSION`. There are none: version 2 removed `OpenSession`,
+`ListSessions` and `SessionsListed`, which version 1 deprecated, along with the `"default"`
+workspace id; `Attach` and `ActivateSession` replace `OpenSession`, and the `Catalog` and
+`SessionStateChanged` say what `SessionsListed` did.

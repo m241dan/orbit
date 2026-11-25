@@ -29,7 +29,7 @@ While any hold is on, coders keep working: each task is verified as usual, but i
 committed in the coder's worktree and waits there instead of merging, in order, and isn't reviewed
 yet, as a commit is reviewed once it lands; a task's commit lands only once it does. Frontends see
 the holds and the waiting tasks in the session's state (`merge_holds` and `waiting_to_merge`; see
-[the orbit protocol](../protocol.md)): the task list's title reads `Task list · merges held:
+[Session state](../protocol/session-state.md)): the task list's title reads `Task list · merges held:
 mutation failed` (several sets joined with `, `, and `· held` after it while the list is held), and
 a waiting task's row ends its details line with ` · waiting to merge`.
 

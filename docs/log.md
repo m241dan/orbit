@@ -57,3 +57,9 @@
   are described from the code; the TUI's action names follow the code, adding `release_hold`,
   `pick_effort` and `pick_depth`; and `orbit.agent.request` lists the `orbit.skill.name` and
   `orbit.skill.file` its `read_skill` calls carry.
+- Migrated the protocol doc into the [protocol](protocol/index.md) area, one concept per topic,
+  every fact and table kept, with the still-true decisions of the protocol's plans folded in:
+  the TUI's `uuid4().hex` command ids, `SEQ_BLOCK`, notes answered with a `Notice` then
+  `CommandAccepted`, trimmed events not counting as another session's, and the schema's examples.
+  `tests/test_protocol_doc.py` and `tests/test_deprecated.py` read the concepts now, and a
+  fixture shows the doc test failing when a message's concept stops naming it.

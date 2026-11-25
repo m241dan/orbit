@@ -1,10 +1,13 @@
-"""The protocol document: its code tables list every refusal and error code the protocol has,
-its Transport section states the transport's close codes, statuses, reason and header, and it
-names every command and every event of the connection and control-plane groups."""
+"""The protocol's concepts in ``docs/protocol/``: the Codes concept's tables list every refusal
+and error code the protocol has, the Transport concept states the transport's close codes,
+statuses, reason and header, and the concepts together name every command and every event of the
+connection and control-plane groups."""
 
 import re
 from pathlib import Path
 from typing import get_args
+
+import pytest
 
 from orbit.protocol import (
     AGENT_FAILED,
@@ -37,8 +40,8 @@ from orbit.protocol import (
     Command,
     bearer_header,
 )
+from tests.protocol_docs import PROTOCOL_DOCS, find_section, read_concept, read_concepts
 
-PROTOCOL_DOC = Path(__file__).parent.parent / "docs" / "protocol.md"
 CODE_ROW = re.compile(r"^\| `(\w+)` \|", re.MULTILINE)
 TRANSPORT_PHRASES = (
     *(f"code {code}" for code in (NORMAL, GOING_AWAY, POLICY_VIOLATION, MESSAGE_TOO_BIG)),
@@ -53,12 +56,24 @@ NAMED_MESSAGES = tuple(
         for member in (*get_args(get_args(Command)[0]), *CONNECTION_EVENTS, *CONTROL_PLANE_EVENTS)
     )
 )
-"""The messages the doc must name: every command, and the connection and control-plane events."""
+"""The messages the concepts must name: every command, and the connection and control-plane
+events."""
+
+
+def test_a_section_runs_to_the_next_heading_of_its_level_or_above() -> None:
+    doc = "# Doc\n\n## A\n\nOne.\n\n### A1\n\nTwo.\n\n## B\n\nThree.\n"
+    assert find_section(doc, "A") == "\n\nOne.\n\n### A1\n\nTwo.\n\n"
+    assert find_section(doc, "Doc").endswith("Three.\n")
+
+
+def test_a_section_with_no_heading_is_not_found() -> None:
+    with pytest.raises(LookupError, match="no heading 'Codes'"):
+        find_section("# Doc\n\nCodes, but no heading.\n", "Codes")
 
 
 def code_tables(markdown: str) -> list[set[str]]:
-    """The first-column codes of each table in ``markdown``'s ``## Codes`` section, in order."""
-    section = markdown.split("\n## Codes\n", 1)[1].split("\n## ", 1)[0]
+    """The first-column codes of each table in ``markdown``'s ``Codes`` section, in order."""
+    section = find_section(markdown, "Codes")
     blocks = (set(CODE_ROW.findall(block)) for block in section.split("\n\n"))
     return [codes for codes in blocks if codes]
 
@@ -155,21 +170,21 @@ def test_a_codes_section_without_two_tables_is_a_problem() -> None:
     ]
 
 
-def test_protocol_doc_tables_list_every_code() -> None:
-    problems = code_table_problems(PROTOCOL_DOC.read_text())
-    assert not problems, f"docs/protocol.md's code tables are wrong: {'; '.join(problems)}"
+def test_the_codes_concept_tables_list_every_code() -> None:
+    problems = code_table_problems(read_concept("codes.md"))
+    assert not problems, f"docs/protocol/codes.md's tables are wrong: {'; '.join(problems)}"
 
 
-def test_protocol_doc_says_a_refusal_may_carry_internal() -> None:
-    section = PROTOCOL_DOC.read_text().split("\n## Command outcomes\n", 1)[1].split("\n## ", 1)[0]
+def test_the_outcomes_concept_says_a_refusal_may_carry_internal() -> None:
+    section = find_section(read_concept("outcomes.md"), "Command outcomes")
     refused = re.search(r"`CommandRefused` says why in `code`,[^.]*\.", section)
     assert refused is not None
     assert f"`{INTERNAL}`" in refused.group()
 
 
 def transport_problems(markdown: str) -> list[str]:
-    """The transport phrases ``markdown``'s ``## Transport`` section doesn't say."""
-    section = markdown.split("\n## Transport\n", 1)[1].split("\n## ", 1)[0]
+    """The transport phrases ``markdown``'s ``Transport`` section doesn't say."""
+    section = find_section(markdown, "Transport")
     flat = " ".join(section.split())
     return [f"it doesn't say {phrase}" for phrase in TRANSPORT_PHRASES if phrase not in flat]
 
@@ -188,9 +203,9 @@ def test_a_transport_phrase_only_outside_the_section_is_a_problem() -> None:
     assert transport_problems(doc) == [f"it doesn't say code {GOING_AWAY}"]
 
 
-def test_protocol_doc_transport_states_the_transport_constants() -> None:
-    problems = transport_problems(PROTOCOL_DOC.read_text())
-    assert not problems, f"docs/protocol.md's Transport section is wrong: {'; '.join(problems)}"
+def test_the_transport_concept_states_the_transport_constants() -> None:
+    problems = transport_problems(read_concept("transport.md"))
+    assert not problems, f"docs/protocol/transport.md is wrong: {'; '.join(problems)}"
 
 
 def unnamed_messages(markdown: str, names: tuple[str, ...] = NAMED_MESSAGES) -> list[str]:
@@ -217,6 +232,25 @@ def test_named_messages_hold_the_commands_and_both_event_groups() -> None:
     assert len(NAMED_MESSAGES) == len(set(NAMED_MESSAGES))
 
 
-def test_protocol_doc_names_every_command_and_grouped_event() -> None:
-    missing = unnamed_messages(PROTOCOL_DOC.read_text())
-    assert not missing, f"docs/protocol.md never mentions {', '.join(missing)} in backticks"
+def test_messages_named_only_across_several_concepts_are_named(tmp_path: Path) -> None:
+    half = len(NAMED_MESSAGES) // 2
+    (tmp_path / "a.md").write_text(" ".join(f"`{name}`" for name in NAMED_MESSAGES[:half]))
+    (tmp_path / "b.md").write_text(" ".join(f"`{name}`" for name in NAMED_MESSAGES[half:]))
+    assert unnamed_messages(read_concepts(tmp_path)) == []
+
+
+def test_a_message_named_only_in_the_area_index_is_unnamed(tmp_path: Path) -> None:
+    (tmp_path / "index.md").write_text("- [Stopping work](stopping-work.md): `CancelTurn`.\n")
+    (tmp_path / "stopping-work.md").write_text("# Stopping work\n")
+    assert unnamed_messages(read_concepts(tmp_path), ("CancelTurn",)) == ["CancelTurn"]
+
+
+def test_the_concepts_with_a_message_no_longer_named_leave_it_unnamed(tmp_path: Path) -> None:
+    for concept in PROTOCOL_DOCS.glob("*.md"):
+        (tmp_path / concept.name).write_text(concept.read_text().replace("`Watch", "Watch"))
+    assert unnamed_messages(read_concepts(tmp_path)) == ["Watch"]
+
+
+def test_the_concepts_name_every_command_and_grouped_event() -> None:
+    missing = unnamed_messages(read_concepts())
+    assert not missing, f"docs/protocol/ never mentions {', '.join(missing)} in backticks"
