@@ -32,6 +32,7 @@ from orbit.agent.domain.consultations import CANCELLED, failed
 from orbit.agent.domain.depth_notes import (
     DepthNotes,
     change_depth,
+    drop_depth_notes,
     hear_depth,
     place_depth_note,
     restored_depth,
@@ -333,10 +334,13 @@ class PlannerChat:
         self, turn_id: str, prompt: str, settings: Settings
     ) -> AsyncIterator[Event]:
         """Turn ``turn_id`` again, in a fresh conversation, after its TurnStarted is out, in the
-        directory made for the one it replaces, as it needs no other."""
+        directory made for the one it replaces, as it needs no other; it hears the notes saved
+        but those of a change to its depth, which it hears from its instructions."""
         assert self._agent is not None  # It was opened to try resuming.
         self._desk.agents.launcher(self._role).set_conversation(self._agent.id, None)
         self._told = None  # A fresh conversation hasn't heard the steps.
+        self._notes = list(drop_depth_notes(self._notes))
+        self._depth_notes = DepthNotes()
         yield Notice(message=resume_failed_note(self._role))
         async for event in self._converse(turn_id, prompt, settings):
             if not isinstance(event, TurnStarted):

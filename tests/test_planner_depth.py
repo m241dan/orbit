@@ -10,7 +10,7 @@ import pytest
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import AgentLaunch, Reply
+from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
 from orbit.agent.domain.roles import Role, depth_note
 from orbit.agent.domain.sessions import SavedConversation, SessionRecord
 from orbit.agent.domain.verification import steps_note
@@ -33,6 +33,7 @@ from orbit.protocol import (
     SetPlannerDepth,
     Settings,
     Snapshot,
+    TurnEndReason,
     TurnStarted,
     UpdateSettings,
 )
@@ -40,6 +41,7 @@ from tests.agent_fakes import (
     OWNER,
     ROLES,
     WORKSPACE,
+    Call,
     FakeStore,
     ScriptedLauncher,
     agents_for,
@@ -57,7 +59,7 @@ from tests.agent_fakes import (
 )
 from tests.attach_fakes import outcome, snapshot_in, stored, viewing, workspace
 from tests.connection_helpers import joined, received, say
-from tests.session_builders import last_of, opened, saved, store_with
+from tests.session_builders import last_of, on_claude, opened, saved, store_with
 
 DEPTHS: Mapping[PlannerDepth, str] = {
     "technical": "## Depth: technical\n\nAsk about the design too.",
@@ -547,3 +549,29 @@ async def test_a_conversation_from_another_runtime_saves_its_depth_note_as_it_wa
     await pick(session, "technical")
     await session.close()
     assert store.last.planner_notes == record.planner_notes
+
+
+async def resume_lost(call: Call) -> TurnEndReason:
+    raise ResumeFailed("No conversation found with session ID: saved-1")
+
+
+@pytest.mark.parametrize(
+    ("depth", "heard"),
+    [
+        ("product", "And then."),
+        ("technical", f"{depth_note('product', 'technical')}\n\nAnd then."),
+    ],
+    ids=["back to the depth in effect", "to another depth"],
+)
+async def test_a_conversation_started_as_the_saved_one_cannot_resume_hears_no_depth_note(
+    depth: PlannerDepth, heard: str
+) -> None:
+    record = await noted_record(on_claude("saved-1"))
+    session, launcher = picking_session(ROLES, store=store_with(record), new_id=lambda: "new")
+    launcher.planner_turns = [resume_lost, chats, chats]
+    await opened(session, ActivateSession(session=record.id))
+    await plan(session, "Go on.")
+    await pick(session, depth)
+    await plan(session, "And then.")
+    await session.close()
+    assert prompts(launcher) == [f"{steps_note(())}\n\nFirst.\n\nLast.\n\nGo on.", heard]
