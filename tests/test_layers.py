@@ -101,6 +101,8 @@ def test_a_user_config_setting_a_removed_table_is_told_to_set_up_verification_wi
         ({"verify": False}, "roles.verify"),
         ({"coder": {"skills": ["code-style"]}}, "roles.coder.skills"),
         ({"skills": ["code-style"]}, "roles.skills"),
+        ({"planner": {"verify": False}}, "roles.planner.verify"),
+        ({"planner": {"depth": "product", "skills": ["x"]}}, "roles.planner.skills"),
     ],
 )
 def test_any_other_role_field_belongs_in_the_project_file(
@@ -119,6 +121,7 @@ def test_any_other_role_field_belongs_in_the_project_file(
     [
         ({"effort": "extreme"}, "roles.effort"),
         ({"coder": {"effort": "ultracode"}}, "roles.coder.effort"),
+        ({"planner": {"effort": "ultracode"}}, "roles.planner.effort"),
     ],
 )
 def test_an_effort_claude_doesnt_offer_is_refused_listing_those_it_does(
