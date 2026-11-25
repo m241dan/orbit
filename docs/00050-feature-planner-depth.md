@@ -38,7 +38,10 @@ Different users want different things from the planner. Some want a say in every
 22. E9: A session saved before this feature is opened → its depth is `default`.
 23. E10: A session saved with a depth is opened by an older orbit → refused with its usual "written by a newer orbit" message, since the session format version goes up.
 24. E11: `depth` is set on a role other than the planner, or for every role in the user config's `[roles]` → it's a config error: depth applies only to the planner.
-25. E12: The planner is disabled, or this orbit is read-only → the depth change is refused, as a settings change is in the same modes.
+25. E12: The planner is disabled, or this orbit is read-only → the depth is still picked: a depth is picked whenever the planner's settings can be set. A read-only view of a saved session → the depth change is refused, as a settings change is.
+
+   Amended: this first said the change was refused while the planner is disabled or the orbit is read-only, on the premise that a settings change was. `UpdateSettings` for the planner is accepted in both and refused only in a read-only view of a saved session, so the depth now follows how settings behave.
+
 26. E13: A second TUI is connected to the same session → it sees the change at once, on the prompt's settings line.
 
 ## Decided for the user
