@@ -9,6 +9,7 @@ from orbit.agent.domain.layers import (
     PACKAGE,
     Layer,
     PersonalRoleError,
+    PlannerFields,
     ProjectRoles,
     RoleFields,
     UserRoles,
@@ -73,7 +74,7 @@ def test_the_user_configs_roles_table_sets_model_and_effort_for_every_role() -> 
 
 def test_a_user_configs_role_table_sets_that_roles_model_and_effort() -> None:
     roles = user({"roles": {"model": "haiku", "planner": {"model": "opus", "effort": "max"}}})
-    assert roles.named == {PLANNER: RoleFields(model="opus", effort="max")}
+    assert roles.named == {PLANNER: PlannerFields(model="opus", effort="max")}
     assert roles.every == RoleFields(model="haiku")
 
 
@@ -131,7 +132,7 @@ def test_an_effort_claude_doesnt_offer_is_refused_listing_those_it_does(
 def test_the_user_configs_roles_table_sets_the_runtime_for_every_role_and_for_one() -> None:
     roles = user({"roles": {"runtime": "claude", "planner": {"runtime": "claude"}}})
     assert roles.every == RoleFields(runtime="claude")
-    assert roles.named == {PLANNER: RoleFields(runtime="claude")}
+    assert roles.named == {PLANNER: PlannerFields(runtime="claude")}
 
 
 @pytest.mark.parametrize(
@@ -263,14 +264,24 @@ def test_every_problem_with_the_user_configs_roles_is_named_on_a_line_of_its_own
 # The planner's depth in the user config
 
 
+PLANNER_SAMPLE = {"model": "opus", "effort": "high", "runtime": "claude", "depth": "product"}
+"""A valid value for each field the user config sets for the planner."""
+
+
 def test_the_user_configs_planner_table_sets_the_planners_depth() -> None:
     roles = user({"roles": {PLANNER: {"model": "opus", "depth": "product"}}})
-    assert roles.planner_depth == "product"
-    assert roles.named == {PLANNER: RoleFields(model="opus")}
+    assert roles.named == {PLANNER: PlannerFields(model="opus", depth="product")}
 
 
 def test_a_user_config_setting_no_depth_leaves_the_planners_unset() -> None:
-    assert user({"roles": {PLANNER: {"model": "opus"}}}).planner_depth is None
+    planner = user({"roles": {PLANNER: {"model": "opus"}}}).named[PLANNER]
+    assert isinstance(planner, PlannerFields) and planner.depth is None
+
+
+def test_every_field_of_the_planners_model_is_accepted_in_its_user_config_table() -> None:
+    assert PLANNER_SAMPLE.keys() == PlannerFields.model_fields.keys()
+    roles = user({"roles": {PLANNER: PLANNER_SAMPLE}})
+    assert roles.named == {PLANNER: PlannerFields.model_validate(PLANNER_SAMPLE)}
 
 
 @pytest.mark.parametrize(

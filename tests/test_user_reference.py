@@ -166,8 +166,7 @@ def test_uncommented_role_examples_set_the_planners_model_and_a_personal_role(
 ) -> None:
     roles = read_user_roles(config_dir, BUILT_IN_ROLE_NAMES)
     assert roles.every == RoleFields()
-    assert roles.named == {"planner": RoleFields(model="opus")}
-    assert roles.planner_depth == "product"
+    assert roles.named == {"planner": PlannerFields(model="opus", depth="product")}
     helper = roles.personal["helper"]
     assert helper.instructions == HELPER_INSTRUCTIONS
     assert (helper.lane, helper.workspace, helper.merge, helper.verify) == (

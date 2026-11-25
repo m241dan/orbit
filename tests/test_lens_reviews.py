@@ -414,7 +414,10 @@ async def test_a_lens_taken_off_the_board_counts_as_ended() -> None:
     await start(session)
     events: list[Event] = []
     collecting = asyncio.ensure_future(settle(session, events))
-    await eventually(lambda: any(len(tasks) == 3 for tasks in boards(events)))
+    # The tests lens has no script, so it ends in error; a task can't be removed while it runs.
+    await eventually(
+        lambda: any(t.id == "3" and t.status == "error" for tasks in boards(events) for t in tasks)
+    )
     await send(session, RemoveTask(task_id="3"))
     await eventually(lambda: [t.id for t in boards(events)[-1]] == ["1", "2"])
     gate.set()

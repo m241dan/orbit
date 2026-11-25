@@ -25,6 +25,7 @@ from orbit.agent.domain.config_errors import (
 from orbit.agent.domain.role_lanes import role_clashes, with_enabled_consults
 from orbit.agent.domain.role_runtimes import check_runtimes
 from orbit.agent.domain.roles import (
+    DEPTH_DESCRIPTION,
     ONLY_THE_PLANNER,
     ROLE_KEYS,
     ROLE_TABLES,
@@ -92,11 +93,7 @@ class PlannerFields(RoleFields):
     its ``depth``, ``None`` if it doesn't set it."""
 
     depth: PlannerDepth | None = Field(
-        default=None,
-        description=(
-            'How deep the planner\'s questions go: "technical", "behaviour" or "product";'
-            " over the project's."
-        ),
+        default=None, description=f"{DEPTH_DESCRIPTION}; over the project's."
     )
 
 
@@ -110,17 +107,16 @@ MERGING_NEEDS = frozenset({"verify", "workspace"})
 @dataclass(frozen=True)
 class UserRoles:
     """The role fields the user config in ``layer`` sets: those for ``every`` role, and those
-    for each role it ``named``; the ``personal`` roles it defines whole, by name; the
-    ``servers`` it overrides, its ``[mcp]`` table as it gives it, which merging the servers
-    validates (see :func:`~orbit.agent.domain.mcp_servers.merge_servers`); and the
-    ``planner_depth`` it sets, if any."""
+    for each role it ``named``, the planner's as :class:`PlannerFields`, with its depth; the
+    ``personal`` roles it defines whole, by name; and the ``servers`` it overrides, its
+    ``[mcp]`` table as it gives it, which merging the servers validates (see
+    :func:`~orbit.agent.domain.mcp_servers.merge_servers`)."""
 
     layer: Layer
     every: RoleFields = field(default_factory=RoleFields)
     named: Mapping[str, RoleFields] = field(default_factory=dict)
     personal: Mapping[str, Role] = field(default_factory=dict)
     servers: object = field(default_factory=dict)
-    planner_depth: PlannerDepth | None = None
 
 
 NO_USER_ROLES = UserRoles(Layer("user"))
@@ -184,12 +180,16 @@ class _UserConfig(BaseModel):
 
 
 class _UserRoles(BaseModel):
+    """The user config's ``[roles]`` as :func:`_sorted` sorts it: the fields for ``every`` role;
+    those ``named`` for each role but the planner; the ``planner``'s table, by its name, if it
+    sets one, so that a problem in it is found at its key; and the ``personal`` roles."""
+
     model_config = ConfigDict(frozen=True)
 
     every: RoleFields
     named: dict[RoleName, RoleFields]
+    planner: dict[str, PlannerFields]
     personal: dict[RoleName, Role]
-    planner_depth: PlannerDepth | None = None
 
 
 def load_user_roles(data: dict[str, Any], layer: Layer, built_in: Collection[str]) -> UserRoles:
@@ -221,10 +221,11 @@ def load_user_roles(data: dict[str, Any], layer: Layer, built_in: Collection[str
         roles = _UserRoles.model_validate(_sorted(table, built_in))
     except ValidationError as exc:
         raise ConfigError(_user_role_problems(exc)) from None
-    if problems := _unknown_runtimes(roles):
+    named = {**roles.named, **roles.planner}
+    user = UserRoles(layer, roles.every, named, roles.personal, data.get("mcp", {}))
+    if problems := _unknown_runtimes(user):
         raise ConfigError("\n".join(problems))
-    servers = data.get("mcp", {})
-    return UserRoles(layer, roles.every, roles.named, roles.personal, servers, roles.planner_depth)
+    return user
 
 
 def _refuse_project_tables(data: dict[str, Any]) -> None:
@@ -258,7 +259,7 @@ def _tables_with_depth(table: dict[str, Any]) -> list[str]:
     ]
 
 
-def _unknown_runtimes(roles: _UserRoles) -> list[str]:
+def _unknown_runtimes(roles: UserRoles) -> list[str]:
     """Why each runtime the user config's ``roles`` give that this version of orbit doesn't
     know is refused, naming its key, in order: for every role, for each, then each personal
     role's."""
@@ -289,40 +290,41 @@ def runs_on_shared_runtime(name: str, user: UserRoles, layers: Mapping[str, Laye
 
 def _sorted(table: dict[str, Any], built_in: Collection[str]) -> dict[str, dict[str, Any]]:
     """The user config's ``[roles]`` ``table`` sorted into its values for every role, its
-    tables of fields for one role, its personal roles' tables, and the planner's depth, if it
-    sets one, as :class:`_UserRoles` takes them."""
+    tables of fields for one role, the planner's apart, and its personal roles' tables, as
+    :class:`_UserRoles` takes them."""
     every = {key: value for key, value in table.items() if not isinstance(value, dict)}
     tables = {key: value for key, value in table.items() if isinstance(value, dict)}
-    others, depth = _planner_depth_apart(tables)
-    return {"every": every, **_role_tables(others, built_in), **depth}
-
-
-def _planner_depth_apart(
-    tables: dict[str, dict[str, Any]],
-) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    """The user config's role ``tables`` with the planner's ``depth`` taken out, and that depth
-    as :class:`_UserRoles` takes it; the ``tables`` as they are, and nothing, if it sets none."""
-    planner = tables.get(PLANNER, {})
-    if "depth" not in planner:
-        return tables, {}
-    without = {key: value for key, value in planner.items() if key != "depth"}
-    return {**tables, PLANNER: without}, {"planner_depth": planner["depth"]}
+    return {"every": every, **_role_tables(tables, built_in)}
 
 
 def _role_tables(
     tables: dict[str, dict[str, Any]], built_in: Collection[str]
 ) -> dict[str, dict[str, Any]]:
     """The user config's role ``tables``, by role name, sorted into those that set fields of
-    a role, ``named``, and those that define a ``personal`` role."""
+    a role, ``named``, but the ``planner``'s, and those that define a ``personal`` role."""
     personal = {name: fields for name, fields in tables.items() if _defines(name, fields, built_in)}
     named = {name: fields for name, fields in tables.items() if name not in personal}
-    return {"named": named, "personal": personal}
+    return {**_planner_apart(named), "personal": personal}
+
+
+def _planner_apart(named: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The user config's tables of fields for one role, ``named`` by role, with the planner's
+    apart from the others, as :class:`_UserRoles` takes them."""
+    others = {name: fields for name, fields in named.items() if name != PLANNER}
+    planner = {name: fields for name, fields in named.items() if name == PLANNER}
+    return {"named": others, "planner": planner}
 
 
 def _defines(name: str, fields: dict[str, Any], built_in: Collection[str]) -> bool:
     """Whether the user config's table of ``fields`` for role ``name`` defines a personal role:
-    the role isn't ``built_in``, and the table sets more than the fields bound to the machine."""
-    return name not in built_in and not fields.keys() <= MACHINE_FIELDS
+    the role isn't ``built_in``, and the table sets more than the user config sets for it."""
+    return name not in built_in and not fields.keys() <= _user_fields(name).model_fields.keys()
+
+
+def _user_fields(name: str) -> type[RoleFields]:
+    """The model of the fields the user config sets for role ``name``: the planner's own, or
+    those bound to the machine."""
+    return PlannerFields if name == PLANNER else RoleFields
 
 
 def _user_role_problems(error: ValidationError) -> str:
@@ -334,18 +336,10 @@ def _user_role_problems(error: ValidationError) -> str:
         if problem["type"] == "default_factory_not_called":
             continue
         # The first part is the table the roles were validated as: "roles", "every", "named",
-        # "personal" or "planner_depth".
+        # "planner" or "personal"; the rest is the key within [roles].
         table, *rest = problem["loc"]
-        problems.append(f"{_key(table, rest)}: {_why(problem, table)}")
+        problems.append(f"{dotted(('roles', *rest))}: {_why(problem, table)}")
     return "\n".join(problems)
-
-
-def _key(table: int | str, rest: list[int | str]) -> str:
-    """The dotted key in the user config of a problem found at ``rest`` in the ``table`` its
-    roles were validated as: the planner's depth is in the planner's table."""
-    if table == "planner_depth":
-        return f"roles.{PLANNER}.depth"
-    return dotted(("roles", *rest))
 
 
 def _why(problem: ErrorDetails, table: int | str) -> str:
@@ -439,7 +433,7 @@ def _check_hidden_depth(user: UserRoles, project: ProjectRoles) -> None:
     if the ``project`` gives the planner a depth it doesn't have and the ``user``'s depth
     replaces it; the project file is at fault, though the user's depth is the one in effect."""
     given = project.roles.get(PLANNER, {})
-    if user.planner_depth is None or not isinstance(given, dict) or "depth" not in given:
+    if _planners_depth(user) is None or not isinstance(given, dict) or "depth" not in given:
         return
     try:
         _DEPTH.validate_python(given["depth"])
@@ -568,18 +562,24 @@ def _layered(
 
 def _users_depth(name: str, user: UserRoles) -> dict[str, Any]:
     """The depth the ``user`` config sets for role ``name``: the planner's, if it sets one."""
-    if name != PLANNER or user.planner_depth is None:
-        return {}
-    return {"depth": user.planner_depth}
+    depth = _planners_depth(user)
+    return {"depth": depth} if name == PLANNER and depth is not None else {}
+
+
+def _planners_depth(user: UserRoles) -> PlannerDepth | None:
+    """The depth the ``user`` config sets in the planner's table, if any."""
+    planner = user.named.get(PLANNER)
+    return planner.depth if isinstance(planner, PlannerFields) else None
 
 
 def _users_own(name: str, user: UserRoles) -> dict[str, Any]:
     """The fields the ``user`` config sets for role ``name`` alone: its personal role's, if
-    it's one, or else those bound to the machine."""
+    it's one, or else those bound to the machine, the planner's depth left to its own layer."""
     personal = user.personal.get(name)
     if personal is not None:
         return _fields_set(personal)
-    return user.named.get(name, RoleFields()).model_dump(exclude_none=True)
+    own = user.named.get(name, RoleFields())
+    return own.model_dump(include=set(MACHINE_FIELDS), exclude_none=True)
 
 
 def _fields_set(role: Role) -> dict[str, Any]:

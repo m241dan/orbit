@@ -209,6 +209,11 @@ class RoleTools(_Config):
         return tools
 
 
+DEPTH_DESCRIPTION = 'How deep the planner\'s questions go: "technical", "behaviour" or "product"'
+"""What the planner's depth sets, as each place it can be set describes it, before what applies
+when it's unset."""
+
+
 class Role(_Config):
     instructions: str = Field(
         min_length=1,
@@ -261,11 +266,7 @@ class Role(_Config):
         ),
     )
     depth: PlannerDepth | None = Field(
-        default=None,
-        description=(
-            'How deep the planner\'s questions go: "technical", "behaviour" or "product";'
-            ' unset, "behaviour".'
-        ),
+        default=None, description=f'{DEPTH_DESCRIPTION}; unset, "behaviour".'
     )
     runtime: str = Field(
         default=DEFAULT_RUNTIME,
