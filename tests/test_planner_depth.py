@@ -57,7 +57,7 @@ from tests.agent_fakes import (
 )
 from tests.attach_fakes import outcome, snapshot_in, stored, viewing, workspace
 from tests.connection_helpers import joined, received, say
-from tests.session_builders import last_of, opened, saved, store_with, switching
+from tests.session_builders import last_of, opened, saved, store_with
 
 DEPTHS: Mapping[PlannerDepth, str] = {
     "technical": "## Depth: technical\n\nAsk about the design too.",
@@ -300,12 +300,30 @@ async def test_the_snapshot_carries_the_depth_picked_and_the_one_in_effect() -> 
     assert (picked.planner_depth, picked.planner_depth_in_effect) == ("product", "product")
 
 
-async def test_an_opened_session_asks_at_its_saved_depth() -> None:
-    session, _ = switching(store_with(saved("auth", planner_depth="product")))
-    events = await opened(session, ActivateSession(session="auth"))
+async def opened_after(
+    record: SessionRecord, picks: tuple[PlannerDepth, ...]
+) -> tuple[Snapshot, AgentLaunch]:
+    """The snapshot of a host whose planner's role sets the technical depth, that makes
+    ``picks`` and then opens ``record``, and how its planner is launched for the next turn."""
+    session, launcher = picking_session(store=store_with(record), new_id=lambda: "new")
+    for depth in picks:
+        await pick(session, depth)
+    events = await opened(session, ActivateSession(session=record.id))
+    await plan(session, "Go on.")
     await session.close()
-    snapshot = last_of(Snapshot, events)
+    return last_of(Snapshot, events), launcher.launches[-1]
+
+
+async def test_an_opened_session_asks_at_its_saved_depth() -> None:
+    snapshot, launch = await opened_after(saved("auth", planner_depth="product"), ())
     assert (snapshot.planner_depth, snapshot.planner_depth_in_effect) == ("product", "product")
+    assert launch.instructions.endswith(DEPTHS["product"])
+
+
+async def test_an_opened_session_saved_without_a_depth_drops_the_depth_picked_before() -> None:
+    snapshot, launch = await opened_after(saved("auth"), ("product",))
+    assert (snapshot.planner_depth, snapshot.planner_depth_in_effect) == (None, "technical")
+    assert launch.instructions.endswith(DEPTHS["technical"])
 
 
 async def test_a_saved_sessions_view_shows_its_saved_depth() -> None:
