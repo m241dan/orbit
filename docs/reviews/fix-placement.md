@@ -21,7 +21,7 @@ running, ahead of the first pending task. Only the suggestions at the front coun
 behind the plan's tasks doesn't hold a new one back.
 
 `super-merge-pass` files with `place = "end"`, at the end of the queue, as a merge pass of your own
-does unless its trigger sets `place` (see [Triggers](../../README.md#triggers)). A `place` other
+does unless its trigger sets `place` (see [A trigger's fields](../triggers/fields.md)). A `place` other
 than `next` or `end` is refused as the configuration loads, and on a trigger whose tasks can't
 suggest it has no effect.
 

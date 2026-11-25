@@ -15,7 +15,7 @@ The planner breaks the goal into small tasks, proposing each with `propose_task`
 required, and kept to one line). Its optional `skills`, a list of skill names, gives the task the
 skills its coder needs beyond its role's: the language and kind of the code it changes, and the
 project's skills that bear on it, which the planner chooses from the catalogue under `## Skills
-you can give tasks` in its instructions (see [Skills](../../README.md#skills)). The draft's
+you can give tasks` in its instructions (see [Delivering skills](../skills/delivery.md)). The draft's
 `skills` is that list, each name once, in the order given, and none without it; a name that isn't
 a skill refuses the whole call, adding nothing (`Task skills names pyton, which isn't a skill; the
 skills are application, code-style, …`).

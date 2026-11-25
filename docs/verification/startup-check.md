@@ -11,7 +11,7 @@ covers:
 # The startup check
 
 When orbit opens a workspace with at least one task check configured, the `startup-check` trigger
-(see [Triggers](../../README.md#triggers)) runs the task checks once in the background against the
+(see [The built-in triggers](../triggers/built-in.md)) runs the task checks once in the background against the
 base commit, so a broken setup shows up while you type your first prompt rather than on the first
 task; switching sessions doesn't run them again. It runs in a read-only snapshot of the base (the
 same kind reviews use, under `.git/orbit`), set up with the project's setup command first (see

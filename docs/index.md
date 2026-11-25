@@ -24,6 +24,10 @@ The Open Knowledge Format bundle of what orbit is and how it works, with the pla
   `orbit config show`.
 - [Runtimes](runtimes/index.md): what a role's agents may use, its workspace level and web access,
   and the MCP servers orbit proxies to them.
+- [Triggers](triggers/index.md): the events that start agents and check runs, the built-in
+  triggers, their fields, guards and variables, and schedules.
+- [Skills](skills/index.md): what a skill is, orbit's and the project's, mapping paths to skills,
+  and how agents get and read them.
 - [Plans](plans/index.md): the requirements records, newest first.
 
 ## Concepts

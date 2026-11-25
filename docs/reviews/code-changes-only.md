@@ -13,7 +13,7 @@ covers:
 
 Only the fit lens reviews every commit. The bugs, tests, logic, security and performance lenses
 review only commits that change code, as the `code-changed` guard on their triggers decides (see
-[Triggers](../../README.md#triggers)); code is a file under one of the `[[skills]]` entries'
+[Guards](../triggers/guards.md)); code is a file under one of the `[[skills]]` entries'
 `paths`, a file with a code extension, or a dependency or build manifest such as `pyproject.toml`
 or `uv.lock`.
 

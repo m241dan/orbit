@@ -23,7 +23,7 @@ output, verification and notices, and errors. How entries render, and moving thr
 The tabs above it narrow it: **All** shows everything, then come a pinned tab for each built-in
 role, labelled by its name: **planner**, **experimenter**, **coder** and **reviewer**, but that of
 a role whose agents start only from triggers with a `tab` (see
-[Triggers](../../README.md#triggers)), which with the shipped triggers leaves out **reviewer**, as
+[A trigger's fields](../triggers/fields.md)), which with the shipped triggers leaves out **reviewer**, as
 only `merge-pass` and `super-merge-pass` queue its tasks; then one for each tab the triggers name,
 labelled by it, with the shipped ones **review**, which the lens reviews, their merge passes and
 the fix reviews share, and **super-review**, which the super review's lenses and its merge pass

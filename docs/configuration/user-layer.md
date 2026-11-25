@@ -61,7 +61,7 @@ orbit knows the runtimes claude, kiro.`). A `[roles.<name>]` table names its rol
 does, with a plain name of letters, digits, `-` and `_`, and one that doesn't is refused, naming
 the file and the key. `[[skills]]` and `[triggers.<name>]` belong in the project's
 `.orbit/config.toml` too, and are refused as a role's field is (see
-[Skills](../../README.md#skills) and [Triggers](../../README.md#triggers)).
+[Mapping paths to skills](../skills/mapping.md) and [Changing and adding triggers](../triggers/configuring.md)).
 
 Your `config.toml` also adds aliases to a runtime's models (see
 [Models and their aliases](models.md)) and points the project's MCP servers at your machine's

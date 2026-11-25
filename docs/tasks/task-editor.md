@@ -20,7 +20,7 @@ access and effort, set in the task editor's seven fields:
   (`Coder · work`) and a personal role marked so (`helper · helper · personal`; see
   [Your personal roles](../configuration/personal-roles.md)), and `coder` for a new task.
 - **Skills**: the skills the task's agent gets beyond its role's (see
-  [Skills](../../README.md#skills)), typed on one line as comma-separated names
+  [A task's skills](../skills/task-skills.md)), typed on one line as comma-separated names
   (`python, application`), where the spaces around a name are ignored, a name typed twice counts
   once and an empty field names none, as a new task starts.
 - **Model**: picked as `ctrl+o` picks one (see

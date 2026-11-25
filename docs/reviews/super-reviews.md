@@ -13,7 +13,8 @@ covers:
 # Super reviews
 
 Every 10 commits by default (the `super-review` trigger's `every`, or `super_review_every`, its
-alias for this version; see [Triggers](../../README.md#triggers)), counting your own and the
+alias for this version; see
+[Changing and adding triggers](../triggers/configuring.md)), counting your own and the
 planner's commits, not those of suggested tasks, the `super-review` trigger reviews the **whole
 codebase** at the latest commit through three **super-review lenses**, one agent each: from one
 firing and one rendering of its template, it queues a task for each of the roles it lists, the
@@ -25,7 +26,7 @@ firing and one rendering of its template, it queues a task for each of the roles
 Starting from the project's shape, `docs/index.md` and its area indexes among it, each reads the
 commits since the last super review and a rotating sample of other code files (below) through its
 one lens skill, `review-style`, `review-drift` or `review-scaling`, each asking what has built up
-across commits (see [Skills](../../README.md#skills)), and reports findings with `report_finding`,
+across commits (see [Orbit's skills](../skills/shipped.md)), and reports findings with `report_finding`,
 as a per-commit lens does (see [Lens reviews](lens-reviews.md)), rather than filing tasks. Where
 code and a concept disagree, the concept is the suspect, unless the code contradicts a decision a
 plan in `docs/plans/` records (`done` or `in-progress`), when the code is.
@@ -56,7 +57,7 @@ It then lists, under `Sampled files (read these too):`, a sample of up to `super
 other code files (default 10; 0 for none), sorted: files git tracks at the reviewed commit with a
 source extension (`.py`, `.pyi`, `.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`, `.hpp`, `.rs`, `.go`,
 `.java`, `.kt`, `.js`, `.jsx`, `.ts`, `.tsx`, `.cs`, `.swift` or `.rb`), within the `[[skills]]`
-paths when any are mapped (see [Skills](../../README.md#skills)), and not among the files the
+paths when any are mapped (see [Mapping paths to skills](../skills/mapping.md)), and not among the files the
 commits since changed, so the rest of the code comes up for review too; with none eligible, or when
 git can't list the files, there's no sample.
 

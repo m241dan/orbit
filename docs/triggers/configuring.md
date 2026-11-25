@@ -1,0 +1,82 @@
+---
+type: concept
+title: Changing and adding triggers
+description: How .orbit/config.toml changes a shipped trigger or adds one, what's refused as it loads, and the super_review_every alias.
+covers:
+  - src/orbit/agent/domain/triggers.py
+  - src/orbit/agent/domain/config.py
+  - src/orbit/agent/domain/layers.py
+  - src/orbit/agent/external/built_in_triggers.py
+  - src/orbit/agent/external/reference/config.toml
+---
+
+# Changing and adding triggers
+
+The project file's `[triggers.<name>]` changes the fields it sets of a shipped trigger, the rest
+staying the package's, or adds a trigger of its own after the shipped ones:
+
+```toml
+[triggers.super-review]
+every = 5                       # a super review every 5 commits; the rest as shipped
+
+[triggers.tidy-up]
+on = "task_finished"
+role = "coder"
+prompt = "triggers/tidy.md"     # .orbit/triggers/tidy.md
+```
+
+Your `config.toml` can't set triggers, as they'd differ by machine: a `[triggers.<name>]` there is
+refused, naming the file (`triggers: belongs in the project's .orbit/config.toml; …`). A trigger's
+name is a plain name, as a role's is.
+
+The reference config shows each shipped trigger's table commented out after the roles, every
+field under its description, and `orbit config show triggers.bugs-review` lists one trigger's
+fields with their layers (see
+[Seeing the configuration in effect](../configuration/config-show.md)).
+
+## What's refused
+
+A trigger is refused at load, naming the file, the trigger, the field and the value, for an
+unknown event, role, guard or `when` field
+(`triggers.tidy-up.role: tidier isn't a role; the roles are planner, experimenter, coder, …`), a
+variable its event doesn't give (`triggers.tidy-up.prompt: {diff} isn't a variable of
+task_finished; its variables are {trigger}.`), `every` without `on = "commits"`, `manual = true`
+without a `label`, neither a role nor `checks` or both, a role without a prompt, or `checks` with
+one. A list of roles names each one that isn't a role on a line of its own, once however often
+it's listed, and refuses a role listed more than once (`triggers.tidy-up.role: style-reviewer is
+listed twice.`); an empty one is refused (`triggers.tidy-up.role: a list of roles names at least
+one.`).
+
+So is `review-rounds` on a trigger that isn't on `task_landed`
+(`triggers.tidy-up.guards: review-rounds needs on = "task_landed".`), as is `code-changed`
+(`triggers.tidy-up.guards: code-changed needs on = "task_landed".`), and `raised-finding` on a
+trigger that isn't guarded by `review-rounds` and on `task_landed`, since only those hear a
+batch's review (`triggers.tidy-up.guards: raised-finding needs review-rounds and on =
+"task_landed".`), or on one running a set, which has no role to narrow
+(`triggers.tidy-up.guards: raised-finding needs a role; a trigger running a set has none.`).
+
+So is a `when` value its field never takes, alone or in a list: a `role` that isn't one (a
+disabled one is), a `verification` other than `configured` or `missing`
+(`triggers.tidy-up.when: missng isn't a value of verification; its values are configured,
+missing.`), a `findings` other than `some` or `none`, or a `review` other than `commit`, `batch`,
+`super` or `set` on `reviews_finished`, or other than `commit` or `batch` on `task_landed`
+(`triggers.tidy-up.when: nothing isn't a value of review; its values are commit, batch.`), or a
+`status` other than `passed` or `failed` on `set_finished` (`triggers.mutation-report.when: maybe
+isn't a value of status; its values are passed, failed.`), while `origin`, `step`,
+`task_finished`'s `status` and `set_finished`'s `set` take any value: a `set` naming no set, as
+after a rename, simply never matches. `verification = "off"`, which only `--no-verify` gave before
+it was removed, is refused as removed (`triggers.tidy-up.when.verification = "off" was removed:
+set up verification with the planner.`). The `tab`, `place`, `paths` and `cron` fields' refusals
+are with their fields (see [A trigger's fields](fields.md), [Path filters](paths.md) and
+[Scheduled triggers](schedules.md)).
+
+A trigger whose role is disabled loads, and never fires; one listing roles fires while any of them
+is enabled.
+
+## `super_review_every`
+
+`super_review_every` stays for this version as an alias for `[triggers.super-review] every`: set
+in `.orbit/config.toml`, it's the super review's `every` unless the trigger sets its own, which
+wins, and either way the workspace's startup notices say
+`super_review_every is moving to [triggers.super-review] every; set it there.`. The super review
+falls due every `every` commits, as [Super reviews](../reviews/super-reviews.md) says.

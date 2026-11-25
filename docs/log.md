@@ -44,3 +44,8 @@
   runtimes; [A role's fields](configuration/role-fields.md) also lists `model`, `verify` and
   `timeout_minutes`, which the README's list left out. The built-in roles table the tests read is
   now in [Roles](configuration/roles.md).
+- Migrated the trigger and skill docs into the [triggers](triggers/index.md) and
+  [skills](skills/index.md) areas: README's Triggers and Skills sections, split into concepts with
+  the still-true decisions of those areas' plans folded in. The built-in triggers table the tests
+  read is now [The built-in triggers](triggers/built-in.md), and the reference config's short form
+  of the reviewer's skills follows the code, `11 of orbit's own`.

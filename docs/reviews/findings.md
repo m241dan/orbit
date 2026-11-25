@@ -28,7 +28,7 @@ review has already reported 10 findings, the most allowed.`).
 
 Once every finding role's task of a review has ended, however it ended (finished, gave up, failed,
 stopped or removed), the review raises `reviews_finished`, once (see
-[Triggers](../../README.md#triggers)): `findings = "some"` if they reported any, else `"none"`, and
+[Events](../triggers/events.md)): `findings = "some"` if they reported any, else `"none"`, and
 `review` saying what it reviewed. A trigger on it, such as a [merge pass](merge-pass.md), queues its
 task into the review, so its `suggest_task` files into the review's batch under the same cap, and
 the batch keeps filling until those tasks have ended too, or closes at once if none was queued, as a

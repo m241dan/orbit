@@ -57,7 +57,7 @@ may report blocking findings, how hard its agents think and what they run on:
   after its conversation's last turn, 24 by default; it must be a number more than 0 and at most
   23,999,999,999 (the hours a timedelta holds).
 - `skills`: the skills its agents get, by name, orbit's own or the project's in `.orbit/skills/`
-  (see [Skills](../../README.md#skills)); none by default, but the built-in roles get those in the
+  (see [Orbit's skills](../skills/shipped.md)); none by default, but the built-in roles get those in the
   table of [Roles](roles.md). A project's list replaces a built-in role's whole, so
   `[roles.reviewer] skills = ["code-style"]` gives the reviewer just `code-style`, and `skills = []`
   none. Every skill a role names must be one, whether the role is built in, yours or the

@@ -42,7 +42,7 @@ Three parts of the file make up the checks (see [Verification steps](steps.md) a
 - `[triggers]`: what runs each named set, every so many commits (`on = "commits"`, `every = 10`,
   `checks = "<set>"`) or by hand, and the `set_finished` triggers that hand a set's failures to a
   lens, such as mutation testing to `tests-reviewer` and benchmarks to `scaling-reviewer`, with a
-  prompt of their own (see [Triggers](../../README.md#triggers)).
+  prompt of their own (see [Triggers](../triggers/triggers.md)).
 
 The task that writes them lands unverified, as no checks were configured when it ran, and orbit
 picks the checks up as it lands: from the next task on, tasks are verified with the new task checks

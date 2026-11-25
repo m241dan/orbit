@@ -1,0 +1,62 @@
+---
+type: concept
+title: Guards
+description: The named rules that may hold a trigger back, review-rounds, raised-finding, not-queued, dedupe, suggestions-pending and code-changed.
+covers:
+  - src/orbit/agent/domain/triggers.py
+  - src/orbit/agent/domain/code_changes.py
+  - src/orbit/agent/application/triggers.py
+  - src/orbit/agent/application/review_lane.py
+---
+
+# Guards
+
+A trigger's `guards` name the rules that may hold it back:
+
+- `review-rounds`: today's review rounds and batches decide whether there's a review and what it
+  reviews (see [Batches and rounds](../reviews/batches.md)): the commit that landed, if it's from
+  your task or the planner's, or a batch's commits once its last task has finished, landed or
+  not, which fires the triggers it guards with no task causing it; it holds the trigger back
+  otherwise, as while review is paused. Its task gets the skills of the tasks it reviews, and is
+  booked into that review, so it guards only triggers on `task_landed`; it may guard any number
+  of them, of any roles, each task they queue for one review booked into it, sharing its batch. A
+  batch's review fires them on `task_landed` with `review = "batch"`, where a landing's own gives
+  `review = "commit"`, so `when = { review = "batch" }` takes batch reviews only.
+- `raised-finding`: on a batch's review, holds the trigger back unless its role raised a finding
+  that the merge pass filed, or merged, into one of the batch's tasks, a fix that joined the batch
+  carrying the findings of the task it fixes; it holds nothing back on a landing's own review, or
+  on any other event. A trigger listing roles queues, on a batch's review, only for those of them
+  that raised one, as `super-fix-review` does for the super review's lenses. A trigger of your own
+  without it hears every batch's review, as `bugs-review` and `tests-review` do.
+- `not-queued`: holds the trigger back while a task of its role, or of any role of its list, is
+  still to run or running.
+- `dedupe`: holds the trigger back while a task still to run or running has the first line its
+  task would have.
+- `suggestions-pending`: holds the trigger back while a task the reviews queued is pending or
+  running: a review orbit queued, a task booked as a review (see
+  [Reviews orbit queued](../reviews/booked-reviews.md)), a project's own `commits` trigger's
+  included, whatever its role, or a task in a review's batch, a suggestion or a fix of one; so the
+  super review waits for the work its last suggestions, or another trigger's, are about to do. A
+  `reviewer` task that isn't booked, such as one from a trigger on `task_finished`, doesn't hold
+  it back.
+- `code-changed`: on `task_landed`, holds the trigger back when nothing the commit changed, or any
+  of a batch's commits did, is code: a file under one of the `[[skills]]` entries' `paths` (see
+  [Mapping paths to skills](../skills/mapping.md); a project without entries uses the other two),
+  a file with a code extension (those a super review samples, `.py`, `.rs`, `.ts` and the like),
+  or a dependency or build manifest, by its name at any depth: `pyproject.toml`, `uv.lock`,
+  `poetry.lock`, `Pipfile`, `Pipfile.lock`, `setup.cfg`, `requirements*.txt`, `package.json`,
+  `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.toml`, `Cargo.lock`, `go.mod`,
+  `go.sum`, `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, `conanfile.txt`, `meson.build`,
+  `Makefile`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `Gemfile`, `Gemfile.lock`,
+  `Dockerfile` and `Containerfile`. A deleted or renamed file counts as changed. A trigger that
+  sets its own `paths` is decided by them alone (see [Path filters](paths.md)). The conversation
+  says what it held back, once per landing, naming each held trigger's roles, a lens without its
+  `-reviewer` suffix, and the task by its title (`Skipped the bugs and tests reviews of "Fix the
+  parser": it changed no code.`), or a batch's first task and how many more (`… of "Fix the
+  parser" and 2 more: …`); reviews raised again quietly as a session loads say nothing. Git is
+  asked what changed only while a trigger it guards listens, and if it can't say, the trigger
+  fires, as with `paths` (see [Reviewing only code changes](../reviews/code-changes-only.md)).
+
+A `commits` trigger's guards are judged before its task's prompt is rendered, so `dedupe` holds
+none back. Where each guard may go, and what's refused, is in
+[Changing and adding triggers](configuring.md).

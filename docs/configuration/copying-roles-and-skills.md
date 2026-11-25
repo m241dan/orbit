@@ -41,7 +41,7 @@ appends get their lines. How a role's `instructions` are read is in
 
 ## `--skill`
 
-`--skill <name>` copies the files of one of orbit's skills (see [Skills](../../README.md#skills))
+`--skill <name>` copies the files of one of orbit's skills (see [Orbit's skills](../skills/shipped.md))
 to `.orbit/skills/<name>/` for you to edit, every file at any depth but hidden ones, making the
 folders it needs and leaving a file already there as it is. Repeat it for more skills
 (`--skill python --skill cpp`); it prints, skill by skill in the order given, that it copied the

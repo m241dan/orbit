@@ -40,6 +40,6 @@ With `--json` it's one JSON object, `{"skills": {"cpp": {"planner": "—", "code
 It shows the whole map, so `--skills` with a `KEY` or `--full` stops with status 2 and
 `--skills shows the whole map; it takes no key or --full.`
 
-How role, task and path skills combine is in [Skills](../../README.md#skills); the
+How role, task and path skills combine is in [Delivering skills](../skills/delivery.md); the
 [skills add to the mapping plan](../plans/00045-feature-skills-add-to-mapping.md) records the
 requirements.

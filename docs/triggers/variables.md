@@ -1,0 +1,76 @@
+---
+type: concept
+title: Template variables
+description: What each variable a trigger's prompt template can use holds, and how lists and empty paragraphs render.
+covers:
+  - src/orbit/agent/domain/triggers.py
+  - src/orbit/agent/domain/reviews.py
+  - src/orbit/agent/domain/review_sample.py
+  - src/orbit/agent/application/triggers.py
+  - src/orbit/agent/application/review_lane.py
+  - src/orbit/agent/external/triggers/*.md
+---
+
+# Template variables
+
+A trigger's prompt is a template, each variable its name in braces; which event gives which is in
+[Events](events.md). Every event also gives `{trigger}`, the trigger's name, and a trigger you fire
+yourself gives its event's variables, as the super review gives those of `commits`.
+
+## A landing's and a review's
+
+`{commit}` is the commit landed or reviewed, its first 7 characters; `{task}` the task whose work
+landed (for a batch's review, the tasks it reviews), and `{task_skills}` the skills its list
+names, apart by commas; `{title}` the review task's first line (`Review commit 0123abc`, or
+`Review the 2 commits made for review batch-1`); `{diff}` the commits' messages and diffs,
+trimmed past 30000 characters.
+
+A review role's task booked into a review gets them as it starts: git is asked for them then.
+Until then, the task list and the saved session show
+`(The diff of the reviewed commits is quoted here as the review starts.)` in their place, and they
+keep showing it after. Any other task quoting `{diff}`, such as a coder's a review trigger queues,
+gets the diff as it's queued; git is asked for it then only if such a task quotes it. If git can't
+show it, the task goes ahead, quoting `(Git couldn't show the diff of the reviewed commits: <why>)`
+in its place, and the triggers on the landing still fire and queue their tasks.
+
+`{missing}` is a line for each task of the reviewed batch that ended without landing a commit;
+`{cap}` the suggestions the review may make; `{queued}` the tasks still queued or running,
+`{landed_since}` the commits landed since the reviewed one, as they stand when the review starts
+(its task is rendered again from its template then, the other variables as they were when it was
+queued), and `{since_commits}`, `{changed_files}` and `{sample}` the super review's lists, each
+under its heading as [Super reviews](../reviews/super-reviews.md) describes.
+
+## A finished review's
+
+On `reviews_finished`, `{title}` is the merge's first line (`Merge the findings of the review of
+commit 1a2b3c4`, `Merge the findings of the review of the 3 commits made for review batch-2`, or
+`Merge the findings of the super review at 1a2b3c4`, or, for a set report, `Merge the findings of
+the mutation report at 1a2b3c4`), `{commit}` the review's last commit, `{findings}` a paragraph for
+each finding in id order, `F1 · bugs-reviewer · blocking: <title>` then its body, `{cap}` the
+suggestions its batch takes (`review_suggestions`, or `super_review_suggestions` for a super
+review), `{queued}` and `{landed_since}` as a review's are, and `{messages}` the reviewed commits'
+messages in order, each under `Reviewed commit 1a2b3c4:` and indented, trimmed past 30000
+characters, empty for a super review or a set report, which review no task's commits.
+
+## Checks'
+
+On `startup_check_failed`, `{step}` is the failed step's name and `{output}` the command that
+failed with its output, trimmed; on `set_finished`, `{set}` the set's name, `{status}` `passed` or
+`failed`, `{commit}` the commit it ran on, and `{output}` the failing step's name and its output,
+trimmed as the verification panel trims it (`Mutation tests failed. Its output:` then the output),
+empty when it passed, so its paragraph drops.
+
+`{checks}` is the verification steps and setup configured now, under
+`Configured now (build on these):`, or `Nothing is configured yet.`; with steps in named sets, the
+task checks come first, then each set with its steps, whether it holds merges and when its
+triggers run it (`Set slow: every 10 commits, holds merges`); it ends, after a blank line, with
+this machine's size and the advice to fit parallelism to it (`This machine: 4 CPUs and 7.6 GiB of
+memory. Set each build and test step's parallelism to fit it.`), either fact left out when it
+can't be read and the line left out when neither can.
+
+## How they render
+
+A list-like variable gives its list under its heading, or nothing when the list is empty, and a
+paragraph left empty is dropped, so the shipped templates read as orbit's tasks do. Braces around
+anything but a variable's name are left as they are. A template using a variable its event doesn't
+give is refused as the configuration loads (see [Changing and adding triggers](configuring.md)).

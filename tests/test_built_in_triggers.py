@@ -35,7 +35,7 @@ from orbit.agent.external.built_in_triggers import (
 from orbit.protocol import BUILT_IN_ROLE_NAMES
 
 FOLDER = files("orbit.agent.external") / "triggers"
-README = Path(__file__).parent.parent / "README.md"
+BUILT_IN_DOC = Path(__file__).parent.parent / "docs" / "triggers" / "built-in.md"
 SHIPPED = read_built_in_triggers()
 TEMPLATES = read_template_files()
 
@@ -170,9 +170,9 @@ def test_a_finished_review_without_findings_queues_nothing(review: str) -> None:
     assert listening(SHIPPED, event, BUILT_IN_ROLE_NAMES, None) == []
 
 
-def test_the_readme_lists_every_shipped_trigger() -> None:
-    readme = README.read_text(encoding="utf-8")
-    assert all(f"| `{name}` |" in readme for name in SHIPPED)
+def test_the_built_in_triggers_concept_lists_every_shipped_trigger() -> None:
+    doc = BUILT_IN_DOC.read_text(encoding="utf-8")
+    assert all(f"| `{name}` |" in doc for name in SHIPPED)
 
 
 def test_the_package_directory_is_the_one_read_by_default() -> None:

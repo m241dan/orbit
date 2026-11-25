@@ -21,7 +21,7 @@ agent each: the `fit-review`, `bugs-review`, `tests-review`, `logic-review`, `se
 `bugs-reviewer`, `tests-reviewer`, `logic-reviewer`, `security-reviewer` and
 `performance-reviewer` (they show in the task list, each with its trigger as its origin, and their
 agents share the **review** tab), carrying the commit's diff, from the `lens-review.md` template
-(see [Triggers](../../README.md#triggers)).
+(see [The built-in triggers](../triggers/built-in.md)).
 
 ## Side by side in the review lane
 
@@ -41,7 +41,7 @@ A lens reviewer judges the change against its task's prompt and, when the prompt
 `covers` include the changed code, found from `docs/index.md`, rather than the README, looking only
 through its lens skill (`review-fit`, `review-bugs`, `review-tests`, `review-logic`,
 `review-security` or `review-performance`, each saying what it looks for and what blocks; see
-[Skills](../../README.md#skills)).
+[Orbit's skills](../skills/shipped.md)).
 
 ## Findings, not tasks
 

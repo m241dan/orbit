@@ -1,0 +1,39 @@
+---
+type: concept
+title: Commit-count triggers
+description: How a commits trigger counts landings and comes due, firing a trigger by hand, and when super-review can be fired.
+covers:
+  - src/orbit/agent/domain/triggers.py
+  - src/orbit/agent/application/triggers.py
+  - src/orbit/agent/application/review_lane.py
+---
+
+# Commit-count triggers
+
+A `commits` trigger counts each landing its `when` takes, and once its count reaches its `every`
+it's due: it fires unless one of its guards holds it back, judged as the landing is counted,
+before that landing's own review is queued, and its count starts again; one held back stays due,
+and fires on the first landing it counts once none holds it. A `commits` trigger's guards are
+judged before its task's prompt is rendered, so `dedupe` holds none back (see [Guards](guards.md)).
+
+The `super-review` trigger's count is the repository's super review count, which carries on across
+sessions and restarts; a project's own `commits` trigger counts from when orbit opens the
+workspace. Each `commits` trigger that fires, or that you fire yourself (`ctrl+g` fires
+`super-review`), reviews the codebase at the commit: it renders the super review's variables, each
+task it queues is booked into one review, whose suggestions form a batch at round 1, and the super
+review's record moves on to that commit and its sample (see
+[Super reviews](../reviews/super-reviews.md)). Its suggestions take its name as their origin, as
+its task does: those of a project's `[triggers.audit]` say `audit`, and, as a trigger never fires
+on its own tasks, their landings don't count toward it.
+
+## Firing a trigger by hand
+
+Fired by hand, a trigger fires at once, whatever its `when` and guards, if it and its role are
+enabled, and its count starts again, giving its event's variables, as the super review gives
+those of `commits`. So `super-review` is in the Catalog, with `ctrl+g`, and can be fired, only
+while its trigger, as configured, would fire: a disabled trigger is left out, and one whose `role`
+a project sets is offered while that role is enabled, whatever the roles it replaced
+(`[triggers.super-review] role = ["arch-reviewer"]` keeps `ctrl+g` while `arch-reviewer` is
+enabled, with the three super-review lenses disabled, and hides it while `arch-reviewer` is
+disabled, with them enabled). A frontend fires one with `FireTrigger` (see
+[The orbit protocol](../protocol.md)).

@@ -18,7 +18,7 @@ commits are reviewed together, which may suggest more.
 
 A batch of fixes gets a **narrow review**: the `bugs-review` and `tests-review` triggers review
 every batch, while `fit-review`, `logic-review`, `security-review` and `performance-review` are
-guarded by `raised-finding` (see [Triggers](../../README.md#triggers)), so each reviews a batch
+guarded by `raised-finding` (see [Guards](../triggers/guards.md)), so each reviews a batch
 only if its lens raised a finding the merge pass filed, or merged, into one of the batch's tasks. A
 fix that joined the batch because a task in it failed verification carries the findings of the task
 it fixes. So a batch filed from a Fit and a Bugs finding is reviewed by Fit, Bugs and Tests, then by

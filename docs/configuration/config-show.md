@@ -40,7 +40,7 @@ The layers, least specific first:
 
 - `default`: orbit's own default, in no file.
 - `package`: the roles, triggers and skills shipped with orbit (see [Roles](roles.md),
-  [Triggers](../../README.md#triggers) and [Skills](../../README.md#skills)).
+  [The built-in triggers](../triggers/built-in.md) and [Orbit's skills](../skills/shipped.md)).
 - `user <path>`: your `config.toml` in the config directory.
 - `project <path>`: the workspace's `.orbit/config.toml`, or a skill file of its `.orbit/skills/`.
 

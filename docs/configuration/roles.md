@@ -12,7 +12,7 @@ covers:
 
 Every task names a **role**, the kind of agent that takes it (`coder` unless it says otherwise).
 A role sets what the agent is told about its job (see [Role instructions](instructions.md)), the
-skills it gets (see [Skills](../../README.md#skills)), what it may use (which of orbit's tools it
+skills it gets (see [Skills](../skills/index.md)), what it may use (which of orbit's tools it
 may call, what it may do in its workspace and whether it has the web; see
 [What a role's agents may use](../runtimes/role-tools.md)), whether its claims of being done are
 verified, and an optional time limit. Its model, workspace level and web access are the defaults
@@ -48,7 +48,7 @@ that sets anything under `[roles.super-reviewer]` is refused at load (`super-rev
 style-reviewer, drift-reviewer and scaling-reviewer.`).
 
 Every role also has `read_skill`, which reads the files of its agents' skills (see
-[Skills](../../README.md#skills)); a role's `tools.orbit` naming it is refused (`read_skill comes
+[Reading a skill's files](../skills/read-skill.md)); a role's `tools.orbit` naming it is refused (`read_skill comes
 with every role; leave it out of tools.`).
 
 The `experimenter` is a conversational role the planner consults (see `consults` under

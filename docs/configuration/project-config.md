@@ -14,8 +14,8 @@ Each project brings its own verification steps, worktree setup, roles and limits
 `.orbit/config.toml`; without one, nothing is verified and no setup runs. A project can change its
 roles (see [A project's own roles](project-roles.md)), orbit's limits, its verification steps (see
 [Verification steps](../verification/steps.md)), its worktree setup (see
-[Where tasks run](../tasks/worktree.md)), its triggers (see [Triggers](../../README.md#triggers)),
-its skills (see [Skills](../../README.md#skills)) and the MCP servers its roles may use (see
+[Where tasks run](../tasks/worktree.md)), its triggers (see [Changing and adding triggers](../triggers/configuring.md)),
+its skills (see [A project's skills](../skills/project-skills.md)) and the MCP servers its roles may use (see
 [MCP servers](../runtimes/mcp-servers.md)) there.
 
 Every setting a project can change, with its default and what it does, is in orbit's reference

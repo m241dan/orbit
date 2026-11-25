@@ -1,0 +1,36 @@
+---
+type: concept
+title: The built-in triggers
+description: The triggers orbit ships, the event each fires on, what it does and the fields it sets, kept as data in the package.
+covers:
+  - src/orbit/agent/external/built_in_triggers.py
+  - src/orbit/agent/external/triggers/*
+---
+
+# The built-in triggers
+
+The shipped triggers are data in
+[`src/orbit/agent/external/triggers/`](../../src/orbit/agent/external/triggers/): `triggers.toml`
+has a `[triggers.<name>]` table for each, and a prompt names its template, a Markdown file beside
+it. A project changes the fields it sets of any of them (see
+[Changing and adding triggers](configuring.md)).
+
+| Trigger | Event | When | Does | Also |
+|---|---|---|---|---|
+| `fit-review` | `task_landed` | every one | a `fit-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
+| `bugs-review` | `task_landed` | every one | a `bugs-reviewer` task, from `lens-review.md` | guards `review-rounds` and `code-changed`, `tab = "review"` |
+| `tests-review` | `task_landed` | every one | a `tests-reviewer` task, from `lens-review.md` | guards `review-rounds` and `code-changed`, `tab = "review"` |
+| `logic-review` | `task_landed` | every one | a `logic-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
+| `security-review` | `task_landed` | every one | a `security-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
+| `performance-review` | `task_landed` | every one | a `performance-reviewer` task, from `lens-review.md` | guards `review-rounds`, `raised-finding` and `code-changed`, `tab = "review"` |
+| `merge-pass` | `reviews_finished` | `findings = "some"`, `review = ["commit", "batch", "set"]` | a `reviewer` task, from `merge-pass.md` | `tab = "review"`, `place = "next"` |
+| `super-merge-pass` | `reviews_finished` | `findings = "some"`, `review = "super"` | a `reviewer` task, from `merge-pass.md` | `tab = "super-review"`, `place = "end"` |
+| `super-review` | `commits` | `origin = ["manual", "planner"]` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `super-review.md` | `every = 10`, guard `suggestions-pending`, manual as `Super review`, `tab = "super-review"` |
+| `super-fix-review` | `task_landed` | `review = "batch"` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
+| `startup-check` | `session_started` | `verification = "configured"` | runs the task checks, `checks = "task-checks"` | |
+| `startup-fix` | `startup_check_failed` | every one | a `coder` task, from `startup-fix.md` | `draft = true` |
+
+No shipped trigger sets `paths`, is scheduled, or listens on `task_finished` or `set_finished`.
+What the lens reviews, the merge passes and the super review do is in
+[Reviews](../reviews/index.md), and the startup check and its fix in
+[The startup check](../verification/startup-check.md).

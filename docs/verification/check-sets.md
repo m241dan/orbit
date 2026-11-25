@@ -17,7 +17,7 @@ ones, such as mutation testing or benchmarks, go in named sets that triggers run
 ## Settings
 
 A step that sets `set = "<name>"` joins a named set. A set runs only when a trigger names it with
-`checks = "<name>"` (see [Triggers](../../README.md#triggers)), on any event. A set's own settings go
+`checks = "<name>"` (see [Triggers](../triggers/triggers.md)), on any event. A set's own settings go
 in a `[verification.sets.<name>]` table:
 
 ```toml
@@ -64,7 +64,7 @@ or couldn't run, shows none (frontends get it as `VerificationChanged`'s `output
 a task's verification shows its output nowhere there, and doesn't take the panel back.
 
 Every run of a named set that ends, passed or failed, whether it reports or holds merges, raises
-`set_finished` (see [Triggers](../../README.md#triggers)), so a trigger of yours can hand its output
+`set_finished` (see [Events](../triggers/events.md)), so a trigger of yours can hand its output
 to a lens; a run that's cancelled, or that git couldn't start, raises nothing, nor does the startup
 check.
 
