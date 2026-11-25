@@ -361,6 +361,16 @@ async def test_a_saved_sessions_view_shows_its_saved_depth() -> None:
     assert reported_depth(snapshot) == ("technical", "technical", "behaviour")
 
 
+async def test_a_saved_sessions_view_shows_its_roles_depth_as_the_default() -> None:
+    store = stored()
+    store.saved[0] = store.saved[0].model_copy(update={"planner_depth": "technical"})
+    session, _ = picking_session(planner_at("product"), store=store)
+    viewer = await viewing_events(session)
+    await session.close()
+    snapshot = snapshot_in(viewer)
+    assert reported_depth(snapshot) == ("technical", "technical", "product")
+
+
 async def viewing_events(session: WorkspaceHost) -> list[Event]:
     """What a connection attaching to the saved session ``earlier`` of ``session`` reads."""
     connection = await joined(session, "viewer", read=True)
