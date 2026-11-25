@@ -63,7 +63,7 @@ workspace, marked managed (see Cloning in
 
 A repository that's moved keeps its sessions: registering a path orbit doesn't know takes over the
 one workspace whose fingerprint matches and whose path has gone, with its sessions and events (see
-[Where orbit keeps things](../../README.md#where-orbit-keeps-things)).
+[Moved repositories](../storage/moved-repositories.md)).
 
 The [many workspaces plan](../plans/00015-feature-many-workspaces.md) records why one control plane
 serves many workspaces, and the

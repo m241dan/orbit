@@ -1,0 +1,20 @@
+# Reviews
+
+- [Lens reviews](lens-reviews.md): the six lenses each landed commit is reviewed through, side by
+  side in the review lane.
+- [Reviewing only code changes](code-changes-only.md): the `code-changed` guard that leaves
+  docs-only commits to Fit.
+- [The merge pass](merge-pass.md): checking, grouping and filing a review's findings, and deciding
+  every one.
+- [Where fixes go](fix-placement.md): `place = "next"` and `"end"`, and where a merge pass's tasks
+  land on the board.
+- [Findings](findings.md): reporting findings, when a review finishes, set reports and the
+  findings' outcomes.
+- [Blocking findings](blocking-findings.md): how a blocking finding holds merges until a review
+  shows it fixed.
+- [Batches and rounds](batches.md): the narrow review of fixes, review rounds, the cap and repeated
+  titles.
+- [Super reviews](super-reviews.md): the whole-codebase review every ten commits, and its rotating
+  sample.
+- [Reviews orbit queued](booked-reviews.md): which tasks are booked as reviews, and the review lane.
+- [Reviewing your own way](own-review.md): replacing the lenses with a single reviewer of your own.

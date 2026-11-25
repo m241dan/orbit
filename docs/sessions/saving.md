@@ -13,7 +13,7 @@ covers:
 # Saving sessions
 
 Orbit saves the open session after every change to its store, a SQLite database in the state
-directory (see [Where orbit keeps things](../../README.md#where-orbit-keeps-things)), where each
+directory (see [The SQLite store](../storage/sqlite-store.md)), where each
 repository has its own sessions. Each save is one transaction, so a crash or `ctrl+c` leaves the
 last save whole. What an agent's turn cost is saved with its task's next change, such as its end,
 rather than at once, so a crash can lose what a running task's latest turns cost. A new session is
@@ -26,8 +26,8 @@ session it can't read.
 `SqliteStore` keeps them in `orbit.db` in the state directory: `--state-dir`, else
 `$ORBIT_STATE_DIR`, else `$XDG_STATE_HOME/orbit`, else `~/.local/state/orbit`. One database serves
 every repository, with each session keyed by its workspace, so the checkout never sees them.
-Sessions an older orbit saved as files are imported once, at startup (see README's
-[Where orbit keeps things](../../README.md#where-orbit-keeps-things)).
+Sessions an older orbit saved as files are imported once, at startup (see
+[Importing older orbits' sessions](../storage/importing-old-sessions.md)).
 
 ## Writes
 
@@ -48,8 +48,8 @@ save, as when it's opened or started, writes every task's row.
 
 A failed write to the store, whether the record, the event log or the review count, halts the
 session rather than carrying on: events that couldn't be saved are parked in a fallback file until
-"Try again" (`ResumeStorage`) succeeds and appends them to the log (see README's
-[Storage failures](../../README.md#storage-failures)).
+"Try again" (`ResumeStorage`) succeeds and appends them to the log (see
+[Storage failures](../storage/storage-failures.md)).
 
 ## When
 
@@ -60,7 +60,7 @@ the planner. Starting orbit and quitting leaves nothing behind.
 
 Sessions are kept until you delete one; no session is pruned, but a session's event log is trimmed
 of its oldest events once it grows past `session_log_mb` (see
-[Where orbit keeps things](../../README.md#where-orbit-keeps-things)). Deleting removes the record,
+[How much the store keeps](../storage/storage-settings.md)). Deleting removes the record,
 its event log and its lock, not Claude's own conversation files.
 
 The [SQLite store plan](../plans/00006-feature-sqlite-store.md) records why sessions moved into

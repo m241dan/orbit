@@ -1,0 +1,61 @@
+---
+type: concept
+title: Batches and rounds
+description: How a review's suggestions form a batch that gets a narrow review, how rounds stop the loop, and the caps and lists that keep reviews from repeating work.
+covers:
+  - src/orbit/agent/domain/reviews.py
+  - src/orbit/agent/domain/suggestions.py
+  - src/orbit/agent/application/review_lane.py
+  - src/orbit/agent/external/triggers/triggers.toml
+---
+
+# Batches and rounds
+
+Suggestions from one review form a **batch**. When every task in a batch has finished, the batch's
+commits are reviewed together, which may suggest more.
+
+## The narrow review
+
+A batch of fixes gets a **narrow review**: the `bugs-review` and `tests-review` triggers review
+every batch, while `fit-review`, `logic-review`, `security-review` and `performance-review` are
+guarded by `raised-finding` (see [Triggers](../../README.md#triggers)), so each reviews a batch
+only if its lens raised a finding the merge pass filed, or merged, into one of the batch's tasks. A
+fix that joined the batch because a task in it failed verification carries the findings of the task
+it fixes. So a batch filed from a Fit and a Bugs finding is reviewed by Fit, Bugs and Tests, then by
+the merge pass if they found anything, and one filed only from a Tests finding by Bugs and Tests.
+
+A batch filed from a super review's findings is reviewed the same way: `super-fix-review` queues
+the super review's lens reviewers that raised one of its findings (see
+[Super reviews](super-reviews.md)), reading the batch's diff, so a batch filed from a Drift finding
+is reviewed by the `drift-reviewer`, Bugs and Tests, and not by the `style-reviewer` or
+`scaling-reviewer`.
+
+## Rounds
+
+To keep this from going on forever, each batch is a round further from your own work, whichever
+lenses reviewed the batch before it, and once the batches reach `review_rounds` (default 3) review
+pauses, with a note in the conversation (given again when you open a session whose review is
+paused); it resumes with the next commit from one of your tasks.
+
+## The cap and repeats
+
+A review may suggest at most `review_suggestions` tasks (default 5), and a suggestion is refused
+when any task on the board, whatever its status, or any earlier suggestion of the session has the
+same title (compared on one line, ignoring case and spacing; a reworded repeat gets through). With
+the defaults, one of your commits can lead to at most 15 suggested tasks.
+
+Each reviewer is also told the titles of the tasks still queued or running, so it can steer clear
+of them (other than the reviews orbit queues for itself), and the subjects of the commits that
+merged into the base after the last one it reviews, as they stand when the review starts, or starts
+again after a pause (the first 40, oldest first, the rest counted), so it can check its findings
+against work that may already have dealt with them, even work that landed while the review waited
+its turn; a super review is told what landed since the last super review instead, and a review
+whose list git can't give goes ahead without it.
+
+## Removing tasks
+
+Removing a suggested task drops it from its batch, which is then reviewed without it (or closed, if
+nothing in it landed); removing a queued review closes the batch it would have suggested into.
+
+The [review loop repeats plan](../plans/00024-bugfix-review-loop-repeats.md) records why reviews
+check every task on the board and are told what's queued and what landed.

@@ -1,0 +1,48 @@
+---
+type: concept
+title: The planner
+description: The one planner agent of a session, whom the prompt talks to, its tab and lane, and what it may read and use.
+covers:
+  - src/orbit/agent/application/planner.py
+  - src/orbit/agent/application/planner_seat.py
+  - src/orbit/agent/external/instructions/planner.md
+  - src/orbit/tui/view/seats.py
+---
+
+# The planner
+
+On any tab but another conversational role's, the prompt talks to the planner (its title reads
+`Prompt · planner`). It wraps what you type and grows with it up to 8 lines, then scrolls, and
+shrinks again once sent; `enter` sends, and pasted text keeps its newlines (see
+[The prompt](../tui/prompt.md)). Orbit is for planning, tasks and reviews, with no free-form chat
+besides. The **planner** tab, always second in the strip, shows just the planner conversation:
+your prompts, and the planner's messages, tool calls and exchanges with orbit (`ctrl+t` jumps
+there, and pressed again goes on to any other conversational role's tab, then back to the tab you
+were on). Tell it what you want to build, and it plans it with you (see
+[How the planner plans](how-the-planner-plans.md)).
+
+## Its own lane
+
+The planner answers in a lane of its own, so you can plan while tasks run (and press `ctrl+r`
+while it answers). While the planner answers, its tab shows `●` and the prompt's title reads
+`Prompt · planner · busy`; you can still type in the prompt, but `enter` only says `Planner is
+busy` and keeps your text, to send with `enter` once the planner is free. `ctrl+x` stops only the
+planner's turn and leaves the task run going, as does `[roles.planner] timeout_minutes`, if set,
+once a turn runs that long (the turn ends in error); `ctrl+s` stops the task run, whichever tab is
+shown. The task list beside it fills with drafts as the planner proposes them (see
+[The planner's drafts](drafts.md)); when it says something while you're on another tab, the
+planner tab gets a `*`.
+
+## One agent for the session
+
+The planner is one agent for the whole session: each prompt resumes its conversation, so it
+remembers what you discussed. It reads your checkout and can search the web but can't edit your
+checkout, and uses the model you picked with `ctrl+o`, which is saved with the session; with
+`default` picked, it uses the planner role's model, if `.orbit/config.toml` or your `config.toml`
+sets one (see
+[Your machine's model, effort and runtime](../../README.md#your-machines-model-effort-and-runtime)).
+When a fact can only be found by running code, it asks a consultant rather than you (see
+[Consultants](consultants.md)).
+
+The planner's conversation is kept with its session, so it carries on across restarts and session
+switches, until you reset it (see [Resetting the planner](resetting.md)).

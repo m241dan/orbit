@@ -22,7 +22,7 @@ queued for the next run.
 ## Reviews from before the lens reviewers
 
 Version 26 is the first record format whose reviews are the lens reviewers' and the merge pass's
-(see [Reviews](../../README.md#reviews)). A session saved by an orbit from before the lens
+(see [Lens reviews](../reviews/lens-reviews.md)). A session saved by an orbit from before the lens
 reviewers comes back with the reviews it had waiting cancelled, as their prompts are for the
 reviewer as it was (`Cancelled: queued for the reviewer before lens reviewers`): each ends as if it
 suggested nothing, closing its batch, and orbit names the commits they leave unreviewed (`Reviews

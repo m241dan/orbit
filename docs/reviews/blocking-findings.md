@@ -1,0 +1,60 @@
+---
+type: concept
+title: Blocking findings
+description: How a blocking finding the merge pass files holds merges until a review shows it fixed, and when the hold stays.
+covers:
+  - src/orbit/agent/domain/merge_holds.py
+  - src/orbit/agent/application/merge_holds.py
+  - src/orbit/agent/application/review_lane.py
+  - src/orbit/tui/view/tasks.py
+---
+
+# Blocking findings
+
+A task a [merge pass](merge-pass.md) files as `blocking` holds merges into your branch, as a
+failing set that holds merges does (see [Merge holds](../verification/merge-holds.md)), with a
+notice: `Merges held: a blocking finding from bugs-reviewer in 1a2b3c4: <title>. Its fix is queued
+first.`, naming the lens that raised the first blocking finding it files and the commit reviewed.
+
+## The fix
+
+The task goes to the front of the queue, in a batch of its own at the review's next round, so the
+work waiting to merge meanwhile can't keep that batch from closing, and it lands despite the hold,
+with the work stacked beneath it, while work that finishes after it waits. Its tasks count toward
+the review's cap all the same. Once it lands, its batch is reviewed as any batch is: by Bugs, Tests
+and the lenses that raised its findings (see [Batches and rounds](batches.md)).
+
+## When the hold lifts
+
+When that review ends, the hold lifts (`Merges resumed: the finding from bugs-reviewer is fixed.`)
+unless its merge pass files another blocking task from that lens's findings: a review that found
+nothing, that lens finding nothing blocking, and a merge pass dismissing the finding or filing it
+as `normal` all lift it, and the waiting work lands, in order.
+
+Another blocking task from that lens keeps the hold and becomes the next fix, first in a batch of
+its own, up to `fallback_fixes` fixes in all; past that it's filed as a normal suggestion, at the
+end of the review's batch, and the hold stays: `The finding from bugs-reviewer still holds after 3
+fixes; merges stay held. Release with ctrl+f or fix it yourself.`
+
+If no review by that lens can check the fix, as when its batch is at `review_rounds`, that lens's
+triggers are disabled or don't fire on a batch, that lens's task in the review doesn't complete,
+that lens finds something blocking and no merge pass completes to decide it (it fails, gives up or
+is cancelled), or the fix ends without landing (it gives up, or its chain of fixes runs out), the
+hold stays too: `The finding from bugs-reviewer can't be checked by a review; merges stay held.
+Release with ctrl+f or fix it yourself.`
+
+A blocking finding the merge pass dismisses, or files as `normal`, holds nothing, and normal
+findings never hold merges.
+
+## Beside the sets' holds
+
+Finding holds sit beside the sets': merges wait until every hold lifts, two blocking findings hold
+separately, and `ctrl+f` releases them all, the notice naming what isn't done (`Merges resumed by
+hand; stress hasn't passed and the finding from bugs-reviewer isn't fixed.`). They're kept per
+repository with the sets' holds, so a restart restores them. The task list's title reads `Task list
+· merges held: blocking finding`, or `merges held: stress failed, blocking finding` with a set
+holding too; frontends see each as a `MergeHold` whose `set` is the lens and whose `finding` is the
+task's title (see [the orbit protocol](../protocol.md)).
+
+The [lens reviews and schedules plan](../plans/00042-feature-lens-reviews-and-schedules.md)
+records why a hold lifts only once a review shows the fix worked.

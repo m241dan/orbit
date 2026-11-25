@@ -13,6 +13,12 @@ The Open Knowledge Format bundle of what orbit is and how it works, with the pla
 - [Verification](verification/index.md): the verification steps, fixes, the startup check, check
   sets and merge holds, and setting up verification.
 - [The TUI](tui/index.md): the conversation window, the task list, the prompt and the sidebar.
+- [Storage](storage/index.md): where orbit keeps things, the SQLite store, backing it up and
+  forgetting a workspace, and storage failures.
+- [Planning](planning/index.md): the planner, how deep it asks, its drafts and plan records,
+  consultants and reports.
+- [Reviews](reviews/index.md): lens reviews, the merge pass, findings and where their fixes go,
+  batches and super reviews.
 - [Plans](plans/index.md): the requirements records, newest first.
 
 ## Concepts

@@ -1,0 +1,16 @@
+# Planning
+
+- [The planner](planner.md): the session's one planner agent, its tab and lane, and what it may
+  use.
+- [How the planner plans](how-the-planner-plans.md): its rounds of questions, what it decides
+  itself, and what orbit tells it.
+- [How deep the planner asks](depth.md): the technical, behaviour and product depths, and picking
+  one per session.
+- [The planner's drafts](drafts.md): proposing tasks, the skills they name, fixing drafts and
+  accepting them.
+- [Plan records and the docs bundle](plan-records.md): the numbered record each plan writes, and
+  keeping the bundle true.
+- [Resetting the planner](resetting.md): `ctrl+n`, and a conversation saved on another runtime.
+- [Consultants](consultants.md): how a role asks the experimenter or another consultant, and the
+  hourly limit.
+- [Reports](reports.md): findings agents keep for later, and browsing them with `ctrl+k`.

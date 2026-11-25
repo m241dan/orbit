@@ -1,0 +1,57 @@
+---
+type: concept
+title: Findings
+description: How finding roles report findings against a review, when a review finishes, set reports, and the outcomes each finding is recorded with.
+covers:
+  - src/orbit/agent/domain/reviews.py
+  - src/orbit/agent/domain/merge_pass.py
+  - src/orbit/agent/application/review_lane.py
+  - src/orbit/agent/application/review_trace.py
+---
+
+# Findings
+
+A role granted `report_finding` is a finding role, whose agents report findings rather than filing
+tasks, as the shipped lens reviewers do (see [Lens reviews](lens-reviews.md)).
+`report_finding(title, body, severity)`, with `severity` `blocking` or `normal`, is taken only from
+a task orbit booked into a review (`Only reviews orbit queued itself can report findings.`; see
+[Reviews orbit queued](booked-reviews.md)), and records the finding against that review under an id
+numbered within it, `F1`, `F2` and so on, with the reporting task's role, its title (kept to one
+line), body and severity; the reply names it (`Recorded as F3.`).
+
+Only a role with `blocking_findings = true` may report a blocking finding (`Only a role with
+blocking_findings = true may report a blocking finding; report it as normal.`), and one lens may
+report at most `lens_findings` findings in one review (default 10; the next is refused with `This
+review has already reported 10 findings, the most allowed.`).
+
+## When a review finishes
+
+Once every finding role's task of a review has ended, however it ended (finished, gave up, failed,
+stopped or removed), the review raises `reviews_finished`, once (see
+[Triggers](../../README.md#triggers)): `findings = "some"` if they reported any, else `"none"`, and
+`review` saying what it reviewed. A trigger on it, such as a [merge pass](merge-pass.md), queues its
+task into the review, so its `suggest_task` files into the review's batch under the same cap, and
+the batch keeps filling until those tasks have ended too, or closes at once if none was queued, as a
+review that suggested nothing does. A review with no finding role's task raises nothing, and a
+disabled lens role's trigger queues nothing, so the review waits only for the tasks queued.
+
+The findings are saved with the session, so a review a restart interrupted fans in once its
+remaining tasks end, or as the session opens if they were all interrupted.
+
+## Set reports
+
+A **set report** is a review too: the finding roles' tasks one `set_finished` firing queues are
+booked into one review of kind `set`, read in a fresh snapshot of the commit the set ran on, which
+fans in as any review does, its merge pass capped by `review_suggestions` and its batch at round 1;
+a task of another role queued on `set_finished` is an ordinary task (see
+[Check sets](../verification/check-sets.md)).
+
+## Outcomes
+
+The merge pass records each finding `filed`, `merged`, `dismissed` or, left undecided as it ends,
+`unanswered` (see [The merge pass](merge-pass.md)). When a task filed with findings lands, they're
+recorded `fixed`, or, if it or a fix of it gives up, `given_up`; one that ends otherwise leaves them
+`filed`. Each review keeps its findings until the batches they were filed into, its own and a
+blocking finding's batch of its own (see [Blocking findings](blocking-findings.md)), have been
+reviewed, closed or dropped, then forgets them, so the saved session doesn't grow. The outcomes are
+counted on spans (see [Telemetry](../telemetry.md)).

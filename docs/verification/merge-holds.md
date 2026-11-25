@@ -14,7 +14,7 @@ covers:
 
 A [set](check-sets.md) with `holds_merges = true` failing holds merges into your branch, with a
 notice: `Merges held: mutation failed on 1a2b3c4. A fix is queued first.` A blocking finding a merge
-pass files holds merges too, until its fix is reviewed (see [Reviews](../../README.md#reviews)).
+pass files holds merges too, until its fix is reviewed (see [Blocking findings](../reviews/blocking-findings.md)).
 Task checks never hold merges, nor does a set that only reports.
 
 ## The fix

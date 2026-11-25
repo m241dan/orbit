@@ -44,6 +44,12 @@ uv run pre-commit install
 - [Verification](docs/verification/index.md): the verification steps, fixes, the startup check,
   check sets and merge holds, and setting up verification.
 - [The TUI](docs/tui/index.md): the conversation window, the task list, the prompt and the sidebar.
+- [Storage](docs/storage/index.md): where orbit keeps things, the SQLite store, backing it up and
+  forgetting a workspace, and storage failures.
+- [Planning](docs/planning/index.md): the planner, how deep it asks, its drafts and plan records,
+  consultants and reports.
+- [Reviews](docs/reviews/index.md): lens reviews, the merge pass, findings and where their fixes
+  go, batches and super reviews.
 
 ## Usage
 
@@ -120,631 +126,22 @@ In the app:
 | `ctrl+o` | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (default, then its runtime's aliases: fable, opus, sonnet, haiku and those your `config.toml` adds, each with the id it resolves to muted beside it when that's another; see [Models and their aliases](#models-and-their-aliases); new tasks opened there default to it too) |
 | `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [How agents reach orbit](#how-agents-reach-orbit)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |
 | `ctrl+y` | Pick the effort of the conversational role whose tab is shown, or the planner's on any other tab (unset, low, medium, high, xhigh, max; it's that role's own, so new tasks still start with effort unset); not while typing, where it's the prompt's redo |
-| `ctrl+e` | Pick the planner's depth, on any tab (default, naming the depth it gives, then technical, behaviour, product; see [How deep the planner asks](#how-deep-the-planner-asks)); not while typing, where it moves to the end of the line |
+| `ctrl+e` | Pick the planner's depth, on any tab (default, naming the depth it gives, then technical, behaviour, product; see [How deep the planner asks](docs/planning/depth.md)); not while typing, where it moves to the end of the line |
 | `ctrl+p` | Session picker: view or switch to a saved session, or start a new one (see [The session picker](docs/sessions/session-picker.md)) |
 | `ctrl+w` | Workspace picker, connected to an `orbit serve`: move to another workspace it serves, add one or remove one (see [The workspace picker](docs/workspaces/workspace-picker.md)); not while typing |
-| `ctrl+k` | Reports: the workspace's saved reports, newest first; `enter` shows one, `y` copies it there, `x` deletes the highlighted one after you confirm (see [Reports](#reports)) |
+| `ctrl+k` | Reports: the workspace's saved reports, newest first; `enter` shows one, `y` copies it there, `x` deletes the highlighted one after you confirm (see [Reports](docs/planning/reports.md)) |
 | `u` | On a conversational role's tab: the usage breakdown by role, each role's own spend and what it caused each consultant to spend (`esc` closes; see [What tasks spend](docs/tasks/spending.md)) |
 | `esc` | Stop typing, close the conversation's detail pane, leave a list or close a picker; with the conversation selected and nothing active, let go of its held entry, closing the detail pane, and follow the latest output again; with the detail pane selected, close it; with the Task list selected and nothing active, let go of the held list and follow the active task again |
 | `ctrl+s` | Stop the task run (on any tab) |
 | `ctrl+x` | Stop the turn of the conversational role whose tab is shown, or the planner's on any other tab, leaving the task run going |
-| `ctrl+n` | Reset the conversational role whose tab is shown, or the planner on any other tab: after you confirm (`y` to go ahead, `n`/`esc` to cancel), end its conversation so the next prompt starts a fresh one, the planner's with its role read again from `.orbit/config.toml` and your `config.toml` (see [Planning with the planner](#planning-with-the-planner)) |
-| `enter` / `esc` | On a storage halt: try again, or close it; `j`/`k` (or the arrow keys) scroll a long explanation (see [Storage failures](#storage-failures)) |
+| `ctrl+n` | Reset the conversational role whose tab is shown, or the planner on any other tab: after you confirm (`y` to go ahead, `n`/`esc` to cancel), end its conversation so the next prompt starts a fresh one, the planner's with its role read again from `.orbit/config.toml` and your `config.toml` (see [Resetting the planner](docs/planning/resetting.md)) |
+| `enter` / `esc` | On a storage halt: try again, or close it; `j`/`k` (or the arrow keys) scroll a long explanation (see [Storage failures](docs/storage/storage-failures.md)) |
 | `ctrl+c` | Quit |
 
 In a picker, `j`/`k` (or the arrow keys) move and `enter` chooses. In the list of sessions, `r`
 renames the highlighted session and `x` deletes it (see [The session picker](docs/sessions/session-picker.md)); in the list of
 workspaces, `x` removes the highlighted workspace (see [The workspace picker](docs/workspaces/workspace-picker.md)); in the list of
-reports, `x` deletes the highlighted report (see [Reports](#reports)).
-
-### Where orbit keeps things
-
-| Home | Where | What |
-|---|---|---|
-| The repository | your checkout | your code, which agents change only through commits orbit lands |
-| `.git/orbit` | the repository's git directory | the coder's worktree, the snapshots reviews and roles working on a `snapshot` run in, what earlier runs left there and `workspace.lock`, which says which orbit owns the repository (`.orbit/workspace.lock` outside git; see [Owning the repository](#owning-the-repository)) |
-| Temporary directories | the system's temporary directory | `orbit-agent-…`, the empty directory each run of a role whose `workspace` is `none` works in, removed after it (see [Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)) |
-| The store | the state directory | `orbit.db`, the saved sessions, their event logs, the super review count, the record moves and the schedules' last-fired times of every repository, `locks/`, and `fallback/` for events a failed write left unsaved (see [Storage failures](#storage-failures)) |
-| Config files | `.orbit/config.toml` in the repository | the verification steps, setup, roles and limits, committed with your code |
-| User config | `config.toml` in the config directory | your own settings for every repository, such as `[storage]`, `[server]`, `[remotes]`, `[telemetry]`, and in `[roles]` your machine's model, effort and runtime for roles, the planner's depth, and your personal roles, with the instructions files they name, and in `[runtimes]` the aliases of each runtime's models |
-| The token | `token` in the config directory | what frontends show `orbit serve` to connect (see [Serving the control plane](#serving-the-control-plane)) |
-| MCP credentials | `credentials.toml` in the config directory | the values MCP servers' `$NAME` references are filled from when orbit's environment doesn't set them, readable and writable by you alone (see [MCP servers](#mcp-servers)) |
-| Certificates | `certs/` in the config directory | the CA, server and client certificates and keys `orbit certs` makes for TLS and mutual TLS (see [Serving the control plane](#serving-the-control-plane)) |
-| The run file | `run/server.json` in the state directory | where the `orbit serve` running on that state directory listens, beside `run/serve.lock`, which that serve holds |
-| Runtime-owned | `~/.claude` | Claude Code's own: your login, read for usage limits, and the agents' conversations |
-| Kiro agent configs | `~/.kiro/agents` | `orbit-<agent id>-<random hex>.json`, the temporary config each Kiro agent runs with, readable by you alone as it holds the agent's token; written just before the agent starts and removed when it ends, while ones left behind for over a day are removed when orbit next starts its Kiro runtime |
-
-The state directory is `--state-dir`, else `$ORBIT_STATE_DIR`, else `$XDG_STATE_HOME/orbit`, else
-`~/.local/state/orbit`. Orbit creates it readable by you alone, and `orbit.db` likewise. One
-database serves every repository you run orbit in, each with its own sessions, found by the
-repository's path. Session locks are lock files in `locks/` there, so two orbits on one repository
-keep out of each other's sessions only when they share the state directory.
-
-A repository that's moved keeps its sessions. Orbit records each repository's root commits and
-its `origin` URL; when it starts on a path it doesn't know (a local `orbit chat`, `orbit serve`,
-or a frontend adding a workspace), it looks for a workspace with the same root commits, and the
-same `origin` or none on one side, whose path has gone. The `origin` matches however it's
-written: `git@github.com:o/r.git`, `ssh://git@github.com/o/r` and `https://github.com/o/r` are
-the same. If exactly one is found, the new path takes it over, with its sessions and events, and
-the first frontend to attach is told `Re-attached the sessions of <old path>, which moved to <new
-path>.` A clone orbit made, taken over by a path it didn't clone into, is no longer managed, so
-purging it later leaves that directory alone. A second clone while the first is still where it was gets a workspace of its own, as
-does a repository with no commits yet; if several gone workspaces match, none is taken and the
-note says `<new path> looks like <old a>, <old b>; started it as a new workspace.`
-
-Older orbits saved sessions as JSON files in `.git/orbit/sessions` (`.orbit/sessions` outside a
-git repository), with the super review count in `reviews.json`. The first time orbit starts on such
-a repository it imports them into the store, in one go, keeping sessions it can't read as they are
-and never overwriting one the store already has; then it renames the folder `sessions.imported`
-(and the count `reviews.json.imported`) and says so in the conversation. If an older orbit saves
-sessions there again after that, a later import picks the next free name, `sessions.imported-2`,
-`sessions.imported-3` and so on (and likewise for the count), and the note names the folder it
-used. Nothing is deleted or replaced. If two orbits start at once, one imports the files and the
-other finds nothing left to import. If
-another orbit still has one of the old sessions open, or the files can't be read or renamed,
-orbit stops before the app starts, with status 2 and a message naming the path and the cause,
-having imported nothing; fix that and start orbit again. Likewise a database that can't be opened,
-or whose schema is newer than this orbit, stops it with a message naming the file and the versions.
-
-The config directory is `--config-dir`, else `$ORBIT_CONFIG_DIR`, else `$XDG_CONFIG_HOME/orbit`,
-else `~/.config/orbit`. Its `config.toml` is optional, every setting having a default; `orbit
-init --user` starts one from
-[`reference/user-config.toml`](src/orbit/agent/external/reference/user-config.toml), shipped with
-orbit, every setting commented out at its default (see
-[Starting from the reference config](#starting-from-the-reference-config)), and `orbit serve`
-writes that one when there's none (see [Serving the control plane](#serving-the-control-plane));
-`orbit chat` never does. Its `[storage]` table
-sets how much of each session the store keeps:
-
-```toml
-[storage]
-tool_output_kb = 64   # the longest text field a stored event keeps whole
-session_log_mb = 200  # the most of a session's event log to keep
-```
-
-Both values are the defaults, and 0 means unlimited. A stored event's text fields (tool outputs and
-arguments, the planner's and agents' messages) longer than `tool_output_kb` keep their first and
-last half of it, around a marker such as `… 182 KB cut by orbit's tool_output_kb …`; what the
-conversation shows live is never cut, only what's kept for later. After each batch of events it
-writes, orbit checks the size of each session it wrote to: a session whose stored events come to
-more than `session_log_mb` has its oldest events deleted until they come to under 90% of it, so
-the newest are kept and it isn't trimmed again with every event. The newest event is always kept,
-even one bigger than that on its own. Other sessions are untouched.
-Paging back through a trimmed session ends at the line "Older events were removed
-(session_log_mb)", and a frontend reconnecting from before the removed events gets the session
-afresh. An unknown key in `[storage]`,
-or a value that isn't a whole number of 0 or more, stops `orbit chat` with status 2 and a message
-naming the file and the key; other tables are ignored, for later orbits' settings.
-
-`orbit.db` can be read with `sqlite3`, but its schema isn't an API, and writing to it while orbit
-may use it isn't supported.
-
-If a write to the store fails (a full disk, say), the session stops rather than carry on
-unrecorded; see [Storage failures](#storage-failures).
-
-`orbit db backup PATH` backs the database up to `PATH`, readable by you alone, with SQLite's
-online backup, so it's safe while orbit runs. It takes `--state-dir` as `chat` does, refuses (status
-2) when `PATH` exists unless given `--force`, and when the state directory has no `orbit.db` says
-there's nothing to back up. It refuses, even with `--force`, to write over `orbit.db` itself or its
-`-wal` and `-shm` files, by any path. The copy goes to a temporary file beside `PATH` that replaces
-it only once whole, so a backup that fails leaves `PATH` as it was. Copying `orbit.db` yourself while orbit runs isn't safe: the copy can
-miss writes still in its `-wal` file, or catch one half done. To restore, stop every orbit using the
-state directory, replace `orbit.db` with the backup, and start orbit again.
-
-`orbit db forget PATH` deletes everything orbit keeps of the workspace at `PATH`, or the repository
-`PATH` is in, as `orbit chat` finds it (or with the id `PATH`): its saved sessions and their events, its review count, its record moves, its reports, its turns' usage, its session
-locks in `locks/`, its fallback files, in the state directory and the repository, and its entry, so orbit starts afresh
-there next time; for a clone `orbit serve` made, it deletes the clone's directory too, and never a
-directory orbit didn't clone into. Files go before the records, so a file it can't delete leaves
-the workspace registered, and running it again finishes the job. A clone's directory is first
-moved aside, to `.<name>.purging` beside it, and deleted there, so one only partly deleted is
-finished off too. It says what it deleted, such as `Forgot /home/me/code/old:
-deleted 3 sessions and 0 fallback files.`, and takes `--state-dir` as `chat` does. It refuses,
-with status 2 and deleting nothing, a path no workspace is registered at, a workspace the `orbit
-serve` running on the state directory serves (remove it there with `purge`, or stop the server),
-one whose lock another orbit holds (`Can't forget /home/me/code/old: an orbit chat, pid 4242 holds
-its lock.`), and a clone holding work that exists nowhere else, listing it, as a frontend's purge
-does.
-
-### Storage failures
-
-When a write to the store fails, whether the event log, the session record (taking its lock on
-the first save included), the super review count, the record moves or the schedules' last-fired times, orbit halts the session instead of carrying on with work it can't record: the running
-agents, the planner's turn, the reviews, the startup check and the sets' runs are cancelled, and every command
-but quitting and "Try again" is refused with `storage_failed` and the same explanation. Nothing more is written
-to `orbit.db` until storage is resumed.
-
-The explanation, shown in the conversation as an error, says which write failed, the file it
-failed on (the database, or the session's lock file when taking the lock failed) and the error
-SQLite or the operating system reported, what orbit makes of it and what to do: a full disk needs free
-space; a read-only database or a permission error means checking the owner and mode of the state
-directory; a database locked beyond the busy timeout means another process holds it; a missing
-file means the state directory was moved or removed. An error orbit doesn't recognise is said to
-be one. It also gives the `seq`s of the events that weren't saved and where they went, says that
-what was saved is intact up to the last saved event, and that "Try again" or restarting orbit
-resumes.
-
-The app shows the halt in a modal titled "Session stopped: storage failed" with the whole
-explanation: `enter` is "Try again", which stays open until the halt lifts, then closes, or shows
-the explanation again if a write still fails; `j`/`k` (or the arrow keys) scroll it and `esc` closes it. While the session is halted, a line
-in red above the prompt says "Session stopped: event log failed; see the transcript" (or "session
-record failed" or "review count failed", whichever write failed), until the halt lifts. Closed,
-the modal opens again, with the refusal's explanation, whenever a command is refused with
-`storage_failed`, such as `ctrl+r`; a session opened while halted opens it too. Quitting while the
-session is halted prints the explanation to the terminal (stderr) once the app has closed.
-
-The events that weren't saved, and every event after them while the session is halted, go to a
-fallback file, one JSON envelope per line, readable by you alone:
-`fallback/<workspace id>-<session id>.jsonl` in the state directory, or, if that can't be
-written, `.git/orbit/fallback/<workspace id>-<session id>.jsonl` in the repository
-(`.orbit/fallback/` outside git), which its worktrees share. The explanation names the file, or
-says that neither place could be written.
-
-Once the cause is fixed, "Try again" retries the writes that failed: the session record as it is
-now, taking its lock first if that failed, a saved session's rename whose save failed (dropped,
-with an error, if that session was deleted or another orbit has it open since), the super review
-count, the record moves and the event log. When they work, the events in the fallback file and those still waiting
-are appended to the log in `seq` order in one go, skipping any it already holds, the fallback file
-is deleted and the halt is lifted: commands are accepted again, the reviews waiting on the board
-start, a run the usage limit or an API outage had stopped starts again if its wait ended
-meanwhile, a role whose consultations the halt cancelled hears so, in one turn, only now, and
-work can carry on; a startup check the halt cancelled stays cancelled, like one
-you cancelled, as does a set's run until its trigger fires again, while a set fired during the
-halt runs now. Events that
-reached neither the log nor a fallback file are recorded as a gap, which the conversation, and
-paging back through it, shows in their place as a line such as "Events 1204–1210 weren't saved".
-If a write still fails, or the store still can't list, lock or read the session a rename is
-retried on, the session stays halted and the explanation is given again for the failure now.
-
-Restarting orbit recovers the events too. The orbit that owns the repository, once the
-database is open as it starts, imports each of the workspace's fallback files, from both places,
-into the log the same way, skipping events already stored, deletes it, and says in the
-conversation how many events it recovered from which file, as in "Recovered 37 events from
-.git/orbit/fallback/<workspace id>-<session id>.jsonl into the session's log.", counting only the
-events it newly stored; a file whose events were all stored already is deleted without a word. A
-file an earlier orbit left in the repository as `.git/orbit/fallback/<session id>.jsonl` is
-recovered only by the workspace that has that session, and left alone by the others. A fallback
-file that can't be read or imported, or whose session can't be told because the saved sessions
-can't be listed, stops orbit before the app starts, with status 2 and a message naming the file
-and the error, leaving the file as it was. A read-only orbit leaves the
-fallback files alone, as the owner may still be writing them, and recovers them the same way
-once it takes the repository over, before running the work queued; a file it can't recover then
-is reported as an error and left for the next start.
-
-### Planning with the planner
-
-On any tab but another conversational role's, the prompt talks to the planner (its title reads
-`Prompt · planner`). It wraps what you type and grows with it up to 8 lines, then scrolls, and
-shrinks again once sent; `enter` sends, and pasted text keeps its newlines. Orbit is for planning,
-tasks and reviews, with no free-form chat besides. The **planner** tab, always second in the
-strip, shows just the planner conversation: your prompts, and the planner's messages, tool calls
-and exchanges with orbit (`ctrl+t` jumps there, and pressed again goes on to any other
-conversational role's tab, then back to the tab you were on). Tell it what you want to build; it
-asks about behaviour, edge cases and outcomes in rounds of a few questions, each offering options
-with a recommendation, with clear-cut edge cases in a table you accept or override by row; decides
-the implementation itself, listing what it decided for you beside the requirements and the outline
-for one confirm; and breaks the goal into small tasks, proposing each with `propose_task` (a title
-is required, and kept to one line). Its optional `skills`, a list of skill names, gives the task
-the skills its coder needs beyond its role's: the language and kind of the code it changes, and
-the project's skills that bear on it, which the planner chooses from the catalogue under `## Skills
-you can give tasks` in its instructions (see [Skills](#skills)). The draft's `skills` is that list,
-each name once, in the order given, and none without it; a name that isn't a skill refuses the
-whole call, adding nothing (`Task skills names pyton, which isn't a skill; the skills are
-application, code-style, …`). Its drafts' tools come with `propose_task`: `list_drafts()`
-gives one `<id> · <title>` line for each of its drafts you haven't accepted, in list order (`You
-have no drafts.` with none), and `read_draft(task_id)` gives one's id and title, a blank line and
-the rest of its prompt. It's refused a task that isn't there (`No task with id '99'.`), one it
-didn't propose (`Task 2 isn't one of your drafts.`), and one of its own you accepted or edited
-(`Task 4 isn't a draft any more; the user accepted or edited it.`). `edit_draft(task_id, title,
-prompt)` replaces one's title and prompt, keeping it a draft in its place (`Edited draft task 5.`;
-a blank title is refused with `A task needs a title.`), and its row's details then end with
-` · edited by <role>` until you accept or edit it; `remove_draft(task_id)` withdraws one
-(`Removed draft task 5.`), and `move_draft(task_id, before)` puts one right before `before`, another of its drafts, or at the end of the list without `before` (`Moved draft task 5 before 3.`, `Moved draft task 5 to the end.`), leaving it as it was otherwise. All three are refused as `read_draft` is, for `before` too, and a move before itself is refused (`A draft can't move before itself.`). A role's `tools` naming a draft tool
-is refused (`read_draft comes with propose_task; list that instead.`). Every plan's first task writes the plan's record: a numbered requirements
-document in `docs/plans/`, one above the highest number there, named like
-`docs/plans/00001-feature-dark-mode.md`, with the decisions you confirmed and the tasks that carry
-them out. It opens with front matter (`type: plan`, `title`, `status: in-progress`, `date`), and
-the same task lists it in `docs/plans/index.md` and adds a line to `docs/log.md`; the plan's last
-task sets its `status: done`. Every other task's prompt opens with `Plan: docs/plans/<file>`
-pointing at it, so coders and reviewers read the same record. The planner reads the project's
-docs bundle, `docs/index.md` and the concepts of the areas the goal touches, before asking
-anything, and each task names the concepts it updates or creates, so the bundle describes what's
-built as each task lands. A project with no `docs/index.md` gets one bootstrapped by its next
-plan: after the record, a survey of the code, a task per area writing its concepts from the code,
-then the root index and log (with no code yet, only the root `index.md` and `log.md`); the
-planner asks first whether docs of another shape the project already has are converted into the
-bundle or kept beside it. Coders keep the concepts their change affects true, each with front
-matter `type: concept`, `title`, `description` and `covers` (globs of the code it describes), and
-add a dated line to `docs/log.md`. A task's record keeps its number unless another record has taken it by the
-time the task runs, such as one planned in another session: orbit then gives the record the next
-free number, in that task and in every task that names it and hasn't completed, and says so. The
-planner hears the new path ahead of its next prompt, even after a switch or a restart, as the
-session saves what it's still to hear. Orbit keeps each move in the store, so a task in any
-session that still names the old path is pointed at the record where it's written, or else where
-the move took it, or where the other tasks on the board name it. Its first prompt, and the first after the verification steps change, tells it
-the steps each task must pass and this machine's size, as orbit reads it when the workspace opens
-(`This machine: 4 CPUs and 7.6 GiB of memory.`), either fact left out when it can't be read and the
-line left out when neither can, so it sets build and test parallelism to fit. It sets up verification with you too: when you ask for checks, or
-orbit tells it none are configured, it plans tasks that write the steps, setup and triggers into
-`.orbit/config.toml`, from the checks the project already runs and the Suggested checks of its
-language skills, and orbit picks them up as such a task lands (see
-[Setting up verification](docs/verification/setting-up.md)). Proposals appear in the task list as 📝 drafts, with the `coder`
-role's default settings, and never run on their own: on the task list, `a` accepts the highlighted
-draft (or edit it with `enter` and save, which accepts it too), and `x` removes it. Accepted tasks
-run with the rest when you press `ctrl+r`.
-
-The planner answers in a lane of its own, so you can plan while tasks run (and press `ctrl+r`
-while it answers). While the planner answers, its tab shows `●` and the prompt's title reads
-`Prompt · planner · busy`; you can still type in the prompt, but `enter` only says `Planner is
-busy` and keeps your text, to send with `enter` once the planner is free. `ctrl+x` stops only the
-planner's turn and leaves the task run going, as does `[roles.planner] timeout_minutes`, if set,
-once a turn runs that long (the turn ends in error); `ctrl+s` stops the task run, whichever tab is shown. The
-task list beside it fills with
-drafts as the planner proposes them; when it says something while you're on another tab, the
-planner tab gets a `*`.
-
-The planner is one agent for the whole session: each prompt resumes its conversation, so it
-remembers what you discussed. It reads your checkout and can search the web but can't edit your
-checkout, and uses the model you picked with `ctrl+o`, which is saved with the session; with
-`default` picked, it uses the planner role's model, if `.orbit/config.toml` or your `config.toml`
-sets one (see [Your machine's model, effort and runtime](#your-machines-model-effort-and-runtime)).
-
-The planner's conversation is kept with its session, so it carries on across restarts and session
-switches. `ctrl+n` resets it, after you confirm (`y` to go ahead, `n`/`esc` to cancel): to pick up a
-change to the planner's role, or to clear a conversation grown too long. Orbit ends the planner's
-conversation, and its access to orbit, so the next prompt starts a fresh one, told the
-verification steps again, and saves the session without it. It reads `[roles.planner]` from
-`.orbit/config.toml` again, with the model, effort, runtime and depth your `config.toml` sets for it (and the run's `--runtime`), so a change
-to the planner's instructions, skills, tools, workspace level, web access, model, effort or depth takes effect; other roles and
-settings stay as they were. If either file is invalid as it is now, aliases included, the planner keeps its role and orbit shows
-the problem, but still resets the conversation; so it does, too, if the role names a runtime no
-role ran on when orbit started, or a model the aliases orbit started with don't resolve
-(see [Models and their aliases](#models-and-their-aliases)), both of which take restarting
-orbit. Draft tasks stay on the task
-list, the planner tab keeps its history, and the conversation shows a dim `── planner reset ──`
-rule under the planner tab and All. The reset is refused while the planner answers (stop it with
-`ctrl+x` first), and before its first prompt there's nothing to reset.
-
-The session keeps the planner's conversation with the runtime it ran on (see `runtime` under
-[Roles and `.orbit/config.toml`](#roles-and-orbitconfigtoml)), as another runtime couldn't carry
-it on. A session opened while the planner runs on another runtime than its saved conversation's
-opens as usual, its conversation kept but not carried on, and a prompt to the planner is refused:
-`The planner's saved conversation is from claude, and it now runs on kiro; reset it (ctrl+n on
-its tab) to start one on kiro.`. `ctrl+n` drops that conversation, and the next prompt starts one
-on the planner's runtime. Another conversational role's conversation works the same way, and each
-role's is its own: one whose runtime changed leaves the others carrying on theirs.
-
-#### How deep the planner asks
-
-`[roles.planner] depth` sets how deep the planner's questions go, and so which decisions it puts
-to you and which it makes itself. Set in your own `config.toml`, it's your preference in every
-repository; set in the project's `.orbit/config.toml`, it's the team's default for anyone who
-hasn't set their own, as yours wins over the project's (see
-[Your machine's model, effort and runtime](#your-machines-model-effort-and-runtime)):
-
-- `technical`: everything `behaviour` asks, and the technical decisions too, each as a question
-  with its options and their trade-offs: the architecture and where code goes, data structures
-  and libraries, how the work splits into tasks, and the test strategy. Names of functions,
-  modules and fields stay the planner's.
-- `behaviour`, the default: what's built and how it behaves, edge cases and outcomes, as described
-  above, with the implementation left to the planner.
-- `product`: only the top-level behaviour, what you can do and see and what's in scope, in as many
-  rounds as that takes, with no edge-case table. It still asks about choices that are hard to
-  undo, such as a stored format, a protocol change, a public API or a new dependency, in terms of
-  what each locks in and what changing it later would cost; its questions list their options
-  without trade-offs, then its recommendation, and Decided for you shows only the few decisions
-  you'd most likely override.
-
-Each depth's text is a Markdown file shipped beside the planner's instructions
-(`planner-technical.md`, `planner-behaviour.md` and `planner-product.md`), and the planner is told
-the one in effect after its instructions, its skills and its catalogue on every turn, even when
-`[roles.planner] instructions` are the project's own. A change to `depth`, in either file, takes
-effect at the next `ctrl+n`, as other changes to the planner's role do.
-
-A session can pick its own depth over the config's with `ctrl+e`, on any tab: the picker opens on
-the session's pick and offers `default` first, which goes back to the config's depth and names the depth it gives, as in `default (behaviour)`, then `technical`,
-`behaviour` and `product` (the protocol's `SetPlannerDepth`, none for `default`). The pick is
-saved with the session, so opening it again asks at that depth; a `ctrl+n` keeps it. Under the
-prompt, the planner's settings line always shows the depth in effect, after its effort, as in
-`planner's model: default · effort: high · depth: behaviour · new tasks' tools: read + web`;
-another conversational role's shows none. A pick shows there once the backend confirms it, in
-every TUI on the session, and a refused one is shown as a refused settings change is. A new depth takes effect from the next prompt: the conversation carries on,
-and the decisions already made stand. Once the planner has had a prompt, the next one tells it of
-the change first, such as "The user changed your depth from behaviour to product: from now on,
-ask as the Depth section of your instructions says. Decisions already made stand.", one note
-from the depth it was last prompted at to the latest, and none if you change back to that depth
-or pick the one already in effect. This holds across a restart or a switch back to a session
-too, as a conversation opened again remembers the depth it was last prompted at; a conversation
-that starts fresh, as when a session is opened with no conversation saved, when a saved one can't be resumed, or after a `ctrl+n`, hears no such note, as its instructions name its depth. A depth is picked whenever the planner's settings can be set:
-also while the planner is disabled, and in a read-only orbit, but not in a read-only view of
-another session.
-
-### Reports
-
-A report is a finding an agent keeps for later, in Markdown, saved per workspace in orbit's store
-with its title, the role that wrote it, the session it was saved in and when. Three orbit tools
-work with them, granted through a role's `tools` like any other (the planner and the experimenter have all three):
-`save_report(title, body)` saves one and answers `Saved report <id>.`, numbering reports from 1 in
-each workspace; a report without a title is refused, and so is a body over 200 KB (`That report
-is over 200 KB; summarise it and keep only the essential output.`). `list_reports()` lists each
-report's id, title, author and date, newest first, and `read_report(id)` gives one's title and
-body, refusing an id there's none of. A workspace sees only its own reports.
-
-**ctrl+k** opens the list of reports, newest first, each row its title, author and date; `j`/`k`
-(or the arrow keys) move, `enter` shows the highlighted report in a scrollable view where `y`
-copies it, and `esc` goes back. `x` deletes the highlighted report after you confirm (`y` to
-delete, `n`/`esc` to keep it). The highlight stays on its report as reports are saved and
-deleted, moving to the next one (or the one before the last) when its own is deleted. Only you
-delete reports, never an agent; purging the workspace deletes them too.
-
-### Reviews
-
-Every commit from one of your tasks that merged into the base is reviewed in the background while
-the next task runs (one that couldn't be merged isn't, and doesn't count toward a super review).
-Each review looks at the change through six **lenses**, one agent each: the `fit-review`,
-`bugs-review`, `tests-review`, `logic-review`, `security-review` and `performance-review`
-triggers each queue a task for their lens reviewer, `fit-reviewer`, `bugs-reviewer`,
-`tests-reviewer`, `logic-reviewer`, `security-reviewer` and `performance-reviewer` (they show in
-the task list, each with its trigger as its origin), carrying the commit's diff, from the
-`lens-review.md` template (see [Triggers](#triggers)), and orbit runs each in a read-only snapshot
-of that commit, side by side in the review lane: up to `review_slots` (default 3, set in
-`.orbit/config.toml`) of the review lane's tasks run at once, lens reviews, merge passes and super
-reviews alike, each taking a slot as one frees up, in the order they wait on the board, and a lens
-review of one commit may run beside one of the next. Cancelling one stops only it; a runtime's
-usage limit or outage leaves the task it stopped to run again, lets the others running finish and
-starts no other on that runtime until the pause ends; and `review_slots = 1` runs them one at a
-time. A lens reviewer judges the change against its
-task's prompt and, when the prompt opens with `Plan: <path>`, against that plan's record, and
-reads the concepts whose `covers` include the changed code, found from `docs/index.md`, rather
-than the README, looking only through its lens skill (`review-fit`, `review-bugs`, `review-tests`, `review-logic`,
-`review-security` or `review-performance`, each saying what it looks for and what blocks; see
-[Skills](#skills)). It files no tasks: it reports each problem worth fixing with `report_finding`,
-a title and a body saying where it is, the scenario that shows it and why it matters, and a lens
-that finds nothing reports nothing. Only the `bugs-reviewer` and the `security-reviewer` may
-report a finding as `blocking`, as their lens skills define it (`blocking_findings = true`); the
-others report every finding as `normal`.
-
-Only the fit lens reviews every commit. The bugs, tests, logic, security and performance lenses
-review only commits that change code, as the `code-changed` guard on their triggers decides (see
-[Triggers](#triggers)); code is a file under one of the `[[skills]]` entries' `paths`, a file with a
-code extension, or a dependency or build manifest such as `pyproject.toml` or `uv.lock`. A commit
-that changes only a record in `docs/`, the README or `.orbit/` is reviewed by Fit alone, and the
-conversation says so (`Skipped the bugs, tests, logic, security and performance reviews of
-"<title>": it changed no code.`); a commit changing any code is reviewed by all six, its whole diff
-included. The super review's fix review, `super-fix-review`, carries no `code-changed` and reviews
-its fixes whatever they change. To have a lens review every commit again, set its trigger's `guards`
-without `code-changed`:
-
-```toml
-[triggers.bugs-review]
-guards = ["review-rounds"]
-```
-
-Once all its lenses have ended, the `merge-pass` trigger queues the **merge pass**, a `reviewer`
-task handed every finding of the review and the reviewed commits' messages, whose bodies are the
-prompts their coders were given (`merge-pass.md`), but only if they reported at least one
-(`when = { findings = "some", review = ["commit", "batch", "set"] }`): a review whose lenses all came back clean queues no merge pass
-and files nothing. The reviewer checks each finding against the code, what the task asked, the
-tasks queued and the commits landed since, groups related ones, such as a bug and the test that would have caught it,
-into one task, ranks them by severity, and files the most severe within the cap with
-`suggest_task` (a title, kept to one line, and a prompt in four parts: Where, with the reviewed
-task's `Plan:` line, Change, Keep and Done), naming the findings each covers and its severity,
-`blocking` only for a blocking finding that holds up. It dismisses every other finding with
-`dismiss_finding` and a reason (`over the cap`, `covered by task 12`, `doesn't hold: <why>`), as it
-must decide every finding before it completes (below). Each task it files is a suggestion of the
-review (with the `coder` role's default settings), placed where its trigger's `place` says, and
-once the review ends orbit runs them, unless you pressed `ctrl+s` since your last `ctrl+r`.
-`merge-pass` files with `place = "next"`, so the fixes run against code close to what was
-reviewed: right after the running task, in the order filed, behind any review suggestions already
-queued at the front, and ahead of every other pending task and the planner's drafts; with nothing
-running, ahead of the first pending task. Only the suggestions at the front count: a fix you moved
-behind the plan's tasks doesn't hold a new one back. `super-merge-pass` files with
-`place = "end"`, at the end of the queue, as a merge pass of your own does unless its trigger sets
-`place`. A blocking task that holds merges goes first either way (below), and a fallback fix
-still goes right after the task it fixes.
-
-A project can review its own way instead. To go back to a single reviewer that files tasks itself,
-disable the six lens triggers and add a role holding `suggest_task`, with a `task_landed` trigger
-guarded by `review-rounds`; its task is booked into each review as the lenses' are, and its
-suggestions join the review's batch under the same cap:
-
-```toml
-[triggers.fit-review]
-enabled = false
-# … and bugs-review, tests-review, logic-review, security-review and performance-review alike.
-
-[roles.single-reviewer]
-instructions = "roles/single-reviewer.md"
-skills = ["code-style", "review-fit", "review-bugs", "review-tests"]
-verify = false
-lane = "review"
-workspace = "snapshot"
-merge = false
-
-[roles.single-reviewer.tools]
-orbit = ["get_task", "complete_task", "report_progress", "give_up", "suggest_task"]
-
-[triggers.single-review]
-on = "task_landed"
-role = "single-reviewer"
-prompt = "Review {commit}.\n\n{missing}\n\nYou may make at most {cap} suggestions.\n\n{diff}"
-guards = ["review-rounds"]
-```
-
-Suggestions from one review form a **batch**. When every task in a batch has finished, the batch's
-commits are reviewed together, which may suggest more. A batch of fixes gets a **narrow review**:
-the `bugs-review` and `tests-review` triggers review every batch, while `fit-review`,
-`logic-review`, `security-review` and `performance-review` are guarded by `raised-finding` (see
-[Triggers](#triggers)), so each reviews a batch only if its lens raised a finding the merge pass
-filed, or merged, into one of the batch's tasks. A fix that joined the batch because a task in it
-failed verification carries the findings of the task it fixes. So a batch filed from a Fit and a
-Bugs finding is reviewed by Fit, Bugs and Tests, then by the merge pass if they found anything,
-and one filed only from a Tests finding by Bugs and Tests. A batch filed from a super review's
-findings is reviewed the same way: `super-fix-review` queues the super review's lens reviewers that
-raised one of its findings (below), reading the batch's diff, so a batch filed from a Drift finding
-is reviewed by the `drift-reviewer`, Bugs and Tests, and not by the `style-reviewer` or
-`scaling-reviewer`. To keep this from going on forever,
-each batch is a round further from your own work, whichever lenses reviewed the batch before it,
-and once the batches reach `review_rounds` (default 3) review pauses, with a note in the conversation (given again when you open a session whose review
-is paused); it resumes with the next commit from one of your tasks. A review may suggest at most `review_suggestions` tasks (default 5), and a suggestion is
-refused when any task on the board, whatever its status, or any earlier suggestion of the session
-has the same title (compared on one line, ignoring case and spacing; a reworded repeat gets
-through). Each reviewer is also told the titles of the tasks still queued or running, so it can
-steer clear of them (other than the reviews orbit queues for itself), and
-the subjects of the commits that merged into the base after the last one it reviews, as they stand
-when the review starts, or starts again after a pause (the first 40, oldest first, the rest
-counted), so it can check its findings against work that may already have dealt with them, even
-work that landed while the review waited its turn; a super review is told what landed
-since the last super review instead (below), and a review whose list git can't give goes ahead
-without it. With the defaults, one of your commits can lead to at
-most 15 suggested tasks. Removing a suggested task drops it from its batch, which is then reviewed
-without it (or closed, if nothing in it landed); removing a queued review closes the batch it would
-have suggested into.
-
-Every 10 commits by default (the `super-review` trigger's `every`, or `super_review_every`, its
-alias for this version; see [Triggers](#triggers)), counting your own and the planner's commits,
-not those of suggested tasks, the `super-review` trigger reviews the **whole codebase** at the
-latest commit through three **super-review lenses**, one agent each: from one firing and one
-rendering of its template, it queues a task for each of the roles it lists, the `style-reviewer`,
-`drift-reviewer` and `scaling-reviewer` (Opus by default; their origin `super-review`), each in a
-read-only snapshot of that commit. Starting from the project's shape, `docs/index.md` and its
-area indexes among it, each reads the commits since
-the last super review and a rotating sample of other code files (below) through its one lens skill,
-`review-style`, `review-drift` or `review-scaling`, each asking what has built up across commits
-(see [Skills](#skills)), and reports findings with `report_finding`, as a per-commit lens does,
-rather than filing tasks. Where code and a concept disagree, the concept is the suspect, unless
-the code contradicts a decision a plan in `docs/plans/` records (`done` or `in-progress`), when
-the code is. The three tasks form one review, of kind `super`: once they have all
-ended, the `super-merge-pass` trigger queues the merge pass, from the same `merge-pass.md` and
-under the **super-review** tab beside them, which checks and groups their findings and files up
-to `super_review_suggestions` tasks (default 10) from them, its `{cap}`, dismissing the rest. Those form a batch at round 1 and
-carry on like any other review's. A disabled lens reviewer is left out, so with the
-`drift-reviewer` disabled a super review queues two tasks. `ctrl+g` fires the trigger by hand,
-queuing them straight away, and restarts the count. A super review's task lists,
-after the tasks still queued, the
-subjects of the commits since the last super review (every one, oldest first, after the commit that
-review reviewed up to its own) under `Commits since the last super review:`, then the files they
-changed under `Files they changed:` (sorted, the first 100 named and the rest counted); the first
-super review in a repository, or one with nothing landed since the last, lists neither, and one
-whose lists git can't give goes ahead without them. It then lists, under
-`Sampled files (read these too):`, a sample of up to `super_review_sample` other code files (default
-10; 0 for none), sorted: files git tracks at the reviewed commit with a source extension (`.py`,
-`.pyi`, `.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`, `.hpp`, `.rs`, `.go`, `.java`, `.kt`, `.js`,
-`.jsx`, `.ts`, `.tsx`, `.cs`, `.swift` or `.rb`), within the `[[skills]]` paths when any are mapped
-(see [Skills](#skills)), and not among the files the commits since changed, so the rest of the code
-comes up for review too; with none eligible, or when git can't list the files, there's no sample.
-The sample rotates, so every code file is read before any is read again: files never sampled come
-first, then those sampled by the earliest super review, picking at random among files sampled by the
-same one; a file git no longer tracks is forgotten. The count, the commit the last super review
-reviewed, and which super review last sampled each file belong to the repository rather than to a
-session, so they carry on across sessions and restarts. A super review that falls due waits while
-suggested tasks (or reviews) are pending or running, as its `suggestions-pending` guard says; it
-comes with your next commit once none is. A session an older orbit saved, whose super reviews'
-suggestions say they're from `super_review`, reads them as from `super-review`, a review of
-commits it had queued starts with its task as it was queued, without what landed since, and each
-task its review lane had booked reads as a review orbit queued.
-
-The reviews orbit queued, each task it booked as a review, can't be edited: remove one instead.
-A trigger's task is booked as a review when it reviews what orbit picked: the commits that
-landed, for the trigger `review-rounds` guards, or the codebase, for any `commits` trigger, a
-project's own included, whatever role its task is for, an `auditor`'s too. A `reviewer` task
-from a trigger on another event, such as `task_finished`, reviews nothing orbit picked, so it
-isn't booked: it can be edited, a draft included, and can't suggest tasks, as a review you add
-can't. Reviews run in the review roles'
-lane, `review`, which starts its tasks by itself: a `reviewer` task you add starts there at once
-too, in its role's `workspace` (by default a fresh read-only snapshot of the base commit), as it
-has no commit to review. A task of another role in that lane, such as an `auditor` with
-`lane = "review"`, runs there as in any other lane rather than as a review: in its role's
-`workspace`, shown as a task running in a lane of its own, and ending as `Stopped by you` if you
-stop it. Booked as a review, though, as a `commits` trigger's task is, such a task ends its batch
-as it ends, as a review does, in that lane or in the work lane: whether it completes, lands a
-commit, fails or is stopped, the suggestions it made run, and the batch is reviewed once they've
-all finished, or closed if it suggested nothing. One its runtime's usage limit or an outage
-stopped is left to run again, its batch still open for it. Reviews need the worktree, and the
-review roles in a lane of their own; `--no-review` turns them off, and a `reviewer` task you add
-then runs in its lane as any other role's task does, in its role's `workspace`.
-
-The tasks one review queues are booked into it together: those the triggers `review-rounds`
-guards queue for one landing or one batch, which may be any number of triggers, of any roles, or
-those one `commits` firing queues. They share the review's one batch and its one cap, any of them
-holding `suggest_task` suggests into it, and it keeps filling until they have all ended. The
-shipped lens reviewers review by **lens** this way, as a project's own roles can: a role granted
-`report_finding` is a finding role, whose agents report findings rather than filing tasks. `report_finding(title, body, severity)`, with
-`severity` `blocking` or `normal`, is taken only from a task orbit booked into a review (`Only
-reviews orbit queued itself can report findings.`), and records the finding against that review
-under an id numbered within it, `F1`, `F2` and so on, with the reporting task's role, its title
-(kept to one line), body and severity; the reply names it (`Recorded as F3.`). Only a role with
-`blocking_findings = true` may report a blocking finding (`Only a role with blocking_findings =
-true may report a blocking finding; report it as normal.`), and one lens may report at most
-`lens_findings` findings in one review (default 10; the next is refused with `This review has
-already reported 10 findings, the most allowed.`). Once every finding role's task of a review has
-ended, however it ended (finished, gave up, failed, stopped or removed), the review raises
-`reviews_finished`, once (see [Triggers](#triggers)): `findings = "some"` if they reported any,
-else `"none"`, and `review` saying what it reviewed. A **set report** is a review too: the finding
-roles' tasks one `set_finished` firing queues are booked into one review of kind `set`, read in a
-fresh snapshot of the commit the set ran on, which fans in as any review does, its merge pass
-capped by `review_suggestions` and its batch at round 1; a task of another role queued on
-`set_finished` is an ordinary task. A trigger on it, such as a merge pass, queues its task into the review, so its
-`suggest_task` files into the review's batch under the same cap, and the batch keeps filling
-until those tasks have ended too, or closes at once if none was queued, as a review that suggested
-nothing does. A review with no finding role's task raises nothing, and a disabled lens role's
-trigger queues nothing, so the review waits only for the tasks queued. The findings are saved
-with the session, so a review a restart interrupted fans in once its remaining tasks end, or as
-the session opens if they were all interrupted.
-
-A task a trigger queues on `reviews_finished` is the review's **merge pass**, and it must decide
-every finding its review's lenses reported. `suggest_task(title, prompt, findings, severity)`
-files the findings it names by id, at least one, as one task: the first is recorded `filed` and
-the rest `merged` into it, each with the new task's id, and the task's `severity`, `blocking` or
-`normal` (the default), is kept with it. `dismiss_finding(finding, reason)` dismisses one, with a
-reason, which is required (`Dismissed F2.`). A merge pass's suggestion naming no finding is
-refused, as is one naming an id that isn't one of its review's undecided findings (`F9 isn't an
-undecided finding of this review.`), and so is one filed as `blocking` when none of the findings
-it names is blocking (`File as blocking only when a blocking finding is among findings.`); a
-finding decided once isn't decided again (`F1 is already filed.`, or `dismissed`, and so on), and
-a suggestion refused for any reason, a repeated title or the cap included, decides nothing. `complete_task` from a merge pass is refused while any finding
-is undecided (`Decide every finding first: F2, F5 have no outcome. File them with suggest_task or
-dismiss them with dismiss_finding.`), and the findings it leaves undecided as it ends otherwise,
-by giving up, failing, being stopped or removed, are recorded `unanswered`. When a task filed with
-findings lands, they're recorded `fixed`, or, if it or a fix of it gives up, `given_up`; one that
-ends otherwise leaves them `filed`. Each review keeps its findings until the batches they were
-filed into, its own and a blocking finding's batch of its own (below), have been reviewed, closed
-or dropped, then forgets them, so the saved session doesn't grow. A
-review task that isn't a merge pass, such as a project's own single reviewer, suggests with a
-title and prompt as before: naming findings is refused (`Only a merge pass files findings; suggest
-the task without them.`), as is `dismiss_finding` (`Only a merge pass can dismiss findings.`), and
-so is a `blocking` severity. The outcomes are counted on spans (see
-[docs/telemetry.md](docs/telemetry.md)).
-
-**Blocking findings.** A task a merge pass files as `blocking` holds merges into your branch, as a
-failing set that holds merges does (see
-[Merge holds](docs/verification/merge-holds.md)), with a notice: `Merges held: a blocking finding from bugs-reviewer in 1a2b3c4: <title>. Its fix is
-queued first.`, naming the lens that raised the first blocking finding it files and the commit reviewed. The
-task goes to the front of the queue, in a batch of its own at the review's next round, so the work
-waiting to merge meanwhile can't keep that batch from closing, and it lands despite the hold, with
-the work stacked beneath it, while work that finishes after it waits. Its tasks count toward the
-review's cap all the same. Once it lands, its batch is reviewed as any batch is: by Bugs, Tests
-and the lenses that raised its findings. When that review ends, the hold lifts (`Merges resumed:
-the finding from bugs-reviewer is fixed.`) unless its merge pass files another blocking task from
-that lens's findings: a review that found nothing, that lens finding nothing blocking, and a merge
-pass dismissing the finding or filing it as `normal` all lift it, and the waiting work lands, in
-order. Another blocking task from that lens keeps the hold and becomes the next fix, first in a
-batch of its own, up to `fallback_fixes` fixes in all; past that it's filed as a normal suggestion,
-at the end of the review's batch, and the hold stays: `The finding from bugs-reviewer still holds
-after 3 fixes; merges stay held. Release with ctrl+f or fix it yourself.` If no review by that lens
-can check the fix, as when its batch is at `review_rounds`, that lens's triggers are disabled or
-don't fire on a batch, that lens's task in the review doesn't complete, that lens finds something
-blocking and no merge pass completes to decide it (it fails, gives up or is cancelled), or the fix
-ends without landing (it gives up, or its chain of fixes runs out), the hold stays too: `The finding from
-bugs-reviewer can't be checked by a review; merges stay held. Release with ctrl+f or fix it
-yourself.` A blocking finding the merge pass dismisses, or files as `normal`, holds nothing, and
-normal findings never hold merges. Finding holds sit beside the sets': merges wait until every hold
-lifts, two blocking findings hold separately, and `ctrl+f` releases them all, the notice naming
-what isn't done (`Merges resumed by hand; stress hasn't passed and the finding from bugs-reviewer
-isn't fixed.`). They're kept per repository with the sets' holds, so a restart restores them. The
-task list's title reads `Task list · merges held: blocking finding`, or `merges held: stress
-failed, blocking finding` with a set holding too; frontends see each as a `MergeHold` whose `set`
-is the lens and whose `finding` is the task's title (see [docs/protocol.md](docs/protocol.md)).
+reports, `x` deletes the highlighted report (see [Reports](docs/planning/reports.md)).
 
 ### Roles and `.orbit/config.toml`
 
@@ -772,7 +169,7 @@ you queue keeps its own settings. Built in, every one with web access:
 | `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
 
 The `reviewer` is the merge pass of each review, and the six per-commit lens reviewers its lenses
-(see [Reviews](#reviews)); they share one instructions file, `lens-reviewer.md`, each looking
+(see [Lens reviews](docs/reviews/lens-reviews.md)); they share one instructions file, `lens-reviewer.md`, each looking
 through its own lens skill, and only the `bugs-reviewer` and the `security-reviewer` have
 `blocking_findings = true`. The `style-reviewer`, `drift-reviewer` and `scaling-reviewer` are the
 super review's lenses, sharing `super-lens-reviewer.md`: each reviews the whole codebase through
@@ -983,7 +380,7 @@ and what they run on:
 - `lane`: the lane that runs the role's agents, a plain name of letters, digits, `-` and `_`. Each
   lane of the enabled roles that aren't conversational runs the next task on the task list whose
   role is in it, beside the others: one at a time, but for the review lane, which runs up to
-  `review_slots` at once (see [Reviews](#reviews)). The lane whose roles merge (`work` for the
+  `review_slots` at once (see [Lens reviews](docs/reviews/lens-reviews.md)). The lane whose roles merge (`work` for the
   built-in roles; `work` too if none does) runs its tasks when you press `ctrl+r`, and `ctrl+s`
   holds it. Every other lane, such as `review`, starts a task as soon as one is queued for it
   (added, accepted or edited), and `ctrl+r` runs what waits there too; `c` on one of its agents
@@ -1030,7 +427,7 @@ and what they run on:
 - `conversation`: whether you talk to it, as you do the planner, rather than it taking tasks.
   Each enabled conversational role has a seat of its own: its own conversation, which the session
   saves and carries on when you open it again, unless the role now runs on another runtime (see
-  [Planning with the planner](#planning-with-the-planner)), and which resetting it ends alone; its own model,
+  [Resetting the planner](docs/planning/resetting.md)), and which resetting it ends alone; its own model,
   workspace level, web access and effort, saved with the session; and its turns in its own lane, so it answers
   while the planner does. Conversational roles that share a lane take turns in it: a message to
   one while another there answers is refused, naming the one answering (`The planner is already
@@ -1064,7 +461,7 @@ and what they run on:
   list or the review's batch. A disabled `planner`'s settings can still be picked with `ctrl+o`,
   `ctrl+l` and `ctrl+y`, as new tasks start with its model, workspace level and web access.
 - `blocking_findings`: whether its agents may report a finding as `blocking` with
-  `report_finding` (see [Reviews](#reviews)); left out, they may report only `normal` ones.
+  `report_finding` (see [Findings](docs/reviews/findings.md)); left out, they may report only `normal` ones.
 - `effort`: how hard its agents think: `low`, `medium`, `high`, `xhigh` or `max`, the levels
   `claude --help` lists; any other value is refused, listing those. Left out, the effort your `config.toml`'s `[roles.<name>]` or `[roles]`
   sets, if it sets one (see [Your machine's model, effort and runtime](#your-machines-model-effort-and-runtime)), else the CLI's default.
@@ -1076,7 +473,7 @@ and what they run on:
   every agent's environment, so one set where orbit runs never overrides orbit's setting or the
   CLI's default.
 - `depth`: how deep the planner's questions go: `technical`, `behaviour` or `product` (see
-  [How deep the planner asks](#how-deep-the-planner-asks)); left out, `behaviour`, and your own
+  [How deep the planner asks](docs/planning/depth.md)); left out, `behaviour`, and your own
   `config.toml`'s `[roles.planner] depth` wins over it. Only `[roles.planner]` may set it: on any other role, built in or your own, it's refused (`roles: the
   role 'coder' can't set depth: depth applies only to the planner`), and any other value is
   refused, listing those three.
@@ -1114,7 +511,7 @@ and what they run on:
   [Pauses](docs/tasks/pauses.md)). A session saves each conversational role's
   conversation with the runtime it ran on, as only that runtime can carry it on: once the role
   runs on another runtime, the session still opens, but messages to the role are refused until
-  you reset its conversation (see [Planning with the planner](#planning-with-the-planner)).
+  you reset its conversation (see [Resetting the planner](docs/planning/resetting.md)).
 - `consults`: the other conversational roles a conversational role may consult, by name;
   none by default, but the built-in `planner` consults the `experimenter`. A disabled role is left out of others' consults
   (so disabling the `experimenter` alone just takes it out), and a disabled role's own consults
@@ -1233,10 +630,10 @@ Leave it commented out.`
 
 Which models, how much effort and which runtimes a machine can run is yours to say, not each
 project's: the `[roles]` table in your `config.toml` in the config directory (see
-[Where orbit keeps things](#where-orbit-keeps-things)) sets `model`, `effort` and `runtime` for
+[Where orbit keeps things](docs/storage/where.md)) sets `model`, `effort` and `runtime` for
 every role, and a `[roles.<name>]` table sets them for one role, in every repository orbit runs
 in. `[roles.planner]` may also set the planner's `depth` (see
-[How deep the planner asks](#how-deep-the-planner-asks)):
+[How deep the planner asks](docs/planning/depth.md)):
 
 ```toml
 [roles]
@@ -1401,7 +798,7 @@ with `[triggers.<name>]` tables in `.orbit/config.toml`. A task's work landing f
 ended, fires the `task_finished` ones, so the lens reviews' triggers (`fit-review` and the rest),
 `merge-pass`, `super-review` and `super-merge-pass` start the reviews, their merge passes and the
 super reviews
-[Reviews](#reviews) describes, and a project's own triggers on those
+[Reviews](docs/reviews/index.md) describes, and a project's own triggers on those
 events queue their tasks. Orbit opening a workspace fires the `session_started` triggers, once,
 not as you switch sessions, nor while another orbit owns the repository: `startup-check` runs the
 [startup check](docs/verification/startup-check.md), and the step it fails fires the `startup_check_failed`
@@ -1425,7 +822,7 @@ No shipped trigger listens on `set_finished`; the planner plans such triggers as
 [Setting up verification](docs/verification/setting-up.md)). This one hands a failing
 `mutation` run to the
 `tests-reviewer`, whose findings go through the merge pass as a set report (see
-[Reviews](#reviews)), in place of the notice:
+[Findings](docs/reviews/findings.md)), in place of the notice:
 
 ```toml
 [triggers.mutation-report]
@@ -1495,7 +892,7 @@ A trigger's fields:
   [Usage](#usage)).
 - `place`: where the tasks its merge pass files go: `"next"`, right after the running task,
   behind the review suggestions queued at the front, or `"end"`, at the end of the queue (see
-  [Reviews](#reviews)); left out, `"end"`. The shipped `merge-pass` is `"next"` and
+  [Where fixes go](docs/reviews/fix-placement.md)); left out, `"end"`. The shipped `merge-pass` is `"next"` and
   `super-merge-pass` `"end"`. Any other value is refused, naming the trigger
   (`triggers.merge-pass.place: must be "next" or "end".`); on a trigger whose tasks can't suggest,
   it's accepted and has no effect.
@@ -1543,7 +940,7 @@ its name in braces:
 | `commits` | every `every` landings matching its `when` on `role` and `origin` | `role`, `origin` | `{commit}`, `{cap}`, `{queued}`, `{since_commits}`, `{changed_files}`, `{sample}` |
 | `startup_check_failed` | a step of the startup check fails, once for each | `step` | `{step}`, `{output}` |
 | `manual` | you fire it | none | `{checks}` |
-| `reviews_finished` | every finding role's task of a review has ended (see [Reviews](#reviews)) | `findings`: `some` or `none`; `review`: `commit`, `batch`, `super` or `set` | `{title}`, `{commit}`, `{findings}`, `{cap}`, `{queued}`, `{landed_since}`, `{messages}` |
+| `reviews_finished` | every finding role's task of a review has ended (see [Findings](docs/reviews/findings.md)) | `findings`: `some` or `none`; `review`: `commit`, `batch`, `super` or `set` | `{title}`, `{commit}`, `{findings}`, `{cap}`, `{queued}`, `{landed_since}`, `{messages}` |
 | `set_finished` | a run of a named set ends, passed or failed (not one cancelled, nor the task checks) | `set`: any set's name; `status`: `passed` or `failed` | `{set}`, `{status}`, `{commit}`, `{output}` |
 | `schedule` | its `cron` comes due while the workspace is open, or came due while it was closed | none | none |
 
@@ -1604,7 +1001,7 @@ disabled, with them enabled).
 The guards:
 
 - `review-rounds`: today's review rounds and batches decide whether there's a review and what it
-  reviews (see [Reviews](#reviews)): the commit that landed, if it's from your task or the
+  reviews (see [Batches and rounds](docs/reviews/batches.md)): the commit that landed, if it's from your task or the
   planner's, or a batch's commits once its last task has finished, landed or not, which fires the
   triggers it guards with no task causing it; it holds the trigger back otherwise, as while review
   is paused. Its task gets the skills of the tasks it reviews, and is booked into that review, so
@@ -1623,7 +1020,7 @@ The guards:
 - `dedupe`: holds the trigger back while a task still to run or running has the first line its
   task would have.
 - `suggestions-pending`: holds the trigger back while a task the reviews queued is pending or
-  running: a review orbit queued, a task booked as a review (see [Reviews](#reviews)), a
+  running: a review orbit queued, a task booked as a review (see [Reviews orbit queued](docs/reviews/booked-reviews.md)), a
   project's own `commits` trigger's included, whatever its role, or a task in a review's batch,
   a suggestion or a fix of one; so the super review waits for the work its last suggestions, or
   another trigger's, are about to do. A `reviewer` task that isn't booked, such as one from a
@@ -1665,7 +1062,7 @@ without landing a commit; `{cap}` the suggestions the review may make; `{queued}
 queued or running, `{landed_since}` the commits landed since the reviewed one, as they stand when
 the review starts (its task is rendered again from its template then, the other variables as
 they were when it was queued), and `{since_commits}`, `{changed_files}` and `{sample}` the super
-review's lists, each under its heading as [Reviews](#reviews) describes. On `reviews_finished`,
+review's lists, each under its heading as [Super reviews](docs/reviews/super-reviews.md) describes. On `reviews_finished`,
 `{title}` is the merge's first line (`Merge the findings of the review of commit 1a2b3c4`,
 `Merge the findings of the review of the 3 commits made for review batch-2`, or `Merge the
 findings of the super review at 1a2b3c4`, or, for a set report, `Merge the findings of the
@@ -1746,7 +1143,7 @@ trigger's table commented out after the roles, every field under its description
 in `.orbit/config.toml`, it's the super review's `every` unless the trigger sets its own, which
 wins, and either way the workspace's startup notices say
 `super_review_every is moving to [triggers.super-review] every; set it there.`. The super review
-falls due every `every` commits, as [Reviews](#reviews) says.
+falls due every `every` commits, as [Super reviews](docs/reviews/super-reviews.md) says.
 
 ### Skills
 
@@ -1900,7 +1297,7 @@ cpp: C++ conventions and tools — C++23, CMake presets with vcpkg, a directory 
 
 An agent whose role holds `propose_task`, as the planner's does, is told last, under `## Skills you
 can give tasks`, the catalogue it chooses the skills of the tasks it proposes from (see
-[Planning with the planner](#planning-with-the-planner)): a `name: description` line for each
+[The planner's drafts](docs/planning/drafts.md)): a `name: description` line for each
 skill, orbit's and the project's, in name order, each description on one line. An agent given no
 skills, with no `[[skills]]` entries, is told its role's instructions alone, with no `## Skills`
 section, and then the catalogue if its role holds `propose_task`. A conversational role's agent, such as the planner's, is told its
@@ -1979,7 +1376,7 @@ touch `.orbit/config.toml`, and writes no reference config by itself; with `--up
 `--roles`, those run first.
 
 `--user` works on your own `config.toml` in the config directory instead (see
-[Where orbit keeps things](#where-orbit-keeps-things)): `--config-dir DIR`, else the one
+[Where orbit keeps things](docs/storage/where.md)): `--config-dir DIR`, else the one
 `orbit serve` resolves. It writes orbit's user reference config there, making the directory
 readable by you alone if it has to: every user setting, `[storage]`, `[server]`, `[telemetry]`
 and `[roles]`, commented out at its default under a line saying what it does (a setting unset by
@@ -2267,7 +1664,7 @@ serve` later serves those added, not those removed. A local `orbit
 chat` works on its own repository alone and refuses both.
 
 **The default user config.** When there's no `config.toml` in the config directory it uses (see
-[Where orbit keeps things](#where-orbit-keeps-things)), `orbit serve` writes the user reference
+[Where orbit keeps things](docs/storage/where.md)), `orbit serve` writes the user reference
 config there, as `orbit init --user` does, and says so before its banner: `Wrote a default user
 config to <path>; every setting is commented out at its default, uncomment what you change.` A
 file already there, even an empty or invalid one, is left as it is, and a serve refused because
@@ -2321,8 +1718,8 @@ but couldn't purge it: …; run orbit db forget <path> to finish.`): the server 
 so purging it there again can't, but `orbit db forget` on the server's machine finishes the job,
 even while the server runs, and even for a clone's directory left partly deleted, which is moved
 aside to `.<name>.purging` before it's deleted. A workspace no server serves, such as one only a
-local `orbit chat` used, is purged with `orbit db forget` too (see [Where orbit keeps
-things](#where-orbit-keeps-things)). In the TUI, `x` in the workspace picker offers `Delete its
+local `orbit chat` used, is purged with `orbit db forget` too (see [Forgetting a
+workspace](docs/storage/forgetting.md)). In the TUI, `x` in the workspace picker offers `Delete its
 sessions too` beside keeping them (see [The workspace picker](docs/workspaces/workspace-picker.md)).
 
 Git clones as the server's account, with its credential helpers and SSH agent, and never

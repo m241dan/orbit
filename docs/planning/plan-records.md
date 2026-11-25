@@ -1,0 +1,47 @@
+---
+type: concept
+title: Plan records and the docs bundle
+description: The numbered plan record each plan writes in docs/plans, how tasks point at it, how a taken number moves, and how plans keep the docs bundle true.
+covers:
+  - src/orbit/agent/external/instructions/planner.md
+  - src/orbit/agent/external/instructions/coder.md
+  - src/orbit/agent/application/record_moves.py
+  - src/orbit/agent/domain/records.py
+---
+
+# Plan records and the docs bundle
+
+## The plan's record
+
+Every plan's first task writes the plan's record: a numbered requirements document in
+`docs/plans/`, one above the highest number there, named like
+`docs/plans/00001-feature-dark-mode.md`, with the decisions you confirmed and the tasks that carry
+them out. It opens with front matter (`type: plan`, `title`, `status: in-progress`, `date`), and
+the same task lists it in `docs/plans/index.md` and adds a line to `docs/log.md`; the plan's last
+task sets its `status: done`. Every other task's prompt opens with `Plan: docs/plans/<file>`
+pointing at it, so coders and reviewers read the same record (see
+[Lens reviews](../reviews/lens-reviews.md)).
+
+## The docs bundle
+
+The planner reads the project's docs bundle, `docs/index.md` and the concepts of the areas the goal
+touches, before asking anything, and each task names the concepts it updates or creates, so the
+bundle describes what's built as each task lands. A project with no `docs/index.md` gets one
+bootstrapped by its next plan: after the record, a survey of the code, a task per area writing its
+concepts from the code, then the root index and log (with no code yet, only the root `index.md` and
+`log.md`); the planner asks first whether docs of another shape the project already has are
+converted into the bundle or kept beside it. Coders keep the concepts their change affects true,
+each with front matter `type: concept`, `title`, `description` and `covers` (globs of the code it
+describes), and add a dated line to `docs/log.md`.
+
+## When a record's number is taken
+
+A task's record keeps its number unless another record has taken it by the time the task runs,
+such as one planned in another session: orbit then gives the record the next free number, in that
+task and in every task that names it and hasn't completed, and says so. The planner hears the new
+path ahead of its next prompt, even after a switch or a restart, as the session saves what it's
+still to hear. Orbit keeps each move in the store, so a task in any session that still names the
+old path is pointed at the record where it's written, or else where the move took it, or where the
+other tasks on the board name it.
+
+The [OKF bundle plan](../plans/00052-feature-okf-bundle.md) records how the docs became a bundle.

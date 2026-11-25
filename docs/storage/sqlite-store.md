@@ -1,0 +1,36 @@
+---
+type: concept
+title: The SQLite store
+description: The one SQLite database per user that keeps every repository's sessions, event logs and counts, and what stops orbit opening it.
+covers:
+  - src/orbit/agent/external/sqlite_store.py
+  - src/orbit/agent/external/sqlite_schema.py
+  - src/orbit/agent/external/store_startup.py
+  - src/orbit/agent/external/workspace_registry.py
+---
+
+# The SQLite store
+
+Orbit keeps its saved sessions, their event logs, the super review count, the record moves, the
+reports and the schedules' last-fired times in `orbit.db` in the state directory (see
+[Where orbit keeps things](where.md)): one SQLite database per user, the account running the
+backend, which a local `orbit chat` and an `orbit serve` of the same account share; remote
+frontends never touch it. Each repository registers as a workspace in it, found by its path, with
+its own sessions, so the checkout never sees them.
+
+The database is in WAL mode, with a busy timeout. One connection serves it, owned by a single
+thread through which every call to the store goes, a statement or a transaction at a time. Its
+schema carries a version and is upgraded by forward-only migrations as orbit opens it, each in a
+transaction of its own. A database that can't be opened, or whose schema is newer than this orbit,
+stops orbit before the app starts, with status 2 and a message naming the file and the versions.
+
+`orbit.db` can be read with `sqlite3`, but its schema isn't an API, and writing to it while orbit
+may use it isn't supported. To copy it safely while orbit runs, back it up (see
+[Backing up the store](backup.md)).
+
+If a write to the store fails (a full disk, say), the session stops rather than carry on
+unrecorded; see [Storage failures](storage-failures.md).
+
+The [SQLite store plan](../plans/00006-feature-sqlite-store.md) records why sessions moved into
+one store per user, and the [event log plan](../plans/00008-feature-event-log.md) how the events
+came to be kept there too.

@@ -1,0 +1,46 @@
+---
+type: concept
+title: Reviews orbit queued
+description: Which tasks orbit books as reviews, how they share one review's batch and cap, and how the review lane runs tasks of other kinds.
+covers:
+  - src/orbit/agent/application/review_lane.py
+  - src/orbit/agent/domain/reviews.py
+  - src/orbit/agent/domain/triggers.py
+---
+
+# Reviews orbit queued
+
+The reviews orbit queued, each task it booked as a review, can't be edited: remove one instead. A
+trigger's task is booked as a review when it reviews what orbit picked: the commits that landed,
+for the trigger `review-rounds` guards, or the codebase, for any `commits` trigger, a project's own
+included, whatever role its task is for, an `auditor`'s too. A `reviewer` task from a trigger on
+another event, such as `task_finished`, reviews nothing orbit picked, so it isn't booked: it can be
+edited, a draft included, and can't suggest tasks, as a review you add can't.
+
+## One review, one batch
+
+The tasks one review queues are booked into it together: those the triggers `review-rounds` guards
+queue for one landing or one batch, which may be any number of triggers, of any roles, or those one
+`commits` firing queues. They share the review's one batch and its one cap (see
+[Batches and rounds](batches.md)), any of them holding `suggest_task` suggests into it, and it keeps
+filling until they have all ended. The shipped lens reviewers review by lens this way, as a
+project's own roles can (see [Findings](findings.md)).
+
+## The review lane
+
+Reviews run in the review roles' lane, `review`, which starts its tasks by itself: a `reviewer`
+task you add starts there at once too, in its role's `workspace` (by default a fresh read-only
+snapshot of the base commit), as it has no commit to review. A task of another role in that lane,
+such as an `auditor` with `lane = "review"`, runs there as in any other lane rather than as a
+review: in its role's `workspace`, shown as a task running in a lane of its own, and ending as
+`Stopped by you` if you stop it.
+
+Booked as a review, though, as a `commits` trigger's task is, such a task ends its batch as it
+ends, as a review does, in that lane or in the work lane: whether it completes, lands a commit,
+fails or is stopped, the suggestions it made run, and the batch is reviewed once they've all
+finished, or closed if it suggested nothing. One its runtime's usage limit or an outage stopped is
+left to run again, its batch still open for it.
+
+Reviews need the worktree, and the review roles in a lane of their own; `--no-review` turns them
+off, and a `reviewer` task you add then runs in its lane as any other role's task does, in its
+role's `workspace`.

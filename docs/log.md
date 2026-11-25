@@ -28,3 +28,10 @@
   orbit's own steps now list `Docs (okflint)`, and reviews pausing their runtime at an outage
   follows the code. The planner's instructions point at
   [verification steps](verification/steps.md) for the checks' format.
+- Migrated the storage, planning and review docs into the [storage](storage/index.md),
+  [planning](planning/index.md) and [reviews](reviews/index.md) areas: README's Where orbit keeps
+  things, Storage failures, Planning with the planner (with How deep the planner asks), Reports and
+  Reviews sections, split into concepts with the still-true decisions of those areas' plans folded
+  in. [Consultants](planning/consultants.md) describes consulting from the asking role's side,
+  beside the README's `consults` field, and the moved single-reviewer example is checked for the
+  old way of giving tools as the README's examples are.

@@ -472,9 +472,10 @@ STANDING_CONFIGS = (
     files("orbit.agent.external") / "instructions" / "roles.toml",
     ROOT / ".orbit" / "config.toml",
     ROOT / "README.md",
+    ROOT / "docs" / "reviews" / "own-review.md",
 )
 """The configs orbit ships or keeps that give roles' tools: the reference, the built-in roles,
-orbit's own file, and the README's examples."""
+orbit's own file, and the examples in the README and the docs."""
 
 
 @pytest.mark.parametrize("path", STANDING_CONFIGS, ids=lambda path: path.name)

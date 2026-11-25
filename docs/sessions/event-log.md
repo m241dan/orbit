@@ -20,7 +20,7 @@ conversation in place of the one you left, its last 500 events likewise.
 
 Moving up past its first entry, with the conversation activated, pages back through earlier
 events, up to 200 at a time, to the session's start, or, once its log was trimmed (see
-`session_log_mb` under [Where orbit keeps things](../../README.md#where-orbit-keeps-things)), to
+`session_log_mb` under [How much the store keeps](../storage/storage-settings.md)), to
 the line "Older events were removed (session_log_mb)".
 
 When the event log can't be read, such as while the database stays locked, the conversation opens

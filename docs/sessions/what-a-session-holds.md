@@ -12,9 +12,9 @@ covers:
 
 A session is what orbit is working on, kept so that quitting orbit, or a crash, doesn't lose it,
 and so that you can keep several lines of work apart and switch between them: its task list, its
-review batches and rounds (see [Reviews](../../README.md#reviews)), the planner's conversation,
+review batches and rounds (see [Batches and rounds](../reviews/batches.md)), the planner's conversation,
 the planner's model and new tasks' workspace level and web access, the depth picked for the
-planner, if one was (see [How deep the planner asks](../../README.md#how-deep-the-planner-asks)),
+planner, if one was (see [How deep the planner asks](../planning/depth.md)),
 and its name and when it was created and last active. The count of commits towards the next super
 review isn't a session's: it belongs to the repository, kept in the store beside its sessions, and
 carries on across sessions and restarts.
