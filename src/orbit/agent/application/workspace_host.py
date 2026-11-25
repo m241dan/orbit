@@ -471,7 +471,7 @@ class WorkspaceHost:
             agents, self._publish_agents, parts.telemetry, parts.workspace_id, self._tool_calls
         )
         desk.session = lambda: self._keeper.id
-        desk.planner_depth = lambda: self._settings.depth
+        desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
         return desk
 
     def _conversation_seats(self) -> ConversationSeats:

@@ -43,7 +43,7 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.refusals import failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
-from orbit.agent.domain.roles import Role, depth_in_effect
+from orbit.agent.domain.roles import DEFAULT_DEPTH, Role
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
 from orbit.agent.domain.tools import ORBIT_TOOLS, READ_SKILL
@@ -252,8 +252,8 @@ class AgentDesk:
         self.agents = agents
         self._workspace_id = workspace_id
         self.session: Callable[[], str] = lambda: ""  # The id of the session open.
-        # The depth the session open picks for the planner; none for its role's.
-        self.planner_depth: Callable[[], PlannerDepth | None] = lambda: None
+        # The depth the planner asks at now, as the settings of the session open say.
+        self.planner_depth_in_effect: Callable[[], PlannerDepth] = lambda: DEFAULT_DEPTH
         self.registry = AgentRegistry(agents.new_token)
         self._publish = publish
         self._tracing = AgentTracing(telemetry)
@@ -369,18 +369,13 @@ class AgentDesk:
 
     def _instructions(self, agent: Agent, role: Role) -> str:
         """What ``agent``, in ``role``, is told: what its skills' delivery says, then, for the
-        planner, after a blank line, the text of the depth in effect, the session's pick else its
-        role's, if there's one for it."""
+        planner, after a blank line, the text of the depth in effect, as
+        :attr:`planner_depth_in_effect` says, if there's one for it."""
         told = self._delivery.instructions(role, agent.id)
         if agent.role != PLANNER:
             return told
-        depth = self.agents.planner_depths.get(depth_in_effect(self.planner_depth(), role))
+        depth = self.agents.planner_depths.get(self.planner_depth_in_effect())
         return told if depth is None else f"{told}\n\n{depth}"
-
-    def planner_depth_in_effect(self) -> PlannerDepth:
-        """The depth the planner asks at now: the one the session open picks, else its role's,
-        as :func:`~orbit.agent.domain.roles.depth_in_effect` says."""
-        return depth_in_effect(self.planner_depth(), self.agents.roles.get(PLANNER))
 
     def launched(self, agent_id: str | None) -> AgentLaunch | None:
         """How agent ``agent_id``, if it's running, was last launched; none before it was."""

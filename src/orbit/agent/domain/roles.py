@@ -20,10 +20,9 @@ depth, how deep its questions go.
 
 import re
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from datetime import timedelta
-from itertools import product
-from typing import Annotated, Any, Literal, Self, get_args
+from typing import Annotated, Any, Literal, Self
 
 import tomlkit
 from pydantic import (
@@ -526,22 +525,6 @@ def depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:
         f"The user changed your depth from {heard} to {depth}: from now on, ask as the Depth "
         "section of your instructions says. Decisions already made stand."
     )
-
-
-def restored_depth(
-    notes: Sequence[str], in_effect: PlannerDepth
-) -> tuple[PlannerDepth, str | None]:
-    """The depth a restored planner conversation still to hear ``notes`` last heard, and the
-    note of a change to its depth among them, if there's one: the depth that note changes from,
-    else ``in_effect``, the depth the restored session asks at, as a note says it heard
-    another."""
-    changes = [
-        (heard, note)
-        for note in notes
-        for heard, depth in product(get_args(PlannerDepth), repeat=2)
-        if depth_note(heard, depth) == note
-    ]
-    return changes[-1] if changes else (in_effect, None)
 
 
 def disabled_roles(roles: Mapping[str, Role]) -> frozenset[str]:

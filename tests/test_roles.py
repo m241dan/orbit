@@ -20,7 +20,6 @@ from orbit.agent.domain.roles import (
     load_built_in_roles,
     names_file,
     old_tools_problems,
-    restored_depth,
     role_setting,
     role_task,
 )
@@ -560,24 +559,6 @@ def test_without_a_planners_role_the_depth_in_effect_is_the_pick_else_behaviour(
     picked: PlannerDepth | None, expected: PlannerDepth
 ) -> None:
     assert depth_in_effect(picked, None) == expected
-
-
-@pytest.mark.parametrize(
-    ("notes", "expected"),
-    [
-        ((), ("product", None)),
-        (("Record moved.",), ("product", None)),
-        (
-            ("Record moved.", depth_note("technical", "product")),
-            ("technical", depth_note("technical", "product")),
-        ),
-    ],
-    ids=["no notes", "no depth note", "a depth note"],
-)
-def test_a_restored_planner_last_heard_the_depth_its_depth_note_is_from_else_the_one_in_effect(
-    notes: tuple[str, ...], expected: tuple[PlannerDepth, str | None]
-) -> None:
-    assert restored_depth(notes, "product") == expected
 
 
 def test_the_depth_note_names_the_depth_last_heard_and_the_new_one() -> None:

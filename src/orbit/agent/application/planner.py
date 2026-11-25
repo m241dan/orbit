@@ -29,10 +29,16 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
 from orbit.agent.domain.consultations import CANCELLED, failed
+from orbit.agent.domain.depth_notes import (
+    DepthNotes,
+    change_depth,
+    hear_depth,
+    place_depth_note,
+    restored_depth,
+)
 from orbit.agent.domain.endings import timeout_ending
 from orbit.agent.domain.machine import describe_machine
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.roles import depth_note, restored_depth
 from orbit.agent.domain.skills import proposed_skills
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal, task_suggestion
 from orbit.agent.domain.tools import (
@@ -108,10 +114,8 @@ class PlannerChat:
         self._agent: Agent | None = None
         self._told: tuple[str, ...] | None = None  # The steps the planner last heard about.
         self._notes: list[str] = []  # What it's been told, until a turn surely delivers it.
-        # The depth the planner was last prompted at; none before the conversation's first prompt.
-        self._depth_heard: PlannerDepth | None = None
-        # The note of a change to its depth among the notes, until a prompt carries it.
-        self._depth_note: str | None = None
+        # What it has heard of its depth, and the note of a change among the notes, if pending.
+        self._depth_notes = DepthNotes()
         self._saved: str | None = None  # The saved conversation, until a turn resumes it.
         self._root: str | None = None  # The directory the conversation runs in, once made.
         self._workspace = AsyncExitStack()  # Removes that directory as the conversation ends.
@@ -183,8 +187,7 @@ class PlannerChat:
         self._saved = conversation_id
         self._notes = [*self._notes, *notes]
         if self._role == PLANNER:
-            in_effect = self._desk.planner_depth_in_effect()
-            self._depth_heard, self._depth_note = restored_depth(notes, in_effect)
+            self._depth_notes = restored_depth(notes, self._desk.planner_depth_in_effect())
 
     @property
     def notes(self) -> tuple[str, ...]:
@@ -200,10 +203,9 @@ class PlannerChat:
         the depth it was last prompted at, in place of such a note no prompt has carried yet;
         nothing before the conversation's first prompt, or once ``depth`` is the one it was last
         prompted at, which drops that note."""
-        heard, pending = self._depth_heard, self._depth_note
-        note = None if heard is None or heard == depth else depth_note(heard, depth)
-        self._notes = _replaced(self._notes, pending, note)
-        self._depth_note = note
+        changed = change_depth(self._depth_notes, depth)
+        self._notes = list(place_depth_note(self._notes, self._depth_notes, changed))
+        self._depth_notes = changed
 
     def model(self, settings: Settings) -> str | None:
         """The model a turn with ``settings`` runs on: the one they pick, else its role's; none
@@ -384,9 +386,8 @@ class PlannerChat:
     def _prompted(self) -> None:
         """Note that a prompt carries the notes, a depth note among them, and that the planner
         is prompted at the depth in effect now, as its instructions say."""
-        self._depth_note = None
         if self._role == PLANNER:
-            self._depth_heard = self._desk.planner_depth_in_effect()
+            self._depth_notes = hear_depth(self._depth_notes, self._desk.planner_depth_in_effect())
 
     async def _conversation_root(self) -> str:
         """The directory the planner's conversation runs in, as its role's workspace says: made
@@ -509,16 +510,6 @@ class PlannerChat:
         if failure is None or failure.kind != "api_unavailable":
             return error
         return error.model_copy(update={"message": outage_note(self._role, self.runtime)})
-
-
-def _replaced(notes: list[str], old: str | None, new: str | None) -> list[str]:
-    """``notes`` with ``old``, one of them if given, replaced in its place by ``new``, or
-    dropped without it; without ``old``, ``new``, if given, is added last."""
-    added = () if new is None else (new,)
-    if old is None:
-        return [*notes, *added]
-    at = notes.index(old)
-    return [*notes[:at], *added, *notes[at + 1 :]]
 
 
 async def _refusal(exc: Refused) -> Reply:
