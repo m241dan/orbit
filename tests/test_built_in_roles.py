@@ -692,6 +692,7 @@ SUPER_LENS_LOOKS_THROUGH_ITS_LENS = (
     "favouring those that remove a whole class of problems, such as one shared implementation in"
     " place of several copies, over those that fix a single instance.",
     "Report each with `report_finding`:",
+    "the path of a concept the code disagrees with",
 )
 SUPER_LENS_RETIRED_PHRASES = (
     "its README",
@@ -770,6 +771,42 @@ def test_the_coder_updates_the_concepts_its_change_affects_and_the_log() -> None
     text = role_text("coder")
     for passage in CODER_KEEPS_THE_BUNDLE_TRUE:
         assert passage in text, passage
+
+
+FIT_LENS_KEEPS_THE_BUNDLE_TRUE = (
+    "A change that leaves the concepts it affects untrue, or a new behaviour in an area with no"
+    " concept for it, without the concept written and listed in the area's `index.md`, or without"
+    " its line in `docs/log.md`.",
+    "the concepts whose `covers` include the changed code",
+)
+DOCS_BUNDLE_IN_THE_SAME_CHANGE = (
+    "updates the project's docs bundle (its concepts) in the same change"
+)
+BUGS_LENS_CHECKS_THE_BUNDLE = (
+    "the project's docs bundle (its concepts), including docs the change left stale"
+)
+
+
+def skill_file_text(skill: str, file: str) -> str:
+    """The file ``file`` of the skill ``skill`` with every run of whitespace made a single space."""
+    return " ".join((SKILL_DIRECTORY / skill / file).read_text(encoding="utf-8").split())
+
+
+def test_the_fit_lens_checks_concepts_stay_true_listed_and_logged() -> None:
+    text = lens_text("review-fit")
+    for passage in FIT_LENS_KEEPS_THE_BUNDLE_TRUE:
+        assert passage in text, passage
+
+
+@pytest.mark.parametrize("file", ["SKILL.md", "writing.md"])
+def test_code_style_has_a_visible_change_update_the_docs_bundle_in_the_same_change(
+    file: str,
+) -> None:
+    assert DOCS_BUNDLE_IN_THE_SAME_CHANGE in skill_file_text("code-style", file)
+
+
+def test_the_bugs_lens_measures_behaviour_against_the_docs_bundle() -> None:
+    assert BUGS_LENS_CHECKS_THE_BUNDLE in lens_text("review-bugs")
 
 
 README_RULES = (
