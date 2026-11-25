@@ -15,10 +15,16 @@ from orbit.agent.domain.triggers import (
     count_landing,
     fires_by_hand,
     held_back,
+    keep_due,
     listening,
+    needs_bundle,
     needs_paths,
     note_skipped_reviews,
+    part_knowledge,
+    reads_concepts,
     restart_counts,
+    samples_concepts,
+    sift_bundle,
     sift_changes,
     takes,
     verification_state,
@@ -257,6 +263,62 @@ def test_code_changed_holds_nothing_the_paths_held_already() -> None:
     narrowed = CODE_GUARDED.model_copy(update={"paths": ("src/**",)})
     sifted = sift_changes([("bugs", narrowed), ("plain", trigger())], ["docs/x.md"], [])
     assert (names(sifted.fire), sifted.held) == (["plain"], [])
+
+
+# bundle-present, decided by the files a landing's commit tracks
+
+BUNDLED = Trigger(on="commits", role="reviewer", prompt="Go", guards=("bundle-present",), every=3)
+"""A ``commits`` trigger ``bundle-present`` guards."""
+
+
+def test_only_a_trigger_bundle_present_guards_needs_the_tracked_files() -> None:
+    assert needs_bundle([("plain", trigger()), ("docs", BUNDLED)])
+    assert not needs_bundle([("plain", trigger()), ("bugs", CODE_GUARDED)])
+
+
+def test_bundle_present_holds_back_its_trigger_without_the_bundles_index() -> None:
+    sifted = sift_bundle([("plain", trigger()), ("docs", BUNDLED)], ["README.md", "docs/x.md"])
+    assert (names(sifted.fire), names(sifted.held)) == (["plain"], ["docs"])
+
+
+def test_bundle_present_lets_its_trigger_fire_with_the_bundles_index() -> None:
+    sifted = sift_bundle([("plain", trigger()), ("docs", BUNDLED)], ["docs/index.md"])
+    assert (names(sifted.fire), sifted.held) == (["plain", "docs"], [])
+
+
+def test_a_trigger_held_back_stays_due() -> None:
+    assert keep_due({"docs": 0, "other": 2}, [("docs", BUNDLED)]) == {"docs": 3, "other": 2}
+    assert keep_due({"x": 0}, [("x", trigger(on="commits"))]) == {"x": 1}
+
+
+# Knowledge reviews, told of the bundle's concepts
+
+
+@pytest.mark.parametrize(
+    ("prompt", "reads", "samples"),
+    [
+        ("Review {commit}\n\n{sample}", False, False),
+        ("Review {commit}\n\n{touched_concepts}", True, False),
+        ("Review {commit}\n\n{concept_sample}", True, True),
+    ],
+)
+def test_a_trigger_reads_concepts_when_its_template_names_them(
+    prompt: str, reads: bool, samples: bool
+) -> None:
+    review = Trigger(on="commits", role="reviewer", prompt=prompt)
+    assert (reads_concepts(review), samples_concepts(review)) == (reads, samples)
+
+
+def test_the_knowledge_reviews_are_parted_from_the_super_review_in_order() -> None:
+    concepts = Trigger(on="commits", role="reviewer", prompt="{touched_concepts}")
+    plain = Trigger(on="commits", role="reviewer", prompt="{sample}")
+    found = [("a", plain), ("k", concepts), ("b", plain)]
+    assert part_knowledge(found) == ([("a", plain), ("b", plain)], [("k", concepts)])
+
+
+def test_a_trigger_running_checks_reads_no_concepts() -> None:
+    checks = Trigger(on="commits", checks="mutation")
+    assert (reads_concepts(checks), samples_concepts(checks)) == (False, False)
 
 
 LENSES = ("bugs-reviewer", "tests-reviewer", "logic-reviewer", "style-reviewer", "license-check")

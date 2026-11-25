@@ -57,7 +57,13 @@ failing, the user firing it, every finding role's task of a review having ended,
 named set ending, or its ``cron`` expression coming due."""
 
 GuardName = Literal[
-    "review-rounds", "raised-finding", "suggestions-pending", "not-queued", "dedupe", "code-changed"
+    "review-rounds",
+    "raised-finding",
+    "suggestions-pending",
+    "not-queued",
+    "dedupe",
+    "code-changed",
+    "bundle-present",
 ]
 """A named rule that may hold a trigger back."""
 
@@ -122,6 +128,20 @@ CODE_CHANGED = "code-changed"
 code, as :func:`~orbit.agent.domain.code_changes.changes_code` says; a trigger with ``paths`` is
 decided by them alone."""
 
+BUNDLE_PRESENT = "bundle-present"
+"""The guard that holds a trigger on ``commits`` back when the commit it would review doesn't
+track :data:`BUNDLE_INDEX`, so a project without a docs bundle has no knowledge reviews; held
+back, it stays due."""
+
+BUNDLE_INDEX = "docs/index.md"
+"""The root of a project's docs bundle, whose presence ``bundle-present`` asks after."""
+
+TOUCHED_CONCEPTS = "touched_concepts"
+CONCEPT_SAMPLE = "concept_sample"
+"""The variables of ``commits`` naming the docs bundle's concepts: those whose ``covers`` match
+the files changed since the trigger's last review, and a rotating sample of the others. A
+trigger whose template names either is a knowledge review."""
+
 REVIEW_FIELD = "review"
 """The ``when`` field saying what a review reviews: on ``task_landed``, a landing's own commit
 or a batch that's done."""
@@ -172,7 +192,17 @@ EVENTS: Mapping[str, Event] = {
     TASK_FINISHED: Event(("role", "origin", "status"), (TRIGGER_VARIABLE,)),
     COMMITS: Event(
         ("role", "origin"),
-        (TRIGGER_VARIABLE, "commit", "cap", "queued", "since_commits", "changed_files", "sample"),
+        (
+            TRIGGER_VARIABLE,
+            "commit",
+            "cap",
+            "queued",
+            "since_commits",
+            "changed_files",
+            "sample",
+            TOUCHED_CONCEPTS,
+            CONCEPT_SAMPLE,
+        ),
     ),
     STARTUP_CHECK_FAILED: Event(("step",), (TRIGGER_VARIABLE, "step", "output")),
     "manual": Event((), (TRIGGER_VARIABLE, "checks")),
@@ -292,8 +322,8 @@ class Trigger(_Config):
     guards: tuple[GuardName, ...] = Field(
         default=(),
         description=(
-            "Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or"
-            " code-changed."
+            'The guards that may hold it back, such as "review-rounds";'
+            " docs/triggers/guards.md lists them."
         ),
     )
     every: int | None = Field(
@@ -633,17 +663,17 @@ def _not_values(field: str, values: Sequence[str], known: Sequence[str]) -> list
 
 
 def _guard_problems(trigger: Trigger) -> list[tuple[str, str]]:
-    """Why ``review-rounds`` or ``code-changed`` can't guard ``trigger``, if they do: the review
-    lane books its task into the review it finds due, which only falls due on ``task_landed``,
-    and only a landing's commits change paths. Any number of triggers may take
-    ``review-rounds``, whatever their roles, each task they queue for one review booked into it
-    (decision 8)."""
-    if trigger.on == TASK_LANDED:
-        return []
+    """Why ``review-rounds``, ``code-changed`` or ``bundle-present`` can't guard ``trigger``, if
+    they do: the review lane books its task into the review it finds due, which only falls due
+    on ``task_landed``, only a landing's commits change paths, and only a landing counted on
+    ``commits`` is asked whether its commit tracks the docs bundle. Any number of triggers may
+    take ``review-rounds``, whatever their roles, each task they queue for one review booked
+    into it (decision 8)."""
+    needs = {REVIEW_ROUNDS: TASK_LANDED, CODE_CHANGED: TASK_LANDED, BUNDLE_PRESENT: COMMITS}
     return [
-        ("guards", f'{guard} needs on = "{TASK_LANDED}".')
-        for guard in (REVIEW_ROUNDS, CODE_CHANGED)
-        if guard in trigger.guards
+        ("guards", f'{guard} needs on = "{event}".')
+        for guard, event in needs.items()
+        if guard in trigger.guards and trigger.on != event
     ]
 
 
@@ -859,7 +889,8 @@ def _code_guarded(trigger: Trigger) -> bool:
 @dataclass(frozen=True)
 class Sifted:
     """The triggers listening for a landing, by name, in order, sifted by the paths its commits
-    changed: those that ``fire``, and those ``code-changed`` ``held`` back."""
+    changed or the files its commit tracks: those that ``fire``, and those ``code-changed``, or
+    ``bundle-present``, ``held`` back."""
 
     fire: list[tuple[str, Trigger]]
     held: list[tuple[str, Trigger]]
@@ -927,6 +958,63 @@ def within_paths(
 def _changes_any(patterns: Sequence[str], changed: Collection[str]) -> bool:
     """Whether one of the paths ``changed`` matches one of the globs ``patterns``."""
     return any(matches_path(pattern, path) for pattern in patterns for path in changed)
+
+
+def needs_bundle(found: Iterable[tuple[str, Trigger]]) -> bool:
+    """Whether ``bundle-present`` guards one of the triggers ``found``, by name, so the files
+    their commit tracks are needed to decide whether it fires."""
+    return any(BUNDLE_PRESENT in trigger.guards for _, trigger in found)
+
+
+def sift_bundle(found: Sequence[tuple[str, Trigger]], tracked: Collection[str]) -> Sifted:
+    """The triggers ``found``, by name, in order, sifted by the files their commit ``tracked``:
+    those ``bundle-present`` holds back when :data:`BUNDLE_INDEX` isn't among them, and the
+    rest, which fire."""
+    bundled = BUNDLE_INDEX in tracked
+    held = [
+        (name, trigger)
+        for name, trigger in found
+        if not bundled and BUNDLE_PRESENT in trigger.guards
+    ]
+    return Sifted(fire=[heard for heard in found if heard not in held], held=held)
+
+
+def keep_due(counts: Mapping[str, int], held: Iterable[tuple[str, Trigger]]) -> dict[str, int]:
+    """``counts``, the landings counted toward each ``commits`` trigger since it last fired, by
+    name, with those of the triggers ``held`` back as they fell due, by name, at their
+    ``every`` (1 if they set none), so they stay due and fire on the first landing they hear
+    once nothing holds them back."""
+    return {**counts, **{name: trigger.every or 1 for name, trigger in held}}
+
+
+def reads_concepts(trigger: Trigger) -> bool:
+    """Whether ``trigger`` is a knowledge review: its template names :data:`TOUCHED_CONCEPTS`
+    or :data:`CONCEPT_SAMPLE`."""
+    return bool({TOUCHED_CONCEPTS, CONCEPT_SAMPLE} & set(_variables(trigger)))
+
+
+def part_knowledge(
+    found: Iterable[tuple[str, Trigger]],
+) -> tuple[list[tuple[str, Trigger]], list[tuple[str, Trigger]]]:
+    """The triggers ``found``, by name, in order, parted into those that make one super review
+    between them and the knowledge reviews, each a review of its own, as
+    :func:`reads_concepts` says."""
+    listed = list(found)
+    return (
+        [heard for heard in listed if not reads_concepts(heard[1])],
+        [heard for heard in listed if reads_concepts(heard[1])],
+    )
+
+
+def samples_concepts(trigger: Trigger) -> bool:
+    """Whether ``trigger``'s template names :data:`CONCEPT_SAMPLE`, so each of its reviews
+    advances the concept rotation."""
+    return CONCEPT_SAMPLE in _variables(trigger)
+
+
+def _variables(trigger: Trigger) -> tuple[str, ...]:
+    """The variables ``trigger``'s template uses; none without one."""
+    return () if trigger.prompt is None else template_variables(trigger.prompt)
 
 
 def firing_roles(
@@ -1003,8 +1091,9 @@ def held_back(trigger: Trigger, prompt: str | None, tasks: Sequence[TaskState]) 
     ``dedupe`` while such a task's prompt has the same first line, and ``suggestions-pending``
     while a task the reviews queued is: a task orbit queued as a review, booked into its review
     lane, whatever its role, or a task in a review's batch. ``review-rounds`` and
-    ``raised-finding`` are decided as it listens, and ``code-changed`` with the paths a landing
-    changed (see :func:`sift_changes`). Without a ``prompt``, as a landing is counted
+    ``raised-finding`` are decided as it listens, ``code-changed`` with the paths a landing
+    changed (see :func:`sift_changes`), and ``bundle-present`` with the files its commit tracks
+    (see :func:`sift_bundle`). Without a ``prompt``, as a landing is counted
     before there's one, ``dedupe`` holds nothing back."""
     waiting = [state for state in tasks if state.status in WAITING]
     return any(_holds(guard, trigger, prompt, waiting) for guard in trigger.guards)

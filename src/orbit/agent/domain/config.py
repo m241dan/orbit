@@ -131,6 +131,13 @@ class _FileConfig(_Config):
             "Code files a super review reads besides those changed since the last one; 0, none."
         ),
     )
+    knowledge_review_sample: int = Field(
+        default=_REVIEW_LIMITS.knowledge_sample,
+        ge=0,
+        description=(
+            "Concepts a knowledge review reads besides those the changes touched; 0, none."
+        ),
+    )
     roles: dict[RoleName, Role] = Field(
         description="The roles agents work in, by name: the built-in ones, and your own."
     )
@@ -180,6 +187,7 @@ class _FileConfig(_Config):
             lens_findings=self.lens_findings,
             super_suggestions=self.super_review_suggestions,
             super_sample=self.super_review_sample,
+            knowledge_sample=self.knowledge_review_sample,
             slots=self.review_slots,
         )
 

@@ -8,6 +8,7 @@ from orbit.protocol import (
     BUSY,
     CODER,
     INVALID,
+    KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
@@ -32,7 +33,7 @@ REVIEW = EditRefusal(code=INVALID, message="Reviews can't be edited; remove it i
 
 
 def test_the_review_roles_are_the_lens_reviewers_and_the_reviewer() -> None:
-    assert {REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS} == REVIEW_ROLES
+    assert {REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS} == REVIEW_ROLES
 
 
 @pytest.mark.parametrize("status", ["running", "verifying"])

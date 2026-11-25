@@ -52,8 +52,8 @@ itself until it's next saved.
 The conversation window's transcript isn't in the record: every event of a session is kept in the
 store's event log instead (see [The conversation a session keeps](event-log.md)). Nor does the
 record hold the count of commits towards the next super review, the commit the last one reviewed,
-or how many super reviews there have been and which one last sampled each file, which belong to
-the repository and are kept in the store's `reviews` table, one row per workspace, or anything
+or how many super reviews there have been and which one last sampled each file, nor the knowledge
+reviews' commits and concept rotation, which belong to the repository and are kept in the store's `reviews` table, one row per workspace, or anything
 from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions

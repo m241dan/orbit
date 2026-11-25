@@ -36,6 +36,7 @@ Built in, every one with web access:
 | `style-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-style` |
 | `drift-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-drift` |
 | `scaling-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-scaling` |
+| `knowledge-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding` | no | `opus` / `read` | `code-style`, `review-knowledge` |
 
 The `reviewer` is the merge pass of each review, and the six per-commit lens reviewers its lenses
 (see [Lens reviews](../reviews/lens-reviews.md)); they share one instructions file,
@@ -45,7 +46,9 @@ The `reviewer` is the merge pass of each review, and the six per-commit lens rev
 the whole codebase through its one lens, and later the fixes of the findings it raised, reporting
 findings for the merge pass. They replace the `super-reviewer` of earlier versions: a project file
 that sets anything under `[roles.super-reviewer]` is refused at load (`super-reviewer is now
-style-reviewer, drift-reviewer and scaling-reviewer.`).
+style-reviewer, drift-reviewer and scaling-reviewer.`). The `knowledge-reviewer` shares
+`super-lens-reviewer.md` too, looking through `review-knowledge` at whether the docs bundle says
+what the code does (see [Knowledge reviews](../reviews/knowledge-reviews.md)).
 
 Every role also has `read_skill`, which reads the files of its agents' skills (see
 [Reading a skill's files](../skills/read-skill.md)); a role's `tools.orbit` naming it is refused (`read_skill comes

@@ -5,8 +5,10 @@
 # security and performance) review only landings that change code; a batch of fixes is reviewed
 # by Bugs and Tests, and by the lenses guarded by raised-finding only if they raised one of its
 # findings. The super review's three lenses review the whole codebase every ten commits, and the
-# fixes of their own findings. The reviews' agents share the review tab, and the super review's,
-# its merge pass included, its own.
+# fixes of their own findings. The knowledge review checks every ten commits that the docs bundle
+# still says what the code does, in a project with one; it's booked as a super review, so the
+# super review's merge pass files its fixes. The reviews' agents share the review tab, the super
+# review's, its merge pass included, its own, and the knowledge review's its own.
 
 [triggers.fit-review]
 on = "task_landed"
@@ -76,6 +78,17 @@ every = 10
 manual = true
 label = "Super review"
 tab = "super-review"
+
+[triggers.knowledge-review]
+on = "commits"
+role = "knowledge-reviewer"
+prompt = "knowledge-review.md"
+when = { origin = ["manual", "planner"] }
+guards = ["suggestions-pending", "bundle-present"]
+every = 10
+manual = true
+label = "Knowledge review"
+tab = "knowledge-review"
 
 [triggers.super-fix-review]
 on = "task_landed"

@@ -1,5 +1,6 @@
 """The repository's count of commits since the last super review, the commit that one reviewed,
-and the super reviews it has had with the files each sampled, kept apart from any one session."""
+the super reviews it has had with the files each sampled, and its knowledge reviews' count, kept
+apart from any one session."""
 
 import asyncio
 

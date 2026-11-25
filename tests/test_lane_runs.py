@@ -18,6 +18,7 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.usage_limits import WAIT_CANCELLED_NOTE
 from orbit.protocol import (
     BUSY,
+    KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     REVIEWER,
     SUPER_LENS_REVIEWERS,
@@ -380,12 +381,16 @@ async def test_the_merging_lane_is_named_by_its_roles() -> None:
 def with_review_roles(
     reviewer: dict[str, object], super_lenses: dict[str, object]
 ) -> dict[str, Role]:
-    """The built-in roles, with the ``reviewer``'s fields and the super review's lenses' fields
-    changed, as ``super_lenses`` says, and the per-commit lens reviewers disabled."""
+    """The built-in roles, with the ``reviewer``'s fields and the super review's lenses' fields,
+    and the knowledge reviewer's, changed, as ``super_lenses`` says, and the per-commit lens
+    reviewers disabled."""
     return {
         **ROLES,
         REVIEWER: ROLES[REVIEWER].model_copy(update=reviewer),
-        **{name: ROLES[name].model_copy(update=super_lenses) for name in SUPER_LENS_REVIEWERS},
+        **{
+            name: ROLES[name].model_copy(update=super_lenses)
+            for name in (*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS)
+        },
         **{name: ROLES[name].model_copy(update={"enabled": False}) for name in LENS_REVIEWERS},
     }
 
@@ -414,7 +419,10 @@ async def test_with_the_reviewer_disabled_super_reviews_run_in_the_super_lenses_
     lenses = (claims_done,) * len(SUPER_LENS_REVIEWERS)
     session, _, _ = session_for(*lenses, tree=FakeTree(), review=True, roles=roles)
     lane = lane_of(session)
-    assert (lane.runner.lane, lane.roles) == ("audit", frozenset(SUPER_LENS_REVIEWERS))
+    assert (lane.runner.lane, lane.roles) == (
+        "audit",
+        frozenset({*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS}),
+    )
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await asyncio.wait_for(settle(session), 10)
     await session.close()
@@ -434,7 +442,7 @@ async def test_the_review_lane_runs_the_other_roles_in_its_lane() -> None:
         claims_done, roles=WITH_AUDITOR, tree=FakeTree(), review=True
     )
     assert lane_of(session).roles == frozenset(
-        {"reviewer", *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, "auditor"}
+        {"reviewer", *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS, "auditor"}
     )
     await send(session, AddTask(task=AUDIT))
     await events_until(session, idle("review"))

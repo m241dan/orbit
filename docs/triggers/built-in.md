@@ -26,11 +26,12 @@ it. A project changes the fields it sets of any of them (see
 | `merge-pass` | `reviews_finished` | `findings = "some"`, `review = ["commit", "batch", "set"]` | a `reviewer` task, from `merge-pass.md` | `tab = "review"`, `place = "next"` |
 | `super-merge-pass` | `reviews_finished` | `findings = "some"`, `review = "super"` | a `reviewer` task, from `merge-pass.md` | `tab = "super-review"`, `place = "end"` |
 | `super-review` | `commits` | `origin = ["manual", "planner"]` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `super-review.md` | `every = 10`, guard `suggestions-pending`, manual as `Super review`, `tab = "super-review"` |
+| `knowledge-review` | `commits` | `origin = ["manual", "planner"]` | a `knowledge-reviewer` task, from `knowledge-review.md` | `every = 10`, guards `suggestions-pending` and `bundle-present`, `manual = true` and `label = "Knowledge review"` (only the super review can be fired by hand yet), `tab = "knowledge-review"` |
 | `super-fix-review` | `task_landed` | `review = "batch"` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
 | `startup-check` | `session_started` | `verification = "configured"` | runs the task checks, `checks = "task-checks"` | |
 | `startup-fix` | `startup_check_failed` | every one | a `coder` task, from `startup-fix.md` | `draft = true` |
 
 No shipped trigger sets `paths`, is scheduled, or listens on `task_finished` or `set_finished`.
-What the lens reviews, the merge passes and the super review do is in
+What the lens reviews, the merge passes, the super review and the knowledge review do is in
 [Reviews](../reviews/index.md), and the startup check and its fix in
 [The startup check](../verification/startup-check.md).

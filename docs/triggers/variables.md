@@ -40,6 +40,16 @@ in its place, and the triggers on the landing still fire and queue their tasks.
 queued), and `{since_commits}`, `{changed_files}` and `{sample}` the super review's lists, each
 under its heading as [Super reviews](../reviews/super-reviews.md) describes.
 
+`{touched_concepts}` and `{concept_sample}` are a knowledge review's lists: the docs bundle's
+concepts whose `covers` match the files changed since that trigger's last knowledge review, with
+every unreadable one, under `Concepts the changes touched (read these):`, and a rotating sample of
+the others under `Sampled concepts (read these too):`, as
+[Knowledge reviews](../reviews/knowledge-reviews.md) describes. A `commits` trigger whose template
+names either is a knowledge review, counted apart from the super review: its `{since_commits}` and
+`{changed_files}` are since its own last review, its list headed `Commits since the last knowledge
+review:`, and its `{sample}` is empty; a super review's `{touched_concepts}` and
+`{concept_sample}` are empty.
+
 ## A finished review's
 
 On `reviews_finished`, `{title}` is the merge's first line (`Merge the findings of the review of

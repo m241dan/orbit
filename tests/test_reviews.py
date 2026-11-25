@@ -5,6 +5,7 @@ from dataclasses import fields
 
 import pytest
 
+from orbit.agent.domain.knowledge import Concept
 from orbit.agent.domain.review_sample import Choose
 from orbit.agent.domain.reviews import (
     DIFF_LIMIT,
@@ -14,6 +15,7 @@ from orbit.agent.domain.reviews import (
     BatchSnapshot,
     Finding,
     FindingOutcome,
+    KnowledgeCount,
     LandedSince,
     LaneSnapshot,
     PlannerSnapshot,
@@ -30,6 +32,7 @@ from orbit.agent.domain.reviews import (
     raised_roles,
     review_prompt,
     review_skills,
+    review_values,
     runnable_tasks,
     tell_landed_since,
 )
@@ -469,6 +472,22 @@ def test_a_super_review_prompt_with_nothing_sampled_has_no_such_section() -> Non
     assert SAMPLED not in prompt
 
 
+TOUCHED = "Concepts the changes touched (read these):"
+CONCEPTS = "Sampled concepts (read these too):"
+
+
+def test_a_super_reviews_values_list_the_touched_and_sampled_concepts_under_headings() -> None:
+    landed = LandedSince(touched=("docs/a.md", "docs/b.md (unreadable: why)"), concepts=("c",))
+    values = review_values(SUPER, 10, (), landed)
+    assert values["touched_concepts"] == f"{TOUCHED}\n- docs/a.md\n- docs/b.md (unreadable: why)"
+    assert values["concept_sample"] == f"{CONCEPTS}\n- c"
+
+
+def test_a_super_reviews_values_without_concepts_leave_them_empty() -> None:
+    values = review_values(SUPER, 10, (), LandedSince(sampled=("src/a.py",)))
+    assert (values["touched_concepts"], values["concept_sample"]) == ("", "")
+
+
 def test_a_review_prompt_lists_no_sampled_files() -> None:
     job = ReviewJob(commits=("abc1234def",), round=0, batch=None)
     prompt = review_prompt(job, "+new", 5, (), LandedSince(sampled=("src/a.py",)))
@@ -553,6 +572,55 @@ def test_each_super_review_queued_counts_one_more_super_review() -> None:
     reviews.start_super_review("abc")
     reviews.start_super_review("def")
     assert reviews.super_reviews == 2
+
+
+def test_a_knowledge_review_is_booked_as_a_super_review_of_its_commit() -> None:
+    job = planner().start_knowledge_review("knowledge-review", "abc")
+    assert job == ReviewJob(commits=("abc",), round=0, batch=None, whole=True)
+
+
+def test_a_knowledge_review_keeps_its_commit_by_trigger_and_leaves_the_super_reviews() -> None:
+    reviews = planner()
+    reviews.super_count = SuperReviewCount(4, "s1", 2, {"a.py": 2})
+    reviews.start_knowledge_review("knowledge-review", "abc")
+    reviews.start_knowledge_review("sweep", "def")
+    reviews.start_knowledge_review("knowledge-review", "ghi")
+    assert reviews.super_count == SuperReviewCount(
+        4, "s1", 2, {"a.py": 2}, KnowledgeCount({"knowledge-review": "ghi", "sweep": "def"})
+    )
+
+
+def test_the_knowledge_count_is_restored_with_the_super_review_count() -> None:
+    reviews = planner()
+    knowledge = KnowledgeCount({"knowledge-review": "abc"}, 3, {"docs/a.md": 3})
+    reviews.super_count = SuperReviewCount(knowledge=knowledge)
+    assert reviews.knowledge == knowledge
+
+
+def concepts_of(*paths: str) -> tuple[Concept, ...]:
+    """A concept at each of ``paths``, covering nothing."""
+    return tuple(Concept(path, "concept", path, None, ()) for path in paths)
+
+
+def test_each_concept_sample_rotates_and_counts_one_more_knowledge_review() -> None:
+    reviews = ReviewPlanner(ReviewLimits(knowledge_sample=1))
+    concepts = concepts_of("docs/a.md", "docs/b.md")
+    samples = [reviews.sample_concepts(concepts, (), first) for _ in range(3)]
+    assert samples == [concepts[:1], concepts[1:], concepts[:1]]
+    assert reviews.knowledge == KnowledgeCount({}, 3, {"docs/a.md": 3, "docs/b.md": 2})
+
+
+def test_a_concept_sample_leaves_out_the_touched_and_forgets_concepts_gone() -> None:
+    reviews = ReviewPlanner(ReviewLimits(knowledge_sample=5))
+    reviews.knowledge = KnowledgeCount(reviews=1, sampled={"docs/gone.md": 1})
+    concepts = concepts_of("docs/a.md", "docs/b.md")
+    assert reviews.sample_concepts(concepts, concepts[:1], first) == concepts[1:]
+    assert reviews.knowledge.sampled == {"docs/b.md": 2}
+
+
+def test_a_concept_sample_of_size_zero_samples_none() -> None:
+    reviews = ReviewPlanner(ReviewLimits(knowledge_sample=0))
+    assert reviews.sample_concepts(concepts_of("docs/a.md"), (), first) == ()
 
 
 ABC = ("a.py", "b.py", "c.py")

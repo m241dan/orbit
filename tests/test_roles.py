@@ -29,6 +29,7 @@ from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     DEFAULT_RUNTIME,
+    KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     NOT_CONFIGURED,
     SUPER_LENS_REVIEWERS,
@@ -172,6 +173,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "style-reviewer",
         "drift-reviewer",
         "scaling-reviewer",
+        "knowledge-reviewer",
     }
     coder = BUILT_IN_ROLES["coder"]
     assert coder.verify and coder.workspace_level == "shell"
@@ -243,7 +245,7 @@ def test_a_roles_tools_table_gives_its_agents_their_level_and_web(
 
 SHIPPED_LEVELS: dict[str, WorkspaceLevel] = {
     **dict.fromkeys(("planner", "reviewer"), "read"),
-    **dict.fromkeys((*LENS_REVIEWERS, *SUPER_LENS_REVIEWERS), "read"),
+    **dict.fromkeys((*LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS), "read"),
     "coder": "shell",
     "experimenter": "shell",
 }

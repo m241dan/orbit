@@ -16,5 +16,7 @@
   titles.
 - [Super reviews](super-reviews.md): the whole-codebase review every ten commits, and its rotating
   sample.
+- [Knowledge reviews](knowledge-reviews.md): the docs bundle checked against the code every ten
+  commits, the concepts the changes touched and a rotating sample.
 - [Reviews orbit queued](booked-reviews.md): which tasks are booked as reviews, and the review lane.
 - [Reviewing your own way](own-review.md): replacing the lenses with a single reviewer of your own.

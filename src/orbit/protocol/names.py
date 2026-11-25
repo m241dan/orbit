@@ -39,6 +39,7 @@ PERFORMANCE_REVIEWER = "performance-reviewer"
 STYLE_REVIEWER = "style-reviewer"
 DRIFT_REVIEWER = "drift-reviewer"
 SCALING_REVIEWER = "scaling-reviewer"
+KNOWLEDGE_REVIEWER = "knowledge-reviewer"
 """The built-in roles' names."""
 
 LENS_REVIEWERS = (
@@ -57,17 +58,27 @@ SUPER_LENS_REVIEWERS = (STYLE_REVIEWER, DRIFT_REVIEWER, SCALING_REVIEWER)
 then through one review lens, and the fixes of the findings it raised, reporting findings for
 the merge pass to file."""
 
+KNOWLEDGE_REVIEWERS = (KNOWLEDGE_REVIEWER,)
+"""The knowledge reviews' lens reviewers' names: each reviews, every so many commits, whether the
+docs bundle still says what the code does, reporting findings for the merge pass to file."""
+
 PINNED_ROLE_NAMES = (PLANNER, EXPERIMENTER, CODER, REVIEWER)
 """The built-in roles with a pinned tab, in the order the TUI's strip shows them; a lens
 reviewer's agents each get a tab of their own, as other roles' do."""
 
-BUILT_IN_ROLE_NAMES = (*PINNED_ROLE_NAMES, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS)
+BUILT_IN_ROLE_NAMES = (
+    *PINNED_ROLE_NAMES,
+    *LENS_REVIEWERS,
+    *SUPER_LENS_REVIEWERS,
+    *KNOWLEDGE_REVIEWERS,
+)
 """The built-in roles' names, in order: those with a pinned tab, then the per-commit lens
-reviewers, then the super review's."""
+reviewers, then the super review's, then the knowledge review's."""
 
-REVIEW_ROLES = frozenset({REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS})
-"""The roles that review work rather than do it: the lens reviewers, per-commit and the super
-review's, and the merge pass, whose tasks orbit queues as reviews in the review lane."""
+REVIEW_ROLES = frozenset({REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS})
+"""The roles that review work rather than do it: the lens reviewers, per-commit, the super
+review's and the knowledge review's, and the merge pass, whose tasks orbit queues as reviews in
+the review lane."""
 
 
 BusyLane = str

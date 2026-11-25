@@ -12,6 +12,7 @@ from orbit.protocol import (
     DRIFT_REVIEWER,
     EXPERIMENTER,
     FIT_REVIEWER,
+    KNOWLEDGE_REVIEWER,
     LOGIC_REVIEWER,
     PERFORMANCE_REVIEWER,
     PLANNER,
@@ -44,6 +45,7 @@ ROLE_LABELS = {
     STYLE_REVIEWER: "Style reviewer",
     DRIFT_REVIEWER: "Drift reviewer",
     SCALING_REVIEWER: "Scaling reviewer",
+    KNOWLEDGE_REVIEWER: "Knowledge reviewer",
 }
 """The built-in roles' labels; a custom role is labelled by its name."""
 

@@ -13,6 +13,7 @@ from orbit.protocol import (
     DRIFT_REVIEWER,
     EXPERIMENTER,
     INVALID,
+    KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     NOT_CONFIGURED,
     PLANNER,
@@ -134,6 +135,7 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         ("merge-pass", "review"),
         ("super-merge-pass", "super-review"),
         (SUPER_REVIEW, "super-review"),
+        ("knowledge-review", "knowledge-review"),
         ("super-fix-review", "review"),
         ("startup-fix", None),
     ]
@@ -151,6 +153,7 @@ async def test_disabled_super_lenses_leave_the_catalog_with_their_trigger_and_ke
         CODER,
         REVIEWER,
         *LENS_REVIEWERS,
+        *KNOWLEDGE_REVIEWERS,
     ]
     assert fireable(listed) == []
     assert SUPER_REVIEW not in [trigger.name for trigger in listed.triggers]
@@ -166,7 +169,9 @@ async def test_one_disabled_super_lens_leaves_the_super_review_in_the_catalog() 
 
 
 async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalog() -> None:
-    roles = disabling(PLANNER, REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS)
+    roles = disabling(
+        PLANNER, REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS
+    )
     session, _, _ = session_for(tree=FakeTree(), review=True, roles=roles)
     listed = await catalog_of(session)
     assert [agent.name for agent in listed.agents] == [EXPERIMENTER, CODER]

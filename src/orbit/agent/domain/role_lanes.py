@@ -1,17 +1,19 @@
 """The rules across roles: how they share lanes and consult one another, and the lanes they make.
 
 A conversational role can't share its lane with a task role; the enabled roles in the worktree share
-one lane, as do the enabled review roles (the lens reviewers, per-commit and the super review's, and
-the reviewer); and an enabled role may consult only other conversational roles, none round in a
-cycle, the disabled ones it names left out. The enabled task roles' lanes are the session's lanes,
-the one whose roles merge running on the user's asking; the enabled conversational roles each have a
-conversation of their own; and orbit's reviews run in the enabled review roles' lane.
+one lane, as do the enabled review roles (the lens reviewers, per-commit, the super review's and the
+knowledge review's, and the reviewer); and an enabled role may consult only other conversational
+roles, none round in a cycle, the disabled ones it names left out. The enabled task roles' lanes are
+the session's lanes, the one whose roles merge running on the user's asking; the enabled
+conversational roles each have a conversation of their own; and orbit's reviews run in the enabled
+review roles' lane.
 """
 
 from collections.abc import Mapping
 
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (
+    KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     REVIEW_ROLES,
     REVIEWER,
@@ -20,7 +22,7 @@ from orbit.protocol import (
 )
 from orbit.wording import join_in_words
 
-_REVIEW_LANE_ORDER = (REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS)
+_REVIEW_LANE_ORDER = (REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS)
 """The review roles, in the order :func:`review_lane` looks for an enabled one."""
 
 

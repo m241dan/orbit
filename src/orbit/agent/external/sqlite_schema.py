@@ -171,6 +171,12 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (workspace_id, session_id, task_id)
         )""",
     ),
+    (
+        # Each workspace's knowledge reviews' count, apart from its super reviews': the commit
+        # each knowledge trigger last had reviewed, and the concept rotation, as a JSON object;
+        # none for the counts saved before knowledge reviews were kept.
+        "ALTER TABLE reviews ADD COLUMN knowledge TEXT NOT NULL DEFAULT '{}'",
+    ),
 )
 
 

@@ -65,6 +65,7 @@ STRIP = [
     "coder",
     "review",
     "super-review",
+    "knowledge-review",
 ]
 """The strip with the shipped triggers: no reviewer tab, and one per trigger tab."""
 
@@ -115,13 +116,14 @@ def test_a_role_only_tabbed_triggers_queue_is_tabbed_and_one_an_untabbed_one_que
     assert tabbed_roles((LENS, MERGE, fixing)) == {"lens"}
 
 
-def test_the_shipped_triggers_drop_the_reviewer_tab_and_pin_review_and_super_review() -> None:
+def test_the_shipped_triggers_drop_the_reviewer_tab_and_pin_the_reviews_tabs() -> None:
     assert [tab.key for tab in grouped(*SHIPPED)] == [
         "planner",
         "experimenter",
         "coder",
         REVIEW,
         trigger_tab_key("super-review"),
+        trigger_tab_key("knowledge-review"),
     ]
 
 
@@ -332,7 +334,7 @@ async def test_with_the_shipped_catalog_the_strip_has_review_tabs_and_no_reviewe
 async def test_a_lens_agents_entries_go_to_the_review_tab_labelled_by_role_marking_it() -> None:
     shell = Shell()
     await shell.feed(CATALOG, started("agent-1", BUGS_REVIEWER, "review"), said("agent-1"))
-    assert shell.tab_strip == [*STRIP[:4], "● review *", "super-review"]
+    assert shell.tab_strip == [*STRIP[:4], "● review *", *STRIP[5:]]
     entries = shell.window.conversation.entries(REVIEW)
     assert [entry.text for entry in entries] == ["▶ agent-1 (bugs-reviewer) started", "hmm"]
     assert entries[-1].speaker == BUGS_REVIEWER
@@ -404,7 +406,7 @@ async def test_a_merge_pass_tasks_notes_go_under_the_review_tab_marking_it() -> 
     tasks = TasksChanged(tasks=(task("reviewer", "merge-pass", "5"),))
     skipped = VerificationSkipped(task_id="5", reason="no_changes")
     await shell.feed(CATALOG, tasks, TaskStarted(task_id="5"), skipped)
-    assert shell.tab_strip == [*STRIP[:4], "review *", "super-review"]
+    assert shell.tab_strip == [*STRIP[:4], "review *", *STRIP[5:]]
     entries = shell.window.conversation.entries(REVIEW)
     assert [entry.text for entry in entries] == [
         "Task 1: do 5",
@@ -477,4 +479,4 @@ async def test_the_widget_shows_the_review_tabs_the_catalog_names() -> None:
     app = OrbitApp(session)
     async with app.run_test() as pilot:
         await feed_events(session, pilot, CATALOG, started("agent-1", BUGS_REVIEWER, "review"))
-        assert tab_strip(app) == [*STRIP[:4], "● review", "super-review"]
+        assert tab_strip(app) == [*STRIP[:4], "● review", *STRIP[5:]]

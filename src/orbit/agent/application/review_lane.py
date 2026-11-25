@@ -22,7 +22,9 @@ place; a fix's batch closing with no review by that lens queued leaves the hold 
 the ``review-rounds`` guard: the lane raises each landing as ``task_landed``, and a review of
 commits is queued by the triggers it guards, from their templates. It counts each landing toward the
 ``commits`` triggers too, and a super review is queued by those that fire, or by the super-review
-trigger fired by hand; those of them that run a named set run it instead. A named set's run
+trigger fired by hand; those of them that run a named set run it instead, and each whose template
+names the docs bundle's concepts queues a knowledge review of its own, booked as a super review
+but counted apart from it. A named set's run
 ending raises ``set_finished``, and the tasks of finding roles its triggers queue are booked into
 one review of the set's report, read in a snapshot of the commit it ran on, which fans in to its
 merge passes as any review does, its batch at round 1.
@@ -63,6 +65,13 @@ from orbit.agent.application.triggers import (
 )
 from orbit.agent.domain.board import FINAL, TaskBoard
 from orbit.agent.domain.endings import REVIEW_STOPPED_BY_YOU
+from orbit.agent.domain.knowledge import (
+    Bundle,
+    is_bundle_file,
+    list_touched,
+    parse_bundle,
+    touched_concepts,
+)
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFiling, FixReview, MergePassEnding
 from orbit.agent.domain.merge_pass import (
@@ -94,6 +103,7 @@ from orbit.agent.domain.reviews import (
     ReviewPlanner,
     ReviewTemplate,
     Severity,
+    WholeKind,
     blocking_roles,
     drop_diff,
     fan_in_due,
@@ -127,9 +137,12 @@ from orbit.agent.domain.triggers import (
     SetOutcome,
     Trigger,
     TriggerEvent,
+    keep_due,
+    part_knowledge,
     render_held_prompt,
     render_template,
     restart_counts,
+    samples_concepts,
     trigger_place,
 )
 from orbit.agent.domain.usage_limits import RuntimeStop
@@ -169,6 +182,24 @@ class _Booking:
         self.job = job
         self.cause = cause
         self.batch = batch
+
+
+@dataclass(frozen=True)
+class _Whole:
+    """A review of the whole codebase that's due: the triggers that ``fired`` for it, by name,
+    its ``job``, the commit the last review of its ``kind`` reviewed, ``since``, if any, after
+    which it's told what landed."""
+
+    fired: Sequence[tuple[str, Trigger]]
+    job: ReviewJob
+    since: str | None
+    kind: WholeKind = "super"
+
+    @property
+    def samples(self) -> bool:
+        """Whether a template of the triggers it's for names the concept sample, so it advances
+        the concept rotation."""
+        return any(samples_concepts(trigger) for _, trigger in self.fired)
 
 
 @dataclass(frozen=True)
@@ -394,20 +425,33 @@ class ReviewLane:
         job = self.planner.landed(state, commit)
         # Counted before the commit's own review is queued, which would hold a due super review;
         # one due is taken at once, so the count saved as that review is queued has its commit.
-        fired = self._triggers.fire_checks(self._count(state))
-        whole = self._super_review(commit) if fired else None
+        fired = self._triggers.fire_checks(await self._count(state, commit))
+        wholes = self._start_wholes(fired, commit)
         await self._land(state, commit, job)
-        if whole is not None:
-            await self._queue_whole(fired, *whole)
+        for whole in wholes:
+            await self._queue_whole(whole)
         await self._ended(state.id)
         await self._hooks.changed()  # The count changed even if no review is due.
 
-    def _count(self, state: TaskState) -> list[tuple[str, Trigger]]:
-        """Count the landing of the task that ended as ``state`` toward the ``commits``
-        triggers; returns those that fire, their counts starting again."""
+    async def _count(self, state: TaskState, commit: str) -> list[tuple[str, Trigger]]:
+        """Count the landing of ``commit`` by the task that ended as ``state`` toward the
+        ``commits`` triggers; returns those that fire, their counts starting again, but those
+        ``bundle-present`` holds back, which stay due."""
         counted = self._triggers.count(state, self.planner.counts)
         self.planner.counts = counted.counts
-        return counted.fires
+        sifted = await self._triggers.sift_bundle(counted.fires, commit)
+        self.planner.counts = keep_due(self.planner.counts, sifted.held)
+        return sifted.fire
+
+    def _start_wholes(self, fired: Sequence[tuple[str, Trigger]], commit: str) -> list[_Whole]:
+        """The reviews of the whole codebase at ``commit`` the triggers ``fired``, by name,
+        start: one super review for those whose templates name no concepts, if any, and a
+        knowledge review of its own for each of those that do (see
+        :func:`~orbit.agent.domain.triggers.reads_concepts`), which leaves the super review's
+        commit, count and sample as they are."""
+        supers, knowledge = part_knowledge(fired)
+        started = [self._super_review(supers, commit)] if supers else []
+        return started + [self._knowledge_review(heard, commit) for heard in knowledge]
 
     async def _land(self, state: TaskState, commit: str, job: ReviewJob | None) -> None:
         """Raise ``task_landed`` for the task that ended as ``state`` landing ``commit``, its
@@ -435,30 +479,37 @@ class ReviewLane:
             )
             return
         self.planner.counts = restart_counts(self.planner.counts, (SUPER_REVIEW,))
-        await self._queue_whole(fired, *self._super_review(commit))
+        await self._queue_whole(self._super_review(fired, commit))
 
-    def _super_review(self, commit: str) -> tuple[ReviewJob, str | None]:
-        """A super review of the codebase at ``commit``, and the commit the last one reviewed,
-        if any, after which it's told what landed."""
+    def _super_review(self, fired: Sequence[tuple[str, Trigger]], commit: str) -> _Whole:
+        """A super review of the codebase at ``commit`` by the triggers ``fired``, by name, told
+        what landed after the commit the last one reviewed, if any."""
         since = self.planner.last_super_commit
-        return self.planner.start_super_review(commit), since
+        return _Whole(fired, self.planner.start_super_review(commit), since)
 
-    async def _queue_whole(
-        self, fired: Sequence[tuple[str, Trigger]], job: ReviewJob, since: str | None
-    ) -> None:
-        """Have the triggers ``fired``, by name, queue their tasks, each reviewing ``job``, a
-        super review, told what landed after ``since``, then run them."""
+    def _knowledge_review(self, heard: tuple[str, Trigger], commit: str) -> _Whole:
+        """A knowledge review of the codebase at ``commit`` by the trigger ``heard``, by name,
+        told what landed after the commit its last one reviewed, if any."""
+        name, _ = heard
+        since = self.planner.knowledge.commits.get(name)
+        job = self.planner.start_knowledge_review(name, commit)
+        return _Whole((heard,), job, since, "knowledge")
+
+    async def _queue_whole(self, whole: _Whole) -> None:
+        """Have the triggers ``whole`` fired queue their tasks, each reviewing its job, told
+        what landed since, then run them."""
         await self.note_pause()
-        values = await self._whole_values(job, since)
-        queued = await self._triggers.fire_counted(fired, values, self._round(job))
+        values = await self._whole_values(whole)
+        queued = await self._triggers.fire_counted(whole.fired, values, self._round(whole.job))
         await self._queue_ended(queued)
 
-    async def _whole_values(self, job: ReviewJob, since: str | None) -> Mapping[str, str]:
-        """The variables of ``commits`` for ``job``, a super review told what landed after
-        ``since``, as its task renders from them."""
-        landed = await self._landed(job, since)
+    async def _whole_values(self, whole: _Whole) -> Mapping[str, str]:
+        """The variables of ``commits`` for ``whole``, a review of the whole codebase, as its
+        tasks render from them."""
+        landed = await self._landed(whole)
         pending = pending_titles(self._board.list_waiting())
-        return review_values(job, self.planner.cap(job), pending, landed)
+        job = whole.job
+        return review_values(job, self.planner.cap(job), pending, landed, whole.kind)
 
     async def set_finished(self, outcome: SetOutcome) -> tuple[str, ...]:
         """A named set's run ended as ``outcome`` says: raise ``set_finished``, each task of a
@@ -870,15 +921,48 @@ class ReviewLane:
         """The tasks booked into the review behind ``batch`` that weren't taken off the board."""
         return tuple(task_id for task_id, booked in self._batches.items() if booked == batch)
 
-    async def _landed(self, job: ReviewJob, since: str | None) -> LandedSince:
-        """What landed that ``job``'s reviewers, a super review's lenses, are told as they're
-        queued: the commits after ``since`` up to its commit, oldest first, with the files they
-        changed and the sample of other code files it reads too. (A review of commits is told what
-        landed by :meth:`_tell_landed`, as it starts.) What git can't list is left out: the review
-        goes ahead without it, as it's only a hint."""
-        commit = job.commits[0]
-        landed = await self._since_super(since, commit)
+    async def _landed(self, whole: _Whole) -> LandedSince:
+        """What landed that ``whole``'s reviewers, a super or knowledge review's lenses, are
+        told as they're queued: the commits after the last review of its kind up to its commit,
+        oldest first, with the files they changed, and, for a super review, the sample of other
+        code files it reads too, or, for a knowledge review, the concepts those files touched and
+        the sample of others it reads too. (A review of commits is told what landed by
+        :meth:`_tell_landed`, as it starts.) What git can't list is left out: the review goes
+        ahead without it, as it's only a hint."""
+        commit = whole.job.commits[0]
+        landed = await self._since_super(whole.since, commit)
+        if whole.kind == "knowledge":
+            return await self._with_concepts(landed, commit, whole.samples)
         return replace(landed, sampled=await self._sample(commit, landed.files))
+
+    async def _with_concepts(self, landed: LandedSince, commit: str, samples: bool) -> LandedSince:
+        """``landed``, what a knowledge review of ``commit`` is told, with the concepts of the
+        docs bundle there whose ``covers`` match the files it changed, and every unreadable one,
+        and, if it ``samples`` them, the sample of other concepts it reads too: those sampled
+        longest ago, ties chosen at random, recorded as sampled by it. As it was, and the record
+        as it was, if git can't read the bundle."""
+        bundle = await self._read_bundle(commit)
+        if bundle is None:
+            return landed
+        touched = touched_concepts(bundle.concepts, landed.files)
+        sample = (
+            self.planner.sample_concepts(bundle.concepts, touched, random.sample) if samples else ()
+        )
+        listed = list_touched(bundle, landed.files)
+        return replace(landed, touched=listed, concepts=tuple(c.path for c in sample))
+
+    async def _read_bundle(self, commit: str) -> Bundle | None:
+        """The docs bundle as ``commit`` has it, read from git; none if git can't read it."""
+        try:
+            tracked = await self._tree.tracked_files(commit)
+            texts = {
+                path: await self._tree.read_file(commit, path)
+                for path in tracked
+                if is_bundle_file(path)
+            }
+        except TreeFailed:
+            return None
+        return parse_bundle(texts)
 
     async def _tell_landed(self, task_id: str, job: ReviewJob) -> ReviewTemplate | None:
         """Have review ``task_id``'s task, of ``job``, list the commits on the base after the
@@ -926,9 +1010,9 @@ class ReviewLane:
             return ()
 
     async def _since_super(self, since: str | None, commit: str) -> LandedSince:
-        """The commits after ``since``, the last super review's commit, up to ``commit``, and
-        the files they changed; nothing before the first super review, without ``since``, or if
-        git can't list them."""
+        """The commits after ``since``, the commit the last super review, or the last knowledge
+        review by the same trigger, reviewed, up to ``commit``, and the files they changed;
+        nothing before the first, without ``since``, or if git can't list them."""
         if since is None:
             return LandedSince()
         try:

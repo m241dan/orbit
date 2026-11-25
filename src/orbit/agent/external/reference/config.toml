@@ -21,6 +21,8 @@
 # super_review_suggestions = 10
 # Code files a super review reads besides those changed since the last one; 0, none.
 # super_review_sample = 10
+# Concepts a knowledge review reads besides those the changes touched; 0, none.
+# knowledge_review_sample = 5
 
 # The verification steps, in order; the task checks, in no set, verify every task. For example:
 # [[verification.steps]]
@@ -632,6 +634,51 @@
 # The MCP servers its agents may use: a name for all its tools, or { server, tools }.
 # mcp = []
 
+# [roles.knowledge-reviewer]
+# What its agents are told about their job: the text, or a Markdown file under .orbit/ it names.
+# instructions: orbit's own super-lens-reviewer.md
+# Its tasks' model, an alias such as "opus" or a full id; unset, the user config's, else the CLI's.
+# model = "opus"
+# Whether its agents may report a finding as blocking with report_finding.
+# blocking_findings = false
+# Whether its agents' claims of being done are verified.
+# verify = false
+# How long its agents may take, in minutes; unset, no limit.
+# timeout_minutes: unset
+# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# lane = "review"
+# Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
+# workspace = "snapshot"
+# Whether you talk to it, as you do the planner, rather than it taking tasks.
+# conversation = false
+# Whether its finished work is committed and merged.
+# merge = false
+# Whether it runs at all.
+# enabled = true
+# Its effort: "low", "medium", "high", "xhigh" or "max"; unset, the user config's, else the CLI's.
+# effort: unset
+# The runtime its agents run on: "claude" or "kiro". Left out, the user config's, else "claude".
+# runtime = "claude"
+# The other conversational roles a conversational role may consult, by name.
+# consults = []
+# Consultations it may start in an hour; 0, no limit.
+# consult_limit_per_hour = 6
+# How long its copy is kept after its conversation's last turn, in hours.
+# copy_ttl_hours = 24.0
+# The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
+# skills = ["code-style", "review-knowledge"]
+
+# What its agents may use: orbit's tools, their workspace, the web and MCP servers.
+# [roles.knowledge-reviewer.tools]
+# The orbit tools its agents may call.
+# orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+# What its agents may do in their workspace: "none", "read", "write" or "shell".
+# workspace = "read"
+# Whether its agents may search and fetch the web.
+# web = true
+# The MCP servers its agents may use: a name for all its tools, or { server, tools }.
+# mcp = []
+
 # A role of your own, which must set its instructions. For example:
 # [roles.license-reviewer]
 # What its agents are told about their job: the text, or a Markdown file under .orbit/ it names.
@@ -658,7 +705,7 @@
 # prompt: orbit's own lens-review.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["review-rounds", "raised-finding"]
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -690,7 +737,7 @@
 # prompt: orbit's own lens-review.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["review-rounds", "code-changed"]
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -722,7 +769,7 @@
 # prompt: orbit's own lens-review.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["review-rounds", "code-changed"]
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -754,7 +801,7 @@
 # prompt: orbit's own lens-review.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["review-rounds", "raised-finding", "code-changed"]
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -786,7 +833,7 @@
 # prompt: orbit's own lens-review.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["review-rounds", "raised-finding", "code-changed"]
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -818,7 +865,7 @@
 # prompt: orbit's own lens-review.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["review-rounds", "raised-finding", "code-changed"]
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -850,7 +897,7 @@
 # prompt: orbit's own merge-pass.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {findings = "some", review = ["commit", "batch", "set"]}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = []
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -882,7 +929,7 @@
 # prompt: orbit's own merge-pass.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {findings = "some", review = "super"}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = []
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -914,7 +961,7 @@
 # prompt: orbit's own super-review.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {origin = ["manual", "planner"]}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["suggestions-pending"]
 # With on = "commits", how many matching landings it fires after.
 # every = 10
@@ -935,6 +982,38 @@
 # With on = "schedule", when it fires: five cron fields, in local time.
 # cron: unset
 
+# [triggers.knowledge-review]
+# The event it fires on, such as "task_landed", "commits" or "manual".
+# on = "commits"
+# The role of the task it queues, or a list of roles, queuing one task each.
+# role = "knowledge-reviewer"
+# Instead of a role, the checks it runs: "task-checks", or a named set.
+# checks: unset
+# The task's prompt: the text, or a Markdown file under .orbit/ it names.
+# prompt: orbit's own knowledge-review.md
+# The events it takes, by their fields, each a value or a list of values.
+# when = {origin = ["manual", "planner"]}
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
+# guards = ["suggestions-pending", "bundle-present"]
+# With on = "commits", how many matching landings it fires after.
+# every = 10
+# Whether you can fire it yourself.
+# manual = true
+# What it's called where you fire it; a manual trigger needs one.
+# label = "Knowledge review"
+# Whether its task is added as a draft, for you to accept.
+# draft = false
+# Whether it fires at all.
+# enabled = true
+# The tab its agents share, a plain name; without one, their role's or their own.
+# tab = "knowledge-review"
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
+# With on = "task_landed", globs of the paths a commit must change to fire.
+# paths: unset
+# With on = "schedule", when it fires: five cron fields, in local time.
+# cron: unset
+
 # [triggers.super-fix-review]
 # The event it fires on, such as "task_landed", "commits" or "manual".
 # on = "task_landed"
@@ -946,7 +1025,7 @@
 # prompt: orbit's own lens-review.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {review = "batch"}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = ["review-rounds", "raised-finding"]
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -978,7 +1057,7 @@
 # prompt: unset
 # The events it takes, by their fields, each a value or a list of values.
 # when = {verification = "configured"}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = []
 # With on = "commits", how many matching landings it fires after.
 # every: unset
@@ -1010,7 +1089,7 @@
 # prompt: orbit's own startup-fix.md
 # The events it takes, by their fields, each a value or a list of values.
 # when = {}
-# Guards: review-rounds, raised-finding, suggestions-pending, not-queued, dedupe or code-changed.
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
 # guards = []
 # With on = "commits", how many matching landings it fires after.
 # every: unset

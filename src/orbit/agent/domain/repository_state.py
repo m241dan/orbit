@@ -1,7 +1,7 @@
 """The formats of what orbit keeps per repository, beside its saved sessions: the super review
-count, which files each super review sampled, the holds on merges, and when each ``schedule``
-trigger last fired. None of them is part of a session record, so none is versioned with its
-format."""
+count, which files each super review sampled, the knowledge reviews' count, the holds on merges, and
+when each ``schedule`` trigger last fired. None of them is part of a session record, so none is
+versioned with its format."""
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -18,7 +18,7 @@ from pydantic import (
 )
 
 from orbit.agent.domain.merge_holds import AnyHold, FindingHold, Hold
-from orbit.agent.domain.reviews import SuperReviewCount
+from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
 
 _SAMPLED: TypeAdapter[dict[str, int]] = TypeAdapter(dict[str, NonNegativeInt])
 """The number of the super review that last sampled each file, by path."""
@@ -38,6 +38,18 @@ class _ReviewCount(BaseModel):
     since_super: int = Field(ge=0)
     last_super_commit: str | None = None
     super_reviews: int = Field(default=0, ge=0)
+    sampled: dict[str, NonNegativeInt] = {}
+
+
+class _Knowledge(BaseModel):
+    """The knowledge reviews' count, kept per repository: the commit each knowledge review's
+    trigger last had reviewed, by name, the reviews that sampled concepts, and the number of the
+    one that last sampled each concept, by path; none of any in a count saved empty."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    commits: dict[str, str] = {}
+    reviews: NonNegativeInt = 0
     sampled: dict[str, NonNegativeInt] = {}
 
 
@@ -87,6 +99,24 @@ def parse_review_count(text: str) -> SuperReviewCount:
     return SuperReviewCount(
         count.since_super, count.last_super_commit, count.super_reviews, count.sampled
     )
+
+
+def knowledge_json(count: KnowledgeCount) -> str:
+    """``count``, the knowledge reviews' count, as JSON."""
+    saved = _Knowledge(
+        commits=dict(count.commits), reviews=count.reviews, sampled=dict(count.sampled)
+    )
+    return saved.model_dump_json()
+
+
+def parse_knowledge(text: str) -> KnowledgeCount:
+    """The knowledge reviews' count in JSON ``text``; none counted when it's unreadable, so each
+    knowledge review's trigger starts afresh and the concept rotation again."""
+    try:
+        saved = _Knowledge.model_validate_json(text)
+    except ValidationError:
+        return KnowledgeCount()
+    return KnowledgeCount(saved.commits, saved.reviews, saved.sampled)
 
 
 def merge_holds_json(holds: Sequence[AnyHold]) -> str:

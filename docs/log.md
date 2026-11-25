@@ -75,3 +75,11 @@
   `tests/test_tls_messages.py` reads the [connection errors](serving/connection-errors.md) table and
   `tests/test_deploy.py` the container concepts, and the root index now introduces the bundle and
   links all 17 areas.
+- Added [knowledge reviews](reviews/knowledge-reviews.md): the `knowledge-review` trigger, every 10
+  commits, queues the new `knowledge-reviewer` role with the `review-knowledge` skill, told of the
+  concepts whose `covers` match the files changed since its last review (`{touched_concepts}`,
+  unreadable front matter listed too) and a rotating sample of `knowledge_review_sample` others
+  (`{concept_sample}`), read at the commit with `pyyaml`. It's booked as a super review, so
+  `super-merge-pass` files its fixes, but keeps its own commit and concept rotation in the store, so
+  the super review's count and sample are untouched. The new [`bundle-present`](triggers/guards.md)
+  guard holds it back in a commit without `docs/index.md`.

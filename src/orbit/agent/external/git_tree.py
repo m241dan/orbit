@@ -227,6 +227,10 @@ class GitCoderTree:
         )
         return [path for path in listed.split("\0") if path]
 
+    async def read_file(self, commit: str, path: str) -> str:
+        # The blob as committed, before any filter or conversion the user's config sets up.
+        return await self._git(self._root, "cat-file", "blob", f"{commit}:{path}")
+
     async def snapshot(self, commit: str) -> str:
         sha = await self._sha(commit)
         path = await self._new_tree_dir(

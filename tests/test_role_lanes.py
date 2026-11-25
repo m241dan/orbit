@@ -16,16 +16,23 @@ from orbit.agent.domain.role_lanes import (
 )
 from orbit.agent.domain.roles import Role, built_in_roles
 from orbit.agent.external.built_in_roles import read_built_in_roles
-from orbit.protocol import BUILT_IN_ROLE_NAMES, LENS_REVIEWERS, SUPER_LENS_REVIEWERS, WORK_LANE
+from orbit.protocol import (
+    BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEWERS,
+    LENS_REVIEWERS,
+    SUPER_LENS_REVIEWERS,
+    WORK_LANE,
+)
 from orbit.wording import join_in_words
 
 INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 BUILT_IN_ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
 LENSES = list(LENS_REVIEWERS)
 """The per-commit lens reviewers' names, in order, as a lane's roles are listed."""
-SUPERS = list(SUPER_LENS_REVIEWERS)
-"""The super review's lens reviewers' names, in order, as a lane's roles are listed."""
-BUT_DRIFT = ["reviewer", *LENSES, "style-reviewer", "scaling-reviewer"]
+SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]
+"""The super review's lens reviewers' names, then the knowledge reviewer's, in order, as a
+lane's roles are listed."""
+BUT_DRIFT = ["reviewer", *LENSES, "style-reviewer", "scaling-reviewer", *KNOWLEDGE_REVIEWERS]
 """The review roles but the drift reviewer, in order, as a lane's roles are listed."""
 
 

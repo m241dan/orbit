@@ -17,7 +17,12 @@ from orbit.agent.external.built_in_triggers import TRIGGER_DIRECTORY
 from orbit.agent.external.skill_files import SKILL_DIRECTORY
 from orbit.cli import app
 from orbit.cli.config_text import config_json, config_text, skill_map_json, skill_map_text
-from orbit.protocol import BUILT_IN_ROLE_NAMES, LENS_REVIEWERS, SUPER_LENS_REVIEWERS
+from orbit.protocol import (
+    BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEWERS,
+    LENS_REVIEWERS,
+    SUPER_LENS_REVIEWERS,
+)
 
 runner = CliRunner()
 
@@ -50,6 +55,7 @@ TRIGGER_NAMES = (
     "merge-pass",
     "super-merge-pass",
     "super-review",
+    "knowledge-review",
     "super-fix-review",
     "startup-check",
     "startup-fix",
@@ -656,7 +662,7 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
     assert re.split(r" {2,}", table.splitlines()[0]) == ["skill", *BUILT_IN_ROLE_NAMES]
     rows = map_rows(table)
     assert list(rows) == SKILL_NAMES
-    lenses = len(LENS_REVIEWERS) + len(SUPER_LENS_REVIEWERS)
+    lenses = len(LENS_REVIEWERS) + len(SUPER_LENS_REVIEWERS) + len(KNOWLEDGE_REVIEWERS)
     assert list(rows["python"].values()) == [
         "mapped",
         "mapped",
@@ -711,6 +717,7 @@ def test_skills_with_json_gives_each_skills_cells_by_role(project: Path) -> None
         "reviewer": "reviewed task",
         **dict.fromkeys(LENS_REVIEWERS, "reviewed task"),
         **dict.fromkeys(SUPER_LENS_REVIEWERS, "reviewed task"),
+        **dict.fromkeys(KNOWLEDGE_REVIEWERS, "reviewed task"),
     }
     assert skills["python"]["reviewer"] == "mapped"
 

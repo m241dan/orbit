@@ -39,7 +39,7 @@ def sample_files(
     a size of 0."""
     unchanged = set(tracked) - set(changed)
     eligible = sorted(path for path in unchanged if is_mapped_code(path, mapped_paths))
-    return tuple(sorted(_drawn(eligible, sampled, draw)))
+    return tuple(sorted(draw_in_rotation(eligible, sampled, draw)))
 
 
 def with_sample(
@@ -53,9 +53,11 @@ def with_sample(
     return kept | dict.fromkeys(sample, number)
 
 
-def _drawn(eligible: Sequence[str], sampled: Mapping[str, int], draw: Draw) -> list[str]:
-    """Up to ``draw.size`` of the ``eligible`` files, a standing at a time, as
-    :func:`sample_files` draws them."""
+def draw_in_rotation(eligible: Sequence[str], sampled: Mapping[str, int], draw: Draw) -> list[str]:
+    """Up to ``draw.size`` of the ``eligible`` paths, a standing at a time: those never
+    ``sampled`` first, then those sampled longest ago, ``draw.choose`` picking among the paths of
+    the standing that doesn't fit whole, as :func:`sample_files` draws files and
+    :func:`~orbit.agent.domain.knowledge.sample_concepts` concepts."""
     drawn: list[str] = []
     for standing in _standings(eligible, sampled):
         wanted = min(draw.size - len(drawn), len(standing))

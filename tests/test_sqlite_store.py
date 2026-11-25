@@ -20,7 +20,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.domain.merge_holds import FindingHold, Hold
 from orbit.agent.domain.reports import NewReport
-from orbit.agent.domain.reviews import SuperReviewCount
+from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
 from orbit.agent.domain.sessions import SavedWaiting, SessionRecord, Unreadable
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.external import sqlite_schema, sqlite_store
@@ -69,6 +69,17 @@ async def test_sessions_and_the_review_count_survive_closing(
     reopened = await open_store(workspace)
     assert await reopened.load("abc") == record()
     assert await reopened.review_count() == SuperReviewCount(2, "abc", 3, {"a.py": 1, "b.py": 3})
+
+
+async def test_the_knowledge_reviews_count_survives_closing_beside_the_super_reviews(
+    open_store: Opener, workspace: Path
+) -> None:
+    knowledge = KnowledgeCount({"knowledge-review": "def"}, 2, {"docs/a.md": 2})
+    store = await open_store(workspace)
+    await store.save_review_count(SuperReviewCount(2, "abc", 3, {}, knowledge))
+    await store.close()
+    reopened = await open_store(workspace)
+    assert await reopened.review_count() == SuperReviewCount(2, "abc", 3, {}, knowledge)
 
 
 async def test_a_sessions_work_waiting_to_merge_survives_closing_in_order(
@@ -122,14 +133,18 @@ async def test_schedules_last_fired_times_survive_closing_beside_the_review_coun
 
 
 async def test_the_migration_keeping_last_fired_times_keeps_the_review_count_and_holds(
-    monkeypatch: pytest.MonkeyPatch, open_store: Opener, workspace: Path
+    monkeypatch: pytest.MonkeyPatch, open_store: Opener, state: Path, workspace: Path
 ) -> None:
     with monkeypatch.context() as patched:
-        patched.setattr(sqlite_schema, "MIGRATIONS", sqlite_schema.MIGRATIONS[:-1])
+        patched.setattr(sqlite_schema, "MIGRATIONS", sqlite_schema.MIGRATIONS[:15])
         older = await open_store(workspace)
-        await older.save_review_count(SuperReviewCount(2, "abc", 3, {"a.py": 1}))
         await older.save_merge_holds((HOLD,))
         await older.close()
+    with database(state) as connection:  # As that version saved its count.
+        connection.execute(
+            """UPDATE reviews SET since_super = 2, last_super_commit = 'abc', super_reviews = 3,
+            sampled = '{"a.py": 1}'"""
+        )
     store = await open_store(workspace)
     assert await store.review_count() == SuperReviewCount(2, "abc", 3, {"a.py": 1})
     assert await store.merge_holds() == (HOLD,)

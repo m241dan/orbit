@@ -388,6 +388,11 @@ class CoderTree(Protocol):
         """The paths of the files git tracks at ``commit``, from the repository's root."""
         ...
 
+    async def read_file(self, commit: str, path: str) -> str:
+        """The text of the file at ``path``, from the repository's root, as ``commit`` has it,
+        its ends stripped."""
+        ...
+
     async def snapshot(self, commit: str) -> str:
         """A separate, detached tree at ``commit`` to read, under a name of its own that no
         other snapshot, earlier or in another session, shares; returns its path."""
@@ -620,13 +625,15 @@ class SessionStore(EventLog, Protocol):
 
     async def review_count(self) -> SuperReviewCount:
         """The commits since the last super review and the commit it reviewed, with the super
-        reviews so far and the number of the one that last sampled each file; none of any when
-        none is saved. Raises :class:`ReadFailed` when the store can't be read."""
+        reviews so far, the number of the one that last sampled each file, and the knowledge
+        reviews' count; none of any when none is saved. Raises :class:`ReadFailed` when the
+        store can't be read."""
         ...
 
     async def save_review_count(self, count: SuperReviewCount) -> None:
         """Save ``count`` as the commits since the last super review and the commit it
-        reviewed, with the super reviews so far and the files they sampled; raises
+        reviewed, with the super reviews so far, the files they sampled, and the knowledge
+        reviews' count; raises
         :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it
         can't."""
         ...

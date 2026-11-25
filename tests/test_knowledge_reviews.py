@@ -1,0 +1,236 @@
+"""Knowledge reviews: every so many landings, a review of whether the docs bundle says what the
+code does, told of the concepts the changes since its trigger's last review touched and a
+rotating sample of the rest, booked as a super review but counted apart from it."""
+
+import asyncio
+from collections.abc import Mapping
+from typing import Any
+
+from orbit.agent import WorkspaceHost
+from orbit.agent.application.ports import TreeFailed
+from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits
+from orbit.agent.domain.triggers import Trigger
+from orbit.protocol import KNOWLEDGE_REVIEWER, SUPER_LENS_REVIEWERS, SUPER_REVIEW, Event, TaskState
+from tests.agent_fakes import (
+    SHIPPED_TRIGGERS,
+    FakeTree,
+    board,
+    claims_done,
+    files,
+    lane_of,
+    reports,
+    session_for,
+    settle,
+    start,
+)
+
+KNOWLEDGE = "knowledge-review"
+TOUCHED = "Concepts the changes touched (read these):"
+CONCEPTS = "Sampled concepts (read these too):"
+SINCE = "Commits since the last knowledge review:"
+FILES = "Files they changed:"
+BUNDLE = {
+    "docs/index.md": "# The bundle\n",
+    "docs/a.md": "---\ntype: concept\ntitle: A\ncovers: [src/a.py]\n---\n",
+    "docs/b.md": "---\ntype: concept\ntitle: B\ncovers:\n  - src/b.py\n---\n",
+    "docs/c.md": "---\ntype: concept\ntitle: C\n---\n",
+    "docs/plans/00001.md": "---\ntype: plan\ntitle: P\nstatus: done\n---\n",
+    "docs/bad.md": "---\ntitle: No type\n---\n",
+}
+"""A docs bundle: three concepts, a plan, an unreadable file and the index."""
+UNREADABLE = "- docs/bad.md (unreadable: its front matter has no type)"
+
+
+def knowledge_every(every: int, **others: Trigger) -> dict[str, Trigger]:
+    """The shipped knowledge-review trigger, due every ``every`` landings, with ``others``."""
+    shipped = SHIPPED_TRIGGERS[KNOWLEDGE]
+    return {KNOWLEDGE: shipped.model_copy(update={"every": every}), **others}
+
+
+def bundled(tree: FakeTree, commit: str, bundle: Mapping[str, str] = BUNDLE) -> None:
+    """Have ``commit`` in ``tree`` track ``bundle``, its texts by path, and the code."""
+    tree.tracked[commit] = [*bundle, "src/a.py", "src/b.py"]
+    tree.files |= {(commit, path): text for path, text in bundle.items()}
+
+
+async def land(session: WorkspaceHost, events: list[Event], prompt: str) -> list[Event]:
+    """Run a task with ``prompt`` to its landing in ``session``, and what that queues to its
+    end; returns ``events`` with those it published."""
+    await start(session, prompt)
+    return await asyncio.wait_for(settle(session, events), 10)
+
+
+def knowledge_tasks(events: list[Event]) -> list[TaskState]:
+    """The knowledge reviews' tasks on the board ``events`` leave."""
+    return [t for t in board(events) if t.task.role == KNOWLEDGE_REVIEWER]
+
+
+def of_role(events: list[Event], role: str) -> list[TaskState]:
+    """The tasks of ``role`` on the board ``events`` leave, in order."""
+    return [t for t in board(events) if t.task.role == role]
+
+
+def session(*scripts: Any, triggers: Mapping[str, Trigger], **options: Any) -> WorkspaceHost:
+    """A session reviewing with ``triggers``, its agents playing ``scripts``."""
+    host, _, _ = session_for(*scripts, review=True, triggers=triggers, **options)
+    return host
+
+
+async def test_knowledge_reviews_list_the_concepts_touched_and_sample_the_rest_in_turn() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1")
+    bundled(tree, "c2")
+    tree.since["c1"] = ["Change A"]
+    tree.changed["c1"] = ["src/a.py"]
+    host = session(
+        *[claims_done] * 4,
+        tree=tree,
+        triggers=knowledge_every(1),
+        review_limits=ReviewLimits(knowledge_sample=1),
+    )
+    lane_of(host).planner.knowledge = KnowledgeCount({}, 3, {"docs/a.md": 1, "docs/b.md": 2})
+    events = await land(host, [], "one")
+    [first] = knowledge_tasks(events)
+    assert first.origin == KNOWLEDGE and first.task.prompt == (
+        "Knowledge review of the docs bundle at c1\n\n"
+        f"{TOUCHED}\n{UNREADABLE}\n\n{CONCEPTS}\n- docs/c.md"
+    )
+    events = await land(host, events, "two")
+    second = knowledge_tasks(events)[-1]
+    assert second.task.prompt == (
+        "Knowledge review of the docs bundle at c2\n\n"
+        f"{SINCE}\n- Change A\n\n{FILES}\n- src/a.py\n\n"
+        f"{TOUCHED}\n- docs/a.md\n{UNREADABLE}\n\n{CONCEPTS}\n- docs/b.md"
+    )
+    assert tree.asked_changed == [("c1", "c2")]
+    knowledge = lane_of(host).planner.knowledge
+    assert knowledge == KnowledgeCount(
+        {KNOWLEDGE: "c2"}, 5, {"docs/a.md": 1, "docs/b.md": 5, "docs/c.md": 4}
+    )
+
+
+async def test_a_knowledge_review_moves_none_of_the_super_reviews_count() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1")
+    host = session(claims_done, claims_done, tree=tree, triggers=knowledge_every(1))
+    lane_of(host).planner.last_super_commit = "s0"
+    await land(host, [], "one")
+    count = lane_of(host).planner.super_count
+    assert (count.last_super_commit, count.super_reviews, count.sampled) == ("s0", 0, {})
+    assert count.knowledge.commits == {KNOWLEDGE: "c1"}
+
+
+async def test_a_super_review_after_knowledge_reviews_lists_every_commit_since_its_last() -> None:
+    tree = FakeTree()
+    for commit in ("c1", "c2"):
+        bundled(tree, commit)
+    tree.since["s0"] = ["Add A", "Add B"]
+    tree.changed["s0"] = ["src/a.py"]
+    super_review = SHIPPED_TRIGGERS[SUPER_REVIEW].model_copy(update={"every": 2})
+    lenses = [claims_done] * len(SUPER_LENS_REVIEWERS)
+    host = session(
+        *[claims_done] * 4,
+        *lenses,
+        tree=tree,
+        triggers=knowledge_every(1, **{SUPER_REVIEW: super_review}),
+        review_limits=ReviewLimits(super_sample=5, knowledge_sample=1),
+    )
+    planner = lane_of(host).planner
+    planner.last_super_commit = "s0"
+    events = await land(host, [], "one")
+    events = await land(host, events, "two")
+    [review] = {t.task.prompt for t in board(events) if t.task.role in SUPER_LENS_REVIEWERS}
+    assert review == (
+        "Super review of the codebase at c2\n\n"
+        "Commits since the last super review:\n- Add A\n- Add B\n\n"
+        f"{FILES}\n- src/a.py\n\nSampled files (read these too):\n- src/b.py"
+    )
+    assert ("s0", "c2") in tree.asked_changed
+    assert (planner.last_super_commit, planner.super_reviews) == ("c2", 1)
+    assert planner.sampled == {"src/b.py": 1}
+    assert planner.knowledge.commits == {KNOWLEDGE: "c2"}
+
+
+async def test_bundle_present_holds_a_knowledge_review_back_until_the_commit_has_an_index() -> None:
+    tree = FakeTree()
+    without_index = {path: text for path, text in BUNDLE.items() if path != "docs/index.md"}
+    bundled(tree, "c1", without_index)
+    bundled(tree, "c2")
+    host = session(*[claims_done] * 3, tree=tree, triggers=knowledge_every(2))
+    lane_of(host).planner.counts = {KNOWLEDGE: 1}
+    events = await land(host, [], "one")
+    assert knowledge_tasks(events) == []
+    assert lane_of(host).planner.counts == {KNOWLEDGE: 2}  # Held back, it stays due.
+    events = await land(host, events, "two")
+    assert [t.task.prompt.split("\n")[0] for t in knowledge_tasks(events)] == [
+        "Knowledge review of the docs bundle at c2"
+    ]
+    assert lane_of(host).planner.counts == {KNOWLEDGE: 0}
+
+
+async def test_a_knowledge_review_fires_though_git_cannot_list_what_its_commit_tracks() -> None:
+    tree = FakeTree()
+    tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
+    host = session(claims_done, claims_done, tree=tree, triggers=knowledge_every(1))
+    events = await land(host, [], "one")
+    [review] = knowledge_tasks(events)
+    assert review.task.prompt == "Knowledge review of the docs bundle at c1"
+
+
+async def test_a_bundle_git_cannot_read_lists_no_concepts() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1")
+    del tree.files["c1", "docs/c.md"]
+    host = session(claims_done, claims_done, tree=tree, triggers=knowledge_every(1))
+    events = await land(host, [], "one")
+    [review] = knowledge_tasks(events)
+    assert review.task.prompt == "Knowledge review of the docs bundle at c1"
+
+
+async def test_a_knowledge_review_sample_of_zero_lists_no_sampled_concepts() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1")
+    host = session(
+        claims_done,
+        claims_done,
+        tree=tree,
+        triggers=knowledge_every(1),
+        review_limits=ReviewLimits(knowledge_sample=0),
+    )
+    events = await land(host, [], "one")
+    [review] = knowledge_tasks(events)
+    assert review.task.prompt == (
+        f"Knowledge review of the docs bundle at c1\n\n{TOUCHED}\n{UNREADABLE}"
+    )
+
+
+async def test_a_template_without_the_concept_sample_leaves_the_rotation_alone() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1")
+    touched_only = SHIPPED_TRIGGERS[KNOWLEDGE].model_copy(
+        update={"every": 1, "prompt": "Check the concepts at {commit}\n\n{touched_concepts}"}
+    )
+    host = session(claims_done, claims_done, tree=tree, triggers={KNOWLEDGE: touched_only})
+    events = await land(host, [], "one")
+    [review] = knowledge_tasks(events)
+    assert review.task.prompt == f"Check the concepts at c1\n\n{TOUCHED}\n{UNREADABLE}"
+    assert lane_of(host).planner.knowledge == KnowledgeCount({KNOWLEDGE: "c1"})
+
+
+async def test_a_knowledge_reviews_findings_are_filed_by_the_super_merge_pass_at_the_end() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1")
+    host = session(
+        claims_done,
+        reports(("Concept A says the wrong default", "normal")),
+        claims_done,  # The fix, which the merge pass files.
+        reviewers=(files("Update concept A", ["F1"], []),),
+        tree=tree,
+        triggers=knowledge_every(1, **{"super-merge-pass": SHIPPED_TRIGGERS["super-merge-pass"]}),
+    )
+    events = await land(host, [], "one")
+    [merge] = of_role(events, "reviewer")
+    [_, fix] = of_role(events, "coder")
+    assert (merge.origin, merge.status) == ("super-merge-pass", "completed")
+    assert (fix.origin, fix.round) == ("super-merge-pass", 1)
+    assert fix.task.prompt.startswith("Update concept A")

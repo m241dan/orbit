@@ -70,7 +70,9 @@ the same one; a file git no longer tracks is forgotten.
 The count, the commit the last super review reviewed, and which super review last sampled each file
 belong to the repository rather than to a session, so they carry on across sessions and restarts. A
 super review that falls due waits while suggested tasks (or reviews) are pending or running, as its
-`suggestions-pending` guard says; it comes with your next commit once none is.
+`suggestions-pending` guard says; it comes with your next commit once none is. A knowledge review,
+booked as a super review, keeps a count of its own and moves none of this (see
+[Knowledge reviews](knowledge-reviews.md)).
 
 A session an older orbit saved, whose super reviews' suggestions say they're from `super_review`,
 reads them as from `super-review`, a review of commits it had queued starts with its task as it was

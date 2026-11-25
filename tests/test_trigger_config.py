@@ -74,6 +74,7 @@ def test_without_a_projects_triggers_they_are_the_packages_from_the_package() ->
         "merge-pass",
         "super-merge-pass",
         "super-review",
+        "knowledge-review",
         "super-fix-review",
         "startup-check",
         "startup-fix",
@@ -167,7 +168,8 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
         (
             NIGHTLY | {"guards": ["weekly"]},
             "triggers.nightly.guards: weekly isn't a guard; the guards are review-rounds,"
-            " raised-finding, suggestions-pending, not-queued, dedupe, code-changed.",
+            " raised-finding, suggestions-pending, not-queued, dedupe, code-changed,"
+            " bundle-present.",
         ),
         (
             NIGHTLY | {"when": {"branch": "main"}},
@@ -338,13 +340,14 @@ def test_a_place_on_a_trigger_whose_role_cant_suggest_loads() -> None:
     assert config.triggers["nightly"].place == "next"
 
 
-def test_the_reviews_share_the_review_tab_and_the_super_review_its_own() -> None:
+def test_the_reviews_share_the_review_tab_and_the_super_and_knowledge_reviews_their_own() -> None:
     tabs = {name: trigger.tab for name, trigger in SHIPPED.items() if trigger.tab is not None}
     assert tabs == {
         **dict.fromkeys(LENS_TRIGGERS, "review"),
         "merge-pass": "review",
         "super-merge-pass": "super-review",
         "super-review": "super-review",
+        "knowledge-review": "knowledge-review",
         "super-fix-review": "review",
     }
 

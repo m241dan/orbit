@@ -59,6 +59,7 @@ from orbit.cli.backend import _Backend, _backend, _Directories, _in_process
 from orbit.cli.errors import _configured, _exit_on
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     PLANNER,
     SUPER_LENS_REVIEWERS,
@@ -1146,6 +1147,7 @@ def test_chat_runs_each_role_that_doesnt_name_its_own_runtime_on_the_one_given(
         "reviewer": "fake",
         **dict.fromkeys(LENS_REVIEWERS, "claude"),
         **dict.fromkeys(SUPER_LENS_REVIEWERS, "claude"),
+        **dict.fromkeys(KNOWLEDGE_REVIEWERS, "claude"),
     }
     assert session.agents is not None
     assert set(session.agents.launchers) == {"claude", "fake"}

@@ -30,7 +30,12 @@ from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers, read_template_files
-from orbit.protocol import BUILT_IN_ROLE_NAMES, LENS_REVIEWERS, SUPER_LENS_REVIEWERS
+from orbit.protocol import (
+    BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEWERS,
+    LENS_REVIEWERS,
+    SUPER_LENS_REVIEWERS,
+)
 
 type Data = dict[str, Any]
 
@@ -133,6 +138,7 @@ def test_the_limits_come_first_in_the_project_files_order() -> None:
         "lens_findings",
         "super_review_suggestions",
         "super_review_sample",
+        "knowledge_review_sample",
     )
 
 
@@ -544,8 +550,9 @@ def lens_cells(cell: str) -> tuple[str, ...]:
 
 
 def super_cells(cell: str) -> tuple[str, ...]:
-    """The super review's lens reviewers' cells for a skill, each ``cell``."""
-    return (cell,) * len(SUPER_LENS_REVIEWERS)
+    """The super review's lens reviewers' cells for a skill, and the knowledge reviewer's, each
+    ``cell``."""
+    return (cell,) * (len(SUPER_LENS_REVIEWERS) + len(KNOWLEDGE_REVIEWERS))
 
 
 def mapped(project: Data | None = None) -> SkillMap:
@@ -603,6 +610,7 @@ def test_the_skill_map_has_a_row_per_skill_of_the_library_in_name_order() -> Non
                 "role",
                 *lens_cells("reviewed task"),
                 "role",
+                "reviewed task",
                 "reviewed task",
                 "reviewed task",
             ),

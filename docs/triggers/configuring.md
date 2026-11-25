@@ -49,7 +49,9 @@ one.`).
 
 So is `review-rounds` on a trigger that isn't on `task_landed`
 (`triggers.tidy-up.guards: review-rounds needs on = "task_landed".`), as is `code-changed`
-(`triggers.tidy-up.guards: code-changed needs on = "task_landed".`), and `raised-finding` on a
+(`triggers.tidy-up.guards: code-changed needs on = "task_landed".`), `bundle-present` on a
+trigger that isn't on `commits` (`triggers.tidy-up.guards: bundle-present needs on = "commits".`),
+and `raised-finding` on a
 trigger that isn't guarded by `review-rounds` and on `task_landed`, since only those hear a
 batch's review (`triggers.tidy-up.guards: raised-finding needs review-rounds and on =
 "task_landed".`), or on one running a set, which has no role to narrow

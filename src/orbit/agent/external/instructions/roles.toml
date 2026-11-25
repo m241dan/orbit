@@ -240,3 +240,20 @@ runtime = "claude"
 orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
 workspace = "read"
 web = true
+
+[roles.knowledge-reviewer]
+instructions = "super-lens-reviewer.md"
+model = "opus"
+skills = ["code-style", "review-knowledge"]
+verify = false
+lane = "review"
+workspace = "snapshot"
+conversation = false
+merge = false
+enabled = true
+runtime = "claude"
+
+[roles.knowledge-reviewer.tools]
+orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
+workspace = "read"
+web = true

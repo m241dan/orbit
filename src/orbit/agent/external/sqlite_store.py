@@ -39,8 +39,10 @@ from orbit.agent.domain.replay import LogBounds
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.repository_state import (
     fired_json,
+    knowledge_json,
     merge_holds_json,
     parse_fired,
+    parse_knowledge,
     parse_merge_holds,
     parse_sampled,
     sampled_json,
@@ -105,18 +107,19 @@ class NewRows:
     review_count: SuperReviewCount | None
 
 
-_REVIEW_COLUMNS = "since_super, last_super_commit, super_reviews, sampled"
+_REVIEW_COLUMNS = "since_super, last_super_commit, super_reviews, sampled, knowledge"
 """The ``reviews`` table's columns holding a count, in :func:`_review_columns`' order."""
 
 
-def _review_columns(count: SuperReviewCount) -> tuple[int, str | None, int, str]:
+def _review_columns(count: SuperReviewCount) -> tuple[int, str | None, int, str, str]:
     """``count`` as the ``reviews`` table's ``since_super``, ``last_super_commit``,
-    ``super_reviews`` and ``sampled``."""
+    ``super_reviews``, ``sampled`` and ``knowledge``."""
     return (
         count.since_super,
         count.last_super_commit,
         count.super_reviews,
         sampled_json(count.sampled),
+        knowledge_json(count.knowledge),
     )
 
 
@@ -638,7 +641,7 @@ class SqliteStore:
             if new.review_count is not None:
                 self._db.execute(
                     f"""INSERT INTO reviews (workspace_id, {_REVIEW_COLUMNS})
-                    VALUES (?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     ON CONFLICT (workspace_id) DO NOTHING""",
                     (workspace, *_review_columns(new.review_count)),
                 )
@@ -741,18 +744,23 @@ class SqliteStore:
         ).fetchone()
         if row is None:
             return SuperReviewCount()
-        since_super, last, super_reviews, sampled = row
+        since_super, last, super_reviews, sampled, knowledge = row
         last_commit = None if last is None else str(last)
         return SuperReviewCount(
-            int(since_super), last_commit, int(super_reviews), parse_sampled(str(sampled))
+            int(since_super),
+            last_commit,
+            int(super_reviews),
+            parse_sampled(str(sampled)),
+            parse_knowledge(str(knowledge)),
         )
 
     def _save_review_count(self, workspace: str, count: SuperReviewCount) -> None:
         self._db.execute(
-            f"""INSERT INTO reviews (workspace_id, {_REVIEW_COLUMNS}) VALUES (?, ?, ?, ?, ?)
+            f"""INSERT INTO reviews (workspace_id, {_REVIEW_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (workspace_id) DO UPDATE SET
             since_super = excluded.since_super, last_super_commit = excluded.last_super_commit,
-            super_reviews = excluded.super_reviews, sampled = excluded.sampled""",
+            super_reviews = excluded.super_reviews, sampled = excluded.sampled,
+            knowledge = excluded.knowledge""",
             (workspace, *_review_columns(count)),
         )
 

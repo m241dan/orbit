@@ -42,7 +42,13 @@ from orbit.agent.external.runtimes import (
     read_runtime_rules,
 )
 from orbit.agent.external.skill_files import PROJECT_SKILLS, SKILL_DIRECTORY, read_skill_library
-from orbit.protocol import BUILT_IN_ROLE_NAMES, LENS_REVIEWERS, PLANNER, SUPER_LENS_REVIEWERS
+from orbit.protocol import (
+    BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEWERS,
+    LENS_REVIEWERS,
+    PLANNER,
+    SUPER_LENS_REVIEWERS,
+)
 from tests.agent_fakes import CLAUDE_MODELS, KIRO_MODELS, LIMITED_RUNTIME
 
 BUILT_IN_ROLES = read_built_in_roles()
@@ -80,6 +86,7 @@ SHIPPED_SKILLS = {
     "review-style",
     "review-drift",
     "review-scaling",
+    "review-knowledge",
 }
 """The skills orbit ships."""
 
@@ -101,7 +108,7 @@ def test_without_a_file_the_defaults_apply(tmp_path: Path) -> None:
     assert read_config(str(tmp_path), tmp_path / "config") == DEFAULTS
 
 
-def test_without_a_file_the_skills_are_the_18_orbit_ships(tmp_path: Path) -> None:
+def test_without_a_file_the_skills_are_the_19_orbit_ships(tmp_path: Path) -> None:
     skills = read_config(str(tmp_path), tmp_path / "config").skill_library.skills
     assert set(skills) == SHIPPED_SKILLS
     layers = {file.layer for skill in skills.values() for file in skill.files.values()}
@@ -861,7 +868,7 @@ def test_the_sources_hold_the_files_as_written_and_where_each_role_field_came_fr
             "lens-reviewer.md"
             if name in LENS_REVIEWERS
             else "super-lens-reviewer.md"
-            if name in SUPER_LENS_REVIEWERS
+            if name in (*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS)
             else f"{name}.md"
         )
         for name in BUILT_IN_ROLE_NAMES
@@ -1021,6 +1028,7 @@ def test_without_a_file_the_triggers_are_those_orbit_ships(tmp_path: Path) -> No
         "merge-pass",
         "super-merge-pass",
         "super-review",
+        "knowledge-review",
         "super-fix-review",
         "startup-check",
         "startup-fix",

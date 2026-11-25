@@ -733,6 +733,41 @@ def super_every(every: int) -> dict[str, Trigger]:
     return {SUPER_REVIEW: SUPER.model_copy(update={"every": every})}
 
 
+KNOWLEDGE = TRIGGERS["knowledge-review"]
+"""The shipped knowledge-review trigger, which ``bundle-present`` guards."""
+
+
+async def test_no_tracked_files_are_asked_for_while_bundle_present_guards_none_due() -> None:
+    engine = Engine(super_every(1))
+    sifted = await engine.engine.sift_bundle([(SUPER_REVIEW, SUPER)], COMMIT)
+    assert (sifted.fire, sifted.held) == ([(SUPER_REVIEW, SUPER)], [])
+
+
+async def test_bundle_present_holds_back_the_trigger_it_guards_without_the_index() -> None:
+    engine = Engine({})
+    engine.tree.tracked[COMMIT] = ["README.md"]
+    due = [(SUPER_REVIEW, SUPER), ("knowledge-review", KNOWLEDGE)]
+    sifted = await engine.engine.sift_bundle(due, COMMIT)
+    assert (sifted.fire, sifted.held) == (due[:1], due[1:])
+
+
+async def test_tracked_files_git_cannot_list_fire_the_guarded_trigger_and_go_on_its_span() -> None:
+    traced = Traced()
+    engine = Engine({})
+    engine.tree.failures["tracked_files"] = TreeFailed("git ls-tree failed: bad revision")
+    due = [(SUPER_REVIEW, SUPER), ("knowledge-review", KNOWLEDGE)]
+    with traced.telemetry.span("landing"):
+        sifted = await engine.engine.sift_bundle(due, COMMIT)
+    assert (sifted.fire, sifted.held) == (due, [])
+    [span] = traced.spans("landing")
+    assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
+        (
+            "orbit.trigger.bundle_failed",
+            {"orbit.trigger": "knowledge-review", "error": "git ls-tree failed: bad revision"},
+        )
+    ]
+
+
 async def test_a_landing_counts_toward_the_commits_triggers_taking_it() -> None:
     engine = Engine(super_every(2))
     first = engine.engine.count(ended("1", origin="planner"), {})

@@ -18,6 +18,7 @@ from orbit.agent.external.built_in_roles import (
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     PINNED_ROLE_NAMES,
     SUPER_LENS_REVIEWERS,
@@ -31,9 +32,11 @@ INSTRUCTION_FILES = {
     **{name: f"{name}.md" for name in PINNED_ROLE_NAMES},
     **dict.fromkeys(LENS_REVIEWERS, "lens-reviewer.md"),
     **dict.fromkeys(SUPER_LENS_REVIEWERS, "super-lens-reviewer.md"),
+    **dict.fromkeys(KNOWLEDGE_REVIEWERS, "super-lens-reviewer.md"),
 }
 """The Markdown file each built-in role's instructions are in: its own, the per-commit lens
-reviewers' shared one, or the super review's lens reviewers' shared one."""
+reviewers' shared one, or the super review's lens reviewers' shared one, which the knowledge
+reviewer shares too."""
 ROLES_TOML = (FOLDER / "roles.toml").read_text(encoding="utf-8")
 
 REVIEW_TOOLS = ("get_task", "complete_task", "report_progress", "give_up", "suggest_task")
@@ -192,8 +195,10 @@ SUPER_LENS_SKILLS = {
     "style-reviewer": ("code-style", "review-style"),
     "drift-reviewer": ("code-style", "review-drift"),
     "scaling-reviewer": ("code-style", "review-scaling"),
+    "knowledge-reviewer": ("code-style", "review-knowledge"),
 }
-"""Each lens reviewer of the super review's skills: code-style and its lens."""
+"""Each lens reviewer of the super review's skills, and the knowledge reviewer's: code-style and
+its lens."""
 
 BUILT_IN_FIELDS |= {
     name: BUILT_IN_FIELDS["fit-reviewer"] | {"model": "opus", "skills": skills}

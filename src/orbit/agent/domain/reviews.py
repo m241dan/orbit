@@ -16,6 +16,7 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict
 
 from orbit.agent.domain.board import CUT_SHORT, FINAL, WAITING
+from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (
@@ -49,30 +50,50 @@ FILES_LIMIT = 100
 # Headings of a review task's lists.
 _PENDING_HEADING = "Tasks already queued (don't suggest these):"
 _LANDED_HEADING = "Landed since (check your findings against these):"
+_SAMPLED_HEADING = "Sampled files (read these too):"
+_TOUCHED_HEADING = "Concepts the changes touched (read these):"
+_CONCEPTS_HEADING = "Sampled concepts (read these too):"
+
+
+@dataclass(frozen=True)
+class KnowledgeCount:
+    """The repository's knowledge reviews, booked as super reviews but counted apart from them:
+    the commit each knowledge review's trigger last had reviewed, its ``commits`` by trigger
+    name, the ``reviews`` that sampled concepts, and the number of the one that last
+    ``sampled`` each concept, by path."""
+
+    commits: Mapping[str, str] = field(default_factory=dict)
+    reviews: int = 0
+    sampled: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class SuperReviewCount:
     """The repository's count towards its next super review: ``since_super`` commits counted
     since the last, and ``last_super_commit``, the commit that one reviewed (none before the
-    first); with the ``super_reviews`` it has had, and the number of the one that last
-    ``sampled`` each file, by path."""
+    first); with the ``super_reviews`` it has had, the number of the one that last ``sampled``
+    each file, by path, and its ``knowledge`` reviews' own count."""
 
     since_super: int = 0
     last_super_commit: str | None = None
     super_reviews: int = 0
     sampled: Mapping[str, int] = field(default_factory=dict)
+    knowledge: KnowledgeCount = field(default_factory=KnowledgeCount)
 
 
 @dataclass(frozen=True)
 class LandedSince:
     """What landed that a review's task lists: the ``subjects`` of the commits, oldest first,
     and, for a super review, the paths of the ``files`` they changed, with the paths of the
-    other code files it reads too, ``sampled``."""
+    other code files it reads too, ``sampled``; for a knowledge review, the concepts those files
+    ``touched``, each its path, or an unreadable one's with why, and the paths of the other
+    ``concepts`` it reads too."""
 
     subjects: tuple[str, ...] = ()
     files: tuple[str, ...] = ()
     sampled: tuple[str, ...] = ()
+    touched: tuple[str, ...] = ()
+    concepts: tuple[str, ...] = ()
 
 
 _NOTHING_LANDED = LandedSince()
@@ -106,6 +127,12 @@ class ReviewJob:
         return SUPER_REVIEW if self.whole else REVIEW_ORIGIN
 
 
+WholeKind = Literal["super", "knowledge"]
+"""What a review of the whole codebase is: a super review, or a knowledge review of the docs
+bundle, booked as a super review but told of the bundle's concepts rather than a sample of code
+files, and counted apart."""
+
+
 @dataclass(frozen=True)
 class ReviewTemplate:
     """What a review task of commits is rendered from: its trigger's ``template`` and the
@@ -121,13 +148,16 @@ class ReviewLimits:
     """How much reviews may generate: ``rounds`` is the last round reviewed by itself, and
     ``suggestions`` the tasks one review may suggest. A super review, due as its trigger says,
     may suggest ``super_suggestions`` tasks, and reads a sample of ``super_sample`` code files
-    besides those changed since the last. A lens may report ``lens_findings`` findings in one
-    review. Up to ``slots`` of the review lane's tasks run at once."""
+    besides those changed since the last; a knowledge review reads a sample of
+    ``knowledge_sample`` concepts besides those the changes touched. A lens may report
+    ``lens_findings`` findings in one review. Up to ``slots`` of the review lane's tasks run at
+    once."""
 
     rounds: int = 3
     suggestions: int = 5
     super_suggestions: int = 10
     super_sample: int = 10
+    knowledge_sample: int = 5
     lens_findings: int = 10
     slots: int = 3
 
@@ -577,6 +607,7 @@ class ReviewPlanner:
         self.super_reviews = 0  # The super reviews the repository has had.
         # The number of the super review that last sampled each file, by path.
         self.sampled: Mapping[str, int] = {}
+        self.knowledge = KnowledgeCount()  # The knowledge reviews', apart from the super's.
         self._next_batch = 1
         self._open: dict[str, _Batch] = {}
         self._suggested: set[str] = set()  # Normalised titles of the suggestions accepted.
@@ -603,16 +634,19 @@ class ReviewPlanner:
     @property
     def super_count(self) -> SuperReviewCount:
         """The count towards the next super review, the super-review trigger's, with the super
-        reviews so far and the files they sampled, kept per repository rather than in
-        snapshots."""
+        reviews so far and the files they sampled, and the knowledge reviews' count, kept per
+        repository rather than in snapshots."""
         since = self.counts.get(SUPER_REVIEW, 0)
-        return SuperReviewCount(since, self.last_super_commit, self.super_reviews, self.sampled)
+        return SuperReviewCount(
+            since, self.last_super_commit, self.super_reviews, self.sampled, self.knowledge
+        )
 
     @super_count.setter
     def super_count(self, count: SuperReviewCount) -> None:
         self.counts = {**self.counts, SUPER_REVIEW: count.since_super}
         self.last_super_commit = count.last_super_commit
         self.super_reviews, self.sampled = count.super_reviews, count.sampled
+        self.knowledge = count.knowledge
 
     @property
     def open_batches(self) -> tuple[str, ...]:
@@ -712,6 +746,30 @@ class ReviewPlanner:
         self.last_super_commit = commit
         self.super_reviews += 1
         return ReviewJob(commits=(commit,), round=0, batch=None, whole=True)
+
+    def start_knowledge_review(self, name: str, commit: str) -> ReviewJob:
+        """A knowledge review of the codebase at ``commit`` for the trigger ``name``, booked as
+        a super review, which that trigger's next is told what landed after; the super review's
+        own commit, count and sample are left as they are."""
+        commits = {**self.knowledge.commits, name: commit}
+        self.knowledge = replace(self.knowledge, commits=commits)
+        return ReviewJob(commits=(commit,), round=0, batch=None, whole=True)
+
+    def sample_concepts(
+        self, concepts: Collection[Concept], touched: Collection[Concept], choose: Choose
+    ) -> tuple[Concept, ...]:
+        """The ``concepts`` a knowledge review reads besides those ``touched``, as many as the
+        limits allow, as :func:`~orbit.agent.domain.knowledge.sample_concepts` draws them with
+        ``choose``: one more review that sampled concepts, which recorded them as sampled by it,
+        and the concepts no longer among ``concepts`` forgotten."""
+        number = self.knowledge.reviews + 1
+        draw = Draw(self.limits.knowledge_sample, choose)
+        sample = sample_concepts(concepts, touched, self.knowledge.sampled, draw)
+        paths = [concept.path for concept in concepts]
+        drawn = [concept.path for concept in sample]
+        sampled = with_sample(self.knowledge.sampled, drawn, paths, number)
+        self.knowledge = replace(self.knowledge, reviews=number, sampled=sampled)
+        return sample
 
     def sample(
         self,
@@ -883,16 +941,18 @@ def review_values(
     cap: int,
     pending: Sequence[str],
     landed_since: LandedSince = _NOTHING_LANDED,
+    kind: WholeKind = "super",
 ) -> dict[str, str]:
     """The variables a trigger's template renders ``job``'s review task from, as
     :func:`review_prompt` writes it from the same ``cap``, ``pending`` and ``landed_since``,
-    each list as its block or, with nothing in it, empty: for a super review, those of
-    ``commits``; for a review of commits, those of ``task_landed`` but ``{task}`` and
-    ``{task_skills}``, which come with the landing, and ``{diff}``, which :func:`quote_diff`
-    adds, or :func:`hold_diff` holds back. ``{trigger}`` is the caller's.
+    each list as its block or, with nothing in it, empty: for a super review, or a knowledge
+    review, those of ``commits``; for a review of commits, those of ``task_landed`` but
+    ``{task}`` and ``{task_skills}``, which come with the landing, and ``{diff}``, which
+    :func:`quote_diff` adds, or :func:`hold_diff` holds back. ``{trigger}`` is the caller's.
 
     ``{commit}`` is the reviewed commit, the last of a batch's, abbreviated, and ``{title}`` the
-    review task's first line.
+    review task's first line. ``{since_commits}`` lists the commits since the last review of the
+    whole codebase of its ``kind``.
     """
     shared = {
         "commit": job.commits[-1][:7],
@@ -901,9 +961,11 @@ def review_values(
     }
     if job.whole:
         return shared | {
-            "since_commits": _paragraphs(_since_commits(landed_since)),
+            "since_commits": _paragraphs(_since_commits(landed_since, kind)),
             "changed_files": _paragraphs(_changed_files(landed_since)),
             "sample": _paragraphs(_sampled(landed_since.sampled)),
+            "touched_concepts": _paragraphs(_listed(_TOUCHED_HEADING, landed_since.touched)),
+            "concept_sample": _paragraphs(_listed(_CONCEPTS_HEADING, landed_since.concepts)),
         }
     return shared | {
         "title": _review_title(job),
@@ -994,12 +1056,13 @@ def _since_super(landed: LandedSince) -> list[str]:
     return [*_since_commits(landed), *_changed_files(landed)]
 
 
-def _since_commits(landed: LandedSince) -> list[str]:
-    """The part of a super review's task listing the commits ``landed`` since the last super
-    review, every one; none when no commit landed."""
+def _since_commits(landed: LandedSince, kind: WholeKind = "super") -> list[str]:
+    """The part of a super or knowledge review's task, as its ``kind`` says, listing the
+    commits ``landed`` since the last review of that kind, every one; none when no commit
+    landed."""
     if not landed.subjects:
         return []
-    return ["\n".join(["Commits since the last super review:", *_items(landed.subjects)])]
+    return ["\n".join([f"Commits since the last {kind} review:", *_items(landed.subjects)])]
 
 
 def _changed_files(landed: LandedSince) -> list[str]:
@@ -1014,9 +1077,15 @@ def _changed_files(landed: LandedSince) -> list[str]:
 def _sampled(paths: Sequence[str]) -> list[str]:
     """The part of a super review's task listing the ``paths`` it samples, as they are; none
     when there are none."""
-    if not paths:
+    return _listed(_SAMPLED_HEADING, paths)
+
+
+def _listed(heading: str, items: Sequence[str]) -> list[str]:
+    """The part of a review's task listing ``items`` under ``heading``, every one, as they are;
+    none when there are none."""
+    if not items:
         return []
-    return ["\n".join(["Sampled files (read these too):", *_items(paths)])]
+    return ["\n".join([heading, *_items(items)])]
 
 
 def _trimmed(diff: str) -> str:

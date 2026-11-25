@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.reviews import SuperReviewCount
+from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
 from orbit.agent.external import sqlite_schema
 from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError, transaction
 from orbit.agent.external.sqlite_store import SqliteStore
@@ -446,3 +446,21 @@ def test_a_transaction_whose_commit_is_refused_is_rolled_back() -> None:
             connection.execute("INSERT INTO t VALUES (1)")
         assert not connection.in_transaction
         assert connection.execute("SELECT count(*) FROM t").fetchone() == (0,)
+
+
+async def test_a_version_17_database_upgrades_its_review_counts_with_no_knowledge_count(
+    monkeypatch: pytest.MonkeyPatch, state: Path, workspace: Path
+) -> None:
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:17])
+        connection = sqlite_schema.open_database(state / "orbit.db")
+        workspace_id = register(connection, workspace.resolve(), None).workspace_id
+        connection.execute(
+            "INSERT INTO reviews VALUES (?, 4, 'abc', 1, '{}', '[]', '{}')", (workspace_id,)
+        )
+        connection.close()
+    view = await open_view(state, workspace)
+    try:
+        assert await view.review_count() == SuperReviewCount(4, "abc", 1, {}, KnowledgeCount())
+    finally:
+        await view.close()

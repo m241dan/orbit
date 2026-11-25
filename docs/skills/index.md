@@ -2,7 +2,7 @@
 
 - [Skills](skills.md): a folder opening with a `SKILL.md`, its front matter, and what stops one
   from loading.
-- [Orbit's skills](shipped.md): the 18 skills orbit ships, and each built-in role's skills.
+- [Orbit's skills](shipped.md): the 19 skills orbit ships, and each built-in role's skills.
 - [A project's skills](project-skills.md): overriding orbit's skills and adding your own in
   `.orbit/skills/`.
 - [Mapping paths to skills](mapping.md): the `[[skills]]` entries giving every agent the skills

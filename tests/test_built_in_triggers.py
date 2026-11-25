@@ -119,6 +119,16 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
             label="Super review",
             tab="super-review",
         ),
+        "knowledge-review": Trigger(
+            on="commits",
+            role="knowledge-reviewer",
+            when={"origin": ("manual", "planner")},
+            guards=("suggestions-pending", "bundle-present"),
+            every=10,
+            manual=True,
+            label="Knowledge review",
+            tab="knowledge-review",
+        ),
         "super-fix-review": Trigger(
             on="task_landed",
             role=SUPER_LENSES,
@@ -139,6 +149,7 @@ def test_each_prompt_is_the_text_of_the_template_beside_triggers_toml_it_names()
         "merge-pass": "merge-pass.md",
         "super-merge-pass": "merge-pass.md",
         "super-review": "super-review.md",
+        "knowledge-review": "knowledge-review.md",
         "super-fix-review": "lens-review.md",
         "startup-fix": "startup-fix.md",
     } == TEMPLATES

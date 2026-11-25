@@ -21,7 +21,9 @@ quietly.
 
 The review lane counts each landing toward the ``commits`` triggers too, as their guards see the
 board before the landing's own review is queued, and has those that fire, or one fired by hand,
-review the whole codebase at the commit, each task booked into that review's batches.
+review the whole codebase at the commit, each task booked into that review's batches. Those
+``bundle-present`` guards fire only if the commit tracks the docs bundle's index, asked of git
+only while one is due; if git can't list what it tracks they fire all the same.
 
 The host raises ``session_started`` as it opens the workspace with its session, whose triggers
 with ``checks = "task-checks"`` run the startup check, and the startup check raises
@@ -61,6 +63,7 @@ from orbit.agent.domain.reviews import (
 from orbit.agent.domain.roles import Role, enabled_roles, role_task
 from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.triggers import (
+    BUNDLE_PRESENT,
     COMMITS,
     REVIEW_FIELD,
     REVIEW_ROUNDS,
@@ -80,6 +83,7 @@ from orbit.agent.domain.triggers import (
     firing_roles,
     held_back,
     listening,
+    needs_bundle,
     needs_paths,
     note_skipped_reviews,
     reads_paths,
@@ -87,6 +91,7 @@ from orbit.agent.domain.triggers import (
     render_template,
     set_finished_event,
     set_finished_values,
+    sift_bundle,
     sift_changes,
     verification_state,
 )
@@ -116,6 +121,10 @@ the background."""
 PATHS_FAILED_EVENT = "orbit.trigger.paths_failed"
 """The event on the span current when git can't list the paths a landing changed, for each
 trigger with ``paths``, or that ``code-changed`` guards, that fires all the same."""
+
+BUNDLE_FAILED_EVENT = "orbit.trigger.bundle_failed"
+"""The event on the span current when git can't list the files a landing's commit tracks, for
+each trigger ``bundle-present`` guards, that fires all the same."""
 
 
 @dataclass(frozen=True)
@@ -361,6 +370,22 @@ class TriggerEngine:
         roles = enabled_roles(self._desk.agents.roles)
         waiting = self._tasks.board.list_waiting()
         return count_landing(self._desk.agents.triggers, event, roles, counts, waiting)
+
+    async def sift_bundle(self, fired: Sequence[tuple[str, Trigger]], commit: str) -> Sifted:
+        """The triggers ``fired``, by name, on a landing of ``commit`` counted, sifted by the
+        files it tracks, as :func:`~orbit.agent.domain.triggers.sift_bundle` says, those files
+        asked of git only if ``bundle-present`` guards one of them. If git can't list them,
+        every one of them fires, the failure noted on the span current for each so guarded."""
+        if not needs_bundle(fired):
+            return Sifted(list(fired), [])
+        tree = self._desk.agents.tree
+        assert tree is not None  # Only work in a tree lands.
+        try:
+            tracked = await tree.tracked_files(commit)
+        except TreeFailed as exc:  # Git failed; the review fires rather than be skipped unseen.
+            _note_bundle_failed(fired, exc)
+            return Sifted(list(fired), [])
+        return sift_bundle(fired, tracked)
 
     def fire_checks(self, fired: Sequence[tuple[str, Trigger]]) -> list[tuple[str, Trigger]]:
         """Run the checks of each of the triggers ``fired``, by name, on a landing counted, that
@@ -641,6 +666,16 @@ def _note_paths_failed(found: Sequence[tuple[str, Trigger]], error: TreeFailed) 
     for name, trigger in found:
         if reads_paths(trigger):
             span.event(PATHS_FAILED_EVENT, {"orbit.trigger": name, "error": str(error)})
+
+
+def _note_bundle_failed(found: Sequence[tuple[str, Trigger]], error: TreeFailed) -> None:
+    """Note on the span current, for each of the triggers ``found``, by name, that
+    ``bundle-present`` guards, that it fires though git failed, as ``error`` says, to list the
+    files a landing's commit tracks."""
+    span = current_span()
+    for name, trigger in found:
+        if BUNDLE_PRESENT in trigger.guards:
+            span.event(BUNDLE_FAILED_EVENT, {"orbit.trigger": name, "error": str(error)})
 
 
 def _added(

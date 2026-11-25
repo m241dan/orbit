@@ -178,8 +178,9 @@ def test_update_adds_what_the_file_doesnt_mention_and_says_what(project: Path) -
         f" {roles}, [roles.license-reviewer], [triggers.fit-review],"
         " [triggers.bugs-review], [triggers.tests-review], [triggers.logic-review],"
         " [triggers.security-review], [triggers.performance-review], [triggers.merge-pass],"
-        " [triggers.super-merge-pass], [triggers.super-review], [triggers.super-fix-review],"
-        " [triggers.startup-check], [triggers.startup-fix], [[skills]], [mcp.github],"
+        " [triggers.super-merge-pass], [triggers.super-review], [triggers.knowledge-review],"
+        " [triggers.super-fix-review], [triggers.startup-check], [triggers.startup-fix],"
+        " [[skills]], [mcp.github],"
         " [mcp.semgrep],"
         " [roles.license-reviewer.tools], [models.local-coder]",
     ]
@@ -496,7 +497,7 @@ def test_an_unknown_skill_exits_with_status_2_naming_every_skill_and_copies_none
     result = init(project, "--skill", "pyton", "--skill", "python")
     assert result.exit_code == 2
     names = ", ".join(skill_names())
-    assert len(names.split(", ")) == 18
+    assert len(names.split(", ")) == 19
     assert result.stderr.splitlines() == [f"No skill named pyton; orbit's skills are {names}."]
     assert result.stdout == ""
     assert not (project / ".orbit").exists()

@@ -41,6 +41,7 @@ from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     PLANNER,
     SUPER_LENS_REVIEWERS,
@@ -441,7 +442,7 @@ def test_a_conversational_role_sharing_its_lane_with_task_roles_is_refused_namin
         load_config(talker(lane="review"), BUILT_IN_ROLES)
     assert str(raised.value) == (
         "roles: the conversational role 'x' can't share its lane 'review' with the task roles"
-        f" {['reviewer', *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS]}"
+        f" {['reviewer', *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]}"
     )
 
 
@@ -484,10 +485,11 @@ def test_worktree_roles_sharing_a_lane_other_than_work_load() -> None:
 LENSES = list(LENS_REVIEWERS)
 """The per-commit lens reviewers' names, in order, as a lane's roles are listed."""
 
-SUPERS = list(SUPER_LENS_REVIEWERS)
-"""The super review's lens reviewers' names, in order, as a lane's roles are listed."""
+SUPERS = [*SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS]
+"""The super review's lens reviewers' names, then the knowledge reviewer's, in order, as a
+lane's roles are listed."""
 
-BUT_DRIFT = ["reviewer", *LENSES, SUPERS[0], SUPERS[2]]
+BUT_DRIFT = ["reviewer", *LENSES, *SUPERS[:1], *SUPERS[2:]]
 """The review roles but the drift reviewer, in order, as a lane's roles are listed."""
 
 

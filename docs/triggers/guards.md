@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Guards
-description: The named rules that may hold a trigger back, review-rounds, raised-finding, not-queued, dedupe, suggestions-pending and code-changed.
+description: The named rules that may hold a trigger back, review-rounds, raised-finding, not-queued, dedupe, suggestions-pending, code-changed and bundle-present.
 covers:
   - src/orbit/agent/domain/triggers.py
   - src/orbit/agent/domain/code_changes.py
@@ -56,6 +56,13 @@ A trigger's `guards` name the rules that may hold it back:
   parser" and 2 more: …`); reviews raised again quietly as a session loads say nothing. Git is
   asked what changed only while a trigger it guards listens, and if it can't say, the trigger
   fires, as with `paths` (see [Reviewing only code changes](../reviews/code-changes-only.md)).
+
+- `bundle-present`: on `commits`, holds the trigger back while the commit the landing counted
+  doesn't track `docs/index.md`, the root of a docs bundle, so the `knowledge-review` trigger
+  stays quiet in a project without one (see [Knowledge reviews](../reviews/knowledge-reviews.md)).
+  Held back, it stays due, and fires on the first landing it counts whose commit has one. Git is
+  asked what the commit tracks only while a trigger it guards is due, and if it can't say, the
+  trigger fires.
 
 A `commits` trigger's guards are judged before its task's prompt is rendered, so `dedupe` holds
 none back. Where each guard may go, and what's refused, is in

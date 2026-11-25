@@ -115,6 +115,8 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
             "since_commits",
             "changed_files",
             "sample",
+            "touched_concepts",
+            "concept_sample",
         ),
         "startup_check_failed": ("trigger", "step", "output"),
         "manual": ("trigger", "checks"),
@@ -174,6 +176,7 @@ def test_the_guards_are_the_records() -> None:
         "not-queued",
         "dedupe",
         "code-changed",
+        "bundle-present",
     )
 
 
@@ -214,7 +217,8 @@ def test_every_field_has_a_description() -> None:
         (
             {"on": "commits", "guards": ["review-rounds", "nightly"]},
             "triggers.x.guards: nightly isn't a guard; the guards are review-rounds,"
-            " raised-finding, suggestions-pending, not-queued, dedupe, code-changed.",
+            " raised-finding, suggestions-pending, not-queued, dedupe, code-changed,"
+            " bundle-present.",
         ),
         ({"on": "commits", "every": 0}, "triggers.x.every: Input should be greater than 0"),
         ({"on": "commits", "colour": "red"}, "triggers.x.colour: Extra inputs are not permitted"),
@@ -644,6 +648,16 @@ def test_review_rounds_off_a_landing_is_refused_on_its_line_after_the_when() -> 
 def test_code_changed_off_a_landing_is_refused() -> None:
     message = problems(on="commits", role="reviewer", prompt="Go", guards=("code-changed",))
     assert message == 'triggers.x.guards: code-changed needs on = "task_landed".'
+
+
+def test_bundle_present_off_commits_is_refused() -> None:
+    message = problems(on="task_landed", role="reviewer", prompt="Go", guards=("bundle-present",))
+    assert message == 'triggers.x.guards: bundle-present needs on = "commits".'
+
+
+def test_bundle_present_on_commits_is_taken() -> None:
+    trigger = Trigger(on="commits", role="reviewer", prompt="Go", guards=("bundle-present",))
+    check_triggers({"x": trigger}, ROLES)
 
 
 def test_code_changed_on_a_landing_is_taken() -> None:

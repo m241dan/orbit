@@ -1,5 +1,6 @@
-"""What orbit keeps per repository: the super review count, the sampling rotation, the holds on
-merges and the schedules' last-fired times, as JSON and read back."""
+"""What orbit keeps per repository: the super review count, the sampling rotation, the knowledge
+reviews' count, the holds on merges and the schedules' last-fired times, as JSON and read
+back."""
 
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -8,14 +9,16 @@ import pytest
 from orbit.agent.domain.merge_holds import FindingHold, Hold
 from orbit.agent.domain.repository_state import (
     fired_json,
+    knowledge_json,
     merge_holds_json,
     parse_fired,
+    parse_knowledge,
     parse_merge_holds,
     parse_review_count,
     parse_sampled,
     sampled_json,
 )
-from orbit.agent.domain.reviews import SuperReviewCount
+from orbit.agent.domain.reviews import KnowledgeCount, SuperReviewCount
 from tests.session_builders import review_count_json
 
 
@@ -87,6 +90,23 @@ def test_the_sample_record_round_trips_through_json() -> None:
 def test_an_unreadable_sample_record_is_empty() -> None:
     texts = ("", "{oops", "[]", '{"a.py": "often"}', '{"a.py": -1}')
     assert [parse_sampled(text) for text in texts] == [{}] * 5
+
+
+def test_the_knowledge_count_round_trips_through_json() -> None:
+    count = KnowledgeCount({"knowledge-review": "abc"}, 2, {"docs/a.md": 1, "docs/b.md": 2})
+    assert parse_knowledge(knowledge_json(count)) == count
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "{oops", "[]", '{"reviews": -1}', '{"sampled": {"docs/a.md": "x"}}', '{"commits": 3}'],
+)
+def test_an_unreadable_knowledge_count_is_none_counted(text: str) -> None:
+    assert parse_knowledge(text) == KnowledgeCount()
+
+
+def test_a_knowledge_count_saved_empty_counts_none() -> None:
+    assert parse_knowledge("{}") == KnowledgeCount()
 
 
 def test_the_last_fired_times_round_trip_through_json() -> None:
