@@ -371,7 +371,7 @@ class PlannerChat:
         steps, notes = self._step_names(), tuple(self._notes)
         self._prompted()
         launch = await self._desk.launch(
-            self._agent, self._prefix_notes(prompt, steps, notes), own, root
+            self._agent, self._compose_prompt(prompt, steps, notes), own, root
         )
         with self._desk.traced(self._agent, current_span()) as process:
             async for event in self._desk.agents.launcher(self._role).converse(turn_id, launch):
@@ -405,9 +405,9 @@ class PlannerChat:
             self._root = await self._workspace.enter_async_context(where)
         return self._root
 
-    def _prefix_notes(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
-        """Put before ``prompt`` a note of ``steps`` and the machine's size, when any of it is
-        known, if the planner hasn't heard the steps, and then ``notes``."""
+    def _compose_prompt(self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...]) -> str:
+        """The prompt to send: a note of ``steps`` and the machine's size, when any of it is
+        known, if the planner hasn't heard the steps, then ``notes``, then ``prompt``."""
         heard = () if steps == self._told else (self._word_steps_and_machine(steps),)
         return "\n\n".join((*heard, *notes, prompt))
 

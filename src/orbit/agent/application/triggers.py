@@ -228,11 +228,11 @@ class TriggerEngine:
         the ids of the tasks the others queued."""
         fields = {"verification": verification_state(self._desk.agents.checks.task_checks)}
         event = TriggerEvent(SESSION_STARTED, fields)
-        return await self.fire(event, partial(_given, self._fill_checks_field()))
+        return await self.fire(event, partial(_given, self._describe_checks_field()))
 
-    def _fill_checks_field(self) -> Mapping[str, str]:
-        """Fill the ``{checks}`` field with the checks configured now and the machine's size
-        (see :func:`~orbit.agent.domain.checks.describe_configured_checks`)."""
+    def _describe_checks_field(self) -> Mapping[str, str]:
+        """The ``{checks}`` field: the checks configured now and the machine's size (see
+        :func:`~orbit.agent.domain.checks.describe_configured_checks`)."""
         agents = self._desk.agents
         return {"checks": describe_configured_checks(agents.checks, agents.machine)}
 
