@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
 from pydantic_core import ErrorDetails
 
 from orbit.agent.domain.config_errors import (
@@ -44,6 +44,8 @@ BELONGS_IN_PROJECT = (
 )
 """Why the user config can't set a role's field other than its model, effort and runtime, and
 the planner's depth."""
+
+_DEPTH: TypeAdapter[PlannerDepth] = TypeAdapter(PlannerDepth)
 
 PROJECT_TABLES = ("skills", "triggers")
 """The tables only the project file sets, which the user config is refused for setting."""
@@ -398,7 +400,13 @@ def resolve_roles(
 
 def merge_roles(package: Mapping[str, Role], user: UserRoles, project: ProjectRoles) -> MergedRoles:
     """The roles :func:`resolve_roles` resolves from the ``package``, ``user`` and ``project``,
-    left unvalidated so that a caller can validate them with the rest of its file."""
+    left unvalidated so that a caller can validate them with the rest of its file.
+
+    Raises :class:`ConfigError` naming ``roles.planner.depth`` if the ``project`` gives the
+    planner a depth it doesn't have that the ``user``'s depth replaces, which validating the
+    merged roles would then miss.
+    """
+    _check_hidden_depth(user, project)
     effective, replaced = _personal_in_effect(user, project)
     personal = effective.personal
     names = [*package, *personal, *(name for name in project.roles if name not in package)]
@@ -424,6 +432,20 @@ def replaced_note(name: str) -> str:
     """The startup notice that the project's role ``name`` replaces the user's personal role of
     that name."""
     return f"The project's role {name} replaces your personal role of that name."
+
+
+def _check_hidden_depth(user: UserRoles, project: ProjectRoles) -> None:
+    """Raise :class:`ConfigError` naming ``roles.planner.depth``, as validating the roles does,
+    if the ``project`` gives the planner a depth it doesn't have and the ``user``'s depth
+    replaces it; the project file is at fault, though the user's depth is the one in effect."""
+    given = project.roles.get(PLANNER, {})
+    if user.planner_depth is None or not isinstance(given, dict) or "depth" not in given:
+        return
+    try:
+        _DEPTH.validate_python(given["depth"])
+    except ValidationError as exc:
+        problems = [f"roles.{PLANNER}.depth: {problem['msg']}" for problem in exc.errors()]
+        raise ConfigError("\n".join(problems)) from None
 
 
 def _personal_in_effect(

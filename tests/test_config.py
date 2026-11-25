@@ -611,6 +611,22 @@ def test_a_depth_orbit_doesnt_know_is_refused_listing_those_it_does() -> None:
     assert "'technical', 'behaviour' or 'product'" in str(raised.value)
 
 
+def test_a_depth_orbit_doesnt_know_is_refused_when_the_users_depth_would_replace_it() -> None:
+    user = load_user_roles({"roles": {PLANNER: {"depth": "product"}}}, USER, BUILT_IN_ROLES)
+    with pytest.raises(ConfigError, match=r"^roles\.planner\.depth: ") as raised:
+        load_layered({"roles": {PLANNER: {"depth": "deep"}}}, Package(BUILT_IN_ROLES), user)
+    assert not isinstance(raised.value, UserConfigError)
+    assert "'technical', 'behaviour' or 'product'" in str(raised.value)
+
+
+def test_the_users_depth_is_in_effect_over_a_valid_project_depth() -> None:
+    user = load_user_roles({"roles": {PLANNER: {"depth": "product"}}}, USER, BUILT_IN_ROLES)
+    data = {"roles": {PLANNER: {"depth": "technical"}}}
+    layered = load_layered(data, Package(BUILT_IN_ROLES), user)
+    assert layered.config.roles[PLANNER].depth == "product"
+    assert layered.role_layers[PLANNER]["depth"] == USER
+
+
 def test_a_depth_on_a_built_in_role_but_the_planner_is_refused() -> None:
     with pytest.raises(ConfigError) as raised:
         load_config({"roles": {"coder": {"depth": "product"}}}, BUILT_IN_ROLES)

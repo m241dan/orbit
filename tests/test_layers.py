@@ -326,6 +326,24 @@ def test_the_users_planner_depth_wins_over_the_projects() -> None:
     assert (planner.model, resolved.layers[PLANNER]["model"]) == ("sonnet", PROJECT)
 
 
+def test_a_project_depth_the_planner_doesnt_have_is_refused_under_the_users_depth() -> None:
+    with pytest.raises(ConfigError, match=r"^roles\.planner\.depth: ") as raised:
+        resolve_roles(
+            PACKAGE_ROLES,
+            user({"roles": {PLANNER: {"depth": "product"}}}),
+            project({PLANNER: {"depth": "deep"}}),
+        )
+    assert type(raised.value) is ConfigError
+    assert "'technical', 'behaviour' or 'product'" in str(raised.value)
+
+
+def test_a_project_planner_given_as_no_table_is_refused_as_before_under_the_users_depth() -> None:
+    with pytest.raises(ConfigError, match=r"^roles\.planner: "):
+        resolve_roles(
+            PACKAGE_ROLES, user({"roles": {PLANNER: {"depth": "product"}}}), project({PLANNER: 3})
+        )
+
+
 def test_the_projects_planner_depth_applies_when_the_user_sets_none() -> None:
     resolved = resolve_roles(
         PACKAGE_ROLES,
