@@ -10,10 +10,12 @@ import asyncio
 import contextlib
 import datetime
 import hashlib
+import io
 import shutil
 import tempfile
 from collections.abc import Collection, Sequence
 from pathlib import Path
+from typing import BinaryIO
 
 from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.domain.checks import Setup
@@ -227,9 +229,16 @@ class GitCoderTree:
         )
         return [path for path in listed.split("\0") if path]
 
-    async def read_file(self, commit: str, path: str) -> str:
-        # The blob as committed, before any filter or conversion the user's config sets up.
-        return await self._git(self._root, "cat-file", "blob", f"{commit}:{path}")
+    async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        # One git for them all, each name NUL-ended, so a name may hold a newline; the blobs
+        # as committed, before any filter or conversion the user's config sets up.
+        names = [f"{commit}:{path}" for path in paths]
+        feed = "".join(f"{name}\0" for name in names).encode()
+        result = await git(self._root, "cat-file", "--batch", "-z", feed=feed)
+        if not result.ok:
+            raise TreeFailed(f"git cat-file failed: {result.message}")
+        printed = io.BytesIO(result.output)
+        return {path: _read_blob(printed, name) for path, name in zip(paths, names, strict=True)}
 
     async def snapshot(self, commit: str) -> str:
         sha = await self._sha(commit)
@@ -565,3 +574,20 @@ def _listed_commit(line: str) -> Commit:
     """The commit a line of ``git log --format='%H %s'`` lists."""
     commit_id, _, subject = line.partition(" ")
     return Commit(commit_id, subject)
+
+
+def _read_blob(printed: BinaryIO, name: str) -> str:
+    """The text of the blob ``name``, its ends stripped, read from where ``printed``, what
+    ``git cat-file --batch`` printed, has got to: a line ``<sha> blob <size>``, that many bytes
+    and a newline.
+
+    Raises ``TreeFailed`` when git printed anything else for it, such as that it's missing or
+    a tree.
+    """
+    header = printed.readline().rstrip(b"\n").decode(errors="replace")
+    match header.split(" "):
+        case [_, "blob", size] if size.isdigit():
+            content = printed.read(int(size))
+            printed.read(1)  # The newline after it.
+            return content.decode(errors="replace").strip()
+    raise TreeFailed(f"git cat-file failed to read {name}: {header or 'nothing printed'}")

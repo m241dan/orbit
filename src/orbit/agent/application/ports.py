@@ -388,9 +388,13 @@ class CoderTree(Protocol):
         """The paths of the files git tracks at ``commit``, from the repository's root."""
         ...
 
-    async def read_file(self, commit: str, path: str) -> str:
-        """The text of the file at ``path``, from the repository's root, as ``commit`` has it,
-        its ends stripped."""
+    async def read_files(self, commit: str, paths: Sequence[str]) -> Mapping[str, str]:
+        """The text of each file at ``paths``, from the repository's root, as ``commit`` has
+        it, its ends stripped, by path; read in one go.
+
+        Raises ``TreeFailed`` when one of them isn't a file at ``commit``, or git can't read
+        them.
+        """
         ...
 
     async def snapshot(self, commit: str) -> str:

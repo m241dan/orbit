@@ -917,7 +917,8 @@ class FakeTree:
         self.asked_shown: list[tuple[str, ...]] = []  # The commits show() was asked for.
         self.tracked: dict[str, list[str]] = {}  # Commit -> the files tracked at it.
         self.files: dict[tuple[str, str], str] = {}  # (Commit, path) -> its text there.
-        self.asked_read: list[tuple[str, str]] = []  # The files read_file() was asked for.
+        # The commit and paths of each call to read_files(), in order.
+        self.asked_read: list[tuple[str, tuple[str, ...]]] = []
 
     async def prepare(self, keep: bool) -> str:
         self.prepared.append(keep)
@@ -988,12 +989,13 @@ class FakeTree:
         self._fail("tracked_files")
         return self.tracked.get(commit, [])
 
-    async def read_file(self, commit: str, path: str) -> str:
-        self.asked_read.append((commit, path))
-        self._fail("read_file")
-        if (commit, path) not in self.files:  # As git can't read a file it doesn't track.
-            raise TreeFailed(f"git cat-file failed: {commit}:{path} doesn't exist")
-        return self.files[commit, path].strip()
+    async def read_files(self, commit: str, paths: Sequence[str]) -> dict[str, str]:
+        self.asked_read.append((commit, tuple(paths)))
+        self._fail("read_files")
+        missing = [path for path in paths if (commit, path) not in self.files]
+        if missing:  # As git can't read a file it doesn't track.
+            raise TreeFailed(f"git cat-file failed to read {commit}:{missing[0]}: missing")
+        return {path: self.files[commit, path].strip() for path in paths}
 
     async def snapshot(self, commit: str) -> str:
         self._fail("snapshot")

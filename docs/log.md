@@ -96,3 +96,6 @@
 - `tests/test_docs_links.py` now checks anchors too: an anchor on a Markdown file, or a bare
   `#anchor` on its own document, must be the GitHub slug of one of that file's headings, outside
   fenced blocks, so a link into a removed section fails (see [Setup](development/setup.md)).
+- A [knowledge review](reviews/knowledge-reviews.md) now reads the docs bundle with one
+  `git cat-file --batch` for every file, through the git port's new `read_files`, in place of
+  one `git cat-file blob` per file, which stalled the review lane for seconds on a large bundle.

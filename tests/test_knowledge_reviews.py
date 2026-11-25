@@ -112,6 +112,7 @@ async def test_knowledge_reviews_list_the_concepts_touched_and_sample_the_rest_i
         f"{TOUCHED}\n- docs/a.md\n{UNREADABLE}\n\n{CONCEPTS}\n- docs/b.md"
     )
     assert tree.asked_changed == [("c1", "c2")]
+    assert tree.asked_read == [("c1", tuple(BUNDLE)), ("c2", tuple(BUNDLE))]
     knowledge = lane_of(host).planner.knowledge
     assert knowledge == KnowledgeCount(
         {KNOWLEDGE: "c2"}, 5, {"docs/a.md": 1, "docs/b.md": 5, "docs/c.md": 4}

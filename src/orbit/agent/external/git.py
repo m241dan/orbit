@@ -41,9 +41,12 @@ class GitResult:
         return "\n".join(part for part in (errors, self.text) if part)
 
 
-async def git(cwd: Path | str, *args: str, stderr: bool = True) -> GitResult:
-    """Run ``git args`` in ``cwd``; returns what it exited with and printed, its stderr apart
-    unless ``stderr`` is false, which drops it. If cancelled, git is killed before this returns.
+async def git(
+    cwd: Path | str, *args: str, stderr: bool = True, feed: bytes | None = None
+) -> GitResult:
+    """Run ``git args`` in ``cwd``, writing ``feed``, if given, to its stdin; returns what it
+    exited with and printed, its stderr apart unless ``stderr`` is false, which drops it. If
+    cancelled, git is killed before this returns.
 
     Raises :class:`GitUnavailable` when git can't be started.
     """
@@ -51,11 +54,11 @@ async def git(cwd: Path | str, *args: str, stderr: bool = True) -> GitResult:
         async with spawned(
             ("git", *args),
             cwd=cwd,
-            stdin=asyncio.subprocess.DEVNULL,
+            stdin=asyncio.subprocess.DEVNULL if feed is None else asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE if stderr else asyncio.subprocess.DEVNULL,
         ) as process:
-            output, errors = await process.communicate()
+            output, errors = await process.communicate(feed)
     except OSError as error:
         raise _unavailable(cwd, args, error) from error
     assert process.returncode is not None

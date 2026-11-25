@@ -959,11 +959,9 @@ class ReviewLane:
         """The docs bundle as ``commit`` has it, read from git; none if git can't read it."""
         try:
             tracked = await self._tree.tracked_files(commit)
-            texts = {
-                path: await self._tree.read_file(commit, path)
-                for path in tracked
-                if is_bundle_file(path)
-            }
+            texts = await self._tree.read_files(
+                commit, [path for path in tracked if is_bundle_file(path)]
+            )
         except TreeFailed:
             return None
         return parse_bundle(texts)

@@ -983,26 +983,41 @@ async def test_tracked_files_at_an_unknown_commit_fails(repo: Path) -> None:
         await tree.tracked_files("0" * 40)
 
 
-async def test_read_file_gives_a_files_text_at_a_commit(repo: Path) -> None:
+async def test_read_files_gives_the_texts_at_the_commit_not_later_ones(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     (repo / "docs").mkdir()
     commit_file(repo, "docs/c d\u00e9.md", "---\ntype: concept\n---\n", "Add C")
     commit = git(repo, "rev-parse", "HEAD")
     commit_file(repo, "docs/c d\u00e9.md", "changed\n", "Change C")
-    assert await tree.read_file(commit, "docs/c d\u00e9.md") == "---\ntype: concept\n---"
+    read = await tree.read_files(commit, ["docs/c d\u00e9.md", "a.txt"])
+    assert read == {"docs/c d\u00e9.md": "---\ntype: concept\n---", "a.txt": "one"}
 
 
-async def test_read_file_is_from_the_repositorys_root_from_a_subdirectory(repo: Path) -> None:
+async def test_read_files_reads_a_path_with_a_newline_in_its_name(repo: Path) -> None:
+    tree = GitCoderTree(str(repo))
+    commit_file(repo, "a\nb.md", "two\n", "Add AB")
+    assert await tree.read_files("HEAD", ["a\nb.md", "a.txt"]) == {"a\nb.md": "two", "a.txt": "one"}
+
+
+async def test_read_files_is_from_the_repositorys_root_from_a_subdirectory(repo: Path) -> None:
     (repo / "src").mkdir()
     commit_file(repo, "src/c.py", "three\n", "Add C")
     tree = GitCoderTree(str(repo / "src"))
-    assert await tree.read_file("HEAD", "a.txt") == "one"
+    assert await tree.read_files("HEAD", ["a.txt"]) == {"a.txt": "one"}
 
 
-async def test_read_file_not_tracked_at_the_commit_fails(repo: Path) -> None:
+async def test_read_files_of_a_directory_fails(repo: Path) -> None:
+    (repo / "src").mkdir()
+    commit_file(repo, "src/c.py", "three\n", "Add C")
     tree = GitCoderTree(str(repo))
-    with pytest.raises(TreeFailed, match="git cat-file failed"):
-        await tree.read_file("HEAD", "missing.md")
+    with pytest.raises(TreeFailed, match=r"git cat-file failed to read HEAD:src: .* tree "):
+        await tree.read_files("HEAD", ["src", "a.txt"])
+
+
+async def test_read_files_outside_a_repository_fails(tmp_path: Path) -> None:
+    tree = GitCoderTree(str(tmp_path))
+    with pytest.raises(TreeFailed, match=r"git cat-file failed: .*not a git repository"):
+        await tree.read_files("HEAD", ["a.txt"])
 
 
 async def test_a_snapshot_is_a_detached_tree_at_the_commit_until_dropped(repo: Path) -> None:

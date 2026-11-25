@@ -54,10 +54,10 @@ type)`), so the reviewer reports it. Under `Sampled concepts (read these too):` 
 concept the changes touched.
 
 The concepts are read at the reviewed commit, through git: the Markdown files git tracks under
-`docs/`, each file's front matter parsed as YAML with `yaml.safe_load`. A file with none, such as
-an `index.md` or `log.md`, isn't a concept; one whose front matter isn't valid YAML, never closes,
-isn't a mapping with a text `type`, or has `covers` that aren't a glob or a list of globs is
-unreadable. When git can't read the bundle the task lists no concepts, and goes ahead.
+`docs/`, all read by one `git cat-file --batch` as the review is queued, each file's front
+matter parsed as YAML with `yaml.safe_load`. A file with none, such as an `index.md` or `log.md`,
+isn't a concept; one whose front matter isn't valid YAML, never closes, isn't a mapping with a text
+`type`, or has `covers` that aren't a glob or a list of globs is unreadable. When git can't read the bundle the task lists no concepts, and goes ahead.
 
 ## The rotation and the count
 
