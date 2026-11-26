@@ -1,5 +1,6 @@
 # Plans
 
+- [Planner task-list requirements](00054-feature-planner-task-list.md): read-only list_tasks and read_task, so the planner sees the whole task list.
 - [Bundle reading requirements](00053-feature-bundle-reading.md): phase 2 of the OKF bundle, a grep recipe and fit-only concept reading in place of MCP search.
 - [OKF bundle requirements](00052-feature-okf-bundle.md): the docs become a checked OKF bundle.
 - [Review-fix placement requirements](00051-feature-review-fix-placement.md): where a review's fix tasks go on the board.

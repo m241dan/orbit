@@ -2,6 +2,9 @@
 
 ## 2026-11-26
 
+- Recorded the [planner task list](plans/00054-feature-planner-task-list.md): read-only
+  `list_tasks` and `read_task` tools, so the planner sees the session's whole task list, not
+  just its own drafts.
 - Agents find concepts by grepping the `title:` and `description:` lines of the bundle's front
   matter with a case-insensitive regex of two or three words, reading only the hits and browsing
   the indexes only when nothing matches ([finding concepts](planning/plan-records.md)); of the
