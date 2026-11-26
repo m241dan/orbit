@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- `orbit overview` handed to a read-only `orbit serve` no longer fails with `Orbit queued no
+  overview-writer task.` when its trigger is queued: it prints `Queued: the overview waits for
+  the orbit that owns the repository.` once, keeps waiting, and follows the writer's task once
+  the task list shows it; an owning orbit that queues nothing still fails it (1)
+  ([orbit overview](tasks/overview-command.md)).
+
 - `orbit overview` no longer says `Wrote docs/overview.html.` for work a merge hold keeps
   waiting on `orbit/coder`: it follows `waiting_to_merge`, prints `Waiting to land: a merge hold
   is on.` once, and ends `Landed …` (0) once the work merges, or fails (1) with `The overview's

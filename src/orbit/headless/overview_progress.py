@@ -125,10 +125,14 @@ type Item = EventEnvelope | LinkState | Interrupt | None
 """What comes to ``orbit overview`` as it waits: an event, a state its link to a control plane in
 another process moved to, the user's Ctrl+C, or ``None`` once the events end."""
 
-Phase = Literal["greeting", "attaching", "firing", "watching"]
+Phase = Literal["greeting", "attaching", "firing", "queued", "watching"]
 """Where ``orbit overview`` stands: waiting for the catalog after its ``Hello``, for the snapshot
-of the session it attached to, for the answer to its ``FireTrigger``, or watching the writer's
-task."""
+of the session it attached to, for the answer to its ``FireTrigger``, for the orbit that owns the
+repository to add the writer's task its trigger queued, or watching the writer's task."""
+
+Ownership = Literal["owning", "read_only"]
+"""Whether the orbit ``orbit overview`` talks to owns the repository, ``owning``, or another orbit
+does, ``read_only``, so the work it's asked for waits queued until it owns it."""
 
 _UNFINISHED: frozenset[TaskStatus] = frozenset({"pending", "running", "verifying"})
 """The statuses of a task still to run or running."""
@@ -155,6 +159,10 @@ CLOSED = "The connection to orbit closed before the overview was written."
 
 NOTHING_QUEUED = "Orbit queued no overview-writer task."
 """Why ``orbit overview`` failed when its trigger fired but no writer's task waits."""
+
+QUEUED_FOR_OWNER = "Queued: the overview waits for the orbit that owns the repository."
+"""What says a read-only orbit queued the trigger, so the writer's task waits to be added until
+the orbit owns the repository."""
 
 TASK_REMOVED = "The overview writer's task was taken off the task list."
 """Why ``orbit overview`` failed when the writer's task left the task list before it ended."""
@@ -184,7 +192,8 @@ class Overview:
     writer's ``task`` once it's known, the agent working on each task by task id, ``agents``, the
     ``step`` last said, the ``merge`` of the writer's work, once told, why its run is ``paused``,
     while it is, the ids of the tasks whose work is ``waiting_to_merge`` for merge holds to lift,
-    and whether the writer's work was said to wait, ``held``."""
+    whether the writer's work was said to wait, ``held``, and whether the orbit it talks to owns
+    the repository, ``ownership``, as the snapshot of the session it views said."""
 
     repository: str
     start: RunStart
@@ -199,6 +208,7 @@ class Overview:
     committing: Committing = "commit"
     waiting_to_merge: frozenset[str] = frozenset()
     held: Holding = "unheld"
+    ownership: Ownership = "owning"
 
 
 @dataclass(frozen=True)
@@ -347,9 +357,9 @@ def _take_task_event(state: Overview, event: Event) -> Next:
     """What ``orbit overview`` at ``state`` does on ``event``, if it's about the task list."""
     match event:
         case TasksChanged(tasks=tasks):
-            return _follow_task(replace(state, tasks=_map_by_id(tasks)))
+            return _follow_tasks(replace(state, tasks=_map_by_id(tasks)))
         case TaskChanged(task=task):
-            return _follow_task(replace(state, tasks={**state.tasks, task.id: task}))
+            return _follow_tasks(replace(state, tasks={**state.tasks, task.id: task}))
         case AgentStarted(task_id=task_id, agent_id=agent_id):
             return Next(replace(state, agents={**state.agents, task_id: agent_id}))
         case TaskMerged():
@@ -395,8 +405,8 @@ def _take_catalog(state: Overview, workspaces: Sequence[WorkspaceEntry]) -> Next
 
 def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
     """What ``orbit overview`` at ``state`` does on ``snapshot`` of the session it views: take its
-    tasks, agents, work waiting to merge and pause, then fire the overview trigger once attached,
-    or else follow the writer's task."""
+    tasks, agents, work waiting to merge, ownership and pause, then fire the overview trigger once
+    attached, or else follow the writer's task."""
     summary = snapshot.session
     viewed = replace(
         state,
@@ -404,9 +414,10 @@ def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
         tasks=_map_by_id(snapshot.tasks),
         agents={agent.task_id: agent.agent_id for agent in snapshot.agents},
         waiting_to_merge=frozenset(snapshot.waiting_to_merge),
+        ownership="read_only" if snapshot.read_only else "owning",
     )
     paused = _note_pause(viewed, summary.paused_for, summary.paused_runtime)
-    return _follow_on(paused, _fire if state.phase == "attaching" else _follow_task)
+    return _follow_on(paused, _fire if state.phase == "attaching" else _follow_tasks)
 
 
 def _fire(state: Overview) -> Next:
@@ -440,11 +451,29 @@ def _is_run_going(refusal: CommandRefused) -> bool:
 
 def _watch_writer(state: Overview) -> Next:
     """What ``orbit overview`` at ``state`` does once its trigger fired: follow the writer's task
-    still to run or running, the last on the list, starting the run it waits in if it's to;
-    fails if there's none."""
+    still to run or running, the last on the list; when there's none, wait for it if the orbit
+    is read-only, which queued the trigger, saying so, and fail otherwise."""
     writer = _find_writer_task(state.tasks.values())
-    if writer is None:
-        return _fail(state, NOTHING_QUEUED)
+    if writer is not None:
+        return _follow_writer(state, writer)
+    if state.ownership == "read_only":
+        return Next(replace(state, phase="queued"), lines=(QUEUED_FOR_OWNER,))
+    return _fail(state, NOTHING_QUEUED)
+
+
+def _follow_tasks(state: Overview) -> Next:
+    """What ``orbit overview`` at ``state`` does as the task list stands now: pick up the
+    writer's task once one is to run or running, while waiting for a read-only orbit's queued
+    trigger, or else follow the writer's task."""
+    if state.phase != "queued":
+        return _follow_task(state)
+    writer = _find_writer_task(state.tasks.values())
+    return Next(state) if writer is None else _follow_writer(state, writer)
+
+
+def _follow_writer(state: Overview, writer: TaskState) -> Next:
+    """``orbit overview`` at ``state`` following ``writer``, the writer's task, starting the run
+    it waits in if it's to."""
     watching = replace(state, phase="watching", task=writer.id)
     starts = state.start == "start" and writer.status == "pending"
     return _follow_on(Next(watching, (RunTasks(),) if starts else ()), _follow_task)

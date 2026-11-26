@@ -12,6 +12,7 @@ from orbit.headless.overview_progress import (
     NO_OPEN_SESSION,
     NOT_SERVED,
     NOTHING_QUEUED,
+    QUEUED_FOR_OWNER,
     TASK_REMOVED,
     UNLANDED,
     WAITING_TO_LAND,
@@ -223,6 +224,56 @@ def test_a_writers_task_already_running_is_followed_without_starting_a_run() -> 
 
 def test_the_trigger_fired_with_no_writers_task_to_run_fails() -> None:
     taken = take_all(firing(writer("completed")), CommandAccepted(command_id=FIRE_ID))
+    assert taken.outcome == Failed(NOTHING_QUEUED)
+
+
+def attaching_read_only() -> Taken:
+    """What ``orbit overview`` attaching to a read-only session with no writer's task does as
+    its trigger is accepted, then as the owning orbit adds a pending writer's task that runs and
+    completes."""
+    viewed = snapshot().model_copy(update={"read_only": True})
+    added = TasksChanged(tasks=(writer("pending"),))
+    state = Overview(REPOSITORY, "leave", phase="attaching")
+    return take_all(state, viewed, CommandAccepted(command_id=FIRE_ID), added, changed("completed"))
+
+
+def test_the_trigger_queued_by_a_read_only_orbit_follows_the_writers_task_it_adds() -> None:
+    assert attaching_read_only().outcome == Written()
+
+
+def test_the_trigger_queued_by_a_read_only_orbit_says_once_it_waits_for_the_owner() -> None:
+    assert attaching_read_only().lines == [QUEUED_FOR_OWNER]
+
+
+def test_the_trigger_queued_by_a_read_only_orbit_waits_past_other_task_changes() -> None:
+    viewed = snapshot().model_copy(update={"read_only": True})
+    other = TasksChanged(tasks=(writer("completed", task_id="old"),))
+    state = Overview(REPOSITORY, "start", phase="attaching")
+    taken = take_all(state, viewed, CommandAccepted(command_id=FIRE_ID), other, changed("pending"))
+    assert taken.outcome is None
+    assert taken.commands == [FireTrigger(trigger=OVERVIEW), RunTasks()]
+
+
+def test_a_snapshot_while_queued_by_a_read_only_orbit_picks_up_the_writers_task() -> None:
+    viewed = snapshot().model_copy(update={"read_only": True})
+    state = Overview(REPOSITORY, "leave", phase="attaching")
+    taken = take_all(
+        state, viewed, CommandAccepted(command_id=FIRE_ID), snapshot(writer("running"))
+    )
+    assert taken.lines == [QUEUED_FOR_OWNER, Step.WRITING.value]
+
+
+def test_the_interrupt_while_queued_by_a_read_only_orbit_ends_interrupted() -> None:
+    viewed = snapshot().model_copy(update={"read_only": True})
+    state = Overview(REPOSITORY, "leave", phase="attaching")
+    taken = take_all(state, viewed, CommandAccepted(command_id=FIRE_ID), Interrupt())
+    assert taken.outcome == Interrupted(None)
+    assert exit_code(Interrupted(None)) == ExitCode.INTERRUPTED
+
+
+def test_the_trigger_accepted_by_an_owning_orbit_with_no_writers_task_fails() -> None:
+    state = Overview(REPOSITORY, "leave", phase="attaching")
+    taken = take_all(state, snapshot(), CommandAccepted(command_id=FIRE_ID))
     assert taken.outcome == Failed(NOTHING_QUEUED)
 
 

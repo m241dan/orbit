@@ -30,8 +30,13 @@ at the project's path, and acts there. It starts no run of its own there: the ov
 task waits in that session's task list and runs with its run. A server that doesn't serve the
 project fails it, saying `The orbit running here doesn't serve <path>; add it there, or stop that
 orbit to run orbit overview on its own.` A read-only orbit, another owning the repository, queues
-the work as it queues any (see [Owning the repository](../workspaces/owning-the-repository.md)); the command
-waits the same way.
+the work as it queues any (see [Owning the repository](../workspaces/owning-the-repository.md)),
+adding no task yet: when the snapshot of the session it attached to says it's read-only and the
+`FireTrigger` is accepted with no writer's task on the list, the command prints `Queued: the
+overview waits for the orbit that owns the repository.` once and keeps waiting, then follows the
+writer's task once the task list shows one to run or running, as when the orbit takes ownership
+and runs its queued work. An owning orbit that accepts the trigger with no writer's task fails it
+with `Orbit queued no overview-writer task.`
 
 Otherwise it runs orbit itself, in-process, as `orbit chat` does, in a new session named
 `overview`, kept in the store like any session, and with reviews off, since the command exits
