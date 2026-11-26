@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- The README's quick start says a standalone `orbit overview` in a project without a docs bundle
+  bootstraps and lands one first, that `--convert-docs` converts the existing docs and
+  `--no-bundle` skips it, and that handing off without a bundle is refused
+  ([orbit overview](tasks/overview-command.md)).
+
 - `orbit overview` fails the docs bundle bootstrap when the planner's turn ends uncompleted
   (`error`, `max_steps` or `cancelled`), saying `The planner's turn ended (<reason>) before it
   finished planning the bundle.`, rather than running the drafts it got to

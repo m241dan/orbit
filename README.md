@@ -57,7 +57,15 @@ session named `overview`, prints a line per step (`Writing the overview…`, `Ve
 `Landing…`) and where the page landed, and exits with 0 once it landed (or was written in place
 outside git), 1 if it failed or couldn't land, and 130 on Ctrl+C, which stops the writer, its work
 kept. With `--no-commit` it runs orbit itself without a worktree, leaving the page uncommitted in
-the working tree, and refuses to hand off (see [orbit overview](docs/tasks/overview-command.md)).
+the working tree, and refuses to hand off.
+
+In a project without a docs bundle (no `docs/index.md`), running on its own, it first has the
+planner bootstrap one beside the existing docs and lands its tasks (`Planning the docs bundle…`,
+`Running <n> bundle tasks…`, a `Done:` line per task), then writes the overview from it.
+`--convert-docs` converts the existing docs into the bundle instead, and `--no-bundle` skips the
+bootstrap, writing the overview from the code. Without a bundle it refuses to hand off to a
+running `orbit serve`, exiting with 1, unless given `--no-bundle` (see [orbit
+overview](docs/tasks/overview-command.md)).
 
 ## Documentation
 
