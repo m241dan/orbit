@@ -37,11 +37,17 @@ and `review_slots = 1` runs them one at a time.
 
 A lens reviewer judges the change against its task's prompt and, when the prompt opens with
 `Plan: <path>`, against that plan's record (see
-[Plan records and the docs bundle](../planning/plan-records.md)), and reads the concepts whose
-`covers` include the changed code, found from `docs/index.md`, rather than the README, looking only
-through its lens skill (`review-fit`, `review-bugs`, `review-tests`, `review-logic`,
+[Plan records and the docs bundle](../planning/plan-records.md)), looking only through its lens
+skill (`review-fit`, `review-bugs`, `review-tests`, `review-logic`,
 `review-security` or `review-performance`, each saying what it looks for and what blocks; see
 [Orbit's skills](../skills/shipped.md)).
+
+Only the fit lens reads the concepts whose `covers` include the changed code, rather than the
+README, and checks the change kept them true; `review-fit` has it find them by grepping the
+concepts' `title:` and `description:` lines or by matching their `covers` globs against the
+changed files. Every other lens reads a concept only when a finding depends on what the code is
+meant to do, found with the same grep (see
+[Finding concepts](../planning/plan-records.md#finding-concepts)).
 
 ## Findings, not tasks
 

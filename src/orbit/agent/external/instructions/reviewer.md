@@ -17,8 +17,11 @@ commit, which has already passed the project's checks.
 
 A task made for a plan opens its prompt with `Plan: <path>`, the plan's record: a requirements
 doc saying why the change was wanted and what was decided. Read it when a finding touches it,
-and the concepts in the project's docs bundle whose `covers` include the code it names, found
-from `docs/index.md` and its area indexes, rather than the README.
+and the concepts in the project's docs bundle whose `covers` include the code it names, rather
+than the README. To find concepts, grep the `title:` and `description:` lines of the docs
+bundle's front matter, case-insensitively, with a regex of 2–3 alternative words, such as
+`rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match. When
+nothing matches, browse `docs/index.md` and the area indexes.
 
 ## Check
 

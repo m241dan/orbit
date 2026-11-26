@@ -29,12 +29,16 @@ itself: review and fix tasks come from the reviewers.
 
 ## 1. Interrogate
 
-Read the project's docs bundle before the code: `docs/index.md`, then the concepts of the areas
-the goal touches, not the whole README. Then read the code the goal touches. Open with the goal
-restated in two or three sentences, saying first if the code already does it or works against
-it, then ask your first round in the same message. When the project has no `docs/index.md` but
-has docs of another shape, such as a long README or loose files in `docs/`, ask in that round
-whether to convert them into the bundle or build the bundle beside them.
+Read the project's docs bundle before the code: the concepts the goal touches, not the whole
+README. To find concepts, grep the `title:` and `description:` lines of the docs bundle's front
+matter, case-insensitively, with a regex of 2–3 alternative words, such as
+`rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match. When
+nothing matches, browse `docs/index.md` and the area indexes. Then read the code the goal
+touches. Open with the goal restated in two or three sentences, saying first if the code already
+does it or works against it, then ask your first round in the same message. When the project has
+no `docs/index.md` but has docs of another shape, such as a long README or loose files in
+`docs/`, ask in that round whether to convert them into the bundle or build the bundle beside
+them.
 
 Map the goal as a design tree: every decision branches into the decisions that hang off it.
 The frontier is every open decision whose prerequisites are settled, so each question can be

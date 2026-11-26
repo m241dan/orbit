@@ -20,8 +20,10 @@ if they reported at least one (`when = { findings = "some", review = ["commit", 
 ## Checking and filing
 
 The reviewer checks each finding against the code, what the task asked, the tasks queued and the
-commits landed since, groups related ones, such as a bug and the test that would have caught it,
-into one task, ranks them by severity, and files the most severe within the cap with
+commits landed since, reading the plan's record and the concepts covering the code a finding
+names when the finding touches them, found by grepping the concepts' `title:` and `description:`
+lines (see [Finding concepts](../planning/plan-records.md#finding-concepts)), and groups related
+ones, such as a bug and the test that would have caught it, into one task, ranks them by severity, and files the most severe within the cap with
 `suggest_task` (a title, kept to one line, and a prompt in four parts: Where, with the reviewed
 task's `Plan:` line, Change, Keep and Done), naming the findings each covers and its severity,
 `blocking` only for a blocking finding that holds up. It dismisses every other finding with

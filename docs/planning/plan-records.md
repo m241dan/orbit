@@ -5,6 +5,10 @@ description: The numbered plan record each plan writes in docs/plans, how tasks 
 covers:
   - src/orbit/agent/external/instructions/planner.md
   - src/orbit/agent/external/instructions/coder.md
+  - src/orbit/agent/external/instructions/experimenter.md
+  - src/orbit/agent/external/instructions/lens-reviewer.md
+  - src/orbit/agent/external/instructions/reviewer.md
+  - src/orbit/agent/external/instructions/super-lens-reviewer.md
   - src/orbit/agent/application/record_moves.py
   - src/orbit/agent/domain/records.py
 ---
@@ -25,8 +29,8 @@ pointing at it, so coders and reviewers read the same record (see
 
 ## The docs bundle
 
-The planner reads the project's docs bundle, `docs/index.md` and the concepts of the areas the goal
-touches, before asking anything, and each task names the concepts it updates or creates, so the
+The planner reads the concepts of the project's docs bundle the goal touches before asking
+anything (found as below), and each task names the concepts it updates or creates, so the
 bundle describes what's built as each task lands. A project with no `docs/index.md` gets one
 bootstrapped by its next plan: after the record, a survey of the code, a task per area writing its
 concepts from the code, then the root index linking the areas and the plans index (with no code
@@ -34,6 +38,17 @@ yet, only the root `index.md`), the record's task having already created `docs/l
 converted into the bundle or kept beside it. Coders keep the concepts their change affects true,
 each with front matter `type: concept`, `title`, `description` and `covers` (globs of the code it
 describes), and add a dated line to `docs/log.md`.
+
+## Finding concepts
+
+Every agent that reads the bundle, the planner, the coder, the experimenter, the lens and super
+lens reviewers, the merge pass and the knowledge reviewer, is told the same recipe, worded for any
+project: grep the `title:` and `description:` lines of the bundle's front matter,
+case-insensitively, with a regex of two or three alternative words, such as
+`rg -i '^(title|description):.*(fix|placement)' docs`, read only the files that match, and browse
+`docs/index.md` and the area indexes only when nothing matches. No agent starts by browsing the
+indexes. Of the per-commit lens reviewers, only the fit lens reads the concepts covering the
+changed code (see [Lens reviews](../reviews/lens-reviews.md)).
 
 ## When a record's number is taken
 

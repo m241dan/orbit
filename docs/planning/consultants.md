@@ -27,7 +27,10 @@ consult the roles its `consults` field names (see `consults` under
 The `experimenter` is a conversational role the planner consults and you can talk to on its own
 tab: it runs what it's asked to learn, such as how a library behaves, in a throwaway `copy` of the
 project that's never merged, with the network and packages it needs, and answers with what it
-observed; it saves a report when a finding will matter later (see [Reports](reports.md)). Its
+observed; it saves a report when a finding will matter later (see [Reports](reports.md)). In a
+project with a docs bundle it first reads the concepts about what it's asked, found by grepping
+their `title:` and `description:` lines (see
+[Finding concepts](plan-records.md#finding-concepts)). Its
 turns run in its own `experimenter` lane, for at most 30 minutes each.
 
 Its copy is made at its conversation's first turn and kept in the session across turns, switches

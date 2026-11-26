@@ -22,6 +22,10 @@ description: Review lens for one commit — does the change do what its task and
 The task's prompt, its Keep and Done parts where it has them, the plan named by `Plan:`, and
 the concepts whose `covers` include the changed code.
 
+You are the one lens that reads those concepts: read each, and check the change kept it true.
+Find them by grepping the `title:` and `description:` lines of the docs bundle's front matter, as
+your instructions say, or by matching their `covers` globs against the changed files.
+
 ## Leave to the other lenses
 
 - Something the task said to keep, now broken: that's a regression, so Bugs reports it.

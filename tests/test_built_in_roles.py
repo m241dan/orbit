@@ -542,8 +542,8 @@ def test_the_planner_sets_up_verification_after_proposing() -> None:
 
 
 PLANNER_WRITES_THE_BUNDLE = (
-    "Read the project's docs bundle before the code: `docs/index.md`, then the concepts of the"
-    " areas the goal touches, not the whole README.",
+    "Read the project's docs bundle before the code: the concepts the goal touches, not the"
+    " whole README.",
     "ask in that round whether to convert them into the bundle or build the bundle beside them.",
     "- **Where**: `docs/plans/`.",
     "a five-digit number one above the highest numbered file in `docs/plans/`",
@@ -571,6 +571,7 @@ PLANNER_RETIRED_RECORD_PHRASES = (
     "and the plan's last task's prompt sets its `status: done`; no other task touches it",
     "then the root `index.md` linking the areas, and `docs/log.md`.",
     "the bootstrap is only the root `index.md` and `docs/log.md`.",
+    "`docs/index.md`, then the concepts of the areas the goal touches",
 )
 
 
@@ -592,8 +593,9 @@ LENS_REVIEWER_REPORTS_FINDINGS = (
     " context: what looks odd on its own may be the project's convention.",
     "A task made for a plan opens its prompt with `Plan: <path>`, the plan's record: a"
     " requirements doc saying why the change was wanted and what was decided. Read it.",
-    "Read, too, the concepts in the project's docs bundle whose `covers` include the changed"
-    " code, found from `docs/index.md` and its area indexes, rather than the README",
+    "Only the fit lens reads the concepts in the project's docs bundle whose `covers` include"
+    " the changed code, rather than the README: they say what the code is meant to do now.",
+    "Every other lens reads a concept only when a finding depends on what the code is meant to do.",
     "Look only through your `review-*` lens skill.",
     "Report each problem worth fixing with `report_finding`:",
     "**body**: where it is (file and function or line), the input or scenario that shows it, and"
@@ -615,8 +617,7 @@ MERGE_PASS_FILES_AND_DISMISSES = (
     "Rank the tasks by severity and file the most severe within your cap. For each, call"
     " `suggest_task` with:",
     "Read it when a finding touches it, and the concepts in the project's docs bundle whose"
-    " `covers` include the code it names, found from `docs/index.md` and its area indexes,"
-    " rather than the README.",
+    " `covers` include the code it names, rather than the README.",
     "it quotes each reviewed commit's message under `Reviewed commit <id>:`; the message's body"
     " is the prompt the coder was given, so you know what was asked. A super review or a set"
     " report reviews no task's commit, so its task quotes none.",
@@ -672,11 +673,10 @@ SUPER_LENS_LOOKS_THROUGH_ITS_LENS = (
     " The task lists the commits landed since the last super review, the files they changed, and"
     " a sample of other code files orbit chose so that, review by review, every code file gets"
     " read.",
-    "Start with the shape of the project: its docs bundle's `docs/index.md` and area indexes, its"
-    " configuration, its package layout and its own guidance (CLAUDE.md and the like), which says"
-    " what structure the project means to keep. Then read the files changed since the last super"
-    " review and the sampled ones, and the concepts whose `covers` include them, and follow what"
-    " you find into the code around them.",
+    "Start with the shape of the project: its configuration, its package layout and its own"
+    " guidance (CLAUDE.md and the like), which says what structure the project means to keep."
+    " Then read the files changed since the last super review and the sampled ones, and the"
+    " concepts whose `covers` include them, and follow what you find into the code around them.",
     "The project's plans are recorded in numbered requirements docs in `docs/plans/`, each with a"
     " `status` of `in-progress` or `done`. Take one search over their titles and Goal lines to"
     " learn what each covers, and read a record in full only when a finding touches the code it"
@@ -697,6 +697,7 @@ SUPER_LENS_LOOKS_THROUGH_ITS_LENS = (
 )
 SUPER_LENS_RETIRED_PHRASES = (
     "its README",
+    "its docs bundle's `docs/index.md` and area indexes",
     "the user-facing docs say the behaviour changed on purpose",
     "**Latent bugs**",
     "**Structure that no longer fits**",
@@ -775,6 +776,10 @@ def test_the_coder_updates_the_concepts_its_change_affects_and_the_log() -> None
 
 
 FIT_LENS_KEEPS_THE_BUNDLE_TRUE = (
+    "You are the one lens that reads those concepts: read each, and check the change kept it true.",
+    "Find them by grepping the `title:` and `description:` lines of the docs bundle's front"
+    " matter, as your instructions say, or by matching their `covers` globs against the changed"
+    " files.",
     "A change that leaves the concepts it affects untrue, or a new behaviour in an area with no"
     " concept for it, without the concept written and listed in the area's `index.md`, or without"
     " its line in `docs/log.md`.",
@@ -808,6 +813,24 @@ def test_code_style_has_a_visible_change_update_the_docs_bundle_in_the_same_chan
 
 def test_the_bugs_lens_measures_behaviour_against_the_docs_bundle() -> None:
     assert BUGS_LENS_CHECKS_THE_BUNDLE in lens_text("review-bugs")
+
+
+FINDING_CONCEPTS = (
+    "To find concepts, grep the `title:` and `description:` lines of the docs bundle's front"
+    " matter, case-insensitively, with a regex of 2–3 alternative words, such as"
+    " `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match."
+    " When nothing matches, browse `docs/index.md` and the area indexes."
+)
+"""The recipe every agent that reads the docs bundle is given for finding concepts."""
+RETIRED_INDEX_FIRST = "found from `docs/index.md` and its area indexes"
+"""The phrase that sent agents to browse the bundle's indexes first."""
+
+
+@pytest.mark.parametrize("name", sorted(INSTRUCTION_FILES))
+def test_every_built_in_role_finds_concepts_by_grepping_front_matter(name: str) -> None:
+    text = role_text(name)
+    assert FINDING_CONCEPTS in text
+    assert RETIRED_INDEX_FIRST not in text
 
 
 README_RULES = (

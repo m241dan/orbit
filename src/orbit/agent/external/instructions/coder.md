@@ -25,13 +25,17 @@ user-visible behaviour that only the user can make.
    project's guidance (CLAUDE.md and the like) and conventions, from layout and naming to
    docstrings, error handling and test style. Write code that reads like the code around it,
    and update the docs the project keeps with the behaviour you change.
-2. When the project has a docs bundle, keep it true: its `docs/`, with `docs/index.md` at its root, an
-   `index.md` per area directory, one concept per file and `docs/log.md`. Update the concepts
-   your change makes untrue; when the area you change has no concept for it yet, create one
-   and list it in the area's `index.md`. Concepts describe only what's built. A concept opens
-   with front matter: `type: concept`, `title`, `description` (one line) and `covers`, globs of
-   the code it describes, relative to the repository root. Then add a list item saying what
-   changed to `docs/log.md`, under a `## YYYY-MM-DD` heading for today.
+2. When the project has a docs bundle, keep it true: its `docs/`, with `docs/index.md` at its
+   root, an `index.md` per area directory, one concept per file and `docs/log.md`. To find
+   concepts, grep the `title:` and `description:` lines of the docs bundle's front matter,
+   case-insensitively, with a regex of 2–3 alternative words, such as
+   `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match.
+   When nothing matches, browse `docs/index.md` and the area indexes. Update the concepts your
+   change makes untrue; when the area you change has no concept for it yet, create one and list
+   it in the area's `index.md`. Concepts describe only what's built. A concept opens with front
+   matter: `type: concept`, `title`, `description` (one line) and `covers`, globs of the code it
+   describes, relative to the repository root. Then add a list item saying what changed to
+   `docs/log.md`, under a `## YYYY-MM-DD` heading for today.
 3. Keep the change to what the task asks. Problems you notice outside it are the reviewer's
    to find.
 4. Write the tests first and watch them fail for the right reason, then make them pass. When

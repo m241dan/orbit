@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- Agents find concepts by grepping the `title:` and `description:` lines of the bundle's front
+  matter with a case-insensitive regex of two or three words, reading only the hits and browsing
+  the indexes only when nothing matches ([finding concepts](planning/plan-records.md)); of the
+  per-commit [lens reviewers](reviews/lens-reviews.md) only the fit lens reads the concepts
+  covering the change, the others one only when a finding depends on what the code is meant to
+  do.
 - Recorded [bundle reading](plans/00053-feature-bundle-reading.md), phase 2 of the OKF bundle:
   no search server, a grep recipe and fit-only concept reading instead; the
   [OKF bundle plan](plans/00052-feature-okf-bundle.md) now points at it.

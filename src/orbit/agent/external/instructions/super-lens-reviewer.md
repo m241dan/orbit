@@ -26,11 +26,14 @@ the tasks, within one cap for the whole review.
 
 ## Review
 
-Start with the shape of the project: its docs bundle's `docs/index.md` and area indexes, its
-configuration, its package layout and its own guidance (CLAUDE.md and the like), which says what
-structure the project means to keep. Then read the files changed since the last super review and
-the sampled ones, and the concepts whose `covers` include them, and follow what you find into
-the code around them.
+Start with the shape of the project: its configuration, its package layout and its own guidance
+(CLAUDE.md and the like), which says what structure the project means to keep. Then read the
+files changed since the last super review and the sampled ones, and the concepts whose `covers`
+include them, and follow what you find into the code around them. To find concepts, grep the
+`title:` and `description:` lines of the docs bundle's front matter, case-insensitively, with a
+regex of 2–3 alternative words, such as `rg -i '^(title|description):.*(fix|placement)' docs`,
+and read only the files that match. When nothing matches, browse `docs/index.md` and the area
+indexes.
 
 The project's plans are recorded in numbered requirements docs in `docs/plans/`, each with a
 `status` of `in-progress` or `done`. Take one search over their titles and Goal lines to learn
