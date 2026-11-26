@@ -309,11 +309,16 @@ forbidden_modules = [
     "typer",
 ]
 
-# A headless frontend's rules are Domain: they do no I/O and run nothing.
+# A headless frontend's rules are Domain: they do no I/O and run nothing. Each new headless
+# rules module is listed here.
 [[tool.importlinter.contracts]]
 name = "Headless rules do no I/O"
 type = "forbidden"
-source_modules = ["orbit.headless.overview_progress", "orbit.headless.overview_policy"]
+source_modules = [
+    "orbit.headless.overview_progress",
+    "orbit.headless.overview_policy",
+    "orbit.headless.bundle_progress",
+]
 forbidden_modules = [
     "orbit.execution",
     "asyncio",

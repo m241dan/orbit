@@ -2,6 +2,10 @@
 
 ## 2026-11-26
 
+- `orbit.headless.bundle_progress` is named Domain in the code-types map and checked directly by
+  the "Headless rules do no I/O" import contract, which each new headless rules module joins
+  ([Code types](development/code-types.md)).
+
 - `orbit overview`'s rules for conflicting options, bootstrapping the docs bundle and refusing a
   hand-off move from the CLI into the Domain module `orbit.headless.overview_policy`
   (`refuse_options`, `choose_bundling`, `refuse_handing`), with their messages; the CLI keeps
