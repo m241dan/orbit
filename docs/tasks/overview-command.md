@@ -90,8 +90,14 @@ written.`
 
 Ctrl+C stops the writer's agent with `CancelAgent`, as orbit stops a task, its work kept as a
 stopped task's (see [Running the task list](runs.md)), and prints `Interrupted: the overview
-writer was stopped, its work kept as a stopped task's.`, or `Interrupted before the overview
-writer started.` when no agent had started on it yet. It gives up a pause the same way.
+writer was stopped, its work kept as a stopped task's.` It takes the agent from the session's
+snapshot or from the `AgentStarted` that follows. While the writer's task is still pending, as
+on a busy `orbit serve`, no agent has started on it yet: Ctrl+C takes the task off the list with
+`RemoveTask`, so it doesn't write and land the overview later anyway, and prints `Interrupted
+before the overview writer started; its task was taken off the list.` Before any writer's task
+is known, as while a read-only orbit holds the trigger queued, it sends nothing and prints
+`Interrupted before the overview writer started.` It gives up a pause the same way, and exits
+130 in every case.
 
 ## Exit codes
 

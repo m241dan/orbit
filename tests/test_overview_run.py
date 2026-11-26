@@ -4,7 +4,7 @@ run, saying each step and pause, and ending as the writer's task ends, its work 
 the trigger is refused, the link fails, or the user interrupts it."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 
 from orbit.headless.overview_progress import (
     CLOSED,
@@ -30,12 +30,14 @@ from orbit.protocol import (
     Attach,
     CancelAgent,
     CommandEnvelope,
+    Event,
     EventEnvelope,
     FireTrigger,
     Hello,
     NotConnected,
     ProtocolError,
     Reconnecting,
+    RemoveTask,
     RunTasks,
     TokenRefused,
 )
@@ -47,6 +49,7 @@ from tests.overview_fakes import (
     TASK,
     WORKSPACE,
     FakeConnection,
+    accept,
     answering,
     changed,
     merged,
@@ -176,6 +179,26 @@ async def test_an_interrupt_stops_the_writers_agent_and_exits_130() -> None:
     assert outcome == Interrupted(AGENT)
     assert exit_code(outcome) == ExitCode.INTERRUPTED
     assert connection.commands[-1] == CancelAgent(agent_id=AGENT)
+
+
+def queue_and_pause(command_id: str) -> Sequence[Event]:
+    """What firing the overview trigger tells on a busy orbit: its writer's task queued, the
+    command accepted, then the run paused, so the task stays pending."""
+    return (changed("pending"), *accept(command_id), paused(PAUSED_FOR_USAGE_LIMIT))
+
+
+async def test_an_interrupt_before_the_writer_starts_takes_its_task_off_the_list() -> None:
+    connection = FakeConnection({FireTrigger: queue_and_pause})
+    ran = Ran(connection, "leave")
+    running = asyncio.create_task(ran.outcome())
+    await eventually(lambda: "Paused: usage limit on claude; waiting." in ran.lines)
+    ran.interrupted.set()
+    outcome = await running
+    assert exit_code(outcome) == ExitCode.INTERRUPTED
+    assert connection.commands[-1] == RemoveTask(task_id=TASK)
+    assert ran.lines[-1] == (
+        "Interrupted before the overview writer started; its task was taken off the list."
+    )
 
 
 async def test_a_refused_trigger_says_the_refusal_and_exits_1_starting_nothing() -> None:

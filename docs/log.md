@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- Ctrl+C on `orbit overview` while the writer's task is still pending, as on a busy `orbit
+  serve`, now takes the task off the list with `RemoveTask` and prints `Interrupted before the
+  overview writer started; its task was taken off the list.`, rather than leaving it queued to
+  write and land the overview later anyway; it still exits 130
+  ([orbit overview](tasks/overview-command.md)).
+
 - `orbit overview` handed to a read-only `orbit serve` no longer fails with `Orbit queued no
   overview-writer task.` when its trigger is queued: it prints `Queued: the overview waits for
   the orbit that owns the repository.` once, keeps waiting, and follows the writer's task once

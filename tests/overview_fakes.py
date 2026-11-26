@@ -19,6 +19,7 @@ from orbit.protocol import (
     LinkState,
     MergeResult,
     PauseReason,
+    RunningAgent,
     SessionStateChanged,
     SessionSummary,
     Settings,
@@ -80,10 +81,14 @@ def catalog(
 
 
 def snapshot(
-    *tasks: TaskState, paused_for: PauseReason | None = None, waiting: tuple[str, ...] = ()
+    *tasks: TaskState,
+    paused_for: PauseReason | None = None,
+    waiting: tuple[str, ...] = (),
+    agents: tuple[RunningAgent, ...] = (),
 ) -> Snapshot:
-    """The snapshot of the open session, holding ``tasks``, its run paused for ``paused_for``, if
-    given, and the work of the tasks ``waiting`` waiting for merge holds to lift."""
+    """The snapshot of the open session, holding ``tasks`` and the ``agents`` running on them,
+    its run paused for ``paused_for``, if given, and the work of the tasks ``waiting`` waiting for
+    merge holds to lift."""
     return Snapshot(
         session=session_summary(paused_for),
         settings=Settings(),
@@ -92,7 +97,7 @@ def snapshot(
         tasks=tasks,
         steps=(),
         review=None,
-        agents=(),
+        agents=agents,
         waiting_to_merge=waiting,
     )
 

@@ -59,6 +59,8 @@ from orbit.protocol import (
     LinkState,
     Notice,
     Reconnecting,
+    RemoveTask,
+    RunningAgent,
     RunTasks,
     Stopped,
     TasksChanged,
@@ -464,6 +466,27 @@ def test_the_interrupt_before_the_writer_starts_stops_nothing() -> None:
     assert taken.outcome == Interrupted(None)
 
 
+def test_the_interrupt_stops_the_writers_agent_known_from_the_snapshot() -> None:
+    running = RunningAgent(agent_id=AGENT, role="overview-writer", task_id=TASK)
+    viewed = snapshot(writer("running"), agents=(running,))
+    state = Overview(REPOSITORY, "leave", phase="attaching")
+    taken = take_all(state, viewed, CommandAccepted(command_id=FIRE_ID), Interrupt())
+    assert taken.commands == [FireTrigger(trigger=OVERVIEW), CancelAgent(agent_id=AGENT)]
+    assert taken.outcome == Interrupted(AGENT)
+
+
+def test_the_interrupt_while_the_writers_task_is_pending_takes_it_off_the_list() -> None:
+    taken = take_all(watching(), Interrupt())
+    assert taken.commands == [RemoveTask(task_id=TASK)]
+    assert taken.outcome == Interrupted(None, "removed")
+
+
+def test_the_interrupt_while_the_writers_task_runs_with_no_agent_known_sends_nothing() -> None:
+    taken = take_all(watching(writer("running")), Interrupt())
+    assert taken.commands == []
+    assert taken.outcome == Interrupted(None)
+
+
 def test_the_events_ending_fail_it() -> None:
     assert take_all(watching(), None).outcome == Failed(CLOSED)
 
@@ -518,6 +541,11 @@ def test_a_link_failed_for_good_fails_saying_why(link: LinkState, message: str) 
             Interrupted(None),
             ExitCode.INTERRUPTED,
             "Interrupted before the overview writer started.",
+        ),
+        (
+            Interrupted(None, "removed"),
+            ExitCode.INTERRUPTED,
+            "Interrupted before the overview writer started; its task was taken off the list.",
         ),
     ],
 )

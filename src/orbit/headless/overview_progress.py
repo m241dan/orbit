@@ -31,6 +31,7 @@ from orbit.protocol import (
     LinkState,
     PauseReason,
     Reconnecting,
+    RemoveTask,
     RunTasks,
     SessionStateChanged,
     Snapshot,
@@ -95,12 +96,19 @@ class Failed:
     message: str
 
 
+Removal = Literal["kept", "removed"]
+"""Whether ``orbit overview``, interrupted, took the writer's task still to run off the task
+list, ``removed``, or left the list as it was, ``kept``."""
+
+
 @dataclass(frozen=True)
 class Interrupted:
     """The user interrupted ``orbit overview``, stopping the overview writer's agent ``agent``,
-    if one was running."""
+    if one was running, and taking the writer's task still to run off the list as ``removal``
+    says."""
 
     agent: str | None
+    removal: Removal = "kept"
 
 
 type Outcome = Landed | Written | Failed | Interrupted
@@ -261,8 +269,8 @@ def word_outcome(outcome: Outcome) -> str:
             return _word_written(committing)
         case Failed(message=message):
             return message
-        case Interrupted(agent=agent):
-            return _word_interruption(agent)
+        case Interrupted(agent=agent, removal=removal):
+            return _word_interruption(agent, removal)
         case _:
             assert_never(outcome)
 
@@ -275,12 +283,14 @@ def _word_written(committing: Committing) -> str:
     return f"Wrote {OVERVIEW_PAGE}."
 
 
-def _word_interruption(agent: str | None) -> str:
+def _word_interruption(agent: str | None, removal: Removal) -> str:
     """What says the user interrupted ``orbit overview``, stopping the writer's ``agent``, if one
-    was running."""
-    if agent is None:
-        return "Interrupted before the overview writer started."
-    return "Interrupted: the overview writer was stopped, its work kept as a stopped task's."
+    was running, or else taking its task off the list as ``removal`` says."""
+    if agent is not None:
+        return "Interrupted: the overview writer was stopped, its work kept as a stopped task's."
+    if removal == "removed":
+        return "Interrupted before the overview writer started; its task was taken off the list."
+    return "Interrupted before the overview writer started."
 
 
 def word_pause(reason: PauseReason, runtime: str | None) -> str:
@@ -331,11 +341,23 @@ def _fail(state: Overview, message: str) -> Next:
 
 
 def _stop_writer(state: Overview) -> Next:
-    """``orbit overview`` at ``state`` ending on the user's Ctrl+C, stopping the writer's agent,
-    if one is known."""
+    """``orbit overview`` at ``state`` ending on the user's Ctrl+C: stopping the writer's agent,
+    if one is known, or else taking the writer's task off the list while it's still to run, so
+    it doesn't write the overview later anyway."""
     agent = None if state.task is None else state.agents.get(state.task)
-    stop = () if agent is None else (CancelAgent(agent_id=agent),)
-    return Next(state, stop, outcome=Interrupted(agent))
+    if agent is not None:
+        return Next(state, (CancelAgent(agent_id=agent),), outcome=Interrupted(agent))
+    pending = _find_pending_writer(state)
+    if pending is None:
+        return Next(state, outcome=Interrupted(None))
+    return Next(state, (RemoveTask(task_id=pending),), outcome=Interrupted(None, "removed"))
+
+
+def _find_pending_writer(state: Overview) -> str | None:
+    """The id of the writer's task at ``state``, if it's known and still to run; none
+    otherwise."""
+    task = None if state.task is None else state.tasks.get(state.task)
+    return task.id if task is not None and task.status == "pending" else None
 
 
 def _take_event(state: Overview, event: Event) -> Next:
