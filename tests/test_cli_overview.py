@@ -4,8 +4,9 @@ outside git, and exiting with the status its ending gives."""
 
 import logging
 import os
+import signal
 import ssl
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -19,8 +20,25 @@ from orbit.cli.backend import _Backend, _Directories, _in_process, _InProcess, _
 from orbit.client import TokenRejected, messages
 from orbit.headless.overview_progress import Outcome
 from orbit.headless.overview_run import Connection, OverviewRun, write_overview
-from orbit.protocol import FireTrigger, Hello, RunTasks
-from tests.overview_fakes import FakeConnection, answering, changed, greeting_at, merged
+from orbit.protocol import (
+    OVERVIEW_WRITER,
+    AgentStarted,
+    CancelAgent,
+    Event,
+    FireTrigger,
+    Hello,
+    RunTasks,
+)
+from tests.overview_fakes import (
+    AGENT,
+    TASK,
+    FakeConnection,
+    accept,
+    answering,
+    changed,
+    greeting_at,
+    merged,
+)
 from tests.server_fakes import URL
 
 runner = CliRunner()
@@ -93,6 +111,31 @@ def test_a_running_orbit_is_handed_the_overview_and_its_landing_exits_0(joined: 
     assert joined.urls == [URL]
     assert RunTasks() not in joined.connection.commands
     assert joined.connection.closed
+
+
+def test_ctrl_c_while_a_running_orbits_writer_works_stops_its_agent_and_exits_130(
+    joined: Joined,
+) -> None:
+    connection = joined.connection
+
+    def start_then_interrupt(command_id: str) -> Sequence[Event]:
+        for event in (
+            changed("pending"),
+            changed("running"),
+            AgentStarted(agent_id=AGENT, role=OVERVIEW_WRITER, task_id=TASK),
+            *accept(command_id),
+        ):
+            connection.tell(event)
+        signal.raise_signal(signal.SIGINT)
+        return ()
+
+    connection.answers[FireTrigger] = start_then_interrupt
+    handler = signal.getsignal(signal.SIGINT)
+    result = runner.invoke(app, ["overview"])
+    assert result.exit_code == 130, result.output
+    assert result.output.splitlines()[-1].startswith("Interrupted: ")
+    assert CancelAgent(agent_id=AGENT) in connection.commands
+    assert signal.getsignal(signal.SIGINT) == handler
 
 
 def test_a_running_orbit_turning_the_token_away_stops_it_naming_the_token_file(
@@ -169,7 +212,8 @@ def test_without_a_running_orbit_it_runs_one_here_in_a_new_session_named_overvie
 ) -> None:
     result = runner.invoke(app, ["overview"])
     [flags] = started.flags
-    assert (flags.name, flags.worktree, started.picks) == ("overview", True, [False])
+    assert (flags.name, flags.new, flags.review, flags.worktree) == ("overview", True, False, True)
+    assert started.picks == [False]
     [host] = started.hosts
     assert host.agents is not None and host.agents.tree is None
     assert result.exit_code == 1, result.output
