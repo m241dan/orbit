@@ -110,6 +110,37 @@ def test_a_page_over_5_mb_fails_naming_its_size(
     )
 
 
+def test_an_oversized_page_lists_its_size_before_its_html_problems(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = make_page(head="")
+    padded = make_page(head="", body=f"<!-- {'x' * (MAX_BYTES - len(text) - 9)} -->\n")
+    page = write_page(tmp_path / "overview.html", padded)
+    assert check(page, capsys) == (
+        1,
+        [
+            f"{page}: is 5,000,001 bytes, over the 5,000,000-byte cap",
+            f"{page}: has no <title>",
+        ],
+    )
+
+
+def test_an_oversized_page_that_isnt_utf8_lists_its_size_and_its_encoding(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = make_page()
+    padded = make_page(body=f"<!-- {'x' * (MAX_BYTES - len(text) - 10)} -->\n")
+    page = tmp_path / "overview.html"
+    page.write_bytes(padded.encode() + b"\xff")
+    assert check(page, capsys) == (
+        1,
+        [
+            f"{page}: is 5,000,001 bytes, over the 5,000,000-byte cap",
+            f"{page}: isn't UTF-8 text",
+        ],
+    )
+
+
 def test_a_page_of_exactly_5_mb_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     text = make_page()
     padded = make_page(body=f"<!-- {'x' * (MAX_BYTES - len(text) - 10)} -->\n")
