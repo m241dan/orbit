@@ -65,6 +65,7 @@ DEPTHS: Mapping[PlannerDepth, str] = {
     "technical": "## Depth: technical\n\nAsk about the design too.",
     "behaviour": "## Depth: behaviour\n\nAsk as above.",
     "product": "## Depth: product\n\nAsk about the top level only.",
+    "autonomous": "## Depth: autonomous\n\nAsk nothing.",
 }
 """Stand-in texts for each of the planner's depths."""
 
@@ -101,7 +102,7 @@ async def test_a_planner_with_no_depth_is_told_the_behaviour_depth_last() -> Non
     assert launch.instructions == f"You are orbit's planner.\n\n{DEPTHS['behaviour']}"
 
 
-@pytest.mark.parametrize("depth", ["technical", "product"])
+@pytest.mark.parametrize("depth", ["technical", "product", "autonomous"])
 async def test_a_planner_given_a_depth_is_told_that_depth_last(depth: PlannerDepth) -> None:
     launch = await planner_launch(planner_at(depth))
     assert launch.instructions == f"You are orbit's planner.\n\n{DEPTHS[depth]}"
@@ -195,6 +196,21 @@ async def test_picking_a_depth_publishes_it_saves_it_and_the_next_turn_asks_at_i
     assert PlannerDepthChanged(depth="product", in_effect="product", default="technical") in events
     assert picked == "product"
     assert launcher.launches[-1].instructions.endswith(DEPTHS["product"])
+
+
+async def test_picking_the_autonomous_depth_is_accepted_and_the_next_turn_is_told_it() -> None:
+    session, launcher = picking_session()
+    await plan(session, "Plan.")
+    events = await pick(session, "autonomous")
+    await plan(session, "Go on.")
+    await session.close()
+    assert (
+        PlannerDepthChanged(depth="autonomous", in_effect="autonomous", default="technical")
+        in events
+    )
+    assert (
+        launcher.launches[-1].instructions == f"You are orbit's planner.\n\n{DEPTHS['autonomous']}"
+    )
 
 
 async def test_the_prompt_after_a_change_carries_its_note_first_and_the_one_after_none() -> None:

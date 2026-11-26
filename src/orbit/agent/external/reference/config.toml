@@ -70,7 +70,7 @@
 # enabled = true
 # Its effort: "low", "medium", "high", "xhigh" or "max"; unset, the user config's, else the CLI's.
 # effort: unset
-# How deep the planner's questions go: "technical", "behaviour" or "product"; unset, "behaviour".
+# The planner's depth: "technical", "behaviour", "product" or "autonomous"; unset, "behaviour".
 # depth: unset
 # The runtime its agents run on: "claude" or "kiro". Left out, the user config's, else "claude".
 # runtime = "claude"

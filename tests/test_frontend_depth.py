@@ -73,6 +73,21 @@ async def test_a_snapshot_shows_the_depth_in_effect_on_connect() -> None:
     )
 
 
+async def test_the_planners_settings_line_names_the_autonomous_depth() -> None:
+    shell = Shell()
+    await reported(shell, PlannerDepthChanged(depth="autonomous", in_effect="autonomous"))
+    assert shell.marks.subtitle == AT_BEHAVIOUR.replace("behaviour", "autonomous")
+
+
+async def test_the_depth_picker_opens_on_nothing_while_the_autonomous_depth_is_picked() -> None:
+    shell = Shell()
+    changed = PlannerDepthChanged(depth="autonomous", in_effect="autonomous", default="product")
+    await reported(shell, changed)
+    shell.frontend.pick_depth()
+    assert [opened[:2] for opened in shell.pickers.opened] == [("depth", None)]
+    assert shell.pickers.depths == [["default (product)", *DEPTHS]]
+
+
 async def test_the_depth_picker_targets_the_planner_from_another_roles_tab() -> None:
     shell = Shell()
     await reported(shell, PlannerDepthChanged(depth=None, in_effect="behaviour"))

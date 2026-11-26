@@ -318,7 +318,7 @@ def test_each_misplaced_depth_is_named_on_a_line_of_its_own() -> None:
 def test_a_depth_the_planner_doesnt_have_is_refused_listing_those_it_does() -> None:
     with pytest.raises(ConfigError, match=r"^roles\.planner\.depth: ") as raised:
         user({"roles": {PLANNER: {"depth": "deep"}}})
-    assert "'technical', 'behaviour' or 'product'" in str(raised.value)
+    assert "'technical', 'behaviour', 'product' or 'autonomous'" in str(raised.value)
 
 
 def test_the_users_planner_depth_applies_when_the_project_sets_none() -> None:
@@ -348,7 +348,7 @@ def test_a_project_depth_the_planner_doesnt_have_is_refused_under_the_users_dept
             project({PLANNER: {"depth": "deep"}}),
         )
     assert type(raised.value) is ConfigError
-    assert "'technical', 'behaviour' or 'product'" in str(raised.value)
+    assert "'technical', 'behaviour', 'product' or 'autonomous'" in str(raised.value)
 
 
 def test_a_project_planner_given_as_no_table_is_refused_as_before_under_the_users_depth() -> None:

@@ -60,7 +60,7 @@ defaulting to none, so an older peer's choices show without their ids.
 ## SetPlannerDepth
 
 `SetPlannerDepth(depth)` picks the depth the planner asks at for the session, `technical`,
-`behaviour` or `product`, or `null` for its role's, the config's; it applies from the planner's
+`behaviour`, `product` or `autonomous`, or `null` for its role's, the config's; it applies from the planner's
 next prompt. It publishes `PlannerDepthChanged(depth, in_effect, default)` to every connection on
 the session, `depth` the pick, `in_effect` the depth the planner asks at (the pick, else its
 role's, else `behaviour`) and `default` the one it would ask at with none picked (its role's,
@@ -70,4 +70,6 @@ it has had one; a newer change replaces a note not yet sent, and a change back t
 was last prompted at drops it. A `ResetConversation` of the planner keeps the pick and, as it
 reads the planner's role again, publishes `PlannerDepthChanged` after `ConversationReset`. It's
 refused where `UpdateSettings` is, and set, like the planner's settings, while the planner is
-disabled. Both were added to version 3.
+disabled. Both were added to version 3. `autonomous`, at which the planner asks nothing, applies
+its own recommendation to every decision it would have asked and proceeds to propose, is for
+orbit's own headless runs; the TUI's depth picker doesn't offer it.

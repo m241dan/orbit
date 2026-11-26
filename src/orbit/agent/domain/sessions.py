@@ -54,7 +54,7 @@ from orbit.protocol import (
     levels_of_tool_access,
 )
 
-FORMAT_VERSION = 35
+FORMAT_VERSION = 36
 """The version of the record format this orbit writes, and the newest it reads."""
 
 ROWS_VERSION = 34
@@ -415,7 +415,8 @@ def _find_changed_from(note: object) -> PlannerDepth | None:
 # heard of its depth, the pending note of a change to it marked, so a restore reads it rather than
 # telling depth notes from others by their wording: its migration does that once, taking the last
 # note worded as a change of depth as pending, from the depth it names first; an older record
-# without one heard a depth that isn't known.
+# without one heard a depth that isn't known. Version 36 changed nothing in an older record, but
+# its planner's depths may be ``autonomous``, which an older orbit can't read.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -451,6 +452,7 @@ _MIGRATIONS: dict[int, Migration] = {
     32: _unchanged,
     33: _unchanged,
     34: _mark_pending_depth_note,
+    35: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."

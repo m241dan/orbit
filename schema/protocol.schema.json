@@ -2079,7 +2079,8 @@
           "enum": [
             "technical",
             "behaviour",
-            "product"
+            "product",
+            "autonomous"
           ],
           "title": "Default",
           "type": "string"
@@ -2090,7 +2091,8 @@
               "enum": [
                 "technical",
                 "behaviour",
-                "product"
+                "product",
+                "autonomous"
               ],
               "type": "string"
             },
@@ -2105,7 +2107,8 @@
           "enum": [
             "technical",
             "behaviour",
-            "product"
+            "product",
+            "autonomous"
           ],
           "title": "In Effect",
           "type": "string"
@@ -2813,7 +2816,8 @@
               "enum": [
                 "technical",
                 "behaviour",
-                "product"
+                "product",
+                "autonomous"
               ],
               "type": "string"
             },
@@ -3048,7 +3052,8 @@
               "enum": [
                 "technical",
                 "behaviour",
-                "product"
+                "product",
+                "autonomous"
               ],
               "type": "string"
             },
@@ -3064,7 +3069,8 @@
           "enum": [
             "technical",
             "behaviour",
-            "product"
+            "product",
+            "autonomous"
           ],
           "title": "Planner Depth Default",
           "type": "string"
@@ -3074,7 +3080,8 @@
           "enum": [
             "technical",
             "behaviour",
-            "product"
+            "product",
+            "autonomous"
           ],
           "title": "Planner Depth In Effect",
           "type": "string"

@@ -97,7 +97,7 @@ def test_an_invalid_planner_depth_names_the_file_and_the_allowed_values(tmp_path
         ConfigError, match=f"^{re.escape(str(path))}: roles.planner.depth: "
     ) as raised:
         read_user_roles(tmp_path, BUILT_IN_ROLES)
-    assert "'technical', 'behaviour' or 'product'" in str(raised.value)
+    assert "'technical', 'behaviour', 'product' or 'autonomous'" in str(raised.value)
 
 
 def test_the_storage_settings_ignore_the_role_fields(tmp_path: Path) -> None:

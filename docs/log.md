@@ -2,6 +2,14 @@
 
 ## 2026-11-26
 
+- The planner has a fourth depth, `autonomous`, for orbit's own headless runs: it asks nothing,
+  settles each decision with its own recommendation, preferring the least destructive, proposes
+  in the same turn and closes with one line listing the decisions it made
+  (`planner-autonomous.md`). `SetPlannerDepth` and `[roles.planner] depth` accept it; the TUI's
+  depth picker leaves it out, and shows a session at it by name. The schema is regenerated and
+  the session format is version 36 ([How deep the planner asks](planning/depth.md),
+  [Settings](protocol/settings.md)).
+
 - `CommandAccepted` carries a `disposition`: `handled`, or `queued_until_owned` for `RunTasks`,
   `FireTrigger` or `ReleaseHold` queued while the orbit is read-only or taking ownership;
   older peers' acceptances read as `handled`. `orbit overview` waits for the writer's task when

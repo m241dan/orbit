@@ -4,8 +4,8 @@
   use.
 - [How the planner plans](how-the-planner-plans.md): its rounds of questions, what it decides
   itself, and what orbit tells it.
-- [How deep the planner asks](depth.md): the technical, behaviour and product depths, and picking
-  one per session.
+- [How deep the planner asks](depth.md): the technical, behaviour, product and autonomous depths,
+  and picking one per session.
 - [The planner's drafts](drafts.md): proposing tasks, the skills they name, fixing drafts and
   accepting them.
 - [Reading the task list](task-list-tools.md): the read-only `list_tasks` and `read_task`

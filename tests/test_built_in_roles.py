@@ -52,6 +52,7 @@ DEPTH_FILES: dict[PlannerDepth, str] = {
     "technical": "planner-technical.md",
     "behaviour": "planner-behaviour.md",
     "product": "planner-product.md",
+    "autonomous": "planner-autonomous.md",
 }
 """The Markdown file each of the planner's depths is in, by depth."""
 REVIEWER_SKILLS = (
@@ -324,6 +325,13 @@ def test_the_behaviour_depth_asks_as_the_planner_does_today() -> None:
     assert read_planner_depths()["behaviour"] == (
         "## Depth: behaviour\n\nThe user has chosen behaviour depth: interrogate as above."
     )
+
+
+def test_the_autonomous_depth_asks_nothing_and_proposes_in_the_same_turn() -> None:
+    autonomous = read_planner_depths()["autonomous"]
+    assert "Ask no questions and wait for no confirmation." in autonomous
+    assert "propose the tasks in the same turn" in autonomous
+    assert "End with one line listing the decisions you made." in autonomous
 
 
 def test_the_planners_depths_are_read_from_the_directory_given(tmp_path: Path) -> None:

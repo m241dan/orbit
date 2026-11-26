@@ -211,7 +211,7 @@ class RoleTools(_Config):
         return tools
 
 
-DEPTH_DESCRIPTION = "How deep the planner's questions go: " + join_in_words(
+DEPTH_DESCRIPTION = "The planner's depth: " + join_in_words(
     [f'"{depth}"' for depth in get_args(PlannerDepth)], conjunction="or"
 )
 """What the planner's depth sets, as each place it can be set describes it, before what applies

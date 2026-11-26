@@ -18,7 +18,12 @@ DEPTH_TITLE = "Depth"
 EFFORT_OPTIONS: tuple[Effort | None, ...] = (None, *get_args(Effort))
 """The efforts a picker offers, none (unset) first."""
 UNSET_EFFORT = "unset"
-DEPTH_OPTIONS: tuple[PlannerDepth | None, ...] = (None, *get_args(PlannerDepth))
+UNOFFERED_DEPTHS: frozenset[PlannerDepth] = frozenset({"autonomous"})
+"""The depths the depth picker leaves out: ``autonomous`` is for orbit's own headless runs."""
+DEPTH_OPTIONS: tuple[PlannerDepth | None, ...] = (
+    None,
+    *(depth for depth in get_args(PlannerDepth) if depth not in UNOFFERED_DEPTHS),
+)
 """The depths the depth picker offers, none (the default) first."""
 DEFAULT_DEPTH_LABEL = "default"
 """The word the depth picker shows for none picked, before the depth that gives."""
@@ -144,9 +149,10 @@ def label_depths(depth: ReportedDepth) -> list[str]:
     ]
 
 
-def find_depth_choice(depth: ReportedDepth) -> int:
-    """The index of ``depth``'s pick among ``DEPTH_OPTIONS``."""
-    return DEPTH_OPTIONS.index(depth.picked)
+def find_depth_choice(depth: ReportedDepth) -> int | None:
+    """The index of ``depth``'s pick among ``DEPTH_OPTIONS``; none when the picker doesn't offer
+    it, as for a session set to ``autonomous`` over the protocol."""
+    return None if depth.picked in UNOFFERED_DEPTHS else DEPTH_OPTIONS.index(depth.picked)
 
 
 def pick_depth_option(index: int) -> PlannerDepth | None:

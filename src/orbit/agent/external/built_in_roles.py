@@ -18,6 +18,7 @@ DEPTH_FILES: Mapping[PlannerDepth, str] = {
     "technical": "planner-technical.md",
     "behaviour": "planner-behaviour.md",
     "product": "planner-product.md",
+    "autonomous": "planner-autonomous.md",
 }
 """The Markdown file each of the planner's depths is in, in :data:`ROLE_DIRECTORY`, by depth."""
 

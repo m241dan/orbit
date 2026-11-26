@@ -74,6 +74,23 @@ def test_depth_choice_marks_the_pick_and_default_when_none_is_picked() -> None:
     assert find_depth_choice(picked) == 2
 
 
+def test_depth_labels_leave_out_the_autonomous_depth_even_while_it_is_in_effect() -> None:
+    labels = label_depths(
+        ReportedDepth(picked="autonomous", in_effect="autonomous", default="behaviour")
+    )
+    assert labels == ["default (behaviour)", "technical", "behaviour", "product"]
+
+
+def test_depth_labels_name_autonomous_beside_default_when_it_is_the_defaults_depth() -> None:
+    labels = label_depths(ReportedDepth(picked=None, in_effect="autonomous", default="autonomous"))
+    assert labels == ["default (autonomous)", "technical", "behaviour", "product"]
+
+
+def test_depth_choice_marks_nothing_while_the_autonomous_depth_is_picked() -> None:
+    picked = ReportedDepth(picked="autonomous", in_effect="autonomous", default="behaviour")
+    assert find_depth_choice(picked) is None
+
+
 def test_picked_depth_is_none_for_default_and_the_depth_otherwise() -> None:
     assert [pick_depth_option(index) for index in range(4)] == [
         None,
