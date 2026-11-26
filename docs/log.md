@@ -2,6 +2,10 @@
 
 ## 2026-11-26
 
+- `tests/test_overview_trigger.py` holds that the overview fired by hand for a role whose lane
+  starts by itself runs at once, with no `RunTasks`, and that its `{checks}` renders to the
+  checks configured now and the machine's size ([Events](triggers/events.md)).
+
 - A built-in trigger fired by hand goes by its name, not its configured `on`: only `super-review`
   and the knowledge triggers run through the review lane and need reviews turned on, and the
   overview raises `manual` for it alone, so a project's `[triggers.overview] on = "commits"`

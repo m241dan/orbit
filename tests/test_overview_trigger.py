@@ -1,12 +1,15 @@
 """The overview trigger fired by hand in a session: one ``overview-writer`` task, its prompt the
-template's text, queued unless one is still to run or running, whatever event a project moves it
-to, never booked as a review, and refused while the overview writer or the trigger is
+template's text, its ``{checks}`` the checks configured now, queued unless one is still to run or
+running, whatever event a project moves it to, started at once for a role whose lane starts by
+itself, never booked as a review, and refused while the overview writer or the trigger is
 disabled."""
 
 import asyncio
 
 from orbit.agent import WorkspaceHost
+from orbit.agent.domain.checks import describe_configured_checks
 from orbit.agent.domain.config import Package, load_layered
+from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.reviews import KnowledgeCount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.triggers import Trigger
@@ -24,18 +27,21 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.agent_fakes import (
+    LINT,
     ROLES,
     SHIPPED_TRIGGERS,
     TRIGGERS,
     Call,
     FakeTree,
     board_of,
+    checks_for,
     events_until,
     lane_of,
     refused,
     send,
     session_for,
 )
+from tests.lane_fakes import WITH_SECURITY
 from tests.waiting import eventually
 
 PROMPT = (
@@ -65,6 +71,11 @@ def on_commits() -> dict[str, Trigger]:
     data = {"triggers": {OVERVIEW: {"on": "commits", "every": 20}}}
     package = Package(ROLES, TRIGGERS)
     return dict(load_layered(data, package, path="/repo/.orbit/config.toml").config.triggers)
+
+
+def overriding_overview(**fields: object) -> dict[str, Trigger]:
+    """The triggers of a project with a reviewer of its own, the overview's ``fields`` changed."""
+    return {**TRIGGERS, OVERVIEW: SHIPPED_TRIGGERS[OVERVIEW].model_copy(update=fields)}
 
 
 def overview_tasks(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str]]:
@@ -168,3 +179,33 @@ async def test_the_overview_moved_to_commits_with_its_writer_disabled_is_refused
     message = "The overview-writer role is disabled in this project's config."
     assert events[-1] == refused(NOT_CONFIGURED, message)
     assert board_of(session).tasks == ()
+
+
+async def test_the_overview_fired_for_a_role_whose_lane_starts_by_itself_runs_at_once() -> None:
+    fetched = asyncio.Event()
+
+    async def audits(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fetched.set()
+        await call("complete_task", summary="Audit the overview")
+        return "completed"
+
+    triggers = overriding_overview(role="security")
+    session, _, _ = session_for(audits, roles=WITH_SECURITY, triggers=triggers)
+    events = await fire(session)
+    await asyncio.wait_for(fetched.wait(), 5)
+    await eventually(lambda: board_of(session).tasks[0].status == "completed")
+    await session.close()
+    assert isinstance(events[-1], CommandAccepted)
+    assert overview_tasks(board_of(session).tasks) == [("security", OVERVIEW, PROMPT)]
+
+
+async def test_firing_the_overview_renders_its_checks_as_the_checks_configured_now() -> None:
+    machine = Machine(cpus=4, memory=Bytes(8 * 2**30))
+    triggers = overriding_overview(prompt="Update the overview. {checks}")
+    session, _, _ = session_for(triggers=triggers, task_checks=(LINT,), machine=machine)
+    await fire(session)
+    await session.close()
+    checks = describe_configured_checks(checks_for((LINT,), (), None, triggers), machine)
+    [task] = board_of(session).tasks
+    assert task.task.prompt == f"Update the overview. {checks}"
