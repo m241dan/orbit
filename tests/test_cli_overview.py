@@ -18,7 +18,8 @@ from orbit.agent import RunFile, WorkspaceHost
 from orbit.cli import app
 from orbit.cli.backend import _Backend, _Directories, _in_process, _InProcess, _MakeBackend
 from orbit.client import TokenRejected, messages
-from orbit.headless.overview_progress import Outcome
+from orbit.headless.bundle_progress import Bundling
+from orbit.headless.overview_progress import Outcome, Written
 from orbit.headless.overview_run import Connection, OverviewRun, write_overview
 from orbit.protocol import (
     OVERVIEW_WRITER,
@@ -28,6 +29,7 @@ from orbit.protocol import (
     FireTrigger,
     Hello,
     RunTasks,
+    SendMessage,
 )
 from tests.overview_fakes import (
     AGENT,
@@ -46,11 +48,20 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
-    """The workspace ``orbit overview`` runs in, the current directory, outside git."""
+    """The workspace ``orbit overview`` runs in, the current directory, outside git, with a docs
+    bundle."""
     path = tmp_path / "project"
-    path.mkdir()
+    (path / "docs").mkdir(parents=True)
+    (path / "docs" / "index.md").write_text("# Project\n")
     monkeypatch.chdir(path)
     yield path.resolve()
+
+
+@pytest.fixture
+def bundleless(project: Path) -> Path:
+    """The workspace ``orbit overview`` runs in, without a docs bundle."""
+    (project / "docs" / "index.md").unlink()
+    return project
 
 
 @dataclass
@@ -244,3 +255,83 @@ def test_no_commit_without_a_running_orbit_runs_one_here_without_a_worktree(
         "Writing the overview…",
         "Wrote docs/overview.html (not committed).",
     ]
+
+
+def test_a_project_without_a_bundle_isnt_handed_to_a_running_orbit_and_exits_1(
+    joined: Joined, bundleless: Path
+) -> None:
+    result = runner.invoke(app, ["overview"])
+    assert result.exit_code == 1
+    assert result.stderr.strip() == (
+        "An orbit is running on this project; plan the docs bundle there, or run orbit overview"
+        " --no-bundle."
+    )
+    assert joined.urls == []
+    assert joined.connection.sent == []
+
+
+def test_no_bundle_hands_a_project_without_a_bundle_to_a_running_orbit(
+    joined: Joined, bundleless: Path
+) -> None:
+    result = runner.invoke(app, ["overview", "--no-bundle"])
+    assert result.exit_code == 0, result.output
+    assert joined.urls == [URL]
+    assert not any(isinstance(c, SendMessage) for c in joined.connection.commands)
+
+
+def test_convert_docs_with_no_bundle_is_a_usage_error() -> None:
+    result = runner.invoke(app, ["overview", "--convert-docs", "--no-bundle"])
+    assert result.exit_code == 2
+    assert result.stderr.strip() == (
+        "--convert-docs converts the existing docs into a bundle; drop --no-bundle."
+    )
+
+
+@dataclass
+class Asked:
+    """The runs ``orbit overview`` wrote the overview with, each ending in ``outcome``."""
+
+    outcome: Outcome = field(default_factory=lambda: Written())
+    runs: list[OverviewRun] = field(default_factory=list)
+
+    async def write_overview(self, connection: Connection, run: OverviewRun) -> Outcome:
+        self.runs.append(run)
+        return self.outcome
+
+
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch, started: Started) -> Asked:
+    """The runs ``orbit overview`` writes the overview with here, each written in place."""
+    seen = Asked()
+    monkeypatch.setattr("orbit.cli.overview.write_overview", seen.write_overview)
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("flags", "bundling"),
+    [([], "beside"), (["--convert-docs"], "convert"), (["--no-bundle"], "none")],
+)
+def test_run_here_without_a_bundle_it_bootstraps_one_as_the_flags_say(
+    asked: Asked, bundleless: Path, flags: list[str], bundling: Bundling
+) -> None:
+    result = runner.invoke(app, ["overview", *flags])
+    assert result.exit_code == 0, result.output
+    [run] = asked.runs
+    assert run.bundling == bundling
+
+
+def test_run_here_with_a_bundle_it_bootstraps_none(asked: Asked) -> None:
+    result = runner.invoke(app, ["overview", "--convert-docs"])
+    assert result.exit_code == 0, result.output
+    [run] = asked.runs
+    assert run.bundling == "none"
+
+
+def test_no_commit_without_a_bundle_bootstraps_one_without_a_worktree(
+    asked: Asked, started: Started, bundleless: Path
+) -> None:
+    result = runner.invoke(app, ["overview", "--no-commit"])
+    assert result.exit_code == 0, result.output
+    [flags] = started.flags
+    [run] = asked.runs
+    assert (flags.worktree, run.committing, run.bundling) == (False, "no_commit", "beside")

@@ -4,9 +4,17 @@ sent with the events a scenario gives, and the protocol's messages its scenarios
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 
+from orbit.headless.bundle_progress import Bundling
+from orbit.headless.overview_progress import Committing, Outcome, RunStart
+from orbit.headless.overview_run import OverviewRun, write_overview
 from orbit.protocol import (
     OVERVIEW,
     OVERVIEW_WRITER,
+    PLAN_TASK,
+    PLANNER,
+    PLANNER_ORIGIN,
+    AgentStarted,
+    AssistantMessage,
     Attach,
     Catalog,
     Command,
@@ -26,9 +34,12 @@ from orbit.protocol import (
     Snapshot,
     TaskChanged,
     TaskMerged,
+    TasksChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
+    TurnFinished,
+    TurnStarted,
     Welcome,
     WorkspaceEntry,
 )
@@ -46,6 +57,15 @@ AGENT = "agent-1"
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 """The commit the writer's work lands as."""
+
+PLANNER_AGENT = "agent-planner"
+"""The id of the planner's agent."""
+
+PLANNED = "Proposed the bundle's tasks."
+"""The planner's last message in its bootstrap turn."""
+
+CLIENT = "orbit-overview test"
+"""What the runs greet the control plane as."""
 
 type Answer = Callable[[str], Sequence[Event]]
 """What answers a command, by the id it was sent with: the events the control plane tells."""
@@ -208,3 +228,88 @@ class FakeConnection:
 
     async def close(self) -> None:
         self.closed = True
+
+
+def bundle_task(task_id: str, status: TaskStatus = "draft", reason: str = "") -> TaskState:
+    """The bundle task ``task_id`` the planner proposed, at ``status``, ended for ``reason``, if
+    given, its title ``Write the <task_id> concept``."""
+    spec = TaskSpec(prompt=f"Write the {task_id} concept\n\n**Where**\ndocs/")
+    return TaskState(
+        id=task_id,
+        task=spec,
+        status=status,
+        origin=PLANNER_ORIGIN,
+        reason=reason,
+        proposed_by=PLANNER,
+    )
+
+
+def bundle_changed(task_id: str, status: TaskStatus, reason: str = "") -> TaskChanged:
+    """Bundle task ``task_id`` moving to ``status``, ended for ``reason``, if given."""
+    return TaskChanged(task=bundle_task(task_id, status, reason))
+
+
+def bundle_merged(task_id: str, result: MergeResult = "merged", detail: str = "") -> TaskMerged:
+    """Bundle task ``task_id``'s work merged with ``result``, as ``detail`` says."""
+    return TaskMerged(task_id=task_id, result=result, detail=detail, commit=COMMIT)
+
+
+PLANNER_STARTED = AgentStarted(agent_id=PLANNER_AGENT, role=PLANNER, task_id=PLAN_TASK)
+"""The planner's agent starting."""
+
+
+def planner_turn(*drafts: TaskState, last: str = PLANNED) -> tuple[Event, ...]:
+    """The planner's turn, proposing ``drafts`` and saying ``last`` last, then ending."""
+    return (
+        TurnStarted(turn_id="turn-1", agent_id=PLANNER_AGENT),
+        TasksChanged(tasks=drafts),
+        AssistantMessage(turn_id="turn-1", agent_id=PLANNER_AGENT, text=last),
+        TurnFinished(turn_id="turn-1", agent_id=PLANNER_AGENT, reason="completed"),
+    )
+
+
+def proposing(*drafts: TaskState, last: str = PLANNED) -> Answer:
+    """What sending the planner a message tells: its agent starting, the command accepted, then
+    its turn proposing ``drafts`` and saying ``last`` last."""
+    return lambda command_id: (
+        PLANNER_STARTED,
+        *accept(command_id),
+        *planner_turn(*drafts, last=last),
+    )
+
+
+def in_turn(*answers: Answer) -> Answer:
+    """What answers each command sent with the next of ``answers``, and accepts any after."""
+    left = list(answers)
+    return lambda command_id: left.pop(0)(command_id) if left else accept(command_id)
+
+
+class Ran:
+    """A run of ``orbit overview`` through ``connection``, starting the run its task waits in as
+    ``start`` says, keeping its work as ``committing`` says and bootstrapping the docs bundle as
+    ``bundling`` says, the ``lines`` it said, interrupted once :attr:`interrupted` is set."""
+
+    def __init__(
+        self,
+        connection: FakeConnection,
+        start: RunStart = "start",
+        committing: Committing = "commit",
+        bundling: Bundling = "none",
+    ) -> None:
+        self.connection = connection
+        self.lines: list[str] = []
+        self.interrupted = asyncio.Event()
+        self.run = OverviewRun(
+            REPOSITORY,
+            start,
+            CLIENT,
+            self.lines.append,
+            self.interrupted,
+            connection,
+            committing,
+            bundling,
+        )
+
+    async def outcome(self) -> Outcome:
+        """How the run ended, within a few seconds."""
+        return await asyncio.wait_for(write_overview(self.connection, self.run), 5)

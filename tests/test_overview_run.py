@@ -8,17 +8,13 @@ from collections.abc import AsyncIterator, Sequence
 
 from orbit.headless.overview_progress import (
     CLOSED,
-    Committing,
     ExitCode,
     Failed,
     Interrupted,
     Landed,
-    Outcome,
-    RunStart,
     Written,
     exit_code,
 )
-from orbit.headless.overview_run import OverviewRun, write_overview
 from orbit.protocol import (
     NOT_CONFIGURED,
     NOT_CONNECTED,
@@ -43,12 +39,13 @@ from orbit.protocol import (
 )
 from tests.overview_fakes import (
     AGENT,
+    CLIENT,
     COMMIT,
-    REPOSITORY,
     SESSION,
     TASK,
     WORKSPACE,
     FakeConnection,
+    Ran,
     accept,
     answering,
     changed,
@@ -58,37 +55,11 @@ from tests.overview_fakes import (
 )
 from tests.waiting import eventually
 
-CLIENT = "orbit-overview test"
-"""What the runs greet the control plane as."""
-
 STARTED = AgentStarted(agent_id=AGENT, role=OVERVIEW_WRITER, task_id=TASK)
 """The overview writer's agent starting on its task."""
 
 QUEUED = answering(changed("pending"))
 """What firing the overview trigger tells: its writer's task queued, then the command accepted."""
-
-
-class Ran:
-    """A run of ``orbit overview`` through ``connection``, starting the run its task waits in as
-    ``start`` says and keeping its work as ``committing`` says, the ``lines`` it said, interrupted
-    once :attr:`interrupted` is set."""
-
-    def __init__(
-        self,
-        connection: FakeConnection,
-        start: RunStart = "start",
-        committing: Committing = "commit",
-    ) -> None:
-        self.connection = connection
-        self.lines: list[str] = []
-        self.interrupted = asyncio.Event()
-        self.run = OverviewRun(
-            REPOSITORY, start, CLIENT, self.lines.append, self.interrupted, connection, committing
-        )
-
-    async def outcome(self) -> Outcome:
-        """How the run ended, within a few seconds."""
-        return await asyncio.wait_for(write_overview(self.connection, self.run), 5)
 
 
 async def test_work_that_lands_says_each_step_and_where_it_landed_and_exits_0() -> None:

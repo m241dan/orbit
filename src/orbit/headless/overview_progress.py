@@ -6,6 +6,18 @@ from dataclasses import dataclass, field, replace
 from enum import Enum, IntEnum
 from typing import Literal, assert_never
 
+from orbit.headless.bundle_progress import (
+    Board,
+    Bootstrap,
+    Bootstrapped,
+    BundleFailed,
+    BundleNext,
+    Bundling,
+    find_bundle_agent,
+    follow_bundle,
+    start_bootstrap,
+    take_bundle_event,
+)
 from orbit.protocol import (
     BUSY,
     DEFAULT_RUNTIME,
@@ -13,8 +25,11 @@ from orbit.protocol import (
     OVERVIEW_WRITER,
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_USAGE_LIMIT,
+    PLAN_TASK,
+    PLANNER,
     PROTOCOL_VERSION,
     QUEUED_UNTIL_OWNED,
+    AcceptTask,
     AgentStarted,
     Attach,
     CancelAgent,
@@ -34,6 +49,7 @@ from orbit.protocol import (
     PauseReason,
     Reconnecting,
     RemoveTask,
+    RunningAgent,
     RunTasks,
     SessionStateChanged,
     Snapshot,
@@ -99,10 +115,11 @@ class Failed:
     message: str
 
 
-Leftover = Literal["kept", "removed", "waiting"]
+Leftover = Literal["kept", "removed", "waiting", "bundle"]
 """What ``orbit overview``, interrupted, left of the writer's task: the task list as it was,
-``kept``; the task still to run taken off the list, ``removed``; or the task's completed work
-waiting for a merge hold to lift, ``waiting``."""
+``kept``; the task still to run taken off the list, ``removed``; the task's completed work
+waiting for a merge hold to lift, ``waiting``; or no task, as it was bootstrapping the docs
+bundle, ``bundle``."""
 
 
 @dataclass(frozen=True)
@@ -136,10 +153,11 @@ type Item = EventEnvelope | LinkState | Interrupt | None
 """What comes to ``orbit overview`` as it waits: an event, a state its link to a control plane in
 another process moved to, the user's Ctrl+C, or ``None`` once the events end."""
 
-Phase = Literal["greeting", "attaching", "firing", "queued", "watching"]
+Phase = Literal["greeting", "attaching", "bootstrapping", "firing", "queued", "watching"]
 """Where ``orbit overview`` stands: waiting for the catalog after its ``Hello``, for the snapshot
-of the session it attached to, for the answer to its ``FireTrigger``, for the orbit that owns the
-repository to add the writer's task its trigger queued, or watching the writer's task."""
+of the session it attached to, bootstrapping the docs bundle, waiting for the answer to its
+``FireTrigger``, for the orbit that owns the repository to add the writer's task its trigger
+queued, or watching the writer's task."""
 
 _UNFINISHED: frozenset[TaskStatus] = frozenset({"pending", "running", "verifying"})
 """The statuses of a task still to run or running."""
@@ -199,7 +217,8 @@ class Overview:
     writer's ``task`` once it's known, the agent working on each task by task id, ``agents``, the
     ``step`` last said, the ``merge`` of the writer's work, once told, why its run is ``paused``,
     while it is, the ids of the tasks whose work is ``waiting_to_merge`` for merge holds to lift,
-    and whether the writer's work was said to wait, ``held``."""
+    whether the writer's work was said to wait, ``held``, whether it bootstraps the docs bundle
+    first, as ``bundling`` says, and where that stands, ``bootstrap``, while it does."""
 
     repository: str
     start: RunStart
@@ -214,6 +233,8 @@ class Overview:
     committing: Committing = "commit"
     waiting_to_merge: frozenset[str] = frozenset()
     held: Holding = "unheld"
+    bundling: Bundling = "none"
+    bootstrap: Bootstrap | None = None
 
 
 @dataclass(frozen=True)
@@ -228,7 +249,10 @@ class Next:
 
 
 def name_command(command: Command) -> str:
-    """The id ``orbit overview`` sends ``command`` with, by its type."""
+    """The id ``orbit overview`` sends ``command`` with, by its type, and by the task it accepts
+    for an ``AcceptTask``, as it sends one for each bundle task."""
+    if isinstance(command, AcceptTask):
+        return f"overview-{command.type}-{command.task_id}"
     return f"overview-{command.type}"
 
 
@@ -236,12 +260,19 @@ _FIRE_ID = name_command(FireTrigger(trigger=OVERVIEW))
 _RUN_ID = name_command(RunTasks())
 
 
-def begin(repository: str, start: RunStart, client: str, committing: Committing = "commit") -> Next:
+def begin(
+    repository: str,
+    start: RunStart,
+    client: str,
+    committing: Committing = "commit",
+    bundling: Bundling = "none",
+) -> Next:
     """What ``orbit overview`` on the workspace at ``repository``, starting the run its task
-    waits in as ``start`` says and keeping its work as ``committing`` says, does first: say
-    ``Hello`` as ``client``."""
+    waits in as ``start`` says, keeping its work as ``committing`` says and bootstrapping the docs
+    bundle first as ``bundling`` says, does first: say ``Hello`` as ``client``."""
     hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
-    return Next(Overview(repository, start, committing=committing), (hello,))
+    overview = Overview(repository, start, committing=committing, bundling=bundling)
+    return Next(overview, (hello,))
 
 
 def exit_code(outcome: Outcome) -> ExitCode:
@@ -289,6 +320,8 @@ def _word_written(committing: Committing) -> str:
 def _word_interruption(agent: str | None, leftover: Leftover) -> str:
     """What says the user interrupted ``orbit overview``, stopping the writer's ``agent``, if one
     was running, or else leaving its task as ``leftover`` says."""
+    if leftover == "bundle":
+        return "Interrupted while bootstrapping the docs bundle; the overview wasn't written."
     if agent is not None:
         return "Interrupted: the overview writer was stopped, its work kept as a stopped task's."
     if leftover == "waiting":
@@ -351,7 +384,10 @@ def _stop_writer(state: Overview) -> Next:
     """``orbit overview`` at ``state`` ending on the user's Ctrl+C: leaving the writer's completed
     work waiting for a merge hold to lift, as nothing is left to stop; else stopping the writer's
     agent, if one is known, or else taking the writer's task off the list while it's still to
-    run, so it doesn't write the overview later anyway."""
+    run, so it doesn't write the overview later anyway; while bootstrapping the docs bundle,
+    stopping the agent working on it, if one is known."""
+    if state.bootstrap is not None:
+        return _stop_bootstrap(state, state.bootstrap)
     if _is_writer_done(state):
         return Next(state, outcome=Interrupted(None, "waiting"))
     agent = None if state.task is None else state.agents.get(state.task)
@@ -361,6 +397,15 @@ def _stop_writer(state: Overview) -> Next:
     if pending is None:
         return Next(state, outcome=Interrupted(None))
     return Next(state, (RemoveTask(task_id=pending),), outcome=Interrupted(None, "removed"))
+
+
+def _stop_bootstrap(state: Overview, bootstrap: Bootstrap) -> Next:
+    """``orbit overview`` at ``state`` ending on the user's Ctrl+C while bootstrapping the docs
+    bundle at ``bootstrap``: stopping the agent working on it, the planner's or a bundle task's,
+    if one is known."""
+    agent = find_bundle_agent(bootstrap, state.tasks.values(), state.agents)
+    commands = () if agent is None else (CancelAgent(agent_id=agent),)
+    return Next(state, commands, outcome=Interrupted(agent, "bundle"))
 
 
 def _is_writer_done(state: Overview) -> bool:
@@ -400,17 +445,57 @@ def _take_task_event(state: Overview, event: Event) -> Next:
         case TaskChanged(task=task):
             return _follow_tasks(replace(state, tasks={**state.tasks, task.id: task}))
         case AgentStarted(task_id=task_id, agent_id=agent_id):
-            return Next(replace(state, agents={**state.agents, task_id: agent_id}))
+            started = replace(state, agents={**state.agents, task_id: agent_id})
+            return _take_bundle_event(started, event)
         case TaskMerged():
             return _take_merge(state, event)
         case _:
-            return Next(state)
+            return _take_bundle_event(state, event)
+
+
+def _take_bundle_event(state: Overview, event: Event) -> Next:
+    """What ``orbit overview`` at ``state`` does on ``event`` while it bootstraps the docs
+    bundle; nothing otherwise."""
+    if state.bootstrap is None:
+        return Next(state)
+    return _carry_bootstrap(state, take_bundle_event(state.bootstrap, event, _list_board(state)))
+
+
+def _list_board(state: Overview) -> Board:
+    """The task list of the session ``orbit overview`` at ``state`` views."""
+    return Board(state.tasks, state.waiting_to_merge)
+
+
+def _carry_bootstrap(state: Overview, bundle: BundleNext) -> Next:
+    """``orbit overview`` at ``state`` doing what bootstrapping the docs bundle does next,
+    ``bundle``: ending as it failed, or firing the overview trigger once it's done."""
+    carried = Next(replace(state, bootstrap=bundle.bootstrap), bundle.commands, bundle.lines)
+    match bundle.end:
+        case None:
+            return carried
+        case BundleFailed(message=message):
+            return replace(carried, outcome=Failed(message))
+        case Bootstrapped():
+            return _follow_on(carried, lambda done: _fire(replace(done, bootstrap=None)))
+        case _:
+            assert_never(bundle.end)
+
+
+def _follow_bootstrap(state: Overview) -> Next:
+    """What ``orbit overview`` at ``state`` does as the task list stands now, while it
+    bootstraps the docs bundle, or as the writer's task stands otherwise."""
+    if state.bootstrap is None:
+        return _follow_task(state)
+    return _carry_bootstrap(state, follow_bundle(state.bootstrap, _list_board(state)))
 
 
 def _take_merge(state: Overview, merge: TaskMerged) -> Next:
     """What ``orbit overview`` at ``state`` does on ``merge`` of a task's work: says the writer's
     is landing, noting how it merged, then ends if its task completed already, as work held back
-    by a merge hold merges after it did."""
+    by a merge hold merges after it did; while bootstrapping the docs bundle, it's a bundle task's
+    merge."""
+    if state.bootstrap is not None:
+        return _take_bundle_event(state, merge)
     if merge.task_id != state.task:
         return Next(state)
     return _follow_on(_step(replace(state, merge=merge), Step.LANDING), _follow_task)
@@ -444,8 +529,8 @@ def _take_catalog(state: Overview, workspaces: Sequence[WorkspaceEntry]) -> Next
 
 def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
     """What ``orbit overview`` at ``state`` does on ``snapshot`` of the session it views: take its
-    tasks, agents, work waiting to merge and pause, then fire the overview trigger once
-    attached, or else follow the writer's task."""
+    tasks, agents, work waiting to merge and pause, then, once attached, bootstrap the docs
+    bundle if it's to or else fire the overview trigger, or else follow what it's following."""
     summary = snapshot.session
     viewed = replace(
         state,
@@ -455,7 +540,21 @@ def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
         waiting_to_merge=frozenset(snapshot.waiting_to_merge),
     )
     paused = _note_pause(viewed, summary.paused_for, summary.paused_runtime)
-    return _follow_on(paused, _fire if state.phase == "attaching" else _follow_tasks)
+    if state.phase != "attaching":
+        return _follow_on(paused, _follow_tasks)
+    return _follow_on(paused, lambda attached: _start_work(attached, snapshot.agents))
+
+
+def _start_work(state: Overview, agents: Iterable[RunningAgent]) -> Next:
+    """``orbit overview`` at ``state``, just attached to a session where ``agents`` run,
+    bootstrapping the docs bundle first if it's to, else firing the overview trigger."""
+    if state.bundling == "none":
+        return _fire(state)
+    planner = next(
+        (a.agent_id for a in agents if a.role == PLANNER and a.task_id == PLAN_TASK), None
+    )
+    bundle = start_bootstrap(state.bundling, _list_board(state), planner)
+    return _carry_bootstrap(replace(state, phase="bootstrapping"), bundle)
 
 
 def _fire(state: Overview) -> Next:
@@ -507,9 +606,9 @@ def _watch_writer(state: Overview, disposition: Disposition) -> Next:
 def _follow_tasks(state: Overview) -> Next:
     """What ``orbit overview`` at ``state`` does as the task list stands now: pick up the
     writer's task once one is to run or running, while waiting for the trigger orbit queued until
-    it owns the repository, or else follow the writer's task."""
+    it owns the repository, or else follow the bundle tasks or the writer's task."""
     if state.phase != "queued":
-        return _follow_task(state)
+        return _follow_bootstrap(state)
     writer = _find_writer_task(state.tasks.values())
     return Next(state) if writer is None else _follow_writer(state, writer)
 
@@ -596,7 +695,7 @@ def _take_session_state(state: Overview, changed: SessionStateChanged) -> Next:
         return Next(state)
     tracked = replace(state, waiting_to_merge=frozenset(changed.waiting_to_merge))
     return _follow_on(
-        _note_pause(tracked, changed.paused_for, changed.paused_runtime), _follow_task
+        _note_pause(tracked, changed.paused_for, changed.paused_runtime), _follow_bootstrap
     )
 
 

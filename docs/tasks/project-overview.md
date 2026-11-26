@@ -53,5 +53,6 @@ Firing `overview` while the project's config disables the `overview-writer` is r
 
 From the command line, [`orbit overview`](overview-command.md) fires the trigger and waits for the
 writer's work to land, handing it to the `orbit serve` running, or running orbit itself where none
-is. The [project overview plan](../plans/00055-feature-project-overview.md) records the
-requirements.
+is; run itself in a project without a docs bundle, it first has the planner bootstrap one, in one
+turn at the `autonomous` depth whose drafts it accepts and runs, unless `--no-bundle`. The
+[project overview plan](../plans/00055-feature-project-overview.md) records the requirements.

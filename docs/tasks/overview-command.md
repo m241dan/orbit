@@ -1,7 +1,7 @@
 ---
 type: concept
 title: orbit overview
-description: Writing the project overview from the command line, handed to the orbit serve running or run in-process in a session named overview, uncommitted with --no-commit, with its progress lines, pauses, Ctrl+C and exit codes.
+description: Writing the project overview from the command line, handed to the orbit serve running or run in-process in a session named overview, bootstrapping a docs bundle first where there's none unless --no-bundle, uncommitted with --no-commit, with its progress lines, pauses, Ctrl+C and exit codes.
 covers:
   - src/orbit/cli/overview.py
   - src/orbit/headless/*.py
@@ -51,6 +51,38 @@ Either way it fires the `overview` trigger with `FireTrigger`, sending only comm
 already has, and follows the `overview-writer` task still to run or running, the one it queued,
 or the one already queued if firing queued nothing new.
 
+## Bootstrapping the docs bundle
+
+Run in-process in a project without a docs bundle, no `docs/index.md`, `orbit overview` has the
+planner bootstrap one, as its next plan would (see [Plan records and the docs
+bundle](../planning/plan-records.md)), before the overview is written, so the writer works from
+the bundle as well as the code. In the `overview` session, once
+attached, it sends `SetPlannerDepth` with the `autonomous` depth (see [How deep the planner
+asks](../planning/depth.md)), then sends the planner, with `SendMessage`, `Bootstrap this
+project's docs bundle; build it beside the existing docs.` The planner plans the bundle in that
+one turn, asking nothing, and proposes its bootstrap tasks as drafts. When the planner's turn
+ends, its `TurnFinished` from the planner's agent, the one `AgentStarted` names for the planner's
+role, `orbit overview` accepts every draft the planner proposed in that turn with `AcceptTask`,
+then starts the run with `RunTasks`. The bundle tasks run as ordinary verified tasks, their work
+landing as any task's does (see [How work lands](landing.md)); once every one has landed, or been
+written in place, it fires the `overview` trigger as below. It sends only commands the protocol
+already has, and touches no other session's planner.
+
+`--convert-docs` asks the planner to `Bootstrap this project's docs bundle; convert the existing
+docs into it.` instead, rewriting the project's existing docs as the bundle rather than leaving
+them as they are beside it. `--no-bundle` skips the bootstrap: nothing is sent to the planner, the
+overview trigger fires straight away and the writer works from the code. `--convert-docs` with
+`--no-bundle` is a usage error, exiting with status 2: `--convert-docs converts the existing docs
+into a bundle; drop --no-bundle.` With `docs/index.md` present neither flag changes anything.
+
+It doesn't bootstrap a bundle when handing off: when an `orbit serve` is running here and the
+project has no bundle, it sends that orbit nothing, prints `An orbit is running on this project;
+plan the docs bundle there, or run orbit overview --no-bundle.` and exits with status 1. With
+`--no-bundle` it hands the overview off as usual.
+
+With `--no-commit` the bundle tasks run without a worktree too, so the bundle is written into
+the working tree uncommitted, as the page is.
+
 ## --no-commit
 
 `orbit overview --no-commit` writes the page into the working tree uncommitted, as a run outside
@@ -62,7 +94,16 @@ with status 1.
 
 ## What it prints
 
-One plain line per step of the writer's task, as it begins: `Writing the overview…` while the
+While bootstrapping the docs bundle, it prints `Planning the docs bundle…` as it asks the
+planner, `Running <n> bundle tasks…` once it has accepted the planner's drafts, and `Done:
+<title>` as each bundle task's work lands or is written, its title the first line of its
+prompt. A bundle task that ends undone, such as one that gives up, fails verification, fails or
+is stopped, or whose work doesn't land, ends the command without writing the overview, printing
+which and why, such as `The bundle task "<title>" gave up: <reason>` or `The bundle task
+"<title>" didn't land: <detail>`. A planner turn that proposes no drafts prints `The planner
+proposed no bundle tasks: <its last message>`.
+
+Then one plain line per step of the writer's task, as it begins: `Writing the overview…` while the
 writer runs, `Verifying…` while the verification steps check its work, and `Landing…` once its
 commit is merged; a step the task goes back to, such as writing again after a failed check, is
 said again. When a [merge hold](../verification/merge-holds.md) is on as the task completes,
@@ -97,7 +138,12 @@ with escape sequences, such as rewriting earlier lines or writing to the clipboa
 
 ## Ctrl+C
 
-Ctrl+C stops the writer's agent with `CancelAgent`, as orbit stops a task, its work kept as a
+While bootstrapping the docs bundle, Ctrl+C stops the agent at work with `CancelAgent`, the
+planner's while it plans or the running bundle task's, if one is known, and prints `Interrupted
+while bootstrapping the docs bundle; the overview wasn't written.` Bundle tasks that already
+landed stay landed.
+
+Otherwise, Ctrl+C stops the writer's agent with `CancelAgent`, as orbit stops a task, its work kept as a
 stopped task's (see [Running the task list](runs.md)), and prints `Interrupted: the overview
 writer was stopped, its work kept as a stopped task's.` It takes the agent from the session's
 snapshot or from the `AgentStarted` that follows. While the writer's task is still pending, as
@@ -116,6 +162,6 @@ gives up a pause the same way, and exits 130 in every case.
 | Status | When |
 |---|---|
 | 0 | The overview landed, after any merge hold lifted, or was written in place outside git or with `--no-commit`. |
-| 1 | It failed: the task ended undone, its work couldn't land or stopped waiting on a merge hold without landing, the trigger was refused, or the connection failed; or `--no-commit` was refused, an orbit serve running here. |
+| 1 | It failed: the task ended undone, its work couldn't land or stopped waiting on a merge hold without landing, the trigger was refused, or the connection failed; a bundle task failed or the planner proposed none; or `--no-commit`, or a project without a bundle, was refused, an orbit serve running here. |
 | 130 | Ctrl+C interrupted it. |
-| 2 | It couldn't start: a workspace that doesn't exist, or a server found here whose token, user config or certificates can't be used. |
+| 2 | It couldn't start: `--convert-docs` with `--no-bundle`, a workspace that doesn't exist, or a server found here whose token, user config or certificates can't be used. |

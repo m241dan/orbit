@@ -2,6 +2,16 @@
 
 ## 2026-11-26
 
+- A standalone `orbit overview` in a project without a docs bundle bootstraps one first: it sets
+  the `overview` session's planner to the `autonomous` depth, asks it to build the bundle beside
+  the existing docs (or, with `--convert-docs`, to convert them), accepts every draft its turn
+  proposed, runs them as ordinary verified tasks, printing `Planning the docs bundle…`,
+  `Running <n> bundle tasks…` and `Done: <title>` for each, then writes the overview. A bundle
+  task that fails, or a turn that proposes nothing, exits 1 without writing it. `--no-bundle`
+  skips the bootstrap; handing off to a running orbit without a bundle is refused, and
+  `--convert-docs --no-bundle` is a usage error. The project overview plan is done
+  ([orbit overview](tasks/overview-command.md)).
+
 - The planner has a fourth depth, `autonomous`, for orbit's own headless runs: it asks nothing,
   settles each decision with its own recommendation, preferring the least destructive, proposes
   in the same turn and closes with one line listing the decisions it made

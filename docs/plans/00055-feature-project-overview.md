@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Project overview requirements
-status: in-progress
+status: done
 date: 2026-11-26
 ---
 
