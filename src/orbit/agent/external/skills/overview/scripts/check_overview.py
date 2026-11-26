@@ -4,7 +4,7 @@ and list every problem with it.
 Run as ``python check_overview.py [path]``, the path defaulting to ``docs/overview.html``. The
 page passes when it exists, is at most 5,000,000 bytes, is UTF-8 HTML with a ``<title>``
 outside inline SVG holding more than whitespace, has an element with each required id, and loads
-nothing over the network: no ``http://``, ``https://`` or ``//`` URL in
+nothing over the network: no remote URL in
 
 - a ``src``, ``poster``, ``data`` or ``background`` attribute;
 - any candidate of a ``srcset`` or ``imagesrcset``;
@@ -12,8 +12,16 @@ nothing over the network: no ``http://``, ``https://`` or ``//`` URL in
   ``<image>``, ``<use>`` and ``<feImage>`` included;
 - the URL of a ``<meta http-equiv="refresh">``'s ``content``, after its delay and a ``;``, ``,``
   or whitespace;
-- a CSS ``url(...)`` or ``@import`` in a ``<style>`` or a ``style`` attribute, read with its
-  escapes decoded.
+- a CSS ``url(...)``, ``@import`` or string argument of ``image-set()`` or
+  ``-webkit-image-set()``, in a ``<style>`` or a ``style`` attribute, read with its escapes
+  decoded;
+- the page an ``<iframe srcdoc>`` holds, checked the same way.
+
+A URL is judged as a browser parses it: stripped of C0 controls and spaces at either end, with
+tabs and newlines removed and backslashes read as slashes, it's remote when it starts with
+``//`` or its scheme is ``http`` or ``https``, with or without slashes, so ``ht&#9;tps://``,
+``\\\\host/`` and ``https:host/`` all count. A problem names the URL as written, less the
+characters a browser ignores in it.
 
 Links out, ``<a href>`` and ``<area href>``, are allowed, and so are local paths, ``data:`` URIs
 and ``#fragment`` references.
@@ -46,9 +54,18 @@ REQUIRED_IDS = (
 )
 """The ids of the required core's elements, in the order they're reported missing."""
 
-REMOTE = re.compile(r"\s*(?:https?:)?//", re.IGNORECASE)
-"""The start of a URL that loads over the network: an http or https one, or a scheme-relative
-one."""
+REMOTE = re.compile(r"https?:|//", re.IGNORECASE)
+"""The start of a parsed URL that loads over the network: an http or https one, with or without
+slashes, or a scheme-relative one."""
+
+URL_EDGES = "".join(chr(code) for code in range(0x21))
+"""The C0 control characters and the space, which a browser strips from either end of a URL."""
+
+URL_IGNORED = str.maketrans(dict.fromkeys("\t\n\r"))
+"""Tab, line feed and carriage return, which a browser removes from anywhere in a URL."""
+
+URL_SLASHES = str.maketrans("\\", "/")
+"""The backslash, which a browser reads as a slash in an http, https or file URL."""
 
 SOURCE_ATTRIBUTES = frozenset({"src", "poster", "data", "background"})
 """The attributes that load the one URL they hold, on any element."""
@@ -79,10 +96,23 @@ SURROGATES = range(0xD800, 0xE000)
 """The code points reserved for UTF-16 surrogates, which name no character."""
 
 CSS_SOURCES = (
-    re.compile(r"""url\(\s*['"]?([^'")\s]*)""", re.IGNORECASE),
+    re.compile(r"""url\(\s*['"]?([^'")]*)""", re.IGNORECASE),
     re.compile(r"""@import\s+['"]([^'"]*)""", re.IGNORECASE),
 )
-"""What CSS loads, each URL in the first group: a ``url(...)``, and an ``@import`` of a string."""
+"""What CSS loads, each URL in the first group: a ``url(...)``, and an ``@import`` of a string.
+An unquoted ``url(...)`` runs to its ``)``, since a decoded escape may have put a tab in it."""
+
+IMAGE_SET = re.compile(
+    r"""image-set\(((?:"[^"]*"|'[^']*'|\((?:"[^"]*"|'[^']*'|[^()'"])*\)|[^()'"])*)""",
+    re.IGNORECASE,
+)
+"""The arguments of an ``image-set()`` or ``-webkit-image-set()``, in the first group: up to its
+closing ``)`` or the end of the CSS, past strings and parenthesised functions such as
+``url(...)``."""
+
+IMAGE_SET_ARGUMENT = re.compile(r""""([^"]*)"|'([^']*)'|\((?:"[^"]*"|'[^']*'|[^()'"])*\)""")
+"""A string in an ``image-set()``'s arguments, its text in the first or second group, or a
+parenthesised function's arguments, matched only to skip the strings inside them."""
 
 type Tag = tuple[str, dict[str, str]]
 """A start tag: its name, and its attributes' values by name, empty for one without a value."""
@@ -173,32 +203,61 @@ def find_html_problems(page: PageReader) -> list[str]:
     ids = {attrs.get("id") for _, attrs in page.tags}
     return [
         *([] if titled else ["has no <title>"]),
-        *find_attribute_loads(page),
-        *find_css_loads(page),
+        *find_network_loads(page),
         *(f"has no element with id {name}" for name in REQUIRED_IDS if name not in ids),
     ]
 
 
+def find_network_loads(page: PageReader) -> list[str]:
+    """Each load over the network in ``page``, as a problem: its attributes' first, then its
+    CSS's."""
+    return [*find_attribute_loads(page), *find_css_loads(page)]
+
+
 def find_attribute_loads(page: PageReader) -> list[str]:
-    """Each attribute in ``page`` that loads over the network, in order, as a problem naming its
-    tag, its name and its URL."""
-    return [
-        f"<{tag} {name}> loads {url.strip()} from the network"
-        for tag, attrs in page.tags
+    """Each load over the network by the start tags in ``page``, in order, as a problem."""
+    return [problem for tag, attrs in page.tags for problem in find_tag_loads(tag, attrs)]
+
+
+def find_tag_loads(tag: str, attrs: dict[str, str]) -> list[str]:
+    """Each load over the network by the start tag ``tag`` with ``attrs``: each attribute's, as a
+    problem naming its tag, its name and its URL, then each in the page its ``srcdoc`` holds,
+    as that page's problem in the ``srcdoc``."""
+    sources = [
+        f"<{tag} {name}> loads {show_url(url)} from the network"
         for name, url in list_sources(tag, attrs)
-        if REMOTE.match(url)
+        if is_remote(url)
     ]
+    framed = find_network_loads(read_tags(attrs["srcdoc"])) if "srcdoc" in attrs else []
+    return [*sources, *(f"in <{tag} srcdoc>, {problem}" for problem in framed)]
 
 
 def find_css_loads(page: PageReader) -> list[str]:
     """Each URL the CSS in ``page`` loads over the network, as a problem naming where: the
     ``<style>`` elements' first, then the ``style`` attributes'."""
     return [
-        f"CSS in {where} loads {url} from the network"
+        f"CSS in {where} loads {show_url(url)} from the network"
         for where, css in list_styles(page)
         for url in find_css_urls(css)
-        if REMOTE.match(url)
+        if is_remote(url)
     ]
+
+
+def is_remote(url: str) -> bool:
+    """Whether ``url`` loads over the network, judged on it as a browser parses it."""
+    return REMOTE.match(parse_url(url)) is not None
+
+
+def parse_url(url: str) -> str:
+    """``url`` as a browser's URL parser reads it: stripped of C0 controls and spaces at either
+    end, with tabs and newlines removed and backslashes read as slashes."""
+    return show_url(url).translate(URL_SLASHES)
+
+
+def show_url(url: str) -> str:
+    """``url`` as written, less what a browser ignores in it: the C0 controls and spaces at either
+    end, and tabs and newlines anywhere, so a problem naming it stays on one line."""
+    return url.strip(URL_EDGES).translate(URL_IGNORED)
 
 
 def list_styles(page: PageReader) -> list[tuple[str, str]]:
@@ -247,11 +306,25 @@ def list_refresh_sources(tag: str, attrs: dict[str, str]) -> list[tuple[str, str
 
 
 def find_css_urls(css: str) -> Iterator[str]:
-    """Each URL the CSS ``css`` loads, through ``url(...)`` or ``@import``, with its escapes
-    decoded."""
+    """Each URL the CSS ``css`` loads, with its escapes decoded: through ``url(...)``, then
+    ``@import``, then a string argument of an ``image-set()``."""
     decoded = CSS_ESCAPE.sub(decode_css_escape, css)
     for pattern in CSS_SOURCES:
         yield from (match.group(1) for match in pattern.finditer(decoded))
+    yield from find_image_set_urls(decoded)
+
+
+def find_image_set_urls(css: str) -> list[str]:
+    """The string arguments of each ``image-set()`` or ``-webkit-image-set()`` in the decoded CSS
+    ``css``, leaving out the strings inside its functions, such as ``url("…")``, which
+    ``CSS_SOURCES`` finds."""
+    return [
+        text
+        for image_set in IMAGE_SET.finditer(css)
+        for argument in IMAGE_SET_ARGUMENT.finditer(image_set.group(1))
+        for text in (argument.group(1), argument.group(2))
+        if text is not None
+    ]
 
 
 def decode_css_escape(escape: re.Match[str]) -> str:

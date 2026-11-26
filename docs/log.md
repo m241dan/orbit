@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- `check_overview.py` judges a URL as a browser parses it, stripping C0 controls and spaces from
+  its ends, removing tabs and newlines and reading `\` as `/`, so `ht&#9;tps://`, `\\host/` and
+  `https:host/` fail as remote; it also checks the page an `<iframe srcdoc>` holds and the string
+  arguments of CSS `image-set()` ([The overview skill](skills/overview.md)).
+
 - `check_overview.py` reads a meta refresh's URL after whitespace as well as `;` or `,`, so
   `content="0 https://example.com/"` fails as loading from the network
   ([The overview skill](skills/overview.md)).

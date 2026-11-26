@@ -314,6 +314,60 @@ def test_a_page_missing_a_required_id_fails_naming_it(
             r"<div style='background: url(\68 ttps://example.com/bg.png)'></div>",
             "CSS in <div style> loads https://example.com/bg.png from the network",
         ),
+        (
+            '<img src="ht&#9;tps://x.example/a.png" alt="">',
+            "<img src> loads https://x.example/a.png from the network",
+        ),
+        (
+            '<img src="https://x.exa&#10;mple/a.png" alt="">',
+            "<img src> loads https://x.example/a.png from the network",
+        ),
+        (
+            r"<style>.a { background: url(ht\9 tps://x.example/a.png); }</style>",
+            "CSS in <style> loads https://x.example/a.png from the network",
+        ),
+        (
+            r'<img src="\\x.example/a.png" alt="">',
+            r"<img src> loads \\x.example/a.png from the network",
+        ),
+        (
+            r'<img src="https:\\x.example/a.png" alt="">',
+            r"<img src> loads https:\\x.example/a.png from the network",
+        ),
+        (
+            '<img src="https:x.example/a.png" alt="">',
+            "<img src> loads https:x.example/a.png from the network",
+        ),
+        (
+            '<img src="&#1;https://x.example/a.png" alt="">',
+            "<img src> loads https://x.example/a.png from the network",
+        ),
+        (
+            '<img src="\x01https://x.example/a.png\x00 " alt="">',
+            "<img src> loads https://x.example/a.png from the network",
+        ),
+        (
+            '<iframe srcdoc="&lt;img src=https://x.example/a.png&gt;"></iframe>',
+            "in <iframe srcdoc>, <img src> loads https://x.example/a.png from the network",
+        ),
+        (
+            '<iframe srcdoc="&lt;style&gt;a { background: url(//x.example/a.png) }'
+            '&lt;/style&gt;"></iframe>',
+            "in <iframe srcdoc>, CSS in <style> loads //x.example/a.png from the network",
+        ),
+        (
+            '<style>.a { background: image-set("https://x.example/a.png" 1x); }</style>',
+            "CSS in <style> loads https://x.example/a.png from the network",
+        ),
+        (
+            "<div style=\"background: -webkit-image-set('a.png' 1x, 'https://x.example/b.png' 2x)"
+            '"></div>',
+            "CSS in <div style> loads https://x.example/b.png from the network",
+        ),
+        (
+            '<style>.a { background: image-set(url("a(1).png") 1x, "//x.example/b.png" 2x</style>',
+            "CSS in <style> loads //x.example/b.png from the network",
+        ),
     ],
 )
 def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
@@ -347,6 +401,12 @@ def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
         '<meta http-equiv="refresh" content="0; url=overview.html">',
         '<meta name="description" content="0; url=https://example.com/">',
         r"<style>.hero { background: url(\23 gradient); }</style>",
+        '<iframe srcdoc="&lt;img src=a.png&gt;&lt;a href=https://example.com/&gt;x&lt;/a&gt;">'
+        "</iframe>",
+        '<style>.a { background: image-set("a.png" 1x, "data:image/png;base64,AAAA" 2x); }</style>',
+        '<style>.a { background: image-set(url("a.png") type("image/png") 1x); }</style>',
+        '<img src="a\\b.png" alt="">',
+        '<img src=" #frag" alt="">',
     ],
 )
 def test_local_and_inline_sources_and_links_out_pass(

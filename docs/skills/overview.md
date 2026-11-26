@@ -47,8 +47,9 @@ per problem:
 | It's over 5,000,000 bytes | `is 5,000,001 bytes, over the 5,000,000-byte cap` |
 | It isn't UTF-8 | `isn't UTF-8 text` |
 | It has no `<title>` outside inline SVG holding more than whitespace | `has no <title>` |
-| An attribute loads an `http://`, `https://` or `//` URL (see below) | `<script src> loads https://cdn… from the network` |
-| A CSS `url(...)` or `@import` in a `<style>` or `style` attribute does, read with its escapes decoded, so `url(\68ttps://…)` counts | `CSS in <style> loads https://… from the network` |
+| An attribute loads a remote URL (see below) | `<script src> loads https://cdn… from the network` |
+| A CSS `url(...)`, `@import` or string argument of `image-set()` or `-webkit-image-set()` in a `<style>` or `style` attribute does, read with its escapes decoded, so `url(\68ttps://…)` counts | `CSS in <style> loads https://… from the network` |
+| The page an `<iframe srcdoc>` holds loads one, checked the same way | `in <iframe srcdoc>, <img src> loads https://… from the network` |
 | A required id is missing | `has no element with id overview-reference` |
 
 The attributes that load are:
@@ -60,6 +61,12 @@ The attributes that load are:
   SVG's `<image href>`, `<use href>` and `<feImage href>` (named `<feimage href>`);
 - the URL after the delay in a `<meta http-equiv="refresh">`'s `content`, separated from it by
   `;`, `,` or whitespace as browsers accept, with or without `url=`, named `<meta content>`.
+
+A URL is judged as a browser's URL parser reads it: stripped of C0 controls and spaces at either
+end, with tabs and newlines removed anywhere and each `\` read as `/`, it's remote when it starts
+with `//` or its scheme is `http` or `https`, with or without slashes. So `ht&#9;tps://…`,
+`\\host/…`, `https:\\host/…`, `https:host/…` and a leading `&#1;` all count. A problem names
+the URL as written, less the controls, spaces, tabs and newlines a browser ignores in it.
 
 Links out, `<a href="https://…">` and `<area href>`, are allowed, and so are local paths,
 `data:` URIs and `#fragment` references such as `<use href="#icon">`.
