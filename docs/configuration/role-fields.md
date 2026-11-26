@@ -36,11 +36,12 @@ may report blocking findings, how hard its agents think and what they run on:
   `report_finding` (see [Findings](../reviews/findings.md)); left out, they may report only
   `normal` ones.
 - `effort`: how hard its agents think (see [Effort](effort.md)).
-- `depth`: how deep the planner's questions go: `technical`, `behaviour` or `product` (see
+- `depth`: how deep the planner's questions go: `technical`, `behaviour`, `product` or
+  `autonomous`, at which it asks nothing and applies its own recommendations (see
   [How deep the planner asks](../planning/depth.md)); left out, `behaviour`, and your own
   `config.toml`'s `[roles.planner] depth` wins over it. Only `[roles.planner]` may set it: on any
   other role, built in or your own, it's refused (`roles: the role 'coder' can't set depth: depth
-  applies only to the planner`), and any other value is refused, listing those three.
+  applies only to the planner`), and any other value is refused, listing those four.
 - `runtime`: the runtime its agents run on (see [A role's runtime](runtime.md)).
 - `consults`: the other conversational roles a conversational role may consult, by name; none by
   default, but the built-in `planner` consults the `experimenter` (see

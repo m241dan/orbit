@@ -2,6 +2,10 @@
 
 ## 2026-11-26
 
+- The configuration concepts list `autonomous` among the depths `[roles.planner] depth` takes,
+  and say a refused value lists the four ([A role's fields](configuration/role-fields.md),
+  [Your machine's model, effort and runtime](configuration/user-layer.md)).
+
 - A standalone `orbit overview` in a project without a docs bundle bootstraps one first: it sets
   the `overview` session's planner to the `autonomous` depth, asks it to build the bundle beside
   the existing docs (or, with `--convert-docs`, to convert them), accepts every draft its turn

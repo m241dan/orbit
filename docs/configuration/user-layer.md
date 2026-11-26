@@ -54,8 +54,8 @@ the file, the key and that it belongs in the project's `.orbit/config.toml`, so 
 turn off a project's verification; so is any other field in `[roles]` itself. `depth` in
 `[roles]`, or in a `[roles.<name>]` for any role but the planner, built in or your own, is
 refused, naming the file and the key (`roles.coder.depth: depth applies only to the planner`).
-`effort` takes the levels a role's does, and `depth` takes `technical`, `behaviour` and `product`;
-any other value of either is refused, listing them; `runtime` takes the runtimes this version of
+`effort` takes the levels a role's does, and `depth` takes `technical`, `behaviour`, `product`
+and `autonomous`; any other value of either is refused, listing them; `runtime` takes the runtimes this version of
 orbit knows, and any other is refused, naming the key (`roles.runtime = "nope": this version of
 orbit knows the runtimes claude, kiro.`). A `[roles.<name>]` table names its role as a project's
 does, with a plain name of letters, digits, `-` and `_`, and one that doesn't is refused, naming
