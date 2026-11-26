@@ -31,7 +31,7 @@ it. A project changes the fields it sets of any of them (see
 | `super-fix-review` | `task_landed` | `review = "batch"` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
 | `startup-check` | `session_started` | `verification = "configured"` | runs the task checks, `checks = "task-checks"` | |
 | `startup-fix` | `startup_check_failed` | every one | a `coder` task, from `startup-fix.md` | `draft = true` |
-| `overview` | `manual` | fired by hand | an `overview-writer` task, from `overview.md` | guard `not-queued`, `manual = true` and `label = "Update overview"`, `tab = "overview"` |
+| `overview` | `manual` | fired by hand | an `overview-writer` task, from `overview.md` | guard `not-queued`, `manual = true` and `label = "Update overview"` (`ctrl+a`), `tab = "overview"` |
 
 No shipped trigger sets `paths`, is scheduled, or listens on `task_finished` or `set_finished`.
 What the lens reviews, the merge passes, the super review, the knowledge review and the knowledge sweep do is in

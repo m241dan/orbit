@@ -22,6 +22,7 @@ type ActionName = Literal[
     "super_review",
     "knowledge_review",
     "knowledge_sweep",
+    "update_overview",
     "release_hold",
     "pick_model",
     "pick_tool_access",

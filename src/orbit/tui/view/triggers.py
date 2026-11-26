@@ -3,10 +3,21 @@
 from collections.abc import Iterable, Mapping
 from types import MappingProxyType
 
-from orbit.protocol import KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, SUPER_REVIEW, TriggerEntry
+from orbit.protocol import (
+    KNOWLEDGE_REVIEW,
+    KNOWLEDGE_SWEEP,
+    OVERVIEW,
+    SUPER_REVIEW,
+    TriggerEntry,
+)
 
 TRIGGER_KEYS: Mapping[str, str] = MappingProxyType(
-    {"ctrl+g": SUPER_REVIEW, "ctrl+d": KNOWLEDGE_REVIEW, "ctrl+u": KNOWLEDGE_SWEEP}
+    {
+        "ctrl+g": SUPER_REVIEW,
+        "ctrl+d": KNOWLEDGE_REVIEW,
+        "ctrl+u": KNOWLEDGE_SWEEP,
+        "ctrl+a": OVERVIEW,
+    }
 )
 """The trigger each key fires, by name."""
 

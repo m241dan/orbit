@@ -6,6 +6,7 @@ covers:
   - src/orbit/tui/app.py
   - src/orbit/tui/footer.py
   - src/orbit/tui/view/navigation.py
+  - src/orbit/tui/view/triggers.py
 ---
 
 # Keys
@@ -28,6 +29,7 @@ The keys the app answers to:
 | `ctrl+g` | Ask for a super review of the whole codebase now (works while tasks run; hidden while the `style-reviewer`, `drift-reviewer` and `scaling-reviewer` are all disabled) |
 | `ctrl+d` | Ask for a knowledge review of the docs bundle now (works while tasks run; hidden while the `knowledge-review` trigger or the `knowledge-reviewer` is disabled; not while typing, where it deletes the character after the cursor; see [Knowledge reviews](../reviews/knowledge-reviews.md)) |
 | `ctrl+u` | Ask for a knowledge sweep of every concept and plan now (works while tasks run; hidden while the `knowledge-sweep` trigger or the `knowledge-reviewer` is disabled; not while typing, where it deletes to the start of the line; see [Knowledge sweeps](../reviews/knowledge-sweeps.md)) |
+| `ctrl+a` | Ask for the project overview to be updated now, queuing an `overview-writer` task (works while tasks run; hidden while the `overview` trigger or the `overview-writer` is disabled; not while typing, where it moves to the start of the line; see [The project overview](../tasks/project-overview.md)) |
 | `ctrl+f` | Release the merge hold by hand, though the sets holding it haven't passed: after you confirm (`y` to release, `n`/`esc` to cancel), the work waiting lands (see [Merge holds](../verification/merge-holds.md); shown only while merges are held) |
 | `ctrl+o` | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (default, then its runtime's aliases: fable, opus, sonnet, haiku and those your `config.toml` adds, each with the id it resolves to muted beside it when that's another; see [Models and their aliases](../configuration/models.md); new tasks opened there default to it too) |
 | `ctrl+l` | Pick the workspace level new tasks start with in the task editor (none, read, write, shell; see [Workspace levels and web access](../runtimes/workspace-levels.md)), keeping their web access, kept with the conversational role whose tab is shown, or the planner's on any other tab |

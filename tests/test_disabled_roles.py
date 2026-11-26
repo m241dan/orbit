@@ -185,6 +185,7 @@ async def test_a_disabled_knowledge_reviewer_leaves_neither_knowledge_trigger_fi
         "ctrl+g": "Super review",
         "ctrl+d": None,
         "ctrl+u": None,
+        "ctrl+a": "Update overview",
     }
 
 

@@ -12,6 +12,7 @@ from orbit.protocol import (
     INTERNAL,
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_SWEEP,
+    OVERVIEW,
     PROTOCOL_VERSION,
     SUPER_REVIEW,
     WORK_LANE,
@@ -541,6 +542,11 @@ class Frontend:
         """Ask the backend for a knowledge sweep of every concept and plan now, even while
         tasks run."""
         await self._act("knowledge_sweep", FireTrigger(trigger=KNOWLEDGE_SWEEP))
+
+    async def update_overview(self) -> None:
+        """Ask the backend to update the project overview now, even while tasks run; it queues
+        the overview-writer's task."""
+        await self._act("update_overview", FireTrigger(trigger=OVERVIEW))
 
     @property
     def merges_held(self) -> bool:

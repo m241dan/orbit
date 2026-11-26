@@ -6,6 +6,7 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_SWEEP,
     NOT_CONFIGURED,
+    OVERVIEW,
     SUPER_REVIEW,
     UNKNOWN,
     Activity,
@@ -122,6 +123,13 @@ async def test_a_knowledge_sweep_is_asked_for_even_while_busy() -> None:
     await shell.feed(BusyChanged(busy=True))
     await shell.frontend.knowledge_sweep()
     assert shell.wire.commands == [FireTrigger(trigger=KNOWLEDGE_SWEEP)]
+
+
+async def test_an_overview_update_is_asked_for_even_while_busy() -> None:
+    shell = Shell()
+    await shell.feed(BusyChanged(busy=True))
+    await shell.frontend.update_overview()
+    assert shell.wire.commands == [FireTrigger(trigger=OVERVIEW)]
 
 
 async def test_the_list_shows_each_tasks_usage_and_the_sessions_total() -> None:

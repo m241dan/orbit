@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- The TUI fires the `overview` trigger with `ctrl+a`, even while tasks run, its footer label
+  `Update overview` from the Catalog and hidden while the trigger isn't offered; while typing,
+  the prompt's own `ctrl+a` comes first ([Keys](tui/keys.md),
+  [The project overview](tasks/project-overview.md)).
+
 - `tests/test_overview_trigger.py` holds that the overview fired by hand for a role whose lane
   starts by itself runs at once, with no `RunTasks`, and that its `{checks}` renders to the
   checks configured now and the machine's size ([Events](triggers/events.md)).
