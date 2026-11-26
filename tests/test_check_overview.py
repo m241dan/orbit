@@ -369,6 +369,20 @@ def test_a_page_missing_a_required_id_fails_naming_it(
             "CSS in <style> loads //x.example/b.png from the network",
         ),
         (
+            "<style>.a { background: image-set(linear-gradient(rgb(0 0 0), red) 1x,"
+            ' "https://x.example/b.png" 2x); }</style>',
+            "CSS in <style> loads https://x.example/b.png from the network",
+        ),
+        (
+            "<style>.a { background: image-set(linear-gradient(rgb(calc(1) 0 0), red) 1x,"
+            ' "//x.example/c.png" 2x); }</style>',
+            "CSS in <style> loads //x.example/c.png from the network",
+        ),
+        (
+            '<style>.a { background: image-set(url("https://x.example/a.png") 1x); }</style>',
+            "CSS in <style> loads https://x.example/a.png from the network",
+        ),
+        (
             '<svg><rect fill="url(https://cdn.example.com/p.svg#g)"/></svg>',
             "CSS in <rect fill> loads https://cdn.example.com/p.svg#g from the network",
         ),
@@ -541,6 +555,8 @@ def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
         "</iframe>",
         '<style>.a { background: image-set("a.png" 1x, "data:image/png;base64,AAAA" 2x); }</style>',
         '<style>.a { background: image-set(url("a.png") type("image/png") 1x); }</style>',
+        "<style>.a { background: image-set(linear-gradient(rgb(0 0 0), red) 1x,"
+        ' "local.png" 2x); }</style>',
         '<img src="a\\b.png" alt="">',
         '<img src=" #frag" alt="">',
         '<svg><rect fill="url(#g)"/></svg>',

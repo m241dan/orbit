@@ -49,6 +49,7 @@ import re
 import sys
 from collections.abc import Iterator, Sequence
 from html.parser import HTMLParser
+from itertools import accumulate, takewhile, tee
 from pathlib import Path
 
 DEFAULT_PATH = "docs/overview.html"
@@ -123,17 +124,12 @@ CSS_SOURCES = (
 """What CSS loads, each URL in the first group: a ``url(...)``, and an ``@import`` of a string.
 An unquoted ``url(...)`` runs to its ``)``, since a decoded escape may have put a tab in it."""
 
-IMAGE_SET = re.compile(
-    r"""image-set\(((?:"[^"]*"|'[^']*'|\((?:"[^"]*"|'[^']*'|[^()'"])*\)|[^()'"])*)""",
-    re.IGNORECASE,
-)
-"""The arguments of an ``image-set()`` or ``-webkit-image-set()``, in the first group: up to its
-closing ``)`` or the end of the CSS, past strings and parenthesised functions such as
-``url(...)``."""
+IMAGE_SET = re.compile(r"image-set\(", re.IGNORECASE)
+"""The opening of an ``image-set()`` or ``-webkit-image-set()``, its arguments following it."""
 
-IMAGE_SET_ARGUMENT = re.compile(r""""([^"]*)"|'([^']*)'|\((?:"[^"]*"|'[^']*'|[^()'"])*\)""")
-"""A string in an ``image-set()``'s arguments, its text in the first or second group, or a
-parenthesised function's arguments, matched only to skip the strings inside them."""
+IMAGE_SET_TOKEN = re.compile(r""""(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<open>\()|\)""")
+"""A token in an ``image-set()``'s arguments: a string, its text in the ``double`` or ``single``
+group, an opening parenthesis in the ``open`` group, or a closing one."""
 
 JS_GAP = r"(?:\s|/\*[\s\S]*?\*/|//[^\n\r\u2028\u2029]*+)*+"
 """Whitespace and comments between a script's tokens, ``/* … */`` and ``// …`` alike."""
@@ -484,10 +480,32 @@ def find_image_set_urls(css: str) -> list[str]:
     return [
         text
         for image_set in IMAGE_SET.finditer(css)
-        for argument in IMAGE_SET_ARGUMENT.finditer(image_set.group(1))
-        for text in (argument.group(1), argument.group(2))
+        for text in read_image_set_strings(css, image_set.end())
+    ]
+
+
+def read_image_set_strings(css: str, start: int) -> list[str]:
+    """The strings at the top level of the ``image-set()`` arguments starting at ``start`` in the
+    CSS ``css``, up to its closing ``)`` or the end of the CSS, past the strings and functions,
+    however deeply nested, within them."""
+    tokens, changes = tee(IMAGE_SET_TOKEN.finditer(css, start))
+    depths = accumulate((measure_depth_change(token) for token in changes), initial=1)
+    inside = takewhile(lambda pair: pair[1] > 0, zip(tokens, depths, strict=False))
+    return [
+        text
+        for token, depth in inside
+        if depth == 1
+        for text in (token["double"], token["single"])
         if text is not None
     ]
+
+
+def measure_depth_change(token: re.Match[str]) -> int:
+    """How ``token`` changes the depth of parentheses: one deeper for an opening one, one
+    shallower for a closing one, and none for a string."""
+    if token["open"] is not None:
+        return 1
+    return 0 if token["double"] is not None or token["single"] is not None else -1
 
 
 def decode_css_escape(escape: re.Match[str]) -> str:
