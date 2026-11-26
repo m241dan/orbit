@@ -336,3 +336,54 @@ async def test_a_scrollbar_coming_has_the_pane_measure_its_rows_at_the_narrower_
         await pilot.pause()
         assert pane.show_vertical_scrollbar
         assert heights(pane) == [2] * 10
+
+
+def rows_above(last: str) -> list[tuple[str, VisualType]]:
+    """Two ``NARROWED`` rows above a last row labelled ``last``."""
+    return [("a", NARROWED), ("b", NARROWED), ("c", last)]
+
+
+# Taller than the pane at any width, so it brings a scrollbar.
+TALLEST = "\n".join("tallest")
+
+
+async def test_a_scrollbar_going_has_the_pane_measure_its_rows_at_the_wider_width() -> None:
+    app = FilledApp()
+    async with app.run_test(size=(20, 8)) as pilot:
+        pane = app.query_one(ListPane)
+        pane.show_rows(rows_above(TALLEST))
+        await pilot.pause()
+        assert pane.show_vertical_scrollbar
+        assert heights(pane) == [2, 2, 7]
+        # Relabelling the last row measures only it, so the rows above it keep the heights
+        # they had beside the scrollbar; only the scrollbar going has them measured again.
+        # (Rebuilding the rows would measure them all afresh without the scrollbar.)
+        pane.show_rows(rows_above("short"))
+        await pilot.pause()
+        assert not pane.show_vertical_scrollbar
+        assert heights(pane) == [1, 1, 1]
+
+
+async def test_a_scrollbar_coming_back_has_the_pane_measure_its_rows_narrower_again() -> None:
+    app = FilledApp()
+    async with app.run_test(size=(20, 8)) as pilot:
+        pane = app.query_one(ListPane)
+        pane.show_rows(rows_above(TALLEST))
+        await pilot.pause()
+        pane.show_rows(rows_above("short"))
+        await pilot.pause()
+        pane.show_rows(rows_above(TALLEST))
+        await pilot.pause()
+        assert pane.show_vertical_scrollbar
+        assert heights(pane) == [2, 2, 7]
+
+
+async def test_the_scrollbar_watcher_at_the_measured_width_forgets_nothing() -> None:
+    app = ClearApp(*[NARROWED] * 30)
+    async with app.run_test(size=(20, 5)) as pilot:
+        pane = app.query_one(ClearSpy)
+        await pilot.pause()
+        assert pane.show_vertical_scrollbar
+        pane.clears = 0
+        pane.watch_show_vertical_scrollbar()
+        assert pane.clears == 0
