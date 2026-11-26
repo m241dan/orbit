@@ -19,16 +19,17 @@ from orbit.agent.application.startup_check import AGENT_ID as STARTUP_AGENT
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
+from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.work_turns import WorkTurns
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.catalog import BUILT_IN_LABELS, trigger_names
+from orbit.agent.domain.catalog import BUILT_IN_LABELS, check_trigger_roles, trigger_names
 from orbit.agent.domain.merge_holds import NOT_HELD
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
 from orbit.agent.domain.roles import Role, check_enabled
 from orbit.agent.domain.skills import check_task_skills
-from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.triggers import Trigger, is_on_manual
 from orbit.protocol import (
     INVALID,
     NOT_CONFIGURED,
@@ -90,8 +91,8 @@ class CommandParts:
     saves its review state; the agents' calls held for approval are in ``tool_calls``; the
     session's ``gate`` says whether another orbit owns the
     repository; its ``lanes`` are the lanes work runs in, by name; the named ``sets``' runs,
-    if any, are cancelled as agents are; and the ``holds`` on merges, if any, are released by
-    hand."""
+    if any, are cancelled as agents are; the ``holds`` on merges, if any, are released by
+    hand; and the ``triggers`` engine, if any, fires a trigger on ``manual`` by hand."""
 
     settings: SessionSettings
     events: EventSink
@@ -108,6 +109,7 @@ class CommandParts:
     lanes: Lanes = field(default_factory=Lanes)
     sets: SetRuns | None = None
     holds: MergeHolds | None = None
+    triggers: TriggerEngine | None = None
 
 
 class WorkCommands:
@@ -445,10 +447,14 @@ class WorkCommands:
             await self._parts.events.put(self._parts.settings.depth_changed())
 
     async def _fire_trigger(self, command: FireTrigger) -> None:
-        """Run the built-in trigger ``command`` names: the super review, or a knowledge review,
-        such as the knowledge sweep; refused for any other name, one that wouldn't fire by hand,
-        or any input, since they take none."""
+        """Run the built-in trigger ``command`` names: one on ``manual``, such as the overview,
+        raising that event for it and running the tasks it queued, the super review, or a
+        knowledge review, such as the knowledge sweep; refused for any other name, one that
+        wouldn't fire by hand, or any input, since they take none."""
         self._check_trigger(command)
+        if is_on_manual(self._triggers()[command.trigger]):
+            await self._raise_manual(command.trigger)
+            return
         lane = self._parts.lane
         assert lane is not None  # _check_trigger refuses a review without reviews.
         if command.trigger == SUPER_REVIEW:
@@ -456,16 +462,27 @@ class WorkCommands:
         else:
             await lane.knowledge_review(command.trigger)
 
+    async def _raise_manual(self, name: str) -> None:
+        """Raise ``manual`` for the trigger ``name``, fired by hand, and run the tasks it
+        queued, each in its role's lane if that starts by itself."""
+        engine = self._parts.triggers
+        assert engine is not None  # Agents' triggers, which fire by hand, come with an engine.
+        engine.run(await engine.fire_by_hand(name))
+
     def _check_trigger(self, command: FireTrigger) -> None:
         """Refuse a trigger that isn't built in, or whose configured trigger wouldn't fire by
-        hand, being disabled or its roles, as configured, disabled, as there's none of it; one
-        given input; or one that couldn't run here."""
-        names = trigger_names(self._triggers(), self._roles())
+        hand, being disabled or its roles, as configured, disabled, as there's none of it, but
+        one on ``manual`` whose roles are disabled, which is refused as not configured; one
+        given input; or a review that couldn't run here."""
+        triggers = self._triggers()
+        names = trigger_names(triggers, self._roles())
         if command.trigger not in names:
+            check_trigger_roles(triggers, self._roles(), command.trigger)
             raise unknown(f"No trigger {command.trigger!r}", "the triggers are", names)
         if command.input:
             raise Refused(INVALID, f"The {command.trigger} trigger takes no input.")
-        self._check_reviews(command.trigger)
+        if not is_on_manual(triggers[command.trigger]):
+            self._check_reviews(command.trigger)
 
     async def _cancel_agent(self, agent_id: str) -> None:
         """Stop the startup check, a set's run, or the task of an agent in a lane that starts by

@@ -1153,6 +1153,7 @@ def test_chat_runs_each_role_that_doesnt_name_its_own_runtime_on_the_one_given(
         **dict.fromkeys(LENS_REVIEWERS, "claude"),
         **dict.fromkeys(SUPER_LENS_REVIEWERS, "claude"),
         **dict.fromkeys(KNOWLEDGE_REVIEWERS, "claude"),
+        "overview-writer": "claude",
     }
     assert session.agents is not None
     assert set(session.agents.launchers) == {"claude", "fake"}

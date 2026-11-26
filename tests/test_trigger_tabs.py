@@ -66,6 +66,7 @@ STRIP = [
     "review",
     "super-review",
     "knowledge-review",
+    "overview",
 ]
 """The strip with the shipped triggers: no reviewer tab, and one per trigger tab."""
 
@@ -124,6 +125,7 @@ def test_the_shipped_triggers_drop_the_reviewer_tab_and_pin_the_reviews_tabs() -
         REVIEW,
         trigger_tab_key("super-review"),
         trigger_tab_key("knowledge-review"),
+        trigger_tab_key("overview"),
     ]
 
 

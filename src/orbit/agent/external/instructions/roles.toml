@@ -265,3 +265,22 @@ runtime = "claude"
 orbit = ["get_task", "complete_task", "report_progress", "give_up", "report_finding"]
 workspace = "read"
 web = true
+
+# The overview writer: writes and updates the project's interactive HTML overview, by hand, in
+# the worktree like a coder, so its commit is verified and lands.
+
+[roles.overview-writer]
+instructions = "overview-writer.md"
+skills = ["code-style", "overview"]
+verify = true
+lane = "work"
+workspace = "worktree"
+conversation = false
+merge = true
+enabled = true
+runtime = "claude"
+
+[roles.overview-writer.tools]
+orbit = ["get_task", "complete_task", "run_check", "report_progress", "give_up"]
+workspace = "shell"
+web = true

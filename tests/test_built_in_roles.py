@@ -20,6 +20,7 @@ from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
+    OVERVIEW_WRITER,
     PINNED_ROLE_NAMES,
     SUPER_LENS_REVIEWERS,
     PlannerDepth,
@@ -33,6 +34,7 @@ INSTRUCTION_FILES = {
     **dict.fromkeys(LENS_REVIEWERS, "lens-reviewer.md"),
     **dict.fromkeys(SUPER_LENS_REVIEWERS, "super-lens-reviewer.md"),
     **dict.fromkeys(KNOWLEDGE_REVIEWERS, "super-lens-reviewer.md"),
+    OVERVIEW_WRITER: "overview-writer.md",
 }
 """The Markdown file each built-in role's instructions are in: its own, the per-commit lens
 reviewers' shared one, or the super review's lens reviewers' shared one, which the knowledge
@@ -207,6 +209,11 @@ BUILT_IN_FIELDS |= {
     for name, skills in SUPER_LENS_SKILLS.items()
 }
 
+BUILT_IN_FIELDS["overview-writer"] = BUILT_IN_FIELDS["coder"] | {
+    "skills": ("code-style", "overview")
+}
+"""The overview writer: a coder's settings, tools and worktree, with the overview skill."""
+
 
 def role_directory(tmp_path: Path, roles_toml: str, leave_out: Collection[str] = ()) -> Path:
     """``tmp_path`` holding ``roles_toml`` and the shipped Markdown files but those named in
@@ -229,10 +236,12 @@ def roles_doc_column(name: str, column: int) -> tuple[str, ...]:
     return tuple(re.findall(r"`([^`]+)`", row.split("|")[column]))
 
 
-def test_there_is_one_markdown_file_per_pinned_role_and_one_each_kind_of_lens_shares() -> None:
+def test_there_is_one_markdown_file_per_role_but_the_lenses_and_one_each_kind_of_lens_shares() -> (
+    None
+):
     names = {entry.name for entry in FOLDER.iterdir() if entry.name.endswith(".md")}
-    roles = {f"{name}.md" for name in PINNED_ROLE_NAMES} | {LENS_FILE, SUPER_LENS_FILE}
-    assert names == roles | set(DEPTH_FILES.values())
+    roles = {f"{name}.md" for name in (*PINNED_ROLE_NAMES, OVERVIEW_WRITER)}
+    assert names == roles | {LENS_FILE, SUPER_LENS_FILE} | set(DEPTH_FILES.values())
 
 
 def test_each_built_in_role_is_told_its_file() -> None:
@@ -332,6 +341,17 @@ def test_a_missing_depth_file_raises_config_error_naming_it(tmp_path: Path) -> N
 
 def test_the_coder_leaves_committing_to_orbit() -> None:
     assert "nothing staged or committed" in read_built_in_roles()["coder"].instructions
+
+
+def test_the_overview_writer_reads_the_skill_first_and_passes_its_checker_before_completing() -> (
+    None
+):
+    text = read_built_in_roles()[OVERVIEW_WRITER].instructions
+    assert "`docs/overview.html`" in text
+    assert "nothing staged or committed" in text
+    assert text.index("Read the `overview` skill first") < text.index("Pass the skill's checker")
+    assert "before you call `complete_task`" in text
+    assert "any fallback or placeholder you used" in text
 
 
 def test_the_review_roles_and_planner_read_but_leave_changes_to_the_coder() -> None:

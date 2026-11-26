@@ -1,0 +1,120 @@
+"""The overview trigger fired by hand in a session: one ``overview-writer`` task, its prompt the
+template's text, queued unless one is still to run or running, and refused while the overview
+writer or the trigger is disabled."""
+
+import asyncio
+
+from orbit.agent import WorkspaceHost
+from orbit.agent.domain.roles import Role
+from orbit.protocol import (
+    NOT_CONFIGURED,
+    OVERVIEW,
+    OVERVIEW_WRITER,
+    UNKNOWN,
+    CommandAccepted,
+    CommandRefused,
+    Event,
+    FireTrigger,
+    RunTasks,
+    TaskState,
+    TurnEndReason,
+)
+from tests.agent_fakes import (
+    ROLES,
+    SHIPPED_TRIGGERS,
+    TRIGGERS,
+    Call,
+    board_of,
+    events_until,
+    refused,
+    send,
+    session_for,
+)
+from tests.waiting import eventually
+
+PROMPT = (
+    "Update the project overview at docs/overview.html, with artifact sources in"
+    " docs/overview-assets/, as the overview skill says."
+)
+"""The prompt of the overview trigger's task: its template's text."""
+
+
+def disabling_writer() -> dict[str, Role]:
+    """The built-in roles, with the overview writer disabled."""
+    writer = ROLES[OVERVIEW_WRITER].model_copy(update={"enabled": False})
+    return {**ROLES, OVERVIEW_WRITER: writer}
+
+
+async def fire(session: WorkspaceHost) -> list[Event]:
+    """Fire the overview trigger in ``session``; the events until it's answered."""
+    await send(session, FireTrigger(trigger=OVERVIEW))
+    return await events_until(
+        session, lambda event: isinstance(event, CommandAccepted | CommandRefused)
+    )
+
+
+def overview_tasks(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str]]:
+    """The role, origin and prompt of each task among ``tasks``."""
+    return [(state.task.role, state.origin, state.task.prompt) for state in tasks]
+
+
+async def test_firing_the_overview_queues_one_overview_writer_task_from_its_template() -> None:
+    session, _, _ = session_for()
+    events = await fire(session)
+    await session.close()
+    assert isinstance(events[-1], CommandAccepted)
+    assert overview_tasks(board_of(session).tasks) == [(OVERVIEW_WRITER, OVERVIEW, PROMPT)]
+    assert board_of(session).tasks[0].status == "pending"
+
+
+async def test_firing_the_overview_again_while_its_task_is_queued_queues_nothing() -> None:
+    session, _, _ = session_for()
+    await fire(session)
+    events = await fire(session)
+    await session.close()
+    assert isinstance(events[-1], CommandAccepted)
+    assert len(board_of(session).tasks) == 1
+
+
+async def test_firing_the_overview_while_its_task_runs_queues_nothing() -> None:
+    started, gate = asyncio.Event(), asyncio.Event()
+
+    async def writes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        started.set()
+        await gate.wait()
+        await call("complete_task", summary="Write the overview")
+        return "completed"
+
+    session, _, _ = session_for(writes)
+    await fire(session)
+    await send(session, RunTasks())
+    await asyncio.wait_for(started.wait(), 5)
+    events = await fire(session)
+    gate.set()
+    await eventually(lambda: board_of(session).tasks[0].status != "running")
+    await session.close()
+    assert isinstance(events[-1], CommandAccepted)
+    assert len(board_of(session).tasks) == 1
+
+
+async def test_firing_the_overview_with_its_writer_disabled_is_refused_queuing_nothing() -> None:
+    session, _, _ = session_for(roles=disabling_writer())
+    events = await fire(session)
+    await session.close()
+    message = "The overview-writer role is disabled in this project's config."
+    assert events[-1] == refused(NOT_CONFIGURED, message)
+    assert board_of(session).tasks == ()
+
+
+async def test_firing_the_overview_with_its_trigger_disabled_is_refused_as_unknown() -> None:
+    off = SHIPPED_TRIGGERS[OVERVIEW].model_copy(update={"enabled": False})
+    session, _, _ = session_for(triggers={**TRIGGERS, OVERVIEW: off})
+    events = await fire(session)
+    await session.close()
+    message = (
+        "No trigger 'overview'; the triggers are super-review, knowledge-review and"
+        " knowledge-sweep."
+    )
+    assert events[-1] == refused(UNKNOWN, message)
+    assert board_of(session).tasks == ()

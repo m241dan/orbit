@@ -208,7 +208,10 @@ async def test_ctrl_g_with_the_super_review_trigger_disabled_is_refused_queuing_
     await send(session, FireTrigger(trigger=SUPER_REVIEW))
     events = await events_until(session, lambda event: isinstance(event, CommandRefused))
     await settled()
-    message = "No trigger 'super-review'; the triggers are knowledge-review and knowledge-sweep."
+    message = (
+        "No trigger 'super-review'; the triggers are knowledge-review, knowledge-sweep and"
+        " overview."
+    )
     assert events[-1] == refused(UNKNOWN, message)
     await session.close()
     assert session._board.tasks == ()
@@ -242,6 +245,9 @@ async def test_ctrl_g_with_the_super_review_given_a_disabled_role_is_refused() -
     events = await events_until(session, lambda event: isinstance(event, CommandRefused))
     await settled()
     await session.close()
-    message = "No trigger 'super-review'; the triggers are knowledge-review and knowledge-sweep."
+    message = (
+        "No trigger 'super-review'; the triggers are knowledge-review, knowledge-sweep and"
+        " overview."
+    )
     assert events[-1] == refused(UNKNOWN, message)
     assert session._board.tasks == ()

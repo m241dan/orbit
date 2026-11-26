@@ -21,3 +21,5 @@
 - [Where tasks run](worktree.md): the coder's worktree, the base and the setup command.
 - [How work lands](landing.md): committing and merging verified work, and keeping work that didn't
   land.
+- [The project overview](project-overview.md): the interactive HTML overview at
+  `docs/overview.html`, and the `Update overview` trigger whose `overview-writer` task writes it.

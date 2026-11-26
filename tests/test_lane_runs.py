@@ -348,9 +348,13 @@ async def test_running_tasks_runs_what_waits_in_the_lanes_of_their_own() -> None
 
 BUILD_ROLES = {
     **ROLES,
-    "coder": ROLES["coder"].model_copy(update={"lane": "build"}),
+    **{
+        name: ROLES[name].model_copy(update={"lane": "build"})
+        for name in ("coder", "overview-writer")
+    },
 }
-"""The built-in roles, with the coder in a lane named ``build``."""
+"""The built-in roles, with the worktree's roles, the coder and the overview writer, in a lane
+named ``build``."""
 
 
 async def test_the_merging_lane_is_named_by_its_roles() -> None:

@@ -28,7 +28,8 @@ only while one is due; if git can't list what it tracks they fire all the same.
 The host raises ``session_started`` as it opens the workspace with its session, whose triggers
 with ``checks = "task-checks"`` run the startup check, and the startup check raises
 ``startup_check_failed`` for the step that failed. The schedules raise ``schedule`` for the
-triggers whose cron expressions came due.
+triggers whose cron expressions came due, and the user firing a trigger on ``manual`` by hand
+raises it for that trigger.
 A trigger with ``checks`` naming a set has it run, in the background, on whatever event it
 fires, or by hand. A named set's run ending raises ``set_finished``: each task of a
 finding role its triggers queue is booked into one review of the set's report, as the review
@@ -65,6 +66,7 @@ from orbit.agent.domain.tools import REPORT_FINDING
 from orbit.agent.domain.triggers import (
     BUNDLE_PRESENT,
     COMMITS,
+    MANUAL,
     REVIEW_FIELD,
     REVIEW_ROUNDS,
     SCHEDULE,
@@ -337,10 +339,28 @@ class TriggerEngine:
         that no guard holds back queues its tasks, rendered from its name, or runs the set it
         names. The board is published if any task was queued. Returns their ids, for
         :meth:`run`."""
+        return await self._fire_named(names, TriggerEvent(SCHEDULE, {}), _no_values)
+
+    async def fire_by_hand(self, name: str) -> tuple[str, ...]:
+        """Raise ``manual`` for the trigger ``name``, which the user fired by hand: if it
+        listens for it, as :func:`~orbit.agent.domain.triggers.listening` says, and no guard
+        holds it back, it queues its tasks, rendered from its name and ``{checks}``, as
+        ``session_started`` gives it, or runs the set it names. The board is published if any
+        task was queued. Returns their ids, for :meth:`run`."""
+        values = partial(_given, self._describe_checks_field())
+        return await self._fire_named((name,), TriggerEvent(MANUAL, {}), values)
+
+    async def _fire_named(
+        self, names: Collection[str], event: TriggerEvent, values: Values
+    ) -> tuple[str, ...]:
+        """Raise ``event`` for the triggers ``names`` alone, each that listens for it and that
+        no guard holds back queuing its tasks, rendered from the ``values`` gathered and its
+        name, or running the set it names. The board is published if any task was queued.
+        Returns their ids."""
         triggers = {
             name: trigger for name, trigger in self._desk.agents.triggers.items() if name in names
         }
-        firing = await self._firing(triggers, TriggerEvent(SCHEDULE, {}), _no_values, None)
+        firing = await self._firing(triggers, event, values, None)
         return () if firing is None else await self._queue(firing)
 
     async def fire(

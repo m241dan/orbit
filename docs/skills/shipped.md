@@ -30,7 +30,8 @@ Each role names the skills its agents get in its `skills` (see
 `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`,
 `review-style`, `review-drift` and `review-scaling`, each lens reviewer `code-style` and its own
 lens (the `security-reviewer` `security` too), the `knowledge-reviewer` `code-style` and
-`review-knowledge`, and the `experimenter` none. No role gets `overview` yet. A project's `skills`
+`review-knowledge`, the `overview-writer` `code-style` and `overview`, and the `experimenter`
+none. A project's `skills`
 for a role replaces orbit's list whole, so it can drop a default as well as add a skill, orbit's
 or its own.
 

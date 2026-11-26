@@ -31,6 +31,9 @@ KNOWLEDGE_REVIEW = "knowledge-review"
 KNOWLEDGE_SWEEP = "knowledge-sweep"
 """The built-in trigger's name: a knowledge sweep of every concept and plan now."""
 
+OVERVIEW = "overview"
+"""The built-in trigger's name: the overview writer updating the project's overview now."""
+
 
 PLANNER = "planner"
 CODER = "coder"
@@ -46,6 +49,7 @@ STYLE_REVIEWER = "style-reviewer"
 DRIFT_REVIEWER = "drift-reviewer"
 SCALING_REVIEWER = "scaling-reviewer"
 KNOWLEDGE_REVIEWER = "knowledge-reviewer"
+OVERVIEW_WRITER = "overview-writer"
 """The built-in roles' names."""
 
 LENS_REVIEWERS = (
@@ -77,9 +81,10 @@ BUILT_IN_ROLE_NAMES = (
     *LENS_REVIEWERS,
     *SUPER_LENS_REVIEWERS,
     *KNOWLEDGE_REVIEWERS,
+    OVERVIEW_WRITER,
 )
 """The built-in roles' names, in order: those with a pinned tab, then the per-commit lens
-reviewers, then the super review's, then the knowledge review's."""
+reviewers, then the super review's, then the knowledge review's, then the overview writer."""
 
 REVIEW_ROLES = frozenset({REVIEWER, *LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS})
 """The roles that review work rather than do it: the lens reviewers, per-commit, the super

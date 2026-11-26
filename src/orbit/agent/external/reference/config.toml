@@ -679,6 +679,51 @@
 # The MCP servers its agents may use: a name for all its tools, or { server, tools }.
 # mcp = []
 
+# [roles.overview-writer]
+# What its agents are told about their job: the text, or a Markdown file under .orbit/ it names.
+# instructions: orbit's own overview-writer.md
+# Its tasks' model, an alias such as "opus" or a full id; unset, the user config's, else the CLI's.
+# model: unset
+# Whether its agents may report a finding as blocking with report_finding.
+# blocking_findings = false
+# Whether its agents' claims of being done are verified.
+# verify = true
+# How long its agents may take, in minutes; unset, no limit.
+# timeout_minutes: unset
+# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# lane = "work"
+# Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
+# workspace = "worktree"
+# Whether you talk to it, as you do the planner, rather than it taking tasks.
+# conversation = false
+# Whether its finished work is committed and merged.
+# merge = true
+# Whether it runs at all.
+# enabled = true
+# Its effort: "low", "medium", "high", "xhigh" or "max"; unset, the user config's, else the CLI's.
+# effort: unset
+# The runtime its agents run on: "claude" or "kiro". Left out, the user config's, else "claude".
+# runtime = "claude"
+# The other conversational roles a conversational role may consult, by name.
+# consults = []
+# Consultations it may start in an hour; 0, no limit.
+# consult_limit_per_hour = 6
+# How long its copy is kept after its conversation's last turn, in hours.
+# copy_ttl_hours = 24.0
+# The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
+# skills = ["code-style", "overview"]
+
+# What its agents may use: orbit's tools, their workspace, the web and MCP servers.
+# [roles.overview-writer.tools]
+# The orbit tools its agents may call.
+# orbit = ["get_task", "complete_task", "run_check", "report_progress", "give_up"]
+# What its agents may do in their workspace: "none", "read", "write" or "shell".
+# workspace = "shell"
+# Whether its agents may search and fetch the web.
+# web = true
+# The MCP servers its agents may use: a name for all its tools, or { server, tools }.
+# mcp = []
+
 # A role of your own, which must set its instructions. For example:
 # [roles.license-reviewer]
 # What its agents are told about their job: the text, or a Markdown file under .orbit/ it names.
@@ -1135,6 +1180,38 @@
 # enabled = true
 # The tab its agents share, a plain name; without one, their role's or their own.
 # tab: unset
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
+# With on = "task_landed", globs of the paths a commit must change to fire.
+# paths: unset
+# With on = "schedule", when it fires: five cron fields, in local time.
+# cron: unset
+
+# [triggers.overview]
+# The event it fires on, such as "task_landed", "commits" or "manual".
+# on = "manual"
+# The role of the task it queues, or a list of roles, queuing one task each.
+# role = "overview-writer"
+# Instead of a role, the checks it runs: "task-checks", or a named set.
+# checks: unset
+# The task's prompt: the text, or a Markdown file under .orbit/ it names.
+# prompt: orbit's own overview.md
+# The events it takes, by their fields, each a value or a list of values.
+# when = {}
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
+# guards = ["not-queued"]
+# With on = "commits", how many matching landings it fires after.
+# every: unset
+# Whether you can fire it yourself.
+# manual = true
+# What it's called where you fire it; a manual trigger needs one.
+# label = "Update overview"
+# Whether its task is added as a draft, for you to accept.
+# draft = false
+# Whether it fires at all.
+# enabled = true
+# The tab its agents share, a plain name; without one, their role's or their own.
+# tab = "overview"
 # Where the tasks its merge pass files go: "next", after the running task, or "end".
 # place = "end"
 # With on = "task_landed", globs of the paths a commit must change to fire.

@@ -79,6 +79,7 @@ def test_without_a_projects_triggers_they_are_the_packages_from_the_package() ->
         "super-fix-review",
         "startup-check",
         "startup-fix",
+        "overview",
     ]
     review = result.trigger_layers["bugs-review"]
     assert (review["on"], review["role"], review["prompt"], review["guards"]) == (PACKAGE,) * 4
@@ -351,6 +352,7 @@ def test_the_reviews_share_the_review_tab_and_the_super_and_knowledge_reviews_th
         "knowledge-review": "knowledge-review",
         "knowledge-sweep": "knowledge-review",
         "super-fix-review": "review",
+        "overview": "overview",
     }
 
 

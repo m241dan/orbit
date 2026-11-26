@@ -2,6 +2,16 @@
 
 ## 2026-11-26
 
+- Orbit ships a 15th role, `overview-writer`, and a manual trigger, `overview`, labelled
+  `Update overview`: firing it with `FireTrigger` raises `manual` for it, queuing one
+  `overview-writer` task that writes or updates `docs/overview.html` in the worktree, verified and
+  landed like a coder's, unless one is still to run or running (`not-queued`). Firing it with the
+  role disabled is refused, `The overview-writer role is disabled in this project's config.` The
+  overview writer shares the coder's `work` lane, so a project moving the coder to another lane
+  moves it too ([The project overview](tasks/project-overview.md), [Roles](configuration/roles.md),
+  [The built-in triggers](triggers/built-in.md),
+  [plan](plans/00055-feature-project-overview.md)).
+
 - Orbit ships a 20th skill, `overview`, telling an agent how to write a project's
   self-contained HTML overview page at `docs/overview.html`, with its required core of section
   ids, and a standard-library checker, `scripts/check_overview.py`, that the page must pass. No

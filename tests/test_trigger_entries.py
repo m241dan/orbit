@@ -2,7 +2,16 @@
 built-in ones the user fires, as their configured triggers would fire by hand, and each trigger
 listed once across the workspaces served."""
 
-from orbit.agent.domain.catalog import TRIGGERS, catalog, trigger_entries, trigger_names
+import pytest
+
+from orbit.agent.domain.catalog import (
+    TRIGGERS,
+    catalog,
+    check_trigger_roles,
+    trigger_entries,
+    trigger_names,
+)
+from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
@@ -10,6 +19,9 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_REVIEWER,
     KNOWLEDGE_SWEEP,
+    NOT_CONFIGURED,
+    OVERVIEW,
+    OVERVIEW_WRITER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
     TriggerEntry,
@@ -73,7 +85,7 @@ def test_a_trigger_named_in_two_workspaces_is_listed_as_the_first_has_it() -> No
 
 def test_the_shipped_built_in_triggers_are_offered_with_their_roles_enabled() -> None:
     names = trigger_names(SHIPPED_TRIGGERS, ROLES)
-    assert names == (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP)
+    assert names == (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
 
 
 def test_the_shipped_knowledge_triggers_are_manual_with_their_labels_and_tab() -> None:
@@ -89,7 +101,7 @@ def test_the_shipped_knowledge_triggers_are_manual_with_their_labels_and_tab() -
 
 def test_the_knowledge_triggers_are_not_offered_with_the_knowledge_reviewer_disabled() -> None:
     names = trigger_names(SHIPPED_TRIGGERS, roles_with(KNOWLEDGE_REVIEWER))
-    assert names == (SUPER_REVIEW,)
+    assert names == (SUPER_REVIEW, OVERVIEW)
 
 
 def test_the_super_review_is_offered_while_any_of_its_lenses_is_enabled() -> None:
@@ -99,7 +111,7 @@ def test_the_super_review_is_offered_while_any_of_its_lenses_is_enabled() -> Non
 
 def test_the_super_review_is_not_offered_with_all_its_lenses_disabled() -> None:
     names = trigger_names(SHIPPED_TRIGGERS, roles_with(*SUPER_LENS_REVIEWERS))
-    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP)
+    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
 
 
 def test_a_super_review_overridden_to_an_enabled_role_is_offered_without_its_lenses() -> None:
@@ -120,4 +132,67 @@ def test_a_super_review_overridden_to_a_disabled_role_is_not_offered_beside_its_
 def test_a_disabled_built_in_trigger_is_not_offered() -> None:
     off = SHIPPED_TRIGGERS[SUPER_REVIEW].model_copy(update={"enabled": False})
     names = trigger_names({**SHIPPED_TRIGGERS, SUPER_REVIEW: off}, ROLES)
-    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP)
+    assert names == (KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
+
+
+def test_the_shipped_overview_is_manual_as_update_overview_in_its_own_tab() -> None:
+    entries = {entry.name: entry for entry in trigger_entries(SHIPPED_TRIGGERS, ROLES)}
+    assert entries[OVERVIEW] == TriggerEntry(
+        name=OVERVIEW,
+        label="Update overview",
+        manual=True,
+        tab="overview",
+        roles=(OVERVIEW_WRITER,),
+    )
+
+
+def test_the_overview_is_not_offered_with_the_overview_writer_disabled() -> None:
+    roles = roles_with(OVERVIEW_WRITER)
+    assert OVERVIEW not in trigger_names(SHIPPED_TRIGGERS, roles)
+    assert OVERVIEW not in [entry.name for entry in trigger_entries(SHIPPED_TRIGGERS, roles)]
+
+
+def test_the_overview_with_its_writer_disabled_is_refused_as_not_configured() -> None:
+    with pytest.raises(Refused) as refused:
+        check_trigger_roles(SHIPPED_TRIGGERS, roles_with(OVERVIEW_WRITER), OVERVIEW)
+    assert refused.value.code == NOT_CONFIGURED
+    assert str(refused.value) == "The overview-writer role is disabled in this project's config."
+
+
+def test_a_manual_trigger_whose_roles_are_all_disabled_is_refused_naming_each() -> None:
+    both = SHIPPED_TRIGGERS[OVERVIEW].model_copy(update={"role": (OVERVIEW_WRITER, "coder")})
+    triggers = {**SHIPPED_TRIGGERS, OVERVIEW: both}
+    with pytest.raises(Refused) as refused:
+        check_trigger_roles(triggers, roles_with(OVERVIEW_WRITER, "coder"), OVERVIEW)
+    assert str(refused.value) == (
+        "The overview-writer and coder roles are disabled in this project's config."
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "triggers", "disabled"),
+    [
+        (OVERVIEW, SHIPPED_TRIGGERS, ()),
+        (OVERVIEW, {}, (OVERVIEW_WRITER,)),
+        (
+            OVERVIEW,
+            {OVERVIEW: SHIPPED_TRIGGERS[OVERVIEW].model_copy(update={"enabled": False})},
+            (OVERVIEW_WRITER,),
+        ),
+        (OVERVIEW, {OVERVIEW: Trigger(on="manual", checks="task-checks")}, ()),
+        (SUPER_REVIEW, SHIPPED_TRIGGERS, SUPER_LENS_REVIEWERS),
+        ("tidy", {"tidy": TIDY.model_copy(update={"on": "manual"})}, ("coder",)),
+    ],
+    ids=[
+        "writer enabled",
+        "no overview trigger",
+        "trigger disabled",
+        "no roles",
+        "not on manual",
+        "not built in",
+    ],
+)
+def test_a_trigger_is_left_to_be_refused_as_unknown_unless_its_manual_roles_are_disabled(
+    name: str, triggers: dict[str, Trigger], disabled: tuple[str, ...]
+) -> None:
+    check_trigger_roles(triggers, roles_with(*disabled), name)

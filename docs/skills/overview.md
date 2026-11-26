@@ -11,7 +11,8 @@ covers:
 Orbit ships an `overview` skill, in
 [`src/orbit/agent/external/skills/overview/`](../../src/orbit/agent/external/skills/overview/),
 for writing a project's overview page: one clean, interactive HTML file at `docs/overview.html`,
-tailored to the project, for someone presenting it. No role is given it yet.
+tailored to the project, for someone presenting it. The `overview-writer` role is given it (see
+[The project overview](../tasks/project-overview.md)).
 
 Its `SKILL.md` tells the writer:
 

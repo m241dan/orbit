@@ -234,6 +234,7 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
                 "[triggers.super-fix-review]",
                 "[triggers.startup-check]",
                 "[triggers.startup-fix]",
+                "[triggers.overview]",
                 "[[skills]]",
                 "[mcp.github]",
                 "[mcp.semgrep]",
@@ -276,7 +277,9 @@ def test_update_doesnt_add_a_key_its_table_has_commented_out(tmp_path: Path) -> 
     result = update(tmp_path)
     assert result.additions is not None
     assert "merge" not in result.additions.keys["[roles.coder]"]
-    assert path.read_text(encoding="utf-8").count("# merge = true") == 1
+    text = path.read_text(encoding="utf-8")
+    coder_table = text[text.index("[roles.coder]") :].split("\n\n", 1)[0]
+    assert coder_table.count("# merge = true") == 1
 
 
 def test_update_adds_each_roles_skills_line_under_its_description(tmp_path: Path) -> None:

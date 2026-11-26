@@ -706,6 +706,7 @@ class WorkspaceHost:
             self._lanes,
             self._sets,
             self._holds,
+            self._triggers,
         )
         return WorkCommands(parts)
 

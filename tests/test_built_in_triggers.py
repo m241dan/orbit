@@ -150,6 +150,14 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
             on="session_started", checks="task-checks", when={"verification": "configured"}
         ),
         "startup-fix": Trigger(on="startup_check_failed", role="coder", draft=True),
+        "overview": Trigger(
+            on="manual",
+            role="overview-writer",
+            guards=("not-queued",),
+            manual=True,
+            label="Update overview",
+            tab="overview",
+        ),
     }
 
 
@@ -163,6 +171,7 @@ def test_each_prompt_is_the_text_of_the_template_beside_triggers_toml_it_names()
         "knowledge-sweep": "knowledge-sweep.md",
         "super-fix-review": "lens-review.md",
         "startup-fix": "startup-fix.md",
+        "overview": "overview.md",
     } == TEMPLATES
     for name, file in TEMPLATES.items():
         assert template(name) == (FOLDER / file).read_text(encoding="utf-8").strip()
@@ -190,6 +199,14 @@ def test_a_finished_review_with_findings_queues_one_merge_pass_in_its_kinds_tab(
 def test_a_finished_review_without_findings_queues_nothing(review: str) -> None:
     event = TriggerEvent(REVIEWS_FINISHED, {"findings": "none", "review": review})
     assert listening(SHIPPED, event, BUILT_IN_ROLE_NAMES, None) == []
+
+
+def test_the_overview_template_names_the_page_and_its_assets_and_takes_no_variables() -> None:
+    assert template("overview") == (
+        "Update the project overview at docs/overview.html, with artifact sources in"
+        " docs/overview-assets/, as the overview skill says."
+    )
+    assert render_template(template("overview"), {}) == template("overview")
 
 
 def test_the_built_in_triggers_concept_lists_every_shipped_trigger() -> None:

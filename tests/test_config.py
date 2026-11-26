@@ -457,7 +457,16 @@ def test_worktree_roles_in_more_than_one_lane_are_refused_naming_them_and_their_
         load_config(custom(lane="b"), BUILT_IN_ROLES)
     assert str(raised.value) == (
         'roles: the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has coder and lane 'b' has x"
+        " lane 'work' has coder and overview-writer and lane 'b' has x"
+    )
+
+
+def test_the_coder_moved_to_another_lane_without_the_overview_writer_is_refused() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_config({"roles": {"coder": {"lane": "b"}}}, BUILT_IN_ROLES)
+    assert str(raised.value) == (
+        'roles: the enabled roles with workspace = "worktree" must share one lane, but'
+        " lane 'b' has coder and lane 'work' has overview-writer"
     )
 
 
@@ -468,6 +477,7 @@ def test_worktree_roles_in_more_than_one_lane_are_refused_naming_them_and_their_
         {
             "x": {"instructions": "Do it.", "lane": "b"},
             "coder": {"enabled": False},
+            "overview-writer": {"enabled": False},
         },
     ],
 )
@@ -478,7 +488,11 @@ def test_a_disabled_worktree_role_can_be_in_a_lane_of_its_own(
 
 
 def test_worktree_roles_sharing_a_lane_other_than_work_load() -> None:
-    roles = {"x": {"instructions": "Do it.", "lane": "b"}, "coder": {"lane": "b"}}
+    roles = {
+        "x": {"instructions": "Do it.", "lane": "b"},
+        "coder": {"lane": "b"},
+        "overview-writer": {"lane": "b"},
+    }
     assert load_config({"roles": roles}, BUILT_IN_ROLES).roles["coder"].lane == "b"
 
 

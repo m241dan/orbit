@@ -120,3 +120,12 @@ on = "startup_check_failed"
 role = "coder"
 prompt = "startup-fix.md"
 draft = true
+
+[triggers.overview]
+on = "manual"
+role = "overview-writer"
+prompt = "overview.md"
+guards = ["not-queued"]
+manual = true
+label = "Update overview"
+tab = "overview"

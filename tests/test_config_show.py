@@ -60,6 +60,7 @@ TRIGGER_NAMES = (
     "super-fix-review",
     "startup-check",
     "startup-fix",
+    "overview",
 )
 """The names of the triggers shipped with orbit, in order."""
 
@@ -670,6 +671,7 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
         "mapped",
         "mapped",
         *["mapped"] * lenses,
+        "mapped",
     ]
     assert (rows["python"]["coder"], rows["python"]["bugs-reviewer"]) == ("mapped", "mapped")
     assert (rows["cpp"]["bugs-reviewer"], rows["cpp"]["planner"]) == ("reviewed task", "—")
@@ -680,6 +682,7 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
         "task",
         "reviewed task",
         *["reviewed task"] * lenses,
+        "task",
     ]
     assert rows["code-style"]["experimenter"] == "—"
     review_style = rows["review-style"]
@@ -719,6 +722,7 @@ def test_skills_with_json_gives_each_skills_cells_by_role(project: Path) -> None
         **dict.fromkeys(LENS_REVIEWERS, "reviewed task"),
         **dict.fromkeys(SUPER_LENS_REVIEWERS, "reviewed task"),
         **dict.fromkeys(KNOWLEDGE_REVIEWERS, "reviewed task"),
+        "overview-writer": "task",
     }
     assert skills["python"]["reviewer"] == "mapped"
 

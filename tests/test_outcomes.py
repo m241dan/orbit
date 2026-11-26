@@ -22,6 +22,7 @@ from orbit.protocol import (
     INVALID,
     LOCKED,
     NOT_CONFIGURED,
+    OVERVIEW,
     PLANNER,
     SUPER_REVIEW,
     UNKNOWN,
@@ -109,7 +110,8 @@ async def test_an_unknown_trigger_is_refused_as_unknown_with_its_message() -> No
     await session.close()
 
     message = (
-        "No trigger 'nope'; the triggers are super-review, knowledge-review and knowledge-sweep."
+        "No trigger 'nope'; the triggers are super-review, knowledge-review, knowledge-sweep"
+        " and overview."
     )
     assert refused == CommandRefused(command_id="c2", code=UNKNOWN, message=message)
 
@@ -328,14 +330,23 @@ async def test_a_cancelled_handler_is_cancelled_with_no_outcome() -> None:
     assert not any(isinstance(event, OUTCOMES) for event in queue)
 
 
-@pytest.mark.parametrize("trigger", [entry.name for entry in TRIGGERS])
-async def test_every_catalogued_trigger_is_run_by_fire_trigger(trigger: str) -> None:
+@pytest.mark.parametrize("trigger", [entry.name for entry in TRIGGERS if entry.name != OVERVIEW])
+async def test_every_catalogued_review_trigger_is_run_by_fire_trigger(trigger: str) -> None:
     session, _, _ = session_for()
     refused = await refusal(session, "c1", FireTrigger(trigger=trigger))
     await session.close()
 
-    # Without reviews every trigger's run refuses; one without a run would be INTERNAL.
+    # Without reviews every review's run refuses; one without a run would be INTERNAL.
     assert refused.code == NOT_CONFIGURED
+
+
+async def test_the_catalogued_overview_trigger_is_run_by_fire_trigger_without_reviews() -> None:
+    session, _, _ = session_for()
+    await send_as(session, "c1", FireTrigger(trigger=OVERVIEW))
+    events = await outcome(session)
+    await session.close()
+
+    assert events[-1] == CommandAccepted(command_id="c1")
 
 
 @pytest.mark.parametrize("lane", Lanes().names)

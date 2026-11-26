@@ -48,7 +48,9 @@ per-commit ones first.
 
 There's one worktree, so every enabled role with `workspace = "worktree"` must share one lane, and
 no role that isn't conversational may share a conversational role's lane (see
-[Rules across a role's fields](role-rules.md)). Conversational roles that share a lane take turns
+[Rules across a role's fields](role-rules.md)). The built-in `coder` and `overview-writer` both
+work in the worktree, in `work`, so a project moving the coder to another lane moves the overview
+writer with it, or disables it. Conversational roles that share a lane take turns
 in it (see [Conversational roles](conversational-roles.md)).
 
 The [lanes from roles plan](../plans/00028-feature-lanes-from-roles.md) records the requirements.

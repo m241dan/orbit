@@ -3,9 +3,10 @@ triggers and the lanes."""
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
+from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
 from orbit.agent.domain.skills import SkillMapping
-from orbit.agent.domain.triggers import Trigger, fires_by_hand
+from orbit.agent.domain.triggers import Trigger, fires_by_hand, is_on_manual
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
@@ -16,6 +17,9 @@ from orbit.protocol import (
     KNOWLEDGE_REVIEWER,
     KNOWLEDGE_SWEEP,
     LOGIC_REVIEWER,
+    NOT_CONFIGURED,
+    OVERVIEW,
+    OVERVIEW_WRITER,
     PERFORMANCE_REVIEWER,
     PLANNER,
     REVIEWER,
@@ -32,6 +36,7 @@ from orbit.protocol import (
     WorkspaceEntry,
     with_state,
 )
+from orbit.wording import join_in_words
 
 ROLE_LABELS = {
     PLANNER: "Planner",
@@ -48,6 +53,7 @@ ROLE_LABELS = {
     DRIFT_REVIEWER: "Drift reviewer",
     SCALING_REVIEWER: "Scaling reviewer",
     KNOWLEDGE_REVIEWER: "Knowledge reviewer",
+    OVERVIEW_WRITER: "Overview writer",
 }
 """The built-in roles' labels; a custom role is labelled by its name."""
 
@@ -55,6 +61,7 @@ TRIGGERS = (
     TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True),
     TriggerEntry(name=KNOWLEDGE_REVIEW, label="Knowledge review", manual=True),
     TriggerEntry(name=KNOWLEDGE_SWEEP, label="Knowledge sweep", manual=True),
+    TriggerEntry(name=OVERVIEW, label="Update overview", manual=True),
 )
 """The built-in triggers, which the user can fire by hand."""
 
@@ -150,6 +157,36 @@ def trigger_names(triggers: Mapping[str, Trigger], roles: Mapping[str, Role]) ->
         for name in TRIGGER_NAMES
         if name in triggers and fires_by_hand(triggers[name], enabled)
     )
+
+
+def check_trigger_roles(
+    triggers: Mapping[str, Trigger], roles: Mapping[str, Role], name: str
+) -> None:
+    """Refuse firing the built-in trigger ``name`` by hand if it's one on ``manual``, enabled
+    among a workspace's ``triggers``, whose roles are all disabled among ``roles``; any other
+    is left to be refused as unknown.
+
+    Raises :class:`Refused`, coded ``not_configured``, naming the roles.
+    """
+    trigger = triggers.get(name)
+    if name not in TRIGGER_NAMES or trigger is None or not _has_only_disabled_roles(trigger, roles):
+        return
+    raise Refused(NOT_CONFIGURED, word_disabled_roles(trigger.roles))
+
+
+def _has_only_disabled_roles(trigger: Trigger, roles: Mapping[str, Role]) -> bool:
+    """Whether ``trigger`` is enabled, on ``manual``, and queues tasks only for roles disabled
+    among ``roles``."""
+    disabled = disabled_roles(roles)
+    queues = bool(trigger.roles) and all(role in disabled for role in trigger.roles)
+    return trigger.enabled and is_on_manual(trigger) and queues
+
+
+def word_disabled_roles(names: Sequence[str]) -> str:
+    """Why a trigger queuing only for the roles ``names`` is refused: they're disabled."""
+    roles = join_in_words(names)
+    noun, verb = ("role", "is") if len(names) == 1 else ("roles", "are")
+    return f"The {roles} {noun} {verb} disabled in this project's config."
 
 
 def trigger_entries(

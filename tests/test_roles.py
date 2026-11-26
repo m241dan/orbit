@@ -177,6 +177,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "drift-reviewer",
         "scaling-reviewer",
         "knowledge-reviewer",
+        "overview-writer",
     }
     coder = BUILT_IN_ROLES["coder"]
     assert coder.verify and coder.workspace_level == "shell"
@@ -253,6 +254,7 @@ SHIPPED_LEVELS: dict[str, WorkspaceLevel] = {
     **dict.fromkeys((*LENS_REVIEWERS, *SUPER_LENS_REVIEWERS, *KNOWLEDGE_REVIEWERS), "read"),
     "coder": "shell",
     "experimenter": "shell",
+    "overview-writer": "shell",
 }
 """Each shipped role's workspace level, as its tool access gave it before; every one has web."""
 

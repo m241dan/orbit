@@ -20,7 +20,7 @@ name in braces (see [Template variables](variables.md)):
 | `task_finished` | a task finishes | `role`, `origin`, `status` | none |
 | `commits` | every `every` landings matching its `when` on `role` and `origin` | `role`, `origin` | `{commit}`, `{cap}`, `{queued}`, `{since_commits}`, `{changed_files}`, `{sample}`, `{touched_concepts}`, `{concept_sample}`, `{all_concepts}` |
 | `startup_check_failed` | a step of the startup check fails, once for each | `step` | `{step}`, `{output}` |
-| `manual` | you fire it | none | `{checks}` |
+| `manual` | you fire it by hand, with `FireTrigger`, raised for it alone | none | `{checks}` |
 | `reviews_finished` | every finding role's task of a review has ended (see [Findings](../reviews/findings.md)) | `findings`: `some` or `none`; `review`: `commit`, `batch`, `super` or `set` | `{title}`, `{commit}`, `{findings}`, `{cap}`, `{queued}`, `{landed_since}`, `{messages}` |
 | `set_finished` | a run of a named set ends, passed or failed (not one cancelled, nor the task checks) | `set`: any set's name; `status`: `passed` or `failed` | `{set}`, `{status}`, `{commit}`, `{output}` |
 | `schedule` | its `cron` comes due while the workspace is open, or came due while it was closed | none | none |

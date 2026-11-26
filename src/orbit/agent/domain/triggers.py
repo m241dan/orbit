@@ -7,9 +7,10 @@ under, where a merge pass's tasks go, what a named set's run ending raises, and 
 a trigger's prompt template.
 
 The package's triggers aren't kept here: whoever builds them passes in the contents of their
-``triggers.toml`` and the templates it names. ``manual`` isn't raised yet, but a trigger fired by
-hand fires whatever its event; a trigger that runs a named set fires on any event, and one that
-runs the task checks only on ``session_started``, as the startup check.
+``triggers.toml`` and the templates it names. ``manual`` is raised for a trigger on it as the user
+fires it by hand; any other trigger fired by hand fires whatever its event. A trigger that runs a
+named set fires on any event, and one that runs the task checks only on ``session_started``, as the
+startup check.
 """
 
 import re
@@ -93,6 +94,9 @@ REVIEWS_FINISHED = "reviews_finished"
 SET_FINISHED: Final = "set_finished"
 """The event of a named set's run ending, passed or failed; neither a run cancelled or one git
 couldn't start, nor the task checks, raise it."""
+
+MANUAL: Final = "manual"
+"""The event of the user firing a trigger on it by hand, raised for that trigger alone."""
 
 SCHEDULE: Final = "schedule"
 """The event of a trigger's ``cron`` expression coming due while its workspace is open, or
@@ -211,7 +215,7 @@ EVENTS: Mapping[str, Event] = {
         ),
     ),
     STARTUP_CHECK_FAILED: Event(("step",), (TRIGGER_VARIABLE, "step", "output")),
-    "manual": Event((), (TRIGGER_VARIABLE, "checks")),
+    MANUAL: Event((), (TRIGGER_VARIABLE, "checks")),
     REVIEWS_FINISHED: Event(
         ("findings", "review"),
         (
@@ -767,7 +771,7 @@ FIRING_PHRASES: Mapping[str, str] = {
     TASK_LANDED: "when a task lands",
     TASK_FINISHED: "when a task finishes",
     STARTUP_CHECK_FAILED: "when the startup check fails",
-    "manual": "by hand",
+    MANUAL: "by hand",
     REVIEWS_FINISHED: "when a review's lenses have finished",
     SET_FINISHED: "when a set finishes",
     SCHEDULE: "on schedule",
@@ -780,7 +784,7 @@ def describe_firing(trigger: Trigger) -> str:
     """When ``trigger`` fires, in words, as in ``every 10 commits`` or ``by hand``, and that
     it's off if it isn't enabled."""
     when = _describe_event(trigger)
-    if trigger.manual and trigger.on != "manual":
+    if trigger.manual and trigger.on != MANUAL:
         when += " or by hand"
     return when if trigger.enabled else f"{when} (off)"
 
@@ -1193,6 +1197,12 @@ def fires_by_hand(trigger: Trigger, roles: Collection[str]) -> bool:
     and guards. The task checks run only as the startup check, so not by hand."""
     acts = _queues_for(trigger, roles) or trigger.checks not in (None, TASK_CHECKS)
     return trigger.enabled and acts
+
+
+def is_on_manual(trigger: Trigger) -> bool:
+    """Whether ``trigger`` fires on ``manual``, so firing it by hand raises that event for it,
+    rather than firing it as its own event would, as the super review's does."""
+    return trigger.on == MANUAL
 
 
 def trigger_tab(triggers: Mapping[str, Trigger], origin: str, role: str) -> str | None:

@@ -72,7 +72,7 @@ def test_conversational_roles_sharing_a_lane_are_no_clash() -> None:
 def test_enabled_worktree_roles_in_two_lanes_are_a_clash_naming_them_by_lane() -> None:
     assert worktree_lane_clashes(with_helper(lane="setup")) == [
         'the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has coder and lane 'setup' has helper"
+        " lane 'work' has coder and overview-writer and lane 'setup' has helper"
     ]
 
 
@@ -123,7 +123,7 @@ def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> No
         "the conversational role 'planner' can't share its lane 'review' with the task roles"
         f" {BUT_DRIFT}",
         'the enabled roles with workspace = "worktree" must share one lane, but'
-        " lane 'work' has coder and lane 'setup' has helper",
+        " lane 'work' has coder and overview-writer and lane 'setup' has helper",
         "the enabled review roles must share one lane, but"
         f" lane 'review' has {join_in_words(BUT_DRIFT)} and lane 'audit' has drift-reviewer",
         "the role 'planner' can't consult 'coder', which isn't another conversational role",
@@ -132,7 +132,7 @@ def test_the_clashes_across_roles_come_lane_worktree_review_then_consult() -> No
 
 def test_the_built_in_task_roles_run_in_the_work_and_review_lanes() -> None:
     assert task_lanes(BUILT_IN_ROLES) == {
-        "work": frozenset({"coder"}),
+        "work": frozenset({"coder", "overview-writer"}),
         "review": frozenset({"reviewer", *LENSES, *SUPERS}),
     }
 
