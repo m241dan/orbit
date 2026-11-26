@@ -82,8 +82,8 @@ loaded from the network. A network load is a remote URL in a `src`, `poster`, `d
 `xlink:href` on any element but `<a>` and `<area>`, inline SVG's `<image>`, `<use>` and `<feImage>`
 included; in a meta refresh's URL; in a CSS `url(...)`, `@import` or string argument of
 `image-set()`, escapes decoded, whether in a `<style>`, a `style` attribute or inline SVG's `fill`,
-`stroke`, `filter`, `mask`, `clip-path`, `marker-start`, `marker-mid` or `marker-end` attribute, so
-`<rect fill="url(https://…#g)">` counts; in a `<script>`'s static `import … from "<url>"`,
+`stroke`, `filter`, `mask`, `clip-path`, `marker-start`, `marker-mid`, `marker-end` or `cursor`
+attribute, so `<rect fill="url(https://…#g)">` counts; in a `<script>`'s static `import … from "<url>"`,
 `import "<url>"`, `import("<url>")` or `export … from "<url>"`, in single or double quotes or
 backticks without `${`, comments between the tokens and escapes such as `\x68` decoded, so
 ``import(/**/`\x68ttps://…`)`` counts; in a URL value of a

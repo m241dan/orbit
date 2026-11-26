@@ -415,6 +415,10 @@ def test_a_page_missing_a_required_id_fails_naming_it(
             "CSS in <path marker-end> loads https://x.example/m.svg#a from the network",
         ),
         (
+            '<svg><rect cursor="url(https://x.example/c.png), auto"/></svg>',
+            "CSS in <rect cursor> loads https://x.example/c.png from the network",
+        ),
+        (
             '<script type="module">import mermaid from'
             ' "https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.esm.min.mjs";</script>',
             "<script> imports https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.esm.min.mjs"
@@ -562,6 +566,7 @@ def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
         '<svg><rect fill="url(#g)"/></svg>',
         '<svg><rect fill="red" stroke="none" filter="url(#blur)"/></svg>',
         '<svg><path clip-path="url(#c)" mask="url(#m)" marker-end="url(#a)"/></svg>',
+        '<svg><rect cursor="pointer"/></svg>',
         '<script type="module">import x from "./x.js"; import "./y.js";</script>',
         "<script>const m = await import('./m.js'); console.log(import.meta.url);</script>",
         '<script>important("https://x.example/"); data.import("https://x.example/");</script>',

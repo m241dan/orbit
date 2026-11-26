@@ -2,6 +2,10 @@
 
 ## 2026-11-26
 
+- `check_overview.py` reads inline SVG's `cursor` attribute as CSS too, so
+  `<rect cursor="url(https://…), auto">` fails as `CSS in <rect cursor> loads https://… from the
+  network` while `cursor="pointer"` passes ([The overview skill](skills/overview.md)).
+
 - `check_overview.py` finds an `image-set()`'s string arguments past functions nested to any
   depth, so `image-set(linear-gradient(rgb(0 0 0), red) 1x, "https://…" 2x)` fails as `CSS in
   <style> loads https://… from the network` ([The overview skill](skills/overview.md)).

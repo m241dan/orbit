@@ -93,7 +93,17 @@ REFERENCE_ATTRIBUTES = frozenset({"href", "xlink:href"})
 """The attributes that load the URL they hold on every element but a link out."""
 
 PRESENTATION_ATTRIBUTES = frozenset(
-    {"fill", "stroke", "filter", "mask", "clip-path", "marker-start", "marker-mid", "marker-end"}
+    {
+        "fill",
+        "stroke",
+        "filter",
+        "mask",
+        "clip-path",
+        "marker-start",
+        "marker-mid",
+        "marker-end",
+        "cursor",
+    }
 )
 """The SVG presentation attributes whose CSS value may name a resource document by ``url(...)``,
 read as CSS on any element."""
