@@ -3,7 +3,7 @@ greeting to the writer's task, the line it says for each step and each pause, ho
 task's end, a merge, a refusal, a failed link or the user's Ctrl+C, and the exit code and last
 line of each ending."""
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import pytest
 
@@ -20,7 +20,6 @@ from orbit.headless.overview_progress import (
     Failed,
     Interrupt,
     Interrupted,
-    Item,
     Landed,
     Next,
     Outcome,
@@ -47,13 +46,10 @@ from orbit.protocol import (
     AgentStarted,
     Attach,
     CancelAgent,
-    Command,
     CommandAccepted,
     CommandRefused,
     Connected,
     Ended,
-    Event,
-    EventEnvelope,
     FireTrigger,
     HandshakeFailed,
     Hello,
@@ -76,62 +72,22 @@ from tests.overview_fakes import (
     SESSION,
     TASK,
     WORKSPACE,
+    Taken,
     catalog,
     changed,
+    envelope,
     holding,
     merged,
     paused,
     session_summary,
     snapshot,
+    take_all,
     writer,
 )
 
 FIRE_ID = name_command(FireTrigger(trigger=OVERVIEW))
 RUN_ID = name_command(RunTasks())
 """The ids ``orbit overview`` sends its ``FireTrigger`` and its ``RunTasks`` with."""
-
-
-@dataclass(frozen=True)
-class Taken:
-    """What ``orbit overview`` did on a run of items: the ``commands`` it sent and the ``lines``
-    it said, in order, and how it ended, its ``outcome``, if it did."""
-
-    commands: list[Command]
-    lines: list[str]
-    outcome: Outcome | None
-
-
-def envelope(event: Event) -> EventEnvelope:
-    """``event`` in the open session's envelope."""
-    return EventEnvelope(seq=1, session=SESSION, payload=event)
-
-
-def as_item(item: Event | Item) -> Item:
-    """``item``, an event in its envelope."""
-    match item:
-        case EventEnvelope() | Interrupt() | None:
-            return item
-        case (
-            Connected() | Reconnecting() | Stopped() | TokenRefused() | Ended() | HandshakeFailed()
-        ):
-            return item
-        case _:
-            return envelope(item)
-
-
-def take_all(state: Overview, *items: Event | Item) -> Taken:
-    """What ``orbit overview`` at ``state`` does on each of ``items``, an event standing for its
-    envelope, until it ends."""
-    commands: list[Command] = []
-    lines: list[str] = []
-    step = Next(state)
-    for item in items:
-        step = take(step.state, as_item(item))
-        commands += step.commands
-        lines += step.lines
-        if step.outcome is not None:
-            break
-    return Taken(commands, lines, step.outcome)
 
 
 def watching(*tasks: TaskState, start: RunStart = "start") -> Overview:

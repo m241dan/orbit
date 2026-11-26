@@ -1,11 +1,22 @@
 """A stand-in for the connection ``orbit overview`` writes through, answering each command it's
-sent with the events a scenario gives, and the protocol's messages its scenarios are made of."""
+sent with the events a scenario gives, the protocol's messages its scenarios are made of, and a
+way to run ``take`` over a run of them."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from dataclasses import dataclass
 
 from orbit.headless.bundle_progress import Bundling
-from orbit.headless.overview_progress import Committing, Outcome, RunStart
+from orbit.headless.overview_progress import (
+    Committing,
+    Interrupt,
+    Item,
+    Next,
+    Outcome,
+    Overview,
+    RunStart,
+    take,
+)
 from orbit.headless.overview_run import OverviewRun, write_overview
 from orbit.protocol import (
     OVERVIEW,
@@ -21,23 +32,29 @@ from orbit.protocol import (
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
+    Connected,
+    Ended,
     Event,
     EventEnvelope,
+    HandshakeFailed,
     Hello,
     LinkState,
     MergeResult,
     PauseReason,
+    Reconnecting,
     RunningAgent,
     SessionStateChanged,
     SessionSummary,
     Settings,
     Snapshot,
+    Stopped,
     TaskChanged,
     TaskMerged,
     TasksChanged,
     TaskSpec,
     TaskState,
     TaskStatus,
+    TokenRefused,
     TurnFinished,
     TurnStarted,
     Welcome,
@@ -313,3 +330,46 @@ class Ran:
     async def outcome(self) -> Outcome:
         """How the run ended, within a few seconds."""
         return await asyncio.wait_for(write_overview(self.connection, self.run), 5)
+
+
+@dataclass(frozen=True)
+class Taken:
+    """What ``orbit overview`` did on a run of items: the ``commands`` it sent and the ``lines``
+    it said, in order, and how it ended, its ``outcome``, if it did."""
+
+    commands: list[Command]
+    lines: list[str]
+    outcome: Outcome | None
+
+
+def envelope(event: Event) -> EventEnvelope:
+    """``event`` in the open session's envelope."""
+    return EventEnvelope(seq=1, session=SESSION, payload=event)
+
+
+def as_item(item: Event | Item) -> Item:
+    """``item``, an event in its envelope."""
+    match item:
+        case EventEnvelope() | Interrupt() | None:
+            return item
+        case (
+            Connected() | Reconnecting() | Stopped() | TokenRefused() | Ended() | HandshakeFailed()
+        ):
+            return item
+        case _:
+            return envelope(item)
+
+
+def take_all(state: Overview, *items: Event | Item) -> Taken:
+    """What ``orbit overview`` at ``state`` does on each of ``items``, an event standing for its
+    envelope, until it ends."""
+    commands: list[Command] = []
+    lines: list[str] = []
+    step = Next(state)
+    for item in items:
+        step = take(step.state, as_item(item))
+        commands += step.commands
+        lines += step.lines
+        if step.outcome is not None:
+            break
+    return Taken(commands, lines, step.outcome)

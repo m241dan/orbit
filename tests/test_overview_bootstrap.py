@@ -1,7 +1,8 @@
 """Bootstrapping the docs bundle before writing the overview, as a standalone ``orbit overview``
 does in a project without one, against a fake connection: the planner's one turn at the
 ``autonomous`` depth, its drafts accepted and run, a line per finished task, then the overview;
-or failing as a bundle task fails or the planner proposes nothing, and Ctrl+C stopping it."""
+waiting while a bundle task's work waits on a merge hold; or failing as a bundle task fails, its
+work stops waiting unmerged or the planner proposes nothing, and Ctrl+C stopping it."""
 
 import asyncio
 
@@ -32,6 +33,7 @@ from tests.overview_fakes import (
     bundle_merged,
     bundle_task,
     changed,
+    holding,
     in_turn,
     merged,
     proposing,
@@ -155,6 +157,47 @@ async def test_a_bundle_task_whose_work_doesnt_land_says_so_and_exits_1() -> Non
         'The bundle task "Write the bundle-1 concept" didn\'t land: The work conflicts with'
         " main: docs/index.md."
     )
+
+
+async def test_a_bundle_task_held_by_a_merge_hold_is_done_once_merged_then_fires() -> None:
+    held = answering(
+        bundle_changed("bundle-1", "running"),
+        holding("bundle-1"),
+        bundle_changed("bundle-1", "completed"),
+        bundle_merged("bundle-1"),
+        holding(),
+        bundle_changed("bundle-2", "running"),
+        bundle_merged("bundle-2"),
+        bundle_changed("bundle-2", "completed"),
+    )
+    connection = bootstrapping(bundle_run=held)
+    ran = Ran(connection, bundling="beside")
+    assert await ran.outcome() == Landed(COMMIT)
+    assert ran.lines[1:4] == [
+        "Running 2 bundle tasks…",
+        "Done: Write the bundle-1 concept",
+        "Done: Write the bundle-2 concept",
+    ]
+    assert connection.commands.count(FireTrigger(trigger=OVERVIEW)) == 1
+
+
+async def test_a_bundle_task_whose_merge_hold_lifts_unmerged_exits_1_and_never_fires() -> None:
+    lifted = answering(
+        bundle_changed("bundle-1", "running"),
+        holding("bundle-1"),
+        bundle_changed("bundle-1", "completed"),
+        holding(),
+    )
+    connection = bootstrapping(bundle_run=lifted)
+    ran = Ran(connection, bundling="beside")
+    outcome = await ran.outcome()
+    assert exit_code(outcome) == ExitCode.FAILED
+    assert ran.lines[-1] == (
+        'The bundle task "Write the bundle-1 concept" stopped waiting on the merge hold without'
+        " landing."
+    )
+    assert not any(line.startswith("Done:") for line in ran.lines)
+    assert FireTrigger(trigger=OVERVIEW) not in connection.commands
 
 
 async def test_a_planner_that_proposes_nothing_says_its_last_message_and_exits_1() -> None:

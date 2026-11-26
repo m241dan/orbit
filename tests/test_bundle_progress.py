@@ -1,6 +1,7 @@
 """What ``orbit overview`` makes of bootstrapping the docs bundle: which drafts it accepts, when
 the planner's turn counts as ended, how each bundle task settles as its work lands, waits for a
-merge hold or leaves the list, and which agent Ctrl+C stops."""
+merge hold or leaves the list, as it is and through ``orbit overview``'s own events, and which
+agent Ctrl+C stops."""
 
 import pytest
 
@@ -20,13 +21,24 @@ from orbit.headless.bundle_progress import (
     start_bootstrap,
     take_bundle_event,
 )
-from orbit.headless.overview_progress import Interrupt, Interrupted, Overview, take
+from orbit.headless.overview_progress import (
+    ExitCode,
+    Failed,
+    Interrupt,
+    Interrupted,
+    Overview,
+    exit_code,
+    take,
+    word_outcome,
+)
 from orbit.protocol import (
+    OVERVIEW,
     PLANNER,
     AcceptTask,
     AgentStarted,
     AssistantMessage,
     CancelAgent,
+    FireTrigger,
     RunTasks,
     SendMessage,
     SetPlannerDepth,
@@ -39,9 +51,14 @@ from tests.overview_fakes import (
     PLANNED,
     PLANNER_AGENT,
     REPOSITORY,
+    SESSION,
+    bundle_changed,
     bundle_merged,
     bundle_task,
+    holding,
     merged,
+    snapshot,
+    take_all,
 )
 
 PLANNING_STATE = Planning(frozenset(), PLANNER_AGENT)
@@ -209,3 +226,68 @@ def test_ctrl_c_before_the_planners_agent_is_known_sends_nothing() -> None:
     stopped = take(state, Interrupt())
     assert stopped.commands == ()
     assert stopped.outcome == Interrupted(None, "bundle")
+
+
+FIRE = FireTrigger(trigger=OVERVIEW)
+"""The overview trigger fired once the bundle is done."""
+
+UNLANDED_BUNDLE = (
+    'The bundle task "Write the bundle-1 concept" stopped waiting on the merge hold without'
+    " landing."
+)
+"""Why bootstrapping failed when bundle-1's work stopped waiting with no merge told."""
+
+
+def running_bundle() -> Overview:
+    """Where ``orbit overview`` stands while bundle-1, the one bundle task, runs."""
+    task = bundle_task("bundle-1", "running")
+    return Overview(
+        REPOSITORY,
+        "start",
+        phase="bootstrapping",
+        session=SESSION,
+        tasks={task.id: task},
+        bundling="beside",
+        bootstrap=Running((task.id,)),
+    )
+
+
+HELD = (holding("bundle-1"), bundle_changed("bundle-1", "completed"))
+"""Bundle-1's work said to wait on a merge hold, then its task completing."""
+
+
+def test_a_bundle_task_completed_while_held_says_nothing_and_fires_nothing() -> None:
+    taken = take_all(running_bundle(), *HELD)
+    assert (taken.commands, taken.lines, taken.outcome) == ([], [], None)
+
+
+def test_a_held_bundle_task_merging_says_done_and_fires_the_overview() -> None:
+    taken = take_all(running_bundle(), *HELD, bundle_merged("bundle-1"))
+    assert taken.lines == ["Done: Write the bundle-1 concept"]
+    assert taken.commands == [FIRE]
+    assert taken.outcome is None
+
+
+def test_a_held_bundle_task_whose_hold_lifts_unmerged_fails_with_exit_1() -> None:
+    taken = take_all(running_bundle(), *HELD, holding())
+    assert taken.outcome == Failed(UNLANDED_BUNDLE)
+    assert exit_code(taken.outcome) == ExitCode.FAILED
+    assert word_outcome(taken.outcome) == UNLANDED_BUNDLE
+    assert taken.commands == [] and taken.lines == []
+
+
+def test_a_snapshot_with_a_completed_bundle_task_waiting_holds_it_until_it_merges() -> None:
+    viewed = snapshot(bundle_task("bundle-1", "completed"), waiting=("bundle-1",))
+    held = take_all(running_bundle(), viewed)
+    assert (held.commands, held.lines, held.outcome) == ([], [], None)
+    landed = take_all(running_bundle(), viewed, bundle_merged("bundle-1"))
+    assert landed.lines == ["Done: Write the bundle-1 concept"]
+    assert landed.commands == [FIRE]
+
+
+def test_a_snapshot_held_bundle_task_whose_hold_lifts_unmerged_fails() -> None:
+    completed = bundle_task("bundle-1", "completed")
+    viewed = snapshot(completed, waiting=("bundle-1",))
+    taken = take_all(running_bundle(), viewed, snapshot(completed))
+    assert taken.outcome == Failed(UNLANDED_BUNDLE)
+    assert taken.commands == []
