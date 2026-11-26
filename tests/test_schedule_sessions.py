@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from orbit.agent import Verification, VerificationStep, WorkspaceHost
+from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet
 from orbit.protocol import CODER, OwnershipOffered, TakeOwnership, TasksChanged
@@ -23,6 +23,7 @@ from tests.agent_fakes import (
     Steps,
     agent_exited,
     board_of,
+    checking,
     events_until,
     greeted,
     schedules_of,
@@ -170,7 +171,7 @@ async def test_a_schedule_runs_its_set_at_its_time_and_again_at_the_next() -> No
     session = scheduled(
         clock,
         FakeStore(),
-        verification=Verification((), steps),
+        verification=checking((), steps),
         sets=(CheckSet("mutation", (MUTATION,)),),
         triggers={**TRIGGERS, "startup-check": off, "nightly": NIGHTLY_MUTATION},
     )

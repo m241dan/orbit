@@ -11,7 +11,7 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent import Verification, VerificationStep, WorkspaceHost
+from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.application.ports import Merge
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.domain.agent_task import Limits
@@ -38,6 +38,7 @@ from tests.agent_fakes import (
     ScriptedLauncher,
     Steps,
     chats,
+    checking,
     claims_done,
     events_until,
     gives_up,
@@ -106,7 +107,7 @@ async def test_a_task_that_merges_is_one_root_span_with_its_run_as_child() -> No
     session, _, launcher = session_for(
         claims_done,
         telemetry=traced.telemetry,
-        verification=Verification((STEP, LINT), Steps(True, True)),
+        verification=checking((STEP, LINT), Steps(True, True)),
         tree=FakeTree(),
     )
     launcher.usages = [usages]

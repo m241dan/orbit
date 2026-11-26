@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import Callable
 from typing import Any
 
-from orbit.agent import Verification, VerificationStep, WorkspaceHost
+from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.domain.storage_halt import FailedWrite
@@ -33,6 +33,7 @@ from tests.agent_fakes import (
     FakeTree,
     Steps,
     agent_exited,
+    checking,
     claims_done,
     events_until,
     halt_of,
@@ -57,7 +58,7 @@ CHECKER = RunningAgent(agent_id="set-slow", role="checker", task_id="startup")
 def with_slow(steps: Any) -> dict[str, Any]:
     """The session options verifying with the task check Lint, with the set slow, their steps
     played by ``steps``."""
-    return {"verification": Verification((LINT,), steps), "sets": (SLOW,)}
+    return {"verification": checking((LINT,), steps), "sets": (SLOW,)}
 
 
 def slow_trigger(**fields: object) -> dict[str, Trigger]:

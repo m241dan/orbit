@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent import Verification, VerificationStep
+from orbit.agent import VerificationStep
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import NOTE_LIMIT, AgentDesk, progress_note
 from orbit.agent.application.outcomes import Outcome, see_to_end, tree_failed
@@ -58,6 +58,7 @@ from tests.agent_fakes import (
     STEP,
     URL,
     Call,
+    Checking,
     FailingHost,
     FakeHost,
     FakeWorkspace,
@@ -66,6 +67,7 @@ from tests.agent_fakes import (
     board,
     boards,
     chats,
+    checking,
     desk_for,
     ended_unverified,
     gives_up,
@@ -592,7 +594,7 @@ async def started(
     role: str,
     publish: Publish = ignore,
     timeout_minutes: float | None = None,
-    verification: Verification | None = None,
+    verification: Checking | None = None,
 ) -> tuple[AgentRun, asyncio.Task[Outcome]]:
     """A run of a task in ``role``, timing out after ``timeout_minutes``, whose agent has
     fetched its task and is working on it; the run publishes to ``publish`` and verifies with
@@ -609,11 +611,12 @@ async def started(
         **ROLES,
         role: ROLES[role].model_copy(update={"timeout_minutes": timeout_minutes}),
     }
-    desk = desk_for(publish, works, roles=roles)
+    checks = verification or verified(Steps())
+    desk = desk_for(publish, works, roles=roles, task_checks=checks.task_checks)
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a", role=role))
     board = Tasks(tasks, publish)
-    verifier = Verifier(verification or verified(Steps()), board, publish)
+    verifier = Verifier(checks.verification, lambda: desk.agents.checks.task_checks, board, publish)
     agent_run = AgentRun(task_id, board, verifier, desk)
     running = asyncio.create_task(agent_run.run(None, "."))
     await asyncio.wait_for(fetched.wait(), 5)
@@ -684,12 +687,12 @@ class HangingStep:
         raise AssertionError("unreachable")
 
 
-async def checking(
+async def checking_with(
     step: HangingStep, timeout_minutes: float | None = None
 ) -> tuple[asyncio.Task[Outcome], asyncio.Future[Reply]]:
     """A coder's run, timing out after ``timeout_minutes``, and its agent's call to run a
     check whose ``step`` is now running."""
-    verification = Verification((STEP,), step)
+    verification = checking((STEP,), step)
     agent_run, running = await started(
         "coder", timeout_minutes=timeout_minutes, verification=verification
     )
@@ -700,7 +703,7 @@ async def checking(
 
 async def test_a_check_still_running_when_the_run_times_out_is_stopped() -> None:
     step = HangingStep()
-    running, call = await checking(step, timeout_minutes=0.005)
+    running, call = await checking_with(step, timeout_minutes=0.005)
     outcome = await asyncio.wait_for(running, 5)
     assert step.stopped and outcome.status == "error"
     assert await asyncio.wait_for(call, 5) == RUN_ENDED
@@ -708,7 +711,7 @@ async def test_a_check_still_running_when_the_run_times_out_is_stopped() -> None
 
 async def test_a_check_still_running_when_the_run_is_stopped_is_stopped() -> None:
     step = HangingStep()
-    running, call = await checking(step)
+    running, call = await checking_with(step)
     running.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(running, 5)
@@ -718,7 +721,7 @@ async def test_a_check_still_running_when_the_run_is_stopped_is_stopped() -> Non
 
 async def test_a_check_whose_call_is_cancelled_is_stopped() -> None:
     step = HangingStep()
-    running, call = await checking(step)
+    running, call = await checking_with(step)
     call.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(call, 5)
@@ -756,7 +759,7 @@ class SlowToStop:
 
 async def test_a_check_whose_call_is_cancelled_holds_the_runs_end_until_it_has_stopped() -> None:
     step = SlowToStop()
-    verification = Verification((STEP,), step)
+    verification = checking((STEP,), step)
     agent_run, running = await started("coder", verification=verification)
     call = asyncio.ensure_future(agent_run.handle("run_check", {"step": STEP.name}))
     await asyncio.wait_for(step.began.wait(), 5)
@@ -1026,7 +1029,7 @@ async def test_a_call_orbit_fails_to_handle_is_answered_and_reported(
         await call("give_up", reason="orbit is broken")
         return "completed"
 
-    verification = Verification((STEP,), breaking_step)
+    verification = checking((STEP,), breaking_step)
     session, _, _ = session_for(checks, verification=verification)
     events = await asyncio.wait_for(run(session), 5)
     message = "Orbit failed to handle run_check: git status failed"

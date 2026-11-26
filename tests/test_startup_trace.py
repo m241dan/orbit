@@ -81,7 +81,9 @@ def failing_check(traced: Traced, add_fix: AddFix) -> StartupCheck:
     """A startup check, in workspace ``w``, of a step that fails, which goes to ``add_fix``,
     traced by ``traced``."""
     site = CheckSite(None, ".")
-    check = StartupCheck(checked(Steps(False)), site, asyncio.Queue[Event]().put, add_fix)
+    failing = checked(Steps(False))
+    put = asyncio.Queue[Event]().put
+    check = StartupCheck(failing.verification, failing.task_checks, site, put, add_fix)
     check.tracing = StartupTracing(traced.telemetry, "w")
     return check
 

@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     board,
     chats,
     checked,
+    checking,
     claims_done,
     events_until,
     payloads,
@@ -150,12 +151,14 @@ async def test_it_is_skipped_without_steps_or_agents_whose_triggers_run_it_or_wh
 ):
     sessions = [
         WorkspaceHost(HostParts(check_at_startup=True)),
-        WorkspaceHost(HostParts(verification=Verification((), Steps()), check_at_startup=True)),
-        WorkspaceHost(HostParts(verification=checked(Steps()))),
-        WorkspaceHost(HostParts(verification=checked(Steps(True)), check_at_startup=True)),
+        WorkspaceHost(HostParts(verification=Verification(Steps()), check_at_startup=True)),
+        WorkspaceHost(HostParts(verification=Verification(Steps()))),
+        WorkspaceHost(HostParts(verification=Verification(Steps(True)), check_at_startup=True)),
         WorkspaceHost(
             HostParts(
-                verification=checked(Steps(True)), workspace="/src/project", check_at_startup=True
+                verification=Verification(Steps(True)),
+                workspace="/src/project",
+                check_at_startup=True,
             )
         ),
     ]
@@ -234,8 +237,10 @@ async def test_closing_before_it_starts_is_harmless() -> None:
     async def add_fix(step: VerificationStep, output: str) -> bool:
         return False
 
+    passing = checked(Steps())
+    put = asyncio.Queue[Event]().put
     check = StartupCheck(
-        checked(Steps()), CheckSite(None, "."), asyncio.Queue[Event]().put, add_fix
+        passing.verification, passing.task_checks, CheckSite(None, "."), put, add_fix
     )
     await check.close()
     assert not check.running
@@ -294,7 +299,7 @@ async def test_tasks_run_while_it_does_and_take_the_panel_over() -> None:
     tree = FakeTree()
     session, _, _ = session_for(
         claims_done,
-        verification=Verification((LINT, STEP), runner),
+        verification=checking((LINT, STEP), runner),
         tree=tree,
         check_at_startup=True,
     )

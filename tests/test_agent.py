@@ -7,7 +7,6 @@ import pytest
 
 from orbit.agent import (
     HostParts,
-    Verification,
     VerificationStep,
     Workspace,
     WorkspaceHost,
@@ -53,10 +52,12 @@ from tests.agent_fakes import (
     ACCEPTED,
     STEP,
     Call,
+    Checking,
     FakeTree,
     Steps,
     agents_for,
     chats,
+    checking,
     close,
     events_until,
     greeting_only,
@@ -243,9 +244,9 @@ def verified(
     steps: Sequence[VerificationStep],
     fallback_fixes: int = MAX_FALLBACK_FIXES,
     workspace: Workspace | None = None,
-) -> Verification:
-    """Verification that runs ``steps`` as real processes."""
-    return Verification(tuple(steps), run_step, workspace, fallback_fixes)
+) -> Checking:
+    """The task checks ``steps``, run as real processes."""
+    return checking(tuple(steps), run_step, workspace, fallback_fixes)
 
 
 FAILING_STEP = VerificationStep(
@@ -254,17 +255,18 @@ FAILING_STEP = VerificationStep(
 
 
 async def test_session_snapshots_its_verification_steps() -> None:
-    session = WorkspaceHost(HostParts(verification=verified((FAILING_STEP,))))
-    assert session.verification == verified((FAILING_STEP,))
+    session, _, _ = session_for(verification=verified((FAILING_STEP,)))
+    assert session.verification == verified((FAILING_STEP,)).verification
     snapshot = await anext(payloads(session))
     assert isinstance(snapshot, Snapshot)
     assert snapshot.steps == (StepState(name="always fails"),)
     assert only_state_queued(session)
+    await session.close()
 
 
 async def test_verification_without_steps_notes_that_nothing_is_verified() -> None:
-    session = WorkspaceHost(HostParts(verification=verified(())))
-    assert session.verification == verified(())
+    session = WorkspaceHost(HostParts(verification=verified(()).verification))
+    assert session.verification == verified(()).verification
     stream = payloads(session)
     snapshot = await anext(stream)
     assert isinstance(snapshot, Snapshot) and snapshot.steps == ()
@@ -275,9 +277,10 @@ async def test_verification_without_steps_notes_that_nothing_is_verified() -> No
 async def test_a_host_given_no_verification_has_no_steps_and_fails_a_step_it_is_asked_to_run() -> (
     None
 ):
-    verification = WorkspaceHost().verification
-    assert verification.steps == ()
-    assert await verification.run_step(STEP, "/work") == (False, NO_STEP_RUNNER)
+    host = WorkspaceHost()
+    snapshot = await anext(payloads(host))
+    assert isinstance(snapshot, Snapshot) and snapshot.steps == ()
+    assert await host.verification.run_step(STEP, "/work") == (False, NO_STEP_RUNNER)
 
 
 async def test_session_notes_its_workspace_at_startup() -> None:
@@ -326,7 +329,7 @@ def record_stops(monkeypatch: pytest.MonkeyPatch, failing: str = "") -> list[str
 def full_session() -> WorkspaceHost:
     """A session with every part closing stops: a startup check, usage, reviews and a planner."""
     session, _, _ = session_for(
-        verification=Verification((STEP,), Steps()),
+        verification=checking((STEP,), Steps()),
         tree=FakeTree(),
         check_at_startup=True,
         usage=no_usage,

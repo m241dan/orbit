@@ -17,7 +17,6 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import WAITING, TaskBoard
@@ -67,6 +66,7 @@ from tests.agent_fakes import (
     ACCEPTED,
     ATTACH_ID,
     COMMAND_ID,
+    LINT,
     ROLES,
     STEP,
     TRIGGERS,
@@ -79,6 +79,7 @@ from tests.agent_fakes import (
     board,
     board_of,
     chats,
+    checking,
     claims_done,
     desk_for,
     desk_of,
@@ -92,6 +93,7 @@ from tests.agent_fakes import (
     statuses,
     tasks_of,
     verified,
+    verifier_of,
 )
 from tests.loop_quiet import quiet_within
 
@@ -248,6 +250,16 @@ async def test_tasks_added_during_a_run_join_it_and_running_ones_cannot_be_edite
     assert statuses(events) == ["completed", "completed"]
 
 
+async def test_a_host_verifies_with_the_task_checks_its_agents_hold_given_no_others() -> None:
+    steps = Steps(True)
+    session, _, _ = session_for(claims_done, verification=Verification(steps), task_checks=(LINT,))
+    await send(session, AddTask(task=TaskSpec(prompt="one")))
+    await send(session, RunTasks())
+    await asyncio.wait_for(idle(session), 5)
+    await session.close()
+    assert steps.runs == [LINT.name]
+
+
 async def test_verification_progress_is_reported_step_by_step() -> None:
     session, _, _ = session_for(claims_done, verification=verified(Steps(True)))
     await send(session, AddTask(task=TaskSpec(prompt="one")))
@@ -396,9 +408,7 @@ def step_fixer(root: Path) -> Callable[[Call], Awaitable[TurnEndReason]]:
 
 async def test_one_agent_fixes_failing_steps_one_after_another(tmp_path: Path) -> None:
     steps = tuple(file_step(tmp_path / name, name) for name in ("lint", "types", "tests"))
-    session, _, launcher = session_for(
-        step_fixer(tmp_path), verification=Verification(steps, run_step)
-    )
+    session, _, launcher = session_for(step_fixer(tmp_path), verification=checking(steps, run_step))
     events = await asyncio.wait_for(run(session), 10)
 
     assert len(launcher.launches) == 1
@@ -412,7 +422,7 @@ async def test_verification_stops_at_the_first_failing_step(tmp_path: Path) -> N
     steps = (file_step(tmp_path / "missing", "first"), file_step(tmp_path, "second"))
     session, _, _ = session_for(
         keeps_claiming,
-        verification=Verification(steps, run_step, fallback_fixes=0),
+        verification=checking(steps, run_step, fallback_fixes=0),
         limits=Limits(max_attempts=1),
     )
     events = await asyncio.wait_for(run(session), 10)
@@ -486,7 +496,7 @@ async def test_a_fix_that_changes_no_files_is_verified_before_its_task_completes
     session, _, _ = session_for(
         edits_and_keeps_claiming,
         claims_done,
-        verification=Verification((STEP,), steps, fingerprint),
+        verification=checking((STEP,), steps, fingerprint),
         limits=Limits(max_attempts=1),
     )
     events = await asyncio.wait_for(run(session), 5)
@@ -501,7 +511,7 @@ async def test_a_fix_that_changes_no_files_is_verified_before_its_task_completes
 async def test_without_steps_the_greeting_says_so_and_a_run_lands_the_task_unverified() -> None:
     steps = Steps()
     session, _, launcher = session_for(
-        claims_done, verification=Verification((), steps), tree=FakeTree()
+        claims_done, verification=checking((), steps), tree=FakeTree()
     )
     events = await asyncio.wait_for(run(session), 5)
     await session.close()
@@ -527,9 +537,9 @@ async def test_a_work_lane_without_steps_skips_verification_saying_why(
 
     tasks = Tasks(TaskBoard(), publish)
     task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
-    verification = Verification((), Steps(), FakeWorkspace("a", after))
+    verification = checking((), Steps(), FakeWorkspace("a", after))
     desk = desk_for(publish, claims_done)
-    lane = WorkLane(desk, tasks, Verifier(verification, tasks, publish), Beside())
+    lane = WorkLane(desk, tasks, verifier_of(verification, tasks, publish), Beside())
     try:
         assert await asyncio.wait_for(lane.run(), 5) == "finished"
     finally:

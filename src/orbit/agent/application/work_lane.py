@@ -604,12 +604,12 @@ class WorkLane:
         """Use ``checks`` from the next task on in place of those in use, wholesale, as the
         agents' checks: their setup, in the coder's ``tree``, their named sets, which the sets'
         runs and the holds on merges take on, releasing the holds of sets gone, and their task
-        checks, which the verifier verifies with. A run of a set or a verification already going
-        finishes as it started."""
+        checks, which the verifier asks the agents for as each verification starts, told to
+        report them. A run of a set or a verification already going finishes as it started."""
         self._desk.use_checks(checks)
         tree.use_setup(checks.setup)
         await self._use_sets(checks.sets)
-        await self._verifier.use_steps(checks.task_checks)
+        await self._verifier.use_steps()
 
     async def _use_sets(self, sets: tuple[CheckSet, ...]) -> None:
         """Run the named ``sets`` as triggers name them, and have those that hold merges hold

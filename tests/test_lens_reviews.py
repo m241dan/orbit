@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent import HostParts, Verification, WorkspaceHost
+from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.review_trace import REVIEW_SPAN
 from orbit.agent.application.task_trace import TASK_SPAN
@@ -70,6 +70,7 @@ from tests.agent_fakes import (
     agents_for,
     board,
     board_of,
+    checking,
     claims_done,
     gives_up,
     keeps_claiming,
@@ -913,7 +914,7 @@ def fixing(
         reports(),
         reports(),
         merge=merges(("Fix the crash", ("F1", "F3")), ("Add a test", ("F2",))),
-        verification=Verification((LINT,), steps),
+        verification=checking((LINT,), steps),
         limits=Limits(max_attempts=1),
         store=store,
         telemetry=traced.telemetry,
@@ -971,7 +972,7 @@ async def test_a_filed_task_landing_stacked_after_a_hold_counts_nothing_on_the_l
         claims_done,
         *later,
         merge=merge,
-        verification=Verification((LINT,), SetSteps(stress=[False, True])),
+        verification=checking((LINT,), SetSteps(stress=[False, True])),
         sets=(STRESS,),
         tree=LandingTree(),
         store=store,

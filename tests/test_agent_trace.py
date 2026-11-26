@@ -10,7 +10,7 @@ from typing import Any
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent import ControlPlane, PlaneParts, Verification, VerificationStep, WorkspaceHost
+from orbit.agent import ControlPlane, PlaneParts, VerificationStep, WorkspaceHost
 from orbit.agent.application.agent_trace import (
     PROCESS_SPAN,
     REQUEST_ERROR,
@@ -50,6 +50,7 @@ from tests.agent_fakes import (
     Steps,
     agents_for,
     chats,
+    checking,
     claims_done,
     close,
     events_until,
@@ -243,7 +244,7 @@ async def test_an_agents_calls_are_requests_under_its_process() -> None:
 async def test_each_step_verifying_a_claim_is_a_span_under_its_request() -> None:
     traced = Traced()
     session = traced_session(
-        traced, claims_done, verification=Verification((STEP, LINT), Steps(True, True))
+        traced, claims_done, verification=checking((STEP, LINT), Steps(True, True))
     )
     await asyncio.wait_for(run(session), 5)
 
@@ -259,7 +260,7 @@ async def test_each_step_verifying_a_claim_is_a_span_under_its_request() -> None
 async def test_a_step_that_fails_a_claim_is_a_span_with_its_result() -> None:
     traced = Traced()
     session = traced_session(
-        traced, claims_twice, verification=Verification((STEP,), Steps(False, True))
+        traced, claims_twice, verification=checking((STEP,), Steps(False, True))
     )
     await asyncio.wait_for(run(session), 5)
 
@@ -273,7 +274,7 @@ async def test_a_step_that_fails_a_claim_is_a_span_with_its_result() -> None:
 async def test_a_step_an_agent_runs_itself_is_a_span_under_its_request() -> None:
     traced = Traced()
     session = traced_session(
-        traced, checks_twice, verification=Verification((STEP,), Steps(True, True))
+        traced, checks_twice, verification=checking((STEP,), Steps(True, True))
     )
     await asyncio.wait_for(run(session), 5)
 
@@ -337,7 +338,7 @@ async def test_an_agent_the_user_stops_was_killed() -> None:
 async def stopped_while_checking(traced: Traced, script: Script, steps: Steps) -> list[Event]:
     """The events from stopping a task, traced by ``traced``, whose agent plays ``script``, once
     the step ``steps`` runs is running, until the session goes idle."""
-    session = traced_session(traced, script, verification=Verification((STEP,), steps))
+    session = traced_session(traced, script, verification=checking((STEP,), steps))
     await send(session, AddTask(task=TaskSpec(prompt="a")))
     await send(session, RunTasks())
     await eventually(lambda: steps.runs)

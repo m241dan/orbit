@@ -5,7 +5,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from orbit.agent import HostParts, Verification, VerificationStep, WorkspaceHost
+from orbit.agent import HostParts, VerificationStep, WorkspaceHost
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.sessions import SavedConversation, SessionRecord
 from orbit.protocol import (
@@ -25,8 +25,9 @@ from tests.agent_fakes import (
     Steps,
     Ticks,
     agents_for,
-    checks_options,
+    checking,
     send,
+    split_checking,
     until_marked,
 )
 
@@ -66,10 +67,13 @@ def switching(
     run through agents playing ``scripts``, reviewing them if ``reviews``, in ``tree`` (a new
     :class:`FakeTree` unless given); ``session`` goes to :class:`HostParts`."""
     tree = (tree or FakeTree()) if reviews else None
-    agents, launcher = agents_for(*scripts, tree=tree, review=reviews, **checks_options(session))
+    checks, host_options = split_checking(session)
+    agents, launcher = agents_for(*scripts, tree=tree, review=reviews, **checks)
     ids = iter(f"session-{n}" for n in range(1, 100))
     built = WorkspaceHost(
-        HostParts(agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids), **session)
+        HostParts(
+            agents=agents, store=store, clock=Ticks(), new_id=lambda: next(ids), **host_options
+        )
     )
     return built, launcher
 
@@ -99,7 +103,7 @@ def failing_startup(
     session, _ = switching(
         store,
         reviews=False,
-        verification=Verification((lint,), steps),
+        verification=checking((lint,), steps),
         check_at_startup=True,
         pick_session=picking,
     )

@@ -21,7 +21,7 @@ from orbit.protocol import (
     TaskStarted,
     VerificationChanged,
 )
-from tests.agent_fakes import FakeTree, Steps, desk_for, verified
+from tests.agent_fakes import FakeTree, Steps, desk_for, verified, verifier_of
 from tests.lane_fakes import Gate, Hearing, no_work, running
 
 
@@ -50,7 +50,7 @@ async def cancel_work(
     lane = WorkLane(
         desk_for(gate, tree=FakeTree()),
         tasks,
-        Verifier(verified(Steps()), tasks, gate),
+        verifier_of(verified(Steps()), tasks, gate),
         Beside(review),
     )
     run = asyncio.create_task(lane.run())
@@ -129,7 +129,10 @@ async def test_a_work_lane_cancelled_again_as_it_cancels_a_task_just_cancels_it(
     tasks = Tasks(TaskBoard(), gate)
     task_id = tasks.board.add(TaskSpec(prompt="a"))
     lane = WorkLane(
-        desk_for(gate, tree=FakeTree()), tasks, Verifier(verified(Steps()), tasks, gate), Beside()
+        desk_for(gate, tree=FakeTree()),
+        tasks,
+        verifier_of(verified(Steps()), tasks, gate),
+        Beside(),
     )
     run = asyncio.create_task(lane.run())
     await gate.reached.wait()
@@ -167,7 +170,7 @@ async def test_a_work_lane_the_user_stops_as_it_closes_still_just_closes() -> No
     gate = Gate(lambda event: isinstance(event, TaskStarted))
     review = hearing(gate)
     task_id = review.tasks.board.add(TaskSpec(prompt="a"))
-    verifier = Verifier(verified(Steps()), review.tasks, gate)
+    verifier = verifier_of(verified(Steps()), review.tasks, gate)
     lane = WorkLane(desk_for(gate, tree=FakeTree()), review.tasks, verifier, Beside(review))
     run = asyncio.create_task(lane.run())
     await gate.reached.wait()
@@ -205,7 +208,7 @@ async def stop_turns_mid_run(stop: Callable[[WorkTurns], Awaitable[None]]) -> No
     review = hearing(gate)
     tasks = review.tasks
     task_id = tasks.board.add(TaskSpec(prompt="a"))
-    desk, verifier = desk_for(gate, tree=FakeTree()), Verifier(verified(Steps()), tasks, gate)
+    desk, verifier = desk_for(gate, tree=FakeTree()), verifier_of(verified(Steps()), tasks, gate)
     work = Watched(desk, tasks, verifier, review)
     turns = WorkTurns(WorkParts(work, review, tasks, desk, lambda _: None, OPEN_GATE))
     await turns.run_tasks()

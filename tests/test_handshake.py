@@ -47,8 +47,10 @@ from tests.agent_fakes import (
     FakeTree,
     Source,
     Steps,
+    agents_for,
     attach_to,
     board,
+    checking,
     events_until,
     frontend,
     greet,
@@ -93,7 +95,7 @@ async def test_nothing_is_published_before_hello() -> None:
 
 async def test_hello_is_welcomed_with_a_catalog_and_nothing_else() -> None:
     session, _, _ = session_for(
-        verification=Verification((STEP,), Steps()), usage=Source(UsageReport(LIMITS))
+        verification=checking((STEP,), Steps()), usage=Source(UsageReport(LIMITS))
     )
     await send_as(session, HELLO_ID, HELLO)
     events = await published(session, 2)
@@ -106,9 +108,13 @@ async def test_hello_is_welcomed_with_a_catalog_and_nothing_else() -> None:
 
 
 async def test_attaching_after_hello_gets_the_snapshot_the_workspace_note_and_a_viewer() -> None:
+    agents, _ = agents_for(task_checks=(STEP,))
     session = WorkspaceHost(
         HostParts(
-            workspace="/work", verification=Verification((STEP,), Steps()), new_id=lambda: "s1"
+            workspace="/work",
+            verification=Verification(Steps()),
+            agents=agents,
+            new_id=lambda: "s1",
         )
     )
     await greet(session)
@@ -248,7 +254,7 @@ async def test_a_version_1_hello_is_refused_and_ends_the_stream() -> None:
 async def test_the_startup_check_and_usage_monitor_wait_for_the_first_attach() -> None:
     steps, source = Steps(True), Source(UsageReport(LIMITS))
     session, _, _ = session_for(
-        verification=Verification((STEP,), steps), check_at_startup=True, usage=source
+        verification=checking((STEP,), steps), check_at_startup=True, usage=source
     )
     await send_as(session, HELLO_ID, HELLO)
     await quiet_within(0.05)
@@ -263,7 +269,7 @@ async def test_the_startup_check_and_usage_monitor_wait_for_the_first_attach() -
 async def test_closing_a_session_never_greeted_stops_cleanly() -> None:
     steps, source = Steps(True), Source(UsageReport(LIMITS))
     session, host, _ = session_for(
-        verification=Verification((STEP,), steps), check_at_startup=True, usage=source
+        verification=checking((STEP,), steps), check_at_startup=True, usage=source
     )
     await session.close()
 

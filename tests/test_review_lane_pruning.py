@@ -2,7 +2,7 @@
 for good are dropped, while those a hold on merges still needs, or cut short and so kept from
 running again, stay."""
 
-from orbit.agent import Verification, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.domain.merge_holds import FindingHold
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot, ReviewJob
@@ -12,6 +12,7 @@ from tests.agent_fakes import (
     FakeStore,
     FakeTree,
     board_of,
+    checking,
     holds_of,
     lane_of,
     session_for,
@@ -53,7 +54,7 @@ async def held_lane(*holds: FindingHold) -> tuple[WorkspaceHost, ReviewLane]:
     :data:`BOARD` say, every batch closed, once a task booked nowhere ended."""
     store = FakeStore()
     store.holds = holds
-    verification = Verification((LINT,), SetSteps())
+    verification = checking((LINT,), SetSteps())
     session, _, _ = session_for(
         tree=FakeTree(), review=True, verification=verification, store=store
     )

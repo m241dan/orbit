@@ -41,6 +41,7 @@ from tests.agent_fakes import (
     FakeTree,
     Source,
     Steps,
+    checking,
     claims_done,
     desk_for,
     events_until,
@@ -182,7 +183,7 @@ async def test_a_new_session_is_snapshot_empty_after_the_switch() -> None:
 async def test_while_the_startup_check_runs_it_is_a_running_agent_with_the_panel() -> None:
     steps = Steps(True)
     steps.gate = asyncio.Event()
-    session, _, _ = session_for(verification=Verification((STEP,), steps), check_at_startup=True)
+    session, _, _ = session_for(verification=checking((STEP,), steps), check_at_startup=True)
     await greet(session)
     await eventually(lambda: steps.runs, poll=0)
     snapshot = await snapshot_of(session)
@@ -281,7 +282,8 @@ async def test_the_startup_check_is_an_agent_only_between_its_start_and_exit() -
     async def add_fix(step: VerificationStep, output: str) -> bool:
         return False
 
-    check = StartupCheck(Verification((STEP,), Steps(True)), CheckSite(None, "."), publish, add_fix)
+    site = CheckSite(None, ".")
+    check = StartupCheck(Verification(Steps(True)), (STEP,), site, publish, add_fix)
     check.start()
     await eventually(lambda: not check.running, poll=0)
     await check.close()

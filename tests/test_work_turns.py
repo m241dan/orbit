@@ -11,7 +11,6 @@ import pytest
 from orbit.agent.application.lanes import OPEN_GATE, SessionGate
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.work_lane import Beside, RunEnd, WorkLane
 from orbit.agent.application.work_turns import (
     NO_AGENTS_MESSAGE,
@@ -39,7 +38,17 @@ from orbit.protocol import (
     Settings,
     TaskSpec,
 )
-from tests.agent_fakes import START, Steps, desk_for, hangs, settled, verified
+from tests.agent_fakes import (
+    START,
+    Checking,
+    Steps,
+    checking,
+    desk_for,
+    hangs,
+    settled,
+    verified,
+    verifier_of,
+)
 
 TASK = TaskSpec(prompt="Add a flag.", settings=Settings(model="opus"))
 
@@ -121,9 +130,9 @@ class Lane:
         return [state.task.role for state in self.tasks.board.tasks]
 
 
-VERIFICATIONS: dict[VerificationState, Verification] = {
+VERIFICATIONS: dict[VerificationState, Checking] = {
     "configured": verified(Steps()),
-    "missing": Verification((), Steps()),
+    "missing": checking((), Steps()),
 }
 """A session's verification, as ``session_started`` says it is."""
 
@@ -143,7 +152,7 @@ def lane_parts(
         posted.append(event)
 
     desk = desk_for(publish, *[hangs] * 5, pause=pause or LimitPause())
-    verifier = Verifier(VERIFICATIONS[verification], tasks, publish)
+    verifier = verifier_of(VERIFICATIONS[verification], tasks, publish)
     halted = halt or Halt()
     gate = SessionGate(lambda: halted.on, check=halted.check)
     work = StopsCounted(desk, tasks, verifier, Beside(gate=gate))

@@ -2,7 +2,7 @@
 
 import asyncio
 
-from orbit.agent import Verification, VerificationStep, WorkspaceHost
+from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.storage_halt import FailedWrite
@@ -39,6 +39,7 @@ from tests.agent_fakes import (
     attach_to,
     board,
     chats,
+    checking,
     claims_done,
     connect,
     count_loader_of,
@@ -135,7 +136,7 @@ async def test_the_startup_checks_fix_draft_saves_the_session() -> None:
     store = FakeStore()
     lint = VerificationStep(name="Lint", command=("ruff", "check"))
     session, _, _ = session_for(
-        verification=Verification((lint,), Steps(False)),
+        verification=checking((lint,), Steps(False)),
         tree=FakeTree(),
         check_at_startup=True,
         store=store,

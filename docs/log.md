@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- The verifier asks the desk's agents for the task checks as each verification starts, rather
+  than keeping its own copy seeded at start-up; `Verification` no longer carries steps, and a
+  reload has the verifier report the new checks. A verification already going finishes with the
+  checks it started with, its progress its own ([Checks reloaded on
+  landing](verification/reloading-checks.md)).
 - A saved session keeps what the planner has heard of its depth, the depth it last heard and its
   pending note of a change, in `planner_depth_notes` (format version 35), and restoring that note,
   replacing it and dropping it for a fresh conversation work on that typed value rather than

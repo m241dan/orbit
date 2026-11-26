@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from orbit.agent import Verification, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.merge_holds import (
     FindingHold,
@@ -38,6 +38,7 @@ from tests.agent_fakes import (
     Call,
     Script,
     board_of,
+    checking,
     gives_up,
     holds_of,
     session_for,
@@ -174,7 +175,7 @@ def held_session(
         "triggers": LENS_TRIGGERS,
         "review_limits": ReviewLimits(rounds=3),
     }
-    verification = Verification((LINT,), SetSteps(), fallback_fixes=fallback_fixes)
+    verification = checking((LINT,), SetSteps(), fallback_fixes=fallback_fixes)
     session, _, _ = session_for(
         *[cast] * 20,
         reviewers=merges,

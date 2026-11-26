@@ -57,23 +57,26 @@ class CheckSite:
 
 
 class StartupCheck:
-    """Runs ``verification``'s steps once at ``site``, in a snapshot set up with its tree's
-    setup when it has a tree, publishing progress and the result. A failure goes to
-    ``add_fix``. Each run, its steps and its result are traced with :attr:`tracing`."""
+    """Runs the task checks ``steps`` once at ``site``, through ``verification``'s step runner,
+    in a snapshot set up with its tree's setup when it has a tree, publishing progress and the
+    result. A failure goes to ``add_fix``. Each run, its steps and its result are traced with
+    :attr:`tracing`."""
 
     def __init__(
         self,
         verification: Verification,
+        steps: tuple[VerificationStep, ...],
         site: CheckSite,
         publish: Publish,
         add_fix: AddFix,
     ) -> None:
         self._verification = verification
+        self._steps = steps
         self._tree = site.tree
         self._root = site.root
         self._publish = publish
         self._add_fix = add_fix
-        self._progress = StepProgress.of(step.name for step in verification.steps)
+        self._progress = StepProgress.of(step.name for step in steps)
         self._shown = True  # Whether it still has the verification panel.
         self._started = False
         self._announced = False  # Whether its start is published and its exit isn't.
@@ -92,15 +95,14 @@ class StartupCheck:
     @property
     def steps(self) -> tuple[VerificationStep, ...]:
         """The steps it runs."""
-        return self._verification.steps
+        return self._steps
 
-    async def renew(self, verification: Verification) -> None:
-        """Stop the check, if it runs, and wait for it to, then have it run ``verification``'s
-        steps afresh: not started, each step pending, and shown in the verification panel once
-        it starts."""
+    async def renew(self, steps: tuple[VerificationStep, ...]) -> None:
+        """Stop the check, if it runs, and wait for it to, then have it run ``steps`` afresh:
+        not started, each step pending, and shown in the verification panel once it starts."""
         await self._background.stop()
-        self._verification = verification
-        self._progress = StepProgress.of(step.name for step in verification.steps)
+        self._steps = steps
+        self._progress = StepProgress.of(step.name for step in steps)
         self._shown = True
         self._started = False
 
@@ -180,7 +182,7 @@ class StartupCheck:
         failure = await self._set_up(root)
         if failure is not None:
             return failure
-        return await first_failure(self._verification.steps, self._runner(), root, self._set)
+        return await first_failure(self._steps, self._runner(), root, self._set)
 
     async def _set_up(self, root: str) -> Failure | None:
         """Run the tree's setup at ``root``, if it has one; returns its failure."""

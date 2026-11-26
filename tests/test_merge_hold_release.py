@@ -3,7 +3,7 @@ lands the work waiting, in order; it's refused while no hold is on; a set failin
 release starts a new hold; and one sent while read-only is queued, then run on taking the
 repository over, on the holds the owner left."""
 
-from orbit.agent import Verification, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.domain.merge_holds import NOT_HELD, Hold, word_released
 from orbit.protocol import (
@@ -26,6 +26,7 @@ from tests.agent_fakes import (
     FakeLock,
     FakeStore,
     board_of,
+    checking,
     claims_done,
     commands_of,
     events_until,
@@ -63,7 +64,7 @@ async def read_only_on(store: FakeStore) -> WorkspaceHost:
     """A session whose sets hold merges, read-only on a repository whose holds ``store`` keeps,
     once it's offered the repository."""
     session, _, _ = session_for(
-        verification=Verification((LINT,), SetSteps()),
+        verification=checking((LINT,), SetSteps()),
         sets=(STRESS,),
         tree=LandingTree(),
         store=store,
@@ -118,7 +119,7 @@ async def test_release_hold_lands_the_waiting_work_and_a_failure_then_holds_anew
     session, _, _ = session_for(
         claims_done,
         claims_done,
-        verification=Verification((LINT,), steps),
+        verification=checking((LINT,), steps),
         sets=(STRESS,),
         tree=LandingTree(),
         triggers=NO_REVIEW,
@@ -154,7 +155,7 @@ async def test_release_hold_lands_the_waiting_work_and_a_failure_then_holds_anew
 
 async def test_release_hold_with_no_hold_on_is_refused() -> None:
     session, _, _ = session_for(
-        verification=Verification((LINT,), SetSteps()),
+        verification=checking((LINT,), SetSteps()),
         sets=(STRESS,),
         tree=LandingTree(),
         triggers=NO_REVIEW,

@@ -37,6 +37,7 @@ from orbit.agent.application.ports import (
     ReadFailed,
     Reply,
     SessionStore,
+    StepRunner,
     StoredSession,
     StoreFailed,
     TempDirFailed,
@@ -44,6 +45,7 @@ from orbit.agent.application.ports import (
     ToolListing,
     TreeFailed,
     UsageSource,
+    Workspace,
 )
 from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewLane
@@ -85,7 +87,7 @@ from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_totals
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import MAX_FALLBACK_FIXES, CheckSet
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.kiro_cli import KiroCliRunner
@@ -1091,10 +1093,30 @@ class FakeTempDirs:
         self.removed.append(path)
 
 
+@dataclass(frozen=True)
+class Checking:
+    """The ``task_checks`` a config sets, which the agents hold, and the ``verification`` that
+    runs them, as a test hands them to :func:`session_for` together."""
+
+    task_checks: tuple[VerificationStep, ...]
+    verification: Verification
+
+
+def checking(
+    task_checks: tuple[VerificationStep, ...],
+    run_step: StepRunner,
+    workspace: Workspace | None = None,
+    fallback_fixes: int = MAX_FALLBACK_FIXES,
+) -> Checking:
+    """The ``task_checks``, run through ``run_step``, telling changes by ``workspace`` and
+    queuing ``fallback_fixes`` fixes for each step."""
+    return Checking(task_checks, Verification(run_step, workspace, fallback_fixes))
+
+
 def verified(
     steps: Steps, workspace: FakeWorkspace | None = None, fallback_fixes: int = 3
-) -> Verification:
-    return Verification((STEP,), steps, workspace, fallback_fixes)
+) -> Checking:
+    return checking((STEP,), steps, workspace, fallback_fixes)
 
 
 LOCK_RETRY = timedelta(milliseconds=10)
@@ -1186,11 +1208,10 @@ def session_for(
     The other ``options`` go to :func:`agents_for`, and so to :class:`Agents`, such as
     ``limits``, ``tree`` or ``roles`` (:data:`ROLES` unless given).
     """
-    host_options = {name: value for name, value in options.items() if name in HOST_OPTIONS}
+    given = {name: value for name, value in options.items() if name in HOST_OPTIONS}
     agent_options = {name: value for name, value in options.items() if name not in HOST_OPTIONS}
-    agents, launcher = agents_for(
-        *scripts, reviewers=reviewers, **{**checks_options(host_options), **agent_options}
-    )
+    checks, host_options = split_checking(given)
+    agents, launcher = agents_for(*scripts, reviewers=reviewers, **{**checks, **agent_options})
     defaults: dict[str, Any] = {
         "clock": Ticks(),
         "new_id": lambda: "session-1",
@@ -1203,11 +1224,16 @@ def session_for(
     return session, launcher.host, launcher
 
 
-def checks_options(host_options: Mapping[str, Any]) -> dict[str, Any]:
-    """The task checks of the ``verification`` among ``host_options``, if given, as the agents'
-    too, as a config sets them for both."""
-    verification = host_options.get("verification")
-    return {} if verification is None else {"task_checks": verification.steps}
+def split_checking(
+    host_options: Mapping[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The options for :func:`agents_for` and those for :class:`HostParts` that
+    ``host_options`` come to: a :class:`Checking` given as their ``verification`` gives the
+    agents its task checks and the host its verification, as a config sets them for both."""
+    given = host_options.get("verification")
+    if not isinstance(given, Checking):
+        return {}, dict(host_options)
+    return {"task_checks": given.task_checks}, {**host_options, "verification": given.verification}
 
 
 COMMAND_ID = "command"
@@ -1712,9 +1738,9 @@ async def keeps_claiming(call: Call) -> TurnEndReason:
     return "completed"
 
 
-def no_steps() -> Verification:
+def no_steps() -> Checking:
     """Verification with no steps configured."""
-    return Verification((), Steps())
+    return checking((), Steps())
 
 
 async def unheard(event: Event) -> None:
@@ -1723,7 +1749,13 @@ async def unheard(event: Event) -> None:
 
 def stepless(tasks: Tasks) -> Verifier:
     """A verifier of ``tasks`` with no steps, whose progress no one hears."""
-    return Verifier(no_steps(), tasks, unheard)
+    return verifier_of(no_steps(), tasks, unheard)
+
+
+def verifier_of(checking: Checking, tasks: Tasks, publish: Publish) -> Verifier:
+    """A verifier of ``tasks`` with ``checking``'s verification and its task checks, which
+    don't change, publishing with ``publish``."""
+    return Verifier(checking.verification, lambda: checking.task_checks, tasks, publish)
 
 
 class Surveyor:
@@ -1938,8 +1970,8 @@ async def start(session: WorkspaceHost, *prompts: str) -> None:
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
 
 
-def checked(steps: Steps) -> Verification:
-    return Verification((LINT, STEP), steps)
+def checked(steps: Steps) -> Checking:
+    return checking((LINT, STEP), steps)
 
 
 async def outcome_of(

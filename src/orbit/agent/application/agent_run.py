@@ -356,7 +356,7 @@ class AgentRun:
         """The steps this agent is told of and may run."""
         if self._verifier is None:
             return ()
-        return visible_steps(self._verifier.verification.steps, verify=self.role.verify)
+        return visible_steps(self._verifier.task_checks, verify=self.role.verify)
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
         steps = [step.name for step in self._visible_steps()]

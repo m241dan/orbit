@@ -442,7 +442,7 @@ async def test_a_workspace_elsewhere_is_configured_verified_and_worked_in_at_its
 
     assert Path.cwd() != root
     assert host.agents is not None
-    assert [step.name for step in host.verification.steps] == ["Where"]
+    assert [step.name for step in host.agents.checks.task_checks] == ["Where"]
     assert StartupChecked(passed=True) in events
     assert seen.read_text() == str(root)
     assert host.agents.root == str(root)

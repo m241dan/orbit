@@ -118,8 +118,9 @@ calls that need the user's approval in the session's `ToolCallApprovals` (in
 `tool_call_approvals`), and traces each call as an `orbit.mcp.call` span, filling the
 servers' variables from
 `LayeredCredentials` (in `credentials`), orbit's environment first, then `credentials.toml`;
-`Verifier` (in `verifier`) runs the steps, each run for an agent's call timed as an
-`orbit.verify.step` child of the call's span; `Lander` (in `landing`) commits and merges
+`Verifier` (in `verifier`) runs the task checks, asking the desk's agents, their one owner, for
+them as each verification starts and keeping only that run's progress, each run for an agent's
+call timed as an `orbit.verify.step` child of the call's span; `Lander` (in `landing`) commits and merges
 verified work; every lane of the roles' but the one whose roles merge runs on a `LaneRunner`
 (in `lane_runner`), which starts its tasks by itself, one at a time, or for the review lane up
 to `review_slots` at once through `SideBySide` (in `orbit.execution.side_by_side`), unless a

@@ -321,9 +321,9 @@ def _open(state: Path) -> SqliteStore:
 
 
 def _verification(config: OrbitConfig) -> Verification:
-    """What verifies tasks with ``config``'s task checks, run as processes."""
-    checks = config.verification
-    return Verification(checks.task_checks, run_step, workspace_state, config.fallback_fixes)
+    """What verifies tasks with the task checks the agents hold, run as processes, queuing as
+    many fixes as ``config`` sets."""
+    return Verification(run_step, workspace_state, config.fallback_fixes)
 
 
 def _settings(

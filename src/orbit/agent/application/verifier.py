@@ -2,7 +2,7 @@
 
 import time
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TypeVar
 
 from orbit.agent.application.agent_trace import traced_steps
@@ -46,6 +46,9 @@ Failure = tuple[VerificationStep, str]
 OnStep = Callable[[int, StepStatus], Awaitable[None]]
 """Told a step's number and its new status: ``running``, then ``passed`` or ``failed``."""
 
+TaskChecks = Callable[[], tuple[VerificationStep, ...]]
+"""The task checks configured now, as their owner, the desk's agents, holds them."""
+
 
 async def first_failure(
     steps: Iterable[VerificationStep],
@@ -70,33 +73,36 @@ async def first_failure(
 class Verification:
     """How tasks are checked once their turn completes.
 
-    ``steps``, the task checks, run in order through ``run_step`` until one fails. ``workspace``
-    tells whether a task changed any files; without it, every task counts as changing them.
-    A task's chain of fixes may queue ``fallback_fixes`` fix tasks for each step; the named sets
-    run through ``run_step`` too, as triggers ask, rather than verifying tasks.
+    The task checks, which the desk's agents own, run in order through ``run_step`` until one
+    fails. ``workspace`` tells whether a task changed any files; without it, every task counts as
+    changing them. A task's chain of fixes may queue ``fallback_fixes`` fix tasks for each step;
+    the named sets run through ``run_step`` too, as triggers ask, rather than verifying tasks.
     """
 
-    steps: tuple[VerificationStep, ...]
     run_step: StepRunner
     workspace: Workspace | None = None
     fallback_fixes: int = MAX_FALLBACK_FIXES
 
 
 class Verifier:
-    """Runs ``verification``'s steps on ``tasks``, publishing their progress as it
-    goes; a task's verification is recorded on the current span, its result and each step's,
-    and each step run for an agent's call is timed as a child of the call's span, with
-    :attr:`telemetry`. :attr:`steps_changed` is told whenever the steps change."""
+    """Runs the task ``checks``, as their owner tells them when a verification starts, on
+    ``tasks`` as ``verification`` says, in the coder's ``tree`` if any, publishing their progress
+    as it goes; a verification already going finishes with the checks it started with. A task's
+    verification is recorded on the current span, its result and each step's, and each step run
+    for an agent's call is timed as a child of the call's span, with :attr:`telemetry`.
+    :attr:`steps_changed` is told whenever the checks change."""
 
     def __init__(
         self,
         verification: Verification,
+        checks: TaskChecks,
         tasks: Tasks,
         publish: Publish,
         tree: CoderTree | None = None,
     ) -> None:
         self.verification = verification
-        self._progress = StepProgress.of(step.name for step in verification.steps)
+        self._checks = checks
+        self._progress = _pending(checks())
         self._tasks = tasks
         self._board = tasks.board
         self._publish = publish
@@ -106,24 +112,30 @@ class Verifier:
         self.steps_changed: Callable[[], None] = _unwatched
 
     @property
+    def task_checks(self) -> tuple[VerificationStep, ...]:
+        """The task checks that verify tasks now, as their owner tells them."""
+        return self._checks()
+
+    @property
     def step_names(self) -> tuple[str, ...]:
-        return self._progress.names
+        """The names of the task checks that verify tasks now."""
+        return tuple(step.name for step in self._checks())
 
     @property
     def progress(self) -> StepProgress:
         return self._progress
 
-    async def use_steps(self, steps: tuple[VerificationStep, ...]) -> None:
-        """Verify with ``steps`` from now on, none of them run yet, report them, and tell
-        :attr:`steps_changed`."""
-        self.verification = replace(self.verification, steps=steps)
-        self._progress = StepProgress.of(step.name for step in steps)
+    async def use_steps(self) -> None:
+        """The task checks changed: report those configured now, none of them run yet, and tell
+        :attr:`steps_changed`. A verification already going finishes with the checks it
+        started with."""
+        self._progress = _pending(self._checks())
         await self.publish_steps()
         self.steps_changed()
 
     async def reset(self) -> None:
-        """A task starts: report every step pending again."""
-        self._progress = self._progress.reset()
+        """A task starts: report every task check configured now pending."""
+        self._progress = _pending(self._checks())
         await self.publish_steps()
 
     async def state_before(self, task: TaskSpec, root: str) -> object:
@@ -142,13 +154,14 @@ class Verifier:
         the span of the agent's call it's verified for, if any.
         """
         state = self._board.get(task_id)
+        steps = self._checks()
         after = None if before is None else await self.fingerprint(root)
         reason = skip_reason(
             state.task,
             before,
             after,
             fixing=state.fixes is not None,
-            has_steps=bool(self.verification.steps),
+            has_steps=bool(steps),
         )
         if reason is not None:
             self._progress = self._progress.skip()
@@ -157,7 +170,7 @@ class Verifier:
             current_span().set_attributes({VERIFY_RESULT: "skipped"})
             return None
         await self._tasks.change_task(task_id, lambda board: board.set_status(task_id, "verifying"))
-        failure = await self._tidily(self._verify(task_id, root, self._runner(request)))
+        failure = await self._tidily(self._verify(task_id, steps, root, self._runner(request)))
         record_result(failure)
         return failure
 
@@ -209,30 +222,39 @@ class Verifier:
 
     async def publish_steps(self) -> None:
         """Report the steps' progress; there's none to report without steps."""
-        if self.verification.steps:
+        if self._progress.steps:
             await self._publish(VerificationChanged(steps=self._progress.steps))
 
-    async def _verify(self, task_id: str, root: str, run_step: StepRunner) -> Failure | None:
-        """Run the steps at ``root`` after task ``task_id`` through ``run_step``; returns the
-        first failure."""
+    async def _verify(
+        self, task_id: str, steps: tuple[VerificationStep, ...], root: str, run_step: StepRunner
+    ) -> Failure | None:
+        """Run ``steps`` at ``root`` after task ``task_id`` through ``run_step``, reporting this
+        run's progress over them; returns the first failure."""
 
         started = time.monotonic()
+        progress = _pending(steps)
 
         async def on_step(number: int, status: StepStatus) -> None:
-            nonlocal started
-            self._progress = self._progress.set(number, status)
+            nonlocal started, progress
+            progress = progress.set(number, status)
+            self._progress = progress
             await self.publish_steps()
             if status == "running":
                 started = time.monotonic()
                 await self._publish(VerificationStarted(task_id=task_id, step=number))
             else:
-                _record_step(self._progress.names[number], status, started)
+                _record_step(steps[number].name, status, started)
                 passed = status == "passed"
                 await self._publish(
                     VerificationFinished(task_id=task_id, step=number, passed=passed)
                 )
 
-        return await first_failure(self.verification.steps, run_step, root, on_step)
+        return await first_failure(steps, run_step, root, on_step)
+
+
+def _pending(steps: Iterable[VerificationStep]) -> StepProgress:
+    """Progress over ``steps``, none of them run yet."""
+    return StepProgress.of(step.name for step in steps)
 
 
 def _record_step(name: str, result: StepStatus, started: float) -> None:

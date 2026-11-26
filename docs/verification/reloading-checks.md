@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/application/desk.py
   - src/orbit/agent/application/work_lane.py
+  - src/orbit/agent/application/verifier.py
   - src/orbit/agent/external/config_file.py
 ---
 
@@ -13,9 +14,10 @@ covers:
 
 When a task's work lands and changes `.orbit/config.toml`, orbit reads the file's
 `[[verification.steps]]`, `[verification.sets]`, `[setup]` and `[triggers]` again and uses them from
-the next task on; roles and every other setting stay as the workspace opened with them. A
-verification or a set's run already going finishes with the checks it started with, and the hold of
-a set that's gone is released (see [Merge holds](merge-holds.md)).
+the next task on; roles and every other setting stay as the workspace opened with them. The
+checks have one owner, the desk's agents, which the verifier asks for the task checks as each
+verification starts. A verification or a set's run already going finishes with the checks it
+started with, and the hold of a set that's gone is released (see [Merge holds](merge-holds.md)).
 
 When the task checks changed, the conversation says so (``Verification steps updated: `Lint`,
 `Tests`.``, or `Verification steps removed: tasks land unverified.` once none are left) and they run

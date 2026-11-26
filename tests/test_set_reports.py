@@ -7,7 +7,7 @@ check raising nothing."""
 import asyncio
 from typing import Any
 
-from orbit.agent import Verification, VerificationStep, WorkspaceHost
+from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet
 from orbit.protocol import (
@@ -31,6 +31,7 @@ from tests.agent_fakes import (
     Steps,
     agent_exited,
     board,
+    checking,
     claims_done,
     events_until,
     files,
@@ -80,7 +81,7 @@ def mutation_triggers(**more: Trigger) -> dict[str, Trigger]:
 def with_mutation(steps: Steps) -> dict[str, Any]:
     """The session options verifying with the task check Lint, with the set mutation, played by
     ``steps``."""
-    return {"verification": Verification((LINT,), steps), "sets": (MUTATION_SET,)}
+    return {"verification": checking((LINT,), steps), "sets": (MUTATION_SET,)}
 
 
 def reporting(
@@ -239,7 +240,7 @@ async def test_a_listening_trigger_that_only_runs_another_set_leaves_the_notice(
         steps,
         claims_done,
         triggers=mutation_triggers(**{"run-smoke": run_smoke}),
-        verification=Verification((LINT,), steps),
+        verification=checking((LINT,), steps),
         sets=(MUTATION_SET, CheckSet("smoke", (SMOKE,))),
     )
     exited = agent_exited("set-smoke")

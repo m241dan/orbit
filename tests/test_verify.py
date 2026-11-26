@@ -269,7 +269,7 @@ def test_skipping_marks_every_step_skipped() -> None:
     assert step_statuses(progress.skip()) == ["skipped", "skipped"]
 
 
-async def test_using_new_steps_replaces_the_steps_and_their_progress_together() -> None:
+async def test_new_task_checks_replace_the_steps_and_their_progress_together() -> None:
     async def run_step(step: VerificationStep, root: str) -> tuple[bool, str]:
         return True, ""
 
@@ -278,19 +278,20 @@ async def test_using_new_steps_replaces_the_steps_and_their_progress_together() 
     async def publish(event: Event) -> None:
         published.append(event)
 
-    verifier = Verifier(
-        Verification((python_step("", "old"),), run_step), Tasks(TaskBoard(), publish), publish
-    )
+    owned: list[tuple[VerificationStep, ...]] = [(python_step("", "old"),)]
+    tasks = Tasks(TaskBoard(), publish)
+    verifier = Verifier(Verification(run_step), lambda: owned[-1], tasks, publish)
     await verifier.reset()
     steps = (python_step("", "Lint"), python_step("", "Unit tests"))
-    await verifier.use_steps(steps)
-    assert verifier.verification.steps == steps
+    owned.append(steps)
+    await verifier.use_steps()
+    assert verifier.task_checks == steps
     assert verifier.step_names == ("Lint", "Unit tests")
     assert published[-1] == VerificationChanged(steps=verifier.progress.steps)
     assert verifier.progress == StepProgress.of(["Lint", "Unit tests"])
 
 
-async def test_using_new_steps_tells_whoever_watches_once_they_are_reported() -> None:
+async def test_new_task_checks_tell_whoever_watches_once_they_are_reported() -> None:
     async def run_step(step: VerificationStep, root: str) -> tuple[bool, str]:
         return True, ""
 
@@ -300,7 +301,10 @@ async def test_using_new_steps_tells_whoever_watches_once_they_are_reported() ->
     async def publish(event: Event) -> None:
         published.append(event)
 
-    verifier = Verifier(Verification((), run_step), Tasks(TaskBoard(), publish), publish)
+    owned: list[tuple[VerificationStep, ...]] = [()]
+    tasks = Tasks(TaskBoard(), publish)
+    verifier = Verifier(Verification(run_step), lambda: owned[-1], tasks, publish)
     verifier.steps_changed = lambda: told.append(len(published))
-    await verifier.use_steps((python_step("", "Lint"),))
+    owned.append((python_step("", "Lint"),))
+    await verifier.use_steps()
     assert told == [1]

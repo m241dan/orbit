@@ -5,7 +5,6 @@ when disabled, and a project's own trigger on it queues its task."""
 
 import pytest
 
-from orbit.agent import Verification
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     CODER,
@@ -19,12 +18,14 @@ from orbit.protocol import (
 from tests.agent_fakes import (
     OWNER,
     TRIGGERS,
+    Checking,
     FakeStore,
     FakeTree,
     Steps,
     agent_exited,
     board_of,
     checked,
+    checking,
     events_until,
     payloads,
     send,
@@ -86,9 +87,9 @@ STATES = ("configured", "missing")
 """What ``session_started`` says of a host's verification."""
 
 
-def verification_for(state: str) -> Verification:
+def verification_for(state: str) -> Checking:
     """A host's verification, of steps that pass, as ``session_started`` says ``state``."""
-    return checked(Steps(True, True)) if state == "configured" else Verification((), Steps())
+    return checked(Steps(True, True)) if state == "configured" else checking((), Steps())
 
 
 @pytest.mark.parametrize("state", STATES)

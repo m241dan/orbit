@@ -5,7 +5,7 @@ instead, and one that ends in error, or that the user stops, is left to run agai
 
 import asyncio
 
-from orbit.agent import Verification, WorkspaceHost
+from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Merge, TreeFailed
 from orbit.agent.domain.merge_holds import Hold
 from orbit.protocol import CancelTurn, RunTasks
@@ -14,6 +14,7 @@ from tests.agent_fakes import (
     FakeStore,
     Script,
     board_of,
+    checking,
     claims_done,
     gives_up,
     greeted,
@@ -47,7 +48,7 @@ async def held_session(
     store = FakeStore()
     session, _, _ = session_for(
         *scripts,
-        verification=Verification((LINT,), steps, fallback_fixes=fixes),
+        verification=checking((LINT,), steps, fallback_fixes=fixes),
         sets=(STRESS,),
         tree=tree or LandingTree(),
         store=store,

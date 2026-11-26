@@ -5,7 +5,7 @@ released."""
 
 import asyncio
 
-from orbit.agent import Verification, VerificationStep, WorkspaceHost
+from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.application.startup_check import CANCELLED_NOTE
 from orbit.agent.domain.checks import word_steps_changed
 from orbit.agent.domain.merge_holds import Hold
@@ -22,6 +22,7 @@ from tests.agent_fakes import (
     LINT,
     STEP,
     Steps,
+    checking,
     claims_done,
     send,
     session_for,
@@ -53,7 +54,7 @@ async def test_task_checks_a_landing_adds_run_at_once_as_the_startup_check() -> 
     session, _, _ = session_for(
         claims_done,
         claims_done,
-        verification=Verification((), steps),
+        verification=checking((), steps),
         tree=config_tree("base"),
         read_checks=read,
         triggers=NO_REVIEW,
@@ -95,7 +96,7 @@ async def test_a_startup_check_running_as_the_steps_change_runs_again_over_the_n
     steps = HeldAtStartup()
     session, _, _ = session_for(
         claims_done,
-        verification=Verification((STEP,), steps),
+        verification=checking((STEP,), steps),
         tree=config_tree("base"),
         read_checks=ScriptedChecks(configured(LINT)),
         triggers=NO_REVIEW,
@@ -127,7 +128,7 @@ async def test_a_set_a_landing_adds_runs_when_its_trigger_fires() -> None:
     read = ScriptedChecks(configured(LINT, sets=(REPORTING_STRESS,), triggers=ON_LANDING))
     session, _, _ = session_for(
         claims_done,
-        verification=Verification((LINT,), steps),
+        verification=checking((LINT,), steps),
         tree=config_tree("base"),
         read_checks=read,
         triggers=NO_REVIEW,
@@ -145,7 +146,7 @@ async def test_the_hold_of_a_set_a_landing_removes_is_released() -> None:
     steps = SetSteps(stress=[False])
     session, _, _ = session_for(
         claims_done,
-        verification=Verification((LINT,), steps),
+        verification=checking((LINT,), steps),
         sets=(STRESS,),
         tree=config_tree("base"),
         read_checks=ScriptedChecks(configured(LINT)),
@@ -169,7 +170,7 @@ async def test_a_landing_changing_only_the_sets_runs_and_holds_the_new_ones_with
     steps = SetSteps(stress=[False], soak=[False])
     session, _, _ = session_for(
         claims_done,
-        verification=Verification((LINT,), steps),
+        verification=checking((LINT,), steps),
         sets=(STRESS,),
         tree=config_tree("base"),
         read_checks=ScriptedChecks(configured(LINT, sets=(SOAK,))),
@@ -198,7 +199,7 @@ async def test_without_a_startup_check_changed_task_checks_only_verify_the_next_
     session, _, _ = session_for(
         claims_done,
         claims_done,
-        verification=Verification((STEP,), steps),
+        verification=checking((STEP,), steps),
         tree=config_tree("base"),
         read_checks=ScriptedChecks(configured(LINT)),
         triggers=NO_REVIEW,
