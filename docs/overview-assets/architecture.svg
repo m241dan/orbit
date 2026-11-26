@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" class="diagram" role="img" aria-labelledby="arch-title">
+  <title id="arch-title">Orbit's packages and how they meet</title>
+  <defs>
+    <marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="d-arrowhead"/>
+    </marker>
+  </defs>
+  <!-- Entry -->
+  <g class="d-node d-entry" data-part="cli" tabindex="0">
+    <rect x="330" y="16" width="300" height="56" rx="12"/>
+    <text x="480" y="40" class="d-title">orbit.cli</text>
+    <text x="480" y="60" class="d-sub">composition root · one module per command</text>
+  </g>
+  <!-- Frontends -->
+  <g class="d-node d-front" data-part="tui" tabindex="0">
+    <rect x="24" y="130" width="230" height="74" rx="12"/>
+    <text x="139" y="160" class="d-title">orbit.tui</text>
+    <text x="139" y="182" class="d-sub">Textual app · view models</text>
+  </g>
+  <g class="d-node d-front" data-part="headless" tabindex="0">
+    <rect x="24" y="226" width="230" height="74" rx="12"/>
+    <text x="139" y="256" class="d-title">orbit.headless</text>
+    <text x="139" y="278" class="d-sub">orbit overview, no UI</text>
+  </g>
+  <g class="d-node d-ext" data-part="client" tabindex="0">
+    <rect x="24" y="322" width="230" height="64" rx="12"/>
+    <text x="139" y="348" class="d-title">orbit.client</text>
+    <text x="139" y="368" class="d-sub">WebSocketSession, reconnects</text>
+  </g>
+  <!-- Protocol -->
+  <g class="d-node d-proto" data-part="protocol" tabindex="0">
+    <rect x="330" y="130" width="300" height="256" rx="14"/>
+    <text x="480" y="162" class="d-title">orbit.protocol</text>
+    <text x="480" y="184" class="d-sub">pydantic wire models</text>
+    <text x="480" y="226" class="d-mono">Command ▶</text>
+    <text x="480" y="252" class="d-mono">◀ Event</text>
+    <text x="480" y="290" class="d-sub">Session · Link · envelopes</text>
+    <text x="480" y="310" class="d-sub">seq numbers · trace context</text>
+    <text x="480" y="348" class="d-sub">JSON Schema in schema/</text>
+  </g>
+  <!-- Backend -->
+  <g class="d-node d-back" data-part="agent" tabindex="0">
+    <rect x="706" y="130" width="230" height="256" rx="14"/>
+    <text x="821" y="162" class="d-title">orbit.agent</text>
+    <text x="821" y="184" class="d-sub">the backend</text>
+  </g>
+  <g class="d-layer" data-part="external" tabindex="0">
+    <rect x="722" y="202" width="198" height="50" rx="9"/>
+    <text x="821" y="223" class="d-ltitle">external</text>
+    <text x="821" y="240" class="d-lsub">claude · MCP · git · SQLite</text>
+  </g>
+  <g class="d-layer" data-part="application" tabindex="0">
+    <rect x="722" y="260" width="198" height="50" rx="9"/>
+    <text x="821" y="281" class="d-ltitle">application</text>
+    <text x="821" y="298" class="d-lsub">ControlPlane · lanes · verifier</text>
+  </g>
+  <g class="d-layer" data-part="domain" tabindex="0">
+    <rect x="722" y="318" width="198" height="50" rx="9"/>
+    <text x="821" y="339" class="d-ltitle">domain</text>
+    <text x="821" y="356" class="d-lsub">rules · no I/O</text>
+  </g>
+  <!-- Bottom helpers -->
+  <g class="d-node d-exec" data-part="execution" tabindex="0">
+    <rect x="330" y="430" width="190" height="64" rx="12"/>
+    <text x="425" y="457" class="d-title">orbit.execution</text>
+    <text x="425" y="477" class="d-sub">how work runs</text>
+  </g>
+  <g class="d-node d-tool" data-part="tracing" tabindex="0">
+    <rect x="540" y="430" width="180" height="64" rx="12"/>
+    <text x="630" y="457" class="d-title">orbit.tracing</text>
+    <text x="630" y="477" class="d-sub">tracing port</text>
+  </g>
+  <g class="d-node d-ext" data-part="telemetry" tabindex="0">
+    <rect x="740" y="430" width="196" height="64" rx="12"/>
+    <text x="838" y="457" class="d-title">orbit.telemetry</text>
+    <text x="838" y="477" class="d-sub">OpenTelemetry adapter</text>
+  </g>
+  <g class="d-node d-tool" data-part="wording" tabindex="0">
+    <rect x="24" y="430" width="230" height="64" rx="12"/>
+    <text x="139" y="457" class="d-title">orbit.wording</text>
+    <text x="139" y="477" class="d-sub">shared phrasing</text>
+  </g>
+  <!-- Edges -->
+  <path class="d-edge" d="M380,72 C300,100 200,100 160,128" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge" d="M480,72 L480,128" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge" d="M580,72 C660,100 780,100 810,128" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge d-flow" d="M254,160 L328,214" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge d-flow" d="M254,262 L328,250" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge d-flow" d="M254,354 L328,320" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge d-flow" d="M704,230 L632,230" marker-end="url(#arch-arrow)"/>
+  <path class="d-edge d-flow" d="M632,256 L704,256" marker-end="url(#arch-arrow)"/>
+  <text x="668" y="222" class="d-edge-label">events</text>
+  <text x="668" y="274" class="d-edge-label">commands</text>
+</svg>

@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>orbit — project overview</title>
+<!-- Built by docs/overview-assets/build_overview.py from page.html; edit the sources there. -->
+<style>
+:root {
+  --bg: #0d1117; --bg2: #131a24; --panel: #161f2c; --panel2: #1c2738; --line: #263449;
+  --text: #dbe4f0; --muted: #8b9bb2; --accent: #6ea8ff; --accent2: #b28cff; --ok: #4fd1a5;
+  --warn: #f5b454; --bad: #ff7b7b; --code: #0f1620; --shadow: 0 10px 30px rgba(0,0,0,.35);
+  --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+[data-theme="light"] {
+  --bg: #f6f8fb; --bg2: #eef2f7; --panel: #ffffff; --panel2: #f2f5fa; --line: #d8e0ea;
+  --text: #1b2533; --muted: #5a6b82; --accent: #2563eb; --accent2: #7c3aed; --ok: #0f9d74;
+  --warn: #b7791f; --bad: #d64545; --code: #f3f6fa; --shadow: 0 10px 30px rgba(20,40,80,.10);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--sans); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre, kbd { font-family: var(--mono); font-size: .88em; }
+code { background: var(--code); border: 1px solid var(--line); border-radius: 5px; padding: .05em .35em; }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; position: relative; line-height: 1.5; }
+pre code { background: none; border: 0; padding: 0; }
+kbd { background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: .05em .4em; }
+h1, h2, h3 { line-height: 1.2; }
+h2 { font-size: 1.9rem; margin: 0 0 .4em; letter-spacing: -.01em; }
+h3 { font-size: 1.15rem; margin: 1.6em 0 .5em; }
+.lede { color: var(--muted); font-size: 1.08rem; max-width: 72ch; }
+
+/* Layout */
+#overview-nav { position: fixed; inset: 0 auto 0 0; width: 268px; background: var(--bg2); border-right: 1px solid var(--line); padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; z-index: 10; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; }
+.brand svg { width: 30px; height: 30px; }
+.brand small { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
+.search { position: relative; }
+.search input { width: 100%; padding: 9px 12px 9px 34px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; color: var(--text); font: inherit; font-size: .92rem; }
+.search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; stroke: var(--muted); }
+.search-hint { font-size: .78rem; color: var(--muted); min-height: 1.2em; }
+#overview-nav ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
+#overview-nav li a { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; color: var(--muted); font-size: .94rem; }
+#overview-nav li a:hover { background: var(--panel); color: var(--text); text-decoration: none; }
+#overview-nav li a.active { background: var(--panel2); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+#overview-nav li a span.n { font: 600 .72rem var(--mono); color: var(--accent); width: 1.6em; }
+#overview-nav li.hidden { display: none; }
+.nav-foot { margin-top: auto; display: flex; gap: 8px; }
+.btn { appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 9px; padding: 8px 12px; font: inherit; font-size: .9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: 0; }
+main { margin-left: 268px; }
+section.page { padding: 64px clamp(24px, 5vw, 72px); border-bottom: 1px solid var(--line); max-width: 1180px; }
+.kicker { font: 600 .78rem var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin-bottom: 8px; }
+
+/* Hero */
+.hero { padding-top: 80px !important; background: radial-gradient(1000px 400px at 10% -10%, rgba(110,168,255,.18), transparent 60%), radial-gradient(700px 360px at 90% 10%, rgba(178,140,255,.16), transparent 60%); max-width: none !important; }
+.hero h1 { font-size: clamp(2.2rem, 4.5vw, 3.4rem); margin: 0 0 .3em; letter-spacing: -.02em; max-width: 20ch; }
+.hero h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 32px; max-width: 1040px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.stat b { display: block; font-size: 1.6rem; letter-spacing: -.02em; }
+.stat span { color: var(--muted); font-size: .85rem; }
+.pillars { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 28px; }
+.pillar { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.pillar h3 { margin: 6px 0 6px; }
+.pillar p { margin: 0; color: var(--muted); font-size: .95rem; }
+.icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--panel2); color: var(--accent); font: 700 1rem var(--mono); }
+
+/* Features */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 20px; }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 999px; padding: 5px 12px; font-size: .85rem; cursor: pointer; }
+.chip.on { color: var(--text); border-color: var(--accent); background: var(--panel2); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; transition: transform .15s, border-color .15s; display: flex; flex-direction: column; }
+.card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.card h4 { margin: 0 0 6px; font-size: 1.02rem; }
+.card p { margin: 0 0 10px; color: var(--muted); font-size: .92rem; flex: 1; }
+.card .tag { font: 600 .7rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent2); }
+.card a { font-size: .85rem; }
+.card.hide { display: none; }
+.shot { margin-top: 28px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: #1e1e1e; }
+.shot svg { display: block; width: 100%; height: auto; }
+.caption { color: var(--muted); font-size: .88rem; margin-top: 10px; }
+
+/* Flow */
+.flow { display: grid; grid-template-columns: 300px 1fr; gap: 22px; margin-top: 22px; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; counter-reset: step; }
+.steps li { counter-increment: step; padding: 10px 12px 10px 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; position: relative; font-size: .93rem; color: var(--muted); }
+.steps li::before { content: counter(step); position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); font: 700 .75rem var(--mono); color: var(--accent); }
+.steps li.on { border-color: var(--accent); color: var(--text); background: var(--panel2); }
+.steps li.on::before { background: var(--accent); color: #fff; }
+.stage { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; min-height: 360px; display: flex; flex-direction: column; }
+.stage h3 { margin-top: 0; }
+.stage .who { font: 600 .75rem var(--mono); color: var(--accent2); text-transform: uppercase; letter-spacing: .1em; }
+.stage .body { flex: 1; }
+.lanes { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; margin-top: 14px; font-size: .85rem; align-items: center; }
+.lanes .lname { font-family: var(--mono); color: var(--muted); text-align: right; }
+.lanes .track { height: 26px; border-radius: 7px; background: var(--bg2); border: 1px dashed var(--line); position: relative; overflow: hidden; }
+.lanes .blip { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background: linear-gradient(90deg, var(--accent), var(--accent2)); opacity: .2; transition: opacity .3s, left .5s; color: #fff; font: 600 .7rem/20px var(--mono); padding: 0 8px; white-space: nowrap; }
+.lanes .blip.lit { opacity: 1; }
+.stage-nav { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 16px; }
+.dots { display: flex; gap: 5px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--accent); }
+
+/* Architecture */
+.arch { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; margin-top: 18px; align-items: start; }
+.diagram { width: 100%; height: auto; display: block; }
+.diagram-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.d-node rect, .d-layer rect { stroke-width: 1.5; cursor: pointer; transition: filter .15s, stroke-width .15s; }
+.d-node:hover rect, .d-layer:hover rect, .d-node.sel rect, .d-layer.sel rect { stroke-width: 3; filter: drop-shadow(0 0 6px rgba(110,168,255,.45)); }
+.d-node:focus, .d-layer:focus { outline: none; }
+.d-entry rect { fill: rgba(245,180,84,.14); stroke: var(--warn); }
+.d-front rect { fill: rgba(110,168,255,.13); stroke: var(--accent); }
+.d-proto rect { fill: rgba(178,140,255,.12); stroke: var(--accent2); }
+.d-back rect { fill: rgba(79,209,165,.08); stroke: var(--ok); }
+.d-layer rect { fill: var(--panel2); stroke: var(--ok); }
+.d-ext rect { fill: rgba(255,123,123,.10); stroke: var(--bad); }
+.d-exec rect, .d-tool rect { fill: var(--panel2); stroke: var(--muted); stroke-dasharray: 5 4; }
+.d-title { font: 700 16px var(--mono); fill: var(--text); text-anchor: middle; pointer-events: none; }
+.d-sub, .d-lsub { font: 12px var(--sans); fill: var(--muted); text-anchor: middle; pointer-events: none; }
+.d-ltitle { font: 700 13px var(--mono); fill: var(--text); text-anchor: middle; pointer-events: none; }
+.d-mono { font: 600 14px var(--mono); fill: var(--accent2); text-anchor: middle; }
+.d-edge { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.d-flow { stroke: var(--accent); stroke-dasharray: 6 5; animation: flow 1.2s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -22; } }
+.d-arrowhead { fill: var(--muted); }
+.d-edge-label { font: 11px var(--mono); fill: var(--muted); text-anchor: middle; }
+.side-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; position: sticky; top: 20px; }
+.side-panel h4 { margin: 0 0 4px; font-family: var(--mono); }
+.side-panel .type { font: 600 .72rem var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--accent2); }
+.side-panel p { color: var(--muted); font-size: .92rem; }
+.side-panel ul { padding-left: 18px; margin: 0; font-size: .88rem; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; margin-top: 10px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+.type-badge { font: 700 .72rem var(--mono); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.t-domain { background: rgba(79,209,165,.15); color: var(--ok); }
+.t-app { background: rgba(110,168,255,.15); color: var(--accent); }
+.t-ext { background: rgba(255,123,123,.15); color: var(--bad); }
+.t-exec { background: rgba(139,155,178,.18); color: var(--muted); }
+.t-entry { background: rgba(245,180,84,.16); color: var(--warn); }
+.rules { columns: 2 320px; gap: 26px; padding-left: 18px; color: var(--muted); font-size: .93rem; }
+.rules li { margin-bottom: 8px; break-inside: avoid; }
+
+/* Layout tree */
+.tree { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; font-family: var(--mono); font-size: .88rem; margin-top: 18px; }
+.tree details { margin-left: 18px; }
+.tree > details { margin-left: 4px; }
+.tree summary, .tree .leaf { display: grid; grid-template-columns: 250px 1fr 150px; gap: 12px; align-items: center; padding: 5px 10px; border-radius: 7px; cursor: pointer; list-style: none; }
+.tree .leaf { cursor: default; margin-left: 18px; }
+.tree summary::-webkit-details-marker { display: none; }
+.tree summary:hover, .tree .leaf:hover { background: var(--panel2); }
+.tree summary .nm::before { content: "▸ "; color: var(--muted); }
+.tree details[open] > summary .nm::before { content: "▾ "; }
+.tree .nm { color: var(--text); white-space: nowrap; }
+.tree .ds { font-family: var(--sans); color: var(--muted); font-size: .86rem; }
+.tree .bar { height: 8px; border-radius: 4px; background: var(--bg2); position: relative; }
+.tree .bar i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.tree .bar b { position: absolute; right: 0; top: -15px; font: 500 .7rem var(--mono); color: var(--muted); }
+
+/* Reference */
+.ref-tools { display: flex; gap: 10px; align-items: center; margin: 16px 0; flex-wrap: wrap; }
+.ref-tools input { flex: 1; min-width: 240px; padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; color: var(--text); font: inherit; }
+.ref-count { color: var(--muted); font-size: .85rem; }
+.ref { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px; max-height: 76vh; overflow: auto; }
+.ref details > summary { cursor: pointer; padding: 6px 10px; border-radius: 7px; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+.ref details > summary::-webkit-details-marker { display: none; }
+.ref details > summary:hover { background: var(--panel2); }
+.ref summary em { margin-left: auto; font: normal .72rem var(--mono); color: var(--muted); white-space: nowrap; }
+.ref-pkg > summary code { font-weight: 700; color: var(--accent); background: none; border: 0; }
+.ref-pkg { border-bottom: 1px solid var(--line); }
+.ref-mod { margin-left: 18px; }
+.ref-mod > summary code { background: none; border: 0; color: var(--text); }
+.ref-mod > summary span { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.ref ul { list-style: none; margin: 0; padding: 0 0 6px 30px; }
+.ref li { padding: 5px 0; border-top: 1px dashed var(--line); font-size: .86rem; }
+.ref li ul { padding-left: 22px; }
+.ref li code { background: none; border: 0; padding: 0; word-break: break-word; color: var(--muted); }
+.ref li code b { color: var(--text); }
+.ref li p { margin: 2px 0 0; color: var(--muted); font-size: .84rem; }
+.ref-kind { display: inline-block; min-width: 42px; font: 700 .68rem var(--mono); color: var(--accent2); }
+.ref-class > .ref-kind { color: var(--warn); }
+.ref-const > .ref-kind { color: var(--ok); }
+.ref .nomatch { display: none; }
+mark { background: rgba(245,180,84,.35); color: inherit; border-radius: 3px; }
+
+/* Start */
+.start-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-top: 10px; }
+.step-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.step-card h3 { margin-top: 0; display: flex; gap: 10px; align-items: center; }
+.step-card h3 span { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font: 700 .8rem var(--mono); }
+.copy { position: absolute; top: 8px; right: 8px; font-size: .75rem; padding: 3px 8px; opacity: .7; }
+.copy:hover { opacity: 1; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: .9rem; align-items: baseline; }
+.keys dt { white-space: nowrap; }
+.keys dd { margin: 0; color: var(--muted); }
+
+/* Presentation mode */
+#present-bar { display: none; }
+body.presenting #overview-nav { display: none; }
+body.presenting main { margin-left: 0; }
+body.presenting section.page { display: none; min-height: 100vh; max-width: none; border: 0; padding: 56px clamp(32px, 7vw, 120px) 90px; font-size: 1.12rem; }
+body.presenting section.page.slide { display: block; animation: slidein .35s ease; }
+body.presenting .ref { max-height: 62vh; }
+@keyframes slidein { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+body.presenting #present-bar { display: flex; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 8px; gap: 6px; align-items: center; box-shadow: var(--shadow); z-index: 20; }
+#present-bar .pos { font: 600 .8rem var(--mono); color: var(--muted); padding: 0 10px; min-width: 70px; text-align: center; }
+#present-progress { position: fixed; top: 0; left: 0; height: 3px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .3s; z-index: 21; display: none; }
+body.presenting #present-progress { display: block; }
+
+@media (max-width: 900px) {
+  #overview-nav { position: static; width: auto; height: auto; }
+  main { margin-left: 0; }
+  .flow, .arch { grid-template-columns: 1fr; }
+  .tree summary, .tree .leaf { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="present-progress"></div>
+
+<nav id="overview-nav" aria-label="Sections">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="5" fill="#6ea8ff"/><ellipse cx="16" cy="16" rx="14" ry="6.5" fill="none" stroke="#b28cff" stroke-width="2" transform="rotate(-25 16 16)"/><circle cx="28" cy="10.5" r="2.4" fill="#4fd1a5"/></svg>
+    <div>orbit<small>project overview</small></div>
+  </div>
+  <label class="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    <input id="nav-search" type="search" placeholder="Search the overview…  ( / )" autocomplete="off">
+  </label>
+  <div class="search-hint" id="nav-hint"></div>
+  <ol id="nav-list">
+    <li><a href="#overview-what"><span class="n">01</span>What it is</a></li>
+    <li><a href="#overview-features"><span class="n">02</span>Features</a></li>
+    <li><a href="#overview-flow"><span class="n">03</span>A task's journey</a></li>
+    <li><a href="#overview-architecture"><span class="n">04</span>Architecture</a></li>
+    <li><a href="#overview-layout"><span class="n">05</span>Code layout</a></li>
+    <li><a href="#overview-reference"><span class="n">06</span>Code reference</a></li>
+    <li><a href="#overview-start"><span class="n">07</span>Getting started</a></li>
+  </ol>
+  <div class="nav-foot">
+    <button class="btn primary" id="overview-present" type="button" title="Present (p)">▶ Present</button>
+    <button class="btn" id="theme-toggle" type="button" title="Toggle light and dark">◐</button>
+  </div>
+</nav>
+
+<main>
+<!-- ============================== WHAT ============================== -->
+<section class="page hero" id="overview-what" data-title="What it is">
+  <div class="kicker">Orbit · what it does</div>
+  <h1>Agents that plan, code, verify and <em>land</em> your work.</h1>
+  <p class="lede">Orbit is a terminal app over a backend that runs coding agents through its own MCP
+  server, each in a git worktree of its own, and verifies their work before it lands on your branch.
+  You talk to a <strong>planner</strong>, which turns what you want into small tasks; you accept them
+  and press <kbd>ctrl+r</kbd>; a fresh <strong>coder</strong> agent takes each task, your project's
+  checks verify it, and orbit commits and merges what passes. Every landing is then reviewed through
+  six lenses, and the whole codebase and its docs are re-read every ten commits.</p>
+  <p class="lede">It's for developers who want to hand real work to agents without giving up the
+  quality gates they'd hold a colleague to: tests, types, lint, import contracts and review. It runs
+  in-process from <code>orbit chat</code>, or as a shared control plane with <code>orbit serve</code>
+  that several machines join over TLS.</p>
+  <div class="stats">
+    <div class="stat"><b>15</b><span>built-in agent roles</span></div>
+    <div class="stat"><b>20</b><span>skills shipped to agents</span></div>
+    <div class="stat"><b>372</b><span>Python modules</span></div>
+    <div class="stat"><b>72k</b><span>lines of source</span></div>
+    <div class="stat"><b>9.5k</b><span>tests, 100% branch coverage</span></div>
+    <div class="stat"><b>18</b><span>areas in the docs bundle</span></div>
+  </div>
+  <div class="pillars">
+    <div class="pillar"><div class="icon">P</div><h3>Plan with you</h3><p>The planner asks in rounds, decides the implementation itself at the depth you choose, writes a numbered plan record and proposes tasks as drafts.</p></div>
+    <div class="pillar"><div class="icon">⚙</div><h3>Run in isolation</h3><p>Each task gets a fresh agent in the coder's worktree under <code>.git/orbit</code>, reaching orbit only through its MCP server with a per-agent token.</p></div>
+    <div class="pillar"><div class="icon">✓</div><h3>Verify, then land</h3><p>The project's checks run when an agent claims done; failures go back to it, then to a fix task; only passing work is committed and merged.</p></div>
+    <div class="pillar"><div class="icon">◎</div><h3>Review continuously</h3><p>Lens reviewers read every landing; super reviews and knowledge reviews sweep the codebase and docs bundle on a commit count.</p></div>
+  </div>
+</section>
+
+<!-- ============================== FEATURES ============================== -->
+<section class="page" id="overview-features" data-title="Features">
+  <div class="kicker">02 · Features</div>
+  <h2>Features</h2>
+  <p class="lede">Every card is an area of the docs bundle; pick an area to narrow the map, and follow a card's link for the concept in full.</p>
+  <div class="chips" id="feature-chips"></div>
+  <div class="cards" id="feature-cards">
+    <article class="card" data-area="Planning"><span class="tag">Planning</span><h4>The planner</h4><p>One conversational agent per session that asks what it needs, then proposes small tasks as drafts you accept with <kbd>a</kbd>.</p><a href="planning/planner.md">planning/planner.md →</a></article>
+    <article class="card" data-area="Planning"><span class="tag">Planning</span><h4>Depth and plan records</h4><p>Technical, behaviour, product or autonomous depth sets which decisions reach you; each plan is kept as a numbered record in <code>docs/plans</code>.</p><a href="planning/index.md">planning/index.md →</a></article>
+    <article class="card" data-area="Planning"><span class="tag">Planning</span><h4>Consultants and reports</h4><p>The planner consults the experimenter, which runs code in a throwaway copy, and agents keep findings as Markdown reports (<kbd>ctrl+k</kbd>).</p><a href="planning/consultants.md">planning/consultants.md →</a></article>
+    <article class="card" data-area="Tasks"><span class="tag">Tasks</span><h4>The task list and runs</h4><p><kbd>ctrl+r</kbd> runs tasks in order through the work lane; a seven-field editor, status icons, lane tags and reasons for failed tasks.</p><a href="tasks/index.md">tasks/index.md →</a></article>
+    <article class="card" data-area="Tasks"><span class="tag">Tasks</span><h4>Worktrees and landing</h4><p>Agents work in the coder's worktree apart from your checkout; verified work is committed and merged onto your branch, and work that didn't land is kept.</p><a href="tasks/landing.md">tasks/landing.md →</a></article>
+    <article class="card" data-area="Tasks"><span class="tag">Tasks</span><h4>Pauses and spending</h4><p>Usage limits and outages pause a run per runtime and resume it by itself; tokens, dollars and credits are totalled per task, role and session.</p><a href="tasks/usage-limits.md">tasks/usage-limits.md →</a></article>
+    <article class="card" data-area="Verification"><span class="tag">Verification</span><h4>Task checks and fixes</h4><p>Steps from <code>.orbit/config.toml</code> run when an agent claims done; a failure goes back to the same agent, then to a fix task for a fresh one.</p><a href="verification/steps.md">verification/steps.md →</a></article>
+    <article class="card" data-area="Verification"><span class="tag">Verification</span><h4>Check sets and merge holds</h4><p>Named sets run in the background on triggers; a failing set can hold merges until a fix lands and it passes again.</p><a href="verification/check-sets.md">verification/check-sets.md →</a></article>
+    <article class="card" data-area="Verification"><span class="tag">Verification</span><h4>Startup check</h4><p>The task checks run once on the base commit as a workspace opens, and again when a landing changes them, adding a draft fix on failure.</p><a href="verification/startup-check.md">verification/startup-check.md →</a></article>
+    <article class="card" data-area="Reviews"><span class="tag">Reviews</span><h4>Lens reviews</h4><p>Every landed commit is reviewed through six lenses (fit, bugs, tests, logic, security, performance), one agent each, side by side.</p><a href="reviews/lens-reviews.md">reviews/lens-reviews.md →</a></article>
+    <article class="card" data-area="Reviews"><span class="tag">Reviews</span><h4>The merge pass</h4><p>A reviewer checks, groups and files a review's findings under one cap; blocking findings hold merges until a review shows them fixed.</p><a href="reviews/merge-pass.md">reviews/merge-pass.md →</a></article>
+    <article class="card" data-area="Reviews"><span class="tag">Reviews</span><h4>Super and knowledge reviews</h4><p>Every ten commits style, drift and scaling lenses read the whole codebase and the knowledge reviewer checks the docs bundle; every fifty, a full sweep.</p><a href="reviews/super-reviews.md">reviews/super-reviews.md →</a></article>
+    <article class="card" data-area="Configuration"><span class="tag">Configuration</span><h4>Roles</h4><p>Fifteen built-in roles; a project changes them field by field or adds its own, and your own <code>config.toml</code> carries personal roles everywhere.</p><a href="configuration/roles.md">configuration/roles.md →</a></article>
+    <article class="card" data-area="Configuration"><span class="tag">Configuration</span><h4><code>orbit init</code> and <code>config show</code></h4><p>A generated reference config with every setting commented out at its default, and a view of every setting in effect with the layer it came from.</p><a href="configuration/reference-config.md">configuration/reference-config.md →</a></article>
+    <article class="card" data-area="Triggers"><span class="tag">Triggers</span><h4>Triggers and schedules</h4><p>Events such as <code>task_landed</code>, commit counts and cron schedules queue a role's task or run checks, held back by named guards.</p><a href="triggers/index.md">triggers/index.md →</a></article>
+    <article class="card" data-area="Skills"><span class="tag">Skills</span><h4>Skills</h4><p>Folders opening with a <code>SKILL.md</code>; twenty ship with orbit, projects override them file by file, and <code>[[skills]]</code> maps paths to skills.</p><a href="skills/index.md">skills/index.md →</a></article>
+    <article class="card" data-area="Runtimes"><span class="tag">Runtimes</span><h4>Claude Code and Kiro</h4><p>Roles run on <code>claude</code> or <code>kiro-cli</code>, with a workspace level (none, read, write, shell), web access and only the tools their role allows.</p><a href="runtimes/index.md">runtimes/index.md →</a></article>
+    <article class="card" data-area="Runtimes"><span class="tag">Runtimes</span><h4>Proxied MCP servers</h4><p>Projects declare external MCP servers; orbit proxies their tools to the roles that may use them and holds calls that need your approval.</p><a href="runtimes/mcp-servers.md">runtimes/mcp-servers.md →</a></article>
+    <article class="card" data-area="Serving"><span class="tag">Serving</span><h4><code>orbit serve</code></h4><p>The control plane on its own, serving many workspaces over a WebSocket, with TLS or mutual TLS, health endpoints and a container image.</p><a href="serving/index.md">serving/index.md →</a></article>
+    <article class="card" data-area="Serving"><span class="tag">Serving</span><h4>Remote chats</h4><p><code>orbit chat --connect</code> or <code>--remote</code> joins a running control plane and reconnects when the link drops; <code>orbit status</code> shows what it's doing.</p><a href="serving/connecting.md">serving/connecting.md →</a></article>
+    <article class="card" data-area="Storage"><span class="tag">Storage</span><h4>Sessions and the store</h4><p>One SQLite database per user keeps every repository's sessions and event logs; sessions are locked, saved, backed up and restored.</p><a href="storage/index.md">storage/index.md →</a></article>
+    <article class="card" data-area="TUI"><span class="tag">TUI</span><h4>The terminal UI</h4><p>A conversation timeline with tabs per role, the task list, verification and agents panes, vim-style keys and pickers for sessions and workspaces.</p><a href="tui/index.md">tui/index.md →</a></article>
+    <article class="card" data-area="Protocol"><span class="tag">Protocol</span><h4>The orbit protocol</h4><p>Frontends send commands and read events in envelopes with sequence numbers and trace context; every command gets one accepted or refused outcome.</p><a href="protocol/index.md">protocol/index.md →</a></article>
+    <article class="card" data-area="Telemetry"><span class="tag">Telemetry</span><h4>OpenTelemetry</h4><p>Optional spans from keypress to agent call, metrics derived from them, live gauges, and exporters to OTLP, the console or rotated JSON files.</p><a href="telemetry/index.md">telemetry/index.md →</a></article>
+    <article class="card" data-area="Tasks"><span class="tag">Tasks</span><h4><code>orbit overview</code></h4><p>Writes this very page from the command line, bootstrapping a docs bundle first where a project has none, handed to a running <code>orbit serve</code> or run in-process.</p><a href="tasks/overview-command.md">tasks/overview-command.md →</a></article>
+  </div>
+  <h3>A look at the TUI</h3>
+  <div class="shot"><!-- @include tui.svg --></div>
+  <p class="caption">The TUI driven by the tests' fake session: the conversation with role tabs, the task list with a landed, a running, a pending and a draft task, and the verification and agents panes. Captured with Textual's pilot by <code>overview-assets/capture_tui.py</code>.</p>
+</section>
+
+<!-- ============================== FLOW ============================== -->
+<section class="page" id="overview-flow" data-title="A task's journey">
+  <div class="kicker">03 · Walkthrough</div>
+  <h2>A task's journey</h2>
+  <p class="lede">From a sentence you type to a reviewed commit on your branch. Step through it, or press play.</p>
+  <div class="flow">
+    <ol class="steps" id="flow-steps"></ol>
+    <div class="stage">
+      <div class="who" id="flow-who"></div>
+      <h3 id="flow-title"></h3>
+      <div class="body" id="flow-body"></div>
+      <div class="lanes" id="flow-lanes"></div>
+      <div class="stage-nav">
+        <button class="btn" id="flow-prev" type="button">← Back</button>
+        <div class="dots" id="flow-dots"></div>
+        <button class="btn" id="flow-play" type="button">▶ Play</button>
+        <button class="btn" id="flow-next" type="button">Next →</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== ARCHITECTURE ============================== -->
+<section class="page" id="overview-architecture" data-title="Architecture">
+  <div class="kicker">04 · Architecture</div>
+  <h2>Architecture</h2>
+  <p class="lede">A frontend and a backend that never import each other. They meet only in <code>orbit.cli</code>, the composition root, through <code>orbit.protocol</code>'s commands and events, so the same backend serves the TUI in-process, the headless <code>orbit overview</code>, and remote chats over a WebSocket. Click a part to read about it.</p>
+  <div class="arch">
+    <div class="diagram-wrap"><!-- @include architecture.svg --></div>
+    <aside class="side-panel" id="arch-panel" aria-live="polite"></aside>
+  </div>
+  <h3>Five code types</h3>
+  <p class="lede">Every piece of code is one of five types, with its own rules and tests. Imports point down: Entry, then External, then Application, then Domain, with Execution beside Domain at the bottom.</p>
+  <table>
+    <thead><tr><th>Type</th><th>Holds</th><th>Where it lives in orbit</th></tr></thead>
+    <tbody>
+      <tr><td><span class="type-badge t-domain">Domain</span></td><td>Decisions, rules, transformations; no I/O, time and randomness as parameters</td><td><code>orbit.agent.domain</code>, the plain functions of <code>orbit.tui.view</code>, <code>orbit.headless</code>'s <code>overview_progress</code>, <code>overview_policy</code> and <code>bundle_progress</code>, <code>orbit.protocol</code></td></tr>
+      <tr><td><span class="type-badge t-app">Application</span></td><td>Workflows over ports, with fakes in tests</td><td><code>orbit.agent.application</code> (ports in <code>ports.py</code>), the controllers of <code>orbit.tui.view</code>, <code>orbit.headless.overview_run</code></td></tr>
+      <tr><td><span class="type-badge t-ext">External</span></td><td>One thin adapter per outside system</td><td><code>orbit.agent.external</code>, <code>orbit.telemetry</code>, <code>orbit.client</code>, the Textual widgets of <code>orbit.tui</code></td></tr>
+      <tr><td><span class="type-badge t-exec">Execution</span></td><td>How work runs: cancelling, shielding, background tasks, turn slots, threads</td><td><code>orbit.execution</code></td></tr>
+      <tr><td><span class="type-badge t-entry">Entry</span></td><td>Builds, configures and starts everything</td><td><code>orbit.cli</code>, <code>orbit.__main__</code></td></tr>
+    </tbody>
+  </table>
+  <h3>What the import contracts hold</h3>
+  <ul class="rules">
+    <li>The backend (<code>orbit.agent</code>) and the frontends (<code>orbit.tui</code>, <code>orbit.headless</code>) are independent; they meet only in <code>orbit.cli</code>.</li>
+    <li><code>orbit.protocol</code> imports none of them, nor any UI library.</li>
+    <li>The backend is layered external › application › domain and uses no UI library.</li>
+    <li><code>orbit.agent.external</code> is the only place that uses mcp, uvicorn, starlette or httpx.</li>
+    <li>Only <code>orbit.telemetry</code> uses OpenTelemetry; tracing elsewhere goes through the <code>orbit.tracing</code> port.</li>
+    <li><code>orbit.execution</code>, <code>orbit.tracing</code> and <code>orbit.wording</code> import no orbit package.</li>
+    <li>Only the CLI uses <code>orbit.client</code>, <code>orbit.telemetry</code> and <code>orbit.profiling</code>.</li>
+    <li>Test modules never import each other.</li>
+  </ul>
+  <p class="caption">Checked by <code>lint-imports</code> from <code>[tool.importlinter]</code> in <code>pyproject.toml</code>. See <a href="development/code-types.md">development/code-types.md</a> and <a href="development/architecture.md">development/architecture.md</a>.</p>
+</section>
+
+<!-- ============================== LAYOUT ============================== -->
+<section class="page" id="overview-layout" data-title="Code layout">
+  <div class="kicker">05 · Layout</div>
+  <h2>How the code is laid out</h2>
+  <p class="lede">One package, <code>src/orbit</code>, with tests flat in <code>tests/</code>, benchmarks in <code>benchmarks/</code> and the docs bundle in <code>docs/</code>. Bars show each part's lines of Python; open a package for its parts.</p>
+  <div class="tree" id="layout-tree"></div>
+  <h3>Beside the code</h3>
+  <table>
+    <tbody>
+      <tr><td><code>tests/</code></td><td>About 500 test modules and 9,500 tests, flat; agents played by a stand-in <code>claude</code> driven by JSON scenarios, git by throwaway repositories.</td></tr>
+      <tr><td><code>benchmarks/</code></td><td>pytest-benchmark suites for the hot paths, run as the <code>bench</code> set every ten landings.</td></tr>
+      <tr><td><code>docs/</code></td><td>The docs bundle in the Open Knowledge Format: an area per directory, one concept per file, plans and a log; this page and its sources in <code>overview-assets/</code>.</td></tr>
+      <tr><td><code>schema/</code></td><td>The protocol's generated JSON Schema.</td></tr>
+      <tr><td><code>deploy/</code></td><td>The container image, its compose file and a smoke test across bases.</td></tr>
+      <tr><td><code>.orbit/</code></td><td>Orbit's own <code>config.toml</code>, the checks every change passes, and the project's skills, <code>layers</code> and <code>orbit</code>.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================== REFERENCE ============================== -->
+<section class="page" id="overview-reference" data-title="Code reference">
+  <div class="kicker">06 · Reference</div>
+  <h2>Code reference</h2>
+  <p class="lede">Every public class, function and documented constant of every module, with its signature and the first paragraph of its docstring, read by <a href="https://pdoc.dev">pdoc</a> and condensed by <code>overview-assets/build-reference.py</code>. Packages and modules fold; the search opens what matches.</p>
+  <div class="ref-tools">
+    <input id="ref-search" type="search" placeholder="Filter the reference: a name, a word of a docstring…" autocomplete="off">
+    <button class="btn" id="ref-expand" type="button">Expand all</button>
+    <button class="btn" id="ref-collapse" type="button">Collapse all</button>
+    <span class="ref-count" id="ref-count"></span>
+  </div>
+  <!-- @include reference.html -->
+</section>
+
+<!-- ============================== START ============================== -->
+<section class="page" id="overview-start" data-title="Getting started">
+  <div class="kicker">07 · Getting started</div>
+  <h2>Getting started</h2>
+  <p class="lede">Orbit needs <a href="https://docs.astral.sh/uv/">uv</a> and the <a href="https://docs.claude.com/en/docs/claude-code">Claude Code CLI</a> (<code>claude</code>) on your <code>PATH</code>; it runs on Python 3.14, which uv fetches if needed. Roles you put on Kiro need <code>kiro-cli</code> instead.</p>
+  <div class="start-grid">
+    <div class="step-card">
+      <h3><span>1</span>Install</h3>
+      <pre><code>uv tool install /path/to/orbit
+# or: uv tool install git+&lt;repository-url&gt;</code></pre>
+      <p class="caption">Install once and use it on any project.</p>
+    </div>
+    <div class="step-card">
+      <h3><span>2</span>Set up the project</h3>
+      <pre><code>cd ~/code/project
+orbit init          # .orbit/config.toml, every setting at its default
+orbit config show   # every setting in effect, and where it's from</code></pre>
+      <p class="caption">Without a config nothing is verified; the planner can set up the checks with you.</p>
+    </div>
+    <div class="step-card">
+      <h3><span>3</span>Plan and run</h3>
+      <pre><code>orbit chat          # opens on the project you're in, with the planner</code></pre>
+      <dl class="keys">
+        <dt><kbd>i</kbd></dt><dd>type to the planner; <kbd>enter</kbd> sends</dd>
+        <dt><kbd>h</kbd><kbd>j</kbd><kbd>k</kbd><kbd>l</kbd></dt><dd>move between windows; <kbd>enter</kbd> activates one</dd>
+        <dt><kbd>a</kbd></dt><dd>accept a draft in the task list</dd>
+        <dt><kbd>ctrl+r</kbd></dt><dd>run the tasks: code, verify, land</dd>
+        <dt><kbd>ctrl+s</kbd></dt><dd>stop the run</dd>
+        <dt><kbd>ctrl+p</kbd></dt><dd>pick or start a session</dd>
+        <dt><kbd>ctrl+c</kbd></dt><dd>quit</dd>
+      </dl>
+    </div>
+    <div class="step-card">
+      <h3><span>4</span>Share a control plane</h3>
+      <pre><code>orbit serve --add . --add ~/code/other
+orbit chat --connect ws://127.0.0.1:7433/
+orbit status</code></pre>
+      <p class="caption">TLS and mutual TLS with <code>orbit certs</code>; see <a href="serving/index.md">serving</a>.</p>
+    </div>
+    <div class="step-card">
+      <h3><span>5</span>Write this overview</h3>
+      <pre><code>orbit overview               # write or update docs/overview.html
+orbit overview --no-bundle   # from the code, no docs bundle first</code></pre>
+      <p class="caption">Or press <kbd>ctrl+a</kbd> in the TUI to queue an <code>overview-writer</code> task.</p>
+    </div>
+    <div class="step-card">
+      <h3><span>6</span>Develop orbit itself</h3>
+      <pre><code>uv sync &amp;&amp; uv run pre-commit install
+uv run pytest --cov      # 100% coverage
+uv run ruff check . &amp;&amp; uv run mypy
+uv run lint-imports
+uv run lizard src tests -w -C 6 -L 100</code></pre>
+      <p class="caption">The same checks orbit runs on its own agents' work; see <a href="development/setup.md">development/setup.md</a>.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<div id="present-bar" role="toolbar" aria-label="Presentation">
+  <button class="btn" id="present-prev" type="button" title="Previous (←)">←</button>
+  <span class="pos" id="present-pos"></span>
+  <button class="btn" id="present-next" type="button" title="Next (→)">→</button>
+  <button class="btn" id="present-exit" type="button" title="Exit (Esc)">✕</button>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  /* ---------- Theme ---------- */
+  const root = document.documentElement;
+  const store = {
+    get: key => { try { return localStorage.getItem(key); } catch { return null; } },
+    set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* not kept */ } },
+  };
+  const savedTheme = store.get("orbit-overview-theme");
+  if (savedTheme) root.dataset.theme = savedTheme;
+  else if (matchMedia("(prefers-color-scheme: light)").matches) root.dataset.theme = "light";
+  $("#theme-toggle").addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    store.set("orbit-overview-theme", root.dataset.theme);
+  });
+
+  /* ---------- Sections, nav highlighting ---------- */
+  const sections = $$("section.page");
+  const navLinks = $$("#nav-list a");
+  const linkFor = id => navLinks.find(a => a.getAttribute("href") === "#" + id);
+  const observer = new IntersectionObserver(entries => {
+    entries.filter(e => e.isIntersecting).forEach(e => {
+      navLinks.forEach(a => a.classList.remove("active"));
+      const link = linkFor(e.target.id);
+      if (link) link.classList.add("active");
+    });
+  }, { rootMargin: "-40% 0px -55% 0px" });
+  sections.forEach(s => observer.observe(s));
+
+  /* ---------- Features ---------- */
+  const cards = $$("#feature-cards .card");
+  const areas = ["All", ...new Set(cards.map(c => c.dataset.area))];
+  const chips = $("#feature-chips");
+  areas.forEach(area => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip" + (area === "All" ? " on" : "");
+    chip.textContent = area === "All" ? `All (${cards.length})` : area;
+    chip.addEventListener("click", () => {
+      $$(".chip", chips).forEach(c => c.classList.toggle("on", c === chip));
+      cards.forEach(c => c.classList.toggle("hide", area !== "All" && c.dataset.area !== area));
+    });
+    chips.appendChild(chip);
+  });
+
+  /* ---------- Flow walkthrough ---------- */
+  const LANES = ["planner", "work", "review", "checks"];
+  const FLOW = [
+    { who: "you · planner", title: "Say what you want", lane: "planner", label: "planner turn",
+      body: "<p>Press <kbd>i</kbd> and tell the planner what to build. It asks in rounds, at the depth you chose, decides the implementation itself, and writes a numbered plan record in <code>docs/plans</code>.</p><p>It reads the code, consults the <code>experimenter</code> when it needs to run something, and never edits files.</p>" },
+    { who: "planner", title: "Drafts in the task list", lane: "planner", label: "propose_task",
+      body: "<p>The planner calls <code>propose_task</code> for each small task, naming the role and skills it needs. The drafts appear in the task list, where you read, edit (<kbd>enter</kbd>) or accept them (<kbd>a</kbd>).</p>" },
+    { who: "you · work lane", title: "Run the tasks", lane: "work", label: "task 1",
+      body: "<p><kbd>ctrl+r</kbd> starts the run. The <code>WorkLane</code> takes the board's tasks one at a time, each after taking one of the control plane's coder slots, and stops on the failures that should stop it.</p>" },
+    { who: "coder agent", title: "A fresh agent in a worktree", lane: "work", label: "coder",
+      body: "<p>Each task gets a fresh agent, launched as <code>claude -p --output-format stream-json</code> (or <code>kiro-cli</code>) in the coder's worktree under <code>.git/orbit</code>, apart from your checkout.</p><p>It reaches orbit only through orbit's MCP server on 127.0.0.1, with an unguessable token revoked when its run ends: <code>get_task</code>, <code>report_progress</code>, <code>run_check</code>, then <code>complete_task</code>.</p>" },
+    { who: "verifier", title: "Verify the claim", lane: "checks", label: "task checks",
+      body: "<p>When the agent calls <code>complete_task</code>, the <code>Verifier</code> runs the project's steps from <code>.orbit/config.toml</code> (here: ruff, okflint, mypy, import contracts, lizard, pytest at 100% coverage).</p><p>A failure goes back to the same agent with a fix prompt; after the step's attempts, a fix task follows for a fresh agent.</p>" },
+    { who: "lander", title: "Land it on your branch", lane: "work", label: "commit + merge",
+      body: "<p>Work that passes is committed with the agent's summary and merged into your branch by the <code>Lander</code>. A merge that fails keeps the work; a merge hold from a failing check set or a blocking finding waits until it's cleared.</p>" },
+    { who: "review lane", title: "Six lenses read the landing", lane: "review", label: "fit · bugs · tests · logic · security · perf",
+      body: "<p>The <code>task_landed</code> trigger queues six lens reviewers, side by side in the review lane, each through its own skill. The code-changed guard keeps them off commits that change no code.</p><p>A merge-pass <code>reviewer</code> then checks, groups and files their findings as tasks, under one cap.</p>" },
+    { who: "triggers", title: "Every ten commits, look wider", lane: "review", label: "super · knowledge",
+      body: "<p>Commit-count triggers queue the super review (style, drift and scaling lenses over a rotating sample of the whole codebase) and the knowledge review of the docs bundle; every fifty commits, a full knowledge sweep. Their fixes come back as tasks, and the loop goes on.</p>" },
+  ];
+  const stepsEl = $("#flow-steps"), dotsEl = $("#flow-dots"), lanesEl = $("#flow-lanes");
+  FLOW.forEach((step, i) => {
+    const li = document.createElement("li");
+    li.textContent = step.title;
+    li.addEventListener("click", () => showStep(i));
+    stepsEl.appendChild(li);
+    dotsEl.appendChild(document.createElement("i"));
+  });
+  const blips = {};
+  LANES.forEach(name => {
+    const label = document.createElement("div");
+    label.className = "lname"; label.textContent = name;
+    const track = document.createElement("div");
+    track.className = "track";
+    const blip = document.createElement("div");
+    blip.className = "blip";
+    track.appendChild(blip);
+    lanesEl.append(label, track);
+    blips[name] = blip;
+  });
+  let current = 0, timer = null;
+  function showStep(i) {
+    current = (i + FLOW.length) % FLOW.length;
+    const step = FLOW[current];
+    $("#flow-who").textContent = step.who;
+    $("#flow-title").textContent = step.title;
+    $("#flow-body").innerHTML = step.body;
+    $$("li", stepsEl).forEach((li, j) => li.classList.toggle("on", j === current));
+    $$("i", dotsEl).forEach((d, j) => d.classList.toggle("on", j === current));
+    const pos = (current / (FLOW.length - 1)) * 62;
+    LANES.forEach(name => {
+      const blip = blips[name], lit = name === step.lane;
+      blip.classList.toggle("lit", lit);
+      if (lit) { blip.style.left = pos + "%"; blip.textContent = step.label; }
+    });
+  }
+  function stopPlay() { clearInterval(timer); timer = null; $("#flow-play").textContent = "▶ Play"; }
+  $("#flow-prev").addEventListener("click", () => { stopPlay(); showStep(current - 1); });
+  $("#flow-next").addEventListener("click", () => { stopPlay(); showStep(current + 1); });
+  $("#flow-play").addEventListener("click", () => {
+    if (timer) return stopPlay();
+    $("#flow-play").textContent = "❚❚ Pause";
+    timer = setInterval(() => showStep(current + 1), 3200);
+  });
+  showStep(0);
+
+  /* ---------- Architecture panel ---------- */
+  const PARTS = {
+    cli: { type: "Entry", title: "orbit.cli", text: "The composition root, and the only place the two sides are wired together. It plugs the external adapters into a WorkspaceHost, builds a ControlPlane around it and hands it to the TUI, running the backend on its own thread and event loop through ThreadedSession.", items: ["one module per command: chat, serve, status, overview, init, certs, config", "orbit serve hands the ControlPlane to ControlPlaneServer instead", "orbit chat --connect builds no backend: a WebSocketSession instead"] },
+    tui: { type: "External + Application + Domain", title: "orbit.tui", text: "The Textual frontend. Its view package holds the decisions without importing Textual: the Frontend, the event router, the CommandDesk and a model per window; the widgets only lay out what the models return.", items: ["view: presentation rules and controllers", "widgets: transcript, tasks, agents, panels, pickers", "event_stream batches floods so the screen still repaints"] },
+    headless: { type: "Application + Domain", title: "orbit.headless", text: "Frontends without a user interface. write_overview runs orbit overview over a Connection port, speaking only the protocol, as the TUI does.", items: ["overview_progress: what each event means, the line printed, the exit code", "overview_policy: option conflicts and refused hand-offs", "bundle_progress: bootstrapping a docs bundle first"] },
+    client: { type: "External", title: "orbit.client", text: "The frontends' side of a control plane in another process: a Session over a WebSocket that reconnects with backoff, resends its Hello with since, and reports the link's state.", items: ["read_token and accepts probe a control plane", "raises TokenRejected on a 401", "imports nothing of orbit's but the protocol"] },
+    protocol: { type: "Domain (wire models)", title: "orbit.protocol", text: "Pydantic models: Commands in, Events out, the Session interface, envelopes with seq numbers, sessions, workspaces and trace context, and the transport's close codes. It imports no other orbit package.", items: ["names configured things, not built-in roles", "additive versioning with PROTOCOL_VERSION", "JSON Schema in schema/protocol.schema.json"] },
+    agent: { type: "Backend", title: "orbit.agent", text: "The backend, in three layers that import only downwards, with no UI imports. One WorkspaceHost per workspace, behind a ControlPlane that frontends connect to.", items: ["external › application › domain", "orbit's own MCP server for its agents", "SQLite store for sessions and event logs"] },
+    external: { type: "External", title: "orbit.agent.external", text: "Adapters that reach outside: ClaudeCliRunner and Kiro launch agents; McpHost is orbit's MCP server; GitCoderTree the coder's worktree; SqliteStore the session store; ControlPlaneServer serves the protocol over a WebSocket.", items: ["the only users of mcp, uvicorn, starlette, httpx", "config_file reads .orbit/config.toml", "reference_config generates the reference config"] },
+    application: { type: "Application", title: "orbit.agent.application", text: "The workflows: ControlPlane routes commands to each WorkspaceHost; WorkLane runs tasks; AgentDesk launches agents and routes their calls; Verifier, Lander, ReviewLane, TriggerEngine, StartupCheck, SetRuns, PlannerSeat, SessionKeeper and more.", items: ["ports in application/ports.py", "Handshake opens every stream with Hello and Welcome", "Outbox stamps every event with its seq"] },
+    domain: { type: "Domain", title: "orbit.agent.domain", text: "The rules, with no I/O: the TaskBoard, verification and fix prompts, roles and config, skills, review planning and samples, usage limits, commit messages and how the coder's work merges.", items: ["time, randomness and files arrive as parameters", "fast table-driven tests", "Hypothesis property tests"] },
+    execution: { type: "Execution", title: "orbit.execution", text: "How work runs, knowing nothing of what the work is: cancelling and shielding, Background (reports a crash rather than losing it), SideBySide, TurnSlot and ThreadedSession.", items: ["imports no orbit package", "neither the domain nor the protocol imports it"] },
+    tracing: { type: "Port", title: "orbit.tracing", text: "The tracing port, standard library only: Telemetry starts Spans nested through a ContextVar, carries trace context in envelopes, and Gauges reports live values. NoTelemetry records nothing but still nests spans.", items: ["imports no orbit package", "the domain and protocol record no telemetry"] },
+    telemetry: { type: "External", title: "orbit.telemetry", text: "The tracing port over the OpenTelemetry SDK, the only package importing opentelemetry: spans batched to OTLP, the console or rotated JSON files, metrics derived from spans, observable gauges.", items: ["optional extras: telemetry, telemetry-grpc", "only orbit.cli imports it"] },
+    wording: { type: "Shared wording", title: "orbit.wording", text: "Wording the backend's domain and the frontend's view share, standard library only, such as join_in_words joining words as “a, b and c”.", items: ["imports no orbit package"] },
+  };
+  const panel = $("#arch-panel");
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function showPart(key) {
+    const part = PARTS[key];
+    if (!part) return;
+    $$("[data-part]").forEach(n => n.classList.toggle("sel", n.dataset.part === key));
+    panel.innerHTML = `<div class="type">${esc(part.type)}</div><h4>${esc(part.title)}</h4><p>${esc(part.text)}</p><ul>${part.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul>`;
+  }
+  $$("[data-part]").forEach(node => {
+    node.addEventListener("click", e => { e.stopPropagation(); showPart(node.dataset.part); });
+    node.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showPart(node.dataset.part); } });
+  });
+  showPart("protocol");
+
+  /* ---------- Layout tree ---------- */
+  const TREE = [
+    ["agent", "the backend", 46209, [
+      ["application", "workflows and their ports", 20017],
+      ["domain", "rules, no I/O", 14321],
+      ["external", "adapters; instructions/ and skills/ ship as data", 11530],
+    ]],
+    ["tui", "the Textual frontend", 14937, [
+      ["view", "decisions, models and rules, no Textual", 11205],
+      ["*.py widgets", "widgets and modals that show the models, and the app", 3732],
+    ]],
+    ["cli", "the composition root: one module per command", 3995],
+    ["protocol", "wire models, Session, Link, transport constants, schema", 3012],
+    ["headless", "orbit overview without a UI", 1181],
+    ["telemetry", "OpenTelemetry adapter", 1067],
+    ["client", "WebSocket session to a remote control plane", 865],
+    ["execution", "how work runs: Background, SideBySide, TurnSlot, threads", 550],
+    ["tracing", "the tracing port, standard library only", 251],
+    ["profiling.py", "--profile and blocked-loop logs", 119],
+    ["wording.py", "shared phrasing", 62],
+  ];
+  const max = 46209;
+  function row(name, desc, lines) {
+    const w = Math.max(1, Math.round(Math.sqrt(lines / max) * 100));
+    return `<span class="nm">${esc(name)}</span><span class="ds">${esc(desc)}</span><span class="bar"><i style="width:${w}%"></i><b>${lines.toLocaleString()}</b></span>`;
+  }
+  function node([name, desc, lines, kids]) {
+    if (!kids) return `<div class="leaf">${row(name, desc, lines)}</div>`;
+    return `<details${name === "agent" ? " open" : ""}><summary>${row(name + "/", desc, lines)}</summary>${kids.map(node).join("")}</details>`;
+  }
+  $("#layout-tree").innerHTML = `<details open><summary>${row("src/orbit/", "the orbit package", 72257)}</summary>${TREE.map(node).join("")}</details>`;
+
+  /* ---------- Reference search ---------- */
+  const ref = $(".ref");
+  const refItems = ref ? $$("li", ref) : [];
+  const refMods = ref ? $$(".ref-mod", ref) : [];
+  const refPkgs = ref ? $$(".ref-pkg", ref) : [];
+  const refCount = $("#ref-count");
+  const entryText = new Map(refItems.map(li => [li, li.firstElementChild ? (li.textContent || "").toLowerCase() : ""]));
+  const modText = new Map(refMods.map(m => [m, ($("summary", m).textContent || "").toLowerCase()]));
+  function filterReference(query) {
+    const q = query.trim().toLowerCase();
+    if (!ref) return 0;
+    let hits = 0;
+    refItems.forEach(li => {
+      const ok = !q || entryText.get(li).includes(q);
+      li.classList.toggle("nomatch", !ok);
+      if (ok && q) hits++;
+    });
+    refMods.forEach(m => {
+      const own = q && modText.get(m).includes(q);
+      const kids = q && $$("li:not(.nomatch)", m).length > 0;
+      if (own) $$("li", m).forEach(li => li.classList.remove("nomatch"));
+      m.classList.toggle("nomatch", !!q && !own && !kids);
+      m.open = !!q && (own || kids) && hits < 4000;
+      if (own) hits++;
+    });
+    refPkgs.forEach(p => {
+      const any = $$(".ref-mod:not(.nomatch)", p).length > 0;
+      p.classList.toggle("nomatch", !!q && !any);
+      p.open = !!q && any;
+    });
+    refCount.textContent = q ? `${hits.toLocaleString()} matches` : `${refMods.length} modules · ${refItems.length.toLocaleString()} entries`;
+    return hits;
+  }
+  let refTimer = null;
+  const refSearch = $("#ref-search");
+  refSearch.addEventListener("input", () => { clearTimeout(refTimer); refTimer = setTimeout(() => filterReference(refSearch.value), 150); });
+  $("#ref-expand").addEventListener("click", () => { refPkgs.forEach(p => p.open = true); refMods.forEach(m => m.open = true); });
+  $("#ref-collapse").addEventListener("click", () => { refPkgs.forEach(p => p.open = false); refMods.forEach(m => m.open = false); });
+  filterReference("");
+
+  /* ---------- Sidebar search ---------- */
+  const navSearch = $("#nav-search"), navHint = $("#nav-hint");
+  const sectionText = new Map(sections.map(s => [s.id, s.id === "overview-reference" ? "" : s.textContent.toLowerCase()]));
+  let navTimer = null;
+  navSearch.addEventListener("input", () => {
+    clearTimeout(navTimer);
+    navTimer = setTimeout(() => {
+      const q = navSearch.value.trim().toLowerCase();
+      refSearch.value = navSearch.value;
+      const refHits = filterReference(navSearch.value);
+      let shown = 0;
+      navLinks.forEach(a => {
+        const id = a.getAttribute("href").slice(1);
+        const ok = !q || (id === "overview-reference" ? refHits > 0 : sectionText.get(id).includes(q)) || a.textContent.toLowerCase().includes(q);
+        a.parentElement.classList.toggle("hidden", !ok);
+        if (ok) shown++;
+      });
+      navHint.textContent = q ? `${shown} section${shown === 1 ? "" : "s"} · ${refHits.toLocaleString()} in the reference` : "";
+    }, 150);
+  });
+  navSearch.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      const first = navLinks.find(a => !a.parentElement.classList.contains("hidden"));
+      if (first) first.click();
+    }
+  });
+
+  /* ---------- Copy buttons ---------- */
+  $$("pre").forEach(pre => {
+    const btn = document.createElement("button");
+    btn.className = "btn copy"; btn.type = "button"; btn.textContent = "copy";
+    btn.addEventListener("click", () => {
+      navigator.clipboard?.writeText(pre.innerText.replace(/copy$/, "").trim()).then(() => {
+        btn.textContent = "copied"; setTimeout(() => btn.textContent = "copy", 1200);
+      });
+    });
+    pre.appendChild(btn);
+  });
+
+  /* ---------- Presentation mode ---------- */
+  const body = document.body;
+  let slide = 0;
+  function showSlide(i) {
+    slide = Math.max(0, Math.min(sections.length - 1, i));
+    sections.forEach((s, j) => s.classList.toggle("slide", j === slide));
+    $("#present-pos").textContent = `${slide + 1} / ${sections.length}`;
+    $("#present-progress").style.width = ((slide + 1) / sections.length * 100) + "%";
+    window.scrollTo(0, 0);
+  }
+  function startPresenting() {
+    const visible = sections.findIndex(s => s.getBoundingClientRect().bottom > window.innerHeight / 3);
+    body.classList.add("presenting");
+    showSlide(visible < 0 ? 0 : visible);
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+  function stopPresenting() {
+    if (!body.classList.contains("presenting")) return;
+    const target = sections[slide];
+    body.classList.remove("presenting");
+    sections.forEach(s => s.classList.remove("slide"));
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    target.scrollIntoView();
+  }
+  $("#overview-present").addEventListener("click", startPresenting);
+  $("#present-prev").addEventListener("click", () => showSlide(slide - 1));
+  $("#present-next").addEventListener("click", () => showSlide(slide + 1));
+  $("#present-exit").addEventListener("click", stopPresenting);
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) stopPresenting(); });
+  document.addEventListener("keydown", e => {
+    const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+    if (body.classList.contains("presenting")) {
+      if (["ArrowRight", "PageDown", " "].includes(e.key) && !typing) { e.preventDefault(); showSlide(slide + 1); }
+      else if (["ArrowLeft", "PageUp"].includes(e.key) && !typing) { e.preventDefault(); showSlide(slide - 1); }
+      else if (e.key === "Escape") stopPresenting();
+      else if (e.key === "Home" && !typing) showSlide(0);
+      else if (e.key === "End" && !typing) showSlide(sections.length - 1);
+      return;
+    }
+    if (typing) { if (e.key === "Escape") document.activeElement.blur(); return; }
+    if (e.key === "/") { e.preventDefault(); navSearch.focus(); }
+    else if (e.key === "p") startPresenting();
+  });
+})();
+</script>
+</body>
+</html>
