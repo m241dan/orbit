@@ -63,7 +63,10 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
 - `orbit.headless`: the frontends without a user interface, which run a job through a control
   plane from the command line, speaking only the protocol, as the TUI does. `overview_progress`
   is Domain: from each event, link state or Ctrl+C, what `orbit overview` sends, the line it
-  prints and how it ends, with its exit code. `overview_run` is Application: `write_overview`
+  prints and how it ends, with its exit code. `overview_policy` is Domain too: whether
+  `orbit overview`'s options conflict, how it bootstraps the docs bundle given whether the project
+  has one, and which hand-offs to a running orbit it refuses, with their wording; the CLI only
+  probes for `docs/index.md` and exits. `overview_run` is Application: `write_overview`
   carries those decisions out over a `Connection` port, a session's `send` and `events`, which
   the CLI gives it and the tests fake. It imports neither the backend, the TUI, the CLI nor
   `orbit.client`.

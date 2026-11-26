@@ -26,7 +26,8 @@ from orbit.cli.joining import (
 from orbit.cli.options import ConfigDirOption, StateDirOption, WorkspaceOption
 from orbit.client import HandshakeRefused, TokenRejected, messages
 from orbit.execution.threads import ThreadedSession
-from orbit.headless.bundle_progress import CONVERT_WITHOUT_BUNDLE, HANDED_WITHOUT_BUNDLE, Bundling
+from orbit.headless.bundle_progress import Bundling
+from orbit.headless.overview_policy import choose_bundling, refuse_handing, refuse_options
 from orbit.headless.overview_progress import (
     OVERVIEW_SESSION,
     Committing,
@@ -40,9 +41,6 @@ from orbit.protocol import CommandEnvelope, EventEnvelope, Link
 
 CLIENT = f"orbit-overview {__version__}"
 """What ``orbit overview`` greets a control plane as."""
-
-NO_COMMIT_HANDED = "--no-commit can't be handed to the running orbit; stop it or drop --no-commit."
-"""Why ``orbit overview --no-commit`` refused to hand the overview to the orbit running here."""
 
 NoCommitOption = Annotated[
     bool,
@@ -111,29 +109,22 @@ def update(
     land or couldn't be handed over, 130 when interrupted with Ctrl+C, which stops the writer,
     its work kept, and 2 when ``convert_docs`` is given with ``no_bundle``.
     """
-    if convert_docs and no_bundle:
-        typer.echo(CONVERT_WITHOUT_BUNDLE, err=True)
+    usage_error = refuse_options(no_bundle, convert_docs)
+    if usage_error is not None:
+        typer.echo(usage_error, err=True)
         raise typer.Exit(2)
     user_config = resolve_config_dir(config_dir, os.environ)
     state = resolve_state_dir(state, os.environ)
     root = _workspace(workspace)
     committing: Committing = "no_commit" if no_commit else "commit"
-    asked = _Asked(committing, _choose_bundling(root, no_bundle, convert_docs))
+    has_bundle = (root / BUNDLE_INDEX).is_file()
+    asked = _Asked(committing, choose_bundling(has_bundle, no_bundle, convert_docs))
     found = _find_running_orbit(state, user_config)
     if found is None:
         outcome = _run_here(_Directories(root, state, user_config), asked)
     else:
         outcome = _write_handed_off(ctx, found, user_config, root, asked)
     raise typer.Exit(exit_code(outcome))
-
-
-def _choose_bundling(root: Path, no_bundle: bool, convert_docs: bool) -> Bundling:
-    """How ``orbit overview`` on the workspace at ``root`` bootstraps the docs bundle: not at
-    all if it has one or ``no_bundle`` says not to, else converting the existing docs with
-    ``convert_docs``, or beside them."""
-    if no_bundle or (root / BUNDLE_INDEX).is_file():
-        return "none"
-    return "convert" if convert_docs else "beside"
 
 
 def _write_handed_off(
@@ -145,22 +136,12 @@ def _write_handed_off(
     Exits with status 1, sending nothing, if ``asked`` wants the work uncommitted, or the docs
     bundle bootstrapped first.
     """
-    refusal = _refuse_handing(asked)
+    refusal = refuse_handing(asked.committing, asked.bundling)
     if refusal is not None:
         typer.echo(refusal, err=True)
         raise typer.Exit(ExitCode.FAILED)
     client = joined_client(found.url, joining_for(ctx, found.files, config_dir, None))
     return asyncio.run(_write_through(client, client, root, "leave", asked))
-
-
-def _refuse_handing(asked: _Asked) -> str | None:
-    """Why what ``orbit overview`` was ``asked`` can't be handed to the orbit running here: the
-    work uncommitted, or the docs bundle bootstrapped first; none if it can."""
-    if asked.committing == "no_commit":
-        return NO_COMMIT_HANDED
-    if asked.bundling != "none":
-        return HANDED_WITHOUT_BUNDLE
-    return None
 
 
 def _find_running_orbit(state: Path, config_dir: Path) -> Discovered | None:

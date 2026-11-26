@@ -313,7 +313,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "Headless rules do no I/O"
 type = "forbidden"
-source_modules = ["orbit.headless.overview_progress"]
+source_modules = ["orbit.headless.overview_progress", "orbit.headless.overview_policy"]
 forbidden_modules = [
     "orbit.execution",
     "asyncio",

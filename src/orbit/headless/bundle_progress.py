@@ -45,18 +45,6 @@ UNFINISHED_PLAN = "The planner's turn ended ({reason}) before it finished planni
 """Why ``orbit overview`` failed when the planner's turn ended uncompleted, such as on an error
 or at its step limit, the reason it ended to fill in."""
 
-HANDED_WITHOUT_BUNDLE = (
-    "An orbit is running on this project; plan the docs bundle there, or run orbit overview"
-    " --no-bundle."
-)
-"""Why ``orbit overview`` refused to hand the overview of a project without a docs bundle to the
-orbit running here."""
-
-CONVERT_WITHOUT_BUNDLE = (
-    "--convert-docs converts the existing docs into a bundle; drop --no-bundle."
-)
-"""Why ``orbit overview --convert-docs --no-bundle`` is a usage error."""
-
 TASK_REMOVED = "A bundle task was taken off the task list."
 """Why bootstrapping failed when one of the bundle tasks left the task list before it ended."""
 

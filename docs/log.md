@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- `orbit overview`'s rules for conflicting options, bootstrapping the docs bundle and refusing a
+  hand-off move from the CLI into the Domain module `orbit.headless.overview_policy`
+  (`refuse_options`, `choose_bundling`, `refuse_handing`), with their messages; the CLI keeps
+  only the `docs/index.md` probe and the exit, and every message and exit status stays the same
+  ([Architecture](development/architecture.md), [Code types](development/code-types.md)).
+
 - The README's quick start says a standalone `orbit overview` in a project without a docs bundle
   bootstraps and lands one first, that `--convert-docs` converts the existing docs and
   `--no-bundle` skips it, and that handing off without a bundle is refused
