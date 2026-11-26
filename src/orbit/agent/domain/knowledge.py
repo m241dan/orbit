@@ -77,15 +77,6 @@ def parse_bundle(texts: Mapping[str, str]) -> Bundle:
     )
 
 
-def list_touched(
-    touched: Collection[Concept], unreadable: Collection[UnreadableConcept]
-) -> tuple[str, ...]:
-    """What a knowledge review lists as the concepts the changes touched, sorted by path: the
-    path of each concept ``touched``, as :func:`touched_concepts` finds them, and every
-    ``unreadable`` one, worded with why, as no one can tell what it covers."""
-    return word_concepts(touched, unreadable)
-
-
 def list_concepts(bundle: Bundle) -> tuple[str, ...]:
     """What a knowledge sweep lists as every concept of ``bundle``, plans included, sorted by
     path: the path of each, and each unreadable one worded with why."""

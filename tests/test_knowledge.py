@@ -11,7 +11,6 @@ from orbit.agent.domain.knowledge import (
     UnreadableConcept,
     is_bundle_file,
     list_concepts,
-    list_touched,
     parse_bundle,
     parse_front_matter,
     sample_concepts,
@@ -219,9 +218,14 @@ def test_a_bundle_holds_its_concepts_and_unreadable_files_by_path_but_not_the_re
             (UnreadableConcept("docs/b.md", "why"), UnreadableConcept("docs/a.md", "how")),
             ("docs/a.md (unreadable: how)", "docs/b.md (unreadable: why)", "docs/c.md"),
         ),
+        (
+            (concept("docs/b.md", "src/**"),),
+            (UnreadableConcept("docs/a.md", "its front matter has no type"),),
+            ("docs/a.md (unreadable: its front matter has no type)", "docs/b.md"),
+        ),
         ((), (), ()),
     ],
-    ids=["readable only", "unreadable only", "both", "path collisions", "neither"],
+    ids=["readable only", "unreadable only", "both", "path collisions", "neighbours", "neither"],
 )
 def test_concepts_are_worded_by_path_with_the_unreadable_ones_saying_why(
     readable: tuple[Concept, ...],
@@ -229,22 +233,6 @@ def test_concepts_are_worded_by_path_with_the_unreadable_ones_saying_why(
     worded: tuple[str, ...],
 ) -> None:
     assert word_concepts(readable, unreadable) == worded
-
-
-def test_the_concepts_touched_are_listed_with_every_unreadable_one_by_path() -> None:
-    touched = (concept("docs/c.md", "src/**"), concept("docs/a.md", "src/**"))
-    unreadable = (UnreadableConcept("docs/b.md", "its front matter has no type"),)
-    assert list_touched(touched, unreadable) == (
-        "docs/a.md",
-        "docs/b.md (unreadable: its front matter has no type)",
-        "docs/c.md",
-    )
-
-
-def test_with_no_concept_touched_only_the_unreadable_concepts_are_listed() -> None:
-    assert list_touched((), (UnreadableConcept("docs/b.md", "why"),)) == (
-        "docs/b.md (unreadable: why)",
-    )
 
 
 def test_every_concept_and_plan_is_listed_with_the_unreadable_ones_by_path() -> None:

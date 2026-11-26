@@ -2,6 +2,8 @@
 
 ## 2026-11-26
 
+- The knowledge review words the concepts the changes touched with `word_concepts` directly;
+  its alias `list_touched` is gone.
 - Trigger path filters and the knowledge review's touched concepts share one helper,
   `is_any_matched` in `orbit.agent.domain.path_globs`, so a trigger's globs are now also tried
   only on the changed paths that start with what comes before each one's first wildcard

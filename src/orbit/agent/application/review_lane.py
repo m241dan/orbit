@@ -73,9 +73,9 @@ from orbit.agent.domain.knowledge import (
     Bundle,
     is_bundle_file,
     list_concepts,
-    list_touched,
     parse_bundle,
     touched_concepts,
+    word_concepts,
 )
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFiling, FixReview, MergePassEnding
@@ -982,7 +982,7 @@ class ReviewLane:
         )
         return replace(
             landed,
-            touched_concepts=list_touched(touched, bundle.unreadable),
+            touched_concepts=word_concepts(touched, bundle.unreadable),
             sampled_concepts=tuple(concept.path for concept in sampled),
             every_concept=list_concepts(bundle),
         )
