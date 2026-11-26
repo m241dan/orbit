@@ -17,7 +17,12 @@ from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.depth_notes import drop_depth_notes
+from orbit.agent.domain.depth_notes import (
+    NO_PLANNER_NOTES,
+    DepthNotes,
+    PlannerNotes,
+    drop_depth_notes,
+)
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.role_runtimes import check_model
 from orbit.agent.domain.roles import Role, disabled_note
@@ -197,7 +202,9 @@ class PlannerSeat:
         self._retired: list[PlannerChat] = []  # Planners of sessions left or reset, still to close.
         # The conversation opened, kept to save without a planner, or while it's stale.
         self._kept: SavedConversation | None = None
-        self._kept_notes: tuple[str, ...] = ()  # Its notes, kept to save without a planner.
+        # Its notes, kept to save without a planner, and what it had heard of its depth, kept
+        # also while its conversation is stale.
+        self._kept_notes = NO_PLANNER_NOTES
         # The conversation opened from another runtime than its role's, until a reset.
         self._stale: SavedConversation | None = None
         found = self._role()
@@ -250,7 +257,16 @@ class PlannerSeat:
     @property
     def notes(self) -> tuple[str, ...]:
         """What the planner is still to hear, to save; without a planner, the notes opened."""
-        return self._planner.notes if self._planner else self._kept_notes
+        return self._planner.notes if self._planner else self._kept_notes.notes
+
+    @property
+    def depth_notes(self) -> DepthNotes:
+        """What the planner has heard of its depth, to save; without a planner, or while the
+        conversation opened is from another runtime than its role's, what it had heard as the
+        session opened."""
+        if self._planner is None or self._stale is not None:
+            return self._kept_notes.depth
+        return self._planner.depth_notes
 
     def _chat(self) -> PlannerChat | None:
         role = self._role()
@@ -433,7 +449,9 @@ class PlannerSeat:
         if self.running:
             self._turns.cancel()
 
-    def replace(self, conversation: SavedConversation | None, notes: tuple[str, ...] = ()) -> None:
+    def replace(
+        self, conversation: SavedConversation | None, notes: PlannerNotes = NO_PLANNER_NOTES
+    ) -> None:
         """Have a new planner, carrying on ``conversation`` if there is one and still to hear
         ``notes``; the old one is closed by :meth:`close_retired`, once the switch is done. A
         conversation from another runtime than its role's is kept, to save, but not carried
@@ -447,7 +465,7 @@ class PlannerSeat:
             self._carry_on(self._planner, conversation, notes)
 
     def _carry_on(
-        self, planner: PlannerChat, conversation: SavedConversation | None, notes: tuple[str, ...]
+        self, planner: PlannerChat, conversation: SavedConversation | None, notes: PlannerNotes
     ) -> None:
         """Have ``planner`` carry on ``conversation``, if there is one, unless it's from another
         runtime than its role's, and hear ``notes``; without one, a fresh conversation hears
@@ -459,7 +477,8 @@ class PlannerSeat:
             return
         # A stale conversation keeps its notes as they are, to save, so a return to its runtime
         # restores its depth note; its turns wait for a reset, which drops them all.
-        heard = notes if self._stale is not None else drop_depth_notes(notes)
+        stale = self._stale is not None
+        heard = notes.notes if stale else drop_depth_notes(notes.notes, notes.depth)
         for note in heard:
             planner.tell(note)
 

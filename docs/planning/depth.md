@@ -63,7 +63,9 @@ last prompted at to the latest, and none if you change back to that depth or pic
 in effect. This holds across a restart or a switch back to a session too, as a conversation opened
 again remembers the depth it was last prompted at; a conversation that starts fresh, as when a
 session is opened with no conversation saved, when a saved one can't be resumed, or after a
-`ctrl+n`, hears no such note, as its instructions name its depth.
+`ctrl+n`, hears no such note, as its instructions name its depth. The session saves which depth
+the planner last heard and which of its notes is the pending one, so restoring and dropping it
+don't depend on the note's wording (see [What a session holds](../sessions/what-a-session-holds.md)).
 
 A depth is picked whenever the planner's settings can be set: also while the planner is disabled,
 and in a read-only orbit, but not in a read-only view of another session.

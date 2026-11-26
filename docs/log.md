@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- A saved session keeps what the planner has heard of its depth, the depth it last heard and its
+  pending note of a change, in `planner_depth_notes` (format version 35), and restoring that note,
+  replacing it and dropping it for a fresh conversation work on that typed value rather than
+  matching notes against the note's wording; an older session's is found once from its notes as
+  it loads ([What a session holds](sessions/what-a-session-holds.md),
+  [How deep the planner asks](planning/depth.md)).
 - The planner's depth functions are named with verbs (`find_depth_problems`, `resolve_depth`,
   `word_depth_note`, `restore_depth_notes`, `label_depths`, `find_depth_choice`,
   `pick_depth_option`, `SessionSettings.resolve_depth`), and `depth_changed` takes the depth in

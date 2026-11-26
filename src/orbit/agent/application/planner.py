@@ -30,7 +30,10 @@ from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
 from orbit.agent.domain.consultations import CANCELLED, failed
 from orbit.agent.domain.depth_notes import (
+    NO_PLANNER_NOTES,
+    NOTHING_HEARD,
     DepthNotes,
+    PlannerNotes,
     change_depth,
     drop_depth_notes,
     hear_depth,
@@ -116,7 +119,7 @@ class PlannerChat:
         self._told: tuple[str, ...] | None = None  # The steps the planner last heard about.
         self._notes: list[str] = []  # What it's been told, until a turn surely delivers it.
         # What it has heard of its depth, and the note of a change among the notes, if pending.
-        self._depth_notes = DepthNotes()
+        self._depth_notes = NOTHING_HEARD
         self._saved: str | None = None  # The saved conversation, until a turn resumes it.
         self._root: str | None = None  # The directory the conversation runs in, once made.
         self._workspace = AsyncExitStack()  # Removes that directory as the conversation ends.
@@ -180,20 +183,28 @@ class PlannerChat:
         opened."""
         return self._agent is not None or self._saved is not None
 
-    def restore(self, conversation_id: str, notes: tuple[str, ...] = ()) -> None:
+    def restore(self, conversation_id: str, notes: PlannerNotes = NO_PLANNER_NOTES) -> None:
         """Carry on the saved conversation ``conversation_id`` from the first turn on, which
         starts a fresh one instead if it can't be resumed, still to hear ``notes``. Having had
-        a prompt, the planner last heard the depth a note of a change among them is from, else
-        the depth in effect now, the restored session's; a change of depth replaces that note."""
+        a prompt, the planner last heard the depth ``notes`` say it did, with their pending note
+        of a change from it, else the depth in effect now, the restored session's; a change of
+        depth replaces that note."""
         self._saved = conversation_id
-        self._notes = [*self._notes, *notes]
+        self._notes = [*self._notes, *notes.notes]
         if self._role == PLANNER:
-            self._depth_notes = restore_depth_notes(notes, self._desk.planner_depth_in_effect())
+            in_effect = self._desk.planner_depth_in_effect()
+            self._depth_notes = restore_depth_notes(notes.depth, in_effect)
 
     @property
     def notes(self) -> tuple[str, ...]:
         """What the planner has been told and is still to hear, to save."""
         return tuple(self._notes)
+
+    @property
+    def depth_notes(self) -> DepthNotes:
+        """What the planner has heard of its depth, with the note of a change among
+        :attr:`notes` no prompt has carried yet, if there's one, to save."""
+        return self._depth_notes
 
     def tell(self, note: str) -> None:
         """Have the planner hear ``note`` ahead of its next prompt."""
@@ -305,13 +316,14 @@ class PlannerChat:
         can't resume a saved conversation, the prompt goes to a fresh one, with a Notice."""
         await self._open()
         saved, self._saved = self._saved, None
+        unheard = self._depth_notes  # Its pending note, if a fresh conversation must drop it.
         try:
             async for event in self._converse(turn_id, prompt, settings):
                 yield event
         except ResumeFailed:
             if saved is None:
                 raise
-            async for event in self._start_fresh(turn_id, prompt, settings):
+            async for event in self._start_fresh(turn_id, prompt, settings, unheard):
                 yield event
         except asyncio.CancelledError:
             self._saved = saved  # It may not have reached the saved conversation yet.
@@ -331,16 +343,17 @@ class PlannerChat:
         )
 
     async def _start_fresh(
-        self, turn_id: str, prompt: str, settings: Settings
+        self, turn_id: str, prompt: str, settings: Settings, unheard: DepthNotes
     ) -> AsyncIterator[Event]:
         """Turn ``turn_id`` again, in a fresh conversation, after its TurnStarted is out, in the
         directory made for the one it replaces, as it needs no other; it hears the notes saved
-        but those of a change to its depth, which it hears from its instructions."""
+        but the note of a change to its depth pending as the turn began, ``unheard``'s, or
+        since, as it hears its depth from its instructions."""
         assert self._agent is not None  # It was opened to try resuming.
         self._desk.agents.launcher(self._role).set_conversation(self._agent.id, None)
         self._told = None  # A fresh conversation hasn't heard the steps.
-        self._notes = list(drop_depth_notes(self._notes))
-        self._depth_notes = DepthNotes()
+        self._notes = list(drop_depth_notes(self._notes, unheard, self._depth_notes))
+        self._depth_notes = NOTHING_HEARD
         yield Notice(message=resume_failed_note(self._role))
         async for event in self._converse(turn_id, prompt, settings):
             if not isinstance(event, TurnStarted):

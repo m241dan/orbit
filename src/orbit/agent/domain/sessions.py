@@ -12,7 +12,8 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import reduce
-from typing import Any
+from itertools import product
+from typing import Any, Self, get_args
 
 from pydantic import (
     AwareDatetime,
@@ -20,10 +21,14 @@ from pydantic import (
     ConfigDict,
     Field,
     ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
 )
 from pydantic_core import from_json
 
 from orbit.agent.domain.consultations import RESTARTED
+from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.endings import (
     CANCELLED_AT_UPGRADE,
     QUEUED_BEFORE_LENSES,
@@ -31,7 +36,7 @@ from orbit.agent.domain.endings import (
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot
-from orbit.agent.domain.roles import RETIRED_ROLES
+from orbit.agent.domain.roles import RETIRED_ROLES, word_depth_note
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.wording import noun
 from orbit.protocol import (
@@ -49,7 +54,7 @@ from orbit.protocol import (
     levels_of_tool_access,
 )
 
-FORMAT_VERSION = 34
+FORMAT_VERSION = 35
 """The version of the record format this orbit writes, and the newest it reads."""
 
 ROWS_VERSION = 34
@@ -325,6 +330,33 @@ def _number_of(task: dict[str, Any]) -> int:
     return int(task_id) if isinstance(task_id, str) and task_id.isdecimal() else 0
 
 
+def _mark_pending_depth_note(record: dict[str, Any]) -> dict[str, Any]:
+    """Version 34 ``record`` with what its planner had heard of its depth: the last of its notes
+    worded as a change of depth pending, having heard the depth it changes from; with none, a
+    depth heard that isn't known. Notes that can't be read are left for the record's validation
+    to say why."""
+    notes = record.get("planner_notes", [])
+    if not isinstance(notes, list):
+        return record
+    changes = [(heard, note) for note in notes if (heard := _find_changed_from(note)) is not None]
+    if not changes:
+        return record
+    heard, pending = changes[-1]
+    return record | {"planner_depth_notes": {"heard": heard, "pending": pending}}
+
+
+def _find_changed_from(note: object) -> PlannerDepth | None:
+    """The depth ``note`` says the planner's changed from, if it's worded as such a change."""
+    return next(
+        (
+            heard
+            for heard, depth in product(get_args(PlannerDepth), repeat=2)
+            if word_depth_note(heard, depth) == note
+        ),
+        None,
+    )
+
+
 # By version N: what takes a record of version N and returns its fields in version N+1's shape.
 # The upgrade sets the version for it. Version 3 dropped the planner's rounds through a migration
 # rather than by having the snapshot ignore them, so that the format stays pinned by its fixtures
@@ -379,7 +411,11 @@ def _number_of(task: dict[str, Any]) -> int:
 # none of, so the planner asks at its role's. Version 34 changed nothing in the record as it's
 # read, but where its tasks are kept: each in a row of its own beside the record, which holds the
 # rest, so that saving a change to one task writes that task's row rather than every task the
-# session has had; an older record holds its tasks itself.
+# session has had; an older record holds its tasks itself. Version 35 added what the planner had
+# heard of its depth, the pending note of a change to it marked, so a restore reads it rather than
+# telling depth notes from others by their wording: its migration does that once, taking the last
+# note worded as a change of depth as pending, from the depth it names first; an older record
+# without one heard a depth that isn't known.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -414,6 +450,7 @@ _MIGRATIONS: dict[int, Migration] = {
     31: _with_last_task,
     32: _unchanged,
     33: _unchanged,
+    34: _mark_pending_depth_note,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -468,13 +505,33 @@ class SavedWaiting(BaseModel):
     subjects: tuple[str, ...] = ()
 
 
+class SavedDepthNotes(BaseModel):
+    """What the planner had heard of its depth as a session saves it: ``heard``, the depth it was
+    last prompted at, none before its conversation's first prompt or where it isn't known, and
+    ``pending``, the note of a change from it among the planner's notes that no prompt has carried
+    yet, if there's one, which only a planner that heard a depth has."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    heard: PlannerDepth | None = None
+    pending: str | None = None
+
+    @model_validator(mode="after")
+    def _check_heard_before_pending(self) -> Self:
+        """Refuse a pending note without a depth heard for it to change from."""
+        if self.pending is not None and self.heard is None:
+            raise ValueError("a pending depth note needs the depth heard")
+        return self
+
+
 class SessionRecord(BaseModel):
     """A saved session ``id``, ``name``d by the user, with the settings each conversational role
     uses, by role (``role_settings``), the planner's for new tasks too, each one's conversation
     (``conversations``), the copies those working in one work in (``copies``), the consultations
     pending (``consultations``) and the number of the last asked
     (``last_consultation``), the number of the last agent's call held for approval
-    (``last_tool_call``), the ``planner_notes`` the planner is still to hear, the depth it
+    (``last_tool_call``), the ``planner_notes`` the planner is still to hear and what it has
+    heard of its depth (``planner_depth_notes``), whose pending note is among them, the depth it
     picks for the planner (``planner_depth``; none for its role's), its
     ``tasks`` and the highest id handed out to one, those since removed included
     (``last_task``), the work of theirs ``waiting`` in the coder's tree for merges to resume, in the
@@ -498,6 +555,7 @@ class SessionRecord(BaseModel):
     last_tool_call: int = Field(default=0, ge=0)
     last_task: int = Field(default=0, ge=0)
     planner_notes: tuple[str, ...] = ()
+    planner_depth_notes: SavedDepthNotes = SavedDepthNotes()
     planner_depth: PlannerDepth | None = None
     tasks: tuple[TaskState, ...] = ()
     waiting: tuple[SavedWaiting, ...] = ()
@@ -505,6 +563,28 @@ class SessionRecord(BaseModel):
     spent: Usage = Usage()
     role_spent: dict[str, Usage] = Field(default={})
     caused_spent: dict[str, dict[str, Usage]] = Field(default={})
+
+    @field_validator("planner_depth_notes")
+    @classmethod
+    def _check_pending_among_notes(
+        cls, depth_notes: SavedDepthNotes, info: ValidationInfo
+    ) -> SavedDepthNotes:
+        """Refuse ``depth_notes`` whose pending note isn't among the planner's notes."""
+        pending = depth_notes.pending
+        if pending is not None and pending not in info.data.get("planner_notes", ()):
+            raise ValueError("the planner's pending depth note isn't among its notes")
+        return depth_notes
+
+
+def load_planner_notes(record: SessionRecord) -> PlannerNotes:
+    """What ``record``'s planner is still to hear, with what it had heard of its depth."""
+    saved = record.planner_depth_notes
+    return PlannerNotes(record.planner_notes, DepthNotes(saved.heard, saved.pending))
+
+
+def save_depth_notes(depth_notes: DepthNotes) -> SavedDepthNotes:
+    """``depth_notes``, what the planner has heard of its depth, as a session saves it."""
+    return SavedDepthNotes(heard=depth_notes.heard, pending=depth_notes.pending)
 
 
 @dataclass(frozen=True)

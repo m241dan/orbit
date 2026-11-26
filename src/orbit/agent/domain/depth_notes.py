@@ -5,8 +5,6 @@ such note."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from itertools import product
-from typing import get_args
 
 from orbit.agent.domain.roles import word_depth_note
 from orbit.protocol import PlannerDepth
@@ -20,6 +18,22 @@ class DepthNotes:
 
     heard: PlannerDepth | None = None
     pending: str | None = None
+
+
+@dataclass(frozen=True)
+class PlannerNotes:
+    """What the planner is still to hear: its ``notes``, in order, and ``depth``, what it has
+    heard of its depth, whose pending note, if there's one, is among them."""
+
+    notes: tuple[str, ...] = ()
+    depth: DepthNotes = DepthNotes()
+
+
+NOTHING_HEARD = DepthNotes()
+"""What a planner has heard of its depth before its conversation's first prompt: nothing."""
+
+NO_PLANNER_NOTES = PlannerNotes()
+"""What a planner told nothing is still to hear: nothing, of its depth either."""
 
 
 def change_depth(notes: DepthNotes, depth: PlannerDepth) -> DepthNotes:
@@ -50,30 +64,16 @@ def place_depth_note(
     return (*notes[:at], *added, *notes[at + 1 :])
 
 
-def restore_depth_notes(notes: Sequence[str], in_effect: PlannerDepth) -> DepthNotes:
-    """What a restored planner conversation still to hear ``notes`` has heard of its depth: the
-    note of a change to its depth among them pending, if there's one, having heard the depth
-    that note changes from, else ``in_effect``, the depth the restored session asks at, as a
-    note says it heard another."""
-    changes = [
-        DepthNotes(heard, note) for note in notes if (heard := _find_changed_from(note)) is not None
-    ]
-    return changes[-1] if changes else DepthNotes(in_effect)
+def restore_depth_notes(saved: DepthNotes, in_effect: PlannerDepth) -> DepthNotes:
+    """What a restored planner conversation has heard of its depth: ``saved``, what it had heard
+    as its session was saved, its pending note with it; else, saved having heard none, as a
+    session saved before what its planner heard was, ``in_effect``, the depth the restored session
+    asks at."""
+    return saved if saved.heard is not None else DepthNotes(in_effect)
 
 
-def drop_depth_notes(notes: Sequence[str]) -> tuple[str, ...]:
-    """``notes`` without those of a change to the planner's depth, in order, for a fresh
+def drop_depth_notes(notes: Sequence[str], *unheard: DepthNotes) -> tuple[str, ...]:
+    """``notes`` without the pending note of each of ``unheard``, the rest in order, for a fresh
     conversation, which hears its depth from its instructions."""
-    return tuple(note for note in notes if _find_changed_from(note) is None)
-
-
-def _find_changed_from(note: str) -> PlannerDepth | None:
-    """The depth ``note`` says the planner's changed from, if it's the note of such a change."""
-    return next(
-        (
-            heard
-            for heard, depth in product(get_args(PlannerDepth), repeat=2)
-            if word_depth_note(heard, depth) == note
-        ),
-        None,
-    )
+    pending = {depth_notes.pending for depth_notes in unheard}
+    return tuple(note for note in notes if note not in pending)

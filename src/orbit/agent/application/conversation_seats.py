@@ -15,6 +15,7 @@ from orbit.agent.application.planner_seat import (
     SeatParts,
 )
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.depth_notes import NO_PLANNER_NOTES, DepthNotes, PlannerNotes
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_lanes import conversational_roles
 from orbit.agent.domain.roles import Role, disabled_note
@@ -181,6 +182,11 @@ class ConversationSeats:
         """What the planner is still to hear, to save."""
         return self.planner.notes
 
+    @property
+    def depth_notes(self) -> DepthNotes:
+        """What the planner has heard of its depth, to save."""
+        return self.planner.depth_notes
+
     def tell(self, note: str) -> None:
         """Have the planner, if there is one, hear ``note`` ahead of its next prompt."""
         self.planner.tell(note)
@@ -188,7 +194,7 @@ class ConversationSeats:
     def replace(
         self,
         conversations: Mapping[str, SavedConversation],
-        notes: tuple[str, ...] = (),
+        notes: PlannerNotes = NO_PLANNER_NOTES,
         copies: Mapping[str, SavedCopy] | None = None,
         consultations: tuple[SavedConsultation, ...] = (),
         last_consultation: int = 0,
@@ -204,7 +210,7 @@ class ConversationSeats:
         self._consultations.replace(consultations, last_consultation)
         for name, seat in self._seats.items():
             seat.drop_waiting()
-            seat.replace(conversations.get(name), notes if name == PLANNER else ())
+            seat.replace(conversations.get(name), notes if name == PLANNER else NO_PLANNER_NOTES)
         self._kept = {name: c for name, c in conversations.items() if name not in self._seats}
 
     def _hold_copies(self, copies: Mapping[str, SavedCopy]) -> None:

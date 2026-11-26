@@ -80,37 +80,44 @@ def test_the_pending_note_takes_its_place_among_the_notes(
 
 
 @pytest.mark.parametrize(
-    ("notes", "expected"),
+    ("saved", "expected"),
     [
-        ((), DepthNotes("product")),
-        (("Record moved.",), DepthNotes("product")),
-        (
-            ("Record moved.", word_depth_note("technical", "product")),
-            DepthNotes("technical", word_depth_note("technical", "product")),
-        ),
+        (DepthNotes(), DepthNotes("product")),
+        (DepthNotes("technical"), DepthNotes("technical")),
+        (DepthNotes("technical", "Changed."), DepthNotes("technical", "Changed.")),
     ],
-    ids=["no notes", "no depth note", "a depth note"],
+    ids=["heard unknown", "heard a depth", "a note pending"],
 )
-def test_a_restored_planner_last_heard_the_depth_its_depth_note_is_from_else_the_one_in_effect(
-    notes: tuple[str, ...], expected: DepthNotes
+def test_a_restored_planner_has_heard_what_it_saved_else_the_depth_in_effect(
+    saved: DepthNotes, expected: DepthNotes
 ) -> None:
-    assert restore_depth_notes(notes, "product") == expected
+    assert restore_depth_notes(saved, "product") == expected
+
+
+MOVED = ("Record moved.", "Steps changed.")
+"""Notes other than those of a change to the planner's depth."""
 
 
 @pytest.mark.parametrize(
-    ("notes", "expected"),
+    ("notes", "unheard", "expected"),
     [
-        ((), ()),
-        (("Record moved.", "Steps changed."), ("Record moved.", "Steps changed.")),
-        (("Record moved.", TO_PRODUCT, "Steps changed."), ("Record moved.", "Steps changed.")),
+        ((), (), ()),
+        (MOVED, (DepthNotes("behaviour"),), MOVED),
         (
-            (TO_PRODUCT, "Record moved.", word_depth_note("product", "technical")),
-            ("Record moved.",),
+            ("Record moved.", TO_PRODUCT, "Steps changed."),
+            (DepthNotes("behaviour", TO_PRODUCT),),
+            MOVED,
         ),
+        (
+            (TO_PRODUCT, "Record moved.", TO_TECHNICAL, "Steps changed."),
+            (DepthNotes("behaviour", TO_PRODUCT), DepthNotes("behaviour", TO_TECHNICAL)),
+            MOVED,
+        ),
+        (("Record moved.", TO_PRODUCT), (DepthNotes("behaviour"),), ("Record moved.", TO_PRODUCT)),
     ],
-    ids=["no notes", "no depth note", "a depth note", "several depth notes"],
+    ids=["no notes", "nothing pending", "a note pending", "two pending", "worded so, not pending"],
 )
-def test_a_fresh_planner_hears_the_notes_but_those_of_a_change_to_its_depth(
-    notes: tuple[str, ...], expected: tuple[str, ...]
+def test_a_fresh_planner_hears_the_notes_but_the_pending_ones_of_a_change_to_its_depth(
+    notes: tuple[str, ...], unheard: tuple[DepthNotes, ...], expected: tuple[str, ...]
 ) -> None:
-    assert drop_depth_notes(notes) == expected
+    assert drop_depth_notes(notes, *unheard) == expected

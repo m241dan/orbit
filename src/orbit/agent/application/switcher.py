@@ -35,6 +35,7 @@ from orbit.agent.domain.sessions import (
     SessionRecord,
     drop_removed_tasks,
     dropped_notes,
+    load_planner_notes,
     resumed_notes,
     reviews_cancelled_at_upgrade,
     session_name,
@@ -203,6 +204,7 @@ class SessionSwitcher:
             reviews=lane.snapshot() if lane else self._kept_reviews,
             spent=self.spent,
             planner_notes=self._parts.seats.notes,
+            planner_depth_notes=self._parts.seats.depth_notes,
             planner_depth=self._settings.depth,
             copies=self._parts.seats.copies,
             consultations=self._parts.seats.consultations,
@@ -350,7 +352,7 @@ class SessionSwitcher:
             parts.tool_calls.replace(record.last_tool_call)
             parts.seats.replace(
                 record.conversations,
-                record.planner_notes,
+                load_planner_notes(record),
                 record.copies,
                 record.consultations,
                 record.last_consultation,

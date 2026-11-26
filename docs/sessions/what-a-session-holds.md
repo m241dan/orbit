@@ -43,7 +43,13 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   refused until it's reset;
 - each conversational role's model, tool access and effort, the planner's also new tasks';
 - the depth picked for the planner, if one was, which it asks at over its role's (version 33; an
-  older record picks none).
+  older record picks none);
+- the notes the planner is still to hear, and what it has heard of its depth: the depth it was
+  last prompted at and the note of a change from it among those notes that no prompt has carried
+  yet, if there's one, so a restore reads which note that is rather than telling it by its wording
+  (version 35; an older record's is the last of its notes worded as a change of depth, found once
+  as it's read, and without one the depth it heard isn't known, so a restored conversation takes
+  the depth in effect as the one it heard).
 
 From version 34, the store keeps the record's tasks apart from the rest of it, each in a row of
 its own in the `session_tasks` table, at its place in run order; an older record holds its tasks

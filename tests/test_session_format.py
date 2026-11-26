@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.endings import QUEUED_BEFORE_LENSES
 from orbit.agent.domain.repository_state import parse_review_count
 from orbit.agent.domain.reviews import (
@@ -22,14 +23,17 @@ from orbit.agent.domain.reviews import (
     ReviewTemplate,
     SuperReviewCount,
 )
+from orbit.agent.domain.roles import word_depth_note
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.sessions import (
     SavedConsultation,
     SavedConversation,
     SavedCopy,
+    SavedDepthNotes,
     SavedWaiting,
     SessionRecord,
     Unreadable,
+    load_planner_notes,
     parse_record,
     record_json,
     task_json,
@@ -57,8 +61,8 @@ BUMP = (
     "and a test that the old fixture migrates to it."
 )
 
-# Never edit these for a format change: they're what orbits at versions 1 to 34 wrote, and
-# they still need to read. A new version gets its own fixture (session-v35.json) and a
+# Never edit these for a format change: they're what orbits at versions 1 to 35 wrote, and
+# they still need to read. A new version gets its own fixture (session-v36.json) and a
 # migration test from the last one. From version 34 on, a fixture holds the ``record`` and its
 # ``tasks``' rows apart, as they're saved.
 SESSION_V1 = FIXTURES / "session-v1.json"
@@ -95,6 +99,7 @@ SESSION_V31 = FIXTURES / "session-v31.json"
 SESSION_V32 = FIXTURES / "session-v32.json"
 SESSION_V33 = FIXTURES / "session-v33.json"
 SESSION_V34 = FIXTURES / "session-v34.json"
+SESSION_V35 = FIXTURES / "session-v35.json"
 
 COUNT_CHANGED = (
     "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
@@ -209,7 +214,7 @@ def expected(
     lane: LaneSnapshot | None = None,
 ) -> SessionRecord:
     return SessionRecord(
-        version=34,
+        version=35,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -830,26 +835,116 @@ def test_a_version_33_session_file_migrates_to_the_same_record_its_tasks_held_in
     assert parse_record(SESSION_V33.read_text(encoding="utf-8")) == picking_depth()
 
 
-def golden_rows() -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """The version 34 fixture: the record, and its tasks' rows."""
-    golden = json.loads(SESSION_V34.read_text(encoding="utf-8"))
+def golden_rows(fixture: Path = SESSION_V35) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The ``fixture``, of version 34 on, by default the latest: the record, and its tasks'
+    rows."""
+    golden = json.loads(fixture.read_text(encoding="utf-8"))
     return golden["record"], golden["tasks"]
 
 
+def read_golden(fixture: Path, record: dict[str, Any]) -> SessionRecord | Unreadable:
+    """``record`` in place of the one ``fixture``, of version 34 on, holds, read with the
+    fixture's tasks' rows."""
+    _, rows = golden_rows(fixture)
+    return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+
+
 def test_a_version_34_session_reads_as_its_record_holding_its_tasks_rows() -> None:
-    record, rows = golden_rows()
-    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == picking_depth()
+    record, _ = golden_rows(SESSION_V34)
+    assert read_golden(SESSION_V34, record) == picking_depth()
 
 
-def test_a_session_record_is_written_in_the_version_34_format_its_tasks_in_rows() -> None:
+def test_a_version_34_session_without_a_depth_note_migrates_to_a_depth_heard_unknown() -> None:
+    record = read_golden(SESSION_V34, golden_rows(SESSION_V34)[0])
+    assert isinstance(record, SessionRecord)
+    assert record.planner_depth_notes == SavedDepthNotes()
+
+
+def test_a_version_34_sessions_last_depth_note_migrates_to_pending_from_the_depth_it_names() -> (
+    None
+):
+    first, last = word_depth_note("technical", "product"), word_depth_note("behaviour", "technical")
+    record, _ = golden_rows(SESSION_V34)
+    read = read_golden(SESSION_V34, record | {"planner_notes": [first, NOTE, last, "Moved."]})
+    assert isinstance(read, SessionRecord)
+    assert read.planner_notes == (first, NOTE, last, "Moved.")
+    assert read.planner_depth_notes == SavedDepthNotes(heard="behaviour", pending=last)
+
+
+def test_a_version_34_record_whose_notes_arent_a_list_is_left_to_validation() -> None:
+    record, _ = golden_rows(SESSION_V34)
+    read = read_golden(SESSION_V34, record | {"planner_notes": "Moved."})
+    assert isinstance(read, Unreadable) and read.reason.startswith("planner_notes:")
+
+
+DEPTH_NOTE = (
+    "The user changed your depth from behaviour to product: from now on, ask as the Depth "
+    "section of your instructions says. Decisions already made stand."
+)
+"""The note of a change of the planner's depth as the version 35 fixture saves it pending."""
+
+
+def noting_depth() -> SessionRecord:
+    """The golden record as version 35 keeps it, its planner having heard the behaviour depth,
+    with the note of a change to product pending after the note it was told before."""
     record = picking_depth()
+    return record.model_copy(
+        update={
+            "planner_notes": (*record.planner_notes, DEPTH_NOTE),
+            "planner_depth_notes": SavedDepthNotes(heard="behaviour", pending=DEPTH_NOTE),
+        }
+    )
+
+
+def test_a_version_35_session_reads_as_its_record_holding_its_tasks_rows() -> None:
+    record, _ = golden_rows()
+    assert read_golden(SESSION_V35, record) == noting_depth()
+
+
+def test_a_session_record_is_written_in_the_version_35_format_its_tasks_in_rows() -> None:
+    record = noting_depth()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V34.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V35.name)
+
+
+def test_a_version_35_session_restores_its_planners_notes_and_depth_heard_as_saved() -> None:
+    record, _ = golden_rows()
+    read = read_golden(SESSION_V35, record)
+    assert isinstance(read, SessionRecord)
+    assert load_planner_notes(read) == PlannerNotes(
+        (NOTE, DEPTH_NOTE), DepthNotes("behaviour", DEPTH_NOTE)
+    )
+
+
+def test_a_version_35_session_restores_the_same_whatever_a_depth_note_is_worded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("orbit.agent.domain.sessions.word_depth_note", lambda heard, depth: NOTE)
+    record, _ = golden_rows()
+    read = read_golden(SESSION_V35, record)
+    assert isinstance(read, SessionRecord)
+    assert load_planner_notes(read).depth == DepthNotes("behaviour", DEPTH_NOTE)
+
+
+def test_a_record_whose_pending_depth_note_isnt_among_its_notes_is_unreadable() -> None:
+    record, _ = golden_rows()
+    read = read_golden(SESSION_V35, record | {"planner_notes": [NOTE]})
+    assert isinstance(read, Unreadable)
+    assert read.reason.endswith("the planner's pending depth note isn't among its notes")
+    assert read.reason.startswith("planner_depth_notes:")
+
+
+def test_a_record_with_a_pending_depth_note_but_no_depth_heard_is_unreadable() -> None:
+    record, _ = golden_rows()
+    notes = {"heard": None, "pending": DEPTH_NOTE}
+    read = read_golden(SESSION_V35, record | {"planner_depth_notes": notes})
+    assert isinstance(read, Unreadable)
+    assert read.reason.startswith("planner_depth_notes:")
+    assert read.reason.endswith("a pending depth note needs the depth heard")
 
 
 def test_a_version_34_record_holds_the_tasks_of_its_rows_not_its_own() -> None:
-    record, rows = golden_rows()
+    record, rows = golden_rows(SESSION_V34)
     read = parse_record(json.dumps(record | {"tasks": rows}), [json.dumps(rows[1])])
     assert isinstance(read, SessionRecord) and [t.id for t in read.tasks] == ["2"]
 

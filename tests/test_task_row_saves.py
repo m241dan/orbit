@@ -9,7 +9,7 @@ import pytest
 
 from orbit.agent.application.keeper import Contents, NewSessions, Opened, SessionKeeper
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.sessions import SessionRecord
+from orbit.agent.domain.sessions import FORMAT_VERSION, SessionRecord
 from orbit.agent.external import sqlite_schema
 from orbit.agent.external.sqlite_schema import MIGRATIONS
 from orbit.agent.external.workspace_registry import register
@@ -272,7 +272,7 @@ async def test_a_session_saved_in_the_previous_format_keeps_its_tasks_in_rows_on
     assert isinstance(reopened, SessionRecord) and reopened.tasks == board.tasks
     with database(state) as connection:
         (text,) = connection.execute("SELECT record FROM sessions").fetchone()
-    assert "tasks" not in json.loads(text) and json.loads(text)["version"] == 34
+    assert "tasks" not in json.loads(text) and json.loads(text)["version"] == FORMAT_VERSION
 
 
 async def test_a_database_from_before_task_rows_upgrades_with_its_sessions_tasks_intact(

@@ -12,7 +12,7 @@ from orbit.agent import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
 from orbit.agent.domain.roles import Role, word_depth_note
-from orbit.agent.domain.sessions import SavedConversation, SessionRecord
+from orbit.agent.domain.sessions import SavedConversation, SavedDepthNotes, SessionRecord
 from orbit.agent.domain.verification import steps_note
 from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.protocol import (
@@ -487,6 +487,50 @@ async def test_a_change_after_a_restore_replaces_the_saved_depth_note_in_its_pla
     assert prompt == f"First.\n\n{note}\n\nLast.\n\nGo on."
 
 
+def reword_depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:
+    """The note of a change of the planner's depth from ``heard`` to ``depth``, worded otherwise
+    than :func:`word_depth_note` does."""
+    return f"Depth: {heard} to {depth}."
+
+
+def reword_depth_notes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have every note of a change to the planner's depth worded otherwise from now on, as a
+    rewording after a session was saved would."""
+    monkeypatch.setattr("orbit.agent.domain.depth_notes.word_depth_note", reword_depth_note)
+    monkeypatch.setattr("orbit.agent.domain.sessions.word_depth_note", reword_depth_note)
+
+
+async def test_a_session_saves_its_pending_depth_note_marked_with_the_depth_last_heard() -> None:
+    record = await saved_after(("product",))
+    note = word_depth_note("behaviour", "product")
+    assert record.planner_depth_notes == SavedDepthNotes(heard="behaviour", pending=note)
+
+
+async def test_a_restored_session_saves_its_notes_and_what_its_planner_heard_as_restored() -> None:
+    record = await noted_record(on_claude("saved-1"))
+    store = store_with(record)
+    session, _ = picking_session(ROLES, store=store, new_id=lambda: "new")
+    await opened(session, ActivateSession(session=record.id))
+    await pick(session, "product")
+    await session.close()
+    assert store.last.planner_notes == record.planner_notes
+    assert store.last.planner_depth_notes == record.planner_depth_notes
+
+
+@pytest.mark.parametrize(
+    ("depth", "heard"),
+    [("behaviour", "First.\n\nLast.\n\nGo on."), ("technical", None)],
+    ids=["back to the depth heard", "to another depth"],
+)
+async def test_a_restored_depth_note_is_found_however_depth_notes_are_worded_now(
+    monkeypatch: pytest.MonkeyPatch, depth: PlannerDepth, heard: str | None
+) -> None:
+    record = await noted_record(on_claude("saved-1"))
+    reword_depth_notes(monkeypatch)
+    prompt = await prompt_restored(record, (depth,))
+    assert prompt == (heard or "First.\n\nDepth: behaviour to technical.\n\nLast.\n\nGo on.")
+
+
 async def test_a_restored_session_never_prompted_is_told_no_depth_change() -> None:
     prompt = await prompt_restored(saved("auth"), ("product",))
     assert prompt == "Go on."
@@ -529,6 +573,15 @@ async def test_a_fresh_conversation_hears_the_saved_notes_but_no_depth_note(
     depth: PlannerDepth,
 ) -> None:
     prompt = await prompt_fresh(await noted_record(None), depth)
+    assert prompt == "First.\n\nLast.\n\nGo on."
+
+
+async def test_a_fresh_conversation_drops_the_saved_depth_note_however_they_are_worded_now(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = await noted_record(None)
+    reword_depth_notes(monkeypatch)
+    prompt = await prompt_fresh(record, "product")
     assert prompt == "First.\n\nLast.\n\nGo on."
 
 
@@ -575,3 +628,16 @@ async def test_a_conversation_started_as_the_saved_one_cannot_resume_hears_no_de
     await plan(session, "And then.")
     await session.close()
     assert prompts(launcher) == [f"{steps_note(())}\n\nFirst.\n\nLast.\n\nGo on.", heard]
+
+
+async def test_a_conversation_that_cannot_resume_drops_the_depth_note_however_worded_now(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = await noted_record(on_claude("saved-1"))
+    reword_depth_notes(monkeypatch)
+    session, launcher = picking_session(ROLES, store=store_with(record), new_id=lambda: "new")
+    launcher.planner_turns = [resume_lost, chats]
+    await opened(session, ActivateSession(session=record.id))
+    await plan(session, "Go on.")
+    await session.close()
+    assert prompts(launcher) == [f"{steps_note(())}\n\nFirst.\n\nLast.\n\nGo on."]
