@@ -36,6 +36,7 @@ from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
 from orbit.protocol import (
+    HANDLED,
     INVALID,
     AddWorkspace,
     Attach,
@@ -43,6 +44,7 @@ from orbit.protocol import (
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
+    Disposition,
     Event,
     EventEnvelope,
     Hello,
@@ -409,18 +411,26 @@ class ControlPlane:
         command_id = envelope.command_id
         command = envelope.payload
         try:
-            if isinstance(command, Hello):
-                self._heard(command, connection)
-                await connection.handshake.hello(command, command_id)
-            else:
-                connection.handshake.admit()
-                await self._route(envelope, connection)
+            disposition = await self._take(envelope, connection)
         except Exception as exc:  # A bug in one handler mustn't leave its command unanswered.
             code, message = command_failure(command, exc)
             refused(span, code, message, exc)
             return CommandRefused(command_id=command_id, code=code, message=message)
         accepted(span)
-        return None if isinstance(command, Hello) else CommandAccepted(command_id=command_id)
+        if isinstance(command, Hello):
+            return None
+        return CommandAccepted(command_id=command_id, disposition=disposition)
+
+    async def _take(self, envelope: CommandEnvelope, connection: SessionConnection) -> Disposition:
+        """Handle the command in ``envelope``, from ``connection``, and return what came of it:
+        a ``Hello`` is handled by the handshake, and the others once it's welcomed them."""
+        command = envelope.payload
+        if isinstance(command, Hello):
+            self._heard(command, connection)
+            await connection.handshake.hello(command, envelope.command_id)
+            return HANDLED
+        connection.handshake.admit()
+        return await self._route(envelope, connection)
 
     def _heard(self, hello: Hello, connection: SessionConnection) -> None:
         """Record ``hello`` on ``connection``'s trace, unless a ``Hello`` was welcomed there
@@ -428,9 +438,10 @@ class ControlPlane:
         if not connection.handshake.welcomed:
             heard(connection.trace, hello, self._seqs.last)
 
-    async def _route(self, envelope: CommandEnvelope, connection: SessionConnection) -> None:
-        """Handle the command in ``envelope``, from ``connection`` once it's welcomed: the
-        control plane's own here, the others in the workspace they're for."""
+    async def _route(self, envelope: CommandEnvelope, connection: SessionConnection) -> Disposition:
+        """Handle the command in ``envelope``, from ``connection`` once it's welcomed, and return
+        what came of it: the control plane's own here, handled, the others in the workspace
+        they're for."""
         command = envelope.payload
         assert not isinstance(command, Hello)  # The handshake answers it.
         if isinstance(command, AddWorkspace | RemoveWorkspace):
@@ -443,7 +454,8 @@ class ControlPlane:
             await self._list(command, connection)
         else:
             host = self._addressed(envelope.workspace, envelope.session, connection)
-            await host.handle(command, envelope.command_id, connection)
+            return await host.handle(command, envelope.command_id, connection)
+        return HANDLED
 
     async def _change(
         self, command: AddWorkspace | RemoveWorkspace, connection: SessionConnection

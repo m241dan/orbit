@@ -1,5 +1,5 @@
 """The protocol's names: its version, the default runtime, and the lanes, task checks, triggers,
-roles, task origins, pause reasons and pseudo-tasks both sides refer to."""
+roles, task origins, pause reasons, dispositions and pseudo-tasks both sides refer to."""
 
 PROTOCOL_VERSION = 3
 """The protocol's major version, which a ``Hello`` must name to be welcomed."""
@@ -116,6 +116,16 @@ stopped it, or ``api_unavailable``, Claude's API not answering did; a peer may s
 PAUSED_FOR_USAGE_LIMIT = "usage_limit"
 PAUSED_FOR_API_UNAVAILABLE = "api_unavailable"
 """The pause reasons' names: Claude's usage limit and Claude's API not answering."""
+
+
+Disposition = str
+"""What came of a command orbit accepted: ``handled``, it was handled; or ``queued_until_owned``,
+it starts work this orbit queued to run once it owns the repository, as it's read-only or
+taking ownership; a peer may send others."""
+
+HANDLED = "handled"
+QUEUED_UNTIL_OWNED = "queued_until_owned"
+"""The dispositions' names: handled, and queued to run once this orbit owns the repository."""
 
 
 STARTUP_TASK = "startup"

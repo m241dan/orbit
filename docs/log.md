@@ -2,6 +2,14 @@
 
 ## 2026-11-26
 
+- `CommandAccepted` carries a `disposition`: `handled`, or `queued_until_owned` for `RunTasks`,
+  `FireTrigger` or `ReleaseHold` queued while the orbit is read-only or taking ownership;
+  older peers' acceptances read as `handled`. `orbit overview` waits for the writer's task when
+  its trigger is accepted as queued, and fails with `Orbit queued no overview-writer task.` when
+  it's handled with none, rather than guessing from the snapshot's `read_only`, which was wrong
+  during a takeover and after one ([orbit overview](tasks/overview-command.md),
+  [Command outcomes](protocol/outcomes.md)).
+
 - Ctrl+C on `orbit overview` while the writer's completed work waits for a merge hold to lift
   no longer sends `CancelAgent` for the agent that already ended or says the writer was
   stopped: it sends nothing and prints `Interrupted: the overview's work stays waiting and lands

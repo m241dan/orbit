@@ -99,6 +99,7 @@ from orbit.protocol import (
     LENS_REVIEWERS,
     PLANNER,
     PROTOCOL_VERSION,
+    QUEUED_UNTIL_OWNED,
     REVIEWER,
     STORAGE_FAILED,
     SUPER_REVIEW,
@@ -1241,6 +1242,10 @@ COMMAND_ID = "command"
 
 ACCEPTED = CommandAccepted(command_id=COMMAND_ID)
 """The outcome of a command :func:`send` sent that was accepted."""
+
+QUEUED = CommandAccepted(command_id=COMMAND_ID, disposition=QUEUED_UNTIL_OWNED)
+"""The outcome of a command :func:`send` sent that was accepted and queued until the orbit owns
+the repository."""
 
 
 def refused(code: str, message: str) -> CommandRefused:

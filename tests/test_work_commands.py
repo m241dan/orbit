@@ -21,10 +21,12 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
 from orbit.protocol import (
+    HANDLED,
     INTERNAL,
     INVALID,
     NOT_CONFIGURED,
     PLANNER,
+    QUEUED_UNTIL_OWNED,
     SUPER_REVIEW,
     UNKNOWN,
     AddTask,
@@ -306,6 +308,34 @@ async def test_releasing_the_holds_while_read_only_and_none_is_on_is_refused_unq
     code, message = await refusal(commands, ReleaseHold())
     assert (code, message) == (INVALID, "Merges aren't held.")
     assert commands.queued == ()
+
+
+async def test_work_asked_while_read_only_is_answered_as_queued_until_owned() -> None:
+    commands, _ = commands_for(Recorded(), [None])
+    assert await commands.handle(RunTasks(), COMMAND_ID) == QUEUED_UNTIL_OWNED
+    assert commands.queued == (RunTasks(),)
+
+
+async def test_work_asked_while_taking_ownership_is_answered_as_queued_until_owned() -> None:
+    commands, _ = commands_for(Recorded(), [None], read_only=lambda: False)
+    commands.taking()
+    assert await commands.handle(RunTasks(), COMMAND_ID) == QUEUED_UNTIL_OWNED
+    assert commands.queued == (RunTasks(),)
+
+
+async def test_work_asked_while_owning_is_answered_as_handled() -> None:
+    recorded = Recorded()
+    commands, _ = commands_for(recorded, [None], read_only=lambda: False)
+    assert await commands.handle(RunTasks(), COMMAND_ID) == HANDLED
+    assert commands.queued == () and len(recorded.causes) == 1
+
+
+async def test_a_command_that_starts_no_work_while_read_only_is_answered_as_handled() -> None:
+    recorded = Recorded()
+    commands, _ = commands_for(recorded, [])
+    settings = Settings(model="haiku")
+    assert await commands.handle(UpdateSettings(settings=settings), COMMAND_ID) == HANDLED
+    assert recorded.effects == [SettingsChanged(settings=settings), "saved"]
 
 
 async def queued_runs(recorded: Recorded, outcomes: list[BaseException | None]) -> WorkCommands:

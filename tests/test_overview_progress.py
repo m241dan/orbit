@@ -43,6 +43,7 @@ from orbit.protocol import (
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_USAGE_LIMIT,
     PROTOCOL_VERSION,
+    QUEUED_UNTIL_OWNED,
     AgentStarted,
     Attach,
     CancelAgent,
@@ -62,6 +63,7 @@ from orbit.protocol import (
     RemoveTask,
     RunningAgent,
     RunTasks,
+    Snapshot,
     Stopped,
     TasksChanged,
     TaskState,
@@ -229,46 +231,59 @@ def test_the_trigger_fired_with_no_writers_task_to_run_fails() -> None:
     assert taken.outcome == Failed(NOTHING_QUEUED)
 
 
-def attaching_read_only() -> Taken:
-    """What ``orbit overview`` attaching to a read-only session with no writer's task does as
-    its trigger is accepted, then as the owning orbit adds a pending writer's task that runs and
-    completes."""
-    viewed = snapshot().model_copy(update={"read_only": True})
+QUEUED_FIRE = CommandAccepted(command_id=FIRE_ID, disposition=QUEUED_UNTIL_OWNED)
+"""The ``FireTrigger`` accepted as queued until the orbit owns the repository."""
+
+READ_ONLY = snapshot().model_copy(update={"read_only": True})
+"""The snapshot of a read-only session with no writer's task."""
+
+
+def attaching_queued(viewed: Snapshot = READ_ONLY) -> Taken:
+    """What ``orbit overview`` attaching to the session ``viewed``, with no writer's task, does
+    as its trigger is accepted as queued until owned, then as the owning orbit adds a pending
+    writer's task that runs and completes."""
     added = TasksChanged(tasks=(writer("pending"),))
     state = Overview(REPOSITORY, "leave", phase="attaching")
-    return take_all(state, viewed, CommandAccepted(command_id=FIRE_ID), added, changed("completed"))
+    return take_all(state, viewed, QUEUED_FIRE, added, changed("completed"))
 
 
 def test_the_trigger_queued_by_a_read_only_orbit_follows_the_writers_task_it_adds() -> None:
-    assert attaching_read_only().outcome == Written()
+    assert attaching_queued().outcome == Written()
 
 
 def test_the_trigger_queued_by_a_read_only_orbit_says_once_it_waits_for_the_owner() -> None:
-    assert attaching_read_only().lines == [QUEUED_FOR_OWNER]
+    assert attaching_queued().lines == [QUEUED_FOR_OWNER]
+
+
+def test_the_trigger_queued_while_taking_ownership_follows_the_writers_task_added_later() -> None:
+    taken = attaching_queued(snapshot())
+    assert taken.lines == [QUEUED_FOR_OWNER]
+    assert taken.outcome == Written()
+
+
+def test_the_trigger_handled_with_no_writers_task_fails_though_the_snapshot_was_read_only() -> None:
+    state = Overview(REPOSITORY, "leave", phase="attaching")
+    taken = take_all(state, READ_ONLY, CommandAccepted(command_id=FIRE_ID))
+    assert taken.outcome == Failed(NOTHING_QUEUED)
 
 
 def test_the_trigger_queued_by_a_read_only_orbit_waits_past_other_task_changes() -> None:
-    viewed = snapshot().model_copy(update={"read_only": True})
     other = TasksChanged(tasks=(writer("completed", task_id="old"),))
     state = Overview(REPOSITORY, "start", phase="attaching")
-    taken = take_all(state, viewed, CommandAccepted(command_id=FIRE_ID), other, changed("pending"))
+    taken = take_all(state, READ_ONLY, QUEUED_FIRE, other, changed("pending"))
     assert taken.outcome is None
     assert taken.commands == [FireTrigger(trigger=OVERVIEW), RunTasks()]
 
 
 def test_a_snapshot_while_queued_by_a_read_only_orbit_picks_up_the_writers_task() -> None:
-    viewed = snapshot().model_copy(update={"read_only": True})
     state = Overview(REPOSITORY, "leave", phase="attaching")
-    taken = take_all(
-        state, viewed, CommandAccepted(command_id=FIRE_ID), snapshot(writer("running"))
-    )
+    taken = take_all(state, READ_ONLY, QUEUED_FIRE, snapshot(writer("running")))
     assert taken.lines == [QUEUED_FOR_OWNER, Step.WRITING.value]
 
 
 def test_the_interrupt_while_queued_by_a_read_only_orbit_ends_interrupted() -> None:
-    viewed = snapshot().model_copy(update={"read_only": True})
     state = Overview(REPOSITORY, "leave", phase="attaching")
-    taken = take_all(state, viewed, CommandAccepted(command_id=FIRE_ID), Interrupt())
+    taken = take_all(state, READ_ONLY, QUEUED_FIRE, Interrupt())
     assert taken.outcome == Interrupted(None)
     assert exit_code(Interrupted(None)) == ExitCode.INTERRUPTED
 

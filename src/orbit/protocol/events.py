@@ -42,7 +42,15 @@ from orbit.protocol.models import (
     message_types,
     oldest_seq_if_dropped,
 )
-from orbit.protocol.names import DEFAULT_RUNTIME, PLANNER, WORK_LANE, BusyLane, PauseReason
+from orbit.protocol.names import (
+    DEFAULT_RUNTIME,
+    HANDLED,
+    PLANNER,
+    WORK_LANE,
+    BusyLane,
+    Disposition,
+    PauseReason,
+)
 
 if TYPE_CHECKING:  # Envelopes carry events, so those events hold are resolved in envelope.py.
     from orbit.protocol.envelope import EventEnvelope
@@ -219,10 +227,13 @@ class ErrorOccurred(_Message):
 
 
 class CommandAccepted(_Message):
-    """Command ``command_id`` was handled; the events its handling published came before."""
+    """Command ``command_id`` was accepted, with the ``disposition`` that says what came of it:
+    handled, the events its handling published coming before, or queued to run once this orbit
+    owns the repository; an older peer says nothing of it, handled."""
 
     type: Literal["command_accepted"] = "command_accepted"
     command_id: str
+    disposition: Disposition = HANDLED
 
 
 class Welcome(_Message):

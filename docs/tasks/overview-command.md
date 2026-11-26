@@ -31,12 +31,15 @@ task waits in that session's task list and runs with its run. A server that does
 project fails it, saying `The orbit running here doesn't serve <path>; add it there, or stop that
 orbit to run orbit overview on its own.` A read-only orbit, another owning the repository, queues
 the work as it queues any (see [Owning the repository](../workspaces/owning-the-repository.md)),
-adding no task yet: when the snapshot of the session it attached to says it's read-only and the
-`FireTrigger` is accepted with no writer's task on the list, the command prints `Queued: the
-overview waits for the orbit that owns the repository.` once and keeps waiting, then follows the
-writer's task once the task list shows one to run or running, as when the orbit takes ownership
-and runs its queued work. An owning orbit that accepts the trigger with no writer's task fails it
-with `Orbit queued no overview-writer task.`
+adding no task yet, as does one taking ownership until the work it queued has run: when the
+`FireTrigger` is accepted as queued until the orbit owns the repository, its `CommandAccepted`'s
+`disposition` `queued_until_owned`, with no writer's task on the list, the command prints
+`Queued: the overview waits for the orbit that owns the repository.` once and keeps waiting,
+then follows the writer's task once the task list shows one to run or running, as when the orbit
+takes ownership and runs its queued work. The backend says so, rather than the command guessing
+from the snapshot's `read_only`, which a takeover under way or finished since leaves stale. A
+trigger accepted as handled with no writer's task fails with `Orbit queued no overview-writer
+task.`
 
 Otherwise it runs orbit itself, in-process, as `orbit chat` does, in a new session named
 `overview`, kept in the store like any session, and with reviews off, since the command exits
@@ -101,7 +104,7 @@ snapshot or from the `AgentStarted` that follows. While the writer's task is sti
 on a busy `orbit serve`, no agent has started on it yet: Ctrl+C takes the task off the list with
 `RemoveTask`, so it doesn't write and land the overview later anyway, and prints `Interrupted
 before the overview writer started; its task was taken off the list.` Before any writer's task
-is known, as while a read-only orbit holds the trigger queued, it sends nothing and prints
+is known, as while orbit holds the trigger queued until it owns the repository, it sends nothing and prints
 `Interrupted before the overview writer started.` Once the writer's task has completed, as
 while its work waits in the coder's tree for a merge hold to lift, there's nothing left to stop:
 Ctrl+C sends nothing, and prints `Interrupted: the overview's work stays waiting and lands when

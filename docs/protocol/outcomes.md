@@ -27,6 +27,12 @@ through handling it, so it may have changed something. An answer that's a note r
 refusal, such as there being no conversation to reset, is a `Notice` followed by the command's
 `CommandAccepted` (see [envelope and outcomes](../plans/00002-feature-envelope-and-outcomes.md)).
 
+`CommandAccepted` says what came of the command in `disposition`: `handled`, or
+`queued_until_owned` for work an orbit queued to run once it owns the repository, as it's
+read-only or taking ownership (see [Read-only orbits](read-only-orbits.md)). An older peer sends
+no `disposition`, which reads as `handled`, and a newer one may send values this orbit doesn't
+know.
+
 `ErrorOccurred` reports an error no command caused, such as an agent failing during a task
 run, with `code`, one of the error codes or a refusal code where it fits, and `message`;
 `url` names the repository whose clone failed, when that's the error (see

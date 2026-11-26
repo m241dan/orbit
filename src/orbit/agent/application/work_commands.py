@@ -31,9 +31,11 @@ from orbit.agent.domain.roles import Role, check_enabled
 from orbit.agent.domain.skills import check_task_skills
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import (
+    HANDLED,
     INVALID,
     NOT_CONFIGURED,
     PLANNER,
+    QUEUED_UNTIL_OWNED,
     SUPER_REVIEW,
     UNKNOWN,
     AcceptTask,
@@ -42,6 +44,7 @@ from orbit.protocol import (
     CancelTurn,
     DecideApproval,
     DecideToolCall,
+    Disposition,
     EditTask,
     ErrorOccurred,
     FireTrigger,
@@ -138,19 +141,21 @@ class WorkCommands:
         self._queued.clear()
         return dropped
 
-    async def handle(self, command: WorkCommand, command_id: str) -> None:
+    async def handle(self, command: WorkCommand, command_id: str) -> Disposition:
         """Handle ``command``, sent as ``command_id``, or queue it if it starts work while
-        read-only or taking ownership; work that couldn't run once this orbit owns the
-        repository is refused. Work left queued by a takeover that stopped early runs first."""
+        read-only or taking ownership, and return which it was; work that couldn't run once this
+        orbit owns the repository is refused. Work left queued by a takeover that stopped early
+        runs first."""
         queueing = self._owning or self._parts.gate.read_only()
         if queueing and isinstance(command, QueuedWork):
             self._check(command)
             self._queued.append((command, current_span()))
-            return
+            return QUEUED_UNTIL_OWNED
         if self._queued:
             self.taking()  # Work sent meanwhile queues behind what's left.
             await self.own(command_id)
         await self._dispatch(command, command_id)
+        return HANDLED
 
     def taking(self) -> None:
         """Keep queueing work, as this orbit is taking ownership of the repository, until

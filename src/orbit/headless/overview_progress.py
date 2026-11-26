@@ -14,6 +14,7 @@ from orbit.protocol import (
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_USAGE_LIMIT,
     PROTOCOL_VERSION,
+    QUEUED_UNTIL_OWNED,
     AgentStarted,
     Attach,
     CancelAgent,
@@ -22,6 +23,7 @@ from orbit.protocol import (
     CommandAccepted,
     CommandRefused,
     Connected,
+    Disposition,
     Ended,
     Event,
     EventEnvelope,
@@ -139,10 +141,6 @@ Phase = Literal["greeting", "attaching", "firing", "queued", "watching"]
 of the session it attached to, for the answer to its ``FireTrigger``, for the orbit that owns the
 repository to add the writer's task its trigger queued, or watching the writer's task."""
 
-Ownership = Literal["owning", "read_only"]
-"""Whether the orbit ``orbit overview`` talks to owns the repository, ``owning``, or another orbit
-does, ``read_only``, so the work it's asked for waits queued until it owns it."""
-
 _UNFINISHED: frozenset[TaskStatus] = frozenset({"pending", "running", "verifying"})
 """The statuses of a task still to run or running."""
 
@@ -170,8 +168,8 @@ NOTHING_QUEUED = "Orbit queued no overview-writer task."
 """Why ``orbit overview`` failed when its trigger fired but no writer's task waits."""
 
 QUEUED_FOR_OWNER = "Queued: the overview waits for the orbit that owns the repository."
-"""What says a read-only orbit queued the trigger, so the writer's task waits to be added until
-the orbit owns the repository."""
+"""What says orbit queued the trigger, as it's read-only or taking ownership, so the writer's
+task waits to be added until the orbit owns the repository."""
 
 TASK_REMOVED = "The overview writer's task was taken off the task list."
 """Why ``orbit overview`` failed when the writer's task left the task list before it ended."""
@@ -201,8 +199,7 @@ class Overview:
     writer's ``task`` once it's known, the agent working on each task by task id, ``agents``, the
     ``step`` last said, the ``merge`` of the writer's work, once told, why its run is ``paused``,
     while it is, the ids of the tasks whose work is ``waiting_to_merge`` for merge holds to lift,
-    whether the writer's work was said to wait, ``held``, and whether the orbit it talks to owns
-    the repository, ``ownership``, as the snapshot of the session it views said."""
+    and whether the writer's work was said to wait, ``held``."""
 
     repository: str
     start: RunStart
@@ -217,7 +214,6 @@ class Overview:
     committing: Committing = "commit"
     waiting_to_merge: frozenset[str] = frozenset()
     held: Holding = "unheld"
-    ownership: Ownership = "owning"
 
 
 @dataclass(frozen=True)
@@ -448,7 +444,7 @@ def _take_catalog(state: Overview, workspaces: Sequence[WorkspaceEntry]) -> Next
 
 def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
     """What ``orbit overview`` at ``state`` does on ``snapshot`` of the session it views: take its
-    tasks, agents, work waiting to merge, ownership and pause, then fire the overview trigger once
+    tasks, agents, work waiting to merge and pause, then fire the overview trigger once
     attached, or else follow the writer's task."""
     summary = snapshot.session
     viewed = replace(
@@ -457,7 +453,6 @@ def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
         tasks=_map_by_id(snapshot.tasks),
         agents={agent.task_id: agent.agent_id for agent in snapshot.agents},
         waiting_to_merge=frozenset(snapshot.waiting_to_merge),
-        ownership="read_only" if snapshot.read_only else "owning",
     )
     paused = _note_pause(viewed, summary.paused_for, summary.paused_runtime)
     return _follow_on(paused, _fire if state.phase == "attaching" else _follow_tasks)
@@ -480,7 +475,11 @@ def _take_answer(state: Overview, answer: CommandAccepted | CommandRefused) -> N
     task once its trigger fired; fails on any of its commands refused, but a ``RunTasks`` refused
     as a run is going already."""
     if isinstance(answer, CommandAccepted):
-        return _watch_writer(state) if answer.command_id == _FIRE_ID else Next(state)
+        return (
+            _watch_writer(state, answer.disposition)
+            if answer.command_id == _FIRE_ID
+            else Next(state)
+        )
     if not answer.command_id.startswith("overview-") or _is_run_going(answer):
         return Next(state)
     return _fail(state, answer.message)
@@ -492,22 +491,23 @@ def _is_run_going(refusal: CommandRefused) -> bool:
     return refusal.command_id == _RUN_ID and refusal.code == BUSY
 
 
-def _watch_writer(state: Overview) -> Next:
-    """What ``orbit overview`` at ``state`` does once its trigger fired: follow the writer's task
-    still to run or running, the last on the list; when there's none, wait for it if the orbit
-    is read-only, which queued the trigger, saying so, and fail otherwise."""
+def _watch_writer(state: Overview, disposition: Disposition) -> Next:
+    """What ``orbit overview`` at ``state`` does once its trigger was accepted with
+    ``disposition``: follow the writer's task still to run or running, the last on the list;
+    when there's none, wait for it if orbit queued the trigger until it owns the repository,
+    saying so, and fail otherwise."""
     writer = _find_writer_task(state.tasks.values())
     if writer is not None:
         return _follow_writer(state, writer)
-    if state.ownership == "read_only":
+    if disposition == QUEUED_UNTIL_OWNED:
         return Next(replace(state, phase="queued"), lines=(QUEUED_FOR_OWNER,))
     return _fail(state, NOTHING_QUEUED)
 
 
 def _follow_tasks(state: Overview) -> Next:
     """What ``orbit overview`` at ``state`` does as the task list stands now: pick up the
-    writer's task once one is to run or running, while waiting for a read-only orbit's queued
-    trigger, or else follow the writer's task."""
+    writer's task once one is to run or running, while waiting for the trigger orbit queued until
+    it owns the repository, or else follow the writer's task."""
     if state.phase != "queued":
         return _follow_task(state)
     writer = _find_writer_task(state.tasks.values())

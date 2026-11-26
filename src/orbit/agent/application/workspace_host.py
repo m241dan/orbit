@@ -119,6 +119,7 @@ from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
+    HANDLED,
     INVALID,
     PLANNER,
     REVIEW_ROLES,
@@ -127,6 +128,7 @@ from orbit.protocol import (
     Attach,
     DeleteReport,
     DeleteSession,
+    Disposition,
     Event,
     History,
     ListReports,
@@ -1130,13 +1132,13 @@ class WorkspaceHost:
         | ReportCommand,
         command_id: str,
         connection: SessionConnection,
-    ) -> None:
+    ) -> Disposition:
         """Handle ``command``, sent as ``command_id`` from ``connection`` once its handshake is
-        done: refused once closing, and while the session is halted, but for ``ResumeStorage``,
-        or but for those a view lets through while ``connection`` views a session that isn't
-        open."""
+        done, and return what came of it, as :meth:`WorkCommands.handle` says for work: refused
+        once closing, and while the session is halted, but for ``ResumeStorage``, or but for
+        those a view lets through while ``connection`` views a session that isn't open."""
         self._views.admit(connection, command)
-        await self._admitted(command, command_id, connection)
+        return await self._admitted(command, command_id, connection)
 
     async def _admitted(
         self,
@@ -1149,23 +1151,23 @@ class WorkspaceHost:
         | ReportCommand,
         command_id: str,
         connection: SessionConnection,
-    ) -> None:
+    ) -> Disposition:
         """Handle ``command``, sent as ``command_id`` from ``connection`` once the handshake is
-        done: refused once closing, and while the session is halted, but for ``ResumeStorage``,
-        which resumes it."""
+        done, and return what came of it: refused once closing, and while the session is halted,
+        but for ``ResumeStorage``, which resumes it."""
         if self._closing:
             raise Refused(INVALID, STOPPING)
         if isinstance(command, ResumeStorage):
             await self._resume.resume()
-            return
+            return HANDLED
         self._halt.check()
         if isinstance(command, Attach):
             await self._views.attach(connection, command.session)
-            return
+            return HANDLED
         if isinstance(command, ActivateSession | NewSession):
             await self._activate(command, connection)
-            return
-        await self._handle(command, command_id, connection)
+            return HANDLED
+        return await self._handle(command, command_id, connection)
 
     async def _activate(
         self, command: ActivateSession | NewSession, connection: SessionConnection
@@ -1190,7 +1192,7 @@ class WorkspaceHost:
         | ReportCommand,
         command_id: str,
         connection: SessionConnection,
-    ) -> None:
+    ) -> Disposition:
         if isinstance(command, History):
             await self._events.put(await self._history.page(command))
         elif isinstance(command, ListReports | ShowReport | DeleteReport):
@@ -1201,7 +1203,8 @@ class WorkspaceHost:
             await self._handover.answer(command, command_id)
         else:
             self._switcher.stay()
-            await self._commands.handle(command, command_id)
+            return await self._commands.handle(command, command_id)
+        return HANDLED
 
     async def _answer_reports(self, command: ReportCommand, connection: SessionConnection) -> None:
         """Carry out ``command``, sending ``connection`` alone the list or the report it asks

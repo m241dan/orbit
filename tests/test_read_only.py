@@ -23,6 +23,7 @@ from orbit.protocol import (
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ACCEPTED,
+    QUEUED,
     FakeTree,
     Steps,
     chats,
@@ -101,7 +102,7 @@ async def test_work_asked_of_a_read_only_session_is_accepted_and_queued_not_run(
     await quiet_within(0.05)
 
     events = queued(session)
-    assert events.count(ACCEPTED) == 3
+    assert events.count(ACCEPTED) == 1 and events.count(QUEUED) == 2
     assert session.queued_work == (RunTasks(), FireTrigger(trigger=SUPER_REVIEW))
     assert launcher.launches == []
     await session.close()

@@ -23,6 +23,7 @@ from tests.agent_fakes import (
     ACCEPTED,
     LINT,
     OWNER,
+    QUEUED,
     FakeLock,
     FakeStore,
     board_of,
@@ -77,9 +78,9 @@ async def read_only_on(store: FakeStore) -> WorkspaceHost:
 
 
 async def queue_release(session: WorkspaceHost) -> None:
-    """Send ``session``, read-only, a ``ReleaseHold``, and wait until it's accepted."""
+    """Send ``session``, read-only, a ``ReleaseHold``, and wait until it's accepted as queued."""
     await send(session, ReleaseHold())
-    await events_until(session, lambda event: event == ACCEPTED)
+    await events_until(session, lambda event: event == QUEUED)
 
 
 async def take_over(session: WorkspaceHost) -> list[Event]:

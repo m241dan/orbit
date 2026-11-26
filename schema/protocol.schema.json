@@ -730,10 +730,15 @@
       "type": "object"
     },
     "CommandAccepted": {
-      "description": "Command ``command_id`` was handled; the events its handling published came before.",
+      "description": "Command ``command_id`` was accepted, with the ``disposition`` that says what came of it:\nhandled, the events its handling published coming before, or queued to run once this orbit\nowns the repository; an older peer says nothing of it, handled.",
       "properties": {
         "command_id": {
           "title": "Command Id",
+          "type": "string"
+        },
+        "disposition": {
+          "default": "handled",
+          "title": "Disposition",
           "type": "string"
         },
         "type": {

@@ -12,8 +12,8 @@ covers:
 The first orbit to reach a repository, an `orbit serve` or an `orbit chat` running in-process,
 owns it, and runs its work. Any other orbit on it is read-only: the workspace's entry in its
 `Catalog`, and its `Snapshot`, have `read_only` true, and a `Notice` after the Snapshot names the
-owner. A read-only orbit accepts `RunTasks`, `FireTrigger` and `ReleaseHold` with
-`CommandAccepted` and queues them, in order, rather than running them, after refusing, as an
+owner. A read-only orbit accepts `RunTasks`, `FireTrigger` and `ReleaseHold` with a
+`CommandAccepted` whose `disposition` is `queued_until_owned` and queues them, in order, rather than running them, after refusing, as an
 owning orbit would, those that couldn't run here (an unknown trigger, input to one, a run with a
 task still to run whose role is disabled, refused with `not_configured` naming the role, a
 release with no set that holds merges, or work without the agents, reviews or verification it
@@ -31,7 +31,9 @@ connection, whatever workspace it's attached to, whose entry for the workspace h
 false, then reading again the super review count and the holds on merges the owner left, a hold
 it lifted gone and one it started on, the session state re-sent, then running the work queued,
 in order, a command refused now reported as an `ErrorOccurred` with the refusal's code, such as a
-`ReleaseHold` once the owner left no hold on; the workspace's entry in later `Catalog`s, and later
+`ReleaseHold` once the owner left no hold on. Until that queued work has run, work sent meanwhile
+queues behind it, accepted as `queued_until_owned` too, though `read_only` is false already;
+the workspace's entry in later `Catalog`s, and later
 `Snapshot`s, have `read_only` false too. Declining sends no `Catalog`, as nothing in it changes.
 With `take` false it lets the lock go, so another orbit can take it, publishing
 `OwnershipDeclined()`, stays read-only and offers the repository again once it has found another
