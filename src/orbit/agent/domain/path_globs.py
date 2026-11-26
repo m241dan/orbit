@@ -64,25 +64,31 @@ class SortedPaths:
 
 
 def sort_paths(paths: Iterable[str]) -> SortedPaths:
-    """``paths``, each once, sorted for :func:`matches_any_path`."""
+    """``paths``, each once, sorted for :func:`is_any_matched`."""
     return SortedPaths(tuple(sorted({_SEPARATOR + path for path in paths})))
 
 
-def matches_any_path(pattern: str, paths: SortedPaths) -> bool:
-    """Whether one of ``paths`` matches ``pattern``, as :func:`matches_path` says, looking only
-    at those that start with what comes before its first wildcard."""
-    starting = _starting_with(paths, _SEPARATOR + _literal_prefix(pattern))
+def is_any_matched(patterns: Iterable[str], paths: SortedPaths) -> bool:
+    """Whether one of ``paths`` matches one of the globs ``patterns``, as :func:`matches_path`
+    says, each glob tried only on those that start with what comes before its first wildcard."""
+    return any(_is_matched_by(pattern, paths) for pattern in patterns)
+
+
+def _is_matched_by(pattern: str, paths: SortedPaths) -> bool:
+    """Whether one of ``paths`` that starts with what comes before ``pattern``'s first
+    wildcard matches it."""
+    starting = _select_starting_with(paths, _SEPARATOR + _take_literal_lead(pattern))
     return any(map(compile_glob(pattern).fullmatch, starting))
 
 
-def _literal_prefix(pattern: str) -> str:
+def _take_literal_lead(pattern: str) -> str:
     """What every path ``pattern`` matches starts with: its characters up to its first
     wildcard, but for a ``/`` just before it, as a last ``**`` matches no directory at all."""
     literal = takewhile(lambda character: character not in _WILDCARDS, pattern)
     return "".join(literal).removesuffix(_SEPARATOR)
 
 
-def _starting_with(paths: SortedPaths, prefix: str) -> Iterator[str]:
+def _select_starting_with(paths: SortedPaths, prefix: str) -> Iterator[str]:
     """Those of ``paths``, each with a ``/`` in front, that start with ``prefix``, found by
     bisection."""
     first = bisect_left(paths.rooted, prefix)
@@ -121,11 +127,11 @@ def _translate_piece(piece: str) -> str:
     if piece == "?":
         return _IN_PART
     if len(piece) > 1:
-        return f"(?!{_SEPARATOR})" + _class_body(fnmatch.translate(piece))
+        return f"(?!{_SEPARATOR})" + _strip_class_wrapper(fnmatch.translate(piece))
     return re.escape(piece)
 
 
-def _class_body(translated: str) -> str:
+def _strip_class_wrapper(translated: str) -> str:
     """The set ``translated``, what :func:`fnmatch.translate` makes of a ``[...]`` glob,
     without the flags and the end of text it wraps it in."""
     return translated.removeprefix("(?s:").removesuffix(r")\z")

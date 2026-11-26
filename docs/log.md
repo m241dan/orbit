@@ -2,6 +2,10 @@
 
 ## 2026-11-26
 
+- Trigger path filters and the knowledge review's touched concepts share one helper,
+  `is_any_matched` in `orbit.agent.domain.path_globs`, so a trigger's globs are now also tried
+  only on the changed paths that start with what comes before each one's first wildcard
+  ([Path filters](triggers/paths.md)).
 - The docs bundle's location has one owner: `orbit.agent.domain.knowledge` derives both
   `BUNDLE_FILES` and `BUNDLE_INDEX` from `BUNDLE_ROOT`, and the `bundle-present` guard imports
   the index from there. The `orbit.trigger.paths_failed`, `orbit.trigger.bundle_failed` and

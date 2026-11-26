@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import yaml
 
-from orbit.agent.domain.path_globs import matches_any_path, matches_path, sort_paths
+from orbit.agent.domain.path_globs import is_any_matched, matches_path, sort_paths
 from orbit.agent.domain.review_sample import Draw, draw_in_rotation
 
 PLAN = "plan"
@@ -180,11 +180,7 @@ def touched_concepts(
     """The ``concepts`` one of whose ``covers`` globs matches one of the paths ``changed``,
     sorted by path."""
     paths = sort_paths(changed)
-    touched = (
-        concept
-        for concept in concepts
-        if any(matches_any_path(glob, paths) for glob in concept.covers)
-    )
+    touched = (concept for concept in concepts if is_any_matched(concept.covers, paths))
     return tuple(sorted(touched, key=lambda concept: concept.path))
 
 

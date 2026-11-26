@@ -3,7 +3,7 @@ them, none included."""
 
 import pytest
 
-from orbit.agent.domain.path_globs import matches_any_path, matches_path, sort_paths
+from orbit.agent.domain.path_globs import is_any_matched, matches_path, sort_paths
 
 
 @pytest.mark.parametrize(
@@ -64,22 +64,28 @@ def test_a_path_matches_a_glob_whose_star_stays_in_a_directory_and_double_star_c
 
 
 @pytest.mark.parametrize(
-    ("pattern", "paths", "matched"),
+    ("patterns", "paths", "matched"),
     [
-        ("src/a.py", ["src/a.py"], True),
-        ("src/a.py", ["src/a.pyc", "src/a"], False),
-        ("src/*.py", ["docs/a.md", "src/sub/a.py", "src/a.py"], True),
-        ("src/*.py", ["docs/a.md", "src/sub/a.py"], False),
-        ("src/**", ["src"], True),
-        ("src/**", ["srcx/a.py"], False),
-        ("tests/test_a*.py", ["tests/test_b.py", "tests/test_ab.py"], True),
-        ("tests/test_a*.py", ["tests/test_b.py", "tests/test_a/x.py"], False),
-        ("**/git.py", ["a/b/git.py", "z.py"], True),
-        ("[ab]/x", ["b/x"], True),
-        ("src/**", [], False),
+        (["src/a.py"], ["src/a.py"], True),
+        (["src/a.py"], ["src/a.pyc", "src/a"], False),
+        (["src/*.py"], ["docs/a.md", "src/sub/a.py", "src/a.py"], True),
+        (["src/*.py"], ["docs/a.md", "src/sub/a.py"], False),
+        (["src/**"], ["src"], True),
+        (["src/**"], ["srcx/a.py"], False),
+        (["tests/test_a*.py"], ["tests/test_b.py", "tests/test_ab.py"], True),
+        (["tests/test_a*.py"], ["tests/test_b.py", "tests/test_a/x.py"], False),
+        (["src/**/x/*.py"], ["a.py", "src/deep/er/x/b.py", "z.py"], True),
+        (["**/git.py"], ["a/b/git.py", "z.py"], True),
+        (["**/git.py"], ["git.py"], True),
+        (["**/git.py"], ["a/b/gitx.py"], False),
+        (["[ab]/x"], ["b/x"], True),
+        (["docs/*.md"], ["src/a.py", "tests/b.py"], False),
+        (["src/**"], [], False),
+        ([], ["src/a.py"], False),
+        (["docs/*.md", "src/*.py"], ["src/a.py"], True),
     ],
 )
-def test_any_of_the_paths_matches_a_glob_as_each_would_alone(
-    pattern: str, paths: list[str], matched: bool
+def test_any_of_the_globs_matches_any_of_the_paths_as_each_would_alone(
+    patterns: list[str], paths: list[str], matched: bool
 ) -> None:
-    assert matches_any_path(pattern, sort_paths(paths)) is matched
+    assert is_any_matched(patterns, sort_paths(paths)) is matched

@@ -34,7 +34,12 @@ from orbit.agent.domain.config_errors import ConfigError, removal_error, validat
 from orbit.agent.domain.cron import cron_problem
 from orbit.agent.domain.knowledge import BUNDLE_INDEX
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer
-from orbit.agent.domain.path_globs import matchable, matches_path, unmatchable_glob
+from orbit.agent.domain.path_globs import (
+    is_any_matched,
+    matchable,
+    sort_paths,
+    unmatchable_glob,
+)
 from orbit.agent.domain.reviews import ReviewJob, ReviewKind, drop_diff, hold_diff
 from orbit.agent.domain.roles import PLAIN_NAME
 from orbit.agent.domain.verification import VerificationStep, set_report
@@ -949,16 +954,12 @@ def within_paths(
 ) -> list[tuple[str, Trigger]]:
     """The triggers ``found`` listening, by name, in order, that the paths ``changed`` let fire:
     those without ``paths``, and those one of whose globs matches one of them."""
+    paths = sort_paths(changed)
     return [
         (name, trigger)
         for name, trigger in found
-        if trigger.paths is None or _changes_any(trigger.paths, changed)
+        if trigger.paths is None or is_any_matched(trigger.paths, paths)
     ]
-
-
-def _changes_any(patterns: Sequence[str], changed: Collection[str]) -> bool:
-    """Whether one of the paths ``changed`` matches one of the globs ``patterns``."""
-    return any(matches_path(pattern, path) for pattern in patterns for path in changed)
 
 
 def needs_bundle(found: Iterable[tuple[str, Trigger]]) -> bool:
