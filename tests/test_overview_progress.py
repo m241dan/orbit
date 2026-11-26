@@ -13,6 +13,8 @@ from orbit.headless.overview_progress import (
     NOT_SERVED,
     NOTHING_QUEUED,
     TASK_REMOVED,
+    UNLANDED,
+    WAITING_TO_LAND,
     ExitCode,
     Failed,
     Interrupt,
@@ -71,6 +73,7 @@ from tests.overview_fakes import (
     WORKSPACE,
     catalog,
     changed,
+    holding,
     merged,
     paused,
     session_summary,
@@ -292,6 +295,57 @@ def test_work_that_doesnt_merge_fails_saying_why(
     landing = merged().model_copy(update={"result": result, "detail": detail})
     taken = take_all(watching(), landing, changed("completed"))
     assert taken.outcome == Failed(message or detail)
+
+
+def test_the_writers_work_held_back_waits_once_then_lands_when_merged() -> None:
+    taken = take_all(
+        watching(),
+        changed("verifying"),
+        holding(TASK),
+        changed("completed"),
+        holding(TASK),
+        changed("completed"),
+        merged(),
+        holding(),
+    )
+    assert taken.lines == [Step.VERIFYING.value, WAITING_TO_LAND, Step.LANDING.value]
+    assert taken.outcome == Landed(COMMIT)
+
+
+def test_the_writers_completed_task_told_waiting_afterwards_waits_too() -> None:
+    taken = take_all(watching(writer("completed")), holding(TASK))
+    assert taken.lines == [WAITING_TO_LAND]
+    assert taken.outcome is None
+
+
+def test_a_snapshot_with_the_writers_work_waiting_waits_for_its_merge() -> None:
+    taken = take_all(watching(), snapshot(writer("completed"), waiting=(TASK,)))
+    assert taken.lines == [WAITING_TO_LAND]
+    assert taken.outcome is None
+
+
+def test_the_writers_held_back_work_that_doesnt_merge_fails_saying_why() -> None:
+    conflict = merged("conflict", "The work on orbit/coder conflicts with main: a.py.")
+    taken = take_all(watching(), holding(TASK), changed("completed"), conflict)
+    assert taken.outcome == Failed("The work on orbit/coder conflicts with main: a.py.")
+
+
+def test_the_writers_work_leaving_the_wait_without_a_merge_fails() -> None:
+    taken = take_all(watching(), holding(TASK), changed("completed"), holding())
+    assert taken.outcome == Failed(UNLANDED)
+    assert exit_code(Failed(UNLANDED)) == ExitCode.FAILED
+
+
+def test_other_tasks_work_waiting_leaves_the_writers_written() -> None:
+    taken = take_all(watching(), holding("task-2"), changed("completed"))
+    assert taken.outcome == Written()
+
+
+def test_the_interrupt_while_the_work_waits_ends_interrupted() -> None:
+    started = AgentStarted(agent_id=AGENT, role="overview-writer", task_id=TASK)
+    taken = take_all(watching(), started, holding(TASK), changed("completed"), Interrupt())
+    assert taken.lines == [WAITING_TO_LAND]
+    assert taken.outcome == Interrupted(AGENT)
 
 
 @pytest.mark.parametrize(

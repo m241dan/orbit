@@ -68,6 +68,11 @@ Committing = Literal["commit", "no_commit"]
 working tree uncommitted, ``no_commit``, as ``orbit overview --no-commit`` asks."""
 
 
+Holding = Literal["unheld", "held"]
+"""Whether the overview writer's completed work was said to wait for a merge hold to lift,
+``held``, or wasn't, ``unheld``."""
+
+
 @dataclass(frozen=True)
 class Landed:
     """The overview's work landed on the base branch as ``commit``."""
@@ -154,6 +159,13 @@ NOTHING_QUEUED = "Orbit queued no overview-writer task."
 TASK_REMOVED = "The overview writer's task was taken off the task list."
 """Why ``orbit overview`` failed when the writer's task left the task list before it ended."""
 
+WAITING_TO_LAND = "Waiting to land: a merge hold is on."
+"""What says the writer's completed work waits in the coder's tree for a merge hold to lift."""
+
+UNLANDED = "The overview's work stopped waiting on the merge hold without landing."
+"""Why ``orbit overview`` failed when the writer's work stopped waiting to merge with no merge
+told."""
+
 NO_OPEN_SESSION = "The orbit running here has no open session in {repository}."
 """Why ``orbit overview`` failed when the workspace it serves has no active session."""
 
@@ -170,8 +182,9 @@ class Overview:
     task waits in as ``start`` says and keeping its work as ``committing`` says: its ``phase``,
     the ``session`` it views, if it's known, that session's ``tasks`` by id, the id of the
     writer's ``task`` once it's known, the agent working on each task by task id, ``agents``, the
-    ``step`` last said, the ``merge`` of the writer's work, once told, and why its run is
-    ``paused``, while it is."""
+    ``step`` last said, the ``merge`` of the writer's work, once told, why its run is ``paused``,
+    while it is, the ids of the tasks whose work is ``waiting_to_merge`` for merge holds to lift,
+    and whether the writer's work was said to wait, ``held``."""
 
     repository: str
     start: RunStart
@@ -184,6 +197,8 @@ class Overview:
     merge: TaskMerged | None = None
     paused: PauseReason | None = None
     committing: Committing = "commit"
+    waiting_to_merge: frozenset[str] = frozenset()
+    held: Holding = "unheld"
 
 
 @dataclass(frozen=True)
@@ -345,10 +360,11 @@ def _take_task_event(state: Overview, event: Event) -> Next:
 
 def _take_merge(state: Overview, merge: TaskMerged) -> Next:
     """What ``orbit overview`` at ``state`` does on ``merge`` of a task's work: says the writer's
-    is landing, noting how it merged."""
+    is landing, noting how it merged, then ends if its task completed already, as work held back
+    by a merge hold merges after it did."""
     if merge.task_id != state.task:
         return Next(state)
-    return _step(replace(state, merge=merge), Step.LANDING)
+    return _follow_on(_step(replace(state, merge=merge), Step.LANDING), _follow_task)
 
 
 def _map_by_id(tasks: Iterable[TaskState]) -> dict[str, TaskState]:
@@ -379,14 +395,15 @@ def _take_catalog(state: Overview, workspaces: Sequence[WorkspaceEntry]) -> Next
 
 def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
     """What ``orbit overview`` at ``state`` does on ``snapshot`` of the session it views: take its
-    tasks, agents and pause, then fire the overview trigger once attached, or else follow the
-    writer's task."""
+    tasks, agents, work waiting to merge and pause, then fire the overview trigger once attached,
+    or else follow the writer's task."""
     summary = snapshot.session
     viewed = replace(
         state,
         session=summary.id,
         tasks=_map_by_id(snapshot.tasks),
         agents={agent.task_id: agent.agent_id for agent in snapshot.agents},
+        waiting_to_merge=frozenset(snapshot.waiting_to_merge),
     )
     paused = _note_pause(viewed, summary.paused_for, summary.paused_runtime)
     return _follow_on(paused, _fire if state.phase == "attaching" else _follow_task)
@@ -463,11 +480,22 @@ def _step(state: Overview, step: Step) -> Next:
 
 
 def _end(state: Overview, task: TaskState) -> Next:
-    """``orbit overview`` at ``state`` ending as the writer's ``task`` ended: landed, or written in
-    place if nothing was merged, once it completed, else failed, saying why."""
+    """``orbit overview`` at ``state`` ending as the writer's ``task`` ended: once it completed,
+    waiting while its work waits for a merge hold to lift unmerged, else settled as
+    :func:`_settle_landing` says; failed, saying why, if it ended otherwise."""
     if task.status != "completed":
         return _fail(state, _word_failure(task))
-    return Next(state, outcome=_settle_landing(state.merge, state.committing))
+    if state.merge is None and task.id in state.waiting_to_merge:
+        return _hold(state)
+    return Next(state, outcome=_settle_landing(state.merge, state.committing, state.held))
+
+
+def _hold(state: Overview) -> Next:
+    """``orbit overview`` at ``state`` waiting for the writer's completed work to merge once the
+    merge hold lifts, saying so once."""
+    if state.held == "held":
+        return Next(state)
+    return Next(replace(state, held="held"), lines=(WAITING_TO_LAND,))
 
 
 def _word_failure(task: TaskState) -> str:
@@ -476,12 +504,12 @@ def _word_failure(task: TaskState) -> str:
     return f"{ending}: {task.reason}" if task.reason else f"{ending}."
 
 
-def _settle_landing(merge: TaskMerged | None, committing: Committing) -> Outcome:
+def _settle_landing(merge: TaskMerged | None, committing: Committing, held: Holding) -> Outcome:
     """What the writer's completed work, kept as ``committing`` says, came to as ``merge`` says:
-    written in place without a merge, landed once merged, else failed, saying why its work stays
-    on its branch."""
+    without a merge, written in place, or failed if it was ``held`` waiting to merge and stopped;
+    landed once merged, else failed, saying why its work stays on its branch."""
     if merge is None:
-        return Written(committing)
+        return Failed(UNLANDED) if held == "held" else Written(committing)
     if merge.result == "merged":
         return Landed(merge.commit)
     return Failed(merge.detail or f"The overview's work didn't land ({merge.result}).")
@@ -489,10 +517,15 @@ def _settle_landing(merge: TaskMerged | None, committing: Committing) -> Outcome
 
 def _take_session_state(state: Overview, changed: SessionStateChanged) -> Next:
     """What ``orbit overview`` at ``state`` does as a session's state ``changed``: notes a pause
-    of the one it views."""
+    of the one it views and the work waiting there to merge, then follows the writer's task, whose
+    work may wait or have stopped waiting. Orbit tells the work waiting before the task completed,
+    and following the task on either event settles it whichever comes first."""
     if changed.session != state.session:
         return Next(state)
-    return _note_pause(state, changed.paused_for, changed.paused_runtime)
+    tracked = replace(state, waiting_to_merge=frozenset(changed.waiting_to_merge))
+    return _follow_on(
+        _note_pause(tracked, changed.paused_for, changed.paused_runtime), _follow_task
+    )
 
 
 def _note_pause(state: Overview, reason: PauseReason | None, runtime: str | None) -> Next:

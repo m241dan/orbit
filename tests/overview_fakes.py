@@ -79,9 +79,11 @@ def catalog(
     return Catalog(workspaces=(entry,), agents=(), triggers=(), lanes=())
 
 
-def snapshot(*tasks: TaskState, paused_for: PauseReason | None = None) -> Snapshot:
+def snapshot(
+    *tasks: TaskState, paused_for: PauseReason | None = None, waiting: tuple[str, ...] = ()
+) -> Snapshot:
     """The snapshot of the open session, holding ``tasks``, its run paused for ``paused_for``, if
-    given."""
+    given, and the work of the tasks ``waiting`` waiting for merge holds to lift."""
     return Snapshot(
         session=session_summary(paused_for),
         settings=Settings(),
@@ -91,6 +93,7 @@ def snapshot(*tasks: TaskState, paused_for: PauseReason | None = None) -> Snapsh
         steps=(),
         review=None,
         agents=(),
+        waiting_to_merge=waiting,
     )
 
 
@@ -120,6 +123,12 @@ def paused(reason: PauseReason | None, runtime: str | None = None) -> SessionSta
         paused_for=reason,
         paused_runtime=runtime,
     )
+
+
+def holding(*waiting: str) -> SessionStateChanged:
+    """The open session's run going on, with the work of the tasks ``waiting`` waiting for merge
+    holds to lift."""
+    return paused(None).model_copy(update={"waiting_to_merge": waiting})
 
 
 def greeting(command_id: str) -> Sequence[Event]:

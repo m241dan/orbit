@@ -57,7 +57,11 @@ or the one already queued if firing queued nothing new.
 One plain line per step of the writer's task, as it begins: `Writing the overview…` while the
 writer runs, `Verifying…` while the verification steps check its work, and `Landing…` once its
 commit is merged; a step the task goes back to, such as writing again after a failed check, is
-said again. Then one of:
+said again. When a [merge hold](../verification/merge-holds.md) is on as the task completes,
+its commit waits on `orbit/coder` for the hold to lift: it prints `Waiting to land: a merge hold
+is on.` once and keeps waiting, then ends as below once the work merges, or, if the work stops
+waiting with no merge, prints `The overview's work stopped waiting on the merge hold without
+landing.` Then one of:
 
 - `Landed docs/overview.html in <short sha>.`, its commit merged into the branch (see [How work
   lands](landing.md));
@@ -88,7 +92,7 @@ writer started.` when no agent had started on it yet. It gives up a pause the sa
 
 | Status | When |
 |---|---|
-| 0 | The overview landed, or was written in place outside git or with `--no-commit`. |
-| 1 | It failed: the task ended undone, its work couldn't land, the trigger was refused, or the connection failed; or `--no-commit` was refused, an orbit serve running here. |
+| 0 | The overview landed, after any merge hold lifted, or was written in place outside git or with `--no-commit`. |
+| 1 | It failed: the task ended undone, its work couldn't land or stopped waiting on a merge hold without landing, the trigger was refused, or the connection failed; or `--no-commit` was refused, an orbit serve running here. |
 | 130 | Ctrl+C interrupted it. |
 | 2 | It couldn't start: a workspace that doesn't exist, or a server found here whose token, user config or certificates can't be used. |

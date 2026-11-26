@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- `orbit overview` no longer says `Wrote docs/overview.html.` for work a merge hold keeps
+  waiting on `orbit/coder`: it follows `waiting_to_merge`, prints `Waiting to land: a merge hold
+  is on.` once, and ends `Landed …` (0) once the work merges, or fails (1) with `The overview's
+  work stopped waiting on the merge hold without landing.` if it stops waiting unmerged
+  ([orbit overview](tasks/overview-command.md)).
+
 - `orbit overview --no-commit` runs orbit in-process without a worktree, so the writer writes
   `docs/overview.html` and `docs/overview-assets/` into the working tree uncommitted, and ends
   `Wrote docs/overview.html (not committed).`; with an `orbit serve` running here it sends
