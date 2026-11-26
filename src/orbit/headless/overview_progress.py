@@ -97,19 +97,19 @@ class Failed:
     message: str
 
 
-Removal = Literal["kept", "removed"]
-"""Whether ``orbit overview``, interrupted, took the writer's task still to run off the task
-list, ``removed``, or left the list as it was, ``kept``."""
+Leftover = Literal["kept", "removed", "waiting"]
+"""What ``orbit overview``, interrupted, left of the writer's task: the task list as it was,
+``kept``; the task still to run taken off the list, ``removed``; or the task's completed work
+waiting for a merge hold to lift, ``waiting``."""
 
 
 @dataclass(frozen=True)
 class Interrupted:
     """The user interrupted ``orbit overview``, stopping the overview writer's agent ``agent``,
-    if one was running, and taking the writer's task still to run off the list as ``removal``
-    says."""
+    if one was running, and leaving the writer's task as ``leftover`` says."""
 
     agent: str | None
-    removal: Removal = "kept"
+    leftover: Leftover = "kept"
 
 
 type Outcome = Landed | Written | Failed | Interrupted
@@ -276,8 +276,8 @@ def _word_ending(outcome: Outcome) -> str:
             return _word_written(committing)
         case Failed(message=message):
             return message
-        case Interrupted(agent=agent, removal=removal):
-            return _word_interruption(agent, removal)
+        case Interrupted(agent=agent, leftover=leftover):
+            return _word_interruption(agent, leftover)
         case _:
             assert_never(outcome)
 
@@ -290,12 +290,14 @@ def _word_written(committing: Committing) -> str:
     return f"Wrote {OVERVIEW_PAGE}."
 
 
-def _word_interruption(agent: str | None, removal: Removal) -> str:
+def _word_interruption(agent: str | None, leftover: Leftover) -> str:
     """What says the user interrupted ``orbit overview``, stopping the writer's ``agent``, if one
-    was running, or else taking its task off the list as ``removal`` says."""
+    was running, or else leaving its task as ``leftover`` says."""
     if agent is not None:
         return "Interrupted: the overview writer was stopped, its work kept as a stopped task's."
-    if removal == "removed":
+    if leftover == "waiting":
+        return "Interrupted: the overview's work stays waiting and lands when the merge hold lifts."
+    if leftover == "removed":
         return "Interrupted before the overview writer started; its task was taken off the list."
     return "Interrupted before the overview writer started."
 
@@ -350,9 +352,12 @@ def _fail(state: Overview, message: str) -> Next:
 
 
 def _stop_writer(state: Overview) -> Next:
-    """``orbit overview`` at ``state`` ending on the user's Ctrl+C: stopping the writer's agent,
-    if one is known, or else taking the writer's task off the list while it's still to run, so
-    it doesn't write the overview later anyway."""
+    """``orbit overview`` at ``state`` ending on the user's Ctrl+C: leaving the writer's completed
+    work waiting for a merge hold to lift, as nothing is left to stop; else stopping the writer's
+    agent, if one is known, or else taking the writer's task off the list while it's still to
+    run, so it doesn't write the overview later anyway."""
+    if _is_writer_done(state):
+        return Next(state, outcome=Interrupted(None, "waiting"))
     agent = None if state.task is None else state.agents.get(state.task)
     if agent is not None:
         return Next(state, (CancelAgent(agent_id=agent),), outcome=Interrupted(agent))
@@ -360,6 +365,13 @@ def _stop_writer(state: Overview) -> Next:
     if pending is None:
         return Next(state, outcome=Interrupted(None))
     return Next(state, (RemoveTask(task_id=pending),), outcome=Interrupted(None, "removed"))
+
+
+def _is_writer_done(state: Overview) -> bool:
+    """Whether the writer's task at ``state`` completed, or its work was said to wait for a merge
+    hold to lift, so its agent has ended already."""
+    task = None if state.task is None else state.tasks.get(state.task)
+    return state.held == "held" or (task is not None and task.status == "completed")
 
 
 def _find_pending_writer(state: Overview) -> str | None:

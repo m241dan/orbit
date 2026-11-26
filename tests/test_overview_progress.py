@@ -394,11 +394,19 @@ def test_other_tasks_work_waiting_leaves_the_writers_written() -> None:
     assert taken.outcome == Written()
 
 
-def test_the_interrupt_while_the_work_waits_ends_interrupted() -> None:
+def test_the_interrupt_while_the_work_waits_to_land_stops_nothing_and_leaves_it_waiting() -> None:
     started = AgentStarted(agent_id=AGENT, role="overview-writer", task_id=TASK)
     taken = take_all(watching(), started, holding(TASK), changed("completed"), Interrupt())
     assert taken.lines == [WAITING_TO_LAND]
-    assert taken.outcome == Interrupted(AGENT)
+    assert taken.commands == []
+    assert taken.outcome == Interrupted(None, "waiting")
+
+
+def test_the_interrupt_once_the_writers_task_completed_stops_nothing() -> None:
+    started = AgentStarted(agent_id=AGENT, role="overview-writer", task_id=TASK)
+    taken = take_all(watching(writer("completed")), started, Interrupt())
+    assert taken.commands == []
+    assert taken.outcome == Interrupted(None, "waiting")
 
 
 @pytest.mark.parametrize(
@@ -546,6 +554,11 @@ def test_a_link_failed_for_good_fails_saying_why(link: LinkState, message: str) 
             Interrupted(None, "removed"),
             ExitCode.INTERRUPTED,
             "Interrupted before the overview writer started; its task was taken off the list.",
+        ),
+        (
+            Interrupted(None, "waiting"),
+            ExitCode.INTERRUPTED,
+            "Interrupted: the overview's work stays waiting and lands when the merge hold lifts.",
         ),
     ],
 )

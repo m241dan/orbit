@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- Ctrl+C on `orbit overview` while the writer's completed work waits for a merge hold to lift
+  no longer sends `CancelAgent` for the agent that already ended or says the writer was
+  stopped: it sends nothing and prints `Interrupted: the overview's work stays waiting and lands
+  when the merge hold lifts.`; it still exits 130 ([orbit overview](tasks/overview-command.md)).
+
 - `orbit overview` prints text from the control plane, such as the reason the writer gave up
   with, a merge's detail, a refusal's message or why the link ended, without its control
   characters: tabs and line breaks become spaces and the rest, ESC and BEL among them, are

@@ -102,8 +102,11 @@ on a busy `orbit serve`, no agent has started on it yet: Ctrl+C takes the task o
 `RemoveTask`, so it doesn't write and land the overview later anyway, and prints `Interrupted
 before the overview writer started; its task was taken off the list.` Before any writer's task
 is known, as while a read-only orbit holds the trigger queued, it sends nothing and prints
-`Interrupted before the overview writer started.` It gives up a pause the same way, and exits
-130 in every case.
+`Interrupted before the overview writer started.` Once the writer's task has completed, as
+while its work waits in the coder's tree for a merge hold to lift, there's nothing left to stop:
+Ctrl+C sends nothing, and prints `Interrupted: the overview's work stays waiting and lands when
+the merge hold lifts.` The commit still merges once the hold lifts, with nobody watching. It
+gives up a pause the same way, and exits 130 in every case.
 
 ## Exit codes
 
