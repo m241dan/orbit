@@ -554,3 +554,45 @@ def test_each_ending_has_its_exit_code_and_last_line(
 ) -> None:
     assert exit_code(outcome) == code
     assert word_outcome(outcome) == line
+
+
+HOSTILE = "bad\x1b]52;c;aGk=\x07 news\n\x1b[1ALanded"
+"""Text from the control plane holding an OSC 52 clipboard write, a line break and a cursor
+move."""
+
+CLEANED = "bad]52;c;aGk= news [1ALanded"
+"""``HOSTILE`` as it's printed, its control characters gone."""
+
+
+def test_a_reason_the_writer_gave_up_with_is_printed_without_control_characters() -> None:
+    taken = take_all(watching(), changed("gave_up", HOSTILE))
+    assert taken.outcome is not None
+    assert word_outcome(taken.outcome) == f"The overview writer gave up: {CLEANED}"
+
+
+def test_a_merges_detail_is_printed_without_control_characters() -> None:
+    taken = take_all(watching(), merged("conflict", HOSTILE), changed("completed"))
+    assert taken.outcome is not None
+    assert word_outcome(taken.outcome) == CLEANED
+
+
+def test_a_refusals_message_is_printed_without_control_characters() -> None:
+    refusal = CommandRefused(command_id=FIRE_ID, code=INVALID, message=HOSTILE)
+    taken = take_all(firing(), refusal)
+    assert taken.outcome is not None
+    assert word_outcome(taken.outcome) == CLEANED
+
+
+def test_a_links_reason_for_ending_is_printed_without_control_characters() -> None:
+    taken = take_all(watching(), Ended("ws://here", HOSTILE))
+    assert taken.outcome is not None
+    assert word_outcome(taken.outcome) == f"The connection to orbit at ws://here ended: {CLEANED}."
+
+
+def test_a_pause_for_an_unknown_reason_is_said_without_control_characters() -> None:
+    taken = take_all(watching(), paused(HOSTILE))
+    assert taken.lines == [f"Paused: {CLEANED}; waiting."]
+
+
+def test_a_pauses_runtime_is_said_without_control_characters() -> None:
+    assert word_pause(PAUSED_FOR_USAGE_LIMIT, "kiro\x1b[2J") == "usage limit on kiro[2J"

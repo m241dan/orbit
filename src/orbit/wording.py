@@ -6,6 +6,18 @@ from typing import Literal
 NO_STEPS_NOTE = "No verification steps — work with the planner to set them up."
 """What the verification panel and the greeting's notice say when no steps are configured."""
 
+_SPACED_CONTROLS = "\t\n\v\f\r"
+"""The control characters that break or space a line, each standing for a space once cleaned."""
+
+_CLEANING = str.maketrans(
+    {
+        **{chr(code): None for code in (*range(0x20), 0x7F, *range(0x80, 0xA0))},
+        **dict.fromkeys(_SPACED_CONTROLS, " "),
+    }
+)
+"""What cleaning text of control characters makes of each C0 and C1 control character, and of
+DEL: a space for one that breaks or spaces a line, nothing for the rest."""
+
 Conjunction = Literal["and", "or"]
 """The word that joins the last of a list to the rest: all of them, or any one."""
 
@@ -42,3 +54,9 @@ def word_undone(sets: Sequence[str], lenses: Sequence[str] = ()) -> str:
         *([word_unfixed(lenses)] if lenses else []),
     ]
     return " and ".join(clauses)
+
+
+def strip_controls(text: str) -> str:
+    """``text`` without its C0 and C1 control characters, so a terminal it's printed to takes no
+    escape sequence from it: a tab or line break becomes a space, and the rest are dropped."""
+    return text.translate(_CLEANING)

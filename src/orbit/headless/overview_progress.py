@@ -44,6 +44,7 @@ from orbit.protocol import (
     TokenRefused,
     WorkspaceEntry,
 )
+from orbit.wording import strip_controls
 
 OVERVIEW_PAGE = "docs/overview.html"
 """Where the overview writer writes the project's overview."""
@@ -261,7 +262,13 @@ def exit_code(outcome: Outcome) -> ExitCode:
 
 
 def word_outcome(outcome: Outcome) -> str:
-    """The line ``orbit overview`` ends with, having ended in ``outcome``."""
+    """The line ``orbit overview`` ends with, having ended in ``outcome``, without the control
+    characters text from the control plane in it may hold."""
+    return strip_controls(_word_ending(outcome))
+
+
+def _word_ending(outcome: Outcome) -> str:
+    """What says ``orbit overview`` ended in ``outcome``."""
     match outcome:
         case Landed(commit=commit):
             return f"Landed {OVERVIEW_PAGE} in {commit[:7]}."
@@ -295,9 +302,11 @@ def _word_interruption(agent: str | None, removal: Removal) -> str:
 
 def word_pause(reason: PauseReason, runtime: str | None) -> str:
     """Why a run paused for ``reason`` on ``runtime``, the default runtime if none, in words: the
-    reason itself for one this orbit doesn't know."""
-    words = _PAUSES.get(reason, reason)
-    return words.format(runtime=runtime or DEFAULT_RUNTIME)
+    reason itself for one this orbit doesn't know, without the control characters the reason or
+    the runtime may hold."""
+    words = _PAUSES.get(reason)
+    worded = reason if words is None else words.format(runtime=runtime or DEFAULT_RUNTIME)
+    return strip_controls(worded)
 
 
 def take(state: Overview, item: Item) -> Next:

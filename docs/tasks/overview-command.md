@@ -86,6 +86,12 @@ overview](project-overview.md)). A link to the server that fails for good prints
 events that end before the task does, `The connection to orbit closed before the overview was
 written.`
 
+Text that comes from the control plane, such as the reason the writer gave up with, a merge's
+or a refusal's message, why the link ended or a pause reason this orbit doesn't know, is printed
+without its control characters: tabs and line breaks become spaces and every other C0 or C1
+control character, ESC and BEL among them, is dropped, so an agent can't steer the terminal
+with escape sequences, such as rewriting earlier lines or writing to the clipboard.
+
 ## Ctrl+C
 
 Ctrl+C stops the writer's agent with `CancelAgent`, as orbit stops a task, its work kept as a

@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- `orbit overview` prints text from the control plane, such as the reason the writer gave up
+  with, a merge's detail, a refusal's message or why the link ended, without its control
+  characters: tabs and line breaks become spaces and the rest, ESC and BEL among them, are
+  dropped, through `strip_controls` in `orbit.wording`
+  ([orbit overview](tasks/overview-command.md)).
+
 - Ctrl+C on `orbit overview` while the writer's task is still pending, as on a busy `orbit
   serve`, now takes the task off the list with `RemoveTask` and prints `Interrupted before the
   overview writer started; its task was taken off the list.`, rather than leaving it queued to

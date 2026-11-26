@@ -1,12 +1,19 @@
 """The wording the backend and the frontends share: words joined as `a, b and c` or `a, b or c`,
-what releasing merge holds leaves undone, and what is said when no verification steps are
-configured."""
+what releasing merge holds leaves undone, what is said when no verification steps are
+configured, and text from outside cleaned of control characters."""
 
 import pytest
 
 from orbit.agent.domain.merge_holds import word_released
 from orbit.tui.view.confirm import release_message
-from orbit.wording import NO_STEPS_NOTE, join_in_words, word_undone, word_unfixed, word_unpassed
+from orbit.wording import (
+    NO_STEPS_NOTE,
+    join_in_words,
+    strip_controls,
+    word_undone,
+    word_unfixed,
+    word_unpassed,
+)
 
 
 @pytest.mark.parametrize(
@@ -108,3 +115,25 @@ def test_the_confirmation_and_the_notice_word_a_release_the_same(
 
 def test_no_steps_note_says_to_set_steps_up_with_the_planner() -> None:
     assert NO_STEPS_NOTE == "No verification steps — work with the planner to set them up."
+
+
+@pytest.mark.parametrize(
+    ("text", "stripped"),
+    [
+        ("bad\x1b]52;c;aGk=\x07 news", "bad]52;c;aGk= news"),
+        ("\x1b[2K\x1b[1ALanded", "[2K[1ALanded"),
+        ("csi\x9b2J and nul\x00 and del\x7f", "csi2J and nul and del"),
+        ("next\x85line", "nextline"),
+    ],
+)
+def test_strip_controls_drops_c0_and_c1_control_characters(text: str, stripped: str) -> None:
+    assert strip_controls(text) == stripped
+
+
+def test_strip_controls_turns_line_breaks_and_tabs_into_spaces() -> None:
+    assert strip_controls("one\ntwo\r\nthree\tfour\vfive\fsix") == "one two  three four five six"
+
+
+def test_strip_controls_keeps_printable_unicode() -> None:
+    text = "Writing the overview… — ünïcode ✓"
+    assert strip_controls(text) == text
