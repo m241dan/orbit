@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- A Hypothesis property test holds the compiled glob matcher, and the any-match over sorted
+  paths, to the old reading of a glob: split at `/`, `**` as any number of parts, and every
+  other part matched by `fnmatchcase`. Hypothesis is a new dev dependency
+  ([Path filters](triggers/paths.md), [Developing orbit](development/setup.md)).
+
 - The knowledge review words the concepts the changes touched with `word_concepts` directly;
   its alias `list_touched` is gone.
 - Trigger path filters and the knowledge review's touched concepts share one helper,

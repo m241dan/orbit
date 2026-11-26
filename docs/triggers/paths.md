@@ -16,7 +16,8 @@ commit changed, or any of a batch's commits did (a moved file changed both its o
 new one), with `fnmatch`, directory by directory, so `*` stays within one directory while a part
 that's just `**` stands for any number of them, none included (`src/**/external/*.py`,
 `**/conftest.py`), and a plain name matches that path alone (`pyproject.toml`). Each glob is
-compiled once into a regular expression that matches just as that does, and is tried only on the
+compiled once into a regular expression that matches just as that does, which a property test in
+`tests/test_path_globs.py` holds against `fnmatchcase` part by part, and is tried only on the
 changed paths that start with what comes before its first wildcard, the same helper deciding
 which concepts a knowledge review counts as touched. On another event,
 or as an empty list, it's refused, naming the trigger. So is a glob no git path can match, one

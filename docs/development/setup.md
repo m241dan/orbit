@@ -36,6 +36,9 @@ uv run lizard src tests -w -C 6 -L 100   # code quality: complexity and length p
 The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
 `pytest` runs, rather than by Lizard.
 
+Property-based tests use Hypothesis, at its default example count and with no example database
+(`settings(database=None)`), so a run never replays examples an earlier one saved.
+
 The hot paths' benchmarks live in `benchmarks/`, apart from the tests, and use pytest-benchmark,
 which doesn't time under xdist, so they run unspread:
 
