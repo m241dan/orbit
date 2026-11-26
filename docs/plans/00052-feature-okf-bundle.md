@@ -23,9 +23,9 @@ bootstrapped by their next plan.
 ## Scope
 
 1. Phase 1 is the bundle, the instructions, the migration, bootstrap and knowledge reviews.
-   Search is phase 2: a third-party OKF MCP server through the `[mcp]` proxy that also searches
-   external bundles (`@mfdaves/okf-mcp` the leading candidate, orbit report 6). Over one plan for
-   everything (search designed before real bundles exist) and search first.
+   Phase 2 became `docs/plans/00053-feature-bundle-reading.md`: no search server, a grep recipe
+   and fit-only concept reading instead. Over one plan for everything (search designed before
+   real bundles exist) and search first.
 2. It applies to every project orbit runs on; over opt-in per project (two paths kept) and a
    migration offer (not needed while orbit mainly builds itself).
 
@@ -153,4 +153,4 @@ bootstrapped by their next plan.
 
 ## Deferred
 
-- Search over this bundle and external ones through a third-party OKF MCP server (phase 2).
+- Search: replaced by `docs/plans/00053-feature-bundle-reading.md`.

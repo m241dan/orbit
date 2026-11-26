@@ -1,5 +1,6 @@
 # Plans
 
+- [Bundle reading requirements](00053-feature-bundle-reading.md): phase 2 of the OKF bundle, a grep recipe and fit-only concept reading in place of MCP search.
 - [OKF bundle requirements](00052-feature-okf-bundle.md): the docs become a checked OKF bundle.
 - [Review-fix placement requirements](00051-feature-review-fix-placement.md): where a review's fix tasks go on the board.
 - [Planner depth requirements](00050-feature-planner-depth.md): each user chooses how deep the planner's questions go.

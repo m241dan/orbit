@@ -1,5 +1,15 @@
 # Log
 
+## 2026-11-26
+
+- Recorded [bundle reading](plans/00053-feature-bundle-reading.md), phase 2 of the OKF bundle:
+  no search server, a grep recipe and fit-only concept reading instead; the
+  [OKF bundle plan](plans/00052-feature-okf-bundle.md) now points at it.
+- A list pane measures its rows afresh when its scrollbar comes or goes, so rows shown in a list
+  that had no scrollbar no longer keep the heights of the wider width, and the task list's
+  active task no longer slips out of view on the next spinner turn
+  ([hiding the sidebar](tui/sidebar.md)).
+
 ## 2026-11-25
 
 - The [knowledge review](reviews/knowledge-reviews.md) reads the docs bundle with

@@ -24,7 +24,7 @@ from orbit.protocol import (
 from orbit.tui import OrbitApp
 from orbit.tui.sessions import SessionsScreen
 from orbit.tui.tasks import TaskList
-from orbit.tui.view.common import coder_wait_row, spinner_frame
+from orbit.tui.view.common import SPINNER_FPS, coder_wait_row, spinner_frame
 from orbit.tui.view.tasks import RowNotes, task_label, task_numbers
 from orbit.tui.view.usage import usage_label
 from orbit.tui.widgets import ChatPrompt
@@ -459,6 +459,20 @@ async def test_the_list_follows_the_active_task_when_resized() -> None:
         await pilot.resize_terminal(120, 24)
         await pilot.pause()
         assert in_view(task_list, 12)
+
+
+async def test_the_list_keeps_following_once_its_scrollbar_narrows_the_rows() -> None:
+    # At 26 columns a two-digit task's first line fits beside no scrollbar but wraps beside one,
+    # which comes only once the rows are shown; the spinner turning then remeasures the rows.
+    app = TaskListApp()
+    async with app.run_test(size=(26, 12)) as pilot:
+        task_list = app.query_one(TaskList)
+        task_list.clock = lambda: 0.0
+        await show(pilot, many(30, running=25))
+        task_list.clock = lambda: 1 / SPINNER_FPS
+        task_list.tick()
+        await pilot.pause()
+        assert in_view(task_list, 25)
 
 
 def wordy(count: int, running: int) -> TasksChanged:

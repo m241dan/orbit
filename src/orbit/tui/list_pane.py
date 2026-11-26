@@ -45,6 +45,16 @@ class ListPane(ModalFocus, OptionList):
             event.prevent_default()  # Skips OptionList's handler, which runs after this one.
         self._measured_width = width
 
+    def watch_show_vertical_scrollbar(self) -> None:
+        # A scrollbar coming or going changes the rows' width without a resize, so OptionList
+        # would keep the heights it measured at the old width, as when rows shown in a list
+        # with no scrollbar bring one; measure them again, as a resize to a new width does.
+        width = self.scrollable_content_region.width
+        if width == self._measured_width:
+            return
+        self._measured_width = width
+        self._clear_caches()
+
     def on_click(self, event: events.Click) -> None:
         # Clicks don't pick rows unless the list is active.
         if not self.has_focus:

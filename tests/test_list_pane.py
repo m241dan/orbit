@@ -310,3 +310,29 @@ async def test_only_a_new_width_makes_the_pane_measure_its_rows_again() -> None:
         await pilot.resize_terminal(60, 30)
         await pilot.pause()
         assert pane.clears == 1
+
+
+def heights(pane: ListPane) -> list[int]:
+    """How many lines each of the pane's rows takes, as it measured them."""
+    return [height for _, height in pane.row_lines()]
+
+
+class FilledApp(ListApp):
+    """A list app whose pane fills the screen, however few its rows, as the window's lists do."""
+
+    CSS = "ListPane { height: 1fr; }"
+
+
+# At 20 columns, inside the pane's border and padding, a row of 15 cells fits on one line, but
+# not once a scrollbar takes two columns.
+NARROWED = "x" * 15
+
+
+async def test_a_scrollbar_coming_has_the_pane_measure_its_rows_at_the_narrower_width() -> None:
+    app = FilledApp()
+    async with app.run_test(size=(20, 5)) as pilot:
+        pane = app.query_one(ListPane)
+        pane.add_options([NARROWED] * 10)
+        await pilot.pause()
+        assert pane.show_vertical_scrollbar
+        assert heights(pane) == [2] * 10

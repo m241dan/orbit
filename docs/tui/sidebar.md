@@ -17,5 +17,7 @@ The task list and the agents pane keep updating while the sidebar is hidden, as 
 on hidden tabs do, and their running rows keep ticking. A list pane with no size measures none of
 its rows: relabelling one stores the new label and forgets the pane's row measurements, so they're
 measured afresh once it's shown again, as Textual does on a resize, and a task's reason line is cut
-to the list's real width. The [list pane hidden-crash plan](../plans/00005-bugfix-list-pane-hidden-crash.md)
+to the list's real width. A scrollbar coming or going, as when rows shown in a list with none
+bring one, changes the rows' width without a resize, so it too has the pane measure its rows
+afresh, and the task list's active task stays in view. The [list pane hidden-crash plan](../plans/00005-bugfix-list-pane-hidden-crash.md)
 records the crash this fixed.
