@@ -41,6 +41,10 @@ NO_DRAFTS = "The planner proposed no bundle tasks: {message}"
 """Why ``orbit overview`` failed when the planner's turn ended with no drafts proposed, its last
 message to fill in."""
 
+UNFINISHED_PLAN = "The planner's turn ended ({reason}) before it finished planning the bundle."
+"""Why ``orbit overview`` failed when the planner's turn ended uncompleted, such as on an error
+or at its step limit, the reason it ended to fill in."""
+
 HANDED_WITHOUT_BUNDLE = (
     "An orbit is running on this project; plan the docs bundle there, or run orbit overview"
     " --no-bundle."
@@ -186,9 +190,12 @@ def _hear_planner(
     planning: Planning, event: AssistantMessage | TurnFinished, board: Board
 ) -> BundleNext:
     """What the planner's bootstrap turn at ``planning`` does on the planner's ``event``: notes
-    its message, or, once its turn ends, runs its drafts as ``board`` has them."""
+    its message, or, once its turn completes, runs its drafts as ``board`` has them; fails if
+    its turn ends uncompleted, its drafts unfinished."""
     if isinstance(event, AssistantMessage):
         return BundleNext(replace(planning, last=event.text))
+    if event.reason != "completed":
+        return BundleNext(planning, end=BundleFailed(UNFINISHED_PLAN.format(reason=event.reason)))
     return _run_drafts(planning, board)
 
 

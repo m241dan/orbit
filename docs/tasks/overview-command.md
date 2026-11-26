@@ -61,12 +61,13 @@ attached, it sends `SetPlannerDepth` with the `autonomous` depth (see [How deep 
 asks](../planning/depth.md)), then sends the planner, with `SendMessage`, `Bootstrap this
 project's docs bundle; build it beside the existing docs.` The planner plans the bundle in that
 one turn, asking nothing, and proposes its bootstrap tasks as drafts. When the planner's turn
-ends, its `TurnFinished` from the planner's agent, the one `AgentStarted` names for the planner's
-role, `orbit overview` accepts every draft the planner proposed in that turn with `AcceptTask`,
-then starts the run with `RunTasks`. The bundle tasks run as ordinary verified tasks, their work
-landing as any task's does (see [How work lands](landing.md)); once every one has landed, or been
-written in place, it fires the `overview` trigger as below. It sends only commands the protocol
-already has, and touches no other session's planner.
+completes, its `TurnFinished` from the planner's agent, the one `AgentStarted` names for the
+planner's role, with the reason `completed`, `orbit overview` accepts every draft the planner
+proposed in that turn with `AcceptTask`, then starts the run with `RunTasks`.
+The bundle tasks run as ordinary verified tasks, their work landing as any task's does (see [How
+work lands](landing.md)); once every one has landed, or been written in place, it fires the
+`overview` trigger as below. It sends only commands the protocol already has, and touches no
+other session's planner.
 
 `--convert-docs` asks the planner to `Bootstrap this project's docs bundle; convert the existing
 docs into it.` instead, rewriting the project's existing docs as the bundle rather than leaving
@@ -101,7 +102,10 @@ prompt. A bundle task that ends undone, such as one that gives up, fails verific
 is stopped, or whose work doesn't land, ends the command without writing the overview, printing
 which and why, such as `The bundle task "<title>" gave up: <reason>` or `The bundle task
 "<title>" didn't land: <detail>`. A planner turn that proposes no drafts prints `The planner
-proposed no bundle tasks: <its last message>`.
+proposed no bundle tasks: <its last message>`. A planner turn that ends uncompleted, on an error
+such as a usage limit or an outage, at its step limit or cancelled, ends the command without
+accepting or running any of its drafts, printing `The planner's turn ended (<reason>) before it
+finished planning the bundle.`, its reason `error`, `max_steps` or `cancelled`.
 
 Then one plain line per step of the writer's task, as it begins: `Writing the overview…` while the
 writer runs, `Verifying…` while the verification steps check its work, and `Landing…` once its
@@ -162,6 +166,6 @@ gives up a pause the same way, and exits 130 in every case.
 | Status | When |
 |---|---|
 | 0 | The overview landed, after any merge hold lifted, or was written in place outside git or with `--no-commit`. |
-| 1 | It failed: the task ended undone, its work couldn't land or stopped waiting on a merge hold without landing, the trigger was refused, or the connection failed; a bundle task failed or the planner proposed none; or `--no-commit`, or a project without a bundle, was refused, an orbit serve running here. |
+| 1 | It failed: the task ended undone, its work couldn't land or stopped waiting on a merge hold without landing, the trigger was refused, or the connection failed; a bundle task failed, the planner proposed none, or its turn ended uncompleted; or `--no-commit`, or a project without a bundle, was refused, an orbit serve running here. |
 | 130 | Ctrl+C interrupted it. |
 | 2 | It couldn't start: `--convert-docs` with `--no-bundle`, a workspace that doesn't exist, or a server found here whose token, user config or certificates can't be used. |

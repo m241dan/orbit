@@ -2,8 +2,11 @@
 the planner's turn counts as ended, how each bundle task settles as its work lands, waits for a
 merge hold or leaves the list, and which agent Ctrl+C stops."""
 
+import pytest
+
 from orbit.headless.bundle_progress import (
     BESIDE,
+    NO_DRAFTS,
     PLANNING,
     TASK_REMOVED,
     Board,
@@ -29,6 +32,7 @@ from orbit.protocol import (
     SetPlannerDepth,
     TaskSpec,
     TaskState,
+    TurnEndReason,
     TurnFinished,
 )
 from tests.overview_fakes import (
@@ -49,9 +53,12 @@ def board(*tasks: TaskState, waiting: frozenset[str] = frozenset()) -> Board:
     return Board({task.id: task for task in tasks}, waiting)
 
 
-def finish_turn(planning: Planning, listed: Board) -> BundleNext:
-    """What the planner's turn at ``planning`` ending does, ``listed`` the task list."""
-    ended = TurnFinished(turn_id="turn-1", agent_id=PLANNER_AGENT, reason="completed")
+def finish_turn(
+    planning: Planning, listed: Board, reason: TurnEndReason = "completed"
+) -> BundleNext:
+    """What the planner's turn at ``planning`` ending for ``reason`` does, ``listed`` the task
+    list."""
+    ended = TurnFinished(turn_id="turn-1", agent_id=PLANNER_AGENT, reason=reason)
     return take_bundle_event(planning, ended, listed)
 
 
@@ -71,6 +78,22 @@ def test_a_draft_on_the_list_before_the_turn_isnt_accepted() -> None:
     taken = finish_turn(planning, board(old, bundle_task("new")))
     assert taken.commands == (AcceptTask(task_id="new"), RunTasks())
     assert taken.lines == ("Running 1 bundle task…",)
+
+
+@pytest.mark.parametrize("reason", ["error", "max_steps", "cancelled"])
+def test_a_planner_turn_ending_uncompleted_fails_without_running_its_drafts(
+    reason: TurnEndReason,
+) -> None:
+    taken = finish_turn(PLANNING_STATE, board(bundle_task("new")), reason)
+    assert taken.commands == ()
+    assert taken.end == BundleFailed(
+        f"The planner's turn ended ({reason}) before it finished planning the bundle."
+    )
+
+
+def test_a_completed_planner_turn_with_no_drafts_fails_with_its_last_message() -> None:
+    planning = Planning(frozenset(), PLANNER_AGENT, last=PLANNED)
+    assert finish_turn(planning, board()).end == BundleFailed(NO_DRAFTS.format(message=PLANNED))
 
 
 def test_a_draft_another_role_proposed_isnt_accepted() -> None:

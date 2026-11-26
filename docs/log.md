@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- `orbit overview` fails the docs bundle bootstrap when the planner's turn ends uncompleted
+  (`error`, `max_steps` or `cancelled`), saying `The planner's turn ended (<reason>) before it
+  finished planning the bundle.`, rather than running the drafts it got to
+  ([orbit overview](tasks/overview-command.md)).
+
 - The configuration concepts list `autonomous` among the depths `[roles.planner] depth` takes,
   and say a refused value lists the four ([A role's fields](configuration/role-fields.md),
   [Your machine's model, effort and runtime](configuration/user-layer.md)).
