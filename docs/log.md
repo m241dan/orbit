@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- Recorded the [project overview](plans/00055-feature-project-overview.md): an agent-written,
+  interactive HTML overview of any project at `docs/overview.html`, made by a new
+  `overview-writer` role through the manual `Update overview` trigger or `orbit overview`, which
+  works even where orbit has never run.
+
 - A Hypothesis property test holds the compiled glob matcher, and the any-match over sorted
   paths, to the old reading of a glob: split at `/`, `**` as any number of parts, and every
   other part matched by `fnmatchcase`. Hypothesis is a new dev dependency
