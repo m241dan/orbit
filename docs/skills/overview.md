@@ -58,8 +58,8 @@ The attributes that load are:
   `<img srcset>`;
 - `href` and `xlink:href` on every element but `<a>` and `<area>`, so `<link href>` and inline
   SVG's `<image href>`, `<use href>` and `<feImage href>` (named `<feimage href>`);
-- the URL after the delay in a `<meta http-equiv="refresh">`'s `content`, named
-  `<meta content>`.
+- the URL after the delay in a `<meta http-equiv="refresh">`'s `content`, separated from it by
+  `;`, `,` or whitespace as browsers accept, with or without `url=`, named `<meta content>`.
 
 Links out, `<a href="https://…">` and `<area href>`, are allowed, and so are local paths,
 `data:` URIs and `#fragment` references such as `<use href="#icon">`.

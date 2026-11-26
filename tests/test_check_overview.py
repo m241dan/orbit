@@ -291,6 +291,22 @@ def test_a_page_missing_a_required_id_fails_naming_it(
             "<meta content> loads https://example.com/ from the network",
         ),
         (
+            '<meta http-equiv="refresh" content="0 https://example.com/">',
+            "<meta content> loads https://example.com/ from the network",
+        ),
+        (
+            '<meta http-equiv="refresh" content="0 url=https://example.com/">',
+            "<meta content> loads https://example.com/ from the network",
+        ),
+        (
+            '<meta http-equiv="refresh" content="0; https://example.com/">',
+            "<meta content> loads https://example.com/ from the network",
+        ),
+        (
+            '<meta http-equiv="refresh" content="0,url=//example.com/">',
+            "<meta content> loads //example.com/ from the network",
+        ),
+        (
             r"<style>.hero { background: url(\68ttps\:\/\/example.com/bg.png); }</style>",
             "CSS in <style> loads https://example.com/bg.png from the network",
         ),

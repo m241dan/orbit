@@ -10,7 +10,8 @@ nothing over the network: no ``http://``, ``https://`` or ``//`` URL in
 - any candidate of a ``srcset`` or ``imagesrcset``;
 - an ``href`` or ``xlink:href`` on any element but ``<a>`` and ``<area>``, inline SVG's
   ``<image>``, ``<use>`` and ``<feImage>`` included;
-- the URL of a ``<meta http-equiv="refresh">``'s ``content``;
+- the URL of a ``<meta http-equiv="refresh">``'s ``content``, after its delay and a ``;``, ``,``
+  or whitespace;
 - a CSS ``url(...)`` or ``@import`` in a ``<style>`` or a ``style`` attribute, read with its
   escapes decoded.
 
@@ -61,8 +62,11 @@ REFERENCE_ATTRIBUTES = frozenset({"href", "xlink:href"})
 LINKS_OUT = frozenset({"a", "area"})
 """The elements whose ``href`` is a link out, followed only when clicked."""
 
-REFRESH_URL = re.compile(r"""[;,]\s*(?:url\s*=\s*)?['"]?([^'"]*)""", re.IGNORECASE)
-"""The URL in a meta refresh's ``content``, in the first group: what follows its delay."""
+REFRESH_URL = re.compile(
+    r"""^\s*[\d.]+(?:\s*[;,]\s*|\s+)(?:url\s*=\s*)?['"]?([^'"]*)""", re.IGNORECASE
+)
+"""The URL in a meta refresh's ``content``, in the first group: what follows its delay and the
+``;``, ``,`` or whitespace that separates them, as browsers read it."""
 
 CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})\s?|(.))", re.DOTALL)
 """A CSS escape: up to six hex digits in the first group, or the escaped character in the

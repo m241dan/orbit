@@ -2,6 +2,10 @@
 
 ## 2026-11-26
 
+- `check_overview.py` reads a meta refresh's URL after whitespace as well as `;` or `,`, so
+  `content="0 https://example.com/"` fails as loading from the network
+  ([The overview skill](skills/overview.md)).
+
 - [Commit-count triggers](triggers/commits.md) names all four built-ins fired by hand, the overview
   (`Update overview`, `ctrl+a`) among them, which, unlike the reviews, still obeys its
   `not-queued` guard and is refused coded `not_configured` while the `overview-writer` is
