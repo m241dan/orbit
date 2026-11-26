@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- `orbit overview --no-commit` runs orbit in-process without a worktree, so the writer writes
+  `docs/overview.html` and `docs/overview-assets/` into the working tree uncommitted, and ends
+  `Wrote docs/overview.html (not committed).`; with an `orbit serve` running here it sends
+  nothing, prints `--no-commit can't be handed to the running orbit; stop it or drop
+  --no-commit.` and exits 1 ([orbit overview](tasks/overview-command.md)).
+
 - `orbit overview` writes or updates `docs/overview.html` from the command line: it hands the
   `overview` trigger to the `orbit serve` running for the project, in its open session, or else
   runs orbit in-process in a new session named `overview`, starting the run; it prints

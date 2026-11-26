@@ -63,6 +63,10 @@ RunStart = Literal["start", "leave"]
 """Whether ``orbit overview`` starts the run its task waits in, as ``RunTasks`` does: ``start``
 when it runs orbit itself, ``leave`` when it hands the task to the orbit running here."""
 
+Committing = Literal["commit", "no_commit"]
+"""Whether the overview writer's work lands as orbit's tasks' does, ``commit``, or is left in the
+working tree uncommitted, ``no_commit``, as ``orbit overview --no-commit`` asks."""
+
 
 @dataclass(frozen=True)
 class Landed:
@@ -73,7 +77,10 @@ class Landed:
 
 @dataclass(frozen=True)
 class Written:
-    """The overview was written in place, with nothing committed, as outside git."""
+    """The overview was written in place, with nothing committed, as outside git, or as
+    ``committing`` asked."""
+
+    committing: Committing = "commit"
 
 
 @dataclass(frozen=True)
@@ -160,10 +167,11 @@ NOT_SERVED = (
 @dataclass(frozen=True)
 class Overview:
     """Where ``orbit overview`` on the workspace at ``repository`` stands, starting the run its
-    task waits in as ``start`` says: its ``phase``, the ``session`` it views, if it's known, that
-    session's ``tasks`` by id, the id of the writer's ``task`` once it's known, the agent working
-    on each task by task id, ``agents``, the ``step`` last said, the ``merge`` of the writer's
-    work, once told, and why its run is ``paused``, while it is."""
+    task waits in as ``start`` says and keeping its work as ``committing`` says: its ``phase``,
+    the ``session`` it views, if it's known, that session's ``tasks`` by id, the id of the
+    writer's ``task`` once it's known, the agent working on each task by task id, ``agents``, the
+    ``step`` last said, the ``merge`` of the writer's work, once told, and why its run is
+    ``paused``, while it is."""
 
     repository: str
     start: RunStart
@@ -175,6 +183,7 @@ class Overview:
     step: Step | None = None
     merge: TaskMerged | None = None
     paused: PauseReason | None = None
+    committing: Committing = "commit"
 
 
 @dataclass(frozen=True)
@@ -197,11 +206,12 @@ _FIRE_ID = name_command(FireTrigger(trigger=OVERVIEW))
 _RUN_ID = name_command(RunTasks())
 
 
-def begin(repository: str, start: RunStart, client: str) -> Next:
+def begin(repository: str, start: RunStart, client: str, committing: Committing = "commit") -> Next:
     """What ``orbit overview`` on the workspace at ``repository``, starting the run its task
-    waits in as ``start`` says, does first: say ``Hello`` as ``client``."""
+    waits in as ``start`` says and keeping its work as ``committing`` says, does first: say
+    ``Hello`` as ``client``."""
     hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
-    return Next(Overview(repository, start), (hello,))
+    return Next(Overview(repository, start, committing=committing), (hello,))
 
 
 def exit_code(outcome: Outcome) -> ExitCode:
@@ -222,14 +232,22 @@ def word_outcome(outcome: Outcome) -> str:
     match outcome:
         case Landed(commit=commit):
             return f"Landed {OVERVIEW_PAGE} in {commit[:7]}."
-        case Written():
-            return f"Wrote {OVERVIEW_PAGE}."
+        case Written(committing=committing):
+            return _word_written(committing)
         case Failed(message=message):
             return message
         case Interrupted(agent=agent):
             return _word_interruption(agent)
         case _:
             assert_never(outcome)
+
+
+def _word_written(committing: Committing) -> str:
+    """What says the overview was written in place, noting it wasn't committed as ``committing``
+    asked, if it did."""
+    if committing == "no_commit":
+        return f"Wrote {OVERVIEW_PAGE} (not committed)."
+    return f"Wrote {OVERVIEW_PAGE}."
 
 
 def _word_interruption(agent: str | None) -> str:
@@ -449,7 +467,7 @@ def _end(state: Overview, task: TaskState) -> Next:
     place if nothing was merged, once it completed, else failed, saying why."""
     if task.status != "completed":
         return _fail(state, _word_failure(task))
-    return Next(state, outcome=_settle_landing(state.merge))
+    return Next(state, outcome=_settle_landing(state.merge, state.committing))
 
 
 def _word_failure(task: TaskState) -> str:
@@ -458,11 +476,12 @@ def _word_failure(task: TaskState) -> str:
     return f"{ending}: {task.reason}" if task.reason else f"{ending}."
 
 
-def _settle_landing(merge: TaskMerged | None) -> Outcome:
-    """What the writer's completed work came to as ``merge`` says: written in place without a
-    merge, landed once merged, else failed, saying why its work stays on its branch."""
+def _settle_landing(merge: TaskMerged | None, committing: Committing) -> Outcome:
+    """What the writer's completed work, kept as ``committing`` says, came to as ``merge`` says:
+    written in place without a merge, landed once merged, else failed, saying why its work stays
+    on its branch."""
     if merge is None:
-        return Written()
+        return Written(committing)
     if merge.result == "merged":
         return Landed(merge.commit)
     return Failed(merge.detail or f"The overview's work didn't land ({merge.result}).")

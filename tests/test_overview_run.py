@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 
 from orbit.headless.overview_progress import (
     CLOSED,
+    Committing,
     ExitCode,
     Failed,
     Interrupted,
@@ -66,14 +67,20 @@ QUEUED = answering(changed("pending"))
 
 class Ran:
     """A run of ``orbit overview`` through ``connection``, starting the run its task waits in as
-    ``start`` says, the ``lines`` it said, interrupted once :attr:`interrupted` is set."""
+    ``start`` says and keeping its work as ``committing`` says, the ``lines`` it said, interrupted
+    once :attr:`interrupted` is set."""
 
-    def __init__(self, connection: FakeConnection, start: RunStart = "start") -> None:
+    def __init__(
+        self,
+        connection: FakeConnection,
+        start: RunStart = "start",
+        committing: Committing = "commit",
+    ) -> None:
         self.connection = connection
         self.lines: list[str] = []
         self.interrupted = asyncio.Event()
         self.run = OverviewRun(
-            REPOSITORY, start, CLIENT, self.lines.append, self.interrupted, connection
+            REPOSITORY, start, CLIENT, self.lines.append, self.interrupted, connection, committing
         )
 
     async def outcome(self) -> Outcome:
@@ -117,6 +124,14 @@ async def test_work_written_in_place_says_it_was_written_and_exits_0() -> None:
     outcome = await ran.outcome()
     assert outcome == Written()
     assert ran.lines == ["Writing the overview…", "Verifying…", "Wrote docs/overview.html."]
+
+
+async def test_work_written_with_no_commit_says_it_wasnt_committed_and_exits_0() -> None:
+    run = answering(changed("running"), changed("completed"))
+    ran = Ran(FakeConnection({FireTrigger: QUEUED, RunTasks: run}), committing="no_commit")
+    outcome = await ran.outcome()
+    assert exit_code(outcome) == ExitCode.DONE
+    assert ran.lines == ["Writing the overview…", "Wrote docs/overview.html (not committed)."]
 
 
 async def test_a_task_that_gives_up_says_why_and_exits_1() -> None:

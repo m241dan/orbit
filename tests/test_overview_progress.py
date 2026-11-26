@@ -3,7 +3,7 @@ greeting to the writer's task, the line it says for each step and each pause, ho
 task's end, a merge, a refusal, a failed link or the user's Ctrl+C, and the exit code and last
 line of each ending."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -154,6 +154,11 @@ def test_orbit_overview_begins_by_saying_hello_as_its_client() -> None:
     assert first.state == Overview(REPOSITORY, "start")
 
 
+def test_orbit_overview_with_no_commit_begins_keeping_the_work_uncommitted() -> None:
+    first = begin(REPOSITORY, "start", "orbit-overview 1.0", "no_commit")
+    assert first.state == Overview(REPOSITORY, "start", committing="no_commit")
+
+
 def test_the_catalog_attaches_to_the_active_session_of_the_workspace_at_the_repository() -> None:
     other = session_summary().model_copy(update={"id": "older", "active": False})
     taken = take_all(Overview(REPOSITORY, "start"), catalog((other, session_summary())))
@@ -265,6 +270,12 @@ def test_a_merge_of_another_tasks_work_is_ignored() -> None:
     other = merged().model_copy(update={"task_id": "task-2"})
     taken = take_all(watching(), other, changed("completed"))
     assert taken.outcome == Written()
+
+
+def test_the_writers_task_completed_with_no_commit_was_written_uncommitted() -> None:
+    state = replace(watching(), committing="no_commit")
+    taken = take_all(state, changed("running"), changed("completed"))
+    assert taken.outcome == Written("no_commit")
 
 
 @pytest.mark.parametrize(
@@ -391,6 +402,7 @@ def test_a_link_failed_for_good_fails_saying_why(link: LinkState, message: str) 
     [
         (Landed(COMMIT), ExitCode.DONE, "Landed docs/overview.html in 0123456."),
         (Written(), ExitCode.DONE, "Wrote docs/overview.html."),
+        (Written("no_commit"), ExitCode.DONE, "Wrote docs/overview.html (not committed)."),
         (Failed("No."), ExitCode.FAILED, "No."),
         (
             Interrupted(AGENT),

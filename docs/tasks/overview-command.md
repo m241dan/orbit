@@ -1,7 +1,7 @@
 ---
 type: concept
 title: orbit overview
-description: Writing the project overview from the command line, handed to the orbit serve running or run in-process in a session named overview, with its progress lines, pauses, Ctrl+C and exit codes.
+description: Writing the project overview from the command line, handed to the orbit serve running or run in-process in a session named overview, uncommitted with --no-commit, with its progress lines, pauses, Ctrl+C and exit codes.
 covers:
   - src/orbit/cli/overview.py
   - src/orbit/headless/*.py
@@ -39,6 +39,15 @@ once the work lands. It starts the run the writer's task waits in, as `RunTasks`
 git repository there's no worktree, so the writer writes `docs/overview.html` in place and
 nothing is committed (see [Where tasks run](worktree.md)).
 
+## --no-commit
+
+`orbit overview --no-commit` writes the page into the working tree uncommitted, as a run outside
+git always does: it runs orbit in-process without a worktree, as `--no-worktree` does, so the
+writer writes `docs/overview.html` and `docs/overview-assets/` in place and nothing is committed.
+It can't be handed off: when an `orbit serve` is running here, it sends that orbit nothing,
+prints `--no-commit can't be handed to the running orbit; stop it or drop --no-commit.` and exits
+with status 1.
+
 Either way it fires the `overview` trigger with `FireTrigger`, sending only commands the protocol
 already has, and follows the `overview-writer` task still to run or running, the one it queued,
 or the one already queued if firing queued nothing new.
@@ -53,6 +62,7 @@ said again. Then one of:
 - `Landed docs/overview.html in <short sha>.`, its commit merged into the branch (see [How work
   lands](landing.md));
 - `Wrote docs/overview.html.`, the work done in place, outside git;
+- `Wrote docs/overview.html (not committed).`, the work done in place with `--no-commit`;
 - why it failed: the task's reason, such as `The overview writer gave up: <reason>` or `The
   overview didn't pass verification: Unit tests failed`, or the landing's `conflict`, `blocked`
   or `detached` message, the work kept on `orbit/coder`.
@@ -78,7 +88,7 @@ writer started.` when no agent had started on it yet. It gives up a pause the sa
 
 | Status | When |
 |---|---|
-| 0 | The overview landed, or was written in place outside git. |
-| 1 | It failed: the task ended undone, its work couldn't land, the trigger was refused, or the connection failed. |
+| 0 | The overview landed, or was written in place outside git or with `--no-commit`. |
+| 1 | It failed: the task ended undone, its work couldn't land, the trigger was refused, or the connection failed; or `--no-commit` was refused, an orbit serve running here. |
 | 130 | Ctrl+C interrupted it. |
 | 2 | It couldn't start: a workspace that doesn't exist, or a server found here whose token, user config or certificates can't be used. |

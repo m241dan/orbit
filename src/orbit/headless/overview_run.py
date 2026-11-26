@@ -9,6 +9,7 @@ from typing import Protocol
 
 from orbit.execution.cancelling import stop_all
 from orbit.headless.overview_progress import (
+    Committing,
     Failed,
     Interrupt,
     Item,
@@ -36,8 +37,9 @@ class Connection(Protocol):
 class OverviewRun:
     """How ``orbit overview`` runs: on the workspace at ``repository``, starting the run its task
     waits in as ``start`` says, greeting the control plane as ``client``, printing each line with
-    ``say``, interrupted once ``interrupted`` is set, and told how its connection's ``link``
-    stands, if it has one, to a control plane in another process."""
+    ``say``, interrupted once ``interrupted`` is set, told how its connection's ``link`` stands,
+    if it has one, to a control plane in another process, and keeping the writer's work as
+    ``committing`` says."""
 
     repository: str
     start: RunStart
@@ -45,6 +47,7 @@ class OverviewRun:
     say: Callable[[str], None]
     interrupted: asyncio.Event
     link: Link | None = None
+    committing: Committing = "commit"
 
 
 async def write_overview(connection: Connection, run: OverviewRun) -> Outcome:
@@ -74,7 +77,7 @@ async def _follow_items(
     """How following what comes in ``items`` ended, as the overview's domain rules decide, from
     greeting the control plane on, carrying out each decision through ``connection`` and saying
     its lines as ``run`` says."""
-    step = begin(run.repository, run.start, run.client)
+    step = begin(run.repository, run.start, run.client, run.committing)
     await _carry_out(connection, run.say, step)
     while step.outcome is None:
         step = take(step.state, await items.get())

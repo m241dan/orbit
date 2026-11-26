@@ -17,6 +17,8 @@ from orbit.agent import RunFile, WorkspaceHost
 from orbit.cli import app
 from orbit.cli.backend import _Backend, _Directories, _in_process, _InProcess, _MakeBackend
 from orbit.client import TokenRejected, messages
+from orbit.headless.overview_progress import Outcome
+from orbit.headless.overview_run import Connection, OverviewRun, write_overview
 from orbit.protocol import FireTrigger, Hello, RunTasks
 from tests.overview_fakes import FakeConnection, answering, changed, greeting_at, merged
 from tests.server_fakes import URL
@@ -103,6 +105,16 @@ def test_a_running_orbit_turning_the_token_away_stops_it_naming_the_token_file(
     assert joined.urls == []
 
 
+def test_no_commit_isnt_handed_to_a_running_orbit_and_exits_1(joined: Joined) -> None:
+    result = runner.invoke(app, ["overview", "--no-commit"])
+    assert result.exit_code == 1
+    assert result.stderr.strip() == (
+        "--no-commit can't be handed to the running orbit; stop it or drop --no-commit."
+    )
+    assert joined.urls == []
+    assert joined.connection.sent == []
+
+
 @dataclass
 class Started:
     """The backends ``orbit overview`` ran here: the flags each was asked for, whether it was to
@@ -163,3 +175,28 @@ def test_without_a_running_orbit_it_runs_one_here_in_a_new_session_named_overvie
     assert result.exit_code == 1, result.output
     assert result.output.splitlines()[-1].startswith("The overview writer failed")
     assert not (project / ".git").exists()
+
+
+def test_no_commit_without_a_running_orbit_runs_one_here_without_a_worktree(
+    started: Started, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeConnection(
+        {
+            Hello: greeting_at(str(project)),
+            FireTrigger: answering(changed("pending")),
+            RunTasks: answering(changed("running"), changed("completed")),
+        }
+    )
+
+    async def through_fake(connection: Connection, run: OverviewRun) -> Outcome:
+        return await write_overview(fake, run)
+
+    monkeypatch.setattr("orbit.cli.overview.write_overview", through_fake)
+    result = runner.invoke(app, ["overview", "--no-commit"])
+    [flags] = started.flags
+    assert (flags.name, flags.worktree) == ("overview", False)
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines() == [
+        "Writing the overview…",
+        "Wrote docs/overview.html (not committed).",
+    ]
