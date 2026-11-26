@@ -44,6 +44,10 @@ once the work lands. It starts the run the writer's task waits in, as `RunTasks`
 git repository there's no worktree, so the writer writes `docs/overview.html` in place and
 nothing is committed (see [Where tasks run](worktree.md)).
 
+Either way it fires the `overview` trigger with `FireTrigger`, sending only commands the protocol
+already has, and follows the `overview-writer` task still to run or running, the one it queued,
+or the one already queued if firing queued nothing new.
+
 ## --no-commit
 
 `orbit overview --no-commit` writes the page into the working tree uncommitted, as a run outside
@@ -52,10 +56,6 @@ writer writes `docs/overview.html` and `docs/overview-assets/` in place and noth
 It can't be handed off: when an `orbit serve` is running here, it sends that orbit nothing,
 prints `--no-commit can't be handed to the running orbit; stop it or drop --no-commit.` and exits
 with status 1.
-
-Either way it fires the `overview` trigger with `FireTrigger`, sending only commands the protocol
-already has, and follows the `overview-writer` task still to run or running, the one it queued,
-or the one already queued if firing queued nothing new.
 
 ## What it prints
 
