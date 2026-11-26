@@ -32,6 +32,7 @@ from orbit.agent.domain.board import WAITING
 from orbit.agent.domain.code_changes import changes_code
 from orbit.agent.domain.config_errors import ConfigError, removal_error, validation_problems
 from orbit.agent.domain.cron import cron_problem
+from orbit.agent.domain.knowledge import BUNDLE_INDEX
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer
 from orbit.agent.domain.path_globs import matchable, matches_path, unmatchable_glob
 from orbit.agent.domain.reviews import ReviewJob, ReviewKind, drop_diff, hold_diff
@@ -130,11 +131,8 @@ decided by them alone."""
 
 BUNDLE_PRESENT = "bundle-present"
 """The guard that holds a trigger on ``commits`` back when the commit it would review doesn't
-track :data:`BUNDLE_INDEX`, so a project without a docs bundle has no knowledge reviews; held
-back, it stays due."""
-
-BUNDLE_INDEX = "docs/index.md"
-"""The root of a project's docs bundle, whose presence ``bundle-present`` asks after."""
+track :data:`~orbit.agent.domain.knowledge.BUNDLE_INDEX`, so a project without a docs bundle
+has no knowledge reviews; held back, it stays due."""
 
 TOUCHED_CONCEPTS = "touched_concepts"
 CONCEPT_SAMPLE = "concept_sample"
@@ -971,8 +969,9 @@ def needs_bundle(found: Iterable[tuple[str, Trigger]]) -> bool:
 
 def sift_bundle(found: Sequence[tuple[str, Trigger]], tracked: Collection[str]) -> Sifted:
     """The triggers ``found``, by name, in order, sifted by the files their commit ``tracked``:
-    those ``bundle-present`` holds back when :data:`BUNDLE_INDEX` isn't among them, and the
-    rest, which fire."""
+    those ``bundle-present`` holds back when
+    :data:`~orbit.agent.domain.knowledge.BUNDLE_INDEX` isn't among them, and the rest, which
+    fire."""
     bundled = BUNDLE_INDEX in tracked
     held = [
         (name, trigger)

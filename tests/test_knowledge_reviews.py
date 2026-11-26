@@ -10,8 +10,8 @@ from typing import Any
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.review_lane import BUNDLE_UNREAD_EVENT
 from orbit.agent.application.task_trace import TASK_SPAN
-from orbit.agent.application.triggers import BUNDLE_UNREAD_EVENT
 from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (

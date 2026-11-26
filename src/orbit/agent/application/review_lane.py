@@ -61,10 +61,10 @@ from orbit.agent.application.snapshots import snapshot_of
 from orbit.agent.application.task_trace import FINDINGS_FIXED, FINDINGS_GIVEN_UP
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
-    BUNDLE_UNREAD_EVENT,
     ReviewRound,
     TriggerEngine,
     TriggerHooks,
+    note_triggers,
 )
 from orbit.agent.domain.board import FINAL, TaskBoard
 from orbit.agent.domain.catalog import BUILT_IN_LABELS
@@ -172,6 +172,11 @@ _ENDED_FINDINGS: Mapping[TaskEnding, str] = {
     "given_up": FINDINGS_GIVEN_UP,
 }
 """The attribute of a filed task's span counting its findings, by what its end made of them."""
+
+BUNDLE_UNREAD_EVENT = "orbit.trigger.bundle_unread"
+"""The event on the span current when git can't read the docs bundle at the commit a knowledge
+review or sweep is queued for, for each trigger it's queued by, which goes ahead without its
+concepts."""
 
 Publishing = Literal["published", "quiet"]
 """How what a review's end queues is shown: published and run, or, as a session opens, only put
@@ -994,7 +999,7 @@ class ReviewLane:
                 commit, [path for path in tracked if is_bundle_file(path)]
             )
         except TreeFailed as exc:  # The review goes ahead without its concepts, but not unseen.
-            _note_bundle_unread(fired, exc)
+            note_triggers(BUNDLE_UNREAD_EVENT, fired, lambda _: True, exc)
             return None
         return await asyncio.to_thread(parse_bundle, texts)
 
@@ -1341,12 +1346,3 @@ class ReviewLane:
         holds = self.holds
         open_batches = self.planner.open_batches
         return holds is not None and any(hold.batch in open_batches for hold in holds.checking)
-
-
-def _note_bundle_unread(fired: Sequence[tuple[str, Trigger]], error: TreeFailed) -> None:
-    """Note on the span current, for each of the triggers ``fired``, by name, that the review
-    it queues goes ahead without its concepts, as git failed, as ``error`` says, to read the
-    docs bundle."""
-    span = current_span()
-    for name, _ in fired:
-        span.event(BUNDLE_UNREAD_EVENT, {"orbit.trigger": name, "error": str(error)})

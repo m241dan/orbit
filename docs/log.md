@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- The docs bundle's location has one owner: `orbit.agent.domain.knowledge` derives both
+  `BUNDLE_FILES` and `BUNDLE_INDEX` from `BUNDLE_ROOT`, and the `bundle-present` guard imports
+  the index from there. The `orbit.trigger.paths_failed`, `orbit.trigger.bundle_failed` and
+  `orbit.trigger.bundle_unread` span events are noted by one helper, `note_triggers`, and
+  `BUNDLE_UNREAD_EVENT` lives in the review lane, which records it.
 - The verifier asks the desk's agents for the task checks as each verification starts, rather
   than keeping its own copy seeded at start-up; `Verification` no longer carries steps, and a
   reload has the verifier report the new checks. A verification already going finishes with the

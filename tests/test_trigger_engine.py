@@ -13,7 +13,12 @@ import pytest
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.application.triggers import ReviewRound, TriggerEngine, TriggerHooks
+from orbit.agent.application.triggers import (
+    ReviewRound,
+    TriggerEngine,
+    TriggerHooks,
+    note_triggers,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup, describe_configured_checks
 from orbit.agent.domain.machine import Bytes, Machine
@@ -28,7 +33,7 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.skills import SkillMapping
-from orbit.agent.domain.triggers import Trigger, render_template
+from orbit.agent.domain.triggers import Trigger, reads_paths, render_template
 from orbit.agent.domain.verification import CheckSet, VerificationStep, startup_fix_prompt
 from orbit.protocol import (
     BUGS_REVIEWER,
@@ -765,6 +770,18 @@ async def test_tracked_files_git_cannot_list_fire_the_guarded_trigger_and_go_on_
             "orbit.trigger.bundle_failed",
             {"orbit.trigger": "knowledge-review", "error": "git ls-tree failed: bad revision"},
         )
+    ]
+
+
+def test_noting_triggers_notes_only_those_the_predicate_selects_on_the_span_current() -> None:
+    traced = Traced()
+    fired = [("look", look()), ("security-review", security()), ("again", security())]
+    with traced.telemetry.span("landing"):
+        note_triggers("orbit.trigger.noted", fired, reads_paths, TreeFailed("git failed"))
+    [span] = traced.spans("landing")
+    assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
+        ("orbit.trigger.noted", {"orbit.trigger": name, "error": "git failed"})
+        for name in ("security-review", "again")
     ]
 
 

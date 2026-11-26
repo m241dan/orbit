@@ -21,8 +21,14 @@ code only when a concept or the code points at it."""
 _FENCE = "---"
 """The line that opens front matter, and closes it."""
 
-BUNDLE_FILES = "docs/**/*.md"
+BUNDLE_ROOT = "docs"
+"""The directory of the docs bundle, from the repository's root."""
+
+BUNDLE_FILES = f"{BUNDLE_ROOT}/**/*.md"
 """The glob of the docs bundle's files, from the repository's root."""
+
+BUNDLE_INDEX = f"{BUNDLE_ROOT}/index.md"
+"""The root of a project's docs bundle, whose presence ``bundle-present`` asks after."""
 
 
 @dataclass(frozen=True)

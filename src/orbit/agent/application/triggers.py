@@ -126,11 +126,6 @@ BUNDLE_FAILED_EVENT = "orbit.trigger.bundle_failed"
 """The event on the span current when git can't list the files a landing's commit tracks, for
 each trigger ``bundle-present`` guards, that fires all the same."""
 
-BUNDLE_UNREAD_EVENT = "orbit.trigger.bundle_unread"
-"""The event on the span current when git can't read the docs bundle at the commit a knowledge
-review or sweep is queued for, for each trigger it's queued by, which goes ahead without its
-concepts."""
-
 
 @dataclass(frozen=True)
 class ReviewRound:
@@ -388,7 +383,7 @@ class TriggerEngine:
         try:
             tracked = await tree.tracked_files(commit)
         except TreeFailed as exc:  # Git failed; the review fires rather than be skipped unseen.
-            _note_bundle_failed(fired, exc)
+            note_triggers(BUNDLE_FAILED_EVENT, fired, _is_bundle_guarded, exc)
             return Sifted(list(fired), [])
         return sift_bundle(fired, tracked)
 
@@ -510,7 +505,7 @@ class TriggerEngine:
         try:
             changed = await self._changed_paths(event)
         except TreeFailed as exc:  # Git failed; reviews fire rather than be skipped unseen.
-            _note_paths_failed(found, exc)
+            note_triggers(PATHS_FAILED_EVENT, found, reads_paths, exc)
             return Sifted(found, [])
         mapped = list_mapped_paths(self._desk.agents.skill_mappings)
         return sift_changes(found, changed, mapped)
@@ -663,24 +658,23 @@ def _holds_diff(review: ReviewRound | None, role: str) -> bool:
     return review is not None and holds_diff(role)
 
 
-def _note_paths_failed(found: Sequence[tuple[str, Trigger]], error: TreeFailed) -> None:
-    """Note on the span current, for each of the triggers ``found``, by name, that the paths a
-    landing changed decide, that it fires though git failed, as ``error`` says, to list what
-    changed."""
+def note_triggers(
+    event: str,
+    fired: Sequence[tuple[str, Trigger]],
+    selects: Callable[[Trigger], bool],
+    error: Exception,
+) -> None:
+    """Note ``event`` on the span current, with ``error``, for each of the triggers ``fired``,
+    by name, that ``selects`` picks out."""
     span = current_span()
-    for name, trigger in found:
-        if reads_paths(trigger):
-            span.event(PATHS_FAILED_EVENT, {"orbit.trigger": name, "error": str(error)})
+    for name, trigger in fired:
+        if selects(trigger):
+            span.event(event, {"orbit.trigger": name, "error": str(error)})
 
 
-def _note_bundle_failed(found: Sequence[tuple[str, Trigger]], error: TreeFailed) -> None:
-    """Note on the span current, for each of the triggers ``found``, by name, that
-    ``bundle-present`` guards, that it fires though git failed, as ``error`` says, to list the
-    files a landing's commit tracks."""
-    span = current_span()
-    for name, trigger in found:
-        if BUNDLE_PRESENT in trigger.guards:
-            span.event(BUNDLE_FAILED_EVENT, {"orbit.trigger": name, "error": str(error)})
+def _is_bundle_guarded(trigger: Trigger) -> bool:
+    """Whether ``bundle-present`` guards ``trigger``."""
+    return BUNDLE_PRESENT in trigger.guards
 
 
 def _added(
