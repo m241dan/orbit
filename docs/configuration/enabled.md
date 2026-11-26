@@ -41,7 +41,11 @@ model, workspace level and web access.
 A disabled role is left out of others' `consults` (so disabling the `experimenter` alone just
 takes it out), and a disabled role's own consults aren't checked. A disabled role needn't share
 the review lane or the worktree's lane (see [Lanes](lanes.md)), and a trigger whose role is
-disabled loads, and never fires (see [Changing and adding triggers](../triggers/configuring.md)). Orbit starts no
+disabled loads, and never fires (see [Changing and adding triggers](../triggers/configuring.md)):
+firing by hand a built-in trigger that raises `manual`, such as the overview, while all its roles
+are disabled is refused, coded `not_configured`, naming them (`The overview-writer role is
+disabled in this project's config.`), where a review's trigger is refused as unknown (see
+[Commit-count triggers](../triggers/commits.md)). Orbit starts no
 agents on a runtime only disabled roles run on (see [A role's runtime](runtime.md)).
 
 The [lanes from roles plan](../plans/00028-feature-lanes-from-roles.md) records the requirements.

@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- [Commit-count triggers](triggers/commits.md) names all four built-ins fired by hand, the overview
+  (`Update overview`, `ctrl+a`) among them, which, unlike the reviews, still obeys its
+  `not-queued` guard and is refused coded `not_configured` while the `overview-writer` is
+  disabled; [Disabling a role](configuration/enabled.md) gives that refusal.
+
 - The TUI fires the `overview` trigger with `ctrl+a`, even while tasks run, its footer label
   `Update overview` from the Catalog and hidden while the trigger isn't offered; while typing,
   the prompt's own `ctrl+a` comes first ([Keys](tui/keys.md),

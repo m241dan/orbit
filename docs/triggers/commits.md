@@ -31,21 +31,31 @@ on its own tasks, their landings don't count toward it.
 
 ## Firing a trigger by hand
 
-Fired by hand, a trigger fires at once, whatever its `when` and guards, if it and its role are
-enabled, and its count starts again, giving its event's variables, as the super review gives
-those of `commits`. The built-in triggers can be fired by hand: `super-review` with `ctrl+g`, and
-the knowledge triggers, `knowledge-review` with `ctrl+d` and `knowledge-sweep` with `ctrl+u`, each
+Four built-in triggers can be fired by hand, each in the Catalog with its key: `super-review` with
+`ctrl+g`, the knowledge triggers, `knowledge-review` with `ctrl+d` and `knowledge-sweep` with
+`ctrl+u`, and the overview, `overview`, labelled `Update overview`, with `ctrl+a`. Each fires by
+hand the way its name says, whatever `on` a project gives it.
+
+`super-review` and the knowledge triggers run as reviews, needing reviews turned on: fired by
+hand, one fires at once, whatever its `when` and guards, and its count starts again, giving its
+event's variables, as the super review gives those of `commits`. The knowledge triggers are each
 a knowledge review of its own that leaves the super review's count, commit and sample alone (see
-[Knowledge reviews](../reviews/knowledge-reviews.md)), as can the overview, as `Update overview`, with `ctrl+a`.
-Each built-in fires by hand the way its name says, whatever `on` a project gives it: only
-`super-review` and the knowledge triggers run as reviews, needing reviews turned on, and the
-overview raises `manual` for it alone, queuing its task unless its own guards hold it back, so
-`[triggers.overview] on = "commits"` leaves it fired by hand, reviews on or off, and never booked
-as a knowledge review, while `[triggers.super-review] on = "manual"` leaves `ctrl+g` a super
-review. Each is in the Catalog, with its key, and can be fired, only
-while its trigger, as configured, would fire: a disabled trigger is left out, and one whose `role`
-a project sets is offered while that role is enabled, whatever the roles it replaced
+[Knowledge reviews](../reviews/knowledge-reviews.md)), and `[triggers.super-review] on = "manual"`
+leaves `ctrl+g` a super review.
+
+The overview isn't a review: fired by hand, it raises `manual` for it alone, whatever its `when`,
+so `[triggers.overview] on = "commits"` leaves it fired by hand, reviews on or off, and never
+booked as a knowledge review. Its guards still apply as its task is queued, so while an
+`overview-writer` task is still to run or running, its `not-queued` guard holds it back and
+firing it queues nothing (see [Guards](guards.md) and
+[The project overview](../tasks/project-overview.md)).
+
+Each can be fired only while its trigger, as configured, would fire: a disabled trigger is left
+out of the Catalog, and firing it is refused as an unknown trigger. One whose `role` a project
+sets is offered while that role is enabled, whatever the roles it replaced
 (`[triggers.super-review] role = ["arch-reviewer"]` keeps `ctrl+g` while `arch-reviewer` is
 enabled, with the three super-review lenses disabled, and hides it while `arch-reviewer` is
-disabled, with them enabled). A frontend fires one with `FireTrigger` (see
-[Trigger tabs](../protocol/trigger-tabs.md)).
+disabled, with them enabled). With all its roles disabled, a review's trigger is left out and
+refused as unknown too, but the overview, though left out, is refused coded `not_configured`,
+naming the roles: `The overview-writer role is disabled in this project's config.` A frontend
+fires one with `FireTrigger` (see [Trigger tabs](../protocol/trigger-tabs.md)).
