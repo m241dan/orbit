@@ -77,19 +77,25 @@ def list_touched(
     """What a knowledge review lists as the concepts the changes touched, sorted by path: the
     path of each concept ``touched``, as :func:`touched_concepts` finds them, and every
     ``unreadable`` one, worded with why, as no one can tell what it covers."""
-    readable = {concept.path: concept.path for concept in touched}
-    worded = {concept.path: word_unreadable(concept) for concept in unreadable}
-    listed = readable | worded
-    return tuple(listed[path] for path in sorted(listed))
+    return word_concepts(touched, unreadable)
 
 
 def list_concepts(bundle: Bundle) -> tuple[str, ...]:
     """What a knowledge sweep lists as every concept of ``bundle``, plans included, sorted by
     path: the path of each, and each unreadable one worded with why."""
-    readable = {concept.path: concept.path for concept in bundle.concepts}
-    unreadable = {concept.path: word_unreadable(concept) for concept in bundle.unreadable}
-    listed = readable | unreadable
-    return tuple(listed[path] for path in sorted(listed))
+    return word_concepts(bundle.concepts, bundle.unreadable)
+
+
+def word_concepts(
+    readable: Collection[Concept], unreadable: Collection[UnreadableConcept]
+) -> tuple[str, ...]:
+    """The ``readable`` concepts and the ``unreadable`` ones as a knowledge review lists them,
+    sorted by path: each readable one its path, each unreadable one worded with why, in place of
+    a readable one at the same path."""
+    paths = {concept.path: concept.path for concept in readable}
+    reasons = {concept.path: word_unreadable(concept) for concept in unreadable}
+    worded = paths | reasons
+    return tuple(worded[path] for path in sorted(worded))
 
 
 def parse_front_matter(path: str, text: str) -> Concept | UnreadableConcept | None:

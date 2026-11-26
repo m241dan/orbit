@@ -16,6 +16,7 @@ from orbit.agent.domain.knowledge import (
     parse_front_matter,
     sample_concepts,
     touched_concepts,
+    word_concepts,
     word_unreadable,
 )
 from orbit.agent.domain.review_sample import Draw
@@ -197,6 +198,37 @@ def test_a_bundle_holds_its_concepts_and_unreadable_files_by_path_but_not_the_re
         ),
         unreadable=(UnreadableConcept("docs/b.md", "its front matter has no type"),),
     )
+
+
+@pytest.mark.parametrize(
+    ("readable", "unreadable", "worded"),
+    [
+        ((concept("docs/b.md"), concept("docs/a.md")), (), ("docs/a.md", "docs/b.md")),
+        (
+            (),
+            (UnreadableConcept("docs/b.md", "why"), UnreadableConcept("docs/a.md", "how")),
+            ("docs/a.md (unreadable: how)", "docs/b.md (unreadable: why)"),
+        ),
+        (
+            (concept("docs/c.md"), concept("docs/a.md")),
+            (UnreadableConcept("docs/b.md", "why"),),
+            ("docs/a.md", "docs/b.md (unreadable: why)", "docs/c.md"),
+        ),
+        (
+            (concept("docs/b.md"), concept("docs/c.md")),
+            (UnreadableConcept("docs/b.md", "why"), UnreadableConcept("docs/a.md", "how")),
+            ("docs/a.md (unreadable: how)", "docs/b.md (unreadable: why)", "docs/c.md"),
+        ),
+        ((), (), ()),
+    ],
+    ids=["readable only", "unreadable only", "both", "path collisions", "neither"],
+)
+def test_concepts_are_worded_by_path_with_the_unreadable_ones_saying_why(
+    readable: tuple[Concept, ...],
+    unreadable: tuple[UnreadableConcept, ...],
+    worded: tuple[str, ...],
+) -> None:
+    assert word_concepts(readable, unreadable) == worded
 
 
 def test_the_concepts_touched_are_listed_with_every_unreadable_one_by_path() -> None:

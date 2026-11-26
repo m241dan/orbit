@@ -2,6 +2,10 @@
 
 ## 2026-11-26
 
+- The [knowledge review](reviews/knowledge-reviews.md) and [sweep](reviews/knowledge-sweeps.md)
+  word their concept lists with one helper, and name each list once across layers
+  (`touched_concepts`, `sampled_concepts`, `every_concept`); the prompts and the trigger
+  placeholders are unchanged.
 - The [knowledge review](reviews/knowledge-reviews.md) matches the concepts' `covers` against the
   changed files once, not twice, and parses and matches off the event loop; each glob is compiled
   once into a regular expression, tried only on the paths starting with its literal lead

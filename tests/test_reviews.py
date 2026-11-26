@@ -478,7 +478,9 @@ EVERY = "Every concept (read each):"
 
 
 def test_a_super_reviews_values_list_the_touched_and_sampled_concepts_under_headings() -> None:
-    landed = LandedSince(touched=("docs/a.md", "docs/b.md (unreadable: why)"), concepts=("c",))
+    landed = LandedSince(
+        touched_concepts=("docs/a.md", "docs/b.md (unreadable: why)"), sampled_concepts=("c",)
+    )
     values = review_values(SUPER, 10, (), landed)
     assert values["touched_concepts"] == f"{TOUCHED}\n- docs/a.md\n- docs/b.md (unreadable: why)"
     assert values["concept_sample"] == f"{CONCEPTS}\n- c"

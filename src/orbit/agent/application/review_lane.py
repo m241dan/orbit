@@ -970,15 +970,16 @@ class ReviewLane:
         if bundle is None:
             return landed
         touched = await asyncio.to_thread(touched_concepts, bundle.concepts, landed.files)
-        sample = (
+        sampled = (
             self.planner.sample_concepts(bundle.concepts, touched, random.sample)
             if whole.samples
             else ()
         )
-        listed = list_touched(touched, bundle.unreadable)
-        concepts = tuple(c.path for c in sample)
         return replace(
-            landed, touched=listed, concepts=concepts, every_concept=list_concepts(bundle)
+            landed,
+            touched_concepts=list_touched(touched, bundle.unreadable),
+            sampled_concepts=tuple(concept.path for concept in sampled),
+            every_concept=list_concepts(bundle),
         )
 
     async def _read_bundle(

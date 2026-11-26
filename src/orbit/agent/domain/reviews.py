@@ -86,16 +86,16 @@ class SuperReviewCount:
 class LandedSince:
     """What landed that a review's task lists: the ``subjects`` of the commits, oldest first,
     and, for a super review, the paths of the ``files`` they changed, with the paths of the
-    other code files it reads too, ``sampled``; for a knowledge review, the concepts those files
-    ``touched``, each its path, or an unreadable one's with why, the paths of the other
-    ``concepts`` it reads too, and, for a knowledge sweep, ``every_concept`` of the bundle,
-    worded as those touched are."""
+    other code files it reads too, ``sampled``; for a knowledge review, the
+    ``touched_concepts``, those the files touched, each its path, or an unreadable one's with
+    why, the paths of the ``sampled_concepts`` it reads too, and, for a knowledge sweep,
+    ``every_concept`` of the bundle, worded as those touched are."""
 
     subjects: tuple[str, ...] = ()
     files: tuple[str, ...] = ()
     sampled: tuple[str, ...] = ()
-    touched: tuple[str, ...] = ()
-    concepts: tuple[str, ...] = ()
+    touched_concepts: tuple[str, ...] = ()
+    sampled_concepts: tuple[str, ...] = ()
     every_concept: tuple[str, ...] = ()
 
 
@@ -967,8 +967,12 @@ def review_values(
             "since_commits": _paragraphs(_since_commits(landed_since, kind)),
             "changed_files": _paragraphs(_changed_files(landed_since)),
             "sample": _paragraphs(_sampled(landed_since.sampled)),
-            "touched_concepts": _paragraphs(_listed(_TOUCHED_HEADING, landed_since.touched)),
-            "concept_sample": _paragraphs(_listed(_CONCEPTS_HEADING, landed_since.concepts)),
+            "touched_concepts": _paragraphs(
+                _listed(_TOUCHED_HEADING, landed_since.touched_concepts)
+            ),
+            "concept_sample": _paragraphs(
+                _listed(_CONCEPTS_HEADING, landed_since.sampled_concepts)
+            ),
             "all_concepts": _paragraphs(
                 _listed(_EVERY_CONCEPT_HEADING, landed_since.every_concept)
             ),
