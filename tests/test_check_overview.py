@@ -427,8 +427,69 @@ def test_a_page_missing_a_required_id_fails_naming_it(
             "<script> imports //x.example/m.js from the network",
         ),
         (
-            '<script type="module">import "HTTPS:\\\\x.example/m.js";</script>',
+            r'<script type="module">import "HTTPS:\\\\x.example/m.js";</script>',
             r"<script> imports HTTPS:\\x.example/m.js from the network",
+        ),
+        (
+            r'<script type="module">import "\x68ttps://x.example/m.js";</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            r'<script type="module">import "\u0068ttps://x.example/\u{6D}.js";</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            r"<script>import('\150ttps://x.example/m.js');</script>",
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            r'<script type="module">import "ht\ttps://x.example/\"m\".js";</script>',
+            '<script> imports https://x.example/"m".js from the network',
+        ),
+        (
+            '<script type="module">import "https://x.example/\\\nm.js";</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            '<script>import("//x.example/\\\r\nm.js");</script>',
+            "<script> imports //x.example/m.js from the network",
+        ),
+        (
+            "<script>import(`https://x.example/m.js`);</script>",
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            "<script>import(`https://x.example/$m.js`);</script>",
+            "<script> imports https://x.example/$m.js from the network",
+        ),
+        (
+            '<script type="module">import /*x*/ "https://x.example/m.js";</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            '<script>import(/**/"https://x.example/m.js");</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            '<script>import // the module\n ( // its URL\n "https://x.example/m.js");</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            '<script type="module">import { a /* b */ } /* c */ from /* d */'
+            ' "https://x.example/m.js";</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            '<script type="module">export * from "https://x.example/m.js";</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            "<script type=\"module\">export * as ns from 'https://x.example/m.js';</script>",
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            '<script type="module">export { default } from "//x.example/d3.js";</script>',
+            "<script> imports //x.example/d3.js from the network",
         ),
         (
             '<script type="importmap">{"imports": {"d3": "https://x.example/d3.js"}}</script>',
@@ -489,6 +550,14 @@ def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
         "<script>const m = await import('./m.js'); console.log(import.meta.url);</script>",
         '<script>important("https://x.example/"); data.import("https://x.example/");</script>',
         '<script>const u = "https://x.example/api";</script>',
+        '<script type="module">export const u = "https://x.example/";</script>',
+        '<script>const s = "https://x.example/"; // import</script>',
+        '<script>const s = "https://x.example/"; /* import */</script>',
+        "<script>import(`${base}/m.js`); import(`https://x.example/${name}.js`);</script>",
+        '<script type="module">import x from /* "https://x.example/" */ "./x.js";</script>',
+        '<script type="module">import x /* from "https://x.example/" */ from "./x.js";</script>',
+        '<script type="module">export { a } from "./a.js"; export default "https://x.example/";'
+        "</script>",
         '<script type="importmap">{"imports": {"lib": "./lib.js"}}</script>',
         '<script type="importmap">{"scopes": {"https://x.example/": {"lib": "./lib.js"}}}</script>',
         '<script type="importmap">{"imports": {"lib": 7}, "scopes": {"/a/": []}}</script>',
@@ -527,6 +596,17 @@ def test_a_css_escape_naming_no_character_reads_as_the_replacement_character(
     assert check(page, capsys) == (
         1,
         [f"{page}: CSS in <style> loads https://example.com/\ufffd\ufffd.png from the network"],
+    )
+
+
+def test_a_script_escape_naming_no_character_reads_as_the_replacement_character(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    markup = r'<script>import("//x.example/\uD83D\uDE00\uD800\u{110000}.js");</script>'
+    page = write_page(tmp_path / "overview.html", make_page(body=markup))
+    assert check(page, capsys) == (
+        1,
+        [f"{page}: <script> imports //x.example/\U0001f600\ufffd\ufffd.js from the network"],
     )
 
 

@@ -17,14 +17,19 @@ nothing over the network: no remote URL in
   attribute that may name a resource (``fill``, ``stroke``, ``filter``, ``mask``,
   ``clip-path``, ``marker-start``, ``marker-mid`` or ``marker-end``), read with its escapes
   decoded;
-- a ``<script>``'s static imports: ``import … from "<url>"``, ``import "<url>"`` and
-  ``import("<url>")``, in single or double quotes;
+- a ``<script>``'s static imports and re-exports: ``import … from "<url>"``, ``import "<url>"``,
+  ``import("<url>")`` and ``export … from "<url>"``, the specifier in single or double quotes or
+  in backticks without a ``${``, with comments allowed between the tokens, read with its escapes
+  (``\\xXX``, ``\\uXXXX``, ``\\u{…}``, legacy octal and line continuations) decoded and
+  reported decoded;
 - a URL value in a ``<script type="importmap">``'s JSON, under ``imports`` or in one of its
   ``scopes``;
 - the page an ``<iframe srcdoc>`` holds, checked the same way.
 
 Only those static forms of a script are read: a URL a script builds, decodes or fetches at run
-time isn't found, so a page's scripts mustn't fetch from the network at all.
+time isn't found, so a page's scripts mustn't fetch from the network at all. A form written
+inside a comment or another string counts too, though a comment between one form's own tokens
+is read past.
 
 A URL is judged as a browser parses it: stripped of C0 controls and spaces at either end, with
 tabs and newlines removed and backslashes read as slashes, it's remote when it starts with
@@ -130,11 +135,51 @@ IMAGE_SET_ARGUMENT = re.compile(r""""([^"]*)"|'([^']*)'|\((?:"[^"]*"|'[^']*'|[^(
 """A string in an ``image-set()``'s arguments, its text in the first or second group, or a
 parenthesised function's arguments, matched only to skip the strings inside them."""
 
-SCRIPT_IMPORT = re.compile(
-    r"""(?<![\w$.])import(?![\w$])\s*(?:\(\s*|[\w$*{}\s,]*?(?<![\w$])from\s*)?(["'])(.*?)\1"""
+JS_GAP = r"(?:\s|/\*[\s\S]*?\*/|//[^\n\r\u2028\u2029]*+)*+"
+"""Whitespace and comments between a script's tokens, ``/* … */`` and ``// …`` alike."""
+
+JS_FROM = r"(?:[\w$*{}\s,]|/\*[\s\S]*?\*/|//[^\n\r\u2028\u2029]*+)*?(?<![\w$])from" + JS_GAP
+"""The bindings of an import or re-export up to its ``from`` and the gap after it, such as
+`` * as ns from `` or `` { a /* b */ } from ``."""
+
+JS_STRING = (
+    r""""(?:\\(?:\r\n|[\s\S])|[^"\\\n\r])*"|'(?:\\(?:\r\n|[\s\S])|[^'\\\n\r])*'"""
+    r"|`(?:\\[\s\S]|\$(?!\{)|[^`\\$])*`"
 )
-"""A static import in a script, its URL in the second group: ``import … from "<url>"``,
-``import "<url>"`` or ``import("<url>")``, in single or double quotes, on one line."""
+"""A script's string literal with its quotes: in double or single quotes, line continuations
+included, or in backticks without a ``${`` substitution."""
+
+SCRIPT_IMPORT = re.compile(
+    rf"(?<![\w$.])(?:import(?![\w$]){JS_GAP}(?:\({JS_GAP}|{JS_FROM})?|export(?![\w$]){JS_FROM})"
+    rf"(?P<literal>{JS_STRING})"
+)
+"""A static import or re-export in a script, its specifier's literal in the ``literal`` group:
+``import … from "<url>"``, ``import "<url>"``, ``import("<url>")`` and ``export … from
+"<url>"``, with comments allowed between the tokens."""
+
+JS_ESCAPE = re.compile(
+    r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|u\{([0-9a-fA-F]+)\}"
+    r"|([0-3][0-7]{0,2}|[4-7][0-7]?)|(\r\n|[\s\S]))"
+)
+"""An escape in a script's string: the hex digits of a ``\\xXX``, ``\\uXXXX`` or ``\\u{…}`` in the
+first, second or third group, the digits of a legacy octal escape in the fourth, or the escaped
+character, a line terminator included, in the fifth."""
+
+JS_CHARACTER_ESCAPES = {
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "v": "\v",
+    "\n": "",
+    "\r": "",
+    "\r\n": "",
+    "\u2028": "",
+    "\u2029": "",
+}
+"""What a script's escaped character stands for where it isn't itself: a control character, or
+nothing for a line continuation."""
 
 type Tag = tuple[str, dict[str, str]]
 """A start tag: its name, and its attributes' values by name, empty for one without a value."""
@@ -297,9 +342,32 @@ def find_script_urls(script: Script) -> list[str]:
 
 
 def find_imports(js: str) -> list[str]:
-    """The URL of each static import in the script ``js``, in order: ``import … from "<url>"``,
-    ``import "<url>"`` and ``import("<url>")``."""
-    return [match.group(2) for match in SCRIPT_IMPORT.finditer(js)]
+    """The specifier of each static import or re-export in the script ``js``, in order, with its
+    escapes decoded: ``import … from "<url>"``, ``import "<url>"``, ``import("<url>")`` and
+    ``export … from "<url>"``."""
+    return [decode_js_string(match["literal"][1:-1]) for match in SCRIPT_IMPORT.finditer(js)]
+
+
+def decode_js_string(text: str) -> str:
+    """The value of the script string literal whose text between its quotes is ``text``: its
+    escapes decoded, a surrogate pair read as the character it names and a lone surrogate as
+    U+FFFD."""
+    decoded = JS_ESCAPE.sub(decode_js_escape, text)
+    return decoded.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+def decode_js_escape(escape: re.Match[str]) -> str:
+    """The text the script string's ``escape`` stands for: the code point its hex or octal digits
+    name, U+FFFD for one past the last code point, a control character, nothing for a line
+    continuation, or the character it escapes."""
+    hex_digits = escape.group(1) or escape.group(2) or escape.group(3)
+    if hex_digits is not None:
+        code = int(hex_digits, 16)
+        return chr(code) if code <= MAX_CODE_POINT else "\ufffd"
+    octal_digits = escape.group(4)
+    if octal_digits is not None:
+        return chr(int(octal_digits, 8))
+    return JS_CHARACTER_ESCAPES.get(escape.group(5), escape.group(5))
 
 
 def find_import_map_urls(text: str) -> list[str]:

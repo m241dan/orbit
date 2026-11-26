@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- `check_overview.py` reads more static script loads: `export … from "<url>"` re-exports,
+  specifiers in backticks without `${`, comments between the tokens, and a specifier's `\xXX`,
+  `\uXXXX`, `\u{…}`, legacy octal escapes and line continuations, decoded before the remoteness
+  test and in the problem, so `import /*x*/ "\x68ttps://…"` fails as `<script> imports https://…
+  from the network` ([The overview skill](skills/overview.md)).
+
 - `tests/test_trigger_keys.py` holds that while typing, `ctrl+a`, `ctrl+d` and `ctrl+u` edit the
   prompt and fire no trigger, and that in normal mode each fires its own ([Keys](tui/keys.md)).
 

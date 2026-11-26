@@ -84,7 +84,9 @@ included; in a meta refresh's URL; in a CSS `url(...)`, `@import` or string argu
 `image-set()`, escapes decoded, whether in a `<style>`, a `style` attribute or inline SVG's `fill`,
 `stroke`, `filter`, `mask`, `clip-path`, `marker-start`, `marker-mid` or `marker-end` attribute, so
 `<rect fill="url(https://…#g)">` counts; in a `<script>`'s static `import … from "<url>"`,
-`import "<url>"` or `import("<url>")`, in single or double quotes; in a URL value of a
+`import "<url>"`, `import("<url>")` or `export … from "<url>"`, in single or double quotes or
+backticks without `${`, comments between the tokens and escapes such as `\x68` decoded, so
+``import(/**/`\x68ttps://…`)`` counts; in a URL value of a
 `<script type="importmap">`'s `imports` or `scopes`; or in the page an `<iframe srcdoc>` holds.
 Only those static forms of a script are checked, so a URL a script builds or fetches at run time
 passes the checker but still breaks the page offline: don't fetch from the network in scripts. A URL is judged
