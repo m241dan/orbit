@@ -266,3 +266,136 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
     contract = _contract("Only telemetry uses OpenTelemetry")
     assert contract["forbidden_modules"] == ["opentelemetry"]
     assert _top_level() - set(contract["source_modules"]) == {"orbit.telemetry"}
+
+
+FUNCTION_NAMES = TESTS / "function_names.toml"
+"""The verbs a function's name may start with, and the baseline of the noun names orbit's
+functions had when the ratchet began, which may only shrink."""
+QUESTION_PREFIXES = ("is_", "has_", "can_")
+"""What a predicate's name may start with instead of a verb."""
+HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")
+"""What the names of the hooks Textual calls by name start with."""
+HOOK_NAMES = frozenset({"compose", "render", "main", "utcoffset", "dst", "tzname", "fromutc"})
+"""The names a framework or the standard library calls a function by, which orbit can't choose."""
+PROPERTY_DECORATORS = frozenset({"property", "cached_property", "setter", "deleter"})
+"""The decorators that make a function a property, whose name is a noun."""
+
+
+def _function_names_config() -> dict[str, list[str]]:
+    """The verbs and noun baseline in ``function_names.toml``."""
+    config: dict[str, list[str]] = tomllib.loads(FUNCTION_NAMES.read_text())
+    return config
+
+
+def _decorator_name(decorator: ast.expr) -> str:
+    """The last part of ``decorator``'s dotted name, as ``setter`` for ``@title.setter``."""
+    match decorator:
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            return name
+    return ""
+
+
+def _is_named_by_its_caller(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether ``function``'s name isn't orbit's to choose as a verb: a dunder method, a
+    property, or a hook a framework calls by name."""
+    bare = function.name.lstrip("_")
+    return (
+        (function.name.startswith("__") and function.name.endswith("__"))
+        or any(_decorator_name(d) in PROPERTY_DECORATORS for d in function.decorator_list)
+        or bare.startswith(HOOK_PREFIXES)
+        or bare in HOOK_NAMES
+    )
+
+
+def _chosen_function_names(source: str) -> set[str]:
+    """The names of the functions the Python ``source`` defines whose names orbit chooses."""
+    return {
+        node.name
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and not _is_named_by_its_caller(node)
+    }
+
+
+def _is_verb_named(name: str, verbs: frozenset[str]) -> bool:
+    """Whether ``name``, past its leading underscores, starts with one of ``verbs`` or asks a
+    question."""
+    bare = name.lstrip("_")
+    return bare.startswith(QUESTION_PREFIXES) or bare.split("_")[0] in verbs
+
+
+def _noun_names(names: set[str], verbs: frozenset[str]) -> set[str]:
+    """The ones of ``names`` that don't start with one of ``verbs`` or ask a question."""
+    return {name for name in names if not _is_verb_named(name, verbs)}
+
+
+def _misnamed(names: set[str], verbs: frozenset[str], baseline: set[str]) -> list[str]:
+    """The ones of ``names`` that start with none of ``verbs``, nor ask a question, and that
+    the noun ``baseline`` doesn't list, in order."""
+    return sorted(_noun_names(names, verbs) - baseline)
+
+
+def _stale(names: set[str], verbs: frozenset[str], baseline: set[str]) -> list[str]:
+    """The noun names the ``baseline`` lists that aren't among the noun names of ``names``, as
+    ``verbs`` tell them, in order."""
+    return sorted(baseline - _noun_names(names, verbs))
+
+
+def _source_function_names() -> set[str]:
+    """The names orbit chooses of the functions under ``src/orbit``."""
+    return {
+        name for path in SOURCE.rglob("*.py") for name in _chosen_function_names(path.read_text())
+    }
+
+
+def test_every_function_orbit_names_starts_with_a_verb_unless_the_baseline_lists_it() -> None:
+    config = _function_names_config()
+    misnamed = _misnamed(_source_function_names(), frozenset(config["verbs"]), set(config["nouns"]))
+    assert not misnamed, (
+        f"{', '.join(misnamed)} should start with a verb from {FUNCTION_NAMES.name}, "
+        f"or with {', '.join(QUESTION_PREFIXES)}"
+    )
+
+
+def test_the_noun_baseline_lists_only_noun_names_still_in_use() -> None:
+    config = _function_names_config()
+    stale = _stale(_source_function_names(), frozenset(config["verbs"]), set(config["nouns"]))
+    assert not stale, f"drop {', '.join(stale)} from the nouns in {FUNCTION_NAMES.name}"
+
+
+EXAMPLE_FUNCTIONS = (
+    "class Panel:\n"
+    "    def __init__(self) -> None: ...\n"
+    "    @property\n"
+    "    def title(self) -> str: ...\n"
+    "    @title.setter\n"
+    "    def title(self, value: str) -> None: ...\n"
+    "    @functools.cached_property\n"
+    "    def rows(self) -> int: ...\n"
+    "    def compose(self) -> None: ...\n"
+    "    def on_mount(self) -> None: ...\n"
+    "    def _watch_depth(self) -> None: ...\n"
+    "    def action_quit(self) -> None: ...\n"
+    "    @staticmethod\n"
+    "    def depth_labels() -> list[str]: ...\n"
+    "def label_depths() -> list[str]: ...\n"
+    "def is_ready() -> bool: ...\n"
+    "async def _depth_choice() -> int:\n"
+    "    def picked() -> None: ...\n"
+    "def _find_changed_from() -> None: ...\n"
+)
+"""Functions named every way the ratchet tells apart, three of them nouns."""
+EXAMPLE_VERBS = frozenset({"label", "find"})
+"""The verbs :data:`EXAMPLE_FUNCTIONS` may start with."""
+
+
+def test_a_newly_added_noun_named_function_fails_however_it_is_defined() -> None:
+    names = _chosen_function_names(EXAMPLE_FUNCTIONS)
+    misnamed = _misnamed(names, EXAMPLE_VERBS, {"depth_labels"})
+    assert misnamed == ["_depth_choice", "picked"]
+
+
+def test_a_baseline_entry_no_longer_a_noun_named_function_is_stale() -> None:
+    names = _chosen_function_names(EXAMPLE_FUNCTIONS)
+    stale = _stale(names, EXAMPLE_VERBS, {"depth_labels", "find_changed_from", "depth_gone"})
+    assert stale == ["depth_gone", "find_changed_from"]

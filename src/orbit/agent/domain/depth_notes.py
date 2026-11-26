@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from itertools import product
 from typing import get_args
 
-from orbit.agent.domain.roles import depth_note
+from orbit.agent.domain.roles import word_depth_note
 from orbit.protocol import PlannerDepth
 
 
@@ -27,7 +27,7 @@ def change_depth(notes: DepthNotes, depth: PlannerDepth) -> DepthNotes:
     it heard, in place of any pending; nothing pending before its first prompt, or once
     ``depth`` is the one it heard."""
     heard = notes.heard
-    pending = None if heard is None or heard == depth else depth_note(heard, depth)
+    pending = None if heard is None or heard == depth else word_depth_note(heard, depth)
     return replace(notes, pending=pending)
 
 
@@ -50,13 +50,13 @@ def place_depth_note(
     return (*notes[:at], *added, *notes[at + 1 :])
 
 
-def restored_depth(notes: Sequence[str], in_effect: PlannerDepth) -> DepthNotes:
+def restore_depth_notes(notes: Sequence[str], in_effect: PlannerDepth) -> DepthNotes:
     """What a restored planner conversation still to hear ``notes`` has heard of its depth: the
     note of a change to its depth among them pending, if there's one, having heard the depth
     that note changes from, else ``in_effect``, the depth the restored session asks at, as a
     note says it heard another."""
     changes = [
-        DepthNotes(heard, note) for note in notes if (heard := _changed_from(note)) is not None
+        DepthNotes(heard, note) for note in notes if (heard := _find_changed_from(note)) is not None
     ]
     return changes[-1] if changes else DepthNotes(in_effect)
 
@@ -64,16 +64,16 @@ def restored_depth(notes: Sequence[str], in_effect: PlannerDepth) -> DepthNotes:
 def drop_depth_notes(notes: Sequence[str]) -> tuple[str, ...]:
     """``notes`` without those of a change to the planner's depth, in order, for a fresh
     conversation, which hears its depth from its instructions."""
-    return tuple(note for note in notes if _changed_from(note) is None)
+    return tuple(note for note in notes if _find_changed_from(note) is None)
 
 
-def _changed_from(note: str) -> PlannerDepth | None:
+def _find_changed_from(note: str) -> PlannerDepth | None:
     """The depth ``note`` says the planner's changed from, if it's the note of such a change."""
     return next(
         (
             heard
             for heard, depth in product(get_args(PlannerDepth), repeat=2)
-            if depth_note(heard, depth) == note
+            if word_depth_note(heard, depth) == note
         ),
         None,
     )

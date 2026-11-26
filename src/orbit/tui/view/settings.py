@@ -134,7 +134,7 @@ class ReportedDepth:
     default: PlannerDepth
 
 
-def depth_labels(depth: ReportedDepth) -> list[str]:
+def label_depths(depth: ReportedDepth) -> list[str]:
     """The labels the depth picker shows for ``DEPTH_OPTIONS``, in the same order, the default
     naming the depth it gives, as in ``default (product)``. While nothing is picked, that is the
     depth in effect, which an older backend reports even where its ``default`` reads wrong."""
@@ -144,12 +144,12 @@ def depth_labels(depth: ReportedDepth) -> list[str]:
     ]
 
 
-def depth_choice(depth: ReportedDepth) -> int:
+def find_depth_choice(depth: ReportedDepth) -> int:
     """The index of ``depth``'s pick among ``DEPTH_OPTIONS``."""
     return DEPTH_OPTIONS.index(depth.picked)
 
 
-def picked_depth(index: int) -> PlannerDepth | None:
+def pick_depth_option(index: int) -> PlannerDepth | None:
     """The depth of option ``index`` of the depth picker, none for the default."""
     return DEPTH_OPTIONS[index]
 
@@ -274,5 +274,7 @@ class Pickers:
         """Open the depth picker on ``depth``'s pick and call ``then`` with the depth picked,
         none for the default."""
         self._view.pick_depth(
-            depth_labels(depth), depth_choice(depth), lambda index: then(picked_depth(index))
+            label_depths(depth),
+            find_depth_choice(depth),
+            lambda index: then(pick_depth_option(index)),
         )

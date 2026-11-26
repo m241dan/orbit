@@ -11,7 +11,7 @@ import pytest
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
-from orbit.agent.domain.roles import Role, depth_note
+from orbit.agent.domain.roles import Role, word_depth_note
 from orbit.agent.domain.sessions import SavedConversation, SessionRecord
 from orbit.agent.domain.verification import steps_note
 from orbit.agent.external.built_in_roles import read_planner_depths
@@ -204,7 +204,7 @@ async def test_the_prompt_after_a_change_carries_its_note_first_and_the_one_afte
     await plan(session, "Go on.")
     await plan(session, "And then.")
     await session.close()
-    note = depth_note("technical", "product")
+    note = word_depth_note("technical", "product")
     assert prompts(launcher) == [f"{note}\n\nGo on.", "And then."]
 
 
@@ -221,14 +221,14 @@ async def test_a_change_made_as_the_planner_answers_is_heard_only_with_the_next_
     await plan(session, "And then.")
     await session.close()
     assert PlannerDepthChanged(depth="product", in_effect="product", default="technical") in events
-    note = depth_note("technical", "product")
+    note = word_depth_note("technical", "product")
     assert prompts(launcher) == ["Go on.", f"{note}\n\nAnd then."]
 
 
 @pytest.mark.parametrize(
     ("picks", "heard"),
     [
-        (("product", "behaviour"), f"{depth_note('technical', 'behaviour')}\n\nGo on."),
+        (("product", "behaviour"), f"{word_depth_note('technical', 'behaviour')}\n\nGo on."),
         (("product", "technical"), "Go on."),
     ],
     ids=["to another depth", "back to the depth last heard"],
@@ -260,7 +260,7 @@ async def test_a_depth_note_keeps_its_place_among_the_others_as_it_changes() -> 
     await pick(session, "behaviour")
     await plan(session, "Go on.")
     await session.close()
-    note = depth_note("technical", "behaviour")
+    note = word_depth_note("technical", "behaviour")
     assert prompts(launcher) == [f"First.\n\n{note}\n\nLast.\n\nGo on."]
 
 
@@ -469,13 +469,13 @@ async def prompt_restored(record: SessionRecord, picks: tuple[PlannerDepth, ...]
 async def test_a_change_after_a_restore_is_heard_from_the_depth_last_heard() -> None:
     record = await saved_after(())
     prompt = await prompt_restored(record, ("product",))
-    assert prompt == f"{depth_note('behaviour', 'product')}\n\nGo on."
+    assert prompt == f"{word_depth_note('behaviour', 'product')}\n\nGo on."
 
 
 async def test_a_change_back_after_a_restore_drops_the_saved_depth_note() -> None:
     record = await saved_after(("product",))
     prompt = await prompt_restored(record, ("behaviour",))
-    assert record.planner_notes == (depth_note("behaviour", "product"),)
+    assert record.planner_notes == (word_depth_note("behaviour", "product"),)
     assert prompt == "Go on."
 
 
@@ -483,7 +483,7 @@ async def test_a_change_after_a_restore_replaces_the_saved_depth_note_in_its_pla
     record = await saved_after(("product",))
     noted = record.model_copy(update={"planner_notes": ("First.", *record.planner_notes, "Last.")})
     prompt = await prompt_restored(noted, ("technical",))
-    note = depth_note("behaviour", "technical")
+    note = word_depth_note("behaviour", "technical")
     assert prompt == f"First.\n\n{note}\n\nLast.\n\nGo on."
 
 
@@ -559,7 +559,7 @@ async def resume_lost(call: Call) -> TurnEndReason:
     ("depth", "heard"),
     [
         ("product", "And then."),
-        ("technical", f"{depth_note('product', 'technical')}\n\nAnd then."),
+        ("technical", f"{word_depth_note('product', 'technical')}\n\nAnd then."),
     ],
     ids=["back to the depth in effect", "to another depth"],
 )

@@ -4,7 +4,7 @@ the planner."""
 
 from collections.abc import Callable, Collection, Mapping
 
-from orbit.agent.domain.roles import Role, depth_in_effect
+from orbit.agent.domain.roles import Role, resolve_depth
 from orbit.agent.domain.runtimes import ModelAliases
 from orbit.agent.domain.sessions import resumed_settings
 from orbit.protocol import PLANNER, PlannerDepth, PlannerDepthChanged, Settings, SettingsChanged
@@ -104,12 +104,12 @@ class SessionSettings:
     @property
     def depth_in_effect(self) -> PlannerDepth:
         """The depth the planner asks at now: the one the session picks, else its role's."""
-        return self.in_effect(self._depth)
+        return self.resolve_depth(self._depth)
 
-    def in_effect(self, picked: PlannerDepth | None) -> PlannerDepth:
+    def resolve_depth(self, picked: PlannerDepth | None) -> PlannerDepth:
         """The depth the planner would ask at with ``picked`` picked: that one, else its role's,
-        as :func:`~orbit.agent.domain.roles.depth_in_effect` says."""
-        return depth_in_effect(picked, self._planner())
+        as :func:`~orbit.agent.domain.roles.resolve_depth` says."""
+        return resolve_depth(picked, self._planner())
 
     def pick_depth(self, depth: PlannerDepth | None) -> None:
         """Have the planner ask at ``depth`` from now on, or at its role's without one."""
@@ -118,16 +118,13 @@ class SessionSettings:
     @property
     def depth_default(self) -> PlannerDepth:
         """The depth the planner asks at with none picked: its role's."""
-        return self.in_effect(None)
+        return self.resolve_depth(None)
 
     def depth_changed(self) -> PlannerDepthChanged:
         """The event saying the depth the session picks for the planner is now its current one,
         with the depth it asks at and the one it would ask at with none picked."""
-        role = self._planner()
         return PlannerDepthChanged(
-            depth=self._depth,
-            in_effect=depth_in_effect(self._depth, role),
-            default=depth_in_effect(None, role),
+            depth=self._depth, in_effect=self.depth_in_effect, default=self.depth_default
         )
 
     def changed(self, role: str = PLANNER) -> SettingsChanged:

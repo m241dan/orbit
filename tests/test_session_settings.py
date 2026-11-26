@@ -1,9 +1,17 @@
 """Tests for the settings of the session open, by conversational role."""
 
+import pytest
+
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE, ModelAliases, starting_with
-from orbit.protocol import PLANNER, PlannerDepthChanged, Settings, SettingsChanged
+from orbit.protocol import (
+    PLANNER,
+    PlannerDepth,
+    PlannerDepthChanged,
+    Settings,
+    SettingsChanged,
+)
 
 GIVEN = Settings(model="opus", tool_access="restricted")
 SAVED = Settings(model="sonnet", tool_access="full")
@@ -153,7 +161,10 @@ def test_a_picked_depth_is_in_effect_over_the_roles() -> None:
 
 def test_the_depth_in_effect_of_another_pick_is_that_pick_else_the_roles() -> None:
     settings = SessionSettings(GIVEN, planner=technical_planner)
-    assert (settings.in_effect("product"), settings.in_effect(None)) == ("product", "technical")
+    assert (settings.resolve_depth("product"), settings.resolve_depth(None)) == (
+        "product",
+        "technical",
+    )
 
 
 def test_depth_changed_carries_the_pick_the_depth_in_effect_and_the_roles() -> None:
@@ -163,6 +174,19 @@ def test_depth_changed_carries_the_pick_the_depth_in_effect_and_the_roles() -> N
     assert unpicked == PlannerDepthChanged(depth=None, in_effect="technical", default="technical")
     assert settings.depth_changed() == PlannerDepthChanged(
         depth="behaviour", in_effect="behaviour", default="technical"
+    )
+
+
+@pytest.mark.parametrize("picked", [None, "product"])
+def test_depth_changed_reports_the_depth_in_effect_and_default_the_settings_do(
+    picked: PlannerDepth | None,
+) -> None:
+    settings = SessionSettings(GIVEN, planner=technical_planner)
+    settings.pick_depth(picked)
+    changed = settings.depth_changed()
+    assert (changed.in_effect, changed.default) == (
+        settings.depth_in_effect,
+        settings.depth_default,
     )
 
 

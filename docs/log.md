@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- The planner's depth functions are named with verbs (`find_depth_problems`, `resolve_depth`,
+  `word_depth_note`, `restore_depth_notes`, `label_depths`, `find_depth_choice`,
+  `pick_depth_option`, `SessionSettings.resolve_depth`), and `depth_changed` takes the depth in
+  effect and the default from the session's settings' one path. A ratchet contract fails on a new
+  function under `src/orbit` whose name starts with no verb, against a baseline of today's noun
+  names that only shrinks ([code types](development/code-types.md)).
 - The planner's default depth, `behaviour`, has one owner, `DEFAULT_PLANNER_DEPTH` in
   `orbit.protocol`, which the events' and snapshots' defaults and the roles' depth use, and the
   depth's config description lists the depths from `PlannerDepth`

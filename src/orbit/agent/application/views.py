@@ -270,7 +270,7 @@ class SessionViews:
             settings=record.role_settings.get(PLANNER, Settings()),
             role_settings=dict(record.role_settings),
             planner_depth=record.planner_depth,
-            planner_depth_in_effect=parts.settings.in_effect(record.planner_depth),
+            planner_depth_in_effect=parts.settings.resolve_depth(record.planner_depth),
             planner_depth_default=parts.settings.depth_default,
             busy={WORK_LANE: False, PLANNER_LANE: False},
             tasks=record.tasks,

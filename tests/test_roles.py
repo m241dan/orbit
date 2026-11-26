@@ -14,16 +14,16 @@ from orbit.agent.domain.roles import (
     ServerGrant,
     built_in_roles,
     check_enabled,
-    depth_in_effect,
-    depth_note,
     disabled_roles,
     edits_files,
     enabled_roles,
     load_built_in_roles,
     names_file,
     old_tools_problems,
+    resolve_depth,
     role_setting,
     role_task,
+    word_depth_note,
 )
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.tools import ORBIT_TOOLS, PROPOSE_TASK, orbit_tool_grant
@@ -558,18 +558,18 @@ def test_the_depth_in_effect_is_the_pick_else_the_roles_else_behaviour(
     picked: PlannerDepth | None, configured: PlannerDepth | None, expected: PlannerDepth
 ) -> None:
     role = PLANNER_ROLE.model_copy(update={"depth": configured})
-    assert depth_in_effect(picked, role) == expected
+    assert resolve_depth(picked, role) == expected
 
 
 @pytest.mark.parametrize(("picked", "expected"), [("product", "product"), (None, "behaviour")])
 def test_without_a_planners_role_the_depth_in_effect_is_the_pick_else_behaviour(
     picked: PlannerDepth | None, expected: PlannerDepth
 ) -> None:
-    assert depth_in_effect(picked, None) == expected
+    assert resolve_depth(picked, None) == expected
 
 
 def test_the_depth_note_names_the_depth_last_heard_and_the_new_one() -> None:
-    assert depth_note("behaviour", "product") == (
+    assert word_depth_note("behaviour", "product") == (
         "The user changed your depth from behaviour to product: from now on, ask as the Depth "
         "section of your instructions says. Decisions already made stand."
     )

@@ -502,7 +502,7 @@ ONLY_THE_PLANNER = "depth applies only to the planner"
 """Why a depth on any role but the planner is refused."""
 
 
-def depth_problems(roles: Mapping[str, Role]) -> list[str]:
+def find_depth_problems(roles: Mapping[str, Role]) -> list[str]:
     """Why each of ``roles`` but the planner that sets a depth is refused, naming it: depth
     applies only to the planner."""
     return [
@@ -512,13 +512,13 @@ def depth_problems(roles: Mapping[str, Role]) -> list[str]:
     ]
 
 
-def depth_in_effect(picked: PlannerDepth | None, role: Role | None) -> PlannerDepth:
+def resolve_depth(picked: PlannerDepth | None, role: Role | None) -> PlannerDepth:
     """The depth the planner, in ``role``, if it has one, asks at: the one ``picked``, else its
     role's, else :data:`DEFAULT_PLANNER_DEPTH`."""
     return picked or (role.depth if role else None) or DEFAULT_PLANNER_DEPTH
 
 
-def depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:
+def word_depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:
     """What the planner is told as its depth changes from ``heard``, the one it last heard, to
     ``depth``."""
     return (

@@ -31,7 +31,7 @@ from orbit.agent.domain.roles import (
     ROLE_TABLES,
     Role,
     RoleName,
-    depth_problems,
+    find_depth_problems,
     old_tools_problems,
 )
 from orbit.agent.domain.runtimes import UNCHECKED, RuntimeRules, knows_runtime, unknown_runtime
@@ -476,7 +476,7 @@ def _check_personal(roles: Mapping[str, Role], personal: Collection[str]) -> Non
 def _role_problems(roles: Mapping[str, Role]) -> list[str]:
     """Why ``roles`` are refused together, as the project file's roles are: their clashes, then
     each role but the planner that sets a depth."""
-    return role_clashes(roles) + depth_problems(roles)
+    return role_clashes(roles) + find_depth_problems(roles)
 
 
 def _resolved(

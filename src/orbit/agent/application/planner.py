@@ -35,7 +35,7 @@ from orbit.agent.domain.depth_notes import (
     drop_depth_notes,
     hear_depth,
     place_depth_note,
-    restored_depth,
+    restore_depth_notes,
 )
 from orbit.agent.domain.endings import timeout_ending
 from orbit.agent.domain.machine import append_machine_line
@@ -188,7 +188,7 @@ class PlannerChat:
         self._saved = conversation_id
         self._notes = [*self._notes, *notes]
         if self._role == PLANNER:
-            self._depth_notes = restored_depth(notes, self._desk.planner_depth_in_effect())
+            self._depth_notes = restore_depth_notes(notes, self._desk.planner_depth_in_effect())
 
     @property
     def notes(self) -> tuple[str, ...]:

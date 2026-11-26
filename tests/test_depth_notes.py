@@ -10,13 +10,13 @@ from orbit.agent.domain.depth_notes import (
     drop_depth_notes,
     hear_depth,
     place_depth_note,
-    restored_depth,
+    restore_depth_notes,
 )
-from orbit.agent.domain.roles import depth_note
+from orbit.agent.domain.roles import word_depth_note
 from orbit.protocol import PlannerDepth
 
-TO_PRODUCT = depth_note("behaviour", "product")
-TO_TECHNICAL = depth_note("behaviour", "technical")
+TO_PRODUCT = word_depth_note("behaviour", "product")
+TO_TECHNICAL = word_depth_note("behaviour", "technical")
 
 
 @pytest.mark.parametrize(
@@ -85,8 +85,8 @@ def test_the_pending_note_takes_its_place_among_the_notes(
         ((), DepthNotes("product")),
         (("Record moved.",), DepthNotes("product")),
         (
-            ("Record moved.", depth_note("technical", "product")),
-            DepthNotes("technical", depth_note("technical", "product")),
+            ("Record moved.", word_depth_note("technical", "product")),
+            DepthNotes("technical", word_depth_note("technical", "product")),
         ),
     ],
     ids=["no notes", "no depth note", "a depth note"],
@@ -94,7 +94,7 @@ def test_the_pending_note_takes_its_place_among_the_notes(
 def test_a_restored_planner_last_heard_the_depth_its_depth_note_is_from_else_the_one_in_effect(
     notes: tuple[str, ...], expected: DepthNotes
 ) -> None:
-    assert restored_depth(notes, "product") == expected
+    assert restore_depth_notes(notes, "product") == expected
 
 
 @pytest.mark.parametrize(
@@ -103,7 +103,10 @@ def test_a_restored_planner_last_heard_the_depth_its_depth_note_is_from_else_the
         ((), ()),
         (("Record moved.", "Steps changed."), ("Record moved.", "Steps changed.")),
         (("Record moved.", TO_PRODUCT, "Steps changed."), ("Record moved.", "Steps changed.")),
-        ((TO_PRODUCT, "Record moved.", depth_note("product", "technical")), ("Record moved.",)),
+        (
+            (TO_PRODUCT, "Record moved.", word_depth_note("product", "technical")),
+            ("Record moved.",),
+        ),
     ],
     ids=["no notes", "no depth note", "a depth note", "several depth notes"],
 )

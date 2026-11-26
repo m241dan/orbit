@@ -6,6 +6,7 @@ covers:
   - pyproject.toml
   - .orbit/skills/layers/SKILL.md
   - tests/test_contracts.py
+  - tests/function_names.toml
 ---
 
 # Code types
@@ -47,3 +48,14 @@ get it, with where new ports, adapters, messages and tests go.
 
 A change that adds a package or an outside dependency adds its contract. Test modules never
 import each other, which `tests/test_contracts.py` holds.
+
+## Function names
+
+Functions are named with verbs and predicates as questions, as the `code-style` skill says. A
+ratchet in `tests/test_contracts.py` holds every function under `src/orbit`, read with `ast`, to
+a name whose first word, past any leading underscores, is one of the verbs in
+`tests/function_names.toml`, or that starts with `is_`, `has_` or `can_`. Dunder methods,
+properties and the hooks a framework calls by name (Textual's `on_*`, `watch_*`, `action_*`,
+`compose` and the like, `tzinfo`'s methods, `main`) are exempt. The same file's `nouns` are the
+baseline of the noun names orbit had when the ratchet began: a new noun name fails, and so does a
+baseline entry no function has any more, so the baseline only shrinks as functions are renamed.

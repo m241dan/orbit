@@ -13,17 +13,17 @@ from orbit.tui.view.settings import (
     ROLE_TITLE,
     TOOL_ACCESS_TITLE,
     ReportedDepth,
-    depth_choice,
-    depth_labels,
     effort_choices,
     effort_label,
     effort_labels,
+    find_depth_choice,
+    label_depths,
     level_choices,
     level_labels,
     model_choice_label,
     model_choices,
     model_options,
-    picked_depth,
+    pick_depth_option,
     picked_effort,
     picked_level,
     picked_model,
@@ -55,25 +55,27 @@ def test_the_depth_picker_is_titled_depth() -> None:
 
 
 def test_depth_labels_name_the_defaults_depth_beside_default_when_none_is_picked() -> None:
-    labels = depth_labels(ReportedDepth(picked=None, in_effect="product", default="product"))
+    labels = label_depths(ReportedDepth(picked=None, in_effect="product", default="product"))
     assert labels == ["default (product)", "technical", "behaviour", "product"]
 
 
 def test_depth_labels_name_the_defaults_depth_beside_default_while_a_depth_is_picked() -> None:
-    labels = depth_labels(
+    labels = label_depths(
         ReportedDepth(picked="technical", in_effect="technical", default="product")
     )
     assert labels == ["default (product)", "technical", "behaviour", "product"]
 
 
 def test_depth_choice_marks_the_pick_and_default_when_none_is_picked() -> None:
-    assert depth_choice(ReportedDepth(picked=None, in_effect="product", default="product")) == 0
+    assert (
+        find_depth_choice(ReportedDepth(picked=None, in_effect="product", default="product")) == 0
+    )
     picked = ReportedDepth(picked="behaviour", in_effect="behaviour", default="product")
-    assert depth_choice(picked) == 2
+    assert find_depth_choice(picked) == 2
 
 
 def test_picked_depth_is_none_for_default_and_the_depth_otherwise() -> None:
-    assert [picked_depth(index) for index in range(4)] == [
+    assert [pick_depth_option(index) for index in range(4)] == [
         None,
         "technical",
         "behaviour",
