@@ -49,6 +49,7 @@ per problem:
 | It has no `<title>` outside inline SVG holding more than whitespace | `has no <title>` |
 | An attribute loads a remote URL (see below) | `<script src> loads https://cdn… from the network` |
 | A CSS `url(...)`, `@import` or string argument of `image-set()` or `-webkit-image-set()` in a `<style>` or `style` attribute does, read with its escapes decoded, so `url(\68ttps://…)` counts | `CSS in <style> loads https://… from the network` |
+| An SVG presentation attribute that may name a resource, `fill`, `stroke`, `filter`, `mask`, `clip-path`, `marker-start`, `marker-mid` or `marker-end`, does, its value read as CSS after the `style` attributes; `fill="url(#g)"` and `fill="red"` pass | `CSS in <rect fill> loads https://… from the network` |
 | The page an `<iframe srcdoc>` holds loads one, checked the same way | `in <iframe srcdoc>, <img src> loads https://… from the network` |
 | A required id is missing | `has no element with id overview-reference` |
 

@@ -13,7 +13,9 @@ nothing over the network: no remote URL in
 - the URL of a ``<meta http-equiv="refresh">``'s ``content``, after its delay and a ``;``, ``,``
   or whitespace;
 - a CSS ``url(...)``, ``@import`` or string argument of ``image-set()`` or
-  ``-webkit-image-set()``, in a ``<style>`` or a ``style`` attribute, read with its escapes
+  ``-webkit-image-set()``, in a ``<style>``, a ``style`` attribute or an SVG presentation
+  attribute that may name a resource (``fill``, ``stroke``, ``filter``, ``mask``,
+  ``clip-path``, ``marker-start``, ``marker-mid`` or ``marker-end``), read with its escapes
   decoded;
 - the page an ``<iframe srcdoc>`` holds, checked the same way.
 
@@ -75,6 +77,12 @@ SOURCE_SET_ATTRIBUTES = frozenset({"srcset", "imagesrcset"})
 
 REFERENCE_ATTRIBUTES = frozenset({"href", "xlink:href"})
 """The attributes that load the URL they hold on every element but a link out."""
+
+PRESENTATION_ATTRIBUTES = frozenset(
+    {"fill", "stroke", "filter", "mask", "clip-path", "marker-start", "marker-mid", "marker-end"}
+)
+"""The SVG presentation attributes whose CSS value may name a resource document by ``url(...)``,
+read as CSS on any element."""
 
 LINKS_OUT = frozenset({"a", "area"})
 """The elements whose ``href`` is a link out, followed only when clicked."""
@@ -234,7 +242,8 @@ def find_tag_loads(tag: str, attrs: dict[str, str]) -> list[str]:
 
 def find_css_loads(page: PageReader) -> list[str]:
     """Each URL the CSS in ``page`` loads over the network, as a problem naming where: the
-    ``<style>`` elements' first, then the ``style`` attributes'."""
+    ``<style>`` elements' first, then the ``style`` attributes', then the SVG presentation
+    attributes'."""
     return [
         f"CSS in {where} loads {show_url(url)} from the network"
         for where, css in list_styles(page)
@@ -262,10 +271,22 @@ def show_url(url: str) -> str:
 
 def list_styles(page: PageReader) -> list[tuple[str, str]]:
     """Each piece of CSS in ``page`` with where it is: the ``<style>`` elements' first, then the
-    ``style`` attributes', each named by its tag."""
+    ``style`` attributes', each named by its tag, then the SVG presentation attributes', in tag
+    and then attribute order, each named by its tag and attribute, such as ``<rect fill>``."""
     styles = [("<style>", style) for style in page.styles]
     inline = [(f"<{tag} style>", attrs["style"]) for tag, attrs in page.tags if "style" in attrs]
-    return [*styles, *inline]
+    return [*styles, *inline, *list_presentation_styles(page)]
+
+
+def list_presentation_styles(page: PageReader) -> list[tuple[str, str]]:
+    """Each SVG presentation attribute's CSS in ``page``, in tag and then attribute order, named
+    by its tag and attribute, such as ``<rect fill>``."""
+    return [
+        (f"<{tag} {name}>", value)
+        for tag, attrs in page.tags
+        for name, value in attrs.items()
+        if name in PRESENTATION_ATTRIBUTES
+    ]
 
 
 def list_sources(tag: str, attrs: dict[str, str]) -> list[tuple[str, str]]:

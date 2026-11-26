@@ -73,16 +73,19 @@ it doesn't fail the run.
 ## Before completing
 
 Run the skill's checker, `scripts/check_overview.py`: read it with `read_skill`, copy it outside
-the project, and run it with `python check_overview.py docs/overview.html` from the project's
-root. It prints one line per problem: a missing page, one over 5 MB, one without a `<title>`
-(one inside an inline `<svg>`, or holding only whitespace, doesn't count), a missing required
-id, or anything loaded from the network. A network load is a remote URL in a `src`, `poster`,
-`data` or `background` attribute; in any candidate of a `srcset` or `imagesrcset`; in an `href`
-or `xlink:href` on any element but `<a>` and `<area>`, inline SVG's `<image>`, `<use>` and
-`<feImage>` included; in a meta refresh's URL; in a CSS `url(...)`, `@import` or string argument
-of `image-set()`, escapes decoded; or in the page an `<iframe srcdoc>` holds. A URL is judged as
-a browser parses it: with C0 controls and spaces stripped from its ends, tabs and newlines
+the project, and run it with `python check_overview.py docs/overview.html` from the project's root.
+It prints one line per problem: a missing page, one over 5 MB, one without a `<title>` (one inside
+an inline `<svg>`, or holding only whitespace, doesn't count), a missing required id, or anything
+loaded from the network. A network load is a remote URL in a `src`, `poster`, `data` or
+`background` attribute; in any candidate of a `srcset` or `imagesrcset`; in an `href` or
+`xlink:href` on any element but `<a>` and `<area>`, inline SVG's `<image>`, `<use>` and `<feImage>`
+included; in a meta refresh's URL; in a CSS `url(...)`, `@import` or string argument of
+`image-set()`, escapes decoded, whether in a `<style>`, a `style` attribute or inline SVG's `fill`,
+`stroke`, `filter`, `mask`, `clip-path`, `marker-start`, `marker-mid` or `marker-end` attribute, so
+`<rect fill="url(https://…#g)">` counts; or in the page an `<iframe srcdoc>` holds. A URL is judged
+as a browser parses it: with C0 controls and spaces stripped from its ends, tabs and newlines
 removed and `\` read as `/`, it's remote when it starts with `//` or its scheme is `http` or
 `https`, slashes or not, so `ht&#9;tps://…`, `\\host/…` and `https:host/…` count. Local paths,
-`data:` URIs and `#fragment` references, such as `<use href="#icon">`, pass. Fix everything it reports and run it again until
-it passes. If it can't pass, give up with its output.
+`data:` URIs and `#fragment` references, such as `<use href="#icon">` and `fill="url(#g)"`, pass.
+Fix everything it reports and run it again until it passes. If it can't pass, give up with its
+output.

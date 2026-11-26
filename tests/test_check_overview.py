@@ -368,6 +368,38 @@ def test_a_page_missing_a_required_id_fails_naming_it(
             '<style>.a { background: image-set(url("a(1).png") 1x, "//x.example/b.png" 2x</style>',
             "CSS in <style> loads //x.example/b.png from the network",
         ),
+        (
+            '<svg><rect fill="url(https://cdn.example.com/p.svg#g)"/></svg>',
+            "CSS in <rect fill> loads https://cdn.example.com/p.svg#g from the network",
+        ),
+        (
+            '<svg><g filter="url(//cdn.example.com/f.svg#blur)"></g></svg>',
+            "CSS in <g filter> loads //cdn.example.com/f.svg#blur from the network",
+        ),
+        (
+            "<svg><path stroke='url(\"https://x.example/p.svg#s\")'/></svg>",
+            "CSS in <path stroke> loads https://x.example/p.svg#s from the network",
+        ),
+        (
+            '<svg><g mask="url(https://x.example/m.svg#m)"></g></svg>',
+            "CSS in <g mask> loads https://x.example/m.svg#m from the network",
+        ),
+        (
+            '<svg><g clip-path="url(https://x.example/c.svg#c)"></g></svg>',
+            "CSS in <g clip-path> loads https://x.example/c.svg#c from the network",
+        ),
+        (
+            '<svg><path marker-start="url(https://x.example/m.svg#a)"/></svg>',
+            "CSS in <path marker-start> loads https://x.example/m.svg#a from the network",
+        ),
+        (
+            '<svg><path marker-mid="url(https://x.example/m.svg#a)"/></svg>',
+            "CSS in <path marker-mid> loads https://x.example/m.svg#a from the network",
+        ),
+        (
+            r'<svg><path marker-end="url(\68ttps://x.example/m.svg#a)"/></svg>',
+            "CSS in <path marker-end> loads https://x.example/m.svg#a from the network",
+        ),
     ],
 )
 def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
@@ -407,6 +439,9 @@ def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
         '<style>.a { background: image-set(url("a.png") type("image/png") 1x); }</style>',
         '<img src="a\\b.png" alt="">',
         '<img src=" #frag" alt="">',
+        '<svg><rect fill="url(#g)"/></svg>',
+        '<svg><rect fill="red" stroke="none" filter="url(#blur)"/></svg>',
+        '<svg><path clip-path="url(#c)" mask="url(#m)" marker-end="url(#a)"/></svg>',
     ],
 )
 def test_local_and_inline_sources_and_links_out_pass(
@@ -438,6 +473,26 @@ def test_a_css_escape_naming_no_character_reads_as_the_replacement_character(
     assert check(page, capsys) == (
         1,
         [f"{page}: CSS in <style> loads https://example.com/\ufffd\ufffd.png from the network"],
+    )
+
+
+def test_css_in_svg_presentation_attributes_is_reported_after_style_attributes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    markup = (
+        '<svg><rect fill="url(//x.example/f.svg#a)" stroke="url(//x.example/s.svg#a)"'
+        ' style="filter: url(//x.example/style.svg#a)"/></svg>'
+        "<style>.a { background: url(//x.example/sheet.png); }</style>"
+    )
+    page = write_page(tmp_path / "overview.html", make_page(body=markup))
+    assert check(page, capsys) == (
+        1,
+        [
+            f"{page}: CSS in <style> loads //x.example/sheet.png from the network",
+            f"{page}: CSS in <rect style> loads //x.example/style.svg#a from the network",
+            f"{page}: CSS in <rect fill> loads //x.example/f.svg#a from the network",
+            f"{page}: CSS in <rect stroke> loads //x.example/s.svg#a from the network",
+        ],
     )
 
 
