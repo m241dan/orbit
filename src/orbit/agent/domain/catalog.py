@@ -6,7 +6,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles
 from orbit.agent.domain.skills import SkillMapping
-from orbit.agent.domain.triggers import Trigger, fires_by_hand, is_on_manual
+from orbit.agent.domain.triggers import Trigger, fires_by_hand, is_review_trigger
 from orbit.protocol import (
     BUGS_REVIEWER,
     CODER,
@@ -162,24 +162,30 @@ def trigger_names(triggers: Mapping[str, Trigger], roles: Mapping[str, Role]) ->
 def check_trigger_roles(
     triggers: Mapping[str, Trigger], roles: Mapping[str, Role], name: str
 ) -> None:
-    """Refuse firing the built-in trigger ``name`` by hand if it's one on ``manual``, enabled
-    among a workspace's ``triggers``, whose roles are all disabled among ``roles``; any other
-    is left to be refused as unknown.
+    """Refuse firing the built-in trigger ``name`` by hand if it's one that raises ``manual``,
+    not a review's, as :func:`~orbit.agent.domain.triggers.is_review_trigger` says, enabled among
+    a workspace's ``triggers``, whose roles are all disabled among ``roles``; any other is left
+    to be refused as unknown.
 
     Raises :class:`Refused`, coded ``not_configured``, naming the roles.
     """
     trigger = triggers.get(name)
-    if name not in TRIGGER_NAMES or trigger is None or not _has_only_disabled_roles(trigger, roles):
+    if (
+        name not in TRIGGER_NAMES
+        or is_review_trigger(name)
+        or trigger is None
+        or not _has_only_disabled_roles(trigger, roles)
+    ):
         return
     raise Refused(NOT_CONFIGURED, word_disabled_roles(trigger.roles))
 
 
 def _has_only_disabled_roles(trigger: Trigger, roles: Mapping[str, Role]) -> bool:
-    """Whether ``trigger`` is enabled, on ``manual``, and queues tasks only for roles disabled
-    among ``roles``."""
+    """Whether ``trigger`` is enabled and queues tasks only for roles disabled among
+    ``roles``."""
     disabled = disabled_roles(roles)
     queues = bool(trigger.roles) and all(role in disabled for role in trigger.roles)
-    return trigger.enabled and is_on_manual(trigger) and queues
+    return trigger.enabled and queues
 
 
 def word_disabled_roles(names: Sequence[str]) -> str:

@@ -2,6 +2,13 @@
 
 ## 2026-11-26
 
+- A built-in trigger fired by hand goes by its name, not its configured `on`: only `super-review`
+  and the knowledge triggers run through the review lane and need reviews turned on, and the
+  overview raises `manual` for it alone, so a project's `[triggers.overview] on = "commits"`
+  still queues its `overview-writer` task by hand, reviews on or off, never booked as a
+  knowledge review, and `[triggers.super-review] on = "manual"` keeps `ctrl+g` a super review
+  ([Commit-count triggers](triggers/commits.md)).
+
 - The overview checker, `scripts/check_overview.py`, counts only a `<title>` outside inline SVG
   whose text isn't blank, so a page whose only title labels an SVG diagram, or whose title is
   empty, reports `has no <title>` ([The overview skill](skills/overview.md)).

@@ -36,8 +36,13 @@ enabled, and its count starts again, giving its event's variables, as the super 
 those of `commits`. The built-in triggers can be fired by hand: `super-review` with `ctrl+g`, and
 the knowledge triggers, `knowledge-review` with `ctrl+d` and `knowledge-sweep` with `ctrl+u`, each
 a knowledge review of its own that leaves the super review's count, commit and sample alone (see
-[Knowledge reviews](../reviews/knowledge-reviews.md)). Each is in the Catalog, with its key, and
-can be fired, only
+[Knowledge reviews](../reviews/knowledge-reviews.md)), as can the overview, as `Update overview`.
+Each built-in fires by hand the way its name says, whatever `on` a project gives it: only
+`super-review` and the knowledge triggers run as reviews, needing reviews turned on, and the
+overview raises `manual` for it alone, queuing its task unless its own guards hold it back, so
+`[triggers.overview] on = "commits"` leaves it fired by hand, reviews on or off, and never booked
+as a knowledge review, while `[triggers.super-review] on = "manual"` leaves `ctrl+g` a super
+review. Each is in the Catalog, with its key, and can be fired, only
 while its trigger, as configured, would fire: a disabled trigger is left out, and one whose `role`
 a project sets is offered while that role is enabled, whatever the roles it replaced
 (`[triggers.super-review] role = ["arch-reviewer"]` keeps `ctrl+g` while `arch-reviewer` is

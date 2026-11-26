@@ -29,7 +29,7 @@ from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
 from orbit.agent.domain.roles import Role, check_enabled
 from orbit.agent.domain.skills import check_task_skills
-from orbit.agent.domain.triggers import Trigger, is_on_manual
+from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import (
     INVALID,
     NOT_CONFIGURED,
@@ -447,12 +447,13 @@ class WorkCommands:
             await self._parts.events.put(self._parts.settings.depth_changed())
 
     async def _fire_trigger(self, command: FireTrigger) -> None:
-        """Run the built-in trigger ``command`` names: one on ``manual``, such as the overview,
-        raising that event for it and running the tasks it queued, the super review, or a
-        knowledge review, such as the knowledge sweep; refused for any other name, one that
-        wouldn't fire by hand, or any input, since they take none."""
+        """Run the built-in trigger ``command`` names, by its name, whatever its configured
+        event: the super review, or a knowledge review, such as the knowledge sweep, through the
+        review lane, or any other, such as the overview, raising ``manual`` for it and running
+        the tasks it queued; refused for any other name, one that wouldn't fire by hand, or any
+        input, since they take none."""
         self._check_trigger(command)
-        if is_on_manual(self._triggers()[command.trigger]):
+        if not is_review_trigger(command.trigger):
             await self._raise_manual(command.trigger)
             return
         lane = self._parts.lane
@@ -463,8 +464,8 @@ class WorkCommands:
             await lane.knowledge_review(command.trigger)
 
     async def _raise_manual(self, name: str) -> None:
-        """Raise ``manual`` for the trigger ``name``, fired by hand, and run the tasks it
-        queued, each in its role's lane if that starts by itself."""
+        """Raise ``manual`` for the trigger ``name``, fired by hand, whatever its configured
+        event, and run the tasks it queued, each in its role's lane if that starts by itself."""
         engine = self._parts.triggers
         assert engine is not None  # Agents' triggers, which fire by hand, come with an engine.
         engine.run(await engine.fire_by_hand(name))
@@ -472,8 +473,8 @@ class WorkCommands:
     def _check_trigger(self, command: FireTrigger) -> None:
         """Refuse a trigger that isn't built in, or whose configured trigger wouldn't fire by
         hand, being disabled or its roles, as configured, disabled, as there's none of it, but
-        one on ``manual`` whose roles are disabled, which is refused as not configured; one
-        given input; or a review that couldn't run here."""
+        one raising ``manual``, not a review's, whose roles are disabled, which is refused as not
+        configured; one given input; or a review's that couldn't run here."""
         triggers = self._triggers()
         names = trigger_names(triggers, self._roles())
         if command.trigger not in names:
@@ -481,7 +482,7 @@ class WorkCommands:
             raise unknown(f"No trigger {command.trigger!r}", "the triggers are", names)
         if command.input:
             raise Refused(INVALID, f"The {command.trigger} trigger takes no input.")
-        if not is_on_manual(triggers[command.trigger]):
+        if is_review_trigger(command.trigger):
             self._check_reviews(command.trigger)
 
     async def _cancel_agent(self, agent_id: str) -> None:

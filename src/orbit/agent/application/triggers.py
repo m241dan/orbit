@@ -342,13 +342,16 @@ class TriggerEngine:
         return await self._fire_named(names, TriggerEvent(SCHEDULE, {}), _no_values)
 
     async def fire_by_hand(self, name: str) -> tuple[str, ...]:
-        """Raise ``manual`` for the trigger ``name``, which the user fired by hand: if it
-        listens for it, as :func:`~orbit.agent.domain.triggers.listening` says, and no guard
-        holds it back, it queues its tasks, rendered from its name and ``{checks}``, as
+        """Raise ``manual`` for the trigger ``name``, which the user fired by hand, whatever its
+        own event and ``when``: if it fires by hand, as :meth:`by_hand` says, and no guard holds
+        it back, it queues its tasks, rendered from its name and ``{checks}``, as
         ``session_started`` gives it, or runs the set it names. The board is published if any
         task was queued. Returns their ids, for :meth:`run`."""
-        values = partial(_given, self._describe_checks_field())
-        return await self._fire_named((name,), TriggerEvent(MANUAL, {}), values)
+        fired = self.by_hand(name)
+        if not fired:
+            return ()
+        event = TriggerEvent(MANUAL, {})
+        return await self._queue(_Firing(fired, self._describe_checks_field(), None, event=event))
 
     async def _fire_named(
         self, names: Collection[str], event: TriggerEvent, values: Values

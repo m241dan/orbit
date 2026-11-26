@@ -201,6 +201,20 @@ async def test_ctrl_g_queues_a_super_review_at_once_and_starts_the_count_again()
     assert lane_of(session).planner.super_count.since_super == 1
 
 
+async def test_ctrl_g_with_the_super_review_moved_to_manual_runs_it_through_the_lane() -> None:
+    moved = TRIGGERS[SUPER_REVIEW].model_copy(update={"on": "manual", "every": None, "when": {}})
+    session = reviewing(triggers=unreviewed({**TRIGGERS, SUPER_REVIEW: moved}))
+    lane_of(session).planner.counts = {SUPER_REVIEW: 4}
+    await send(session, FireTrigger(trigger=SUPER_REVIEW))
+    events = await events_until(session, lambda event: isinstance(event, CommandAccepted))
+    events = await asyncio.wait_for(settle(session, events), 10)
+    await session.close()
+    assert [(t.task.role, t.origin, t.queued_as) for t in supers(list(board(events)))] == [
+        (role, SUPER_REVIEW, "review") for role in SUPER_LENS_REVIEWERS
+    ]
+    assert lane_of(session).planner.super_count == SuperReviewCount(0, "base", 1)
+
+
 async def test_ctrl_g_with_the_super_review_trigger_disabled_is_refused_queuing_nothing() -> None:
     off = TRIGGERS[SUPER_REVIEW].model_copy(update={"enabled": False})
     session = reviewing(triggers={**TRIGGERS, SUPER_REVIEW: off})

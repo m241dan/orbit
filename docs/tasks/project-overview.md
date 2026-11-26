@@ -24,8 +24,8 @@ it's written and holds the checker it must pass.
 
 The shipped `overview` trigger, labelled `Update overview`, fires on `manual`: a frontend fires it
 with `FireTrigger` (see [Trigger tabs](../protocol/trigger-tabs.md)), on in every project. Firing
-it raises `manual` for it alone, queuing one `overview-writer` task at the end of the task list,
-its prompt the text of `overview.md`:
+it raises `manual` for it alone, whatever `on` a project gives it, queuing one `overview-writer`
+task at the end of the task list, its prompt the text of `overview.md`:
 
 > Update the project overview at docs/overview.html, with artifact sources in
 > docs/overview-assets/, as the overview skill says.

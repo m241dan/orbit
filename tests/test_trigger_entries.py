@@ -169,6 +169,15 @@ def test_a_manual_trigger_whose_roles_are_all_disabled_is_refused_naming_each() 
     )
 
 
+def test_the_overview_moved_off_manual_with_its_writer_disabled_is_refused_as_not_configured() -> (
+    None
+):
+    moved = SHIPPED_TRIGGERS[OVERVIEW].model_copy(update={"on": "commits", "every": 20})
+    with pytest.raises(Refused) as refused:
+        check_trigger_roles({OVERVIEW: moved}, roles_with(OVERVIEW_WRITER), OVERVIEW)
+    assert refused.value.code == NOT_CONFIGURED
+
+
 @pytest.mark.parametrize(
     ("name", "triggers", "disabled"),
     [
@@ -181,6 +190,11 @@ def test_a_manual_trigger_whose_roles_are_all_disabled_is_refused_naming_each() 
         ),
         (OVERVIEW, {OVERVIEW: Trigger(on="manual", checks="task-checks")}, ()),
         (SUPER_REVIEW, SHIPPED_TRIGGERS, SUPER_LENS_REVIEWERS),
+        (
+            SUPER_REVIEW,
+            {SUPER_REVIEW: SHIPPED_TRIGGERS[SUPER_REVIEW].model_copy(update={"on": "manual"})},
+            SUPER_LENS_REVIEWERS,
+        ),
         ("tidy", {"tidy": TIDY.model_copy(update={"on": "manual"})}, ("coder",)),
     ],
     ids=[
@@ -188,7 +202,8 @@ def test_a_manual_trigger_whose_roles_are_all_disabled_is_refused_naming_each() 
         "no overview trigger",
         "trigger disabled",
         "no roles",
-        "not on manual",
+        "a review's",
+        "a review's on manual",
         "not built in",
     ],
 )

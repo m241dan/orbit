@@ -7,8 +7,9 @@ under, where a merge pass's tasks go, what a named set's run ending raises, and 
 a trigger's prompt template.
 
 The package's triggers aren't kept here: whoever builds them passes in the contents of their
-``triggers.toml`` and the templates it names. ``manual`` is raised for a trigger on it as the user
-fires it by hand; any other trigger fired by hand fires whatever its event. A trigger that runs a
+``triggers.toml`` and the templates it names. A trigger fired by hand fires whatever its event:
+a review's, as :func:`is_review_trigger` says, as its review, and any other with ``manual`` raised
+for it alone. A trigger that runs a
 named set fires on any event, and one that runs the task checks only on ``session_started``, as the
 startup check.
 """
@@ -44,7 +45,14 @@ from orbit.agent.domain.path_globs import (
 from orbit.agent.domain.reviews import ReviewJob, ReviewKind, drop_diff, hold_diff
 from orbit.agent.domain.roles import PLAIN_NAME
 from orbit.agent.domain.verification import VerificationStep, set_report
-from orbit.protocol import TASK_CHECKS, TaskState, is_orbit_review
+from orbit.protocol import (
+    KNOWLEDGE_REVIEW,
+    KNOWLEDGE_SWEEP,
+    SUPER_REVIEW,
+    TASK_CHECKS,
+    TaskState,
+    is_orbit_review,
+)
 from orbit.wording import join_in_words
 
 EventName = Literal[
@@ -1199,10 +1207,16 @@ def fires_by_hand(trigger: Trigger, roles: Collection[str]) -> bool:
     return trigger.enabled and acts
 
 
-def is_on_manual(trigger: Trigger) -> bool:
-    """Whether ``trigger`` fires on ``manual``, so firing it by hand raises that event for it,
-    rather than firing it as its own event would, as the super review's does."""
-    return trigger.on == MANUAL
+REVIEW_TRIGGERS: Final = frozenset({SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP})
+"""The built-in triggers of reviews of the whole codebase: the super review and the knowledge
+triggers."""
+
+
+def is_review_trigger(name: str) -> bool:
+    """Whether the built-in trigger ``name`` is a review's, the super review or a knowledge
+    trigger, so firing it by hand runs that review, whatever its configured event; any other,
+    such as the overview, fired by hand raises ``manual`` for it alone."""
+    return name in REVIEW_TRIGGERS
 
 
 def trigger_tab(triggers: Mapping[str, Trigger], origin: str, role: str) -> str | None:

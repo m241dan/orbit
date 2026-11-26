@@ -1,11 +1,15 @@
 """The overview trigger fired by hand in a session: one ``overview-writer`` task, its prompt the
-template's text, queued unless one is still to run or running, and refused while the overview
-writer or the trigger is disabled."""
+template's text, queued unless one is still to run or running, whatever event a project moves it
+to, never booked as a review, and refused while the overview writer or the trigger is
+disabled."""
 
 import asyncio
 
 from orbit.agent import WorkspaceHost
+from orbit.agent.domain.config import Package, load_layered
+from orbit.agent.domain.reviews import KnowledgeCount
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
     NOT_CONFIGURED,
     OVERVIEW,
@@ -24,8 +28,10 @@ from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     TRIGGERS,
     Call,
+    FakeTree,
     board_of,
     events_until,
+    lane_of,
     refused,
     send,
     session_for,
@@ -51,6 +57,14 @@ async def fire(session: WorkspaceHost) -> list[Event]:
     return await events_until(
         session, lambda event: isinstance(event, CommandAccepted | CommandRefused)
     )
+
+
+def on_commits() -> dict[str, Trigger]:
+    """The triggers a project moving the overview to ``commits``, every 20 landings, makes over
+    the package's."""
+    data = {"triggers": {OVERVIEW: {"on": "commits", "every": 20}}}
+    package = Package(ROLES, TRIGGERS)
+    return dict(load_layered(data, package, path="/repo/.orbit/config.toml").config.triggers)
 
 
 def overview_tasks(tasks: tuple[TaskState, ...]) -> list[tuple[str, str, str]]:
@@ -117,4 +131,40 @@ async def test_firing_the_overview_with_its_trigger_disabled_is_refused_as_unkno
         " knowledge-sweep."
     )
     assert events[-1] == refused(UNKNOWN, message)
+    assert board_of(session).tasks == ()
+
+
+async def test_the_overview_moved_to_commits_fired_without_reviews_queues_its_task() -> None:
+    session, _, _ = session_for(triggers=on_commits())
+    events = await fire(session)
+    await session.close()
+    assert isinstance(events[-1], CommandAccepted)
+    assert overview_tasks(board_of(session).tasks) == [(OVERVIEW_WRITER, OVERVIEW, PROMPT)]
+
+
+async def test_the_overview_moved_to_commits_fired_with_reviews_queues_its_task_unbooked() -> None:
+    session, _, _ = session_for(triggers=on_commits(), tree=FakeTree(), review=True)
+    events = await fire(session)
+    await session.close()
+    assert isinstance(events[-1], CommandAccepted)
+    [task] = board_of(session).tasks
+    assert (task.task.role, task.origin, task.queued_as) == (OVERVIEW_WRITER, OVERVIEW, "task")
+    assert lane_of(session).planner.knowledge == KnowledgeCount()
+
+
+async def test_the_overview_moved_to_commits_fired_again_while_queued_queues_nothing() -> None:
+    session, _, _ = session_for(triggers=on_commits())
+    await fire(session)
+    events = await fire(session)
+    await session.close()
+    assert isinstance(events[-1], CommandAccepted)
+    assert len(board_of(session).tasks) == 1
+
+
+async def test_the_overview_moved_to_commits_with_its_writer_disabled_is_refused() -> None:
+    session, _, _ = session_for(triggers=on_commits(), roles=disabling_writer())
+    events = await fire(session)
+    await session.close()
+    message = "The overview-writer role is disabled in this project's config."
+    assert events[-1] == refused(NOT_CONFIGURED, message)
     assert board_of(session).tasks == ()

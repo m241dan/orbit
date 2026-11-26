@@ -855,6 +855,30 @@ async def test_a_disabled_trigger_or_one_whose_role_is_disabled_does_not_fire_by
     assert partly.engine.by_hand(SUPER_REVIEW) == [(SUPER_REVIEW, SUPER)]
 
 
+async def test_a_trigger_off_manual_fired_by_hand_queues_its_task_whatever_its_event() -> None:
+    tidy = look(on="commits", every=20, when={}, prompt="Tidy up, {trigger}")
+    engine = Engine({"tidy": tidy})
+    queued = await engine.engine.fire_by_hand("tidy")
+    assert engine.shown() == [(REVIEWER, "tidy", "pending", "Tidy up, tidy")]
+    assert queued == tuple(state.id for state in engine.board.tasks)
+    assert engine.board.tasks[0].queued_as == "task"
+
+
+async def test_a_trigger_off_manual_fired_by_hand_is_held_back_by_its_guards() -> None:
+    tidy = look(on="commits", when={}, prompt="Tidy up", guards=("not-queued",))
+    engine = Engine({"tidy": tidy})
+    await engine.engine.fire_by_hand("tidy")
+    assert await engine.engine.fire_by_hand("tidy") == ()
+    assert len(engine.board.tasks) == 1
+
+
+async def test_a_trigger_that_does_not_fire_by_hand_queues_nothing_fired_by_hand() -> None:
+    engine = Engine({"tidy": look(enabled=False)})
+    assert await engine.engine.fire_by_hand("tidy") == ()
+    assert await engine.engine.fire_by_hand("nope") == ()
+    assert engine.events == []
+
+
 async def test_counted_triggers_queue_their_tasks_reviewing_the_codebase_and_booked() -> None:
     booked: dict[str, ReviewTemplate] = {}
     engine = Engine({SUPER_REVIEW: SUPER})

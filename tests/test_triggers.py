@@ -17,6 +17,7 @@ from orbit.agent.domain.triggers import (
     Trigger,
     TriggerEvent,
     check_triggers,
+    is_review_trigger,
     load_built_in_triggers,
     merge_triggers,
     render_held_prompt,
@@ -28,6 +29,7 @@ from orbit.agent.domain.triggers import (
     trigger_tab,
 )
 from orbit.agent.domain.verification import OUTPUT_LIMIT, trim_output
+from orbit.protocol import KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW, SUPER_REVIEW
 from tests.agent_fakes import SHIPPED_TRIGGERS
 
 PROJECT = Layer("project", "/src/app/.orbit/config.toml")
@@ -240,6 +242,22 @@ def test_a_triggers_name_is_a_plain_name() -> None:
     assert str(raised.value) == (
         "triggers.a.b: a trigger's name is a plain name: letters, digits, - and _"
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "reviews"),
+    [
+        (SUPER_REVIEW, True),
+        (KNOWLEDGE_REVIEW, True),
+        (KNOWLEDGE_SWEEP, True),
+        (OVERVIEW, False),
+        ("review", False),
+    ],
+)
+def test_only_the_super_review_and_the_knowledge_triggers_are_review_triggers(
+    name: str, reviews: bool
+) -> None:
+    assert is_review_trigger(name) is reviews
 
 
 def test_a_tasks_tab_is_that_of_the_trigger_its_origin_names() -> None:
