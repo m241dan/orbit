@@ -1,0 +1,165 @@
+"""``orbit overview`` started from the command line: handing the overview to the orbit serve
+running for its workspace, else running orbit here in a new session named overview, in place
+outside git, and exiting with the status its ending gives."""
+
+import logging
+import os
+import ssl
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from orbit.agent import RunFile, WorkspaceHost
+from orbit.cli import app
+from orbit.cli.backend import _Backend, _Directories, _in_process, _InProcess, _MakeBackend
+from orbit.client import TokenRejected, messages
+from orbit.protocol import FireTrigger, Hello, RunTasks
+from tests.overview_fakes import FakeConnection, answering, changed, greeting_at, merged
+from tests.server_fakes import URL
+
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    """The workspace ``orbit overview`` runs in, the current directory, outside git."""
+    path = tmp_path / "project"
+    path.mkdir()
+    monkeypatch.chdir(path)
+    yield path.resolve()
+
+
+@dataclass
+class Joined:
+    """The orbit serve found running: whether it takes the token (``None`` turns it away), and
+    the connections ``orbit overview`` made to it, each a fake answering as ``connection``
+    does."""
+
+    connection: FakeConnection
+    answer: bool | None = True
+    urls: list[str] = field(default_factory=list)
+
+    async def accepts(
+        self, url: str, token: str | None, ssl_context: ssl.SSLContext | None = None
+    ) -> bool:
+        if self.answer is None:
+            raise TokenRejected()
+        return self.answer
+
+    def joined_client(self, url: str, joining: Any) -> FakeConnection:
+        self.urls.append(url)
+        return self.connection
+
+
+def no_backend(*args: Any, **kwargs: Any) -> _InProcess:
+    """Fails the test: a backend was built here."""
+    raise AssertionError("orbit overview ran a backend in-process")
+
+
+@pytest.fixture
+def joined(monkeypatch: pytest.MonkeyPatch, project: Path, state: Path, token_file: Path) -> Joined:
+    """An orbit serve running for this account, serving the project, whose writer's work lands;
+    building a backend here fails the test."""
+    run = answering(changed("running"), merged(), changed("completed"))
+    fired = answering(changed("pending"))
+    connection = FakeConnection(
+        {
+            Hello: greeting_at(str(project)),
+            FireTrigger: lambda command_id: (*fired(command_id), *run("")[:-1]),
+        }
+    )
+    fake = Joined(connection)
+    monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
+    monkeypatch.setattr("orbit.cli.overview.joined_client", fake.joined_client)
+    monkeypatch.setattr("orbit.cli.overview._backend", no_backend)
+    RunFile(state).write(URL, os.getpid(), None)
+    return fake
+
+
+def test_a_running_orbit_is_handed_the_overview_and_its_landing_exits_0(joined: Joined) -> None:
+    result = runner.invoke(app, ["overview"])
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines() == [
+        "Writing the overview…",
+        "Landing…",
+        "Landed docs/overview.html in 0123456.",
+    ]
+    assert joined.urls == [URL]
+    assert RunTasks() not in joined.connection.commands
+    assert joined.connection.closed
+
+
+def test_a_running_orbit_turning_the_token_away_stops_it_naming_the_token_file(
+    joined: Joined, token_file: Path
+) -> None:
+    joined.answer = None
+    result = runner.invoke(app, ["overview"])
+    assert result.exit_code == 2
+    assert result.stderr.strip() == messages.LOCAL_TOKEN_REFUSED.format(path=token_file)
+    assert joined.urls == []
+
+
+@dataclass
+class Started:
+    """The backends ``orbit overview`` ran here: the flags each was asked for, whether it was to
+    pick a session, and the hosts built."""
+
+    flags: list[_Backend] = field(default_factory=list)
+    picks: list[bool] = field(default_factory=list)
+    hosts: list[WorkspaceHost] = field(default_factory=list)
+
+
+UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+"""The loggers uvicorn configures as the MCP host's server starts."""
+
+
+def keep_uvicorn_logging(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put uvicorn's loggers back as they were after the test: the MCP host's server, started
+    under the CLI runner, points them at the runner's stderr, closed once the command ends, which
+    a later test's server would log to."""
+    for name in UVICORN_LOGGERS:
+        logger = logging.getLogger(name)
+        monkeypatch.setattr(logger, "handlers", list(logger.handlers))
+        monkeypatch.setattr(logger, "propagate", logger.propagate)
+        monkeypatch.setattr(logger, "level", logger.level)
+
+
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> Started:
+    """The backends ``orbit overview`` runs here, noted as they're built, uvicorn's loggers put
+    back after."""
+    keep_uvicorn_logging(monkeypatch)
+    seen = Started()
+
+    def noted(
+        flags: _Backend, directories: _Directories, *, pick_session: bool, make: _MakeBackend
+    ) -> Any:
+        seen.flags.append(flags)
+        seen.picks.append(pick_session)
+        return _in_process(flags, directories, pick_session=pick_session, make=make)
+
+    def host(*args: Any, **kwargs: Any) -> WorkspaceHost:
+        built = WorkspaceHost(*args, **kwargs)
+        seen.hosts.append(built)
+        return built
+
+    monkeypatch.setattr("orbit.cli.overview._in_process", noted)
+    monkeypatch.setattr("orbit.cli.backend.WorkspaceHost", host)
+    return seen
+
+
+def test_without_a_running_orbit_it_runs_one_here_in_a_new_session_named_overview(
+    started: Started, project: Path
+) -> None:
+    result = runner.invoke(app, ["overview"])
+    [flags] = started.flags
+    assert (flags.name, flags.worktree, started.picks) == ("overview", True, [False])
+    [host] = started.hosts
+    assert host.agents is not None and host.agents.tree is None
+    assert result.exit_code == 1, result.output
+    assert result.output.splitlines()[-1].startswith("The overview writer failed")
+    assert not (project / ".git").exists()

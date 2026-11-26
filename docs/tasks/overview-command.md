@@ -1,0 +1,84 @@
+---
+type: concept
+title: orbit overview
+description: Writing the project overview from the command line, handed to the orbit serve running or run in-process in a session named overview, with its progress lines, pauses, Ctrl+C and exit codes.
+covers:
+  - src/orbit/cli/overview.py
+  - src/orbit/headless/*.py
+---
+
+# orbit overview
+
+`orbit overview` writes or updates the [project overview](project-overview.md),
+`docs/overview.html`, from the command line, and waits until it's done, even where orbit isn't
+running or never has:
+
+```sh
+cd ~/code/project && orbit overview
+```
+
+It works on the project in the current directory, or the one `--workspace` (`-C`) names, its git
+repository's top level inside one, and takes `--state-dir` and `--config-dir` as `orbit chat`
+does.
+
+## Where it runs
+
+When an `orbit serve` is running for this account, found as `orbit chat` finds it (see [Finding
+the server](../serving/finding-the-server.md)), `orbit overview` hands the work to it: it joins
+it as a frontend, greeting it as `orbit-overview`, attaches to the open session of the workspace
+at the project's path, and acts there. It starts no run of its own there: the overview writer's
+task waits in that session's task list and runs with its run. A server that doesn't serve the
+project fails it, saying `The orbit running here doesn't serve <path>; add it there, or stop that
+orbit to run orbit overview on its own.` A read-only orbit, another owning the repository, queues
+the work as it queues any (see [Owning the repository](../workspaces/owning-the-repository.md)); the command
+waits the same way.
+
+Otherwise it runs orbit itself, in-process, as `orbit chat` does, in a new session named
+`overview`, kept in the store like any session, and with reviews off, since the command exits
+once the work lands. It starts the run the writer's task waits in, as `RunTasks` does. Outside a
+git repository there's no worktree, so the writer writes `docs/overview.html` in place and
+nothing is committed (see [Where tasks run](worktree.md)).
+
+Either way it fires the `overview` trigger with `FireTrigger`, sending only commands the protocol
+already has, and follows the `overview-writer` task still to run or running, the one it queued,
+or the one already queued if firing queued nothing new.
+
+## What it prints
+
+One plain line per step of the writer's task, as it begins: `Writing the overview…` while the
+writer runs, `Verifying…` while the verification steps check its work, and `Landing…` once its
+commit is merged; a step the task goes back to, such as writing again after a failed check, is
+said again. Then one of:
+
+- `Landed docs/overview.html in <short sha>.`, its commit merged into the branch (see [How work
+  lands](landing.md));
+- `Wrote docs/overview.html.`, the work done in place, outside git;
+- why it failed: the task's reason, such as `The overview writer gave up: <reason>` or `The
+  overview didn't pass verification: Unit tests failed`, or the landing's `conflict`, `blocked`
+  or `detached` message, the work kept on `orbit/coder`.
+
+While the session's run is paused for the usage limit or an API outage (see
+[Pauses](pauses.md)), it prints `Paused: usage limit on claude; waiting.` or `Paused: claude's
+API isn't answering; waiting.` once per pause, and carries on when the pause lifts.
+
+A refused `FireTrigger`, such as with the `overview-writer` role or the `overview` trigger
+disabled in the project's config, prints the refusal's message (see [The project
+overview](project-overview.md)). A link to the server that fails for good prints why, as do
+events that end before the task does, `The connection to orbit closed before the overview was
+written.`
+
+## Ctrl+C
+
+Ctrl+C stops the writer's agent with `CancelAgent`, as orbit stops a task, its work kept as a
+stopped task's (see [Running the task list](runs.md)), and prints `Interrupted: the overview
+writer was stopped, its work kept as a stopped task's.`, or `Interrupted before the overview
+writer started.` when no agent had started on it yet. It gives up a pause the same way.
+
+## Exit codes
+
+| Status | When |
+|---|---|
+| 0 | The overview landed, or was written in place outside git. |
+| 1 | It failed: the task ended undone, its work couldn't land, the trigger was refused, or the connection failed. |
+| 130 | Ctrl+C interrupted it. |
+| 2 | It couldn't start: a workspace that doesn't exist, or a server found here whose token, user config or certificates can't be used. |

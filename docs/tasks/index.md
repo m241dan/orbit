@@ -23,3 +23,5 @@
   land.
 - [The project overview](project-overview.md): the interactive HTML overview at
   `docs/overview.html`, and the `Update overview` trigger whose `overview-writer` task writes it.
+- [orbit overview](overview-command.md): writing the overview from the command line, handed to
+  the orbit serve running or run in-process, its progress lines, Ctrl+C and exit codes.

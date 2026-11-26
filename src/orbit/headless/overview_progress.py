@@ -1,0 +1,487 @@
+"""What ``orbit overview`` makes of what a control plane tells it: the commands it sends, the line
+it prints for each step and each pause, and how it ends, with its exit code."""
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from enum import Enum, IntEnum
+from typing import Literal, assert_never
+
+from orbit.protocol import (
+    BUSY,
+    DEFAULT_RUNTIME,
+    OVERVIEW,
+    OVERVIEW_WRITER,
+    PAUSED_FOR_API_UNAVAILABLE,
+    PAUSED_FOR_USAGE_LIMIT,
+    PROTOCOL_VERSION,
+    AgentStarted,
+    Attach,
+    CancelAgent,
+    Catalog,
+    Command,
+    CommandAccepted,
+    CommandRefused,
+    Connected,
+    Ended,
+    Event,
+    EventEnvelope,
+    FireTrigger,
+    HandshakeFailed,
+    Hello,
+    LinkState,
+    PauseReason,
+    Reconnecting,
+    RunTasks,
+    SessionStateChanged,
+    Snapshot,
+    Stopped,
+    TaskChanged,
+    TaskMerged,
+    TasksChanged,
+    TaskState,
+    TaskStatus,
+    TokenRefused,
+    WorkspaceEntry,
+)
+
+OVERVIEW_PAGE = "docs/overview.html"
+"""Where the overview writer writes the project's overview."""
+
+OVERVIEW_SESSION = "overview"
+"""The name of the session ``orbit overview`` starts when it runs orbit itself."""
+
+
+class Step(Enum):
+    """A step of the overview writer's task, by the line that says it began."""
+
+    WRITING = "Writing the overview…"
+    VERIFYING = "Verifying…"
+    LANDING = "Landing…"
+
+
+RunStart = Literal["start", "leave"]
+"""Whether ``orbit overview`` starts the run its task waits in, as ``RunTasks`` does: ``start``
+when it runs orbit itself, ``leave`` when it hands the task to the orbit running here."""
+
+
+@dataclass(frozen=True)
+class Landed:
+    """The overview's work landed on the base branch as ``commit``."""
+
+    commit: str
+
+
+@dataclass(frozen=True)
+class Written:
+    """The overview was written in place, with nothing committed, as outside git."""
+
+
+@dataclass(frozen=True)
+class Failed:
+    """The overview wasn't written, or its work didn't land, as ``message`` says."""
+
+    message: str
+
+
+@dataclass(frozen=True)
+class Interrupted:
+    """The user interrupted ``orbit overview``, stopping the overview writer's agent ``agent``,
+    if one was running."""
+
+    agent: str | None
+
+
+type Outcome = Landed | Written | Failed | Interrupted
+"""How ``orbit overview`` ended."""
+
+
+class ExitCode(IntEnum):
+    """The status ``orbit overview`` exits with: the overview landed or was written, it failed or
+    couldn't land, or the user interrupted it."""
+
+    DONE = 0
+    FAILED = 1
+    INTERRUPTED = 130
+
+
+@dataclass(frozen=True)
+class Interrupt:
+    """The user's Ctrl+C."""
+
+
+type Item = EventEnvelope | LinkState | Interrupt | None
+"""What comes to ``orbit overview`` as it waits: an event, a state its link to a control plane in
+another process moved to, the user's Ctrl+C, or ``None`` once the events end."""
+
+Phase = Literal["greeting", "attaching", "firing", "watching"]
+"""Where ``orbit overview`` stands: waiting for the catalog after its ``Hello``, for the snapshot
+of the session it attached to, for the answer to its ``FireTrigger``, or watching the writer's
+task."""
+
+_UNFINISHED: frozenset[TaskStatus] = frozenset({"pending", "running", "verifying"})
+"""The statuses of a task still to run or running."""
+
+_STEPS: Mapping[TaskStatus, Step] = {"running": Step.WRITING, "verifying": Step.VERIFYING}
+"""The step a task at each of these statuses is at."""
+
+_ENDINGS: Mapping[TaskStatus, str] = {
+    "gave_up": "The overview writer gave up",
+    "unverified": "The overview didn't pass verification",
+    "error": "The overview writer failed",
+    "cancelled": "The overview writer's task was stopped",
+}
+"""What says the writer's task ended at each of these statuses without its work done."""
+
+_PAUSES: Mapping[PauseReason, str] = {
+    PAUSED_FOR_USAGE_LIMIT: "usage limit on {runtime}",
+    PAUSED_FOR_API_UNAVAILABLE: "{runtime}'s API isn't answering",
+}
+"""Why a run paused for each of these reasons, in words, its runtime to fill in."""
+
+CLOSED = "The connection to orbit closed before the overview was written."
+"""Why ``orbit overview`` failed when the events ended before the writer's task did."""
+
+NOTHING_QUEUED = "Orbit queued no overview-writer task."
+"""Why ``orbit overview`` failed when its trigger fired but no writer's task waits."""
+
+TASK_REMOVED = "The overview writer's task was taken off the task list."
+"""Why ``orbit overview`` failed when the writer's task left the task list before it ended."""
+
+NO_OPEN_SESSION = "The orbit running here has no open session in {repository}."
+"""Why ``orbit overview`` failed when the workspace it serves has no active session."""
+
+NOT_SERVED = (
+    "The orbit running here doesn't serve {repository}; add it there, or stop that orbit to run"
+    " orbit overview on its own."
+)
+"""Why ``orbit overview`` failed when the orbit running here doesn't serve its workspace."""
+
+
+@dataclass(frozen=True)
+class Overview:
+    """Where ``orbit overview`` on the workspace at ``repository`` stands, starting the run its
+    task waits in as ``start`` says: its ``phase``, the ``session`` it views, if it's known, that
+    session's ``tasks`` by id, the id of the writer's ``task`` once it's known, the agent working
+    on each task by task id, ``agents``, the ``step`` last said, the ``merge`` of the writer's
+    work, once told, and why its run is ``paused``, while it is."""
+
+    repository: str
+    start: RunStart
+    phase: Phase = "greeting"
+    session: str | None = None
+    tasks: Mapping[str, TaskState] = field(default_factory=dict)
+    task: str | None = None
+    agents: Mapping[str, str] = field(default_factory=dict)
+    step: Step | None = None
+    merge: TaskMerged | None = None
+    paused: PauseReason | None = None
+
+
+@dataclass(frozen=True)
+class Next:
+    """What ``orbit overview`` does next: its ``state`` from now on, the ``commands`` it sends,
+    the ``lines`` it prints and, once it ends, its ``outcome``."""
+
+    state: Overview
+    commands: tuple[Command, ...] = ()
+    lines: tuple[str, ...] = ()
+    outcome: Outcome | None = None
+
+
+def name_command(command: Command) -> str:
+    """The id ``orbit overview`` sends ``command`` with, by its type."""
+    return f"overview-{command.type}"
+
+
+_FIRE_ID = name_command(FireTrigger(trigger=OVERVIEW))
+_RUN_ID = name_command(RunTasks())
+
+
+def begin(repository: str, start: RunStart, client: str) -> Next:
+    """What ``orbit overview`` on the workspace at ``repository``, starting the run its task
+    waits in as ``start`` says, does first: say ``Hello`` as ``client``."""
+    hello = Hello(client=client, protocol_version=PROTOCOL_VERSION)
+    return Next(Overview(repository, start), (hello,))
+
+
+def exit_code(outcome: Outcome) -> ExitCode:
+    """The status ``orbit overview`` exits with, having ended in ``outcome``."""
+    match outcome:
+        case Landed() | Written():
+            return ExitCode.DONE
+        case Failed():
+            return ExitCode.FAILED
+        case Interrupted():
+            return ExitCode.INTERRUPTED
+        case _:
+            assert_never(outcome)
+
+
+def word_outcome(outcome: Outcome) -> str:
+    """The line ``orbit overview`` ends with, having ended in ``outcome``."""
+    match outcome:
+        case Landed(commit=commit):
+            return f"Landed {OVERVIEW_PAGE} in {commit[:7]}."
+        case Written():
+            return f"Wrote {OVERVIEW_PAGE}."
+        case Failed(message=message):
+            return message
+        case Interrupted(agent=agent):
+            return _word_interruption(agent)
+        case _:
+            assert_never(outcome)
+
+
+def _word_interruption(agent: str | None) -> str:
+    """What says the user interrupted ``orbit overview``, stopping the writer's ``agent``, if one
+    was running."""
+    if agent is None:
+        return "Interrupted before the overview writer started."
+    return "Interrupted: the overview writer was stopped, its work kept as a stopped task's."
+
+
+def word_pause(reason: PauseReason, runtime: str | None) -> str:
+    """Why a run paused for ``reason`` on ``runtime``, the default runtime if none, in words: the
+    reason itself for one this orbit doesn't know."""
+    words = _PAUSES.get(reason, reason)
+    return words.format(runtime=runtime or DEFAULT_RUNTIME)
+
+
+def take(state: Overview, item: Item) -> Next:
+    """What ``orbit overview``, standing at ``state``, does on ``item``."""
+    match item:
+        case None:
+            return _fail(state, CLOSED)
+        case Interrupt():
+            return _stop_writer(state)
+        case EventEnvelope(payload=event):
+            return _take_event(state, event)
+        case _:
+            return _take_link(state, item)
+
+
+def word_link_failure(link: LinkState) -> str | None:
+    """Why the link to a control plane, now ``link``, failed for good; none while it's up or being
+    retried."""
+    match link:
+        case Connected() | Reconnecting() | Stopped():
+            return None
+        case TokenRefused(message=message) | HandshakeFailed(message=message):
+            return message
+        case Ended(url=url, reason=reason):
+            because = f": {reason}." if reason else "."
+            return f"The connection to orbit at {url} ended{because}"
+        case _:
+            assert_never(link)
+
+
+def _take_link(state: Overview, link: LinkState) -> Next:
+    """What ``orbit overview`` at ``state`` does as its link moves to ``link``: fails once it
+    fails for good."""
+    failure = word_link_failure(link)
+    return Next(state) if failure is None else _fail(state, failure)
+
+
+def _fail(state: Overview, message: str) -> Next:
+    """``orbit overview`` at ``state`` ending, failed as ``message`` says."""
+    return Next(state, outcome=Failed(message))
+
+
+def _stop_writer(state: Overview) -> Next:
+    """``orbit overview`` at ``state`` ending on the user's Ctrl+C, stopping the writer's agent,
+    if one is known."""
+    agent = None if state.task is None else state.agents.get(state.task)
+    stop = () if agent is None else (CancelAgent(agent_id=agent),)
+    return Next(state, stop, outcome=Interrupted(agent))
+
+
+def _take_event(state: Overview, event: Event) -> Next:
+    """What ``orbit overview`` at ``state`` does on ``event``."""
+    match event:
+        case Catalog():
+            return _take_catalog(state, event.workspaces)
+        case Snapshot():
+            return _take_snapshot(state, event)
+        case CommandAccepted() | CommandRefused():
+            return _take_answer(state, event)
+        case SessionStateChanged():
+            return _take_session_state(state, event)
+        case _:
+            return _take_task_event(state, event)
+
+
+def _take_task_event(state: Overview, event: Event) -> Next:
+    """What ``orbit overview`` at ``state`` does on ``event``, if it's about the task list."""
+    match event:
+        case TasksChanged(tasks=tasks):
+            return _follow_task(replace(state, tasks=_map_by_id(tasks)))
+        case TaskChanged(task=task):
+            return _follow_task(replace(state, tasks={**state.tasks, task.id: task}))
+        case AgentStarted(task_id=task_id, agent_id=agent_id):
+            return Next(replace(state, agents={**state.agents, task_id: agent_id}))
+        case TaskMerged():
+            return _take_merge(state, event)
+        case _:
+            return Next(state)
+
+
+def _take_merge(state: Overview, merge: TaskMerged) -> Next:
+    """What ``orbit overview`` at ``state`` does on ``merge`` of a task's work: says the writer's
+    is landing, noting how it merged."""
+    if merge.task_id != state.task:
+        return Next(state)
+    return _step(replace(state, merge=merge), Step.LANDING)
+
+
+def _map_by_id(tasks: Iterable[TaskState]) -> dict[str, TaskState]:
+    """``tasks`` by id, in order."""
+    return {task.id: task for task in tasks}
+
+
+def find_workspace(workspaces: Sequence[WorkspaceEntry], repository: str) -> WorkspaceEntry | None:
+    """The workspace among ``workspaces`` at ``repository``; none if none is."""
+    return next((entry for entry in workspaces if entry.path == repository), None)
+
+
+def _take_catalog(state: Overview, workspaces: Sequence[WorkspaceEntry]) -> Next:
+    """What ``orbit overview`` at ``state`` does on a catalog of ``workspaces``: attach to the
+    active session of the one at its repository, once greeted; fails if it isn't served or has no
+    active session."""
+    if state.phase != "greeting":
+        return Next(state)
+    entry = find_workspace(workspaces, state.repository)
+    if entry is None:
+        return _fail(state, NOT_SERVED.format(repository=state.repository))
+    active = next((summary for summary in entry.sessions if summary.active), None)
+    if active is None:
+        return _fail(state, NO_OPEN_SESSION.format(repository=state.repository))
+    attach = Attach(workspace=entry.id, session=active.id)
+    return Next(replace(state, phase="attaching"), (attach,))
+
+
+def _take_snapshot(state: Overview, snapshot: Snapshot) -> Next:
+    """What ``orbit overview`` at ``state`` does on ``snapshot`` of the session it views: take its
+    tasks, agents and pause, then fire the overview trigger once attached, or else follow the
+    writer's task."""
+    summary = snapshot.session
+    viewed = replace(
+        state,
+        session=summary.id,
+        tasks=_map_by_id(snapshot.tasks),
+        agents={agent.task_id: agent.agent_id for agent in snapshot.agents},
+    )
+    paused = _note_pause(viewed, summary.paused_for, summary.paused_runtime)
+    return _follow_on(paused, _fire if state.phase == "attaching" else _follow_task)
+
+
+def _fire(state: Overview) -> Next:
+    """``orbit overview`` at ``state`` firing the overview trigger."""
+    return Next(replace(state, phase="firing"), (FireTrigger(trigger=OVERVIEW),))
+
+
+def _follow_on(first: Next, more: Callable[[Overview], Next]) -> Next:
+    """``first``, which doesn't end, then what ``more`` does from its state."""
+    second = more(first.state)
+    commands, lines = first.commands + second.commands, first.lines + second.lines
+    return Next(second.state, commands, lines, second.outcome)
+
+
+def _take_answer(state: Overview, answer: CommandAccepted | CommandRefused) -> Next:
+    """What ``orbit overview`` at ``state`` does on ``answer`` to a command: follow the writer's
+    task once its trigger fired; fails on any of its commands refused, but a ``RunTasks`` refused
+    as a run is going already."""
+    if isinstance(answer, CommandAccepted):
+        return _watch_writer(state) if answer.command_id == _FIRE_ID else Next(state)
+    if not answer.command_id.startswith("overview-") or _is_run_going(answer):
+        return Next(state)
+    return _fail(state, answer.message)
+
+
+def _is_run_going(refusal: CommandRefused) -> bool:
+    """Whether ``refusal`` refused ``orbit overview``'s ``RunTasks`` as a run is going already,
+    which runs the writer's task in its turn."""
+    return refusal.command_id == _RUN_ID and refusal.code == BUSY
+
+
+def _watch_writer(state: Overview) -> Next:
+    """What ``orbit overview`` at ``state`` does once its trigger fired: follow the writer's task
+    still to run or running, the last on the list, starting the run it waits in if it's to;
+    fails if there's none."""
+    writer = _find_writer_task(state.tasks.values())
+    if writer is None:
+        return _fail(state, NOTHING_QUEUED)
+    watching = replace(state, phase="watching", task=writer.id)
+    starts = state.start == "start" and writer.status == "pending"
+    return _follow_on(Next(watching, (RunTasks(),) if starts else ()), _follow_task)
+
+
+def _find_writer_task(tasks: Iterable[TaskState]) -> TaskState | None:
+    """The last of ``tasks`` the overview writer takes that's still to run or running; none if
+    there's none."""
+    writers = [t for t in tasks if t.task.role == OVERVIEW_WRITER and t.status in _UNFINISHED]
+    return writers[-1] if writers else None
+
+
+def _follow_task(state: Overview) -> Next:
+    """What ``orbit overview`` at ``state`` does as the writer's task, if it's known, stands now:
+    say the step it's at, or end as it ended; fails if it left the list."""
+    if state.task is None:
+        return Next(state)
+    task = state.tasks.get(state.task)
+    if task is None:
+        return _fail(state, TASK_REMOVED)
+    step = _STEPS.get(task.status)
+    if step is not None:
+        return _step(state, step)
+    return _end(state, task) if task.status not in _UNFINISHED else Next(state)
+
+
+def _step(state: Overview, step: Step) -> Next:
+    """``orbit overview`` at ``state`` saying the writer's task is at ``step``, unless it said so
+    last or its work was merged, which ends the steps."""
+    if step == state.step or state.step == Step.LANDING:
+        return Next(state)
+    return Next(replace(state, step=step), lines=(step.value,))
+
+
+def _end(state: Overview, task: TaskState) -> Next:
+    """``orbit overview`` at ``state`` ending as the writer's ``task`` ended: landed, or written in
+    place if nothing was merged, once it completed, else failed, saying why."""
+    if task.status != "completed":
+        return _fail(state, _word_failure(task))
+    return Next(state, outcome=_settle_landing(state.merge))
+
+
+def _word_failure(task: TaskState) -> str:
+    """What says the writer's ``task`` ended without its work done, and why, if it says."""
+    ending = _ENDINGS.get(task.status, "The overview writer's task ended")
+    return f"{ending}: {task.reason}" if task.reason else f"{ending}."
+
+
+def _settle_landing(merge: TaskMerged | None) -> Outcome:
+    """What the writer's completed work came to as ``merge`` says: written in place without a
+    merge, landed once merged, else failed, saying why its work stays on its branch."""
+    if merge is None:
+        return Written()
+    if merge.result == "merged":
+        return Landed(merge.commit)
+    return Failed(merge.detail or f"The overview's work didn't land ({merge.result}).")
+
+
+def _take_session_state(state: Overview, changed: SessionStateChanged) -> Next:
+    """What ``orbit overview`` at ``state`` does as a session's state ``changed``: notes a pause
+    of the one it views."""
+    if changed.session != state.session:
+        return Next(state)
+    return _note_pause(state, changed.paused_for, changed.paused_runtime)
+
+
+def _note_pause(state: Overview, reason: PauseReason | None, runtime: str | None) -> Next:
+    """``orbit overview`` at ``state`` as its session's run is paused for ``reason`` on
+    ``runtime``, or isn't for none: a pause is said once, as it begins."""
+    if reason is None:
+        return Next(replace(state, paused=None))
+    if state.paused is not None:
+        return Next(state)
+    line = f"Paused: {word_pause(reason, runtime)}; waiting."
+    return Next(replace(state, paused=reason), lines=(line,))

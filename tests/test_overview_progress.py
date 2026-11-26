@@ -1,0 +1,411 @@
+"""What ``orbit overview`` makes of what a control plane tells it: the commands it sends from its
+greeting to the writer's task, the line it says for each step and each pause, how it ends on the
+task's end, a merge, a refusal, a failed link or the user's Ctrl+C, and the exit code and last
+line of each ending."""
+
+from dataclasses import dataclass
+
+import pytest
+
+from orbit.headless.overview_progress import (
+    CLOSED,
+    NO_OPEN_SESSION,
+    NOT_SERVED,
+    NOTHING_QUEUED,
+    TASK_REMOVED,
+    ExitCode,
+    Failed,
+    Interrupt,
+    Interrupted,
+    Item,
+    Landed,
+    Next,
+    Outcome,
+    Overview,
+    RunStart,
+    Step,
+    Written,
+    begin,
+    exit_code,
+    name_command,
+    take,
+    word_link_failure,
+    word_outcome,
+    word_pause,
+)
+from orbit.protocol import (
+    BUSY,
+    INVALID,
+    OVERVIEW,
+    PAUSED_FOR_API_UNAVAILABLE,
+    PAUSED_FOR_USAGE_LIMIT,
+    PROTOCOL_VERSION,
+    AgentStarted,
+    Attach,
+    CancelAgent,
+    Command,
+    CommandAccepted,
+    CommandRefused,
+    Connected,
+    Ended,
+    Event,
+    EventEnvelope,
+    FireTrigger,
+    HandshakeFailed,
+    Hello,
+    LinkState,
+    Notice,
+    Reconnecting,
+    RunTasks,
+    Stopped,
+    TasksChanged,
+    TaskState,
+    TokenRefused,
+)
+from tests.overview_fakes import (
+    AGENT,
+    COMMIT,
+    REPOSITORY,
+    SESSION,
+    TASK,
+    WORKSPACE,
+    catalog,
+    changed,
+    merged,
+    paused,
+    session_summary,
+    snapshot,
+    writer,
+)
+
+FIRE_ID = name_command(FireTrigger(trigger=OVERVIEW))
+RUN_ID = name_command(RunTasks())
+"""The ids ``orbit overview`` sends its ``FireTrigger`` and its ``RunTasks`` with."""
+
+
+@dataclass(frozen=True)
+class Taken:
+    """What ``orbit overview`` did on a run of items: the ``commands`` it sent and the ``lines``
+    it said, in order, and how it ended, its ``outcome``, if it did."""
+
+    commands: list[Command]
+    lines: list[str]
+    outcome: Outcome | None
+
+
+def envelope(event: Event) -> EventEnvelope:
+    """``event`` in the open session's envelope."""
+    return EventEnvelope(seq=1, session=SESSION, payload=event)
+
+
+def as_item(item: Event | Item) -> Item:
+    """``item``, an event in its envelope."""
+    match item:
+        case EventEnvelope() | Interrupt() | None:
+            return item
+        case (
+            Connected() | Reconnecting() | Stopped() | TokenRefused() | Ended() | HandshakeFailed()
+        ):
+            return item
+        case _:
+            return envelope(item)
+
+
+def take_all(state: Overview, *items: Event | Item) -> Taken:
+    """What ``orbit overview`` at ``state`` does on each of ``items``, an event standing for its
+    envelope, until it ends."""
+    commands: list[Command] = []
+    lines: list[str] = []
+    step = Next(state)
+    for item in items:
+        step = take(step.state, as_item(item))
+        commands += step.commands
+        lines += step.lines
+        if step.outcome is not None:
+            break
+    return Taken(commands, lines, step.outcome)
+
+
+def watching(*tasks: TaskState, start: RunStart = "start") -> Overview:
+    """Where ``orbit overview`` stands once its trigger fired, watching the writer's task among
+    ``tasks``, a pending one if none are given."""
+    listed = tasks or (writer("pending"),)
+    return Overview(
+        REPOSITORY,
+        start,
+        phase="watching",
+        session=SESSION,
+        tasks={task.id: task for task in listed},
+        task=TASK,
+    )
+
+
+def firing(*tasks: TaskState, start: RunStart = "start") -> Overview:
+    """Where ``orbit overview`` stands once it fired its trigger, the session's tasks ``tasks``."""
+    listed = {task.id: task for task in tasks}
+    return Overview(REPOSITORY, start, phase="firing", session=SESSION, tasks=listed)
+
+
+def test_orbit_overview_begins_by_saying_hello_as_its_client() -> None:
+    first = begin(REPOSITORY, "start", "orbit-overview 1.0")
+    assert first.commands == (
+        Hello(client="orbit-overview 1.0", protocol_version=PROTOCOL_VERSION),
+    )
+    assert first.state == Overview(REPOSITORY, "start")
+
+
+def test_the_catalog_attaches_to_the_active_session_of_the_workspace_at_the_repository() -> None:
+    other = session_summary().model_copy(update={"id": "older", "active": False})
+    taken = take_all(Overview(REPOSITORY, "start"), catalog((other, session_summary())))
+    assert taken.commands == [Attach(workspace=WORKSPACE, session=SESSION)]
+
+
+def test_a_catalog_without_the_repository_fails_saying_its_not_served() -> None:
+    taken = take_all(Overview(REPOSITORY, "leave"), catalog(path="/elsewhere"))
+    assert taken.outcome == Failed(NOT_SERVED.format(repository=REPOSITORY))
+
+
+def test_a_workspace_with_no_active_session_fails_saying_so() -> None:
+    idle = session_summary().model_copy(update={"active": False})
+    taken = take_all(Overview(REPOSITORY, "leave"), catalog((idle,)))
+    assert taken.outcome == Failed(NO_OPEN_SESSION.format(repository=REPOSITORY))
+
+
+def test_a_catalog_after_the_greeting_changes_nothing() -> None:
+    state = watching()
+    assert take(state, envelope(catalog())) == Next(state)
+
+
+def test_the_snapshot_once_attached_fires_the_overview_trigger() -> None:
+    state = Overview(REPOSITORY, "start", phase="attaching")
+    taken = take_all(state, snapshot())
+    assert taken.commands == [FireTrigger(trigger=OVERVIEW)]
+    assert take(state, envelope(snapshot())).state.phase == "firing"
+
+
+def test_a_snapshot_of_a_paused_run_says_the_pause_then_fires() -> None:
+    state = Overview(REPOSITORY, "start", phase="attaching")
+    taken = take_all(state, snapshot(paused_for=PAUSED_FOR_USAGE_LIMIT))
+    assert taken.lines == ["Paused: usage limit on claude; waiting."]
+    assert taken.commands == [FireTrigger(trigger=OVERVIEW)]
+
+
+def test_a_snapshot_while_watching_follows_the_writers_task_it_holds() -> None:
+    taken = take_all(watching(), snapshot(writer("completed")))
+    assert taken.outcome == Written()
+
+
+def test_the_trigger_fired_starts_the_run_its_pending_task_waits_in() -> None:
+    taken = take_all(firing(writer("pending")), CommandAccepted(command_id=FIRE_ID))
+    assert taken.commands == [RunTasks()]
+    assert taken.outcome is None
+
+
+def test_the_trigger_fired_handed_off_leaves_the_run_to_the_orbit_running() -> None:
+    taken = take_all(firing(writer("pending"), start="leave"), CommandAccepted(command_id=FIRE_ID))
+    assert taken.commands == []
+
+
+def test_a_writers_task_already_running_is_followed_without_starting_a_run() -> None:
+    finished = writer("completed", task_id="old")
+    taken = take_all(firing(finished, writer("running")), CommandAccepted(command_id=FIRE_ID))
+    assert taken.commands == []
+    assert taken.lines == [Step.WRITING.value]
+
+
+def test_the_trigger_fired_with_no_writers_task_to_run_fails() -> None:
+    taken = take_all(firing(writer("completed")), CommandAccepted(command_id=FIRE_ID))
+    assert taken.outcome == Failed(NOTHING_QUEUED)
+
+
+def test_the_tasks_added_as_the_trigger_fires_give_the_writers_task() -> None:
+    added = TasksChanged(tasks=(writer("pending"),))
+    taken = take_all(firing(), added, CommandAccepted(command_id=FIRE_ID))
+    assert taken.commands == [RunTasks()]
+
+
+def test_the_trigger_refused_fails_with_the_refusals_message() -> None:
+    message = "The overview-writer role is disabled in this project's config."
+    refusal = CommandRefused(command_id=FIRE_ID, code=INVALID, message=message)
+    assert take_all(firing(), refusal).outcome == Failed(message)
+
+
+def test_the_run_refused_as_one_is_going_carries_on() -> None:
+    refusal = CommandRefused(command_id=RUN_ID, code=BUSY, message="A run is in progress.")
+    assert take_all(watching(), refusal) == Taken([], [], None)
+
+
+def test_the_run_refused_for_another_reason_fails_with_its_message() -> None:
+    refusal = CommandRefused(command_id=RUN_ID, code=INVALID, message="Halted.")
+    assert take_all(watching(), refusal).outcome == Failed("Halted.")
+
+
+def test_answers_to_commands_orbit_overview_didnt_send_change_nothing() -> None:
+    refusal = CommandRefused(command_id="tui-1", code=INVALID, message="No.")
+    taken = take_all(watching(), refusal, CommandAccepted(command_id="tui-2"))
+    assert taken == Taken([], [], None)
+
+
+def test_each_step_of_the_writers_task_is_said_once_as_it_begins() -> None:
+    taken = take_all(
+        watching(), changed("running"), changed("running"), changed("verifying"), changed("running")
+    )
+    assert taken.lines == [Step.WRITING.value, Step.VERIFYING.value, Step.WRITING.value]
+
+
+def test_the_writers_work_merged_says_landing_then_lands_once_the_task_completes() -> None:
+    taken = take_all(
+        watching(), changed("verifying"), merged(), changed("verifying"), changed("completed")
+    )
+    assert taken.lines == [Step.VERIFYING.value, Step.LANDING.value]
+    assert taken.outcome == Landed(COMMIT)
+
+
+def test_a_merge_of_another_tasks_work_is_ignored() -> None:
+    other = merged().model_copy(update={"task_id": "task-2"})
+    taken = take_all(watching(), other, changed("completed"))
+    assert taken.outcome == Written()
+
+
+@pytest.mark.parametrize(
+    ("result", "detail", "message"),
+    [
+        ("conflict", "The work on orbit/coder conflicts with main: a.py.", None),
+        ("blocked", "Your changes to a.py would be overwritten.", None),
+        ("detached", "", "The overview's work didn't land (detached)."),
+    ],
+)
+def test_work_that_doesnt_merge_fails_saying_why(
+    result: str, detail: str, message: str | None
+) -> None:
+    landing = merged().model_copy(update={"result": result, "detail": detail})
+    taken = take_all(watching(), landing, changed("completed"))
+    assert taken.outcome == Failed(message or detail)
+
+
+@pytest.mark.parametrize(
+    ("status", "reason", "message"),
+    [
+        ("gave_up", "No HTML parser.", "The overview writer gave up: No HTML parser."),
+        (
+            "unverified",
+            "Unit tests failed",
+            "The overview didn't pass verification: Unit tests failed",
+        ),
+        ("error", "", "The overview writer failed."),
+        ("cancelled", "", "The overview writer's task was stopped."),
+        ("draft", "", "The overview writer's task ended."),
+    ],
+)
+def test_the_writers_task_ending_undone_fails_saying_why(
+    status: str, reason: str, message: str
+) -> None:
+    ended = changed("pending").model_copy(
+        update={"task": writer("pending").model_copy(update={"status": status, "reason": reason})}
+    )
+    assert take_all(watching(), ended).outcome == Failed(message)
+
+
+def test_the_writers_task_taken_off_the_list_fails() -> None:
+    taken = take_all(watching(), TasksChanged(tasks=()))
+    assert taken.outcome == Failed(TASK_REMOVED)
+
+
+def test_a_pause_is_said_once_and_again_after_it_lifts() -> None:
+    taken = take_all(
+        watching(),
+        paused(PAUSED_FOR_USAGE_LIMIT),
+        paused(PAUSED_FOR_API_UNAVAILABLE),
+        paused(None),
+        paused(PAUSED_FOR_API_UNAVAILABLE, "kiro"),
+    )
+    assert taken.lines == [
+        "Paused: usage limit on claude; waiting.",
+        "Paused: kiro's API isn't answering; waiting.",
+    ]
+    assert taken.outcome is None
+
+
+def test_a_pause_of_another_session_is_ignored() -> None:
+    other = paused(PAUSED_FOR_USAGE_LIMIT).model_copy(update={"session": "session-2"})
+    assert take_all(watching(), other).lines == []
+
+
+def test_a_pause_for_a_reason_this_orbit_doesnt_know_names_the_reason() -> None:
+    assert word_pause("maintenance", None) == "maintenance"
+
+
+def test_the_interrupt_stops_the_writers_agent() -> None:
+    started = AgentStarted(agent_id=AGENT, role="overview-writer", task_id=TASK)
+    taken = take_all(watching(), started, changed("running"), Interrupt())
+    assert taken.commands == [CancelAgent(agent_id=AGENT)]
+    assert taken.outcome == Interrupted(AGENT)
+
+
+def test_the_interrupt_before_the_writer_starts_stops_nothing() -> None:
+    taken = take_all(firing(), Interrupt())
+    assert taken.commands == []
+    assert taken.outcome == Interrupted(None)
+
+
+def test_the_events_ending_fail_it() -> None:
+    assert take_all(watching(), None).outcome == Failed(CLOSED)
+
+
+def test_other_events_change_nothing() -> None:
+    state = watching()
+    assert take(state, envelope(Notice(message="Workspace: /repo"))) == Next(state)
+
+
+@pytest.mark.parametrize(
+    "link",
+    [Connected("ws://here"), Reconnecting("ws://here", 1.0), Stopped("ws://here")],
+)
+def test_a_link_up_or_being_retried_changes_nothing(link: LinkState) -> None:
+    state = watching()
+    assert take(state, link) == Next(state)
+
+
+@pytest.mark.parametrize(
+    ("link", "message"),
+    [
+        (
+            TokenRefused("The control plane refused the token."),
+            "The control plane refused the token.",
+        ),
+        (HandshakeFailed("wss://here", "Untrusted."), "Untrusted."),
+        (
+            Ended("ws://here", "going away"),
+            "The connection to orbit at ws://here ended: going away.",
+        ),
+        (Ended("ws://here", ""), "The connection to orbit at ws://here ended."),
+    ],
+)
+def test_a_link_failed_for_good_fails_saying_why(link: LinkState, message: str) -> None:
+    assert word_link_failure(link) == message
+    assert take_all(watching(), link).outcome == Failed(message)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code", "line"),
+    [
+        (Landed(COMMIT), ExitCode.DONE, "Landed docs/overview.html in 0123456."),
+        (Written(), ExitCode.DONE, "Wrote docs/overview.html."),
+        (Failed("No."), ExitCode.FAILED, "No."),
+        (
+            Interrupted(AGENT),
+            ExitCode.INTERRUPTED,
+            "Interrupted: the overview writer was stopped, its work kept as a stopped task's.",
+        ),
+        (
+            Interrupted(None),
+            ExitCode.INTERRUPTED,
+            "Interrupted before the overview writer started.",
+        ),
+    ],
+)
+def test_each_ending_has_its_exit_code_and_last_line(
+    outcome: Outcome, code: ExitCode, line: str
+) -> None:
+    assert exit_code(outcome) == code
+    assert word_outcome(outcome) == line

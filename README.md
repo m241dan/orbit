@@ -46,6 +46,18 @@ checked by the project's verification steps, and landed on your branch once it p
 [Tasks](docs/tasks/index.md)). `ctrl+s` stops the run, and `ctrl+c` quits; every key is in
 [Keys](docs/tui/keys.md), and every command in [The command line](docs/tui/commands.md).
 
+To write or update the project's interactive HTML overview, `docs/overview.html`, without the TUI:
+
+```sh
+cd ~/code/project && orbit overview
+```
+
+It hands the work to the `orbit serve` running for the project, or else runs orbit itself in a new
+session named `overview`, prints a line per step (`Writing the overview…`, `Verifying…`,
+`Landing…`) and where the page landed, and exits with 0 once it landed (or was written in place
+outside git), 1 if it failed or couldn't land, and 130 on Ctrl+C, which stops the writer, its work
+kept (see [orbit overview](docs/tasks/overview-command.md)).
+
 ## Documentation
 
 [The docs bundle](docs/index.md) describes how orbit works, area by area:

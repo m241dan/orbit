@@ -7,6 +7,7 @@ covers:
   - src/orbit/client/*.py
   - src/orbit/tracing/*.py
   - src/orbit/wording.py
+  - src/orbit/headless/*.py
   - src/orbit/telemetry/*.py
   - src/orbit/cli/*.py
   - pyproject.toml
@@ -59,6 +60,13 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
 - `orbit.tui`: the frontend, the TUI, described in [The frontend's code](frontend.md).
 - `orbit.agent`: the backend, described in [The backend's code](backend.md).
 - `orbit.execution`: how work runs, described in [Execution](execution.md).
+- `orbit.headless`: the frontends without a user interface, which run a job through a control
+  plane from the command line, speaking only the protocol, as the TUI does. `overview_progress`
+  is Domain: from each event, link state or Ctrl+C, what `orbit overview` sends, the line it
+  prints and how it ends, with its exit code. `overview_run` is Application: `write_overview`
+  carries those decisions out over a `Connection` port, a session's `send` and `events`, which
+  the CLI gives it and the tests fake. It imports neither the backend, the TUI, the CLI nor
+  `orbit.client`.
 - `orbit.cli`: the composition root, and the only place the two sides are wired together: it
   plugs the external adapters into a `WorkspaceHost`, builds a `ControlPlane` around it and
   hands that to the TUI, with the telemetry both trace with. It runs the backend on its own
@@ -68,13 +76,15 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   backend: it hands the TUI an `orbit.client.WebSocketSession`, which runs on the TUI's own event
   loop, and telemetry of its own; neither does a chat that `discover_control_plane` finds a
   running `orbit serve` for.
-  It's a module per command (`chat`, `serve`, `status`, `init`, `certs`, `config` for `orbit config show`, and
+  It's a module per command (`chat`, `serve`, `status`, `overview`, `init`, `certs`, `config` for `orbit config show`, and
   `maintenance` for `version`, `db` and `token`), with `backend` wiring the adapters for both chat
   and serve, `status_report` what `orbit status` reports and how it prints it, `config_text` how
   `orbit config show` prints the configuration and the skill map, `options` the options they share and `errors` how
   they exit; its `__init__` registers the commands on the app. `orbit status` joins a control
   plane as `orbit chat --connect` does, through an `orbit.client.WebSocketSession`, on an event
-  loop of its own.
+  loop of its own. `orbit overview` hands `orbit.headless`'s workflow the session of the `orbit
+  serve` that `discover_control_plane` finds, or else of a backend it builds as chat does, on
+  its own thread through `ThreadedSession`.
 
 These rules are enforced by `lint-imports` (see `[tool.importlinter]` in `pyproject.toml`, and
 [Code types](code-types.md)).

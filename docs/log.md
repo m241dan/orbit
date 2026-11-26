@@ -2,6 +2,16 @@
 
 ## 2026-11-26
 
+- `orbit overview` writes or updates `docs/overview.html` from the command line: it hands the
+  `overview` trigger to the `orbit serve` running for the project, in its open session, or else
+  runs orbit in-process in a new session named `overview`, starting the run; it prints
+  `Writing the overview…`, `Verifying…` and `Landing…` as the writer's task goes, `Paused:
+  <reason>; waiting.` once per pause, then `Landed docs/overview.html in <sha>.`, `Wrote
+  docs/overview.html.` outside git, or why it failed, and exits 0, 1, or 130 on Ctrl+C, which
+  stops the writer's agent. Its rules and workflow live in the new `orbit.headless` package,
+  which speaks only the protocol, with its import contracts
+  ([orbit overview](tasks/overview-command.md), [Architecture](development/architecture.md)).
+
 - `check_overview.py` reads inline SVG's `cursor` attribute as CSS too, so
   `<rect cursor="url(https://…), auto">` fails as `CSS in <rect cursor> loads https://… from the
   network` while `cursor="pointer"` passes ([The overview skill](skills/overview.md)).

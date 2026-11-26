@@ -107,15 +107,15 @@ root_package = "orbit"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Frontend and backend are independent"
+name = "The backend and the frontends are independent"
 type = "independence"
-modules = ["orbit.agent", "orbit.tui"]
+modules = ["orbit.agent", "orbit.tui", "orbit.headless"]
 
 [[tool.importlinter.contracts]]
 name = "Protocol depends on neither side"
 type = "forbidden"
 source_modules = ["orbit.protocol"]
-forbidden_modules = ["orbit.agent", "orbit.tui", "orbit.cli", "textual", "rich"]
+forbidden_modules = ["orbit.agent", "orbit.tui", "orbit.headless", "orbit.cli", "textual", "rich"]
 
 [[tool.importlinter.contracts]]
 name = "Backend has no UI dependencies"
@@ -159,6 +159,7 @@ source_modules = ["orbit.tracing"]
 forbidden_modules = [
     "orbit.agent",
     "orbit.tui",
+    "orbit.headless",
     "orbit.protocol",
     "orbit.cli",
     "orbit.client",
@@ -189,6 +190,7 @@ source_modules = ["orbit.execution"]
 forbidden_modules = [
     "orbit.agent",
     "orbit.tui",
+    "orbit.headless",
     "orbit.protocol",
     "orbit.cli",
     "orbit.client",
@@ -205,6 +207,7 @@ source_modules = ["orbit.wording"]
 forbidden_modules = [
     "orbit.agent",
     "orbit.tui",
+    "orbit.headless",
     "orbit.protocol",
     "orbit.cli",
     "orbit.client",
@@ -237,6 +240,7 @@ source_modules = [
     "orbit.profiling",
     "orbit.execution",
     "orbit.wording",
+    "orbit.headless",
 ]
 forbidden_modules = ["orbit.telemetry"]
 # The user reference generator describes [telemetry] from its model; settings.py is plain
@@ -261,6 +265,7 @@ source_modules = [
     "orbit.profiling",
     "orbit.execution",
     "orbit.wording",
+    "orbit.headless",
     "orbit.cli",
 ]
 forbidden_modules = ["opentelemetry"]
@@ -288,6 +293,38 @@ type = "forbidden"
 source_modules = ["orbit.agent.domain"]
 forbidden_modules = ["asyncio", "subprocess", "os", "pathlib", "json", "uuid", "time"]
 
+# The headless frontends run a job through a control plane from the command line: like the
+# TUI, they speak only the protocol, and only the CLI, which builds them, knows the client.
+[[tool.importlinter.contracts]]
+name = "Headless frontends speak only the protocol"
+type = "forbidden"
+source_modules = ["orbit.headless"]
+forbidden_modules = [
+    "orbit.cli",
+    "orbit.client",
+    "orbit.profiling",
+    "orbit.tracing",
+    "textual",
+    "rich",
+    "typer",
+]
+
+# A headless frontend's rules are Domain: they do no I/O and run nothing.
+[[tool.importlinter.contracts]]
+name = "Headless rules do no I/O"
+type = "forbidden"
+source_modules = ["orbit.headless.overview_progress"]
+forbidden_modules = [
+    "orbit.execution",
+    "asyncio",
+    "subprocess",
+    "os",
+    "pathlib",
+    "json",
+    "uuid",
+    "time",
+]
+
 # MCP, the web server it runs on and the HTTP client are details of the external adapters.
 # The CLI wires the adapters up, so it reaches them indirectly.
 [[tool.importlinter.contracts]]
@@ -298,6 +335,7 @@ source_modules = [
     "orbit.agent.domain",
     "orbit.protocol",
     "orbit.tui",
+    "orbit.headless",
     "orbit.client",
     "orbit.cli",
 ]
