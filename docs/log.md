@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- `check_overview.py` reads `<script>` text: a static `import … from "<url>"`, `import "<url>"`
+  or `import("<url>")` of a remote URL, or one mapped in a `<script type="importmap">`'s
+  `imports` or `scopes`, fails as `<script> imports … from the network`, after the CSS loads;
+  the skill tells writers not to fetch from the network in scripts
+  ([The overview skill](skills/overview.md)).
+
 - `check_overview.py` reads inline SVG's `fill`, `stroke`, `filter`, `mask`, `clip-path`,
   `marker-start`, `marker-mid` and `marker-end` attributes as CSS, after the `style` attributes,
   so `<rect fill="url(https://…)">` fails as `CSS in <rect fill> loads … from the network`

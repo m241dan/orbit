@@ -41,7 +41,8 @@ web app, the images the project already has.
 ## Constraints
 
 - One self-contained file, `docs/overview.html`, of at most 5 MB, that loads nothing from the
-  network. Links out are fine; fonts, scripts, styles and images from a CDN are not.
+  network. Links out are fine; fonts, scripts, styles and images from a CDN are not, and
+  neither is a script that imports or fetches anything from the network at run time.
 - Keep each artifact's source (a diagram's source, a capture script, a full-size screenshot) in
   `docs/overview-assets/`, and inline what it produces when writing the page.
 - Use only your own CSS and JS by default, with diagrams pre-rendered to inline SVG. Use a
@@ -82,7 +83,11 @@ loaded from the network. A network load is a remote URL in a `src`, `poster`, `d
 included; in a meta refresh's URL; in a CSS `url(...)`, `@import` or string argument of
 `image-set()`, escapes decoded, whether in a `<style>`, a `style` attribute or inline SVG's `fill`,
 `stroke`, `filter`, `mask`, `clip-path`, `marker-start`, `marker-mid` or `marker-end` attribute, so
-`<rect fill="url(https://…#g)">` counts; or in the page an `<iframe srcdoc>` holds. A URL is judged
+`<rect fill="url(https://…#g)">` counts; in a `<script>`'s static `import … from "<url>"`,
+`import "<url>"` or `import("<url>")`, in single or double quotes; in a URL value of a
+`<script type="importmap">`'s `imports` or `scopes`; or in the page an `<iframe srcdoc>` holds.
+Only those static forms of a script are checked, so a URL a script builds or fetches at run time
+passes the checker but still breaks the page offline: don't fetch from the network in scripts. A URL is judged
 as a browser parses it: with C0 controls and spaces stripped from its ends, tabs and newlines
 removed and `\` read as `/`, it's remote when it starts with `//` or its scheme is `http` or
 `https`, slashes or not, so `ht&#9;tps://…`, `\\host/…` and `https:host/…` count. Local paths,

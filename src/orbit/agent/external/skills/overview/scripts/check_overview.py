@@ -17,7 +17,14 @@ nothing over the network: no remote URL in
   attribute that may name a resource (``fill``, ``stroke``, ``filter``, ``mask``,
   ``clip-path``, ``marker-start``, ``marker-mid`` or ``marker-end``), read with its escapes
   decoded;
+- a ``<script>``'s static imports: ``import … from "<url>"``, ``import "<url>"`` and
+  ``import("<url>")``, in single or double quotes;
+- a URL value in a ``<script type="importmap">``'s JSON, under ``imports`` or in one of its
+  ``scopes``;
 - the page an ``<iframe srcdoc>`` holds, checked the same way.
+
+Only those static forms of a script are read: a URL a script builds, decodes or fetches at run
+time isn't found, so a page's scripts mustn't fetch from the network at all.
 
 A URL is judged as a browser parses it: stripped of C0 controls and spaces at either end, with
 tabs and newlines removed and backslashes read as slashes, it's remote when it starts with
@@ -32,6 +39,7 @@ Exits 0 when the page passes, and otherwise 1, printing one ``<path>: <problem>`
 problem. It uses Python's standard library alone, so it runs without orbit.
 """
 
+import json
 import re
 import sys
 from collections.abc import Iterator, Sequence
@@ -122,28 +130,42 @@ IMAGE_SET_ARGUMENT = re.compile(r""""([^"]*)"|'([^']*)'|\((?:"[^"]*"|'[^']*'|[^(
 """A string in an ``image-set()``'s arguments, its text in the first or second group, or a
 parenthesised function's arguments, matched only to skip the strings inside them."""
 
+SCRIPT_IMPORT = re.compile(
+    r"""(?<![\w$.])import(?![\w$])\s*(?:\(\s*|[\w$*{}\s,]*?(?<![\w$])from\s*)?(["'])(.*?)\1"""
+)
+"""A static import in a script, its URL in the second group: ``import … from "<url>"``,
+``import "<url>"`` or ``import("<url>")``, in single or double quotes, on one line."""
+
 type Tag = tuple[str, dict[str, str]]
 """A start tag: its name, and its attributes' values by name, empty for one without a value."""
 
+type Script = tuple[str, str]
+"""A ``<script>``: its ``type`` attribute, empty without one, and its text."""
+
 
 class PageReader(HTMLParser):
-    """The start tags of a page, the text of its ``<style>`` elements and the text of its
-    ``<title>`` elements outside inline SVG, gathered as it's fed."""
+    """The start tags of a page, the text of its ``<style>`` elements, its ``<script>`` elements
+    with their types, and the text of its ``<title>`` elements outside inline SVG, gathered as
+    it's fed."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.tags: list[Tag] = []
         self.styles: list[str] = []
+        self.scripts: list[Script] = []
         self.titles: list[str] = []
         self.open_tag: str | None = None
         self.svg_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        """Record the start tag ``tag`` with its ``attrs``, and count an ``<svg>`` as one more
-        level of inline SVG."""
-        self.tags.append((tag, {name: value or "" for name, value in attrs}))
+        """Record the start tag ``tag`` with its ``attrs``, start a script for a ``<script>``,
+        and count an ``<svg>`` as one more level of inline SVG."""
+        values = {name: value or "" for name, value in attrs}
+        self.tags.append((tag, values))
         self.open_tag = tag
         self.svg_depth += 1 if tag == "svg" else 0
+        if tag == "script":
+            self.scripts.append((values.get("type", ""), ""))
 
     def handle_endtag(self, tag: str) -> None:
         """Note that the last tag opened is closed, and that a ``</svg>`` leaves one level of
@@ -152,10 +174,14 @@ class PageReader(HTMLParser):
         self.svg_depth -= 1 if tag == "svg" and self.svg_depth > 0 else 0
 
     def handle_data(self, data: str) -> None:
-        """Record ``data`` as style text when it's inside a ``<style>``, and as title text when
-        it's inside a ``<title>`` outside inline SVG."""
+        """Record ``data`` as style text when it's inside a ``<style>``, as the open script's
+        text when it's inside a ``<script>``, and as title text when it's inside a ``<title>``
+        outside inline SVG."""
         if self.open_tag == "style":
             self.styles.append(data)
+        if self.open_tag == "script":
+            kind, text = self.scripts[-1]
+            self.scripts[-1] = (kind, text + data)
         if self.open_tag == "title" and self.svg_depth == 0:
             self.titles.append(data)
 
@@ -197,7 +223,7 @@ def find_problems(data: bytes) -> list[str]:
 
 
 def read_tags(text: str) -> PageReader:
-    """The start tags and style text of the page ``text``."""
+    """The start tags, style text, scripts and title text of the page ``text``."""
     reader = PageReader()
     reader.feed(text)
     reader.close()
@@ -218,8 +244,8 @@ def find_html_problems(page: PageReader) -> list[str]:
 
 def find_network_loads(page: PageReader) -> list[str]:
     """Each load over the network in ``page``, as a problem: its attributes' first, then its
-    CSS's."""
-    return [*find_attribute_loads(page), *find_css_loads(page)]
+    CSS's, then its scripts'."""
+    return [*find_attribute_loads(page), *find_css_loads(page), *find_script_loads(page)]
 
 
 def find_attribute_loads(page: PageReader) -> list[str]:
@@ -250,6 +276,54 @@ def find_css_loads(page: PageReader) -> list[str]:
         for url in find_css_urls(css)
         if is_remote(url)
     ]
+
+
+def find_script_loads(page: PageReader) -> list[str]:
+    """Each URL the scripts in ``page`` import over the network, in script order, as a problem
+    naming it."""
+    return [
+        f"<script> imports {show_url(url)} from the network"
+        for script in page.scripts
+        for url in find_script_urls(script)
+        if is_remote(url)
+    ]
+
+
+def find_script_urls(script: Script) -> list[str]:
+    """The URLs ``script`` imports: an import map's URL values, or another script's static
+    imports."""
+    kind, text = script
+    return find_import_map_urls(text) if kind.strip().lower() == "importmap" else find_imports(text)
+
+
+def find_imports(js: str) -> list[str]:
+    """The URL of each static import in the script ``js``, in order: ``import … from "<url>"``,
+    ``import "<url>"`` and ``import("<url>")``."""
+    return [match.group(2) for match in SCRIPT_IMPORT.finditer(js)]
+
+
+def find_import_map_urls(text: str) -> list[str]:
+    """The URL values of the import map ``text``: under its ``imports``, then in each of its
+    ``scopes``, or none when it isn't a JSON object."""
+    try:
+        import_map: object = json.loads(text)
+    except ValueError:
+        return []
+    return [
+        url
+        for mapping in list_import_mappings(import_map)
+        for url in mapping.values()
+        if isinstance(url, str)
+    ]
+
+
+def list_import_mappings(import_map: object) -> list[dict[object, object]]:
+    """The mappings of names to URLs in the parsed ``import_map``: its ``imports``, then each of
+    its ``scopes``, leaving out any that isn't an object."""
+    sections = import_map if isinstance(import_map, dict) else {}
+    scopes = sections.get("scopes")
+    scoped = list(scopes.values()) if isinstance(scopes, dict) else []
+    return [mapping for mapping in [sections.get("imports"), *scoped] if isinstance(mapping, dict)]
 
 
 def is_remote(url: str) -> bool:

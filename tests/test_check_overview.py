@@ -400,6 +400,49 @@ def test_a_page_missing_a_required_id_fails_naming_it(
             r'<svg><path marker-end="url(\68ttps://x.example/m.svg#a)"/></svg>',
             "CSS in <path marker-end> loads https://x.example/m.svg#a from the network",
         ),
+        (
+            '<script type="module">import mermaid from'
+            ' "https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.esm.min.mjs";</script>',
+            "<script> imports https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.esm.min.mjs"
+            " from the network",
+        ),
+        (
+            "<script type=\"module\">import { a, b as c } from 'https://x.example/m.js';</script>",
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            '<script type="module">import * as d3 from"//x.example/d3.js";</script>',
+            "<script> imports //x.example/d3.js from the network",
+        ),
+        (
+            '<script>const m = await import("https://x.example/m.js");</script>',
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            "<script>import ( 'https://x.example/m.js' ).then(start);</script>",
+            "<script> imports https://x.example/m.js from the network",
+        ),
+        (
+            '<script type="module">import "//x.example/m.js";</script>',
+            "<script> imports //x.example/m.js from the network",
+        ),
+        (
+            '<script type="module">import "HTTPS:\\\\x.example/m.js";</script>',
+            r"<script> imports HTTPS:\\x.example/m.js from the network",
+        ),
+        (
+            '<script type="importmap">{"imports": {"d3": "https://x.example/d3.js"}}</script>',
+            "<script> imports https://x.example/d3.js from the network",
+        ),
+        (
+            '<script type=" ImportMap ">{"scopes": {"/a/": {"d3": "//x.example/d3.js"}}}</script>',
+            "<script> imports //x.example/d3.js from the network",
+        ),
+        (
+            "<iframe srcdoc=\"&lt;script&gt;import('https://x.example/m.js')&lt;/script&gt;\">"
+            "</iframe>",
+            "in <iframe srcdoc>, <script> imports https://x.example/m.js from the network",
+        ),
     ],
 )
 def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
@@ -442,6 +485,17 @@ def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
         '<svg><rect fill="url(#g)"/></svg>',
         '<svg><rect fill="red" stroke="none" filter="url(#blur)"/></svg>',
         '<svg><path clip-path="url(#c)" mask="url(#m)" marker-end="url(#a)"/></svg>',
+        '<script type="module">import x from "./x.js"; import "./y.js";</script>',
+        "<script>const m = await import('./m.js'); console.log(import.meta.url);</script>",
+        '<script>important("https://x.example/"); data.import("https://x.example/");</script>',
+        '<script>const u = "https://x.example/api";</script>',
+        '<script type="importmap">{"imports": {"lib": "./lib.js"}}</script>',
+        '<script type="importmap">{"scopes": {"https://x.example/": {"lib": "./lib.js"}}}</script>',
+        '<script type="importmap">{"imports": {"lib": 7}, "scopes": {"/a/": []}}</script>',
+        '<script type="importmap">{"imports": [], "scopes": []}</script>',
+        '<script type="importmap">["https://x.example/m.js"]</script>',
+        '<script type="importmap">{"imports": {"lib": "https://x.example/m.js"</script>',
+        "<script></script><script/>",
     ],
 )
 def test_local_and_inline_sources_and_links_out_pass(
@@ -492,6 +546,29 @@ def test_css_in_svg_presentation_attributes_is_reported_after_style_attributes(
             f"{page}: CSS in <rect style> loads //x.example/style.svg#a from the network",
             f"{page}: CSS in <rect fill> loads //x.example/f.svg#a from the network",
             f"{page}: CSS in <rect stroke> loads //x.example/s.svg#a from the network",
+        ],
+    )
+
+
+def test_script_imports_are_reported_after_css_loads_in_script_order(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    markup = (
+        '<script type="module">import a from "//x.example/a.js"; import("//x.example/b.js");'
+        "</script>"
+        '<script type="importmap">{"imports": {"c": "//x.example/c.js"}}</script>'
+        "<style>.a { background: url(//x.example/sheet.png); }</style>"
+        '<img src="//x.example/i.png">'
+    )
+    page = write_page(tmp_path / "overview.html", make_page(body=markup))
+    assert check(page, capsys) == (
+        1,
+        [
+            f"{page}: <img src> loads //x.example/i.png from the network",
+            f"{page}: CSS in <style> loads //x.example/sheet.png from the network",
+            f"{page}: <script> imports //x.example/a.js from the network",
+            f"{page}: <script> imports //x.example/b.js from the network",
+            f"{page}: <script> imports //x.example/c.js from the network",
         ],
     )
 

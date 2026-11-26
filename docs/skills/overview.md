@@ -23,7 +23,7 @@ Its `SKILL.md` tells the writer:
   `overview-nav` (a sidebar with search) and `overview-present` (a full-screen presentation
   mode), and to be creative beyond it, with diagrams, screenshots and walkthroughs;
 - the constraints: one self-contained file of at most 5 MB that loads nothing from the network,
-  artifact sources kept in `docs/overview-assets/` and inlined, its own CSS and JS with diagrams
+  with no script importing or fetching anything from it at run time, artifact sources kept in `docs/overview-assets/` and inlined, its own CSS and JS with diagrams
   as inline SVG, and a pinned third-party library only where a section needs one, with the reason
   in an HTML comment;
 - to build the code reference with a project-local `docs/overview-assets/build-reference.<ext>`,
@@ -50,6 +50,7 @@ per problem:
 | An attribute loads a remote URL (see below) | `<script src> loads https://cdn… from the network` |
 | A CSS `url(...)`, `@import` or string argument of `image-set()` or `-webkit-image-set()` in a `<style>` or `style` attribute does, read with its escapes decoded, so `url(\68ttps://…)` counts | `CSS in <style> loads https://… from the network` |
 | An SVG presentation attribute that may name a resource, `fill`, `stroke`, `filter`, `mask`, `clip-path`, `marker-start`, `marker-mid` or `marker-end`, does, its value read as CSS after the `style` attributes; `fill="url(#g)"` and `fill="red"` pass | `CSS in <rect fill> loads https://… from the network` |
+| A `<script>` imports a remote URL by a static `import … from "<url>"`, `import "<url>"` or `import("<url>")`, in single or double quotes, or a `<script type="importmap">` maps a name to one under `imports` or in one of its `scopes`, after the CSS loads; `import x from "./x.js"` passes | `<script> imports https://cdn… from the network` |
 | The page an `<iframe srcdoc>` holds loads one, checked the same way | `in <iframe srcdoc>, <img src> loads https://… from the network` |
 | A required id is missing | `has no element with id overview-reference` |
 
@@ -71,3 +72,6 @@ the URL as written, less the controls, spaces, tabs and newlines a browser ignor
 
 Links out, `<a href="https://…">` and `<area href>`, are allowed, and so are local paths,
 `data:` URIs and `#fragment` references such as `<use href="#icon">`.
+
+Only those static forms of a script are checked: a URL a script builds, decodes or fetches at run
+time isn't found, so the skill tells the writer not to fetch from the network in scripts at all.
