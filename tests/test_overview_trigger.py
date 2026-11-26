@@ -1,14 +1,17 @@
 """The overview trigger fired by hand in a session: one ``overview-writer`` task, its prompt the
 template's text, its ``{checks}`` the checks configured now, queued unless one is still to run or
-running, whatever event a project moves it to, started at once for a role whose lane starts by
-itself, never booked as a review, and refused while the overview writer or the trigger is
-disabled."""
+running, whatever event a project moves it to, its prompt refused at load if it uses a variable
+firing by hand doesn't give, started at once for a role whose lane starts by itself, never booked
+as a review, and refused while the overview writer or the trigger is disabled."""
 
 import asyncio
+
+import pytest
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.domain.checks import describe_configured_checks
 from orbit.agent.domain.config import Package, load_layered
+from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.machine import Bytes, Machine
 from orbit.agent.domain.reviews import KnowledgeCount
 from orbit.agent.domain.roles import Role
@@ -65,10 +68,10 @@ async def fire(session: WorkspaceHost) -> list[Event]:
     )
 
 
-def on_commits() -> dict[str, Trigger]:
-    """The triggers a project moving the overview to ``commits``, every 20 landings, makes over
-    the package's."""
-    data = {"triggers": {OVERVIEW: {"on": "commits", "every": 20}}}
+def on_commits(**fields: object) -> dict[str, Trigger]:
+    """The triggers a project moving the overview to ``commits``, every 20 landings, its other
+    ``fields`` changed, makes over the package's, loaded as its config is."""
+    data = {"triggers": {OVERVIEW: {"on": "commits", "every": 20, **fields}}}
     package = Package(ROLES, TRIGGERS)
     return dict(load_layered(data, package, path="/repo/.orbit/config.toml").config.triggers)
 
@@ -151,6 +154,20 @@ async def test_the_overview_moved_to_commits_fired_without_reviews_queues_its_ta
     await session.close()
     assert isinstance(events[-1], CommandAccepted)
     assert overview_tasks(board_of(session).tasks) == [(OVERVIEW_WRITER, OVERVIEW, PROMPT)]
+
+
+async def test_the_overview_moved_to_commits_with_a_prompt_it_accepts_fires_by_hand() -> None:
+    session, _, _ = session_for(triggers=on_commits(prompt="Update the {trigger}."))
+    events = await fire(session)
+    await session.close()
+    assert isinstance(events[-1], CommandAccepted)
+    expected = [(OVERVIEW_WRITER, OVERVIEW, "Update the overview.")]
+    assert overview_tasks(board_of(session).tasks) == expected
+
+
+def test_the_overview_moved_to_commits_using_a_variable_its_hand_firing_lacks_is_refused() -> None:
+    with pytest.raises(ConfigError, match=r"\{changed_files\} isn't a variable of manual"):
+        on_commits(prompt="Update {changed_files}")
 
 
 async def test_the_overview_moved_to_commits_fired_with_reviews_queues_its_task_unbooked() -> None:

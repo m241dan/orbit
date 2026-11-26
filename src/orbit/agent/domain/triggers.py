@@ -48,6 +48,7 @@ from orbit.agent.domain.verification import VerificationStep, set_report
 from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_SWEEP,
+    OVERVIEW,
     SUPER_REVIEW,
     TASK_CHECKS,
     TaskState,
@@ -240,8 +241,9 @@ EVENTS: Mapping[str, Event] = {
     SET_FINISHED: Event(("set", "status"), (TRIGGER_VARIABLE, "set", "status", "commit", "output")),
     SCHEDULE: Event((), (TRIGGER_VARIABLE,)),
 }
-"""Each event, by name, with what it gives. A trigger fired by hand gives the variables of its
-event, as the super review does those of ``commits``."""
+"""Each event, by name, with what it gives. A built-in trigger fired by hand gives the variables
+of the event :func:`find_hand_event` names, whatever its own: the super review those of
+``commits``, the overview those of ``manual``."""
 
 ROLE_FIELD = "role"
 """The ``when`` field naming the role of an event's task, whose values are the roles: a disabled
@@ -502,14 +504,15 @@ def check_triggers(
     own, if any, each at ``triggers.<name>.<field>``: a role that isn't among ``roles`` (a
     disabled one is), neither a role nor ``checks``, or both, ``checks`` naming neither the task
     checks nor one of ``sets``, those a step is in, a role without a prompt or ``checks`` with
-    one, a ``when`` field or a template variable its event doesn't give, a ``when`` value its
-    field never takes on its event, a role not among ``roles`` or a value :data:`WHEN_VALUES`
-    doesn't give, ``review-rounds`` or ``code-changed`` on a trigger on another event than
-    ``task_landed``,
-    ``raised-finding`` without ``review-rounds`` and ``task_landed``, or on a trigger running
-    checks, ``every`` on another event than ``commits``, ``paths`` on another event than
-    ``task_landed``, or naming no glob, ``cron`` missing on ``schedule``, on another event, or
-    not a five-field cron expression that comes due, and ``manual`` without a ``label``; a
+    one, a ``when`` field or a template variable its event doesn't give, or, for a built-in,
+    that the event it fires with by hand doesn't, as :func:`find_hand_event` says, a ``when``
+    value its field never takes on its event, a role not among ``roles`` or a value
+    :data:`WHEN_VALUES` doesn't give, ``review-rounds`` or ``code-changed`` on a trigger on
+    another event than ``task_landed``, ``raised-finding`` without ``review-rounds`` and
+    ``task_landed``, or on a trigger running checks, ``every`` on another event than
+    ``commits``, ``paths`` on another event than ``task_landed``, or naming no glob, ``cron``
+    missing on ``schedule``, on another event, or not a five-field cron expression that comes
+    due, and ``manual`` without a ``label``; a
     ``when`` value :data:`REMOVED_WHEN_VALUES` lists is named as removed, as
     :func:`removal_error` says, at ``triggers.<name>.when.<field> = "<value>"``."""
     targets = _Targets(roles, sets)
@@ -518,7 +521,10 @@ def check_triggers(
         for name, trigger in triggers.items()
         for problem in (
             *(removal_error(f"triggers.{name}.{key}") for key in _removed_keys(trigger)),
-            *(f"triggers.{name}.{field}: {why}" for field, why in _problems(trigger, targets)),
+            *(
+                f"triggers.{name}.{field}: {why}"
+                for field, why in _problems(name, trigger, targets)
+            ),
         )
     ]
     if problems:
@@ -546,12 +552,12 @@ class _Targets:
     sets: Collection[str]
 
 
-def _problems(trigger: Trigger, targets: _Targets) -> list[tuple[str, str]]:
-    """Each problem of ``trigger``, by the field it's in, as :func:`check_triggers` finds them
-    against the ``targets`` it may act on."""
+def _problems(name: str, trigger: Trigger, targets: _Targets) -> list[tuple[str, str]]:
+    """Each problem of the trigger ``name``, ``trigger``, by the field it's in, as
+    :func:`check_triggers` finds them against the ``targets`` it may act on."""
     return [
         *_target_problems(trigger, targets),
-        *_prompt_problems(trigger),
+        *_prompt_problems(name, trigger),
         *_when_problems(trigger, targets.roles),
         *_guard_problems(trigger),
         *_raised_problems(trigger),
@@ -608,26 +614,56 @@ def _not_a_role(name: str, roles: Collection[str]) -> str:
     return f"{name} isn't a role; the roles are {', '.join(roles)}."
 
 
-def _prompt_problems(trigger: Trigger) -> list[tuple[str, str]]:
-    """What's wrong with ``trigger``'s prompt: a role's task needs one, a run of the checks takes
-    none, and it can use only the variables its event gives."""
+def _prompt_problems(name: str, trigger: Trigger) -> list[tuple[str, str]]:
+    """What's wrong with the prompt of the trigger ``name``, ``trigger``: a role's task needs
+    one, a run of the checks takes none, and it can use only the variables its event gives,
+    and, for a built-in fired by hand with another event, those that event gives too."""
     if trigger.prompt is None:
         return [] if trigger.role is None else [("prompt", "a trigger with a role needs a prompt.")]
     if trigger.checks is not None and trigger.role is None:
         return [("prompt", "checks queues no task, so it takes no prompt.")]
-    return _variable_problems(trigger.on, trigger.prompt)
+    return _variable_problems(name, trigger.on, trigger.prompt)
 
 
-def _variable_problems(on: str, prompt: str) -> list[tuple[str, str]]:
-    """The variables ``prompt``, the template of a trigger on the event ``on``, uses that the
-    event doesn't give, each once."""
-    given = EVENTS[on].variables
-    braced = ", ".join(f"{{{name}}}" for name in given)
+def _variable_problems(name: str, on: str, prompt: str) -> list[tuple[str, str]]:
+    """The variables ``prompt``, the template of the trigger ``name`` on the event ``on``, uses
+    that its event doesn't give, or, for a built-in fired by hand with another event, as
+    :func:`find_hand_event` says, that that event doesn't give, each once."""
+    events = (on, find_hand_event(name) or on)
+    shared = _find_shared_variables(*events)
     return [
-        ("prompt", f"{{{name}}} isn't a variable of {on}; its variables are {braced}.")
-        for name in template_variables(prompt)
-        if name not in given
+        ("prompt", _explain_missing_variable(variable, name, events, shared))
+        for variable in template_variables(prompt)
+        if variable not in shared
     ]
+
+
+def _find_shared_variables(on: str, hand: str) -> tuple[str, ...]:
+    """The variables both the event ``on`` and the event ``hand`` give, in ``on``'s order."""
+    return tuple(
+        variable for variable in EVENTS[on].variables if variable in EVENTS[hand].variables
+    )
+
+
+def _explain_missing_variable(
+    variable: str, name: str, events: tuple[str, str], shared: Sequence[str]
+) -> str:
+    """Why ``variable`` is refused in the template of the trigger ``name``, ``events`` being its
+    event and the one it fires with by hand: its event doesn't give it, or, if it does, the
+    other doesn't, and its template may use only the variables ``shared``, those both give."""
+    on, hand = events
+    given = EVENTS[on].variables
+    if variable not in given:
+        return f"{{{variable}}} isn't a variable of {on}; its variables are {_list_braced(given)}."
+    return (
+        f"{{{variable}}} isn't a variable of {hand}, the event {name} fires with by hand; the"
+        f" variables both {on} and {hand} give are {_list_braced(shared)}."
+    )
+
+
+def _list_braced(variables: Sequence[str]) -> str:
+    """The ``variables``, each in braces, apart by commas."""
+    return ", ".join(f"{{{variable}}}" for variable in variables)
 
 
 def _when_problems(trigger: Trigger, roles: Collection[str]) -> list[tuple[str, str]]:
@@ -1217,6 +1253,16 @@ def is_review_trigger(name: str) -> bool:
     trigger, so firing it by hand runs that review, whatever its configured event; any other,
     such as the overview, fired by hand raises ``manual`` for it alone."""
     return name in REVIEW_TRIGGERS
+
+
+def find_hand_event(name: str) -> str | None:
+    """The event the built-in trigger ``name`` fires with by hand, whatever its configured
+    event: ``commits`` for a review's, as :func:`is_review_trigger` says, whose variables the
+    review lane gives it, and ``manual`` for the overview; none for any other trigger, which
+    isn't fired by hand."""
+    if is_review_trigger(name):
+        return COMMITS
+    return MANUAL if name == OVERVIEW else None
 
 
 def trigger_tab(triggers: Mapping[str, Trigger], origin: str, role: str) -> str | None:

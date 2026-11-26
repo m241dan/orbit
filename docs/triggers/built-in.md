@@ -34,6 +34,17 @@ it. A project changes the fields it sets of any of them (see
 | `overview` | `manual` | fired by hand | an `overview-writer` task, from `overview.md` | guard `not-queued`, `manual = true` and `label = "Update overview"` (`ctrl+a`), `tab = "overview"` |
 
 No shipped trigger sets `paths`, is scheduled, or listens on `task_finished` or `set_finished`.
+
+The four triggers fired by hand, `super-review`, `knowledge-review`, `knowledge-sweep` and
+`overview`, fire by hand the way their names say, whatever `on` a project gives them (see
+[Firing a trigger by hand](commits.md#firing-a-trigger-by-hand)): the reviews with the variables
+of `commits`, the overview with those of `manual`. A project that changes one's `on` still has it
+fire on that event, so its prompt may use only the variables both events give, and a config
+using any other is refused as it loads. With `[triggers.overview] on = "commits"`, its prompt may
+use `{trigger}` alone, and `{changed_files}` is refused as `{changed_files} isn't a variable of
+manual, the event overview fires with by hand; the variables both commits and manual give are
+{trigger}.`; with `[triggers.super-review] on = "manual"`, its prompt may likewise use only
+`{trigger}`, so `{checks}` is refused as commits doesn't give it.
 What the lens reviews, the merge passes, the super review, the knowledge review and the knowledge sweep do is in
 [Reviews](../reviews/index.md), the startup check and its fix in
 [The startup check](../verification/startup-check.md), and the overview in

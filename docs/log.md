@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- A built-in trigger fired by hand has its prompt checked against the event it fires with by
+  hand, `commits` for `super-review` and the knowledge triggers and `manual` for the overview, as
+  well as its `on`: `[triggers.overview] on = "commits"` with `{changed_files}`, or
+  `[triggers.super-review] on = "manual"` with `{checks}`, is refused as the config loads instead
+  of failing when fired ([The built-in triggers](triggers/built-in.md)).
+
 - `check_overview.py` reads `<script>` text: a static `import … from "<url>"`, `import "<url>"`
   or `import("<url>")` of a remote URL, or one mapped in a `<script type="importmap">`'s
   `imports` or `scopes`, fails as `<script> imports … from the network`, after the CSS loads;

@@ -40,7 +40,8 @@ A trigger is refused at load, naming the file, the trigger, the field and the va
 unknown event, role, guard or `when` field
 (`triggers.tidy-up.role: tidier isn't a role; the roles are planner, experimenter, coder, …`), a
 variable its event doesn't give (`triggers.tidy-up.prompt: {diff} isn't a variable of
-task_finished; its variables are {trigger}.`), `every` without `on = "commits"`, `manual = true`
+task_finished; its variables are {trigger}.`) or, for a built-in fired by hand, that the event
+it fires with by hand doesn't give (see [The built-in triggers](built-in.md)), `every` without `on = "commits"`, `manual = true`
 without a `label`, neither a role nor `checks` or both, a role without a prompt, or `checks` with
 one. A list of roles names each one that isn't a role on a line of its own, once however often
 it's listed, and refuses a role listed more than once (`triggers.tidy-up.role: style-reviewer is

@@ -34,7 +34,10 @@ on its own tasks, their landings don't count toward it.
 Four built-in triggers can be fired by hand, each in the Catalog with its key: `super-review` with
 `ctrl+g`, the knowledge triggers, `knowledge-review` with `ctrl+d` and `knowledge-sweep` with
 `ctrl+u`, and the overview, `overview`, labelled `Update overview`, with `ctrl+a`. Each fires by
-hand the way its name says, whatever `on` a project gives it.
+hand the way its name says, whatever `on` a project gives it, so its prompt may use only the
+variables both its `on` and the event it fires with by hand give: `commits` for `super-review` and
+the knowledge triggers, `manual` for the overview. A prompt using any other is refused as the
+config loads (see [The built-in triggers](built-in.md)).
 
 `super-review` and the knowledge triggers run as reviews, needing reviews turned on: fired by
 hand, one fires at once, whatever its `when` and guards, and its count starts again, giving its

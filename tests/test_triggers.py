@@ -29,7 +29,13 @@ from orbit.agent.domain.triggers import (
     trigger_tab,
 )
 from orbit.agent.domain.verification import OUTPUT_LIMIT, trim_output
-from orbit.protocol import KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW, SUPER_REVIEW
+from orbit.protocol import (
+    BUILT_IN_ROLE_NAMES,
+    KNOWLEDGE_REVIEW,
+    KNOWLEDGE_SWEEP,
+    OVERVIEW,
+    SUPER_REVIEW,
+)
 from tests.agent_fakes import SHIPPED_TRIGGERS
 
 PROJECT = Layer("project", "/src/app/.orbit/config.toml")
@@ -552,6 +558,68 @@ def test_each_unknown_variable_is_refused_once() -> None:
         "triggers.x.prompt: {b} isn't a variable of startup_check_failed; its variables are"
         " {trigger}, {step}, {output}.",
     ]
+
+
+def built_in_problems(name: str, **fields: Any) -> list[str]:
+    """Why the trigger ``name``, with ``fields``, is refused against :data:`ROLES`, line by
+    line."""
+    with pytest.raises(ConfigError) as raised:
+        check_triggers({name: Trigger(**fields)}, ROLES)
+    return str(raised.value).splitlines()
+
+
+def test_the_overview_on_commits_using_a_variable_manual_doesnt_give_is_refused() -> None:
+    fields = {"on": "commits", "every": 20, "role": "coder", "prompt": "Update {changed_files}"}
+    assert built_in_problems(OVERVIEW, **fields) == [
+        "triggers.overview.prompt: {changed_files} isn't a variable of manual, the event"
+        " overview fires with by hand; the variables both commits and manual give are"
+        " {trigger}."
+    ]
+
+
+def test_the_overview_on_commits_using_checks_is_refused_as_commits_doesnt_give_it() -> None:
+    fields = {"on": "commits", "every": 20, "role": "coder", "prompt": "Update {checks}"}
+    assert built_in_problems(OVERVIEW, **fields) == [
+        "triggers.overview.prompt: {checks} isn't a variable of commits; its variables are"
+        " {trigger}, {commit}, {cap}, {queued}, {since_commits}, {changed_files}, {sample},"
+        " {touched_concepts}, {concept_sample}, {all_concepts}."
+    ]
+
+
+def test_the_super_review_on_manual_using_checks_is_refused_as_commits_doesnt_give_it() -> None:
+    fields = {"on": "manual", "label": "Super review", "role": "coder", "prompt": "Go {checks}"}
+    assert built_in_problems(SUPER_REVIEW, **fields) == [
+        "triggers.super-review.prompt: {checks} isn't a variable of commits, the event"
+        " super-review fires with by hand; the variables both manual and commits give are"
+        " {trigger}."
+    ]
+
+
+@pytest.mark.parametrize("name", [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP])
+def test_a_review_trigger_on_manual_using_a_commits_variable_is_refused(name: str) -> None:
+    fields = {"on": "manual", "label": "Review", "role": "coder", "prompt": "Go {commit}"}
+    assert built_in_problems(name, **fields) == [
+        f"triggers.{name}.prompt: {{commit}} isn't a variable of manual; its variables are"
+        " {trigger}, {checks}."
+    ]
+
+
+def test_the_overview_on_commits_using_only_trigger_passes() -> None:
+    overview = Trigger(on="commits", every=20, role="coder", prompt="Update the {trigger}")
+    check_triggers({OVERVIEW: overview}, ROLES)
+
+
+def test_a_trigger_of_its_own_is_checked_against_its_event_alone() -> None:
+    triggers = {
+        "nightly": Trigger(on="commits", every=5, role="coder", prompt="Read {changed_files}"),
+        "audit": Trigger(on="manual", label="Audit", role="coder", prompt="Audit {checks}"),
+    }
+    check_triggers(triggers, ROLES)
+
+
+def test_the_shipped_built_in_triggers_pass_under_their_default_events() -> None:
+    names = (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
+    check_triggers({name: SHIPPED_TRIGGERS[name] for name in names}, BUILT_IN_ROLE_NAMES)
 
 
 def test_every_needs_the_commits_event() -> None:
