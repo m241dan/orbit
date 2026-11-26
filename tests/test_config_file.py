@@ -1150,10 +1150,36 @@ ORBITS_OWN_STEPS = [
 ]
 
 
+ORBITS_BENCHMARKS = (
+    "Benchmarks",
+    (
+        "uv",
+        "run",
+        "pytest",
+        "benchmarks",
+        "-n",
+        "0",
+        "--benchmark-only",
+        "--benchmark-compare",
+        "--benchmark-compare-fail=mean:10%",
+    ),
+    "bench",
+)
+
+
 def test_orbit_verifies_itself_with_its_seven_steps_quick_ones_first(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
-    assert [(s.name, s.command) for s in steps] == ORBITS_OWN_STEPS
+    assert [(s.name, s.command) for s in steps if s.set is None] == ORBITS_OWN_STEPS
+
+
+def test_orbit_runs_its_benchmarks_as_a_set_every_ten_landings(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    config = read_config(str(root), config_dir)
+    in_sets = [(s.name, s.command, s.set) for s in config.verification.steps if s.set is not None]
+    trigger = config.triggers["bench"]
+    assert in_sets == [ORBITS_BENCHMARKS]
+    assert (trigger.on, trigger.every, trigger.checks) == ("commits", 10, "bench")
 
 
 def test_the_file_sets_up_the_worktree(tmp_path: Path) -> None:

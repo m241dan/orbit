@@ -139,6 +139,38 @@ async def test_knowledge_reviews_list_the_concepts_touched_and_sample_the_rest_i
     )
 
 
+GLOBBED = {
+    "docs/index.md": "# The bundle\n",
+    "docs/tree.md": "---\ntype: concept\ncovers: [src/**]\n---\n",
+    "docs/top.md": "---\ntype: concept\ncovers: [src/*.py]\n---\n",
+    "docs/anywhere.md": "---\ntype: concept\ncovers: [lib/x.py, '**/b.py']\n---\n",
+    "docs/deep.md": "---\ntype: concept\ncovers: ['src/**/pkg/**']\n---\n",
+    "docs/other.md": "---\ntype: concept\ncovers: [tests/*]\n---\n",
+    "docs/bad.md": "---\ntitle: No type\n---\n",
+}
+"""A docs bundle whose concepts cover globs, with ``*`` and ``**``, and an unreadable file."""
+
+
+async def test_a_knowledge_review_lists_the_concepts_whose_globs_match_a_changed_path() -> None:
+    tree = FakeTree()
+    bundled(tree, "c1", GLOBBED)
+    bundled(tree, "c2", GLOBBED)
+    tree.since["c1"] = ["Change B"]
+    tree.changed["c1"] = ["src/pkg/b.py", "docs/tree.md"]
+    host = session(
+        *[claims_done] * 4,
+        tree=tree,
+        triggers=knowledge_every(1),
+        review_limits=ReviewLimits(knowledge_sample=0),
+    )
+    events = await land(host, await land(host, [], "one"), "two")
+    assert knowledge_tasks(events)[-1].task.prompt == (
+        "Knowledge review of the docs bundle at c2\n\n"
+        f"{SINCE}\n- Change B\n\n{FILES}\n- docs/tree.md\n- src/pkg/b.py\n\n"
+        f"{TOUCHED}\n- docs/anywhere.md\n{UNREADABLE}\n- docs/deep.md\n- docs/tree.md"
+    )
+
+
 async def test_a_knowledge_review_moves_none_of_the_super_reviews_count() -> None:
     tree = FakeTree()
     bundled(tree, "c1")

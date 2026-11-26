@@ -32,6 +32,7 @@ coverage.xml
 htmlcov/
 junit*.xml
 .hypothesis/
+.benchmarks/
 .tox/
 .nox/
 

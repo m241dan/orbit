@@ -15,7 +15,9 @@ trigger to fire; left out, every commit. Each is matched against the repository-
 commit changed, or any of a batch's commits did (a moved file changed both its old path and its
 new one), with `fnmatch`, directory by directory, so `*` stays within one directory while a part
 that's just `**` stands for any number of them, none included (`src/**/external/*.py`,
-`**/conftest.py`), and a plain name matches that path alone (`pyproject.toml`). On another event,
+`**/conftest.py`), and a plain name matches that path alone (`pyproject.toml`). Each glob is
+compiled once into a regular expression that matches just as that does, and is tried only on the
+paths that start with what comes before its first wildcard. On another event,
 or as an empty list, it's refused, naming the trigger. So is a glob no git path can match, one
 with a leading or trailing `/`, a `//`, or a `.` or `..` part, such as `src/external/` or
 `./src/**`, naming the glob: a directory is written `dir/**`, as `src/external/**`.

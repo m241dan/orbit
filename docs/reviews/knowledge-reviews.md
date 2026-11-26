@@ -47,7 +47,8 @@ knowledge review:`, and the files they changed under `Files they changed:`, as a
 its own; the first knowledge review in a repository lists neither.
 
 It then lists, under `Concepts the changes touched (read these):`, each concept whose `covers` has
-a glob matching one of those files, sorted by path, with every file of the bundle whose front
+a glob matching one of those files, matched as a trigger's [path filters](../triggers/paths.md)
+are, sorted by path, with every file of the bundle whose front
 matter orbit couldn't read, worded with why (`docs/a.md (unreadable: its front matter has no
 type)`), so the reviewer reports it. Under `Sampled concepts (read these too):` come up to
 `knowledge_review_sample` other concepts (default 5; 0 for none), sorted: never a plan, nor a
@@ -57,7 +58,9 @@ The concepts are read at the reviewed commit, through git: the Markdown files gi
 `docs/`, all read by one `git cat-file --batch` as the review is queued, each file's front
 matter parsed as YAML with `yaml.safe_load`. A file with none, such as an `index.md` or `log.md`,
 isn't a concept; one whose front matter isn't valid YAML, never closes, isn't a mapping with a text
-`type`, or has `covers` that aren't a glob or a list of globs is unreadable. Git is fed one name
+`type`, or has `covers` that aren't a glob or a list of globs is unreadable. The parsing and the
+matching run off the event loop, in a thread, so a long window's hundreds of changed files against
+a large bundle's covers don't hold the session up. Git is fed one name
 a line, as git before 2.38 can't take them NUL-ended, so a file whose name holds a newline or
 carriage return can't be read, and the bundle with it. When git can't read the bundle the task
 lists no concepts, and goes ahead, the failure an `orbit.trigger.bundle_unread` event on the span

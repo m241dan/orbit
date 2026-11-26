@@ -60,6 +60,17 @@ command = ["uv", "run", "lizard", "src", "tests", "-w", "-C", "6", "-L", "100"]
 name = "Unit tests with 100% coverage"
 command = ["uv", "run", "pytest", "--cov", "--cov-fail-under=100"]
 
+# The hot paths' benchmarks, in benchmarks/, against this machine's saved baseline, if it has one
+# (save it with --benchmark-autosave): failing on a mean more than 10% slower. Unspread, as
+# pytest-benchmark doesn't time under xdist.
+[[verification.steps]]
+name = "Benchmarks"
+command = [
+    "uv", "run", "pytest", "benchmarks", "-n", "0", "--benchmark-only",
+    "--benchmark-compare", "--benchmark-compare-fail=mean:10%",
+]
+set = "bench"
+
 # The named sets steps are in, by name; a trigger runs one with checks = "<name>". For example:
 # [verification.sets.mutation]
 # Whether its failure holds merges until a fix lands; otherwise it only reports.
@@ -719,6 +730,12 @@ watch = ["uv.lock"]
 # merge = false
 
 # The triggers that turn events into tasks or check runs, by name: the shipped ones, and your own.
+
+# The benchmarks, every 10 landings.
+[triggers.bench]
+on = "commits"
+every = 10
+checks = "bench"
 
 # [triggers.fit-review]
 # The event it fires on, such as "task_landed", "commits" or "manual".

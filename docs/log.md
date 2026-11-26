@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- The [knowledge review](reviews/knowledge-reviews.md) matches the concepts' `covers` against the
+  changed files once, not twice, and parses and matches off the event loop; each glob is compiled
+  once into a regular expression, tried only on the paths starting with its literal lead
+  ([path filters](triggers/paths.md)), so ~200 concepts against ~500 changed files take about
+  34 ms rather than 400. The first benchmark, in `benchmarks/`, runs as the `bench` set every 10
+  landings ([developing orbit](development/setup.md)).
 - The planner reads the session's whole task list with the read-only `list_tasks` and
   `read_task` tools, any role may be granted: unfinished tasks in run order, then the 20 most
   recently finished, a page of older ones at a time, and one task's full prompt

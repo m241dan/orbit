@@ -3,7 +3,7 @@ them, none included."""
 
 import pytest
 
-from orbit.agent.domain.path_globs import matches_path
+from orbit.agent.domain.path_globs import matches_any_path, matches_path, sort_paths
 
 
 @pytest.mark.parametrize(
@@ -26,9 +26,60 @@ from orbit.agent.domain.path_globs import matches_path
         ("src/**", "tests/test_git.py", False),
         ("src/**/external/**", "src/orbit/agent/external/git.py", True),
         ("src/**/external/**", "src/orbit/agent/domain/git.py", False),
+        ("**", "src/orbit/git.py", True),
+        ("**/**", "git.py", True),
+        ("**/*.py", "src/orbit/git.py", True),
+        ("**/src/*.py", "lib/src/a.py", True),
+        ("**/src/*.py", "src/a.py", True),
+        ("**/src/*.py", "lib/src/sub/a.py", False),
+        ("src/**/git.py", "src/git.py", True),
+        ("src/**/git.py", "src/a/b/c/git.py", True),
+        ("src/**/git.py", "srcx/git.py", False),
+        ("src/**/**/git.py", "src/git.py", True),
+        ("src/**", "src", True),
+        ("src/**", "srcx/a.py", False),
+        ("src/a*", "src/a/b", False),
+        ("src/*", "src/a/b", False),
+        ("*", "a/b", False),
+        ("src/?", "src//", False),
+        ("a?b", "a/b", False),
+        ("a[!x]b", "a/b", False),
+        ("a[!x]b", "ayb", True),
+        ("a[/]b", "a/b", False),
+        ("a[a-c]", "ab", True),
+        ("a[a-c]", "ad", False),
+        ("[]]x", "]x", True),
+        ("[!]]x", "ax", True),
+        ("[!]x", "[!]x", True),
+        ("[x", "[x", True),
+        ("a.b+(c)", "a.b+(c)", True),
+        ("a.b", "axb", False),
+        ("Src/*.py", "src/a.py", False),
     ],
 )
 def test_a_path_matches_a_glob_whose_star_stays_in_a_directory_and_double_star_crosses_them(
     pattern: str, path: str, matched: bool
 ) -> None:
     assert matches_path(pattern, path) is matched
+
+
+@pytest.mark.parametrize(
+    ("pattern", "paths", "matched"),
+    [
+        ("src/a.py", ["src/a.py"], True),
+        ("src/a.py", ["src/a.pyc", "src/a"], False),
+        ("src/*.py", ["docs/a.md", "src/sub/a.py", "src/a.py"], True),
+        ("src/*.py", ["docs/a.md", "src/sub/a.py"], False),
+        ("src/**", ["src"], True),
+        ("src/**", ["srcx/a.py"], False),
+        ("tests/test_a*.py", ["tests/test_b.py", "tests/test_ab.py"], True),
+        ("tests/test_a*.py", ["tests/test_b.py", "tests/test_a/x.py"], False),
+        ("**/git.py", ["a/b/git.py", "z.py"], True),
+        ("[ab]/x", ["b/x"], True),
+        ("src/**", [], False),
+    ],
+)
+def test_any_of_the_paths_matches_a_glob_as_each_would_alone(
+    pattern: str, paths: list[str], matched: bool
+) -> None:
+    assert matches_any_path(pattern, sort_paths(paths)) is matched

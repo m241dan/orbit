@@ -200,20 +200,19 @@ def test_a_bundle_holds_its_concepts_and_unreadable_files_by_path_but_not_the_re
 
 
 def test_the_concepts_touched_are_listed_with_every_unreadable_one_by_path() -> None:
-    bundle = Bundle(
-        concepts=(concept("docs/c.md", "src/**"), concept("docs/a.md", "src/**")),
-        unreadable=(UnreadableConcept("docs/b.md", "its front matter has no type"),),
-    )
-    assert list_touched(bundle, ["src/x.py"]) == (
+    touched = (concept("docs/c.md", "src/**"), concept("docs/a.md", "src/**"))
+    unreadable = (UnreadableConcept("docs/b.md", "its front matter has no type"),)
+    assert list_touched(touched, unreadable) == (
         "docs/a.md",
         "docs/b.md (unreadable: its front matter has no type)",
         "docs/c.md",
     )
 
 
-def test_with_nothing_changed_only_the_unreadable_concepts_are_listed() -> None:
-    bundle = Bundle((concept("docs/a.md", "src/**"),), (UnreadableConcept("docs/b.md", "why"),))
-    assert list_touched(bundle, []) == ("docs/b.md (unreadable: why)",)
+def test_with_no_concept_touched_only_the_unreadable_concepts_are_listed() -> None:
+    assert list_touched((), (UnreadableConcept("docs/b.md", "why"),)) == (
+        "docs/b.md (unreadable: why)",
+    )
 
 
 def test_every_concept_and_plan_is_listed_with_the_unreadable_ones_by_path() -> None:

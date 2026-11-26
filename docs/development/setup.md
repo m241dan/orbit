@@ -8,6 +8,7 @@ covers:
   - .orbit/config.toml
   - okf-base.yaml
   - tests/test_parameter_limit.py
+  - benchmarks/**
 ---
 
 # Developing orbit
@@ -34,6 +35,17 @@ uv run lizard src tests -w -C 6 -L 100   # code quality: complexity and length p
 
 The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
 `pytest` runs, rather than by Lizard.
+
+The hot paths' benchmarks live in `benchmarks/`, apart from the tests, and use pytest-benchmark,
+which doesn't time under xdist, so they run unspread:
+
+```sh
+uv run pytest benchmarks -n 0 --benchmark-only
+```
+
+`.orbit/config.toml` runs them as the `bench` set every 10 landings, failing when one's mean is more
+than 10% slower than the baseline this machine saved with `--benchmark-autosave`, and passing when
+it has none.
 
 Orbit verifies its own agents' work with the same checks: `.orbit/config.toml` lists them as its
 verification steps, the quick ones first (see [Verification steps](../verification/steps.md)).

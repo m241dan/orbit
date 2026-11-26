@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import yaml
 
-from orbit.agent.domain.path_globs import matches_path
+from orbit.agent.domain.path_globs import matches_any_path, matches_path, sort_paths
 from orbit.agent.domain.review_sample import Draw, draw_in_rotation
 
 PLAN = "plan"
@@ -71,13 +71,15 @@ def parse_bundle(texts: Mapping[str, str]) -> Bundle:
     )
 
 
-def list_touched(bundle: Bundle, changed: Collection[str]) -> tuple[str, ...]:
-    """What a knowledge review lists as the concepts of ``bundle`` the paths ``changed``
-    touched, sorted by path: the path of each concept :func:`touched_concepts` finds, and every
-    unreadable one, worded with why, as no one can tell what it covers."""
-    touched = {concept.path: concept.path for concept in touched_concepts(bundle.concepts, changed)}
-    unreadable = {concept.path: word_unreadable(concept) for concept in bundle.unreadable}
-    listed = touched | unreadable
+def list_touched(
+    touched: Collection[Concept], unreadable: Collection[UnreadableConcept]
+) -> tuple[str, ...]:
+    """What a knowledge review lists as the concepts the changes touched, sorted by path: the
+    path of each concept ``touched``, as :func:`touched_concepts` finds them, and every
+    ``unreadable`` one, worded with why, as no one can tell what it covers."""
+    readable = {concept.path: concept.path for concept in touched}
+    worded = {concept.path: word_unreadable(concept) for concept in unreadable}
+    listed = readable | worded
     return tuple(listed[path] for path in sorted(listed))
 
 
@@ -165,10 +167,11 @@ def touched_concepts(
 ) -> tuple[Concept, ...]:
     """The ``concepts`` one of whose ``covers`` globs matches one of the paths ``changed``,
     sorted by path."""
+    paths = sort_paths(changed)
     touched = (
         concept
         for concept in concepts
-        if any(matches_path(glob, path) for glob in concept.covers for path in changed)
+        if any(matches_any_path(glob, paths) for glob in concept.covers)
     )
     return tuple(sorted(touched, key=lambda concept: concept.path))
 

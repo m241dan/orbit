@@ -31,6 +31,7 @@ one review of the set's report, read in a snapshot of the commit it ran on, whic
 merge passes as any review does, its batch at round 1.
 """
 
+import asyncio
 import random
 from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -963,17 +964,18 @@ class ReviewLane:
         unreadable one, every concept, for a sweep, and, if it samples them, the sample of other
         concepts it reads too: those sampled longest ago, ties chosen at random, recorded as
         sampled by it. As it was, and the record as it was, if git can't read the bundle, the
-        failure noted on the span current for each trigger it's for."""
+        failure noted on the span current for each trigger it's for. The bundle is parsed and
+        matched off the loop, as a long window's hundreds of paths take a while."""
         bundle = await self._read_bundle(whole.job.commits[0], whole.fired)
         if bundle is None:
             return landed
-        touched = touched_concepts(bundle.concepts, landed.files)
+        touched = await asyncio.to_thread(touched_concepts, bundle.concepts, landed.files)
         sample = (
             self.planner.sample_concepts(bundle.concepts, touched, random.sample)
             if whole.samples
             else ()
         )
-        listed = list_touched(bundle, landed.files)
+        listed = list_touched(touched, bundle.unreadable)
         concepts = tuple(c.path for c in sample)
         return replace(
             landed, touched=listed, concepts=concepts, every_concept=list_concepts(bundle)
@@ -983,7 +985,8 @@ class ReviewLane:
         self, commit: str, fired: Sequence[tuple[str, Trigger]]
     ) -> Bundle | None:
         """The docs bundle as ``commit`` has it, read from git for the triggers ``fired``, by
-        name; none if git can't read it, noted on the span current for each of them."""
+        name, and parsed off the loop; none if git can't read it, noted on the span current for
+        each of them."""
         try:
             tracked = await self._tree.tracked_files(commit)
             texts = await self._tree.read_files(
@@ -992,7 +995,7 @@ class ReviewLane:
         except TreeFailed as exc:  # The review goes ahead without its concepts, but not unseen.
             _note_bundle_unread(fired, exc)
             return None
-        return parse_bundle(texts)
+        return await asyncio.to_thread(parse_bundle, texts)
 
     async def _tell_landed(self, task_id: str, job: ReviewJob) -> ReviewTemplate | None:
         """Have review ``task_id``'s task, of ``job``, list the commits on the base after the
