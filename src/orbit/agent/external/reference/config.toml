@@ -86,7 +86,7 @@
 # What its agents may use: orbit's tools, their workspace, the web and MCP servers.
 # [roles.planner.tools]
 # The orbit tools its agents may call.
-# orbit = ["propose_task", "report_progress", "save_report", "list_reports", "read_report"]
+# orbit: 7 of orbit's own; orbit config show roles.planner.tools.orbit lists them
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
 # workspace = "read"
 # Whether its agents may search and fetch the web.

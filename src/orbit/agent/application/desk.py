@@ -269,6 +269,8 @@ class AgentDesk:
         self.completion_refusal: Callable[[str], str | None] = _completes
         # The report tools as an agent in the role named calls them; none without a store.
         self.report_tools: Callable[[str], Mapping[str, Tool]] = lambda role: {}
+        # The tools that read the session's task list; none until given.
+        self.task_list_tools: Mapping[str, Tool] = {}
         self._runs: dict[str, CallTarget] = {}
         # The agents whose start was published and whose exit wasn't, so a snapshot shows what
         # the events have told the frontend.
@@ -384,9 +386,9 @@ class AgentDesk:
     def tools(self, role: str, agent_id: str | None) -> dict[str, Tool]:
         """The tools the desk answers for an agent in the role named ``role``, agent ``agent_id``
         once it's opened: ``read_skill``, as its skills' delivery answers it, in the role it has
-        at each call, and the report tools."""
+        at each call, the report tools and the tools that read the session's task list."""
         read_skill = self._delivery.tool(lambda: self.agents.roles[role], agent_id)
-        return {READ_SKILL: read_skill, **self.report_tools(role)}
+        return {READ_SKILL: read_skill, **self.report_tools(role), **self.task_list_tools}
 
     def use_role(self, name: str, role: Role) -> None:
         """Have ``role`` as the role ``name`` from now on."""

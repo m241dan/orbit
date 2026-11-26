@@ -469,3 +469,78 @@ def draft_text(state: TaskState) -> str:
     more."""
     rest = state.task.prompt.partition("\n")[2].strip("\n")
     return f"{draft_line(state)}\n\n{rest}" if rest else draft_line(state)
+
+
+FINISHED: frozenset[TaskStatus] = frozenset({"completed", "unverified"})
+"""Statuses of a task the task list's tools count as finished; every other is on page 1."""
+FINISHED_PER_PAGE = 20
+"""How many finished tasks each page of the task list shows."""
+NO_PAGE = "page must be a whole number, 1 or more."
+"""The error reply to a page of the task list that isn't one."""
+
+
+def task_page_number(arguments: Mapping[str, Any]) -> int | None:
+    """The page of the task list ``arguments`` ask for as ``page``, 1 unless given; none
+    unless it's a whole number, 1 or more."""
+    page = arguments.get("page", 1)
+    return page if isinstance(page, int) and not isinstance(page, bool) and page >= 1 else None
+
+
+def task_line(state: TaskState) -> str:
+    """``state``'s line on the task list: its id, title, status, role and origin, then how it
+    last ended, if it says, with that in full, if there's more."""
+    ending = f"{state.reason}: {state.reason_detail}" if state.reason_detail else state.reason
+    fields = (draft_line(state), state.status, state.task.role, state.origin, ending)
+    return " · ".join(field for field in fields if field)
+
+
+def task_text(state: TaskState) -> str:
+    """``state``'s line on the task list, then its full prompt after a blank line."""
+    return f"{task_line(state)}\n\n{state.task.prompt}"
+
+
+def task_list_page(tasks: Sequence[TaskState], page: int) -> str:
+    """Page ``page`` of the task list ``tasks``, in run order: on page 1, every unfinished task,
+    in run order, then the newest finished; on later pages, the next older finished ones, newest
+    first, as many each as :data:`FINISHED_PER_PAGE`. A footer names the page while any task has
+    finished; a page past the last says how many there are."""
+    if not tasks:
+        return "No tasks yet."
+    finished = _newest_finished(tasks)
+    pages = -(-len(finished) // FINISHED_PER_PAGE)
+    if page > max(pages, 1):
+        return _too_far(pages)
+    lines = "\n".join(task_line(state) for state in _listed(tasks, finished, page))
+    return f"{lines}\n\n{_footer(page, pages)}" if pages else lines
+
+
+def _newest_finished(tasks: Sequence[TaskState]) -> tuple[TaskState, ...]:
+    """The finished ones of ``tasks``, in run order, newest first."""
+    return tuple(state for state in reversed(tasks) if state.status in FINISHED)
+
+
+def _listed(
+    tasks: Sequence[TaskState], finished: Sequence[TaskState], page: int
+) -> tuple[TaskState, ...]:
+    """The tasks page ``page`` of ``tasks`` lists, given those ``finished``, newest first: the
+    unfinished ones on page 1, in run order, then that page's finished ones."""
+    start = (page - 1) * FINISHED_PER_PAGE
+    unfinished = tuple(state for state in tasks if state.status not in FINISHED)
+    return (*(unfinished if page == 1 else ()), *finished[start : start + FINISHED_PER_PAGE])
+
+
+def _footer(page: int, pages: int) -> str:
+    """The footer of page ``page`` of ``pages`` of finished tasks."""
+    heading = f"Finished tasks: page {page} of {pages}"
+    if page == pages:
+        return f"{heading}."
+    return f"{heading}; list_tasks(page={page + 1}) shows the next {FINISHED_PER_PAGE}."
+
+
+def _too_far(pages: int) -> str:
+    """The reply to a page past the last of ``pages`` of finished tasks."""
+    if pages == 0:
+        return "There are no finished tasks yet."
+    if pages == 1:
+        return "There is only 1 page of finished tasks."
+    return f"There are only {pages} pages of finished tasks."

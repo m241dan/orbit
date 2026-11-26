@@ -42,7 +42,9 @@ checkout, and uses the model you picked with `ctrl+o`, which is saved with the s
 sets one (see
 [Your machine's model, effort and runtime](../configuration/user-layer.md)).
 When a fact can only be found by running code, it asks a consultant rather than you (see
-[Consultants](consultants.md)).
+[Consultants](consultants.md)). Before planning, and when you ask where things stand, it reads the
+session's whole task list, queued, running and landed, so it doesn't propose work that's already
+there (see [Reading the task list](task-list-tools.md)).
 
 The planner's conversation is kept with its session, so it carries on across restarts and session
 switches, until you reset it (see [Resetting the planner](resetting.md)).

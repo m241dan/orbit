@@ -33,12 +33,14 @@ from orbit.agent.domain.tools import (
     GIVE_UP,
     LIST_DRAFTS,
     LIST_REPORTS,
+    LIST_TASKS,
     MOVE_DRAFT,
     ORBIT_TOOLS,
     PROPOSE_TASK,
     READ_DRAFT,
     READ_REPORT,
     READ_SKILL,
+    READ_TASK,
     REMOVE_DRAFT,
     REPORT_FINDING,
     REPORT_PROGRESS,
@@ -183,6 +185,7 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
 
     _add_review_tools(server, call)
     _add_draft_tools(server, call)
+    _add_task_list_tools(server, call)
     return server
 
 
@@ -319,3 +322,18 @@ class McpHost:
             return
         self._server.should_exit = True
         await self._serving
+
+
+def _add_task_list_tools(server: MCPServer, call: ToolCall) -> None:
+    """Give ``server`` the tools that read the session's task list, each passed to ``call``."""
+
+    @server.tool(structured_output=False)
+    async def list_tasks(ctx: Context, page: int = 1) -> str:
+        """The session's task list: unfinished tasks, then the 20 most recently finished;
+        page=N for earlier finished tasks."""
+        return await call(ctx, LIST_TASKS, {"page": page})
+
+    @server.tool(structured_output=False)
+    async def read_task(task_id: str, ctx: Context) -> str:
+        """One task from the session's task list, with its full prompt."""
+        return await call(ctx, READ_TASK, {"task_id": task_id})

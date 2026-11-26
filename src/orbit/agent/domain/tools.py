@@ -22,6 +22,8 @@ READ_DRAFT = "read_draft"
 EDIT_DRAFT = "edit_draft"
 REMOVE_DRAFT = "remove_draft"
 MOVE_DRAFT = "move_draft"
+LIST_TASKS = "list_tasks"
+READ_TASK = "read_task"
 READ_SKILL = "read_skill"
 
 DRAFT_TOOLS = (LIST_DRAFTS, READ_DRAFT, EDIT_DRAFT, REMOVE_DRAFT, MOVE_DRAFT)
@@ -42,6 +44,8 @@ ORBIT_TOOLS = (
     LIST_REPORTS,
     READ_REPORT,
     *DRAFT_TOOLS,
+    LIST_TASKS,
+    READ_TASK,
     READ_SKILL,
 )
 """Every tool orbit's MCP server offers agents."""

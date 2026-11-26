@@ -147,6 +147,22 @@ async def test_read_skill_says_it_reads_a_file_of_ones_skills_by_their_names() -
     )
 
 
+async def test_the_task_list_tools_say_what_they_read_and_list_page_one_by_default() -> None:
+    handler = RecordingHandler()
+    async with serving(handler) as url, connected(url) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        await client.call_tool("list_tasks", {})
+    assert " ".join((tools["list_tasks"].description or "").split()) == (
+        "The session's task list: unfinished tasks, then the 20 most recently finished;"
+        " page=N for earlier finished tasks."
+    )
+    assert tools["read_task"].description == (
+        "One task from the session's task list, with its full prompt."
+    )
+    assert tools["read_task"].input_schema["required"] == ["task_id"]
+    assert handler.calls == [("tok-1", "list_tasks", {"page": 1})]
+
+
 async def test_passes_calls_with_the_token_to_the_handler_and_returns_its_text() -> None:
     handler = RecordingHandler(Reply("Checks passed. End your turn now."))
     async with serving(handler) as url, connected(url) as client:
@@ -190,6 +206,8 @@ async def test_passes_calls_with_the_token_to_the_handler_and_returns_its_text()
         ("remove_draft", {"task_id": "5"}),
         ("move_draft", {"task_id": "5", "before": "3"}),
         ("move_draft", {"task_id": "5", "before": None}),
+        ("list_tasks", {"page": 2}),
+        ("read_task", {"task_id": "5"}),
         ("read_skill", {"skill": "code-style", "file": "testing.md"}),
     ],
 )

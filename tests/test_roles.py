@@ -198,6 +198,8 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "save_report",
         "list_reports",
         "read_report",
+        "list_tasks",
+        "read_task",
     }
     assert planner.consults == ("experimenter",)
     assert BUILT_IN_ROLES["drift-reviewer"].model == "opus"

@@ -729,6 +729,8 @@ ORBIT_DENIED = (
     "mcp__orbit__edit_draft",
     "mcp__orbit__remove_draft",
     "mcp__orbit__move_draft",
+    "mcp__orbit__list_tasks",
+    "mcp__orbit__read_task",
     "mcp__orbit__read_skill",
 )
 """Orbit's other tools, which that agent is denied."""

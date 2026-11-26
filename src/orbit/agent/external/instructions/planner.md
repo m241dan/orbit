@@ -185,6 +185,11 @@ find a mistake in a draft, or the user changes their mind about one, fix the dra
 asking the user to. For one the user has accepted, name it to remove and propose its
 replacement.
 
+You can read the whole task list with `list_tasks` and `read_task`: every task, queued, running
+or landed, whoever added it, and each one's full prompt. Check it before planning, so you don't
+propose work that's already queued or landed, and when the user asks where things stand. Tasks
+the user has accepted stay theirs; these tools only read.
+
 ## Setting up verification
 
 Orbit verifies each task with the checks in `.orbit/config.toml`'s `[verification]`, `[setup]`

@@ -118,6 +118,8 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
                 "save_report",
                 "list_reports",
                 "read_report",
+                "list_tasks",
+                "read_task",
             ),
             "workspace": "read",
             "web": True,
@@ -502,6 +504,20 @@ def test_the_planner_fixes_its_own_drafts_until_the_user_accepts_them() -> None:
     text = planner_text()
     assert PLANNER_FIXES_DRAFTS in text
     assert "you can't change or remove them" not in text
+
+
+PLANNER_READS_THE_TASK_LIST = (
+    "You can read the whole task list with `list_tasks` and `read_task`: every task, queued,"
+    " running or landed, whoever added it, and each one's full prompt. Check it before planning,"
+    " so you don't propose work that's already queued or landed, and when the user asks where"
+    " things stand. Tasks the user has accepted stay theirs; these tools only read."
+)
+
+
+def test_the_planner_reads_the_task_list_before_planning_right_after_its_drafts() -> None:
+    text = planner_text()
+    reads = text.index(PLANNER_READS_THE_TASK_LIST)
+    assert text.index(PLANNER_FIXES_DRAFTS) < reads < text.index("## Setting up verification")
 
 
 PLANNER_SETS_UP_VERIFICATION = (

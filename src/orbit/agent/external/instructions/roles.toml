@@ -14,7 +14,15 @@ enabled = true
 runtime = "claude"
 
 [roles.planner.tools]
-orbit = ["propose_task", "report_progress", "save_report", "list_reports", "read_report"]
+orbit = [
+  "propose_task",
+  "report_progress",
+  "save_report",
+  "list_reports",
+  "read_report",
+  "list_tasks",
+  "read_task",
+]
 workspace = "read"
 web = true
 

@@ -8,6 +8,8 @@
   one per session.
 - [The planner's drafts](drafts.md): proposing tasks, the skills they name, fixing drafts and
   accepting them.
+- [Reading the task list](task-list-tools.md): the read-only `list_tasks` and `read_task`
+  tools, and the pages of the session's task list they show.
 - [Plan records and the docs bundle](plan-records.md): the numbered record each plan writes, and
   keeping the bundle true.
 - [Resetting the planner](resetting.md): `ctrl+n`, and a conversation saved on another runtime.

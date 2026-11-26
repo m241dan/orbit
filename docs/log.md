@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- The planner reads the session's whole task list with the read-only `list_tasks` and
+  `read_task` tools, any role may be granted: unfinished tasks in run order, then the 20 most
+  recently finished, a page of older ones at a time, and one task's full prompt
+  ([reading the task list](planning/task-list-tools.md)); its instructions say to check the list
+  before planning and when asked where things stand.
 - Recorded the [planner task list](plans/00054-feature-planner-task-list.md): read-only
   `list_tasks` and `read_task` tools, so the planner sees the session's whole task list, not
   just its own drafts.
