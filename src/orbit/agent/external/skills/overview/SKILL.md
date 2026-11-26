@@ -75,5 +75,10 @@ it doesn't fail the run.
 Run the skill's checker, `scripts/check_overview.py`: read it with `read_skill`, copy it outside
 the project, and run it with `python check_overview.py docs/overview.html` from the project's
 root. It prints one line per problem: a missing page, one over 5 MB, one without a `<title>`, a
-missing required id, or anything loaded from the network. Fix everything it reports and run it
-again until it passes. If it can't pass, give up with its output.
+missing required id, or anything loaded from the network. A network load is an `http://`,
+`https://` or `//` URL in a `src`, `poster`, `data` or `background` attribute; in any candidate
+of a `srcset` or `imagesrcset`; in an `href` or `xlink:href` on any element but `<a>` and
+`<area>`, inline SVG's `<image>`, `<use>` and `<feImage>` included; in a meta refresh's URL; or
+in a CSS `url(...)` or `@import`, escapes decoded. Local paths, `data:` URIs and `#fragment`
+references, such as `<use href="#icon">`, pass. Fix everything it reports and run it again until
+it passes. If it can't pass, give up with its output.

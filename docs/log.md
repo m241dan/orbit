@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+- The overview checker, `scripts/check_overview.py`, catches every network load, not just `src`
+  and `<link href>`: `poster`, `data` and `background`, each `srcset` and `imagesrcset`
+  candidate, `href` and `xlink:href` on everything but `<a>` and `<area>` (inline SVG's
+  `<image>`, `<use>` and `<feImage>` included), a meta refresh's URL, and CSS URLs with their
+  escapes decoded ([The overview skill](skills/overview.md)).
+
 - Orbit ships a 15th role, `overview-writer`, and a manual trigger, `overview`, labelled
   `Update overview`: firing it with `FireTrigger` raises `manual` for it, queuing one
   `overview-writer` task that writes or updates `docs/overview.html` in the worktree, verified and

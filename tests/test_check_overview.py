@@ -180,6 +180,59 @@ def test_a_page_missing_a_required_id_fails_naming_it(
             '<iframe src=" https://example.com/demo"></iframe>',
             "<iframe src> loads https://example.com/demo from the network",
         ),
+        (
+            '<img src="a.png" srcset="https://cdn.example.com/a@2x.png 2x" alt="">',
+            "<img srcset> loads https://cdn.example.com/a@2x.png from the network",
+        ),
+        (
+            '<picture><source srcset="https://cdn.example.com/a.webp"><img src="a.png" alt="">'
+            "</picture>",
+            "<source srcset> loads https://cdn.example.com/a.webp from the network",
+        ),
+        (
+            '<link rel="preload" as="image" imagesrcset="//cdn.example.com/a.png 1x">',
+            "<link imagesrcset> loads //cdn.example.com/a.png from the network",
+        ),
+        (
+            '<video poster="https://cdn.example.com/poster.png"></video>',
+            "<video poster> loads https://cdn.example.com/poster.png from the network",
+        ),
+        (
+            '<object data="https://cdn.example.com/demo.svg"></object>',
+            "<object data> loads https://cdn.example.com/demo.svg from the network",
+        ),
+        (
+            '<table background="https://cdn.example.com/bg.png"></table>',
+            "<table background> loads https://cdn.example.com/bg.png from the network",
+        ),
+        (
+            '<svg><image href="https://cdn.example.com/a.png"/></svg>',
+            "<image href> loads https://cdn.example.com/a.png from the network",
+        ),
+        (
+            '<svg><use href="//cdn.example.com/icons.svg#icon"/></svg>',
+            "<use href> loads //cdn.example.com/icons.svg#icon from the network",
+        ),
+        (
+            '<svg><image xlink:href="https://cdn.example.com/a.png"/></svg>',
+            "<image xlink:href> loads https://cdn.example.com/a.png from the network",
+        ),
+        (
+            '<svg><filter id="f"><feImage href="https://cdn.example.com/a.png"/></filter></svg>',
+            "<feimage href> loads https://cdn.example.com/a.png from the network",
+        ),
+        (
+            '<meta http-equiv="Refresh" content="0; URL=\'https://example.com/\'">',
+            "<meta content> loads https://example.com/ from the network",
+        ),
+        (
+            r"<style>.hero { background: url(\68ttps\:\/\/example.com/bg.png); }</style>",
+            "CSS in <style> loads https://example.com/bg.png from the network",
+        ),
+        (
+            r"<div style='background: url(\68 ttps://example.com/bg.png)'></div>",
+            "CSS in <div style> loads https://example.com/bg.png from the network",
+        ),
     ],
 )
 def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
@@ -198,6 +251,21 @@ def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
         "<style>.hero { background: url(#gradient); }</style>",
         '<a href="//example.com/elsewhere">Elsewhere</a>',
         "<p>See https://example.com/ and url(https://example.com/) in prose.</p>",
+        '<img src="a.png" srcset="a@2x.png 2x, data:image/png;base64,AAAA 3x" alt="">',
+        '<picture><source srcset="a.webp"><img src="a.png" alt=""></picture>',
+        '<link rel="preload" as="image" imagesrcset="a.png 1x, a@2x.png 2x">',
+        '<video poster="overview-assets/poster.png"></video>',
+        '<object data="overview-assets/demo.svg"></object>',
+        '<table background="overview-assets/bg.png"></table>',
+        '<svg><image href="data:image/png;base64,AAAA"/></svg>',
+        '<svg><use href="#icon"/></svg>',
+        '<svg><use xlink:href="#icon"/></svg>',
+        '<svg><filter id="f"><feImage href="#shape"/></filter></svg>',
+        '<map name="m"><area href="https://example.com/" alt="Elsewhere"></map>',
+        '<meta http-equiv="refresh" content="30">',
+        '<meta http-equiv="refresh" content="0; url=overview.html">',
+        '<meta name="description" content="0; url=https://example.com/">',
+        r"<style>.hero { background: url(\23 gradient); }</style>",
     ],
 )
 def test_local_and_inline_sources_and_links_out_pass(
@@ -205,6 +273,31 @@ def test_local_and_inline_sources_and_links_out_pass(
 ) -> None:
     page = write_page(tmp_path / "overview.html", make_page(body=markup))
     assert check(page, capsys) == (0, [])
+
+
+def test_a_srcset_mixing_local_and_remote_candidates_reports_the_remote_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    markup = (
+        '<img src="a.png" alt=""'
+        ' srcset="a.png 1x, https://cdn.example.com/a@2x.png 2x, data:image/png;base64,AAAA 3x">'
+    )
+    page = write_page(tmp_path / "overview.html", make_page(body=markup))
+    assert check(page, capsys) == (
+        1,
+        [f"{page}: <img srcset> loads https://cdn.example.com/a@2x.png from the network"],
+    )
+
+
+def test_a_css_escape_naming_no_character_reads_as_the_replacement_character(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    markup = r"<style>.a { background: url(https://example.com/\110000\D800.png); }</style>"
+    page = write_page(tmp_path / "overview.html", make_page(body=markup))
+    assert check(page, capsys) == (
+        1,
+        [f"{page}: CSS in <style> loads https://example.com/\ufffd\ufffd.png from the network"],
+    )
 
 
 def test_every_problem_is_listed_on_its_own_line(

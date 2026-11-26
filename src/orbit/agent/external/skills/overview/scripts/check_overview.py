@@ -4,8 +4,18 @@ and list every problem with it.
 Run as ``python check_overview.py [path]``, the path defaulting to ``docs/overview.html``. The
 page passes when it exists, is at most 5,000,000 bytes, is UTF-8 HTML with a ``<title>``, has an
 element with each required id, and loads nothing over the network: no ``http://``, ``https://``
-or ``//`` URL in a ``src`` attribute, in a ``<link>``'s ``href``, or in a CSS ``url(...)`` or
-``@import`` in a ``<style>`` or a ``style`` attribute. Links out, such as ``<a href>``, are allowed.
+or ``//`` URL in
+
+- a ``src``, ``poster``, ``data`` or ``background`` attribute;
+- any candidate of a ``srcset`` or ``imagesrcset``;
+- an ``href`` or ``xlink:href`` on any element but ``<a>`` and ``<area>``, inline SVG's
+  ``<image>``, ``<use>`` and ``<feImage>`` included;
+- the URL of a ``<meta http-equiv="refresh">``'s ``content``;
+- a CSS ``url(...)`` or ``@import`` in a ``<style>`` or a ``style`` attribute, read with its
+  escapes decoded.
+
+Links out, ``<a href>`` and ``<area href>``, are allowed, and so are local paths, ``data:`` URIs
+and ``#fragment`` references.
 
 Exits 0 when the page passes, and otherwise 1, printing one ``<path>: <problem>`` line per
 problem. It uses Python's standard library alone, so it runs without orbit.
@@ -38,6 +48,31 @@ REQUIRED_IDS = (
 REMOTE = re.compile(r"\s*(?:https?:)?//", re.IGNORECASE)
 """The start of a URL that loads over the network: an http or https one, or a scheme-relative
 one."""
+
+SOURCE_ATTRIBUTES = frozenset({"src", "poster", "data", "background"})
+"""The attributes that load the one URL they hold, on any element."""
+
+SOURCE_SET_ATTRIBUTES = frozenset({"srcset", "imagesrcset"})
+"""The attributes that hold a comma-separated list of candidates, each loading its URL."""
+
+REFERENCE_ATTRIBUTES = frozenset({"href", "xlink:href"})
+"""The attributes that load the URL they hold on every element but a link out."""
+
+LINKS_OUT = frozenset({"a", "area"})
+"""The elements whose ``href`` is a link out, followed only when clicked."""
+
+REFRESH_URL = re.compile(r"""[;,]\s*(?:url\s*=\s*)?['"]?([^'"]*)""", re.IGNORECASE)
+"""The URL in a meta refresh's ``content``, in the first group: what follows its delay."""
+
+CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})\s?|(.))", re.DOTALL)
+"""A CSS escape: up to six hex digits in the first group, or the escaped character in the
+second."""
+
+MAX_CODE_POINT = 0x10FFFF
+"""The largest Unicode code point."""
+
+SURROGATES = range(0xD800, 0xE000)
+"""The code points reserved for UTF-16 surrogates, which name no character."""
 
 CSS_SOURCES = (
     re.compile(r"""url\(\s*['"]?([^'")\s]*)""", re.IGNORECASE),
@@ -161,16 +196,62 @@ def list_styles(page: PageReader) -> list[tuple[str, str]]:
 
 
 def list_sources(tag: str, attrs: dict[str, str]) -> list[tuple[str, str]]:
-    """Each attribute of the start tag ``tag`` that loads what it names, with its value: ``src``
-    on any element, and ``href`` on a ``<link>``."""
-    names = ("src", "href") if tag == "link" else ("src",)
-    return [(name, attrs[name]) for name in names if name in attrs]
+    """Each URL the start tag ``tag`` with ``attrs`` loads, with the name of the attribute holding
+    it, in the attributes' order and then a meta refresh's."""
+    loads = [
+        (name, url)
+        for name, value in attrs.items()
+        for url in read_attribute_urls(tag, name, value)
+    ]
+    return [*loads, *list_refresh_sources(tag, attrs)]
+
+
+def read_attribute_urls(tag: str, name: str, value: str) -> list[str]:
+    """The URLs the attribute ``name`` with ``value`` loads on the element ``tag``: its value for
+    a source, or for a reference on anything but a link out, and each candidate's URL for a
+    source set."""
+    if name in SOURCE_ATTRIBUTES:
+        return [value]
+    if name in SOURCE_SET_ATTRIBUTES:
+        return split_source_set(value)
+    if name in REFERENCE_ATTRIBUTES and tag not in LINKS_OUT:
+        return [value]
+    return []
+
+
+def split_source_set(value: str) -> list[str]:
+    """The URL of each comma-separated candidate in the ``srcset``-style ``value``."""
+    return [words[0] for words in (candidate.split() for candidate in value.split(",")) if words]
+
+
+def list_refresh_sources(tag: str, attrs: dict[str, str]) -> list[tuple[str, str]]:
+    """The URL a ``<meta http-equiv="refresh">`` with ``attrs`` loads, named by its ``content``
+    attribute, or nothing for any other start tag ``tag`` or a refresh without one."""
+    refreshes = tag == "meta" and attrs.get("http-equiv", "").strip().lower() == "refresh"
+    match = REFRESH_URL.search(attrs.get("content", "")) if refreshes else None
+    return [("content", match.group(1))] if match else []
 
 
 def find_css_urls(css: str) -> Iterator[str]:
-    """Each URL the CSS ``css`` loads, through ``url(...)`` or ``@import``."""
+    """Each URL the CSS ``css`` loads, through ``url(...)`` or ``@import``, with its escapes
+    decoded."""
+    decoded = CSS_ESCAPE.sub(decode_css_escape, css)
     for pattern in CSS_SOURCES:
-        yield from (match.group(1) for match in pattern.finditer(css))
+        yield from (match.group(1) for match in pattern.finditer(decoded))
+
+
+def decode_css_escape(escape: re.Match[str]) -> str:
+    """The character the CSS ``escape`` stands for: the code point its hex digits name, U+FFFD
+    for one naming no character, or the character it escapes."""
+    digits = escape.group(1)
+    return escape.group(2) if digits is None else read_code_point(int(digits, 16))
+
+
+def read_code_point(code: int) -> str:
+    """The character ``code`` names, or U+FFFD when it names none: zero, a surrogate, or past
+    the last code point."""
+    named = 0 < code <= MAX_CODE_POINT and code not in SURROGATES
+    return chr(code) if named else "\ufffd"
 
 
 if __name__ == "__main__":

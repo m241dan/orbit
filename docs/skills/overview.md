@@ -47,8 +47,19 @@ per problem:
 | It's over 5,000,000 bytes | `is 5,000,001 bytes, over the 5,000,000-byte cap` |
 | It isn't UTF-8 | `isn't UTF-8 text` |
 | It has no `<title>` | `has no <title>` |
-| A `src` attribute, or a `<link>`'s `href`, loads an `http://`, `https://` or `//` URL | `<script src> loads https://cdn… from the network` |
-| A CSS `url(...)` or `@import` in a `<style>` or `style` attribute does | `CSS in <style> loads https://… from the network` |
+| An attribute loads an `http://`, `https://` or `//` URL (see below) | `<script src> loads https://cdn… from the network` |
+| A CSS `url(...)` or `@import` in a `<style>` or `style` attribute does, read with its escapes decoded, so `url(\68ttps://…)` counts | `CSS in <style> loads https://… from the network` |
 | A required id is missing | `has no element with id overview-reference` |
 
-Links out, such as `<a href="https://…">`, are allowed.
+The attributes that load are:
+
+- `src`, `poster`, `data` and `background`, on any element;
+- `srcset` and `imagesrcset`, each comma-separated candidate's URL checked on its own, named
+  `<img srcset>`;
+- `href` and `xlink:href` on every element but `<a>` and `<area>`, so `<link href>` and inline
+  SVG's `<image href>`, `<use href>` and `<feImage href>` (named `<feimage href>`);
+- the URL after the delay in a `<meta http-equiv="refresh">`'s `content`, named
+  `<meta content>`.
+
+Links out, `<a href="https://…">` and `<area href>`, are allowed, and so are local paths,
+`data:` URIs and `#fragment` references such as `<use href="#icon">`.
