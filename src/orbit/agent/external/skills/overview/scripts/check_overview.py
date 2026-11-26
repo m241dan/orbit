@@ -2,9 +2,9 @@
 and list every problem with it.
 
 Run as ``python check_overview.py [path]``, the path defaulting to ``docs/overview.html``. The
-page passes when it exists, is at most 5,000,000 bytes, is UTF-8 HTML with a ``<title>``, has an
-element with each required id, and loads nothing over the network: no ``http://``, ``https://``
-or ``//`` URL in
+page passes when it exists, is at most 5,000,000 bytes, is UTF-8 HTML with a ``<title>``
+outside inline SVG holding more than whitespace, has an element with each required id, and loads
+nothing over the network: no ``http://``, ``https://`` or ``//`` URL in
 
 - a ``src``, ``poster``, ``data`` or ``background`` attribute;
 - any candidate of a ``srcset`` or ``imagesrcset``;
@@ -85,27 +85,37 @@ type Tag = tuple[str, dict[str, str]]
 
 
 class PageReader(HTMLParser):
-    """The start tags of a page and the text of its ``<style>`` elements, gathered as it's fed."""
+    """The start tags of a page, the text of its ``<style>`` elements and the text of its
+    ``<title>`` elements outside inline SVG, gathered as it's fed."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.tags: list[Tag] = []
         self.styles: list[str] = []
+        self.titles: list[str] = []
         self.open_tag: str | None = None
+        self.svg_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        """Record the start tag ``tag`` with its ``attrs``."""
+        """Record the start tag ``tag`` with its ``attrs``, and count an ``<svg>`` as one more
+        level of inline SVG."""
         self.tags.append((tag, {name: value or "" for name, value in attrs}))
         self.open_tag = tag
+        self.svg_depth += 1 if tag == "svg" else 0
 
     def handle_endtag(self, tag: str) -> None:
-        """Note that the last tag opened is closed."""
+        """Note that the last tag opened is closed, and that a ``</svg>`` leaves one level of
+        inline SVG."""
         self.open_tag = None
+        self.svg_depth -= 1 if tag == "svg" and self.svg_depth > 0 else 0
 
     def handle_data(self, data: str) -> None:
-        """Record ``data`` as style text when it's inside a ``<style>``."""
+        """Record ``data`` as style text when it's inside a ``<style>``, and as title text when
+        it's inside a ``<title>`` outside inline SVG."""
         if self.open_tag == "style":
             self.styles.append(data)
+        if self.open_tag == "title" and self.svg_depth == 0:
+            self.titles.append(data)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -155,7 +165,7 @@ def read_tags(text: str) -> PageReader:
 def find_html_problems(page: PageReader) -> list[str]:
     """Each problem with the HTML ``page``: no title, a network load, and a missing id, in that
     order."""
-    titled = any(tag == "title" for tag, _ in page.tags)
+    titled = any(text.strip() for text in page.titles)
     ids = {attrs.get("id") for _, attrs in page.tags}
     return [
         *([] if titled else ["has no <title>"]),

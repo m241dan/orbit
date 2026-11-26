@@ -133,6 +133,40 @@ def test_a_page_without_a_title_fails_saying_so(
     assert check(page, capsys) == (1, [f"{page}: has no <title>"])
 
 
+def test_a_page_whose_only_title_is_inside_an_svg_fails_saying_it_has_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    svg = "<svg><g><title>Diagram</title></g><rect/></svg>"
+    page = write_page(tmp_path / "overview.html", make_page(head="", body=svg))
+    assert check(page, capsys) == (1, [f"{page}: has no <title>"])
+
+
+@pytest.mark.parametrize("title", ["<title></title>", "<title> \n\t </title>"])
+def test_a_page_whose_title_is_blank_fails_saying_it_has_none(
+    title: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = write_page(tmp_path / "overview.html", make_page(head=title))
+    assert check(page, capsys) == (1, [f"{page}: has no <title>"])
+
+
+def test_a_page_with_a_head_title_and_svg_titles_passes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    svgs = (
+        "<svg><title>One</title><svg><title></title></svg></svg><svg/><svg><title>Two</title></svg>"
+    )
+    page = write_page(tmp_path / "overview.html", make_page(body=svgs))
+    assert check(page, capsys) == (0, [])
+
+
+def test_a_title_after_an_svg_closes_counts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    head = "<svg><svg></svg><title></title></svg></svg><title>Demo</title>"
+    page = write_page(tmp_path / "overview.html", make_page(head=head))
+    assert check(page, capsys) == (0, [])
+
+
 def test_a_page_missing_a_required_id_fails_naming_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

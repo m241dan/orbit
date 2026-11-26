@@ -46,7 +46,7 @@ per problem:
 | It can't be read | `couldn't be read: <why>` |
 | It's over 5,000,000 bytes | `is 5,000,001 bytes, over the 5,000,000-byte cap` |
 | It isn't UTF-8 | `isn't UTF-8 text` |
-| It has no `<title>` | `has no <title>` |
+| It has no `<title>` outside inline SVG holding more than whitespace | `has no <title>` |
 | An attribute loads an `http://`, `https://` or `//` URL (see below) | `<script src> loads https://cdn… from the network` |
 | A CSS `url(...)` or `@import` in a `<style>` or `style` attribute does, read with its escapes decoded, so `url(\68ttps://…)` counts | `CSS in <style> loads https://… from the network` |
 | A required id is missing | `has no element with id overview-reference` |
