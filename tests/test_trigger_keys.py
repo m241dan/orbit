@@ -1,5 +1,6 @@
 """ctrl+g, ctrl+d, ctrl+u and ctrl+a: the keys that fire the built-in triggers, each labelled in the
-footer from the catalog."""
+footer from the catalog, and how the prompt keeps ctrl+d, ctrl+u and ctrl+a for itself while
+typing."""
 
 from textual.pilot import Pilot
 from textual.widgets._footer import FooterKey
@@ -15,6 +16,7 @@ from orbit.protocol import (
 )
 from orbit.tui import OrbitApp
 from orbit.tui.view.triggers import TRIGGER_KEYS, trigger_key_labels
+from orbit.tui.widgets import ChatPrompt
 from tests.tui_fakes import FakeSession, feed_events
 
 SUPER = TriggerEntry(name=SUPER_REVIEW, label="Super review", manual=True)
@@ -29,6 +31,11 @@ def catalog_of(*triggers: TriggerEntry) -> Catalog:
 
 def footer_labels(app: OrbitApp) -> list[str]:
     return [key.description for key in app.query(FooterKey)]
+
+
+def fired(session: FakeSession) -> list[FireTrigger]:
+    """The triggers ``session`` was asked to fire."""
+    return [command for command in session.commands if isinstance(command, FireTrigger)]
 
 
 async def settled(pilot: Pilot[None]) -> None:
@@ -170,3 +177,42 @@ async def test_a_catalog_without_the_overview_hides_its_key_and_the_key_does_not
         assert "Update overview" not in footer_labels(app)
         await pilot.press("ctrl+a")
         assert session.commands == []
+
+
+async def test_while_typing_ctrl_a_moves_to_the_start_of_the_line_rather_than_updating() -> None:
+    session = FakeSession()
+    app = OrbitApp(session)
+    async with app.run_test(size=(300, 30)) as pilot:
+        await feed_events(session, pilot, catalog_of(UPDATE))
+        prompt = app.query_one(ChatPrompt)
+        await pilot.press("i", *"draft", "ctrl+a", "!")
+        assert prompt.text == "!draft"
+        assert fired(session) == []
+        await pilot.press("escape", "ctrl+a")
+        assert fired(session) == [FireTrigger(trigger=OVERVIEW)]
+
+
+async def test_while_typing_ctrl_d_deletes_rightward_rather_than_reviewing_knowledge() -> None:
+    session = FakeSession()
+    app = OrbitApp(session)
+    async with app.run_test(size=(300, 30)) as pilot:
+        await feed_events(session, pilot, catalog_of(KNOWLEDGE))
+        prompt = app.query_one(ChatPrompt)
+        await pilot.press("i", *"draft", "home", "ctrl+d")
+        assert prompt.text == "raft"
+        assert fired(session) == []
+        await pilot.press("escape", "ctrl+d")
+        assert fired(session) == [FireTrigger(trigger=KNOWLEDGE_REVIEW)]
+
+
+async def test_while_typing_ctrl_u_deletes_to_the_line_start_rather_than_sweeping() -> None:
+    session = FakeSession()
+    app = OrbitApp(session)
+    async with app.run_test(size=(300, 30)) as pilot:
+        await feed_events(session, pilot, catalog_of(SWEEP))
+        prompt = app.query_one(ChatPrompt)
+        await pilot.press("i", *"draft", "left", "left", "ctrl+u")
+        assert prompt.text == "ft"
+        assert fired(session) == []
+        await pilot.press("escape", "ctrl+u")
+        assert fired(session) == [FireTrigger(trigger=KNOWLEDGE_SWEEP)]

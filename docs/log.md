@@ -2,6 +2,9 @@
 
 ## 2026-11-26
 
+- `tests/test_trigger_keys.py` holds that while typing, `ctrl+a`, `ctrl+d` and `ctrl+u` edit the
+  prompt and fire no trigger, and that in normal mode each fires its own ([Keys](tui/keys.md)).
+
 - A built-in trigger fired by hand has its prompt checked against the event it fires with by
   hand, `commits` for `super-review` and the knowledge triggers and `manual` for the overview, as
   well as its `on`: `[triggers.overview] on = "commits"` with `{changed_files}`, or
