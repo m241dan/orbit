@@ -1,0 +1,254 @@
+"""``overview``'s page checker, ``scripts/check_overview.py``: an overview page's size, title,
+required ids and network loads, checked on temporary pages."""
+
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
+
+SCRIPT = Path(str(SKILL_DIRECTORY / "overview" / "scripts" / "check_overview.py"))
+"""The page checker, as the ``overview`` skill ships it."""
+
+REQUIRED_IDS = (
+    "overview-what",
+    "overview-features",
+    "overview-architecture",
+    "overview-layout",
+    "overview-reference",
+    "overview-start",
+    "overview-nav",
+    "overview-present",
+)
+"""The ids every overview page needs."""
+
+MAX_BYTES = 5_000_000
+"""The most bytes an overview page may hold."""
+
+type Main = Callable[[Sequence[str]], int]
+"""The checker's ``main``: the exit status for its command line."""
+
+
+def load_main() -> Main:
+    """The page checker's ``main``, run from its file's source rather than imported, so no
+    bytecode cache lands in the skill's folder, which serves every file in it."""
+    namespace: dict[str, object] = {"__name__": "check_overview"}
+    exec(compile(SCRIPT.read_text(encoding="utf-8"), str(SCRIPT), "exec"), namespace)
+    main = namespace["main"]
+    assert callable(main)
+    return cast(Main, main)
+
+
+MAIN = load_main()
+"""The page checker's ``main``."""
+
+
+def make_page(
+    head: str = "<title>Demo</title>", body: str = "", ids: Sequence[str] = REQUIRED_IDS
+) -> str:
+    """A page with ``head`` in its head, an element for each of ``ids``, inline CSS and JS, a
+    link out, and ``body`` at the end of its body."""
+    sections = "".join(f'<section id="{name}"><h2>{name}</h2></section>\n' for name in ids)
+    return (
+        "<!doctype html>\n<html><head>"
+        f"{head}<style>body {{ font: 16px sans-serif; background: url(data:,x); }}</style>"
+        "</head><body>\n"
+        f"{sections}"
+        '<a href="https://example.com/project">Project</a>\n'
+        "<script>document.title += '!';</script>\n"
+        f"{body}</body></html>\n"
+    )
+
+
+def write_page(path: Path, text: str) -> Path:
+    """``path``, holding ``text``."""
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def check(path: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
+    """The checker's exit status on ``path`` and the lines it prints."""
+    status = MAIN(["check_overview.py", str(path)])
+    return status, capsys.readouterr().out.splitlines()
+
+
+def test_a_page_with_every_id_a_title_and_inline_css_and_js_passes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = write_page(tmp_path / "overview.html", make_page())
+    assert check(page, capsys) == (0, [])
+
+
+def test_a_missing_page_fails_saying_so(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    page = tmp_path / "overview.html"
+    assert check(page, capsys) == (1, [f"{page}: not found"])
+
+
+def test_a_page_that_cant_be_read_fails_saying_why(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = tmp_path / "overview.html"
+    page.mkdir()
+    status, printed = check(page, capsys)
+    assert status == 1
+    assert printed[0].startswith(f"{page}: couldn't be read: ")
+
+
+def test_a_page_over_5_mb_fails_naming_its_size(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = make_page()
+    padded = make_page(body=f"<!-- {'x' * (MAX_BYTES - len(text) - 9)} -->\n")
+    page = write_page(tmp_path / "overview.html", padded)
+    assert check(page, capsys) == (
+        1,
+        [f"{page}: is 5,000,001 bytes, over the 5,000,000-byte cap"],
+    )
+
+
+def test_a_page_of_exactly_5_mb_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    text = make_page()
+    padded = make_page(body=f"<!-- {'x' * (MAX_BYTES - len(text) - 10)} -->\n")
+    page = write_page(tmp_path / "overview.html", padded)
+    assert page.stat().st_size == MAX_BYTES
+    assert check(page, capsys) == (0, [])
+
+
+def test_a_page_that_isnt_utf8_fails_saying_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = tmp_path / "overview.html"
+    page.write_bytes(make_page().encode() + b"\xff")
+    assert check(page, capsys) == (1, [f"{page}: isn't UTF-8 text"])
+
+
+def test_a_page_without_a_title_fails_saying_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = write_page(tmp_path / "overview.html", make_page(head=""))
+    assert check(page, capsys) == (1, [f"{page}: has no <title>"])
+
+
+def test_a_page_missing_a_required_id_fails_naming_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ids = [name for name in REQUIRED_IDS if name != "overview-reference"]
+    page = write_page(tmp_path / "overview.html", make_page(ids=ids))
+    assert check(page, capsys) == (1, [f"{page}: has no element with id overview-reference"])
+
+
+@pytest.mark.parametrize(
+    ("markup", "problem"),
+    [
+        (
+            '<script src="https://cdn.example.com/lib.js"></script>',
+            "<script src> loads https://cdn.example.com/lib.js from the network",
+        ),
+        (
+            '<link rel="stylesheet" href="//fonts.example.com/css">',
+            "<link href> loads //fonts.example.com/css from the network",
+        ),
+        (
+            '<img src="http://example.com/shot.png" alt="">',
+            "<img src> loads http://example.com/shot.png from the network",
+        ),
+        (
+            "<style>.hero { background: url(https://example.com/bg.png); }</style>",
+            "CSS in <style> loads https://example.com/bg.png from the network",
+        ),
+        (
+            "<style>.hero { background: url( 'HTTPS://example.com/bg.png' ); }</style>",
+            "CSS in <style> loads HTTPS://example.com/bg.png from the network",
+        ),
+        (
+            '<style>@import "https://example.com/theme.css";</style>',
+            "CSS in <style> loads https://example.com/theme.css from the network",
+        ),
+        (
+            "<style>@import url(//example.com/theme.css);</style>",
+            "CSS in <style> loads //example.com/theme.css from the network",
+        ),
+        (
+            "<div style=\"background-image: url('http://example.com/bg.png')\"></div>",
+            "CSS in <div style> loads http://example.com/bg.png from the network",
+        ),
+        (
+            '<iframe src=" https://example.com/demo"></iframe>',
+            "<iframe src> loads https://example.com/demo from the network",
+        ),
+    ],
+)
+def test_a_page_loading_from_the_network_fails_naming_what_it_loads(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], markup: str, problem: str
+) -> None:
+    page = write_page(tmp_path / "overview.html", make_page(body=markup))
+    assert check(page, capsys) == (1, [f"{page}: {problem}"])
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<img src="overview-assets/shot.png" alt="">',
+        '<img src="data:image/png;base64,AAAA" alt="">',
+        '<link rel="icon" href="data:,">',
+        "<style>.hero { background: url(#gradient); }</style>",
+        '<a href="//example.com/elsewhere">Elsewhere</a>',
+        "<p>See https://example.com/ and url(https://example.com/) in prose.</p>",
+    ],
+)
+def test_local_and_inline_sources_and_links_out_pass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], markup: str
+) -> None:
+    page = write_page(tmp_path / "overview.html", make_page(body=markup))
+    assert check(page, capsys) == (0, [])
+
+
+def test_every_problem_is_listed_on_its_own_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = '<script src="https://cdn.example.com/a.js"></script><img src="http://x.example/b.png">'
+    page = write_page(tmp_path / "overview.html", make_page(head="", body=body, ids=()))
+    status, printed = check(page, capsys)
+    assert status == 1
+    assert printed == [
+        f"{page}: has no <title>",
+        f"{page}: <script src> loads https://cdn.example.com/a.js from the network",
+        f"{page}: <img src> loads http://x.example/b.png from the network",
+        *(f"{page}: has no element with id {name}" for name in REQUIRED_IDS),
+    ]
+
+
+def test_the_page_defaults_to_docs_overview_html(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "docs").mkdir()
+    write_page(tmp_path / "docs" / "overview.html", make_page(head=""))
+    monkeypatch.chdir(tmp_path)
+    assert MAIN(["check_overview.py"]) == 1
+    assert capsys.readouterr().out == "docs/overview.html: has no <title>\n"
+
+
+def test_the_checker_runs_on_its_own_with_python(tmp_path: Path) -> None:
+    page = tmp_path / "overview.html"
+    ran = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), str(page)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout) == (1, f"{page}: not found\n")
+
+
+def test_the_overview_skill_serves_the_checker_as_a_file(tmp_path: Path) -> None:
+    files = read_skill_library(str(tmp_path)).skills["overview"].files
+    assert files["scripts/check_overview.py"].text == SCRIPT.read_text(encoding="utf-8")
+
+
+def test_the_overview_skill_names_every_required_id() -> None:
+    text = (SKILL_DIRECTORY / "overview" / "SKILL.md").read_text(encoding="utf-8")
+    assert all(f"`{name}`" in text for name in REQUIRED_IDS)

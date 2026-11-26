@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- Orbit ships a 20th skill, `overview`, telling an agent how to write a project's
+  self-contained HTML overview page at `docs/overview.html`, with its required core of section
+  ids, and a standard-library checker, `scripts/check_overview.py`, that the page must pass. No
+  role uses it yet ([The overview skill](skills/overview.md), [Orbit's skills](skills/shipped.md)).
+
 - Recorded the [project overview](plans/00055-feature-project-overview.md): an agent-written,
   interactive HTML overview of any project at `docs/overview.html`, made by a new
   `overview-writer` role through the manual `Update overview` trigger or `orbit overview`, which

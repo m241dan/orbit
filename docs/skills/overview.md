@@ -1,0 +1,53 @@
+---
+type: concept
+title: The overview skill
+description: The shipped overview skill, which tells an agent how to write a project's self-contained HTML overview page, and its checker script.
+covers:
+  - src/orbit/agent/external/skills/overview/**
+---
+
+# The overview skill
+
+Orbit ships an `overview` skill, in
+[`src/orbit/agent/external/skills/overview/`](../../src/orbit/agent/external/skills/overview/),
+for writing a project's overview page: one clean, interactive HTML file at `docs/overview.html`,
+tailored to the project, for someone presenting it. No role is given it yet.
+
+Its `SKILL.md` tells the writer:
+
+- to work from the code, then the docs bundle where there is one, then the README and other
+  docs;
+- the required core, each an element with its id: `overview-what`, `overview-features`,
+  `overview-architecture`, `overview-layout`, `overview-reference`, `overview-start`,
+  `overview-nav` (a sidebar with search) and `overview-present` (a full-screen presentation
+  mode), and to be creative beyond it, with diagrams, screenshots and walkthroughs;
+- the constraints: one self-contained file of at most 5 MB that loads nothing from the network,
+  artifact sources kept in `docs/overview-assets/` and inlined, its own CSS and JS with diagrams
+  as inline SVG, and a pinned third-party library only where a section needs one, with the reason
+  in an HTML comment;
+- to build the code reference with a project-local `docs/overview-assets/build-reference.<ext>`,
+  which runs the language's own doc tool and condenses its output into one collapsible,
+  searchable fragment, falling back to the language's basic means when the tool can't be added;
+- to update only the sections the commits since the last one touching `docs/overview.html`
+  affect, or write the whole page when there's none;
+- to pass the checker before completing, or give up with its output.
+
+## The checker
+
+`scripts/check_overview.py [path]`, the path defaulting to `docs/overview.html`, uses Python's
+standard library alone, so the writer reads it with `read_skill`, copies it and runs it with
+`python`. It exits 0 when the page passes, and otherwise 1, printing one `<path>: <problem>` line
+per problem:
+
+| Problem | Line |
+|---|---|
+| The page is missing | `not found` |
+| It can't be read | `couldn't be read: <why>` |
+| It's over 5,000,000 bytes | `is 5,000,001 bytes, over the 5,000,000-byte cap` |
+| It isn't UTF-8 | `isn't UTF-8 text` |
+| It has no `<title>` | `has no <title>` |
+| A `src` attribute, or a `<link>`'s `href`, loads an `http://`, `https://` or `//` URL | `<script src> loads https://cdn… from the network` |
+| A CSS `url(...)` or `@import` in a `<style>` or `style` attribute does | `CSS in <style> loads https://… from the network` |
+| A required id is missing | `has no element with id overview-reference` |
+
+Links out, such as `<a href="https://…">`, are allowed.

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Orbit's skills
-description: The 19 skills orbit ships, and the skills each built-in role's agents get.
+description: The 20 skills orbit ships, and the skills each built-in role's agents get.
 covers:
   - src/orbit/agent/external/skills/*/SKILL.md
   - src/orbit/agent/external/skill_files.py
@@ -11,12 +11,13 @@ covers:
 
 # Orbit's skills
 
-Orbit ships 19 skills, in
+Orbit ships 20 skills, in
 [`src/orbit/agent/external/skills/`](../../src/orbit/agent/external/skills/): `code-style`, the
 languages `python` and `cpp`, the kinds of project `application`, `pure-library`, `io-library`,
 `execution-library` and `library-api`, `security`, and the review lenses `review-fit`,
 `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`,
-`review-style`, `review-drift`, `review-scaling` and `review-knowledge`. They're read with the
+`review-style`, `review-drift`, `review-scaling` and `review-knowledge`, and `overview`, for
+writing a project's overview page (see [The overview skill](overview.md)). They're read with the
 configuration as a workspace opens; agents' instructions deliver those they're given (see
 [Delivering skills](delivery.md)), and they read the skills' other files with `read_skill` (see
 [Reading a skill's files](read-skill.md)).
@@ -29,7 +30,7 @@ Each role names the skills its agents get in its `skills` (see
 `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`,
 `review-style`, `review-drift` and `review-scaling`, each lens reviewer `code-style` and its own
 lens (the `security-reviewer` `security` too), the `knowledge-reviewer` `code-style` and
-`review-knowledge`, and the `experimenter` none. A project's `skills`
+`review-knowledge`, and the `experimenter` none. No role gets `overview` yet. A project's `skills`
 for a role replaces orbit's list whole, so it can drop a default as well as add a skill, orbit's
 or its own.
 

@@ -498,7 +498,7 @@ def test_an_unknown_skill_exits_with_status_2_naming_every_skill_and_copies_none
     result = init(project, "--skill", "pyton", "--skill", "python")
     assert result.exit_code == 2
     names = ", ".join(skill_names())
-    assert len(names.split(", ")) == 19
+    assert len(names.split(", ")) == 20
     assert result.stderr.splitlines() == [f"No skill named pyton; orbit's skills are {names}."]
     assert result.stdout == ""
     assert not (project / ".orbit").exists()

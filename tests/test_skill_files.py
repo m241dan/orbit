@@ -128,7 +128,7 @@ def test_an_invalid_skill_md_is_refused_naming_it(tmp_path: Path) -> None:
 def test_without_the_projects_skills_the_skills_are_the_packages(tmp_path: Path) -> None:
     (tmp_path / ".orbit").mkdir()
     skills = read_skill_library(str(tmp_path)).skills
-    assert len(skills) == 19
+    assert len(skills) == 20
     assert {file.layer for skill in skills.values() for file in skill.files.values()} == {PACKAGE}
 
 
@@ -192,7 +192,7 @@ def test_files_beside_the_project_folders_and_hidden_ones_are_ignored(tmp_path: 
     write(project_skills(tmp_path) / "python" / ".swp", "Swap.\n")
     write(project_skills(tmp_path) / ".drafts" / "notes.md", "Drafts.\n")
     skills = read_skill_library(str(tmp_path)).skills
-    assert len(skills) == 19
+    assert len(skills) == 20
     assert set(skills["python"].files) == set(shipped("python"))
 
 
