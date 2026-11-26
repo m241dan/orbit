@@ -43,13 +43,14 @@ from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied, word_refusal
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.refusals import failed_to
 from orbit.agent.domain.reviews import FindingReport, ReviewLimits
-from orbit.agent.domain.roles import DEFAULT_DEPTH, Role
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
 from orbit.agent.domain.tools import ORBIT_TOOLS, READ_SKILL
 from orbit.agent.domain.triggers import Trigger
 from orbit.execution.cancelling import cancel_and_wait
 from orbit.protocol import (
+    DEFAULT_PLANNER_DEPTH,
     INTERNAL,
     PLANNER,
     AgentExited,
@@ -253,7 +254,7 @@ class AgentDesk:
         self._workspace_id = workspace_id
         self.session: Callable[[], str] = lambda: ""  # The id of the session open.
         # The depth the planner asks at now, as the settings of the session open say.
-        self.planner_depth_in_effect: Callable[[], PlannerDepth] = lambda: DEFAULT_DEPTH
+        self.planner_depth_in_effect: Callable[[], PlannerDepth] = lambda: DEFAULT_PLANNER_DEPTH
         self.registry = AgentRegistry(agents.new_token)
         self._publish = publish
         self._tracing = AgentTracing(telemetry)

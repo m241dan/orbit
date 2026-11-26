@@ -1,4 +1,5 @@
-from typing import Any
+import re
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
@@ -6,6 +7,7 @@ from pydantic import ValidationError
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import (
+    DEPTH_DESCRIPTION,
     ROLE_KEYS,
     Role,
     RoleTools,
@@ -28,6 +30,7 @@ from orbit.agent.domain.tools import ORBIT_TOOLS, PROPOSE_TASK, orbit_tool_grant
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    DEFAULT_PLANNER_DEPTH,
     DEFAULT_RUNTIME,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
@@ -570,3 +573,15 @@ def test_the_depth_note_names_the_depth_last_heard_and_the_new_one() -> None:
         "The user changed your depth from behaviour to product: from now on, ask as the Depth "
         "section of your instructions says. Decisions already made stand."
     )
+
+
+def test_the_depth_description_lists_every_depth_and_no_other() -> None:
+    quoted = re.findall(r'"([^"]*)"', DEPTH_DESCRIPTION)
+
+    assert tuple(quoted) == get_args(PlannerDepth)
+
+
+def test_the_roles_depth_field_names_the_default_depth_when_unset() -> None:
+    description = Role.model_fields["depth"].description
+
+    assert description == f'{DEPTH_DESCRIPTION}; unset, "{DEFAULT_PLANNER_DEPTH}".'

@@ -20,6 +20,7 @@ from pydantic import (
 
 from orbit.protocol.commands import ApprovalDecision
 from orbit.protocol.models import (
+    DEFAULT_PLANNER_DEPTH,
     TOOL_ACCESS_OF_LEVEL,
     Activity,
     Effort,
@@ -70,7 +71,7 @@ class PlannerDepthChanged(_Message):
     type: Literal["planner_depth_changed"] = "planner_depth_changed"
     depth: PlannerDepth | None = None
     in_effect: PlannerDepth
-    default: PlannerDepth = "behaviour"
+    default: PlannerDepth = DEFAULT_PLANNER_DEPTH
 
 
 # Turn events carry ``agent_id`` when an agent runs the turn, and none when orbit ends it itself.
@@ -536,8 +537,8 @@ class Snapshot(_Message):
     merge_holds: tuple[MergeHold, ...] = ()
     waiting_to_merge: tuple[str, ...] = ()
     planner_depth: PlannerDepth | None = None
-    planner_depth_in_effect: PlannerDepth = "behaviour"
-    planner_depth_default: PlannerDepth = "behaviour"
+    planner_depth_in_effect: PlannerDepth = DEFAULT_PLANNER_DEPTH
+    planner_depth_default: PlannerDepth = DEFAULT_PLANNER_DEPTH
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
     @field_validator("transcript", mode="before")

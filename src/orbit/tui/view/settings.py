@@ -20,7 +20,8 @@ EFFORT_OPTIONS: tuple[Effort | None, ...] = (None, *get_args(Effort))
 UNSET_EFFORT = "unset"
 DEPTH_OPTIONS: tuple[PlannerDepth | None, ...] = (None, *get_args(PlannerDepth))
 """The depths the depth picker offers, none (the default) first."""
-DEFAULT_DEPTH = "default"
+DEFAULT_DEPTH_LABEL = "default"
+"""The word the depth picker shows for none picked, before the depth that gives."""
 LEVEL_OPTIONS: tuple[WorkspaceLevel, ...] = get_args(WorkspaceLevel)
 """The workspace levels the tool access picker offers, in order."""
 LEVEL_DESCRIPTIONS: dict[WorkspaceLevel, str] = {
@@ -125,7 +126,8 @@ def effort_labels() -> list[str]:
 class ReportedDepth:
     """The planner's depth as the backend reports it: the session's ``picked`` depth, none for
     the default, the depth ``in_effect``, and the depth the ``default`` gives. An older backend
-    sends no ``default``, so it reads as ``behaviour`` whatever the project sets."""
+    sends no ``default``, so it reads as :data:`~orbit.protocol.DEFAULT_PLANNER_DEPTH` whatever the
+    project sets."""
 
     picked: PlannerDepth | None
     in_effect: PlannerDepth
@@ -137,7 +139,7 @@ def depth_labels(depth: ReportedDepth) -> list[str]:
     naming the depth it gives, as in ``default (product)``. While nothing is picked, that is the
     depth in effect, which an older backend reports even where its ``default`` reads wrong."""
     return [
-        f"{DEFAULT_DEPTH} ({depth.in_effect if depth.picked is None else depth.default})",
+        f"{DEFAULT_DEPTH_LABEL} ({depth.in_effect if depth.picked is None else depth.default})",
         *(option for option in DEPTH_OPTIONS if option is not None),
     ]
 

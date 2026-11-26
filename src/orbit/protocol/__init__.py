@@ -162,6 +162,7 @@ from orbit.protocol.link import (
 )
 from orbit.protocol.models import (
     ACTIVE_STATUSES,
+    DEFAULT_PLANNER_DEPTH,
     LEVEL_OF_TOOL_ACCESS,
     TOOL_ACCESS_OF_LEVEL,
     Activity,
@@ -258,6 +259,7 @@ __all__ = [
     "CONTROL_PLANE_EVENTS",
     "CONTROL_PLANE_STREAM",
     "DEFAULT_MAX_MESSAGE_MB",
+    "DEFAULT_PLANNER_DEPTH",
     "DEFAULT_RUNTIME",
     "DEPRECATED_MESSAGES",
     "DRIFT_REVIEWER",

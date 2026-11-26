@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from orbit.protocol import (
     CODER,
+    DEFAULT_PLANNER_DEPTH,
     DEFAULT_RUNTIME,
     INTERNAL,
     MANUAL_ORIGIN,
@@ -38,6 +39,7 @@ from orbit.protocol import (
     History,
     NewSession,
     OpenRequest,
+    PlannerDepthChanged,
     ProgressNoted,
     RemoveTask,
     ResetConversation,
@@ -556,3 +558,30 @@ def test_report_ids_are_bounded_by_sqlites_integers(
     assert command(id=LARGEST_REPORT_ID).id == LARGEST_REPORT_ID
     with pytest.raises(ValidationError):
         command(id=LARGEST_REPORT_ID + 1)
+
+
+def test_a_depth_change_from_an_older_peer_without_a_default_gives_the_planners_default() -> None:
+    changed = PlannerDepthChanged.model_validate(
+        {"type": "planner_depth_changed", "in_effect": "product"}, context={"wire": True}
+    )
+
+    assert changed.default == DEFAULT_PLANNER_DEPTH
+
+
+def test_a_snapshot_without_depth_fields_reports_the_planners_default_depth() -> None:
+    snapshot = Snapshot(
+        session=SessionSummary(id="s1", name="auth"),
+        settings=Settings(),
+        model_choices=(),
+        busy={WORK_LANE: False, PLANNER_LANE: False},
+        tasks=(),
+        steps=(),
+        review=None,
+        agents=(),
+    )
+
+    assert (
+        snapshot.planner_depth,
+        snapshot.planner_depth_in_effect,
+        snapshot.planner_depth_default,
+    ) == (None, DEFAULT_PLANNER_DEPTH, DEFAULT_PLANNER_DEPTH)

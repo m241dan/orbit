@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- The planner's default depth, `behaviour`, has one owner, `DEFAULT_PLANNER_DEPTH` in
+  `orbit.protocol`, which the events' and snapshots' defaults and the roles' depth use, and the
+  depth's config description lists the depths from `PlannerDepth`
+  ([How deep the planner asks](planning/depth.md)); the wire, the saved session and the reference
+  config are unchanged.
 - The [knowledge review](reviews/knowledge-reviews.md) and [sweep](reviews/knowledge-sweeps.md)
   word their concept lists with one helper, and name each list once across layers
   (`touched_concepts`, `sampled_concepts`, `every_concept`); the prompts and the trigger

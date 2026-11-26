@@ -22,7 +22,7 @@ import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from datetime import timedelta
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, get_args
 
 import tomlkit
 from pydantic import (
@@ -54,6 +54,7 @@ from orbit.agent.domain.tools import (
 )
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
+    DEFAULT_PLANNER_DEPTH,
     DEFAULT_RUNTIME,
     NOT_CONFIGURED,
     PLANNER,
@@ -64,6 +65,7 @@ from orbit.protocol import (
     WorkspaceLevel,
     levels_of_tool_access,
 )
+from orbit.wording import join_in_words
 
 Workspace = Literal["worktree", "snapshot", "checkout", "none", "copy"]
 """Where an agent in a role works: the coder's separate worktree, which can merge; a read-only
@@ -209,7 +211,9 @@ class RoleTools(_Config):
         return tools
 
 
-DEPTH_DESCRIPTION = 'How deep the planner\'s questions go: "technical", "behaviour" or "product"'
+DEPTH_DESCRIPTION = "How deep the planner's questions go: " + join_in_words(
+    [f'"{depth}"' for depth in get_args(PlannerDepth)], conjunction="or"
+)
 """What the planner's depth sets, as each place it can be set describes it, before what applies
 when it's unset."""
 
@@ -266,7 +270,7 @@ class Role(_Config):
         ),
     )
     depth: PlannerDepth | None = Field(
-        default=None, description=f'{DEPTH_DESCRIPTION}; unset, "behaviour".'
+        default=None, description=f'{DEPTH_DESCRIPTION}; unset, "{DEFAULT_PLANNER_DEPTH}".'
     )
     runtime: str = Field(
         default=DEFAULT_RUNTIME,
@@ -494,10 +498,6 @@ def _task_problems(role: Role) -> list[str]:
     return problems
 
 
-DEFAULT_DEPTH: PlannerDepth = "behaviour"
-"""The planner's depth when neither the session nor its role picks one."""
-
-
 ONLY_THE_PLANNER = "depth applies only to the planner"
 """Why a depth on any role but the planner is refused."""
 
@@ -514,8 +514,8 @@ def depth_problems(roles: Mapping[str, Role]) -> list[str]:
 
 def depth_in_effect(picked: PlannerDepth | None, role: Role | None) -> PlannerDepth:
     """The depth the planner, in ``role``, if it has one, asks at: the one ``picked``, else its
-    role's, else :data:`DEFAULT_DEPTH`."""
-    return picked or (role.depth if role else None) or DEFAULT_DEPTH
+    role's, else :data:`DEFAULT_PLANNER_DEPTH`."""
+    return picked or (role.depth if role else None) or DEFAULT_PLANNER_DEPTH
 
 
 def depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:

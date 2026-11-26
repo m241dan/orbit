@@ -149,6 +149,10 @@ PlannerDepth = Literal["technical", "behaviour", "product"]
 too, ``behaviour`` asks about what's built and how it behaves, and ``product`` only about its
 top-level behaviour."""
 
+DEFAULT_PLANNER_DEPTH: PlannerDepth = "behaviour"
+"""The planner's depth when neither the session nor its role picks one, and what a peer that
+sends no depth reads."""
+
 
 class Settings(_Message):
     """Per-session agent configuration. ``model=None`` means the backend's default, and
