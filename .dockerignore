@@ -1,6 +1,7 @@
 # Kept out of the image: secrets, orbit's own files and local build output.
 **/.env
 **/.env.*
+**/grafana.env
 **/orbit-config
 **/*.pem
 **/*-key.pem

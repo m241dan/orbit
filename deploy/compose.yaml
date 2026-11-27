@@ -1,23 +1,76 @@
-# Orbit's control plane in a container, served over TLS: see docs/serving/container.md. Run it
-# from this directory (deploy/) with `docker compose up -d --build`.
+# Orbit's control plane in a container, served over TLS behind nginx, with the observability
+# stack its telemetry goes to: see docs/serving/container.md and
+# docs/telemetry/observability-stack.md. Run it from this directory (deploy/), with Docker's
+# compose plugin or podman-compose:
 #
-# orbit-config/ (next to this file, chmod 700) is orbit's config directory. Its config.toml
-# must serve TLS on every address in the container, with the certificate and key in it:
+#   ./setup.sh [name-or-ip ...]   # once: .env, grafana.env, orbit-config/, the image, certificates
+#   docker compose up -d          # or podman-compose up -d: nginx, orbit serve and the stack
+#   docker compose exec orbit orbit chat --remote local   # the TUI, inside orbit's container
 #
-#   [server]
-#   host = "0.0.0.0"
-#   port = 7433
-#   tls = "tls"
-#   cert = "/home/orbit/.config/orbit/tls/server.pem"
-#   key = "/home/orbit/.config/orbit/tls/server-key.pem"   # chmod 600
+# The TUI runs in the orbit container rather than a service of its own: podman-compose 1.3 runs
+# `up` for `run`, and its `up` takes down the whole stack when the services it's given differ
+# from those running, as a profile's do. Always `up -d` the whole stack with podman-compose, too.
 #
-# orbit serve makes the token there, in orbit-config/token, on first start.
+# nginx is the one way in, publishing orbit (7433), Grafana (3000) and OTLP over HTTP (4318) on the
+# host's loopback alone; reach them from another machine with
+# `ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 <server>`. Only nginx and orbit have a way
+# out; the other networks are internal, so orbit and the agents it runs reach the collector but no
+# store, and the stores reach nothing beyond the stack.
+#
+# orbit-config/ (next to this file, chmod 700) is orbit's config directory. setup.sh writes its
+# config.toml from config.example.toml, serving TLS on every address in the container and sending
+# telemetry to the collector, and runs `orbit certs init`, which writes the CA and the server's
+# certificate and key to orbit-config/certs. orbit serve makes the token there, in
+# orbit-config/token, on first start, and config.toml names this orbit as the remote `local`,
+# which the TUI joins by. Nothing secret is in this file: .env holds your settings
+# and any Claude credential, and grafana.env Grafana's admin password, both kept out of git and
+# the image. Under rootless podman, setup.sh also puts PODMAN_USERNS=keep-id in .env, which
+# podman-compose hands podman, so your user is the container's: orbit then owns the repository and
+# orbit-config, as it does under Docker.
 #
 # Git records worktrees by absolute path, and the checkout is /workspace in here but elsewhere
 # on the host, so host and container can't use each other's worktrees: before switching
 # between them, leave nothing running or left in .git/orbit, and don't run `git worktree
 # prune` on the host while the container works.
+
+# podman-compose: each service in a container of its own rather than one pod, as a pod's containers
+# can't take PODMAN_USERNS's user namespace. Docker ignores it.
+x-podman:
+  in_pod: false
+
+networks:
+  # The one network with a way out: orbit's agents reach Claude and git remotes over it, and nginx
+  # publishes the stack's ports from it.
+  edge: {}
+  # orbit and nginx, with the collector orbit's telemetry goes to.
+  control:
+    internal: true
+  # nginx and Grafana.
+  ui:
+    internal: true
+  # The collector, the stores and Grafana: nothing orbit runs reaches these.
+  stores:
+    internal: true
+
 services:
+  # The stack's one way in: orbit's port passed through with its TLS untouched, Grafana, and OTLP
+  # over HTTP, each on the host's loopback alone. Its configuration is nginx/nginx.conf.template,
+  # rendered at start with the container's DNS servers.
+  nginx:
+    image: docker.io/nginxinc/nginx-unprivileged:1.30.4-alpine
+    environment:
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+      NGINX_ENVSUBST_FILTER: ^NGINX_
+    volumes:
+      - ./nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro
+    ports:
+      - "127.0.0.1:7433:7433"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:4318:4318"
+    networks: [edge, control, ui]
+    restart: unless-stopped
+
   orbit:
     build:
       context: ..
@@ -31,14 +84,17 @@ services:
     image: orbit
     # The host user that owns the repository, so the commits orbit makes are theirs.
     user: "${UID:-1000}:${GID:-1000}"
-    # ANTHROPIC_API_KEY=..., instead of logging Claude in; the file is optional.
+    # ANTHROPIC_API_KEY=... or CLAUDE_CODE_OAUTH_TOKEN=..., instead of logging Claude in.
     env_file:
       - path: .env
         required: false
     volumes:
-      - ..:/workspace
-      # The long syntax, so a missing source stops compose rather than becoming a root-owned
-      # directory on the host: orbit-config/ must be made first, and ~/.gitconfig must exist.
+      # The repository served: ORBIT_WORKSPACE in .env, by default this checkout.
+      - ${ORBIT_WORKSPACE:-..}:/workspace
+      # The long syntax, so a missing source stops Docker's compose rather than becoming a
+      # root-owned directory on the host: orbit-config/ must be made first, and ~/.gitconfig must
+      # exist. podman-compose makes a missing one as a directory of yours, so setup.sh checks
+      # both first.
       - type: bind
         source: ./orbit-config
         target: /home/orbit/.config/orbit
@@ -46,32 +102,109 @@ services:
           create_host_path: false
       - orbit-state:/home/orbit/.local/state/orbit
       - claude-login:/home/orbit/.claude
+      # ${HOME} rather than ~, which podman-compose 1.3 hands podman unexpanded.
       - type: bind
-        source: ~/.gitconfig
+        source: ${HOME}/.gitconfig
         target: /home/orbit/.gitconfig
         read_only: true
         bind:
           create_host_path: false
-    ports:
-      - "7433:7433"
+    networks: [edge, control]
+    # No depends_on: orbit's exporter retries until the collector is up, and podman-compose 1.3
+    # makes even `run --no-deps` require the services named there, which would stop setup.sh's
+    # one-off `orbit certs` and `claude auth` runs.
     # /readyz asked with orbit's own Python, as the base may have no curl, isolated (-I) from the
-    # base's PYTHONPATH and PYTHONHOME, and the certificate unchecked, as with curl -k.
+    # base's PYTHONPATH and PYTHONHOME, and the certificate unchecked, as with curl -k. One shell
+    # command (CMD-SHELL) rather than a CMD list, whose quoting podman-compose 1.3 mangles; the
+    # image has /bin/sh, as orbit's launcher needs it.
     healthcheck:
-      test: ["CMD", "/opt/orbit/.venv/bin/python", "-I", "-c", "import ssl, sys, urllib.request; sys.exit(urllib.request.urlopen('https://127.0.0.1:7433/readyz', context=ssl._create_unverified_context(), timeout=4).status != 200)"]
+      test: ["CMD-SHELL", "/opt/orbit/.venv/bin/python -I -c \"import ssl, sys, urllib.request; sys.exit(urllib.request.urlopen('https://127.0.0.1:7433/readyz', context=ssl._create_unverified_context(), timeout=4).status != 200)\""]
       interval: 30s
       timeout: 5s
       start_period: 30s
       retries: 3
     restart: unless-stopped
 
-# For a single Linux machine, the host's network with plaintext on loopback instead: drop
-# `ports:`, set `host = "127.0.0.1"` and `tls = "off"` (or leave out cert and key) in
-# config.toml, and use these in the service:
-#
-#    network_mode: host
-#    healthcheck:
-#      test: ["CMD", "/opt/orbit/.venv/bin/python", "-I", "-c", "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:7433/readyz', timeout=4).status != 200)"]
+  # The observability stack: orbit, its chats and its agents send OTLP to the collector, which
+  # sends spans to Tempo, metrics to Prometheus and the agents' logs to Loki; Grafana shows all
+  # three. None publishes a port: nginx passes on OTLP over HTTP and Grafana. Their configuration
+  # is in observability/.
+  otel-collector:
+    image: docker.io/otel/opentelemetry-collector-contrib:0.164.0
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    networks: [control, stores]
+    depends_on:
+      - tempo
+      - loki
+      - prometheus
+    restart: unless-stopped
+
+  # The image's /var/tempo belongs to Tempo's user, 10001, and so does a new tempo-data, as Docker
+  # and podman copy the image's directory into a new named volume; as Loki's /loki, Prometheus'
+  # /prometheus and Grafana's /var/lib/grafana do for theirs.
+  tempo:
+    image: docker.io/grafana/tempo:2.10.10
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    networks: [stores]
+    restart: unless-stopped
+
+  loki:
+    image: docker.io/grafana/loki:3.7.10
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    networks: [stores]
+    restart: unless-stopped
+
+  prometheus:
+    image: docker.io/prom/prometheus:v3.15.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      # Metrics arrive over OTLP from the collector, and Tempo's span metrics by remote write.
+      - --web.enable-otlp-receiver
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [stores]
+    restart: unless-stopped
+
+  grafana:
+    image: docker.io/grafana/grafana:12.4.16
+    # GF_SECURITY_ADMIN_PASSWORD, which setup.sh writes at random; it's set as Grafana first
+    # starts, so later changes go through Grafana itself (see docs/telemetry/observability-stack.md).
+    env_file:
+      - path: grafana.env
+        required: true
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # Grafana has no way out, so the plugins it would fetch from grafana.com at start can't come.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [ui, stores]
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+    restart: unless-stopped
 
 volumes:
   orbit-state:
   claude-login:
+  tempo-data:
+  loki-data:
+  prometheus-data:
+  grafana-data:

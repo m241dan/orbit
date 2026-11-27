@@ -1,0 +1,88 @@
+# nginx in deploy/compose.yaml: the stack's one way in, and the only service publishing a port,
+# each on the host's loopback alone. Reach them from another machine through SSH:
+#
+#   ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 <server>
+#
+# The image's entrypoint renders this file to /etc/nginx/nginx.conf, putting the container's DNS
+# servers, from /etc/resolv.conf, in place of ${NGINX_LOCAL_RESOLVERS}; it fills in no other
+# variable. Every proxy_pass names a variable, so nginx looks the service up as it connects rather
+# than once at start, and finds a container that `compose up` has made afresh at a new address.
+# See docs/serving/container.md.
+
+worker_processes auto;
+error_log /dev/stderr notice;
+pid /tmp/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+# orbit serve, its TLS passed through untouched: orbit holds the certificate and checks the token,
+# or the client's certificate under mtls, as if the client had connected to it directly.
+stream {
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    log_format stream '$remote_addr [$time_local] $protocol $status $bytes_sent $bytes_received '
+                      '$session_time "$upstream_addr"';
+    access_log /dev/stdout stream;
+
+    server {
+        listen 7433;
+        set $upstream orbit:7433;
+        proxy_pass $upstream;
+        proxy_connect_timeout 5s;
+    }
+}
+
+http {
+    proxy_temp_path /tmp/proxy_temp;
+    client_body_temp_path /tmp/client_temp;
+    fastcgi_temp_path /tmp/fastcgi_temp;
+    uwsgi_temp_path /tmp/uwsgi_temp;
+    scgi_temp_path /tmp/scgi_temp;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    server_tokens off;
+    access_log /dev/stdout;
+    default_type application/octet-stream;
+
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        '' close;
+    }
+
+    # Grafana, which asks for its admin password itself.
+    server {
+        listen 3000;
+        set $upstream http://grafana:3000;
+
+        location / {
+            proxy_pass $upstream;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
+
+        # Grafana Live, its WebSocket.
+        location /api/live/ {
+            proxy_pass $upstream;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Host $http_host;
+        }
+    }
+
+    # OTLP over HTTP to the collector, for chats on other machines; it asks for no credential.
+    server {
+        listen 4318;
+        set $upstream http://otel-collector:4318;
+        client_max_body_size 16m;
+
+        location /v1/ {
+            proxy_pass $upstream;
+        }
+
+        location / {
+            return 404;
+        }
+    }
+}

@@ -24,6 +24,8 @@
 - [Named remotes](remotes.md): `[remotes.<name>]` and `--remote`.
 - [Checking on a server](status.md): `orbit status`, and the control-plane stream.
 - [Two machines](two-machines.md): a server and a laptop, end to end.
-- [Hosting in a container](container.md): `deploy/Dockerfile` and `deploy/compose.yaml`.
+- [Hosting in a container](container.md): `deploy/Dockerfile`, `deploy/compose.yaml` and
+  `deploy/setup.sh` under Docker or podman, behind nginx on loopback, connecting the TUI to it on
+  the server or over SSH, and what it protects.
 - [Orbit on your own image](own-image.md): orbit's layer on a developer image of your own.
 - [The container smoke test](smoke-test.md): `deploy/smoke.sh`.

@@ -4,16 +4,18 @@ import itertools
 import os
 import posixpath
 import re
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+import yaml
 
 from orbit.agent.domain.server import ServerSettings
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCKERFILE = (ROOT / "deploy" / "Dockerfile").read_text()
-COMPOSE = (ROOT / "deploy" / "compose.yaml").read_text()
+COMPOSE_FILE = (ROOT / "deploy" / "compose.yaml").read_text()
 DEPLOY_README = (ROOT / "deploy" / "README.md").read_text()
 DOCKERIGNORE = (ROOT / ".dockerignore").read_text()
 SERVING = ROOT / "docs" / "serving"
@@ -23,7 +25,7 @@ SMOKE_DOC = (SERVING / "smoke-test.md").read_text()
 SMOKE = ROOT / "deploy" / "smoke.sh"
 
 SHORT_MOUNT = re.compile(
-    r"^\s+- (?P<source>[^\s:\"]+):(?P<target>/[^\s:]+)(?P<read_only>:ro)?$", re.M
+    r"^\s+- (?P<source>\$\{[^}\s]+\}|[^\s:\"]+):(?P<target>/[^\s:]+)(?P<read_only>:ro)?$", re.M
 )
 LONG_MOUNT = re.compile(
     r"^(?P<indent> +)- type: (?P<type>\w+)\n(?P<body>(?:(?P=indent)  .+\n)+)", re.M
@@ -32,10 +34,23 @@ SECRET = re.compile(r"\.env|token|key|\.pem", re.I)
 PRIVATE_PYTHON = "/opt/orbit/.venv/bin/python"
 
 
-def published_ports(compose: str) -> list[tuple[int, int]]:
-    """The host and container ports ``compose`` publishes, left out when commented."""
-    found = re.findall(r'^\s+- "(\d+):(\d+)"$', compose, re.M)
-    return [(int(host), int(container)) for host, container in found]
+def service_text(compose: str, name: str) -> str:
+    """The lines of the service ``name`` in ``compose``, up to the next service or top-level key,
+    with the comments that follow it."""
+    found = re.search(rf"^  {re.escape(name)}:\n(?P<body>(?:(?:    .*|\s*|#.*)\n)*)", compose, re.M)
+    assert found, f"compose has no service {name}"
+    return found["body"]
+
+
+COMPOSE = service_text(COMPOSE_FILE, "orbit")
+"""The orbit service, which the checks below read: the other services mount things of their own,
+and nginx publishes its port (see test_deploy_stack)."""
+
+
+def published_ports(compose: str) -> list[str]:
+    """The ports the service ``compose`` publishes under ``ports:``, as written."""
+    found = re.search(r"^    ports:\n((?:      - .+\n)+)", compose, re.M)
+    return re.findall(r'^      - "?([^"\n]+?)"?$', found[1], re.M) if found else []
 
 
 def healthcheck(compose: str) -> str:
@@ -45,8 +60,9 @@ def healthcheck(compose: str) -> str:
 
 
 def private_python_healthchecks(compose: str) -> list[str]:
-    """The arguments after orbit's Python of each healthcheck in ``compose``, commented included."""
-    return re.findall(rf'test: \["CMD", "{re.escape(PRIVATE_PYTHON)}", (.+)$', compose, re.M)
+    """What follows orbit's Python in each healthcheck's shell command in ``compose``, commented
+    included."""
+    return re.findall(rf'test: \["CMD-SHELL", "{re.escape(PRIVATE_PYTHON)} (.+)$', compose, re.M)
 
 
 @dataclass(frozen=True)
@@ -111,8 +127,8 @@ class Mount:
 
 
 def short_mount(source: str, read_only: bool) -> Mount:
-    """The mount ``source:target`` gives: a bind for a path, else a named volume."""
-    kind = "bind" if source.startswith((".", "/", "~")) else "volume"
+    """The mount ``source:target`` gives: a bind for a path or a variable, else a named volume."""
+    kind = "bind" if source.startswith((".", "/", "~", "${")) else "volume"
     return Mount(kind, source, read_only)
 
 
@@ -167,14 +183,15 @@ def secret_lines(dockerfile: str) -> list[str]:
     return [line for line in lines if copies_secret(line) or "ANTHROPIC_API_KEY" in line]
 
 
-def test_the_published_port_is_orbits_default() -> None:
-    port = ServerSettings().port
-    assert published_ports(COMPOSE) == [(port, port)]
-    assert f"EXPOSE {port}" in DOCKERFILE
+def test_the_orbit_service_publishes_no_port_as_nginx_publishes_orbits() -> None:
+    assert published_ports(COMPOSE) == []
+    assert f"EXPOSE {ServerSettings().port}" in DOCKERFILE
 
 
-def test_a_different_published_port_is_caught() -> None:
-    assert published_ports(COMPOSE.replace('"7433:7433"', '"8080:8080"')) == [(8080, 8080)]
+def test_a_port_the_orbit_service_publishes_is_caught() -> None:
+    published = '    ports:\n      - "0.0.0.0:7433:7433"\n'
+    edited = COMPOSE.replace("    restart:", f"{published}    restart:")
+    assert published_ports(edited) == ["0.0.0.0:7433:7433"]
 
 
 def test_the_healthcheck_asks_readyz_on_the_default_port() -> None:
@@ -186,23 +203,26 @@ def test_a_healthcheck_on_another_path_is_caught() -> None:
 
 
 def test_the_healthcheck_runs_orbits_private_python_rather_than_curl() -> None:
-    assert healthcheck(COMPOSE).startswith(f'["CMD", "{PRIVATE_PYTHON}", "-I", "-c", ')
+    assert healthcheck(COMPOSE).startswith(f'["CMD-SHELL", "{PRIVATE_PYTHON} -I -c ')
     assert "curl" not in healthcheck(COMPOSE)
 
 
-def test_both_healthchecks_run_orbits_python_isolated_from_the_bases_variables() -> None:
+def test_the_healthcheck_is_one_shell_command_as_podman_compose_misquotes_a_cmd_list() -> None:
+    [command] = yaml.safe_load(f"test: {healthcheck(COMPOSE)}")["test"][1:]
+    assert shlex.split(command)[:3] == [PRIVATE_PYTHON, "-I", "-c"]
+
+
+def test_every_healthcheck_runs_orbits_python_isolated_from_the_bases_variables() -> None:
     found = private_python_healthchecks(COMPOSE)
-    assert len(found) == 2
-    assert all(arguments.startswith('"-I", "-c", ') for arguments in found)
+    assert found
+    assert all(arguments.startswith("-I -c ") for arguments in found)
 
 
 def test_a_healthcheck_that_lets_in_the_bases_python_variables_is_caught() -> None:
-    edited = COMPOSE.replace(f'"{PRIVATE_PYTHON}", "-I", ', f'"{PRIVATE_PYTHON}", ', 1)
+    edited = COMPOSE.replace(f"{PRIVATE_PYTHON} -I ", f"{PRIVATE_PYTHON} ", 1)
     assert edited != COMPOSE
-    assert not healthcheck(edited).startswith(f'["CMD", "{PRIVATE_PYTHON}", "-I", ')
-    assert not all(
-        arguments.startswith('"-I", ') for arguments in private_python_healthchecks(edited)
-    )
+    assert not healthcheck(edited).startswith(f'["CMD-SHELL", "{PRIVATE_PYTHON} -I ')
+    assert not all(arguments.startswith("-I ") for arguments in private_python_healthchecks(edited))
 
 
 def test_a_healthcheck_with_curl_is_caught() -> None:
@@ -213,12 +233,22 @@ def test_a_healthcheck_with_curl_is_caught() -> None:
     assert "curl" in healthcheck(edited)
 
 
+def test_the_orbit_service_ends_at_the_next_service() -> None:
+    assert "orbit chat" not in COMPOSE
+    assert "image: orbit\n" in COMPOSE
+
+
+def test_a_missing_service_is_reported() -> None:
+    with pytest.raises(AssertionError, match="no service grafana"):
+        service_text("services:\n  orbit:\n    image: orbit\n", "grafana")
+
+
 def test_without_a_healthcheck_there_is_no_command() -> None:
     assert healthcheck("services:\n  orbit:\n    image: orbit\n") == ""
 
 
 def test_the_repository_is_mounted_at_the_workspace_the_entrypoint_serves() -> None:
-    assert mounts(COMPOSE)["/workspace"] == Mount("bind", "..")
+    assert mounts(COMPOSE)["/workspace"] == Mount("bind", "${ORBIT_WORKSPACE:-..}")
     assert 'ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]' in DOCKERFILE
 
 
@@ -240,7 +270,7 @@ def test_the_config_directory_is_a_writable_bind_compose_wont_create() -> None:
 
 def test_the_hosts_gitconfig_is_a_read_only_bind_compose_wont_create() -> None:
     target = f"{environment(DOCKERFILE, 'HOME')}/.gitconfig"
-    expected = Mount("bind", "~/.gitconfig", read_only=True, create_host_path=False)
+    expected = Mount("bind", "${HOME}/.gitconfig", read_only=True, create_host_path=False)
     assert mounts(COMPOSE)[target] == expected
 
 
@@ -808,8 +838,8 @@ def test_a_doc_without_the_own_dockerfile_example_is_reported() -> None:
 
 UV_SYNC = re.compile(r"\buv\s+sync\b(?P<options>[^&;|]*)")
 UV_PYTHON_INSTALL = re.compile(r"\buv\s+python\s+install\b(?P<versions>[^&;|]*)")
-BUNDLE_SYNC = "RUN uv sync --frozen --no-dev --no-editable --python 3.14"
-DEPENDENCY_SYNC = "RUN uv sync --frozen --no-dev --no-install-project --python 3.14"
+BUNDLE_SYNC = "RUN uv sync --frozen --no-dev --all-extras --no-editable --python 3.14"
+DEPENDENCY_SYNC = "RUN uv sync --frozen --no-dev --all-extras --no-install-project --python 3.14"
 
 
 def named_stage(dockerfile: str, name: str) -> Stage:
@@ -878,6 +908,17 @@ def test_the_bundle_syncs_frozen_without_dev_dependencies() -> None:
 
 def test_the_bundle_asks_for_python_3_14() -> None:
     assert asks_for_python(bundle_stage(DOCKERFILE), "3.14")
+
+
+def test_every_bundle_sync_installs_orbits_extras_so_telemetry_can_be_turned_on() -> None:
+    syncs = uv_syncs(bundle_stage(DOCKERFILE))
+    assert syncs
+    assert all("--all-extras" in sync.split() for sync in syncs)
+
+
+def test_a_bundle_sync_without_the_extras_is_caught() -> None:
+    edited = bundle_stage(DOCKERFILE.replace(BUNDLE_SYNC, BUNDLE_SYNC.replace(" --all-extras", "")))
+    assert not all("--all-extras" in sync.split() for sync in uv_syncs(edited))
 
 
 def test_the_bundles_last_sync_installs_orbit_rather_than_linking_the_source() -> None:

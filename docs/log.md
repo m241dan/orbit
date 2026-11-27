@@ -1,6 +1,27 @@
 # Log
 
+## 2026-11-27
+
+- The compose stack runs under podman-compose, rootless podman included, as well as Docker's
+  compose plugin, behind nginx: nginx alone publishes ports, orbit's TLS passed through, Grafana
+  and OTLP over HTTP, each on the host's loopback, for SSH tunnels; internal networks keep orbit's
+  agents from the telemetry stores and the stores from the internet. `deploy/setup.sh` runs
+  podman-compose when it's installed (`ORBIT_COMPOSE` names another) and sets
+  `PODMAN_USERNS=keep-id` under rootless podman; images are named in full; orbit's healthcheck is
+  one shell command and `orbit` depends on no service, around podman-compose 1.3's quirks; and
+  the TUI runs in the orbit container by the `local` remote `config.toml` names, rather than a
+  `tui` service ([Hosting in a container](serving/container.md),
+  [The observability stack](telemetry/observability-stack.md)).
+
 ## 2026-11-26
+
+- `deploy/compose.yaml` runs the observability stack beside `orbit serve`: an OpenTelemetry
+  Collector, Tempo, Prometheus, Loki and Grafana, with the data sources and an Orbit dashboard
+  provisioned, Grafana and OTLP published on loopback alone; `deploy/setup.sh` writes `.env`,
+  a random Grafana password in `grafana.env`, `orbit-config/config.toml` (TLS, and telemetry to
+  the collector) and the certificates, keeping what's there; `ORBIT_WORKSPACE` names the
+  repository served; and the image installs orbit's telemetry extras ([Hosting in a container](serving/container.md),
+  [The observability stack](telemetry/observability-stack.md)).
 
 - A skill's `__pycache__` folders are left out of it, as hidden folders are: orbit's container
   image compiles bytecode, which wrote one beside the cpp skill's script, and `orbit serve` then

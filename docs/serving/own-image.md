@@ -17,7 +17,7 @@ BASE_IMAGE=`:
 
 ```sh
 echo 'ORBIT_BASE_IMAGE=my-dev:latest' >> deploy/.env
-cd deploy && docker compose build
+cd deploy && docker compose build    # or podman-compose build
 # or, from the repository's top level:
 docker build -f deploy/Dockerfile --build-arg BASE_IMAGE=my-dev:latest -t orbit .
 ```
@@ -27,7 +27,8 @@ The base must be glibc Linux, and must provide git, the agent CLI your roles run
 adds nothing but itself. When git is missing, `orbit serve --add /workspace` exits with status 2,
 saying `Install git or put it on PATH: orbit needs it to work in a repository.`; when the agent
 CLI is missing, it exits with status 2 saying which roles' runtime isn't on `PATH`. Logging Claude
-in with `docker compose run --rm --entrypoint claude orbit login` (step 3 of [Hosting in a container](container.md)) works only on a
+in with `docker compose run --rm --no-deps --entrypoint claude orbit auth login` (or
+`podman-compose run ...`, see [Hosting in a container](container.md)) works only on a
 base that has `claude`; otherwise put `ANTHROPIC_API_KEY=...` in `deploy/.env`, or log in however
 your image's agent CLI does.
 

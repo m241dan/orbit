@@ -1,0 +1,25 @@
+# Orbit's config.toml in the container (deploy/compose.yaml), which ./setup.sh copies to
+# deploy/orbit-config/config.toml when there's none, and leaves alone after: change that copy.
+# Relative paths are taken from the config directory, /home/orbit/.config/orbit in the
+# container. Every other setting is in docs/configuration/reference-config.md.
+
+[server]
+host = "0.0.0.0"              # every address in the container; nginx passes the port on
+tls = "tls"                   # frontends show the token; "mtls" for client certificates instead
+cert = "certs/server.pem"     # written by `orbit certs init`, which ./setup.sh runs
+key = "certs/server-key.pem"
+ca = "certs/ca.pem"
+
+[telemetry]
+exporter = "otlp"                         # "none" turns it off
+endpoint = "http://otel-collector:4318"   # the collector service in deploy/compose.yaml
+protocol = "http/protobuf"
+metrics_interval_s = 15                   # Prometheus scrapes its own targets as often
+
+# This orbit, which the TUI joins from inside the container:
+#   docker compose exec orbit orbit chat --remote local   (or podman-compose exec ...)
+# localhost is in the server's certificate, and orbit serve writes the token on first start.
+[remotes.local]
+url = "wss://localhost:7433/"
+ca = "certs/ca.pem"
+token_file = "token"

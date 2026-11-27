@@ -39,7 +39,8 @@ FROM debian:bookworm-slim AS orbit-bundle
 # Orbit's pinned uv, used only here: the final image doesn't need it.
 COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
 
-# Orbit from this checkout, with the versions uv.lock pins, on a Python of its own that uv
+# Orbit from this checkout, with the versions uv.lock pins and its extras (the OpenTelemetry SDK
+# and exporters, so [telemetry] can be turned on in the container), on a Python of its own that uv
 # downloads. Everything lands under /opt/orbit: the venv's interpreter links to the Python
 # there, and the venv holds orbit itself rather than pointing at the source.
 ENV UV_PYTHON_DOWNLOADS=automatic \
@@ -53,9 +54,9 @@ ENV UV_PYTHON_DOWNLOADS=automatic \
 RUN uv python install 3.14 && rm -rf /root/.cache/uv
 WORKDIR /opt/orbit/src
 COPY pyproject.toml uv.lock /opt/orbit/src/
-RUN uv sync --frozen --no-dev --no-install-project --python 3.14 && rm -rf /root/.cache/uv
+RUN uv sync --frozen --no-dev --all-extras --no-install-project --python 3.14 && rm -rf /root/.cache/uv
 COPY . /opt/orbit/src
-RUN uv sync --frozen --no-dev --no-editable --python 3.14 && rm -rf /root/.cache/uv
+RUN uv sync --frozen --no-dev --all-extras --no-editable --python 3.14 && rm -rf /root/.cache/uv
 
 FROM ${BASE_IMAGE}
 

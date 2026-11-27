@@ -1,0 +1,865 @@
+"""The compose stack in ``deploy/``: orbit, nginx and the observability backend fit together,
+reached only through nginx on loopback, the TUI joins orbit from inside its container, and
+``deploy/setup.sh`` makes what it needs, for Docker or podman, without putting a secret in the
+repository."""
+
+import json
+import os
+import re
+import shutil
+import socket
+import stat
+import subprocess
+import tomllib
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from itertools import accumulate
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+import pytest
+import yaml
+
+from orbit.agent.domain.remotes import RemoteSettings, load_remotes
+from orbit.agent.domain.server import ServerSettings, load_server
+from orbit.telemetry.settings import load_telemetry
+
+ROOT = Path(__file__).resolve().parent.parent
+DEPLOY = ROOT / "deploy"
+OBSERVABILITY = DEPLOY / "observability"
+COMPOSE_TEXT = (DEPLOY / "compose.yaml").read_text()
+COMPOSE: dict[str, Any] = yaml.safe_load(COMPOSE_TEXT)
+SERVICES: dict[str, Any] = COMPOSE["services"]
+CONFIG_EXAMPLE: dict[str, Any] = tomllib.loads((DEPLOY / "config.example.toml").read_text())
+ENV_EXAMPLE = (DEPLOY / ".env.example").read_text()
+COLLECTOR: dict[str, Any] = yaml.safe_load((OBSERVABILITY / "otel-collector.yaml").read_text())
+TEMPO: dict[str, Any] = yaml.safe_load((OBSERVABILITY / "tempo.yaml").read_text())
+LOKI: dict[str, Any] = yaml.safe_load((OBSERVABILITY / "loki.yaml").read_text())
+PROMETHEUS: dict[str, Any] = yaml.safe_load((OBSERVABILITY / "prometheus.yml").read_text())
+GRAFANA = OBSERVABILITY / "grafana"
+DATASOURCES: dict[str, Any] = yaml.safe_load(
+    (GRAFANA / "provisioning" / "datasources" / "datasources.yaml").read_text()
+)
+DASHBOARD_PROVIDERS: dict[str, Any] = yaml.safe_load(
+    (GRAFANA / "provisioning" / "dashboards" / "dashboards.yaml").read_text()
+)
+DASHBOARDS = sorted((GRAFANA / "dashboards").glob("*.json"))
+NGINX_TEMPLATE = DEPLOY / "nginx" / "nginx.conf.template"
+NGINX = NGINX_TEMPLATE.read_text()
+NETWORKS: dict[str, Any] = COMPOSE["networks"]
+SETUP = DEPLOY / "setup.sh"
+README = (ROOT / "README.md").read_text()
+GITIGNORE = (ROOT / ".gitignore").read_text().splitlines()
+DOCKERIGNORE = (ROOT / ".dockerignore").read_text().splitlines()
+
+OBSERVABILITY_SERVICES = {"otel-collector", "tempo", "loki", "prometheus", "grafana"}
+STORES = ["tempo", "loki", "prometheus", "grafana"]
+PULLED = sorted(OBSERVABILITY_SERVICES | {"nginx"})
+PINNED = re.compile(r"^docker\.io/[\w./-]+:v?\d+\.\d+\.\d+(?:-[a-z]+)?$")
+BRACES = {"{": 1, "}": -1}
+VARIABLE = re.compile(r"\$\{(?P<name>[A-Z_][A-Z0-9_]*)")
+
+
+PUBLISHED = re.compile(
+    r"^(?:(?P<bind>\$\{[^}]+\}|[^:$]+):)?(?P<host>\$\{[^}]+\}|\d+):(?P<container>\d+)$"
+)
+
+
+def published_part(published: str, part: str) -> str:
+    """The ``part`` (``bind``, ``host`` or ``container``) of a compose ``ports`` entry, as written;
+    empty for a bind address it leaves out."""
+    found = PUBLISHED.match(published)
+    assert found, published
+    return found[part] or ""
+
+
+def container_port(published: str) -> int:
+    """The container port a compose ``ports`` entry publishes."""
+    return int(published_part(published, "container"))
+
+
+def bind_address(published: str) -> str:
+    """The host address a compose ``ports`` entry binds, as written."""
+    return published_part(published, "bind")
+
+
+def mount_targets(service: Mapping[str, Any]) -> dict[str, str]:
+    """The source of each short-syntax volume of ``service``, by its target in the container."""
+    pieces = [entry.split(":") for entry in service.get("volumes", []) if isinstance(entry, str)]
+    return {piece[1]: piece[0] for piece in pieces}
+
+
+def host_port(url: str) -> tuple[str, int]:
+    """The host and port ``url`` names, written with or without a scheme."""
+    parts = urlsplit(url if "://" in url else f"//{url}")
+    assert parts.hostname is not None and parts.port is not None, url
+    return parts.hostname, parts.port
+
+
+def listen_port(endpoint: str) -> int:
+    """The port a ``host:port`` listening endpoint takes."""
+    return int(endpoint.rsplit(":", 1)[1])
+
+
+def collector_exporter(pipeline: str) -> dict[str, Any]:
+    """The one exporter the collector's ``pipeline`` sends to, with its settings."""
+    names = COLLECTOR["service"]["pipelines"][pipeline]["exporters"]
+    assert len(names) == 1, names
+    exporter: dict[str, Any] = COLLECTOR["exporters"][names[0]]
+    return exporter
+
+
+def panels(dashboard: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
+    """Every panel of ``dashboard``, those inside rows included."""
+    for panel in dashboard.get("panels", []):
+        yield panel
+        yield from panel.get("panels", [])
+
+
+def datasource_uids(dashboard: Mapping[str, Any]) -> set[str]:
+    """The uids of the data sources ``dashboard``'s panels and their queries name."""
+    return {
+        source["uid"]
+        for panel in panels(dashboard)
+        for source in [panel.get("datasource"), *map(target_source, panel.get("targets", []))]
+        if isinstance(source, dict)
+    }
+
+
+def target_source(target: Mapping[str, Any]) -> object:
+    """The data source a panel's query names, if any."""
+    return target.get("datasource")
+
+
+def compose_variables(text: str) -> set[str]:
+    """The variables ``text`` interpolates, leaving out commented lines."""
+    lines = (line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    return {found["name"] for line in lines for found in VARIABLE.finditer(line)}
+
+
+def env_keys(text: str) -> set[str]:
+    """The keys an env file ``text`` names, set or commented out as ``# KEY=``."""
+    return set(re.findall(r"^#? ?([A-Z_][A-Z0-9_]*)=", text, re.M))
+
+
+def set_keys(text: str) -> dict[str, str]:
+    """The keys an env file ``text`` sets, uncommented, with their values."""
+    return dict(re.findall(r"^([A-Z_][A-Z0-9_]*)=(.*)$", text, re.M))
+
+
+def uncommented(config: str) -> str:
+    """The nginx ``config`` without its comments."""
+    return re.sub(r"#.*", "", config)
+
+
+def blocks(config: str, name: str) -> list[str]:
+    """The bodies of the ``name { ... }`` blocks in the nginx ``config``, outermost first, each
+    up to its own closing brace."""
+    text = uncommented(config)
+    starts = [found.end() for found in re.finditer(rf"(?<![\w$]){name}\s*\{{", text)]
+    return [text[start : closing_brace(text, start)] for start in starts]
+
+
+def closing_brace(text: str, start: int) -> int:
+    """The index of the brace closing the block whose body begins at ``start`` in ``text``."""
+    depths = accumulate((BRACES.get(char, 0) for char in text[start:]), initial=1)
+    found = next((start + index - 1 for index, depth in enumerate(depths) if depth == 0), None)
+    assert found is not None, f"no closing brace for the block at {start}"
+    return found
+
+
+def block(config: str, name: str) -> str:
+    """The body of the one ``name { ... }`` block in the nginx ``config``."""
+    [body] = blocks(config, name)
+    return body
+
+
+def upstreams(context: str) -> dict[int, str]:
+    """The address each ``server`` in the nginx ``context`` sends to, by the port it listens on."""
+    return dict(map(server_upstream, blocks(context, "server")))
+
+
+def server_upstream(server: str) -> tuple[int, str]:
+    """The one port the nginx ``server`` listens on, and the one address it sets ``$upstream``
+    to, which its ``proxy_pass`` names."""
+    [port] = re.findall(r"(?:^|[;{])\s*listen\s+(\d+);", server, re.M)
+    [target] = re.findall(r"(?:^|[;{])\s*set\s+\$upstream\s+(\S+);", server, re.M)
+    return int(port), target
+
+
+def proxy_passes(config: str) -> list[str]:
+    """What each ``proxy_pass`` in the nginx ``config`` sends to, as written."""
+    return re.findall(r"^\s*proxy_pass\s+(\S+);", uncommented(config), re.M)
+
+
+def networks(name: str) -> set[str]:
+    """The networks the service ``name`` joins."""
+    return set(SERVICES[name].get("networks", []))
+
+
+def environment(name: str) -> dict[str, str]:
+    """The environment the service ``name`` sets in compose itself, leaving out env files."""
+    return dict(SERVICES[name].get("environment", {}))
+
+
+def test_compose_runs_orbit_nginx_and_the_observability_stack() -> None:
+    assert set(SERVICES) == {"orbit", "nginx"} | OBSERVABILITY_SERVICES
+
+
+@pytest.mark.parametrize("name", PULLED)
+def test_each_pulled_image_is_pinned_to_a_release_on_its_registry(name: str) -> None:
+    assert PINNED.match(SERVICES[name]["image"])
+
+
+@pytest.mark.parametrize(
+    "image", ["prom/prometheus:v3.15.1", "docker.io/grafana/grafana:latest", "docker.io/x:1.2"]
+)
+def test_a_short_name_or_an_unpinned_image_is_caught(image: str) -> None:
+    assert not PINNED.match(image)
+
+
+def test_each_store_runs_as_its_images_own_user() -> None:
+    stores = [SERVICES[name] for name in ("tempo", "loki", "prometheus", "grafana")]
+    assert not [store for store in stores if "user" in store or "entrypoint" in store]
+
+
+def test_only_nginx_publishes_ports() -> None:
+    assert {name for name, service in SERVICES.items() if "ports" in service} == {"nginx"}
+
+
+def test_every_port_nginx_publishes_listens_on_the_hosts_loopback_alone() -> None:
+    assert {bind_address(entry) for entry in SERVICES["nginx"]["ports"]} == {"127.0.0.1"}
+
+
+def test_nginx_publishes_orbits_port_grafana_and_otlp_over_http() -> None:
+    published = {container_port(entry) for entry in SERVICES["nginx"]["ports"]}
+    assert published == {ServerSettings().port, 3000, 4318}
+
+
+@pytest.mark.parametrize(
+    ("published", "parts"),
+    [
+        ("7433:7433", ("", "7433", "7433")),
+        ("${OTLP_BIND:-127.0.0.1}:4317:4317", ("${OTLP_BIND:-127.0.0.1}", "4317", "4317")),
+        ("127.0.0.1:${PORT:-3000}:3000", ("127.0.0.1", "${PORT:-3000}", "3000")),
+    ],
+)
+def test_a_published_port_reads_as_its_bind_host_port_and_container_port(
+    published: str, parts: tuple[str, str, str]
+) -> None:
+    assert tuple(published_part(published, part) for part in ("bind", "host", "container")) == parts
+
+
+def test_every_network_but_the_edge_is_internal() -> None:
+    assert {name for name, network in NETWORKS.items() if not network.get("internal")} == {"edge"}
+
+
+def test_only_nginx_and_orbit_have_a_way_out() -> None:
+    assert {name for name in SERVICES if "edge" in networks(name)} == {"nginx", "orbit"}
+
+
+def test_every_service_names_its_networks_so_none_joins_the_default_one() -> None:
+    assert not [name for name in SERVICES if not networks(name)]
+    assert set().union(*map(networks, SERVICES)) == set(NETWORKS)
+
+
+@pytest.mark.parametrize("store", STORES)
+def test_orbit_and_its_agents_share_no_network_with_a_store(store: str) -> None:
+    assert not networks("orbit") & networks(store)
+
+
+@pytest.mark.parametrize(
+    ("client", "server"),
+    [
+        ("nginx", "orbit"),
+        ("nginx", "grafana"),
+        ("nginx", "otel-collector"),
+        ("orbit", "otel-collector"),
+        ("otel-collector", "tempo"),
+        ("otel-collector", "loki"),
+        ("otel-collector", "prometheus"),
+        ("tempo", "prometheus"),
+        ("prometheus", "otel-collector"),
+        ("prometheus", "loki"),
+        ("grafana", "prometheus"),
+        ("grafana", "tempo"),
+        ("grafana", "loki"),
+    ],
+)
+def test_each_service_shares_a_network_with_each_it_reaches(client: str, server: str) -> None:
+    assert networks(client) & networks(server)
+
+
+def test_podman_compose_runs_each_service_in_a_container_of_its_own_rather_than_a_pod() -> None:
+    assert COMPOSE["x-podman"] == {"in_pod": False}
+
+
+def test_nginx_renders_its_whole_config_from_the_template_compose_mounts() -> None:
+    assert mount_targets(SERVICES["nginx"]) == {
+        "/etc/nginx/templates/nginx.conf.template": "./nginx/nginx.conf.template"
+    }
+    assert (
+        "./nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro"
+        in (SERVICES["nginx"]["volumes"])
+    )
+    assert environment("nginx") == {
+        "NGINX_ENTRYPOINT_LOCAL_RESOLVERS": "1",
+        "NGINX_ENVSUBST_OUTPUT_DIR": "/etc/nginx",
+        "NGINX_ENVSUBST_FILTER": "^NGINX_",
+    }
+
+
+def test_nginx_runs_as_its_images_own_unprivileged_user() -> None:
+    assert "/nginxinc/nginx-unprivileged:" in SERVICES["nginx"]["image"]
+    assert "user" not in SERVICES["nginx"]
+
+
+def test_nginx_listens_on_each_port_compose_publishes_and_no_other() -> None:
+    listening = set(upstreams(block(NGINX, "stream"))) | set(upstreams(block(NGINX, "http")))
+    assert listening == {container_port(entry) for entry in SERVICES["nginx"]["ports"]}
+
+
+def test_nginx_passes_orbits_port_through_to_orbit_with_its_tls_untouched() -> None:
+    port = ServerSettings().port
+    assert upstreams(block(NGINX, "stream")) == {port: f"orbit:{port}"}
+    assert not re.search(r"\bssl", uncommented(NGINX))
+
+
+def test_nginx_sends_grafana_and_otlp_over_http_to_their_services() -> None:
+    receiver = COLLECTOR["receivers"]["otlp"]["protocols"]["http"]["endpoint"]
+    assert upstreams(block(NGINX, "http")) == {
+        3000: "http://grafana:3000",
+        4318: f"http://otel-collector:{listen_port(receiver)}",
+    }
+
+
+@pytest.mark.parametrize("context", ["stream", "http"])
+def test_nginx_looks_each_service_up_as_it_connects_so_a_new_container_is_found(
+    context: str,
+) -> None:
+    assert re.search(r"^\s*resolver \$\{NGINX_LOCAL_RESOLVERS\} ", block(NGINX, context), re.M)
+
+
+def test_every_proxy_pass_names_a_variable_so_nginx_resolves_it_afresh() -> None:
+    assert proxy_passes(NGINX)
+    assert all(target.startswith("$") for target in proxy_passes(NGINX))
+
+
+def test_nginx_hides_its_version() -> None:
+    assert re.search(r"^\s*server_tokens off;", block(NGINX, "http"), re.M)
+
+
+def test_nginx_upgrades_grafanas_live_websocket() -> None:
+    [grafana] = [server for server in blocks(NGINX, "server") if "grafana" in server]
+    assert "proxy_set_header Upgrade $http_upgrade;" in grafana
+
+
+def test_nginx_takes_only_otlp_paths_on_the_collectors_port() -> None:
+    [collector] = [server for server in blocks(NGINX, "server") if "otel-collector" in server]
+    assert re.findall(r"location\s+(\S+)", collector) == ["/v1/", "/"]
+    assert "return 404;" in block(collector, "location /")
+
+
+def test_a_block_reads_up_to_its_own_closing_brace_past_comments_and_inner_blocks() -> None:
+    config = "http { # {\n server { listen 1; set $upstream x; } }\nstream { }\n"
+    assert block(config, "http") == " \n server { listen 1; set $upstream x; } "
+    assert upstreams(config) == {1: "x"}
+
+
+def test_a_block_left_open_is_reported() -> None:
+    with pytest.raises(AssertionError, match="no closing brace"):
+        blocks("http { server {", "http")
+
+
+def test_the_orbit_service_depends_on_nothing_so_its_one_off_commands_run_alone() -> None:
+    assert "depends_on" not in SERVICES["orbit"]
+
+
+def test_the_example_config_names_this_orbit_as_a_remote_the_tui_joins_inside_its_container() -> (
+    None
+):
+    port = ServerSettings().port
+    assert load_remotes(CONFIG_EXAMPLE) == {
+        "local": RemoteSettings(
+            url=f"wss://localhost:{port}/", ca="certs/ca.pem", token_file="token"
+        )
+    }
+
+
+def test_the_local_remote_trusts_the_ca_the_server_names() -> None:
+    assert load_remotes(CONFIG_EXAMPLE)["local"].ca == CONFIG_EXAMPLE["server"]["ca"]
+
+
+def test_no_service_runs_only_in_a_profile_as_podman_compose_tears_the_stack_down_to_run_one() -> (
+    None
+):
+    assert not [name for name, service in SERVICES.items() if "profiles" in service]
+
+
+def test_the_example_config_is_one_orbit_accepts() -> None:
+    server = load_server(CONFIG_EXAMPLE)
+    telemetry = load_telemetry(CONFIG_EXAMPLE)
+    assert (server.host, server.tls) == ("0.0.0.0", "tls")
+    assert telemetry.exporter == "otlp"
+
+
+def test_the_example_config_names_the_certificates_orbit_certs_init_writes() -> None:
+    server = CONFIG_EXAMPLE["server"]
+    assert (server["cert"], server["key"], server["ca"]) == (
+        "certs/server.pem",
+        "certs/server-key.pem",
+        "certs/ca.pem",
+    )
+
+
+def test_orbit_sends_telemetry_to_the_collectors_otlp_http_receiver() -> None:
+    telemetry = load_telemetry(CONFIG_EXAMPLE)
+    assert telemetry.endpoint is not None
+    host, port = host_port(telemetry.endpoint)
+    receiver = COLLECTOR["receivers"]["otlp"]["protocols"]["http"]["endpoint"]
+    assert telemetry.protocol == "http/protobuf"
+    assert (host, port) == ("otel-collector", listen_port(receiver))
+
+
+@pytest.mark.parametrize(("protocol", "port"), [("grpc", 4317), ("http", 4318)])
+def test_the_collector_receives_otlp_on_every_address(protocol: str, port: int) -> None:
+    endpoint = COLLECTOR["receivers"]["otlp"]["protocols"][protocol]["endpoint"]
+    assert endpoint == f"0.0.0.0:{port}"
+
+
+def test_the_collector_sends_traces_to_tempos_otlp_receiver() -> None:
+    exporter = collector_exporter("traces")
+    receiver = TEMPO["distributor"]["receivers"]["otlp"]["protocols"]["grpc"]["endpoint"]
+    assert host_port(exporter["endpoint"]) == ("tempo", listen_port(receiver))
+
+
+def test_the_collector_sends_metrics_to_prometheus_otlp_receiver() -> None:
+    assert collector_exporter("metrics")["endpoint"] == "http://prometheus:9090/api/v1/otlp"
+    assert "--web.enable-otlp-receiver" in SERVICES["prometheus"]["command"]
+
+
+def test_the_collector_sends_logs_to_lokis_otlp_endpoint() -> None:
+    port = LOKI["server"]["http_listen_port"]
+    assert collector_exporter("logs")["endpoint"] == f"http://loki:{port}/otlp"
+
+
+def test_the_collector_turns_delta_metrics_cumulative_for_prometheus() -> None:
+    processors = COLLECTOR["service"]["pipelines"]["metrics"]["processors"]
+    assert "deltatocumulative" in processors
+
+
+def test_every_component_a_collector_pipeline_names_is_configured() -> None:
+    pipelines = COLLECTOR["service"]["pipelines"].values()
+    for kind in ("receivers", "processors", "exporters"):
+        named = {name for pipeline in pipelines for name in pipeline[kind]}
+        assert named <= set(COLLECTOR[kind]), kind
+
+
+def test_tempo_writes_its_span_metrics_to_prometheus() -> None:
+    remote_write = TEMPO["metrics_generator"]["storage"]["remote_write"]
+    assert [target["url"] for target in remote_write] == ["http://prometheus:9090/api/v1/write"]
+    assert "--web.enable-remote-write-receiver" in SERVICES["prometheus"]["command"]
+
+
+def test_prometheus_labels_agents_metrics_with_orbits_resource_attributes() -> None:
+    promoted = set(PROMETHEUS["otlp"]["promote_resource_attributes"])
+    assert {"orbit.role", "orbit.workspace.id", "orbit.task.id"} <= promoted
+
+
+def test_each_store_keeps_its_data_in_a_named_volume() -> None:
+    volumes = set(COMPOSE["volumes"])
+    assert mount_targets(SERVICES["tempo"])["/var/tempo"] in volumes
+    assert mount_targets(SERVICES["loki"])["/loki"] in volumes
+    assert mount_targets(SERVICES["prometheus"])["/prometheus"] in volumes
+    assert mount_targets(SERVICES["grafana"])["/var/lib/grafana"] in volumes
+
+
+@pytest.mark.parametrize(
+    ("source", "url"),
+    [
+        ("prometheus", "http://prometheus:9090"),
+        ("tempo", "http://tempo:3200"),
+        ("loki", "http://loki:3100"),
+    ],
+)
+def test_grafanas_data_sources_reach_each_store(source: str, url: str) -> None:
+    by_uid = {entry["uid"]: entry for entry in DATASOURCES["datasources"]}
+    assert by_uid[source]["url"] == url
+
+
+def test_tempo_serves_grafana_on_the_port_its_data_source_names() -> None:
+    assert TEMPO["server"]["http_listen_port"] == 3200
+
+
+def test_grafana_loads_the_dashboards_from_where_compose_mounts_them() -> None:
+    [provider] = DASHBOARD_PROVIDERS["providers"]
+    mounted = mount_targets(SERVICES["grafana"])
+    assert mounted[provider["options"]["path"]] == "./observability/grafana/dashboards"
+    assert mounted["/etc/grafana/provisioning"] == "./observability/grafana/provisioning"
+
+
+def test_there_is_a_dashboard() -> None:
+    assert [path.name for path in DASHBOARDS] == ["orbit.json"]
+
+
+@pytest.mark.parametrize("path", DASHBOARDS, ids=lambda path: path.name)
+def test_each_dashboard_uses_only_provisioned_data_sources(path: Path) -> None:
+    dashboard = json.loads(path.read_text())
+    provisioned = {entry["uid"] for entry in DATASOURCES["datasources"]}
+    assert datasource_uids(dashboard)
+    assert datasource_uids(dashboard) <= provisioned
+
+
+@pytest.mark.parametrize("path", DASHBOARDS, ids=lambda path: path.name)
+def test_each_dashboards_panels_have_unique_ids(path: Path) -> None:
+    ids = [panel["id"] for panel in panels(json.loads(path.read_text()))]
+    assert len(ids) == len(set(ids))
+
+
+def test_a_panel_inside_a_row_counts_among_the_dashboards_panels() -> None:
+    dashboard = {"panels": [{"id": 1, "panels": [{"id": 2, "datasource": {"uid": "loki"}}]}]}
+    assert [panel["id"] for panel in panels(dashboard)] == [1, 2]
+    assert datasource_uids(dashboard) == {"loki"}
+
+
+def test_grafana_downloads_no_plugins_as_it_has_no_way_out() -> None:
+    assert "edge" not in networks("grafana")
+    assert environment("grafana")["GF_PLUGINS_PREINSTALL_DISABLED"] == "true"
+
+
+def test_grafanas_admin_password_comes_from_a_file_of_its_own() -> None:
+    grafana = SERVICES["grafana"]
+    assert grafana["env_file"] == [{"path": "grafana.env", "required": True}]
+    assert "GF_SECURITY_ADMIN_PASSWORD" not in grafana.get("environment", {})
+    assert "PASSWORD" not in COMPOSE_TEXT.replace("GF_SECURITY_ADMIN_PASSWORD", "")
+
+
+@pytest.mark.parametrize("entry", ["deploy/grafana.env", ".env"])
+def test_the_files_setup_writes_secrets_to_are_kept_out_of_git(entry: str) -> None:
+    assert entry in GITIGNORE
+
+
+@pytest.mark.parametrize("entry", ["**/grafana.env", "**/.env"])
+def test_the_files_setup_writes_secrets_to_are_kept_out_of_the_image(entry: str) -> None:
+    assert entry in DOCKERIGNORE
+
+
+def test_every_variable_compose_reads_is_in_the_env_example() -> None:
+    documented = env_keys(ENV_EXAMPLE)
+    assert compose_variables(COMPOSE_TEXT) - {"HOME"} <= documented
+
+
+def test_a_commented_variable_isnt_one_compose_reads() -> None:
+    assert compose_variables("# ${HIDDEN}\nimage: ${SHOWN:-x}\n") == {"SHOWN"}
+
+
+@pytest.mark.parametrize("key", ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"])
+def test_the_env_example_leaves_each_credential_commented_out(key: str) -> None:
+    assert key in env_keys(ENV_EXAMPLE)
+    assert key not in set_keys(ENV_EXAMPLE)
+
+
+def test_the_env_example_sets_no_password() -> None:
+    assert not [key for key in set_keys(ENV_EXAMPLE) if "PASSWORD" in key or "TOKEN" in key]
+
+
+def test_the_setup_script_is_executable() -> None:
+    assert os.access(SETUP, os.X_OK)
+
+
+@pytest.mark.parametrize("compose", ["docker compose", "podman-compose"])
+def test_the_readme_says_how_to_run_the_stack(compose: str) -> None:
+    tui = f"{compose} exec orbit orbit chat --remote local"
+    for step in ("./setup.sh", f"{compose} up -d", tui):
+        assert step in README
+    assert "http://localhost:3000" in README
+
+
+def test_the_readme_says_how_to_reach_the_stack_over_ssh() -> None:
+    assert "ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000" in README
+
+
+FAKE_COMPOSE = """#!/bin/sh
+printf '%s %s\\n' "${0##*/}" "$*" >> "$COMPOSE_LOG"
+case "$*" in
+    *"$COMPOSE_FAIL"*) [ -n "$COMPOSE_FAIL" ] && exit 1 ;;
+esac
+exit 0
+"""
+
+FAKE_PODMAN = """#!/bin/sh
+case "$*" in
+    info*) printf '%s\\n' "$PODMAN_ROOTLESS" ;;
+esac
+"""
+
+SETUP_TOOLS = (
+    "dirname",
+    "git",
+    "sed",
+    "id",
+    "od",
+    "tr",
+    "mkdir",
+    "chmod",
+    "cp",
+    "grep",
+    "hostname",
+)
+"""The commands ``setup.sh`` runs besides compose and podman, linked into the sandbox so its
+``PATH`` holds no real Docker or podman."""
+
+
+@dataclass(frozen=True)
+class SetupRun:
+    """A run of ``setup.sh`` in a copy of ``deploy/``: its directory, exit status and output, and
+    the compose commands it ran, one per line, each led by the tool's name, leaving out the
+    version check that finds Docker's plugin."""
+
+    deploy: Path
+    status: int
+    output: str
+    compose: list[str]
+
+
+def install(sandbox: Path, name: str, script: str) -> None:
+    """Put the stand-in ``script`` on the sandbox's ``PATH`` as ``name``."""
+    path = sandbox / "bin" / name
+    path.write_text(script)
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def sandbox(tmp_path: Path) -> Path:
+    """A copy of ``deploy/``'s setup files, a home with a git identity, the tools ``setup.sh``
+    runs and a stand-in ``docker``, alone on a ``PATH`` of their own."""
+    deploy = tmp_path / "deploy"
+    deploy.mkdir()
+    for name in ("setup.sh", ".env.example", "config.example.toml"):
+        shutil.copy2(DEPLOY / name, deploy / name)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text("[user]\n\tname = Ada\n\temail = ada@example.com\n")
+    (tmp_path / "bin").mkdir()
+    for tool in SETUP_TOOLS:
+        found = shutil.which(tool)
+        assert found is not None, tool
+        (tmp_path / "bin" / tool).symlink_to(found)
+    install(tmp_path, "docker", FAKE_COMPOSE)
+    return tmp_path
+
+
+def podman_sandbox(sandbox: Path, rootless: str = "true") -> Path:
+    """``sandbox`` with podman and podman-compose too, podman saying whether it's ``rootless``."""
+    install(sandbox, "podman-compose", FAKE_COMPOSE)
+    install(sandbox, "podman", FAKE_PODMAN)
+    (sandbox / "rootless").write_text(rootless)
+    return sandbox
+
+
+def run_setup(
+    sandbox: Path, *names: str, failing: str = "", compose: str | None = None
+) -> SetupRun:
+    """Run ``setup.sh`` in ``sandbox`` with ``names``, compose failing the commands that hold
+    ``failing``, when given, and ``ORBIT_COMPOSE`` set to ``compose``, when given."""
+    log = sandbox / "compose.log"
+    log.unlink(missing_ok=True)
+    rootless = sandbox / "rootless"
+    environment = {
+        "HOME": str(sandbox / "home"),
+        "PATH": str(sandbox / "bin"),
+        "COMPOSE_LOG": str(log),
+        "COMPOSE_FAIL": failing,
+        "PODMAN_ROOTLESS": rootless.read_text() if rootless.exists() else "",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        **({"ORBIT_COMPOSE": compose} if compose is not None else {}),
+    }
+    bash = shutil.which("bash")
+    assert bash is not None
+    finished = subprocess.run(
+        [bash, str(sandbox / "deploy" / "setup.sh"), *names],
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    calls = log.read_text().splitlines() if log.exists() else []
+    return SetupRun(
+        sandbox / "deploy",
+        finished.returncode,
+        finished.stdout + finished.stderr,
+        [call for call in calls if call != "docker compose version"],
+    )
+
+
+def mode(path: Path) -> int:
+    """The permission bits of ``path``."""
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+def test_setup_writes_the_env_file_for_this_user_readable_by_them_alone(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    assert run.status == 0, run.output
+    env = set_keys((run.deploy / ".env").read_text())
+    assert (env["UID"], env["GID"]) == (str(os.getuid()), str(os.getgid()))
+    assert mode(run.deploy / ".env") == 0o600
+
+
+def test_setup_writes_a_random_grafana_password_readable_by_this_user_alone(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    password = set_keys((run.deploy / "grafana.env").read_text())["GF_SECURITY_ADMIN_PASSWORD"]
+    assert re.fullmatch(r"[A-Za-z0-9]{24,}", password)
+    assert mode(run.deploy / "grafana.env") == 0o600
+
+
+def test_setup_makes_a_new_password_each_time_it_writes_one(sandbox: Path) -> None:
+    grafana_env = run_setup(sandbox).deploy / "grafana.env"
+    first = grafana_env.read_text()
+    grafana_env.unlink()
+    run_setup(sandbox)
+    assert grafana_env.read_text() != first
+
+
+def test_setup_writes_orbits_config_directory_from_the_example(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    config = run.deploy / "orbit-config"
+    assert mode(config) == 0o700
+    assert (config / "config.toml").read_text() == (run.deploy / "config.example.toml").read_text()
+    assert mode(config / "config.toml") == 0o600
+
+
+def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sandbox: Path) -> None:
+    run = run_setup(sandbox, "orbit.example.lan", "192.168.1.20")
+    certs = "docker compose run --rm --no-deps --entrypoint orbit orbit certs init"
+    assert run.compose[0] == "docker compose build orbit"
+    assert run.compose[1] == f"{certs} {socket.gethostname()} orbit.example.lan 192.168.1.20"
+
+
+def test_setup_checks_claudes_login_last(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    assert run.compose[-1] == (
+        "docker compose run --rm --no-deps --entrypoint claude orbit auth status"
+    )
+    assert "docker compose up -d" in run.output
+
+
+def test_setup_says_how_to_log_claude_in_when_it_isnt(sandbox: Path) -> None:
+    (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
+    (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
+    run = run_setup(sandbox, failing="auth status")
+    assert run.status == 0, run.output
+    assert "claude orbit auth login" in run.output
+
+
+def test_setup_skips_the_login_check_given_a_credential(sandbox: Path) -> None:
+    run_setup(sandbox)
+    env = sandbox / "deploy" / ".env"
+    env.write_text(env.read_text() + "ANTHROPIC_API_KEY=sk-ant-test\n")
+    run = run_setup(sandbox)
+    assert not [call for call in run.compose if "auth status" in call]
+
+
+def test_setup_says_how_to_add_the_local_remote_to_a_config_without_it(sandbox: Path) -> None:
+    (sandbox / "deploy" / "orbit-config").mkdir()
+    (sandbox / "deploy" / "orbit-config" / "config.toml").write_text("[telemetry]\n")
+    run = run_setup(sandbox)
+    assert "[remotes.local]" in run.output
+
+
+def test_a_second_setup_keeps_every_file_and_certificate(sandbox: Path) -> None:
+    first = run_setup(sandbox)
+    kept = {name: (first.deploy / name).read_text() for name in (".env", "grafana.env")}
+    (first.deploy / "orbit-config" / "config.toml").write_text("# mine\n")
+    (first.deploy / "orbit-config" / "certs").mkdir()
+    (first.deploy / "orbit-config" / "certs" / "server.pem").write_text("cert")
+    second = run_setup(sandbox)
+    assert {name: (second.deploy / name).read_text() for name in kept} == kept
+    assert (second.deploy / "orbit-config" / "config.toml").read_text() == "# mine\n"
+    assert not [call for call in second.compose if "certs" in call]
+
+
+def test_setup_reissues_the_server_certificate_for_new_names(sandbox: Path) -> None:
+    (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
+    (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
+    run = run_setup(sandbox, "orbit.example.lan")
+    certs = "docker compose run --rm --no-deps --entrypoint orbit orbit certs server"
+    assert f"{certs} {socket.gethostname()} orbit.example.lan" in run.compose
+
+
+def test_setup_stops_without_a_git_identity(sandbox: Path) -> None:
+    (sandbox / "home" / ".gitconfig").write_text("[core]\n\teditor = vi\n")
+    run = run_setup(sandbox)
+    assert run.status != 0
+    assert "git config --file ~/.gitconfig user.email" in run.output
+    assert run.compose == []
+
+
+def test_setup_stops_without_a_gitconfig(sandbox: Path) -> None:
+    (sandbox / "home" / ".gitconfig").unlink()
+    run = run_setup(sandbox)
+    assert run.status != 0
+    assert "~/.gitconfig" in run.output
+    assert not (run.deploy / ".env").exists()
+
+
+def test_setup_stops_when_the_build_fails(sandbox: Path) -> None:
+    run = run_setup(sandbox, failing="build")
+    assert run.status != 0
+    assert run.compose == ["docker compose build orbit"]
+
+
+def test_setup_runs_podman_compose_when_its_installed(sandbox: Path) -> None:
+    run = run_setup(podman_sandbox(sandbox))
+    assert run.status == 0, run.output
+    assert run.compose[0] == "podman-compose build orbit"
+    assert not [call for call in run.compose if call.startswith("docker")]
+    assert "podman-compose up -d" in run.output
+    assert "podman-compose exec orbit orbit chat --remote local" in run.output
+
+
+def test_setup_runs_the_compose_command_orbit_compose_names(sandbox: Path) -> None:
+    run = run_setup(podman_sandbox(sandbox), compose="docker compose")
+    assert run.compose[0] == "docker compose build orbit"
+    assert "docker compose up -d" in run.output
+
+
+def test_setup_stops_without_podman_compose_or_dockers_plugin(sandbox: Path) -> None:
+    (sandbox / "bin" / "docker").unlink()
+    run = run_setup(sandbox)
+    assert run.status != 0
+    assert "ORBIT_COMPOSE" in run.output
+    assert not (run.deploy / ".env").exists()
+
+
+def test_setup_stops_when_dockers_compose_plugin_is_missing(sandbox: Path) -> None:
+    run = run_setup(sandbox, failing="compose version")
+    assert run.status != 0
+    assert "podman-compose" in run.output
+    assert not (run.deploy / ".env").exists()
+
+
+def test_setup_maps_this_user_onto_rootless_podmans_containers(sandbox: Path) -> None:
+    run = run_setup(podman_sandbox(sandbox))
+    assert set_keys((run.deploy / ".env").read_text())["PODMAN_USERNS"] == "keep-id"
+
+
+def test_setup_maps_this_user_once_however_often_it_runs(sandbox: Path) -> None:
+    run_setup(podman_sandbox(sandbox))
+    run = run_setup(sandbox)
+    assert len(re.findall(r"^PODMAN_USERNS=", (run.deploy / ".env").read_text(), re.M)) == 1
+
+
+@pytest.mark.parametrize(("rootless", "compose"), [("false", None), ("true", "docker compose")])
+def test_setup_leaves_the_user_namespace_to_rootful_podman_and_docker(
+    sandbox: Path, rootless: str, compose: str | None
+) -> None:
+    run = run_setup(podman_sandbox(sandbox, rootless), compose=compose)
+    assert run.status == 0, run.output
+    assert "PODMAN_USERNS" not in set_keys((run.deploy / ".env").read_text())
+
+
+def test_setup_says_how_to_reach_the_stack_over_ssh(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    assert "ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000" in run.output

@@ -1,0 +1,10 @@
+# The dashboards Grafana loads in deploy/compose.yaml, from observability/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: orbit
+    folder: Orbit
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/dashboards

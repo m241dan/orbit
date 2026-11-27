@@ -1,0 +1,36 @@
+# Prometheus in deploy/compose.yaml: orbit's and the agents' metrics arrive over OTLP from the
+# collector, Tempo's span metrics by remote write, and it scrapes the stack's own metrics; kept
+# on the prometheus-data volume for 15 days. See docs/telemetry/observability-stack.md.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+otlp:
+  # Labels from the resource, beside job (service.namespace/service.name) and instance
+  # (service.instance.id): the attributes orbit labels its agents' own metrics with.
+  promote_resource_attributes:
+    - service.namespace
+    - host.name
+    - orbit.role
+    - orbit.workspace.id
+    - orbit.task.id
+
+storage:
+  tsdb:
+    # OTLP pushes, so a batch can arrive after a later one.
+    out_of_order_time_window: 30m
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["otel-collector:8888"]
+  - job_name: tempo
+    static_configs:
+      - targets: ["tempo:3200"]
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]

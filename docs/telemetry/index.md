@@ -22,3 +22,5 @@
 - [Gauges](gauges.md): the live gauges read from the control plane.
 - [Agents' own telemetry](agent-telemetry.md): the Claude Code CLI's metrics and logs, beside
   orbit's.
+- [The observability stack](observability-stack.md): the collector, Tempo, Prometheus, Loki and
+  Grafana `deploy/compose.yaml` runs beside `orbit serve`, and the Orbit dashboard.

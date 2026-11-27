@@ -1,0 +1,114 @@
+---
+type: concept
+title: The observability stack
+description: The collector, Tempo, Prometheus, Loki and Grafana deploy/compose.yaml runs beside orbit serve, what reaches each, the Orbit dashboard, the metric names Prometheus gives, retention, and who can reach it through nginx.
+covers:
+  - deploy/compose.yaml
+  - deploy/observability/otel-collector.yaml
+  - deploy/observability/tempo.yaml
+  - deploy/observability/prometheus.yml
+  - deploy/observability/loki.yaml
+  - deploy/observability/grafana/provisioning/datasources/datasources.yaml
+  - deploy/observability/grafana/provisioning/dashboards/dashboards.yaml
+  - deploy/observability/grafana/dashboards/orbit.json
+---
+
+# The observability stack
+
+`deploy/compose.yaml` runs a whole telemetry backend beside `orbit serve` (see
+[Hosting in a container](../serving/container.md)), configured by the files in
+`deploy/observability/`, each image pinned to a release:
+
+| Service | Image | What it does |
+| --- | --- | --- |
+| `otel-collector` | `otel/opentelemetry-collector-contrib` | receives OTLP on 4317 (gRPC) and 4318 (HTTP), and sends spans to Tempo, metrics to Prometheus and logs to Loki |
+| `tempo` | `grafana/tempo` | keeps the spans, and writes span metrics and service graphs to Prometheus |
+| `prometheus` | `prom/prometheus` | takes metrics over OTLP and Tempo's by remote write, and scrapes the stack's own |
+| `loki` | `grafana/loki` | keeps the logs, over OTLP |
+| `grafana` | `grafana/grafana` | shows all three, with the data sources and the Orbit dashboard provisioned |
+
+`deploy/setup.sh` writes `deploy/orbit-config/config.toml` with `[telemetry]` sending OTLP over
+HTTP to `http://otel-collector:4318` every 15 seconds (see [Turning telemetry on](turning-on.md)),
+and the image has the extras that needs. So once the stack is up, `orbit serve` sends its spans and
+metrics (see [Spans](spans.md), [Metrics](metrics.md) and [Gauges](gauges.md)), chats run in
+the orbit container send theirs, and the agents orbit runs send the Claude Code CLI's own metrics and
+logs (see [Agents' own telemetry](agent-telemetry.md)), all to the collector by its service name.
+The collector's metrics pipeline turns delta sums cumulative, as Prometheus takes no deltas over
+OTLP. `orbit serve`'s own log lines go to stderr, as before: `podman-compose logs orbit` (or
+`docker compose logs orbit`) shows them, not Loki.
+
+A chat on another machine can send its telemetry to the stack too, through nginx, which passes
+OTLP over HTTP on the server's loopback port 4318 to the collector: forward it with
+`ssh -L 4318:127.0.0.1:4318`, install orbit with the `orbit[telemetry]` extra and set, in that
+machine's own `config.toml`:
+
+```toml
+[telemetry]
+exporter = "otlp"
+endpoint = "http://localhost:4318"
+```
+
+## Grafana
+
+Grafana is at `http://localhost:3000` through nginx, on the server or through an SSH tunnel
+(`ssh -L 3000:127.0.0.1:3000 server`), signing in as `admin` with the password in
+`deploy/grafana.env`, which `setup.sh` made at random. Grafana takes that password as it first
+starts, into its `grafana-data` volume, so a new one in `grafana.env` changes nothing afterwards:
+change it in Grafana, or with `podman-compose exec grafana grafana cli admin reset-admin-password
+<password>` (or `docker compose exec ...`). Sign-up and Grafana's own reporting are off, and as
+Grafana has no way out of the stack, it fetches no plugins.
+
+Its data sources are `Prometheus` (the default), `Tempo` and `Loki`. Tempo's service map and span
+metrics come from Prometheus, and a span's logs link from a task's span to its agents' events in
+Loki by `orbit.task.id`, as the agents' logs carry the task's id rather than a trace id.
+
+The Orbit dashboard, in the `Orbit` folder, shows:
+
+- the control plane: agents running, by role, the tasks waiting for a coder, pending tasks,
+  frontends connected, and each workspace's event log;
+- tasks and verification: tasks finished by status, verification steps' 95th-percentile duration
+  by step, agents' run time by role, and review suggestions made and refused;
+- usage: cost, tokens and credits over the time range, cost by role and model, and tokens by kind;
+- the agents' own telemetry: cost by role, tokens by type, and their log events;
+- the recent traces of `orbit` (`{resource.service.name="orbit"}`), each opening in full.
+
+Explore queries any of them, such as `{service_name="claude-code"} | orbit_role="coder"` in Loki,
+or `{name="orbit.task"}` in Tempo.
+
+## Metric names in Prometheus
+
+Prometheus names OTLP metrics its own way: dots become underscores, a unit is added (seconds, or
+bytes for `By`, and a unit in braces, such as `{task}`, is dropped), and counters end in `_total`.
+So `orbit.tasks` is `orbit_tasks_total`, `orbit.verify.step.duration` is
+`orbit_verify_step_duration_seconds` (with `_bucket`, `_sum` and `_count`), `orbit.agents.active`
+is `orbit_agents_active`, `orbit.event_log.size` is `orbit_event_log_size_bytes` and
+`gen_ai.client.token.usage` is `gen_ai_client_token_usage`; attributes are labels the same way,
+`orbit.role` becoming `orbit_role`. `job` is the resource's `service.namespace/service.name`, such
+as `orbit-serve/orbit`, and `instance` its `service.instance.id`. The agents' metrics also get
+labels from their resource's `orbit.role`, `orbit.workspace.id` and `orbit.task.id`, so the
+CLI's cost and tokens (`claude_code.cost.usage`, `claude_code.token.usage`) split by role and task.
+
+## Data and retention
+
+Tempo keeps spans for 7 days, Loki logs for 7 days and Prometheus metrics for 15, each in a named
+volume of its own (`tempo-data`, `loki-data`, `prometheus-data`), with Grafana's in
+`grafana-data`. To start one afresh, stop the stack and remove its volume alone, such as
+`podman-compose down && podman volume rm deploy_loki-data` (or `docker compose down && docker
+volume rm deploy_loki-data`): `down -v` removes every volume, orbit's store (`orbit-state`) and
+Claude's login (`claude-login`) too.
+
+To run orbit without the stack, set `exporter = "none"` under `[telemetry]` in
+`deploy/orbit-config/config.toml` and start orbit and nginx alone with `podman-compose up -d orbit
+nginx` (or `docker compose up -d orbit nginx`).
+
+## Who can reach it
+
+nginx is the stack's one way in, publishing Grafana (3000) and OTLP over HTTP (4318), beside
+orbit's 7433, on the server's loopback alone; the collector and the stores publish nothing. Neither
+Grafana nor OTLP is encrypted here, and OTLP asks for no credential, so reach them from another
+machine through an SSH tunnel, as above. The collector's gRPC port, 4317, is for the stack alone.
+
+The stores sit on the internal `stores` network with the collector and Grafana, and orbit on
+`control` with the collector and nginx, so orbit and the agents it runs send telemetry but can't
+query, change or delete what Prometheus, Loki and Tempo hold; nor can the stores reach beyond the
+stack (see [Hosting in a container](../serving/container.md#services-and-networks)).

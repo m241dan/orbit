@@ -67,6 +67,132 @@ bootstrap, writing the overview from the code. Without a bundle it refuses to ha
 running `orbit serve`, exiting with 1, unless given `--no-bundle` (see [orbit
 overview](docs/tasks/overview-command.md)).
 
+## Deploying with Docker Compose or podman-compose
+
+`deploy/` holds everything to run orbit as a server in containers, behind nginx, with a full
+observability backend: an OpenTelemetry Collector, Tempo for traces, Prometheus for metrics, Loki
+for logs and Grafana over all three, with an Orbit dashboard. It runs under Docker's compose plugin
+or podman-compose, rootless podman included. nginx is the only way in, and it listens on the
+server's loopback alone, so you reach the stack from your own machine through SSH. The repository
+holds no secret: `deploy/setup.sh` makes the token's directory, the certificates and Grafana's
+password on the server, in files git and the image both ignore.
+
+You need git, your commit identity in `~/.gitconfig` (orbit commits as it), and one of:
+
+- podman with podman-compose (`podman-compose version`; 1.3 or later), which `setup.sh` uses
+  when it's installed;
+- Docker with the Compose plugin (`docker compose version`).
+
+```sh
+git config --file ~/.gitconfig user.name 'Your Name'
+git config --file ~/.gitconfig user.email you@example.com
+```
+
+The commands below are written for podman-compose; with Docker, write `docker compose` for
+`podman-compose`, as in `docker compose up -d` and
+`docker compose exec orbit orbit chat --remote local`.
+
+### 1. Set it up
+
+```sh
+git clone <repository-url> orbit && cd orbit/deploy
+./setup.sh
+```
+
+`setup.sh` writes `deploy/.env` (your user and group ids, from `.env.example`),
+`deploy/grafana.env` (a random Grafana admin password) and `deploy/orbit-config/config.toml`
+(TLS on port 7433, telemetry to the collector, and the TUI's remote, from `config.example.toml`),
+all readable by you alone. Under rootless podman it also sets `PODMAN_USERNS=keep-id` in `.env`,
+so your user is the container's and orbit can write the repository it serves. Then it builds the
+image and makes a CA and the server's certificate in `deploy/orbit-config/certs`. Run it again
+whenever you like: it keeps what's there and makes only what's missing. `ORBIT_COMPOSE='docker
+compose' ./setup.sh` picks Docker when both are installed.
+
+To serve a repository other than this one, set `ORBIT_WORKSPACE=/path/to/project` in
+`deploy/.env` (`ORBIT_BASE_IMAGE` there puts orbit on a developer image of your own, see
+[Orbit on your own image](docs/serving/own-image.md)).
+
+### 2. Give the agents Claude
+
+Do one of these:
+
+```sh
+podman-compose run --rm --no-deps --entrypoint claude orbit auth login   # log in once, kept in a volume
+```
+
+or put `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...` from `claude setup-token`, in
+`deploy/.env`.
+
+### 3. Start it
+
+```sh
+podman-compose up -d
+podman ps                                   # deploy_orbit_1 shows healthy once it's serving
+curl -fsk https://127.0.0.1:7433/readyz     # {"status": "pass"}, through nginx
+```
+
+`orbit serve` makes the token in `deploy/orbit-config/token` on first start. With podman-compose,
+always start the whole stack with `podman-compose up -d`, never single services after changing a
+file: podman-compose 1.3 takes the whole stack down when the services it's asked for differ from
+those running, and starts only those it was given.
+
+### 4. Connect with the TUI
+
+On the server, the TUI runs inside the orbit container, joining it by the remote `local` that
+`config.toml` names:
+
+```sh
+podman-compose exec orbit orbit chat --remote local    # flags after it go to orbit chat, such as --new
+```
+
+From your own machine, forward the ports over SSH and connect to `localhost`, which the server's
+certificate holds. Copy the CA and the token once, keeping the token readable by you alone:
+
+```sh
+scp server:orbit/deploy/orbit-config/certs/ca.pem ~/.config/orbit/server-ca.pem
+scp server:orbit/deploy/orbit-config/token ~/.config/orbit/server-token && chmod 600 ~/.config/orbit/server-token
+ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 server      # leave it open
+orbit chat --connect wss://localhost:7433/ --ca ~/.config/orbit/server-ca.pem \
+    --token-file ~/.config/orbit/server-token
+```
+
+or name them in a remote (see [Two machines](docs/serving/two-machines.md)). orbit on your machine
+needs only the install below (see [Install](#install)).
+
+### 5. Watch it
+
+With the tunnel open, Grafana is at http://localhost:3000: sign in as `admin` with the password
+in `deploy/grafana.env`, and open the Orbit dashboard. It shows agents running, the task queue,
+task outcomes, verification and agent durations, cost and tokens by role and model, the agents'
+own telemetry and log events, and orbit's traces.
+
+### Running it
+
+| Task | Command, from `deploy/` |
+| --- | --- |
+| orbit's log | `podman-compose logs -f orbit` |
+| stop everything | `podman-compose down` (add `-v` only to delete every volume: the store, Claude's login and all telemetry) |
+| update orbit | `git pull && podman-compose up -d --build` |
+| back up the store | `podman-compose exec orbit orbit db backup /home/orbit/.local/state/orbit/backup.db --force && podman cp deploy_orbit_1:/home/orbit/.local/state/orbit/backup.db ./orbit-backup.db` (Docker: `docker compose cp orbit:...`) |
+| rotate the token | `podman-compose exec orbit orbit token rotate`, then copy it to your machine again |
+| orbit without the stack | `exporter = "none"` in `orbit-config/config.toml`, then `podman-compose up -d orbit nginx` |
+| start again after a reboot (rootless podman) | `systemctl --user enable --now podman-restart.service` once, with `loginctl enable-linger` |
+
+What's where, and which files are secret (never commit them; `.gitignore` and `.dockerignore`
+already leave them out):
+
+| File | What | Secret |
+| --- | --- | --- |
+| `deploy/compose.yaml`, `deploy/Dockerfile`, `deploy/nginx/`, `deploy/observability/` | the services, the image, nginx's and the stack's configuration | no |
+| `deploy/.env.example`, `deploy/config.example.toml` | the templates `setup.sh` copies | no |
+| `deploy/.env` | your settings, and any Claude credential | yes |
+| `deploy/grafana.env` | Grafana's admin password | yes |
+| `deploy/orbit-config/` | orbit's `config.toml`, the token, the CA and the server's key | yes |
+
+[Hosting in a container](docs/serving/container.md) says how it all works and what it does and
+doesn't protect, and [The observability stack](docs/telemetry/observability-stack.md) covers the
+telemetry.
+
 ## Documentation
 
 [The docs bundle](docs/index.md) describes how orbit works, area by area:
