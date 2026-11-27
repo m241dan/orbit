@@ -89,6 +89,13 @@ services:
     env_file:
       - path: .env
         required: false
+    # For the TUI that `exec` runs in here: podman's exec sets TERM=xterm and no COLORTERM, which
+    # Textual draws in 16 colours. Fixed values rather than the shell's, as podman-compose 1.3
+    # can't default a variable a service names in its own environment, such as
+    # ${COLORTERM:-truecolor}; `exec -e COLORTERM=` overrides it for a terminal without truecolor.
+    environment:
+      TERM: xterm-256color
+      COLORTERM: truecolor
     volumes:
       # The repository served: ORBIT_WORKSPACE in .env, by default this checkout.
       - ${ORBIT_WORKSPACE:-..}:/workspace

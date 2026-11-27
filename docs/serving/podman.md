@@ -50,6 +50,9 @@ podman-compose 1.3 departs from the Compose specification in ways the files work
     file;
   - no service is in a profile, and the TUI runs inside the orbit container,
     `podman-compose exec orbit orbit chat --remote local`, rather than in a service of its own.
+- It can't default a variable a service names in its own `environment:`: with `COLORTERM` unset
+  in the shell, `COLORTERM: ${COLORTERM:-truecolor}` reaches the container as that very text. So
+  the orbit service's `TERM` and `COLORTERM`, for the TUI, are fixed values.
 - It has no `cp`: copy a file out of a container with `podman cp deploy_orbit_1:<path> <file>`.
 
 ## Healthchecks and reboots

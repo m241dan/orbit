@@ -2,6 +2,13 @@
 
 ## 2026-11-27
 
+- The TUI run in the orbit container with `podman-compose exec` draws in full colour: the orbit
+  service sets `TERM=xterm-256color` and `COLORTERM=truecolor`, where podman's `exec` set
+  `TERM=xterm` and Textual fell back to 16 colours. They're fixed, as podman-compose 1.3 can't
+  default a variable a service names in its own environment
+  ([Hosting in a container](serving/container.md),
+  [Running the stack on podman](serving/podman.md)).
+
 - The compose stack runs under podman-compose, rootless podman included, as well as Docker's
   compose plugin, behind nginx: nginx alone publishes ports, orbit's TLS passed through, Grafana
   and OTLP over HTTP, each on the host's loopback, for SSH tunnels; internal networks keep orbit's

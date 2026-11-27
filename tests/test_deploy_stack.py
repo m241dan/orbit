@@ -387,6 +387,19 @@ def test_the_example_config_names_this_orbit_as_a_remote_the_tui_joins_inside_it
     }
 
 
+def test_the_tui_in_the_orbit_container_draws_in_truecolor() -> None:
+    assert environment("orbit") == {"TERM": "xterm-256color", "COLORTERM": "truecolor"}
+
+
+def test_no_service_defaults_a_variable_it_names_in_its_own_environment() -> None:
+    assert not [
+        (name, key)
+        for name in SERVICES
+        for key, value in environment(name).items()
+        if f"${{{key}" in str(value)
+    ]
+
+
 def test_the_local_remote_trusts_the_ca_the_server_names() -> None:
     assert load_remotes(CONFIG_EXAMPLE)["local"].ca == CONFIG_EXAMPLE["server"]["ca"]
 

@@ -172,7 +172,10 @@ its line with the URL.
 ## Connecting the TUI
 
 On the server, run the TUI inside the orbit container, joining by the remote `local` that
-`config.toml` names (`wss://localhost:7433/`, trusting `certs/ca.pem` and showing `token`):
+`config.toml` names (`wss://localhost:7433/`, trusting `certs/ca.pem` and showing `token`). The
+orbit service sets `TERM=xterm-256color` and `COLORTERM=truecolor`, as podman's `exec` would
+otherwise set `TERM=xterm` and leave the TUI in 16 colours; for a terminal without truecolor, add
+`-e COLORTERM=` after `exec`:
 
 ```sh
 cd deploy
