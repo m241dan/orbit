@@ -60,8 +60,6 @@ if ! grep -q '^ORBIT_PROJECTS=' .env; then
     printf '\n# The folder of projects orbit may serve (setup.sh).\nORBIT_PROJECTS=%s\n' "$HOME/orbit-projects" >> .env
     say "Set ORBIT_PROJECTS=$HOME/orbit-projects in .env, the folder of projects orbit may serve."
 fi
-grep -q '^ORBIT_WORKSPACE=' .env \
-    && say "ORBIT_WORKSPACE in .env is no longer read: clone projects into ORBIT_PROJECTS instead."
 projects=$(sed -n 's/^ORBIT_PROJECTS=//p' .env | tail -1)
 case $projects in
     /*) mkdir -p "$projects" ;;

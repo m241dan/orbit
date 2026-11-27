@@ -717,12 +717,12 @@ def test_setup_names_a_projects_folder_in_home_and_makes_it(sandbox: Path) -> No
 
 def test_setup_adds_the_projects_folder_to_an_env_from_before_it(sandbox: Path) -> None:
     env = run_setup(sandbox).deploy / ".env"
-    older = re.sub(r"^ORBIT_PROJECTS=.*\n", "ORBIT_WORKSPACE=..\n", env.read_text(), flags=re.M)
+    older = re.sub(r"^ORBIT_PROJECTS=.*\n", "", env.read_text(), flags=re.M)
     env.write_text(older)
     run = run_setup(sandbox)
     assert set_keys(env.read_text())["ORBIT_PROJECTS"] == str(sandbox / "home" / "orbit-projects")
     assert len(re.findall(r"^ORBIT_PROJECTS=", env.read_text(), re.M)) == 1
-    assert "ORBIT_WORKSPACE" in run.output
+    assert "Set ORBIT_PROJECTS" in run.output
 
 
 def test_setup_keeps_and_makes_the_projects_folder_env_names(sandbox: Path) -> None:

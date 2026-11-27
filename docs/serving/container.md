@@ -139,8 +139,7 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
    alone, and under rootless podman adds `PODMAN_USERNS=keep-id` (see
    [Your user in the container](podman.md#your-user-in-the-container)); then makes the projects
    folder, readable by you alone, stopping if `ORBIT_PROJECTS` isn't an absolute path. An older
-   `.env` without `ORBIT_PROJECTS` gets it added, and `ORBIT_WORKSPACE`, if there, is no longer
-   read;
+   `.env` without `ORBIT_PROJECTS` gets it added;
 2. writes `deploy/grafana.env` with a random Grafana admin password, readable by you alone;
 3. makes `deploy/orbit-config` (`chmod 700`), and its `config.toml` from
    `deploy/config.example.toml`: `[server]` serving TLS (`tls = "tls"`) on every address in the
