@@ -67,30 +67,23 @@ bootstrap, writing the overview from the code. Without a bundle it refuses to ha
 running `orbit serve`, exiting with 1, unless given `--no-bundle` (see [orbit
 overview](docs/tasks/overview-command.md)).
 
-## Deploying with Docker Compose or podman-compose
+## Deploying with podman-compose
 
 `deploy/` holds everything to run orbit as a server in containers, behind nginx, with a full
 observability backend: an OpenTelemetry Collector, Tempo for traces, Prometheus for metrics, Loki
-for logs and Grafana over all three, with an Orbit dashboard. It runs under Docker's compose plugin
-or podman-compose, rootless podman included. nginx is the only way in, and it listens on the
+for logs and Grafana over all three, with an Orbit dashboard. It runs under podman-compose, rootless
+podman included; Docker isn't supported for now. nginx is the only way in, and it listens on the
 server's loopback alone, so you reach the stack from your own machine through SSH. The repository
 holds no secret: `deploy/setup.sh` makes the token's directory, the certificates and Grafana's
 password on the server, in files git and the image both ignore.
 
-You need git, your commit identity in `~/.gitconfig` (orbit commits as it), and one of:
-
-- podman with podman-compose (`podman-compose version`; 1.3 or later), which `setup.sh` uses
-  when it's installed;
-- Docker with the Compose plugin (`docker compose version`).
+You need git, your commit identity in `~/.gitconfig` (orbit commits as it), and podman with
+podman-compose 1.3 or later (`podman-compose version`).
 
 ```sh
 git config --file ~/.gitconfig user.name 'Your Name'
 git config --file ~/.gitconfig user.email you@example.com
 ```
-
-The commands below are written for podman-compose; with Docker, write `docker compose` for
-`podman-compose`, as in `docker compose up -d` and
-`docker compose exec orbit orbit chat --remote local`.
 
 ### 1. Set it up
 
@@ -105,11 +98,13 @@ git clone <repository-url> orbit && cd orbit/deploy
 all readable by you alone. Under rootless podman it also sets `PODMAN_USERNS=keep-id` in `.env`,
 so your user is the container's and orbit can write the repository it serves. Then it builds the
 image and makes a CA and the server's certificate in `deploy/orbit-config/certs`. Run it again
-whenever you like: it keeps what's there and makes only what's missing. `ORBIT_COMPOSE='docker
-compose' ./setup.sh` picks Docker when both are installed.
+whenever you like: it keeps what's there and makes only what's missing.
 
-To serve a repository other than this one, set `ORBIT_WORKSPACE=/path/to/project` in
-`deploy/.env` (`ORBIT_BASE_IMAGE` there puts orbit on a developer image of your own, see
+It serves this checkout unless `ORBIT_WORKSPACE=/path/to/project` in `deploy/.env` names
+another. On a machine you also develop on, serve a clone of its own, as orbit's worktrees and
+yours don't carry between host and container (see
+[Which repository to serve](docs/serving/container.md#which-repository-to-serve)).
+`ORBIT_BASE_IMAGE` there puts orbit on a developer image of your own (see
 [Orbit on your own image](docs/serving/own-image.md)).
 
 ### 2. Give the agents Claude
@@ -173,7 +168,7 @@ own telemetry and log events, and orbit's traces.
 | orbit's log | `podman-compose logs -f orbit` |
 | stop everything | `podman-compose down` (add `-v` only to delete every volume: the store, Claude's login and all telemetry) |
 | update orbit | `git pull && podman-compose up -d --build` |
-| back up the store | `podman-compose exec orbit orbit db backup /home/orbit/.local/state/orbit/backup.db --force && podman cp deploy_orbit_1:/home/orbit/.local/state/orbit/backup.db ./orbit-backup.db` (Docker: `docker compose cp orbit:...`) |
+| back up the store | `podman-compose exec orbit orbit db backup /home/orbit/.local/state/orbit/backup.db --force && podman cp deploy_orbit_1:/home/orbit/.local/state/orbit/backup.db ./orbit-backup.db` |
 | rotate the token | `podman-compose exec orbit orbit token rotate`, then copy it to your machine again |
 | orbit without the stack | `exporter = "none"` in `orbit-config/config.toml`, then `podman-compose up -d orbit nginx` |
 | start again after a reboot (rootless podman) | `systemctl --user enable --now podman-restart.service` once, with `loginctl enable-linger` |
@@ -190,8 +185,9 @@ already leave them out):
 | `deploy/orbit-config/` | orbit's `config.toml`, the token, the CA and the server's key | yes |
 
 [Hosting in a container](docs/serving/container.md) says how it all works and what it does and
-doesn't protect, and [The observability stack](docs/telemetry/observability-stack.md) covers the
-telemetry.
+doesn't protect, [Running the stack on podman](docs/serving/podman.md) covers podman's
+differences, reboots and Ubuntu's `podman-compose down` error, and
+[The observability stack](docs/telemetry/observability-stack.md) covers the telemetry.
 
 ## Documentation
 

@@ -1,0 +1,90 @@
+---
+type: concept
+title: Running the stack on podman
+description: How the compose stack runs under podman and podman-compose 1.3, its supported runtime, with keep-id under rootless podman, the podman-compose quirks the files work around, healthchecks and reboots, and Ubuntu's AppArmor profile for pasta.
+covers:
+  - deploy/compose.yaml
+  - deploy/setup.sh
+  - deploy/.env.example
+---
+
+# Running the stack on podman
+
+The compose stack in `deploy/` (see [Hosting in a container](container.md)) is supported on
+podman with podman-compose 1.3 or later, rootless or rootful. Docker's compose plugin isn't
+supported for now: the files keep to what it accepts, and `setup.sh` runs it when there's no
+podman-compose or `ORBIT_COMPOSE='docker compose'` asks for it, but nothing tests it.
+
+## Your user in the container
+
+Rootless podman maps the container's user ids onto subordinate ids of yours that aren't you. The
+repository and `deploy/orbit-config`, both yours, would then be root's in the container, and orbit,
+running as your `UID`, couldn't write a worktree or its token there. So `setup.sh` asks
+`podman info` whether podman is rootless and, if it is, adds `PODMAN_USERNS=keep-id` to
+`deploy/.env`, once. podman-compose hands podman every `PODMAN_` variable in `.env`, and keep-id
+maps your user onto the same id in the container, the one the image's orbit user was built with.
+Files orbit writes, in the repository or `orbit-config`, are then yours on the host. Rootful podman
+needs none of this, and `setup.sh` leaves it out there.
+
+`x-podman: in_pod: false` in `compose.yaml` runs each service in a container of its own rather
+than all in one pod.
+
+## What podman-compose 1.3 does differently
+
+podman-compose 1.3 departs from the Compose specification in ways the files work around:
+
+- `run --no-deps` still requires the services in `depends_on`, so `orbit` depends on none, and
+  `setup.sh`'s one-off `orbit certs` and `claude auth` runs work before the stack is up. orbit's
+  exporter retries until the collector is up.
+- It mangles the quoting of a healthcheck's `CMD` list, so orbit's healthcheck is one
+  `CMD-SHELL` command, which the image's `/bin/sh` runs.
+- It hands podman a long-syntax bind's `~` unexpanded, so the gitconfig mount's source is
+  `${HOME}/.gitconfig`.
+- It ignores `create_host_path: false` and makes a missing bind source as an empty directory of
+  yours, so `setup.sh` checks `~/.gitconfig` and makes `orbit-config` first.
+- It resolves no short image name without a registry to search, so every image is named in full,
+  `docker.io/...`.
+- Its `up` compares a hash of the whole compose file with the running containers', and when they
+  differ, takes the whole stack down and starts only the services it was given. A file changed
+  since the last `up`, or a profile turned on, makes them differ. So:
+  - start the stack whole, with `podman-compose up -d`, never single services after changing a
+    file;
+  - no service is in a profile, and the TUI runs inside the orbit container,
+    `podman-compose exec orbit orbit chat --remote local`, rather than in a service of its own.
+- It has no `cp`: copy a file out of a container with `podman cp deploy_orbit_1:<path> <file>`.
+
+## Healthchecks and reboots
+
+Rootless podman runs healthchecks on systemd timers in your user session, so `podman ps` shows
+`deploy_orbit_1` healthy only where your user has a systemd session. Containers with
+`restart: unless-stopped` come back after a reboot only through podman's own service, and only
+with your user's session lingering:
+
+```sh
+loginctl enable-linger
+systemctl --user enable --now podman-restart.service
+```
+
+## Ubuntu's AppArmor profile for pasta
+
+On Ubuntu 25.10, `podman-compose down` ends with:
+
+```text
+Error: removing container …: network: 1 error occurred:
+        * rootless netns: kill network process: permission denied
+```
+
+Rootless podman's networking runs in `pasta`, which Ubuntu confines with the AppArmor profile in
+`/etc/apparmor.d/usr.bin.pasta`, and that profile doesn't let pasta receive a signal from podman.
+So podman can't stop it as the last container leaves. The containers and networks are still
+removed, pasta exits on its own, and the next `up` works: the error is noise. To let pasta take
+podman's signals, add a rule to the profile itself, as it includes no local file, and reload it:
+
+```sh
+sudo sed -i '/include <abstractions\/pasta>/a\  signal (receive) peer=podman,' /etc/apparmor.d/usr.bin.pasta
+sudo apparmor_parser -r /etc/apparmor.d/usr.bin.pasta
+```
+
+Then `podman-compose down` should end without the error; if it doesn't, `sudo journalctl -k |
+grep DENIED` names the label the signal came from, in place of `podman`. An upgrade of the
+`passt` package may restore the profile and the error with it.

@@ -568,10 +568,9 @@ def test_the_setup_script_is_executable() -> None:
     assert os.access(SETUP, os.X_OK)
 
 
-@pytest.mark.parametrize("compose", ["docker compose", "podman-compose"])
-def test_the_readme_says_how_to_run_the_stack(compose: str) -> None:
-    tui = f"{compose} exec orbit orbit chat --remote local"
-    for step in ("./setup.sh", f"{compose} up -d", tui):
+def test_the_readme_says_how_to_run_the_stack() -> None:
+    tui = "podman-compose exec orbit orbit chat --remote local"
+    for step in ("./setup.sh", "podman-compose up -d", tui):
         assert step in README
     assert "http://localhost:3000" in README
 

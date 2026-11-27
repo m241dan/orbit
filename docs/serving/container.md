@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hosting in a container
-description: The image deploy/Dockerfile builds, the compose file's services, networks and mounts, nginx in front, running it under Docker or rootless podman, setting it up with deploy/setup.sh, connecting the TUI on the server or over SSH, its healthcheck, what it protects, and switching between host and container.
+description: The image deploy/Dockerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, connecting the TUI on the server or over SSH, its healthcheck, what it protects, and which repository to serve.
 covers:
   - deploy/Dockerfile
   - deploy/compose.yaml
@@ -17,8 +17,9 @@ The recommended way to host the control plane is in a container, built from this
 own files: `deploy/Dockerfile` makes an image of `orbit serve`, `deploy/compose.yaml` runs it
 over TLS behind nginx, beside the observability stack its telemetry goes to (see
 [The observability stack](../telemetry/observability-stack.md)), and `deploy/setup.sh` makes
-everything they need that the repository mustn't hold. It runs under Docker's compose plugin or
-podman-compose 1.3 and later, rootless podman included. The image holds no credential: Claude's
+everything they need that the repository mustn't hold. It's supported on podman with
+podman-compose 1.3 or later, rootless included (see [Running the stack on podman](podman.md));
+Docker's compose plugin isn't, for now. The image holds no credential: Claude's
 login, the token, the certificates and their keys live in volumes, and `.dockerignore` keeps
 `.env`, `grafana.env`, `orbit-config`, keys and `.git` out of the build.
 
@@ -104,12 +105,12 @@ Its mounts:
 | `${HOME}/.gitconfig`, read-only | `/home/orbit/.gitconfig` | your commit identity |
 
 The `deploy/orbit-config` and gitconfig mounts are binds in compose's long syntax with
-`create_host_path: false`, so a missing source stops `docker compose up` with an error, rather
-than Docker making it an empty root-owned directory on the host (which `orbit serve` can't write
-its token to, and which at `~/.gitconfig` breaks git on the host too). podman-compose ignores the
-setting and makes a missing source as an empty directory of yours, so `setup.sh` checks both
-first. The gitconfig's source is `${HOME}/.gitconfig` rather than `~/.gitconfig`, which
-podman-compose hands podman unexpanded. If your identity lives elsewhere, such as in
+`create_host_path: false`, which asks compose to stop on a missing source rather than make it an
+empty directory (which `orbit serve` can't write its token to, and which at `~/.gitconfig` breaks
+git on the host too). podman-compose ignores it, so `setup.sh` makes `orbit-config` and checks
+`~/.gitconfig` first; the gitconfig's source is `${HOME}/.gitconfig`, as podman-compose leaves a
+`~` unexpanded (see [What podman-compose 1.3 does differently](podman.md#what-podman-compose-13-does-differently)).
+If your identity lives elsewhere, such as in
 `~/.config/git/config`, either make `~/.gitconfig` or point the mount's `source:` at another file,
 such as one holding just your identity:
 
@@ -124,56 +125,31 @@ credential for Claude goes there; `deploy/.env.example` lists every variable the
 reads. Grafana's admin password is in `deploy/grafana.env` instead, read by the `grafana` service
 alone, so agents never see it. Both are kept out of git and the image.
 
-## Docker and podman
-
-Under Docker, and rootful podman, the container's ids are the host's, so orbit, as your `UID`,
-owns the repository and `orbit-config`. Rootless podman maps the container's ids onto ids of your
-own that aren't you: the repository would be root's in the container, and orbit couldn't write a
-worktree or its token. `setup.sh` finds rootless podman and sets `PODMAN_USERNS=keep-id` in
-`deploy/.env`; podman-compose hands podman every `PODMAN_` variable there, and keep-id makes your
-user the container's. Docker ignores it. `x-podman: in_pod: false` runs each service in a
-container of its own rather than one pod, which Docker ignores too.
-
-podman-compose 1.3 differs from Docker's compose in ways the files work around:
-
-- its `run --no-deps` still requires the services in `depends_on`, so `orbit` depends on none,
-  and `setup.sh`'s one-off `orbit certs` and `claude auth` runs work alone; orbit's exporter
-  retries until the collector is up;
-- it mangles the quoting of a healthcheck's `CMD` list, so orbit's healthcheck is one `CMD-SHELL`
-  command, run by the image's `/bin/sh`;
-- its `up` takes the whole stack down when the services it's asked for differ from those running,
-  such as after a file changes or with a profile turned on, and starts only those it was given.
-  So there's no service in a profile, the TUI runs inside the orbit container, and the whole stack
-  is always started with `podman-compose up -d`.
-
-Rootless podman's healthchecks run on systemd timers in your user session, and containers come
-back after a reboot only with `systemctl --user enable --now podman-restart.service` and
-`loginctl enable-linger`.
-
 ## Setting it up
 
-`deploy/setup.sh` sets it all up, from the repository's top level or anywhere, with no orbit work
-left from the host (see [Switching between host and container](#switching-between-host-and-container) below). Give it the hostnames and IP addresses other machines reach this one by, if any; for
-SSH tunnels, `localhost` is all a client needs, and it's always there:
+`deploy/setup.sh` sets it all up, from the repository's top level or anywhere. Decide first which
+repository the stack serves (see [Which repository to serve](#which-repository-to-serve) below).
+Give `setup.sh` the hostnames and IP addresses other machines reach this one by, if any; for SSH
+tunnels, `localhost` is all a client needs, and it's always there:
 
 ```sh
 deploy/setup.sh
 ```
 
 It runs podman-compose when it's installed, else Docker's compose plugin, and `ORBIT_COMPOSE`
-names another, such as `ORBIT_COMPOSE='docker compose'`. It stops, writing nothing, without either
+names another. It stops, writing nothing, without either
 of them, or unless `~/.gitconfig` holds `user.name` and `user.email`, as `orbit serve` stops with
 status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
 
 1. writes `deploy/.env` from `deploy/.env.example` with your user and group ids (`id -u`, `id -g`),
    readable by you alone, so the image is built and run with them, and under rootless podman adds
-   `PODMAN_USERNS=keep-id`;
+   `PODMAN_USERNS=keep-id` (see [Your user in the container](podman.md#your-user-in-the-container));
 2. writes `deploy/grafana.env` with a random Grafana admin password, readable by you alone;
 3. makes `deploy/orbit-config` (`chmod 700`), and its `config.toml` from
    `deploy/config.example.toml`: `[server]` serving TLS (`tls = "tls"`) on every address in the
    container with the certificates in `certs/`, `[telemetry]` sending OTLP to
    `http://otel-collector:4318`, and `[remotes.local]`, this orbit, for the TUI;
-4. builds the image (`podman-compose build orbit`, or Docker's);
+4. builds the image (`podman-compose build orbit`);
 5. runs `orbit certs init` in it (see [Certificates](certificates.md)) for the machine's hostname
    and the names given, beside `localhost` and `127.0.0.1`, writing the CA and the server's
    certificate and key to `deploy/orbit-config/certs`;
@@ -195,7 +171,7 @@ podman-compose run --rm --no-deps --entrypoint claude orbit auth login
 or put `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...` from `claude setup-token` run on
 any machine logged in to Claude, in `deploy/.env`.
 
-Then start it, from `deploy/`: `podman-compose up -d` (or `docker compose up -d`). `orbit serve`
+Then start it, from `deploy/`: `podman-compose up -d`. `orbit serve`
 makes the token in `deploy/orbit-config/token` on first start; `podman-compose logs orbit` shows
 its line with the URL.
 
@@ -228,7 +204,7 @@ token, which `mtls` neither makes nor reads.
 
 The healthcheck asks `/readyz` inside the container every 30 seconds with orbit's private Python
 (`/opt/orbit/.venv/bin/python -I`, so the base needn't have curl), leaving the certificate unchecked
-as it connects to `127.0.0.1`. So `podman ps` (or `docker compose ps`) shows the container healthy
+as it connects to `127.0.0.1`. So `podman ps` shows the container healthy
 once `orbit serve` answers 200: `pass` when it's serving, or `warn` (`read_only`) when another
 orbit owns the repository. A 503 (`starting`, `shutting_down` or `storage_halted`, see
 [Health checks](health-checks.md)) marks it unhealthy; storage halted needs your attention, not a
@@ -240,9 +216,6 @@ To back up the store, back it up inside the container and copy the backup out:
 podman-compose exec orbit orbit db backup /home/orbit/.local/state/orbit/backup.db --force
 podman cp deploy_orbit_1:/home/orbit/.local/state/orbit/backup.db ./orbit-backup.db
 ```
-
-(`docker compose cp orbit:/home/orbit/.local/state/orbit/backup.db ./orbit-backup.db` under
-Docker.)
 
 A manual smoke test, after the setup above:
 
@@ -282,17 +255,38 @@ What it doesn't protect:
 - One container serves one repository: run workspaces that trust each other differently in stacks
   of their own, each with its own config, token and volumes.
 
-## Switching between host and container
+## Which repository to serve
 
-Git records a worktree by its absolute path, and the
-container sees your checkout at `/workspace`, not where it lives on the host, such as
-`/home/me/code/orbit`. So the worktrees an `orbit chat` or `orbit serve` on the host made under
-`.git/orbit` point at host paths the container doesn't have, and those the container makes point
-at `/workspace`, which the host doesn't have: on the other side, git commands in them fail, and
-a `git worktree prune` there drops their records as stale. Before you switch, either way, finish
-or clean up orbit's work: no tasks running and nothing left in `.git/orbit`. And while the
-container is working, don't run `git worktree prune` on the host, which would delete the records
-of the container's live worktrees.
+`ORBIT_WORKSPACE` in `deploy/.env` names the repository the stack serves, mounted at `/workspace`.
+It defaults to `..`, the checkout `deploy/` is in, which suits a machine that does nothing but
+host orbit. On a machine you also develop on, serve a clone of its own instead:
+
+```sh
+git clone ~/orbit ~/orbit-served
+# in deploy/.env:
+ORBIT_WORKSPACE=/home/you/orbit-served
+```
+
+and bring orbit's work back with `git pull ../orbit-served <branch>` in your checkout.
+
+Git records a worktree by its absolute path, and the container sees the repository at
+`/workspace`, not where it lives on the host, such as `/home/you/orbit`. So each side sees the
+other's worktrees at paths it doesn't have:
+
+- In the container, the worktrees orbit made under `.git/orbit` from the host, and any of yours
+  elsewhere (`git worktree add ../experiment`), point at host paths. orbit's coder worktree from
+  the host can't be used there, its git commands failing; and when there's none, orbit runs
+  `git worktree prune` before making one, which in the container drops the record of every
+  worktree at a host path, yours outside the repository included. Their files stay on disk, but
+  git no longer knows them.
+- On the host, the worktrees the container made point at `/workspace`, so git commands in them
+  fail there, and a `git worktree prune` on the host drops their records while the container is
+  using them.
+
+A clone of its own has none of this. To serve the checkout itself, first finish or clean up
+orbit's work from the host, with no tasks running and nothing left in `.git/orbit`, remove your
+other worktrees of it, and don't run `git worktree prune` on the host while the container works.
+The same holds for switching back.
 
 The [health checks and container hosting plan](../plans/00012-feature-health-and-container.md) records
 why the image holds no credential and what each mount is for, and the

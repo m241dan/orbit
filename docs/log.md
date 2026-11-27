@@ -13,6 +13,13 @@
   `tui` service ([Hosting in a container](serving/container.md),
   [The observability stack](telemetry/observability-stack.md)).
 
+- [Running the stack on podman](serving/podman.md) covers podman, the supported runtime for the
+  compose stack: keep-id under rootless podman, what podman-compose 1.3 does differently, reboots,
+  and the AppArmor rule that quiets Ubuntu's `rootless netns: kill network process` error on
+  `podman-compose down`. [Hosting in a container](serving/container.md) says which repository to
+  serve: a clone of its own on a machine you also develop on, as worktrees made on one side point
+  at paths the other doesn't have.
+
 ## 2026-11-26
 
 - `deploy/compose.yaml` runs the observability stack beside `orbit serve`: an OpenTelemetry

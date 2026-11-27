@@ -34,8 +34,8 @@ metrics (see [Spans](spans.md), [Metrics](metrics.md) and [Gauges](gauges.md)), 
 the orbit container send theirs, and the agents orbit runs send the Claude Code CLI's own metrics and
 logs (see [Agents' own telemetry](agent-telemetry.md)), all to the collector by its service name.
 The collector's metrics pipeline turns delta sums cumulative, as Prometheus takes no deltas over
-OTLP. `orbit serve`'s own log lines go to stderr, as before: `podman-compose logs orbit` (or
-`docker compose logs orbit`) shows them, not Loki.
+OTLP. `orbit serve`'s own log lines go to stderr, as before: `podman-compose logs orbit` shows them,
+not Loki.
 
 A chat on another machine can send its telemetry to the stack too, through nginx, which passes
 OTLP over HTTP on the server's loopback port 4318 to the collector: forward it with
@@ -55,7 +55,7 @@ Grafana is at `http://localhost:3000` through nginx, on the server or through an
 `deploy/grafana.env`, which `setup.sh` made at random. Grafana takes that password as it first
 starts, into its `grafana-data` volume, so a new one in `grafana.env` changes nothing afterwards:
 change it in Grafana, or with `podman-compose exec grafana grafana cli admin reset-admin-password
-<password>` (or `docker compose exec ...`). Sign-up and Grafana's own reporting are off, and as
+<password>`. Sign-up and Grafana's own reporting are off, and as
 Grafana has no way out of the stack, it fetches no plugins.
 
 Its data sources are `Prometheus` (the default), `Tempo` and `Loki`. Tempo's service map and span
@@ -93,13 +93,12 @@ CLI's cost and tokens (`claude_code.cost.usage`, `claude_code.token.usage`) spli
 Tempo keeps spans for 7 days, Loki logs for 7 days and Prometheus metrics for 15, each in a named
 volume of its own (`tempo-data`, `loki-data`, `prometheus-data`), with Grafana's in
 `grafana-data`. To start one afresh, stop the stack and remove its volume alone, such as
-`podman-compose down && podman volume rm deploy_loki-data` (or `docker compose down && docker
-volume rm deploy_loki-data`): `down -v` removes every volume, orbit's store (`orbit-state`) and
+`podman-compose down && podman volume rm deploy_loki-data`: `podman-compose down -v` removes every volume, orbit's store (`orbit-state`) and
 Claude's login (`claude-login`) too.
 
 To run orbit without the stack, set `exporter = "none"` under `[telemetry]` in
 `deploy/orbit-config/config.toml` and start orbit and nginx alone with `podman-compose up -d orbit
-nginx` (or `docker compose up -d orbit nginx`).
+nginx`.
 
 ## Who can reach it
 
