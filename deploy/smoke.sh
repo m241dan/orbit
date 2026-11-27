@@ -75,7 +75,7 @@ check_missing_git() {
     repo=$(mktemp -d "$SCRATCH/repo.XXXXXX")
     git init -q "$repo" || return 1
     chmod -R a+rX "$repo"
-    output=$(podman run --rm -v "$repo:/workspace" "$image" 2>&1) || status=$?
+    output=$(podman run --rm -v "$repo:/workspace" "$image" --add /workspace 2>&1) || status=$?
     printf '%s\n' "$output"
     if [ "$status" -ne 2 ]; then
         echo "orbit serve exited with $status without git, not 2" >&2

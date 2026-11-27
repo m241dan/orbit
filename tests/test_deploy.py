@@ -25,7 +25,9 @@ SMOKE_DOC = (SERVING / "smoke-test.md").read_text()
 SMOKE = ROOT / "deploy" / "smoke.sh"
 
 SHORT_MOUNT = re.compile(
-    r"^\s+- (?P<source>\$\{[^}\s]+\}|[^\s:\"]+):(?P<target>/[^\s:]+)(?P<read_only>:ro)?$", re.M
+    r"^\s+- (?P<source>\$\{[^}]+\}|[^\s:\"]+)"
+    r":(?P<target>\$\{[^}\s]+\}|/[^\s:]+)(?P<read_only>:ro)?$",
+    re.M,
 )
 SECRET = re.compile(r"\.env|token|key|\.pem", re.I)
 PRIVATE_PYTHON = "/opt/orbit/.venv/bin/python"
@@ -215,7 +217,7 @@ def test_a_healthcheck_with_curl_is_caught() -> None:
 
 
 def test_the_orbit_service_ends_at_the_next_service() -> None:
-    assert "orbit chat" not in COMPOSE
+    assert "otel-collector.yaml" not in COMPOSE
     assert "image: orbit\n" in COMPOSE
 
 
@@ -228,9 +230,19 @@ def test_without_a_healthcheck_there_is_no_command() -> None:
     assert healthcheck("services:\n  orbit:\n    image: orbit\n") == ""
 
 
-def test_the_repository_is_mounted_at_the_workspace_the_entrypoint_serves() -> None:
-    assert mounts(COMPOSE)["/workspace"] == Mount("bind", "${ORBIT_WORKSPACE:-..}")
-    assert 'ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]' in CONTAINERFILE
+PROJECTS = "${ORBIT_PROJECTS:?set ORBIT_PROJECTS in deploy/.env to your projects folder}"
+
+
+def test_the_projects_folder_is_mounted_at_its_own_path_on_the_host() -> None:
+    assert mounts(COMPOSE)["${ORBIT_PROJECTS}"] == Mount("bind", PROJECTS)
+
+
+def test_a_chat_run_in_the_container_starts_in_the_projects_folder_not_orbits_home() -> None:
+    assert re.search(r"^    working_dir: \$\{ORBIT_PROJECTS\}$", COMPOSE, re.M)
+
+
+def test_orbit_serves_the_workspaces_its_store_remembers_rather_than_one_given() -> None:
+    assert 'ENTRYPOINT ["orbit", "serve"]' in CONTAINERFILE
 
 
 @pytest.mark.parametrize(
@@ -306,6 +318,7 @@ def test_compose_builds_the_image_from_the_containerfile() -> None:
 def test_the_smoke_script_builds_and_runs_with_podman() -> None:
     smoke = SMOKE.read_text()
     assert "podman build -f deploy/Containerfile" in smoke
+    assert '"$image" --add /workspace' in smoke
     assert not re.search(r"\bdocker\b(?!\.io)", smoke, re.I)
 
 
@@ -680,16 +693,9 @@ def test_a_check_that_carries_on_past_its_message_is_caught(message: str) -> Non
     assert not any(exits_on_failure(command, message) for command in final_commands(edited))
 
 
-@pytest.mark.parametrize(
-    ("variable", "value"),
-    [
-        ("GIT_CONFIG_COUNT", "1"),
-        ("GIT_CONFIG_KEY_0", "safe.directory"),
-        ("GIT_CONFIG_VALUE_0", "/workspace"),
-    ],
-)
-def test_git_trusts_the_workspace_through_the_environment(variable: str, value: str) -> None:
-    assert environment(stages(CONTAINERFILE)[-1].body, variable) == value
+def test_git_trusts_no_directory_as_orbits_user_owns_the_projects_it_works_in() -> None:
+    assert "safe.directory" not in CONTAINERFILE
+    assert environment_value(CONTAINERFILE, "GIT_CONFIG_COUNT") is None
 
 
 def test_the_containerfile_runs_no_git_config() -> None:
@@ -721,7 +727,7 @@ def test_a_package_manager_in_the_final_stage_is_caught(line: str) -> None:
 
 def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:
     steps = final_instructions(CONTAINERFILE)
-    entrypoint = '["orbit", "serve", "--add", "/workspace"]'
+    entrypoint = '["orbit", "serve"]'
     assert step_after(steps, "ENTRYPOINT", entrypoint) == Instruction("CMD", "[]")
 
 
@@ -793,12 +799,12 @@ def test_the_base_checks_are_exactly_the_glibc_and_groupadd_runs() -> None:
         (" /home/orbit/.claude\n", "\n"),
         ("USER ${UID}:${GID}\n", ""),
         ("USER root\n", ""),
-        ("WORKDIR /workspace\n", ""),
+        ("WORKDIR /home/orbit\n", ""),
         ("EXPOSE 7433\n", "EXPOSE 8080\n"),
         ("ARG GID=1000\n", ""),
-        ('"--add", "/workspace"]', '"--add", "/repo"]'),
+        ('["orbit", "serve"]', '["orbit", "serve", "--add", "/repo"]'),
         ("> /usr/local/bin/orbit", "> /usr/bin/orbit"),
-        ("    GIT_CONFIG_COUNT=1 \\\n", ""),
+        ("    ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \\\n", ""),
     ],
 )
 def test_an_own_containerfile_example_drifting_from_the_final_stage_is_caught(
@@ -813,7 +819,10 @@ def test_an_own_containerfile_example_drifting_from_the_final_stage_is_caught(
     ("old", "new"),
     [
         (" /home/orbit/.claude\n", " /home/orbit/.claude /home/orbit/.cache\n"),
-        ("    GIT_CONFIG_COUNT=1 \\\n", "    ORBIT_EXTRA=1 \\\n    GIT_CONFIG_COUNT=1 \\\n"),
+        (
+            "    ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \\\n",
+            "    ORBIT_EXTRA=1 \\\n    ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \\\n",
+        ),
         ("CMD []\n", "CMD []\nRUN true\n"),
     ],
 )

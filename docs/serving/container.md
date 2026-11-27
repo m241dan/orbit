@@ -1,11 +1,12 @@
 ---
 type: concept
 title: Hosting in a container
-description: The image deploy/Containerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, connecting the TUI on the server or over SSH, its healthcheck, what it protects, and which repository to serve.
+description: The image deploy/Containerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude in, connecting the TUI on the server or over SSH, its healthcheck, and what it protects.
 covers:
   - deploy/Containerfile
   - deploy/compose.yaml
   - deploy/setup.sh
+  - deploy/import-state.sh
   - deploy/config.example.toml
   - deploy/.env.example
   - deploy/nginx/nginx.conf.template
@@ -52,9 +53,9 @@ agent CLI, curl, Node or uv, and no package manager runs. It sets up as root, ev
 ends as a user of its own, and ends as the build's `UID` and `GID`. A user the base already has
 with that `UID` is reused, as is a group with that `GID`, with their entries left as they are;
 otherwise it makes `orbit` for either. Either way `HOME` is `/home/orbit`, with orbit's
-directories under it owned by those ids. Git trusts `/workspace` through the environment
-(`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and `GIT_CONFIG_VALUE_0`), so a base without git still
-builds. The base's own `ENTRYPOINT`, `CMD`, `HOME`, `ORBIT_*` variables and
+directories under it owned by those ids, and the projects it's given are owned by them too, so
+git trusts them as they are. Its entrypoint is a plain `orbit serve`, serving every workspace its
+store remembers. The base's own `ENTRYPOINT`, `CMD`, `HOME`, `ORBIT_*` variables and
 `/usr/local/bin/orbit` are replaced by orbit's. The build stops with `orbit's layer needs a glibc
 Linux base image` on a base orbit's Python can't run on, such as Alpine, and with `orbit's layer
 needs groupadd and useradd in the base image (shadow-utils or passwd)` on one without those.
@@ -67,8 +68,8 @@ The compose file runs:
   loopback alone: 7433, orbit's, passed through to `orbit` with its TLS untouched; 3000, Grafana
   (`GRAFANA_PORT` in `deploy/.env` moves it); and 4318, OTLP over HTTP, to the collector, taking
   only `/v1/` paths. It runs the unprivileged nginx image, as its own user.
-- `orbit`, `orbit serve --add /workspace`, as your user (`user: "${UID:-1000}:${GID:-1000}"`, so
-  the commits it makes in your checkout are yours).
+- `orbit`, `orbit serve`, serving the projects you've added from your projects folder, as your
+  user (`user: "${UID:-1000}:${GID:-1000}"`, so the commits it makes are yours).
 - the observability stack: `otel-collector`, `tempo`, `prometheus`, `loki` and `grafana`.
 
 Each image but orbit's is pinned to a release and named in full, `docker.io/...`, as podman
@@ -98,7 +99,7 @@ Its mounts:
 
 | Mount | In the container | What |
 | --- | --- | --- |
-| the repository (`ORBIT_WORKSPACE` in `deploy/.env`, by default `..`, this checkout) | `/workspace` | the checkout `orbit serve --add /workspace` serves; git trusts it through `safe.directory` |
+| your projects folder (`ORBIT_PROJECTS` in `deploy/.env`) | the same path | the projects orbit may serve, each added from the TUI (see [Your projects](#your-projects)) |
 | `deploy/orbit-config` | `/home/orbit/.config/orbit` (`ORBIT_CONFIG_DIR`) | `config.toml`, the token and the certificates |
 | the volume `orbit-state` | `/home/orbit/.local/state/orbit` (`ORBIT_STATE_DIR`) | the store and run files, and the clones of workspaces added by URL |
 | the volume `claude-login` | `/home/orbit/.claude` (`CLAUDE_CONFIG_DIR`) | Claude Code's login |
@@ -123,9 +124,7 @@ alone, so agents never see it. Both are kept out of git and the image.
 
 ## Setting it up
 
-`deploy/setup.sh` sets it all up, from the repository's top level or anywhere. Decide first which
-repository the stack serves (see [Which repository to serve](#which-repository-to-serve) below).
-Give `setup.sh` the hostnames and IP addresses other machines reach this one by, if any; for SSH
+`deploy/setup.sh` sets it all up, from the repository's top level or anywhere. Give it the hostnames and IP addresses other machines reach this one by, if any; for SSH
 tunnels, `localhost` is all a client needs, and it's always there:
 
 ```sh
@@ -136,8 +135,12 @@ It stops, writing nothing, without podman-compose, or unless `~/.gitconfig` hold
 status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
 
 1. writes `deploy/.env` from `deploy/.env.example` with your user and group ids (`id -u`, `id -g`),
-   readable by you alone, so the image is built and run with them, and under rootless podman adds
-   `PODMAN_USERNS=keep-id` (see [Your user in the container](podman.md#your-user-in-the-container));
+   so the image is built and run with them, and `ORBIT_PROJECTS=~/orbit-projects`, readable by you
+   alone, and under rootless podman adds `PODMAN_USERNS=keep-id` (see
+   [Your user in the container](podman.md#your-user-in-the-container)); then makes the projects
+   folder, readable by you alone, stopping if `ORBIT_PROJECTS` isn't an absolute path. An older
+   `.env` without `ORBIT_PROJECTS` gets it added, and `ORBIT_WORKSPACE`, if there, is no longer
+   read;
 2. writes `deploy/grafana.env` with a random Grafana admin password, readable by you alone;
 3. makes `deploy/orbit-config` (`chmod 700`), and its `config.toml` from
    `deploy/config.example.toml`: `[server]` serving TLS (`tls = "tls"`) on every address in the
@@ -155,15 +158,21 @@ saying so when an older `config.toml` lacks `[telemetry]` or `[remotes.local]`; 
 certificates already there, names given reissue the server's certificate with `orbit certs
 server`, keeping the CA, so clients need nothing new.
 
-Agents reach Claude in one of three ways: log in once, into the `claude-login` volume,
+Agents reach Claude in one of three ways. Log in once, with your Claude subscription, into the
+`claude-login` volume, which keeps it across restarts and rebuilds:
 
 ```sh
 cd deploy
-podman-compose run --rm --no-deps --entrypoint claude orbit auth login
+podman-compose exec orbit claude auth login     # with the stack up
+podman-compose run --rm --no-deps --entrypoint claude orbit auth login   # with it down
 ```
 
-or put `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...` from `claude setup-token` run on
-any machine logged in to Claude, in `deploy/.env`.
+There's no browser on the server, so it prints `If the browser didn't open, visit: https://…` and
+waits at `Paste code here if prompted >`: open the URL on your own machine, sign in, and paste the
+code it shows back. `claude auth login --console` bills an Anthropic Console account instead, and
+`podman-compose exec orbit claude auth status` says whether it's logged in. Or put
+`ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...` from `claude setup-token` run on any
+machine logged in to Claude, in `deploy/.env`.
 
 Then start it, from `deploy/`: `podman-compose up -d`. `orbit serve`
 makes the token in `deploy/orbit-config/token` on first start; `podman-compose logs orbit` shows
@@ -249,41 +258,72 @@ What it doesn't protect:
   them from your host, not from orbit's agents.
 - The agents can reach the internet through `edge`, as they need Claude and git remotes; what they
   can read, they could send.
-- One container serves one repository: run workspaces that trust each other differently in stacks
-  of their own, each with its own config, token and volumes.
+- The agents of every project the stack serves share the container, the store and Claude's login:
+  serve projects that trust each other differently from stacks of their own, each with its own
+  config, token and volumes. Of your files, they see only the projects folder.
 
-## Which repository to serve
+## Your projects
 
-`ORBIT_WORKSPACE` in `deploy/.env` names the repository the stack serves, mounted at `/workspace`.
-It defaults to `..`, the checkout `deploy/` is in, which suits a machine that does nothing but
-host orbit. On a machine you also develop on, serve a clone of its own instead:
+`ORBIT_PROJECTS` in `deploy/.env` names the folder of projects the stack may serve, by default
+`~/orbit-projects`. It's mounted at the same absolute path in the container, so the paths orbit
+records, and those git records for worktrees, mean the same in the container as on the host.
+Clone each project into it, from its usual origin, then add it to the stack: run the TUI on it,
+with `-C`, and pick `Add <path>`, the first row of the workspace picker. The store remembers it,
+so the stack serves it again after a restart, and removing it there (`x`) keeps its sessions for
+when it's added again:
 
 ```sh
-git clone ~/orbit ~/orbit-served
-# in deploy/.env:
-ORBIT_WORKSPACE=/home/you/orbit-served
+git clone https://github.com/you/project ~/orbit-projects/project
+cd deploy && podman-compose exec orbit orbit chat --remote local -C ~/orbit-projects/project
 ```
 
-and bring orbit's work back with `git pull ../orbit-served <branch>` in your checkout.
+The picker offers to add the directory the chat runs in, as the server is on the same machine;
+without `-C`, that's the projects folder, the orbit service's working directory, which isn't
+itself a project to add. `Add a path or URL…` adds any other by its path in the container, which
+is the same as on the host.
 
-Git records a worktree by its absolute path, and the container sees the repository at
-`/workspace`, not where it lives on the host, such as `/home/you/orbit`. So each side sees the
-other's worktrees at paths it doesn't have:
+Clone on the host, where your git credentials are: the container has none, so a project added
+from the dialog by URL, which orbit clones into its state volume, works only for a public one.
+Keep a project's own worktrees inside the folder too. One elsewhere, such as made with
+`git worktree add ../experiment`, isn't in the container, so git there takes it for gone, and the
+`git worktree prune` orbit runs before making its coder worktree drops its record: its files stay
+on disk, but git no longer knows it. Run one orbit at a time on a project, the stack's or one on
+the host, as the first to take its lock owns it (see
+[Owning the repository](../workspaces/owning-the-repository.md)).
 
-- In the container, the worktrees orbit made under `.git/orbit` from the host, and any of yours
-  elsewhere (`git worktree add ../experiment`), point at host paths. orbit's coder worktree from
-  the host can't be used there, its git commands failing; and when there's none, orbit runs
-  `git worktree prune` before making one, which in the container drops the record of every
-  worktree at a host path, yours outside the repository included. Their files stay on disk, but
-  git no longer knows them.
-- On the host, the worktrees the container made point at `/workspace`, so git commands in them
-  fail there, and a `git worktree prune` on the host drops their records while the container is
-  using them.
+## Bringing your state in, and out
 
-A clone of its own has none of this. To serve the checkout itself, first finish or clean up
-orbit's work from the host, with no tasks running and nothing left in `.git/orbit`, remove your
-other worktrees of it, and don't run `git worktree prune` on the host while the container works.
-The same holds for switching back.
+The stack keeps its store, its database of every project's sessions, tasks, reviews and reports,
+in the `orbit-state` volume, which `podman-compose down` and rebuilds keep; only
+`podman-compose down -v` or `podman volume rm deploy_orbit-state` deletes it. To bring in what an
+orbit on this machine has saved, run, before adding your projects:
+
+```sh
+deploy/import-state.sh                  # from ~/.local/state/orbit
+deploy/import-state.sh /path/to/state   # or another state directory holding orbit.db
+```
+
+It copies `orbit.db` with `orbit db backup` in a one-off container of the image (see
+[Backing up the store](../storage/backup.md)), so it's safe while that orbit runs. The state
+directory is mounted writable, as SQLite makes a `-shm` file beside the database, but nothing in it
+changes. The stack's orbit is stopped while it copies and started again after, and the stack's own
+database, with its `-wal`, `-shm` and `fallback/`, is set aside in the volume as
+`orbit.db.before-import-<time>` rather than lost; the import replaces it whole.
+
+A project's sessions re-attach as you add it (see [Moved repositories](../storage/moved-repositories.md)):
+its path is new to the imported store, and the one it was saved under, such as `/home/you/project`,
+is gone as the container sees it, so the workspace with the same first commit and `origin` takes
+the new path, and the TUI says `Re-attached the sessions of <old path>, which moved to <new
+path>.` A clone from another origin, or from a local path, doesn't match, and starts afresh. The
+planner's own conversation lives in Claude Code's files on the host, not in the store, so it
+starts fresh in the stack.
+
+To take the store out, back it up in the container and copy the backup out, or, with the stack's
+orbit stopped, copy `orbit.db` from the volume's directory, which `podman volume inspect
+deploy_orbit-state --format '{{.Mountpoint}}'` names; `podman volume export deploy_orbit-state`
+writes the whole volume as a tar file. To carry on with it on the host, stop every orbit there and
+put it in place of `~/.local/state/orbit/orbit.db`. Once copied, the two stores go their own ways:
+work done on one side reaches the other only by copying again.
 
 The [health checks and container hosting plan](../plans/00012-feature-health-and-container.md) records
 why the image holds no credential and what each mount is for, and the

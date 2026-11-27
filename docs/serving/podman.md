@@ -23,7 +23,7 @@ running as your `UID`, couldn't write a worktree or its token there. So `setup.s
 `podman info` whether podman is rootless and, if it is, adds `PODMAN_USERNS=keep-id` to
 `deploy/.env`, once. podman-compose hands podman every `PODMAN_` variable in `.env`, and keep-id
 maps your user onto the same id in the container, the one the image's orbit user was built with.
-Files orbit writes, in the repository or `orbit-config`, are then yours on the host. Rootful podman
+Files orbit writes, in your projects or `orbit-config`, are then yours on the host. Rootful podman
 needs none of this, and `setup.sh` leaves it out there.
 
 `x-podman: in_pod: false` in `compose.yaml` runs each service in a container of its own rather

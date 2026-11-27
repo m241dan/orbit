@@ -28,10 +28,8 @@
 # podman-compose hands podman, so your user is the container's: orbit then owns the repository and
 # orbit-config.
 #
-# Git records worktrees by absolute path, and the checkout is /workspace in here but elsewhere
-# on the host, so host and container can't use each other's worktrees: before switching
-# between them, leave nothing running or left in .git/orbit, and don't run `git worktree
-# prune` on the host while the container works.
+# The projects folder is mounted at the same path as on the host, so the worktrees orbit makes
+# in a project's .git/orbit work from either side; still, run one orbit at a time on a project.
 
 # Each service in a container of its own, with PODMAN_USERNS's user namespace, rather than all in
 # one pod.
@@ -97,14 +95,20 @@ services:
       TERM: xterm-256color
       COLORTERM: truecolor
     volumes:
-      # The repository served: ORBIT_WORKSPACE in .env, by default this checkout.
-      - ${ORBIT_WORKSPACE:-..}:/workspace
+      # The folder of projects orbit may serve, ORBIT_PROJECTS in .env, at its own path, so the
+      # paths orbit records, and git's worktree paths, are the same in here as on the host. Add
+      # each project in it from the TUI's Workspaces dialog; the store remembers them.
+      - ${ORBIT_PROJECTS:?set ORBIT_PROJECTS in deploy/.env to your projects folder}:${ORBIT_PROJECTS}
       # orbit's config directory and your git identity, both of which setup.sh checks for first:
       # podman-compose makes a missing bind source as an empty directory.
       - ./orbit-config:/home/orbit/.config/orbit
       - orbit-state:/home/orbit/.local/state/orbit
       - claude-login:/home/orbit/.claude
       - ~/.gitconfig:/home/orbit/.gitconfig:ro
+    # Where `exec` starts, as the TUI's workspace picker offers to add the directory it runs in:
+    # the projects folder rather than orbit's home, which holds its token and keys. Pass the
+    # project to add, `orbit chat --remote local -C <project>`, to have it offered instead.
+    working_dir: ${ORBIT_PROJECTS}
     networks: [edge, control]
     # No depends_on: orbit's exporter retries until the collector is up, and podman-compose 1.3
     # makes even `run --no-deps` require the services named there, which would stop setup.sh's

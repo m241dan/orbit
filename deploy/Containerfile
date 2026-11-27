@@ -90,19 +90,18 @@ RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
     && install -d -m 700 -o "${UID}" -g "${GID}" \
         /home/orbit/.config/orbit /home/orbit/.local/state/orbit /home/orbit/.claude
 
-# The repository is bind-mounted, owned by the host's user rather than the container's, so git
-# trusts it through the environment, which needs no git at build time.
+# The projects orbit works in are mounted owned by the build's ids, its user's, so git trusts
+# them as they are.
 ENV HOME=/home/orbit \
     ORBIT_CONFIG_DIR=/home/orbit/.config/orbit \
     ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \
-    CLAUDE_CONFIG_DIR=/home/orbit/.claude \
-    GIT_CONFIG_COUNT=1 \
-    GIT_CONFIG_KEY_0=safe.directory \
-    GIT_CONFIG_VALUE_0=/workspace
+    CLAUDE_CONFIG_DIR=/home/orbit/.claude
 
 USER ${UID}:${GID}
-WORKDIR /workspace
+WORKDIR /home/orbit
 EXPOSE 7433
-ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]
+# Every workspace added before, by --add or a frontend, which the store remembers; arguments
+# after the image name, such as --add PATH, add more.
+ENTRYPOINT ["orbit", "serve"]
 # Cleared, so a base's own CMD isn't passed to orbit as arguments.
 CMD []

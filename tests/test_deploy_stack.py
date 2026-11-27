@@ -607,6 +607,7 @@ esac
 """
 
 SETUP_TOOLS = (
+    "tail",
     "dirname",
     "git",
     "sed",
@@ -704,6 +705,55 @@ def test_setup_writes_the_env_file_for_this_user_readable_by_them_alone(sandbox:
     env = set_keys((run.deploy / ".env").read_text())
     assert (env["UID"], env["GID"]) == (str(os.getuid()), str(os.getgid()))
     assert mode(run.deploy / ".env") == 0o600
+
+
+def test_setup_names_a_projects_folder_in_home_and_makes_it(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    projects = sandbox / "home" / "orbit-projects"
+    assert set_keys((run.deploy / ".env").read_text())["ORBIT_PROJECTS"] == str(projects)
+    assert projects.is_dir()
+    assert mode(projects) == 0o700
+
+
+def test_setup_adds_the_projects_folder_to_an_env_from_before_it(sandbox: Path) -> None:
+    env = run_setup(sandbox).deploy / ".env"
+    older = re.sub(r"^ORBIT_PROJECTS=.*\n", "ORBIT_WORKSPACE=..\n", env.read_text(), flags=re.M)
+    env.write_text(older)
+    run = run_setup(sandbox)
+    assert set_keys(env.read_text())["ORBIT_PROJECTS"] == str(sandbox / "home" / "orbit-projects")
+    assert len(re.findall(r"^ORBIT_PROJECTS=", env.read_text(), re.M)) == 1
+    assert "ORBIT_WORKSPACE" in run.output
+
+
+def test_setup_keeps_and_makes_the_projects_folder_env_names(sandbox: Path) -> None:
+    env = run_setup(sandbox).deploy / ".env"
+    elsewhere = sandbox / "elsewhere" / "projects"
+    env.write_text(
+        re.sub(r"^ORBIT_PROJECTS=.*$", f"ORBIT_PROJECTS={elsewhere}", env.read_text(), flags=re.M)
+    )
+    run = run_setup(sandbox)
+    assert run.status == 0, run.output
+    assert set_keys(env.read_text())["ORBIT_PROJECTS"] == str(elsewhere)
+    assert elsewhere.is_dir()
+
+
+def test_setup_stops_when_the_projects_folder_isnt_an_absolute_path(sandbox: Path) -> None:
+    env = run_setup(sandbox).deploy / ".env"
+    env.write_text(
+        re.sub(r"^ORBIT_PROJECTS=.*$", "ORBIT_PROJECTS=projects", env.read_text(), flags=re.M)
+    )
+    run = run_setup(sandbox)
+    assert run.status != 0
+    assert "absolute" in run.output
+    assert run.compose == []
+
+
+def test_setup_says_to_clone_projects_into_the_folder_and_add_them_in_the_tui(
+    sandbox: Path,
+) -> None:
+    run = run_setup(sandbox)
+    assert f"git clone <url> {sandbox / 'home' / 'orbit-projects'}/" in run.output
+    assert "Workspaces" in run.output
 
 
 def test_setup_writes_a_random_grafana_password_readable_by_this_user_alone(sandbox: Path) -> None:

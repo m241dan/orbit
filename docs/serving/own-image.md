@@ -67,15 +67,12 @@ RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
 ENV HOME=/home/orbit \
     ORBIT_CONFIG_DIR=/home/orbit/.config/orbit \
     ORBIT_STATE_DIR=/home/orbit/.local/state/orbit \
-    CLAUDE_CONFIG_DIR=/home/orbit/.claude \
-    GIT_CONFIG_COUNT=1 \
-    GIT_CONFIG_KEY_0=safe.directory \
-    GIT_CONFIG_VALUE_0=/workspace
+    CLAUDE_CONFIG_DIR=/home/orbit/.claude
 
 USER ${UID}:${GID}
-WORKDIR /workspace
+WORKDIR /home/orbit
 EXPOSE 7433
-ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]
+ENTRYPOINT ["orbit", "serve"]
 CMD []
 ```
 

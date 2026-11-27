@@ -247,7 +247,8 @@ def test_import_stops_without_podman_compose(sandbox: Sandbox) -> None:
     assert "podman-compose" in run.output
 
 
-def test_import_says_sessions_follow_a_repository_with_the_same_origin(sandbox: Sandbox) -> None:
+def test_import_says_sessions_follow_a_project_added_with_the_same_origin(sandbox: Sandbox) -> None:
     run = run_import(sandbox)
     assert "origin" in run.output
+    assert "Workspaces" in run.output
     assert "docs/serving/container.md" in run.output

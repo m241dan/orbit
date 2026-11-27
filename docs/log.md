@@ -2,6 +2,16 @@
 
 ## 2026-11-27
 
+- The compose stack serves a folder of projects, `ORBIT_PROJECTS` (by default `~/orbit-projects`,
+  which `deploy/setup.sh` makes and adds to an older `.env`), mounted at the same path as on the
+  host, in place of one repository at `/workspace`: the image runs a plain `orbit serve`, serving
+  the projects added from the TUI's Workspaces dialog, which the store remembers, and no longer
+  trusts a directory through `safe.directory`, as orbit's user owns its projects.
+  `deploy/import-state.sh` copies an orbit's database from the host into the stack's volume with
+  `orbit db backup`, setting the stack's own aside, so a project's sessions re-attach as it's
+  added; and logging Claude in is `podman-compose exec orbit claude auth login`, pasting back the
+  code the URL it prints gives ([Hosting in a container](serving/container.md)).
+
 - The TUI run in the orbit container with `podman-compose exec` draws in full colour: the orbit
   service sets `TERM=xterm-256color` and `COLORTERM=truecolor`, where podman's `exec` set
   `TERM=xterm` and Textual fell back to 16 colours. They're fixed, as podman-compose 1.3 can't

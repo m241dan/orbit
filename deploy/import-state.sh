@@ -53,7 +53,7 @@ fi
 podman-compose run --rm --no-deps -v "$source_dir:/import" --entrypoint sh orbit -c "$step" sh /import
 
 printf '%s\n' "" "Imported $source_dir/orbit.db." \
-    "Sessions re-attach to the repository orbit serves when it has the same first commit and origin" \
-    "as the repository they were made in, such as a clone of it from the same origin: see" \
-    "Which repository to serve in docs/serving/container.md."
+    "A project's sessions re-attach as you add it in the TUI's Workspaces picker, if it has the same" \
+    "first commit and origin as the repository they were made in, such as a clone of it from the" \
+    "same origin: see Bringing your state in, and out in docs/serving/container.md."
 [ -n "$running" ] || printf '%s\n' "The stack's orbit isn't running: start the stack with podman-compose up -d."

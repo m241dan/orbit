@@ -7,8 +7,9 @@
 #
 # It stops, writing nothing, without podman-compose, or unless ~/.gitconfig holds your commit
 # identity, which orbit commits as. Then it:
-# 1. writes .env from .env.example with your user and group ids, readable by you alone, and under
-#    rootless podman PODMAN_USERNS=keep-id, so your user is the container's;
+# 1. writes .env from .env.example with your user and group ids and ~/orbit-projects as the folder
+#    of projects orbit may serve, readable by you alone, and under rootless podman
+#    PODMAN_USERNS=keep-id, so your user is the container's; then makes the projects folder;
 # 2. writes grafana.env with a random admin password for Grafana, readable by you alone;
 # 3. makes orbit-config/ (chmod 700), and its config.toml from config.example.toml;
 # 4. builds the orbit image;
@@ -49,9 +50,23 @@ git config --file "$HOME/.gitconfig" user.name >/dev/null \
 umask 077
 
 if [ ! -f .env ]; then
-    sed -e "s/^UID=.*/UID=$(id -u)/" -e "s/^GID=.*/GID=$(id -g)/" .env.example > .env
-    say "Wrote .env for $(id -un) ($(id -u):$(id -g)): set ORBIT_WORKSPACE there to serve another repository."
+    sed -e "s/^UID=.*/UID=$(id -u)/" -e "s/^GID=.*/GID=$(id -g)/" \
+        -e "s|^ORBIT_PROJECTS=.*|ORBIT_PROJECTS=$HOME/orbit-projects|" .env.example > .env
+    say "Wrote .env for $(id -un) ($(id -u):$(id -g))."
 fi
+
+# The projects folder, which an .env from before it lacks.
+if ! grep -q '^ORBIT_PROJECTS=' .env; then
+    printf '\n# The folder of projects orbit may serve (setup.sh).\nORBIT_PROJECTS=%s\n' "$HOME/orbit-projects" >> .env
+    say "Set ORBIT_PROJECTS=$HOME/orbit-projects in .env, the folder of projects orbit may serve."
+fi
+grep -q '^ORBIT_WORKSPACE=' .env \
+    && say "ORBIT_WORKSPACE in .env is no longer read: clone projects into ORBIT_PROJECTS instead."
+projects=$(sed -n 's/^ORBIT_PROJECTS=//p' .env | tail -1)
+case $projects in
+    /*) mkdir -p "$projects" ;;
+    *) fail "ORBIT_PROJECTS in deploy/.env must be an absolute path, as it's mounted at the same path in the container: it's '$projects'." ;;
+esac
 
 # Rootless podman maps the container's ids onto ids of your own that aren't you, so the
 # repository and orbit-config, yours, would be root's in the container; keep-id makes your user
@@ -96,6 +111,12 @@ if ! grep -qE '^(ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)=.' .env \
         "  podman-compose run --rm --no-deps --entrypoint claude orbit auth login" \
         "or put ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN from \`claude setup-token\`, in deploy/.env."
 fi
+
+say "" "Clone each project orbit is to serve into $projects, such as" \
+    "  git clone <url> $projects/<name>" \
+    "then, with the stack up, add it: run the TUI on it and pick Add <path> in the Workspaces picker:" \
+    "  podman-compose exec orbit orbit chat --remote local -C $projects/<name>" \
+    "To bring your own orbit's sessions along, run deploy/import-state.sh before adding them."
 
 say "" "Ready. From deploy/:" \
     "  podman-compose up -d          # nginx, orbit serve and the observability stack" \

@@ -25,8 +25,8 @@
 - [Checking on a server](status.md): `orbit status`, and the control-plane stream.
 - [Two machines](two-machines.md): a server and a laptop, end to end.
 - [Hosting in a container](container.md): `deploy/Containerfile`, `deploy/compose.yaml` and
-  `deploy/setup.sh`, behind nginx on loopback, connecting the TUI to it on the server or over
-  SSH, what it protects, and which repository to serve.
+  `deploy/setup.sh`, behind nginx on loopback, your projects folder, importing your sessions,
+  logging Claude in, connecting the TUI on the server or over SSH, and what it protects.
 - [Running the stack on podman](podman.md): rootless podman and podman-compose, what they do
   differently, reboots, and Ubuntu's AppArmor profile for pasta.
 - [Orbit on your own image](own-image.md): orbit's layer on a developer image of your own.

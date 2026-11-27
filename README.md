@@ -92,31 +92,35 @@ git clone <repository-url> orbit && cd orbit/deploy
 ./setup.sh
 ```
 
-`setup.sh` writes `deploy/.env` (your user and group ids, from `.env.example`),
-`deploy/grafana.env` (a random Grafana admin password) and `deploy/orbit-config/config.toml`
-(TLS on port 7433, telemetry to the collector, and the TUI's remote, from `config.example.toml`),
-all readable by you alone. Under rootless podman it also sets `PODMAN_USERNS=keep-id` in `.env`,
-so your user is the container's and orbit can write the repository it serves. Then it builds the
-image and makes a CA and the server's certificate in `deploy/orbit-config/certs`. Run it again
-whenever you like: it keeps what's there and makes only what's missing.
+`setup.sh` writes `deploy/.env` (your user and group ids, and `ORBIT_PROJECTS`, the folder of
+projects orbit may serve, `~/orbit-projects`, which it makes), `deploy/grafana.env` (a random
+Grafana admin password) and `deploy/orbit-config/config.toml` (TLS on port 7433, telemetry to the
+collector, and the TUI's remote, from `config.example.toml`), all readable by you alone. Under
+rootless podman it also sets `PODMAN_USERNS=keep-id` in `.env`, so your user is the container's
+and orbit can write your projects. Then it builds the image and makes a CA and the server's
+certificate in `deploy/orbit-config/certs`. Run it again whenever you like: it keeps what's there
+and makes only what's missing. `ORBIT_BASE_IMAGE` in `.env` puts orbit on a developer image of
+your own (see [Orbit on your own image](docs/serving/own-image.md)).
 
-It serves this checkout unless `ORBIT_WORKSPACE=/path/to/project` in `deploy/.env` names
-another. On a machine you also develop on, serve a clone of its own, as orbit's worktrees and
-yours don't carry between host and container (see
-[Which repository to serve](docs/serving/container.md#which-repository-to-serve)).
-`ORBIT_BASE_IMAGE` there puts orbit on a developer image of your own (see
-[Orbit on your own image](docs/serving/own-image.md)).
+### 2. Bring your projects, and your sessions
 
-### 2. Give the agents Claude
-
-Do one of these:
+Clone each project orbit is to serve into the projects folder, from its usual origin. It's mounted
+at the same path in the container, and agents see none of your other files:
 
 ```sh
-podman-compose run --rm --no-deps --entrypoint claude orbit auth login   # log in once, kept in a volume
+git clone https://github.com/you/project ~/orbit-projects/project
 ```
 
-or put `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...` from `claude setup-token`, in
-`deploy/.env`.
+If you've used orbit on this machine before, bring its sessions, tasks and reviews along, before
+adding any project to the stack:
+
+```sh
+./import-state.sh       # copies ~/.local/state/orbit/orbit.db into the stack's volume
+```
+
+A project's sessions re-attach when you add it in step 5, as it has the same first commit and
+origin as where they were made (see [Your projects](docs/serving/container.md#your-projects) and
+[Bringing your state in, and out](docs/serving/container.md#bringing-your-state-in-and-out)).
 
 ### 3. Start it
 
@@ -131,7 +135,19 @@ always start the whole stack with `podman-compose up -d`, never single services 
 file: podman-compose 1.3 takes the whole stack down when the services it's asked for differ from
 those running, and starts only those it was given.
 
-### 4. Connect with the TUI
+### 4. Give the agents Claude
+
+Log in once, with your Claude subscription; the login is kept in a volume:
+
+```sh
+podman-compose exec orbit claude auth login
+```
+
+It prints a URL and waits at `Paste code here if prompted >`: open the URL on your own machine,
+sign in, and paste the code back. Or put `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...`
+from `claude setup-token`, in `deploy/.env`, and run `podman-compose up -d` again.
+
+### 5. Connect with the TUI, and add your projects
 
 On the server, the TUI runs inside the orbit container, joining it by the remote `local` that
 `config.toml` names:
@@ -154,7 +170,15 @@ orbit chat --connect wss://localhost:7433/ --ca ~/.config/orbit/server-ca.pem \
 or name them in a remote (see [Two machines](docs/serving/two-machines.md)). orbit on your machine
 needs only the install below (see [Install](#install)).
 
-### 5. Watch it
+Add each project once, on the server: run the TUI on it and pick `Add <path>`, the first row of
+the workspace picker. The stack remembers it from then on, and its sessions re-attach if you
+imported them:
+
+```sh
+podman-compose exec orbit orbit chat --remote local -C ~/orbit-projects/project
+```
+
+### 6. Watch it
 
 With the tunnel open, Grafana is at http://localhost:3000: sign in as `admin` with the password
 in `deploy/grafana.env`, and open the Orbit dashboard. It shows agents running, the task queue,
