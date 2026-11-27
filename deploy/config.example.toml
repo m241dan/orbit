@@ -17,7 +17,7 @@ protocol = "http/protobuf"
 metrics_interval_s = 15                   # Prometheus scrapes its own targets as often
 
 # This orbit, which the TUI joins from inside the container:
-#   docker compose exec orbit orbit chat --remote local   (or podman-compose exec ...)
+#   podman-compose exec orbit orbit chat --remote local
 # localhost is in the server's certificate, and orbit serve writes the token on first start.
 [remotes.local]
 url = "wss://localhost:7433/"

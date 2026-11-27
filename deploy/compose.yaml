@@ -1,15 +1,15 @@
 # Orbit's control plane in a container, served over TLS behind nginx, with the observability
 # stack its telemetry goes to: see docs/serving/container.md and
-# docs/telemetry/observability-stack.md. Run it from this directory (deploy/), with Docker's
-# compose plugin or podman-compose:
+# docs/telemetry/observability-stack.md. Run it from this directory (deploy/) with podman-compose
+# (see docs/serving/podman.md):
 #
 #   ./setup.sh [name-or-ip ...]   # once: .env, grafana.env, orbit-config/, the image, certificates
-#   docker compose up -d          # or podman-compose up -d: nginx, orbit serve and the stack
-#   docker compose exec orbit orbit chat --remote local   # the TUI, inside orbit's container
+#   podman-compose up -d          # nginx, orbit serve and the stack
+#   podman-compose exec orbit orbit chat --remote local   # the TUI, inside orbit's container
 #
 # The TUI runs in the orbit container rather than a service of its own: podman-compose 1.3 runs
 # `up` for `run`, and its `up` takes down the whole stack when the services it's given differ
-# from those running, as a profile's do. Always `up -d` the whole stack with podman-compose, too.
+# from those running, as a profile's do. Always `up -d` the whole stack, too.
 #
 # nginx is the one way in, publishing orbit (7433), Grafana (3000) and OTLP over HTTP (4318) on the
 # host's loopback alone; reach them from another machine with
@@ -26,15 +26,15 @@
 # and any Claude credential, and grafana.env Grafana's admin password, both kept out of git and
 # the image. Under rootless podman, setup.sh also puts PODMAN_USERNS=keep-id in .env, which
 # podman-compose hands podman, so your user is the container's: orbit then owns the repository and
-# orbit-config, as it does under Docker.
+# orbit-config.
 #
 # Git records worktrees by absolute path, and the checkout is /workspace in here but elsewhere
 # on the host, so host and container can't use each other's worktrees: before switching
 # between them, leave nothing running or left in .git/orbit, and don't run `git worktree
 # prune` on the host while the container works.
 
-# podman-compose: each service in a container of its own rather than one pod, as a pod's containers
-# can't take PODMAN_USERNS's user namespace. Docker ignores it.
+# Each service in a container of its own, with PODMAN_USERNS's user namespace, rather than all in
+# one pod.
 x-podman:
   in_pod: false
 
@@ -74,11 +74,12 @@ services:
   orbit:
     build:
       context: ..
-      dockerfile: deploy/Dockerfile
+      # The compose key is `dockerfile`, whatever the file's called.
+      dockerfile: deploy/Containerfile
       args:
         UID: "${UID:-1000}"
         GID: "${GID:-1000}"
-        # The image that supplies the toolchain: the Dockerfile's own toolchain stage, or your
+        # The image that supplies the toolchain: the Containerfile's own toolchain stage, or your
         # developer image, set as ORBIT_BASE_IMAGE in .env or the shell.
         BASE_IMAGE: "${ORBIT_BASE_IMAGE:-toolchain}"
     image: orbit
@@ -91,24 +92,12 @@ services:
     volumes:
       # The repository served: ORBIT_WORKSPACE in .env, by default this checkout.
       - ${ORBIT_WORKSPACE:-..}:/workspace
-      # The long syntax, so a missing source stops Docker's compose rather than becoming a
-      # root-owned directory on the host: orbit-config/ must be made first, and ~/.gitconfig must
-      # exist. podman-compose makes a missing one as a directory of yours, so setup.sh checks
-      # both first.
-      - type: bind
-        source: ./orbit-config
-        target: /home/orbit/.config/orbit
-        bind:
-          create_host_path: false
+      # orbit's config directory and your git identity, both of which setup.sh checks for first:
+      # podman-compose makes a missing bind source as an empty directory.
+      - ./orbit-config:/home/orbit/.config/orbit
       - orbit-state:/home/orbit/.local/state/orbit
       - claude-login:/home/orbit/.claude
-      # ${HOME} rather than ~, which podman-compose 1.3 hands podman unexpanded.
-      - type: bind
-        source: ${HOME}/.gitconfig
-        target: /home/orbit/.gitconfig
-        read_only: true
-        bind:
-          create_host_path: false
+      - ~/.gitconfig:/home/orbit/.gitconfig:ro
     networks: [edge, control]
     # No depends_on: orbit's exporter retries until the collector is up, and podman-compose 1.3
     # makes even `run --no-deps` require the services named there, which would stop setup.sh's
@@ -140,8 +129,8 @@ services:
       - prometheus
     restart: unless-stopped
 
-  # The image's /var/tempo belongs to Tempo's user, 10001, and so does a new tempo-data, as Docker
-  # and podman copy the image's directory into a new named volume; as Loki's /loki, Prometheus'
+  # The image's /var/tempo belongs to Tempo's user, 10001, and so does a new tempo-data, as podman
+  # copies the image's directory into a new named volume; as Loki's /loki, Prometheus'
   # /prometheus and Grafana's /var/lib/grafana do for theirs.
   tempo:
     image: docker.io/grafana/tempo:2.10.10

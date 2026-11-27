@@ -72,8 +72,8 @@ overview](docs/tasks/overview-command.md)).
 `deploy/` holds everything to run orbit as a server in containers, behind nginx, with a full
 observability backend: an OpenTelemetry Collector, Tempo for traces, Prometheus for metrics, Loki
 for logs and Grafana over all three, with an Orbit dashboard. It runs under podman-compose, rootless
-podman included; Docker isn't supported for now. nginx is the only way in, and it listens on the
-server's loopback alone, so you reach the stack from your own machine through SSH. The repository
+podman included. nginx is the only way in, and it listens on the server's loopback alone, so you
+reach the stack from your own machine through SSH. The repository
 holds no secret: `deploy/setup.sh` makes the token's directory, the certificates and Grafana's
 password on the server, in files git and the image both ignore.
 
@@ -173,12 +173,12 @@ own telemetry and log events, and orbit's traces.
 | orbit without the stack | `exporter = "none"` in `orbit-config/config.toml`, then `podman-compose up -d orbit nginx` |
 | start again after a reboot (rootless podman) | `systemctl --user enable --now podman-restart.service` once, with `loginctl enable-linger` |
 
-What's where, and which files are secret (never commit them; `.gitignore` and `.dockerignore`
+What's where, and which files are secret (never commit them; `.gitignore` and `.containerignore`
 already leave them out):
 
 | File | What | Secret |
 | --- | --- | --- |
-| `deploy/compose.yaml`, `deploy/Dockerfile`, `deploy/nginx/`, `deploy/observability/` | the services, the image, nginx's and the stack's configuration | no |
+| `deploy/compose.yaml`, `deploy/Containerfile`, `deploy/nginx/`, `deploy/observability/` | the services, the image, nginx's and the stack's configuration | no |
 | `deploy/.env.example`, `deploy/config.example.toml` | the templates `setup.sh` copies | no |
 | `deploy/.env` | your settings, and any Claude credential | yes |
 | `deploy/grafana.env` | Grafana's admin password | yes |

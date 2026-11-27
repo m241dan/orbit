@@ -14,10 +14,10 @@ import yaml
 from orbit.agent.domain.server import ServerSettings
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCKERFILE = (ROOT / "deploy" / "Dockerfile").read_text()
+CONTAINERFILE = (ROOT / "deploy" / "Containerfile").read_text()
 COMPOSE_FILE = (ROOT / "deploy" / "compose.yaml").read_text()
 DEPLOY_README = (ROOT / "deploy" / "README.md").read_text()
-DOCKERIGNORE = (ROOT / ".dockerignore").read_text()
+CONTAINERIGNORE = (ROOT / ".containerignore").read_text()
 SERVING = ROOT / "docs" / "serving"
 CONTAINER_DOC = (SERVING / "container.md").read_text()
 OWN_IMAGE_DOC = (SERVING / "own-image.md").read_text()
@@ -26,9 +26,6 @@ SMOKE = ROOT / "deploy" / "smoke.sh"
 
 SHORT_MOUNT = re.compile(
     r"^\s+- (?P<source>\$\{[^}\s]+\}|[^\s:\"]+):(?P<target>/[^\s:]+)(?P<read_only>:ro)?$", re.M
-)
-LONG_MOUNT = re.compile(
-    r"^(?P<indent> +)- type: (?P<type>\w+)\n(?P<body>(?:(?P=indent)  .+\n)+)", re.M
 )
 SECRET = re.compile(r"\.env|token|key|\.pem", re.I)
 PRIVATE_PYTHON = "/opt/orbit/.venv/bin/python"
@@ -67,7 +64,7 @@ def private_python_healthchecks(compose: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Stage:
-    """A Dockerfile stage's base image, its name (empty when it has none) and its instructions."""
+    """A Containerfile stage: its base image, its name (empty when it has none) and its body."""
 
     base: str
     name: str
@@ -77,31 +74,35 @@ class Stage:
 STAGE = re.compile(r"^FROM\s+(?P<base>\S+)(?:\s+AS\s+(?P<name>\S+))?\n", re.M | re.I)
 
 
-def stages(dockerfile: str) -> list[Stage]:
-    """The stages of ``dockerfile``, in order, each with the instructions up to the next."""
-    starts = list(STAGE.finditer(dockerfile))
-    ends = [start.start() for start in starts[1:]] + [len(dockerfile)]
+def stages(containerfile: str) -> list[Stage]:
+    """The stages of ``containerfile``, in order, each with the instructions up to the next."""
+    starts = list(STAGE.finditer(containerfile))
+    ends = [start.start() for start in starts[1:]] + [len(containerfile)]
     return [
-        Stage(start["base"], start["name"] or "", dockerfile[start.end() : end])
+        Stage(start["base"], start["name"] or "", containerfile[start.end() : end])
         for start, end in zip(starts, ends, strict=True)
     ]
 
 
-def stage_names(dockerfile: str) -> list[str]:
-    """The names of the named stages in ``dockerfile``."""
-    return [stage.name for stage in stages(dockerfile) if stage.name]
+def stage_names(containerfile: str) -> list[str]:
+    """The names of the named stages in ``containerfile``."""
+    return [stage.name for stage in stages(containerfile) if stage.name]
 
 
-def global_argument(dockerfile: str, name: str) -> str | None:
+def global_argument(containerfile: str, name: str) -> str | None:
     """The default of the build argument ``name`` declared before the first ``FROM``, if any."""
-    preamble = dockerfile[: first.start()] if (first := STAGE.search(dockerfile)) else dockerfile
+    preamble = (
+        containerfile[: first.start()] if (first := STAGE.search(containerfile)) else containerfile
+    )
     found = re.search(rf"^ARG\s+{name}=(\S+)$", preamble, re.M)
     return found.group(1) if found else None
 
 
-def puts_on_path(dockerfile: str, directory: str) -> bool:
-    """Whether ``dockerfile`` sets ``PATH`` to include ``directory``."""
-    return bool(re.search(rf"^\s*(?:ENV\s+)?PATH[=\s].*{re.escape(directory)}", dockerfile, re.M))
+def puts_on_path(containerfile: str, directory: str) -> bool:
+    """Whether ``containerfile`` sets ``PATH`` to include ``directory``."""
+    return bool(
+        re.search(rf"^\s*(?:ENV\s+)?PATH[=\s].*{re.escape(directory)}", containerfile, re.M)
+    )
 
 
 def links(instructions: str) -> dict[str, str]:
@@ -118,12 +119,11 @@ def build_argument(compose: str, name: str) -> str | None:
 
 @dataclass(frozen=True)
 class Mount:
-    """A mount's type, source, whether it's read-only and whether compose makes a missing source."""
+    """A mount's type, source and whether it's read-only."""
 
     type: str
     source: str
     read_only: bool = False
-    create_host_path: bool = True
 
 
 def short_mount(source: str, read_only: bool) -> Mount:
@@ -132,60 +132,41 @@ def short_mount(source: str, read_only: bool) -> Mount:
     return Mount(kind, source, read_only)
 
 
-def field(body: str, name: str) -> str | None:
-    """The value of the key ``name`` in the long-syntax mount ``body``, if it has one."""
-    found = re.search(rf"^\s+{name}: (\S+)$", body, re.M)
-    return found.group(1) if found else None
-
-
-def long_mount(kind: str, body: str) -> Mount:
-    """The mount the long syntax ``body`` gives, of type ``kind``, with compose's defaults."""
-    return Mount(
-        kind,
-        field(body, "source") or "",
-        read_only=field(body, "read_only") == "true",
-        create_host_path=field(body, "create_host_path") != "false",
-    )
-
-
 def mounts(compose: str) -> dict[str, Mount]:
-    """Each mount in ``compose``, in the short or the long syntax, by its target."""
-    found = {
+    """Each mount in ``compose``, in the short syntax, by its target."""
+    return {
         short["target"]: short_mount(short["source"], short["read_only"] is not None)
         for short in SHORT_MOUNT.finditer(compose)
     }
-    for long in LONG_MOUNT.finditer(compose):
-        found[field(long["body"], "target") or ""] = long_mount(long["type"], long["body"])
-    return found
 
 
-def environment_value(dockerfile: str, name: str) -> str | None:
-    """The value ``dockerfile`` sets the environment variable ``name`` to, if it sets one."""
-    found = re.search(rf"^\s*(?:ENV\s+)?{name}=(\S+?)(?:\s+\\)?$", dockerfile, re.M)
+def environment_value(containerfile: str, name: str) -> str | None:
+    """The value ``containerfile`` sets the environment variable ``name`` to, if it sets one."""
+    found = re.search(rf"^\s*(?:ENV\s+)?{name}=(\S+?)(?:\s+\\)?$", containerfile, re.M)
     return found.group(1) if found else None
 
 
-def environment(dockerfile: str, name: str) -> str:
-    """The value ``dockerfile`` sets the environment variable ``name`` to."""
-    value = environment_value(dockerfile, name)
-    assert value is not None, f"the Dockerfile doesn't set {name}"
+def environment(containerfile: str, name: str) -> str:
+    """The value ``containerfile`` sets the environment variable ``name`` to."""
+    value = environment_value(containerfile, name)
+    assert value is not None, f"the Containerfile doesn't set {name}"
     return value
 
 
 def copies_secret(line: str) -> bool:
-    """Whether the Dockerfile ``line`` copies something named like a credential."""
+    """Whether the Containerfile ``line`` copies something named like a credential."""
     return bool(re.match(r"(COPY|ADD)\s", line) and SECRET.search(line))
 
 
-def secret_lines(dockerfile: str) -> list[str]:
-    """The lines of ``dockerfile`` that copy a credential into the image or set the API key."""
-    lines = [line.strip() for line in dockerfile.splitlines()]
+def secret_lines(containerfile: str) -> list[str]:
+    """The lines of ``containerfile`` that copy a credential into the image or set the API key."""
+    lines = [line.strip() for line in containerfile.splitlines()]
     return [line for line in lines if copies_secret(line) or "ANTHROPIC_API_KEY" in line]
 
 
 def test_the_orbit_service_publishes_no_port_as_nginx_publishes_orbits() -> None:
     assert published_ports(COMPOSE) == []
-    assert f"EXPOSE {ServerSettings().port}" in DOCKERFILE
+    assert f"EXPOSE {ServerSettings().port}" in CONTAINERFILE
 
 
 def test_a_port_the_orbit_service_publishes_is_caught() -> None:
@@ -249,7 +230,7 @@ def test_without_a_healthcheck_there_is_no_command() -> None:
 
 def test_the_repository_is_mounted_at_the_workspace_the_entrypoint_serves() -> None:
     assert mounts(COMPOSE)["/workspace"] == Mount("bind", "${ORBIT_WORKSPACE:-..}")
-    assert 'ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]' in DOCKERFILE
+    assert 'ENTRYPOINT ["orbit", "serve", "--add", "/workspace"]' in CONTAINERFILE
 
 
 @pytest.mark.parametrize(
@@ -260,34 +241,27 @@ def test_the_repository_is_mounted_at_the_workspace_the_entrypoint_serves() -> N
     ],
 )
 def test_each_volume_the_image_sets_is_mounted_writable(variable: str, source: str) -> None:
-    assert mounts(COMPOSE)[environment(DOCKERFILE, variable)] == Mount("volume", source)
+    assert mounts(COMPOSE)[environment(CONTAINERFILE, variable)] == Mount("volume", source)
 
 
-def test_the_config_directory_is_a_writable_bind_compose_wont_create() -> None:
-    target = environment(DOCKERFILE, "ORBIT_CONFIG_DIR")
-    assert mounts(COMPOSE)[target] == Mount("bind", "./orbit-config", create_host_path=False)
+def test_the_config_directory_is_a_writable_bind() -> None:
+    target = environment(CONTAINERFILE, "ORBIT_CONFIG_DIR")
+    assert mounts(COMPOSE)[target] == Mount("bind", "./orbit-config")
 
 
-def test_the_hosts_gitconfig_is_a_read_only_bind_compose_wont_create() -> None:
-    target = f"{environment(DOCKERFILE, 'HOME')}/.gitconfig"
-    expected = Mount("bind", "${HOME}/.gitconfig", read_only=True, create_host_path=False)
-    assert mounts(COMPOSE)[target] == expected
-
-
-@pytest.mark.parametrize(("variable", "under"), [("ORBIT_CONFIG_DIR", ""), ("HOME", "/.gitconfig")])
-def test_a_bind_compose_would_create_is_caught(variable: str, under: str) -> None:
-    edited = COMPOSE.replace("        bind:\n          create_host_path: false\n", "")
-    assert mounts(edited)[environment(DOCKERFILE, variable) + under].create_host_path
+def test_the_hosts_gitconfig_is_a_read_only_bind() -> None:
+    target = f"{environment(CONTAINERFILE, 'HOME')}/.gitconfig"
+    assert mounts(COMPOSE)[target] == Mount("bind", "~/.gitconfig", read_only=True)
 
 
 def test_a_writable_gitconfig_is_caught() -> None:
-    edited = COMPOSE.replace("        read_only: true\n", "")
-    assert not mounts(edited)[f"{environment(DOCKERFILE, 'HOME')}/.gitconfig"].read_only
+    edited = COMPOSE.replace("/home/orbit/.gitconfig:ro\n", "/home/orbit/.gitconfig\n")
+    assert not mounts(edited)[f"{environment(CONTAINERFILE, 'HOME')}/.gitconfig"].read_only
 
 
 def test_a_removed_mount_is_caught() -> None:
     edited = COMPOSE.replace("      - orbit-state:/home/orbit/.local/state/orbit\n", "")
-    assert environment(DOCKERFILE, "ORBIT_STATE_DIR") not in mounts(edited)
+    assert environment(CONTAINERFILE, "ORBIT_STATE_DIR") not in mounts(edited)
 
 
 def test_an_unset_variable_is_reported() -> None:
@@ -299,8 +273,8 @@ def test_the_container_runs_as_the_hosts_user() -> None:
     assert re.search(r'^\s+user: "\$\{UID:-1000\}:\$\{GID:-1000\}"$', COMPOSE, re.M)
 
 
-def test_the_dockerfile_copies_no_credential() -> None:
-    assert secret_lines(DOCKERFILE) == []
+def test_the_containerfile_copies_no_credential() -> None:
+    assert secret_lines(CONTAINERFILE) == []
 
 
 @pytest.mark.parametrize(
@@ -313,12 +287,26 @@ def test_the_dockerfile_copies_no_credential() -> None:
     ],
 )
 def test_a_copied_credential_is_caught(line: str) -> None:
-    assert secret_lines(f"{DOCKERFILE}{line}\n") == [line]
+    assert secret_lines(f"{CONTAINERFILE}{line}\n") == [line]
 
 
 @pytest.mark.parametrize("pattern", ["**/.env", "**/orbit-config", "**/*.pem", ".git"])
 def test_the_build_context_leaves_out_secrets(pattern: str) -> None:
-    assert pattern in DOCKERIGNORE.splitlines()
+    assert pattern in CONTAINERIGNORE.splitlines()
+
+
+def test_the_build_context_has_one_ignore_file_podmans_own() -> None:
+    assert not (ROOT / ".dockerignore").exists()
+
+
+def test_compose_builds_the_image_from_the_containerfile() -> None:
+    assert "      dockerfile: deploy/Containerfile\n" in COMPOSE
+
+
+def test_the_smoke_script_builds_and_runs_with_podman() -> None:
+    smoke = SMOKE.read_text()
+    assert "podman build -f deploy/Containerfile" in smoke
+    assert not re.search(r"\bdocker\b(?!\.io)", smoke, re.I)
 
 
 def test_the_deploy_readme_points_at_the_container_docs() -> None:
@@ -328,43 +316,43 @@ def test_the_deploy_readme_points_at_the_container_docs() -> None:
 
 
 def test_the_final_stage_builds_on_the_base_image_argument() -> None:
-    assert stages(DOCKERFILE)[-1].base == "${BASE_IMAGE}"
+    assert stages(CONTAINERFILE)[-1].base == "${BASE_IMAGE}"
 
 
 def test_a_final_stage_on_a_fixed_base_is_caught() -> None:
-    edited = DOCKERFILE.replace("FROM ${BASE_IMAGE}\n", "FROM python:3.14-slim\n")
+    edited = CONTAINERFILE.replace("FROM ${BASE_IMAGE}\n", "FROM python:3.14-slim\n")
     assert stages(edited)[-1].base == "python:3.14-slim"
 
 
 def test_the_base_image_defaults_to_the_toolchain_stage() -> None:
-    assert global_argument(DOCKERFILE, "BASE_IMAGE") == "toolchain"
-    assert "toolchain" in stage_names(DOCKERFILE)
+    assert global_argument(CONTAINERFILE, "BASE_IMAGE") == "toolchain"
+    assert "toolchain" in stage_names(CONTAINERFILE)
 
 
 def test_a_base_image_argument_declared_inside_a_stage_is_caught() -> None:
-    edited = DOCKERFILE.replace("ARG BASE_IMAGE=toolchain\n", "").replace(
+    edited = CONTAINERFILE.replace("ARG BASE_IMAGE=toolchain\n", "").replace(
         "FROM ${BASE_IMAGE}\n", "FROM ${BASE_IMAGE}\nARG BASE_IMAGE=toolchain\n"
     )
     assert global_argument(edited, "BASE_IMAGE") is None
 
 
-def test_a_dockerfile_without_a_stage_has_its_arguments_global() -> None:
+def test_a_containerfile_without_a_stage_has_its_arguments_global() -> None:
     assert global_argument("ARG BASE_IMAGE=toolchain\n", "BASE_IMAGE") == "toolchain"
 
 
 def test_the_final_stage_copies_orbit_from_the_bundle_stage() -> None:
-    assert "orbit-bundle" in stage_names(DOCKERFILE)
-    final = stages(DOCKERFILE)[-1].body
+    assert "orbit-bundle" in stage_names(CONTAINERFILE)
+    final = stages(CONTAINERFILE)[-1].body
     assert re.search(r"^COPY --from=orbit-bundle /opt/orbit /opt/orbit$", final, re.M)
 
 
 def test_orbit_built_in_the_final_stage_is_caught() -> None:
-    edited = DOCKERFILE.replace("COPY --from=orbit-bundle /opt/orbit /opt/orbit\n", "")
+    edited = CONTAINERFILE.replace("COPY --from=orbit-bundle /opt/orbit /opt/orbit\n", "")
     assert "COPY --from=orbit-bundle" not in stages(edited)[-1].body
 
 
 def test_orbits_venv_is_not_on_path() -> None:
-    assert not puts_on_path(DOCKERFILE, "/opt/orbit/.venv/bin")
+    assert not puts_on_path(CONTAINERFILE, "/opt/orbit/.venv/bin")
 
 
 @pytest.mark.parametrize(
@@ -372,7 +360,7 @@ def test_orbits_venv_is_not_on_path() -> None:
     ['ENV PATH="/opt/orbit/.venv/bin:${PATH}"', "ENV PATH /opt/orbit/.venv/bin:/usr/bin"],
 )
 def test_orbits_venv_put_on_path_is_caught(line: str) -> None:
-    assert puts_on_path(f"{DOCKERFILE}{line}\n", "/opt/orbit/.venv/bin")
+    assert puts_on_path(f"{CONTAINERFILE}{line}\n", "/opt/orbit/.venv/bin")
 
 
 ORBIT_LAUNCHER = f'#!/bin/sh\nexec {PRIVATE_PYTHON} -I -m orbit "$@"\n'
@@ -392,14 +380,14 @@ def launchers(body: str) -> dict[str, str]:
 
 
 def test_only_orbit_goes_on_path_as_a_launcher_running_orbits_python_isolated() -> None:
-    final = stages(DOCKERFILE)[-1].body
+    final = stages(CONTAINERFILE)[-1].body
     assert launchers(final) == {"/usr/local/bin/orbit": ORBIT_LAUNCHER}
     assert links(final) == {}
 
 
 def test_a_launcher_that_lets_in_the_bases_python_variables_is_caught() -> None:
-    edited = DOCKERFILE.replace(" -I -m orbit", " -m orbit")
-    assert edited != DOCKERFILE
+    edited = CONTAINERFILE.replace(" -I -m orbit", " -m orbit")
+    assert edited != CONTAINERFILE
     assert launchers(stages(edited)[-1].body)["/usr/local/bin/orbit"] != ORBIT_LAUNCHER
 
 
@@ -412,13 +400,13 @@ def test_a_launcher_that_lets_in_the_bases_python_variables_is_caught() -> None:
     ],
 )
 def test_a_missing_kept_or_unexecutable_launcher_is_caught(old: str, new: str) -> None:
-    edited = DOCKERFILE.replace(old, new)
-    assert edited != DOCKERFILE
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
     assert "/usr/local/bin/orbit" not in launchers(stages(edited)[-1].body)
 
 
 def test_a_symlink_from_the_venv_onto_path_is_caught() -> None:
-    edited = f"{DOCKERFILE}RUN ln -sf /opt/orbit/.venv/bin/orbit /usr/local/bin/orbit\n"
+    edited = f"{CONTAINERFILE}RUN ln -sf /opt/orbit/.venv/bin/orbit /usr/local/bin/orbit\n"
     assert links(stages(edited)[-1].body) == {"/usr/local/bin/orbit": "/opt/orbit/.venv/bin/orbit"}
 
 
@@ -441,7 +429,7 @@ USERADD_MESSAGE = (
 
 @dataclass(frozen=True)
 class Instruction:
-    """A Dockerfile instruction's keyword and its arguments, continuation lines included."""
+    """A Containerfile instruction's keyword and its arguments, continuation lines included."""
 
     keyword: str
     arguments: str
@@ -454,9 +442,9 @@ def instructions(body: str) -> list[Instruction]:
     ]
 
 
-def final_instructions(dockerfile: str) -> list[Instruction]:
-    """The instructions of the last stage of ``dockerfile``."""
-    return instructions(stages(dockerfile)[-1].body)
+def final_instructions(containerfile: str) -> list[Instruction]:
+    """The instructions of the last stage of ``containerfile``."""
+    return instructions(stages(containerfile)[-1].body)
 
 
 def setup_user(body: str) -> str:
@@ -496,20 +484,20 @@ def step_after(steps: list[Instruction], keyword: str, arguments: str) -> Instru
 
 
 def test_the_final_stage_sets_up_as_root() -> None:
-    assert setup_user(stages(DOCKERFILE)[-1].body) == "root"
+    assert setup_user(stages(CONTAINERFILE)[-1].body) == "root"
 
 
 def test_a_final_stage_setting_up_as_the_bases_user_is_caught() -> None:
-    edited = DOCKERFILE.replace("USER root\n", "")
+    edited = CONTAINERFILE.replace("USER root\n", "")
     assert setup_user(stages(edited)[-1].body) == ""
 
 
 def test_the_final_stage_ends_as_the_build_ids() -> None:
-    assert final_user(stages(DOCKERFILE)[-1].body) == "${UID}:${GID}"
+    assert final_user(stages(CONTAINERFILE)[-1].body) == "${UID}:${GID}"
 
 
 def test_a_final_stage_ending_as_root_is_caught() -> None:
-    edited = DOCKERFILE.replace("USER ${UID}:${GID}\n", "USER root\n")
+    edited = CONTAINERFILE.replace("USER ${UID}:${GID}\n", "USER root\n")
     assert final_user(stages(edited)[-1].body) == "root"
 
 
@@ -519,7 +507,7 @@ def test_a_stage_without_a_user_has_none() -> None:
 
 def test_glibc_is_checked_right_after_orbit_is_copied() -> None:
     check = step_after(
-        final_instructions(DOCKERFILE), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
+        final_instructions(CONTAINERFILE), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
     )
     assert check is not None
     assert check.keyword == "RUN"
@@ -528,8 +516,8 @@ def test_glibc_is_checked_right_after_orbit_is_copied() -> None:
 
 
 def test_a_glibc_check_that_lets_in_the_bases_python_variables_is_caught() -> None:
-    edited = DOCKERFILE.replace(f"{PRIVATE_PYTHON} -I -c ''", f"{PRIVATE_PYTHON} -c ''")
-    assert edited != DOCKERFILE
+    edited = CONTAINERFILE.replace(f"{PRIVATE_PYTHON} -I -c ''", f"{PRIVATE_PYTHON} -c ''")
+    assert edited != CONTAINERFILE
     check = step_after(
         final_instructions(edited), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
     )
@@ -538,23 +526,23 @@ def test_a_glibc_check_that_lets_in_the_bases_python_variables_is_caught() -> No
 
 
 def test_a_missing_glibc_check_is_caught() -> None:
-    edited = DOCKERFILE.replace(GLIBC_MESSAGE, "")
+    edited = CONTAINERFILE.replace(GLIBC_MESSAGE, "")
     assert GLIBC_MESSAGE not in stages(edited)[-1].body
 
 
 def test_a_step_never_followed_has_nothing_after_it() -> None:
-    assert step_after(final_instructions(DOCKERFILE), "EXPOSE", "8080") is None
+    assert step_after(final_instructions(CONTAINERFILE), "EXPOSE", "8080") is None
 
 
 def test_the_final_stage_fails_without_groupadd_and_useradd() -> None:
-    final = stages(DOCKERFILE)[-1].body
+    final = stages(CONTAINERFILE)[-1].body
     assert USERADD_MESSAGE in final
     assert "command -v groupadd" in final
     assert "command -v useradd" in final
 
 
 def test_the_final_stage_reuses_a_user_and_group_with_the_build_ids() -> None:
-    final = stages(DOCKERFILE)[-1].body
+    final = stages(CONTAINERFILE)[-1].body
     assert 'getent passwd "${UID}"' in final
     assert 'getent group "${GID}"' in final
 
@@ -582,10 +570,12 @@ def one_line(arguments: str) -> str:
     return " ".join(arguments.replace("\\\n", " ").split())
 
 
-def final_commands(dockerfile: str) -> list[str]:
-    """The commands of each ``RUN`` in ``dockerfile``'s last stage, each on one line."""
+def final_commands(containerfile: str) -> list[str]:
+    """The commands of each ``RUN`` in ``containerfile``'s last stage, each on one line."""
     return [
-        one_line(step.arguments) for step in final_instructions(dockerfile) if step.keyword == "RUN"
+        one_line(step.arguments)
+        for step in final_instructions(containerfile)
+        if step.keyword == "RUN"
     ]
 
 
@@ -608,11 +598,11 @@ def directory_options(command: str) -> dict[str, dict[str, str]]:
     }
 
 
-def final_directory_options(dockerfile: str) -> dict[str, dict[str, str]]:
-    """The options of each ``install -d`` in ``dockerfile``'s last stage, by directory."""
+def final_directory_options(containerfile: str) -> dict[str, dict[str, str]]:
+    """The options of each ``install -d`` in ``containerfile``'s last stage, by directory."""
     return {
         path: options
-        for command in final_commands(dockerfile)
+        for command in final_commands(containerfile)
         for path, options in directory_options(command).items()
     }
 
@@ -627,7 +617,7 @@ def exits_on_failure(command: str, message: str) -> bool:
 
 
 def test_the_final_stage_makes_the_group_and_user_only_when_getent_finds_none() -> None:
-    assert any(falls_back_to_creating(command) for command in final_commands(DOCKERFILE))
+    assert any(falls_back_to_creating(command) for command in final_commands(CONTAINERFILE))
 
 
 @pytest.mark.parametrize(
@@ -641,29 +631,29 @@ def test_the_final_stage_makes_the_group_and_user_only_when_getent_finds_none() 
     ],
 )
 def test_a_group_or_user_made_regardless_or_without_its_home_is_caught(old: str, new: str) -> None:
-    edited = DOCKERFILE.replace(old, new)
-    assert edited != DOCKERFILE
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
     assert not any(falls_back_to_creating(command) for command in final_commands(edited))
 
 
 def test_a_user_fallback_on_the_same_line_still_passes() -> None:
-    edited = DOCKERFILE.replace(">/dev/null \\\n        || useradd", ">/dev/null || useradd")
-    assert edited != DOCKERFILE
+    edited = CONTAINERFILE.replace(">/dev/null \\\n        || useradd", ">/dev/null || useradd")
+    assert edited != CONTAINERFILE
     assert any(falls_back_to_creating(command) for command in final_commands(edited))
 
 
 def test_orbits_home_is_owned_by_the_build_ids() -> None:
-    assert final_directory_options(DOCKERFILE)["/home/orbit"] == BUILD_IDS
+    assert final_directory_options(CONTAINERFILE)["/home/orbit"] == BUILD_IDS
 
 
 @pytest.mark.parametrize("directory", PRIVATE_DIRECTORIES)
 def test_each_volume_directory_is_private_to_the_build_ids(directory: str) -> None:
-    assert final_directory_options(DOCKERFILE)[directory] == {"-m": "700", **BUILD_IDS}
+    assert final_directory_options(CONTAINERFILE)[directory] == {"-m": "700", **BUILD_IDS}
 
 
 def test_directories_owned_by_the_name_orbit_are_caught() -> None:
-    edited = DOCKERFILE.replace('-o "${UID}" -g "${GID}"', "-o orbit -g orbit")
-    assert edited != DOCKERFILE
+    edited = CONTAINERFILE.replace('-o "${UID}" -g "${GID}"', "-o orbit -g orbit")
+    assert edited != CONTAINERFILE
     options = final_directory_options(edited)
     assert options["/home/orbit"] != BUILD_IDS
     assert all(options[path] != {"-m": "700", **BUILD_IDS} for path in PRIVATE_DIRECTORIES)
@@ -671,20 +661,22 @@ def test_directories_owned_by_the_name_orbit_are_caught() -> None:
 
 def test_the_glibc_check_exits_when_orbits_python_cant_run() -> None:
     check = step_after(
-        final_instructions(DOCKERFILE), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
+        final_instructions(CONTAINERFILE), "COPY", "--from=orbit-bundle /opt/orbit /opt/orbit"
     )
     assert check is not None
     assert exits_on_failure(one_line(check.arguments), GLIBC_MESSAGE)
 
 
 def test_the_groupadd_and_useradd_check_exits_when_either_is_missing() -> None:
-    assert any(exits_on_failure(command, USERADD_MESSAGE) for command in final_commands(DOCKERFILE))
+    assert any(
+        exits_on_failure(command, USERADD_MESSAGE) for command in final_commands(CONTAINERFILE)
+    )
 
 
 @pytest.mark.parametrize("message", [GLIBC_MESSAGE, USERADD_MESSAGE])
 def test_a_check_that_carries_on_past_its_message_is_caught(message: str) -> None:
-    edited = DOCKERFILE.replace(f'{message}" >&2; exit 1; }}', f'{message}" >&2; }}')
-    assert edited != DOCKERFILE
+    edited = CONTAINERFILE.replace(f'{message}" >&2; exit 1; }}', f'{message}" >&2; }}')
+    assert edited != CONTAINERFILE
     assert not any(exits_on_failure(command, message) for command in final_commands(edited))
 
 
@@ -697,20 +689,20 @@ def test_a_check_that_carries_on_past_its_message_is_caught(message: str) -> Non
     ],
 )
 def test_git_trusts_the_workspace_through_the_environment(variable: str, value: str) -> None:
-    assert environment(stages(DOCKERFILE)[-1].body, variable) == value
+    assert environment(stages(CONTAINERFILE)[-1].body, variable) == value
 
 
-def test_the_dockerfile_runs_no_git_config() -> None:
-    assert "git config --system" not in DOCKERFILE
+def test_the_containerfile_runs_no_git_config() -> None:
+    assert "git config --system" not in CONTAINERFILE
 
 
 def test_a_git_config_at_build_time_is_caught() -> None:
-    edited = f"{DOCKERFILE}RUN git config --system --add safe.directory /workspace\n"
+    edited = f"{CONTAINERFILE}RUN git config --system --add safe.directory /workspace\n"
     assert "git config --system" in stages(edited)[-1].body
 
 
 def test_only_the_toolchain_stage_runs_a_package_manager() -> None:
-    using = [stage.name for stage in stages(DOCKERFILE) if runs_package_manager(stage.body)]
+    using = [stage.name for stage in stages(CONTAINERFILE) if runs_package_manager(stage.body)]
     assert using == ["toolchain"]
 
 
@@ -724,37 +716,37 @@ def test_only_the_toolchain_stage_runs_a_package_manager() -> None:
     ],
 )
 def test_a_package_manager_in_the_final_stage_is_caught(line: str) -> None:
-    assert runs_package_manager(stages(f"{DOCKERFILE}{line}\n")[-1].body)
+    assert runs_package_manager(stages(f"{CONTAINERFILE}{line}\n")[-1].body)
 
 
 def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:
-    steps = final_instructions(DOCKERFILE)
+    steps = final_instructions(CONTAINERFILE)
     entrypoint = '["orbit", "serve", "--add", "/workspace"]'
     assert step_after(steps, "ENTRYPOINT", entrypoint) == Instruction("CMD", "[]")
 
 
 def test_a_kept_base_command_is_caught() -> None:
-    edited = DOCKERFILE.replace("CMD []\n", "")
+    edited = CONTAINERFILE.replace("CMD []\n", "")
     assert Instruction("CMD", "[]") not in final_instructions(edited)
 
 
-OWN_DOCKERFILE = re.compile(
-    r"^## Adding orbit in your own Dockerfile\n.*?^```dockerfile\n(?P<body>.*?)^```$",
+OWN_CONTAINERFILE = re.compile(
+    r"^## Adding orbit in your own Containerfile\n.*?^```containerfile\n(?P<body>.*?)^```$",
     re.M | re.S,
 )
 
 
-def own_dockerfile_example(doc: str) -> str:
-    """The Dockerfile ``doc`` shows for adding orbit to an image of your own."""
-    found = OWN_DOCKERFILE.search(doc)
-    assert found, "the doc has no example of adding orbit in your own Dockerfile"
+def own_containerfile_example(doc: str) -> str:
+    """The Containerfile ``doc`` shows for adding orbit to an image of your own."""
+    found = OWN_CONTAINERFILE.search(doc)
+    assert found, "the doc has no example of adding orbit in your own Containerfile"
     return found["body"]
 
 
 def checks_base(step: Instruction) -> bool:
     """Whether ``step`` is one of the final stage's checks that the base can take orbit's layer.
 
-    The docs' own-Dockerfile example leaves these out on purpose: its base is the reader's.
+    The docs' own-Containerfile example leaves these out on purpose: its base is the reader's.
     """
     return step.keyword == "RUN" and (
         f"{PRIVATE_PYTHON} -I -c ''" in step.arguments
@@ -763,13 +755,13 @@ def checks_base(step: Instruction) -> bool:
 
 
 def example_steps(doc: str) -> list[Instruction]:
-    """The instructions of ``doc``'s own-Dockerfile example, leaving out its ``FROM``."""
-    return instructions(stages(own_dockerfile_example(doc))[-1].body)
+    """The instructions of ``doc``'s own-Containerfile example, leaving out its ``FROM``."""
+    return instructions(stages(own_containerfile_example(doc))[-1].body)
 
 
-def repeated_steps(dockerfile: str) -> list[Instruction]:
-    """The final stage instructions of ``dockerfile`` the example repeats: all but its checks."""
-    return [step for step in final_instructions(dockerfile) if not checks_base(step)]
+def repeated_steps(containerfile: str) -> list[Instruction]:
+    """The final stage instructions of ``containerfile`` the example repeats: all but its checks."""
+    return [step for step in final_instructions(containerfile) if not checks_base(step)]
 
 
 def test_the_smoke_script_is_executable() -> None:
@@ -783,12 +775,12 @@ def test_the_docs_document_the_smoke_script_and_the_base_image_variable() -> Non
     assert "smoke.sh" in DEPLOY_README
 
 
-def test_the_own_dockerfile_example_repeats_the_final_stage_but_its_base_checks() -> None:
-    assert example_steps(OWN_IMAGE_DOC) == repeated_steps(DOCKERFILE)
+def test_the_own_containerfile_example_repeats_the_final_stage_but_its_base_checks() -> None:
+    assert example_steps(OWN_IMAGE_DOC) == repeated_steps(CONTAINERFILE)
 
 
 def test_the_base_checks_are_exactly_the_glibc_and_groupadd_runs() -> None:
-    checks = [step for step in final_instructions(DOCKERFILE) if checks_base(step)]
+    checks = [step for step in final_instructions(CONTAINERFILE) if checks_base(step)]
     assert [step.keyword for step in checks] == ["RUN", "RUN"]
     assert GLIBC_MESSAGE in checks[0].arguments
     assert USERADD_MESSAGE in checks[1].arguments
@@ -809,12 +801,12 @@ def test_the_base_checks_are_exactly_the_glibc_and_groupadd_runs() -> None:
         ("    GIT_CONFIG_COUNT=1 \\\n", ""),
     ],
 )
-def test_an_own_dockerfile_example_drifting_from_the_final_stage_is_caught(
+def test_an_own_containerfile_example_drifting_from_the_final_stage_is_caught(
     old: str, new: str
 ) -> None:
     edited = OWN_IMAGE_DOC.replace(old, new, 1)
     assert edited != OWN_IMAGE_DOC
-    assert example_steps(edited) != repeated_steps(DOCKERFILE)
+    assert example_steps(edited) != repeated_steps(CONTAINERFILE)
 
 
 @pytest.mark.parametrize(
@@ -826,14 +818,14 @@ def test_an_own_dockerfile_example_drifting_from_the_final_stage_is_caught(
     ],
 )
 def test_a_final_stage_step_the_example_lacks_is_caught(old: str, new: str) -> None:
-    edited = DOCKERFILE.replace(old, new)
-    assert edited != DOCKERFILE
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
     assert example_steps(OWN_IMAGE_DOC) != repeated_steps(edited)
 
 
-def test_a_doc_without_the_own_dockerfile_example_is_reported() -> None:
-    with pytest.raises(AssertionError, match="your own Dockerfile"):
-        own_dockerfile_example("# Hosting in a container\n")
+def test_a_doc_without_the_own_containerfile_example_is_reported() -> None:
+    with pytest.raises(AssertionError, match="your own Containerfile"):
+        own_containerfile_example("# Hosting in a container\n")
 
 
 UV_SYNC = re.compile(r"\buv\s+sync\b(?P<options>[^&;|]*)")
@@ -842,16 +834,16 @@ BUNDLE_SYNC = "RUN uv sync --frozen --no-dev --all-extras --no-editable --python
 DEPENDENCY_SYNC = "RUN uv sync --frozen --no-dev --all-extras --no-install-project --python 3.14"
 
 
-def named_stage(dockerfile: str, name: str) -> Stage:
-    """The stage of ``dockerfile`` called ``name``."""
-    found = [stage for stage in stages(dockerfile) if stage.name == name]
-    assert found, f"the Dockerfile has no stage {name}"
+def named_stage(containerfile: str, name: str) -> Stage:
+    """The stage of ``containerfile`` called ``name``."""
+    found = [stage for stage in stages(containerfile) if stage.name == name]
+    assert found, f"the Containerfile has no stage {name}"
     return found[0]
 
 
-def bundle_stage(dockerfile: str) -> str:
-    """The instructions of ``dockerfile``'s ``orbit-bundle`` stage."""
-    return named_stage(dockerfile, "orbit-bundle").body
+def bundle_stage(containerfile: str) -> str:
+    """The instructions of ``containerfile``'s ``orbit-bundle`` stage."""
+    return named_stage(containerfile, "orbit-bundle").body
 
 
 def run_commands(body: str) -> list[str]:
@@ -895,48 +887,50 @@ def is_under_orbit(path: str | None) -> bool:
 
 @pytest.mark.parametrize("variable", ["UV_PYTHON_INSTALL_DIR", "UV_PROJECT_ENVIRONMENT"])
 def test_the_bundle_keeps_orbits_python_and_venv_under_opt_orbit(variable: str) -> None:
-    assert is_under_orbit(environment_value(bundle_stage(DOCKERFILE), variable))
+    assert is_under_orbit(environment_value(bundle_stage(CONTAINERFILE), variable))
 
 
 def test_the_bundle_uses_only_uvs_own_python() -> None:
-    assert environment_value(bundle_stage(DOCKERFILE), "UV_PYTHON_PREFERENCE") == "only-managed"
+    assert environment_value(bundle_stage(CONTAINERFILE), "UV_PYTHON_PREFERENCE") == "only-managed"
 
 
 def test_the_bundle_syncs_frozen_without_dev_dependencies() -> None:
-    assert syncs_frozen_without_dev(bundle_stage(DOCKERFILE))
+    assert syncs_frozen_without_dev(bundle_stage(CONTAINERFILE))
 
 
 def test_the_bundle_asks_for_python_3_14() -> None:
-    assert asks_for_python(bundle_stage(DOCKERFILE), "3.14")
+    assert asks_for_python(bundle_stage(CONTAINERFILE), "3.14")
 
 
 def test_every_bundle_sync_installs_orbits_extras_so_telemetry_can_be_turned_on() -> None:
-    syncs = uv_syncs(bundle_stage(DOCKERFILE))
+    syncs = uv_syncs(bundle_stage(CONTAINERFILE))
     assert syncs
     assert all("--all-extras" in sync.split() for sync in syncs)
 
 
 def test_a_bundle_sync_without_the_extras_is_caught() -> None:
-    edited = bundle_stage(DOCKERFILE.replace(BUNDLE_SYNC, BUNDLE_SYNC.replace(" --all-extras", "")))
+    edited = bundle_stage(
+        CONTAINERFILE.replace(BUNDLE_SYNC, BUNDLE_SYNC.replace(" --all-extras", ""))
+    )
     assert not all("--all-extras" in sync.split() for sync in uv_syncs(edited))
 
 
 def test_the_bundles_last_sync_installs_orbit_rather_than_linking_the_source() -> None:
-    assert "--no-editable" in uv_syncs(bundle_stage(DOCKERFILE))[-1].split()
+    assert "--no-editable" in uv_syncs(bundle_stage(CONTAINERFILE))[-1].split()
 
 
 def test_a_missing_python_install_dir_is_caught() -> None:
-    edited = DOCKERFILE.replace("    UV_PYTHON_INSTALL_DIR=/opt/orbit/python \\\n", "")
+    edited = CONTAINERFILE.replace("    UV_PYTHON_INSTALL_DIR=/opt/orbit/python \\\n", "")
     assert not is_under_orbit(environment_value(bundle_stage(edited), "UV_PYTHON_INSTALL_DIR"))
 
 
 def test_a_missing_managed_python_preference_is_caught() -> None:
-    edited = DOCKERFILE.replace("    UV_PYTHON_PREFERENCE=only-managed \\\n", "")
+    edited = CONTAINERFILE.replace("    UV_PYTHON_PREFERENCE=only-managed \\\n", "")
     assert environment_value(bundle_stage(edited), "UV_PYTHON_PREFERENCE") is None
 
 
 def test_a_project_environment_outside_opt_orbit_is_caught() -> None:
-    edited = DOCKERFILE.replace(
+    edited = CONTAINERFILE.replace(
         "UV_PROJECT_ENVIRONMENT=/opt/orbit/.venv", "UV_PROJECT_ENVIRONMENT=/opt/orbit/../venv"
     )
     assert not is_under_orbit(environment_value(bundle_stage(edited), "UV_PROJECT_ENVIRONMENT"))
@@ -944,16 +938,16 @@ def test_a_project_environment_outside_opt_orbit_is_caught() -> None:
 
 def test_a_last_sync_split_over_lines_still_passes_the_checks() -> None:
     edited = bundle_stage(
-        DOCKERFILE.replace(BUNDLE_SYNC, "RUN uv sync --frozen --no-dev \\\n    --no-editable")
+        CONTAINERFILE.replace(BUNDLE_SYNC, "RUN uv sync --frozen --no-dev \\\n    --no-editable")
     )
-    assert len(uv_syncs(edited)) == len(uv_syncs(bundle_stage(DOCKERFILE)))
+    assert len(uv_syncs(edited)) == len(uv_syncs(bundle_stage(CONTAINERFILE)))
     assert asks_for_python(edited, "3.14")
     assert syncs_frozen_without_dev(edited)
     assert "--no-editable" in uv_syncs(edited)[-1].split()
 
 
 def test_a_python_installed_before_the_sync_counts_as_asked_for() -> None:
-    edited = bundle_stage(DOCKERFILE.replace(" --python 3.14", ""))
+    edited = bundle_stage(CONTAINERFILE.replace(" --python 3.14", ""))
     assert not any("--python" in sync for sync in uv_syncs(edited))
     assert asks_for_python(edited, "3.14")
     assert not asks_for_python(edited, "3.13")
@@ -964,27 +958,29 @@ def test_a_python_installed_before_the_sync_counts_as_asked_for() -> None:
     [(BUNDLE_SYNC, " --no-dev"), (BUNDLE_SYNC, " --frozen"), (DEPENDENCY_SYNC, " --no-dev")],
 )
 def test_a_single_sync_with_dev_dependencies_or_unfrozen_is_caught(sync: str, flag: str) -> None:
-    assert sync in DOCKERFILE
-    edited = bundle_stage(DOCKERFILE.replace(sync, sync.replace(flag, "")))
+    assert sync in CONTAINERFILE
+    edited = bundle_stage(CONTAINERFILE.replace(sync, sync.replace(flag, "")))
     assert not syncs_frozen_without_dev(edited)
 
 
 def test_a_bundle_that_never_syncs_is_caught() -> None:
     edited = bundle_stage(
-        DOCKERFILE.replace(f"{DEPENDENCY_SYNC} && ", "RUN ").replace(f"{BUNDLE_SYNC} && ", "RUN ")
+        CONTAINERFILE.replace(f"{DEPENDENCY_SYNC} && ", "RUN ").replace(
+            f"{BUNDLE_SYNC} && ", "RUN "
+        )
     )
     assert not uv_syncs(edited)
     assert not syncs_frozen_without_dev(edited)
 
 
 def test_a_last_sync_without_no_editable_is_caught() -> None:
-    edited = bundle_stage(DOCKERFILE.replace(" --no-editable --python", " --python"))
+    edited = bundle_stage(CONTAINERFILE.replace(" --no-editable --python", " --python"))
     assert "--no-editable" not in uv_syncs(edited)[-1].split()
 
 
 def test_a_bundle_without_a_python_version_is_caught() -> None:
     edited = bundle_stage(
-        DOCKERFILE.replace(" --python 3.14", "").replace(
+        CONTAINERFILE.replace(" --python 3.14", "").replace(
             "uv python install 3.14", "uv python install"
         )
     )
@@ -1052,21 +1048,21 @@ def copied_from_context(steps: list[Instruction]) -> set[str]:
 
 
 def test_the_bundle_installs_python_before_copying_from_the_context() -> None:
-    assert installs_python(steps_before_first_copy(bundle_stage(DOCKERFILE)), "3.14")
+    assert installs_python(steps_before_first_copy(bundle_stage(CONTAINERFILE)), "3.14")
 
 
 def test_the_bundle_syncs_the_dependencies_without_orbit_before_copying_the_checkout() -> None:
-    assert syncs_without_the_project(steps_before_checkout(bundle_stage(DOCKERFILE)))
+    assert syncs_without_the_project(steps_before_checkout(bundle_stage(CONTAINERFILE)))
 
 
 def test_the_bundle_copies_only_the_dependency_files_before_the_checkout() -> None:
-    copied = copied_from_context(steps_before_checkout(bundle_stage(DOCKERFILE)))
+    copied = copied_from_context(steps_before_checkout(bundle_stage(CONTAINERFILE)))
     assert copied <= DEPENDENCY_FILES
 
 
 def test_a_checkout_copied_first_is_caught() -> None:
     edited = bundle_stage(
-        DOCKERFILE.replace(CHECKOUT_COPY, "").replace(
+        CONTAINERFILE.replace(CHECKOUT_COPY, "").replace(
             PYTHON_INSTALL, CHECKOUT_COPY + PYTHON_INSTALL
         )
     )
@@ -1076,7 +1072,7 @@ def test_a_checkout_copied_first_is_caught() -> None:
 
 def test_source_copied_before_the_checkout_is_caught() -> None:
     edited = bundle_stage(
-        DOCKERFILE.replace("COPY pyproject.toml uv.lock ", "COPY pyproject.toml uv.lock src ")
+        CONTAINERFILE.replace("COPY pyproject.toml uv.lock ", "COPY pyproject.toml uv.lock src ")
     )
     assert not copied_from_context(steps_before_checkout(edited)) <= DEPENDENCY_FILES
 
@@ -1093,4 +1089,4 @@ def test_a_copys_options_are_not_its_sources() -> None:
 
 def test_a_bundle_that_never_copies_the_checkout_is_reported() -> None:
     with pytest.raises(AssertionError, match="whole checkout"):
-        steps_before_checkout(bundle_stage(DOCKERFILE.replace(CHECKOUT_COPY, "")))
+        steps_before_checkout(bundle_stage(CONTAINERFILE.replace(CHECKOUT_COPY, "")))

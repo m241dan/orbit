@@ -1,9 +1,9 @@
 ---
 type: concept
 title: Hosting in a container
-description: The image deploy/Dockerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, connecting the TUI on the server or over SSH, its healthcheck, what it protects, and which repository to serve.
+description: The image deploy/Containerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, connecting the TUI on the server or over SSH, its healthcheck, what it protects, and which repository to serve.
 covers:
-  - deploy/Dockerfile
+  - deploy/Containerfile
   - deploy/compose.yaml
   - deploy/setup.sh
   - deploy/config.example.toml
@@ -14,16 +14,16 @@ covers:
 # Hosting in a container
 
 The recommended way to host the control plane is in a container, built from this repository's
-own files: `deploy/Dockerfile` makes an image of `orbit serve`, `deploy/compose.yaml` runs it
+own files: `deploy/Containerfile` makes an image of `orbit serve`, `deploy/compose.yaml` runs it
 over TLS behind nginx, beside the observability stack its telemetry goes to (see
 [The observability stack](../telemetry/observability-stack.md)), and `deploy/setup.sh` makes
-everything they need that the repository mustn't hold. It's supported on podman with
-podman-compose 1.3 or later, rootless included (see [Running the stack on podman](podman.md));
-Docker's compose plugin isn't, for now. The image holds no credential: Claude's
-login, the token, the certificates and their keys live in volumes, and `.dockerignore` keeps
+everything they need that the repository mustn't hold. It runs on podman with podman-compose 1.3
+or later, rootless included (see [Running the stack on podman](podman.md)). The image holds no
+credential: Claude's login, the token, the certificates and their keys live in volumes, and
+`.containerignore` keeps
 `.env`, `grafana.env`, `orbit-config`, keys and `.git` out of the build.
 
-The Dockerfile has three stages:
+The Containerfile has three stages:
 
 - `toolchain`, the tools the agents work with: Python 3.14, git, curl, Node.js LTS, the Claude
   Code CLI pinned by the `CLAUDE_CODE_VERSION` build argument, and uv.
@@ -102,17 +102,13 @@ Its mounts:
 | `deploy/orbit-config` | `/home/orbit/.config/orbit` (`ORBIT_CONFIG_DIR`) | `config.toml`, the token and the certificates |
 | the volume `orbit-state` | `/home/orbit/.local/state/orbit` (`ORBIT_STATE_DIR`) | the store and run files, and the clones of workspaces added by URL |
 | the volume `claude-login` | `/home/orbit/.claude` (`CLAUDE_CONFIG_DIR`) | Claude Code's login |
-| `${HOME}/.gitconfig`, read-only | `/home/orbit/.gitconfig` | your commit identity |
+| `~/.gitconfig`, read-only | `/home/orbit/.gitconfig` | your commit identity |
 
-The `deploy/orbit-config` and gitconfig mounts are binds in compose's long syntax with
-`create_host_path: false`, which asks compose to stop on a missing source rather than make it an
-empty directory (which `orbit serve` can't write its token to, and which at `~/.gitconfig` breaks
-git on the host too). podman-compose ignores it, so `setup.sh` makes `orbit-config` and checks
-`~/.gitconfig` first; the gitconfig's source is `${HOME}/.gitconfig`, as podman-compose leaves a
-`~` unexpanded (see [What podman-compose 1.3 does differently](podman.md#what-podman-compose-13-does-differently)).
-If your identity lives elsewhere, such as in
-`~/.config/git/config`, either make `~/.gitconfig` or point the mount's `source:` at another file,
-such as one holding just your identity:
+podman-compose makes a missing bind source as an empty directory of yours, which `orbit serve`
+can't use as its config directory, and which at `~/.gitconfig` breaks git on the host. So
+`setup.sh` makes `deploy/orbit-config` and stops without `~/.gitconfig`. If your identity lives
+elsewhere, such as in `~/.config/git/config`, either make `~/.gitconfig` or point the mount at
+another file, such as one holding just your identity:
 
 ```ini
 [user]
@@ -136,9 +132,7 @@ tunnels, `localhost` is all a client needs, and it's always there:
 deploy/setup.sh
 ```
 
-It runs podman-compose when it's installed, else Docker's compose plugin, and `ORBIT_COMPOSE`
-names another. It stops, writing nothing, without either
-of them, or unless `~/.gitconfig` holds `user.name` and `user.email`, as `orbit serve` stops with
+It stops, writing nothing, without podman-compose, or unless `~/.gitconfig` holds `user.name` and `user.email`, as `orbit serve` stops with
 status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
 
 1. writes `deploy/.env` from `deploy/.env.example` with your user and group ids (`id -u`, `id -g`),

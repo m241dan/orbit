@@ -24,7 +24,7 @@
 - [Named remotes](remotes.md): `[remotes.<name>]` and `--remote`.
 - [Checking on a server](status.md): `orbit status`, and the control-plane stream.
 - [Two machines](two-machines.md): a server and a laptop, end to end.
-- [Hosting in a container](container.md): `deploy/Dockerfile`, `deploy/compose.yaml` and
+- [Hosting in a container](container.md): `deploy/Containerfile`, `deploy/compose.yaml` and
   `deploy/setup.sh`, behind nginx on loopback, connecting the TUI to it on the server or over
   SSH, what it protects, and which repository to serve.
 - [Running the stack on podman](podman.md): rootless podman and podman-compose, what they do

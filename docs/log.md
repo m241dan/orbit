@@ -20,6 +20,13 @@
   serve: a clone of its own on a machine you also develop on, as worktrees made on one side point
   at paths the other doesn't have.
 
+- The container files are podman's alone: `deploy/Dockerfile` is `deploy/Containerfile` and
+  `.dockerignore` is `.containerignore`; `deploy/setup.sh` runs podman-compose, with no Docker
+  fallback or `ORBIT_COMPOSE`; orbit's config and gitconfig mounts are short-syntax binds, as
+  `create_host_path` was Docker's; and `deploy/smoke.sh` builds and runs with podman
+  ([Running the stack on podman](serving/podman.md), [Orbit on your own image](serving/own-image.md),
+  [The container smoke test](serving/smoke-test.md)).
+
 ## 2026-11-26
 
 - `deploy/compose.yaml` runs the observability stack beside `orbit serve`: an OpenTelemetry

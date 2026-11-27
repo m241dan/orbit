@@ -1,9 +1,9 @@
 ---
 type: concept
 title: Orbit on your own image
-description: Building orbit on a developer image of your own, or adding its layer to your own Dockerfile.
+description: Building orbit on a developer image of your own, or adding its layer to your own Containerfile.
 covers:
-  - deploy/Dockerfile
+  - deploy/Containerfile
   - deploy/compose.yaml
 ---
 
@@ -12,14 +12,14 @@ covers:
 ## Building on your own image
 
 To run orbit on top of your own developer image, name it in `ORBIT_BASE_IMAGE`, in `deploy/.env`
-or the shell, and build as in [Hosting in a container](container.md); with `docker build` directly, pass it as `--build-arg
-BASE_IMAGE=`:
+or the shell, and build as in [Hosting in a container](container.md); with `podman build`
+directly, pass it as `--build-arg BASE_IMAGE=`:
 
 ```sh
 echo 'ORBIT_BASE_IMAGE=my-dev:latest' >> deploy/.env
 cd deploy && podman-compose build
 # or, from the repository's top level:
-docker build -f deploy/Dockerfile --build-arg BASE_IMAGE=my-dev:latest -t orbit .
+podman build -f deploy/Containerfile --build-arg BASE_IMAGE=my-dev:latest -t orbit .
 ```
 
 The base must be glibc Linux, and must provide git, the agent CLI your roles run on (such as
@@ -27,23 +27,24 @@ The base must be glibc Linux, and must provide git, the agent CLI your roles run
 adds nothing but itself. When git is missing, `orbit serve --add /workspace` exits with status 2,
 saying `Install git or put it on PATH: orbit needs it to work in a repository.`; when the agent
 CLI is missing, it exits with status 2 saying which roles' runtime isn't on `PATH`. Logging Claude
-in with `podman-compose run --rm --no-deps --entrypoint claude orbit auth login` (see [Hosting in a container](container.md)) works only on a
-base that has `claude`; otherwise put `ANTHROPIC_API_KEY=...` in `deploy/.env`, or log in however
+in with `podman-compose run --rm --no-deps --entrypoint claude orbit auth login` (see
+[Hosting in a container](container.md)) works only on a base that has `claude`; otherwise put `ANTHROPIC_API_KEY=...` in `deploy/.env`, or log in however
 your image's agent CLI does.
 
-## Adding orbit in your own Dockerfile
+## Adding orbit in your own Containerfile
 
-If you maintain a Dockerfile of your own, copy orbit in from the `orbit-bundle` stage instead.
+If you maintain a Containerfile (or Dockerfile) of your own, copy orbit in from the
+`orbit-bundle` stage instead.
 Build that stage once, from the repository's top level:
 
 ```sh
-docker build -f deploy/Dockerfile --target orbit-bundle -t orbit-bundle .
+podman build -f deploy/Containerfile --target orbit-bundle -t orbit-bundle .
 ```
 
-and add orbit's layer to your Dockerfile, with the same values as `deploy/Dockerfile`'s final
-stage, so `deploy/compose.yaml`'s mounts still fit:
+and add orbit's layer to yours, with the same values as `deploy/Containerfile`'s final stage,
+so `deploy/compose.yaml`'s mounts still fit:
 
-```dockerfile
+```containerfile
 FROM my-dev:latest
 
 ARG UID=1000

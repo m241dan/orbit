@@ -11,9 +11,9 @@ covers:
 # Running the stack on podman
 
 The compose stack in `deploy/` (see [Hosting in a container](container.md)) is supported on
-podman with podman-compose 1.3 or later, rootless or rootful. Docker's compose plugin isn't
-supported for now: the files keep to what it accepts, and `setup.sh` runs it when there's no
-podman-compose or `ORBIT_COMPOSE='docker compose'` asks for it, but nothing tests it.
+podman with podman-compose 1.3 or later, rootless or rootful, and only there: `setup.sh` runs
+podman-compose, and the image builds from `deploy/Containerfile`, with `.containerignore`
+keeping secrets out of its context.
 
 ## Your user in the container
 
@@ -38,10 +38,9 @@ podman-compose 1.3 departs from the Compose specification in ways the files work
   exporter retries until the collector is up.
 - It mangles the quoting of a healthcheck's `CMD` list, so orbit's healthcheck is one
   `CMD-SHELL` command, which the image's `/bin/sh` runs.
-- It hands podman a long-syntax bind's `~` unexpanded, so the gitconfig mount's source is
-  `${HOME}/.gitconfig`.
-- It ignores `create_host_path: false` and makes a missing bind source as an empty directory of
-  yours, so `setup.sh` checks `~/.gitconfig` and makes `orbit-config` first.
+- It makes a missing bind source as an empty directory of yours, so `setup.sh` makes
+  `orbit-config` and checks for `~/.gitconfig` first. Both are binds in the short syntax, as
+  podman-compose expands a `~` there and not in the long one.
 - It resolves no short image name without a registry to search, so every image is named in full,
   `docker.io/...`.
 - Its `up` compares a hash of the whole compose file with the running containers', and when they

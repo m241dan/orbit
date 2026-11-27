@@ -1,6 +1,6 @@
 """The compose stack in ``deploy/``: orbit, nginx and the observability backend fit together,
 reached only through nginx on loopback, the TUI joins orbit from inside its container, and
-``deploy/setup.sh`` makes what it needs, for Docker or podman, without putting a secret in the
+``deploy/setup.sh`` makes what it needs, for podman, without putting a secret in the
 repository."""
 
 import json
@@ -51,7 +51,7 @@ NETWORKS: dict[str, Any] = COMPOSE["networks"]
 SETUP = DEPLOY / "setup.sh"
 README = (ROOT / "README.md").read_text()
 GITIGNORE = (ROOT / ".gitignore").read_text().splitlines()
-DOCKERIGNORE = (ROOT / ".dockerignore").read_text().splitlines()
+CONTAINERIGNORE = (ROOT / ".containerignore").read_text().splitlines()
 
 OBSERVABILITY_SERVICES = {"otel-collector", "tempo", "loki", "prometheus", "grafana"}
 STORES = ["tempo", "loki", "prometheus", "grafana"]
@@ -542,12 +542,12 @@ def test_the_files_setup_writes_secrets_to_are_kept_out_of_git(entry: str) -> No
 
 @pytest.mark.parametrize("entry", ["**/grafana.env", "**/.env"])
 def test_the_files_setup_writes_secrets_to_are_kept_out_of_the_image(entry: str) -> None:
-    assert entry in DOCKERIGNORE
+    assert entry in CONTAINERIGNORE
 
 
 def test_every_variable_compose_reads_is_in_the_env_example() -> None:
     documented = env_keys(ENV_EXAMPLE)
-    assert compose_variables(COMPOSE_TEXT) - {"HOME"} <= documented
+    assert compose_variables(COMPOSE_TEXT) <= documented
 
 
 def test_a_commented_variable_isnt_one_compose_reads() -> None:
@@ -607,14 +607,13 @@ SETUP_TOOLS = (
     "hostname",
 )
 """The commands ``setup.sh`` runs besides compose and podman, linked into the sandbox so its
-``PATH`` holds no real Docker or podman."""
+``PATH`` holds no real podman."""
 
 
 @dataclass(frozen=True)
 class SetupRun:
     """A run of ``setup.sh`` in a copy of ``deploy/``: its directory, exit status and output, and
-    the compose commands it ran, one per line, each led by the tool's name, leaving out the
-    version check that finds Docker's plugin."""
+    the podman-compose commands it ran, one per line, each led by the tool's name."""
 
     deploy: Path
     status: int
@@ -632,7 +631,8 @@ def install(sandbox: Path, name: str, script: str) -> None:
 @pytest.fixture
 def sandbox(tmp_path: Path) -> Path:
     """A copy of ``deploy/``'s setup files, a home with a git identity, the tools ``setup.sh``
-    runs and a stand-in ``docker``, alone on a ``PATH`` of their own."""
+    runs and stand-ins for podman-compose and rootless podman, alone on a ``PATH`` of their
+    own."""
     deploy = tmp_path / "deploy"
     deploy.mkdir()
     for name in ("setup.sh", ".env.example", "config.example.toml"):
@@ -645,34 +645,24 @@ def sandbox(tmp_path: Path) -> Path:
         found = shutil.which(tool)
         assert found is not None, tool
         (tmp_path / "bin" / tool).symlink_to(found)
-    install(tmp_path, "docker", FAKE_COMPOSE)
+    install(tmp_path, "podman-compose", FAKE_COMPOSE)
+    install(tmp_path, "podman", FAKE_PODMAN)
+    (tmp_path / "rootless").write_text("true")
     return tmp_path
 
 
-def podman_sandbox(sandbox: Path, rootless: str = "true") -> Path:
-    """``sandbox`` with podman and podman-compose too, podman saying whether it's ``rootless``."""
-    install(sandbox, "podman-compose", FAKE_COMPOSE)
-    install(sandbox, "podman", FAKE_PODMAN)
-    (sandbox / "rootless").write_text(rootless)
-    return sandbox
-
-
-def run_setup(
-    sandbox: Path, *names: str, failing: str = "", compose: str | None = None
-) -> SetupRun:
-    """Run ``setup.sh`` in ``sandbox`` with ``names``, compose failing the commands that hold
-    ``failing``, when given, and ``ORBIT_COMPOSE`` set to ``compose``, when given."""
+def run_setup(sandbox: Path, *names: str, failing: str = "") -> SetupRun:
+    """Run ``setup.sh`` in ``sandbox`` with ``names``, podman-compose failing the commands that
+    hold ``failing``, when given."""
     log = sandbox / "compose.log"
     log.unlink(missing_ok=True)
-    rootless = sandbox / "rootless"
     environment = {
         "HOME": str(sandbox / "home"),
         "PATH": str(sandbox / "bin"),
         "COMPOSE_LOG": str(log),
         "COMPOSE_FAIL": failing,
-        "PODMAN_ROOTLESS": rootless.read_text() if rootless.exists() else "",
+        "PODMAN_ROOTLESS": (sandbox / "rootless").read_text(),
         "GIT_CONFIG_NOSYSTEM": "1",
-        **({"ORBIT_COMPOSE": compose} if compose is not None else {}),
     }
     bash = shutil.which("bash")
     assert bash is not None
@@ -686,10 +676,7 @@ def run_setup(
     )
     calls = log.read_text().splitlines() if log.exists() else []
     return SetupRun(
-        sandbox / "deploy",
-        finished.returncode,
-        finished.stdout + finished.stderr,
-        [call for call in calls if call != "docker compose version"],
+        sandbox / "deploy", finished.returncode, finished.stdout + finished.stderr, calls
     )
 
 
@@ -731,17 +718,17 @@ def test_setup_writes_orbits_config_directory_from_the_example(sandbox: Path) ->
 
 def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sandbox: Path) -> None:
     run = run_setup(sandbox, "orbit.example.lan", "192.168.1.20")
-    certs = "docker compose run --rm --no-deps --entrypoint orbit orbit certs init"
-    assert run.compose[0] == "docker compose build orbit"
+    certs = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs init"
+    assert run.compose[0] == "podman-compose build orbit"
     assert run.compose[1] == f"{certs} {socket.gethostname()} orbit.example.lan 192.168.1.20"
 
 
 def test_setup_checks_claudes_login_last(sandbox: Path) -> None:
     run = run_setup(sandbox)
     assert run.compose[-1] == (
-        "docker compose run --rm --no-deps --entrypoint claude orbit auth status"
+        "podman-compose run --rm --no-deps --entrypoint claude orbit auth status"
     )
-    assert "docker compose up -d" in run.output
+    assert "podman-compose up -d" in run.output
 
 
 def test_setup_says_how_to_log_claude_in_when_it_isnt(sandbox: Path) -> None:
@@ -783,7 +770,7 @@ def test_setup_reissues_the_server_certificate_for_new_names(sandbox: Path) -> N
     (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
     (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
     run = run_setup(sandbox, "orbit.example.lan")
-    certs = "docker compose run --rm --no-deps --entrypoint orbit orbit certs server"
+    certs = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs server"
     assert f"{certs} {socket.gethostname()} orbit.example.lan" in run.compose
 
 
@@ -806,55 +793,38 @@ def test_setup_stops_without_a_gitconfig(sandbox: Path) -> None:
 def test_setup_stops_when_the_build_fails(sandbox: Path) -> None:
     run = run_setup(sandbox, failing="build")
     assert run.status != 0
-    assert run.compose == ["docker compose build orbit"]
+    assert run.compose == ["podman-compose build orbit"]
 
 
-def test_setup_runs_podman_compose_when_its_installed(sandbox: Path) -> None:
-    run = run_setup(podman_sandbox(sandbox))
+def test_setup_says_how_to_run_the_stack_and_its_tui_with_podman_compose(sandbox: Path) -> None:
+    run = run_setup(sandbox)
     assert run.status == 0, run.output
-    assert run.compose[0] == "podman-compose build orbit"
-    assert not [call for call in run.compose if call.startswith("docker")]
     assert "podman-compose up -d" in run.output
     assert "podman-compose exec orbit orbit chat --remote local" in run.output
 
 
-def test_setup_runs_the_compose_command_orbit_compose_names(sandbox: Path) -> None:
-    run = run_setup(podman_sandbox(sandbox), compose="docker compose")
-    assert run.compose[0] == "docker compose build orbit"
-    assert "docker compose up -d" in run.output
-
-
-def test_setup_stops_without_podman_compose_or_dockers_plugin(sandbox: Path) -> None:
-    (sandbox / "bin" / "docker").unlink()
+def test_setup_stops_without_podman_compose(sandbox: Path) -> None:
+    (sandbox / "bin" / "podman-compose").unlink()
     run = run_setup(sandbox)
-    assert run.status != 0
-    assert "ORBIT_COMPOSE" in run.output
-    assert not (run.deploy / ".env").exists()
-
-
-def test_setup_stops_when_dockers_compose_plugin_is_missing(sandbox: Path) -> None:
-    run = run_setup(sandbox, failing="compose version")
     assert run.status != 0
     assert "podman-compose" in run.output
     assert not (run.deploy / ".env").exists()
 
 
 def test_setup_maps_this_user_onto_rootless_podmans_containers(sandbox: Path) -> None:
-    run = run_setup(podman_sandbox(sandbox))
+    run = run_setup(sandbox)
     assert set_keys((run.deploy / ".env").read_text())["PODMAN_USERNS"] == "keep-id"
 
 
 def test_setup_maps_this_user_once_however_often_it_runs(sandbox: Path) -> None:
-    run_setup(podman_sandbox(sandbox))
+    run_setup(sandbox)
     run = run_setup(sandbox)
     assert len(re.findall(r"^PODMAN_USERNS=", (run.deploy / ".env").read_text(), re.M)) == 1
 
 
-@pytest.mark.parametrize(("rootless", "compose"), [("false", None), ("true", "docker compose")])
-def test_setup_leaves_the_user_namespace_to_rootful_podman_and_docker(
-    sandbox: Path, rootless: str, compose: str | None
-) -> None:
-    run = run_setup(podman_sandbox(sandbox, rootless), compose=compose)
+def test_setup_leaves_the_user_namespace_to_rootful_podman(sandbox: Path) -> None:
+    (sandbox / "rootless").write_text("false")
+    run = run_setup(sandbox)
     assert run.status == 0, run.output
     assert "PODMAN_USERNS" not in set_keys((run.deploy / ".env").read_text())
 

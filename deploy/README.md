@@ -3,7 +3,7 @@
 Everything to run orbit as a server with podman-compose, behind nginx, beside a full
 observability stack:
 
-- `Dockerfile` builds an image of `orbit serve` from this repository, on its own `toolchain` stage
+- `Containerfile` builds an image of `orbit serve` from this repository, on its own `toolchain` stage
   or on the image the `BASE_IMAGE` build argument names.
 - `compose.yaml` runs it over TLS with the repository, orbit's config and state, Claude Code's
   login and your git identity mounted in; nginx, the one way in, publishing orbit, Grafana and
