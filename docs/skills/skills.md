@@ -37,8 +37,10 @@ edit takes effect when the workspace opens again.
 ## What's read, and what's refused
 
 Hidden files and folders, whose names start with a dot, are left out, in the package and in
-`.orbit/skills/` alike, and so are files directly in `.orbit/skills/`, outside any folder, so you
-can keep notes there. Every other file of a skill's folder, at any depth, is read as UTF-8 text.
+`.orbit/skills/` alike, and so is Python's bytecode cache, `__pycache__`, which an install that
+compiles bytecode (pip's default, or orbit's container image) writes beside a skill's scripts; so
+are files directly in `.orbit/skills/`, outside any folder, so you can keep notes there. Every
+other file of a skill's folder, at any depth, is read as UTF-8 text.
 
 A file that can't be read or isn't UTF-8 text, a folder that can't be listed or has no `SKILL.md`,
 or a `SKILL.md` whose front matter is missing or wrong stops the workspace from opening with a

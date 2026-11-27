@@ -88,6 +88,15 @@ def test_hidden_files_and_files_in_hidden_folders_are_left_out(tmp_path: Path) -
     assert list(read(tmp_path)["python"]) == ["SKILL.md"]
 
 
+def test_pythons_bytecode_cache_beside_a_skills_scripts_is_left_out(tmp_path: Path) -> None:
+    python = skill_folder(tmp_path, "python")
+    write(python / "scripts" / "check.py", "print('ok')\n")
+    cache = python / "scripts" / "__pycache__" / "check.cpython-314.pyc"
+    cache.parent.mkdir()
+    cache.write_bytes(b"\xcb\r\r\n\x00\xff")
+    assert sorted(read(tmp_path)["python"]) == ["SKILL.md", "scripts/check.py"]
+
+
 def test_hidden_folders_and_files_beside_the_skills_are_left_out(tmp_path: Path) -> None:
     skill_folder(tmp_path, "python")
     write(tmp_path / ".drafts" / "SKILL.md", "Not a skill.\n")

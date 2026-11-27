@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+- A skill's `__pycache__` folders are left out of it, as hidden folders are: orbit's container
+  image compiles bytecode, which wrote one beside the cpp skill's script, and `orbit serve` then
+  refused to start with `…check_includes.cpython-314.pyc: isn't UTF-8 text.`
+  ([Skills](skills/skills.md)).
+
 - `orbit.headless.bundle_progress` is named Domain in the code-types map and checked directly by
   the "Headless rules do no I/O" import contract, which each new headless rules module joins
   ([Code types](development/code-types.md)).

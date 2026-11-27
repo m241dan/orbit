@@ -16,6 +16,11 @@ SKILL_DIRECTORY = files(__package__) / "skills"
 PROJECT_SKILLS = ".orbit/skills"
 """The project's skills' directory, relative to its root: a folder for each skill."""
 
+BYTECODE_CACHE = "__pycache__"
+"""Python's bytecode cache, which an install that compiles bytecode (pip's default, or uv with
+``UV_COMPILE_BYTECODE``, as orbit's image does) writes beside a skill's Python scripts: build
+output, not part of the skill."""
+
 type LayerOf = Callable[[str], Layer]
 """The layer of a skill file, given the path it's read from."""
 
@@ -25,9 +30,9 @@ def read_skill_library(root: str, directory: Traversable = SKILL_DIRECTORY) -> S
     package's skills, with the files of the project's folder of its name in ``.orbit/skills/``,
     if any, laid over its own, and each of the project's folders of a new name, but hidden
     folders (see :func:`~orbit.agent.domain.skills.load_skill_library`). A skill is of every file
-    in its folders at any depth but hidden ones and those in hidden folders, each from the
-    package's layer, or from the project's with the file's own path. Files beside the folders are
-    left out.
+    in its folders at any depth but hidden ones and those in hidden folders or Python's bytecode
+    cache, each from the package's layer, or from the project's with the file's own path. Files
+    beside the folders are left out.
 
     Raises :class:`ConfigError`, naming the file or folder, if a file can't be read or isn't UTF-8
     text, a folder can't be listed, or a skill is invalid (see
@@ -60,14 +65,14 @@ def skill_names(directory: Traversable = SKILL_DIRECTORY) -> tuple[str, ...]:
 
 def skill_paths(folder: Traversable, prefix: str = "") -> Iterator[tuple[str, Traversable]]:
     """Each file in the skill's ``folder`` at any depth but hidden ones and those in hidden
-    folders, by its path relative to it after ``prefix``.
+    folders, nor Python's bytecode cache, by its path relative to it after ``prefix``.
 
     Raises :class:`ConfigError`, naming the folder, if it or one in it can't be listed.
     """
     for entry in _visible(folder):
         path = f"{prefix}{entry.name}"
         if entry.is_dir():
-            yield from skill_paths(entry, f"{path}/")
+            yield from () if entry.name == BYTECODE_CACHE else skill_paths(entry, f"{path}/")
         else:
             yield path, entry
 
