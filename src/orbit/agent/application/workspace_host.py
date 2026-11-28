@@ -82,7 +82,7 @@ from orbit.agent.application.takeover import (
     RetryTimes,
     Takeover,
 )
-from orbit.agent.application.task_list import task_list_tools
+from orbit.agent.application.task_list import build_task_list_tools
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
@@ -485,7 +485,7 @@ class WorkspaceHost:
             agents, self._publish_agents, parts.telemetry, parts.workspace_id, self._tool_calls
         )
         desk.session = lambda: self._keeper.id
-        desk.task_list_tools = task_list_tools(self._board)
+        desk.task_list_tools = build_task_list_tools(self._board)
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
         return desk
 

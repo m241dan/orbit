@@ -6,28 +6,28 @@ from orbit.agent.application.ports import Reply, Tool
 from orbit.agent.domain.board import (
     NO_PAGE,
     TaskBoard,
-    task_list_page,
-    task_page_number,
-    task_text,
+    parse_page_number,
+    word_task,
+    word_task_list_page,
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.tools import LIST_TASKS, READ_TASK
 
 
-def task_list_tools(board: TaskBoard) -> dict[str, Tool]:
+def build_task_list_tools(board: TaskBoard) -> dict[str, Tool]:
     """The tools that read ``board``, the session's task list, as it is at each call."""
 
     async def list_tasks(arguments: dict[str, Any]) -> Reply:
-        page = task_page_number(arguments)
+        page = parse_page_number(arguments)
         if page is None:
             return Reply(NO_PAGE, is_error=True)
-        return Reply(task_list_page(board.tasks, page))
+        return Reply(word_task_list_page(board.tasks, page))
 
     async def read_task(arguments: dict[str, Any]) -> Reply:
         try:
             state = board.get(str(arguments.get("task_id", "")))
         except Refused as exc:
             return Reply(exc.message, is_error=True)
-        return Reply(task_text(state))
+        return Reply(word_task(state))
 
     return {LIST_TASKS: list_tasks, READ_TASK: read_task}

@@ -2,6 +2,10 @@
 
 ## 2026-11-28
 
+- The task list's tool functions are named as verbs: `parse_page_number`, `word_task_line`,
+  `word_task`, `word_task_list_page` in `orbit.agent.domain.board` and `build_task_list_tools`
+  in `orbit.agent.application.task_list`. The tools and their replies are unchanged.
+
 - Where the docs bundle and the overview live, and whether a project has a bundle, have one
   owner in `orbit.protocol` (`BUNDLE_INDEX`, `OVERVIEW_PAGE`, `has_bundle`). `orbit overview`
   now decides it from the files git tracks, as the `bundle-present` guard does, so an untracked

@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.ports import Reply
-from orbit.agent.application.task_list import task_list_tools
+from orbit.agent.application.task_list import build_task_list_tools
 from orbit.agent.domain.board import NO_PAGE, TaskBoard
 from orbit.protocol import (
     PLANNER,
@@ -128,24 +128,24 @@ async def test_a_project_role_granted_list_tasks_sees_its_own_sessions_board() -
     ],
 )
 async def test_read_task_gives_any_tasks_line_and_full_prompt(task_id: str, text: str) -> None:
-    read = task_list_tools(board_with_three())["read_task"]
+    read = build_task_list_tools(board_with_three())["read_task"]
     assert await read({"task_id": task_id}) == Reply(text)
 
 
 async def test_read_task_refuses_a_task_there_is_none_of() -> None:
-    read = task_list_tools(board_with_three())["read_task"]
+    read = build_task_list_tools(board_with_three())["read_task"]
     assert await read({"task_id": "99"}) == Reply("No task with id '99'.", is_error=True)
 
 
 @pytest.mark.parametrize("page", [0, "two"])
 async def test_list_tasks_refuses_a_page_that_is_not_one(page: object) -> None:
-    listing = task_list_tools(board_with_three())["list_tasks"]
+    listing = build_task_list_tools(board_with_three())["list_tasks"]
     assert await listing({"page": page}) == Reply(NO_PAGE, is_error=True)
 
 
 async def test_the_tools_read_the_board_afresh_and_change_nothing() -> None:
     board = board_with_three()
-    tools = task_list_tools(board)
+    tools = build_task_list_tools(board)
     before = board.tasks
     first = await tools["list_tasks"]({})
     board.add(TaskSpec(prompt="Later"))
