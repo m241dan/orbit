@@ -329,9 +329,10 @@ def option(option_id: str, kind: str) -> dict[str, str]:
         ([{"optionId": "x", "kind": []}], {"outcome": "cancelled"}),
         ([{"optionId": "x", "kind": {}}], {"outcome": "cancelled"}),
         (
-            [{"optionId": {}, "kind": "reject_once"}, option("ar", "reject_always")],
+            [{"optionId": {"a": 1}, "kind": "reject_once"}, option("ar", "reject_always")],
             {"outcome": "selected", "optionId": "ar"},
         ),
+        ([{"optionId": 7, "kind": "reject_once"}], {"outcome": "cancelled"}),
         (
             [option("r", "reject_once"), {"optionId": "x", "kind": []}],
             {"outcome": "selected", "optionId": "r"},
