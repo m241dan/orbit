@@ -86,6 +86,9 @@ again. Meanwhile there's one wait at a time, and:
   drafts when it completes;
 - `ctrl+s` stops the run as ever, and cancels the wait: `The planner won't carry on by itself.`;
 - `ctrl+x` ends the wait as a cancelled turn, which accepts nothing and says so;
+- resetting the planner's conversation ends the wait and drops the remembered drafts, so nothing
+  carries on the discarded conversation's turn in the fresh one; resetting another role's
+  conversation leaves the wait as it is;
 - switching sessions, quitting, or changing the depth away from `auto` drops the wait and the
   remembered drafts, as runs' waits are dropped.
 

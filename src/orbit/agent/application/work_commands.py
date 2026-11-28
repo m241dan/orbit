@@ -88,9 +88,11 @@ QueuedWork = RunTasks | FireTrigger | ReleaseHold
 class PlannerWait(Protocol):
     """The planner's wait to carry on a turn a usage limit or an outage cut off, as the work
     commands tell it what the user did: messaged a role, stopped the work, cancelled the turns
-    of some roles, or changed the planner's depth."""
+    of some roles, changed the planner's depth, or reset a role's conversation."""
 
     def hear_message(self, role: str) -> None: ...
+
+    def reset(self, role: str) -> None: ...
 
     async def hold(self) -> None: ...
 
@@ -103,6 +105,9 @@ class _NoPlannerWait:
     """A planner that never waits to carry on."""
 
     def hear_message(self, role: str) -> None:
+        """Do nothing."""
+
+    def reset(self, role: str) -> None:
         """Do nothing."""
 
     async def hold(self) -> None:
@@ -478,12 +483,14 @@ class WorkCommands:
 
     async def _reset_conversation(self, command: ResetConversation) -> None:
         """Reset the conversation of the conversational role the command names, publishing
-        the depth the planner asks at once its conversation is reset, as its role is read again;
-        refused for any other agent."""
+        the depth the planner asks at once its conversation is reset, as its role is read again,
+        and dropping the planner's wait to carry on a cut-off turn; refused for any other
+        agent."""
         problem = f"Agent {command.agent!r} has no conversation to reset"
         seat = self._parts.seats.seat(command.agent, problem, "the agents with one are")
         rereads = command.agent == PLANNER and seat.has_conversation
         await seat.reset()
+        self._parts.wait.reset(command.agent)
         if rereads:  # The planner's role was read again, and the depth it gives with it.
             await self._parts.events.put(self._parts.settings.depth_changed())
 

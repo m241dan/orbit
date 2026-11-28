@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, resetting the planner's conversation now ends its wait to carry on a
+  cut-off turn and drops the remembered drafts, so the fresh conversation is never told to carry
+  on, nor accepts the discarded conversation's drafts (`Autopilot.reset`;
+  [The auto depth](planning/auto-depth.md)).
+
 - At the `auto` depth, a refusal partway through accepting a turn's drafts, or of the run after
   them, now says how many were accepted with the refusal, and the run still starts for those
   accepted; a draft taken off the drafts while others are accepted is skipped. The start

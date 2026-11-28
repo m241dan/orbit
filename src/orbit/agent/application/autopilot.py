@@ -107,8 +107,8 @@ class Autopilot:
     are remembered until a turn completes, which accepts them with its own, or fails otherwise,
     which leaves them. One wait at a time: a message to the planner cancels it, as does
     :meth:`hold`, saying so, and :meth:`note_cancelled`, which ends it as a cancelled turn;
-    :meth:`drop`, a depth changed away from ``auto`` and :meth:`close` drop it, with the
-    drafts remembered."""
+    :meth:`drop`, a reset of the planner's conversation, a depth changed away from ``auto`` and
+    :meth:`close` drop it, with the drafts remembered."""
 
     def __init__(self, parts: AutopilotParts) -> None:
         self._parts = parts
@@ -141,6 +141,12 @@ class Autopilot:
         instead; the drafts remembered are still accepted once a turn completes."""
         if role == PLANNER:
             self._forget()
+
+    def reset(self, role: str) -> None:
+        """Drop the wait and the drafts remembered, if ``role`` is the planner, whose
+        conversation was reset, so nothing carries on the discarded conversation's turn."""
+        if role == PLANNER:
+            self.drop()
 
     async def hold(self) -> None:
         """Cancel the wait, as the user stops the work, saying so if there was one."""
