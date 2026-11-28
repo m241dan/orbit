@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The auto depth
-description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them, carrying on turns cut off by limits or outages, waking the planner as each phase ends until it marks the goal done.
+description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them, carrying on turns cut off by limits or outages, waking the planner as each phase ends until it marks the goal done or auto stops a runaway run.
 covers:
   - src/orbit/agent/external/instructions/planner-auto.md
   - src/orbit/agent/domain/autopilot.py
@@ -129,7 +129,8 @@ and every other is failed, with its reason, or its status without one. The `Land
 part is left out when it's empty, and tasks removed from the list are left out. The phase count
 starts at 1 with the first `auto` turn's tasks and goes up with each wake-up. The wake-up's
 turn is an `auto` turn like any other: its drafts are accepted and run, and arm the next
-wake-up; one that proposes nothing arms nothing.
+wake-up; one that proposes nothing without marking the goal done stops auto (see [Stopping a
+runaway run](#stopping-a-runaway-run)).
 
 - `ctrl+s` disarms the wake-up; the next `auto` turn that accepts drafts arms it again, and the
   phase count carries on.
@@ -146,5 +147,29 @@ summary=…)` to the connections viewing the session (see [Conversations](../pro
 The phases counted include the one the done turn's own drafts make. A message to the planner
 after it marked the goal done starts a new goal: the pending end is dropped, and phases count
 from 1 again.
+
+### Stopping a runaway run
+
+Auto stops instead of waking the planner in three cases:
+
+- Ten phases in a row have finished with no message from you: once the 10th phase's tasks have
+  ended and the session is idle, orbit says `Auto stopped after 10 phases without a message from
+  you; send one to carry on.` Each message to the planner starts the count in a row afresh, so
+  after a message at phase 6 the cap comes at phase 16.
+- A phase landed nothing: every task auto accepted for it ended without landing, as it failed
+  verification, gave up, failed or was stopped. Orbit says `Auto stopped: phase 2 landed nothing;
+  send a message to carry on.` A phase where some tasks landed and others failed wakes the planner
+  as usual, with its `Failed` list.
+- A wake-up turn completed with no drafts and without calling `finish_goal`: `Auto stopped: the
+  planner planned nothing more without saying the goal is done.` A turn you prompted that
+  completes with no drafts still just starts nothing; and a wake-up turn cut off by a limit or an
+  outage is judged by the turn carrying it on.
+
+A goal marked done ends as done even if its last phase landed nothing. Each stop publishes
+`AutoEnded` with its outcome, `phase_cap`, `nothing_landed` or `planned_nothing`, the phases so
+far and an empty summary, and nothing is armed, so orbit doesn't wake the planner again by
+itself. Your next message carries on: its turn's drafts are accepted and run and arm the wake-up
+again, the phase count going on from where it was and the count toward the cap starting afresh.
+The cap, `PHASE_CAP`, is in `orbit.agent.domain.autopilot`.
 
 The [auto depth plan](../plans/00056-feature-auto-depth.md) records the requirements.

@@ -1,8 +1,8 @@
 """The planner's auto depth carried out: as a planner turn ends, orbit accepts the drafts it
 proposed and starts the work lane, through the work commands, so their gates apply; a turn a
 usage limit or an outage cut off waits, as runs do, then carries on. As the session goes idle
-with the tasks it accepted ended, orbit wakes the planner for the next phase, or says the goal
-is done."""
+with the tasks it accepted ended, orbit wakes the planner for the next phase, says the goal is
+done, or stops a runaway run."""
 
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field, replace
@@ -22,8 +22,10 @@ from orbit.agent.domain.autopilot import (
     EndedTurn,
     EndGoal,
     Goal,
+    IdleDecision,
     LeaveDrafts,
     StartRefused,
+    StopAuto,
     Wake,
     arm_goal,
     carry_on_note,
@@ -31,10 +33,13 @@ from orbit.agent.domain.autopilot import (
     decide_idle,
     decide_start,
     decide_started,
+    end_turn,
     find_answering_runtime,
+    hear_message,
     mark_done,
     word_accepted,
     word_done,
+    word_stopped,
     word_waiting,
 )
 from orbit.agent.domain.board import TaskBoard
@@ -94,6 +99,12 @@ def _fetch_no_usage() -> UsageChanged | None:
     return None
 
 
+def _word_stop(stop: StopAuto) -> tuple[Notice, AutoEnded]:
+    """The notice and the event saying auto stopped as ``stop`` says."""
+    notice = Notice(message=word_stopped(stop.outcome, stop.phases))
+    return notice, AutoEnded(outcome=stop.outcome, phases=stop.phases, summary="")
+
+
 @dataclass(frozen=True)
 class AutopilotParts:
     """What the auto depth works with: the session's ``board``, ``handle``, which handles the
@@ -139,16 +150,19 @@ class Autopilot:
     The tasks accepted arm a wake-up: once :meth:`note_idle` finds them ended, the planner
     hears what landed and what failed in a turn of its own, the next phase; a turn
     calling ``finish_goal`` marks the goal done, so the session going idle says so instead of
-    waking it. :meth:`hold` disarms the wake-up, a message to the planner after the goal was
-    marked done starts a new goal, and :meth:`drop`, a reset of the planner's conversation and a
-    depth changed away from ``auto`` forget the goal."""
+    waking it. Auto stops instead, saying why, after a phase that landed nothing, after
+    :data:`PHASE_CAP` phases in a row with no message to the planner, and after a wake-up turn
+    that completed planning nothing without marking the goal done; the next turn to have drafts
+    accepted arms the wake-up again. :meth:`hold` disarms the wake-up, a message to the planner
+    after the goal was marked done starts a new goal, and :meth:`drop`, a reset of the planner's
+    conversation and a depth changed away from ``auto`` forget the goal."""
 
     def __init__(self, parts: AutopilotParts) -> None:
         self._parts = parts
         self._carried: tuple[str, ...] = ()  # The drafts of the cut-off turns carried on.
         self._wait = Background(PLANNER, parts.post)  # Waits to carry on a cut-off turn.
         self._waiting = False  # The wait hasn't ended yet.
-        self._goal = Goal()  # The phases so far, the tasks the wake-up waits for, and if done.
+        self._goal = Goal()  # The phases so far, the tasks armed, if done, the turn awaited.
 
     async def turn_ended(self, turn: EndedTurn) -> None:
         """Act on ``turn``, which just ended, as the auto depth says; another role's turn
@@ -161,10 +175,30 @@ class Autopilot:
             self._goal = mark_done(self._goal, turn)
         drafts = {state.id for state in self._parts.board.drafts_of(PLANNER)}
         decision = decide_drafts(turn, depth, drafts, self._carried)
-        if not isinstance(decision, CarryOn):
-            await self._take_over()
-        self._carried = decision.task_ids if isinstance(decision, CarryOn) else ()
+        await self._settle(decision)
         await self._carry_out(decision, turn.error)
+        if depth == "auto":
+            await self._end_turn(turn, decision)
+
+    async def _end_turn(self, turn: EndedTurn, decision: AutoDecision) -> None:
+        """Note on the goal that ``turn`` ended, ``decision`` saying what became of its drafts,
+        stopping auto if it was a wake-up turn that planned nothing."""
+        ended = end_turn(self._goal, turn, decision)
+        if not isinstance(ended, StopAuto):
+            self._goal = ended
+            return
+        self._goal = ended.goal
+        for event in _word_stop(ended):
+            await self._parts.post(event)
+
+    async def _settle(self, decision: AutoDecision) -> None:
+        """Remember the drafts of a cut-off turn carrying on as ``decision`` says, or take over
+        from the wait and forget them."""
+        if isinstance(decision, CarryOn):
+            self._carried = decision.task_ids
+            return
+        await self._take_over()
+        self._carried = ()
 
     async def _take_over(self) -> None:
         """End the wait and drop the turn carrying on waiting in the planner's line, as the turn
@@ -193,12 +227,12 @@ class Autopilot:
 
     def hear_message(self, role: str) -> None:
         """Cancel the wait, if ``role`` is the planner, as the user's message to it runs now
-        instead; the drafts remembered are still accepted once a turn completes. After the goal
-        was marked done, the message starts a new goal, its phases counted from 1 again."""
+        instead; the drafts remembered are still accepted once a turn completes. The message starts
+        the count of phases in a row afresh, and after the goal was marked done it starts a new
+        goal, its phases counted from 1 again."""
         if role == PLANNER:
             self._forget()
-            if self._goal.summary is not None:
-                self._goal = Goal()
+            self._goal = hear_message(self._goal)
 
     def reset(self, role: str) -> None:
         """Drop the wait and the drafts remembered, if ``role`` is the planner, whose
@@ -241,10 +275,14 @@ class Autopilot:
     def note_idle(self) -> None:
         """Act on the session being idle, nothing running nor waiting on a merge hold: once the
         tasks the wake-up waits for have ended, say the goal is done if the planner marked it so,
-        or wake the planner for the next phase; nothing at any depth but ``auto``."""
+        stop auto if the phase landed nothing or reached the phase cap, or wake the planner for
+        the next phase; nothing at any depth but ``auto``."""
         decision = decide_idle(self._goal, self._parts.board.tasks)
-        if decision is None or self._parts.depth() != "auto":
-            return
+        if decision is not None and self._parts.depth() == "auto":
+            self._carry_out_idle(decision)
+
+    def _carry_out_idle(self, decision: IdleDecision) -> None:
+        """Do as ``decision`` says as the session goes idle."""
         match decision:
             case Wake(note=note, goal=goal):
                 self._goal = goal
@@ -253,6 +291,10 @@ class Autopilot:
                 self._goal = Goal()
                 self._parts.announce(Notice(message=word_done(phases, summary)))
                 self._parts.announce(AutoEnded(outcome="done", phases=phases, summary=summary))
+            case StopAuto(goal=goal):
+                self._goal = goal
+                for event in _word_stop(decision):
+                    self._parts.announce(event)
             case _:
                 assert_never(decision)
 

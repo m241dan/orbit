@@ -614,10 +614,15 @@
       "type": "object"
     },
     "AutoEnded": {
-      "description": "The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the\nplanner's ``summary`` says; sent to the connections viewing the session.",
+      "description": "The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the\nplanner's ``summary`` says, empty when auto stopped; sent to the connections viewing the\nsession.",
       "properties": {
         "outcome": {
-          "const": "done",
+          "enum": [
+            "done",
+            "phase_cap",
+            "nothing_landed",
+            "planned_nothing"
+          ],
           "title": "Outcome",
           "type": "string"
         },

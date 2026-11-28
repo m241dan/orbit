@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, orbit now stops a runaway run instead of waking the planner: after 10
+  phases in a row with no message from you, after a phase that landed nothing, and after a
+  wake-up turn that planned nothing without calling `finish_goal`, each with a notice naming why
+  and `AutoEnded` with the new outcomes `phase_cap`, `nothing_landed` and `planned_nothing`; your
+  next message carries on and resets the count (`decide_idle`, `end_turn`, `Autopilot`;
+  [The auto depth](planning/auto-depth.md), [Conversations](protocol/conversations.md)).
+
 - At the `auto` depth, orbit now wakes the planner for each phase: once the tasks its turns
   accepted have ended and the session is idle, with review fixes run and held work landed, the
   planner hears `Phase 1 has finished. Landed: …. Failed: … (…). …`; the new `finish_goal`

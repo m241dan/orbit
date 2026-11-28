@@ -57,9 +57,11 @@ if TYPE_CHECKING:  # Envelopes carry events, so those events hold are resolved i
 
 TurnEndReason = Literal["completed", "cancelled", "max_steps", "error"]
 
-AutoOutcome = Literal["done"]
+AutoOutcome = Literal["done", "phase_cap", "nothing_landed", "planned_nothing"]
 """How the planner's auto depth ended its goal: ``done``, as the planner said with
-``finish_goal``."""
+``finish_goal``, or stopped: at the ``phase_cap``, after phases in a row with no message from the
+user, after a phase that landed nothing (``nothing_landed``), or after a wake-up turn that
+``planned_nothing`` without saying the goal is done."""
 
 
 class SettingsChanged(_Message):
@@ -398,7 +400,8 @@ class ConversationReset(_Message):
 
 class AutoEnded(_Message):
     """The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the
-    planner's ``summary`` says; sent to the connections viewing the session."""
+    planner's ``summary`` says, empty when auto stopped; sent to the connections viewing the
+    session."""
 
     type: Literal["auto_ended"] = "auto_ended"
     outcome: AutoOutcome

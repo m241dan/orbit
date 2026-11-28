@@ -1,21 +1,33 @@
-"""The auto depth's phase rules: when the session going idle wakes the planner or says the goal
-is done, and what the wake-up note and the done notice say."""
+"""The auto depth's phase rules: when the session going idle wakes the planner, says the goal
+is done or stops auto, and what the wake-up note and the done and stop notices say."""
 
 import pytest
 
 from orbit.agent.domain.autopilot import (
     FINISH_GOAL_REFUSAL,
+    PHASE_CAP,
+    AcceptDrafts,
+    AutoDecision,
+    CarryOn,
     EndedTurn,
     EndGoal,
     Goal,
+    LeaveDrafts,
+    StopAuto,
+    StopOutcome,
     Wake,
     arm_goal,
     decide_idle,
+    end_turn,
+    hear_message,
     mark_done,
     refuse_finish_goal,
     word_done,
     word_phase,
+    word_stopped,
 )
+from orbit.agent.domain.runtimes import Failure
+from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import PLANNER, PlannerDepth, TaskSpec, TaskState, TaskStatus
 
 CHECK = (
@@ -50,7 +62,7 @@ def test_the_armed_tasks_ended_wake_the_planner_on_the_phase_and_count_it() -> N
     tasks = [task("1", "completed"), task("2", "gave_up", "It contradicts itself.")]
     decision = decide_idle(Goal(finished=1, armed=("1", "2")), tasks)
     note = "Phase 2 has finished. Landed: Task 1. Failed: Task 2 (It contradicts itself.). " + CHECK
-    assert decision == Wake(note, Goal(finished=2))
+    assert decision == Wake(note, Goal(finished=2, in_a_row=1, turn="wake_up"))
 
 
 def test_the_note_names_only_the_armed_tasks_and_skips_those_removed() -> None:
@@ -121,3 +133,117 @@ def test_finish_goal_works_only_for_the_planner_at_auto(
 
 def test_the_finish_goal_refusal_says_who_it_works_for() -> None:
     assert FINISH_GOAL_REFUSAL == "finish_goal works only for the planner at the auto depth."
+
+
+def test_the_phase_caps_idle_in_a_row_stops_auto_instead_of_waking() -> None:
+    goal = Goal(finished=12, in_a_row=PHASE_CAP - 1, armed=("1",))
+    decision = decide_idle(goal, [task("1", "completed")])
+    assert decision == StopAuto("phase_cap", 13, Goal(finished=13))
+
+
+def test_a_phase_short_of_the_cap_wakes_the_planner() -> None:
+    goal = Goal(finished=12, in_a_row=PHASE_CAP - 2, armed=("1",))
+    decision = decide_idle(goal, [task("1", "completed")])
+    assert isinstance(decision, Wake)
+    assert decision.goal == Goal(finished=13, in_a_row=PHASE_CAP - 1, turn="wake_up")
+
+
+@pytest.mark.parametrize("status", ["gave_up", "unverified", "error", "cancelled"])
+def test_a_phase_whose_tasks_all_failed_to_land_stops_auto(status: TaskStatus) -> None:
+    goal = Goal(finished=2, in_a_row=2, armed=("1", "2"))
+    decision = decide_idle(goal, [task("1", status), task("2", "gave_up")])
+    assert decision == StopAuto("nothing_landed", 3, Goal(finished=3))
+
+
+def test_a_phase_with_one_task_landed_and_one_failed_wakes_the_planner() -> None:
+    decision = decide_idle(Goal(armed=("1", "2")), [task("1", "completed"), task("2", "error")])
+    assert isinstance(decision, Wake)
+
+
+def test_a_phase_whose_tasks_were_all_removed_wakes_the_planner() -> None:
+    assert isinstance(decide_idle(Goal(armed=("1",)), []), Wake)
+
+
+def test_a_goal_marked_done_ends_even_if_its_phase_landed_nothing() -> None:
+    goal = Goal(in_a_row=PHASE_CAP - 1, armed=("1",), summary="Built.")
+    assert decide_idle(goal, [task("1", "gave_up")]) == EndGoal(1, "Built.")
+
+
+def test_a_message_resets_the_phases_in_a_row_and_the_wake_up_awaited() -> None:
+    goal = Goal(finished=6, in_a_row=6, armed=("1",), turn="wake_up")
+    assert hear_message(goal) == Goal(finished=6, armed=("1",))
+
+
+def test_a_message_after_the_goal_was_marked_done_starts_a_new_goal() -> None:
+    assert hear_message(Goal(finished=3, in_a_row=3, summary="Built.")) == Goal()
+
+
+LIMITED = RuntimeStop("claude", Failure("usage_limit"))
+
+
+@pytest.mark.parametrize(
+    ("turn", "decision", "ended"),
+    [
+        (
+            EndedTurn(PLANNER, "completed", ()),
+            LeaveDrafts(),
+            StopAuto("planned_nothing", 4, Goal(finished=4)),
+        ),
+        (
+            EndedTurn(PLANNER, "completed", ("1",)),
+            AcceptDrafts(("1",)),
+            Goal(finished=4, in_a_row=2),
+        ),
+        (
+            EndedTurn(PLANNER, "cancelled", ()),
+            LeaveDrafts(),
+            Goal(finished=4, in_a_row=2),
+        ),
+    ],
+)
+def test_a_wake_up_turn_that_plans_nothing_stops_auto_and_another_ends_the_wait(
+    turn: EndedTurn, decision: AutoDecision, ended: Goal | StopAuto
+) -> None:
+    goal = Goal(finished=4, in_a_row=2, turn="wake_up")
+    assert end_turn(goal, turn, decision) == ended
+
+
+def test_a_wake_up_turn_marking_the_goal_done_with_no_drafts_doesnt_stop() -> None:
+    goal = Goal(finished=4, summary="Built.", turn="wake_up")
+    ended = end_turn(goal, EndedTurn(PLANNER, "completed", (), done="Built."), LeaveDrafts())
+    assert ended == Goal(finished=4, summary="Built.")
+
+
+def test_a_prompted_turn_with_no_drafts_doesnt_stop() -> None:
+    goal = Goal(finished=4, in_a_row=2)
+    assert end_turn(goal, EndedTurn(PLANNER, "completed", ()), LeaveDrafts()) == goal
+
+
+def test_a_wake_up_turn_cut_off_and_carrying_on_leaves_the_goal_waiting_on_it() -> None:
+    goal = Goal(finished=4, turn="wake_up")
+    turn = EndedTurn(PLANNER, "error", (), stop=LIMITED)
+    assert end_turn(goal, turn, CarryOn(LIMITED, ())) == goal
+
+
+@pytest.mark.parametrize(
+    ("outcome", "phases", "said"),
+    [
+        (
+            "phase_cap",
+            10,
+            "Auto stopped after 10 phases without a message from you; send one to carry on.",
+        ),
+        ("nothing_landed", 3, "Auto stopped: phase 3 landed nothing; send a message to carry on."),
+        (
+            "planned_nothing",
+            4,
+            "Auto stopped: the planner planned nothing more without saying the goal is done.",
+        ),
+    ],
+)
+def test_each_stop_notice_names_why(outcome: StopOutcome, phases: int, said: str) -> None:
+    assert word_stopped(outcome, phases) == said
+
+
+def test_the_phase_cap_is_ten() -> None:
+    assert PHASE_CAP == 10

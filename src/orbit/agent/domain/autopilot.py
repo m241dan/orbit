@@ -1,7 +1,7 @@
 """What the planner's auto depth does as a planner turn ends: which of the drafts it proposed
 orbit accepts, whether a turn a usage limit or an outage cut off carries on, and what it says of
-them; and as the session goes idle, whether a phase has finished, waking the planner, or the goal
-is done."""
+them; and as the session goes idle, whether a phase has finished, waking the planner, the goal
+is done, or auto stops a runaway run."""
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -196,15 +196,29 @@ def refuse_finish_goal(role: str, depth: PlannerDepth) -> str | None:
     return None if role == PLANNER and depth == "auto" else FINISH_GOAL_REFUSAL
 
 
+PHASE_CAP = 10
+"""How many phases in a row, with no message from the user, auto runs before it stops."""
+
+StopOutcome = Literal["phase_cap", "nothing_landed", "planned_nothing"]
+"""The ways auto stops a runaway run, as ``AutoEnded`` outcomes."""
+
+PlannerTurn = Literal["prompted", "wake_up"]
+"""The planner turn the goal waits on: a ``wake_up`` turn, as a phase finished, or one
+``prompted`` otherwise."""
+
+
 @dataclass(frozen=True)
 class Goal:
-    """Where the auto depth's goal stands: how many phases ``finished`` with a wake-up, the
-    tasks auto accepted that the next wake-up waits for, ``armed``, in order, and the
-    ``summary`` the planner marked the goal done with, if it did."""
+    """Where the auto depth's goal stands: how many phases ``finished`` with a wake-up, how many
+    of them ``in_a_row`` since the user's last message or auto's last stop, the tasks auto
+    accepted that the next wake-up waits for, ``armed``, in order, the ``summary`` the planner
+    marked the goal done with, if it did, and the planner ``turn`` it waits on."""
 
     finished: int = 0
+    in_a_row: int = 0
     armed: tuple[str, ...] = ()
     summary: str | None = None
+    turn: PlannerTurn = "prompted"
 
 
 @dataclass(frozen=True)
@@ -223,7 +237,17 @@ class EndGoal:
     summary: str
 
 
-IdleDecision = Wake | EndGoal
+@dataclass(frozen=True)
+class StopAuto:
+    """Stop auto after ``phases`` phases with ``outcome``, waking the planner no more, the goal
+    going on as ``goal`` once the user carries on."""
+
+    outcome: StopOutcome
+    phases: int
+    goal: Goal
+
+
+IdleDecision = Wake | EndGoal | StopAuto
 """What orbit does as the session goes idle with a phase's tasks ended."""
 
 
@@ -238,24 +262,97 @@ def mark_done(goal: Goal, turn: EndedTurn) -> Goal:
     return goal if turn.done is None else replace(goal, summary=turn.done)
 
 
+def hear_message(goal: Goal) -> Goal:
+    """``goal`` once the user messaged the planner: a new goal if this one was marked done, or
+    this one with no phases in a row and no wake-up turn awaited, as the message's turn runs
+    first."""
+    if goal.summary is not None:
+        return Goal()
+    return replace(goal, in_a_row=0, turn="prompted")
+
+
+def stop_auto(outcome: StopOutcome, phases: int) -> StopAuto:
+    """Stop auto with ``outcome`` after ``phases`` phases, the phases counting on from there and
+    afresh toward the cap."""
+    return StopAuto(outcome, phases, Goal(finished=phases))
+
+
+def end_turn(goal: Goal, turn: EndedTurn, decision: AutoDecision) -> Goal | StopAuto:
+    """``goal`` once ``turn`` ended, ``decision`` saying what became of its drafts: a wake-up
+    turn that completed with no drafts and without marking the goal done stops auto as it
+    ``planned_nothing``; a turn cut off and carrying on leaves the goal waiting on it, and any
+    other turn ends the wait."""
+    if isinstance(decision, CarryOn) or goal.turn != "wake_up":
+        return goal
+    if _is_planning_nothing(goal, turn, decision):
+        return stop_auto("planned_nothing", goal.finished)
+    return replace(goal, turn="prompted")
+
+
+def _is_planning_nothing(goal: Goal, turn: EndedTurn, decision: AutoDecision) -> bool:
+    """Whether ``turn``, ``decision`` saying what became of its drafts, completed with none and
+    without ``goal`` marked done."""
+    has_drafts = isinstance(decision, AcceptDrafts)
+    return turn.reason == "completed" and not has_drafts and goal.summary is None
+
+
 def decide_idle(goal: Goal, tasks: Sequence[TaskState]) -> IdleDecision | None:
     """What to do as the session is idle with ``tasks`` on the board: once none waits, as every
     task ``goal`` armed has ended, say the goal is done if the planner marked it so, counting the
-    phase its armed tasks make, or wake the planner with the note on that phase; none while a
-    task waits, or with nothing armed and the goal not done."""
+    phase its armed tasks make; stop auto if none of the phase's tasks landed, or at the phase
+    cap; or wake the planner with the note on that phase. None while a task waits, or with
+    nothing armed and the goal not done."""
     if not _is_due(goal, tasks):
         return None
     phases = goal.finished + 1 if goal.armed else goal.finished
     if goal.summary is not None:
         return EndGoal(phases, goal.summary)
+    return _decide_phase(goal, phases, _find_armed(goal, tasks))
+
+
+def _find_armed(goal: Goal, tasks: Sequence[TaskState]) -> list[TaskState]:
+    """The tasks among ``tasks`` that ``goal`` armed."""
     armed = set(goal.armed)
-    return Wake(word_phase(phases, [t for t in tasks if t.id in armed]), Goal(finished=phases))
+    return [task for task in tasks if task.id in armed]
+
+
+def _decide_phase(goal: Goal, phases: int, phase: Sequence[TaskState]) -> Wake | StopAuto:
+    """What to do as phase ``phases`` of ``goal`` finished with the tasks ``phase``: stop auto if
+    none of them landed, or at the phase cap; or wake the planner with the note on it."""
+    in_a_row = goal.in_a_row + 1
+    if _is_landing_nothing(phase):
+        return stop_auto("nothing_landed", phases)
+    if in_a_row >= PHASE_CAP:
+        return stop_auto("phase_cap", phases)
+    return Wake(word_phase(phases, phase), Goal(phases, in_a_row, turn="wake_up"))
+
+
+def _is_landing_nothing(phase: Sequence[TaskState]) -> bool:
+    """Whether the phase's tasks, ``phase``, are some, and none of them landed."""
+    return bool(phase) and not any(task.status == "completed" for task in phase)
 
 
 def _is_due(goal: Goal, tasks: Sequence[TaskState]) -> bool:
     """Whether ``goal`` has something armed or is done, and none of ``tasks`` waits."""
     pending = bool(goal.armed) or goal.summary is not None
     return pending and not any(task.status in WAITING for task in tasks)
+
+
+_STOPPED: Mapping[StopOutcome, str] = {
+    "phase_cap": (
+        "Auto stopped after {cap} phases without a message from you; send one to carry on."
+    ),
+    "nothing_landed": "Auto stopped: phase {phases} landed nothing; send a message to carry on.",
+    "planned_nothing": (
+        "Auto stopped: the planner planned nothing more without saying the goal is done."
+    ),
+}
+"""The notice for each way auto stops, after ``phases`` phases, the phase cap being ``cap``."""
+
+
+def word_stopped(outcome: StopOutcome, phases: int) -> str:
+    """The notice that auto stopped with ``outcome`` after ``phases`` phases."""
+    return _STOPPED[outcome].format(cap=PHASE_CAP, phases=phases)
 
 
 def word_phase(number: int, tasks: Sequence[TaskState]) -> str:

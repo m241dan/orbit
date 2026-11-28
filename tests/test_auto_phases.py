@@ -1,6 +1,7 @@
 """The auto depth's phases carried out: the session going idle with the tasks an auto turn
 accepted ended wakes the planner once, with what landed and what failed, until it marks the goal
-done, with fakes for the work commands, the work lane and the planner."""
+done or auto stops a runaway run, with fakes for the work commands, the work lane and the
+planner."""
 
 from dataclasses import dataclass
 
@@ -57,6 +58,14 @@ class Phases:
         for task_id in task_ids:
             self.board.finish(task_id, status, reason)
 
+    async def run_phase(self, status: TaskStatus = "completed") -> None:
+        """Have a completed planner turn propose a new draft, end its task at ``status``, and
+        note the session idle."""
+        task_id = self.board.add_draft(TaskSpec(prompt="More\n\nDo it."), PLANNER)
+        await self.end(task_id)
+        self.finish(task_id, status=status)
+        self.autopilot.note_idle()
+
     def ended(self) -> list[Event]:
         """The ``AutoEnded`` events announced."""
         return [event for event in self.announced if isinstance(event, AutoEnded)]
@@ -64,6 +73,10 @@ class Phases:
     def notices(self) -> list[str]:
         """The notices announced."""
         return [event.message for event in self.announced if isinstance(event, Notice)]
+
+    def posted_ends(self) -> list[Event]:
+        """The ``AutoEnded`` events posted."""
+        return [event for event in self.posted if isinstance(event, AutoEnded)]
 
 
 def phases(depth: PlannerDepth = "auto") -> Phases:
@@ -272,3 +285,104 @@ async def test_closing_forgets_the_goal() -> None:
     run.finish("1")
     run.autopilot.note_idle()
     assert (run.woken, run.announced) == ([], [])
+
+
+PHASE_CAP_NOTICE = "Auto stopped after 10 phases without a message from you; send one to carry on."
+
+
+async def test_the_tenth_phase_in_a_row_stops_auto_instead_of_waking() -> None:
+    run = phases()
+    for _ in range(10):
+        await run.run_phase()
+    assert len(run.woken) == 9
+    assert run.notices() == [PHASE_CAP_NOTICE]
+    assert run.ended() == [AutoEnded(outcome="phase_cap", phases=10, summary="")]
+
+
+async def test_a_message_resets_the_count_so_the_cap_comes_ten_phases_after_it() -> None:
+    run = phases()
+    for _ in range(6):
+        await run.run_phase()
+    run.autopilot.hear_message(PLANNER)
+    for _ in range(9):
+        await run.run_phase()
+    assert (len(run.woken), run.ended()) == (15, [])
+    await run.run_phase()
+    assert run.ended() == [AutoEnded(outcome="phase_cap", phases=16, summary="")]
+
+
+async def test_a_phase_whose_only_task_gave_up_stops_auto() -> None:
+    run = phases()
+    await run.run_phase()
+    await run.run_phase(status="gave_up")
+    assert len(run.woken) == 1
+    assert run.notices() == ["Auto stopped: phase 2 landed nothing; send a message to carry on."]
+    assert run.ended() == [AutoEnded(outcome="nothing_landed", phases=2, summary="")]
+
+
+async def test_a_phase_with_one_task_landed_and_one_failed_wakes_as_usual() -> None:
+    run = phases()
+    await run.end("1", "2")
+    run.finish("1")
+    run.finish("2", status="unverified", reason="Tests failed.")
+    run.autopilot.note_idle()
+    expected = "Phase 1 has finished. Landed: Task 1. Failed: Task 2 (Tests failed.)."
+    assert (run.woken, run.ended()) == ([f"{expected} {CHECK}"], [])
+
+
+async def test_a_wake_up_turn_planning_nothing_without_finish_goal_stops_auto() -> None:
+    run = phases()
+    await run.run_phase()
+    await run.end()
+    run.autopilot.note_idle()
+    stopped = "Auto stopped: the planner planned nothing more without saying the goal is done."
+    assert [event.message for event in run.posted if isinstance(event, Notice)][-1] == stopped
+    assert run.posted_ends() == [AutoEnded(outcome="planned_nothing", phases=1, summary="")]
+    assert len(run.woken) == 1
+
+
+async def test_a_turn_that_isnt_a_wake_up_planning_nothing_doesnt_stop() -> None:
+    run = phases()
+    await run.run_phase()
+    run.autopilot.hear_message(PLANNER)
+    await run.end()
+    assert run.posted_ends() == []
+
+
+async def test_a_wake_up_turn_marking_the_goal_done_with_no_drafts_ends_it_as_done() -> None:
+    run = phases()
+    await run.run_phase()
+    await run.end(done="Built.")
+    run.autopilot.note_idle()
+    assert run.posted_ends() == []
+    assert run.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
+
+
+async def test_after_planning_nothing_a_messages_drafts_run_and_arm_the_wake_up() -> None:
+    run = phases()
+    await run.run_phase()
+    await run.end()
+    run.autopilot.hear_message(PLANNER)
+    await run.run_phase()
+    assert run.woken[-1] == f"Phase 2 has finished. Landed: More. {CHECK}"
+
+
+async def test_after_a_phase_landing_nothing_a_messages_drafts_arm_the_wake_up() -> None:
+    run = phases()
+    await run.run_phase(status="gave_up")
+    run.autopilot.hear_message(PLANNER)
+    await run.run_phase()
+    assert len(run.ended()) == 1
+    assert run.woken == [f"Phase 2 has finished. Landed: More. {CHECK}"]
+
+
+async def test_after_the_cap_a_message_carries_on_counting_afresh_toward_it() -> None:
+    run = phases()
+    for _ in range(10):
+        await run.run_phase()
+    run.autopilot.hear_message(PLANNER)
+    for _ in range(9):
+        await run.run_phase()
+    assert run.woken[-1] == f"Phase 19 has finished. Landed: More. {CHECK}"
+    await run.run_phase()
+    assert run.ended()[-1] == AutoEnded(outcome="phase_cap", phases=20, summary="")
