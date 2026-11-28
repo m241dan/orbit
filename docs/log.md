@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- Captured Kiro's ACP transcripts for the normal turns: `scripts/capture_kiro_acp_fixtures.py` drives `kiro-cli acp --agent-engine v3` with orbit's MCP host and saves `tests/fixtures/kiro/acp/{plain,orbit-tools,resume-first,resume-second}.jsonl`, anonymised, for the [ACP runtime](plans/00057-feature-acp-runtime.md) to be tested against (see [Kiro fixtures](development/kiro-fixtures.md)).
 - Recorded the [ACP runtime](plans/00057-feature-acp-runtime.md): Kiro's agents move from kiro-cli chat to the Agent Client Protocol on Kiro's V3 engine, through a shared ACP client other agents can later use.
 - The observability stack keeps its data for longer, each period a setting in `deploy/.env`: Loki's
   logs forever (`LOKI_RETENTION=0s`), Tempo's spans for 30 days (`TEMPO_RETENTION=720h`) and
