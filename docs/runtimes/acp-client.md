@@ -47,7 +47,9 @@ The reader answers the requests the agent sends the client as they arrive:
   runner can record the rejection. `choose_rejection(params)` chooses the reply: the option whose `kind`
   is `reject_once` selected by its id, failing that `reject_always`, and
   `{"outcome": {"outcome": "cancelled"}}` with neither, so it works whatever ids the agent uses
-  (Kiro's are `reject` and `always-reject`). The turn carries on past the refused tool.
+  (Kiro's are `reject` and `always-reject`). An option whose `kind` or `optionId` isn't a
+  string counts as absent, so a malformed option can't stop the reader. The turn carries on past
+  the refused tool.
 - Any other method is answered with the JSON-RPC error `-32601`, `Method not found: <method>`.
   Orbit advertises neither the `fs` nor the `terminal` capability, so agents shouldn't ask.
 

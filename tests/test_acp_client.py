@@ -326,10 +326,20 @@ def option(option_id: str, kind: str) -> dict[str, str]:
         ),
         ([option("a", "allow_once"), option("aa", "allow_always")], {"outcome": "cancelled"}),
         ([], {"outcome": "cancelled"}),
+        ([{"optionId": "x", "kind": []}], {"outcome": "cancelled"}),
+        ([{"optionId": "x", "kind": {}}], {"outcome": "cancelled"}),
+        (
+            [{"optionId": {}, "kind": "reject_once"}, option("ar", "reject_always")],
+            {"outcome": "selected", "optionId": "ar"},
+        ),
+        (
+            [option("r", "reject_once"), {"optionId": "x", "kind": []}],
+            {"outcome": "selected", "optionId": "r"},
+        ),
     ],
 )
 def test_a_rejection_selects_reject_once_then_reject_always_else_cancels(
-    options: list[dict[str, str]], outcome: dict[str, str]
+    options: list[dict[str, object]], outcome: dict[str, str]
 ) -> None:
     assert choose_rejection({"options": options}) == {"outcome": outcome}
 

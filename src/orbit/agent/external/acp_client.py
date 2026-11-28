@@ -52,14 +52,24 @@ def parse_error(error: Any) -> AcpError:
     )
 
 
+def is_well_formed_option(option: Any) -> bool:
+    """Whether ``option`` is a permission option whose ``kind`` and ``optionId`` are strings."""
+    return (
+        isinstance(option, dict)
+        and isinstance(option.get("kind"), str)
+        and isinstance(option.get("optionId"), str)
+    )
+
+
 def choose_rejection(params: dict[str, Any]) -> dict[str, Any]:
     """The reply to a ``session/request_permission`` with ``params``: the option whose kind is
-    ``reject_once`` selected, failing that ``reject_always``, and cancelled with neither."""
+    ``reject_once`` selected, failing that ``reject_always``, and cancelled with neither. An
+    option whose ``kind`` or ``optionId`` isn't a string counts as absent."""
     options = params.get("options")
     kinds = {
-        option.get("kind"): option.get("optionId")
+        option["kind"]: option["optionId"]
         for option in (options if isinstance(options, list) else [])
-        if isinstance(option, dict)
+        if is_well_formed_option(option)
     }
     chosen = kinds.get("reject_once") or kinds.get("reject_always")
     outcome = {"outcome": "selected", "optionId": chosen} if chosen else {"outcome": "cancelled"}
