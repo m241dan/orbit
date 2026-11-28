@@ -238,6 +238,12 @@ class _Exchange:
         return self.translation.mcp_state in SETTLED_MCP_STATES
 
 
+def _read_outcome(future: asyncio.Future[Any]) -> None:
+    """Mark the settled ``future``'s error retrieved, if it has one."""
+    if not future.cancelled():
+        future.exception()
+
+
 class _Turn:
     """One run of Kiro, as ``kiro`` runs it, as ``launch``'s agent, in turn ``turn_id``: the
     session ``resumed`` carried on, or a new one, noting its id, prompted once."""
@@ -340,9 +346,13 @@ class _Turn:
         }
         began = time.monotonic()
         prompting = exchange.send("session/prompt", params)
+        # Shielded, so a cancelled stream leaves the prompt for Kiro to end. The shield's copy of
+        # the prompt's error is read here, as the error itself is read from ``prompting``, so
+        # asyncio has no unretrieved error to log.
+        shielded = asyncio.shield(prompting)
+        shielded.add_done_callback(_read_outcome)
         try:
-            # Shielded, so a cancelled stream leaves the prompt for Kiro to end.
-            async for event in exchange.stream(asyncio.shield(prompting)):
+            async for event in exchange.stream(shielded):
                 yield event
         except asyncio.CancelledError:
             await self._cancel(exchange, prompting)

@@ -4,6 +4,7 @@ its failures told and its effort noted, driven by the ACP stand-in replaying the
 fixtures."""
 
 import asyncio
+import gc
 import json
 import os
 import re
@@ -147,6 +148,13 @@ def calls_finished(events: list[Event]) -> set[str]:
 
 def configs(tmp_path: Path) -> list[Path]:
     return sorted((tmp_path / "agents").glob("orbit-*"))
+
+
+def record_loop_errors() -> list[dict[str, Any]]:
+    """The contexts the running loop's exception handler is given from now on."""
+    errors: list[dict[str, Any]] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _, context: errors.append(context))
+    return errors
 
 
 def has_received(scenario: Path, method: str) -> bool:
@@ -375,6 +383,29 @@ async def test_a_model_kiro_doesnt_know_ends_the_turn_in_error_naming_it(tmp_pat
 
     [error] = [event for event in events if isinstance(event, ErrorOccurred)]
     assert "no-such-model" in error.message
+
+
+async def test_a_failed_prompt_leaves_asyncio_no_unretrieved_error_to_log(tmp_path: Path) -> None:
+    errors = record_loop_errors()
+    runner, _ = make_runner(tmp_path, transcript="outage.jsonl")
+    events = await run_agent(runner, launch_of(CODER))
+    gc.collect()
+
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "error"
+    assert errors == []
+
+
+async def test_kiro_exiting_mid_prompt_leaves_asyncio_no_unretrieved_error_to_log(
+    tmp_path: Path,
+) -> None:
+    errors = record_loop_errors()
+    exit_at = index_of(recorded("plain.jsonl"), "session/prompt") + 1
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl", exit_at=exit_at, exit=3)
+    with pytest.raises(Crashed):
+        await run_agent(runner, launch_of(CODER))
+    gc.collect()
+
+    assert errors == []
 
 
 async def test_kiro_exiting_before_answering_the_prompt_crashes_with_its_stderr(
