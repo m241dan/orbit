@@ -3,11 +3,11 @@ accepted ended wakes the planner once, with what landed and what failed, until i
 done or auto stops a runaway run, with fakes for the work commands, the work lane and the
 planner."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import get_args
 
-from orbit.agent.application.autopilot import Autopilot, AutopilotParts
+from orbit.agent.application.autopilot import Autopilot
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.autopilot import (
     NO_CARRIED,
@@ -39,6 +39,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskStatus,
 )
+from tests.autopilot_fakes import autopilot_parts
 from tests.loop_quiet import quiet_within
 
 LIMITED = RuntimeStop("claude", Failure("usage_limit"))
@@ -156,14 +157,10 @@ def phases(
         if saves is not None:
             saves.append(None)
 
-    parts = AutopilotParts(
-        board,
-        handle,
-        FakeLane(),
-        lambda: depths[-1],
-        lambda: None,
-        post,
-        seat.carry_on,
+    parts = replace(
+        autopilot_parts(board, handle, FakeLane(), post),
+        depth=lambda: depths[-1],
+        carry_on=seat.carry_on,
         carrying_on=seat.carrying_on,
         pause=pause or LimitPause(),
         announce=announced.append,

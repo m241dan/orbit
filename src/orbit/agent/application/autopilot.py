@@ -5,7 +5,7 @@ with the tasks it accepted ended, orbit wakes the planner for the next phase, sa
 done, or stops a runaway run."""
 
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol, assert_never
 
@@ -91,33 +91,6 @@ class WorkLaneState(Protocol):
     def paused(self) -> Paused | None: ...
 
 
-def _carry_on_nowhere(note: str) -> None:
-    """Carry on no turn."""
-
-
-def _drop_no_carry_ons() -> bool:
-    """Drop no turn carrying on; there was none."""
-    return False
-
-
-def _carry_on_none() -> bool:
-    """No turn carrying on waits or runs."""
-    return False
-
-
-def _post_nowhere(event: Event) -> None:
-    """Publish nothing."""
-
-
-def _fetch_no_usage() -> UsageChanged | None:
-    """No usage fetched."""
-    return None
-
-
-async def _save_nothing() -> None:
-    """Save nothing."""
-
-
 def _word_stop(stop: StopAuto) -> tuple[Notice, AutoEnded]:
     """The notice and the event saying auto stopped as ``stop`` says."""
     notice = Notice(message=word_stopped(stop.outcome, stop.phases))
@@ -143,14 +116,14 @@ class AutopilotParts:
     depth: Callable[[], PlannerDepth]
     check: Callable[[], None]
     post: Callable[[Event], Awaitable[None]]
-    carry_on: Callable[[str], None] = _carry_on_nowhere
-    drop_carry_ons: Callable[[], bool] = _drop_no_carry_ons
-    carrying_on: Callable[[], bool] = _carry_on_none
-    pause: LimitPause = field(default_factory=LimitPause)
-    usage: Callable[[], UsageChanged | None] = _fetch_no_usage
-    outages: Outages = field(default_factory=Outages)
-    announce: Callable[[Event], None] = _post_nowhere
-    save: Callable[[], Awaitable[None]] = _save_nothing
+    carry_on: Callable[[str], None]
+    drop_carry_ons: Callable[[], bool]
+    carrying_on: Callable[[], bool]
+    pause: LimitPause
+    usage: Callable[[], UsageChanged | None]
+    outages: Outages
+    announce: Callable[[Event], None]
+    save: Callable[[], Awaitable[None]]
 
 
 class Autopilot:

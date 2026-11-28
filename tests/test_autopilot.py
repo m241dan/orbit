@@ -4,10 +4,10 @@ fakes for the work commands, the work lane, the planner and the clock."""
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
-from orbit.agent.application.autopilot import AUTO_COMMAND_ID, Autopilot, AutopilotParts
+from orbit.agent.application.autopilot import AUTO_COMMAND_ID, Autopilot
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.autopilot import (
     CARRY_ON_CANCELLED_NOTE,
@@ -39,6 +39,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
+from tests.autopilot_fakes import autopilot_parts
 
 PROPOSED = ("4", "5")
 """The drafts the turn proposed; draft 3 is from an earlier turn."""
@@ -220,17 +221,14 @@ def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Pilot
         if halted[-1]:
             raise Refused(STORAGE_FAILED, HALTED_MESSAGE)
 
-    parts = AutopilotParts(
-        board,
-        commands.handle,
-        work,
-        lambda: depths[-1],
-        check,
-        post,
-        seat.carry_on,
-        seat.drop_carry_ons,
-        seat.carrying_on,
-        clock.pause,
+    parts = replace(
+        autopilot_parts(board, commands.handle, work, post),
+        depth=lambda: depths[-1],
+        check=check,
+        carry_on=seat.carry_on,
+        drop_carry_ons=seat.drop_carry_ons,
+        carrying_on=seat.carrying_on,
+        pause=clock.pause,
         outages=outages,
     )
     pilot = Autopilot(parts)
@@ -725,9 +723,7 @@ async def test_an_autopilot_without_a_seat_ends_its_wait_dropping_nothing() -> N
     async def post(event: Event) -> None:
         posted.append(event)
 
-    parts = AutopilotParts(
-        board, FakeCommands(board).handle, FakeLane(), lambda: "auto", lambda: None, post
-    )
+    parts = autopilot_parts(board, FakeCommands(board).handle, FakeLane(), post)
     await Autopilot(parts).turn_ended(EndedTurn(PLANNER, "error", (), error="Boom."))
     assert posted == []
 
@@ -739,13 +735,8 @@ async def test_an_autopilot_without_a_seat_counts_no_carry_on_turn_as_pending() 
     async def post(event: Event) -> None:
         pass
 
-    parts = AutopilotParts(
-        board,
-        FakeCommands(board).handle,
-        FakeLane(),
-        lambda: "auto",
-        lambda: None,
-        post,
+    parts = replace(
+        autopilot_parts(board, FakeCommands(board).handle, FakeLane(), post),
         announce=announced.append,
     )
     autopilot = Autopilot(parts)

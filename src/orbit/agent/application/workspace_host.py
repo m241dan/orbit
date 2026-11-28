@@ -725,20 +725,20 @@ class WorkspaceHost:
         """What carries out the planner's auto depth, through the work commands, its waits to
         carry on a cut-off turn timed as the work lane's pauses are."""
         parts = AutopilotParts(
-            self._board,
-            lambda command, command_id: self._commands.handle(command, command_id),
-            self._turns,
-            lambda: self._settings.depth_in_effect,
-            self._halt.check,
-            self._events.put,
-            lambda note: self._seats.planner.carry_on(note),
-            lambda: self._seats.planner.drop_carry_ons(),
-            lambda: self._seats.planner.carrying_on,
-            self._desk.agents.pause if self._desk else LimitPause(),
-            lambda: self.latest_usage(),
-            self._outages,
-            self._events.put_nowait,
-            self._save,
+            board=self._board,
+            handle=lambda command, command_id: self._commands.handle(command, command_id),
+            lane=self._turns,
+            depth=lambda: self._settings.depth_in_effect,
+            check=self._halt.check,
+            post=self._events.put,
+            carry_on=lambda note: self._seats.planner.carry_on(note),
+            drop_carry_ons=lambda: self._seats.planner.drop_carry_ons(),
+            carrying_on=lambda: self._seats.planner.carrying_on,
+            pause=self._desk.agents.pause if self._desk else LimitPause(),
+            usage=lambda: self.latest_usage(),
+            outages=self._outages,
+            announce=self._events.put_nowait,
+            save=self._save,
         )
         return Autopilot(parts)
 

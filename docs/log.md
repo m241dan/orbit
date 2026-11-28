@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- [The auto depth](planning/auto-depth.md): every part of `AutopilotParts` is required, with no do-nothing defaults, so a builder that leaves one out fails to type-check; `WorkspaceHost` passes them by name, and the tests build theirs with `autopilot_parts` in `tests/autopilot_fakes.py`. Nothing changes in how auto behaves.
 - [Architecture](development/architecture.md): which task statuses haven't settled yet (running, verifying, pending) is defined once, as `UNSETTLED_STATUSES` in `orbit.protocol`; the backend's `board.WAITING` and `orbit overview`'s `task_landing.UNFINISHED` are now that set, so the two sides can't disagree.
 - [The conversation's tabs](tasks/tabs.md): the tab bar's labels and the feed's speaker names number their roles with one rule, `number_by_role` in `orbit.tui.view.tabs`, in place of a copy each; every label reads as before.
 - [Architecture](development/architecture.md): `noun` and `counted` move into `orbit.wording`, replacing the copies in `orbit.agent.domain.wording` (gone) and `orbit.tui.view.common`, and the hand-written plurals of phases, bundle tasks, CPUs, days left, accepted tasks and blocking findings use them; every message reads as before.
