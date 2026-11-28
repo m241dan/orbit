@@ -179,6 +179,37 @@ async def test_a_plain_turn_replies_and_completes_with_kiros_credits(tmp_path: P
     ]
 
 
+class Clock:
+    """Stands in for the runner module's ``time``, its ``monotonic`` giving ``instants`` in turn."""
+
+    def __init__(self, *instants: float) -> None:
+        self.instants = iter(instants)
+
+    def monotonic(self) -> float:
+        return next(self.instants)
+
+
+def without_elapsed_time(line: dict[str, Any]) -> dict[str, Any]:
+    """``line``, less the ``elapsedTime`` of the turn's completion it may carry."""
+    text = json.dumps(line).replace('"elapsedTime": 1140, ', "")
+    edited: dict[str, Any] = json.loads(text)
+    return edited
+
+
+async def test_a_completion_without_kiros_elapsed_time_takes_the_prompts_own_time(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lines = [without_elapsed_time(line) for line in recorded("plain.jsonl")]
+    assert "elapsedTime" not in json.dumps(lines)
+    monkeypatch.setattr(kiro_acp_runner, "time", Clock(100.0, 102.5))
+    runner, _ = make_runner(tmp_path, messages=lines)
+    events = await run_agent(runner, launch_of(CODER, cwd=str(tmp_path)))
+
+    finished = events[-1]
+    assert isinstance(finished, TurnFinished) and finished.reason == "completed"
+    assert finished.usage == Usage(credits=PLAIN_CREDITS, duration_ms=2500)
+
+
 async def test_kiro_runs_on_v3_in_a_session_of_the_agents_own_config(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
     launch = launch_of(CODER, cwd=str(tmp_path))
@@ -314,6 +345,16 @@ async def test_kiro_exiting_before_answering_the_prompt_crashes_with_its_stderr(
     with pytest.raises(Crashed, match=r"^boom$"):
         await run_agent(runner, launch_of(CODER))
     assert configs(tmp_path) == []
+
+
+async def test_kiro_exiting_mid_prompt_without_stderr_crashes_naming_its_status(
+    tmp_path: Path,
+) -> None:
+    exit_at = index_of(recorded("plain.jsonl"), "session/prompt") + 1
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl", exit_at=exit_at, exit=3)
+    with pytest.raises(Crashed) as raised:
+        await run_agent(runner, launch_of(CODER))
+    assert str(raised.value) == "kiro-cli exited with status 3"
 
 
 async def test_unexpected_output_mid_prompt_fails_the_turn_and_stops_kiro(tmp_path: Path) -> None:
