@@ -206,19 +206,25 @@ PlannerTurn = Literal["prompted", "wake_up"]
 """The planner turn the goal waits on: a ``wake_up`` turn, as a phase finished, or one
 ``prompted`` otherwise."""
 
+CarryOnWait = Literal["waiting", "none"]
+"""Whether a planner turn a usage limit or an outage cut off is ``waiting`` to carry on, its wait
+not ended or its drafts remembered, or ``none`` is."""
+
 
 @dataclass(frozen=True)
 class Goal:
     """Where the auto depth's goal stands: how many phases ``finished`` with a wake-up, how many
     of them ``in_a_row`` since the user's last message or auto's last stop, the tasks auto
     accepted that the next wake-up waits for, ``armed``, in order, the ``summary`` the planner
-    marked the goal done with, if it did, and the planner ``turn`` it waits on."""
+    marked the goal done with, if it did, the planner ``turn`` it waits on, and the summary a
+    cut-off turn marked it done with, ``held`` until the turn carrying that one on completes."""
 
     finished: int = 0
     in_a_row: int = 0
     armed: tuple[str, ...] = ()
     summary: str | None = None
     turn: PlannerTurn = "prompted"
+    held: str | None = None
 
 
 @dataclass(frozen=True)
@@ -256,10 +262,17 @@ def arm_goal(goal: Goal, task_ids: Sequence[str]) -> Goal:
     return replace(goal, armed=tuple(dict.fromkeys((*goal.armed, *task_ids))))
 
 
-def mark_done(goal: Goal, turn: EndedTurn) -> Goal:
-    """``goal`` once ``turn`` ended: marked done with its summary if it called
-    ``finish_goal``."""
-    return goal if turn.done is None else replace(goal, summary=turn.done)
+def mark_done(goal: Goal, turn: EndedTurn, decision: AutoDecision) -> Goal:
+    """``goal`` once ``turn`` ended, ``decision`` saying what became of its drafts: marked done
+    with the summary it, or the cut-off turn it carried on, called ``finish_goal`` with, if it
+    completed; that summary held while it's cut off and carrying on, and dropped if it ended
+    otherwise, as only a turn that completed has its drafts accepted."""
+    done = goal.held if turn.done is None else turn.done
+    if isinstance(decision, CarryOn):
+        return replace(goal, held=done)
+    if turn.reason != "completed" or done is None:
+        return replace(goal, held=None)
+    return replace(goal, summary=done, held=None)
 
 
 def hear_message(goal: Goal) -> Goal:
@@ -268,7 +281,7 @@ def hear_message(goal: Goal) -> Goal:
     first."""
     if goal.summary is not None:
         return Goal()
-    return replace(goal, in_a_row=0, turn="prompted")
+    return replace(goal, in_a_row=0, turn="prompted", held=None)
 
 
 def stop_auto(outcome: StopOutcome, phases: int) -> StopAuto:
@@ -296,13 +309,16 @@ def _is_planning_nothing(goal: Goal, turn: EndedTurn, decision: AutoDecision) ->
     return turn.reason == "completed" and not has_drafts and goal.summary is None
 
 
-def decide_idle(goal: Goal, tasks: Sequence[TaskState]) -> IdleDecision | None:
+def decide_idle(
+    goal: Goal, tasks: Sequence[TaskState], carry_on: CarryOnWait = "none"
+) -> IdleDecision | None:
     """What to do as the session is idle with ``tasks`` on the board: once none waits, as every
     task ``goal`` armed has ended, say the goal is done if the planner marked it so, counting the
     phase its armed tasks make; stop auto if none of the phase's tasks landed, or at the phase
-    cap; or wake the planner with the note on that phase. None while a task waits, or with
-    nothing armed and the goal not done."""
-    if not _is_due(goal, tasks):
+    cap; or wake the planner with the note on that phase. None while a task waits, while a
+    cut-off planner turn is ``waiting`` to ``carry_on``, as the turn carrying it on decides
+    first, or with nothing armed and the goal not done."""
+    if carry_on == "waiting" or not _is_due(goal, tasks):
         return None
     phases = goal.finished + 1 if goal.armed else goal.finished
     if goal.summary is not None:

@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, a planner turn that calls `finish_goal` marks the goal done only if it
+  completes: one cut off by a usage limit or an outage holds the summary until the turn carrying
+  it on completes, and one that ends otherwise marks nothing. While a cut-off turn waits to carry
+  on, the session going idle neither wakes the planner nor ends the goal (`mark_done`,
+  `decide_idle`, `Autopilot.note_idle`; [The auto depth](planning/auto-depth.md),
+  [Conversations](protocol/conversations.md)).
+
 - At the `auto` depth, orbit now stops a runaway run instead of waking the planner: after 10
   phases in a row with no message from you, after a phase that landed nothing, and after a
   wake-up turn that planned nothing without calling `finish_goal`, each with a notice naming why

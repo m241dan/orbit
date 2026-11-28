@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.runtimes import Failure
+from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import (
     HANDLED,
     PLANNER,
@@ -21,6 +23,8 @@ from orbit.protocol import (
     TaskSpec,
     TaskStatus,
 )
+
+LIMITED = RuntimeStop("claude", Failure("usage_limit"))
 
 CHECK = (
     "Check the goal against its definition of done: plan the next phase, or call finish_goal if"
@@ -52,6 +56,12 @@ class Phases:
         """End a completed planner turn that proposed the drafts ``proposed``, marking the goal
         done with ``done`` if given."""
         await self.autopilot.turn_ended(EndedTurn(PLANNER, "completed", proposed, done=done))
+
+    async def cut_off(self, *proposed: str, done: str | None = None) -> None:
+        """End a planner turn that proposed the drafts ``proposed``, marking the goal done with
+        ``done`` if given, cut off by the usage limit, so it waits to carry on."""
+        turn = EndedTurn(PLANNER, "error", proposed, stop=LIMITED, done=done)
+        await self.autopilot.turn_ended(turn)
 
     def finish(self, *task_ids: str, status: TaskStatus = "completed", reason: str = "") -> None:
         """End the tasks ``task_ids`` at ``status`` for ``reason``."""
@@ -386,3 +396,69 @@ async def test_after_the_cap_a_message_carries_on_counting_afresh_toward_it() ->
     assert run.woken[-1] == f"Phase 19 has finished. Landed: More. {CHECK}"
     await run.run_phase()
     assert run.ended()[-1] == AutoEnded(outcome="phase_cap", phases=20, summary="")
+
+
+async def test_a_done_turn_cut_off_ends_the_goal_once_after_the_carried_on_turn() -> None:
+    run = phases()
+    await run.end("1")
+    run.finish("1")
+    run.autopilot.note_idle()
+    await run.cut_off("2", done="Built.")
+    run.autopilot.note_idle()
+    assert (run.ended(), run.notices()) == ([], [])
+    await run.end()
+    run.autopilot.note_idle()
+    assert run.ended() == []
+    run.finish("2")
+    run.autopilot.note_idle()
+    run.autopilot.note_idle()
+    assert run.ended() == [AutoEnded(outcome="done", phases=2, summary="Built.")]
+    assert len(run.woken) == 1
+
+
+async def test_a_done_turn_that_was_cancelled_doesnt_mark_the_goal_done() -> None:
+    run = phases()
+    await run.end("1")
+    run.finish("1")
+    run.autopilot.note_idle()
+    await run.autopilot.turn_ended(EndedTurn(PLANNER, "cancelled", (), done="Built."))
+    run.autopilot.note_idle()
+    assert run.ended() == []
+
+
+async def test_a_done_turn_cut_off_then_cancelled_doesnt_mark_the_goal_done() -> None:
+    run = phases()
+    await run.end("1")
+    run.finish("1")
+    run.autopilot.note_idle()
+    await run.cut_off("2", done="Built.")
+    await run.autopilot.note_cancelled([PLANNER])
+    run.autopilot.note_idle()
+    assert run.ended() == []
+
+
+async def test_a_phase_ending_while_a_carry_on_waits_wakes_after_the_carried_on_turn() -> None:
+    run = phases()
+    await run.end("1")
+    await run.cut_off("2")
+    run.finish("1")
+    run.autopilot.note_idle()
+    assert run.woken == []
+    await run.end()
+    run.autopilot.note_idle()
+    assert run.woken == []
+    run.finish("2")
+    run.autopilot.note_idle()
+    assert run.woken == [f"Phase 1 has finished. Landed: Task 1; Task 2. {CHECK}"]
+
+
+async def test_the_wake_up_held_by_a_carry_on_comes_at_the_first_idle_after_its_turn() -> None:
+    run = phases()
+    await run.end("1")
+    await run.cut_off()
+    run.finish("1")
+    run.autopilot.note_idle()
+    assert run.woken == []
+    await run.end()
+    run.autopilot.note_idle()
+    assert run.woken == [f"Phase 1 has finished. Landed: Task 1. {CHECK}"]

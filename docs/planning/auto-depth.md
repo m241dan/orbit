@@ -117,7 +117,10 @@ verifying, and the session is idle, with nothing running in any lane, no review,
 turn and no verified work waiting on a merge hold, orbit wakes the planner. The fixes reviews
 queue and the work a merge hold kept waiting land first, as they keep the session busy; a
 wake-up due while a planner turn runs waits for that turn to end, and comes only if the session
-is still idle then. The planner hears, in a turn of its own at the end of its line, as a
+is still idle then. While a turn cut off by a limit or an outage waits to carry on, its wait not
+ended or its drafts remembered, the session going idle decides nothing, neither a wake-up nor
+the goal's end nor a stop: the turn carrying it on comes first, and the first idle after it
+ends decides as usual. The planner hears, in a turn of its own at the end of its line, as a
 carried-on turn does:
 
 `Phase 1 has finished. Landed: Add the flag; Document it. Failed: Add tests (Gave up: blocked).
@@ -140,8 +143,11 @@ runaway run](#stopping-a-runaway-run)).
 ### Ending the goal
 
 The planner marks the goal done with `finish_goal(summary)` (see [The planner's
-drafts](drafts.md)). From then on orbit doesn't wake it. Once the session is idle, with the
-drafts accepted from the same turn run and ended, orbit says `Auto: the goal is done after 2
+drafts](drafts.md)), in a turn that completes. A turn that calls it and ends `cancelled`,
+`max_steps` or `error` marks nothing, as its drafts aren't accepted; one cut off by a usage
+limit or an outage holds the summary until the turn carrying it on ends, which marks the goal
+done if it completes and drops the summary otherwise. From then on orbit doesn't wake it. Once
+the session is idle, with the drafts accepted from the same turn run and ended, orbit says `Auto: the goal is done after 2
 phases.`, followed by the summary, and publishes `AutoEnded(outcome="done", phases=2,
 summary=…)` to the connections viewing the session (see [Conversations](../protocol/conversations.md)).
 The phases counted include the one the done turn's own drafts make. A message to the planner

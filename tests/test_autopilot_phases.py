@@ -96,10 +96,68 @@ def test_arming_adds_the_tasks_each_once_in_order() -> None:
     assert arm_goal(Goal(armed=("1", "2")), ("2", "3")) == Goal(armed=("1", "2", "3"))
 
 
-def test_a_turn_calling_finish_goal_marks_the_goal_done_and_another_leaves_it() -> None:
-    goal = Goal(armed=("1",))
-    assert mark_done(goal, EndedTurn(PLANNER, "completed", (), done="Built.")).summary == "Built."
-    assert mark_done(goal, EndedTurn(PLANNER, "completed", ())) == goal
+LIMITED = RuntimeStop("claude", Failure("usage_limit"))
+
+
+@pytest.mark.parametrize(
+    ("goal", "turn", "decision", "marked"),
+    [
+        (
+            Goal(armed=("1",)),
+            EndedTurn(PLANNER, "completed", (), done="Built."),
+            LeaveDrafts(),
+            Goal(armed=("1",), summary="Built."),
+        ),
+        (
+            Goal(armed=("1",)),
+            EndedTurn(PLANNER, "completed", ("2",), done="Built."),
+            AcceptDrafts(("2",)),
+            Goal(armed=("1",), summary="Built."),
+        ),
+        (
+            Goal(armed=("1",)),
+            EndedTurn(PLANNER, "completed", ()),
+            LeaveDrafts(),
+            Goal(armed=("1",)),
+        ),
+        (
+            Goal(),
+            EndedTurn(PLANNER, "error", ("2",), stop=LIMITED, done="Built."),
+            CarryOn(LIMITED, ("2",)),
+            Goal(held="Built."),
+        ),
+        (
+            Goal(held="Built."),
+            EndedTurn(PLANNER, "error", (), stop=LIMITED),
+            CarryOn(LIMITED, ("2",)),
+            Goal(held="Built."),
+        ),
+        (
+            Goal(held="Built."),
+            EndedTurn(PLANNER, "completed", ()),
+            AcceptDrafts(("2",)),
+            Goal(summary="Built."),
+        ),
+        (
+            Goal(held="Built."),
+            EndedTurn(PLANNER, "cancelled", ()),
+            LeaveDrafts("Not accepted."),
+            Goal(),
+        ),
+        (Goal(), EndedTurn(PLANNER, "cancelled", (), done="Built."), LeaveDrafts(), Goal()),
+        (Goal(), EndedTurn(PLANNER, "error", ("2",), done="Built."), LeaveDrafts(), Goal()),
+    ],
+)
+def test_only_a_turn_that_completed_marks_the_goal_done_and_a_cut_off_one_holds_it(
+    goal: Goal, turn: EndedTurn, decision: AutoDecision, marked: Goal
+) -> None:
+    assert mark_done(goal, turn, decision) == marked
+
+
+def test_nothing_is_decided_while_a_cut_off_turn_waits_to_carry_on() -> None:
+    goal = Goal(armed=("1",), summary="Built.")
+    assert decide_idle(goal, [task("1", "completed")], "waiting") is None
+    assert decide_idle(Goal(armed=("1",)), [task("1", "completed")], "waiting") is None
 
 
 @pytest.mark.parametrize(
@@ -178,7 +236,8 @@ def test_a_message_after_the_goal_was_marked_done_starts_a_new_goal() -> None:
     assert hear_message(Goal(finished=3, in_a_row=3, summary="Built.")) == Goal()
 
 
-LIMITED = RuntimeStop("claude", Failure("usage_limit"))
+def test_a_message_drops_the_summary_held_for_a_cut_off_turn() -> None:
+    assert hear_message(Goal(finished=3, held="Built.")) == Goal(finished=3)
 
 
 @pytest.mark.parametrize(

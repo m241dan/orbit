@@ -55,7 +55,7 @@ press ctrl+x to stop it first.`
 ## The auto depth's goal ending or stopping
 
 At the `auto` depth (see [The auto depth](../planning/auto-depth.md)), when the planner has
-marked the goal done with `finish_goal` and the session is idle, the backend publishes `Notice`
+marked the goal done with `finish_goal`, in a turn that completed, and the session is idle, the backend publishes `Notice`
 (`Auto: the goal is done after 2 phases.`, then the planner's summary) and
 `AutoEnded(outcome, phases, summary)` to the connections viewing the session: `outcome`, an
 `AutoOutcome`, is `done`, `phases` how many phases ran, and `summary` what the planner said of

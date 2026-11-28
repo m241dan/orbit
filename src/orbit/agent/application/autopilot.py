@@ -19,6 +19,7 @@ from orbit.agent.domain.autopilot import (
     AutoDecision,
     AutoStart,
     CarryOn,
+    CarryOnWait,
     EndedTurn,
     EndGoal,
     Goal,
@@ -171,10 +172,10 @@ class Autopilot:
             return
         self._hear_from(turn)
         depth = self._parts.depth()
-        if depth == "auto":
-            self._goal = mark_done(self._goal, turn)
         drafts = {state.id for state in self._parts.board.drafts_of(PLANNER)}
         decision = decide_drafts(turn, depth, drafts, self._carried)
+        if depth == "auto":
+            self._goal = mark_done(self._goal, turn, decision)
         await self._settle(decision)
         await self._carry_out(decision, turn.error)
         if depth == "auto":
@@ -276,8 +277,10 @@ class Autopilot:
         """Act on the session being idle, nothing running nor waiting on a merge hold: once the
         tasks the wake-up waits for have ended, say the goal is done if the planner marked it so,
         stop auto if the phase landed nothing or reached the phase cap, or wake the planner for
-        the next phase; nothing at any depth but ``auto``."""
-        decision = decide_idle(self._goal, self._parts.board.tasks)
+        the next phase; nothing at any depth but ``auto``, nor while a cut-off turn waits to
+        carry on, its wait not ended or its drafts remembered."""
+        carry_on: CarryOnWait = "waiting" if self._waiting or self._carried else "none"
+        decision = decide_idle(self._goal, self._parts.board.tasks, carry_on)
         if decision is not None and self._parts.depth() == "auto":
             self._carry_out_idle(decision)
 
