@@ -33,6 +33,7 @@ from orbit.tui.tasks import TaskList
 from orbit.tui.transcript import Transcript
 from orbit.tui.transcript_log import TranscriptLog
 from orbit.tui.view.actions import carrying
+from orbit.tui.view.auto_end import ToastSeverity
 from orbit.tui.view.frontend import Frontend, Parts, Saved
 from orbit.tui.view.opening import Opening
 from orbit.tui.view.outcomes import Awaited
@@ -239,6 +240,12 @@ class OrbitApp(App[None], inherit_bindings=False):
 
     def warn(self, message: str) -> None:
         self.notify(message, severity="warning")
+
+    def show_toast(self, message: str, severity: ToastSeverity) -> None:
+        self.notify(message, severity=severity)
+
+    def ring_bell(self) -> None:
+        self.bell()
 
     def confirm(
         self, title: str, message: str, yes: str, then: Callable[[], Awaitable[object]]

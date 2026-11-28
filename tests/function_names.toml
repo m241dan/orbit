@@ -268,6 +268,7 @@ verbs = [
     "return",
     "review",
     "revoke",
+    "ring",
     "rewrite",
     "rotate",
     "route",

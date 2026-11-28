@@ -45,6 +45,7 @@ from orbit.protocol import (
 from orbit.tui.view.actions import ActionName, action
 from orbit.tui.view.agents import AgentsList
 from orbit.tui.view.approvals import ApprovalQueue, ApprovalsView
+from orbit.tui.view.auto_end import ToastSeverity
 from orbit.tui.view.commands import CommandDesk, Send
 from orbit.tui.view.common import EntryKind
 from orbit.tui.view.confirm import (
@@ -95,8 +96,8 @@ Choose = Callable[[Callable[[], Settings], Picked], None]
 
 
 class AppView(Protocol):
-    """What only the app itself does: show a warning, ask, open the task editor, label the
-    trigger keys, and follow which window is selected and what has the focus."""
+    """What only the app itself does: show a warning or a toast, ring the bell, ask, open the task
+    editor, label the trigger keys, and follow which window is selected and what has the focus."""
 
     @property
     def nothing_focused(self) -> bool:
@@ -115,6 +116,12 @@ class AppView(Protocol):
 
     def warn(self, message: str) -> None:
         """Warn the user with ``message``."""
+
+    def show_toast(self, message: str, severity: ToastSeverity) -> None:
+        """Show the user a toast saying ``message``, with ``severity``."""
+
+    def ring_bell(self) -> None:
+        """Ring the terminal bell."""
 
     def confirm(
         self, title: str, message: str, yes: str, then: Callable[[], Awaitable[object]]
@@ -305,7 +312,12 @@ class Frontend:
     def _hooks(self) -> AppHooks:
         app = self._app
         return AppHooks(
-            app.label_triggers, self.leave_closed_detail, app.unfocus_task_list, app.refresh_keys
+            app.label_triggers,
+            self.leave_closed_detail,
+            app.unfocus_task_list,
+            app.refresh_keys,
+            app.show_toast,
+            app.ring_bell,
         )
 
     @property

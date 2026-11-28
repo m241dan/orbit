@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Auto depth requirements
-status: in-progress
+status: done
 date: 2026-11-28
 ---
 

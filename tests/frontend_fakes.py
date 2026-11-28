@@ -18,6 +18,7 @@ from orbit.protocol import (
 from orbit.tracing import NoTelemetry, Telemetry
 from orbit.tui.view.actions import carrying
 from orbit.tui.view.agents import AgentsList
+from orbit.tui.view.auto_end import ToastSeverity
 from orbit.tui.view.common import EntryKind
 from orbit.tui.view.frontend import Frontend, Parts, Saved
 from orbit.tui.view.opening import Opening
@@ -93,11 +94,11 @@ class Prompt:
 
 
 class AppShell:
-    """What the app itself does for the frontend, as a test sees it: the warnings, questions,
-    task editors and usage breakdowns it showed, the trigger keys' labels, the window marked
-    selected, the windows entered, how often it took the focus away and refreshed the keys
-    shown. Nothing has the focus but the prompt while the user types in it, or another window a
-    test says has it."""
+    """What the app itself does for the frontend, as a test sees it: the warnings, toasts,
+    questions, task editors and usage breakdowns it showed, how often it rang the bell, the
+    trigger keys' labels, the window marked selected, the windows entered, how often it took the
+    focus away and refreshed the keys shown. Nothing has the focus but the prompt while the user
+    types in it, or another window a test says has it."""
 
     def __init__(self, prompt: Prompt, window: Window) -> None:
         self._prompt = prompt
@@ -105,6 +106,8 @@ class AppShell:
         self.focused: str | None = None
         self.sidebar_shown = True
         self.warnings: list[str] = []
+        self.toasts: list[tuple[str, ToastSeverity]] = []
+        self.bells = 0
         self.questions: list[tuple[str, str, str, Callable[[], Awaitable[object]]]] = []
         self.editors: list[tuple[TaskSpec | None, TaskChoices, Saved]] = []
         self.typed: list[SavedTask | None] = []  # What each editor opened starts from, if any.
@@ -126,6 +129,12 @@ class AppShell:
 
     def warn(self, message: str) -> None:
         self.warnings.append(message)
+
+    def show_toast(self, message: str, severity: ToastSeverity) -> None:
+        self.toasts.append((message, severity))
+
+    def ring_bell(self) -> None:
+        self.bells += 1
 
     def confirm(
         self, title: str, message: str, yes: str, then: Callable[[], Awaitable[object]]

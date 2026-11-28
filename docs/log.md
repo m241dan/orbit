@@ -2,6 +2,9 @@
 
 ## 2026-11-28
 
+- As the `auto` depth's goal ends, every TUI viewing the session shows a toast, news for a goal
+  done with its summary and a warning for each stop, and rings the terminal bell once
+  ([The auto depth](planning/auto-depth.md)).
 - The session is saved after the `auto` depth's goal changes as the session goes idle, after
   `ctrl+s` disarms the wake-up, and once more as orbit quits, after the work has stopped, so a
   goal that ended or stopped while idle no longer reopens and ends a second time

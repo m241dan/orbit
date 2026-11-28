@@ -13,6 +13,7 @@ from orbit.protocol import (
     AgentsChanged,
     ApprovalDecided,
     ApprovalRequested,
+    AutoEnded,
     BusyChanged,
     BusyLane,
     Catalog,
@@ -50,6 +51,7 @@ from orbit.protocol import (
     WorkspaceCloning,
 )
 from orbit.tui.view.approvals import HeldDecision, HeldRequest
+from orbit.tui.view.auto_end import ToastSeverity, word_auto_ended
 from orbit.tui.view.commands import CommandDesk
 from orbit.tui.view.events import (
     ANSWER_EVENTS,
@@ -230,13 +232,16 @@ class Handlers:
 class AppHooks:
     """What the router asks of the app itself: to ``label_triggers``' keys, to
     ``leave_closed_detail`` once the conversation's detail pane closed, to
-    ``unfocus_task_list`` if it has the focus, and to ``refresh_keys`` shown, as the holds on
-    merges change."""
+    ``unfocus_task_list`` if it has the focus, to ``refresh_keys`` shown, as the holds on
+    merges change, and to show a ``toast`` and ring the terminal ``bell``, as the auto depth's
+    goal ends."""
 
     label_triggers: Callable[[dict[str, str | None]], None]
     leave_closed_detail: Callable[[], None]
     unfocus_task_list: Callable[[], None]
     refresh_keys: Callable[[], None]
+    toast: Callable[[str, ToastSeverity], None]
+    bell: Callable[[], None]
 
 
 class EventRouter:
@@ -354,18 +359,33 @@ class EventRouter:
     def _render_session(self, event: SessionEvent) -> None:
         """Rule off a conversational role's conversation where it was reset, show a snapshot of
         the session viewed or a page of its history, follow a catalog, or follow the session's
-        hold on the repository; the auto depth's goal ended shows as the notice that comes with
-        it."""
+        hold on the repository, or tell the user the auto depth's goal ended, with a toast and
+        the bell, beside the notice that comes with it."""
         if isinstance(event, Snapshot):
             self._render_snapshot(event)
         elif isinstance(event, Catalog):
             self._render_catalog(event)
         elif isinstance(event, HistoryPage):
             self._handlers.pager.show(event)
-        elif in_group(event, OWNERSHIP_EVENTS):
+        else:
+            self._follow_session(event)
+
+    def _follow_session(self, event: OwnershipEvent | ConversationReset | AutoEnded) -> None:
+        """Follow the session's hold on the repository, rule off a conversational role's
+        conversation where it was reset, or tell the user the auto depth's goal ended."""
+        if in_group(event, OWNERSHIP_EVENTS):
             self._render_ownership(event)
         elif isinstance(event, ConversationReset):
             self._handlers.feed.append(*reset_entry(event.agent), event.agent)
+        else:
+            self._announce_auto_ended(event)
+
+    def _announce_auto_ended(self, event: AutoEnded) -> None:
+        """Show the toast saying the auto depth's goal ended as ``event`` says, and ring the
+        bell once."""
+        toast = word_auto_ended(event)
+        self._hooks.toast(toast.message, toast.severity)
+        self._hooks.bell()
 
     def _render_catalog(self, catalog: Catalog) -> None:
         """Label the trigger keys from ``catalog``, pin a tab for each tab its triggers name,

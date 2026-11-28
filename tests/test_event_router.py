@@ -91,6 +91,8 @@ def router_of(calls: Mock) -> EventRouter:
         calls.leave_closed_detail,
         calls.unfocus_task_list,
         calls.refresh_keys,
+        calls.toast,
+        calls.bell,
     )
     return EventRouter(panes, handlers, hooks)
 
@@ -217,8 +219,12 @@ def test_the_planners_depth_reaches_nothing_but_what_every_event_does() -> None:
     assert routed(PlannerDepthChanged(depth="product", in_effect="product")) == TRACKED
 
 
-def test_the_auto_depths_goal_ended_reaches_nothing_but_what_every_event_does() -> None:
-    assert routed(AutoEnded(outcome="done", phases=2, summary="Built.")) == TRACKED
+def test_the_auto_depths_goal_ended_shows_a_toast_then_rings_the_bell() -> None:
+    assert routed(AutoEnded(outcome="done", phases=2, summary="Built.")) == [
+        *TRACKED,
+        "toast",
+        "bell",
+    ]
 
 
 def test_consultations_reach_the_feed() -> None:
