@@ -290,7 +290,8 @@ body.presenting #present-progress { display: block; }
   <div class="chips" id="feature-chips"></div>
   <div class="cards" id="feature-cards">
     <article class="card" data-area="Planning"><span class="tag">Planning</span><h4>The planner</h4><p>One conversational agent per session that asks what it needs, then proposes small tasks as drafts you accept with <kbd>a</kbd>.</p><a href="planning/planner.md">planning/planner.md →</a></article>
-    <article class="card" data-area="Planning"><span class="tag">Planning</span><h4>Depth and plan records</h4><p>Technical, behaviour, product or autonomous depth sets which decisions reach you; each plan is kept as a numbered record in <code>docs/plans</code>.</p><a href="planning/index.md">planning/index.md →</a></article>
+    <article class="card" data-area="Planning"><span class="tag">Planning</span><h4>Depth and plan records</h4><p>Technical, behaviour, product, auto or autonomous depth sets which decisions reach you; each plan is kept as a numbered record in <code>docs/plans</code>.</p><a href="planning/index.md">planning/index.md →</a></article>
+    <article class="card" data-area="Planning"><span class="tag">Planning</span><h4>The auto depth</h4><p>Prompt once and steer after: the planner asks at most for the goal's definition of done, proposes in phases, and orbit accepts and runs each phase, waking the planner as it ends until the goal is done.</p><a href="planning/auto-depth.md">planning/auto-depth.md →</a></article>
     <article class="card" data-area="Planning"><span class="tag">Planning</span><h4>Consultants and reports</h4><p>The planner consults the experimenter, which runs code in a throwaway copy, and agents keep findings as Markdown reports (<kbd>ctrl+k</kbd>).</p><a href="planning/consultants.md">planning/consultants.md →</a></article>
     <article class="card" data-area="Tasks"><span class="tag">Tasks</span><h4>The task list and runs</h4><p><kbd>ctrl+r</kbd> runs tasks in order through the work lane; a seven-field editor, status icons, lane tags and reasons for failed tasks.</p><a href="tasks/index.md">tasks/index.md →</a></article>
     <article class="card" data-area="Tasks"><span class="tag">Tasks</span><h4>Worktrees and landing</h4><p>Agents work in the coder's worktree apart from your checkout; verified work is committed and merged onto your branch, and work that didn't land is kept.</p><a href="tasks/landing.md">tasks/landing.md →</a></article>
@@ -307,12 +308,14 @@ body.presenting #present-progress { display: block; }
     <article class="card" data-area="Skills"><span class="tag">Skills</span><h4>Skills</h4><p>Folders opening with a <code>SKILL.md</code>; twenty ship with orbit, projects override them file by file, and <code>[[skills]]</code> maps paths to skills.</p><a href="skills/index.md">skills/index.md →</a></article>
     <article class="card" data-area="Runtimes"><span class="tag">Runtimes</span><h4>Claude Code and Kiro</h4><p>Roles run on <code>claude</code> or <code>kiro-cli</code>, with a workspace level (none, read, write, shell), web access and only the tools their role allows.</p><a href="runtimes/index.md">runtimes/index.md →</a></article>
     <article class="card" data-area="Runtimes"><span class="tag">Runtimes</span><h4>Proxied MCP servers</h4><p>Projects declare external MCP servers; orbit proxies their tools to the roles that may use them and holds calls that need your approval.</p><a href="runtimes/mcp-servers.md">runtimes/mcp-servers.md →</a></article>
-    <article class="card" data-area="Serving"><span class="tag">Serving</span><h4><code>orbit serve</code></h4><p>The control plane on its own, serving many workspaces over a WebSocket, with TLS or mutual TLS, health endpoints and a container image.</p><a href="serving/index.md">serving/index.md →</a></article>
+    <article class="card" data-area="Serving"><span class="tag">Serving</span><h4><code>orbit serve</code></h4><p>The control plane on its own, serving many workspaces over a WebSocket, with TLS or mutual TLS, and <code>/healthz</code> and <code>/readyz</code> health endpoints.</p><a href="serving/index.md">serving/index.md →</a></article>
     <article class="card" data-area="Serving"><span class="tag">Serving</span><h4>Remote chats</h4><p><code>orbit chat --connect</code> or <code>--remote</code> joins a running control plane and reconnects when the link drops; <code>orbit status</code> shows what it's doing.</p><a href="serving/connecting.md">serving/connecting.md →</a></article>
+    <article class="card" data-area="Serving"><span class="tag">Serving</span><h4>The container stack</h4><p><code>deploy/setup.sh</code> and podman-compose run <code>orbit serve</code> behind nginx on loopback, serving a folder of projects at their own paths, with your sessions imported by <code>import-state.sh</code>.</p><a href="serving/container.md">serving/container.md →</a></article>
     <article class="card" data-area="Storage"><span class="tag">Storage</span><h4>Sessions and the store</h4><p>One SQLite database per user keeps every repository's sessions and event logs; sessions are locked, saved, backed up and restored.</p><a href="storage/index.md">storage/index.md →</a></article>
     <article class="card" data-area="TUI"><span class="tag">TUI</span><h4>The terminal UI</h4><p>A conversation timeline with tabs per role, the task list, verification and agents panes, vim-style keys and pickers for sessions and workspaces.</p><a href="tui/index.md">tui/index.md →</a></article>
     <article class="card" data-area="Protocol"><span class="tag">Protocol</span><h4>The orbit protocol</h4><p>Frontends send commands and read events in envelopes with sequence numbers and trace context; every command gets one accepted or refused outcome.</p><a href="protocol/index.md">protocol/index.md →</a></article>
     <article class="card" data-area="Telemetry"><span class="tag">Telemetry</span><h4>OpenTelemetry</h4><p>Optional spans from keypress to agent call, metrics derived from them, live gauges, and exporters to OTLP, the console or rotated JSON files.</p><a href="telemetry/index.md">telemetry/index.md →</a></article>
+    <article class="card" data-area="Telemetry"><span class="tag">Telemetry</span><h4>The observability stack</h4><p>Beside orbit in the compose stack: an OpenTelemetry Collector, Tempo, Prometheus, Loki and Grafana with a provisioned Orbit dashboard.</p><a href="telemetry/observability-stack.md">telemetry/observability-stack.md →</a></article>
     <article class="card" data-area="Tasks"><span class="tag">Tasks</span><h4><code>orbit overview</code></h4><p>Writes this very page from the command line, bootstrapping a docs bundle first where a project has none, handed to a running <code>orbit serve</code> or run in-process.</p><a href="tasks/overview-command.md">tasks/overview-command.md →</a></article>
   </div>
   <h3>A look at the TUI</h3>
@@ -356,7 +359,7 @@ body.presenting #present-progress { display: block; }
   <table>
     <thead><tr><th>Type</th><th>Holds</th><th>Where it lives in orbit</th></tr></thead>
     <tbody>
-      <tr><td><span class="type-badge t-domain">Domain</span></td><td>Decisions, rules, transformations; no I/O, time and randomness as parameters</td><td><code>orbit.agent.domain</code>, the plain functions of <code>orbit.tui.view</code>, <code>orbit.headless</code>'s <code>overview_progress</code>, <code>overview_policy</code> and <code>bundle_progress</code>, <code>orbit.protocol</code></td></tr>
+      <tr><td><span class="type-badge t-domain">Domain</span></td><td>Decisions, rules, transformations; no I/O, time and randomness as parameters</td><td><code>orbit.agent.domain</code>, the plain functions of <code>orbit.tui.view</code>, <code>orbit.headless</code>'s <code>overview_progress</code>, <code>overview_policy</code>, <code>bundle_progress</code> and <code>task_landing</code>, <code>orbit.protocol</code></td></tr>
       <tr><td><span class="type-badge t-app">Application</span></td><td>Workflows over ports, with fakes in tests</td><td><code>orbit.agent.application</code> (ports in <code>ports.py</code>), the controllers of <code>orbit.tui.view</code>, <code>orbit.headless.overview_run</code></td></tr>
       <tr><td><span class="type-badge t-ext">External</span></td><td>One thin adapter per outside system</td><td><code>orbit.agent.external</code>, <code>orbit.telemetry</code>, <code>orbit.client</code>, the Textual widgets of <code>orbit.tui</code></td></tr>
       <tr><td><span class="type-badge t-exec">Execution</span></td><td>How work runs: cancelling, shielding, background tasks, turn slots, threads</td><td><code>orbit.execution</code></td></tr>
@@ -390,7 +393,7 @@ body.presenting #present-progress { display: block; }
       <tr><td><code>benchmarks/</code></td><td>pytest-benchmark suites for the hot paths, run as the <code>bench</code> set every ten landings.</td></tr>
       <tr><td><code>docs/</code></td><td>The docs bundle in the Open Knowledge Format: an area per directory, one concept per file, plans and a log; this page and its sources in <code>overview-assets/</code>.</td></tr>
       <tr><td><code>schema/</code></td><td>The protocol's generated JSON Schema.</td></tr>
-      <tr><td><code>deploy/</code></td><td>The container image, its compose file and a smoke test across bases.</td></tr>
+      <tr><td><code>deploy/</code></td><td>The <code>Containerfile</code>, the podman-compose stack with nginx and the observability services, <code>setup.sh</code>, <code>import-state.sh</code> and a smoke test across bases.</td></tr>
       <tr><td><code>.orbit/</code></td><td>Orbit's own <code>config.toml</code>, the checks every change passes, and the project's skills, <code>layers</code> and <code>orbit</code>.</td></tr>
     </tbody>
   </table>
@@ -447,7 +450,7 @@ orbit config show   # every setting in effect, and where it's from</code></pre>
       <pre><code>orbit serve --add . --add ~/code/other
 orbit chat --connect ws://127.0.0.1:7433/
 orbit status</code></pre>
-      <p class="caption">TLS and mutual TLS with <code>orbit certs</code>; see <a href="serving/index.md">serving</a>.</p>
+      <p class="caption">TLS and mutual TLS with <code>orbit certs</code>; see <a href="serving/index.md">serving</a>. To host it in containers, run <code>deploy/setup.sh</code> then <code>podman-compose up -d</code> (see <a href="serving/container.md">hosting in a container</a>).</p>
     </div>
     <div class="step-card">
       <h3><span>5</span>Write this overview</h3>
@@ -594,7 +597,7 @@ uv run lizard src tests -w -C 6 -L 100</code></pre>
   const PARTS = {
     cli: { type: "Entry", title: "orbit.cli", text: "The composition root, and the only place the two sides are wired together. It plugs the external adapters into a WorkspaceHost, builds a ControlPlane around it and hands it to the TUI, running the backend on its own thread and event loop through ThreadedSession.", items: ["one module per command: chat, serve, status, overview, init, certs, config", "orbit serve hands the ControlPlane to ControlPlaneServer instead", "orbit chat --connect builds no backend: a WebSocketSession instead"] },
     tui: { type: "External + Application + Domain", title: "orbit.tui", text: "The Textual frontend. Its view package holds the decisions without importing Textual: the Frontend, the event router, the CommandDesk and a model per window; the widgets only lay out what the models return.", items: ["view: presentation rules and controllers", "widgets: transcript, tasks, agents, panels, pickers", "event_stream batches floods so the screen still repaints"] },
-    headless: { type: "Application + Domain", title: "orbit.headless", text: "Frontends without a user interface. write_overview runs orbit overview over a Connection port, speaking only the protocol, as the TUI does.", items: ["overview_progress: what each event means, the line printed, the exit code", "overview_policy: option conflicts and refused hand-offs", "bundle_progress: bootstrapping a docs bundle first"] },
+    headless: { type: "Application + Domain", title: "orbit.headless", text: "Frontends without a user interface. write_overview runs orbit overview over a Connection port, speaking only the protocol, as the TUI does.", items: ["overview_progress: what each event means, the line printed, the exit code", "overview_policy: option conflicts and refused hand-offs", "bundle_progress: bootstrapping a docs bundle first", "task_landing: when a followed task has settled"] },
     client: { type: "External", title: "orbit.client", text: "The frontends' side of a control plane in another process: a Session over a WebSocket that reconnects with backoff, resends its Hello with since, and reports the link's state.", items: ["read_token and accepts probe a control plane", "raises TokenRejected on a 401", "imports nothing of orbit's but the protocol"] },
     protocol: { type: "Domain (wire models)", title: "orbit.protocol", text: "Pydantic models: Commands in, Events out, the Session interface, envelopes with seq numbers, sessions, workspaces and trace context, and the transport's close codes. It imports no other orbit package.", items: ["names configured things, not built-in roles", "additive versioning with PROTOCOL_VERSION", "JSON Schema in schema/protocol.schema.json"] },
     agent: { type: "Backend", title: "orbit.agent", text: "The backend, in three layers that import only downwards, with no UI imports. One WorkspaceHost per workspace, behind a ControlPlane that frontends connect to.", items: ["external › application › domain", "orbit's own MCP server for its agents", "SQLite store for sessions and event logs"] },
@@ -622,18 +625,18 @@ uv run lizard src tests -w -C 6 -L 100</code></pre>
 
   /* ---------- Layout tree ---------- */
   const TREE = [
-    ["agent", "the backend", 46209, [
-      ["application", "workflows and their ports", 20017],
-      ["domain", "rules, no I/O", 14321],
-      ["external", "adapters; instructions/ and skills/ ship as data", 11530],
+    ["agent", "the backend", 47444, [
+      ["application", "workflows and their ports", 20672],
+      ["domain", "rules, no I/O", 14873],
+      ["external", "adapters; instructions/ and skills/ ship as data", 11556],
     ]],
-    ["tui", "the Textual frontend", 14937, [
-      ["view", "decisions, models and rules, no Textual", 11205],
-      ["*.py widgets", "widgets and modals that show the models, and the app", 3732],
+    ["tui", "the Textual frontend", 15026, [
+      ["view", "decisions, models and rules, no Textual", 11287],
+      ["*.py widgets", "widgets and modals that show the models, and the app", 3739],
     ]],
-    ["cli", "the composition root: one module per command", 3995],
-    ["protocol", "wire models, Session, Link, transport constants, schema", 3012],
-    ["headless", "orbit overview without a UI", 1181],
+    ["cli", "the composition root: one module per command", 4000],
+    ["protocol", "wire models, Session, Link, transport constants, schema", 3097],
+    ["headless", "orbit overview without a UI", 1296],
     ["telemetry", "OpenTelemetry adapter", 1067],
     ["client", "WebSocket session to a remote control plane", 865],
     ["execution", "how work runs: Background, SideBySide, TurnSlot, threads", 550],
@@ -641,7 +644,7 @@ uv run lizard src tests -w -C 6 -L 100</code></pre>
     ["profiling.py", "--profile and blocked-loop logs", 119],
     ["wording.py", "shared phrasing", 62],
   ];
-  const max = 46209;
+  const max = 47444;
   function row(name, desc, lines) {
     const w = Math.max(1, Math.round(Math.sqrt(lines / max) * 100));
     return `<span class="nm">${esc(name)}</span><span class="ds">${esc(desc)}</span><span class="bar"><i style="width:${w}%"></i><b>${lines.toLocaleString()}</b></span>`;
@@ -650,7 +653,7 @@ uv run lizard src tests -w -C 6 -L 100</code></pre>
     if (!kids) return `<div class="leaf">${row(name, desc, lines)}</div>`;
     return `<details${name === "agent" ? " open" : ""}><summary>${row(name + "/", desc, lines)}</summary>${kids.map(node).join("")}</details>`;
   }
-  $("#layout-tree").innerHTML = `<details open><summary>${row("src/orbit/", "the orbit package", 72257)}</summary>${TREE.map(node).join("")}</details>`;
+  $("#layout-tree").innerHTML = `<details open><summary>${row("src/orbit/", "the orbit package", 73786)}</summary>${TREE.map(node).join("")}</details>`;
 
   /* ---------- Reference search ---------- */
   const ref = $(".ref");
