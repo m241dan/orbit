@@ -90,6 +90,23 @@ def response_index(messages: list[dict[str, Any]], method: str) -> int:
     return next(i for i, message in enumerate(messages) if is_response(message, request_id))
 
 
+def update_index(messages: list[dict[str, Any]], kind: str) -> int:
+    """The index in ``messages`` of the first ``session/update`` whose update is ``kind``."""
+    return next(
+        i
+        for i, message in enumerate(messages)
+        if message.get("method") == "session/update"
+        and message["params"]["update"]["sessionUpdate"] == kind
+    )
+
+
+def prompt_response(fixture: Path) -> dict[str, Any]:
+    """The response Kiro sent to the first ``session/prompt`` in ``fixture``."""
+    messages = [line["message"] for line in lines(fixture)]
+    response: dict[str, Any] = messages[response_index(messages, "session/prompt")]
+    return response
+
+
 def connected_after(messages: list[dict[str, Any]], start: int) -> int:
     """The index in ``messages`` of the first status after ``start`` saying orbit's MCP server
     is connected."""
@@ -202,8 +219,10 @@ def test_a_rejected_permission_fails_the_tool_call() -> None:
         for update in updates(fixture)
         if update["sessionUpdate"] == "tool_call_update"
     ]
+    response = prompt_response(fixture)
     assert reply["result"] == {"outcome": {"outcome": "selected", "optionId": kinds["reject_once"]}}
     assert "failed" in statuses
+    assert response["result"]["stopReason"] == "end_turn"
 
 
 def test_a_cancelled_prompt_ends_in_a_cancelled_stop_reason() -> None:
@@ -214,29 +233,48 @@ def test_a_cancelled_prompt_ends_in_a_cancelled_stop_reason() -> None:
         for line in transcript
         if line["direction"] == "in" and line["message"].get("method") == "session/cancel"
     ]
-    response = messages[response_index(messages, "session/prompt")]
+    responded = response_index(messages, "session/prompt")
+    cancelled = first_index(messages, "session/cancel")
     assert cancels
-    assert response["result"]["stopReason"] == "cancelled"
+    assert update_index(messages, "agent_message_chunk") < cancelled < responded
+    assert messages[responded]["result"]["stopReason"] == "cancelled"
 
 
 def prompt_error(fixture: Path) -> dict[str, Any]:
     """The JSON-RPC error Kiro answered the prompt in ``fixture`` with."""
-    messages = [line["message"] for line in lines(fixture)]
-    error: dict[str, Any] = messages[response_index(messages, "session/prompt")]["error"]
+    error: dict[str, Any] = prompt_response(fixture)["error"]
     return error
 
 
+def display_errors(fixture: Path) -> list[str]:
+    """The error types of the errors Kiro's ``session_info_update`` updates in ``fixture`` ask
+    the client to display, in order."""
+    return [
+        update["_meta"]["kiro"]["displayError"]["errorType"]
+        for update in updates(fixture)
+        if update["sessionUpdate"] == "session_info_update"
+        and "displayError" in update.get("_meta", {}).get("kiro", {})
+    ]
+
+
 def test_an_outage_answers_the_prompt_with_a_server_error() -> None:
-    assert prompt_error(ACP / "outage.jsonl")["data"]["retryErrorType"] == "SERVER_ERROR"
+    assert prompt_error(ACP / "outage.jsonl")["data"] == {
+        "errorType": "ModelRegistryUnavailableError",
+        "retryErrorType": "SERVER_ERROR",
+    }
 
 
 def test_an_unknown_model_answers_the_prompt_with_an_error_naming_it() -> None:
-    assert "no-such-model" in json.dumps(prompt_error(ACP / "bad-model.jsonl"))
+    error = prompt_error(ACP / "bad-model.jsonl")
+    assert "no-such-model" in json.dumps(error)
+    assert error["data"]["errorType"] == "AgentModelPinUnservableError"
+    assert error["data"]["retryErrorType"] == "CLIENT_ERROR"
 
 
 def test_an_unreachable_orbit_server_fails_without_a_prompt() -> None:
     messages = [line["message"] for line in lines(ACP / "mcp-unreachable.jsonl")]
     assert any(is_orbit_status(message, "failed") for message in messages)
+    assert "mcp_connection_error" in display_errors(ACP / "mcp-unreachable.jsonl")
     assert all(message.get("method") != "session/prompt" for message in messages)
 
 
