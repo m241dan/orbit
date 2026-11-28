@@ -6,9 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from orbit.protocol import ACTIVE_STATUSES, TaskMerged, TaskState, TaskStatus
+from orbit.protocol import UNSETTLED_STATUSES, TaskMerged, TaskState, TaskStatus
 
-UNFINISHED: frozenset[TaskStatus] = ACTIVE_STATUSES | frozenset[TaskStatus]({"pending"})
+UNFINISHED: frozenset[TaskStatus] = UNSETTLED_STATUSES
 """The statuses of a task still to run or running; a caller counting drafts adds ``draft``."""
 
 Waiting = Literal["waiting", "not_waiting"]

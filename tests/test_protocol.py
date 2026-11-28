@@ -15,6 +15,7 @@ from orbit.protocol import (
     PLANNER_ORIGIN,
     REVIEW_ORIGIN,
     SUPER_REVIEW,
+    UNSETTLED_STATUSES,
     WORK_LANE,
     AcceptTask,
     ActivateSession,
@@ -585,3 +586,7 @@ def test_a_snapshot_without_depth_fields_reports_the_planners_default_depth() ->
         snapshot.planner_depth_in_effect,
         snapshot.planner_depth_default,
     ) == (None, DEFAULT_PLANNER_DEPTH, DEFAULT_PLANNER_DEPTH)
+
+
+def test_unsettled_statuses_are_pending_running_and_verifying() -> None:
+    assert frozenset({"running", "verifying", "pending"}) == UNSETTLED_STATUSES

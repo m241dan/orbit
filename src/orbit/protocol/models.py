@@ -265,6 +265,10 @@ TaskStatus = Literal[
 ACTIVE_STATUSES: frozenset[TaskStatus] = frozenset({"running", "verifying"})
 """Statuses of a task an agent is working on or orbit is verifying."""
 
+UNSETTLED_STATUSES: frozenset[TaskStatus] = ACTIVE_STATUSES | frozenset[TaskStatus]({"pending"})
+"""Statuses of a task that hasn't settled yet: still to run, running or being verified. Drafts
+aren't among them; a caller counting drafts adds ``draft``."""
+
 QueuedAs = Literal["task", "review"]
 """What orbit queued a task as: a ``review`` it booked into its review lane, reviewing work it
 picked (the commits that landed, or the codebase at one) and suggesting into a batch of its own,

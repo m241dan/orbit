@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- [Architecture](development/architecture.md): which task statuses haven't settled yet (running, verifying, pending) is defined once, as `UNSETTLED_STATUSES` in `orbit.protocol`; the backend's `board.WAITING` and `orbit overview`'s `task_landing.UNFINISHED` are now that set, so the two sides can't disagree.
 - [The conversation's tabs](tasks/tabs.md): the tab bar's labels and the feed's speaker names number their roles with one rule, `number_by_role` in `orbit.tui.view.tabs`, in place of a copy each; every label reads as before.
 - [Architecture](development/architecture.md): `noun` and `counted` move into `orbit.wording`, replacing the copies in `orbit.agent.domain.wording` (gone) and `orbit.tui.view.common`, and the hand-written plurals of phases, bundle tasks, CPUs, days left, accepted tasks and blocking findings use them; every message reads as before.
 - [The auto depth](planning/auto-depth.md): the wake-up note names each task by `extract_title`, the first line of its prompt that isn't blank, stripped, as the board does, so a prompt opening with a blank line no longer reads "Landed: ."; a test ties `StopOutcome` to the protocol's `AUTO_*` stop outcomes.

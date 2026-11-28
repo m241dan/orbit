@@ -15,6 +15,7 @@ from orbit.protocol import (
     PLANNER_ORIGIN,
     REVIEW_ORIGIN,
     UNKNOWN,
+    UNSETTLED_STATUSES,
     QueuedAs,
     TaskOrigin,
     TaskSpec,
@@ -26,7 +27,7 @@ from orbit.protocol import (
 )
 
 # Statuses of a task that's yet to finish: still to run, or running.
-WAITING: frozenset[TaskStatus] = ACTIVE_STATUSES | {"pending"}
+WAITING: frozenset[TaskStatus] = UNSETTLED_STATUSES
 # Statuses a run leaves alone; any other task is worth (another) run.
 SETTLED: frozenset[TaskStatus] = ACTIVE_STATUSES | {"draft", "completed", "unverified", "gave_up"}
 # Statuses of a fix that stopped short, whose work is still in the tree: it runs before any other
