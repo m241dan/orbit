@@ -23,6 +23,12 @@ NOT_JSON_FIRST = (
     "import os, sys; print('not json', flush=True); "
     "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])"
 )
+# Closes its stdin, says so in a notification, and waits with its stdout open.
+STDIN_CLOSED = (
+    "import os, signal; os.close(0); "
+    'print(\'{"jsonrpc": "2.0", "method": "closed", "params": {}}\', flush=True); '
+    "signal.pause()"
+)
 
 
 def recorded(name: str) -> list[dict[str, Any]]:
@@ -44,6 +50,16 @@ async def connected(
     tmp_path: Path, prefix: tuple[str, ...] = (), **scenario: Any
 ) -> AsyncIterator[AcpConnection]:
     """A connection to the ACP stand-in playing ``scenario``, run after ``prefix``."""
+    async with running(tmp_path, prefix, **scenario) as (_, connection):
+        yield connection
+
+
+@contextlib.asynccontextmanager
+async def running(
+    tmp_path: Path, prefix: tuple[str, ...] = (), **scenario: Any
+) -> AsyncIterator[tuple[asyncio.subprocess.Process, AcpConnection]]:
+    """The ACP stand-in's process playing ``scenario``, run after ``prefix``, and a connection
+    to it."""
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps(scenario))
     command = CliCommand(
@@ -55,7 +71,7 @@ async def connected(
     async with contextlib.AsyncExitStack() as stack:
         process = await started(stack, command, asyncio.subprocess.PIPE)
         async with AcpConnection.open(process) as connection:
-            yield connection
+            yield process, connection
 
 
 async def collected(connection: AcpConnection) -> list[dict[str, Any]]:
@@ -121,6 +137,30 @@ async def test_stdout_ending_before_the_response_raises_closed_and_ends_the_mess
             await acp.request("session/new", {})
 
     assert messages == again == []
+
+
+async def test_writing_to_an_agent_that_has_exited_raises_closed(tmp_path: Path) -> None:
+    async with running(tmp_path, exit_at=0) as (process, acp):
+        await asyncio.wait_for(process.wait(), timeout=10)
+        await collected(acp)
+        with pytest.raises(AcpClosed):
+            await acp.notify("session/cancel", {"sessionId": "s"})
+        with pytest.raises(AcpClosed):
+            await acp.request("session/new", {})
+
+
+async def test_a_notification_the_agent_cannot_take_raises_closed(tmp_path: Path) -> None:
+    async with connected(tmp_path, ("-c", STDIN_CLOSED)) as acp:
+        await anext(aiter(acp.messages()))
+        with pytest.raises(AcpClosed, match="session/cancel"):
+            await acp.notify("session/cancel", {"sessionId": "s"})
+
+
+async def test_a_request_the_agent_cannot_take_raises_closed(tmp_path: Path) -> None:
+    async with connected(tmp_path, ("-c", STDIN_CLOSED)) as acp:
+        await anext(aiter(acp.messages()))
+        with pytest.raises(AcpClosed, match="session/new"):
+            await acp.request("session/new", {})
 
 
 async def test_lines_that_arent_json_objects_are_skipped(tmp_path: Path) -> None:

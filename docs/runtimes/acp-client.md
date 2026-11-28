@@ -20,8 +20,9 @@ its stdout line by line in one task of its own, which leaving `open` stops.
 - `request(method, params)` sends a request with the next integer id and returns its response's
   `result`. An error response raises `AcpError`, carrying the error's `code`, `message` and `data`
   (empty when it has none); stdout ending first raises `AcpClosed`, as does a request made after it
-  has ended.
-- `notify(method, params)` sends a notification.
+  has ended or once the agent can no longer be written to, such as after it has exited.
+- `notify(method, params)` sends a notification, raising `AcpClosed` when the agent's stdout has
+  ended or it can no longer be written to.
 - `messages()` yields the agent's notifications in the order they arrive, and ends when its stdout
   does.
 

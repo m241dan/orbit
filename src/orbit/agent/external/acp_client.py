@@ -23,7 +23,8 @@ class AcpError(Exception):
 
 
 class AcpClosed(Exception):
-    """The agent's stdout ended before it answered a request."""
+    """The agent's stdout ended before it answered a request, or it can no longer be written
+    to."""
 
 
 def parse_line(raw: bytes) -> dict[str, Any] | None:
@@ -78,7 +79,7 @@ class AcpConnection:
         """The ``result`` of the agent's response to the request ``method`` with ``params``.
 
         Raises :class:`AcpError` when the agent answers with an error, and :class:`AcpClosed`
-        when its stdout ends first.
+        when its stdout ends first or it can no longer be written to.
         """
         if self._closed:
             raise AcpClosed(f"The agent's output ended before it answered {method}")
@@ -93,7 +94,13 @@ class AcpConnection:
             self._pending.pop(request_id, None)
 
     async def notify(self, method: str, params: dict[str, Any]) -> None:
-        """Send the notification ``method`` with ``params``."""
+        """Send the notification ``method`` with ``params``.
+
+        Raises :class:`AcpClosed` when the agent's stdout has ended or it can no longer be
+        written to.
+        """
+        if self._closed:
+            raise AcpClosed(f"The agent's output ended before {method} could be sent")
         await self._write({"method": method, "params": params})
 
     async def messages(self) -> AsyncIterator[dict[str, Any]]:
@@ -104,11 +111,17 @@ class AcpConnection:
         self._notifications.put_nowait(None)
 
     async def _write(self, message: dict[str, Any]) -> None:
-        """Write ``message`` as one JSON-RPC line, never interleaved with another."""
+        """Write ``message`` as one JSON-RPC line, never interleaved with another.
+
+        Raises :class:`AcpClosed` when the agent can no longer be written to.
+        """
         line = json.dumps({"jsonrpc": "2.0", **message}) + "\n"
         async with self._write_lock:
-            self._stdin.write(line.encode())
-            await self._stdin.drain()
+            try:
+                self._stdin.write(line.encode())
+                await self._stdin.drain()
+            except ConnectionError as error:
+                raise AcpClosed(f"The agent can't be sent {message['method']}") from error
 
     async def _read(self) -> None:
         """Route each message on the agent's stdout until it ends, then close the connection."""

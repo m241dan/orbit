@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- The [ACP client](runtimes/acp-client.md)'s `request` and `notify` raise `AcpClosed`, in place of `BrokenPipeError` or `ConnectionResetError`, when the agent can no longer be written to, such as after it has exited, and `notify` raises it once stdout has ended, as `request` does.
 - `tests/fake_acp.py` records each run's call in a file of its own, `SCENARIO.json.calls.<start>-<pid>`, so runs on one scenario that overlap no longer overwrite each other's records; `read_calls` gives them in start order, and tests pin the recorded argv, pid, cwd and environment (see [Kiro fixtures](development/kiro-fixtures.md#replaying-them)).
 - Added the [ACP client](runtimes/acp-client.md): `orbit.agent.external.acp_client.AcpConnection` sends JSON-RPC requests and notifications over an agent process's stdio and yields its notifications, raising `AcpError` for error responses and `AcpClosed` when stdout ends first.
 - Added `tests/fake_acp.py`, a stand-in ACP agent that replays the Kiro ACP fixtures to a client, exits 99 when the client strays from the transcript, and records what it received and the agent configs it was given (see [Kiro fixtures](development/kiro-fixtures.md#replaying-them)).
