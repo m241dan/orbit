@@ -474,6 +474,41 @@ async def test_a_resumed_conversation_gives_only_the_new_answer(tmp_path: Path) 
     assert not any("I've noted" in text for text in texts)
 
 
+async def test_a_resumed_conversation_notes_an_effort_its_new_configs_model_ignores(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, transcript="resume-second.jsonl")
+    runner.set_conversation("agent-3", SESSION_ID)
+    events = await converse(runner, launch_of(RESUMED, Settings(effort="high")))
+
+    assert notes(events) == [
+        "kiro's model claude-sonnet-4.5 ignores effort; coder runs without it."
+    ]
+
+
+async def test_a_resumed_conversation_notes_an_effort_its_loaded_model_ignores(
+    tmp_path: Path,
+) -> None:
+    haiku = '{"value": "claude-haiku-4.5", "name": "claude-haiku-4.5"}'
+    effortless = haiku.replace("}", ', "_meta": {"kiro": {"hasEffort": false}}}')
+    lines = [
+        json.loads(json.dumps(line).replace(haiku, effortless))
+        for line in recorded("resume-second.jsonl")
+        if "config_option_update" not in json.dumps(line)
+    ]
+    runner, _ = make_runner(tmp_path, messages=lines)
+    runner.set_conversation("agent-3", SESSION_ID)
+    events = await converse(runner, launch_of(RESUMED, Settings(effort="high")))
+
+    assert notes(events) == ["kiro's model claude-haiku-4.5 ignores effort; coder runs without it."]
+
+
+async def test_a_resumed_conversation_without_an_effort_notes_none(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="resume-second.jsonl")
+    runner.set_conversation("agent-3", SESSION_ID)
+    assert notes(await converse(runner, launch_of(RESUMED))) == []
+
+
 async def test_a_session_kiro_doesnt_have_fails_the_resume_without_a_prompt(
     tmp_path: Path,
 ) -> None:
