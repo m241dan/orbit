@@ -2,6 +2,7 @@
 client, refusing one that strays from it, and recording what the client sent."""
 
 import json
+import os
 import queue
 import signal
 import subprocess
@@ -13,6 +14,7 @@ from typing import IO, Any
 
 import pytest
 
+from tests.fake_acp import RECORDED_ENV, read_calls
 from tests.waiting import eventually_sync
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
@@ -24,9 +26,16 @@ CLIENT_ID_OFFSET = 100
 class Client:
     """A client of the fake running ``scenario``, reading what it writes on a thread of its own.
 
-    ``tmp_path`` is where the scenario file goes."""
+    ``tmp_path`` is where the scenario file goes, and ``cwd`` and ``env`` what the fake runs
+    in, the test's own when absent."""
 
-    def __init__(self, tmp_path: Path, scenario: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        tmp_path: Path,
+        scenario: dict[str, Any],
+        cwd: Path | None = None,
+        env: dict[str, str] | None = None,
+    ) -> None:
         self.scenario_path = tmp_path / "scenario.json"
         self.scenario_path.write_text(json.dumps(scenario))
         self.process = subprocess.Popen(
@@ -35,6 +44,8 @@ class Client:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            cwd=cwd,
+            env=env,
         )
         self.lines: queue.Queue[str] = queue.Queue()
         assert self.process.stdout is not None
@@ -83,10 +94,9 @@ class Client:
         return [json.loads(line) for line in iter_queue(self.lines)]
 
     def calls(self) -> list[dict[str, Any]]:
-        """The calls the fake recorded, none before it starts."""
-        path = Path(f"{self.scenario_path}.calls")
-        text = path.read_text() if path.exists() else ""
-        return [json.loads(line) for line in text.splitlines()]
+        """The calls the fakes on this scenario recorded, in start order, none before one
+        starts."""
+        return read_calls(self.scenario_path)
 
     def received(self) -> list[dict[str, Any]]:
         """The messages the fake has recorded receiving so far."""
@@ -284,3 +294,61 @@ def test_at_the_transcript_s_end_the_fake_stays_until_sent_sigterm(
     assert client.process.poll() is None
     client.process.send_signal(signal.SIGTERM)
     assert client.wait() == (0, "bye")
+
+
+def test_a_run_records_its_argv_pid_cwd_and_only_the_recorded_environment(
+    clients: list[Client], tmp_path: Path
+) -> None:
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    inherited = {name: value for name, value in os.environ.items() if name not in RECORDED_ENV}
+    env = {**inherited, "ORBIT_TEST_KEPT": "x", "ORBIT_TEST_UNRECORDED": "y"}
+    client = Client(tmp_path, {}, cwd=workdir, env=env)
+    clients.append(client)
+
+    eventually_sync(lambda: len(client.calls()) == 1)
+
+    call = client.calls()[0]
+    assert call["argv"] == ["acp", "--trust"]
+    assert call["cwd"] == str(workdir)
+    assert call["pid"] == client.process.pid
+    assert call["env"] == {"ORBIT_TEST_KEPT": "x"}
+
+
+def hello(name: str) -> dict[str, Any]:
+    """A notification the client sends, telling runs apart by ``name``."""
+    return {"jsonrpc": "2.0", "method": "hello", "params": {"name": name}}
+
+
+def test_runs_one_after_another_each_keep_their_own_record_in_start_order(
+    clients: list[Client], tmp_path: Path
+) -> None:
+    for name in ("first", "second"):
+        client = start(clients, tmp_path)
+        client.send(hello(name))
+        client.close()
+        client.wait()
+
+    calls = read_calls(tmp_path / "scenario.json")
+
+    assert [call["pid"] for call in calls] == [client.process.pid for client in clients]
+    assert [call["received"] for call in calls] == [[hello("first")], [hello("second")]]
+
+
+def test_runs_alive_at_once_each_keep_their_own_record(
+    clients: list[Client], tmp_path: Path
+) -> None:
+    first = start(clients, tmp_path)
+    eventually_sync(lambda: len(first.calls()) == 1)
+    second = start(clients, tmp_path)
+    eventually_sync(lambda: len(second.calls()) == 2)
+    first.send(hello("first"))
+    second.send(hello("second"))
+    first.send(hello("first again"))
+
+    eventually_sync(lambda: sum(len(call["received"]) for call in first.calls()) == 3)
+
+    assert [call["received"] for call in first.calls()] == [
+        [hello("first"), hello("first again")],
+        [hello("second")],
+    ]

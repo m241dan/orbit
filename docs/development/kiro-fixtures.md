@@ -87,6 +87,8 @@ exits 99. After each match it writes the `out` lines up to the next `in`, a reco
 carrying the id the client used; session ids stay as recorded. `ignore_cancel` takes a
 `session/cancel` without a word, and `exit_at` exits before that line, writing `stderr` and
 exiting with `exit`. At the transcript's end it stays alive, ignoring input, until stdin closes or
-SIGTERM comes, and then does the same. Each run appends a line to `SCENARIO.json.calls`, rewritten
-as messages arrive: its argv, pid, cwd, recorded environment, every message received, and the
+SIGTERM comes, and then does the same. Each run records its call in a file of its own,
+`SCENARIO.json.calls.<start>-<pid>`, replaced whole as messages arrive, so runs that overlap keep
+their own records: its argv, pid, cwd, recorded environment, every message received, and the
 agent configs in `agents_dir` that `session/new` or `session/set_mode` named, as they were then.
+`read_calls` in `tests/fake_acp.py` gives every run's record in the order the runs started.

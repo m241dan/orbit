@@ -15,16 +15,19 @@ the agent's is written as it is, and its reply is the next ``in``. With ``ignore
 ``session/cancel`` is taken without a word. On reaching line ``exit_at``, or once the transcript
 is done and stdin closes or SIGTERM comes, it writes ``stderr`` and exits with ``exit``.
 
-Each run appends ``{"argv", "pid", "cwd", "env", "received", "configs"}`` to
-``SCENARIO.json.calls``, rewriting it as messages arrive: ``received`` is every message the client
-sent, and ``configs`` the agent configs in ``agents_dir`` that ``session/new`` or
-``session/set_mode`` named, as they were then.
+Each run records ``{"argv", "pid", "cwd", "env", "received", "configs"}`` in a file of its own,
+``SCENARIO.json.calls.<start>-<pid>``, replacing it whole as messages arrive, so runs that overlap
+keep their own records: ``received`` is every message the client sent, and ``configs`` the agent
+configs in ``agents_dir`` that ``session/new`` or ``session/set_mode`` named, as they were then.
+``<start>`` is the run's monotonic start time, zero-padded, so ``read_calls`` gives the records in
+start order.
 """
 
 import json
 import os
 import signal
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import FrameType
@@ -45,12 +48,12 @@ MISMATCH = 99
 class Run:
     """This run's scenario, where its call is recorded, and what it has received so far.
 
-    ``scenario_path`` is the scenario file, ``scenario`` its contents, and ``earlier`` what the
-    calls file held before this run."""
+    ``scenario_path`` is the scenario file, ``scenario`` its contents, and ``record_path`` the
+    file this run's call is recorded in."""
 
     scenario_path: Path
     scenario: dict[str, Any]
-    earlier: str
+    record_path: Path
     record: dict[str, Any] = field(default_factory=dict)
     ids: dict[Any, Any] = field(default_factory=dict)
 
@@ -63,12 +66,22 @@ def load_transcript(scenario: dict[str, Any]) -> list[dict[str, Any]]:
     return [*replayed, *scenario.get("messages", [])]
 
 
+def record_path(scenario_path: Path, start_ns: int, pid: int) -> Path:
+    """The file the run started at ``start_ns`` with ``pid`` records its call in."""
+    return scenario_path.with_name(f"{scenario_path.name}.calls.{start_ns:020d}-{pid}")
+
+
+def read_calls(scenario_path: Path) -> list[dict[str, Any]]:
+    """The calls the runs of ``scenario_path`` have recorded, in the order they started."""
+    paths = sorted(scenario_path.parent.glob(f"{scenario_path.name}.calls.*"))
+    return [json.loads(path.read_text()) for path in paths]
+
+
 def save_record(run: Run) -> None:
-    """Rewrite the calls file with the earlier runs' calls and this one's as it is now."""
-    path = Path(f"{run.scenario_path}.calls")
-    staged = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    staged.write_text(run.earlier + json.dumps(run.record) + "\n")
-    os.replace(staged, path)
+    """Replace this run's record file with its record as it is now."""
+    staged = run.record_path.with_name(f".{run.record_path.name}.tmp")
+    staged.write_text(json.dumps(run.record) + "\n")
+    os.replace(staged, run.record_path)
 
 
 def named_config(message: dict[str, Any]) -> str | None:
@@ -168,11 +181,10 @@ def replay(run: Run, transcript: list[dict[str, Any]]) -> NoReturn:
 
 def start_run(scenario_path: Path) -> Run:
     """This run, its call recorded with nothing received yet."""
-    calls = Path(f"{scenario_path}.calls")
     run = Run(
         scenario_path=scenario_path,
         scenario=json.loads(scenario_path.read_text()),
-        earlier=calls.read_text() if calls.exists() else "",
+        record_path=record_path(scenario_path, time.monotonic_ns(), os.getpid()),
     )
     run.record.update(
         argv=sys.argv[2:],

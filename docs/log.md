@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- `tests/fake_acp.py` records each run's call in a file of its own, `SCENARIO.json.calls.<start>-<pid>`, so runs on one scenario that overlap no longer overwrite each other's records; `read_calls` gives them in start order, and tests pin the recorded argv, pid, cwd and environment (see [Kiro fixtures](development/kiro-fixtures.md#replaying-them)).
 - Added the [ACP client](runtimes/acp-client.md): `orbit.agent.external.acp_client.AcpConnection` sends JSON-RPC requests and notifications over an agent process's stdio and yields its notifications, raising `AcpError` for error responses and `AcpClosed` when stdout ends first.
 - Added `tests/fake_acp.py`, a stand-in ACP agent that replays the Kiro ACP fixtures to a client, exits 99 when the client strays from the transcript, and records what it received and the agent configs it was given (see [Kiro fixtures](development/kiro-fixtures.md#replaying-them)).
 - `scripts/capture_kiro_acp_fixtures.py` checks a resumed turn's model by the model option's `currentValue` (`is_on_model`), since Kiro's `config_option_update` lists every model whichever is current, and anonymises `request id: <uuid>` in free text too, with tests for both (see [Kiro fixtures](development/kiro-fixtures.md)).

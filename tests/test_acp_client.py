@@ -14,6 +14,7 @@ import pytest
 
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
 from orbit.agent.external.cli_turns import CliCommand, started
+from tests.fake_acp import read_calls
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
 FIXTURES = Path(__file__).parent / "fixtures" / "kiro" / "acp"
@@ -170,8 +171,7 @@ async def test_a_notification_is_sent_as_a_json_rpc_line(tmp_path: Path) -> None
         await acp.notify("session/cancel", {"sessionId": "s"})
         await collected(acp)
 
-    calls = Path(f"{tmp_path / 'scenario.json'}.calls").read_text().splitlines()
-    assert json.loads(calls[-1])["received"] == [cancel]
+    assert read_calls(tmp_path / "scenario.json")[-1]["received"] == [cancel]
 
 
 async def test_leaving_the_connection_leaves_no_task_pending(tmp_path: Path) -> None:
