@@ -15,6 +15,7 @@ import pytest
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
 from orbit.agent.external.cli_turns import CliCommand, started
 from tests.fake_acp import read_calls
+from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
 FIXTURES = Path(__file__).parent / "fixtures" / "kiro" / "acp"
@@ -29,6 +30,13 @@ STDIN_CLOSED = (
     'print(\'{"jsonrpc": "2.0", "method": "closed", "params": {}}\', flush=True); '
     "signal.pause()"
 )
+
+# Writes a mebibyte to stderr, then becomes the program its arguments name.
+LOUD_FIRST = (
+    "import os, sys; sys.stderr.write('x' * (1 << 20)); sys.stderr.flush(); "
+    "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])"
+)
+STDERR_TAIL = 64 * 1024
 
 
 def recorded(name: str) -> list[dict[str, Any]]:
@@ -72,6 +80,24 @@ async def running(
         process = await started(stack, command, asyncio.subprocess.PIPE)
         async with AcpConnection.open(process) as connection:
             yield process, connection
+
+
+async def plain_process(
+    tmp_path: Path, prefix: tuple[str, ...], stderr: int | None, messages: list[dict[str, Any]]
+) -> asyncio.subprocess.Process:
+    """The ACP stand-in playing ``messages``, run after ``prefix``, with its stdin and stdout
+    piped, its stderr ``stderr``, and the default stream limit."""
+    scenario_path = tmp_path / "scenario.json"
+    scenario_path.write_text(json.dumps({"messages": messages}))
+    return await asyncio.create_subprocess_exec(
+        sys.executable,
+        *prefix,
+        str(FAKE_ACP),
+        str(scenario_path),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=stderr,
+    )
 
 
 async def collected(connection: AcpConnection) -> list[dict[str, Any]]:
@@ -217,5 +243,56 @@ async def test_a_notification_is_sent_as_a_json_rpc_line(tmp_path: Path) -> None
 async def test_leaving_the_connection_leaves_no_task_pending(tmp_path: Path) -> None:
     async with connected(tmp_path, transcript="plain.jsonl") as acp:
         await acp.request("initialize", {})
+
+    assert asyncio.all_tasks() == {asyncio.current_task()}
+
+
+async def test_a_mebibyte_on_stderr_doesnt_stop_the_agent_answering(tmp_path: Path) -> None:
+    messages = [
+        sent({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+        answered({"jsonrpc": "2.0", "id": 1, "result": {"is": "up"}}),
+    ]
+    # The default stream limit stops reading a pipe at 128 KiB, as the OS buffer would.
+    process = await plain_process(tmp_path, ("-c", LOUD_FIRST), asyncio.subprocess.PIPE, messages)
+    async with AcpConnection.open(process) as acp:
+        async with asyncio.timeout(10):
+            result = await acp.request("initialize", {})
+    process.kill()
+    await process.wait()
+
+    assert result == {"is": "up"}
+
+
+async def test_the_stderr_tail_holds_the_end_of_what_the_agent_wrote_within_the_bound(
+    tmp_path: Path,
+) -> None:
+    written = "".join(f"line {n}\n" for n in range(20000)) + "the end\n"
+    async with running(tmp_path, exit_at=0, stderr=written) as (process, acp):
+        await asyncio.wait_for(process.wait(), timeout=10)
+        await eventually(lambda: acp.read_stderr().endswith("the end"))
+        tail = acp.read_stderr()
+
+    assert len(tail.encode()) <= STDERR_TAIL
+    assert written.strip().endswith(tail)
+    assert len(tail) > STDERR_TAIL // 2
+
+
+async def test_an_agent_without_piped_stderr_has_an_empty_tail(tmp_path: Path) -> None:
+    process = await plain_process(tmp_path, (), None, [])
+    async with AcpConnection.open(process) as acp:
+        process.kill()
+        await collected(acp)
+        tail = acp.read_stderr()
+    await asyncio.wait_for(process.wait(), timeout=10)
+
+    assert tail == ""
+    assert asyncio.all_tasks() == {asyncio.current_task()}
+
+
+async def test_leaving_the_connection_while_stderr_is_open_leaves_no_task_pending(
+    tmp_path: Path,
+) -> None:
+    async with connected(tmp_path, ("-c", STDIN_CLOSED)) as acp:
+        await anext(aiter(acp.messages()))
 
     assert asyncio.all_tasks() == {asyncio.current_task()}

@@ -14,8 +14,12 @@ hand rather than with the `agent-client-protocol` SDK, whose typed models could 
 extension notifications. It knows nothing of any one agent; Kiro is to be its first (see the
 [ACP runtime](../plans/00057-feature-acp-runtime.md)).
 
-`AcpConnection.open(process)` wraps a process started with its stdin and stdout piped, and reads
-its stdout line by line in one task of its own, which leaving `open` stops.
+`AcpConnection.open(process)` wraps a process started with its stdin and stdout piped, and reads its
+stdout line by line in one task of its own, which leaving `open` stops. When its stderr is piped
+too, as `cli_turns.started` pipes it, a second task drains it until it ends, so an agent that writes
+more than a pipe holds (debug logs, MCP server noise) never blocks writing to it and stops
+answering. Only the last 64 KiB are kept: `read_stderr()` returns that tail, decoded and stripped,
+for reporting a crash, and is empty when stderr isn't piped. Leaving `open` stops this task too.
 
 - `request(method, params)` sends a request with the next integer id and returns its response's
   `result`. An error response raises `AcpError`, carrying the error's `code`, `message` and `data`

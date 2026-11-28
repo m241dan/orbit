@@ -10,6 +10,9 @@ from typing import Any, Self
 
 from orbit.execution.cancelling import stop
 
+# How much of the end of the agent's stderr a connection keeps.
+STDERR_TAIL = 64 * 1024
+
 
 class AcpError(Exception):
     """The agent answered a request with an error: its ``code``, ``message`` and ``data`` (the
@@ -50,7 +53,7 @@ def parse_error(error: Any) -> AcpError:
 
 class AcpConnection:
     """A JSON-RPC 2.0 connection to an ACP agent, writing to its ``stdin`` and reading from its
-    ``stdout``. Open one with :meth:`open`."""
+    ``stdout``, keeping the tail of its stderr. Open one with :meth:`open`."""
 
     def __init__(self, stdin: asyncio.StreamWriter, stdout: asyncio.StreamReader) -> None:
         self._stdin = stdin
@@ -61,19 +64,29 @@ class AcpConnection:
         # The agent's notifications, then None once its stdout has ended.
         self._notifications: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._closed = False
+        self._stderr_tail = b""
 
     @classmethod
     @contextlib.asynccontextmanager
     async def open(cls, process: asyncio.subprocess.Process) -> AsyncIterator[Self]:
-        """A connection over ``process``'s stdin and stdout, both piped, reading its stdout until
-        this is left."""
+        """A connection over ``process``'s stdin and stdout, both piped, reading its stdout, and
+        draining its stderr when that's piped too, until this is left."""
         assert process.stdin and process.stdout
         connection = cls(process.stdin, process.stdout)
         reader = asyncio.create_task(connection._read())
+        drain = asyncio.create_task(connection._drain(process.stderr))
         try:
             yield connection
         finally:
-            await stop(reader)
+            try:
+                await stop(reader)
+            finally:
+                await stop(drain)
+
+    def read_stderr(self) -> str:
+        """The last of what the agent has written to its stderr, at most :data:`STDERR_TAIL`
+        bytes of it, decoded and stripped; empty when its stderr isn't piped."""
+        return self._stderr_tail.decode(errors="replace").strip()
 
     async def request(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         """The ``result`` of the agent's response to the request ``method`` with ``params``.
@@ -132,6 +145,14 @@ class AcpConnection:
                     self._route(message)
         finally:
             self._close()
+
+    async def _drain(self, stderr: asyncio.StreamReader | None) -> None:
+        """Read ``stderr`` until it ends, keeping only its tail, so the agent never blocks
+        writing to it."""
+        if stderr is None:
+            return
+        while chunk := await stderr.read(STDERR_TAIL):
+            self._stderr_tail = (self._stderr_tail + chunk)[-STDERR_TAIL:]
 
     def _route(self, message: dict[str, Any]) -> None:
         """Queue a notification, or settle the request a response answers. The agent's own
