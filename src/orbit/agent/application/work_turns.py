@@ -34,9 +34,8 @@ from orbit.agent.domain.usage_limits import (
     Outages,
     Paused,
     RuntimeStop,
-    limit_resume_time,
+    choose_resume_time,
     outage_paused_note,
-    outage_resume_time,
     outage_resuming_note,
     paused_note,
     tasks_resuming_note,
@@ -205,9 +204,7 @@ class WorkTurns:
         its runtime, and a usage limit starts its backoff over."""
         outage = self._outages.stopped(stop, error)
         resuming = tasks_resuming_note(stop.runtime)
-        if outage is None:
-            return (*self._limit_pause(stop), resuming)
-        return (*self._outage_pause(stop, outage), resuming)
+        return (*self._decide_pause(stop, outage), resuming)
 
     async def stop_turn(self) -> None:
         """Cancel the run, if any, as the session halts, and wait for it to end, keeping its
@@ -304,29 +301,26 @@ class WorkTurns:
             assert outage is not None  # The work lane noted it as the run stopped.
             self._wait_out(stop, outage, cause)
 
-    def _limit_pause(self, stop: RuntimeStop) -> tuple[Paused, str]:
-        """How long the usage limit ``stop`` tells pauses its runtime, and what's said of it."""
+    def _decide_pause(self, stop: RuntimeStop, outage: Outage | None) -> tuple[Paused, str]:
+        """How long ``stop`` pauses its runtime, and what's said of it: until the usage limit's
+        reset, or, for ``outage``, after the backoff at its level unless the failure says when."""
         pause = self._pause
-        at = limit_resume_time(stop, self._parts.usage(), pause.now(), pause.waits)
-        return Paused(at, PAUSED_FOR_USAGE_LIMIT, stop.runtime), paused_note(at, stop.runtime)
-
-    def _outage_pause(self, stop: RuntimeStop, outage: Outage) -> tuple[Paused, str]:
-        """How long ``outage``, as ``stop`` tells it, pauses its runtime, after the backoff at
-        its level unless the failure says when, and what's said of it."""
-        at = outage_resume_time(stop, outage, self._pause.now())
+        at = choose_resume_time(stop, outage, self._parts.usage(), pause.now(), pause.waits)
+        if outage is None:
+            return Paused(at, PAUSED_FOR_USAGE_LIMIT, stop.runtime), paused_note(at, stop.runtime)
         note = outage_paused_note(at, outage.error, stop.runtime)
         return Paused(at, PAUSED_FOR_API_UNAVAILABLE, stop.runtime), note
 
     def _wait_for_reset(self, stop: RuntimeStop, cause: Span) -> None:
         """Say when the run the usage limit ``stop`` tells stopped, started by ``cause``, starts
         again, and start it then."""
-        paused, note = self._limit_pause(stop)
+        paused, note = self._decide_pause(stop, None)
         self._pause_until(paused, note, _Restart(cause, RESUMING_NOTE))
 
     def _wait_out(self, stop: RuntimeStop, outage: Outage, cause: Span) -> None:
         """Say when the run ``outage``, as ``stop`` tells it, stopped, started by ``cause``,
         starts again, and start it then."""
-        paused, note = self._outage_pause(stop, outage)
+        paused, note = self._decide_pause(stop, outage)
         self._pause_until(paused, note, _Restart(cause, outage_resuming_note(stop.runtime)))
 
     def _pause_until(self, paused: Paused, note: str, restart: _Restart) -> None:

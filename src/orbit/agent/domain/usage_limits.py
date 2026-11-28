@@ -263,6 +263,21 @@ def outage_resume_time(stop: RuntimeStop, outage: Outage, now: datetime) -> date
     return stated if stated is not None else now + outage_delay(outage.level)
 
 
+def choose_resume_time(
+    stop: RuntimeStop,
+    outage: Outage | None,
+    usage: UsageChanged | None,
+    now: datetime,
+    waits: LimitWaits,
+) -> datetime:
+    """When a run ``stop`` stopped ``now`` starts again, as noted among the outages: after the
+    backoff of ``outage``, if the stop was one, as :func:`outage_resume_time` says, else at the
+    usage limit's reset, as :func:`limit_resume_time` says from ``usage`` and ``waits``."""
+    if outage is None:
+        return limit_resume_time(stop, usage, now, waits)
+    return outage_resume_time(stop, outage, now)
+
+
 def outage_paused_note(at: datetime, error: str, runtime: str) -> str:
     """What's said when ``runtime``'s API not answering, with ``error``, stops the run, which
     starts again by itself ``at``."""

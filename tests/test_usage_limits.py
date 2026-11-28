@@ -13,6 +13,7 @@ from orbit.agent.domain.usage_limits import (
     Outages,
     RuntimeStop,
     api_unavailable,
+    choose_resume_time,
     claude_failure,
     clears_outage,
     kiro_failure,
@@ -143,6 +144,44 @@ def test_an_outage_without_a_stated_reset_ahead_waits_out_the_backoff() -> None:
     past = stop("api_unavailable", resets_at=NOW)
     assert outage_resume_time(stop("api_unavailable"), outage, NOW) == NOW + outage_delay(1)
     assert outage_resume_time(past, outage, NOW) == NOW + outage_delay(1)
+
+
+@pytest.mark.parametrize(
+    ("stopped", "outage", "usage", "expected"),
+    [
+        (
+            stop("usage_limit"),
+            None,
+            used((100, NOW + timedelta(hours=2))),
+            NOW + timedelta(hours=2, minutes=1),
+        ),
+        (stop("usage_limit"), None, None, NOW + WAITS.retry),
+        (stop("api_unavailable"), Outage(CLAUDE, "API Error: 529"), None, NOW + outage_delay(0)),
+        (
+            stop("api_unavailable"),
+            Outage(CLAUDE, "API Error: 529", level=9),
+            None,
+            NOW + outage_delay(9),
+        ),
+        (
+            stop("api_unavailable", resets_at=NOW + timedelta(hours=1)),
+            Outage(CLAUDE, "API Error: 529", level=3),
+            used((100, NOW + timedelta(hours=2))),
+            NOW + timedelta(hours=1),
+        ),
+    ],
+    ids=[
+        "limit-known-reset",
+        "limit-no-reset",
+        "outage-level-0",
+        "outage-high-level",
+        "stated-reset",
+    ],
+)
+def test_a_stop_resumes_at_the_limits_reset_or_after_the_outages_backoff(
+    stopped: RuntimeStop, outage: Outage | None, usage: UsageChanged | None, expected: datetime
+) -> None:
+    assert choose_resume_time(stopped, outage, usage, NOW, WAITS) == expected
 
 
 def test_the_pause_note_names_the_time_in_utc() -> None:

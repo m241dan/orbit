@@ -33,8 +33,7 @@ from orbit.agent.domain.usage_limits import (
     Outages,
     Paused,
     RuntimeStop,
-    limit_resume_time,
-    outage_resume_time,
+    choose_resume_time,
 )
 from orbit.protocol import (
     PLANNER,
@@ -203,9 +202,7 @@ class Autopilot:
         rules say, noting an outage on the backoff the runs share."""
         pause = self._parts.pause
         outage = self._parts.outages.stopped(stop, error)
-        if outage is None:
-            return limit_resume_time(stop, self._parts.usage(), pause.now(), pause.waits)
-        return outage_resume_time(stop, outage, pause.now())
+        return choose_resume_time(stop, outage, self._parts.usage(), pause.now(), pause.waits)
 
     async def _carry_on_at(self, at: datetime, note: str) -> None:
         """Wait until ``at``, then have the planner hear ``note``, saying so; while the session
