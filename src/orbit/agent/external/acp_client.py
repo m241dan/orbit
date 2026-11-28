@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any, Self
 
 from orbit.execution.cancelling import stop
@@ -129,6 +130,24 @@ class AcpConnection:
         if self._closed:
             raise AcpClosed(f"The agent's output ended before {method} could be sent")
         await self._write({"method": method, "params": params})
+
+    async def cancel(
+        self, session_id: str, pending: asyncio.Future[dict[str, Any]], grace: timedelta
+    ) -> dict[str, Any] | None:
+        """The result of the ``session/prompt`` request ``pending`` once ``session/cancel`` has
+        been sent for ``session_id``, or ``None`` when it doesn't finish within ``grace`` or
+        ends in :class:`AcpError` or :class:`AcpClosed`.
+
+        It never stops the agent, and waits in whatever task runs it, so it can be shielded from
+        a caller being cancelled.
+        """
+        # An agent that can't take the cancel has exited, which ends ``pending`` too.
+        with contextlib.suppress(AcpClosed):
+            await self.notify("session/cancel", {"sessionId": session_id})
+        done, _ = await asyncio.wait({pending}, timeout=grace.total_seconds())
+        if not done or isinstance(pending.exception(), AcpError | AcpClosed):
+            return None
+        return pending.result()
 
     async def messages(self) -> AsyncIterator[dict[str, Any]]:
         """The notifications the agent sends, and the permission requests it was refused, in the

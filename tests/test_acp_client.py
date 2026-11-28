@@ -6,7 +6,9 @@ import contextlib
 import json
 import os
 import sys
+import time
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,7 @@ from orbit.agent.external.acp_client import (
     choose_rejection,
 )
 from orbit.agent.external.cli_turns import CliCommand, started
+from orbit.execution.cancelling import waited_out
 from tests.fake_acp import read_calls
 from tests.waiting import eventually
 
@@ -426,3 +429,77 @@ async def test_leaving_the_connection_while_stderr_is_open_leaves_no_task_pendin
         await anext(aiter(acp.messages()))
 
     assert asyncio.all_tasks() == {asyncio.current_task()}
+
+
+async def prompted(tmp_path: Path, acp: AcpConnection) -> tuple[str, asyncio.Task[dict[str, Any]]]:
+    """The session ``cancel.jsonl`` opens, and its prompt, received by the stand-in and in
+    flight."""
+    initialize, new, prompt = lines_of(recorded("cancel.jsonl"), "in")[:3]
+    await acp.request(initialize["method"], initialize["params"])
+    session = await acp.request(new["method"], new["params"])
+    in_flight = asyncio.create_task(acp.request(prompt["method"], prompt["params"]))
+    await eventually(lambda: "session/prompt" in received_methods(tmp_path / "scenario.json"))
+    return session["sessionId"], in_flight
+
+
+async def test_cancelling_a_turn_sends_the_cancel_and_returns_the_prompts_result(
+    tmp_path: Path,
+) -> None:
+    async with connected(tmp_path, transcript="cancel.jsonl") as acp:
+        session_id, in_flight = await prompted(tmp_path, acp)
+        result = await acp.cancel(session_id, in_flight, timedelta(seconds=10))
+
+    received = read_calls(tmp_path / "scenario.json")[-1]["received"]
+    cancel = {"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": session_id}}
+    assert result == {"stopReason": "cancelled"}
+    assert cancel in received
+
+
+async def test_a_cancel_the_agent_ignores_returns_none_after_the_grace(tmp_path: Path) -> None:
+    async with connected(tmp_path, transcript="cancel.jsonl", ignore_cancel=True) as acp:
+        session_id, in_flight = await prompted(tmp_path, acp)
+        started_at = time.monotonic()
+        result = await acp.cancel(session_id, in_flight, timedelta(seconds=0.2))
+        elapsed = time.monotonic() - started_at
+        in_flight.cancel()
+
+    assert result is None
+    assert 0.2 <= elapsed < 5
+
+
+async def test_an_agent_exiting_during_the_grace_returns_none(tmp_path: Path) -> None:
+    cancel_line = next(
+        index
+        for index, line in enumerate(recorded("cancel.jsonl"))
+        if line["message"].get("method") == "session/cancel"
+    )
+    async with connected(tmp_path, transcript="cancel.jsonl", exit_at=cancel_line + 1) as acp:
+        session_id, in_flight = await prompted(tmp_path, acp)
+        async with asyncio.timeout(5):
+            result = await acp.cancel(session_id, in_flight, timedelta(seconds=10))
+
+    assert result is None
+
+
+async def test_a_turn_is_cancelled_while_its_callers_task_is_being_cancelled(
+    tmp_path: Path,
+) -> None:
+    results: list[dict[str, Any] | None] = []
+    async with connected(tmp_path, transcript="cancel.jsonl") as acp:
+        session_id, in_flight = await prompted(tmp_path, acp)
+
+        async def waiting_then_cancelling() -> None:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                grace = timedelta(seconds=10)
+                results.append(await waited_out(acp.cancel(session_id, in_flight, grace)))
+                raise
+
+        caller = asyncio.create_task(waiting_then_cancelling())
+        await asyncio.sleep(0)
+        caller.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await caller
+
+    assert results == [{"stopReason": "cancelled"}]

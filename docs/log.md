@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- The [ACP client](runtimes/acp-client.md) cancels a turn with a grace period: `AcpConnection.cancel(session_id, pending, grace)` sends `session/cancel` and returns the in-flight prompt's result if it finishes within `grace`, else `None` (also when it ends in `AcpError` or `AcpClosed`), never stopping the process, and works shielded while its caller is being cancelled.
 - The [ACP client](runtimes/acp-client.md) answers the agent's requests: it rejects `session/request_permission`, selecting the `reject_once` option (failing that `reject_always`, else cancelling) and putting the request on `messages()`, and answers any other method with JSON-RPC error `-32601`.
 - The [ACP client](runtimes/acp-client.md) drains the agent's piped stderr while the connection is open, keeping its last 64 KiB for `AcpConnection.read_stderr()`, so an agent that writes more than a pipe holds to stderr no longer blocks and leaves `request` waiting forever.
 - The [ACP client](runtimes/acp-client.md)'s `request` and `notify` raise `AcpClosed`, in place of `BrokenPipeError` or `ConnectionResetError`, when the agent can no longer be written to, such as after it has exited, and `notify` raises it once stdout has ended, as `request` does.

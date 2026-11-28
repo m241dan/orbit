@@ -27,6 +27,13 @@ for reporting a crash, and is empty when stderr isn't piped. Leaving `open` stop
   has ended or once the agent can no longer be written to, such as after it has exited.
 - `notify(method, params)` sends a notification, raising `AcpClosed` when the agent's stdout has
   ended or it can no longer be written to.
+- `cancel(session_id, pending, grace)` cancels a turn: it sends the notification `session/cancel`
+  with `{"sessionId": session_id}`, then waits up to `grace` for `pending`, the in-flight
+  `session/prompt` request the caller already holds, returning its result, such as
+  `{"stopReason": "cancelled"}`. It returns `None` when the request doesn't finish in time, or ends
+  in `AcpError` or `AcpClosed`, such as when the agent exits meanwhile. It never stops the process,
+  which the caller does by closing the stack it started it on, and it waits in whatever task runs
+  it, so a caller being cancelled can run it shielded (`orbit.execution.cancelling.waited_out`).
 - `messages()` yields the agent's notifications, and the permission requests it was refused, in the
   order they arrive, and ends when its stdout does.
 
