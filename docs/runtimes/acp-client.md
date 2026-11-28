@@ -31,7 +31,11 @@ for reporting a crash, and is empty when stderr isn't piped. Leaving `open` stop
   with `{"sessionId": session_id}`, then waits up to `grace` for `pending`, the in-flight
   `session/prompt` request the caller already holds, returning its result, such as
   `{"stopReason": "cancelled"}`. It returns `None` when the request doesn't finish in time, or ends
-  in `AcpError` or `AcpClosed`, such as when the agent exits meanwhile. It never stops the process,
+  in `AcpError` or `AcpClosed`, such as when the agent exits meanwhile or had already exited, or
+  when `pending` was cancelled. A caller that awaits `pending` directly cancels it when the caller
+  is cancelled, and the request stops waiting for its response, so a caller that wants the agent's
+  `{"stopReason": "cancelled"}` must keep `pending` from being cancelled, such as by awaiting it
+  through `asyncio.shield`. It never stops the process,
   which the caller does by closing the stack it started it on, and it waits in whatever task runs
   it, so a caller being cancelled can run it shielded (`orbit.execution.cancelling.waited_out`).
 - `messages()` yields the agent's notifications, and the permission requests it was refused, in the

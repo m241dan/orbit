@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- The [ACP client](runtimes/acp-client.md)'s `AcpConnection.cancel` returns `None` when the prompt it waits for was cancelled, as it is when the caller awaiting it is cancelled, rather than raising `CancelledError`; callers who want the agent's `{"stopReason": "cancelled"}` await the prompt through `asyncio.shield`.
 - The [ACP client](runtimes/acp-client.md)'s `choose_rejection` ignores permission options whose `kind` or `optionId` isn't a string, so a malformed option (such as a list as its `kind`) no longer raises in the reader and closes the connection.
 - The [ACP client](runtimes/acp-client.md) cancels a turn with a grace period: `AcpConnection.cancel(session_id, pending, grace)` sends `session/cancel` and returns the in-flight prompt's result if it finishes within `grace`, else `None` (also when it ends in `AcpError` or `AcpClosed`), never stopping the process, and works shielded while its caller is being cancelled.
 - The [ACP client](runtimes/acp-client.md) answers the agent's requests: it rejects `session/request_permission`, selecting the `reject_once` option (failing that `reject_always`, else cancelling) and putting the request on `messages()`, and answers any other method with JSON-RPC error `-32601`.

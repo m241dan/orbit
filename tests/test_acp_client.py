@@ -513,3 +513,60 @@ async def test_a_turn_is_cancelled_while_its_callers_task_is_being_cancelled(
             await caller
 
     assert results == [{"stopReason": "cancelled"}]
+
+
+async def test_a_cancel_after_the_callers_task_cancelled_the_prompt_returns_none(
+    tmp_path: Path,
+) -> None:
+    results: list[dict[str, Any] | None] = []
+    async with connected(tmp_path, transcript="cancel.jsonl") as acp:
+        session_id, in_flight = await prompted(tmp_path, acp)
+
+        async def awaiting_then_cancelling() -> None:
+            try:
+                await in_flight
+            except asyncio.CancelledError:
+                grace = timedelta(seconds=10)
+                results.append(await waited_out(acp.cancel(session_id, in_flight, grace)))
+                raise
+
+        caller = asyncio.create_task(awaiting_then_cancelling())
+        await asyncio.sleep(0)
+        caller.cancel()
+        async with asyncio.timeout(5):
+            with pytest.raises(asyncio.CancelledError):
+                await caller
+
+    assert in_flight.cancelled()
+    assert results == [None]
+
+
+async def test_a_prompt_ending_in_an_error_after_the_cancel_returns_none(tmp_path: Path) -> None:
+    prompt = {"jsonrpc": "2.0", "id": 1, "method": "session/prompt", "params": {}}
+    cancel = {"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": "s"}}
+    error = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": "aborted"}}
+    messages = [sent(prompt), sent(cancel), answered(error)]
+    async with connected(tmp_path, messages=messages) as acp:
+        in_flight = asyncio.create_task(acp.request("session/prompt", {}))
+        await eventually(lambda: "session/prompt" in received_methods(tmp_path / "scenario.json"))
+        async with asyncio.timeout(5):
+            result = await acp.cancel("s", in_flight, timedelta(seconds=10))
+
+    assert result is None
+    assert isinstance(in_flight.exception(), AcpError)
+
+
+async def test_a_cancel_after_the_agent_has_exited_returns_none(tmp_path: Path) -> None:
+    prompt_line = next(
+        index
+        for index, line in enumerate(recorded("cancel.jsonl"))
+        if line["message"].get("method") == "session/prompt"
+    )
+    async with connected(tmp_path, transcript="cancel.jsonl", exit_at=prompt_line + 1) as acp:
+        session_id, in_flight = await prompted(tmp_path, acp)
+        async with asyncio.timeout(5):
+            await asyncio.wait({in_flight})
+            result = await acp.cancel(session_id, in_flight, timedelta(seconds=10))
+
+    assert isinstance(in_flight.exception(), AcpClosed)
+    assert result is None

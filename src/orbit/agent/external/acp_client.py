@@ -145,17 +145,19 @@ class AcpConnection:
         self, session_id: str, pending: asyncio.Future[dict[str, Any]], grace: timedelta
     ) -> dict[str, Any] | None:
         """The result of the ``session/prompt`` request ``pending`` once ``session/cancel`` has
-        been sent for ``session_id``, or ``None`` when it doesn't finish within ``grace`` or
-        ends in :class:`AcpError` or :class:`AcpClosed`.
+        been sent for ``session_id``, or ``None`` when it doesn't finish within ``grace``, ends
+        in :class:`AcpError` or :class:`AcpClosed`, or was cancelled.
 
         It never stops the agent, and waits in whatever task runs it, so it can be shielded from
-        a caller being cancelled.
+        a caller being cancelled. A caller awaiting ``pending`` cancels it when cancelled itself,
+        and its request then stops waiting for the response; to get the agent's
+        ``{"stopReason": "cancelled"}``, await ``pending`` through :func:`asyncio.shield`.
         """
         # An agent that can't take the cancel has exited, which ends ``pending`` too.
         with contextlib.suppress(AcpClosed):
             await self.notify("session/cancel", {"sessionId": session_id})
         done, _ = await asyncio.wait({pending}, timeout=grace.total_seconds())
-        if not done or isinstance(pending.exception(), AcpError | AcpClosed):
+        if not done or pending.cancelled() or isinstance(pending.exception(), AcpError | AcpClosed):
             return None
         return pending.result()
 
