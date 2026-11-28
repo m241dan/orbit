@@ -30,6 +30,7 @@ from orbit.agent.external.kiro_acp_runner import (
     read_tool_title,
 )
 from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
+from orbit.agent.external.processes import process_alive
 from orbit.protocol import (
     AssistantMessage,
     ErrorOccurred,
@@ -166,9 +167,10 @@ def has_received(scenario: Path, method: str) -> bool:
     )
 
 
-async def cancel_once_received(turn: AsyncIterator[Event], scenario: Path, method: str) -> None:
-    """Run ``turn`` as a task and cancel it once the stand-in has received ``method``; raises
-    the cancellation once the task has ended."""
+async def run_until_received(
+    turn: AsyncIterator[Event], scenario: Path, method: str
+) -> asyncio.Task[None]:
+    """The task running ``turn``, once the stand-in has received ``method``."""
 
     async def consume() -> None:
         async for _ in turn:
@@ -176,6 +178,13 @@ async def cancel_once_received(turn: AsyncIterator[Event], scenario: Path, metho
 
     task = asyncio.create_task(consume())
     await eventually(lambda: has_received(scenario, method))
+    return task
+
+
+async def cancel_once_received(turn: AsyncIterator[Event], scenario: Path, method: str) -> None:
+    """Run ``turn`` as a task and cancel it once the stand-in has received ``method``; raises
+    the cancellation once the task has ended."""
+    task = await run_until_received(turn, scenario, method)
     task.cancel()
     await task
 
@@ -639,6 +648,54 @@ async def test_kiro_ignoring_a_cancel_is_stopped_once_the_grace_is_over(
     [call] = read_calls(scenario)
     assert has_received(scenario, "session/cancel")
     assert time.monotonic() - began < 4
+    assert await gone(call["pid"])
+
+
+async def test_kiro_ignoring_a_cancel_is_given_the_whole_grace_from_the_cancel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=0.2))
+    runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl", ignore_cancel=True)
+    task = await run_until_received(runner.run_agent(launch_of(CODER)), scenario, "session/prompt")
+    cancelled_at = time.monotonic()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert 0.2 <= time.monotonic() - cancelled_at < 3
+
+
+async def test_kiro_ending_its_prompt_on_a_cancel_ends_the_turn_before_the_grace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=30))
+    runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl")
+    task = await run_until_received(runner.run_agent(launch_of(CODER)), scenario, "session/prompt")
+    cancelled_at = time.monotonic()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert time.monotonic() - cancelled_at < 5
+
+
+async def test_cancelling_a_turn_again_during_the_grace_still_waits_it_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=0.5))
+    runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl", ignore_cancel=True)
+    task = await run_until_received(runner.run_agent(launch_of(CODER)), scenario, "session/prompt")
+    task.cancel()
+    await eventually(lambda: has_received(scenario, "session/cancel"))
+    task.cancel()
+    # Long enough for a turn the second cancel reached to have stopped Kiro and ended.
+    await asyncio.wait({task}, timeout=0.1)
+
+    [call] = read_calls(scenario)
+    assert not task.done()
+    assert process_alive(call["pid"])
+    with pytest.raises(asyncio.CancelledError):
+        await task
     assert await gone(call["pid"])
 
 
