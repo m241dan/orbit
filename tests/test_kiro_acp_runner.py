@@ -1,0 +1,432 @@
+"""Agents on Kiro over ACP: ``kiro-cli acp`` run with each agent's own config, a new session opened
+once orbit's MCP server is connected, the prompt's notifications translated into orbit's events,
+its failures told and its effort noted, driven by the ACP stand-in replaying the captured
+fixtures."""
+
+import json
+import os
+import re
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.runtimes import Failure
+from orbit.agent.external import kiro_acp_runner
+from orbit.agent.external.cli_turns import Crashed
+from orbit.agent.external.kiro_acp_runner import (
+    AGENT_RULES,
+    CAPABILITIES,
+    PERMISSION_REJECTED,
+    KiroAcpRunner,
+    read_tool_title,
+)
+from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
+from orbit.protocol import (
+    AssistantMessage,
+    ErrorOccurred,
+    Event,
+    Notice,
+    Settings,
+    ToolCallFinished,
+    ToolCallStarted,
+    TurnFinished,
+    TurnStarted,
+    Usage,
+)
+from orbit.tracing import Attributes, AttributeValue, use_span
+from tests.fake_acp import read_calls
+from tests.process_checks import gone
+
+FAKE_ACP = Path(__file__).parent / "fake_acp.py"
+FIXTURES = Path(__file__).parent / "fixtures" / "kiro" / "acp"
+SESSION_ID = "sess_00000000-0000-0000-0000-000000000001"
+URL = "http://127.0.0.1:5555/mcp"
+TOOLS = ("get_task", "complete_task", "report_progress")
+CODER = Agent(id="agent-3", role="coder", task_id="7", token="s3cret")
+PLAIN_CREDITS = 0.01139611791044776
+PLAIN_DURATION_MS = 1140
+UNREACHABLE = f"orbit's MCP server at {re.escape(URL)}$"
+EFFORT_NOTE = "kiro's model auto ignores effort; coder runs without it."
+
+
+def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
+    """A runner of the ACP stand-in playing ``scenario``, its agents' configs in ``tmp_path``'s
+    ``agents``, and where its calls are recorded."""
+    agents_dir = tmp_path / "agents"
+    scenario_path = tmp_path / "scenario.json"
+    scenario_path.write_text(json.dumps({**scenario, "agents_dir": str(agents_dir)}))
+    command = (sys.executable, str(FAKE_ACP), str(scenario_path))
+    return KiroAcpRunner(command=command, files=KiroAgentFiles(agents_dir)), scenario_path
+
+
+def launch_of(
+    agent: Agent, settings: Settings | None = None, cwd: str = ".", session_id: str = "session-1"
+) -> AgentLaunch:
+    """How ``agent`` starts, with ``settings``, in ``cwd``, in session ``session_id``."""
+    return AgentLaunch(
+        agent,
+        URL,
+        f"You are {agent.id}.",
+        settings or Settings(),
+        cwd,
+        "Do the work.",
+        TOOLS,
+        "workspace-1",
+        session_id=session_id,
+    )
+
+
+async def run_agent(runner: KiroAcpRunner, launch: AgentLaunch) -> list[Event]:
+    return [event async for event in runner.run_agent(launch)]
+
+
+async def converse(runner: KiroAcpRunner, launch: AgentLaunch, turn_id: str = "t") -> list[Event]:
+    return [event async for event in runner.converse(turn_id, launch)]
+
+
+def recorded(name: str) -> list[dict[str, Any]]:
+    """The lines of the fixture ``name``."""
+    text = (FIXTURES / name).read_text()
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def index_of(lines: list[dict[str, Any]], method: str) -> int:
+    """Where the client's ``method`` request is among ``lines``."""
+    return next(i for i, line in enumerate(lines) if line["message"].get("method") == method)
+
+
+def index_of_response(lines: list[dict[str, Any]], request_id: int) -> int:
+    """Where Kiro's response to the client's request ``request_id`` is among ``lines``."""
+    return next(
+        i
+        for i, line in enumerate(lines)
+        if line["direction"] == "out" and line["message"].get("id") == request_id
+    )
+
+
+def index_of_text(lines: list[dict[str, Any]], text: str) -> int:
+    """Where the first of ``lines`` holding ``text`` is."""
+    return next(i for i, line in enumerate(lines) if text in json.dumps(line))
+
+
+def received_methods(scenario: Path) -> list[str]:
+    [call] = read_calls(scenario)
+    return [message.get("method", "reply") for message in call["received"]]
+
+
+def session_new(scenario: Path) -> dict[str, Any]:
+    """The params of the ``session/new`` the stand-in received."""
+    [call] = read_calls(scenario)
+    [params] = [m["params"] for m in call["received"] if m.get("method") == "session/new"]
+    found: dict[str, Any] = params
+    return found
+
+
+def notes(events: list[Event]) -> list[str]:
+    return [event.message for event in events if isinstance(event, Notice)]
+
+
+def calls_started(events: list[Event]) -> list[ToolCallStarted]:
+    return [event for event in events if isinstance(event, ToolCallStarted)]
+
+
+def calls_finished(events: list[Event]) -> set[str]:
+    """The ids of the tool calls ``events`` finish."""
+    return {event.call_id for event in events if isinstance(event, ToolCallFinished)}
+
+
+def configs(tmp_path: Path) -> list[Path]:
+    return sorted((tmp_path / "agents").glob("orbit-*"))
+
+
+class RecordingSpan:
+    """A span keeping the attributes set on it."""
+
+    def __init__(self) -> None:
+        self.attributes: dict[str, AttributeValue] = {}
+
+    def set(self, **attributes: AttributeValue) -> None:
+        self.attributes.update(attributes)
+
+    def set_attributes(self, attributes: Attributes) -> None:
+        self.attributes.update(attributes)
+
+    def event(self, name: str, attributes: Attributes | None = None) -> None:
+        """Ignore the event."""
+
+    def error(self, message: str, exception: BaseException | None = None) -> None:
+        """Ignore the failure."""
+
+
+# A new session
+
+
+async def test_a_plain_turn_replies_and_completes_with_kiros_credits(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl")
+    events = await run_agent(runner, launch_of(CODER, cwd=str(tmp_path)))
+
+    usage = Usage(credits=PLAIN_CREDITS, duration_ms=PLAIN_DURATION_MS)
+    assert events == [
+        TurnStarted(turn_id="agent-3", agent_id="agent-3"),
+        AssistantMessage(turn_id="agent-3", agent_id="agent-3", text="Ok"),
+        TurnFinished(turn_id="agent-3", agent_id="agent-3", reason="completed", usage=usage),
+    ]
+
+
+async def test_kiro_runs_on_v3_in_a_session_of_the_agents_own_config(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+    launch = launch_of(CODER, cwd=str(tmp_path))
+    await run_agent(runner, launch)
+
+    [call] = read_calls(scenario)
+    assert call["argv"] == ["acp", "--agent-engine", "v3"]
+    assert call["cwd"] == str(tmp_path)
+    assert received_methods(scenario) == ["initialize", "session/new", "session/prompt"]
+    initialize = call["received"][0]["params"]
+    assert initialize == {
+        "protocolVersion": 1,
+        "clientCapabilities": {
+            "fs": {"readTextFile": False, "writeTextFile": False},
+            "terminal": False,
+        },
+    }
+    params = session_new(scenario)
+    name = params["_meta"]["kiro"]["modeId"]
+    assert params == {"cwd": str(tmp_path), "mcpServers": [], "_meta": {"kiro": {"modeId": name}}}
+    assert call["configs"] == {name: {"name": name, **kiro_acp_agent_config(AGENT_RULES, launch)}}
+    prompt = call["received"][2]["params"]
+    assert prompt == {"sessionId": SESSION_ID, "prompt": [{"type": "text", "text": launch.prompt}]}
+
+
+async def test_the_config_is_removed_and_kiro_stopped_once_the_turn_ends(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+    await run_agent(runner, launch_of(CODER))
+
+    [call] = read_calls(scenario)
+    assert call["configs"]
+    assert configs(tmp_path) == []
+    assert await gone(call["pid"])
+
+
+async def test_orbits_tool_calls_come_through_as_starts_and_finishes(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="orbit-tools.jsonl")
+    events = await run_agent(runner, launch_of(CODER))
+
+    started = calls_started(events)
+    assert [event.name for event in started] == [
+        "@orbit/get_task",
+        "@orbit/report_progress",
+        "@orbit/complete_task",
+    ]
+    assert {event.call_id for event in started} <= calls_finished(events)
+    assert {event.model_dump()["agent_id"] for event in events} == {"agent-3"}
+
+
+async def test_a_config_that_cant_be_written_fails_the_turn_saying_so(tmp_path: Path) -> None:
+    blocked = tmp_path / "blocked"
+    blocked.write_text("")
+    runner = KiroAcpRunner(command=("kiro-cli",), files=KiroAgentFiles(blocked))
+    with pytest.raises(RuntimeError, match="Couldn't write the agent's Kiro config"):
+        await run_agent(runner, launch_of(CODER))
+
+
+# Orbit's MCP server
+
+
+async def test_an_mcp_server_connected_before_the_session_opens_needs_no_wait(
+    tmp_path: Path,
+) -> None:
+    lines = recorded("plain.jsonl")
+    connected = index_of_text(lines, '"connected"')
+    opened = index_of_response(lines, 2)
+    early = [*lines[:opened], lines[connected], *lines[opened:connected], *lines[connected + 1 :]]
+    runner, _ = make_runner(tmp_path, messages=early)
+    events = await run_agent(runner, launch_of(CODER))
+
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+
+
+async def test_an_unreachable_mcp_server_fails_the_turn_without_a_prompt(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="mcp-unreachable.jsonl")
+    with pytest.raises(RuntimeError, match=UNREACHABLE):
+        await run_agent(runner, launch_of(CODER))
+
+    assert "session/prompt" not in received_methods(scenario)
+    assert configs(tmp_path) == []
+
+
+async def test_an_mcp_server_never_reported_connected_fails_the_turn_after_the_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "MCP_WAIT", timedelta(seconds=0.2))
+    lines = [
+        line
+        for line in recorded("plain.jsonl")
+        if not (line["message"].get("method") == "_kiro/mcp/status" and "connected" in str(line))
+    ]
+    runner, scenario = make_runner(tmp_path, messages=lines)
+    with pytest.raises(RuntimeError, match=UNREACHABLE):
+        await run_agent(runner, launch_of(CODER))
+
+    assert "session/prompt" not in received_methods(scenario)
+
+
+async def test_kiro_exiting_before_the_mcp_server_connects_fails_the_turn(tmp_path: Path) -> None:
+    lines = recorded("plain.jsonl")
+    after_result = index_of_response(lines, 2)
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl", exit_at=after_result + 1)
+    with pytest.raises(RuntimeError, match=UNREACHABLE):
+        await run_agent(runner, launch_of(CODER))
+
+
+# Failures
+
+
+async def test_an_outage_ends_the_turn_in_error_naming_its_type(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="outage.jsonl")
+    events = await run_agent(runner, launch_of(CODER))
+
+    [error] = [event for event in events if isinstance(event, ErrorOccurred)]
+    assert error.message.endswith("SERVER_ERROR)")
+    assert error.agent_id == "agent-3"
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "error"
+
+
+async def test_a_model_kiro_doesnt_know_ends_the_turn_in_error_naming_it(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="bad-model.jsonl")
+    events = await run_agent(runner, launch_of(CODER))
+
+    [error] = [event for event in events if isinstance(event, ErrorOccurred)]
+    assert "no-such-model" in error.message
+
+
+async def test_kiro_exiting_before_answering_the_prompt_crashes_with_its_stderr(
+    tmp_path: Path,
+) -> None:
+    exit_at = index_of(recorded("plain.jsonl"), "session/prompt") + 1
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl", exit_at=exit_at, stderr="boom")
+    with pytest.raises(Crashed, match=r"^boom$"):
+        await run_agent(runner, launch_of(CODER))
+    assert configs(tmp_path) == []
+
+
+async def test_unexpected_output_mid_prompt_fails_the_turn_and_stops_kiro(tmp_path: Path) -> None:
+    lines = recorded("plain.jsonl")
+    prompted = index_of(lines, "session/prompt") + 1
+    malformed = {
+        "direction": "out",
+        "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {"sessionId": SESSION_ID, "update": {"sessionUpdate": "tool_call"}},
+        },
+    }
+    runner, scenario = make_runner(tmp_path, messages=[*lines[:prompted], malformed])
+    with pytest.raises(RuntimeError, match="Unexpected output from kiro-cli"):
+        await run_agent(runner, launch_of(CODER))
+
+    [call] = read_calls(scenario)
+    assert await gone(call["pid"])
+
+
+async def test_a_refused_permission_is_recorded_on_the_span_and_the_turn_goes_on(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, transcript="permission-rejected.jsonl")
+    span = RecordingSpan()
+    with use_span(span):
+        events = await run_agent(runner, launch_of(CODER))
+
+    assert span.attributes == {PERMISSION_REJECTED: "Write File"}
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        {},
+        {"params": "nonsense"},
+        {"params": {"toolCall": []}},
+        {"params": {"toolCall": {"title": 3}}},
+    ],
+)
+def test_a_permission_request_without_a_tool_title_names_none(request_: dict[str, Any]) -> None:
+    assert read_tool_title(request_) == ""
+
+
+# Effort
+
+
+async def test_effort_kiros_model_ignores_is_noted_once_per_role_per_session(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl")
+    settings = Settings(effort="high")
+    assert notes(await run_agent(runner, launch_of(CODER, settings))) == [EFFORT_NOTE]
+    second = Agent(id="agent-4", role="coder", task_id="8", token="0ther")
+    assert notes(await run_agent(runner, launch_of(second, settings))) == []
+
+
+async def test_no_effort_is_neither_sent_nor_noted(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+    assert notes(await run_agent(runner, launch_of(CODER))) == []
+    assert "effortLevel" not in session_new(scenario)["_meta"]["kiro"]
+
+
+async def test_an_effort_is_sent_with_the_new_session(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+    await run_agent(runner, launch_of(CODER, Settings(effort="max")))
+    assert session_new(scenario)["_meta"]["kiro"]["effortLevel"] == "max"
+
+
+# Conversations
+
+
+async def test_a_conversations_first_turn_remembers_kiros_session(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl")
+    events = await converse(runner, launch_of(CODER), turn_id="turn-1")
+
+    assert events[0] == TurnStarted(turn_id="turn-1", agent_id="agent-3")
+    assert isinstance(events[-1], TurnFinished) and events[-1].turn_id == "turn-1"
+    assert runner.conversation("agent-3") == SESSION_ID
+
+
+async def test_carrying_a_conversation_on_isnt_built_yet(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+    runner.set_conversation("agent-3", SESSION_ID)
+    with pytest.raises(NotImplementedError):
+        await converse(runner, launch_of(CODER))
+    assert read_calls(scenario) == []
+
+
+# What Kiro can do, its failures and its leftovers
+
+
+def test_kiro_over_acp_can_do_what_kiro_can() -> None:
+    assert KiroAcpRunner.capabilities == CAPABILITIES
+    assert KiroAcpRunner.full_model_ids.matches("claude-sonnet-4.5")
+
+
+def test_kiros_failures_are_told_from_its_errors() -> None:
+    runner = KiroAcpRunner()
+    outage = (
+        "Kiro could not load the available models. (ModelRegistryUnavailableError, SERVER_ERROR)"
+    )
+    assert runner.failure(outage) == Failure("api_unavailable")
+    assert runner.failure("The model 'x' is not available") is None
+
+
+def test_sweeping_removes_the_configs_crashed_runs_left_over_a_day(tmp_path: Path) -> None:
+    now = datetime(2026, 10, 25, 12, tzinfo=UTC)
+    files = KiroAgentFiles(tmp_path / "agents")
+    old = files.write("old", {})
+    new = files.write("new", {})
+    stale = (now - timedelta(days=2)).timestamp()
+    os.utime(tmp_path / "agents" / f"{old}.json", (stale, stale))
+    KiroAcpRunner(files=files).sweep(now)
+    assert [path.name for path in configs(tmp_path)] == [f"{new}.json"]

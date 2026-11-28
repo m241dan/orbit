@@ -4,6 +4,7 @@ title: Kiro's models and effort
 description: The aliases orbit gives Kiro, the full model ids it takes, and what happens to an effort a Kiro model ignores.
 covers:
   - src/orbit/agent/external/kiro_cli.py
+  - src/orbit/agent/external/kiro_acp_runner.py
   - src/orbit/agent/external/instructions/runtimes.toml
   - src/orbit/agent/domain/runtimes.py
 ---

@@ -13,34 +13,33 @@ per role in each session.
 
 import asyncio
 import contextlib
-import os
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import get_args
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
-from orbit.agent.domain.runtimes import Capabilities, Failure, FullIdRule
+from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.cli_turns import (
-    OTLP_HEADER_VARIABLES,
     CliCommand,
     Conversations,
     crashed,
     followed,
     started,
 )
+from orbit.agent.external.kiro_acp_runner import (
+    AGENT_RULES,
+    CAPABILITIES,
+    DEFAULT_MODEL,
+    FULL_MODEL_IDS,
+    MISSING_HINT,
+    _EffortNotes,
+    kiro_env,
+)
 from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_agent_config
 from orbit.agent.external.kiro_stream import KiroTranslation
-from orbit.protocol import (
-    Effort,
-    ErrorOccurred,
-    Event,
-    Notice,
-    TurnStarted,
-    WorkspaceLevel,
-)
+from orbit.protocol import ErrorOccurred, Event, TurnStarted
 
 CHAT_ARGS = ("chat", "--output-format", "stream-json")
 # The engine configs and the stream were captured on, rather than whatever Kiro defaults to
@@ -50,31 +49,6 @@ MCP_UNREACHABLE = 3
 """What ``kiro-cli`` exits with when an MCP server it requires doesn't start."""
 INIT_STAGE = "init"
 """The stage a run fails at when it never starts, as one resuming a session that's gone does."""
-DEFAULT_MODEL = "auto"
-"""The model Kiro picks when given none."""
-MISSING_HINT = "Is the Kiro CLI (kiro-cli) installed and on PATH?"
-
-# Kiro resumes sessions, reports credits, and takes every workspace level, web access and
-# effort, though a model may ignore the effort; it caps no turns.
-CAPABILITIES = Capabilities(
-    resume=True,
-    usage=True,
-    max_turns=False,
-    workspace_levels=frozenset(get_args(WorkspaceLevel)),
-    web=True,
-    effort=frozenset(get_args(Effort)),
-)
-# Kiro's model ids, such as glm-5 and claude-sonnet-4.5; a bare word, such as opus, is more
-# likely a mistyped alias.
-FULL_MODEL_IDS = FullIdRule(
-    r"[a-z0-9.-]*-[a-z0-9.-]*",
-    "of lowercase letters, digits, dots and dashes, with at least one dash",
-)
-# Orbit's rules, as Claude's agents are told them, naming orbit's tools as Kiro does.
-AGENT_RULES = (
-    "You are an agent working for orbit, which hands out tasks and verifies the work. Talk to"
-    " orbit only through its MCP tools (@orbit)."
-)
 
 
 def kiro_args(
@@ -93,30 +67,6 @@ def kiro_args(
         args += ["--resume-id", resume]
     # A prompt starting with a dash isn't taken for a flag.
     return [*args, "--", launch.prompt]
-
-
-def kiro_env() -> dict[str, str]:
-    """The environment an agent's ``kiro-cli`` runs in: orbit's own, without the OTLP headers it
-    may hold, as they may hold the key to orbit's collector, which an agent could leak."""
-    return {name: value for name, value in os.environ.items() if name not in OTLP_HEADER_VARIABLES}
-
-
-class _EffortNotes:
-    """Notes, once per role in each session, that Kiro's model ignores the effort an agent of
-    the role was given."""
-
-    def __init__(self) -> None:
-        self._told: set[tuple[str, str]] = set()  # Session id and role.
-
-    def note(self, launch: AgentLaunch) -> list[Event]:
-        """The note that ``launch``'s model ignores its effort, unless its role was told so in
-        its session already."""
-        role = launch.agent.role
-        if (launch.session_id, role) in self._told:
-            return []
-        self._told.add((launch.session_id, role))
-        model = launch.settings.model or DEFAULT_MODEL
-        return [Notice(message=f"kiro's model {model} ignores effort; {role} runs without it.")]
 
 
 @dataclass(frozen=True)
@@ -252,7 +202,8 @@ class _Turn:
         shows reasoning unavailable, unless its role was told so in its session already."""
         if not (self._launch.settings.effort and translation.reasoning_unavailable):
             return []
-        return self._kiro.effort.note(self._launch)
+        model = self._launch.settings.model or DEFAULT_MODEL
+        return self._kiro.effort.note(self._launch, model)
 
     def _own(self, event: Event) -> Event:
         """``event``, as the agent's."""

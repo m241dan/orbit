@@ -18,8 +18,8 @@ from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import KIRO_LIMIT_RETRY
+from orbit.agent.external.kiro_acp_runner import AGENT_RULES
 from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_agent_config
-from orbit.agent.external.kiro_cli import AGENT_RULES
 from orbit.agent.external.kiro_stream import translate_kiro
 from orbit.protocol import (
     AGENT_FAILED,

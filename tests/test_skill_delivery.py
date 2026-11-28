@@ -19,7 +19,7 @@ from orbit.agent.application.skill_delivery import SkillDelivery
 from orbit.agent.domain.layers import PACKAGE
 from orbit.agent.domain.skills import Skill, SkillFile, SkillLibrary, SkillMapping
 from orbit.agent.domain.tools import READ_SKILL
-from orbit.agent.external import claude_cli, kiro_cli
+from orbit.agent.external import claude_cli, kiro_acp_runner
 from orbit.agent.external.kiro_agents import kiro_agent_config
 from orbit.protocol import (
     CODER,
@@ -131,8 +131,8 @@ async def test_both_runtimes_tell_an_agent_its_skills_after_orbits_rules() -> No
     argv = claude_cli.agent_args(launch)
     told = f"\n\nYou are orbit's coder.\n\n{CODER_SKILLS}"
     assert argv[argv.index("--append-system-prompt") + 1] == f"{claude_cli.AGENT_RULES}{told}"
-    config = kiro_agent_config(kiro_cli.AGENT_RULES, launch)
-    assert config["prompt"] == f"{kiro_cli.AGENT_RULES}{told}"
+    config = kiro_agent_config(kiro_acp_runner.AGENT_RULES, launch)
+    assert config["prompt"] == f"{kiro_acp_runner.AGENT_RULES}{told}"
 
 
 async def test_a_task_naming_skills_gets_its_roles_then_its_own_then_the_mapped_ones() -> None:
