@@ -32,7 +32,9 @@ task it stopped at runs first, and a fix carries on from the coder's tree, as at
 Planner turns don't pause: a planner turn, or any conversational role's, ends in error saying so,
 with its role and its role's runtime, in place of the API's own text (`Claude's API isn't
 answering, so the planner couldn't reply; send your message again later.`), and nothing is sent
-again by itself. A task in any lane, a review's included, pauses its runtime (see
+again by itself, except at the planner's `auto` depth, where a planner turn you prompted waits
+on the runs' backoff and carries on (see [The auto depth](../planning/auto-depth.md)). A task in
+any lane, a review's included, pauses its runtime (see
 [Pauses](pauses.md)); what Kiro's outages look like is under
 [Kiro's limits and errors](../runtimes/kiro-errors.md).
 

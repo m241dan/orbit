@@ -109,10 +109,11 @@ class ConversationSeats:
         """Whether each of the roles' lanes is busy, by name: a role in it is answering."""
         return {lane: any(seat.running for seat in self._in(lane)) for lane in self.lanes}
 
-    def cancel(self, lane: BusyLane) -> None:
-        """Cancel the turns of the roles in ``lane``, if they run."""
+    def cancel(self, lane: BusyLane) -> tuple[str, ...]:
+        """Cancel the turns of the roles in ``lane``, if they run; returns those roles."""
         for seat in self._in(lane):
             seat.cancel()
+        return tuple(role for role, seat in self._seats.items() if seat.lane == lane)
 
     def _open(self) -> Iterator[PlannerSeat]:
         """The seats whose roles aren't disabled: every one but a disabled planner's."""

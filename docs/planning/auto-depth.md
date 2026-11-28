@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The auto depth
-description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them.
+description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them, carrying on turns cut off by limits or outages.
 covers:
   - src/orbit/agent/external/instructions/planner-auto.md
   - src/orbit/agent/domain/autopilot.py
@@ -47,7 +47,8 @@ in the backend, however many TUIs view the session, if the depth in effect then 
   when the pause ends.`). A read-only orbit queues the run as it queues `ctrl+r`'s (`Accepted 2
   tasks; they run once this orbit owns the repository.`).
 - A turn that ended `cancelled`, `max_steps` or `error` accepts nothing, and says so: `The
-  planner's turn ended (error), so its 2 drafts weren't accepted.`
+  planner's turn ended (error), so its 2 drafts weren't accepted.` A turn cut off by a usage
+  limit or an API outage is the exception: it carries on, as below.
 - A turn with no drafts left starts nothing and says nothing.
 
 Accepting and starting go the way the `AcceptTask` and `RunTasks` commands go, so their refusals
@@ -57,5 +58,31 @@ planner, and other conversational roles' turns accept nothing, and at every othe
 `autonomous`, drafts are only ever accepted by hand (or, for `orbit overview`, by the overview).
 The rules are `orbit.agent.domain.autopilot`'s, and `Autopilot`, in
 `orbit.agent.application.autopilot`, carries them out as each turn ends.
+
+## Carrying on after a limit or an outage
+
+A turn you prompted that ends in error at its runtime's usage limit, or with its API not
+answering, as the planner's launcher tells the error, accepts nothing yet. It waits, as runs do
+(see [Pauses](../tasks/pauses.md)): until the limit resets, by the rule runs use, or on the runs'
+outage backoff, which it shares, so a planner outage counts in a row with the runs' and a second
+waits 5 minutes after a first's 2. Orbit says `The planner hit Claude's usage limit; it carries on
+by itself at Wed 21 Oct 18:01 UTC.`, or `Claude's API isn't answering; the planner carries on by
+itself at …`, naming the runtime. When the wait ends it says `The planner is carrying on now.`
+and starts a planner turn in the same conversation, at the end of the planner's line and with
+its role's settings, on `Your last turn was cut off by the usage limit; carry on from where you
+stopped.` (or `by an API outage`); in a halted session that turn waits for the halt to lift.
+
+The cut-off turns' drafts that are still drafts are remembered, and accepted, with the drafts
+of the turn that completes, before the run starts; a turn carrying on that's cut off again waits
+again. Meanwhile there's one wait at a time, and:
+
+- a message to the planner cancels the wait, and runs now; its turn accepts the remembered
+  drafts when it completes;
+- `ctrl+s` stops the run as ever, and cancels the wait: `The planner won't carry on by itself.`;
+- `ctrl+x` ends the wait as a cancelled turn, which accepts nothing and says so;
+- switching sessions, quitting, or changing the depth away from `auto` drops the wait and the
+  remembered drafts, as runs' waits are dropped.
+
+At every other depth a cut-off turn ends in error as before, and nothing carries on.
 
 The [auto depth plan](../plans/00056-feature-auto-depth.md) records the requirements.

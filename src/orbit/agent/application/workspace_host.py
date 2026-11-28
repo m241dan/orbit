@@ -38,6 +38,7 @@ from orbit.agent.application.keeper import (
 )
 from orbit.agent.application.lane_runner import LaneParts, LaneRunner, Lanes, RuntimePauses
 from orbit.agent.application.lanes import Background, SessionGate
+from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.outbox import EventSink, Outbox, Shown
@@ -446,8 +447,8 @@ class WorkspaceHost:
         self._activity = self._session_activity()
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()
-        self._commands = self._work_commands()
         self._autopilot = self._make_autopilot()
+        self._commands = self._work_commands()
         self._handover = self._make_handover(parts.check_at_startup)
         self._greeting = self._host_greeting()
         self._history = SessionHistory(self._keeper, self._events)
@@ -685,9 +686,11 @@ class WorkspaceHost:
     def _switching(self, kept: bool) -> None:
         """A switch is under way, with whether the session left stays ``kept``: its views
         follow, and its run, if the usage limit stopped one, no longer starts again, nor waits in
-        line for a coder; the work queued while read-only is dropped, with a note if any was."""
+        line for a coder, nor does the planner carry on a cut-off turn; the work queued while
+        read-only is dropped, with a note if any was."""
         self._views.switching(kept)
         self._turns.forget_wait()
+        self._autopilot.drop()
         self._coders.drop()
         dropped = self._commands.drop_queued()
         if dropped:
@@ -712,18 +715,24 @@ class WorkspaceHost:
             self._sets,
             self._holds,
             self._triggers,
+            self._autopilot,
         )
         return WorkCommands(parts)
 
     def _make_autopilot(self) -> Autopilot:
-        """What carries out the planner's auto depth, through the work commands."""
+        """What carries out the planner's auto depth, through the work commands, its waits to
+        carry on a cut-off turn timed as the work lane's pauses are."""
         parts = AutopilotParts(
             self._board,
-            self._commands.handle,
+            lambda command, command_id: self._commands.handle(command, command_id),
             self._turns,
             lambda: self._settings.depth_in_effect,
             self._halt.check,
             self._events.put,
+            lambda note: self._seats.planner.carry_on(note),
+            self._desk.agents.pause if self._desk else LimitPause(),
+            lambda: self.latest_usage(),
+            self._outages,
         )
         return Autopilot(parts)
 
@@ -1381,7 +1390,8 @@ class WorkspaceHost:
     async def close(self) -> None:
         """Stop a storage halt under way, the tries of the repository's lock, the loading of
         the super review count, the raising of ``session_started``, the schedules and the
-        keeping of the copies, then decline the agents' calls held for approval, then the work,
+        keeping of the copies, then decline the agents' calls held for approval, then drop the
+        planner's wait to carry on a cut-off turn, then the work,
         as :meth:`_stop_work` does: the review lane, the other lanes that start by themselves,
         the startup check and the sets' runs, so that nothing wakes the work lane, then the work
         in progress, which stops its agent, and the conversational roles' turns; then stop their
@@ -1404,7 +1414,7 @@ class WorkspaceHost:
             self._schedules.close,
             self._copy_keeper.close,
         ]
-        stops.append(self._decline_tool_calls)
+        stops += [self._decline_tool_calls, self._autopilot.close]
         stops += self._work_stops(self._stop_turns, final=True)
         stops += [self._seats.close_retired, self._seats.close]
         if self._desk is not None:

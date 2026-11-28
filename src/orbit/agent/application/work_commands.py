@@ -1,9 +1,9 @@
 """The work commands: prompts to the conversational roles, tasks and the board, and the agents'
 work."""
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
-from typing import assert_never
+from typing import Protocol, assert_never
 
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
@@ -85,6 +85,36 @@ QueuedWork = RunTasks | FireTrigger | ReleaseHold
 """The work commands that start work, which a read-only orbit queues rather than runs."""
 
 
+class PlannerWait(Protocol):
+    """The planner's wait to carry on a turn a usage limit or an outage cut off, as the work
+    commands tell it what the user did: messaged a role, stopped the work, cancelled the turns
+    of some roles, or changed the planner's depth."""
+
+    def hear_message(self, role: str) -> None: ...
+
+    async def hold(self) -> None: ...
+
+    async def note_cancelled(self, roles: Collection[str]) -> None: ...
+
+    def depth_changed(self) -> None: ...
+
+
+class _NoPlannerWait:
+    """A planner that never waits to carry on."""
+
+    def hear_message(self, role: str) -> None:
+        """Do nothing."""
+
+    async def hold(self) -> None:
+        """Do nothing."""
+
+    async def note_cancelled(self, roles: Collection[str]) -> None:
+        """Do nothing."""
+
+    def depth_changed(self) -> None:
+        """Do nothing."""
+
+
 @dataclass(frozen=True)
 class CommandParts:
     """What the work commands act on: the session's ``settings``, the ``events`` it publishes
@@ -95,7 +125,8 @@ class CommandParts:
     session's ``gate`` says whether another orbit owns the
     repository; its ``lanes`` are the lanes work runs in, by name; the named ``sets``' runs,
     if any, are cancelled as agents are; the ``holds`` on merges, if any, are released by
-    hand; and the ``triggers`` engine, if any, fires a trigger on ``manual`` by hand."""
+    hand; the ``triggers`` engine, if any, fires a trigger on ``manual`` by hand; and the
+    planner's ``wait`` to carry on a cut-off turn hears what the user did."""
 
     settings: SessionSettings
     events: EventSink
@@ -113,6 +144,7 @@ class CommandParts:
     sets: SetRuns | None = None
     holds: MergeHolds | None = None
     triggers: TriggerEngine | None = None
+    wait: PlannerWait = field(default_factory=_NoPlannerWait)
 
 
 class WorkCommands:
@@ -281,6 +313,7 @@ class WorkCommands:
         settings.pick_depth(depth)
         await self._parts.events.put(settings.depth_changed())
         self._parts.seats.planner.change_depth(settings.depth_in_effect)
+        self._parts.wait.depth_changed()
         await self._parts.save()
 
     async def _send_message(self, command: SendMessage, command_id: str) -> None:
@@ -289,6 +322,7 @@ class WorkCommands:
         problem = f"Agent {command.agent!r} can't be messaged"
         seat = self._parts.seats.seat(command.agent, problem, "the agents you can message are")
         await seat.submit(command.text, self._parts.settings.of(command.agent))
+        self._parts.wait.hear_message(command.agent)
         # Put at once, before the turn just started runs, so the log has it ahead of the answer.
         self._parts.events.put_nowait(
             MessageSent(command_id=command_id, agent=command.agent, text=command.text)
@@ -417,17 +451,19 @@ class WorkCommands:
     async def _cancel_turn(self, lane: str) -> None:
         """Stop the work in ``lane``: the work lane's run, holding it; every task running in a lane
         that starts by itself, which carries on with those waiting; or the turn of the
-        conversational role answering in it. Refused for a lane there's none of."""
+        conversational role answering in it, or the planner's wait to carry on a cut-off turn.
+        Refused for a lane there's none of."""
         lanes = self._parts.lanes
         if lane not in lanes.names:
             raise unknown(f"No lane {lane!r}", "the lanes are", lanes.names)
         runner = lanes.runner(lane)
         if lane == lanes.work:
             self._parts.turns.hold()
+            await self._parts.wait.hold()
         elif runner is not None:
             runner.cancel()
         else:
-            self._parts.seats.cancel(lane)
+            await self._parts.wait.note_cancelled(self._parts.seats.cancel(lane))
 
     async def _handle_agents(self, command: FireTrigger | CancelAgent | ResetConversation) -> None:
         match command:

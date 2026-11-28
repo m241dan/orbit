@@ -103,9 +103,13 @@ def _under(span: Span) -> Callable[[], AbstractContextManager[Span]]:
     return lambda: nullcontext(span)
 
 
-TurnSource = Literal["message", "consultation"]
-"""What a turn answers: a ``message`` the user sent, or a ``consultation``, asked of the seat's
-role or the replies it was delivered."""
+TurnSource = Literal["message", "consultation", "carry_on"]
+"""What a turn answers: a ``message`` the user sent, a ``consultation``, asked of the seat's
+role or the replies it was delivered, or orbit's asking it to ``carry_on`` a turn a usage limit
+or an outage cut off."""
+
+_REPORTED: frozenset[TurnSource] = frozenset({"message", "carry_on"})
+"""What the turns whose ends the seat tells its session answer."""
 
 
 @dataclass(frozen=True)
@@ -129,12 +133,13 @@ class WaitingTurn:
 @dataclass(frozen=True)
 class SeatHooks:
     """What the seat asks of its session: to ``save`` it, to mark it ``use``d, the
-    ``step_names`` verifying tasks now, to ``check`` it, refusing a turn by raising
-    :class:`Refused` while it's halted, the ``tracing`` its turns are traced by, its
-    ``copies``, which a role working in a copy takes its turns in, the ``settings`` of each
-    role, which the turns it didn't ask for run with, the ``timer`` its consultations held
-    for approval are timed by, whether it's ``halted``, which keeps the turns waiting from
-    starting, and what it does as each turn answering a message has ``ended``, once saved."""
+        ``step_names`` verifying tasks now, to ``check`` it, refusing a turn by raising
+        :class:`Refused` while it's halted, the ``tracing`` its turns are traced by, its
+        ``copies``, which a role working in a copy takes its turns in, the ``settings`` of each
+        role, which the turns it didn't ask for run with, the ``timer`` its consultations held
+        for approval are timed by, whether it's ``halted``, which keeps the turns waiting from
+        starting, and what it does as each turn answering a message, or carrying on a turn that was
+    cut off, has ``ended``, once saved."""
 
     save: Callable[[], Awaitable[None]]
     use: Callable[[], None]
@@ -369,6 +374,12 @@ class PlannerSeat:
         self.advance()
         self._place()
 
+    def carry_on(self, note: str) -> None:
+        """Have the seat's role hear ``note``, asking it to carry on a turn a usage limit or an
+        outage cut off, in a turn at the end of its line, with its role's settings, as
+        :meth:`wait` starts it."""
+        self.wait(WaitingTurn(note, self.settings, _under(current_span()), source="carry_on"))
+
     def deliver(self, message: str, cause: Span | None) -> None:
         """Have the seat's role hear ``message`` in a turn after those in its line, with every
         other message delivered meanwhile, starting it at once if the seat's lane is free; the
@@ -448,8 +459,8 @@ class PlannerSeat:
     async def _answer(self, planner: PlannerChat, turn: WaitingTurn, parent: Span) -> TurnEndReason:
         """``planner``'s ``turn``, in its span, a child of ``parent``, or, for a root turn,
         starting its own trace linked to each of its links, saving the session after it, as its
-        conversation may have changed, then telling the session that a turn answering a message
-        ended."""
+        conversation may have changed, then telling the session that a turn answering a message,
+        or carrying on one cut off, ended."""
         # The span starts as the turn does, not as it's asked for, so a turn refused, or
         # cancelled before it runs, leaves no span unended.
         with self._hooks.tracing.turn(
@@ -457,8 +468,10 @@ class PlannerSeat:
         ):
             reason = await planner.answer(turn.text, turn.settings)
         await self._hooks.save()
-        if turn.source == "message":
-            await self._hooks.ended(EndedTurn(self._name, reason, planner.proposed))
+        if turn.source in _REPORTED:
+            stop = planner.find_stop(reason)
+            ended = EndedTurn(self._name, reason, planner.proposed, stop, planner.error)
+            await self._hooks.ended(ended)
         return reason
 
     def cancel(self) -> None:

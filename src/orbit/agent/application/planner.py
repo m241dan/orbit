@@ -43,6 +43,7 @@ from orbit.agent.domain.depth_notes import (
 from orbit.agent.domain.endings import timeout_ending
 from orbit.agent.domain.machine import append_machine_line
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.skills import proposed_skills
 from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal, task_suggestion
 from orbit.agent.domain.tools import (
@@ -55,7 +56,7 @@ from orbit.agent.domain.tools import (
     REMOVE_DRAFT,
     REPORT_PROGRESS,
 )
-from orbit.agent.domain.usage_limits import outage_note
+from orbit.agent.domain.usage_limits import RuntimeStop, outage_note
 from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (
     AGENT_FAILED,
@@ -178,9 +179,24 @@ class PlannerChat:
             return CANCELLED
         if reason != "error":
             return None
-        error = self._failed or ""
-        failure = self._desk.agents.launcher(self._role).failure(error)
-        return failed(error, failure, self.runtime)
+        return failed(self.error, self._failure(), self.runtime)
+
+    @property
+    def error(self) -> str:
+        """The error the turn running, or the last, failed with, as its runtime reported it;
+        empty if it reported none."""
+        return self._failed or ""
+
+    def find_stop(self, reason: TurnEndReason) -> RuntimeStop | None:
+        """The usage limit or outage that ended the turn that ended for ``reason`` in error, as
+        its runtime tells it; none for any other end."""
+        failure = self._failure() if reason == "error" else None
+        return None if failure is None else RuntimeStop(self.runtime, failure)
+
+    def _failure(self) -> Failure | None:
+        """The usage limit or outage :attr:`error` is, as its role's runtime tells it; none for
+        any other error."""
+        return self._desk.agents.launcher(self._role).failure(self.error)
 
     @property
     def started(self) -> bool:

@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, a planner turn cut off by a usage limit waits until the reset, and one
+  cut off by an API outage on the runs' backoff, then carries on in the same conversation; the
+  turn that completes accepts its drafts with the cut-off turns'. A message cancels the wait and
+  runs now, `ctrl+s` cancels it, `ctrl+x` ends it as a cancelled turn, and switching sessions,
+  quitting or a depth change drop it (`Autopilot`; [The auto depth](planning/auto-depth.md),
+  [API outages](tasks/api-outages.md)).
+
 - At the `auto` depth, a planner turn you prompted that completes has its drafts accepted, those
   it proposed that are still drafts, and the work lane started as `ctrl+r` does; they join a run
   going, wait out a paused lane, and are queued by a read-only orbit. A turn that didn't complete

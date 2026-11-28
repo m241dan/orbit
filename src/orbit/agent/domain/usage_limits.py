@@ -155,7 +155,7 @@ def paused_note(at: datetime, runtime: str) -> str:
     ``at``."""
     return (
         f"{runtime_name(runtime)}'s usage limit is reached, so the run stopped. It starts again by "
-        f"itself at {_when(at)}; ctrl+r starts it now and ctrl+s cancels that."
+        f"itself at {word_time(at)}; ctrl+r starts it now and ctrl+s cancels that."
     )
 
 
@@ -268,7 +268,8 @@ def outage_paused_note(at: datetime, error: str, runtime: str) -> str:
     starts again by itself ``at``."""
     return (
         f"{runtime_name(runtime)}'s API isn't answering ({first_line(error)}), so the run stopped. "
-        f"It starts again by itself at {_when(at)}; ctrl+r starts it now and ctrl+s cancels that."
+        f"It starts again by itself at {word_time(at)}; ctrl+r starts it now and ctrl+s "
+        "cancels that."
     )
 
 
@@ -277,6 +278,6 @@ def runtime_name(runtime: str) -> str:
     return _RUNTIME_NAMES.get(runtime, runtime)
 
 
-def _when(at: datetime) -> str:
+def word_time(at: datetime) -> str:
     """The time ``at`` as the pause notes give it, in UTC."""
     return at.astimezone(UTC).strftime("%a %d %b %H:%M UTC")

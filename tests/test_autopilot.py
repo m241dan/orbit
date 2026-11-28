@@ -1,14 +1,24 @@
 """The auto depth carried out: a completed planner turn's drafts are accepted and run, through
-the work commands, with fakes for them and the work lane."""
+the work commands, and one a usage limit or an outage cut off carries on once it's waited, with
+fakes for the work commands, the work lane, the planner and the clock."""
 
+import asyncio
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from orbit.agent.application.autopilot import AUTO_COMMAND_ID, Autopilot, AutopilotParts
-from orbit.agent.domain.autopilot import EndedTurn
+from orbit.agent.application.limit_pause import LimitPause
+from orbit.agent.domain.autopilot import (
+    CARRY_ON_CANCELLED_NOTE,
+    CARRYING_ON_NOTE,
+    EndedTurn,
+    carry_on_note,
+    word_waiting,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.usage_limits import Paused
+from orbit.agent.domain.runtimes import CLAUDE, Failure
+from orbit.agent.domain.usage_limits import Outages, Paused, RuntimeStop
 from orbit.protocol import (
     HANDLED,
     NOT_CONFIGURED,
@@ -30,6 +40,53 @@ PROPOSED = ("4", "5")
 """The drafts the turn proposed; draft 3 is from an earlier turn."""
 
 HALTED_MESSAGE = "The session is halted."
+
+START = datetime(2026, 10, 21, 17, 0, tzinfo=UTC)
+"""When the fake clock starts."""
+
+RESET = datetime(2026, 10, 21, 18, 0, tzinfo=UTC)
+"""When the usage limit resets."""
+
+LIMITED = RuntimeStop(CLAUDE, Failure("usage_limit", resets_at=RESET))
+"""Claude's usage limit, which resets at :data:`RESET`."""
+
+DOWN = RuntimeStop(CLAUDE, Failure("api_unavailable"))
+"""Claude's API not answering."""
+
+OVERLOADED = "API Error: 529 overloaded_error"
+
+
+class Clock:
+    """A clock standing at :data:`START` until moved, whose sleeps, noted in :attr:`sleeps`,
+    last until it's moved past their end."""
+
+    def __init__(self) -> None:
+        self.now = START
+        self.sleeps: list[timedelta] = []
+        self._moved = asyncio.Event()
+
+    async def sleep(self, duration: timedelta) -> None:
+        self.sleeps.append(duration)
+        end = self.now + duration
+        while self.now < end:
+            await self._moved.wait()
+
+    async def move_to(self, at: datetime) -> None:
+        """Move the clock to ``at``, and let the sleeps it ends finish and what follows run."""
+        self.now = at
+        moved, self._moved = self._moved, asyncio.Event()
+        moved.set()
+        await settled()
+
+    @property
+    def pause(self) -> LimitPause:
+        return LimitPause(now=lambda: self.now, sleep=self.sleep)
+
+
+async def settled() -> None:
+    """Yield to the loop a while, so background work gets as far as it can."""
+    for _ in range(10):
+        await asyncio.sleep(0)
 
 
 @dataclass
@@ -74,6 +131,8 @@ class Piloted:
     posted: list[Event]
     depth: list[PlannerDepth]
     halted: list[bool]
+    clock: Clock
+    carried_on: list[str]  # The notes the planner was asked to carry on with.
 
     def statuses(self) -> dict[str, str]:
         """Each task's status, by id."""
@@ -87,6 +146,15 @@ class Piloted:
         """End a turn of ``role``'s for ``reason`` that proposed :data:`PROPOSED`."""
         await self.autopilot.turn_ended(EndedTurn(role, reason, PROPOSED))
 
+    async def cut_off(
+        self, stop: RuntimeStop = LIMITED, proposed: tuple[str, ...] = PROPOSED, role: str = PLANNER
+    ) -> None:
+        """End a turn of ``role``'s that proposed ``proposed`` in error, cut off by ``stop``, and
+        let any wait it starts get as far as its sleep."""
+        turn = EndedTurn(role, "error", proposed, stop, OVERLOADED)
+        await self.autopilot.turn_ended(turn)
+        await settled()
+
 
 def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Piloted:
     """An autopilot with the planner at ``depth`` and the work lane as ``lane`` says, on a board
@@ -98,6 +166,7 @@ def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Pilot
     work = lane or FakeLane()
     posted: list[Event] = []
     depths, halted = [depth], [False]
+    clock, carried_on = Clock(), list[str]()
 
     async def post(event: Event) -> None:
         posted.append(event)
@@ -106,8 +175,19 @@ def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Pilot
         if halted[-1]:
             raise Refused(STORAGE_FAILED, HALTED_MESSAGE)
 
-    parts = AutopilotParts(board, commands.handle, work, lambda: depths[-1], check, post)
-    return Piloted(Autopilot(parts), board, commands, work, posted, depths, halted)
+    parts = AutopilotParts(
+        board,
+        commands.handle,
+        work,
+        lambda: depths[-1],
+        check,
+        post,
+        carried_on.append,
+        clock.pause,
+        outages=Outages(),
+    )
+    pilot = Autopilot(parts)
+    return Piloted(pilot, board, commands, work, posted, depths, halted, clock, carried_on)
 
 
 async def test_a_completed_auto_turn_accepts_its_drafts_and_starts_the_run() -> None:
@@ -208,3 +288,164 @@ async def test_a_depth_changed_away_from_auto_before_the_turn_ends_accepts_nothi
     pilot.depth.append("behaviour")
     await pilot.end()
     assert set(pilot.statuses().values()) == {"draft"}
+
+
+LIMIT_NOTE = carry_on_note(LIMITED)
+"""What the planner hears as it carries on after the usage limit."""
+
+
+async def test_a_turn_cut_off_by_the_usage_limit_carries_on_at_the_reset() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    assert set(pilot.statuses().values()) == {"draft"}
+    assert pilot.notices() == [
+        "The planner hit Claude's usage limit; it carries on by itself at Wed 21 Oct 18:00 UTC."
+    ]
+    await pilot.clock.move_to(RESET - timedelta(seconds=1))
+    assert pilot.carried_on == []
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == [
+        "Your last turn was cut off by the usage limit; carry on from where you stopped."
+    ]
+    assert pilot.notices()[-1] == CARRYING_ON_NOTE
+
+
+async def test_the_turn_carrying_on_accepts_its_drafts_with_the_cut_off_turns() -> None:
+    pilot = piloted()
+    pilot.board.add_draft(TaskSpec(prompt="Do 6."), PLANNER)
+    await pilot.cut_off()
+    await pilot.clock.move_to(RESET)
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ("6",)))
+    assert [pilot.statuses()[task_id] for task_id in ("4", "5", "6")] == ["pending"] * 3
+    assert pilot.commands.runs == 1
+    assert pilot.notices()[-1] == "Accepted 3 tasks and started the run."
+
+
+async def test_an_outage_waits_on_the_runs_backoff_growing_as_it_cuts_off_again() -> None:
+    pilot = piloted()
+    await pilot.cut_off(DOWN)
+    assert pilot.clock.sleeps == [timedelta(minutes=2)]
+    assert pilot.notices() == [
+        "Claude's API isn't answering; the planner carries on by itself at Wed 21 Oct 17:02 UTC."
+    ]
+    await pilot.clock.move_to(START + timedelta(minutes=2))
+    await pilot.cut_off(DOWN, proposed=())
+    assert pilot.clock.sleeps[-1] == timedelta(minutes=5)
+    await pilot.clock.move_to(START + timedelta(minutes=7))
+    note = "Your last turn was cut off by an API outage; carry on from where you stopped."
+    assert pilot.carried_on == [note, note]
+
+
+async def test_a_usage_limit_without_a_reset_waits_as_runs_do() -> None:
+    pilot = piloted()
+    await pilot.cut_off(RuntimeStop(CLAUDE, Failure("usage_limit")))
+    assert pilot.clock.sleeps == [LimitPause().waits.retry]
+
+
+async def test_a_message_to_the_planner_cancels_the_wait_and_its_turn_accepts_the_drafts() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    pilot.autopilot.hear_message(PLANNER)
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == []
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ()))
+    assert pilot.notices()[-1] == "Accepted 2 tasks and started the run."
+
+
+async def test_a_message_to_another_role_leaves_the_wait() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    pilot.autopilot.hear_message("architect")
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == [LIMIT_NOTE]
+
+
+async def test_stopping_the_work_cancels_the_wait_saying_so() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    await pilot.autopilot.hold()
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == []
+    assert pilot.notices()[-1] == CARRY_ON_CANCELLED_NOTE
+
+
+async def test_stopping_the_work_with_no_wait_says_nothing() -> None:
+    pilot = piloted()
+    await pilot.autopilot.hold()
+    assert pilot.posted == []
+
+
+async def test_cancelling_the_planners_turn_while_it_waits_accepts_nothing() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    await pilot.autopilot.note_cancelled((PLANNER,))
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == []
+    expected = "The planner's turn ended (cancelled), so its 2 drafts weren't accepted."
+    assert pilot.notices()[-1] == expected
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ()))
+    assert set(pilot.statuses().values()) == {"draft"}
+
+
+async def test_cancelling_another_roles_turn_leaves_the_wait() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    await pilot.autopilot.note_cancelled(("architect",))
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == [LIMIT_NOTE]
+
+
+async def test_leaving_the_session_drops_the_wait_and_the_drafts() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    pilot.autopilot.drop()
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == []
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ()))
+    assert set(pilot.statuses().values()) == {"draft"}
+
+
+async def test_a_depth_changed_away_from_auto_drops_the_wait() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    pilot.depth.append("behaviour")
+    pilot.autopilot.depth_changed()
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == []
+
+
+async def test_a_depth_left_at_auto_keeps_the_wait() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    pilot.autopilot.depth_changed()
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == [LIMIT_NOTE]
+
+
+async def test_at_another_depth_a_cut_off_turn_doesnt_carry_on() -> None:
+    pilot = piloted("behaviour")
+    await pilot.cut_off()
+    await pilot.clock.move_to(RESET)
+    assert (pilot.carried_on, pilot.posted) == ([], [])
+
+
+async def test_another_roles_turn_ending_leaves_the_planners_wait_and_drafts() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    await pilot.end(role="architect")
+    await pilot.cut_off(role="architect")
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == [LIMIT_NOTE]
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ()))
+    assert pilot.notices()[-1] == "Accepted 2 tasks and started the run."
+
+
+async def test_closing_drops_the_wait_and_starts_none_after() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    await pilot.autopilot.close()
+    await pilot.cut_off()
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == []
+    await pilot.autopilot.hold()
+    assert pilot.notices()[-1] == word_waiting(LIMITED, RESET)

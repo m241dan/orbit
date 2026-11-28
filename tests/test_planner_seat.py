@@ -23,8 +23,9 @@ from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import disabled_note
-from orbit.agent.domain.runtimes import not_running
+from orbit.agent.domain.runtimes import CLAUDE, Failure, not_running
 from orbit.agent.domain.sessions import SavedConversation, runtime_changed_message
+from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -54,6 +55,8 @@ from tests.session_builders import on_claude
 from tests.waiting import eventually
 
 HALTED_MESSAGE = "The session is halted."
+LIMIT = "You've hit your session limit · resets 6pm (UTC)"
+
 EXITED = AgentExited(agent_id="agent-1", reason="finished")
 
 
@@ -507,3 +510,23 @@ async def test_a_turn_hearing_delivered_messages_says_nothing_of_its_end() -> No
     seated_.seat.deliver("The reply.", current_span())
     await seated_.turn_ended()
     assert seated_.ended == []
+
+
+async def test_a_turn_carrying_on_hears_its_note_and_says_how_it_ended() -> None:
+    seated_ = seated()
+    seated_.launcher.planner_turns = [proposes_two]
+    seated_.seat.carry_on("Carry on.")
+    await seated_.turn_ended()
+    [launch] = seated_.launcher.launches
+    assert launch.prompt.endswith("Carry on.")
+    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"))]
+
+
+async def test_a_turn_cut_off_by_the_usage_limit_says_so_with_its_error() -> None:
+    seated_ = seated()
+    seated_.launcher.planner_turns = [chats]
+    seated_.launcher.planner_errors = [LIMIT]
+    await seated_.seat.submit("Plan.", Settings())
+    await seated_.turn_ended()
+    stop = RuntimeStop(CLAUDE, Failure("usage_limit"))
+    assert seated_.ended == [EndedTurn(PLANNER, "error", (), stop, LIMIT)]

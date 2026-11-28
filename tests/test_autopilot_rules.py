@@ -1,17 +1,24 @@
 """The auto depth's rules: which drafts a turn that ended has accepted, and what's said of them."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from orbit.agent.domain.autopilot import (
     AcceptDrafts,
     AutoDecision,
     AutoStart,
+    CarryOn,
     EndedTurn,
     LeaveDrafts,
+    carry_on_note,
     decide_drafts,
     word_accepted,
     word_unaccepted,
+    word_waiting,
 )
+from orbit.agent.domain.runtimes import CLAUDE, KIRO, Failure
+from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import PLANNER, PlannerDepth, TurnEndReason
 
 ARCHITECT = "architect"
@@ -19,6 +26,10 @@ ARCHITECT = "architect"
 
 DRAFTS = frozenset({"4", "5"})
 """The drafts on the board."""
+
+LIMITED = RuntimeStop(CLAUDE, Failure("usage_limit"))
+DOWN = RuntimeStop(KIRO, Failure("api_unavailable"))
+AT = datetime(2026, 10, 21, 18, 1, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
@@ -73,3 +84,51 @@ def test_accepted_drafts_are_counted_with_what_became_of_the_run(
     count: int, start: AutoStart, notice: str
 ) -> None:
     assert word_accepted(count, start) == notice
+
+
+@pytest.mark.parametrize(
+    ("turn", "depth", "carried", "decision"),
+    [
+        (EndedTurn(PLANNER, "error", ("4",), LIMITED), "auto", (), CarryOn(LIMITED, ("4",))),
+        (EndedTurn(PLANNER, "error", (), DOWN), "auto", (), CarryOn(DOWN, ())),
+        (EndedTurn(PLANNER, "error", ("5",), DOWN), "auto", ("4", "3"), CarryOn(DOWN, ("4", "5"))),
+        (EndedTurn(PLANNER, "error", ("4",), LIMITED), "behaviour", (), LeaveDrafts()),
+        (EndedTurn(ARCHITECT, "error", ("4",), LIMITED), "auto", (), LeaveDrafts()),
+        (EndedTurn(PLANNER, "completed", ("5",)), "auto", ("4", "5"), AcceptDrafts(("4", "5"))),
+        (EndedTurn(PLANNER, "completed", ()), "auto", ("4",), AcceptDrafts(("4",))),
+        (
+            EndedTurn(PLANNER, "cancelled", ()),
+            "auto",
+            ("4", "5"),
+            LeaveDrafts("The planner's turn ended (cancelled), so its 2 drafts weren't accepted."),
+        ),
+    ],
+)
+def test_a_cut_off_turn_carries_on_and_its_drafts_wait_for_a_turn_to_complete(
+    turn: EndedTurn, depth: PlannerDepth, carried: tuple[str, ...], decision: AutoDecision
+) -> None:
+    assert decide_drafts(turn, depth, DRAFTS, carried) == decision
+
+
+@pytest.mark.parametrize(
+    ("stop", "notice"),
+    [
+        (
+            LIMITED,
+            "The planner hit Claude's usage limit; it carries on by itself at "
+            "Wed 21 Oct 18:01 UTC.",
+        ),
+        (
+            DOWN,
+            "Kiro's API isn't answering; the planner carries on by itself at Wed 21 Oct 18:01 UTC.",
+        ),
+    ],
+)
+def test_waiting_to_carry_on_names_the_runtime_and_the_time(stop: RuntimeStop, notice: str) -> None:
+    assert word_waiting(stop, AT) == notice
+
+
+@pytest.mark.parametrize(("stop", "cause"), [(LIMITED, "the usage limit"), (DOWN, "an API outage")])
+def test_the_planner_hears_what_cut_its_turn_off(stop: RuntimeStop, cause: str) -> None:
+    expected = f"Your last turn was cut off by {cause}; carry on from where you stopped."
+    assert carry_on_note(stop) == expected
