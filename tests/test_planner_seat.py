@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 
 import pytest
@@ -16,6 +17,7 @@ from orbit.agent.application.planner_seat import (
     PlannerSeat,
     SeatHooks,
     SeatParts,
+    WaitingTurn,
 )
 from orbit.agent.application.ports import PlannerRoleReader
 from orbit.agent.application.tasks import Tasks
@@ -501,13 +503,26 @@ async def test_a_message_waiting_its_turn_says_how_its_turn_ended() -> None:
     await seated_.turn_ended()
     seated_.seat.advance()  # As its session's lanes do, once the lane is free.
     await seated_.turn_ended()
-    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"))]
+    hearing, waited = (
+        EndedTurn(PLANNER, "completed", ()),
+        EndedTurn(PLANNER, "completed", ("1", "2")),
+    )
+    assert seated_.ended == [hearing, waited]
 
 
-async def test_a_turn_hearing_delivered_messages_says_nothing_of_its_end() -> None:
+async def test_a_turn_hearing_delivered_messages_says_how_it_ended_and_what_it_proposed() -> None:
     seated_ = seated()
     seated_.launcher.planner_turns = [proposes_two]
     seated_.seat.deliver("The reply.", current_span())
+    await seated_.turn_ended()
+    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"))]
+
+
+async def test_a_turn_answering_a_consultation_says_nothing_of_its_end() -> None:
+    seated_ = seated()
+    seated_.launcher.planner_turns = [proposes_two]
+    span = current_span()
+    seated_.seat.wait(WaitingTurn("Check X", Settings(), lambda: nullcontext(span)))
     await seated_.turn_ended()
     assert seated_.ended == []
 

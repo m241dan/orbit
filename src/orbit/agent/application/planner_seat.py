@@ -103,12 +103,12 @@ def _under(span: Span) -> Callable[[], AbstractContextManager[Span]]:
     return lambda: nullcontext(span)
 
 
-TurnSource = Literal["message", "consultation", "carry_on"]
-"""What a turn answers: a ``message`` the user sent, a ``consultation``, asked of the seat's
-role or the replies it was delivered, or orbit's asking it to ``carry_on`` a turn a usage limit
-or an outage cut off."""
+TurnSource = Literal["message", "consultation", "replies", "carry_on"]
+"""What a turn answers: a ``message`` the user sent, a ``consultation`` asked of the seat's role,
+the ``replies`` it was delivered, or orbit's asking it to ``carry_on`` a turn a usage limit or an
+outage cut off."""
 
-_REPORTED: frozenset[TurnSource] = frozenset({"message", "carry_on"})
+_REPORTED: frozenset[TurnSource] = frozenset({"message", "replies", "carry_on"})
 """What the turns whose ends the seat tells its session answer."""
 
 
@@ -133,13 +133,13 @@ class WaitingTurn:
 @dataclass(frozen=True)
 class SeatHooks:
     """What the seat asks of its session: to ``save`` it, to mark it ``use``d, the
-        ``step_names`` verifying tasks now, to ``check`` it, refusing a turn by raising
-        :class:`Refused` while it's halted, the ``tracing`` its turns are traced by, its
-        ``copies``, which a role working in a copy takes its turns in, the ``settings`` of each
-        role, which the turns it didn't ask for run with, the ``timer`` its consultations held
-        for approval are timed by, whether it's ``halted``, which keeps the turns waiting from
-        starting, and what it does as each turn answering a message, or carrying on a turn that was
-    cut off, has ``ended``, once saved."""
+    ``step_names`` verifying tasks now, to ``check`` it, refusing a turn by raising
+    :class:`Refused` while it's halted, the ``tracing`` its turns are traced by, its
+    ``copies``, which a role working in a copy takes its turns in, the ``settings`` of each
+    role, which the turns it didn't ask for run with, the ``timer`` its consultations held
+    for approval are timed by, whether it's ``halted``, which keeps the turns waiting from
+    starting, and what it does as each turn answering a message or the replies delivered,
+    or carrying on a turn that was cut off, has ``ended``, once saved."""
 
     save: Callable[[], Awaitable[None]]
     use: Callable[[], None]
@@ -429,7 +429,8 @@ class PlannerSeat:
         delivered, self._delivered = self._delivered, []
         text = "\n\n".join(message for message, _ in delivered)
         causes = tuple(cause for _, cause in delivered if cause is not None)
-        return WaitingTurn(text, self.settings, _under(current_span()), links=causes, root=True)
+        opened = _under(current_span())
+        return WaitingTurn(text, self.settings, opened, links=causes, root=True, source="replies")
 
     def _place(self) -> None:
         """Tell each turn in the line its place: after the turn running, if one is."""
@@ -459,8 +460,8 @@ class PlannerSeat:
     async def _answer(self, planner: PlannerChat, turn: WaitingTurn, parent: Span) -> TurnEndReason:
         """``planner``'s ``turn``, in its span, a child of ``parent``, or, for a root turn,
         starting its own trace linked to each of its links, saving the session after it, as its
-        conversation may have changed, then telling the session that a turn answering a message,
-        or carrying on one cut off, ended."""
+        conversation may have changed, then telling the session that a turn answering a message or
+        the replies delivered, or carrying on one cut off, ended."""
         # The span starts as the turn does, not as it's asked for, so a turn refused, or
         # cancelled before it runs, leaves no span unended.
         with self._hooks.tracing.turn(

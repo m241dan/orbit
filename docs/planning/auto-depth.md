@@ -53,8 +53,10 @@ in the backend, however many TUIs view the session, if the depth in effect then 
 
 Accepting and starting go the way the `AcceptTask` and `RunTasks` commands go, so their refusals
 apply: in a halted session, or with a disabled role, the refusal's message is a notice, and the
-drafts not accepted stay drafts. Turns answering consultations, the replies delivered to the
-planner, and other conversational roles' turns accept nothing, and at every other depth, including
+drafts not accepted stay drafts. The planner's turn hearing the replies to its consultations
+accepts its drafts as a message turn does, so an `auto` planner that consults and carries on still
+runs what it proposes once the replies arrive. The planner's turns answering a consultation asked
+of it, and other conversational roles' turns, accept nothing, and at every other depth, including
 `autonomous`, drafts are only ever accepted by hand (or, for `orbit overview`, by the overview).
 The rules are `orbit.agent.domain.autopilot`'s, and `Autopilot`, in
 `orbit.agent.application.autopilot`, carries them out as each turn ends.

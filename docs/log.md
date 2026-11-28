@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, the planner's turn hearing the replies to its consultations accepts and
+  runs its drafts as a message turn does, so a planner that consults and carries on no longer
+  stalls; turns answering a consultation asked of the planner still accept nothing
+  (`PlannerSeat`; [The auto depth](planning/auto-depth.md)).
+
 - At the `auto` depth, a planner turn cut off by a usage limit waits until the reset, and one
   cut off by an API outage on the runs' backoff, then carries on in the same conversation; the
   turn that completes accepts its drafts with the cut-off turns'. A message cancels the wait and
