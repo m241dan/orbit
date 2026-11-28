@@ -124,7 +124,7 @@ class PlannerChat:
         self._root: str | None = None  # The directory the conversation runs in, once made.
         self._workspace = AsyncExitStack()  # Removes that directory as the conversation ends.
         self._usage = Usage()  # What the turn running, or the last, cost.
-        self._drafts = 0  # The drafts it proposed.
+        self._proposed: list[str] = []  # The ids of the drafts it proposed.
         self._said = ""  # The last message of the turn running, or the last.
         self._error: str | None = None  # The last error that turn reported.
         self._failed: str | None = None  # That error as the runtime reported it.
@@ -164,6 +164,11 @@ class PlannerChat:
         """What the turn running, or the last, answered: its last message, or, once it reported
         an error, that error's text."""
         return self._said if self._error is None else self._error
+
+    @property
+    def proposed(self) -> tuple[str, ...]:
+        """The ids of the drafts the turn running, or the last, proposed, in order."""
+        return tuple(self._proposed)
 
     def interruption(self, reason: TurnEndReason) -> str | None:
         """Why the turn that ended for ``reason`` gave no reply: it was cancelled, or it failed,
@@ -236,14 +241,14 @@ class PlannerChat:
         The span current, the turn's, records each error the turn reports as it does, in its own
         words, and what the turn cost, the drafts it proposed and how it ended as it ends.
         """
-        self._usage, self._drafts = Usage(), 0
+        self._usage, self._proposed = Usage(), []
         self._said, self._error, self._span = "", None, current_span()
         self._failed = None
         reason: TurnEndReason = "cancelled"  # What a turn cancelled again as it ends escapes as.
         try:
             reason = await self._answer(text, settings)
         finally:
-            turn_ended(current_span(), reason, self._usage, self._drafts)
+            turn_ended(current_span(), reason, self._usage, len(self._proposed))
         return reason
 
     async def _answer(self, text: str, settings: Settings) -> TurnEndReason:
@@ -461,7 +466,7 @@ class PlannerChat:
         title, prompt = suggestion
         task = suggested_task(roles[CODER], title, prompt, skills)
         task_id = await self._tasks.change(lambda board: board.add_draft(task, self._role))
-        self._drafts += 1
+        self._proposed.append(task_id)
         return Reply(f"Added draft task {task_id}; the user will accept or drop it.")
 
     async def _list_drafts(self, arguments: dict[str, Any]) -> Reply:

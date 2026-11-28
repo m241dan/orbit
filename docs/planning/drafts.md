@@ -41,10 +41,12 @@ refused (`A draft can't move before itself.`). A role's `tools` naming a draft t
 
 ## Accepting drafts
 
-Proposals appear in the task list as 📝 drafts, with the `coder` role's default settings, and never
-run on their own: on the task list, `a` accepts the highlighted draft (or edit it with `enter` and
-save, which accepts it too), and `x` removes it. Accepted tasks run with the rest when you press
-`ctrl+r` (see [Running the task list](../tasks/runs.md)).
+Proposals appear in the task list as 📝 drafts, with the `coder` role's default settings, and,
+but at the `auto` depth, never run on their own: on the task list, `a` accepts the highlighted
+draft (or edit it with `enter` and save, which accepts it too), and `x` removes it. Accepted tasks
+run with the rest when you press `ctrl+r` (see [Running the task list](../tasks/runs.md)). At the
+`auto` depth orbit accepts and runs the drafts of each planner turn that completes (see
+[The auto depth](auto-depth.md)).
 
 The [role fixes drafts plan](../plans/00034-feature-role-fixes-drafts.md) records the draft
 tools' requirements, and the [skill delivery plan](../plans/00037-feature-skill-delivery.md) the

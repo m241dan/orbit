@@ -6,8 +6,8 @@
   itself, and what orbit tells it.
 - [How deep the planner asks](depth.md): the technical, behaviour, product, auto and autonomous
   depths, and picking one per session.
-- [The auto depth](auto-depth.md): prompting once, the one definition-of-done question, and
-  planning in phases.
+- [The auto depth](auto-depth.md): prompting once, the one definition-of-done question,
+  planning in phases, and orbit accepting and running its drafts.
 - [The planner's drafts](drafts.md): proposing tasks, the skills they name, fixing drafts and
   accepting them.
 - [Reading the task list](task-list-tools.md): the read-only `list_tasks` and `read_task`

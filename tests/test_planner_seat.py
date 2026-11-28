@@ -19,6 +19,7 @@ from orbit.agent.application.planner_seat import (
 )
 from orbit.agent.application.ports import PlannerRoleReader
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import disabled_note
@@ -40,7 +41,15 @@ from orbit.protocol import (
     TurnFinished,
 )
 from orbit.tracing import current_span
-from tests.agent_fakes import ROLES, ScriptedLauncher, agents_for, chats, hangs
+from tests.agent_fakes import (
+    ROLES,
+    ScriptedLauncher,
+    agents_for,
+    chats,
+    gated_planner,
+    hangs,
+    proposes_two,
+)
 from tests.session_builders import on_claude
 from tests.waiting import eventually
 
@@ -50,8 +59,9 @@ EXITED = AgentExited(agent_id="agent-1", reason="finished")
 
 @dataclass
 class Seated:
-    """A seat, the events it publishes, and what it asked of its session; each save in turn
-    first does the first of ``saving`` left, as a switch from another connection may."""
+    """A seat, the events it publishes, and what it asked of its session, the turns it said
+    ``ended`` among them; each save in turn first does the first of ``saving`` left, as a switch
+    from another connection may."""
 
     seat: PlannerSeat
     events: asyncio.Queue[Event]
@@ -59,6 +69,7 @@ class Seated:
     desk: AgentDesk | None = None
     calls: list[str] = field(default_factory=list)
     saving: list[Callable[[], None]] = field(default_factory=list)
+    ended: list[EndedTurn] = field(default_factory=list)
 
     def published(self) -> list[Event]:
         """The events published since last asked."""
@@ -130,9 +141,15 @@ def seated(
         if halted:
             raise Refused(STORAGE_FAILED, HALTED_MESSAGE)
 
-    hooks = SeatHooks(save, lambda: calls.append("use"), lambda: (), check)
+    ended: list[EndedTurn] = []
+
+    async def end(turn: EndedTurn) -> None:
+        calls.append("ended")
+        ended.append(turn)
+
+    hooks = SeatHooks(save, lambda: calls.append("use"), lambda: (), check, ended=end)
     seat = PlannerSeat(SeatParts(desk, Tasks(TaskBoard(), events.put), events, hooks), role)
-    return Seated(seat, events, launcher, desk, calls, saving)
+    return Seated(seat, events, launcher, desk, calls, saving, ended)
 
 
 async def answered(seated: Seated) -> list[Event]:
@@ -161,7 +178,7 @@ async def test_a_planner_role_is_needed_too() -> None:
 async def test_a_turn_marks_the_session_used_and_saves_before_and_after() -> None:
     seated_ = seated()
     events = await answered(seated_)
-    assert seated_.calls == ["use", "save", "save"]
+    assert seated_.calls == ["use", "save", "save", "ended"]
     assert events[0] == BusyChanged(busy=True, lane="planner")
     assert isinstance(events[-2], TurnFinished)
     assert events[-1] == BusyChanged(busy=False, lane="planner")
@@ -459,3 +476,34 @@ async def test_a_message_delivered_to_an_idle_seat_starts_a_turn_on_its_roles_se
     [launch] = seated_.launcher.launches
     assert launch.prompt.endswith("The reply.")
     assert launch.settings.effort is None
+
+
+async def test_a_turn_answering_a_message_says_once_saved_how_it_ended_and_what_it_proposed() -> (
+    None
+):
+    seated_ = seated()
+    seated_.launcher.planner_turns = [proposes_two]
+    await seated_.seat.submit("Plan.", Settings())
+    await seated_.turn_ended()
+    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"))]
+
+
+async def test_a_message_waiting_its_turn_says_how_its_turn_ended() -> None:
+    seated_ = seated()
+    gate = asyncio.Event()
+    seated_.launcher.planner_turns = [gated_planner(gate), proposes_two]
+    seated_.seat.deliver("The reply.", current_span())
+    await seated_.seat.submit("Plan.", Settings())
+    gate.set()
+    await seated_.turn_ended()
+    seated_.seat.advance()  # As its session's lanes do, once the lane is free.
+    await seated_.turn_ended()
+    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"))]
+
+
+async def test_a_turn_hearing_delivered_messages_says_nothing_of_its_end() -> None:
+    seated_ = seated()
+    seated_.launcher.planner_turns = [proposes_two]
+    seated_.seat.deliver("The reply.", current_span())
+    await seated_.turn_ended()
+    assert seated_.ended == []

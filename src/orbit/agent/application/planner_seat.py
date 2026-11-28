@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
+from typing import Literal
 
 from orbit.agent.application.approvals import Timer
 from orbit.agent.application.closing import close_all
@@ -16,6 +17,7 @@ from orbit.agent.application.planner import Consult, PlannerChat
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.depth_notes import (
     NO_PLANNER_NOTES,
@@ -92,9 +94,18 @@ async def _unanswered(reason: TurnEndReason, reply: str, why: str | None) -> Non
     """Do nothing with a turn's reply."""
 
 
+async def _unheard(turn: EndedTurn) -> None:
+    """Do nothing as a turn ends."""
+
+
 def _under(span: Span) -> Callable[[], AbstractContextManager[Span]]:
     """What makes ``span``, already started, current for a waiting turn."""
     return lambda: nullcontext(span)
+
+
+TurnSource = Literal["message", "consultation"]
+"""What a turn answers: a ``message`` the user sent, or a ``consultation``, asked of the seat's
+role or the replies it was delivered."""
 
 
 @dataclass(frozen=True)
@@ -103,7 +114,7 @@ class WaitingTurn:
     ``opened`` makes current, telling ``answered`` how it ended, its reply and why it gave none,
     if it didn't, under that span still, and ``placed`` its place in line: 1 once it runs next,
     or runs. When ``root``, the turn's span starts its own trace instead, linked to each of
-    ``links``."""
+    ``links``. Its ``source`` says what it answers."""
 
     text: str
     settings: Settings
@@ -112,6 +123,7 @@ class WaitingTurn:
     placed: Callable[[int], None] = _unplaced
     links: tuple[Span, ...] = ()
     root: bool = False
+    source: TurnSource = "consultation"
 
 
 @dataclass(frozen=True)
@@ -121,8 +133,8 @@ class SeatHooks:
     :class:`Refused` while it's halted, the ``tracing`` its turns are traced by, its
     ``copies``, which a role working in a copy takes its turns in, the ``settings`` of each
     role, which the turns it didn't ask for run with, the ``timer`` its consultations held
-    for approval are timed by, and whether it's ``halted``, which keeps the turns waiting from
-    starting."""
+    for approval are timed by, whether it's ``halted``, which keeps the turns waiting from
+    starting, and what it does as each turn answering a message has ``ended``, once saved."""
 
     save: Callable[[], Awaitable[None]]
     use: Callable[[], None]
@@ -133,6 +145,7 @@ class SeatHooks:
     settings: Callable[[str], Settings] = _default_settings
     timer: Timer = field(default_factory=Timer)
     halted: Callable[[], bool] = _never
+    ended: Callable[[EndedTurn], Awaitable[None]] = _unheard
 
 
 def _unwatched(lane: BusyLane) -> None:
@@ -318,10 +331,11 @@ class PlannerSeat:
         # A switch from another connection may have replaced the planner during the save.
         planner = await self._ready()
         if self._waiting():
-            self.wait(WaitingTurn(text, settings, _under(current_span())))
+            self.wait(WaitingTurn(text, settings, _under(current_span()), source="message"))
             return
         parent = current_span()
-        work = self._answer(planner, WaitingTurn(text, settings, _under(parent)), parent)
+        turn = WaitingTurn(text, settings, _under(parent), source="message")
+        work = self._answer(planner, turn, parent)
         self._turn = await self._turns.start(work, self._refusal)
         self._waited = False
 
@@ -434,7 +448,8 @@ class PlannerSeat:
     async def _answer(self, planner: PlannerChat, turn: WaitingTurn, parent: Span) -> TurnEndReason:
         """``planner``'s ``turn``, in its span, a child of ``parent``, or, for a root turn,
         starting its own trace linked to each of its links, saving the session after it, as its
-        conversation may have changed."""
+        conversation may have changed, then telling the session that a turn answering a message
+        ended."""
         # The span starts as the turn does, not as it's asked for, so a turn refused, or
         # cancelled before it runs, leaves no span unended.
         with self._hooks.tracing.turn(
@@ -442,6 +457,8 @@ class PlannerSeat:
         ):
             reason = await planner.answer(turn.text, turn.settings)
         await self._hooks.save()
+        if turn.source == "message":
+            await self._hooks.ended(EndedTurn(self._name, reason, planner.proposed))
         return reason
 
     def cancel(self) -> None:

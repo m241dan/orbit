@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, a planner turn you prompted that completes has its drafts accepted, those
+  it proposed that are still drafts, and the work lane started as `ctrl+r` does; they join a run
+  going, wait out a paused lane, and are queued by a read-only orbit. A turn that didn't complete
+  leaves its drafts with a notice why; refusals, such as a halted session's, are notices
+  (`orbit.agent.domain.autopilot`, `Autopilot`; [The auto depth](planning/auto-depth.md),
+  [The planner's drafts](planning/drafts.md)).
+
 - The planner has a fifth depth, `auto`, which the TUI's depth picker offers after `product`:
   you prompt once and later messages steer; it asks at most one question, the goal's definition
   of done, settles everything else with its own recommendation, proposes in the same turn, in

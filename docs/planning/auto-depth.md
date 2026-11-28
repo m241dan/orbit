@@ -1,9 +1,11 @@
 ---
 type: concept
 title: The auto depth
-description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, and proposes its tasks in the same turn, in phases.
+description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them.
 covers:
   - src/orbit/agent/external/instructions/planner-auto.md
+  - src/orbit/agent/domain/autopilot.py
+  - src/orbit/agent/application/autopilot.py
 ---
 
 # The auto depth
@@ -31,7 +33,29 @@ At `auto` the planner:
 - ends each turn with one line listing the decisions it made, and names there what can't be done
   without you, as it never bypasses a refusal or a limit.
 
-Its drafts are drafts as at any other depth (see [The planner's drafts](drafts.md)): you accept
-and run them.
+## Accepting and running its drafts
+
+When a planner turn you prompted ends, orbit acts on the drafts it proposed in that turn, once,
+in the backend, however many TUIs view the session, if the depth in effect then is `auto`:
+
+- A turn that completed has its drafts accepted, those still drafts: one you accepted, edited or
+  removed during the turn is skipped, and drafts from earlier turns stay drafts, so a depth
+  changed to `auto` mid-conversation accepts only the next completed turn's. Then the work lane
+  starts as `ctrl+r` starts it, saying `Accepted 2 tasks and started the run.`; while a run is
+  going they join it (`Accepted 2 tasks; they join the run going.`), and while the lane is paused
+  for a usage limit or an outage the run starts on its own timer (`Accepted 2 tasks; they run
+  when the pause ends.`). A read-only orbit queues the run as it queues `ctrl+r`'s (`Accepted 2
+  tasks; they run once this orbit owns the repository.`).
+- A turn that ended `cancelled`, `max_steps` or `error` accepts nothing, and says so: `The
+  planner's turn ended (error), so its 2 drafts weren't accepted.`
+- A turn with no drafts left starts nothing and says nothing.
+
+Accepting and starting go the way the `AcceptTask` and `RunTasks` commands go, so their refusals
+apply: in a halted session, or with a disabled role, the refusal's message is a notice, and the
+drafts not accepted stay drafts. Turns answering consultations, the replies delivered to the
+planner, and other conversational roles' turns accept nothing, and at every other depth, including
+`autonomous`, drafts are only ever accepted by hand (or, for `orbit overview`, by the overview).
+The rules are `orbit.agent.domain.autopilot`'s, and `Autopilot`, in
+`orbit.agent.application.autopilot`, carries them out as each turn ends.
 
 The [auto depth plan](../plans/00056-feature-auto-depth.md) records the requirements.

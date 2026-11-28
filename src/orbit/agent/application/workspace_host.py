@@ -10,6 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import Connections, Place, SessionConnection
@@ -446,6 +447,7 @@ class WorkspaceHost:
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()
         self._commands = self._work_commands()
+        self._autopilot = self._make_autopilot()
         self._handover = self._make_handover(parts.check_at_startup)
         self._greeting = self._host_greeting()
         self._history = SessionHistory(self._keeper, self._events)
@@ -499,6 +501,7 @@ class WorkspaceHost:
             self._copies,
             lambda role: self._settings.of(role),
             halted=self._gate.halted,
+            ended=lambda turn: self._autopilot.turn_ended(turn),
         )
         return ConversationSeats(self._desk, self._tasks, self._events, hooks)
 
@@ -711,6 +714,18 @@ class WorkspaceHost:
             self._triggers,
         )
         return WorkCommands(parts)
+
+    def _make_autopilot(self) -> Autopilot:
+        """What carries out the planner's auto depth, through the work commands."""
+        parts = AutopilotParts(
+            self._board,
+            self._commands.handle,
+            self._turns,
+            lambda: self._settings.depth_in_effect,
+            self._halt.check,
+            self._events.put,
+        )
+        return Autopilot(parts)
 
     def _make_handover(self, check_at_startup: bool) -> Handover:
         """What answers the offer of the repository, starting the schedules once it's taken if

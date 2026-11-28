@@ -42,6 +42,7 @@ from orbit.protocol import (
     RemoveTask,
     RunTasks,
     SendMessage,
+    SetPlannerDepth,
     Settings,
     TasksChanged,
     TaskSpec,
@@ -239,6 +240,21 @@ async def test_accepted_drafts_run_and_dropped_ones_go() -> None:
     await send(session, RunTasks())
     events = await until_idle(session, None)
     assert [(t.id, t.status) for t in board(events)] == [("1", "completed")]
+
+
+async def test_at_the_auto_depth_a_completed_turns_drafts_are_accepted_and_run() -> None:
+    async def done(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("complete_task", summary="ok")
+        return "completed"
+
+    session, _, launcher = session_for(done, done)
+    launcher.planner_turns = [proposes_two]
+    await send(session, SetPlannerDepth(depth="auto"))
+    await send(session, SendMessage(agent=PLANNER, text="Plan it."))
+    events = await until_idle(session)
+    assert [(t.id, t.status) for t in board(events)] == [("1", "completed"), ("2", "completed")]
+    assert Notice(message="Accepted 2 tasks and started the run.") in events
 
 
 async def test_draft_and_removal_mistakes_are_reported() -> None:
