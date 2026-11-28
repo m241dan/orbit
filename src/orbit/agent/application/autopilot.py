@@ -53,6 +53,7 @@ from orbit.agent.domain.usage_limits import (
     choose_resume_time,
 )
 from orbit.protocol import (
+    AUTO_DONE,
     PLANNER,
     AcceptTask,
     AutoEnded,
@@ -294,7 +295,7 @@ class Autopilot:
             case EndGoal(phases=phases, summary=summary):
                 self._goal = Goal()
                 self._parts.announce(Notice(message=word_done(phases, summary)))
-                self._parts.announce(AutoEnded(outcome="done", phases=phases, summary=summary))
+                self._parts.announce(AutoEnded(outcome=AUTO_DONE, phases=phases, summary=summary))
             case StopAuto(goal=goal):
                 self._goal = goal
                 for event in _word_stop(decision):

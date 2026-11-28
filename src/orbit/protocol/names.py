@@ -1,5 +1,6 @@
 """The protocol's names: its version, the default runtime, and the lanes, task checks, triggers,
-roles, task origins, pause reasons, dispositions and pseudo-tasks both sides refer to."""
+roles, task origins, pause reasons, dispositions, auto outcomes and pseudo-tasks both sides refer
+to."""
 
 PROTOCOL_VERSION = 3
 """The protocol's major version, which a ``Hello`` must name to be welcomed."""
@@ -126,6 +127,20 @@ taking ownership; a peer may send others."""
 HANDLED = "handled"
 QUEUED_UNTIL_OWNED = "queued_until_owned"
 """The dispositions' names: handled, and queued to run once this orbit owns the repository."""
+
+
+AutoOutcome = str
+"""How the planner's auto depth ended its goal: ``done``, as the planner said with
+``finish_goal``, or stopped: at the ``phase_cap``, after phases in a row with no message from the
+user, after a phase that landed nothing (``nothing_landed``), or after a wake-up turn that
+``planned_nothing`` without saying the goal is done; a peer may send others."""
+
+AUTO_DONE = "done"
+AUTO_PHASE_CAP = "phase_cap"
+AUTO_NOTHING_LANDED = "nothing_landed"
+AUTO_PLANNED_NOTHING = "planned_nothing"
+"""The auto outcomes' names: the goal done, and auto stopped at the phase cap, after a phase that
+landed nothing, and after a wake-up turn that planned nothing."""
 
 
 STARTUP_TASK = "startup"

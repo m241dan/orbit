@@ -47,6 +47,7 @@ from orbit.protocol.names import (
     HANDLED,
     PLANNER,
     WORK_LANE,
+    AutoOutcome,
     BusyLane,
     Disposition,
     PauseReason,
@@ -56,12 +57,6 @@ if TYPE_CHECKING:  # Envelopes carry events, so those events hold are resolved i
     from orbit.protocol.envelope import EventEnvelope
 
 TurnEndReason = Literal["completed", "cancelled", "max_steps", "error"]
-
-AutoOutcome = Literal["done", "phase_cap", "nothing_landed", "planned_nothing"]
-"""How the planner's auto depth ended its goal: ``done``, as the planner said with
-``finish_goal``, or stopped: at the ``phase_cap``, after phases in a row with no message from the
-user, after a phase that landed nothing (``nothing_landed``), or after a wake-up turn that
-``planned_nothing`` without saying the goal is done."""
 
 
 class SettingsChanged(_Message):

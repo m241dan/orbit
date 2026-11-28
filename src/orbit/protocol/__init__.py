@@ -87,7 +87,6 @@ from orbit.protocol.events import (
     ApprovalRequested,
     AssistantMessage,
     AutoEnded,
-    AutoOutcome,
     BusyChanged,
     Catalog,
     CommandAccepted,
@@ -189,6 +188,10 @@ from orbit.protocol.models import (
     levels_of_tool_access,
 )
 from orbit.protocol.names import (
+    AUTO_DONE,
+    AUTO_NOTHING_LANDED,
+    AUTO_PHASE_CAP,
+    AUTO_PLANNED_NOTHING,
     BUGS_REVIEWER,
     BUILT_IN_ROLE_NAMES,
     CODER,
@@ -230,6 +233,7 @@ from orbit.protocol.names import (
     TASK_CHECKS,
     TESTS_REVIEWER,
     WORK_LANE,
+    AutoOutcome,
     BusyLane,
     Disposition,
     PauseReason,
@@ -256,6 +260,10 @@ from orbit.protocol.wire import ProtocolError, decode_command, decode_event, enc
 __all__ = [
     "ACTIVE_STATUSES",
     "AGENT_FAILED",
+    "AUTO_DONE",
+    "AUTO_NOTHING_LANDED",
+    "AUTO_PHASE_CAP",
+    "AUTO_PLANNED_NOTHING",
     "BUGS_REVIEWER",
     "BUILT_IN_ROLE_NAMES",
     "BUSY",

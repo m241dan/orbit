@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from orbit.protocol import (
+    AutoEnded,
     Command,
     CommandEnvelope,
     Event,
@@ -87,6 +88,18 @@ def test_messages_built_in_process_still_refuse_unknown_fields() -> None:
 def test_envelopes_validated_without_the_wire_context_still_refuse_unknown_fields() -> None:
     with pytest.raises(ValidationError, match="extra"):
         EventEnvelope.model_validate_json(TASK_LIST)
+
+
+def test_decode_event_keeps_an_auto_outcome_it_doesnt_know() -> None:
+    text = (
+        '{"seq":1,"payload":{"type":"auto_ended","outcome":"some_future_reason",'
+        '"phases":3,"summary":""}}'
+    )
+
+    expected = EventEnvelope(
+        seq=1, payload=AutoEnded(outcome="some_future_reason", phases=3, summary="")
+    )
+    assert decode_event(text) == expected
 
 
 def test_decode_event_skips_an_unknown_event_type() -> None:

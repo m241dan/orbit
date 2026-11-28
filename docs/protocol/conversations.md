@@ -66,3 +66,7 @@ that landed nothing, or after a wake-up turn that planned nothing without saying
 done, the backend publishes the stop's `Notice` and `AutoEnded` with `outcome` `phase_cap`,
 `nothing_landed` or `planned_nothing`, the phases so far, and an empty `summary`. The TUI shows
 the notice and takes no other action on either yet.
+
+`AutoOutcome` is an open set, a plain string: `orbit.protocol` names the known outcomes
+`AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED` and `AUTO_PLANNED_NOTHING`, and a newer
+peer may send others, which an older one decodes as they are rather than refusing the event.

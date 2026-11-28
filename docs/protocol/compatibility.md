@@ -24,7 +24,8 @@ A peer may be older or newer than the one it talks to, so changes to the protoco
 Codes are plain strings rather than `Literal`s, so a new code doesn't break decoding; a
 frontend should treat a code it doesn't know as a generic refusal or error (see
 [Codes](codes.md)). The same goes for the open sets a newer peer may extend, such as a pause's
-`paused_for` (see [Session state](session-state.md)).
+`paused_for` (see [Session state](session-state.md)), or an `AutoEnded`'s `outcome` (see
+[Conversations](conversations.md)).
 
 ## Deprecated
 

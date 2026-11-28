@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+- `AutoEnded`'s `outcome`, an `AutoOutcome`, is now an open string with the known outcomes as
+  constants (`AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED`, `AUTO_PLANNED_NOTHING`), so a
+  peer that doesn't know an outcome decodes it rather than refusing the event; the protocol
+  version stays 3 ([Conversations](protocol/conversations.md),
+  [Compatibility](protocol/compatibility.md)).
+
 - `ctrl+s` disarming the `auto` goal's wake-up is now the Domain rule `disarm_goal`, which
   `Autopilot.hold` applies; behaviour is unchanged ([The auto depth](planning/auto-depth.md)).
 

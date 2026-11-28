@@ -4,13 +4,18 @@ done or auto stops a runaway run, with fakes for the work commands, the work lan
 planner."""
 
 from dataclasses import dataclass
+from typing import get_args
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
-from orbit.agent.domain.autopilot import EndedTurn
+from orbit.agent.domain.autopilot import EndedTurn, StopOutcome
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import (
+    AUTO_DONE,
+    AUTO_NOTHING_LANDED,
+    AUTO_PHASE_CAP,
+    AUTO_PLANNED_NOTHING,
     HANDLED,
     PLANNER,
     AcceptTask,
@@ -462,3 +467,15 @@ async def test_the_wake_up_held_by_a_carry_on_comes_at_the_first_idle_after_its_
     await run.end()
     run.autopilot.note_idle()
     assert run.woken == [f"Phase 1 has finished. Landed: Task 1. {CHECK}"]
+
+
+def test_the_auto_outcomes_name_the_wire_strings() -> None:
+    names = (AUTO_DONE, AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING)
+
+    assert names == ("done", "phase_cap", "nothing_landed", "planned_nothing")
+
+
+def test_every_stop_outcome_is_a_known_auto_outcome() -> None:
+    known = {AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING}
+
+    assert set(get_args(StopOutcome)) == known
