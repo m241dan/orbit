@@ -11,7 +11,8 @@
 #    of projects orbit may serve, readable by you alone, and under rootless podman
 #    PODMAN_USERNS=keep-id, so your user is the container's; then makes the projects folder;
 # 2. writes grafana.env with a random admin password for Grafana, readable by you alone;
-# 3. makes orbit-config/ (chmod 700), and its config.toml from config.example.toml;
+# 3. makes orbit-config/ (chmod 700), and its config.toml from config.example.toml, and the
+#    collector's log archive folder, ORBIT_TELEMETRY_ARCHIVE or telemetry-archive/ (chmod 700);
 # 4. builds the orbit image;
 # 5. runs `orbit certs init` in it, for this machine's hostname and the names given, beside
 #    localhost and 127.0.0.1; once the certificates are there, names given reissue the server's
@@ -83,6 +84,14 @@ fi
 
 mkdir -p orbit-config
 chmod 700 orbit-config
+
+# The collector's archive of every log, readable by you alone: podman-compose would make a missing
+# one readable by all. A leading ~ is your home, as podman-compose reads it in the mount.
+archive=$(sed -n 's/^ORBIT_TELEMETRY_ARCHIVE=//p' .env | tail -1)
+archive=${archive:-telemetry-archive}
+archive=${archive/#\~/$HOME}
+mkdir -p "$archive"
+chmod 700 "$archive"
 if [ ! -f orbit-config/config.toml ]; then
     cp config.example.toml orbit-config/config.toml
     say "Wrote orbit-config/config.toml from config.example.toml."

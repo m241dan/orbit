@@ -84,10 +84,16 @@ def bind_address(published: str) -> str:
     return published_part(published, "bind")
 
 
+SHORT_VOLUME = re.compile(r"^(?P<source>\$\{[^}]*\}|[^:]+):(?P<target>\$\{[^}]*\}|[^:]+)")
+
+
 def mount_targets(service: Mapping[str, Any]) -> dict[str, str]:
-    """The source of each short-syntax volume of ``service``, by its target in the container."""
-    pieces = [entry.split(":") for entry in service.get("volumes", []) if isinstance(entry, str)]
-    return {piece[1]: piece[0] for piece in pieces}
+    """The source of each short-syntax volume of ``service``, by its target in the container; a
+    ``${...}`` source or target is one piece, colons and all."""
+    found = [
+        SHORT_VOLUME.match(entry) for entry in service.get("volumes", []) if isinstance(entry, str)
+    ]
+    return {match["target"]: match["source"] for match in found if match}
 
 
 def host_port(url: str) -> tuple[str, int]:
@@ -103,8 +109,13 @@ def listen_port(endpoint: str) -> int:
 
 
 def collector_exporter(pipeline: str) -> dict[str, Any]:
-    """The one exporter the collector's ``pipeline`` sends to, with its settings."""
-    names = COLLECTOR["service"]["pipelines"][pipeline]["exporters"]
+    """The one OTLP exporter the collector's ``pipeline`` sends to, with its settings, beside any
+    archive it also writes."""
+    names = [
+        name
+        for name in COLLECTOR["service"]["pipelines"][pipeline]["exporters"]
+        if name.startswith("otlp")
+    ]
     assert len(names) == 1, names
     exporter: dict[str, Any] = COLLECTOR["exporters"][names[0]]
     return exporter
@@ -907,3 +918,104 @@ def test_setup_leaves_the_user_namespace_to_rootful_podman(sandbox: Path) -> Non
 def test_setup_says_how_to_reach_the_stack_over_ssh(sandbox: Path) -> None:
     run = run_setup(sandbox)
     assert "ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000" in run.output
+
+
+# How long the stores keep their data, and the collector's archive of every log.
+
+RETENTIONS = [
+    ("loki", "RETENTION_PERIOD", "LOKI_RETENTION", "0s"),
+    ("tempo", "BLOCK_RETENTION", "TEMPO_RETENTION", "720h"),
+]
+ARCHIVE = "${ORBIT_TELEMETRY_ARCHIVE:-./telemetry-archive}"
+DEFAULTED = re.compile(r"^\$\{(?P<name>\w+):-")
+
+
+def defaults_its_own_name(environment: Mapping[str, str]) -> list[str]:
+    """The variables of ``environment`` defaulted from a setting of their own name, which
+    podman-compose 1.3 passes on as the text ``${NAME:-default}`` when the setting is unset."""
+    return [
+        name
+        for name, value in environment.items()
+        if (found := DEFAULTED.match(str(value))) and found["name"] == name
+    ]
+
+
+@pytest.mark.parametrize(("service", "variable", "setting", "default"), RETENTIONS)
+def test_loki_and_tempo_read_their_retention_from_a_setting_with_a_default(
+    service: str, variable: str, setting: str, default: str
+) -> None:
+    assert SERVICES[service]["environment"][variable] == f"${{{setting}:-{default}}}"
+    assert "-config.expand-env=true" in SERVICES[service]["command"]
+
+
+def test_loki_keeps_logs_for_the_period_its_environment_gives_with_retention_on() -> None:
+    assert LOKI["limits_config"]["retention_period"] == "${RETENTION_PERIOD}"
+    assert LOKI["compactor"]["retention_enabled"] is True
+
+
+def test_tempo_keeps_traces_for_the_period_its_environment_gives() -> None:
+    assert TEMPO["compactor"]["compaction"]["block_retention"] == "${BLOCK_RETENTION}"
+
+
+def test_prometheus_keeps_metrics_for_a_year_unless_a_setting_says_otherwise() -> None:
+    retention = "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-1y}"
+    assert retention in SERVICES["prometheus"]["command"]
+
+
+def test_no_service_defaults_a_variable_from_a_setting_of_its_own_name() -> None:
+    named = {
+        name: defaults_its_own_name(service.get("environment") or {})
+        for name, service in SERVICES.items()
+    }
+    assert not {name: found for name, found in named.items() if found}
+
+
+def test_a_variable_defaulted_from_its_own_name_is_caught() -> None:
+    assert defaults_its_own_name({"COLORTERM": "${COLORTERM:-truecolor}", "A": "${B:-c}"}) == [
+        "COLORTERM"
+    ]
+
+
+def test_the_collector_archives_every_log_as_plain_json_lines_it_never_deletes() -> None:
+    archive = COLLECTOR["exporters"]["file/archive"]
+    assert archive["path"] == "/archive/logs.jsonl"
+    assert archive["format"] == "json"
+    assert "compression" not in archive  # Compressed, the exporter frames each record its own way.
+    assert archive["rotation"]["max_days"] == 0
+    assert archive["rotation"]["max_backups"] == 0
+    assert COLLECTOR["service"]["pipelines"]["logs"]["exporters"] == [
+        "otlphttp/loki",
+        "file/archive",
+    ]
+
+
+def test_the_collector_writes_the_archive_into_your_folder_as_your_user() -> None:
+    collector = SERVICES["otel-collector"]
+    assert mount_targets(collector)["/archive"] == ARCHIVE
+    assert collector["user"] == "${UID:-1000}:${GID:-1000}"
+
+
+def test_the_archive_is_kept_out_of_git_and_the_image() -> None:
+    assert "deploy/telemetry-archive/" in GITIGNORE
+    assert "**/telemetry-archive" in CONTAINERIGNORE
+
+
+def test_setup_makes_the_telemetry_archive_readable_by_you_alone(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    assert run.status == 0, run.output
+    assert (run.deploy / "telemetry-archive").is_dir()
+    assert mode(run.deploy / "telemetry-archive") == 0o700
+
+
+def test_setup_makes_the_archive_folder_env_names_under_home(sandbox: Path) -> None:
+    env = run_setup(sandbox).deploy / ".env"
+    env.write_text(env.read_text() + "ORBIT_TELEMETRY_ARCHIVE=~/telemetry\n")
+    run = run_setup(sandbox)
+    assert run.status == 0, run.output
+    assert mode(sandbox / "home" / "telemetry") == 0o700
+    assert not (run.deploy / "~").exists()
+
+
+def test_a_volume_whose_source_defaults_with_a_colon_is_read_whole() -> None:
+    service = {"volumes": ["${A:-./x}:/a", "${P:?set P}:${P}:ro", "named:/n", {"type": "bind"}]}
+    assert mount_targets(service) == {"/a": "${A:-./x}", "${P}": "${P:?set P}", "/n": "named"}

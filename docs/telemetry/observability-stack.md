@@ -4,6 +4,7 @@ title: The observability stack
 description: The collector, Tempo, Prometheus, Loki and Grafana deploy/compose.yaml runs beside orbit serve, what reaches each, the Orbit dashboard, the metric names Prometheus gives, retention, and who can reach it through nginx.
 covers:
   - deploy/compose.yaml
+  - deploy/.env.example
   - deploy/observability/otel-collector.yaml
   - deploy/observability/tempo.yaml
   - deploy/observability/prometheus.yml
@@ -90,9 +91,31 @@ CLI's cost and tokens (`claude_code.cost.usage`, `claude_code.token.usage`) spli
 
 ## Data and retention
 
-Tempo keeps spans for 7 days, Loki logs for 7 days and Prometheus metrics for 15, each in a named
-volume of its own (`tempo-data`, `loki-data`, `prometheus-data`), with Grafana's in
-`grafana-data`. To start one afresh, stop the stack and remove its volume alone, such as
+Loki keeps logs forever, Tempo spans for 30 days and Prometheus metrics for a year, each in a named
+volume of its own (`loki-data`, `tempo-data`, `prometheus-data`), with Grafana's in
+`grafana-data`. Each period is a setting in `deploy/.env`, read as the stack starts:
+
+| Setting | Default | Format |
+| --- | --- | --- |
+| `LOKI_RETENTION` | `0s`, forever | a duration such as `720h`; `0s` turns deletion off |
+| `TEMPO_RETENTION` | `720h` | a duration in hours |
+| `PROMETHEUS_RETENTION` | `1y` | a duration such as `15d` or `1y` |
+
+Loki and Tempo read theirs from their environment, with `-config.expand-env=true`, as
+`RETENTION_PERIOD` and `BLOCK_RETENTION`: variables named apart from the settings, as
+podman-compose 1.3 can't default a variable from a setting of its own name. Prometheus takes
+its as a flag.
+
+The collector also writes every log record to an archive outside the volumes, as plain JSON lines,
+one OTLP batch to a line, in `logs.jsonl` and the files it rotates out at 100 MB, which it never
+deletes, whatever Loki keeps. It's left uncompressed, as the collector frames each compressed record
+its own way, which no common tool reads. The archive is the folder `ORBIT_TELEMETRY_ARCHIVE` in
+`deploy/.env` names, `deploy/telemetry-archive/` by default, which `setup.sh` makes readable by you
+alone, and the collector runs as your user to write it, so its files are yours. Copy it as you
+would any folder; [Backing up the stack](../serving/container.md#backing-up-the-stack) covers the
+volumes.
+
+To start one store afresh, stop the stack and remove its volume alone, such as
 `podman-compose down && podman volume rm deploy_loki-data`: `podman-compose down -v` removes every volume, orbit's store (`orbit-state`) and
 Claude's login (`claude-login`) too.
 

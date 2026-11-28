@@ -3,6 +3,7 @@
 **/.env.*
 **/grafana.env
 **/orbit-config
+**/telemetry-archive
 **/*.pem
 **/*-key.pem
 **/*.key

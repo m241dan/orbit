@@ -1,5 +1,6 @@
 # The OpenTelemetry Collector in deploy/compose.yaml: orbit serve, its chats and the agents it runs
-# send OTLP here, and it passes spans to Tempo, metrics to Prometheus and logs to Loki.
+# send OTLP here, and it passes spans to Tempo, metrics to Prometheus and logs to Loki, and writes
+# every log to the archive too.
 # See docs/telemetry/observability-stack.md.
 
 extensions:
@@ -38,6 +39,17 @@ exporters:
     endpoint: http://loki:3100/otlp
     tls:
       insecure: true
+  # Every log record, as plain JSON lines, one OTLP batch to a line, in the archive folder
+  # compose.yaml mounts: rotated at 100 MB, and never deleted, whatever Loki's retention. Left
+  # uncompressed, as the exporter frames each compressed record its own way, which no common tool
+  # reads.
+  file/archive:
+    path: /archive/logs.jsonl
+    format: json
+    rotation:
+      max_megabytes: 100
+      max_days: 0
+      max_backups: 0
 
 service:
   extensions: [health_check]
@@ -62,4 +74,4 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/loki]
+      exporters: [otlphttp/loki, file/archive]

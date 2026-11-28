@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+- The observability stack keeps its data for longer, each period a setting in `deploy/.env`: Loki's
+  logs forever (`LOKI_RETENTION=0s`), Tempo's spans for 30 days (`TEMPO_RETENTION=720h`) and
+  Prometheus' metrics for a year (`PROMETHEUS_RETENTION=1y`), up from 7, 7 and 15 days. The
+  collector also archives every log as plain JSON lines it never deletes, in a folder of yours
+  outside the volumes (`ORBIT_TELEMETRY_ARCHIVE`, `deploy/telemetry-archive/` by default, which
+  `setup.sh` makes), and `deploy/backup.sh` backs the stack up into a dated folder: orbit's
+  database, each other volume and orbit's config
+  ([The observability stack](telemetry/observability-stack.md),
+  [Hosting in a container](serving/container.md#backing-up-the-stack)).
 - A conversational role whose saved Claude Code conversation is gone starts a fresh one again,
   with its notice, rather than failing each prompt with `error_during_execution`: Claude Code 2.1
   reports such a turn as an error result after no turns, giving no reason, and orbit now reads

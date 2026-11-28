@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Backs the stack up into a new folder named by the time, readable by you alone: orbit's database,
+# with `orbit db backup` in a one-off container of the orbit image, so it's safe while orbit runs;
+# each of the stack's other volumes as a tar file, with `podman volume export`, the stores that
+# are running stopped while they're written, so their files are whole, and started again after,
+# however it ends; and orbit's config directory, .env and grafana.env. Run it from anywhere, after
+# setup.sh, by hand or on a timer:
+#
+#   deploy/backup.sh                    # into ~/orbit-backups/<time>
+#   deploy/backup.sh /path/to/backups   # into /path/to/backups/<time>
+#
+# The collector's log archive is plain files already, outside the volumes: copy it as you like.
+# Restore orbit's database with `deploy/import-state.sh <the backup's folder>`, and a volume with
+# `podman volume import deploy_<volume> <volume>.tar` with the stack down. See "Backing up the
+# stack" in docs/serving/container.md.
+set -euo pipefail
+
+fail() {
+    printf 'backup.sh: %s\n' "$1" >&2
+    exit 1
+}
+
+command -v podman-compose >/dev/null || fail "podman-compose isn't installed: see deploy/setup.sh."
+
+# Each volume of the stack but orbit-state, whose database is backed up on its own, and the
+# services that write to them while they run.
+VOLUMES=(claude-login kiro-login kiro-home grafana-data loki-data tempo-data prometheus-data)
+STORES=(grafana loki tempo prometheus)
+
+backups=${1:-$HOME/orbit-backups}
+mkdir -p "$backups"
+backups=$(cd "$backups" && pwd)
+cd "$(dirname "$0")"
+project=${COMPOSE_PROJECT_NAME:-${PWD##*/}}
+backup="$backups/$(date +%Y%m%dT%H%M%S)"
+mkdir -m 700 "$backup"
+
+# orbit's database, written by orbit's user, which is yours, into the backup folder.
+podman-compose run --rm --no-deps -v "$backup:/backup" --entrypoint orbit orbit \
+    db backup /backup/orbit.db
+
+running=()
+for store in "${STORES[@]}"; do
+    if [ -n "$(podman ps -q --filter "label=io.podman.compose.project=$project" \
+        --filter "label=com.docker.compose.service=$store")" ]; then
+        running+=("$store")
+    fi
+done
+if [ "${#running[@]}" -gt 0 ]; then
+    podman-compose stop "${running[@]}"
+    trap 'podman-compose start "${running[@]}"' EXIT
+fi
+
+# Written through the shell rather than with --output, so the files are yours even where podman
+# runs as root.
+for volume in "${VOLUMES[@]}"; do
+    if podman volume exists "${project}_$volume"; then
+        podman volume export "${project}_$volume" > "$backup/$volume.tar"
+    else
+        printf 'Skipped %s, which the stack never made.\n' "${project}_$volume"
+    fi
+done
+
+config=(orbit-config .env)
+if [ -f grafana.env ]; then
+    config+=(grafana.env)
+fi
+tar -cf "$backup/config.tar" "${config[@]}"
+
+printf '%s\n' "Backed the stack up to $backup."

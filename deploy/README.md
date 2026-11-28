@@ -16,6 +16,8 @@ observability stack:
   projects folder, `~/orbit-projects`.
 - `import-state.sh` copies the database of an orbit on this machine into the stack, so your
   sessions come along.
+- `backup.sh` backs the stack up into a new dated folder: orbit's database, each other volume, and
+  orbit's config, `.env` and `grafana.env`.
 
 ```sh
 deploy/setup.sh                # once

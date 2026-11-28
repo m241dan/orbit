@@ -1,0 +1,250 @@
+"""``deploy/backup.sh``: it backs the stack up into a new dated folder of its own, orbit's database
+safely while orbit runs and each other volume whole, with the stores stopped while theirs are
+written."""
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "deploy" / "backup.sh"
+
+FAKE_COMPOSE = f"""#!{sys.executable}
+import os, shutil, sys
+args = sys.argv[1:]
+with open(os.environ["BACKUP_LOG"], "a") as log:
+    log.write("podman-compose " + " ".join(args) + "\\n")
+if os.environ["FAIL"] and os.environ["FAIL"] in " ".join(args):
+    sys.exit(1)
+if args[:1] == ["run"] and args[-3:] == ["db", "backup", "/backup/orbit.db"]:
+    mounts = dict(
+        reversed(args[at + 1].split(":", 1)) for at, arg in enumerate(args) if arg == "-v"
+    )
+    shutil.copy(os.path.join(os.environ["VOLUME"], "orbit.db"),
+                os.path.join(mounts["/backup"], "orbit.db"))
+"""
+"""podman-compose, logging each command and failing those holding ``FAIL``; a ``run`` of
+``orbit db backup /backup/orbit.db`` copies the volume's database into the folder mounted at
+``/backup``."""
+
+FAKE_PODMAN = f"""#!{sys.executable}
+import os, sys
+args = sys.argv[1:]
+with open(os.environ["BACKUP_LOG"], "a") as log:
+    log.write("podman " + " ".join(args) + "\\n")
+if os.environ["FAIL"] and os.environ["FAIL"] in " ".join(args):
+    sys.exit(1)
+if args[:1] == ["ps"]:
+    service = next(a.rsplit("=", 1)[1] for a in args if a.startswith("label=com.docker"))
+    if service in os.environ["RUNNING"].split():
+        print("id-" + service)
+elif args[:2] == ["volume", "exists"]:
+    sys.exit(0 if args[2] in os.environ["EXISTING"].split() else 1)
+elif args[:2] == ["volume", "export"]:
+    print("tar of " + args[2])
+"""
+"""podman, logging each command and failing those holding ``FAIL``: ``ps`` lists the container of
+each service named in ``RUNNING``, a volume exists when ``EXISTING`` names it, and ``volume export``
+prints a stand-in for the volume's tar on stdout."""
+
+TOOLS = ("dirname", "date", "mkdir", "tar", "sh")
+"""The commands the script runs besides podman, linked into the sandbox so its ``PATH`` holds no
+real podman."""
+
+ALL_VOLUMES = (
+    "claude-login",
+    "kiro-login",
+    "kiro-home",
+    "grafana-data",
+    "loki-data",
+    "tempo-data",
+    "prometheus-data",
+)
+STORES = ("grafana", "loki", "tempo", "prometheus")
+
+
+@dataclass(frozen=True)
+class BackupRun:
+    """A run of ``backup.sh``: its exit status and output, and the podman and podman-compose
+    commands it ran, in order."""
+
+    status: int
+    output: str
+    commands: list[str]
+
+
+@pytest.fixture
+def sandbox(tmp_path: Path) -> Path:
+    """A copy of ``deploy/`` with the backup script and the files setup.sh writes, a home, the
+    stack's state volume holding an ``orbit.db``, and stand-ins on a ``PATH`` of their own."""
+    deploy = tmp_path / "deploy"
+    deploy.mkdir()
+    shutil.copy2(SCRIPT, deploy / SCRIPT.name)
+    (deploy / "orbit-config").mkdir()
+    (deploy / "orbit-config" / "token").write_text("t0ken")
+    (deploy / ".env").write_text("UID=1000\n")
+    (deploy / "grafana.env").write_text("GF_SECURITY_ADMIN_PASSWORD=x\n")
+    (tmp_path / "home").mkdir()
+    (tmp_path / "volume").mkdir()
+    (tmp_path / "volume" / "orbit.db").write_text("store")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in TOOLS:
+        found = shutil.which(tool)
+        assert found is not None, tool
+        (bin_dir / tool).symlink_to(found)
+    for name, script in (("podman-compose", FAKE_COMPOSE), ("podman", FAKE_PODMAN)):
+        (bin_dir / name).write_text(script)
+        (bin_dir / name).chmod(0o755)
+    return tmp_path
+
+
+@dataclass(frozen=True)
+class Stack:
+    """What the stand-ins answer: the services ``running`` up, the stack's ``volumes`` there, and
+    the commands holding ``failing`` failing, when it's given."""
+
+    running: tuple[str, ...] = STORES
+    volumes: tuple[str, ...] = ALL_VOLUMES
+    failing: str = ""
+
+
+UP = Stack()
+"""The whole stack up, with every volume there and nothing failing."""
+
+
+def run_backup(sandbox: Path, *given: str, stack: Stack = UP, cwd: Path | None = None) -> BackupRun:
+    """Run the backup script in ``sandbox`` with ``given``, from ``cwd`` (the copy of ``deploy/``
+    by default), the stand-ins answering as ``stack`` says."""
+    log = sandbox / "backup.log"
+    log.unlink(missing_ok=True)
+    environment = {
+        "HOME": str(sandbox / "home"),
+        "PATH": str(sandbox / "bin"),
+        "BACKUP_LOG": str(log),
+        "FAIL": stack.failing,
+        "RUNNING": " ".join(stack.running),
+        "EXISTING": " ".join(f"deploy_{volume}" for volume in stack.volumes),
+        "VOLUME": str(sandbox / "volume"),
+    }
+    bash = shutil.which("bash")
+    assert bash is not None
+    finished = subprocess.run(
+        [bash, str(sandbox / "deploy" / SCRIPT.name), *given],
+        cwd=cwd or sandbox / "deploy",
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    commands = log.read_text().splitlines() if log.exists() else []
+    return BackupRun(finished.returncode, finished.stdout + finished.stderr, commands)
+
+
+def find_backup(backups: Path) -> Path:
+    """The one backup folder in ``backups``."""
+    [made] = list(backups.iterdir())
+    return made
+
+
+def test_the_script_is_executable() -> None:
+    assert os.access(SCRIPT, os.X_OK)
+
+
+def test_a_backup_holds_the_database_each_volume_and_the_config(sandbox: Path) -> None:
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    backup = find_backup(sandbox / "home" / "orbit-backups")
+    assert (backup / "orbit.db").read_text() == "store"
+    for volume in ALL_VOLUMES:
+        assert (backup / f"{volume}.tar").read_text() == f"tar of deploy_{volume}\n"
+    with tarfile.open(backup / "config.tar") as config:
+        assert set(config.getnames()) >= {"orbit-config/token", ".env", "grafana.env"}
+    assert str(backup) in run.output
+
+
+def test_a_backup_is_readable_by_you_alone_and_named_by_its_time(sandbox: Path) -> None:
+    run_backup(sandbox)
+    backup = find_backup(sandbox / "home" / "orbit-backups")
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o700
+    assert len(backup.name) == len("20261128T120000")
+    assert backup.name[8] == "T"
+
+
+def test_orbits_database_is_backed_up_with_orbit_in_a_one_off_container(sandbox: Path) -> None:
+    run = run_backup(sandbox)
+    [orbit] = [c for c in run.commands if c.startswith("podman-compose run")]
+    assert "--rm --no-deps" in orbit
+    assert orbit.endswith("--entrypoint orbit orbit db backup /backup/orbit.db")
+    assert "orbit-state" not in " ".join(run.commands)  # Its database is the backup's orbit.db.
+
+
+def test_the_backup_goes_into_the_folder_given_from_where_it_was_run(sandbox: Path) -> None:
+    run = run_backup(sandbox, "kept", cwd=sandbox / "home")
+    assert run.status == 0, run.output
+    assert (find_backup(sandbox / "home" / "kept") / "orbit.db").exists()
+
+
+def test_the_running_stores_stop_while_their_volumes_export_and_start_again(
+    sandbox: Path,
+) -> None:
+    run = run_backup(sandbox, stack=Stack(running=("loki", "tempo")))
+    stop = run.commands.index("podman-compose stop loki tempo")
+    exports = [at for at, c in enumerate(run.commands) if c.startswith("podman volume export")]
+    start = run.commands.index("podman-compose start loki tempo")
+    assert stop < min(exports) and max(exports) < start
+
+
+def test_a_stopped_stack_stays_stopped(sandbox: Path) -> None:
+    run = run_backup(sandbox, stack=Stack(running=()))
+    assert run.status == 0, run.output
+    assert not [
+        c for c in run.commands if c.startswith(("podman-compose stop", "podman-compose start"))
+    ]
+
+
+def test_the_stores_start_again_even_when_an_export_fails(sandbox: Path) -> None:
+    run = run_backup(sandbox, stack=Stack(failing="export deploy_loki-data"))
+    assert run.status != 0
+    assert run.commands[-1] == "podman-compose start grafana loki tempo prometheus"
+
+
+def test_a_volume_the_stack_never_made_is_skipped_and_said(sandbox: Path) -> None:
+    run = run_backup(
+        sandbox, stack=Stack(volumes=tuple(v for v in ALL_VOLUMES if v != "kiro-login"))
+    )
+    assert run.status == 0, run.output
+    assert not (find_backup(sandbox / "home" / "orbit-backups") / "kiro-login.tar").exists()
+    assert "deploy_kiro-login" in run.output
+
+
+def test_a_config_without_grafana_env_is_backed_up_without_it(sandbox: Path) -> None:
+    (sandbox / "deploy" / "grafana.env").unlink()
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    with tarfile.open(find_backup(sandbox / "home" / "orbit-backups") / "config.tar") as config:
+        assert "grafana.env" not in config.getnames()
+
+
+def test_a_failed_database_backup_stops_the_backup_before_touching_the_stores(
+    sandbox: Path,
+) -> None:
+    run = run_backup(sandbox, stack=Stack(failing="db backup"))
+    assert run.status != 0
+    assert not [c for c in run.commands if "stop" in c or "export" in c]
+
+
+def test_without_podman_compose_it_says_so_and_writes_nothing(sandbox: Path) -> None:
+    (sandbox / "bin" / "podman-compose").unlink()
+    run = run_backup(sandbox)
+    assert run.status != 0
+    assert "podman-compose isn't installed" in run.output
+    assert not (sandbox / "home" / "orbit-backups").exists()

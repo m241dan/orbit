@@ -7,6 +7,7 @@ covers:
   - deploy/compose.yaml
   - deploy/setup.sh
   - deploy/import-state.sh
+  - deploy/backup.sh
   - deploy/config.example.toml
   - deploy/.env.example
   - deploy/nginx/nginx.conf.template
@@ -366,6 +367,30 @@ deploy_orbit-state --format '{{.Mountpoint}}'` names; `podman volume export depl
 writes the whole volume as a tar file. To carry on with it on the host, stop every orbit there and
 put it in place of `~/.local/state/orbit/orbit.db`. Once copied, the two stores go their own ways:
 work done on one side reaches the other only by copying again.
+
+## Backing up the stack
+
+`deploy/backup.sh` backs the stack up into a new folder named by the time, readable by you alone,
+in `~/orbit-backups` or the folder given:
+
+```sh
+deploy/backup.sh                    # into ~/orbit-backups/<time>
+deploy/backup.sh /path/to/backups   # into /path/to/backups/<time>
+```
+
+It writes orbit's database as `orbit.db`, with `orbit db backup` in a one-off container of the
+image, so it's safe while orbit runs; each of the stack's other volumes as `<volume>.tar`, with
+`podman volume export`, skipping, and saying so, any the stack never made; and `orbit-config/`,
+`.env` and `grafana.env` as `config.tar`. The stores that are running, Grafana, Loki, Tempo and
+Prometheus, stop while their volumes are written, so their files are whole, and start again after,
+even when the backup fails; the collector holds what arrives meanwhile and sends it on. The
+collector's log archive is plain files outside the volumes already (see
+[The observability stack](../telemetry/observability-stack.md#data-and-retention)).
+
+Run it on a timer from wherever the stack runs, such as a systemd user timer on the host, or a cron
+job. To restore, put the database back with `deploy/import-state.sh <the backup's folder>`, and a
+volume, with the stack down, with `podman volume import deploy_<volume> <volume>.tar`, after
+`podman volume create deploy_<volume>` if it isn't there.
 
 The [health checks and container hosting plan](../plans/00012-feature-health-and-container.md) records
 why the image holds no credential and what each mount is for, and the
