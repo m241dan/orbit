@@ -5,10 +5,10 @@ work is cancelled, it's messaged, its depth leaves ``auto`` or the session is sw
 An outage it's cut off by waits on the backoff the runs share."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 
-from orbit.agent import WorkspaceHost
+from orbit.agent import Role, WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.autopilot import CARRY_ON_CANCELLED_NOTE, CARRYING_ON_NOTE
 from orbit.agent.domain.runtimes import Failure
@@ -27,6 +27,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.agent_fakes import (
+    ROLES,
     Call,
     Script,
     ScriptedLauncher,
@@ -34,6 +35,7 @@ from tests.agent_fakes import (
     chats,
     claims_done,
     events_until,
+    gated_planner,
     idle,
     proposes_two,
     run,
@@ -45,6 +47,13 @@ from tests.agent_fakes import (
 START = datetime(2026, 10, 21, 17, 0, tzinfo=UTC)
 RESET = datetime(2026, 10, 21, 18, 0, tzinfo=UTC)
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
+ACCEPTED = "Accepted 2 tasks and started the run."
+CARRY_ON_TEXT = "carry on from where you stopped"
+SHARING = {
+    **ROLES,
+    EXPERIMENTER: ROLES[PLANNER].model_copy(update={"instructions": "You experiment."}),
+}
+"""The built-in roles, with an experimenter taking its turns in the planner's lane."""
 OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 
 
@@ -95,10 +104,13 @@ def fails(launcher: ScriptedLauncher, message: str) -> Script:
     return script
 
 
-async def cut_off(clock: Clock) -> tuple[WorkspaceHost, ScriptedLauncher, list[Event]]:
-    """A session whose auto planner turn proposed two drafts and was cut off by the usage
-    limit, waiting to carry on at :data:`RESET` on ``clock``, its launcher and its events."""
-    session, _, launcher = session_for(claims_done, claims_done, pause=clock.pause)
+async def cut_off(
+    clock: Clock, roles: Mapping[str, Role] = ROLES
+) -> tuple[WorkspaceHost, ScriptedLauncher, list[Event]]:
+    """A session with agents in ``roles`` whose auto planner turn proposed two drafts and was
+    cut off by the usage limit, waiting to carry on at :data:`RESET` on ``clock``, its launcher
+    and its events."""
+    session, _, launcher = session_for(claims_done, claims_done, pause=clock.pause, roles=roles)
     launcher.failures[LIMIT] = Failure("usage_limit", resets_at=RESET)
     launcher.planner_turns = [proposes_two, chats]
     launcher.planner_errors = [LIMIT]
@@ -136,6 +148,28 @@ async def test_resetting_the_planners_conversation_drops_the_wait_and_its_drafts
     clock.move_to(RESET)
     await settled()
     assert len(launcher.launches) == launches
+    assert {state.status for state in board_of(session).tasks} == {"draft"}
+    await send(session, SendMessage(agent=PLANNER, text="Anything else?"))
+    events = await events_until(session, idle(PLANNER))
+    assert ACCEPTED not in notes(events)
+    assert {state.status for state in board_of(session).tasks} == {"draft"}
+    await session.close()
+
+
+async def test_resetting_the_planner_drops_a_carry_on_waiting_for_its_lane() -> None:
+    clock = Clock()
+    session, launcher, _ = await cut_off(clock, roles=SHARING)
+    gate = asyncio.Event()
+    launcher.planner_turns = [gated_planner(gate), chats]  # The second if it carried on.
+    await send(session, SendMessage(agent=EXPERIMENTER, text="Try X."))
+    clock.move_to(RESET)
+    await events_until(session, said(CARRYING_ON_NOTE))
+    await send(session, ResetConversation(agent=PLANNER))
+    gate.set()
+    events = await events_until(session, idle(PLANNER))
+    await settled()
+    assert not any(CARRY_ON_TEXT in launch.prompt for launch in launcher.launches)
+    assert ACCEPTED not in notes(events)
     assert {state.status for state in board_of(session).tasks} == {"draft"}
     await session.close()
 

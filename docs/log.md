@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, resetting the planner's conversation now also drops a carry-on turn
+  already waiting in its line, such as behind another conversational role's turn in its lane,
+  so the fresh conversation is no longer told to carry on the discarded one's turn
+  (`PlannerSeat.reset`; [The auto depth](planning/auto-depth.md)).
+
 - At the `auto` depth, a planner turn that ends without being cut off while the planner waits
   to carry on, such as its turn hearing consultation replies, now ends the wait, so the planner
   is no longer told to carry on a turn already taken over (`Autopilot.turn_ended`;

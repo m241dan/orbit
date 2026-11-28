@@ -347,6 +347,20 @@ async def test_resetting_a_conversation_from_another_runtime_lets_the_next_turn_
     assert seated_.seat.conversation == on_claude("conversation-agent-1")
 
 
+async def test_a_reset_drops_a_waiting_carry_on_but_starts_a_delivered_message() -> None:
+    seated_ = seated()
+    seated_.seat.replace(ON_KIRO)
+    seated_.launcher.planner_turns = [chats, chats]
+    seated_.seat.carry_on("Carry on.")
+    seated_.seat.deliver("The reply.", current_span())
+    await seated_.seat.reset()
+    await seated_.turn_ended()
+    [launch] = seated_.launcher.launches
+    assert launch.prompt.endswith("The reply.")
+    assert "Carry on." not in launch.prompt
+    assert not seated_.seat.running
+
+
 async def test_a_reset_ends_the_conversation_and_saves() -> None:
     seated_ = seated()
     await answered(seated_)

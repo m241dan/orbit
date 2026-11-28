@@ -527,9 +527,9 @@ class PlannerSeat:
 
     async def reset(self) -> None:
         """End the planner's conversation, or drop the one opened from another runtime than its
-        role's, re-reading its role, and remove its copy, if it has one, then start the turns
-        waiting; refused while it
-        answers, and noted when it has no conversation yet. Another role's seat keeps its
+        role's, re-reading its role, and remove its copy, if it has one, then drop the turns
+        waiting to carry on the conversation ended and start the others waiting; refused while
+        it answers, and noted when it has no conversation yet. Another role's seat keeps its
         role."""
         if self._desk is None or self._planner is None:
             raise self._absent()
@@ -545,7 +545,14 @@ class PlannerSeat:
                 await self._copies.drop(self._name)
             await self._events.put(ConversationReset(agent=self._name))
             await self._hooks.save()
+            self._drop_carry_ons()
             self.advance()  # Messages delivered while the conversation was stale.
+            self._place()
+
+    def _drop_carry_ons(self) -> None:
+        """Drop the turns waiting to carry on the conversation, as it ends, keeping the others
+        waiting; a new conversation has nothing to carry on."""
+        self._line = [turn for turn in self._line if turn.source != "carry_on"]
 
     def _has_conversation(self, planner: PlannerChat) -> bool:
         """Whether there's a conversation to reset: ``planner``'s, or one opened from another
