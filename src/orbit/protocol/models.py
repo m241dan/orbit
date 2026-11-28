@@ -199,6 +199,12 @@ class TaskSpec(_Message):
     skills: tuple[str, ...] = ()
 
 
+def extract_title(text: str) -> str:
+    """The title of ``text``, such as a task's prompt: its first line that isn't blank,
+    stripped; ``""`` if there's none."""
+    return next(iter(text.strip().splitlines()), "").strip()
+
+
 class Usage(_Message):
     """What turns cost: tokens of each kind, dollars, credits, model round trips and time taken.
 

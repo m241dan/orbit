@@ -9,7 +9,6 @@ from collections.abc import Awaitable, Callable
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent import HostParts, WorkspaceHost
-from orbit.agent.application.consultations import title_of
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.planner_trace import CONSULTATION_SPAN, TURN_SPAN
@@ -44,6 +43,7 @@ from orbit.protocol import (
     TurnEndReason,
     TurnFinished,
     Usage,
+    extract_title,
 )
 from tests.agent_fakes import (
     ROLES,
@@ -407,7 +407,11 @@ async def test_a_reopened_sessions_interrupted_consultation_turn_is_unlinked() -
 
 
 def test_a_consultations_title_is_its_messages_first_line() -> None:
-    assert title_of("  Check X  \nDetails") == "Check X"
+    assert extract_title("  Check X  \nDetails") == "Check X"
+
+
+def test_a_blank_consultation_message_has_an_empty_title() -> None:
+    assert extract_title("") == ""
 
 
 async def test_a_users_message_joins_the_line_behind_a_waiting_consultation() -> None:

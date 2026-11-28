@@ -795,6 +795,13 @@ def test_a_draft_reads_as_its_id_title_and_the_rest_of_its_prompt() -> None:
     assert draft_text(board.get("3")) == "3 · Doc it"
 
 
+def test_a_draft_whose_prompt_starts_with_a_blank_line_reads_as_its_stripped_title() -> None:
+    board = TaskBoard()
+    state = board.get(board.add_draft(TaskSpec(prompt="\n  Fix the parser\nbody"), "planner"))
+    assert draft_line(state) == "1 · Fix the parser"
+    assert draft_text(state) == "1 · Fix the parser\n\nbody"
+
+
 def test_editing_a_draft_keeps_it_a_draft_in_its_place_and_marks_it_edited() -> None:
     board = proposals()
     board.edit_draft("3", TaskSpec(prompt="New title\n\nBody"), "planner")

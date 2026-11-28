@@ -15,6 +15,7 @@ from orbit.protocol import (
     MergeHold,
     TaskState,
     Usage,
+    extract_title,
     given_skills,
     replace_task,
 )
@@ -94,7 +95,7 @@ def task_label(
     head = f"{number}. " if state.fixes is None else f"   {number} "
     icon = frame if state.status == "running" else STATUS_ICONS[state.status]
     # Long prompts (like fix tasks) are titled by their first line.
-    title = state.task.prompt.partition("\n")[0]
+    title = extract_title(state.task.prompt)
     label = Text(f"{head}{icon} {title}")
     label.append_text(role_tag(state.task.role, notes.lane))
     label.append("\n")

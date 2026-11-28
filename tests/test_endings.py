@@ -7,7 +7,6 @@ from orbit.agent.domain.endings import (
     STATUSES,
     bug,
     error,
-    first_line,
     gave_up,
     out_of_time,
     run_ending,
@@ -16,14 +15,6 @@ from orbit.agent.domain.endings import (
 )
 from orbit.agent.domain.verification import VerificationStep, failure_reason
 from orbit.protocol import AGENT_FAILED, TIMED_OUT
-
-
-def test_the_first_line_skips_blank_lines_and_strips_it() -> None:
-    assert first_line("\n  Too vague. \nMore.") == "Too vague."
-
-
-def test_text_without_a_line_has_an_empty_first_line() -> None:
-    assert first_line(" \n") == ""
 
 
 def test_giving_up_is_headed_by_the_reasons_first_line_and_keeps_it_whole() -> None:

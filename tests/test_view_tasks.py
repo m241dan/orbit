@@ -440,6 +440,11 @@ def details_of(state: TaskState, notes: RowNotes) -> str:
     return str(task_label(state, "1", "", notes=notes)).partition("\n")[2].strip()
 
 
+def test_a_task_row_titles_a_prompt_starting_with_a_blank_line_by_its_stripped_title() -> None:
+    state = detailed(task=TaskSpec(prompt="\n  Fix the parser\nbody"))
+    assert str(task_label(state, "1", "")).partition("\n")[0] == "1. ⏳ Fix the parser  coder"
+
+
 def detailed(status: TaskStatus = "pending", **fields: object) -> TaskState:
     """A task in ``status`` with ``fields`` set, proposed by the planner."""
     return TaskState(

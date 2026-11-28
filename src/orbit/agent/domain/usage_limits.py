@@ -6,9 +6,8 @@ import re
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
-from orbit.agent.domain.endings import first_line
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, Failure
-from orbit.protocol import PauseReason, UsageChanged
+from orbit.protocol import PauseReason, UsageChanged, extract_title
 
 _LIMIT_HIT = re.compile(r"\bhit your\b.*\blimit\b|\busage limit reached\b", re.IGNORECASE)
 
@@ -282,8 +281,8 @@ def outage_paused_note(at: datetime, error: str, runtime: str) -> str:
     """What's said when ``runtime``'s API not answering, with ``error``, stops the run, which
     starts again by itself ``at``."""
     return (
-        f"{runtime_name(runtime)}'s API isn't answering ({first_line(error)}), so the run stopped. "
-        f"It starts again by itself at {word_time(at)}; ctrl+r starts it now and ctrl+s "
+        f"{runtime_name(runtime)}'s API isn't answering ({extract_title(error)}), so the run"
+        f" stopped. It starts again by itself at {word_time(at)}; ctrl+r starts it now and ctrl+s "
         "cancels that."
     )
 

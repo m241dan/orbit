@@ -38,15 +38,11 @@ from orbit.protocol import (
     DecideApproval,
     Event,
     TurnEndReason,
+    extract_title,
 )
 from orbit.tracing import Span, current_span
 
 OUTCOME = "orbit.consultation.outcome"
-
-
-def title_of(message: str) -> str:
-    """The title of a consultation asking ``message``: its first line."""
-    return message.strip().splitlines()[0].strip()
 
 
 def label(role: str) -> str:
@@ -105,7 +101,7 @@ class Consultation:
 
     @property
     def title(self) -> str:
-        return title_of(self.message)
+        return extract_title(self.message)
 
     @property
     def saved(self) -> SavedConsultation:

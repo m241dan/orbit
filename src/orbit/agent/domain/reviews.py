@@ -28,6 +28,7 @@ from orbit.protocol import (
     TaskOrigin,
     TaskState,
     TaskStatus,
+    extract_title,
 )
 
 # Characters of diff quoted in a review task; a reviewer can read files for more.
@@ -880,20 +881,15 @@ def _forget_finish(batch: _Batch, task_id: str) -> None:
         batch.missing.remove(task_id)
 
 
-def _first_line(text: str) -> str:
-    """The first line of ``text``, stripped: a task's title."""
-    return text.strip().split("\n", 1)[0].strip()
-
-
 def _normalized(text: str) -> str:
-    return " ".join(_first_line(text).lower().split())
+    return " ".join(extract_title(text).lower().split())
 
 
 def pending_titles(tasks: Sequence[TaskState]) -> tuple[str, ...]:
     """The first lines of the ``tasks`` still to run or running that a review could repeat:
     not the reviews orbit queues for itself."""
     return tuple(
-        _first_line(state.task.prompt)
+        extract_title(state.task.prompt)
         for state in tasks
         if state.status in WAITING and state.task.role not in _ORBITS_ROLES
     )

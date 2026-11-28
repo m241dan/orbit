@@ -22,6 +22,7 @@ from orbit.protocol import (
     TaskStatus,
     Usage,
     edit_refusal,
+    extract_title,
 )
 
 # Statuses of a task that's yet to finish: still to run, or running.
@@ -461,13 +462,13 @@ class TaskBoard:
 
 def draft_line(state: TaskState) -> str:
     """``state``'s id and title, the first line of its prompt."""
-    return f"{state.id} · {state.task.prompt.partition('\n')[0]}"
+    return f"{state.id} · {extract_title(state.task.prompt)}"
 
 
 def draft_text(state: TaskState) -> str:
     """``state``'s id and title, then the rest of its prompt after a blank line, if there's
     more."""
-    rest = state.task.prompt.partition("\n")[2].strip("\n")
+    rest = state.task.prompt.lstrip().partition("\n")[2].strip("\n")
     return f"{draft_line(state)}\n\n{rest}" if rest else draft_line(state)
 
 

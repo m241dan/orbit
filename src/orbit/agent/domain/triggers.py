@@ -52,6 +52,7 @@ from orbit.protocol import (
     SUPER_REVIEW,
     TASK_CHECKS,
     TaskState,
+    extract_title,
     is_orbit_review,
 )
 from orbit.wording import join_in_words
@@ -988,7 +989,7 @@ def note_skipped_reviews(
     )
     if not lenses or not prompts:
         return None
-    title = prompts[0].partition("\n")[0]
+    title = extract_title(prompts[0])
     more = f" and {len(prompts) - 1} more" if len(prompts) > 1 else ""
     return f'Skipped the {join_in_words(lenses)} reviews of "{title}"{more}: it changed no code.'
 
@@ -1182,12 +1183,7 @@ def _reviews_queued(waiting: Sequence[TaskState]) -> bool:
 
 def _repeats(prompt: str, waiting: Sequence[TaskState]) -> bool:
     """Whether one of the tasks ``waiting`` has the first line of ``prompt``."""
-    return any(_title(state.task.prompt) == _title(prompt) for state in waiting)
-
-
-def _title(prompt: str) -> str:
-    """The first line of ``prompt``, stripped: its task's title."""
-    return prompt.strip().split("\n", 1)[0].strip()
+    return any(extract_title(state.task.prompt) == extract_title(prompt) for state in waiting)
 
 
 @dataclass(frozen=True)

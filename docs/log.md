@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- A task's title has one owner, `extract_title` in `orbit.protocol`: its prompt's first line that
+  isn't blank, stripped. The TUI's task rows, `list_tasks` and `read_task`, and the note of
+  skipped reviews now title a prompt starting with a blank line or spaces by its stripped first
+  line, as commit subjects already did, and a blank consultation message has an empty title
+  ([Tasks](protocol/tasks.md)).
 - As the `auto` depth's goal ends, every TUI viewing the session shows a toast, news for a goal
   done with its summary and a warning for each stop, and rings the terminal bell once
   ([The auto depth](planning/auto-depth.md)).

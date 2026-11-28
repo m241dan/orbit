@@ -12,7 +12,7 @@ from typing import Literal, assert_never
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.agent.domain.wording import counted
-from orbit.protocol import MergeHold, TaskState
+from orbit.protocol import MergeHold, TaskState, extract_title
 from orbit.wording import word_undone
 
 FIX_TITLE = "Fix the failing set: "
@@ -436,7 +436,7 @@ def set_fix_prompt(hold: Hold, subjects: Sequence[str] | None, report: str) -> s
 
 def find_fixed_set(prompt: str) -> str | None:
     """The set a task with ``prompt`` fixes, as its title names it; none if it fixes none."""
-    title = prompt.partition("\n")[0]
+    title = extract_title(prompt)
     return title.removeprefix(FIX_TITLE) if title.startswith(FIX_TITLE) else None
 
 

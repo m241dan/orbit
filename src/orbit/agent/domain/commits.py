@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from orbit.protocol import TaskSpec
+from orbit.protocol import TaskSpec, extract_title
 
 # Git's conventional limit for a subject line, and how much of the task to quote below it.
 SUBJECT_LIMIT = 72
@@ -25,20 +25,20 @@ def commit_message(task: TaskSpec, summaries: Sequence[str], fix: bool = False) 
     its lead, the step and its command, goes in the body."""
     prompt = _lead(task.prompt) if fix else task.prompt.strip()
     message = f"{_subject(task, summaries)}\n\nOrbit task:\n\n{_trim(prompt, PROMPT_LIMIT)}"
-    fixes = [line for line in map(_first_line, summaries[1:]) if line]
+    fixes = [line for line in map(extract_title, summaries[1:]) if line]
     if fixes:
         message += "\n\nFixed after verification:\n" + "\n".join(f"- {fix}" for fix in fixes)
     return message
 
 
 def _subject(task: TaskSpec, summaries: Sequence[str]) -> str:
-    first = _first_line(summaries[0]) if summaries else ""
+    first = extract_title(summaries[0]) if summaries else ""
     return _trim(first, SUBJECT_LIMIT - 1) if first else task_title(task)
 
 
 def task_title(task: TaskSpec) -> str:
     """``task``'s title: its prompt's first line, cut to fit a commit's subject."""
-    return _trim(_first_line(task.prompt), SUBJECT_LIMIT - 1)
+    return _trim(extract_title(task.prompt), SUBJECT_LIMIT - 1)
 
 
 def _trim(text: str, limit: int) -> str:
@@ -48,7 +48,3 @@ def _trim(text: str, limit: int) -> str:
 def _lead(prompt: str) -> str:
     """``prompt``'s first two paragraphs: a fix prompt's title and the command that failed."""
     return "\n\n".join(prompt.strip().split("\n\n")[:2])
-
-
-def _first_line(text: str) -> str:
-    return text.strip().split("\n", 1)[0].strip()

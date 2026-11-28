@@ -7,7 +7,7 @@ ran out.
 
 from orbit.agent.domain.agent_task import Phase
 from orbit.agent.domain.verification import VerificationStep, failure_reason
-from orbit.protocol import AGENT_FAILED, TIMED_OUT, TaskStatus
+from orbit.protocol import AGENT_FAILED, TIMED_OUT, TaskStatus, extract_title
 
 Ending = tuple[str, str]
 """Why a task ended: the reason in a line, and its detail in full."""
@@ -49,11 +49,6 @@ PHASE_ERRORS: dict[Phase, str] = {
     "verifying": "The agent stopped while orbit checked its work",
 }
 """What went wrong when an agent's run ends in a phase that's an error, without a message."""
-
-
-def first_line(text: str) -> str:
-    """The first line of ``text`` that isn't blank, stripped; ``""`` if there's none."""
-    return next((line.strip() for line in text.splitlines() if line.strip()), "")
 
 
 def gave_up(reason: str) -> Ending:
@@ -116,5 +111,5 @@ def task_ending(
 
 def _headed(heading: str, text: str) -> str:
     """``heading``, followed by the first line of ``text`` if it has one."""
-    line = first_line(text)
+    line = extract_title(text)
     return f"{heading}: {line}" if line else heading

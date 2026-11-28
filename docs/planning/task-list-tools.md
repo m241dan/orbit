@@ -19,7 +19,7 @@ planning, so it doesn't propose work that's already queued or landed, and when y
 things stand. A role without them is refused (`Your role (coder) can't use list_tasks.`).
 
 Each task is one line, `<id> · <title> · <status> · <role> · <origin>`, the title being its
-prompt's first line, followed by ` · <reason>` when it says how it last ended, and
+prompt's first line that isn't blank, stripped, followed by ` · <reason>` when it says how it last ended, and
 `: <reason_detail>` when there's more (`3 · Add a flag · gave_up · coder · planner · Gave up: no
 tests: No tests to run.`).
 

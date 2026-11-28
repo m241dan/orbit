@@ -185,6 +185,7 @@ from orbit.protocol.models import (
     Usage,
     UsageLimit,
     WorkspaceLevel,
+    extract_title,
     levels_of_tool_access,
 )
 from orbit.protocol.names import (
@@ -494,6 +495,7 @@ __all__ = [
     "edit_refusal",
     "encode",
     "event_adapter",
+    "extract_title",
     "given_skills",
     "is_orbit_review",
     "levels_of_tool_access",

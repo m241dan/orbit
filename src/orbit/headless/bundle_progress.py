@@ -21,6 +21,7 @@ from orbit.protocol import (
     TaskState,
     TaskStatus,
     TurnFinished,
+    extract_title,
 )
 from orbit.wording import strip_controls
 
@@ -287,8 +288,7 @@ def _name(task: TaskState) -> str:
 
 def _title(task: TaskState) -> str:
     """The title of ``task``: its prompt's first line, without control characters."""
-    lines = task.task.prompt.strip().splitlines() or [task.id]
-    return strip_controls(lines[0].strip())
+    return strip_controls(extract_title(task.task.prompt) or task.id)
 
 
 def find_bundle_agent(
