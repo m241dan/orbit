@@ -1,6 +1,8 @@
 from collections.abc import Mapping
 from dataclasses import replace
 
+import pytest
+
 from orbit.protocol import (
     BUGS_REVIEWER,
     INTERNAL,
@@ -32,6 +34,7 @@ from orbit.tui.view.tabs import (
     mark_lane_busy,
     mark_tab_read,
     mark_tab_unread,
+    number_by_role,
     pin_conversations,
     pinned_roles,
     replay_tabs,
@@ -417,3 +420,18 @@ def test_stopped_callers_are_those_calling_in_the_events_but_not_running_once_ea
     events.append(Notice(message="n"))
     running = (RunningAgent(agent_id="agent-3", role="coder", task_id="1"),)
     assert stopped_callers(events, running) == ("agent-1", "agent-2")
+
+
+@pytest.mark.parametrize(
+    ("keyed", "names"),
+    [
+        ([], []),
+        ([("a", "a")], ["a"]),
+        ([("a", "a"), ("b", "b"), ("a", "a"), ("a", "a")], ["a", "b", "a 2", "a 3"]),
+        ([("x", "coder"), ("y", "coder"), ("x", "coder")], ["coder", "coder", "coder 2"]),
+    ],
+)
+def test_items_are_named_by_role_and_numbered_per_key(
+    keyed: list[tuple[str, str]], names: list[str]
+) -> None:
+    assert number_by_role(keyed) == names

@@ -243,13 +243,20 @@ def name_speakers(at_work: Mapping[str, TabbedAgent]) -> dict[str, str]:
     role, numbered from the second at work in that role in the same trigger's tab, as
     "bugs-reviewer 2", ….
     """
-    seen: Counter[TabbedAgent] = Counter()
-    names: dict[str, str] = {}
-    for agent, tabbed in at_work.items():
-        seen[tabbed] += 1
-        count = seen[tabbed]
-        names[agent] = tabbed.role if count == 1 else f"{tabbed.role} {count}"
-    return names
+    names = number_by_role([(tabbed, tabbed.role) for tabbed in at_work.values()])
+    return dict(zip(at_work, names, strict=True))
+
+
+def number_by_role[K](keyed: Sequence[tuple[K, str]]) -> list[str]:
+    """The names of the ``keyed`` items, each a key and its role, in order: the first of a key
+    is named by its role, and later ones of the same key numbered from 2, as "coder 2", ….
+    """
+    keys = [key for key, _ in keyed]
+    return [
+        role if count == 1 else f"{role} {count}"
+        for index, (key, role) in enumerate(keyed)
+        for count in [keys[: index + 1].count(key)]
+    ]
 
 
 def _seat_speakers(at_work: Mapping[str, TabbedAgent], names: Mapping[str, str]) -> Speakers:
@@ -539,18 +546,11 @@ def _set_unread(
 def tab_labels(tabs: Sequence[ConversationTab]) -> list[str]:
     """Tabs named by role: the first of a role is just the role, later ones "coder 2", …;
     tabs with agents at work start with "● ", and unread tabs end in " *"."""
-    seen: Counter[str] = Counter()
-    labels: list[str] = []
-    for tab in tabs:
-        seen[tab.role] += 1
-        count = seen[tab.role]
-        label = tab.role if count == 1 else f"{tab.role} {count}"
-        labels.append(_marked(label, tab))
-    return labels
+    names = number_by_role([(tab.role, tab.role) for tab in tabs])
+    return [_marked(name, tab) for name, tab in zip(names, tabs, strict=True)]
 
 
 def _marked(label: str, tab: ConversationTab) -> str:
     """``label`` with ``tab``'s running and unread markers."""
-    if tab.running:
-        label = f"{RUNNING_MARK} {label}"
-    return f"{label} *" if tab.unread else label
+    running = f"{RUNNING_MARK} {label}" if tab.running else label
+    return f"{running} *" if tab.unread else running
