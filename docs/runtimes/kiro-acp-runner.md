@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Running Kiro over ACP
-description: How KiroAcpRunner runs a Kiro agent's turn as a new session of kiro-cli acp on the V3 engine, waiting for orbit's MCP server before prompting, and how the turn ends, fails or crashes.
+description: How KiroAcpRunner runs a Kiro agent's turn as a new or loaded session of kiro-cli acp on the V3 engine, waiting for orbit's MCP server before prompting, and how the turn ends, fails or crashes.
 covers:
   - src/orbit/agent/external/kiro_acp_runner.py
 ---
@@ -52,6 +52,16 @@ than left to exit, as Kiro takes seconds to once its stdin closes.
 - `failure(message)` tells Kiro's errors as [Kiro's limits and errors](kiro-errors.md) says, and
   `sweep(now)` removes the configs crashed runs left over a day.
 
-`converse` remembers the session's id under the agent. Carrying a conversation on, which resumes
-the session, isn't built yet, so a `converse` for an agent with a conversation raises
-`NotImplementedError`.
+## Carrying a conversation on
+
+`converse` remembers the session's id under the agent. A later `converse` for that agent carries
+the session on in a new process, with a new config and its new token: steps 1, 2 and 4 to 6 run as
+above, but in place of `session/new` it
+
+1. sends `session/load` with the session's id, the launch's directory and no MCP servers, and no
+   mode, as Kiro ignores one on load. Kiro replays the conversation's history, which gives no
+   events. If it replays none, as when it makes an empty session for an id it has no saved
+   conversation for, the turn raises `ResumeFailed` (`Kiro has no saved conversation <id>`)
+   before any prompt;
+2. sends `session/set_mode` naming the turn's config, which moves Kiro to the config's prompt,
+   model and MCP token.

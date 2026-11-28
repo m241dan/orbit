@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.external import kiro_acp_runner
@@ -48,6 +48,7 @@ SESSION_ID = "sess_00000000-0000-0000-0000-000000000001"
 URL = "http://127.0.0.1:5555/mcp"
 TOOLS = ("get_task", "complete_task", "report_progress")
 CODER = Agent(id="agent-3", role="coder", task_id="7", token="s3cret")
+RESUMED = Agent(id="agent-3", role="coder", task_id="7", token="n3w")
 PLAIN_CREDITS = 0.01139611791044776
 PLAIN_DURATION_MS = 1140
 UNREACHABLE = f"orbit's MCP server at {re.escape(URL)}$"
@@ -396,12 +397,70 @@ async def test_a_conversations_first_turn_remembers_kiros_session(tmp_path: Path
     assert runner.conversation("agent-3") == SESSION_ID
 
 
-async def test_carrying_a_conversation_on_isnt_built_yet(tmp_path: Path) -> None:
-    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+async def test_a_resumed_conversation_loads_its_session_then_moves_it_to_the_new_config(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="resume-second.jsonl")
     runner.set_conversation("agent-3", SESSION_ID)
-    with pytest.raises(NotImplementedError):
-        await converse(runner, launch_of(CODER))
-    assert read_calls(scenario) == []
+    launch = launch_of(RESUMED)
+    events = await converse(runner, launch, turn_id="turn-2")
+
+    assert received_methods(scenario) == [
+        "initialize",
+        "session/load",
+        "session/set_mode",
+        "session/prompt",
+    ]
+    [call] = read_calls(scenario)
+    load = call["received"][1]["params"]
+    assert load == {"sessionId": SESSION_ID, "cwd": ".", "mcpServers": []}
+    set_mode = call["received"][2]["params"]
+    name = set_mode["modeId"]
+    assert set_mode == {"sessionId": SESSION_ID, "modeId": name}
+    assert call["configs"] == {name: {"name": name, **kiro_acp_agent_config(AGENT_RULES, launch)}}
+    assert "n3w" in json.dumps(call["configs"])
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+    assert runner.conversation("agent-3") == SESSION_ID
+
+
+async def test_a_resumed_conversation_gives_only_the_new_answer(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="resume-second.jsonl")
+    runner.set_conversation("agent-3", SESSION_ID)
+    events = await converse(runner, launch_of(RESUMED))
+
+    texts = [event.text for event in events if isinstance(event, AssistantMessage)]
+    assert texts[0].startswith("The number you asked me to remember is **7421**.")
+    assert not any("I've noted" in text for text in texts)
+
+
+async def test_a_session_kiro_doesnt_have_fails_the_resume_without_a_prompt(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="unknown-session.jsonl")
+    runner.set_conversation("agent-3", SESSION_ID)
+    with pytest.raises(ResumeFailed, match=f"^Kiro has no saved conversation {SESSION_ID}$"):
+        await converse(runner, launch_of(RESUMED))
+
+    assert "session/prompt" not in received_methods(scenario)
+    assert configs(tmp_path) == []
+
+
+async def test_a_resume_whose_mcp_server_fails_fails_the_turn_without_a_prompt(
+    tmp_path: Path,
+) -> None:
+    lines = recorded("resume-second.jsonl")
+    moved = index_of_response(lines, 3) + 1
+    failed = next(
+        line
+        for line in recorded("mcp-unreachable.jsonl")
+        if line["message"].get("method") == "_kiro/mcp/status" and '"failed"' in json.dumps(line)
+    )
+    runner, scenario = make_runner(tmp_path, messages=[*lines[:moved], failed])
+    runner.set_conversation("agent-3", SESSION_ID)
+    with pytest.raises(RuntimeError, match=UNREACHABLE):
+        await converse(runner, launch_of(RESUMED))
+
+    assert "session/prompt" not in received_methods(scenario)
 
 
 # What Kiro can do, its failures and its leftovers

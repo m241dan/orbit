@@ -5,8 +5,9 @@ written just before it starts and removed once it ends however it ends, connects
 server alone, tells it orbit's rules and its role's instructions, and gives it the orbit tools its
 role is granted and the access its workspace level and web access allow. Orbit talks to it over
 the Agent Client Protocol: it initializes the connection, opens a new session in the agent's
-config, waits for Kiro to report orbit's MCP server connected, so a prompt never spends credits on
-an agent that can't reach orbit, and then prompts it, translating Kiro's notifications into
+config, or loads the session a conversation carries on and moves it to that config, waits for
+Kiro to report orbit's MCP server connected, so a prompt never spends credits on an agent that
+can't reach orbit, and then prompts it, translating Kiro's notifications into
 protocol events until the prompt's result or error ends the turn. Once it has, the process is
 stopped rather than left to exit on its own, which Kiro takes seconds to do.
 
@@ -24,7 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, get_args
 
-from orbit.agent.application.ports import AgentLaunch
+from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.runtimes import Capabilities, Failure, FullIdRule
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
@@ -150,12 +151,11 @@ class KiroAcpRunner(Conversations):
             yield event
 
     async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
-        """The first turn of the agent's conversation, starting a Kiro session it remembers.
-        Carrying a conversation on raises NotImplementedError, as resuming isn't built yet."""
+        """A turn of the agent's conversation, carrying on the Kiro session it remembers, or
+        starting one it remembers from then on. A session Kiro has no saved conversation for
+        raises ResumeFailed before the prompt."""
         agent_id = launch.agent.id
-        if self.conversation(agent_id) is not None:
-            raise NotImplementedError("Kiro sessions over ACP can't be resumed yet")
-        turn = _Turn(self._kiro, launch, turn_id)
+        turn = _Turn(self._kiro, launch, turn_id, self.conversation(agent_id))
         try:
             async for event in turn.run():
                 yield event
@@ -264,13 +264,16 @@ class _Exchange:
 
 
 class _Turn:
-    """One run of Kiro, as ``kiro`` runs it, as ``launch``'s agent, in turn ``turn_id``: a new
-    session, noting its id, prompted once."""
+    """One run of Kiro, as ``kiro`` runs it, as ``launch``'s agent, in turn ``turn_id``: the
+    session ``resumed`` carried on, or a new one, noting its id, prompted once."""
 
-    def __init__(self, kiro: _Kiro, launch: AgentLaunch, turn_id: str) -> None:
+    def __init__(
+        self, kiro: _Kiro, launch: AgentLaunch, turn_id: str, resumed: str | None = None
+    ) -> None:
         self._kiro = kiro
         self._launch = launch
         self._turn_id = turn_id
+        self._resumed = resumed
         self.session_id: str | None = None
 
     async def run(self) -> AsyncIterator[Event]:
@@ -308,7 +311,7 @@ class _Turn:
         return name
 
     async def _converse(self, exchange: _Exchange, name: str) -> AsyncIterator[Event]:
-        """The turn's events, over ``exchange``, in a new session as the Kiro agent ``name``."""
+        """The turn's events, over ``exchange``, in its session as the Kiro agent ``name``."""
         _, initialized = await exchange.ask(
             "initialize",
             {"protocolVersion": PROTOCOL_VERSION, "clientCapabilities": CLIENT_CAPABILITIES},
@@ -321,7 +324,14 @@ class _Turn:
             yield event
 
     async def _open(self, exchange: _Exchange, name: str) -> list[Event]:
-        """The events of opening a session as the Kiro agent ``name``, noting its id and
+        """The events of opening the turn's session as the Kiro agent ``name``: the one it
+        resumes, or a new one."""
+        if self._resumed is None:
+            return await self._open_new(exchange, name)
+        return await self._load(exchange, name, self._resumed)
+
+    async def _open_new(self, exchange: _Exchange, name: str) -> list[Event]:
+        """The events of opening a new session as the Kiro agent ``name``, noting its id and
         model."""
         params = build_session_params(self._launch.cwd, name, self._launch.settings.effort)
         result, events = await exchange.ask("session/new", params)
@@ -329,6 +339,23 @@ class _Turn:
         session_id = result.get("sessionId")
         self.session_id = session_id if isinstance(session_id, str) else None
         return events
+
+    async def _load(self, exchange: _Exchange, name: str, session_id: str) -> list[Event]:
+        """The events of loading the saved session ``session_id`` and moving it to the Kiro
+        agent ``name``, whose prompt, model and MCP token it then runs with, noting its model.
+        Kiro ignores a mode given on load.
+
+        Raises ResumeFailed when Kiro replays no history, as it makes an empty session for an id
+        it has no saved conversation for.
+        """
+        params = {"sessionId": session_id, "cwd": self._launch.cwd, "mcpServers": []}
+        result, loaded = await exchange.ask("session/load", params)
+        if not exchange.translation.replayed:
+            raise ResumeFailed(f"Kiro has no saved conversation {session_id}")
+        exchange.translation.note_session(result)
+        self.session_id = session_id
+        _, moved = await exchange.ask("session/set_mode", {"sessionId": session_id, "modeId": name})
+        return [*loaded, *moved]
 
     async def _prompt(self, exchange: _Exchange) -> AsyncIterator[Event]:
         """The events of prompting the session, ending with the turn's end."""
