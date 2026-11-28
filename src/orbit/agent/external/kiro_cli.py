@@ -13,12 +13,13 @@ per role in each session.
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.cli_turns import (
@@ -34,7 +35,6 @@ from orbit.agent.external.kiro_acp_runner import (
     DEFAULT_MODEL,
     FULL_MODEL_IDS,
     MISSING_HINT,
-    _EffortNotes,
     kiro_env,
 )
 from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_agent_config
@@ -71,12 +71,12 @@ def kiro_args(
 
 @dataclass(frozen=True)
 class _Kiro:
-    """How agents run on Kiro: as ``command``, with their configs among ``files``, a model
-    ignoring an agent's effort noted by ``effort``."""
+    """How agents run on Kiro: as ``command``, with their configs among ``files``, the notices of
+    a model ignoring an agent's effort given by ``note_effort``."""
 
     command: tuple[str, ...]
     files: KiroAgentFiles
-    effort: _EffortNotes
+    note_effort: Callable[[EffortUse], list[Event]]
 
 
 class KiroCliRunner(Conversations):
@@ -91,7 +91,14 @@ class KiroCliRunner(Conversations):
         self, command: Sequence[str] = ("kiro-cli",), *, files: KiroAgentFiles | None = None
     ) -> None:
         super().__init__()
-        self._kiro = _Kiro(tuple(command), files or KiroAgentFiles(), _EffortNotes())
+        self._effort_told: EffortTold = frozenset()
+        self._kiro = _Kiro(tuple(command), files or KiroAgentFiles(), self._note_effort)
+
+    def _note_effort(self, use: EffortUse) -> list[Event]:
+        """The notice that ``use``'s model ignores its effort, if it's due, noting it told."""
+        notes = note_ignored_effort(self._effort_told, use)
+        self._effort_told = notes.told
+        return list(notes.notices)
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         """Run the agent as a new Kiro session connected to orbit, as ``launch`` says."""
@@ -200,10 +207,14 @@ class _Turn:
     def _effort_notes(self, translation: KiroTranslation) -> list[Event]:
         """The note that the agent's model ignores its effort, if it has one and ``translation``
         shows reasoning unavailable, unless its role was told so in its session already."""
-        if not (self._launch.settings.effort and translation.reasoning_unavailable):
-            return []
-        model = self._launch.settings.model or DEFAULT_MODEL
-        return self._kiro.effort.note(self._launch, model)
+        use = EffortUse(
+            self._launch.session_id,
+            self._launch.agent.role,
+            self._launch.settings.model or DEFAULT_MODEL,
+            self._launch.settings.effort,
+            "ignores effort" if translation.reasoning_unavailable else "takes effort",
+        )
+        return self._kiro.note_effort(use)
 
     def _own(self, event: Event) -> Event:
         """``event``, as the agent's."""

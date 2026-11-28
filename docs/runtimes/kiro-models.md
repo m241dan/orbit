@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/external/kiro_acp_runner.py
   - src/orbit/agent/external/instructions/runtimes.toml
   - src/orbit/agent/domain/runtimes.py
+  - src/orbit/agent/domain/effort_notes.py
 ---
 
 # Kiro's models and effort

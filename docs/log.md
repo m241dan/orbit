@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- [Kiro's models and effort](runtimes/kiro-models.md): when an agent hears its model ignores its effort, and the notice's wording, is now the Domain function `orbit.agent.domain.effort_notes.note_ignored_effort`, over a `frozenset` of the sessions and roles told that each Kiro runner replaces whole; `_EffortNotes`, and `kiro_cli`'s import of it, are gone.
 - Added `orbit.execution.racing.read_next_before` ([Execution](development/execution.md)): the race of an async iterator's next item against a pending future moves there from the [Kiro ACP runner](runtimes/kiro-acp-runner.md), which now also waits for orbit's MCP server with `sleep_for` and stops that wait with `stop`.
 - [Running Kiro over ACP](runtimes/kiro-acp-runner.md): `KiroAcpRunner.converse` carries a remembered session on, with `session/load` then `session/set_mode` to the turn's new config, raising `ResumeFailed` before any prompt when Kiro replays no history, in place of `NotImplementedError`.
 - Added [Running Kiro over ACP](runtimes/kiro-acp-runner.md): `orbit.agent.external.kiro_acp_runner.KiroAcpRunner` runs a turn as a new `kiro-cli acp --agent-engine v3` session, prompting only once orbit's MCP server is connected and stopping Kiro once the turn ends; it isn't wired in yet. Kiro's capabilities, model ids, rules, default model and environment move there from `kiro_cli`, which imports them.

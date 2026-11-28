@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from typing import Any, get_args
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
+from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
 from orbit.agent.domain.runtimes import Capabilities, Failure, FullIdRule
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
@@ -41,7 +42,7 @@ from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_conf
 from orbit.execution.cancelling import cancel_and_wait, stop
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
-from orbit.protocol import Effort, Event, Notice, TurnStarted, WorkspaceLevel
+from orbit.protocol import Effort, Event, TurnStarted, WorkspaceLevel
 from orbit.tracing import current_span
 
 # The engine configs and updates were captured on, rather than whatever Kiro defaults to next.
@@ -106,31 +107,14 @@ def read_tool_title(request: dict[str, Any]) -> str:
     return title if isinstance(title, str) else ""
 
 
-class _EffortNotes:
-    """Notes, once per role in each session, that Kiro's model ignores the effort an agent of
-    the role was given."""
-
-    def __init__(self) -> None:
-        self._told: set[tuple[str, str]] = set()  # Session id and role.
-
-    def note(self, launch: AgentLaunch, model: str) -> list[Event]:
-        """The note that ``launch``'s ``model`` ignores its effort, unless its role was told so
-        in its session already."""
-        role = launch.agent.role
-        if (launch.session_id, role) in self._told:
-            return []
-        self._told.add((launch.session_id, role))
-        return [Notice(message=f"kiro's model {model} ignores effort; {role} runs without it.")]
-
-
 @dataclass(frozen=True)
 class _Kiro:
-    """How agents run on Kiro: as ``command``, with their configs among ``files``, a model
-    ignoring an agent's effort noted by ``effort``."""
+    """How agents run on Kiro: as ``command``, with their configs among ``files``, the notices of
+    a model ignoring an agent's effort given by ``note_effort``."""
 
     command: tuple[str, ...]
     files: KiroAgentFiles
-    effort: _EffortNotes
+    note_effort: Callable[[EffortUse], list[Event]]
 
 
 class KiroAcpRunner(Conversations):
@@ -145,7 +129,14 @@ class KiroAcpRunner(Conversations):
         self, command: Sequence[str] = ("kiro-cli",), *, files: KiroAgentFiles | None = None
     ) -> None:
         super().__init__()
-        self._kiro = _Kiro(tuple(command), files or KiroAgentFiles(), _EffortNotes())
+        self._effort_told: EffortTold = frozenset()
+        self._kiro = _Kiro(tuple(command), files or KiroAgentFiles(), self._note_effort)
+
+    def _note_effort(self, use: EffortUse) -> list[Event]:
+        """The notice that ``use``'s model ignores its effort, if it's due, noting it told."""
+        notes = note_ignored_effort(self._effort_told, use)
+        self._effort_told = notes.told
+        return list(notes.notices)
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         """Run the agent as a new Kiro session connected to orbit, as ``launch`` says."""
@@ -361,6 +352,11 @@ class _Turn:
         """The note that the agent's model ignores its effort, if it has one and
         ``translation`` shows the session's model takes none, unless its role was told so in its
         session already."""
-        if not (self._launch.settings.effort and translation.ignores_effort):
-            return []
-        return self._kiro.effort.note(self._launch, translation.model or DEFAULT_MODEL)
+        use = EffortUse(
+            self._launch.session_id,
+            self._launch.agent.role,
+            translation.model or DEFAULT_MODEL,
+            self._launch.settings.effort,
+            "ignores effort" if translation.ignores_effort else "takes effort",
+        )
+        return self._kiro.note_effort(use)
