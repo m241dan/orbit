@@ -52,7 +52,7 @@ echo "Backed up orbit's database to $5."
 """
 """orbit, whose ``db backup`` copies the source's database to the target."""
 
-TOOLS = ("date", "mv", "cp")
+TOOLS = ("dirname", "date", "mv", "cp")
 """The commands the script and its in-container step run besides podman, linked into the
 sandbox so its ``PATH`` holds no real podman."""
 
