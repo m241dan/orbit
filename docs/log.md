@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- Recorded the [ACP runtime](plans/00057-feature-acp-runtime.md): Kiro's agents move from kiro-cli chat to the Agent Client Protocol on Kiro's V3 engine, through a shared ACP client other agents can later use.
 - The observability stack keeps its data for longer, each period a setting in `deploy/.env`: Loki's
   logs forever (`LOKI_RETENTION=0s`), Tempo's spans for 30 days (`TEMPO_RETENTION=720h`) and
   Prometheus' metrics for a year (`PROMETHEUS_RETENTION=1y`), up from 7, 7 and 15 days. The

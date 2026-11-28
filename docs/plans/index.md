@@ -1,5 +1,6 @@
 # Plans
 
+- [ACP runtime requirements](00057-feature-acp-runtime.md): Kiro's agents run over the Agent Client Protocol, through a shared ACP client, on Kiro's V3 engine.
 - [Auto depth requirements](00056-feature-auto-depth.md): a planner depth that plans, accepts, runs and plans the next phase on its own from one prompt.
 - [Project overview requirements](00055-feature-project-overview.md): an agent-written interactive HTML overview of any project, Update overview and orbit overview.
 - [Planner task-list requirements](00054-feature-planner-task-list.md): read-only list_tasks and read_task, so the planner sees the whole task list.
