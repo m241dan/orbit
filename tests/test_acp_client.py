@@ -231,6 +231,32 @@ async def test_unknown_responses_and_the_agents_requests_are_ignored(tmp_path: P
     assert received == []
 
 
+def received_methods(scenario_path: Path) -> list[object]:
+    """The methods of the messages the stand-in's runs of ``scenario_path`` have received."""
+    return [m.get("method") for call in read_calls(scenario_path) for m in call["received"]]
+
+
+async def test_a_cancelled_requests_late_response_is_dropped_and_reading_goes_on(
+    tmp_path: Path,
+) -> None:
+    messages = [
+        sent({"jsonrpc": "2.0", "id": 1, "method": "slow", "params": {}}),
+        sent({"jsonrpc": "2.0", "id": 2, "method": "next", "params": {}}),
+        answered({"jsonrpc": "2.0", "id": 1, "result": {"is": "late"}}),
+        answered({"jsonrpc": "2.0", "id": 2, "result": {"is": "next"}}),
+    ]
+    async with connected(tmp_path, messages=messages) as acp:
+        slow = asyncio.create_task(acp.request("slow", {}))
+        await eventually(lambda: "slow" in received_methods(tmp_path / "scenario.json"))
+        slow.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await slow
+        async with asyncio.timeout(10):
+            result = await acp.request("next", {})
+
+    assert result == {"is": "next"}
+
+
 async def test_a_notification_is_sent_as_a_json_rpc_line(tmp_path: Path) -> None:
     cancel = {"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": "s"}}
     async with connected(tmp_path, messages=[sent(cancel)], exit_at=1) as acp:
