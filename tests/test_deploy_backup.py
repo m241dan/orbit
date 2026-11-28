@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "deploy" / "backup.sh"
 
 FAKE_COMPOSE = f"""#!{sys.executable}
-import os, shutil, sys
+import os, sys
 args = sys.argv[1:]
 with open(os.environ["BACKUP_LOG"], "a") as log:
     log.write("podman-compose " + " ".join(args) + "\\n")
@@ -27,8 +27,9 @@ if args[:1] == ["run"] and args[-3:] == ["db", "backup", "/backup/orbit.db"]:
     mounts = dict(
         reversed(args[at + 1].split(":", 1)) for at, arg in enumerate(args) if arg == "-v"
     )
-    shutil.copy(os.path.join(os.environ["VOLUME"], "orbit.db"),
-                os.path.join(mounts["/backup"], "orbit.db"))
+    with open(os.path.join(os.environ["VOLUME"], "orbit.db")) as store:
+        with open(os.path.join(mounts["/backup"], "orbit.db"), "w") as backup:
+            backup.write(store.read())
 """
 """podman-compose, logging each command and failing those holding ``FAIL``; a ``run`` of
 ``orbit db backup /backup/orbit.db`` copies the volume's database into the folder mounted at
@@ -175,6 +176,8 @@ def test_a_backup_is_readable_by_you_alone_and_named_by_its_time(sandbox: Path) 
     run_backup(sandbox)
     backup = find_backup(sandbox / "home" / "orbit-backups")
     assert stat.S_IMODE(backup.stat().st_mode) == 0o700
+    # Logins, keys and the store inside are private too, whatever the folder's copied into.
+    assert {stat.S_IMODE(path.stat().st_mode) for path in backup.iterdir()} == {0o600}
     assert len(backup.name) == len("20261128T120000")
     assert backup.name[8] == "T"
 

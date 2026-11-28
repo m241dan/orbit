@@ -34,6 +34,8 @@ cd "$(dirname "$0")"
 project=${COMPOSE_PROJECT_NAME:-${PWD##*/}}
 backup="$backups/$(date +%Y%m%dT%H%M%S)"
 mkdir -m 700 "$backup"
+# Every file it writes is yours alone too, as the logins, keys and store in them are secret.
+umask 077
 
 # orbit's database, written by orbit's user, which is yours, into the backup folder.
 podman-compose run --rm --no-deps -v "$backup:/backup" --entrypoint orbit orbit \
