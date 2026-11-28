@@ -16,6 +16,7 @@ from orbit.agent.domain.autopilot import (
     decide_drafts,
     decide_start,
     decide_started,
+    find_answering_runtime,
     word_accepted,
     word_unaccepted,
     word_waiting,
@@ -197,3 +198,21 @@ def test_waiting_to_carry_on_names_the_runtime_and_the_time(stop: RuntimeStop, n
 def test_the_planner_hears_what_cut_its_turn_off(stop: RuntimeStop, cause: str) -> None:
     expected = f"Your last turn was cut off by {cause}; carry on from where you stopped."
     assert carry_on_note(stop) == expected
+
+
+@pytest.mark.parametrize(
+    ("turn", "expected"),
+    [
+        (EndedTurn(PLANNER, "completed", (), runtime=CLAUDE), CLAUDE),
+        (EndedTurn(PLANNER, "completed", (), runtime=KIRO), KIRO),
+        (EndedTurn(PLANNER, "completed", ()), None),
+        (EndedTurn(PLANNER, "error", (), runtime=CLAUDE), None),
+        (EndedTurn(PLANNER, "max_steps", (), runtime=CLAUDE), None),
+        (EndedTurn(PLANNER, "cancelled", (), runtime=CLAUDE), None),
+        (EndedTurn(PLANNER, "error", (), LIMITED, "limit", CLAUDE), None),
+    ],
+)
+def test_only_a_completed_turn_names_the_runtime_that_answered_it(
+    turn: EndedTurn, expected: str | None
+) -> None:
+    assert find_answering_runtime(turn) == expected

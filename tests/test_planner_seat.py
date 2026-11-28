@@ -490,7 +490,7 @@ async def test_a_turn_answering_a_message_says_once_saved_how_it_ended_and_what_
     seated_.launcher.planner_turns = [proposes_two]
     await seated_.seat.submit("Plan.", Settings())
     await seated_.turn_ended()
-    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"))]
+    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"), runtime=CLAUDE)]
 
 
 async def test_a_message_waiting_its_turn_says_how_its_turn_ended() -> None:
@@ -504,8 +504,8 @@ async def test_a_message_waiting_its_turn_says_how_its_turn_ended() -> None:
     seated_.seat.advance()  # As its session's lanes do, once the lane is free.
     await seated_.turn_ended()
     hearing, waited = (
-        EndedTurn(PLANNER, "completed", ()),
-        EndedTurn(PLANNER, "completed", ("1", "2")),
+        EndedTurn(PLANNER, "completed", (), runtime=CLAUDE),
+        EndedTurn(PLANNER, "completed", ("1", "2"), runtime=CLAUDE),
     )
     assert seated_.ended == [hearing, waited]
 
@@ -515,7 +515,7 @@ async def test_a_turn_hearing_delivered_messages_says_how_it_ended_and_what_it_p
     seated_.launcher.planner_turns = [proposes_two]
     seated_.seat.deliver("The reply.", current_span())
     await seated_.turn_ended()
-    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"))]
+    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"), runtime=CLAUDE)]
 
 
 async def test_a_turn_answering_a_consultation_says_nothing_of_its_end() -> None:
@@ -534,7 +534,7 @@ async def test_a_turn_carrying_on_hears_its_note_and_says_how_it_ended() -> None
     await seated_.turn_ended()
     [launch] = seated_.launcher.launches
     assert launch.prompt.endswith("Carry on.")
-    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"))]
+    assert seated_.ended == [EndedTurn(PLANNER, "completed", ("1", "2"), runtime=CLAUDE)]
 
 
 async def test_a_turn_cut_off_by_the_usage_limit_says_so_with_its_error() -> None:
@@ -544,4 +544,4 @@ async def test_a_turn_cut_off_by_the_usage_limit_says_so_with_its_error() -> Non
     await seated_.seat.submit("Plan.", Settings())
     await seated_.turn_ended()
     stop = RuntimeStop(CLAUDE, Failure("usage_limit"))
-    assert seated_.ended == [EndedTurn(PLANNER, "error", (), stop, LIMIT)]
+    assert seated_.ended == [EndedTurn(PLANNER, "error", (), stop, LIMIT, CLAUDE)]

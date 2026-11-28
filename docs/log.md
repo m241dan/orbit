@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+- A planner turn that completes now starts its runtime's shared outage backoff over, as a run
+  that finishes does, so later planner and run outages wait 2 minutes again rather than climbing
+  to 30; a planner turn failing without a stop leaves the backoff (`Autopilot.turn_ended`,
+  `find_answering_runtime`; [The auto depth](planning/auto-depth.md),
+  [API outages](tasks/api-outages.md)).
+
 - At the `auto` depth, resetting the planner's conversation now ends its wait to carry on a
   cut-off turn and drops the remembered drafts, so the fresh conversation is never told to carry
   on, nor accepts the discarded conversation's drafts (`Autopilot.reset`;

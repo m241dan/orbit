@@ -21,7 +21,8 @@ Each runtime has one backoff, which every lane shares: an outage in the work lan
 review on the same runtime waits longer, and the other way round, while an outage on another
 runtime counts on that runtime's own backoff, from 2 minutes. The backoff starts over as soon as an
 agent on that runtime, in any lane, finishes its run without such an error, however its task ends,
-or hits its usage limit; an agent on another runtime finishing doesn't.
+or hits its usage limit, or a planner turn you prompted, or one carrying on, completes on it; an
+agent on another runtime finishing doesn't.
 
 The conversation says when (`Claude's API isn't answering (API Error: 529 Overloaded), so the run
 stopped. It starts again by itself at Fri 23 Oct 14:20 UTC; ctrl+r starts it now and ctrl+s cancels

@@ -23,6 +23,7 @@ from orbit.agent.domain.autopilot import (
     decide_drafts,
     decide_start,
     decide_started,
+    find_answering_runtime,
     word_accepted,
     word_waiting,
 )
@@ -121,10 +122,18 @@ class Autopilot:
         leaves the planner's drafts and wait as they are."""
         if turn.role != PLANNER:
             return
+        self._hear_from(turn)
         drafts = {state.id for state in self._parts.board.drafts_of(PLANNER)}
         decision = decide_drafts(turn, self._parts.depth(), drafts, self._carried)
         self._carried = decision.task_ids if isinstance(decision, CarryOn) else ()
         await self._carry_out(decision, turn.error)
+
+    def _hear_from(self, turn: EndedTurn) -> None:
+        """Forget the outage of the runtime that answered ``turn``, if one did, on the backoff
+        the runs share, as a run that ends without one does."""
+        runtime = find_answering_runtime(turn)
+        if runtime is not None:
+            self._parts.outages.heard_from(runtime)
 
     async def _carry_out(self, decision: AutoDecision, error: str) -> None:
         """Do as ``decision`` says of a turn that ended, with ``error`` if it failed."""

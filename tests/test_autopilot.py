@@ -19,7 +19,7 @@ from orbit.agent.domain.autopilot import (
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.runtimes import CLAUDE, Failure
-from orbit.agent.domain.usage_limits import Outages, Paused, RuntimeStop
+from orbit.agent.domain.usage_limits import Outages, Paused, RuntimeStop, outage_delay
 from orbit.protocol import (
     HANDLED,
     NOT_CONFIGURED,
@@ -145,6 +145,7 @@ class Piloted:
     halted: list[bool]
     clock: Clock
     carried_on: list[str]  # The notes the planner was asked to carry on with.
+    outages: Outages  # The backoff the planner shares with the runs.
 
     def statuses(self) -> dict[str, str]:
         """Each task's status, by id."""
@@ -155,8 +156,8 @@ class Piloted:
         return [event.message for event in self.posted if isinstance(event, Notice)]
 
     async def end(self, reason: TurnEndReason = "completed", role: str = PLANNER) -> None:
-        """End a turn of ``role``'s for ``reason`` that proposed :data:`PROPOSED`."""
-        await self.autopilot.turn_ended(EndedTurn(role, reason, PROPOSED))
+        """End a turn of ``role``'s on Claude for ``reason`` that proposed :data:`PROPOSED`."""
+        await self.autopilot.turn_ended(EndedTurn(role, reason, PROPOSED, runtime=CLAUDE))
 
     async def cut_off(
         self, stop: RuntimeStop = LIMITED, proposed: tuple[str, ...] = PROPOSED, role: str = PLANNER
@@ -178,7 +179,7 @@ def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Pilot
     work = lane or FakeLane()
     posted: list[Event] = []
     depths, halted = [depth], [False]
-    clock, carried_on = Clock(), list[str]()
+    clock, carried_on, outages = Clock(), list[str](), Outages()
 
     async def post(event: Event) -> None:
         posted.append(event)
@@ -196,10 +197,10 @@ def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Pilot
         post,
         carried_on.append,
         clock.pause,
-        outages=Outages(),
+        outages=outages,
     )
     pilot = Autopilot(parts)
-    return Piloted(pilot, board, commands, work, posted, depths, halted, clock, carried_on)
+    return Piloted(pilot, board, commands, work, posted, depths, halted, clock, carried_on, outages)
 
 
 async def test_a_completed_auto_turn_accepts_its_drafts_and_starts_the_run() -> None:
@@ -390,6 +391,44 @@ async def test_an_outage_waits_on_the_runs_backoff_growing_as_it_cuts_off_again(
     await pilot.clock.move_to(START + timedelta(minutes=7))
     note = "Your last turn was cut off by an API outage; carry on from where you stopped."
     assert pilot.carried_on == [note, note]
+
+
+async def test_a_completed_carry_on_turn_starts_the_next_outage_low_on_the_backoff() -> None:
+    pilot = piloted()
+    await pilot.cut_off(DOWN)
+    assert pilot.clock.sleeps == [outage_delay(0)]
+    await pilot.clock.move_to(START + outage_delay(0))
+    await pilot.end()
+    await pilot.cut_off(DOWN, proposed=())
+    assert pilot.clock.sleeps[-1] == outage_delay(0)
+
+
+async def test_a_run_outage_after_a_completed_planner_turn_starts_low_on_the_backoff() -> None:
+    pilot = piloted()
+    await pilot.cut_off(DOWN)
+    await pilot.clock.move_to(START + outage_delay(0))
+    await pilot.end()
+    outage = pilot.outages.stopped(DOWN, OVERLOADED)
+    assert outage is not None
+    assert outage.level == 0
+
+
+async def test_a_planner_turn_failing_without_a_stop_leaves_the_backoff() -> None:
+    pilot = piloted()
+    await pilot.cut_off(DOWN)
+    await pilot.clock.move_to(START + outage_delay(0))
+    await pilot.end("error")
+    await pilot.cut_off(DOWN, proposed=())
+    assert pilot.clock.sleeps[-1] == outage_delay(1)
+
+
+async def test_another_roles_completed_turn_leaves_the_backoff() -> None:
+    pilot = piloted()
+    await pilot.cut_off(DOWN)
+    await pilot.end(role="architect")
+    outage = pilot.outages.of(CLAUDE)
+    assert outage is not None
+    assert outage.level == 0
 
 
 async def test_a_usage_limit_without_a_reset_waits_as_runs_do() -> None:

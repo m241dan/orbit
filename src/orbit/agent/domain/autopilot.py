@@ -28,6 +28,7 @@ class EndedTurn:
     """A conversational turn that ended: the ``role`` that took it, the ``reason`` it ended, and
     the ids of the drafts it ``proposed``, in order; one that ended in error at its runtime's
     usage limit or with its API not answering has that ``stop``, with the ``error`` it reported.
+    The ``runtime`` it ran on, if known.
     """
 
     role: str
@@ -35,6 +36,7 @@ class EndedTurn:
     proposed: tuple[str, ...]
     stop: RuntimeStop | None = None
     error: str = ""
+    runtime: str | None = None
 
 
 @dataclass(frozen=True)
@@ -108,6 +110,13 @@ def _filter_drafts(task_ids: tuple[str, ...], drafts: Collection[str]) -> tuple[
 def _is_auto(turn: EndedTurn, depth: PlannerDepth) -> bool:
     """Whether ``turn`` is the planner's at the ``auto`` depth, ``depth``."""
     return turn.role == PLANNER and depth == "auto"
+
+
+def find_answering_runtime(turn: EndedTurn) -> str | None:
+    """The runtime whose API answered ``turn``, which forgets its outage: the one it ran on, if
+    known and the turn completed; none otherwise, as a turn that failed may not have heard from
+    its API."""
+    return turn.runtime if turn.reason == "completed" else None
 
 
 def word_unaccepted(reason: TurnEndReason, count: int) -> str:

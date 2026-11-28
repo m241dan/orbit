@@ -71,7 +71,9 @@ A turn you prompted that ends in error at its runtime's usage limit, or with its
 answering, as the planner's launcher tells the error, accepts nothing yet. It waits, as runs do
 (see [Pauses](../tasks/pauses.md)): until the limit resets, by the rule runs use, or on the runs'
 outage backoff, which it shares, so a planner outage counts in a row with the runs' and a second
-waits 5 minutes after a first's 2. Orbit says `The planner hit Claude's usage limit; it carries on
+waits 5 minutes after a first's 2. A planner turn that completes heard from its runtime's API, so
+the backoff starts over, as when a run finishes: the next outage, the planner's or a run's, waits 2
+minutes again; a turn that fails without such a stop leaves the backoff as it is. Orbit says `The planner hit Claude's usage limit; it carries on
 by itself at Wed 21 Oct 18:01 UTC.`, or `Claude's API isn't answering; the planner carries on by
 itself at …`, naming the runtime. When the wait ends it says `The planner is carrying on now.`
 and starts a planner turn in the same conversation, at the end of the planner's line and with
