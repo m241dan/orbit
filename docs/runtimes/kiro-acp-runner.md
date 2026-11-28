@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Running Kiro over ACP
-description: How KiroAcpRunner runs a Kiro agent's turn as a new or loaded session of kiro-cli acp on the V3 engine, waiting for orbit's MCP server before prompting, and how the turn ends, fails or crashes.
+description: How KiroAcpRunner runs a Kiro agent's turn as a new or loaded session of kiro-cli acp on the V3 engine, waiting for orbit's MCP server before prompting, and how the turn ends, is cancelled, fails or crashes.
 covers:
   - src/orbit/agent/external/kiro_acp_runner.py
 ---
@@ -41,6 +41,20 @@ Kiro session:
 Every notification throughout the turn goes to the translation, those that arrived before a
 request's response first. Once the turn's end is given, the process is stopped with SIGTERM rather
 than left to exit, as Kiro takes seconds to once its stdin closes.
+
+## Cancelling a turn
+
+When the turn's task is cancelled while its `session/prompt` is in flight, the runner sends
+`session/cancel` with the session's id and gives Kiro up to 5 s (`CANCEL_GRACE`) to end the
+prompt, shielded so the wait runs to its end however often the task is cancelled meanwhile. Then
+the process is stopped (SIGTERM, then SIGKILL after the process group's grace), the config
+removed, and the `CancelledError` re-raised; no events follow the cancellation. Kiro may thereby
+keep the cancelled turn's tail in its session.
+
+Cancelled before the prompt is sent, during `initialize`, opening the session or the MCP wait, the
+turn has nothing to cancel in Kiro: the process is stopped at once and the cancellation re-raised.
+A conversation still remembers its session after a cancelled turn, so its next turn carries the
+same Kiro session on.
 
 ## Failures
 

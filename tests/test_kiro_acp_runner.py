@@ -3,10 +3,13 @@ once orbit's MCP server is connected, the prompt's notifications translated into
 its failures told and its effort noted, driven by the ACP stand-in replaying the captured
 fixtures."""
 
+import asyncio
 import json
 import os
 import re
 import sys
+import time
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -41,6 +44,7 @@ from orbit.protocol import (
 from orbit.tracing import Attributes, AttributeValue, use_span
 from tests.fake_acp import read_calls
 from tests.process_checks import gone
+from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
 FIXTURES = Path(__file__).parent / "fixtures" / "kiro" / "acp"
@@ -143,6 +147,29 @@ def calls_finished(events: list[Event]) -> set[str]:
 
 def configs(tmp_path: Path) -> list[Path]:
     return sorted((tmp_path / "agents").glob("orbit-*"))
+
+
+def has_received(scenario: Path, method: str) -> bool:
+    """Whether the stand-in has received the client's ``method``."""
+    return any(
+        message.get("method") == method
+        for call in read_calls(scenario)
+        for message in call["received"]
+    )
+
+
+async def cancel_once_received(turn: AsyncIterator[Event], scenario: Path, method: str) -> None:
+    """Run ``turn`` as a task and cancel it once the stand-in has received ``method``; raises
+    the cancellation once the task has ended."""
+
+    async def consume() -> None:
+        async for _ in turn:
+            pass
+
+    task = asyncio.create_task(consume())
+    await eventually(lambda: has_received(scenario, method))
+    task.cancel()
+    await task
 
 
 class RecordingSpan:
@@ -537,6 +564,69 @@ async def test_a_resume_whose_mcp_server_fails_fails_the_turn_without_a_prompt(
         await converse(runner, launch_of(RESUMED))
 
     assert "session/prompt" not in received_methods(scenario)
+
+
+# Cancelling
+
+
+async def test_a_turn_cancelled_mid_prompt_cancels_kiros_session_then_stops_it(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl")
+    with pytest.raises(asyncio.CancelledError):
+        await cancel_once_received(runner.run_agent(launch_of(CODER)), scenario, "session/prompt")
+
+    [call] = read_calls(scenario)
+    [cancel] = [m for m in call["received"] if m.get("method") == "session/cancel"]
+    assert cancel["params"] == {"sessionId": SESSION_ID}
+    assert await gone(call["pid"])
+    assert configs(tmp_path) == []
+
+
+async def test_kiro_ignoring_a_cancel_is_stopped_once_the_grace_is_over(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=0.2))
+    runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl", ignore_cancel=True)
+    began = time.monotonic()
+    with pytest.raises(asyncio.CancelledError):
+        await cancel_once_received(runner.run_agent(launch_of(CODER)), scenario, "session/prompt")
+
+    [call] = read_calls(scenario)
+    assert has_received(scenario, "session/cancel")
+    assert time.monotonic() - began < 4
+    assert await gone(call["pid"])
+
+
+async def test_a_turn_cancelled_before_its_prompt_stops_kiro_without_a_cancel(
+    tmp_path: Path,
+) -> None:
+    lines = [
+        line
+        for line in recorded("plain.jsonl")
+        if not (line["message"].get("method") == "_kiro/mcp/status" and "connected" in str(line))
+    ]
+    runner, scenario = make_runner(tmp_path, messages=lines)
+    with pytest.raises(asyncio.CancelledError):
+        await cancel_once_received(runner.run_agent(launch_of(CODER)), scenario, "session/new")
+
+    [call] = read_calls(scenario)
+    assert "session/cancel" not in received_methods(scenario)
+    assert "session/prompt" not in received_methods(scenario)
+    assert await gone(call["pid"])
+    assert configs(tmp_path) == []
+
+
+async def test_a_cancelled_conversation_turn_still_remembers_kiros_session(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl")
+    with pytest.raises(asyncio.CancelledError):
+        await cancel_once_received(
+            runner.converse("turn-1", launch_of(CODER)), scenario, "session/prompt"
+        )
+
+    assert runner.conversation("agent-3") == SESSION_ID
 
 
 # What Kiro can do, its failures and its leftovers

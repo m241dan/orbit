@@ -9,7 +9,9 @@ config, or loads the session a conversation carries on and moves it to that conf
 Kiro to report orbit's MCP server connected, so a prompt never spends credits on an agent that
 can't reach orbit, and then prompts it, translating Kiro's notifications into
 protocol events until the prompt's result or error ends the turn. Once it has, the process is
-stopped rather than left to exit on its own, which Kiro takes seconds to do.
+stopped rather than left to exit on its own, which Kiro takes seconds to do. A turn cancelled
+mid-prompt first tells Kiro with ``session/cancel`` and gives it :data:`CANCEL_GRACE` to end the
+prompt; cancelled before the prompt, Kiro is stopped at once.
 
 Kiro says when its model takes no effort; a notice says so of an agent given one anyway, once per
 role in each session. A permission Kiro asks for, which the connection refuses, is recorded on the
@@ -39,7 +41,7 @@ from orbit.agent.external.cli_turns import (
 )
 from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
 from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
-from orbit.execution.cancelling import cancel_and_wait, stop
+from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
 from orbit.protocol import Effort, Event, TurnStarted, WorkspaceLevel
@@ -55,6 +57,8 @@ CLIENT_CAPABILITIES: dict[str, Any] = {
 }
 MCP_WAIT = timedelta(seconds=30)
 """How long a turn waits for Kiro to report orbit's MCP server connected before giving up."""
+CANCEL_GRACE = timedelta(seconds=5)
+"""How long a cancelled turn gives Kiro to end its prompt before the process is stopped."""
 SETTLED_MCP_STATES: tuple[McpState, ...] = ("connected", "failed")
 PERMISSION_METHOD = "session/request_permission"
 PERMISSION_REJECTED = "orbit.agent.permission_rejected"
@@ -187,7 +191,7 @@ class _Exchange:
         return await pending, events
 
     async def stream(
-        self, pending: asyncio.Task[Any], until: Callable[[], bool] = lambda: False
+        self, pending: asyncio.Future[Any], until: Callable[[], bool] = lambda: False
     ) -> AsyncIterator[Event]:
         """The events of the notifications that arrive until ``pending`` settles, or ``until``
         holds, stopping ``pending`` if this ends first."""
@@ -336,8 +340,16 @@ class _Turn:
         }
         began = time.monotonic()
         prompting = exchange.send("session/prompt", params)
-        async for event in exchange.stream(prompting):
-            yield event
+        try:
+            # Shielded, so a cancelled stream leaves the prompt for Kiro to end.
+            async for event in exchange.stream(asyncio.shield(prompting)):
+                yield event
+        except asyncio.CancelledError:
+            await self._cancel(exchange, prompting)
+            raise
+        finally:
+            # A prompt that ended stays ended; one still under way is stopped.
+            await cancel_and_wait(prompting)
         try:
             result = await prompting
         except AcpError as error:
@@ -347,6 +359,12 @@ class _Turn:
             ending = exchange.translation.finish(result, elapsed)
         for event in ending:
             yield exchange.own(event)
+
+    async def _cancel(self, exchange: _Exchange, prompting: asyncio.Task[dict[str, Any]]) -> None:
+        """Tell Kiro the session's prompt ``prompting`` is cancelled, and give it
+        :data:`CANCEL_GRACE` to end it, however often this is cancelled meanwhile."""
+        session_id = self.session_id or ""
+        await waited_out(exchange.connection.cancel(session_id, prompting, CANCEL_GRACE))
 
     def _effort_notes(self, translation: KiroAcpTranslation) -> list[Event]:
         """The note that the agent's model ignores its effort, if it has one and

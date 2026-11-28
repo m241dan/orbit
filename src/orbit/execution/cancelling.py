@@ -36,7 +36,7 @@ async def stop_all(tasks: Iterable[asyncio.Task[Any]]) -> None:
     await asyncio.gather(*stopping, return_exceptions=True)
 
 
-async def cancel_and_wait(task: asyncio.Task[Any]) -> None:
+async def cancel_and_wait(task: asyncio.Future[Any]) -> None:
     """Cancel ``task`` and wait until it's done, raising nothing of its own: its result, error
     or cancellation stays on it for the caller to read. Cancelled meanwhile, this is cancelled
     at once, leaving ``task`` to end."""
