@@ -36,7 +36,10 @@ planner tab gets a `*`.
 ## One agent for the session
 
 The planner is one agent for the whole session: each prompt resumes its conversation, so it
-remembers what you discussed. It reads your checkout and can search the web but can't edit your
+remembers what you discussed. The conversation is its runtime's own, which the session names; when
+the runtime can't find it any more, as after moving orbit to another machine or container without
+its agent CLI's files, the prompt goes to a fresh conversation, saying `Couldn't resume the
+planner's conversation; starting fresh.` It reads your checkout and can search the web but can't edit your
 checkout, and uses the model you picked with `ctrl+o`, which is saved with the session; with
 `default` picked, it uses the planner role's model, if `.orbit/config.toml` or your `config.toml`
 sets one (see

@@ -247,9 +247,24 @@ def check_orbit_connected(message: dict[str, Any]) -> None:
         raise RuntimeError(f"The agent couldn't reach orbit's MCP server (status: {status}).")
 
 
+def is_unstarted_result(message: dict[str, Any]) -> bool:
+    """Whether ``message`` is the result of a turn the CLI never started, as when the conversation
+    it was to resume is gone: an error after no turns that gives no reason, Claude Code saying why
+    on its stderr instead."""
+    return (
+        message.get("type") == "result"
+        and bool(message.get("is_error"))
+        and message.get("num_turns") == 0
+        and not message.get("result")
+    )
+
+
 def translate(turn_id: str, message: dict[str, Any]) -> list[Event]:
-    """Map one stream-json message to protocol events. Unknown messages map to none; a known
-    one missing what it should hold raises RuntimeError."""
+    """Map one stream-json message to protocol events. Unknown messages map to none, as does the
+    result of a turn the CLI never started, which leaves the CLI to exit without finishing the
+    turn, its stderr saying why; a known one missing what it should hold raises RuntimeError."""
+    if is_unstarted_result(message):
+        return []
     try:
         return _events(turn_id, message)
     except KeyError, TypeError:
@@ -463,7 +478,9 @@ class _Turn:
             message: dict[str, Any] = json.loads(line)
         except json.JSONDecodeError:
             raise RuntimeError(f"Unexpected output from claude: {line[:200]}") from None
-        if session_id := message.get("session_id"):
+        # A turn the CLI never started didn't run in the session it names, the one it was asked
+        # to resume, so a resuming turn fails to resume rather than seeming to carry it on.
+        if (session_id := message.get("session_id")) and not is_unstarted_result(message):
             self.session_id = session_id
         if message.get("subtype") == "init":
             check_orbit_connected(message)

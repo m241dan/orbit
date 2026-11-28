@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+- A conversational role whose saved Claude Code conversation is gone starts a fresh one again,
+  with its notice, rather than failing each prompt with `error_during_execution`: Claude Code 2.1
+  reports such a turn as an error result after no turns, giving no reason, and orbit now reads
+  that as the CLI exiting before the turn began, with its stderr (`No conversation found with
+  session ID: …`) as the reason. A new turn that never started fails with that stderr too. The
+  container docs say where the conversations live and how to bring them into a stack
+  ([The planner](planning/planner.md), [Hosting in a container](serving/container.md)).
 - Orbit's image brings its own tools to any base: a new `orbit-tools` stage holds Claude Code's
   native build (pinned by `CLAUDE_CODE_VERSION`, checked against its release manifest's sha256,
   needing no Node), the Kiro CLI's static musl build (pinned by `KIRO_CLI_VERSION`, checked

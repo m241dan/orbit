@@ -346,9 +346,19 @@ A project's sessions re-attach as you add it (see [Moved repositories](../storag
 its path is new to the imported store, and the one it was saved under, such as `/home/you/project`,
 is gone as the container sees it, so the workspace with the same first commit and `origin` takes
 the new path, and the TUI says `Re-attached the sessions of <old path>, which moved to <new
-path>.` A clone from another origin, or from a local path, doesn't match, and starts afresh. The
-planner's own conversation lives in Claude Code's files on the host, not in the store, so it
-starts fresh in the stack.
+path>.` A clone from another origin, or from a local path, doesn't match, and starts afresh.
+
+The conversations of the planner and the other conversational roles aren't in the store: each is
+its agent CLI's own, which the store names. A stack keeps Claude Code's in its `claude-login`
+volume, under `projects/`, and Kiro's in `kiro-login`; an orbit on the host keeps Claude Code's in
+`~/.claude/projects`. To carry them on in the stack, bring them along with the store: from another
+stack, copy its volumes whole, such as with `podman volume export deploy_claude-login >
+claude-login.tar` where it ran and `podman volume import deploy_claude-login claude-login.tar`
+here before starting the stack (`podman volume create deploy_claude-login` first if it isn't
+there), which brings Claude's login too; from the host, copy the folders of `~/.claude/projects`
+into the volume's `projects/`. A conversation the stack can't find starts fresh, saying
+`Couldn't resume the planner's conversation; starting fresh.` (see
+[The planner](../planning/planner.md)).
 
 To take the store out, back it up in the container and copy the backup out, or, with the stack's
 orbit stopped, copy `orbit.db` from the volume's directory, which `podman volume inspect

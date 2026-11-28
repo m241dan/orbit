@@ -165,6 +165,39 @@ def test_translate_result(result: dict[str, Any], expected: list[Event]) -> None
     assert translate("t", result) == expected
 
 
+# What Claude Code 2.1 prints before exiting with status 1 when it can't start a turn at all, such
+# as one resuming a conversation it can't find: no turns, no reason, and the id it was asked for.
+NEVER_STARTED = {
+    "type": "result",
+    "subtype": "error_during_execution",
+    "is_error": True,
+    "num_turns": 0,
+    "duration_ms": 0,
+    "session_id": "saved-7",
+    "usage": {"input_tokens": 0, "output_tokens": 0},
+}
+
+
+def test_a_result_saying_the_cli_never_started_the_turn_translates_to_nothing() -> None:
+    assert translate("t", NEVER_STARTED) == []
+
+
+@pytest.mark.parametrize(
+    ("update", "message"),
+    [
+        ({"result": "Invalid API key"}, "Invalid API key"),
+        ({"num_turns": 1}, "error_during_execution"),
+    ],
+)
+def test_an_error_result_with_a_reason_or_a_turn_still_fails_the_turn(
+    update: dict[str, Any], message: str
+) -> None:
+    events = translate("t", {**NEVER_STARTED, **update})
+    assert events[0] == ErrorOccurred(turn_id="t", code=AGENT_FAILED, message=message)
+    assert isinstance(events[-1], TurnFinished)
+    assert events[-1].reason == "error"
+
+
 def test_translate_result_carries_the_turns_usage_and_cost() -> None:
     result = {
         **RESULT,
@@ -371,6 +404,27 @@ async def test_a_resumed_turn_failing_before_the_cli_reports_its_session_fails_t
     runner.set_conversation("agent-3", "saved-7")
     with pytest.raises(ResumeFailed, match=r"^No conversation found with session ID: saved-7$"):
         await run(runner, "Carry on.")
+
+
+async def test_a_resumed_turn_the_cli_reports_it_never_started_fails_to_resume_with_its_stderr(
+    tmp_path: Path,
+) -> None:
+    stderr = "No conversation found with session ID: saved-7\n"
+    runner, _ = make_runner(tmp_path, stdout=lines(NEVER_STARTED), stderr=stderr, exit=1)
+    runner.set_conversation("agent-3", "saved-7")
+    with pytest.raises(ResumeFailed, match=r"^No conversation found with session ID: saved-7$"):
+        await run(runner, "Carry on.")
+
+
+async def test_a_new_turn_the_cli_reports_it_never_started_fails_with_its_stderr(
+    tmp_path: Path,
+) -> None:
+    never_started = {**NEVER_STARTED, "session_id": "ghost-1"}
+    runner, _ = make_runner(tmp_path, stdout=lines(never_started), stderr="Broken\n", exit=1)
+    with pytest.raises(RuntimeError, match=r"^Broken$") as raised:
+        await run(runner, "hi")
+    assert not isinstance(raised.value, ResumeFailed)
+    assert runner.conversation("agent-3") is None  # Not the session it never started.
 
 
 async def test_a_resumed_turn_failing_after_the_cli_reports_its_session_just_fails(

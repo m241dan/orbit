@@ -25,5 +25,11 @@ and the mode it starts in, follow its workspace level and web access (see
 its own metrics and logs to orbit's collector (see
 [Agents' own telemetry](../telemetry/agent-telemetry.md)).
 
+A conversational role's later turns pass `--resume <session id>`, the session its last turn
+reported. A turn Claude Code never starts, which it reports as an error result after no turns that
+gives no reason, as when the conversation it was to resume is gone, counts as the CLI exiting
+before the turn began, with its stderr as the reason (`No conversation found with session ID: …`);
+a resuming one goes to a fresh conversation instead (see [The planner](../planning/planner.md)).
+
 What Claude's outages look like is under [API outages](../tasks/api-outages.md), and its model
 aliases under [Models and their aliases](../configuration/models.md).
