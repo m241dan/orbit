@@ -133,6 +133,7 @@ from orbit.agent.external.repository import (
     git_top_level,
     has_git_identity,
     in_git_work_tree,
+    list_tracked_files,
     orbit_dir,
 )
 from orbit.agent.external.run_file import RunFile, ServeLock, running_server
@@ -305,6 +306,7 @@ __all__ = [
     "key_pem",
     "known_runtimes",
     "knows_runtime",
+    "list_tracked_files",
     "local_tls",
     "make_ca",
     "not_on_path",

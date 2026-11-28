@@ -1,6 +1,13 @@
 """Shared contract between the frontend and the backend."""
 
 from orbit.protocol.boards import replace_task
+from orbit.protocol.bundle import (
+    BUNDLE_FILES,
+    BUNDLE_INDEX,
+    BUNDLE_ROOT,
+    OVERVIEW_PAGE,
+    has_bundle,
+)
 from orbit.protocol.clones import (
     clone_failure_message,
     clone_name,
@@ -267,6 +274,9 @@ __all__ = [
     "AUTO_PLANNED_NOTHING",
     "BUGS_REVIEWER",
     "BUILT_IN_ROLE_NAMES",
+    "BUNDLE_FILES",
+    "BUNDLE_INDEX",
+    "BUNDLE_ROOT",
     "BUSY",
     "CERTIFICATE_CHALLENGE",
     "CHECKS_EXHAUSTED",
@@ -306,6 +316,7 @@ __all__ = [
     "NOT_CONNECTED",
     "OUTPUT_TAIL_LINES",
     "OVERVIEW",
+    "OVERVIEW_PAGE",
     "OVERVIEW_WRITER",
     "PAUSED_FOR_API_UNAVAILABLE",
     "PAUSED_FOR_USAGE_LIMIT",
@@ -497,6 +508,7 @@ __all__ = [
     "event_adapter",
     "extract_title",
     "given_skills",
+    "has_bundle",
     "is_orbit_review",
     "levels_of_tool_access",
     "looks_like_url",

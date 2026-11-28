@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+- Where the docs bundle and the overview live, and whether a project has a bundle, have one
+  owner in `orbit.protocol` (`BUNDLE_INDEX`, `OVERVIEW_PAGE`, `has_bundle`). `orbit overview`
+  now decides it from the files git tracks, as the `bundle-present` guard does, so an untracked
+  `docs/index.md` no longer stops it bootstrapping a bundle; outside git it still looks on disk
+  ([orbit overview](tasks/overview-command.md), [The orbit protocol](protocol/overview.md)).
+
 - `orbit overview`'s writer and its bundle tasks share one set of rules for when a task has
   settled, `orbit.headless.task_landing`: the unfinished statuses, where a completed task's work
   stands as it merges, waits for a merge hold or is written in place, and the wording of an

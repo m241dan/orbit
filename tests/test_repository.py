@@ -13,6 +13,7 @@ from orbit.agent.external.repository import (
     git_top_level,
     has_git_identity,
     in_git_work_tree,
+    list_tracked_files,
     orbit_dir,
     workspace_fingerprint,
 )
@@ -44,6 +45,18 @@ def test_without_git_nothing_is_found(monkeypatch: pytest.MonkeyPatch, repo: Pat
     assert git_top_level(str(repo)) is None
     assert git_common_dir(str(repo)) is None
     assert not has_git_identity(str(repo))
+    assert list_tracked_files(str(repo)) is None
+
+
+def test_the_tracked_files_leave_out_untracked_ones(repo: Path) -> None:
+    (repo / "docs").mkdir()
+    commit_file(repo, "docs/index.md", "# Bundle\n", "bundle")
+    (repo / "new.txt").write_text("untracked\n")
+    assert list_tracked_files(str(repo)) == frozenset({"a.txt", "docs/index.md"})
+
+
+def test_outside_a_repository_no_files_are_tracked(outside: Path) -> None:
+    assert list_tracked_files(str(outside)) is None
 
 
 @pytest.mark.usefixtures("no_git_identity")

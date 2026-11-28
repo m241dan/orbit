@@ -12,7 +12,7 @@ from typing import Annotated, Protocol
 import typer
 
 from orbit import __version__
-from orbit.agent import resolve_config_dir, resolve_state_dir
+from orbit.agent import list_tracked_files, resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import _Backend, _backend, _Directories, _in_process, _workspace
 from orbit.cli.errors import _configured, _exit_on
 from orbit.cli.joining import (
@@ -37,7 +37,7 @@ from orbit.headless.overview_progress import (
     exit_code,
 )
 from orbit.headless.overview_run import Connection, OverviewRun, write_overview
-from orbit.protocol import CommandEnvelope, EventEnvelope, Link
+from orbit.protocol import BUNDLE_INDEX, CommandEnvelope, EventEnvelope, Link, has_bundle
 
 CLIENT = f"orbit-overview {__version__}"
 """What ``orbit overview`` greets a control plane as."""
@@ -68,10 +68,6 @@ ConvertDocsOption = Annotated[
         " building it beside them.",
     ),
 ]
-
-BUNDLE_INDEX = Path("docs/index.md")
-"""Where a project's docs bundle has its root, relative to the workspace: its presence says the
-project has a bundle."""
 
 
 @dataclass(frozen=True)
@@ -117,14 +113,23 @@ def update(
     state = resolve_state_dir(state, os.environ)
     root = _workspace(workspace)
     committing: Committing = "no_commit" if no_commit else "commit"
-    has_bundle = (root / BUNDLE_INDEX).is_file()
-    asked = _Asked(committing, choose_bundling(has_bundle, no_bundle, convert_docs))
+    bundled = _is_bundled(root)
+    asked = _Asked(committing, choose_bundling(bundled, no_bundle, convert_docs))
     found = _find_running_orbit(state, user_config)
     if found is None:
         outcome = _run_here(_Directories(root, state, user_config), asked)
     else:
         outcome = _write_handed_off(ctx, found, user_config, root, asked)
     raise typer.Exit(exit_code(outcome))
+
+
+def _is_bundled(root: Path) -> bool:
+    """Whether the workspace at ``root`` has a docs bundle, as :func:`has_bundle` says of the
+    files git tracks there, or, outside git, whether its index is on disk."""
+    tracked = list_tracked_files(str(root))
+    if tracked is None:
+        return (root / BUNDLE_INDEX).is_file()
+    return has_bundle(tracked)
 
 
 def _write_handed_off(

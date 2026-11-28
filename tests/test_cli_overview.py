@@ -31,6 +31,7 @@ from orbit.protocol import (
     RunTasks,
     SendMessage,
 )
+from tests.git_repo import commit_file, git, init_repo
 from tests.overview_fakes import (
     AGENT,
     TASK,
@@ -322,6 +323,34 @@ def test_run_here_without_a_bundle_it_bootstraps_one_as_the_flags_say(
 
 def test_run_here_with_a_bundle_it_bootstraps_none(asked: Asked) -> None:
     result = runner.invoke(app, ["overview", "--convert-docs"])
+    assert result.exit_code == 0, result.output
+    [run] = asked.runs
+    assert run.bundling == "none"
+
+
+def test_run_here_outside_git_an_index_on_disk_is_a_bundle(asked: Asked, project: Path) -> None:
+    result = runner.invoke(app, ["overview"])
+    assert result.exit_code == 0, result.output
+    assert not (project / ".git").exists()
+    [run] = asked.runs
+    assert run.bundling == "none"
+
+
+def test_run_here_in_git_an_untracked_index_isnt_a_bundle_so_it_bootstraps_one(
+    asked: Asked, project: Path
+) -> None:
+    commit_file(init_repo(project), "README.md", "# Project\n", "start")
+    result = runner.invoke(app, ["overview", "--no-commit"])
+    assert result.exit_code == 0, result.output
+    [run] = asked.runs
+    assert run.bundling == "beside"
+
+
+def test_run_here_in_git_a_tracked_index_is_a_bundle(asked: Asked, project: Path) -> None:
+    init_repo(project)
+    git(project, "add", "docs/index.md")
+    git(project, "commit", "-q", "-m", "bundle")
+    result = runner.invoke(app, ["overview", "--no-commit"])
     assert result.exit_code == 0, result.output
     [run] = asked.runs
     assert run.bundling == "none"

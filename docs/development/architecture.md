@@ -66,7 +66,8 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   prints and how it ends, with its exit code. `overview_policy` is Domain too: whether
   `orbit overview`'s options conflict, how it bootstraps the docs bundle given whether the project
   has one, and which hand-offs to a running orbit it refuses, with their wording; the CLI only
-  probes for `docs/index.md` and exits. `overview_run` is Application: `write_overview`
+  gathers the files git tracks, or outside git looks for `docs/index.md` on disk, asks
+  `orbit.protocol`'s `has_bundle`, and exits. `overview_run` is Application: `write_overview`
   carries those decisions out over a `Connection` port, a session's `send` and `events`, which
   the CLI gives it and the tests fake. It imports neither the backend, the TUI, the CLI nor
   `orbit.client`.

@@ -14,6 +14,11 @@ area say how that conversation goes. The models in `orbit.protocol` define every
 generated JSON Schema in `schema/protocol.schema.json` says what each one looks like on the wire
 (see [The schema](schema.md)).
 
+`orbit.protocol` also holds what both sides need to agree on about a project's docs bundle:
+where it lives (`BUNDLE_ROOT`, `BUNDLE_FILES`, `BUNDLE_INDEX`), where its overview is written
+(`OVERVIEW_PAGE`), and `has_bundle`, whether a project has a bundle given the files git tracks:
+whether it tracks `docs/index.md`.
+
 Commands flow from the frontend to the backend, and events from the backend to the frontend; each
 travels in an envelope (see [Envelopes](envelopes.md)), every stream opens with a handshake (see
 [The handshake](handshake.md)), and every command gets exactly one outcome (see

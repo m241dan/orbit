@@ -53,7 +53,10 @@ or the one already queued if firing queued nothing new.
 
 ## Bootstrapping the docs bundle
 
-Run in-process in a project without a docs bundle, no `docs/index.md`, `orbit overview` has the
+A project has a docs bundle when git tracks its `docs/index.md`, the same rule the backend's
+`bundle-present` guard follows (`has_bundle` in `orbit.protocol`), so an untracked
+`docs/index.md` doesn't count; outside git, a `docs/index.md` on disk does.
+Run in-process in a project without a docs bundle, `orbit overview` has the
 planner bootstrap one, as its next plan would (see [Plan records and the docs
 bundle](../planning/plan-records.md)), before the overview is written, so the writer works from
 the bundle as well as the code. In the `overview` session, once

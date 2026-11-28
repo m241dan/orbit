@@ -35,6 +35,19 @@ def git_top_level(path: str) -> str | None:
     return _git_query(path, "rev-parse", "--show-toplevel")
 
 
+def list_tracked_files(path: str) -> frozenset[str] | None:
+    """The files git tracks under ``path``, relative to it; none outside a git work tree (or
+    without git)."""
+    try:
+        result = git_sync(path, "ls-files", "-z", stderr=False)
+    except GitUnavailable:
+        return None
+    if not result.ok:
+        return None
+    names = result.output.decode(errors="surrogateescape").split("\0")
+    return frozenset(name for name in names if name)
+
+
 def git_common_dir(path: str) -> str | None:
     """The git directory the repository ``path`` is in shares among its worktrees; none outside
     one (or without git)."""

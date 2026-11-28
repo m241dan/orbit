@@ -13,6 +13,7 @@ import yaml
 
 from orbit.agent.domain.path_globs import is_any_matched, matches_path, sort_paths
 from orbit.agent.domain.review_sample import Draw, draw_in_rotation
+from orbit.protocol import BUNDLE_FILES
 
 PLAN = "plan"
 """The type of a plan, kept as history: never sampled, as its decisions are checked against the
@@ -20,15 +21,6 @@ code only when a concept or the code points at it."""
 
 _FENCE = "---"
 """The line that opens front matter, and closes it."""
-
-BUNDLE_ROOT = "docs"
-"""The directory of the docs bundle, from the repository's root."""
-
-BUNDLE_FILES = f"{BUNDLE_ROOT}/**/*.md"
-"""The glob of the docs bundle's files, from the repository's root."""
-
-BUNDLE_INDEX = f"{BUNDLE_ROOT}/index.md"
-"""The root of a project's docs bundle, whose presence ``bundle-present`` asks after."""
 
 
 @dataclass(frozen=True)

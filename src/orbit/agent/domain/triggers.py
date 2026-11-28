@@ -34,7 +34,6 @@ from orbit.agent.domain.board import WAITING
 from orbit.agent.domain.code_changes import changes_code
 from orbit.agent.domain.config_errors import ConfigError, removal_error, validation_problems
 from orbit.agent.domain.cron import cron_problem
-from orbit.agent.domain.knowledge import BUNDLE_INDEX
 from orbit.agent.domain.layers import DEFAULT, PACKAGE, Layer
 from orbit.agent.domain.path_globs import (
     is_any_matched,
@@ -53,6 +52,7 @@ from orbit.protocol import (
     TASK_CHECKS,
     TaskState,
     extract_title,
+    has_bundle,
     is_orbit_review,
 )
 from orbit.wording import join_in_words
@@ -150,7 +150,7 @@ decided by them alone."""
 
 BUNDLE_PRESENT = "bundle-present"
 """The guard that holds a trigger on ``commits`` back when the commit it would review doesn't
-track :data:`~orbit.agent.domain.knowledge.BUNDLE_INDEX`, so a project without a docs bundle
+track :data:`~orbit.protocol.BUNDLE_INDEX`, so a project without a docs bundle
 has no knowledge reviews; held back, it stays due."""
 
 TOUCHED_CONCEPTS = "touched_concepts"
@@ -1019,10 +1019,9 @@ def needs_bundle(found: Iterable[tuple[str, Trigger]]) -> bool:
 
 def sift_bundle(found: Sequence[tuple[str, Trigger]], tracked: Collection[str]) -> Sifted:
     """The triggers ``found``, by name, in order, sifted by the files their commit ``tracked``:
-    those ``bundle-present`` holds back when
-    :data:`~orbit.agent.domain.knowledge.BUNDLE_INDEX` isn't among them, and the rest, which
-    fire."""
-    bundled = BUNDLE_INDEX in tracked
+    those ``bundle-present`` holds back when they don't make a docs bundle, as
+    :func:`~orbit.protocol.has_bundle` says, and the rest, which fire."""
+    bundled = has_bundle(tracked)
     held = [
         (name, trigger)
         for name, trigger in found

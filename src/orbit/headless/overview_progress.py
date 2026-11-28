@@ -34,6 +34,7 @@ from orbit.protocol import (
     BUSY,
     DEFAULT_RUNTIME,
     OVERVIEW,
+    OVERVIEW_PAGE,
     OVERVIEW_WRITER,
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_USAGE_LIMIT,
@@ -75,9 +76,6 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.wording import strip_controls
-
-OVERVIEW_PAGE = "docs/overview.html"
-"""Where the overview writer writes the project's overview."""
 
 OVERVIEW_SESSION = "overview"
 """The name of the session ``orbit overview`` starts when it runs orbit itself."""
