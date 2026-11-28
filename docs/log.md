@@ -2,6 +2,9 @@
 
 ## 2026-11-28
 
+- The TUI shows toasts and warnings as plain text rather than Textual markup, so a planner's
+  summary such as `list[int]` or `[@click=app.quit]` shows literally instead of being garbled,
+  linked or raising ([The auto depth](planning/auto-depth.md)).
 - A task's title has one owner, `extract_title` in `orbit.protocol`: its prompt's first line that
   isn't blank, stripped. The TUI's task rows, `list_tasks` and `read_task`, and the note of
   skipped reviews now title a prompt starting with a blank line or spaces by its stripped first

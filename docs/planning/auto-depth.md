@@ -208,7 +208,8 @@ after 3 phases.` with the summary on the next line, as news; a stop shows a warn
 
 A stop a newer backend names that the TUI doesn't know shows `Auto stopped.` The wording is
 `word_auto_ended` in `orbit.tui.view.auto_end`; the event router asks the app for the toast and
-the bell through its hooks. A TUI viewing another session gets neither, as the backend sends
+the bell through its hooks. The app shows every toast, warnings included, as plain text, never
+as Textual markup, so a summary's brackets show as written and can't add links or actions. A TUI viewing another session gets neither, as the backend sends
 `AutoEnded` only to the connections viewing the session.
 
 ## Switching sessions and quitting

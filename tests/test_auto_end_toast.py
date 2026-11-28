@@ -70,3 +70,25 @@ async def test_the_app_shows_the_toast_and_rings_the_bell(monkeypatch: pytest.Mo
         shown = [(n.message, n.severity) for n in app._notifications]
         assert shown == [("Auto: the goal is done after 3 phases.\nAdded X", "information")]
         assert len(bells) == 1
+
+
+async def test_the_app_shows_a_summary_with_markup_literally_and_keeps_running() -> None:
+    summary = "Done [@click=app.quit]x[/] and [/b] list[int]"
+    session = FakeSession()
+    app = OrbitApp(session)
+    async with app.run_test() as pilot:
+        await feed_events(session, pilot, AutoEnded(outcome="done", phases=3, summary=summary))
+        await pilot.pause()
+        [notification] = app._notifications
+        assert summary in notification.message
+        assert notification.markup is False
+        assert app.is_running
+
+
+async def test_a_warning_keeps_its_brackets_literally() -> None:
+    app = OrbitApp(FakeSession())
+    async with app.run_test() as pilot:
+        app.warn("Refused: [bold]x[/]")
+        await pilot.pause()
+        shown = [(n.message, n.markup) for n in app._notifications]
+        assert shown == [("Refused: [bold]x[/]", False)]

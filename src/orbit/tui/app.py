@@ -239,10 +239,10 @@ class OrbitApp(App[None], inherit_bindings=False):
         return self._side.display
 
     def warn(self, message: str) -> None:
-        self.notify(message, severity="warning")
+        self.notify(message, severity="warning", markup=False)
 
     def show_toast(self, message: str, severity: ToastSeverity) -> None:
-        self.notify(message, severity=severity)
+        self.notify(message, severity=severity, markup=False)
 
     def ring_bell(self) -> None:
         self.bell()
