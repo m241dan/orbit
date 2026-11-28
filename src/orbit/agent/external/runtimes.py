@@ -2,6 +2,8 @@
 declares them and the package's ``runtimes.toml`` and the user config give its aliases: what the
 roles are held to as they're loaded."""
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from orbit.agent.domain.runtimes import (
@@ -16,6 +18,7 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.external.built_in_roles import ROLE_DIRECTORY
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
+from orbit.agent.external.processes import run_process
 from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_models
 
@@ -56,3 +59,28 @@ def read_runtime_rules(config_dir: Path) -> RuntimeRules:
     """
     models = model_aliases(read_package_models(), read_user_models(config_dir), FULL_MODEL_IDS)
     return RuntimeRules(dict(RUNTIME_CAPABILITIES), models)
+
+
+VERSION_TIMEOUT_SECONDS = 10.0
+"""How long a runtime's executable has to print its version before orbit stops asking."""
+
+
+def read_version(executable: str, argument: str) -> str | None:
+    """What ``executable`` prints when run with ``argument`` to tell its version, or ``None``
+    if it can't be run, exits with a failure or doesn't answer within
+    :data:`VERSION_TIMEOUT_SECONDS`."""
+    # A loop of its own, on a thread of its own, as the caller may be inside a running loop.
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(asyncio.run, _read_version(executable, argument)).result()
+
+
+async def _read_version(executable: str, argument: str) -> str | None:
+    """What :func:`read_version` returns, read in a running loop."""
+    try:
+        status, output = await asyncio.wait_for(
+            run_process((executable, argument), Path.cwd(), stderr=asyncio.subprocess.DEVNULL),
+            VERSION_TIMEOUT_SECONDS,
+        )
+    except OSError, TimeoutError:
+        return None
+    return output.decode(errors="replace") if status == 0 else None

@@ -55,6 +55,55 @@ def not_on_path(runtime: str, roles: Sequence[str], executable: str, install: st
     )
 
 
+Version = tuple[int, int, int]
+"""A program's version as ``(major, minor, patch)``, which compares as versions do."""
+
+_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+
+@dataclass(frozen=True)
+class MinimumVersion:
+    """The oldest version of a runtime's executable orbit accepts, ``minimum``: the
+    ``argument`` it's run with to print its version, and what to do to ``update`` it."""
+
+    minimum: Version
+    argument: str
+    update: str
+
+
+def parse_version(output: str) -> Version | None:
+    """The first ``<major>.<minor>.<patch>`` in ``output``, a program's version as it prints
+    it, or ``None`` if it has none."""
+    found = _VERSION.search(output)
+    if found is None:
+        return None
+    major, minor, patch = (int(part) for part in found.groups())
+    return major, minor, patch
+
+
+def is_older(version: Version, minimum: Version) -> bool:
+    """Whether ``version`` is older than ``minimum``."""
+    return version < minimum
+
+
+def format_version(version: Version) -> str:
+    """``version`` as programs print it, such as ``2.32.0``."""
+    return ".".join(str(part) for part in version)
+
+
+def describe_outdated(
+    runtime: str, roles: Sequence[str], executable: str, required: MinimumVersion, version: Version
+) -> str:
+    """Why orbit can't start ``roles``' agents on ``runtime``: its ``executable`` is at
+    ``version``, older than ``required`` asks, so the user should update it or change their
+    runtime."""
+    return (
+        f"Roles {', '.join(roles)} use the runtime {runtime}, which needs {executable}"
+        f" {format_version(required.minimum)} or later; you have {format_version(version)}."
+        f" {required.update}, or set those roles' runtime to one you have."
+    )
+
+
 def not_running(runtime: str) -> str:
     """Why a role re-read on ``runtime`` isn't adopted: no agent runs on it in this session, so
     orbit must be restarted to use it."""

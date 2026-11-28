@@ -1,5 +1,5 @@
 """The runtimes agents run on, by name, and the launchers a workspace's roles need: one for each
-runtime an enabled role runs on, once its executable is found on PATH."""
+runtime an enabled role runs on, once its executable is found on PATH and recent enough."""
 
 import shutil
 from collections.abc import Callable, Mapping
@@ -14,11 +14,16 @@ from orbit.agent import (
     AgentLauncher,
     ClaudeCliRunner,
     KiroAcpRunner,
+    MinimumVersion,
     Role,
     WorkspaceUnavailable,
+    describe_outdated,
+    is_older,
     known_runtimes,
     knows_runtime,
     not_on_path,
+    parse_version,
+    read_version,
     runtime_roles,
 )
 from orbit.telemetry import AgentCollector
@@ -29,11 +34,14 @@ _NO_COLLECTOR = AgentCollector()
 @dataclass(frozen=True)
 class Runtime:
     """A runtime agents run on: the ``executable`` it needs on PATH, what to do to ``install``
-    it, and what makes its ``launcher``, whose agents send their own telemetry to a collector."""
+    it, what makes its ``launcher``, whose agents send their own telemetry to a collector, and
+    the oldest version of its executable orbit accepts, ``minimum``, if any; with none, its
+    version isn't checked."""
 
     executable: str
     install: str
     launcher: Callable[[AgentCollector], AgentLauncher]
+    minimum: MinimumVersion | None = None
 
 
 def _claude(collector: AgentCollector) -> AgentLauncher:
@@ -51,7 +59,12 @@ def _kiro(collector: AgentCollector) -> AgentLauncher:
 
 RUNTIMES: dict[str, Runtime] = {
     CLAUDE: Runtime("claude", "Install Claude Code", _claude),
-    KIRO: Runtime("kiro-cli", "Install the Kiro CLI and log in", _kiro),
+    KIRO: Runtime(
+        "kiro-cli",
+        "Install the Kiro CLI and log in",
+        _kiro,
+        MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI"),
+    ),
 }
 """The runtimes this version of orbit knows, by name."""
 
@@ -64,11 +77,13 @@ def build_runtimes(
     neither looked for nor built.
 
     Raises :class:`WorkspaceUnavailable`, naming the roles, the runtime and what to install, if
-    a runtime's executable isn't on PATH.
+    a runtime's executable isn't on PATH, or what to update, if it's older than the runtime
+    accepts.
     """
     used = runtime_roles(roles)
     for name, users in used.items():
         _found(name, users)
+        _check_version(name, users)
     return {name: RUNTIMES[name].launcher(collector) for name in used}
 
 
@@ -78,6 +93,21 @@ def _found(name: str, users: tuple[str, ...]) -> None:
     runtime = RUNTIMES[name]
     if shutil.which(runtime.executable) is None:
         raise WorkspaceUnavailable(not_on_path(name, users, runtime.executable, runtime.install))
+
+
+def _check_version(name: str, users: tuple[str, ...]) -> None:
+    """Raise :class:`WorkspaceUnavailable` if the executable of the runtime ``name``, which the
+    roles ``users`` run on, says it's older than the runtime accepts. An executable whose
+    version can't be told is let be."""
+    runtime = RUNTIMES[name]
+    required = runtime.minimum
+    if required is None:
+        return
+    output = read_version(runtime.executable, required.argument)
+    version = None if output is None else parse_version(output)
+    if version is not None and is_older(version, required.minimum):
+        message = describe_outdated(name, users, runtime.executable, required, version)
+        raise WorkspaceUnavailable(message)
 
 
 def given_runtime(runtime: str | None) -> str | None:

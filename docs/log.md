@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- [Running agents on Kiro](runtimes/kiro.md): orbit refuses kiro-cli older than 2.32.0: when an enabled role runs on Kiro, it runs `kiro-cli --version` and `orbit chat` exits with status 2 on an older version, naming the roles and the version; a version it can't tell is let be. `Runtime` gains an optional `MinimumVersion`, and the rules are `parse_version`, `is_older` and `describe_outdated` in `orbit.agent.domain.runtimes`, with `read_version` in `orbit.agent.external.runtimes`.
 - [Running Kiro over ACP](runtimes/kiro-acp-runner.md): a prompt that fails with `AcpError` or `AcpClosed` no longer also makes asyncio log "Future exception was never retrieved": the runner reads the error the prompt's shield copies.
 - [Running agents on Kiro](runtimes/kiro.md): Kiro's agents now run over ACP on Kiro's V3 engine: `runtime = "kiro"` builds `KiroAcpRunner`, which `orbit.agent` exports in place of `KiroCliRunner`, and the `kiro-cli chat` runner, its stream parser, V2 configs, fixtures, capture script and stand-in are gone. Nothing changes in your config.
 - [Running Kiro over ACP](runtimes/kiro-acp-runner.md): a turn cancelled mid-prompt sends `session/cancel` and gives Kiro up to `CANCEL_GRACE` (5 s), shielded, to end the prompt before the process is stopped, the config removed and the cancellation re-raised; cancelled before the prompt, Kiro is stopped at once, and a conversation still remembers its session.

@@ -1,7 +1,7 @@
 ---
 type: plan
 title: ACP runtime requirements
-status: in-progress
+status: done
 date: 2026-11-28
 ---
 

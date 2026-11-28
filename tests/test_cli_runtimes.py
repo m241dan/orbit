@@ -93,6 +93,64 @@ def test_kiros_missing_cli_names_its_roles_and_how_to_install_it(
     )
 
 
+def put_kiro_on_path(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stand_in_bin: Path, script: str
+) -> Path:
+    """Put a ``kiro-cli`` running ``script``, a shell script's body, first on PATH, with HOME in
+    ``tmp_path``; returns the log it appends each call's arguments to."""
+    kiro_bin = tmp_path / "kiro-bin"
+    kiro_bin.mkdir()
+    calls = tmp_path / "kiro-calls"
+    calls.touch()
+    executable = kiro_bin / "kiro-cli"
+    executable.write_text(f'#!/bin/sh\necho "$@" >> {calls}\n{script}\n')
+    executable.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{kiro_bin}{os.pathsep}{stand_in_bin}")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    return calls
+
+
+def test_a_kiro_cli_older_than_kiro_accepts_names_its_roles_and_version(
+    monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path, tmp_path: Path
+) -> None:
+    calls = put_kiro_on_path(monkeypatch, tmp_path, stand_in_bin, "echo kiro-cli 2.20.1")
+    with pytest.raises(WorkspaceUnavailable) as raised:
+        build_runtimes(on(KIRO, CODER))
+    assert str(raised.value) == (
+        "Roles coder use the runtime kiro, which needs kiro-cli 2.32.0 or later; you have 2.20.1."
+        " Update the Kiro CLI, or set those roles' runtime to one you have."
+    )
+    assert calls.read_text() == "--version\n"
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "echo kiro-cli 2.32.0",
+        "echo kiro-cli 3.1.4",
+        "echo something else",
+        "echo kiro-cli 2.20.1; exit 1",
+    ],
+)
+def test_a_kiro_cli_recent_enough_or_whose_version_cant_be_told_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path, tmp_path: Path, script: str
+) -> None:
+    put_kiro_on_path(monkeypatch, tmp_path, stand_in_bin, script)
+    assert list(build_runtimes(on(KIRO, CODER))) == [CLAUDE, KIRO]
+
+
+def test_kiros_version_isnt_asked_when_no_enabled_role_runs_on_it(
+    monkeypatch: pytest.MonkeyPatch, stand_in_bin: Path, tmp_path: Path
+) -> None:
+    calls = put_kiro_on_path(monkeypatch, tmp_path, stand_in_bin, "echo kiro-cli 2.20.1")
+    assert list(build_runtimes(disabled(on(KIRO, CODER), CODER))) == [CLAUDE]
+    assert calls.read_text() == ""
+
+
+def test_claudes_version_is_never_checked() -> None:
+    assert RUNTIMES[CLAUDE].minimum is None
+
+
 def test_the_runtime_the_enabled_roles_use_is_built() -> None:
     launchers = build_runtimes(ROLES)
     assert list(launchers) == [CLAUDE]

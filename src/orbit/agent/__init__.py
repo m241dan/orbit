@@ -65,7 +65,17 @@ from orbit.agent.domain.purging import Purged, PurgeRefused
 from orbit.agent.domain.remotes import RemoteSettings
 from orbit.agent.domain.role_runtimes import runtime_roles
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.runtimes import CLAUDE, KIRO, known_runtimes, knows_runtime, not_on_path
+from orbit.agent.domain.runtimes import (
+    CLAUDE,
+    KIRO,
+    MinimumVersion,
+    describe_outdated,
+    is_older,
+    known_runtimes,
+    knows_runtime,
+    not_on_path,
+    parse_version,
+)
 from orbit.agent.domain.server import LocalTls, RunningServer, ServerSettings, TlsMode
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.verification import VerificationStep
@@ -137,7 +147,7 @@ from orbit.agent.external.repository import (
     orbit_dir,
 )
 from orbit.agent.external.run_file import RunFile, ServeLock, running_server
-from orbit.agent.external.runtimes import read_package_models
+from orbit.agent.external.runtimes import read_package_models, read_version
 from orbit.agent.external.served_workspaces import (
     Configuring,
     HostMaker,
@@ -222,6 +232,7 @@ __all__ = [
     "LocalZone",
     "McpHost",
     "McpProxying",
+    "MinimumVersion",
     "OpenedStore",
     "OpenedWorkspace",
     "Opening",
@@ -289,6 +300,7 @@ __all__ = [
     "config_report",
     "copies_folder",
     "create_user_config",
+    "describe_outdated",
     "file_names",
     "find_mcp_folder",
     "fingerprint",
@@ -300,6 +312,7 @@ __all__ = [
     "init_user_config",
     "instructions_setting",
     "is_bundle_url",
+    "is_older",
     "issue_client",
     "issue_server",
     "key_parts",
@@ -313,6 +326,7 @@ __all__ = [
     "open_workspace",
     "open_workspace_store",
     "orbit_dir",
+    "parse_version",
     "purge",
     "purge_workspace",
     "read_certificate",
@@ -326,6 +340,7 @@ __all__ = [
     "read_server",
     "read_storage",
     "read_user_config",
+    "read_version",
     "resolve_config_dir",
     "resolve_state_dir",
     "run_step",
