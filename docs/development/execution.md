@@ -25,6 +25,10 @@ backend's domain nor the protocol imports it (see [Code types](code-types.md)).
   one runs and showing the slot busy meanwhile.
 - `side_by_side`: `SideBySide` runs the jobs a callback picks, up to a number at once, each a
   task of its own, as the review lane does up to `review_slots`.
+- `racing`: `read_next_before(items, pending)`, the next item of an async iterator, or `None` once
+  the items end or `pending` settles first, an item already queued by then still coming through;
+  the read that loses is stopped, as the Kiro ACP runner reads notifications until a request's
+  response arrives.
 - `sleeping`: `sleep_for` waits out a length of time, through a port tests replace with a clock
   of their own.
 - `threads`: `ThreadedSession` runs a session on its own thread and event loop, as the CLI runs

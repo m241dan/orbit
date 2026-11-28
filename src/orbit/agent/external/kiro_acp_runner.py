@@ -39,6 +39,8 @@ from orbit.agent.external.cli_turns import (
 from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
 from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
 from orbit.execution.cancelling import cancel_and_wait, stop
+from orbit.execution.racing import read_next_before
+from orbit.execution.sleeping import sleep_for
 from orbit.protocol import Effort, Event, Notice, TurnStarted, WorkspaceLevel
 from orbit.tracing import current_span
 
@@ -171,28 +173,6 @@ class KiroAcpRunner(Conversations):
         self._kiro.files.sweep(now)
 
 
-async def _read_next(messages: AsyncIterator[dict[str, Any]]) -> dict[str, Any] | None:
-    """The next of ``messages``, or ``None`` once they end."""
-    return await anext(messages, None)
-
-
-async def _read_next_before(
-    messages: AsyncIterator[dict[str, Any]], pending: asyncio.Task[Any]
-) -> dict[str, Any] | None:
-    """The next of ``messages``, or ``None`` once they end or ``pending`` has settled with none
-    that arrived before its response left."""
-    next_message = asyncio.ensure_future(_read_next(messages))
-    try:
-        await asyncio.wait({next_message, pending}, return_when=asyncio.FIRST_COMPLETED)
-        if not next_message.done():
-            # A message queued before the response arrived comes through in one step.
-            await asyncio.sleep(0)
-        return next_message.result() if next_message.done() else None
-    finally:
-        if not next_message.done():
-            await stop(next_message)
-
-
 class _Exchange:
     """The ACP ``connection`` to Kiro as ``launch``'s agent, its notifications translated by
     ``translation`` into the agent's events."""
@@ -223,7 +203,7 @@ class _Exchange:
         messages = self.connection.messages()
         try:
             while (
-                not until() and (message := await _read_next_before(messages, pending)) is not None
+                not until() and (message := await read_next_before(messages, pending)) is not None
             ):
                 for event in self.read(message):
                     yield event
@@ -238,11 +218,11 @@ class _Exchange:
         Raises RuntimeError, naming the server's URL, unless it connects within the wait, before
         Kiro's output ends.
         """
-        deadline = asyncio.create_task(asyncio.sleep(MCP_WAIT.total_seconds()))
+        deadline = asyncio.create_task(sleep_for(MCP_WAIT))
         try:
             events = [event async for event in self.stream(deadline, self._is_mcp_settled)]
         finally:
-            deadline.cancel()
+            await stop(deadline)
         if self.translation.mcp_state != "connected":
             raise RuntimeError(f"Kiro couldn't connect to orbit's MCP server at {self.launch.url}")
         return events
