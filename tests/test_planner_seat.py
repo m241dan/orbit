@@ -689,3 +689,28 @@ async def test_a_turn_cut_off_by_the_usage_limit_says_so_with_its_error() -> Non
     await seated_.turn_ended()
     stop = RuntimeStop(CLAUDE, Failure("usage_limit"))
     assert seated_.ended == [EndedTurn(PLANNER, "error", (), stop, LIMIT, CLAUDE)]
+
+
+async def test_a_carry_on_waiting_in_the_line_is_pending_until_the_line_is_dropped() -> None:
+    seated_ = seated()
+    gate = asyncio.Event()
+    seated_.launcher.planner_turns = [gated_planner(gate)]
+    await seated_.seat.submit("Plan.", Settings())
+    assert not seated_.seat.carrying_on
+    seated_.seat.carry_on("Carry on.")
+    assert seated_.seat.carrying_on
+    seated_.seat.drop_waiting()
+    assert not seated_.seat.carrying_on
+    gate.set()
+    await seated_.turn_ended()
+
+
+async def test_a_carry_on_turn_is_pending_while_it_runs() -> None:
+    seated_ = seated()
+    gate = asyncio.Event()
+    seated_.launcher.planner_turns = [gated_planner(gate)]
+    seated_.seat.carry_on("Carry on.")
+    assert seated_.seat.running and seated_.seat.carrying_on
+    gate.set()
+    await seated_.turn_ended()
+    assert not seated_.seat.carrying_on

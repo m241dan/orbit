@@ -3,7 +3,7 @@ accepted ended wakes the planner once, with what landed and what failed, until i
 done or auto stops a runaway run, with fakes for the work commands, the work lane and the
 planner."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import get_args
 
@@ -58,9 +58,26 @@ class FakeLane:
 
 
 @dataclass
+class FakeSeat:
+    """The planner's seat: the notes it was woken with, in ``woken``, the turn hearing the last
+    one ``pending`` until a planner turn ends."""
+
+    woken: list[str] = field(default_factory=list)
+    pending: bool = False
+
+    def carry_on(self, note: str) -> None:
+        self.woken.append(note)
+        self.pending = True
+
+    def carrying_on(self) -> bool:
+        return self.pending
+
+
+@dataclass
 class Phases:
     """An autopilot on ``board``, the planner at the last of ``depth``, the events it ``posted``
-    and ``announced``, and the notes the planner was woken with, in ``woken``."""
+    and ``announced``, and the notes the planner was woken with, in ``woken``, by its
+    ``seat``."""
 
     autopilot: Autopilot
     board: TaskBoard
@@ -68,17 +85,20 @@ class Phases:
     posted: list[Event]
     announced: list[Event]
     woken: list[str]
+    seat: FakeSeat
 
     async def end(self, *proposed: str, done: str | None = None) -> None:
         """End a completed planner turn that proposed the drafts ``proposed``, marking the goal
         done with ``done`` if given."""
         await self.autopilot.turn_ended(EndedTurn(PLANNER, "completed", proposed, done=done))
+        self.seat.pending = False
 
     async def cut_off(self, *proposed: str, done: str | None = None) -> None:
         """End a planner turn that proposed the drafts ``proposed``, marking the goal done with
         ``done`` if given, cut off by the usage limit, so it waits to carry on."""
         turn = EndedTurn(PLANNER, "error", proposed, stop=LIMITED, done=done)
         await self.autopilot.turn_ended(turn)
+        self.seat.pending = False
 
     def finish(self, *task_ids: str, status: TaskStatus = "completed", reason: str = "") -> None:
         """End the tasks ``task_ids`` at ``status`` for ``reason``."""
@@ -122,7 +142,7 @@ def phases(
     depths: list[PlannerDepth] = [depth]
     posted: list[Event] = []
     announced: list[Event] = []
-    woken: list[str] = []
+    seat = FakeSeat()
 
     async def handle(command: AcceptTask | RunTasks, command_id: str) -> Disposition:
         if isinstance(command, AcceptTask):
@@ -143,12 +163,13 @@ def phases(
         lambda: depths[-1],
         lambda: None,
         post,
-        woken.append,
+        seat.carry_on,
+        carrying_on=seat.carrying_on,
         pause=pause or LimitPause(),
         announce=announced.append,
         save=save,
     )
-    return Phases(Autopilot(parts), board, depths, posted, announced, woken)
+    return Phases(Autopilot(parts), board, depths, posted, announced, seat.woken, seat)
 
 
 async def test_the_phases_tasks_ended_wake_the_planner_once_with_what_landed() -> None:

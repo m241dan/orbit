@@ -99,7 +99,13 @@ again, in place of the wait before. Meanwhile there's one wait at a time, and:
   keeps the other, and what drops one drops the other;
 - `ctrl+s` stops the run as ever, and cancels the wait: `The planner won't carry on by itself.`;
   the remembered drafts and held summary stay, as after a message;
-- `ctrl+x` ends the wait as a cancelled turn, which accepts nothing and says so;
+- `ctrl+x` ends the wait as a cancelled turn, which accepts nothing and says so; once the wait
+  has ended, neither `ctrl+s` nor `ctrl+x` says anything of it, and the remembered drafts and
+  held summary stay for the next planner turn that completes;
+- a halt that stops the turns drops a carry-on turn waiting in the planner's line with the
+  rest of the line, saying nothing more; the remembered drafts and held summary stay, as after a
+  message, and the next planner turn that completes, such as a wake-up's or one answering your
+  message, takes them up;
 - resetting the planner's conversation ends the wait and drops the remembered drafts and the
   held summary, along
   with a carry-on turn already waiting for the planner's lane, such as behind another role's
@@ -125,9 +131,11 @@ turn and no verified work waiting on a merge hold, orbit wakes the planner. The 
 queue and the work a merge hold kept waiting land first, as they keep the session busy; a
 wake-up due while a planner turn runs waits for that turn to end, and comes only if the session
 is still idle then. While a turn cut off by a limit or an outage waits to carry on, its wait not
-ended or the turn carrying it on not ended, even as it waits in the planner's line through a
-halt, the session going idle decides nothing, neither a wake-up nor the goal's end nor a stop:
-the turn carrying it on comes first, and the first idle after it ends decides as usual. The planner hears, in a turn of its own at the end of its line, as a
+ended or the turn carrying it on waiting in the planner's line or running, the session going
+idle decides nothing, neither a wake-up nor the goal's end nor a stop: the turn carrying it on
+comes first, and the first idle after it ends decides as usual. The planner's seat says whether
+that turn waits or runs, so once a halt drops it from the line, the first idle after the halt
+lifts decides as usual too. The planner hears, in a turn of its own at the end of its line, as a
 carried-on turn does:
 
 `Phase 1 has finished. Landed: Add the flag; Document it. Failed: Add tests (Gave up: blocked).

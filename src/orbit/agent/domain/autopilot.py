@@ -210,18 +210,20 @@ GoalHold = Literal["live", "until_run"]
 """Whether the goal's wake-up is ``live``, or held ``until_run``, as the session it was saved with
 was reopened or orbit is closing, until the session runs again."""
 
-CarryOnStage = Literal["none", "waiting", "queued"]
-"""Where carrying on a planner turn a usage limit or an outage cut off stands: ``none`` is
-pending, its wait for the reset or the backoff is ``waiting``, or the turn carrying it on is
-``queued`` in the planner's line, or running, until a planner turn ends."""
+CarryOnStage = Literal["none", "waiting"]
+"""Where the wait to carry on a planner turn a usage limit or an outage cut off stands: its wait
+for the reset or the backoff is ``waiting``, or there's ``none``, as it ended, handing the turn
+carrying it on to the planner's line, or was cancelled. The planner's seat, not this, knows
+whether that turn waits in its line or runs."""
 
 
 @dataclass(frozen=True)
 class CarriedTurns:
     """The planner turns a usage limit or an outage cut off, carried on: the ids of the
     ``drafts`` they proposed, to accept once a turn completes, the ``summary`` one marked the
-    goal done with, if one did, held until a turn completes, and the ``stage`` carrying them on
-    stands at. The drafts and the summary go together: each rule keeps both or drops both."""
+    goal done with, if one did, held until a turn completes, and the ``stage`` their wait to
+    carry on stands at. The drafts and the summary go together: each rule keeps both or drops
+    both."""
 
     drafts: tuple[str, ...] = ()
     summary: str | None = None
@@ -248,15 +250,12 @@ def wait_carried(carried: CarriedTurns) -> CarriedTurns:
     return replace(carried, stage="waiting")
 
 
-def queue_carried(carried: CarriedTurns) -> CarriedTurns:
-    """``carried`` once its wait ended and the turn carrying it on joined the planner's line."""
-    return replace(carried, stage="queued")
-
-
 def cancel_carried(carried: CarriedTurns) -> CarriedTurns:
-    """``carried`` once nothing carries it on by itself any more, as its wait was cancelled by a
-    message to the planner or the user stopping the work, or ended without its turn starting:
-    the drafts and the summary are still taken up by the next planner turn that completes."""
+    """``carried`` once nothing waits to carry it on any more, as its wait ended, handing the turn
+    carrying it on to the planner's line, or was cancelled by a message to the planner or the
+    user stopping the work: the drafts and the summary are still taken up by the next planner
+    turn that completes, even if the turn carrying them on is dropped from the planner's line,
+    as a halt does."""
     return replace(carried, stage="none")
 
 
@@ -266,10 +265,10 @@ def drop_carried(carried: CarriedTurns) -> CarriedTurns:
     return NO_CARRIED
 
 
-def is_carrying_on(carried: CarriedTurns) -> bool:
-    """Whether a carry-on of ``carried`` is pending, its wait or the turn carrying it on not
-    ended."""
-    return carried.stage != "none"
+def is_carrying_on(carried: CarriedTurns, turn_pending: bool) -> bool:
+    """Whether a carry-on of ``carried`` is pending: its wait hasn't ended, or a turn carrying
+    it on waits in the planner's line or runs, as ``turn_pending`` says."""
+    return carried.stage == "waiting" or turn_pending
 
 
 @dataclass(frozen=True)
@@ -407,7 +406,10 @@ def _is_planning_nothing(goal: Goal, turn: EndedTurn, decision: AutoDecision) ->
 
 
 def decide_idle(
-    goal: Goal, tasks: Sequence[TaskState], carried: CarriedTurns = NO_CARRIED
+    goal: Goal,
+    tasks: Sequence[TaskState],
+    carried: CarriedTurns = NO_CARRIED,
+    turn_pending: bool = False,
 ) -> IdleDecision | None:
     """What to do as the session is idle with ``tasks`` on the board: once none waits, as every
     task ``goal`` armed has ended, say the goal is done if the planner marked it so, counting the
@@ -416,7 +418,7 @@ def decide_idle(
     ``carried`` cut-off planner turns are carrying on, as the turn carrying them on decides
     first, while the goal's wake-up is held until the session runs again, or with nothing armed
     and the goal not done."""
-    if is_carrying_on(carried) or not _is_due(goal, tasks):
+    if is_carrying_on(carried, turn_pending) or not _is_due(goal, tasks):
         return None
     phases = goal.finished + 1 if goal.armed else goal.finished
     if goal.summary is not None:

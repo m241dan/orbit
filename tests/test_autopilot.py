@@ -22,6 +22,7 @@ from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.runtimes import CLAUDE, Failure
 from orbit.agent.domain.usage_limits import Outages, Paused, RuntimeStop, outage_delay
 from orbit.protocol import (
+    AUTO_DONE,
     HANDLED,
     NOT_CONFIGURED,
     PAUSED_FOR_USAGE_LIMIT,
@@ -29,6 +30,7 @@ from orbit.protocol import (
     QUEUED_UNTIL_OWNED,
     STORAGE_FAILED,
     AcceptTask,
+    AutoEnded,
     Disposition,
     Event,
     Notice,
@@ -137,7 +139,7 @@ class FakeCommands:
 class FakeSeat:
     """The planner's seat: the notes it was asked to carry on with, in ``carried_on``, each
     waiting in ``line`` while its lane is ``busy``, and those dropped from the line, in
-    ``dropped``."""
+    ``dropped``; a turn that didn't wait in the line has already ended."""
 
     busy: bool = False
     carried_on: list[str] = field(default_factory=list)
@@ -153,6 +155,12 @@ class FakeSeat:
         line, self.line = self.line, []
         self.dropped.extend(line)
         return bool(line)
+
+    def carrying_on(self) -> bool:
+        return bool(self.line)
+
+    def drop_waiting(self) -> None:
+        self.line = []
 
 
 @dataclass
@@ -221,6 +229,7 @@ def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Pilot
         post,
         seat.carry_on,
         seat.drop_carry_ons,
+        seat.carrying_on,
         clock.pause,
         outages=outages,
     )
@@ -666,6 +675,49 @@ async def test_closing_drops_the_wait_and_starts_none_after() -> None:
     assert pilot.notices()[-1] == word_waiting(LIMITED, RESET)
 
 
+async def halt_with_carry_on_queued(pilot: Piloted) -> None:
+    """Have a completed planner turn accept task 1, then cut the planner off with drafts 4 and 5
+    and, as another turn holds its lane, move the clock past the reset, so the carry-on turn
+    waits in its line."""
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ("1",)))
+    await pilot.cut_off()
+    pilot.seat.busy = True
+    await pilot.clock.move_to(RESET)
+    assert pilot.seat.line == [LIMIT_NOTE]
+
+
+async def test_a_carry_on_dropped_from_the_line_by_a_halt_lets_idle_wake_the_planner() -> None:
+    pilot = piloted()
+    await halt_with_carry_on_queued(pilot)
+    pilot.seat.drop_waiting()
+    pilot.board.finish("1", "completed", "")
+    pilot.autopilot.note_idle()
+    assert pilot.carried_on[-1].startswith("Phase 1 has finished. Landed: Do 1.")
+
+
+async def test_a_carry_on_waiting_in_the_line_holds_idle() -> None:
+    pilot = piloted()
+    await halt_with_carry_on_queued(pilot)
+    pilot.board.finish("1", "completed", "")
+    pilot.autopilot.note_idle()
+    assert pilot.carried_on == [LIMIT_NOTE]
+
+
+async def test_once_the_wait_ends_stopping_or_cancelling_says_nothing_and_keeps_the_drafts() -> (
+    None
+):
+    pilot = piloted()
+    await pilot.cut_off()
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == [LIMIT_NOTE]
+    notices = pilot.notices()
+    await pilot.autopilot.hold()
+    await pilot.autopilot.note_cancelled((PLANNER,))
+    assert pilot.notices() == notices
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ()))
+    assert pilot.notices()[-1] == "Accepted 2 tasks and started the run."
+
+
 async def test_an_autopilot_without_a_seat_ends_its_wait_dropping_nothing() -> None:
     board = TaskBoard()
     posted: list[Event] = []
@@ -678,3 +730,25 @@ async def test_an_autopilot_without_a_seat_ends_its_wait_dropping_nothing() -> N
     )
     await Autopilot(parts).turn_ended(EndedTurn(PLANNER, "error", (), error="Boom."))
     assert posted == []
+
+
+async def test_an_autopilot_without_a_seat_counts_no_carry_on_turn_as_pending() -> None:
+    board = TaskBoard()
+    announced: list[Event] = []
+
+    async def post(event: Event) -> None:
+        pass
+
+    parts = AutopilotParts(
+        board,
+        FakeCommands(board).handle,
+        FakeLane(),
+        lambda: "auto",
+        lambda: None,
+        post,
+        announce=announced.append,
+    )
+    autopilot = Autopilot(parts)
+    await autopilot.turn_ended(EndedTurn(PLANNER, "completed", (), done="Built."))
+    autopilot.note_idle()
+    assert AutoEnded(outcome=AUTO_DONE, phases=0, summary="Built.") in announced

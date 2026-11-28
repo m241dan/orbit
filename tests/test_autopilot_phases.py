@@ -222,8 +222,13 @@ def test_nothing_is_decided_while_a_cut_off_turn_waits_to_carry_on() -> None:
     waiting = CarriedTurns(stage="waiting")
     assert decide_idle(goal, [task("1", "completed")], waiting) is None
     assert decide_idle(Goal(armed=("1",)), [task("1", "completed")], waiting) is None
-    queued = CarriedTurns(stage="queued")
-    assert decide_idle(Goal(armed=("1",)), [task("1", "completed")], queued) is None
+    assert decide_idle(Goal(armed=("1",)), [task("1", "completed")], NO_CARRIED, True) is None
+
+
+def test_a_carried_turn_whose_carry_on_was_dropped_doesnt_hold_the_decision() -> None:
+    carried = CarriedTurns(("2",), "Built.")
+    decision = decide_idle(Goal(armed=("1",)), [task("1", "completed")], carried, False)
+    assert isinstance(decision, Wake)
 
 
 @pytest.mark.parametrize(

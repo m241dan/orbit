@@ -2,6 +2,10 @@
 
 ## 2026-11-28
 
+- The `auto` depth asks the planner's seat whether a turn carrying on a cut-off turn waits in its
+  line or runs, instead of keeping its own copy, so a halt that drops that turn no longer leaves
+  auto holding forever: the first idle after the halt lifts wakes the planner, ends the goal or
+  stops auto, and the remembered drafts and summary go to the next planner turn that completes.
 - The `auto` depth's goal is saved with the session, as `SessionRecord.autopilot` in session
   format 38: the phase count, the count toward the cap, the tasks the wake-up waits for, whether
   the goal was marked done and the cut-off turns' drafts. Reopening starts nothing; once the

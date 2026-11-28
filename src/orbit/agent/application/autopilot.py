@@ -43,7 +43,6 @@ from orbit.agent.domain.autopilot import (
     hear_message,
     hold_goal,
     mark_done,
-    queue_carried,
     run_goal,
     settle_carried,
     wait_carried,
@@ -101,6 +100,11 @@ def _drop_no_carry_ons() -> bool:
     return False
 
 
+def _carry_on_none() -> bool:
+    """No turn carrying on waits or runs."""
+    return False
+
+
 def _post_nowhere(event: Event) -> None:
     """Publish nothing."""
 
@@ -127,7 +131,8 @@ class AutopilotParts:
     ``check``, which refuses work by raising :class:`Refused` while the session is halted,
     ``post``, which publishes an event, ``carry_on``, which has the planner hear a note in a
     turn of its own, ``drop_carry_ons``, which drops those turns still waiting in the planner's
-    line, returning whether there were any, ``pause``, which times its waits, ``usage``, the
+    line, returning whether there were any, ``carrying_on``, whether a turn carrying on waits
+    in the planner's line or runs, ``pause``, which times its waits, ``usage``, the
     usage limits fetched last, if any, each runtime's ``outages``, the runs' backoff its
     waits share, ``announce``, which publishes an event without blocking, and ``save``, which
     saves the session."""
@@ -140,6 +145,7 @@ class AutopilotParts:
     post: Callable[[Event], Awaitable[None]]
     carry_on: Callable[[str], None] = _carry_on_nowhere
     drop_carry_ons: Callable[[], bool] = _drop_no_carry_ons
+    carrying_on: Callable[[], bool] = _carry_on_none
     pause: LimitPause = field(default_factory=LimitPause)
     usage: Callable[[], UsageChanged | None] = _fetch_no_usage
     outages: Outages = field(default_factory=Outages)
@@ -184,7 +190,7 @@ class Autopilot:
     def __init__(self, parts: AutopilotParts) -> None:
         self._parts = parts
         self._wait = Background(PLANNER, parts.post)  # Waits to carry on a cut-off turn.
-        self._carried = CarriedTurns()  # The cut-off turns carried on, and where that stands.
+        self._carried = CarriedTurns()  # The cut-off turns carried on, and if their wait runs.
         self._goal = Goal()  # The phases so far, the tasks armed, if done, the turn awaited.
 
     async def turn_ended(self, turn: EndedTurn) -> None:
@@ -314,8 +320,10 @@ class Autopilot:
         tasks the wake-up waits for have ended, say the goal is done if the planner marked it so,
         stop auto if the phase landed nothing or reached the phase cap, or wake the planner for
         the next phase; nothing at any depth but ``auto``, nor while a cut-off turn waits to
-        carry on, its wait not ended or the turn carrying it on not ended."""
-        decision = decide_idle(self._goal, self._parts.board.tasks, self._carried)
+        carry on, its wait not ended or the turn carrying it on waiting in the planner's line or
+        running."""
+        carrying_on = self._parts.carrying_on()
+        decision = decide_idle(self._goal, self._parts.board.tasks, self._carried, carrying_on)
         if decision is not None and self._parts.depth() == "auto":
             self._carry_out_idle(decision)
 
@@ -337,8 +345,7 @@ class Autopilot:
                 assert_never(decision)
 
     def _forget(self) -> bool:
-        """Cancel the wait and stop counting the turn carrying on as pending; returns whether
-        the wait hadn't ended."""
+        """Cancel the wait; returns whether it hadn't ended."""
         stage = self._carried.stage
         self._carried = cancel_carried(self._carried)
         self._wait.cancel()
@@ -362,15 +369,13 @@ class Autopilot:
 
     async def _carry_on_at(self, at: datetime, note: str) -> None:
         """Wait until ``at``, then have the planner hear ``note``, saying so; while the session
-        is halted, the turn waits in the planner's line until the halt lifts, and counts as
-        pending until a planner turn ends."""
+        is halted, the turn waits in the planner's line until the halt lifts, unless the halt
+        drops it, and the planner's seat says whether it's pending."""
         pause = self._parts.pause
         try:
             await pause.sleep(max(timedelta(), at - pause.now()))
-        except BaseException:
+        finally:
             self._carried = cancel_carried(self._carried)
-            raise
-        self._carried = queue_carried(self._carried)
         await self._parts.post(Notice(message=CARRYING_ON_NOTE))
         self._parts.carry_on(note)
 

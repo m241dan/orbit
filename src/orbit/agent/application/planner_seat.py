@@ -215,6 +215,7 @@ class PlannerSeat:
         # The messages waiting to be heard, in one turn, each with the span that caused it.
         self._delivered: list[tuple[str, Span | None]] = []
         self._waited = False  # Whether the turn running, or the last, waited in the line.
+        self._source: TurnSource = "message"  # What the turn running, or the last, answers.
         self._held = False  # Whether waiting turns are kept from starting, as turns stop.
         self._planner = self._chat()
         self._retired: list[PlannerChat] = []  # Planners of sessions left or reset, still to close.
@@ -255,6 +256,13 @@ class PlannerSeat:
     def running(self) -> bool:
         """Whether the planner is answering."""
         return self._turn is not None and not self._turn.done()
+
+    @property
+    def carrying_on(self) -> bool:
+        """Whether a turn carrying on one a usage limit or an outage cut off waits in the
+        seat's line or runs."""
+        running = self.running and self._source == "carry_on"
+        return running or any(turn.source == "carry_on" for turn in self._line)
 
     @property
     def turn(self) -> asyncio.Task[object] | None:
@@ -342,7 +350,7 @@ class PlannerSeat:
         turn = WaitingTurn(text, settings, _under(parent), source="message")
         work = self._answer(planner, turn, parent)
         self._turn = await self._turns.start(work, self._refusal)
-        self._waited = False
+        self._waited, self._source = False, turn.source
 
     async def _ready(self) -> PlannerChat:
         """The planner, to take a turn; refused, freeing the prompt, without one, or while the
@@ -399,7 +407,7 @@ class PlannerSeat:
             return
         work = self._answer_waiting(planner, turn)
         self._turn = self._turns.begin(work, self._refusal)
-        self._waited = True
+        self._waited, self._source = True, turn.source
         turn.placed(1)
         self._place()
 

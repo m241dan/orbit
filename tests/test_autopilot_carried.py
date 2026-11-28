@@ -17,7 +17,6 @@ from orbit.agent.domain.autopilot import (
     cancel_carried,
     drop_carried,
     is_carrying_on,
-    queue_carried,
     settle_carried,
     wait_carried,
 )
@@ -68,19 +67,19 @@ def test_a_turn_carrying_on_keeps_drafts_and_summary_and_any_other_clears_both(
         (cancel_carried, CarriedTurns(("1",), "Built.", "none")),
         (drop_carried, NO_CARRIED),
         (wait_carried, CarriedTurns(("1",), "Built.", "waiting")),
-        (queue_carried, CarriedTurns(("1",), "Built.", "queued")),
     ],
 )
 def test_message_hold_drop_and_the_wait_treat_drafts_and_summary_alike(
     transition: Callable[[CarriedTurns], CarriedTurns], after: CarriedTurns
 ) -> None:
-    assert transition(CarriedTurns(("1",), "Built.", "queued")) == after
+    assert transition(CARRIED) == after
 
 
 @pytest.mark.parametrize(
-    ("stage", "pending"), [("none", False), ("waiting", True), ("queued", True)]
+    ("stage", "turn_pending", "pending"),
+    [("none", False, False), ("waiting", False, True), ("none", True, True)],
 )
 def test_a_carry_on_is_pending_exactly_while_its_wait_or_its_turn_has_not_ended(
-    stage: CarryOnStage, pending: bool
+    stage: CarryOnStage, turn_pending: bool, pending: bool
 ) -> None:
-    assert is_carrying_on(CarriedTurns(("1",), "Built.", stage)) == pending
+    assert is_carrying_on(CarriedTurns(("1",), "Built.", stage), turn_pending) == pending
