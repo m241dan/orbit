@@ -133,7 +133,7 @@ async def test_choosing_a_depth_labels_the_depths_opens_on_the_pick_and_passes_o
         ReportedDepth(picked=None, in_effect="product", default="product"), picked.append
     )
     assert [opened[:2] for opened in screens.opened] == [("depth", 0)]
-    assert screens.depths == [["default (product)", "technical", "behaviour", "product"]]
+    assert screens.depths == [["default (product)", "technical", "behaviour", "product", "auto"]]
     await screens.pick(1)
     await screens.pick(0)
     assert picked == ["technical", None]

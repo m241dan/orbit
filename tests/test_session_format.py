@@ -61,8 +61,8 @@ BUMP = (
     "and a test that the old fixture migrates to it."
 )
 
-# Never edit these for a format change: they're what orbits at versions 1 to 36 wrote, and
-# they still need to read. A new version gets its own fixture (session-v37.json) and a
+# Never edit these for a format change: they're what orbits at versions 1 to 37 wrote, and
+# they still need to read. A new version gets its own fixture (session-v38.json) and a
 # migration test from the last one. From version 34 on, a fixture holds the ``record`` and its
 # ``tasks``' rows apart, as they're saved.
 SESSION_V1 = FIXTURES / "session-v1.json"
@@ -101,6 +101,7 @@ SESSION_V33 = FIXTURES / "session-v33.json"
 SESSION_V34 = FIXTURES / "session-v34.json"
 SESSION_V35 = FIXTURES / "session-v35.json"
 SESSION_V36 = FIXTURES / "session-v36.json"
+SESSION_V37 = FIXTURES / "session-v37.json"
 
 COUNT_CHANGED = (
     "The saved review count format changed. Don't edit REVIEW_COUNT_V1: the counts orbits "
@@ -215,7 +216,7 @@ def expected(
     lane: LaneSnapshot | None = None,
 ) -> SessionRecord:
     return SessionRecord(
-        version=36,
+        version=37,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -836,7 +837,7 @@ def test_a_version_33_session_file_migrates_to_the_same_record_its_tasks_held_in
     assert parse_record(SESSION_V33.read_text(encoding="utf-8")) == picking_depth()
 
 
-def golden_rows(fixture: Path = SESSION_V36) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V37) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """The ``fixture``, of version 34 on, by default the latest: the record, and its tasks'
     rows."""
     golden = json.loads(fixture.read_text(encoding="utf-8"))
@@ -958,15 +959,40 @@ def going_autonomous() -> SessionRecord:
     )
 
 
-def test_a_version_36_session_reads_as_its_record_picking_the_autonomous_depth() -> None:
-    record, _ = golden_rows()
+def test_a_version_36_session_migrates_to_the_same_record() -> None:
+    record, _ = golden_rows(SESSION_V36)
     assert read_golden(SESSION_V36, record) == going_autonomous()
 
 
-def test_a_session_record_is_written_in_the_version_36_format_its_tasks_in_rows() -> None:
-    record = going_autonomous()
+AUTO_NOTE = (
+    "The user changed your depth from behaviour to auto: from now on, ask as the Depth "
+    "section of your instructions says. Decisions already made stand."
+)
+"""The note of a change of the planner's depth as the version 37 fixture saves it pending."""
+
+
+def going_auto() -> SessionRecord:
+    """The golden record as version 37 keeps it, having picked the auto depth for the planner,
+    which has heard the behaviour depth, the note of the change pending."""
+    record = picking_depth()
+    return record.model_copy(
+        update={
+            "planner_depth": "auto",
+            "planner_notes": (*record.planner_notes, AUTO_NOTE),
+            "planner_depth_notes": SavedDepthNotes(heard="behaviour", pending=AUTO_NOTE),
+        }
+    )
+
+
+def test_a_version_37_session_reads_as_its_record_picking_the_auto_depth() -> None:
+    record, _ = golden_rows()
+    assert read_golden(SESSION_V37, record) == going_auto()
+
+
+def test_a_session_record_is_written_in_the_version_37_format_its_tasks_in_rows() -> None:
+    record = going_auto()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V36.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V37.name)
 
 
 def test_a_version_34_record_holds_the_tasks_of_its_rows_not_its_own() -> None:

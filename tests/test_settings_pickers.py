@@ -134,7 +134,7 @@ async def test_choosing_a_depth_offers_the_depths_and_passes_on_the_depth_picked
     async with app.run_test() as pilot:
         app.pickers.model.choose_depth(ReportedDepth(None, "behaviour", "behaviour"), picked.append)
         await pilot.pause()
-        labels = ["default (behaviour)", "technical", "behaviour", "product"]
+        labels = ["default (behaviour)", "technical", "behaviour", "product", "auto"]
         assert shown(app) == ("Depth", labels, 0)
         assert app.screen is app.get_screen("pick-depth")
         await pilot.press("escape")

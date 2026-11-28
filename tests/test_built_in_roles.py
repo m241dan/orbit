@@ -52,6 +52,7 @@ DEPTH_FILES: dict[PlannerDepth, str] = {
     "technical": "planner-technical.md",
     "behaviour": "planner-behaviour.md",
     "product": "planner-product.md",
+    "auto": "planner-auto.md",
     "autonomous": "planner-autonomous.md",
 }
 """The Markdown file each of the planner's depths is in, by depth."""
@@ -332,6 +333,18 @@ def test_the_autonomous_depth_asks_nothing_and_proposes_in_the_same_turn() -> No
     assert "Ask no questions and wait for no confirmation." in autonomous
     assert "propose the tasks in the same turn" in autonomous
     assert "End with one line listing the decisions you made." in autonomous
+
+
+def test_the_auto_depth_asks_only_for_the_definition_of_done_and_plans_in_phases() -> None:
+    auto = read_planner_depths()["auto"]
+    words = " ".join(auto.split())
+    assert auto.startswith("## Depth: auto")
+    assert "ask exactly one question first. That question is the definition of done" in words
+    assert "Then ask nothing more." in words
+    assert "propose the tasks in the same turn" in words
+    assert "plan it in phases" in words
+    assert "`finish_goal`" in words
+    assert "End each turn with one line listing the decisions you made." in words
 
 
 def test_the_planners_depths_are_read_from_the_directory_given(tmp_path: Path) -> None:

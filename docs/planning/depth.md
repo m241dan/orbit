@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How deep the planner asks
-description: The planner's depth, technical, behaviour, product or autonomous, which sets the decisions it puts to you, set in config or picked per session.
+description: The planner's depth, technical, behaviour, product, auto or autonomous, which sets the decisions it puts to you, set in config or picked per session.
 covers:
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/domain/depth_notes.py
@@ -31,6 +31,9 @@ hasn't set their own, as yours wins over the project's (see
   what each locks in and what changing it later would cost; its questions list their options
   without trade-offs, then its recommendation, and Decided for you shows only the few decisions
   you'd most likely override.
+- `auto`: at most one question, the goal's definition of done, when your first message doesn't
+  say how you'll tell it's done; then nothing more, and it proposes in the same turn, in phases
+  for a large goal (see [The auto depth](auto-depth.md)). The depth picker offers it.
 - `autonomous`: nothing at all. It's for orbit's own headless runs, where no one answers: the
   planner asks no questions and waits for no confirmation, settles each decision it would have
   asked with the option it would recommend, preferring the least destructive, and proposes the
@@ -40,11 +43,11 @@ hasn't set their own, as yours wins over the project's (see
 
 Depth is the planner's alone: `depth` on any other role, or for every role in your `config.toml`'s
 `[roles]`, is a configuration error (`the role 'architect' can't set depth: depth applies only to
-the planner`), and so is a value other than the four, shown as other invalid role fields are.
+the planner`), and so is a value other than the five, shown as other invalid role fields are.
 
 Each depth's text is a Markdown file shipped beside the planner's instructions
-(`planner-technical.md`, `planner-behaviour.md`, `planner-product.md` and
-`planner-autonomous.md`), and the planner is told
+(`planner-technical.md`, `planner-behaviour.md`, `planner-product.md`,
+`planner-auto.md` and `planner-autonomous.md`), and the planner is told
 the one in effect after its instructions, its skills and its catalogue on every turn, even when
 `[roles.planner] instructions` are the project's own. A change to `depth`, in either file, takes
 effect at the next `ctrl+n`, as other changes to the planner's role do (see
@@ -54,7 +57,7 @@ effect at the next `ctrl+n`, as other changes to the planner's role do (see
 
 A session can pick its own depth over the config's with `ctrl+e`, on any tab: the picker opens on
 the session's pick and offers `default` first, which goes back to the config's depth and names the
-depth it gives, as in `default (behaviour)`, then `technical`, `behaviour` and `product` (the
+depth it gives, as in `default (behaviour)`, then `technical`, `behaviour`, `product` and `auto` (the
 protocol's `SetPlannerDepth`, none for `default`). It leaves `autonomous` out: a session set to it
 over the protocol shows it by name on the planner's settings line, and the picker opens on no
 option. The pick is saved with the session, so opening

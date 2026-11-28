@@ -2,6 +2,14 @@
 
 ## 2026-11-28
 
+- The planner has a fifth depth, `auto`, which the TUI's depth picker offers after `product`:
+  you prompt once and later messages steer; it asks at most one question, the goal's definition
+  of done, settles everything else with its own recommendation, proposes in the same turn, in
+  phases for a large goal, and closes each turn with the decisions it made (`planner-auto.md`).
+  Orbit doesn't yet accept or run its drafts itself. `SetPlannerDepth` and `[roles.planner]
+  depth` accept it; the schema is regenerated and the session format is version 37
+  ([The auto depth](planning/auto-depth.md), [How deep the planner asks](planning/depth.md)).
+
 - Recorded the [auto depth](plans/00056-feature-auto-depth.md): a planner depth that, from one
   prompt, plans, accepts its own tasks, runs them and plans the next phase as each lands,
   until the goal is done.

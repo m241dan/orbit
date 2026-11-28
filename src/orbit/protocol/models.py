@@ -144,11 +144,14 @@ def agreeing_tool_access(data: Any) -> Any:
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 """How hard the agent thinks, from ``low`` to ``max``: the levels the Claude CLI offers."""
 
-PlannerDepth = Literal["technical", "behaviour", "product", "autonomous"]
+PlannerDepth = Literal["technical", "behaviour", "product", "auto", "autonomous"]
 """How deep the planner's questions go: ``technical`` puts the technical decisions to the user
 too, ``behaviour`` asks about what's built and how it behaves, and ``product`` only about its
-top-level behaviour. At ``autonomous`` the planner asks the user nothing, applies its own
-recommendation to every decision it would have asked, and proceeds to propose."""
+top-level behaviour. At ``auto`` the user prompts once and later messages steer: the planner asks
+at most what the goal's definition of done is, settles every other decision with its own
+recommendation, and proposes in the same turn, in phases. At ``autonomous`` the planner asks the
+user nothing, applies its own recommendation to every decision it would have asked, and proceeds
+to propose."""
 
 DEFAULT_PLANNER_DEPTH: PlannerDepth = "behaviour"
 """The planner's depth when neither the session nor its role picks one, and what a peer that

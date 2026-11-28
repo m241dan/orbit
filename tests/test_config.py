@@ -615,7 +615,7 @@ def test_the_planner_has_no_depth_unless_a_file_sets_one() -> None:
     assert load_config({}, BUILT_IN_ROLES).roles[PLANNER].depth is None
 
 
-@pytest.mark.parametrize("depth", ["technical", "behaviour", "product"])
+@pytest.mark.parametrize("depth", ["technical", "behaviour", "product", "auto"])
 def test_a_file_sets_the_planners_depth(depth: str) -> None:
     roles = {PLANNER: {"depth": depth}}
     assert load_config({"roles": roles}, BUILT_IN_ROLES).roles[PLANNER].depth == depth
@@ -624,7 +624,7 @@ def test_a_file_sets_the_planners_depth(depth: str) -> None:
 def test_a_depth_orbit_doesnt_know_is_refused_listing_those_it_does() -> None:
     with pytest.raises(ConfigError, match=r"^roles\.planner\.depth: ") as raised:
         load_config({"roles": {PLANNER: {"depth": "deep"}}}, BUILT_IN_ROLES)
-    assert "'technical', 'behaviour', 'product' or 'autonomous'" in str(raised.value)
+    assert "'technical', 'behaviour', 'product', 'auto' or 'autonomous'" in str(raised.value)
 
 
 def test_a_depth_orbit_doesnt_know_is_refused_when_the_users_depth_would_replace_it() -> None:
@@ -632,7 +632,7 @@ def test_a_depth_orbit_doesnt_know_is_refused_when_the_users_depth_would_replace
     with pytest.raises(ConfigError, match=r"^roles\.planner\.depth: ") as raised:
         load_layered({"roles": {PLANNER: {"depth": "deep"}}}, Package(BUILT_IN_ROLES), user)
     assert not isinstance(raised.value, UserConfigError)
-    assert "'technical', 'behaviour', 'product' or 'autonomous'" in str(raised.value)
+    assert "'technical', 'behaviour', 'product', 'auto' or 'autonomous'" in str(raised.value)
 
 
 def test_the_users_depth_is_in_effect_over_a_valid_project_depth() -> None:

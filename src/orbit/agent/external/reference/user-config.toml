@@ -67,7 +67,7 @@
 # [roles.planner]
 # The model the role's agents run, an alias or a full id.
 # model = "opus"
-# The planner's depth: "technical", "behaviour", "product" or "autonomous"; over the project's.
+# Its depth: "technical", "behaviour", "product", "auto" or "autonomous"; over the project's.
 # depth = "product"
 
 # A personal role, its instructions a file beside this one or the text. For example:

@@ -2080,6 +2080,7 @@
             "technical",
             "behaviour",
             "product",
+            "auto",
             "autonomous"
           ],
           "title": "Default",
@@ -2092,6 +2093,7 @@
                 "technical",
                 "behaviour",
                 "product",
+                "auto",
                 "autonomous"
               ],
               "type": "string"
@@ -2108,6 +2110,7 @@
             "technical",
             "behaviour",
             "product",
+            "auto",
             "autonomous"
           ],
           "title": "In Effect",
@@ -2817,6 +2820,7 @@
                 "technical",
                 "behaviour",
                 "product",
+                "auto",
                 "autonomous"
               ],
               "type": "string"
@@ -3053,6 +3057,7 @@
                 "technical",
                 "behaviour",
                 "product",
+                "auto",
                 "autonomous"
               ],
               "type": "string"
@@ -3070,6 +3075,7 @@
             "technical",
             "behaviour",
             "product",
+            "auto",
             "autonomous"
           ],
           "title": "Planner Depth Default",
@@ -3081,6 +3087,7 @@
             "technical",
             "behaviour",
             "product",
+            "auto",
             "autonomous"
           ],
           "title": "Planner Depth In Effect",

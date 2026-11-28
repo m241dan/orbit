@@ -71,7 +71,7 @@ async def test_ctrl_e_picks_the_planners_depth() -> None:
             session, pilot, PlannerDepthChanged(in_effect="product", default="product")
         )
         await pilot.press("ctrl+e")
-        labels = ["default (product)", "technical", "behaviour", "product"]
+        labels = ["default (product)", "technical", "behaviour", "product", "auto"]
         assert picker(app) == ("Depth", labels, 0)
         await pilot.press("j", "enter")
         await pilot.pause()

@@ -24,7 +24,7 @@ TALKING = with_agents(
 AT_BEHAVIOUR = "planner's model: default · depth: behaviour · new tasks' tools: read + web"
 """The planner's settings line, at the default settings and behaviour depth."""
 
-DEPTHS = ["technical", "behaviour", "product"]
+DEPTHS = ["technical", "behaviour", "product", "auto"]
 
 READ_ONLY = "This orbit is read-only."
 """Why a depth change is refused while the orbit is read-only."""
@@ -85,6 +85,14 @@ async def test_the_depth_picker_opens_on_nothing_while_the_autonomous_depth_is_p
     await reported(shell, changed)
     shell.frontend.pick_depth()
     assert [opened[:2] for opened in shell.pickers.opened] == [("depth", None)]
+    assert shell.pickers.depths == [["default (product)", *DEPTHS]]
+
+
+async def test_the_depth_picker_opens_on_auto_for_a_session_set_to_it() -> None:
+    shell = Shell()
+    await reported(shell, PlannerDepthChanged(depth="auto", in_effect="auto", default="product"))
+    shell.frontend.pick_depth()
+    assert [opened[:2] for opened in shell.pickers.opened] == [("depth", 4)]
     assert shell.pickers.depths == [["default (product)", *DEPTHS]]
 
 

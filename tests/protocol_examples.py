@@ -208,6 +208,7 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(UpdateSettings(settings=SETTINGS)),
     command(UpdateSettings(role="architect", settings=SETTINGS)),
     command(SetPlannerDepth(depth="product")),
+    command(SetPlannerDepth(depth="auto")),
     command(SetPlannerDepth(depth="autonomous")),
     command(SetPlannerDepth(depth=None)),
     command(AddTask(task=SPEC)),
