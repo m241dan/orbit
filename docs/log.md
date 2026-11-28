@@ -1,5 +1,11 @@
 # Log
 
+## 2026-11-28
+
+- Recorded the [auto depth](plans/00056-feature-auto-depth.md): a planner depth that, from one
+  prompt, plans, accepts its own tasks, runs them and plans the next phase as each lands,
+  until the goal is done.
+
 ## 2026-11-27
 
 - The compose stack serves a folder of projects, `ORBIT_PROJECTS` (by default `~/orbit-projects`,
