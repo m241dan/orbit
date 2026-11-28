@@ -22,23 +22,26 @@ cd deploy && podman-compose build
 podman build -f deploy/Containerfile --build-arg BASE_IMAGE=my-dev:latest -t orbit .
 ```
 
-The base must be glibc Linux, and must provide git, the agent CLIs your roles run on (`claude`,
-`kiro-cli` or both) and every tool your verification steps need, such as uv, compilers and
-linters: orbit adds nothing but itself. When git is missing, `orbit serve --add /workspace` exits with status 2,
-saying `Install git or put it on PATH: orbit needs it to work in a repository.`; when the agent
-CLI is missing, it exits with status 2 saying which roles' runtime isn't on `PATH`. Logging Claude
-in with `podman-compose run --rm --no-deps --entrypoint claude orbit auth login` (see
-[Hosting in a container](container.md)) works only on a base that has `claude`; otherwise put `ANTHROPIC_API_KEY=...` in `deploy/.env`, or log in however
-your image's agent CLI does.
+The base must be glibc Linux, and must provide git and every tool your verification steps need,
+such as compilers and linters. Orbit adds itself, and each of its tools the base has none of its
+own of on `PATH`: the Claude Code CLI (`claude`), the Kiro CLI (`kiro-cli`, with `kiro-cli-chat`
+and `kiro-cli-term`) and uv, at the versions `deploy/Containerfile` pins (see
+[Hosting in a container](container.md)). Where the base has its own, the base's copy is used,
+whatever its version. It runs no package manager on your base, so it can't add git: when git is
+missing, `orbit serve --add /workspace` exits with status 2, saying `Install git or put it on
+PATH: orbit needs it to work in a repository.` Logging Claude in with `podman-compose run --rm
+--no-deps --entrypoint claude orbit auth login` works on any base, or put `ANTHROPIC_API_KEY=...`
+in `deploy/.env` (see [Hosting in a container](container.md)).
 
 ## Adding orbit in your own Containerfile
 
 If you maintain a Containerfile (or Dockerfile) of your own, copy orbit in from the
-`orbit-bundle` stage instead.
-Build that stage once, from the repository's top level:
+`orbit-bundle` stage, and its tools from the `orbit-tools` stage, instead. Build those stages
+once, from the repository's top level, each under its own name:
 
 ```sh
 podman build -f deploy/Containerfile --target orbit-bundle -t orbit-bundle .
+podman build -f deploy/Containerfile --target orbit-tools -t orbit-tools .
 ```
 
 and add orbit's layer to yours, with the same values as `deploy/Containerfile`'s final stage,
@@ -55,6 +58,11 @@ COPY --from=orbit-bundle /opt/orbit /opt/orbit
 RUN rm -f /usr/local/bin/orbit \
     && printf '#!/bin/sh\nexec /opt/orbit/.venv/bin/python -I -m orbit "$@"\n' > /usr/local/bin/orbit \
     && chmod 755 /usr/local/bin/orbit
+RUN --mount=type=bind,from=orbit-tools,source=/opt/orbit-tools/bin,target=/tmp/orbit-tools \
+    { command -v claude >/dev/null || cp /tmp/orbit-tools/claude /usr/local/bin/; } \
+    && { command -v kiro-cli >/dev/null || cp /tmp/orbit-tools/kiro-cli \
+        /tmp/orbit-tools/kiro-cli-chat /tmp/orbit-tools/kiro-cli-term /usr/local/bin/; } \
+    && { command -v uv >/dev/null || cp /tmp/orbit-tools/uv /usr/local/bin/; }
 
 RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
     && { getent passwd "${UID}" >/dev/null \
@@ -77,6 +85,8 @@ ENTRYPOINT ["orbit", "serve"]
 CMD []
 ```
 
-Rebuild `orbit-bundle` to update orbit; the same requirements on the base hold as above.
+Rebuild `orbit-bundle` to update orbit, and `orbit-tools` to update its tools; the same
+requirements on the base hold as above.
 
-The [layered image plan](../plans/00048-feature-layered-image.md) records the requirements.
+The [layered image plan](../plans/00048-feature-layered-image.md) records why orbit is a layer on a
+base you choose; since then, orbit brings its agent CLIs and uv to a base that lacks them.

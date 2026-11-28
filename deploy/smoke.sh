@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Builds orbit's image (deploy/Containerfile) with podman on each base image and checks that it
-# works there: `orbit --help` succeeds, the base's own python3, if it has one, isn't orbit's
-# private Python under /opt/orbit, and on a base without git `orbit serve --add /workspace` on a
-# repository exits with status 2 and the hint to install git. It prints a PASS or FAIL line per
+# works there: `orbit --help` succeeds, claude, kiro-cli and uv each run, the base's or orbit's,
+# the base's own python3, if it has one, isn't orbit's private Python under /opt/orbit, and on a
+# base without git `orbit serve --add /workspace` on a repository exits with status 2 and the hint
+# to install git. It prints a PASS or FAIL line per
 # base and exits non-zero if any base failed. Run it by hand from the repository root; it needs
 # podman, and is not part of orbit's checks.
 #
@@ -52,6 +53,12 @@ check_help() {
     podman run --rm --entrypoint orbit "$1" --help >/dev/null
 }
 
+# Fails unless each tool orbit brings, the base's own or orbit's, runs on PATH as orbit's user.
+check_tools() {
+    podman run --rm --entrypoint sh "$1" -c \
+        'for tool in claude kiro-cli uv; do "$tool" --version || exit 1; done'
+}
+
 # Fails when the base's python3, as found on PATH or after resolving its links, is orbit's.
 check_python() {
     podman run --rm --entrypoint sh "$1" -c '
@@ -93,6 +100,7 @@ smoke() {
     build "$base" "$image" || { echo "the build failed" >&2; return 1; }
     BUILT+=("$image")
     check_help "$image" || { echo "orbit --help failed" >&2; return 1; }
+    check_tools "$image" || return 1
     check_python "$image" || return 1
     check_missing_git "$image" || return 1
 }

@@ -3,44 +3,67 @@
 #   podman build -f deploy/Containerfile -t orbit .
 # The image holds no credential: Claude's login, the token and the certificates live in volumes.
 #
-# Three stages:
-# - toolchain: the tools agents work with (Python 3.14, git, curl, Node.js LTS, Claude Code, the
-#   Kiro CLI and uv), the default base of the final stage.
+# Four stages:
+# - toolchain: the toolchains agents work with (Python 3.14, git, curl and Node.js LTS), the
+#   default base of the final stage.
+# - orbit-tools: the tools orbit brings to any base, pinned and checked: the Claude Code and Kiro
+#   CLIs its roles run on, and uv.
 # - orbit-bundle: orbit and its own Python, built with orbit's pinned uv into a self-contained
 #   /opt/orbit, at the paths it has in the final image.
-# - the final stage: BASE_IMAGE with /opt/orbit copied in, an `orbit` launcher on PATH and
-#   orbit's user, directories and environment. BASE_IMAGE names the image that supplies the
-#   toolchain: the toolchain stage by default, or your own glibc Linux developer image with
-#   --build-arg BASE_IMAGE=...
+# - the final stage: BASE_IMAGE with /opt/orbit copied in, an `orbit` launcher on PATH, each of
+#   orbit's tools the base has none of its own of, and orbit's user, directories and environment.
+#   BASE_IMAGE names the image that supplies the toolchains: the toolchain stage by default, or
+#   your own glibc Linux developer image with --build-arg BASE_IMAGE=...
 ARG BASE_IMAGE=toolchain
 
 FROM node:24-bookworm-slim AS node
 
 FROM python:3.14-slim AS toolchain
 
-# Claude Code's CLI, pinned so builds are reproducible; raise it with --build-arg.
-ARG CLAUDE_CODE_VERSION=2.1.304
-
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Node.js LTS, for the Claude Code CLI.
+# Node.js LTS and npm.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
-    && npm cache clean --force
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
+
+FROM python:3.14-slim AS orbit-tools
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Claude Code's native build, pinned so builds are reproducible; raise it with --build-arg. It
+# needs no Node. The binary for this machine is checked against the sha256 its release's manifest
+# gives it. It's the glibc build, as orbit's layer needs a glibc base anyway.
+ARG CLAUDE_CODE_VERSION=2.1.304
+RUN set -eu; \
+    case "$(uname -m)" in \
+        x86_64) platform=linux-x64 ;; \
+        aarch64) platform=linux-arm64 ;; \
+        *) echo "There's no Claude Code for $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    work="$(mktemp -d)"; \
+    release="https://downloads.claude.ai/claude-code-releases/${CLAUDE_CODE_VERSION}"; \
+    curl -fsSL "${release}/manifest.json" -o "${work}/manifest.json"; \
+    curl -fsSL "${release}/${platform}/claude" -o "${work}/claude"; \
+    python3 -I -c 'import json, sys; manifest = json.load(open(sys.argv[1])); \
+        print(manifest["platforms"][sys.argv[2]]["checksum"], sys.argv[3])' \
+        "${work}/manifest.json" "${platform}" "${work}/claude" \
+        | sha256sum -c -; \
+    install -D -m 755 -t /opt/orbit-tools/bin "${work}/claude"; \
+    rm -rf "${work}"
 
 # Kiro's CLI, pinned at the version orbit's Kiro runtime was built against; raise it with
 # --build-arg. The release zip for this machine is checked against the sha256 Kiro's index of
-# releases gives it, unpacked with Python's zipfile (the image has no unzip), and its three
-# binaries go on PATH. aarch64 takes the musl build, as Kiro's glibc one needs a newer glibc than
-# bookworm's.
+# releases gives it and unpacked with Python's zipfile. It's Kiro's musl build, which is static,
+# so it runs on any base: Kiro's glibc build needs a newer glibc than some bases have.
 ARG KIRO_CLI_VERSION=2.32.0
 RUN set -eu; \
     case "$(uname -m)" in \
-        x86_64) package=kirocli-x86_64-linux.zip ;; \
+        x86_64) package=kirocli-x86_64-linux-musl.zip ;; \
         aarch64) package=kirocli-aarch64-linux-musl.zip ;; \
         *) echo "There's no Kiro CLI for $(uname -m)" >&2; exit 1 ;; \
     esac; \
@@ -54,11 +77,12 @@ RUN set -eu; \
         "${work}/index.json" "${KIRO_CLI_VERSION}/${package}" "${work}/${package}" \
         | sha256sum -c -; \
     python3 -I -m zipfile -e "${work}/${package}" "${work}"; \
-    install -m 755 "${work}/kirocli/bin/kiro-cli" "${work}/kirocli/bin/kiro-cli-chat" \
-        "${work}/kirocli/bin/kiro-cli-term" /usr/local/bin/; \
+    install -D -m 755 -t /opt/orbit-tools/bin "${work}/kirocli/bin/kiro-cli" \
+        "${work}/kirocli/bin/kiro-cli-chat" "${work}/kirocli/bin/kiro-cli-term"; \
     rm -rf "${work}"
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
+# The same uv orbit is built with, static, for the agents' checks in repositories that use it.
+COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /opt/orbit-tools/bin/uv
 
 FROM debian:bookworm-slim AS orbit-bundle
 
@@ -90,19 +114,29 @@ FROM ${BASE_IMAGE}
 ARG UID=1000
 ARG GID=1000
 
-# The base may end as a user of its own: the setup runs as root. It installs nothing but orbit,
-# and its shell steps are POSIX sh, as the base may have no bash.
+# The base may end as a user of its own: the setup runs as root. It runs no package manager, and
+# its shell steps are POSIX sh, as the base may have no bash.
 USER root
 
-# Only `orbit` goes on PATH: orbit's Python stays private, so it never shadows the base's. It
-# runs isolated (-I), so the base's PYTHONPATH and PYTHONHOME can't reach it, while they stay in
-# the environment of the agents orbit starts. The launcher replaces any orbit the base has.
+# Only orbit's launcher goes on PATH: orbit's Python stays private, so it never shadows the
+# base's. It runs isolated (-I), so the base's PYTHONPATH and PYTHONHOME can't reach it, while
+# they stay in the environment of the agents orbit starts. The launcher replaces any orbit the
+# base has.
 COPY --from=orbit-bundle /opt/orbit /opt/orbit
 RUN /opt/orbit/.venv/bin/python -I -c '' \
     || { echo "orbit's layer needs a glibc Linux base image" >&2; exit 1; }
 RUN rm -f /usr/local/bin/orbit \
     && printf '#!/bin/sh\nexec /opt/orbit/.venv/bin/python -I -m orbit "$@"\n' > /usr/local/bin/orbit \
     && chmod 755 /usr/local/bin/orbit
+
+# Each of orbit's tools goes on PATH only where the base has none of its own there, whatever its
+# version: the base's own copy wins. Kiro's three binaries go together, as kiro-cli runs the other
+# two. The tools stage is mounted rather than copied, so a tool the base has adds nothing.
+RUN --mount=type=bind,from=orbit-tools,source=/opt/orbit-tools/bin,target=/tmp/orbit-tools \
+    { command -v claude >/dev/null || cp /tmp/orbit-tools/claude /usr/local/bin/; } \
+    && { command -v kiro-cli >/dev/null || cp /tmp/orbit-tools/kiro-cli \
+        /tmp/orbit-tools/kiro-cli-chat /tmp/orbit-tools/kiro-cli-term /usr/local/bin/; } \
+    && { command -v uv >/dev/null || cp /tmp/orbit-tools/uv /usr/local/bin/; }
 
 # A user and a group the base already has with the build's ids are reused, or `orbit` is made.
 # Either way HOME is /home/orbit, and a reused user's passwd entry is left as it is.

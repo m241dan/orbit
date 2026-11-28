@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+- Orbit's image brings its own tools to any base: a new `orbit-tools` stage holds Claude Code's
+  native build (pinned by `CLAUDE_CODE_VERSION`, checked against its release manifest's sha256,
+  needing no Node), the Kiro CLI's static musl build (pinned by `KIRO_CLI_VERSION`, checked
+  against Kiro's index) and orbit's uv, and the final stage puts each in `/usr/local/bin` only
+  where the base has none of its own on `PATH`, so a base's own copy wins whatever its version.
+  A developer image with your toolchains is enough as `ORBIT_BASE_IMAGE`; git is still the base's
+  to supply. The `toolchain` stage keeps only the toolchains, and `deploy/smoke.sh` checks that
+  each tool runs on every base ([Hosting in a container](serving/container.md),
+  [Orbit on your own image](serving/own-image.md)).
 - The compose stack's orbit service runs under podman's init (`init: true`), which reaps the
   processes left to PID 1: git 2.47's auto-maintenance detaches after each commit, merge or
   fetch, and under `orbit serve` as PID 1 each one stayed a zombie, until about 2,000 of them

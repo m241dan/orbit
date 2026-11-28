@@ -13,7 +13,8 @@ the default base, `docker.io/library/ubuntu:24.04` and
 `mcr.microsoft.com/devcontainers/base:ubuntu`, or on the bases you name (`default` meaning the
 `toolchain` stage), each named in full with its registry, as podman resolves a short name only
 through its aliases. On each it checks that `orbit --help`
-runs, that the base's `python3`, if any, isn't orbit's under `/opt/orbit`, and, on a base without
+runs, that `claude`, `kiro-cli` and `uv` each run (the base's own or the ones orbit adds), that the
+base's `python3`, if any, isn't orbit's under `/opt/orbit`, and, on a base without
 git, that `orbit serve --add /workspace` on a throwaway repository exits with status 2 and the hint
 to install git. It prints `PASS` or `FAIL` per base, exits non-zero if any failed, and removes the
 `orbit-smoke:*` images it built unless `KEEP=1`:

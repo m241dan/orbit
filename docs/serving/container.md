@@ -24,13 +24,17 @@ credential: Claude's and Kiro's logins, the token, the certificates and their ke
 volumes, and `.containerignore` keeps `.env`, `grafana.env`, `orbit-config`, keys and `.git` out
 of the build.
 
-The Containerfile has three stages:
+The Containerfile has four stages:
 
-- `toolchain`, the tools the agents work with: Python 3.14, git, curl, Node.js LTS, the Claude
-  Code CLI pinned by the `CLAUDE_CODE_VERSION` build argument, the Kiro CLI (`kiro-cli`) pinned
-  by `KIRO_CLI_VERSION`, and uv. The Kiro CLI's release zip is checked against the sha256 Kiro's
-  index of releases gives it before it's unpacked; on aarch64 it's Kiro's musl build, as its glibc
-  one needs a newer glibc than the image's.
+- `toolchain`, the toolchains the agents work with: Python 3.14, git, curl and Node.js LTS with
+  npm.
+- `orbit-tools`, the tools orbit brings to any base, in `/opt/orbit-tools/bin`: Claude Code's
+  native build, pinned by the `CLAUDE_CODE_VERSION` build argument and checked against the sha256
+  its release's manifest gives it, which needs no Node; the Kiro CLI (`kiro-cli`, with
+  `kiro-cli-chat` and `kiro-cli-term`), pinned by `KIRO_CLI_VERSION` at the version orbit's Kiro
+  runtime was built against, its release zip checked against the sha256 Kiro's index of releases
+  gives it before it's unpacked, and Kiro's static musl build, so it runs on any base; and the
+  same uv orbit is built with.
 - `orbit-bundle`, orbit itself: orbit's pinned uv downloads a Python 3.14 of orbit's own and
   installs orbit from the checkout with `uv sync --frozen --no-dev --all-extras`, all into a
   self-contained `/opt/orbit`; the extras are the OpenTelemetry SDK and exporters, so
@@ -39,20 +43,25 @@ The Containerfile has three stages:
   orbit, until `pyproject.toml` or `uv.lock` changes.
 - the final stage, built `FROM` the `BASE_IMAGE` build argument, which copies `/opt/orbit` in,
   writes `/usr/local/bin/orbit`, a `/bin/sh` launcher running `/opt/orbit/.venv/bin/python -I -m
-  orbit`, and adds orbit's user, directories and environment.
+  orbit`, adds each of orbit's tools the base has none of its own of, and adds orbit's user,
+  directories and environment.
 
-`BASE_IMAGE` defaults to `toolchain`, so a plain build gives the same tools as before. Orbit runs
-on its own private Python under `/opt/orbit`, whatever the base: only `orbit` goes on `PATH`, so
-the agents' `python` and the tools their checks run are the base's, not orbit's. Orbit's Python
+`BASE_IMAGE` defaults to `toolchain`, so a plain build has the toolchains and all of orbit's tools.
+Orbit runs on its own private Python under `/opt/orbit`, whatever the base: only its launcher goes
+on `PATH`, so the agents' `python` and the tools their checks run are the base's, not orbit's. Orbit's Python
 runs isolated (`-I`) in the launcher, the glibc check and the healthchecks, so a `PYTHONPATH` or
 `PYTHONHOME` the base sets can't shadow orbit's locked packages or stop its interpreter, while
 the agents orbit starts still see them. Compose passes
 `BASE_IMAGE` from `ORBIT_BASE_IMAGE` (in `deploy/.env` or the shell), defaulting to `toolchain`;
-setting it to a developer image of your own, one that supplies git and the agent CLI, puts orbit
-on top of that toolchain instead.
+setting it to a developer image of your own, one that supplies git and your toolchains, puts orbit
+on top of that instead (see [Orbit on your own image](own-image.md)).
 
-The final stage works on any glibc Linux base, and installs nothing onto it but orbit: no git,
-agent CLI, curl, Node or uv, and no package manager runs. It sets up as root, even when the base
+The final stage works on any glibc Linux base, and runs no package manager on it. It puts
+`claude`, `kiro-cli` (with `kiro-cli-chat` and `kiro-cli-term`, together) and `uv` in
+`/usr/local/bin`, each only where the base has none of its own on `PATH`: a base's own copy is
+used, whatever its version. It mounts the `orbit-tools` stage for this rather than copying it in,
+so a tool the base already has adds nothing to the image. It can't add git, which the base must
+supply. It sets up as root, even when the base
 ends as a user of its own, and ends as the build's `UID` and `GID`. A user the base already has
 with that `UID` is reused, as is a group with that `GID`, with their entries left as they are;
 otherwise it makes `orbit` for either. Either way `HOME` is `/home/orbit`, with orbit's

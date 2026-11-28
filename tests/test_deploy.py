@@ -721,9 +721,9 @@ def test_a_git_config_at_build_time_is_caught() -> None:
     assert "git config --system" in stages(edited)[-1].body
 
 
-def test_only_the_toolchain_stage_runs_a_package_manager() -> None:
+def test_only_the_toolchain_and_tools_stages_run_a_package_manager() -> None:
     using = [stage.name for stage in stages(CONTAINERFILE) if runs_package_manager(stage.body)]
-    assert using == ["toolchain"]
+    assert using == ["toolchain", "orbit-tools"]
 
 
 @pytest.mark.parametrize(
@@ -739,11 +739,39 @@ def test_a_package_manager_in_the_final_stage_is_caught(line: str) -> None:
     assert runs_package_manager(stages(f"{CONTAINERFILE}{line}\n")[-1].body)
 
 
-def kiro_install(containerfile: str) -> str:
-    """The toolchain stage's ``RUN`` that installs the Kiro CLI, on one line, or nothing."""
-    toolchain = next(stage for stage in stages(containerfile) if stage.name == "toolchain")
-    runs = [one_line(step.arguments) for step in instructions(toolchain.body)]
-    return next((run for run in runs if "kiro-cli" in run), "")
+TOOLS_BIN = "/opt/orbit-tools/bin"
+TOOLS_MOUNT = "/tmp/orbit-tools"
+TOOLS_RUN = f"--mount=type=bind,from=orbit-tools,source={TOOLS_BIN},target={TOOLS_MOUNT}"
+TOOLS_INSTALL = re.compile(rf"install -D -m 755 -t {re.escape(TOOLS_BIN)} (?P<files>[^&;|]+)")
+ADDED_WHEN_MISSING = re.compile(
+    r"\{ command -v (?P<tool>[\w-]+) >/dev/null \|\| cp (?P<files>[^;}]+) /usr/local/bin/; \}"
+)
+ORBIT_TOOLS = {
+    "claude": {"claude"},
+    "kiro-cli": {"kiro-cli", "kiro-cli-chat", "kiro-cli-term"},
+    "uv": {"uv"},
+}
+UV_IMAGE = re.compile(
+    r"^COPY --from=ghcr\.io/astral-sh/uv:(?P<version>\S+) /uv (?P<target>\S+)$", re.M
+)
+
+
+def tool_install(containerfile: str, marker: str) -> str:
+    """The ``orbit-tools`` stage's ``RUN`` that mentions ``marker``, on one line, or nothing."""
+    runs = [
+        one_line(step.arguments)
+        for step in instructions(named_stage(containerfile, "orbit-tools").body)
+        if step.keyword == "RUN"
+    ]
+    return next((run for run in runs if marker in run), "")
+
+
+def installed_tools(install: str) -> set[str]:
+    """The names of the files ``install`` puts in the ``orbit-tools`` stage's bin directory."""
+    found = TOOLS_INSTALL.search(install)
+    return (
+        {posixpath.basename(path.strip('"')) for path in found["files"].split()} if found else set()
+    )
 
 
 def checks_before_unpacking(install: str) -> bool:
@@ -752,22 +780,73 @@ def checks_before_unpacking(install: str) -> bool:
     return "/stable/index.json" in install and -1 < checked < unpacked
 
 
-def test_the_toolchain_pins_the_kiro_cli_version_as_a_build_argument() -> None:
-    toolchain = next(stage for stage in stages(CONTAINERFILE) if stage.name == "toolchain")
-    assert re.search(r"^ARG KIRO_CLI_VERSION=\d+\.\d+\.\d+$", toolchain.body, re.M)
-    assert "/stable/${KIRO_CLI_VERSION}/" in kiro_install(CONTAINERFILE)
+def checks_before_installing(install: str) -> bool:
+    """Whether ``install`` checks Claude's binary against its release manifest before keeping it."""
+    checked, installed = install.find("sha256sum -c"), install.find(f"-t {TOOLS_BIN}")
+    return "/manifest.json" in install and -1 < checked < installed
 
 
-def test_the_toolchain_installs_kiros_binaries_on_path() -> None:
-    install = kiro_install(CONTAINERFILE)
-    installed = re.search(r"install -m 755 (?P<files>[^&;|]+) /usr/local/bin/", install)
-    assert installed
-    names = {posixpath.basename(path.strip('"')) for path in installed["files"].split()}
-    assert names == {"kiro-cli", "kiro-cli-chat", "kiro-cli-term"}
+def tools_runs(containerfile: str) -> list[str]:
+    """Each ``RUN`` in ``containerfile``'s last stage that mounts ``orbit-tools``, on one line."""
+    return [
+        one_line(step.arguments)
+        for step in final_instructions(containerfile)
+        if step.keyword == "RUN" and step.arguments.startswith(TOOLS_RUN)
+    ]
+
+
+def mounted_files(paths: str) -> set[str]:
+    """The names of the files among ``paths`` that come from the mounted ``orbit-tools`` stage."""
+    return {
+        posixpath.basename(path) for path in paths.split() if path.startswith(f"{TOOLS_MOUNT}/")
+    }
+
+
+def tools_added(containerfile: str) -> dict[str, set[str]]:
+    """The files the last stage copies from ``orbit-tools`` for each tool the base lacks, by tool.
+
+    Only files from the mounted ``orbit-tools`` stage count, and only in the ``RUN`` that mounts it.
+    """
+    return {
+        found["tool"]: mounted_files(found["files"])
+        for run in tools_runs(containerfile)
+        for found in ADDED_WHEN_MISSING.finditer(run)
+    }
+
+
+def test_the_tools_stage_pins_claude_and_kiro_as_build_arguments() -> None:
+    body = named_stage(CONTAINERFILE, "orbit-tools").body
+    assert re.search(r"^ARG CLAUDE_CODE_VERSION=\d+\.\d+\.\d+$", body, re.M)
+    assert re.search(r"^ARG KIRO_CLI_VERSION=\d+\.\d+\.\d+$", body, re.M)
+    assert "/claude-code-releases/${CLAUDE_CODE_VERSION}" in tool_install(CONTAINERFILE, "claude")
+    assert "/stable/${KIRO_CLI_VERSION}/" in tool_install(CONTAINERFILE, "kiro-cli")
+
+
+def test_the_tools_stage_installs_claude_and_kiros_binaries_in_its_bin_directory() -> None:
+    assert installed_tools(tool_install(CONTAINERFILE, "claude-code-releases")) == {"claude"}
+    assert installed_tools(tool_install(CONTAINERFILE, "kiro-cli")) == ORBIT_TOOLS["kiro-cli"]
+
+
+def test_the_tools_stage_takes_kiros_static_musl_build_on_both_architectures() -> None:
+    install = tool_install(CONTAINERFILE, "kiro-cli")
+    assert "package=kirocli-x86_64-linux-musl.zip" in install
+    assert "package=kirocli-aarch64-linux-musl.zip" in install
+
+
+def test_the_tools_stage_copies_the_same_uv_as_the_bundle_into_its_bin_directory() -> None:
+    tools = UV_IMAGE.search(named_stage(CONTAINERFILE, "orbit-tools").body)
+    bundle = UV_IMAGE.search(bundle_stage(CONTAINERFILE))
+    assert tools and bundle
+    assert tools["target"] == f"{TOOLS_BIN}/uv"
+    assert tools["version"] == bundle["version"]
 
 
 def test_the_kiro_archive_is_checked_against_kiros_index_before_it_is_unpacked() -> None:
-    assert checks_before_unpacking(kiro_install(CONTAINERFILE))
+    assert checks_before_unpacking(tool_install(CONTAINERFILE, "kiro-cli"))
+
+
+def test_claudes_binary_is_checked_against_its_release_manifest_before_it_is_kept() -> None:
+    assert checks_before_installing(tool_install(CONTAINERFILE, "claude-code-releases"))
 
 
 @pytest.mark.parametrize(
@@ -780,11 +859,64 @@ def test_the_kiro_archive_is_checked_against_kiros_index_before_it_is_unpacked()
 def test_an_unchecked_kiro_archive_is_caught(old: str, new: str) -> None:
     edited = CONTAINERFILE.replace(old, new)
     assert edited != CONTAINERFILE
-    assert not checks_before_unpacking(kiro_install(edited))
+    assert not checks_before_unpacking(tool_install(edited, "kiro-cli"))
 
 
-def test_a_toolchain_without_kiro_has_no_install() -> None:
-    assert kiro_install("FROM python:3.14-slim AS toolchain\nRUN true\n") == ""
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("sha256sum -c", "cat"),
+        ("/manifest.json", "/checksums.txt"),
+    ],
+)
+def test_an_unchecked_claude_binary_is_caught(old: str, new: str) -> None:
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
+    assert not checks_before_installing(tool_install(edited, "claude-code-releases"))
+
+
+def test_a_tools_stage_without_the_tool_has_no_install() -> None:
+    edited = "FROM python:3.14-slim AS orbit-tools\nRUN true\n"
+    assert tool_install(edited, "kiro-cli") == ""
+    assert installed_tools(tool_install(edited, "kiro-cli")) == set()
+
+
+def test_the_toolchain_leaves_the_agent_clis_and_uv_to_the_tools_stage() -> None:
+    steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
+    used = " ".join(f"{step.keyword} {step.arguments}" for step in steps)
+    assert not [marker for marker in ("claude", "kiro", "astral-sh/uv") if marker in used]
+
+
+def test_the_final_stage_adds_each_tool_only_where_the_base_has_none_of_its_own() -> None:
+    assert tools_added(CONTAINERFILE) == ORBIT_TOOLS
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "missing"),
+    [
+        (" || cp ", "; cp ", "claude"),
+        ("command -v uv >/dev/null || ", "", "uv"),
+        ("from=orbit-tools,", "from=toolchain,", "kiro-cli"),
+    ],
+)
+def test_a_tool_copied_regardless_or_never_is_caught(old: str, new: str, missing: str) -> None:
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
+    assert missing not in tools_added(edited)
+
+
+def test_kiros_binaries_copied_apart_are_caught() -> None:
+    edited = CONTAINERFILE.replace(f"{TOOLS_MOUNT}/kiro-cli-chat ", "")
+    assert edited != CONTAINERFILE
+    assert tools_added(edited)["kiro-cli"] == {"kiro-cli", "kiro-cli-term"}
+
+
+def test_the_final_stage_mounts_the_tools_rather_than_copying_them_into_a_layer() -> None:
+    assert "COPY --from=orbit-tools" not in stages(CONTAINERFILE)[-1].body
+
+
+def test_the_own_image_doc_builds_the_tools_stage_under_its_own_name() -> None:
+    assert "--target orbit-tools -t orbit-tools ." in OWN_IMAGE_DOC
 
 
 def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:
@@ -830,6 +962,12 @@ def example_steps(doc: str) -> list[Instruction]:
 def repeated_steps(containerfile: str) -> list[Instruction]:
     """The final stage instructions of ``containerfile`` the example repeats: all but its checks."""
     return [step for step in final_instructions(containerfile) if not checks_base(step)]
+
+
+def test_the_smoke_script_runs_each_of_orbits_tools_on_every_base() -> None:
+    smoke = SMOKE.read_text()
+    assert 'for tool in claude kiro-cli uv; do "$tool" --version' in smoke
+    assert 'check_tools "$image" || return 1' in smoke
 
 
 def test_the_smoke_script_is_executable() -> None:
