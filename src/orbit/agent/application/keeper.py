@@ -19,6 +19,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
 )
 from orbit.agent.application.storage_halt import Halting, written
+from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes
 from orbit.agent.domain.refusals import STOPPING, Refused, reason
 from orbit.agent.domain.reviews import LaneSnapshot
@@ -40,6 +41,7 @@ from orbit.agent.domain.sessions import (
     openable,
     record_name,
     renamable,
+    save_autopilot,
     save_depth_notes,
     session_name,
     stored_summary,
@@ -183,7 +185,8 @@ class Contents:
     coder's tree for merges to resume, in the order it lands, its ``reviews``' state, if any, what
     its agents have ``spent`` in all, the ``planner_notes`` its planner is still to hear and
     what it has heard of its depth (``planner_depth_notes``), the depth it picks for its
-    planner (``planner_depth``; none for its role's), the ``copies`` its conversational roles
+    planner (``planner_depth``; none for its role's), the auto depth's state (``autopilot``),
+    the ``copies`` its conversational roles
     work in, by role, the ``consultations`` pending, the number of the
     last asked (``last_consultation``), the number of the last of its agents'
     calls held for approval (``last_tool_call``), the highest id handed out to one of its tasks
@@ -199,6 +202,7 @@ class Contents:
     planner_notes: tuple[str, ...] = ()
     planner_depth_notes: DepthNotes = NOTHING_HEARD
     planner_depth: PlannerDepth | None = None
+    autopilot: AutoState = NO_AUTO
     copies: Mapping[str, SavedCopy] = field(default_factory=dict)
     consultations: tuple[SavedConsultation, ...] = ()
     last_consultation: int = 0
@@ -366,6 +370,7 @@ class SessionKeeper:
             planner_notes=contents.planner_notes,
             planner_depth_notes=save_depth_notes(contents.planner_depth_notes),
             planner_depth=contents.planner_depth,
+            autopilot=save_autopilot(contents.autopilot),
             tasks=contents.tasks,
             waiting=contents.waiting,
             reviews=contents.reviews,

@@ -9,6 +9,7 @@ from orbit.agent.domain.autopilot import (
     PHASE_CAP,
     AcceptDrafts,
     AutoDecision,
+    AutoState,
     CarriedTurns,
     CarryOn,
     EndedTurn,
@@ -23,8 +24,11 @@ from orbit.agent.domain.autopilot import (
     disarm_goal,
     end_turn,
     hear_message,
+    hold_goal,
     mark_done,
     refuse_finish_goal,
+    reopen_auto,
+    run_goal,
     word_done,
     word_phase,
     word_stopped,
@@ -93,6 +97,34 @@ def test_the_landed_part_is_left_out_when_nothing_landed() -> None:
 def test_the_failed_part_is_left_out_when_nothing_failed() -> None:
     note = word_phase(3, [task("1", "completed"), task("2", "completed")])
     assert note == f"Phase 3 has finished. Landed: Task 1; Task 2. {CHECK}"
+
+
+def test_a_held_goal_wakes_nothing_and_ends_nothing_until_the_session_runs() -> None:
+    for goal in (Goal(1, 1, armed=("1",)), Goal(1, summary="Built.")):
+        assert decide_idle(hold_goal(goal), [task("1", "completed")]) is None
+
+
+def test_a_held_goal_once_run_again_wakes_the_planner_as_it_would_have() -> None:
+    goal = run_goal(hold_goal(Goal(1, 1, armed=("1",))))
+    decision = decide_idle(goal, [task("1", "completed")])
+    assert isinstance(decision, Wake) and decision.goal == Goal(2, 2, turn="wake_up")
+
+
+def test_holding_the_goal_awaits_no_wake_up_turn() -> None:
+    goal = hold_goal(Goal(1, armed=("1",), turn="wake_up"))
+    assert goal == Goal(1, armed=("1",), hold="until_run")
+
+
+def test_arming_tasks_releases_a_held_goal_and_arming_none_keeps_it_held() -> None:
+    held = hold_goal(Goal(1, armed=("1",)))
+    assert arm_goal(held, ["2"]) == Goal(1, armed=("1", "2"))
+    assert arm_goal(held, []) == held
+
+
+def test_reopening_holds_the_goal_and_carries_nothing_on() -> None:
+    carried = CarriedTurns(("2",), "Built.", stage="waiting")
+    reopened = reopen_auto(AutoState(Goal(1, armed=("1",)), carried))
+    assert reopened == AutoState(hold_goal(Goal(1, armed=("1",))), CarriedTurns(("2",), "Built."))
 
 
 def test_arming_adds_the_tasks_each_once_in_order() -> None:

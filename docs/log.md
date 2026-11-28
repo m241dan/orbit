@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+- The `auto` depth's goal is saved with the session, as `SessionRecord.autopilot` in session
+  format 38: the phase count, the count toward the cap, the tasks the wake-up waits for, whether
+  the goal was marked done and the cut-off turns' drafts. Reopening starts nothing; once the
+  session runs again and goes idle, the wake-up comes as it would have. Waits to carry on are
+  dropped, as runs' are ([The auto depth](planning/auto-depth.md),
+  [What a session holds](sessions/what-a-session-holds.md)).
+
 - The `auto` depth's pending carry-on now has one Domain owner, `CarriedTurns`: the cut-off
   turns' drafts, the summary one marked the goal done with, and where carrying them on stands,
   changed only by Domain rules. A message to the planner now keeps the held summary along with

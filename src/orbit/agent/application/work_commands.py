@@ -88,7 +88,7 @@ QueuedWork = RunTasks | FireTrigger | ReleaseHold
 class PlannerWait(Protocol):
     """The planner's wait to carry on a turn a usage limit or an outage cut off, as the work
     commands tell it what the user did: messaged a role, stopped the work, cancelled the turns
-    of some roles, changed the planner's depth, or reset a role's conversation."""
+    of some roles, changed the planner's depth, reset a role's conversation, or ran the tasks."""
 
     def hear_message(self, role: str) -> None: ...
 
@@ -99,6 +99,8 @@ class PlannerWait(Protocol):
     async def note_cancelled(self, roles: Collection[str]) -> None: ...
 
     def depth_changed(self) -> None: ...
+
+    def note_run(self) -> None: ...
 
 
 class _NoPlannerWait:
@@ -117,6 +119,9 @@ class _NoPlannerWait:
         """Do nothing."""
 
     def depth_changed(self) -> None:
+        """Do nothing."""
+
+    def note_run(self) -> None:
         """Do nothing."""
 
 
@@ -380,6 +385,7 @@ class WorkCommands:
                 self._parts.lanes.kick_for(task.role)
             case RunTasks():
                 await self._parts.turns.run_tasks()
+                self._parts.wait.note_run()
             case ReleaseHold():
                 await self._held().release()
             case _:

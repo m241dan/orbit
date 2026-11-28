@@ -108,8 +108,10 @@ again, in place of the wait before. Meanwhile there's one wait at a time, and:
   neither conversation; the messages and other turns waiting stay, and start after the reset,
   in their places; resetting another role's
   conversation leaves the wait as it is;
-- switching sessions, quitting, or changing the depth away from `auto` drops the wait, the
-  remembered drafts and the held summary, as runs' waits are dropped.
+- switching sessions or quitting drops the wait, as runs' waits are dropped, and saves the
+  remembered drafts and the held summary with the session (see [Switching sessions and
+  quitting](#switching-sessions-and-quitting)); changing the depth away from `auto` drops the
+  wait, the remembered drafts and the held summary.
 
 At every other depth a cut-off turn ends in error as before, and nothing carries on.
 
@@ -142,8 +144,9 @@ runaway run](#stopping-a-runaway-run)).
 
 - `ctrl+s` disarms the wake-up; the next `auto` turn that accepts drafts arms it again, and the
   phase count carries on.
-- Changing the depth away from `auto`, switching sessions and resetting the planner's
-  conversation forget the goal: nothing is armed, and phases count from 1 again.
+- Changing the depth away from `auto` and resetting the planner's conversation forget the goal:
+  nothing is armed, and phases count from 1 again. Switching sessions and quitting save it with
+  the session instead.
 
 ### Ending the goal
 
@@ -183,5 +186,22 @@ far and an empty summary, and nothing is armed, so orbit doesn't wake the planne
 itself. Your next message carries on: its turn's drafts are accepted and run and arm the wake-up
 again, the phase count going on from where it was and the count toward the cap starting afresh.
 The cap, `PHASE_CAP`, is in `orbit.agent.domain.autopilot`.
+
+## Switching sessions and quitting
+
+The goal is saved with the session, as its record's `autopilot` (see [What a session
+holds](../sessions/what-a-session-holds.md)): the phase count and the count toward the cap, the
+tasks the wake-up waits for, whether the planner marked the goal done, and the cut-off turns'
+drafts and held summary. A stop leaves nothing armed, so a session saved after auto stopped
+reopens stopped. The session is saved after each `auto` planner turn, and as it's switched away
+from or orbit quits; at any other depth there's no goal, and nothing is saved for it.
+
+Reopening the session starts nothing, as with runs: the wake-up, or the end of a goal marked
+done, is held until the session runs again, by `ctrl+r` or by an `auto` turn, such as one
+answering your message, having drafts accepted. Once it runs and goes idle with the tasks the
+wake-up waits for ended, the wake-up comes as it would have, counting on from the saved phases:
+`Phase 2 has finished. …`. A task the wake-up waited for that's since been removed counts as
+ended. A wait to carry on a cut-off turn isn't saved: the next planner turn that completes, such
+as one answering your message, accepts the remembered drafts.
 
 The [auto depth plan](../plans/00056-feature-auto-depth.md) records the requirements.

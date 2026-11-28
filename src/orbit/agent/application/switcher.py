@@ -4,9 +4,9 @@ another, or a new one, in place of the one open."""
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import assert_never
+from typing import Protocol, assert_never
 
 from orbit.agent.application.connection import to_everyone
 from orbit.agent.application.conversation_seats import ConversationSeats
@@ -25,6 +25,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.domain.activity import Activity, switch_refusal
+from orbit.agent.domain.autopilot import NO_AUTO, AutoState
 from orbit.agent.domain.board import interrupted
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot, PlannerSnapshot
@@ -35,6 +36,7 @@ from orbit.agent.domain.sessions import (
     SessionRecord,
     drop_removed_tasks,
     dropped_notes,
+    load_autopilot,
     load_planner_notes,
     resumed_notes,
     reviews_cancelled_at_upgrade,
@@ -67,6 +69,28 @@ def _stopped(saved: Sequence[TaskState], now: Sequence[TaskState]) -> list[str]:
     return [task.id for task, was in zip(now, saved, strict=True) if task != was]
 
 
+class AutoHolder(Protocol):
+    """What holds the auto depth's state: its ``state`` to save, and :meth:`restore`, which takes
+    on the state a session opened saved."""
+
+    @property
+    def state(self) -> AutoState: ...
+
+    def restore(self, state: AutoState) -> None: ...
+
+
+class _NoAuto:
+    """Holds no auto state."""
+
+    @property
+    def state(self) -> AutoState:
+        """No goal."""
+        return NO_AUTO
+
+    def restore(self, state: AutoState) -> None:
+        """Do nothing."""
+
+
 @dataclass(frozen=True)
 class SwitchParts:
     """What a switch replaces the contents of: the ``keeper`` saving the session, its ``tasks``,
@@ -77,7 +101,8 @@ class SwitchParts:
     holding the sessions given, which ``broadcast`` sends every listening connection, in the
     catalog, whenever they change; and
     ``switching``, called as a switch is no longer refused, just before the session open is
-    another, with whether the session left stays saved."""
+    another, with whether the session left stays saved; and the ``autopilot`` holding the auto
+    depth's state."""
 
     keeper: SessionKeeper
     tasks: Tasks
@@ -90,6 +115,7 @@ class SwitchParts:
     broadcast: Callable[[WorkspaceEntry], Awaitable[None]]
     switching: Callable[[bool], None]
     tool_calls: ToolCallApprovals
+    autopilot: AutoHolder = field(default_factory=_NoAuto)
 
 
 class SessionSwitcher:
@@ -206,6 +232,7 @@ class SessionSwitcher:
             planner_notes=self._parts.seats.notes,
             planner_depth_notes=self._parts.seats.depth_notes,
             planner_depth=self._settings.depth,
+            autopilot=self._parts.autopilot.state,
             copies=self._parts.seats.copies,
             consultations=self._parts.seats.consultations,
             last_consultation=self._parts.seats.last_consultation,
@@ -340,16 +367,19 @@ class SessionSwitcher:
     def _hold(self, tasks: tuple[TaskState, ...], record: SessionRecord | None) -> None:
         """Hold a session's ``tasks`` and what else its ``record`` holds, if it has one: its
         roles' conversations, reviews, the work waiting in the tree, the notes its planner is
-        still to hear, its roles' copies and its consultations pending, numbering its tasks and its
-        agents' calls held for approval on from its own; with no fix counts."""
+        still to hear, its roles' copies, its consultations pending and the auto depth's state,
+        numbering its tasks and its agents' calls held for approval on from its own; with no fix
+        counts."""
         parts = self._parts
         self._replace_board(tasks, record)
         self._hold_waiting(record.waiting if record else ())
         if record is None:
             parts.seats.replace({})
             parts.tool_calls.replace(0)
+            parts.autopilot.restore(NO_AUTO)
         else:
             parts.tool_calls.replace(record.last_tool_call)
+            parts.autopilot.restore(load_autopilot(record))
             parts.seats.replace(
                 record.conversations,
                 load_planner_notes(record),

@@ -18,6 +18,7 @@ from orbit.agent.domain.autopilot import (
     AcceptDrafts,
     AutoDecision,
     AutoStart,
+    AutoState,
     CarriedTurns,
     CarryOn,
     EndedTurn,
@@ -40,8 +41,10 @@ from orbit.agent.domain.autopilot import (
     end_turn,
     find_answering_runtime,
     hear_message,
+    hold_goal,
     mark_done,
     queue_carried,
+    run_goal,
     settle_carried,
     wait_carried,
     word_accepted,
@@ -107,6 +110,10 @@ def _fetch_no_usage() -> UsageChanged | None:
     return None
 
 
+async def _save_nothing() -> None:
+    """Save nothing."""
+
+
 def _word_stop(stop: StopAuto) -> tuple[Notice, AutoEnded]:
     """The notice and the event saying auto stopped as ``stop`` says."""
     notice = Notice(message=word_stopped(stop.outcome, stop.phases))
@@ -122,7 +129,8 @@ class AutopilotParts:
     turn of its own, ``drop_carry_ons``, which drops those turns still waiting in the planner's
     line, returning whether there were any, ``pause``, which times its waits, ``usage``, the
     usage limits fetched last, if any, each runtime's ``outages``, the runs' backoff its
-    waits share, and ``announce``, which publishes an event without blocking."""
+    waits share, ``announce``, which publishes an event without blocking, and ``save``, which
+    saves the session."""
 
     board: TaskBoard
     handle: HandleCommand
@@ -136,6 +144,7 @@ class AutopilotParts:
     usage: Callable[[], UsageChanged | None] = _fetch_no_usage
     outages: Outages = field(default_factory=Outages)
     announce: Callable[[Event], None] = _post_nowhere
+    save: Callable[[], Awaitable[None]] = _save_nothing
 
 
 class Autopilot:
@@ -165,7 +174,12 @@ class Autopilot:
     that completed planning nothing without marking the goal done; the next turn to have drafts
     accepted arms the wake-up again. :meth:`hold` disarms the wake-up, a message to the planner
     after the goal was marked done starts a new goal, and :meth:`drop`, a reset of the planner's
-    conversation and a depth changed away from ``auto`` forget the goal."""
+    conversation and a depth changed away from ``auto`` forget the goal.
+
+    Its :attr:`state` is saved with the session, after each auto turn too, and :meth:`restore`d
+    as the session reopens, starting nothing: the wake-up is held until the session runs again,
+    as :meth:`note_run` says or a turn's drafts are accepted, and :meth:`close` holds it too, so
+    the session saved as orbit closes keeps the goal."""
 
     def __init__(self, parts: AutopilotParts) -> None:
         self._parts = parts
@@ -188,6 +202,7 @@ class Autopilot:
         await self._carry_out(decision, turn.error)
         if depth == "auto":
             await self._end_turn(turn, decision)
+            await self._parts.save()
 
     async def _end_turn(self, turn: EndedTurn, decision: AutoDecision) -> None:
         """Note on the goal that ``turn`` ended, ``decision`` saying what became of its drafts,
@@ -274,11 +289,25 @@ class Autopilot:
         self._goal = Goal()
 
     async def close(self) -> None:
-        """Drop the wait, the drafts and summary remembered and the goal, and wait for the wait
-        to stop, starting none from then on."""
-        self._carried = drop_carried(self._carried)
-        self._goal = Goal()
+        """Cancel the wait and hold the wake-up, keeping the drafts and summary remembered and
+        the goal for the session to save, and wait for the wait to stop, starting none from then
+        on."""
+        self._carried = cancel_carried(self._carried)
+        self._goal = hold_goal(self._goal)
         await self._wait.close()
+
+    @property
+    def state(self) -> AutoState:
+        """The goal and the cut-off turns carried, to save with the session."""
+        return AutoState(self._goal, self._carried)
+
+    def restore(self, state: AutoState) -> None:
+        """Take on ``state``, as the session saved with it opens, starting nothing."""
+        self._goal, self._carried = state.goal, state.carried
+
+    def note_run(self) -> None:
+        """Release the wake-up held as the session reopened, as the session runs again."""
+        self._goal = run_goal(self._goal)
 
     def note_idle(self) -> None:
         """Act on the session being idle, nothing running nor waiting on a merge hold: once the

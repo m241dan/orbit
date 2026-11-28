@@ -1,0 +1,69 @@
+"""The auto depth's state saved with a session: none without a goal, and what's saved read back
+as it was, its wake-up held until the session runs again."""
+
+import json
+from datetime import UTC, datetime
+
+from orbit.agent.domain.autopilot import (
+    NO_AUTO,
+    AutoState,
+    CarriedTurns,
+    Goal,
+    hold_goal,
+)
+from orbit.agent.domain.sessions import (
+    SavedAutopilot,
+    SessionRecord,
+    Unreadable,
+    load_autopilot,
+    parse_record,
+    record_json,
+    save_autopilot,
+)
+
+WHEN = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
+
+
+def record_with(autopilot: SavedAutopilot | None) -> SessionRecord:
+    """A record saving ``autopilot`` as the auto depth's state."""
+    return SessionRecord(id="s", name="s", created=WHEN, last_active=WHEN, autopilot=autopilot)
+
+
+def reread(record: SessionRecord) -> SessionRecord:
+    """``record`` written and read back, as a restart does."""
+    read = parse_record(record_json(record))
+    assert isinstance(read, SessionRecord)
+    return read
+
+
+def test_no_goal_and_nothing_carried_saves_no_auto_state() -> None:
+    assert save_autopilot(NO_AUTO) is None
+
+
+def test_a_goal_held_or_waiting_on_a_wake_up_with_nothing_else_saves_no_auto_state() -> None:
+    goal = hold_goal(Goal(turn="wake_up"))
+    assert save_autopilot(AutoState(goal, CarriedTurns(stage="waiting"))) is None
+
+
+def test_a_restart_keeps_the_phase_count_the_count_toward_the_cap_and_the_armed_tasks() -> None:
+    goal = Goal(2, 1, armed=("3", "4"), turn="wake_up")
+    carried = CarriedTurns(("5",), "Built.", stage="waiting")
+    record = reread(record_with(save_autopilot(AutoState(goal, carried))))
+    assert load_autopilot(record) == AutoState(
+        Goal(2, 1, armed=("3", "4"), hold="until_run"), CarriedTurns(("5",), "Built.")
+    )
+
+
+def test_a_goal_marked_done_is_saved_and_read_back_done() -> None:
+    record = reread(record_with(save_autopilot(AutoState(Goal(1, 1, summary="Built.")))))
+    assert load_autopilot(record).goal == Goal(1, 1, summary="Built.", hold="until_run")
+
+
+def test_a_record_without_auto_state_reads_as_no_goal() -> None:
+    assert load_autopilot(record_with(None)) == AutoState(hold_goal(Goal()))
+
+
+def test_a_record_with_a_negative_phase_count_is_unreadable() -> None:
+    data = json.loads(record_json(record_with(SavedAutopilot(finished=1))))
+    read = parse_record(json.dumps(data | {"autopilot": {"finished": -1}}))
+    assert isinstance(read, Unreadable) and read.reason.startswith("autopilot.finished")

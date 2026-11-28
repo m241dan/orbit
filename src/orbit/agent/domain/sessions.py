@@ -27,6 +27,7 @@ from pydantic import (
 )
 from pydantic_core import from_json
 
+from orbit.agent.domain.autopilot import AutoState, CarriedTurns, Goal, reopen_auto
 from orbit.agent.domain.consultations import RESTARTED
 from orbit.agent.domain.depth_notes import DepthNotes, PlannerNotes
 from orbit.agent.domain.endings import (
@@ -54,7 +55,7 @@ from orbit.protocol import (
     levels_of_tool_access,
 )
 
-FORMAT_VERSION = 37
+FORMAT_VERSION = 38
 """The version of the record format this orbit writes, and the newest it reads."""
 
 ROWS_VERSION = 34
@@ -418,7 +419,8 @@ def _find_changed_from(note: object) -> PlannerDepth | None:
 # without one heard a depth that isn't known. Version 36 changed nothing in an older record, but
 # its planner's depths may be ``autonomous``, which an older orbit can't read. Version 37 changed
 # nothing in an older record either, but its planner's depth may be ``auto``, which an older orbit
-# can't read.
+# can't read. Version 38 added the auto depth's state; an older record has none, as if no goal
+# were set.
 _MIGRATIONS: dict[int, Migration] = {
     1: _spent_by_tasks,
     2: _without_rounds,
@@ -456,6 +458,7 @@ _MIGRATIONS: dict[int, Migration] = {
     34: _mark_pending_depth_note,
     35: _unchanged,
     36: _unchanged,
+    37: _unchanged,
 }
 
 EMPTY_NAME = "A session needs a name."
@@ -529,6 +532,23 @@ class SavedDepthNotes(BaseModel):
         return self
 
 
+class SavedAutopilot(BaseModel):
+    """The auto depth's state as a session saves it: how many phases ``finished`` with a
+    wake-up, how many of them ``in_a_row`` toward the cap, the tasks the next wake-up waits for
+    (``armed``), the ``summary`` the planner marked the goal done with, if it did, and the drafts
+    the cut-off planner turns proposed (``carried``), with the summary one of them marked the
+    goal done with (``carried_summary``), if one did."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    finished: int = Field(default=0, ge=0)
+    in_a_row: int = Field(default=0, ge=0)
+    armed: tuple[str, ...] = ()
+    summary: str | None = None
+    carried: tuple[str, ...] = ()
+    carried_summary: str | None = None
+
+
 class SessionRecord(BaseModel):
     """A saved session ``id``, ``name``d by the user, with the settings each conversational role
     uses, by role (``role_settings``), the planner's for new tasks too, each one's conversation
@@ -562,6 +582,7 @@ class SessionRecord(BaseModel):
     planner_notes: tuple[str, ...] = ()
     planner_depth_notes: SavedDepthNotes = SavedDepthNotes()
     planner_depth: PlannerDepth | None = None
+    autopilot: SavedAutopilot | None = None
     tasks: tuple[TaskState, ...] = ()
     waiting: tuple[SavedWaiting, ...] = ()
     reviews: LaneSnapshot | None = None
@@ -590,6 +611,29 @@ def load_planner_notes(record: SessionRecord) -> PlannerNotes:
 def save_depth_notes(depth_notes: DepthNotes) -> SavedDepthNotes:
     """``depth_notes``, what the planner has heard of its depth, as a session saves it."""
     return SavedDepthNotes(heard=depth_notes.heard, pending=depth_notes.pending)
+
+
+def load_autopilot(record: SessionRecord) -> AutoState:
+    """The auto depth's state ``record`` saved, as its session reopens: its goal's wake-up held
+    until the session runs again."""
+    saved = record.autopilot or SavedAutopilot()
+    goal = Goal(saved.finished, saved.in_a_row, saved.armed, saved.summary)
+    return reopen_auto(AutoState(goal, CarriedTurns(saved.carried, saved.carried_summary)))
+
+
+def save_autopilot(state: AutoState) -> SavedAutopilot | None:
+    """The auto depth's ``state`` as a session saves it; none without a goal nor cut-off turns
+    carried, as at any depth but ``auto``."""
+    goal, carried = state.goal, state.carried
+    saved = SavedAutopilot(
+        finished=goal.finished,
+        in_a_row=goal.in_a_row,
+        armed=goal.armed,
+        summary=goal.summary,
+        carried=carried.drafts,
+        carried_summary=carried.summary,
+    )
+    return None if saved == SavedAutopilot() else saved
 
 
 @dataclass(frozen=True)

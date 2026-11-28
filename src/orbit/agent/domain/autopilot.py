@@ -206,6 +206,10 @@ PlannerTurn = Literal["prompted", "wake_up"]
 """The planner turn the goal waits on: a ``wake_up`` turn, as a phase finished, or one
 ``prompted`` otherwise."""
 
+GoalHold = Literal["live", "until_run"]
+"""Whether the goal's wake-up is ``live``, or held ``until_run``, as the session it was saved with
+was reopened or orbit is closing, until the session runs again."""
+
 CarryOnStage = Literal["none", "waiting", "queued"]
 """Where carrying on a planner turn a usage limit or an outage cut off stands: ``none`` is
 pending, its wait for the reset or the backoff is ``waiting``, or the turn carrying it on is
@@ -273,13 +277,15 @@ class Goal:
     """Where the auto depth's goal stands: how many phases ``finished`` with a wake-up, how many
     of them ``in_a_row`` since the user's last message or auto's last stop, the tasks auto
     accepted that the next wake-up waits for, ``armed``, in order, the ``summary`` the planner
-    marked the goal done with, if it did, and the planner ``turn`` it waits on."""
+    marked the goal done with, if it did, the planner ``turn`` it waits on, and whether its
+    wake-up is ``hold``, held until the session runs again."""
 
     finished: int = 0
     in_a_row: int = 0
     armed: tuple[str, ...] = ()
     summary: str | None = None
     turn: PlannerTurn = "prompted"
+    hold: GoalHold = "live"
 
 
 @dataclass(frozen=True)
@@ -312,9 +318,41 @@ IdleDecision = Wake | EndGoal | StopAuto
 """What orbit does as the session goes idle with a phase's tasks ended."""
 
 
+@dataclass(frozen=True)
+class AutoState:
+    """The auto depth's state, as a session saves it: where its ``goal`` stands, and the
+    ``carried`` cut-off planner turns."""
+
+    goal: Goal = Goal()
+    carried: CarriedTurns = NO_CARRIED
+
+
+NO_AUTO = AutoState()
+"""No goal, nor planner turn cut off and carried on."""
+
+
+def reopen_auto(state: AutoState) -> AutoState:
+    """``state`` as a session saved with it is reopened: the goal's wake-up held until the
+    session runs again, and nothing carrying on the cut-off turns, as waits aren't saved."""
+    return AutoState(hold_goal(state.goal), cancel_carried(state.carried))
+
+
 def arm_goal(goal: Goal, task_ids: Sequence[str]) -> Goal:
-    """``goal`` once auto accepted ``task_ids``, the next wake-up waiting for them too."""
-    return replace(goal, armed=tuple(dict.fromkeys((*goal.armed, *task_ids))))
+    """``goal`` once auto accepted ``task_ids``, the next wake-up waiting for them too, and no
+    longer held if any were accepted, as the session runs again."""
+    armed = tuple(dict.fromkeys((*goal.armed, *task_ids)))
+    return replace(goal, armed=armed, hold="live" if task_ids else goal.hold)
+
+
+def hold_goal(goal: Goal) -> Goal:
+    """``goal`` as the session it was saved with is reopened, or orbit closes: its wake-up held
+    until the session runs again, awaiting no wake-up turn, as none runs."""
+    return replace(goal, hold="until_run", turn="prompted")
+
+
+def run_goal(goal: Goal) -> Goal:
+    """``goal`` once the session runs again: its wake-up no longer held."""
+    return replace(goal, hold="live")
 
 
 def disarm_goal(goal: Goal) -> Goal:
@@ -376,7 +414,8 @@ def decide_idle(
     phase its armed tasks make; stop auto if none of the phase's tasks landed, or at the phase
     cap; or wake the planner with the note on that phase. None while a task waits, while the
     ``carried`` cut-off planner turns are carrying on, as the turn carrying them on decides
-    first, or with nothing armed and the goal not done."""
+    first, while the goal's wake-up is held until the session runs again, or with nothing armed
+    and the goal not done."""
     if is_carrying_on(carried) or not _is_due(goal, tasks):
         return None
     phases = goal.finished + 1 if goal.armed else goal.finished
@@ -408,9 +447,11 @@ def _is_landing_nothing(phase: Sequence[TaskState]) -> bool:
 
 
 def _is_due(goal: Goal, tasks: Sequence[TaskState]) -> bool:
-    """Whether ``goal`` has something armed or is done, and none of ``tasks`` waits."""
+    """Whether ``goal`` has something armed or is done, its wake-up not held, and none of
+    ``tasks`` waits."""
     pending = bool(goal.armed) or goal.summary is not None
-    return pending and not any(task.status in WAITING for task in tasks)
+    live = pending and goal.hold == "live"
+    return live and not any(task.status in WAITING for task in tasks)
 
 
 _STOPPED: Mapping[StopOutcome, str] = {

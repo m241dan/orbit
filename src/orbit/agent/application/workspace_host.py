@@ -445,9 +445,9 @@ class WorkspaceHost:
         self._work = self._work_lane()
         self._turns = self._work_turns()
         self._activity = self._session_activity()
+        self._autopilot = self._make_autopilot()
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()
-        self._autopilot = self._make_autopilot()
         self._commands = self._work_commands()
         self._handover = self._make_handover(parts.check_at_startup)
         self._greeting = self._host_greeting()
@@ -681,6 +681,7 @@ class WorkspaceHost:
             lambda entry: self.catalog_changed(entry),
             self._switching,
             self._tool_calls,
+            self._autopilot,
         )
         return SessionSwitcher(parts, self._settings, self._events, picking)
 
@@ -736,6 +737,7 @@ class WorkspaceHost:
             lambda: self.latest_usage(),
             self._outages,
             self._events.put_nowait,
+            self._save,
         )
         return Autopilot(parts)
 

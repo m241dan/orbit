@@ -9,7 +9,16 @@ from typing import get_args
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.limit_pause import LimitPause
-from orbit.agent.domain.autopilot import EndedTurn, StopOutcome, carry_on_note
+from orbit.agent.domain.autopilot import (
+    NO_CARRIED,
+    AutoState,
+    CarriedTurns,
+    EndedTurn,
+    Goal,
+    StopOutcome,
+    carry_on_note,
+    reopen_auto,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import RuntimeStop
@@ -101,9 +110,12 @@ async def no_wait(duration: timedelta) -> None:
     """Waits no time at all."""
 
 
-def phases(depth: PlannerDepth = "auto", pause: LimitPause | None = None) -> Phases:
+def phases(
+    depth: PlannerDepth = "auto", pause: LimitPause | None = None, saves: list[None] | None = None
+) -> Phases:
     """An autopilot with the planner at ``depth``, on a board with five of its drafts, titled
-    ``Task <n>``, its waits timed by ``pause``, or by the real clock if none is given."""
+    ``Task <n>``, its waits timed by ``pause``, or by the real clock if none is given, noting
+    each save of the session in ``saves``."""
     board = TaskBoard()
     for number in range(1, 6):
         board.add_draft(TaskSpec(prompt=f"Task {number}\n\nDo it."), PLANNER)
@@ -120,6 +132,10 @@ def phases(depth: PlannerDepth = "auto", pause: LimitPause | None = None) -> Pha
     async def post(event: Event) -> None:
         posted.append(event)
 
+    async def save() -> None:
+        if saves is not None:
+            saves.append(None)
+
     parts = AutopilotParts(
         board,
         handle,
@@ -130,6 +146,7 @@ def phases(depth: PlannerDepth = "auto", pause: LimitPause | None = None) -> Pha
         woken.append,
         pause=pause or LimitPause(),
         announce=announced.append,
+        save=save,
     )
     return Phases(Autopilot(parts), board, depths, posted, announced, woken)
 
@@ -301,13 +318,78 @@ async def test_leaving_the_session_forgets_the_goal() -> None:
     assert run.woken == []
 
 
-async def test_closing_forgets_the_goal() -> None:
+async def test_closing_keeps_the_goal_to_save_but_wakes_nothing() -> None:
     run = phases()
     await run.end("1", done="Built.")
     await run.autopilot.close()
     run.finish("1")
     run.autopilot.note_idle()
     assert (run.woken, run.announced) == ([], [])
+    assert run.autopilot.state.goal.armed == ("1",)
+    assert run.autopilot.state.goal.summary == "Built."
+
+
+async def test_an_auto_turn_ending_saves_the_session() -> None:
+    saves: list[None] = []
+    run = phases(saves=saves)
+    await run.end("1")
+    assert saves == [None]
+
+
+async def test_a_turn_ending_at_another_depth_doesnt_save_the_session() -> None:
+    saves: list[None] = []
+    run = phases("behaviour", saves=saves)
+    await run.end("1")
+    assert saves == []
+
+
+def reopened(goal: Goal, carried: CarriedTurns = NO_CARRIED) -> Phases:
+    """An autopilot whose session reopened with ``goal`` and ``carried`` saved, the tasks it
+    armed that are on its board accepted and pending."""
+    run = phases()
+    for task_id in goal.armed:
+        if task_id in {state.id for state in run.board.tasks}:
+            run.board.accept(task_id)
+    run.autopilot.restore(reopen_auto(AutoState(goal, carried)))
+    return run
+
+
+async def test_a_reopened_phase_wakes_nothing_until_the_session_runs_and_its_tasks_end() -> None:
+    run = reopened(Goal(1, 1, armed=("3", "4")))
+    run.finish("3", "4")
+    run.autopilot.note_idle()
+    assert run.woken == []
+    run.autopilot.note_run()
+    run.autopilot.note_idle()
+    assert len(run.woken) == 1
+    assert run.woken[0].startswith("Phase 2 has finished. Landed: Task 3; Task 4.")
+
+
+async def test_a_session_reopened_after_finish_goal_doesnt_wake_on_opening() -> None:
+    run = reopened(Goal(1, 1, summary="Built."))
+    run.autopilot.note_idle()
+    assert (run.woken, run.announced) == ([], [])
+
+
+async def test_a_reopened_armed_task_since_removed_counts_as_ended() -> None:
+    run = reopened(Goal(1, 1, armed=("9",)))
+    run.autopilot.note_run()
+    run.autopilot.note_idle()
+    assert len(run.woken) == 1 and run.woken[0].startswith("Phase 2 has finished.")
+
+
+async def test_a_turns_drafts_accepted_after_reopening_release_the_held_wake_up() -> None:
+    run = reopened(Goal(1, 1, armed=("3",)))
+    await run.end("1")
+    run.finish("1", "3")
+    run.autopilot.note_idle()
+    assert len(run.woken) == 1 and run.woken[0].startswith("Phase 2 has finished.")
+
+
+async def test_a_reopened_sessions_carried_drafts_are_accepted_by_the_next_completed_turn() -> None:
+    run = reopened(Goal(1, 1), CarriedTurns(("1",)))
+    await run.end("2")
+    assert run.autopilot.state.goal.armed == ("1", "2")
 
 
 PHASE_CAP_NOTICE = "Auto stopped after 10 phases without a message from you; send one to carry on."

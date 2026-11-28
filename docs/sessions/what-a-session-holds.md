@@ -50,7 +50,13 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   yet, if there's one, so a restore reads which note that is rather than telling it by its wording
   (version 35; an older record's is the last of its notes worded as a change of depth, found once
   as it's read, and without one the depth it heard isn't known, so a restored conversation takes
-  the depth in effect as the one it heard).
+  the depth in effect as the one it heard);
+- at the `auto` depth, where its goal stands (version 38; an older record has none, as if no goal
+  were set): how many phases finished and how many of them in a row toward the cap, the tasks the
+  next wake-up waits for, the summary the planner marked the goal done with, if it did, and the
+  drafts of planner turns a limit or an outage cut off, with the summary one of them held. A
+  session with no goal saves none. The waits to carry on aren't saved, as runs' aren't; see [The
+  auto depth](../planning/auto-depth.md#switching-sessions-and-quitting).
 
 From version 34, the store keeps the record's tasks apart from the rest of it, each in a row of
 its own in the `session_tasks` table, at its place in run order; an older record holds its tasks

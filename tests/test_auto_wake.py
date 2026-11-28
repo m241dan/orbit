@@ -6,17 +6,24 @@ import asyncio
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.autopilot import FINISH_GOAL_REFUSAL
+from orbit.agent.domain.sessions import SavedAutopilot
 from orbit.protocol import (
     PLANNER,
+    ActivateSession,
     AutoEnded,
     Event,
+    NewSession,
     Notice,
+    RunTasks,
     SendMessage,
     SetPlannerDepth,
+    TaskSpec,
+    TaskState,
     TurnEndReason,
 )
 from tests.agent_fakes import (
     Call,
+    FakeStore,
     Script,
     ScriptedLauncher,
     chats,
@@ -31,6 +38,7 @@ from tests.agent_fakes import (
     session_for,
     settled,
 )
+from tests.session_builders import opened, saved, store_with, switching
 from tests.waiting import eventually
 
 PHASE_1 = "Phase 1 has finished. Landed: Add the flag; Document it."
@@ -130,4 +138,48 @@ async def test_finish_goal_at_another_depth_is_refused() -> None:
     await send(session, SendMessage(agent=PLANNER, text="Add a fast flag."))
     await events_until(session, idle(PLANNER))
     assert replies == [Reply(FINISH_GOAL_REFUSAL, is_error=True)]
+    await session.close()
+
+
+def armed_session(**autopilot: object) -> FakeStore:
+    """A store holding the session ``auth``, saved at the auto depth with tasks 3 and 4 pending
+    and the auto state ``autopilot``."""
+    tasks = [
+        TaskState(id=task_id, task=TaskSpec(prompt=f"Task {task_id}\n\nDo it."), status="pending")
+        for task_id in ("3", "4")
+    ]
+    saved_auto = SavedAutopilot.model_validate(autopilot)
+    return store_with(saved("auth", *tasks, planner_depth="auto", autopilot=saved_auto))
+
+
+async def test_a_reopened_phase_starts_nothing_and_wakes_once_its_run_lands() -> None:
+    store = armed_session(finished=1, in_a_row=1, armed=["3", "4"])
+    session, launcher = switching(store, claims_done, claims_done, reviews=False)
+    launcher.planner_turns = [chats]
+    await opened(session, ActivateSession(session="auth"))
+    await settled()
+    assert launcher.launches == []
+    await send(session, RunTasks())
+    await eventually(lambda: len(woken(launcher)) == 1)
+    assert "Phase 2 has finished. Landed: Task 3; Task 4." in woken(launcher)[0]
+    await session.close()
+
+
+async def test_a_session_reopened_after_finish_goal_doesnt_wake() -> None:
+    store = armed_session(finished=1, in_a_row=1, summary="Built.")
+    session, launcher = switching(store, reviews=False)
+    events = await opened(session, ActivateSession(session="auth"))
+    await settled()
+    assert launcher.launches == []
+    assert [e for e in events if isinstance(e, AutoEnded)] == []
+    await session.close()
+
+
+async def test_switching_away_saves_the_phase_count_and_the_armed_tasks() -> None:
+    store = armed_session(finished=1, in_a_row=1, armed=["3", "4"])
+    session, _ = switching(store, reviews=False)
+    await opened(session, ActivateSession(session="auth"))
+    await opened(session, NewSession())
+    left = next(record for record in store.saved if record.id == "auth")
+    assert left.autopilot == SavedAutopilot(finished=1, in_a_row=1, armed=("3", "4"))
     await session.close()
