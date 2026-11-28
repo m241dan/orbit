@@ -9,6 +9,7 @@ starts, and removed once it ends. Configs a crash left behind are swept away a d
 import contextlib
 import json
 import secrets
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -82,6 +83,94 @@ def kiro_agent_config(rules: str, launch: AgentLaunch) -> dict[str, Any]:
         "includeMcpJson": False,
         "tools": tools,
         "allowedTools": tools,
+    }
+
+
+# Kiro's V3 tool selectors and permission capabilities, from
+# https://kiro.dev/docs/cli/v3/agent-config/ and https://kiro.dev/docs/cli/v3/permissions/.
+READ_SELECTOR = "read"
+"""The selector of the tools that read and search files."""
+WRITE_SELECTOR = "write"
+"""The selector of the tools that create and edit files."""
+WEB_SELECTOR = "web"
+"""The selector of the tools that search the web and fetch from it."""
+BUILTIN_SELECTOR = "@builtin"
+"""The selector of every built-in tool, the web's included."""
+MCP_CAPABILITY = "mcp"
+"""The capability of calling an MCP server's tools."""
+FS_READ = "fs_read"
+"""The capability of reading files."""
+FS_WRITE = "fs_write"
+"""The capability of creating and editing files."""
+BUILTIN_CAPABILITY = "builtin"
+"""The capability of every built-in tool."""
+WEB_CAPABILITIES = ("web_fetch", "web_search")
+"""The capabilities of fetching from the web and searching it, which Kiro treats apart."""
+
+
+@dataclass(frozen=True)
+class AcpAccess:
+    """What a V3 agent may touch beyond orbit's tools: the tool ``selectors`` it's given, and the
+    capabilities its permissions ``allowed`` and ``denied``."""
+
+    selectors: tuple[str, ...] = ()
+    allowed: tuple[str, ...] = ()
+    denied: tuple[str, ...] = ()
+
+
+LEVEL_ACP_ACCESS: dict[WorkspaceLevel, AcpAccess] = {
+    "none": AcpAccess(),
+    "read": AcpAccess((READ_SELECTOR,), (FS_READ,)),
+    "write": AcpAccess((READ_SELECTOR, WRITE_SELECTOR), (FS_READ, FS_WRITE)),
+    "shell": AcpAccess((BUILTIN_SELECTOR,), (BUILTIN_CAPABILITY,)),
+}
+"""The access a V3 agent at each workspace level is given, with web access."""
+
+
+def grant_acp_access(settings: Settings) -> AcpAccess:
+    """The access a V3 agent with ``settings`` is given: its workspace level's, with the web's
+    selector and capabilities added if it has web access; at ``shell``, every built-in, with the
+    web's denied unless it has web access."""
+    level = LEVEL_ACP_ACCESS[settings.workspace_level]
+    if settings.workspace_level == "shell":
+        return level if settings.web else replace(level, denied=WEB_CAPABILITIES)
+    if not settings.web:
+        return level
+    return replace(
+        level,
+        selectors=(*level.selectors, WEB_SELECTOR),
+        allowed=(*level.allowed, *WEB_CAPABILITIES),
+    )
+
+
+def list_permission_rules(access: AcpAccess) -> list[dict[str, str]]:
+    """The V3 permission rules that allow and deny the capabilities ``access`` names."""
+    return [
+        *({"capability": capability, "effect": "allow"} for capability in access.allowed),
+        *({"capability": capability, "effect": "deny"} for capability in access.denied),
+    ]
+
+
+def kiro_acp_agent_config(rules: str, launch: AgentLaunch) -> dict[str, Any]:
+    """The V3 config of ``launch``'s Kiro agent, told orbit's ``rules`` and then its role's
+    instructions, connected to orbit's MCP server at the launch's URL with its agent's token, and
+    to no other, on the launch's model if it names one, given and allowed the orbit tools its
+    role is granted and the access its workspace level and web access give."""
+    granted = orbit_tool_grant(launch.tools).granted
+    access = grant_acp_access(launch.settings)
+    matches = [f"{SERVER}/{tool}" for tool in granted]
+    orbit_rules = [{"capability": MCP_CAPABILITY, "match": matches, "effect": "allow"}]
+    headers = {"Authorization": f"Bearer {launch.agent.token}"}
+    model = launch.settings.model
+    return {
+        "prompt": f"{rules}\n\n{launch.instructions}",
+        "mcpServers": {SERVER: {"url": launch.url, "headers": headers}},
+        "includeMcpJson": False,
+        **({"model": model} if model else {}),
+        "tools": [*(kiro_tool_name(tool) for tool in granted), *access.selectors],
+        "permissions": {
+            "rules": [*(orbit_rules if granted else []), *list_permission_rules(access)]
+        },
     }
 
 

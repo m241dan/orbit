@@ -17,6 +17,7 @@ from orbit.agent.domain.agents import Agent
 from orbit.agent.external.kiro_agents import (
     READ_ONLY_BUILTINS,
     KiroAgentFiles,
+    kiro_acp_agent_config,
     kiro_agent_config,
 )
 from orbit.protocol import Settings, WorkspaceLevel
@@ -38,6 +39,37 @@ def config(
     instructions = "The role's instructions."
     launch = AgentLaunch(AGENT, URL, "Go.", settings, ".", instructions, tools, "workspace-1")
     return kiro_agent_config("The rules.", launch)
+
+
+def acp_config(
+    level: WorkspaceLevel = "none",
+    web: bool = False,
+    tools: tuple[str, ...] = ("get_task", "complete_task"),
+    model: str | None = None,
+) -> dict[str, Any]:
+    """The V3 config of a Kiro agent at workspace ``level``, with ``web`` access or not, on
+    ``model``, whose role is granted orbit's ``tools``."""
+    settings = Settings(workspace_level=level, web=web, model=model)
+    launch = AgentLaunch(AGENT, URL, "Go.", settings, ".", "Instructions.", tools, "workspace-1")
+    return kiro_acp_agent_config("The rules.", launch)
+
+
+ORBIT_RULE = {
+    "capability": "mcp",
+    "match": ["orbit/get_task", "orbit/complete_task"],
+    "effect": "allow",
+}
+"""The rule that allows the orbit tools ``acp_config`` grants by default."""
+
+
+def allow(capability: str) -> dict[str, str]:
+    """The V3 rule that allows ``capability``."""
+    return {"capability": capability, "effect": "allow"}
+
+
+def deny(capability: str) -> dict[str, str]:
+    """The V3 rule that denies ``capability``."""
+    return {"capability": capability, "effect": "deny"}
 
 
 def aged(path: Path, age: timedelta) -> Path:
@@ -167,3 +199,62 @@ def test_sweeping_skips_a_config_gone_before_it_is_looked_at(tmp_path: Path) -> 
 def test_sweeping_without_an_agents_directory_does_nothing(tmp_path: Path) -> None:
     KiroAgentFiles(tmp_path / "missing").sweep(NOW)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_v3_config_gives_only_the_roles_orbit_tools_at_no_level_without_web() -> None:
+    assert acp_config("none") == {
+        "prompt": "The rules.\n\nInstructions.",
+        "mcpServers": {"orbit": {"url": URL, "headers": {"Authorization": "Bearer secret"}}},
+        "includeMcpJson": False,
+        "tools": ["@orbit/get_task", "@orbit/complete_task"],
+        "permissions": {"rules": [ORBIT_RULE]},
+    }
+
+
+@pytest.mark.parametrize(
+    ("level", "web", "selectors", "rules"),
+    [
+        ("read", False, ["read"], [allow("fs_read")]),
+        ("write", False, ["read", "write"], [allow("fs_read"), allow("fs_write")]),
+        (
+            "shell",
+            False,
+            ["@builtin"],
+            [allow("builtin"), deny("web_fetch"), deny("web_search")],
+        ),
+        ("shell", True, ["@builtin"], [allow("builtin")]),
+        ("none", True, ["web"], [allow("web_fetch"), allow("web_search")]),
+        (
+            "read",
+            True,
+            ["read", "web"],
+            [allow("fs_read"), allow("web_fetch"), allow("web_search")],
+        ),
+        (
+            "write",
+            True,
+            ["read", "write", "web"],
+            [allow("fs_read"), allow("fs_write"), allow("web_fetch"), allow("web_search")],
+        ),
+    ],
+)
+def test_a_v3_config_adds_the_selectors_and_rules_its_level_and_web_access_give(
+    level: WorkspaceLevel, web: bool, selectors: list[str], rules: list[dict[str, str]]
+) -> None:
+    given = acp_config(level, web)
+    assert given["tools"] == ["@orbit/get_task", "@orbit/complete_task", *selectors]
+    assert given["permissions"] == {"rules": [ORBIT_RULE, *rules]}
+
+
+def test_a_v3_config_without_granted_orbit_tools_has_no_mcp_rule() -> None:
+    given = acp_config("read", tools=())
+    assert given["tools"] == ["read"]
+    assert given["permissions"] == {"rules": [allow("fs_read")]}
+
+
+def test_a_v3_config_runs_on_the_settings_model() -> None:
+    assert acp_config(model="claude-sonnet-4.5")["model"] == "claude-sonnet-4.5"
+
+
+def test_a_v3_config_without_a_model_leaves_kiro_to_choose() -> None:
+    assert "model" not in acp_config()

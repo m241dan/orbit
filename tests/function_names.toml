@@ -1565,6 +1565,7 @@ nouns = [
     "kept_groups",
     "kept_highlight",
     "kind",
+    "kiro_acp_agent_config",
     "kiro_agent_config",
     "kiro_args",
     "kiro_env",
