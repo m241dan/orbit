@@ -262,6 +262,12 @@ def arm_goal(goal: Goal, task_ids: Sequence[str]) -> Goal:
     return replace(goal, armed=tuple(dict.fromkeys((*goal.armed, *task_ids))))
 
 
+def disarm_goal(goal: Goal) -> Goal:
+    """``goal`` once the user stopped the work: no wake-up armed, the phase count and summary
+    carrying on."""
+    return replace(goal, armed=())
+
+
 def mark_done(goal: Goal, turn: EndedTurn, decision: AutoDecision) -> Goal:
     """``goal`` once ``turn`` ended, ``decision`` saying what became of its drafts: marked done
     with the summary it, or the cut-off turn it carried on, called ``finish_goal`` with, if it

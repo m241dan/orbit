@@ -80,6 +80,7 @@ verbs = [
     "describe",
     "detach",
     "diff",
+    "disarm",
     "discard",
     "disconnect",
     "discover",

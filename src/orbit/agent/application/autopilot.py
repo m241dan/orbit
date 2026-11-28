@@ -5,7 +5,7 @@ with the tasks it accepted ended, orbit wakes the planner for the next phase, sa
 done, or stops a runaway run."""
 
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol, assert_never
 
@@ -34,6 +34,7 @@ from orbit.agent.domain.autopilot import (
     decide_idle,
     decide_start,
     decide_started,
+    disarm_goal,
     end_turn,
     find_answering_runtime,
     hear_message,
@@ -244,7 +245,7 @@ class Autopilot:
     async def hold(self) -> None:
         """Cancel the wait and disarm the wake-up, as the user stops the work, saying so if
         there was a wait."""
-        self._goal = replace(self._goal, armed=())
+        self._goal = disarm_goal(self._goal)
         if self._forget():
             await self._parts.post(Notice(message=CARRY_ON_CANCELLED_NOTE))
 

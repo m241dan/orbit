@@ -2,6 +2,9 @@
 
 ## 2026-11-28
 
+- `ctrl+s` disarming the `auto` goal's wake-up is now the Domain rule `disarm_goal`, which
+  `Autopilot.hold` applies; behaviour is unchanged ([The auto depth](planning/auto-depth.md)).
+
 - At the `auto` depth, a planner turn that calls `finish_goal` marks the goal done only if it
   completes: one cut off by a usage limit or an outage holds the summary until the turn carrying
   it on completes, and one that ends otherwise marks nothing. While a cut-off turn waits to carry

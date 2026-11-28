@@ -18,6 +18,7 @@ from orbit.agent.domain.autopilot import (
     Wake,
     arm_goal,
     decide_idle,
+    disarm_goal,
     end_turn,
     hear_message,
     mark_done,
@@ -94,6 +95,11 @@ def test_the_failed_part_is_left_out_when_nothing_failed() -> None:
 
 def test_arming_adds_the_tasks_each_once_in_order() -> None:
     assert arm_goal(Goal(armed=("1", "2")), ("2", "3")) == Goal(armed=("1", "2", "3"))
+
+
+def test_disarming_clears_the_armed_tasks_and_keeps_the_phases_and_summary() -> None:
+    goal = Goal(finished=4, armed=("1", "2"), summary="Built.")
+    assert disarm_goal(goal) == Goal(finished=4, summary="Built.")
 
 
 LIMITED = RuntimeStop("claude", Failure("usage_limit"))
