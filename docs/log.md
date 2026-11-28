@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+- The `auto` depth's pending carry-on now has one Domain owner, `CarriedTurns`: the cut-off
+  turns' drafts, the summary one marked the goal done with, and where carrying them on stands,
+  changed only by Domain rules. A message to the planner now keeps the held summary along with
+  the remembered drafts, so the turn answering it marks the goal done if it completes, as `ctrl+s`
+  already did ([The auto depth](planning/auto-depth.md)).
+
 - In `auto`, a cut-off planner turn now holds the session's idle decisions until the turn
   carrying it on ends, not just until its wait ends, so a carry-on turn a halt keeps in the
   planner's line no longer lets a wake-up, or a stop, come before it

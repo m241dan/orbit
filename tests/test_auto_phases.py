@@ -429,6 +429,32 @@ async def test_a_done_turn_cut_off_ends_the_goal_once_after_the_carried_on_turn(
     assert len(run.woken) == 1
 
 
+async def test_a_message_keeps_a_cut_off_done_turns_summary_with_its_drafts() -> None:
+    run = phases()
+    await run.end("1")
+    run.finish("1")
+    run.autopilot.note_idle()
+    await run.cut_off("2", done="Built.")
+    run.autopilot.hear_message(PLANNER)
+    await run.end()
+    run.finish("2")
+    run.autopilot.note_idle()
+    assert run.ended() == [AutoEnded(outcome="done", phases=2, summary="Built.")]
+
+
+async def test_stopping_the_work_keeps_a_cut_off_done_turns_summary_with_its_drafts() -> None:
+    run = phases()
+    await run.end("1")
+    run.finish("1")
+    run.autopilot.note_idle()
+    await run.cut_off("2", done="Built.")
+    await run.autopilot.hold()
+    await run.end()
+    run.finish("2")
+    run.autopilot.note_idle()
+    assert run.ended() == [AutoEnded(outcome="done", phases=2, summary="Built.")]
+
+
 async def test_a_done_turn_that_was_cancelled_doesnt_mark_the_goal_done() -> None:
     run = phases()
     await run.end("1")

@@ -92,19 +92,24 @@ again, in place of the wait before. Meanwhile there's one wait at a time, and:
   is dropped too, and orbit, having said `The planner is carrying on now.`, says `The planner
   won't carry on after all: a turn of its ended first.`; the messages and other turns waiting
   stay. A turn cut off again drops nothing, and waits again in place of the wait before;
-- a message to the planner cancels the wait, and runs now; its turn accepts the remembered
-  drafts when it completes;
+- a message to the planner cancels the wait, and runs now; its turn takes up the cut-off turns
+  as the turn carrying them on would: when it completes it accepts the remembered drafts and,
+  if a cut-off turn called `finish_goal`, marks the goal done with its held summary, unless it
+  calls `finish_goal` itself. The drafts and the summary always go together: what keeps one
+  keeps the other, and what drops one drops the other;
 - `ctrl+s` stops the run as ever, and cancels the wait: `The planner won't carry on by itself.`;
+  the remembered drafts and held summary stay, as after a message;
 - `ctrl+x` ends the wait as a cancelled turn, which accepts nothing and says so;
-- resetting the planner's conversation ends the wait and drops the remembered drafts, along
+- resetting the planner's conversation ends the wait and drops the remembered drafts and the
+  held summary, along
   with a carry-on turn already waiting for the planner's lane, such as behind another role's
   turn in it, so nothing carries on the discarded conversation's turn in the fresh one; it's
   dropped as the reset starts, so the lane freeing while the reset is under way starts it on
   neither conversation; the messages and other turns waiting stay, and start after the reset,
   in their places; resetting another role's
   conversation leaves the wait as it is;
-- switching sessions, quitting, or changing the depth away from `auto` drops the wait and the
-  remembered drafts, as runs' waits are dropped.
+- switching sessions, quitting, or changing the depth away from `auto` drops the wait, the
+  remembered drafts and the held summary, as runs' waits are dropped.
 
 At every other depth a cut-off turn ends in error as before, and nothing carries on.
 
@@ -145,8 +150,9 @@ runaway run](#stopping-a-runaway-run)).
 The planner marks the goal done with `finish_goal(summary)` (see [The planner's
 drafts](drafts.md)), in a turn that completes. A turn that calls it and ends `cancelled`,
 `max_steps` or `error` marks nothing, as its drafts aren't accepted; one cut off by a usage
-limit or an outage holds the summary until the turn carrying it on ends, which marks the goal
-done if it completes and drops the summary otherwise. From then on orbit doesn't wake it. Once
+limit or an outage holds the summary, with its drafts, until the next planner turn that isn't
+cut off ends, the turn carrying it on or one answering your message, which marks the goal done
+if it completes and drops the summary otherwise. From then on orbit doesn't wake it. Once
 the session is idle, with the drafts accepted from the same turn run and ended, orbit says `Auto: the goal is done after 2
 phases.`, followed by the summary, and publishes `AutoEnded(outcome="done", phases=2,
 summary=…)` to the connections viewing the session (see [Conversations](../protocol/conversations.md)).

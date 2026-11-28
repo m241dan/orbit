@@ -7,7 +7,7 @@ done, or stops a runaway run."""
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Literal, Protocol, assert_never
+from typing import Protocol, assert_never
 
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.limit_pause import LimitPause
@@ -18,8 +18,8 @@ from orbit.agent.domain.autopilot import (
     AcceptDrafts,
     AutoDecision,
     AutoStart,
+    CarriedTurns,
     CarryOn,
-    CarryOnWait,
     EndedTurn,
     EndGoal,
     Goal,
@@ -29,16 +29,21 @@ from orbit.agent.domain.autopilot import (
     StopAuto,
     Wake,
     arm_goal,
+    cancel_carried,
     carry_on_note,
     decide_drafts,
     decide_idle,
     decide_start,
     decide_started,
     disarm_goal,
+    drop_carried,
     end_turn,
     find_answering_runtime,
     hear_message,
     mark_done,
+    queue_carried,
+    settle_carried,
+    wait_carried,
     word_accepted,
     word_done,
     word_stopped,
@@ -67,11 +72,6 @@ from orbit.protocol import (
 
 AUTO_COMMAND_ID = "auto"
 """The id the commands the auto depth sends are handled under."""
-
-CarryOnStage = Literal["none", "waiting", "queued"]
-"""Where carrying on a planner turn a usage limit or an outage cut off stands: ``none`` is
-pending, its wait for the reset or the backoff is ``waiting``, or the turn carrying it on is
-``queued`` in the planner's line, or running, until a planner turn ends."""
 
 HandleCommand = Callable[[AcceptTask | RunTasks, str], Awaitable[Disposition]]
 """Handles a work command, given its id, as the work commands do: returns whether it ran or was
@@ -147,13 +147,15 @@ class Autopilot:
 
     A turn a usage limit cut off waits until the reset, and one an outage cut off waits on the
     runs' backoff, then the planner carries on in a turn of its own; the cut-off turns' drafts
-    are remembered until a turn completes, which accepts them with its own, or fails otherwise,
-    which leaves them. One wait at a time: a turn cut off again replaces it, and a planner turn
-    that ends otherwise ends it, and drops a turn carrying on that a busy lane or a halt keeps
-    waiting in the planner's line, saying so, as it was said to be carrying on; a message to the
-    planner cancels it, as does :meth:`hold`, saying so, and :meth:`note_cancelled`, which ends
-    it as a cancelled turn; :meth:`drop`, a reset of the planner's conversation, a depth changed
-    away from ``auto`` and :meth:`close` drop it, with the drafts remembered.
+    are remembered, with the summary one marked the goal done with, until a turn completes,
+    which accepts them with its own, or fails otherwise, which leaves them. One wait at a time:
+    a turn cut off again replaces it, and a planner turn that ends otherwise ends it, and drops
+    a turn carrying on that a busy lane or a halt keeps waiting in the planner's line, saying
+    so, as it was said to be carrying on; a message to the planner cancels it, as does
+    :meth:`hold`, saying so, both keeping the drafts and the summary remembered, and
+    :meth:`note_cancelled`, which ends it as a cancelled turn; :meth:`drop`, a reset of the
+    planner's conversation, a depth changed away from ``auto`` and :meth:`close` drop it, with
+    the drafts and the summary remembered.
 
     The tasks accepted arm a wake-up: once :meth:`note_idle` finds them ended, the planner
     hears what landed and what failed in a turn of its own, the next phase; a turn
@@ -167,9 +169,8 @@ class Autopilot:
 
     def __init__(self, parts: AutopilotParts) -> None:
         self._parts = parts
-        self._carried: tuple[str, ...] = ()  # The drafts of the cut-off turns carried on.
         self._wait = Background(PLANNER, parts.post)  # Waits to carry on a cut-off turn.
-        self._stage: CarryOnStage = "none"  # Where carrying on a cut-off turn stands.
+        self._carried = CarriedTurns()  # The cut-off turns carried on, and where that stands.
         self._goal = Goal()  # The phases so far, the tasks armed, if done, the turn awaited.
 
     async def turn_ended(self, turn: EndedTurn) -> None:
@@ -180,10 +181,10 @@ class Autopilot:
         self._hear_from(turn)
         depth = self._parts.depth()
         drafts = {state.id for state in self._parts.board.drafts_of(PLANNER)}
-        decision = decide_drafts(turn, depth, drafts, self._carried)
+        decision = decide_drafts(turn, depth, drafts, self._carried.drafts)
         if depth == "auto":
-            self._goal = mark_done(self._goal, turn, decision)
-        await self._settle(decision)
+            self._goal = mark_done(self._goal, turn, decision, self._carried)
+        await self._settle(turn, decision)
         await self._carry_out(decision, turn.error)
         if depth == "auto":
             await self._end_turn(turn, decision)
@@ -199,14 +200,12 @@ class Autopilot:
         for event in _word_stop(ended):
             await self._parts.post(event)
 
-    async def _settle(self, decision: AutoDecision) -> None:
-        """Remember the drafts of a cut-off turn carrying on as ``decision`` says, or take over
-        from the wait and forget them."""
-        if isinstance(decision, CarryOn):
-            self._carried = decision.task_ids
-            return
-        await self._take_over()
-        self._carried = ()
+    async def _settle(self, turn: EndedTurn, decision: AutoDecision) -> None:
+        """Remember the drafts and the summary of ``turn``, cut off and carrying on, as
+        ``decision`` says, or take over from the wait and forget them."""
+        if not isinstance(decision, CarryOn):
+            await self._take_over()
+        self._carried = settle_carried(self._carried, turn, decision)
 
     async def _take_over(self) -> None:
         """End the wait and drop the turn carrying on waiting in the planner's line, as the turn
@@ -235,15 +234,15 @@ class Autopilot:
 
     def hear_message(self, role: str) -> None:
         """Cancel the wait, if ``role`` is the planner, as the user's message to it runs now
-        instead; the drafts remembered are still accepted once a turn completes. The message starts
-        the count of phases in a row afresh, and after the goal was marked done it starts a new
-        goal, its phases counted from 1 again."""
+        instead; the drafts and the summary remembered are still taken up once a turn completes.
+        The message starts the count of phases in a row afresh, and after the goal was marked
+        done it starts a new goal, its phases counted from 1 again."""
         if role == PLANNER:
             self._forget()
             self._goal = hear_message(self._goal)
 
     def reset(self, role: str) -> None:
-        """Drop the wait and the drafts remembered, if ``role`` is the planner, whose
+        """Drop the wait and the drafts and summary remembered, if ``role`` is the planner, whose
         conversation was reset, so nothing carries on the discarded conversation's turn."""
         if role == PLANNER:
             self.drop()
@@ -268,15 +267,16 @@ class Autopilot:
             self.drop()
 
     def drop(self) -> None:
-        """Drop the wait, the drafts remembered and the goal, as the session is left."""
-        self._forget()
-        self._carried = ()
+        """Drop the wait, the drafts and summary remembered and the goal, as the session is
+        left."""
+        self._wait.cancel()
+        self._carried = drop_carried(self._carried)
         self._goal = Goal()
 
     async def close(self) -> None:
-        """Drop the wait and the goal, and wait for the wait to stop, starting none from then
-        on."""
-        self._stage = "none"
+        """Drop the wait, the drafts and summary remembered and the goal, and wait for the wait
+        to stop, starting none from then on."""
+        self._carried = drop_carried(self._carried)
         self._goal = Goal()
         await self._wait.close()
 
@@ -286,8 +286,7 @@ class Autopilot:
         stop auto if the phase landed nothing or reached the phase cap, or wake the planner for
         the next phase; nothing at any depth but ``auto``, nor while a cut-off turn waits to
         carry on, its wait not ended or the turn carrying it on not ended."""
-        carry_on: CarryOnWait = "none" if self._stage == "none" else "waiting"
-        decision = decide_idle(self._goal, self._parts.board.tasks, carry_on)
+        decision = decide_idle(self._goal, self._parts.board.tasks, self._carried)
         if decision is not None and self._parts.depth() == "auto":
             self._carry_out_idle(decision)
 
@@ -311,7 +310,8 @@ class Autopilot:
     def _forget(self) -> bool:
         """Cancel the wait and stop counting the turn carrying on as pending; returns whether
         the wait hadn't ended."""
-        stage, self._stage = self._stage, "none"
+        stage = self._carried.stage
+        self._carried = cancel_carried(self._carried)
         self._wait.cancel()
         return stage == "waiting"
 
@@ -322,7 +322,7 @@ class Autopilot:
         at = self._resume_time(stop, error)
         await self._parts.post(Notice(message=word_waiting(stop, at)))
         started = self._wait.start(self._carry_on_at(at, carry_on_note(stop)))
-        self._stage = "waiting" if started else "none"
+        self._carried = (wait_carried if started else cancel_carried)(self._carried)
 
     def _resume_time(self, stop: RuntimeStop, error: str) -> datetime:
         """When the planner carries on the turn ``stop``, with ``error``, cut off, as the runs'
@@ -339,9 +339,9 @@ class Autopilot:
         try:
             await pause.sleep(max(timedelta(), at - pause.now()))
         except BaseException:
-            self._stage = "none"
+            self._carried = cancel_carried(self._carried)
             raise
-        self._stage = "queued"
+        self._carried = queue_carried(self._carried)
         await self._parts.post(Notice(message=CARRYING_ON_NOTE))
         self._parts.carry_on(note)
 

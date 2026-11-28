@@ -5,9 +5,11 @@ import pytest
 
 from orbit.agent.domain.autopilot import (
     FINISH_GOAL_REFUSAL,
+    NO_CARRIED,
     PHASE_CAP,
     AcceptDrafts,
     AutoDecision,
+    CarriedTurns,
     CarryOn,
     EndedTurn,
     EndGoal,
@@ -105,65 +107,91 @@ def test_disarming_clears_the_armed_tasks_and_keeps_the_phases_and_summary() -> 
 LIMITED = RuntimeStop("claude", Failure("usage_limit"))
 
 
+HELD = CarriedTurns(("2",), "Built.")
+
+
 @pytest.mark.parametrize(
-    ("goal", "turn", "decision", "marked"),
+    ("goal", "turn", "decision", "carried", "marked"),
     [
         (
             Goal(armed=("1",)),
             EndedTurn(PLANNER, "completed", (), done="Built."),
             LeaveDrafts(),
+            NO_CARRIED,
             Goal(armed=("1",), summary="Built."),
         ),
         (
             Goal(armed=("1",)),
             EndedTurn(PLANNER, "completed", ("2",), done="Built."),
             AcceptDrafts(("2",)),
+            NO_CARRIED,
             Goal(armed=("1",), summary="Built."),
         ),
         (
             Goal(armed=("1",)),
             EndedTurn(PLANNER, "completed", ()),
             LeaveDrafts(),
+            NO_CARRIED,
             Goal(armed=("1",)),
         ),
         (
             Goal(),
             EndedTurn(PLANNER, "error", ("2",), stop=LIMITED, done="Built."),
             CarryOn(LIMITED, ("2",)),
-            Goal(held="Built."),
+            NO_CARRIED,
+            Goal(),
         ),
         (
-            Goal(held="Built."),
+            Goal(),
             EndedTurn(PLANNER, "error", (), stop=LIMITED),
             CarryOn(LIMITED, ("2",)),
-            Goal(held="Built."),
+            HELD,
+            Goal(),
         ),
         (
-            Goal(held="Built."),
+            Goal(),
             EndedTurn(PLANNER, "completed", ()),
             AcceptDrafts(("2",)),
+            HELD,
             Goal(summary="Built."),
         ),
         (
-            Goal(held="Built."),
-            EndedTurn(PLANNER, "cancelled", ()),
-            LeaveDrafts("Not accepted."),
+            Goal(),
+            EndedTurn(PLANNER, "completed", (), done="Rebuilt."),
+            AcceptDrafts(("2",)),
+            HELD,
+            Goal(summary="Rebuilt."),
+        ),
+        (Goal(), EndedTurn(PLANNER, "cancelled", ()), LeaveDrafts("Not accepted."), HELD, Goal()),
+        (
+            Goal(),
+            EndedTurn(PLANNER, "cancelled", (), done="Built."),
+            LeaveDrafts(),
+            NO_CARRIED,
             Goal(),
         ),
-        (Goal(), EndedTurn(PLANNER, "cancelled", (), done="Built."), LeaveDrafts(), Goal()),
-        (Goal(), EndedTurn(PLANNER, "error", ("2",), done="Built."), LeaveDrafts(), Goal()),
+        (
+            Goal(),
+            EndedTurn(PLANNER, "error", ("2",), done="Built."),
+            LeaveDrafts(),
+            NO_CARRIED,
+            Goal(),
+        ),
     ],
 )
-def test_only_a_turn_that_completed_marks_the_goal_done_and_a_cut_off_one_holds_it(
-    goal: Goal, turn: EndedTurn, decision: AutoDecision, marked: Goal
+def test_only_a_turn_that_completed_marks_the_goal_done_with_its_or_the_carried_summary(
+    goal: Goal, turn: EndedTurn, decision: AutoDecision, carried: CarriedTurns, marked: Goal
 ) -> None:
-    assert mark_done(goal, turn, decision) == marked
+    assert mark_done(goal, turn, decision, carried) == marked
 
 
 def test_nothing_is_decided_while_a_cut_off_turn_waits_to_carry_on() -> None:
     goal = Goal(armed=("1",), summary="Built.")
-    assert decide_idle(goal, [task("1", "completed")], "waiting") is None
-    assert decide_idle(Goal(armed=("1",)), [task("1", "completed")], "waiting") is None
+    waiting = CarriedTurns(stage="waiting")
+    assert decide_idle(goal, [task("1", "completed")], waiting) is None
+    assert decide_idle(Goal(armed=("1",)), [task("1", "completed")], waiting) is None
+    queued = CarriedTurns(stage="queued")
+    assert decide_idle(Goal(armed=("1",)), [task("1", "completed")], queued) is None
 
 
 @pytest.mark.parametrize(
@@ -240,10 +268,6 @@ def test_a_message_resets_the_phases_in_a_row_and_the_wake_up_awaited() -> None:
 
 def test_a_message_after_the_goal_was_marked_done_starts_a_new_goal() -> None:
     assert hear_message(Goal(finished=3, in_a_row=3, summary="Built.")) == Goal()
-
-
-def test_a_message_drops_the_summary_held_for_a_cut_off_turn() -> None:
-    assert hear_message(Goal(finished=3, held="Built.")) == Goal(finished=3)
 
 
 @pytest.mark.parametrize(
