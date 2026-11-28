@@ -4,7 +4,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from orbit.agent.domain.wording import counted
+from orbit.wording import counted
 
 
 class FailedWrite(StrEnum):

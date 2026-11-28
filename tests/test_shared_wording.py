@@ -1,6 +1,7 @@
 """The wording the backend and the frontends share: words joined as `a, b and c` or `a, b or c`,
 what releasing merge holds leaves undone, what is said when no verification steps are
-configured, and text from outside cleaned of control characters."""
+configured, text from outside cleaned of control characters, and a noun made plural unless its
+count is one, alone or after the count."""
 
 import pytest
 
@@ -8,7 +9,9 @@ from orbit.agent.domain.merge_holds import word_released
 from orbit.tui.view.confirm import release_message
 from orbit.wording import (
     NO_STEPS_NOTE,
+    counted,
     join_in_words,
+    noun,
     strip_controls,
     word_undone,
     word_unfixed,
@@ -137,3 +140,23 @@ def test_strip_controls_turns_line_breaks_and_tabs_into_spaces() -> None:
 def test_strip_controls_keeps_printable_unicode() -> None:
     text = "Writing the overview… — ünïcode ✓"
     assert strip_controls(text) == text
+
+
+@pytest.mark.parametrize(("count", "word"), [(0, "commits"), (1, "commit"), (2, "commits")])
+def test_noun_is_singular_only_for_one(count: int, word: str) -> None:
+    assert noun(count, "commit") == word
+
+
+@pytest.mark.parametrize(("count", "word"), [(0, "stashes"), (1, "stash"), (2, "stashes")])
+def test_noun_takes_an_irregular_plural(count: int, word: str) -> None:
+    assert noun(count, "stash", "stashes") == word
+
+
+@pytest.mark.parametrize(("count", "text"), [(0, "0 commits"), (1, "1 commit"), (2, "2 commits")])
+def test_counted_puts_the_count_before_a_noun_singular_only_for_one(count: int, text: str) -> None:
+    assert counted(count, "commit") == text
+
+
+@pytest.mark.parametrize(("count", "text"), [(0, "0 stashes"), (1, "1 stash"), (2, "2 stashes")])
+def test_counted_takes_an_irregular_plural(count: int, text: str) -> None:
+    assert counted(count, "stash", "stashes") == text

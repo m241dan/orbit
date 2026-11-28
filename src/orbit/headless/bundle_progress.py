@@ -37,7 +37,7 @@ from orbit.protocol import (
     TurnFinished,
     extract_title,
 )
-from orbit.wording import strip_controls
+from orbit.wording import counted, strip_controls
 
 Bundling = Literal["none", "beside", "convert"]
 """Whether ``orbit overview`` bootstraps the docs bundle before writing the overview: not at all,
@@ -212,7 +212,7 @@ def _is_new_draft(planning: Planning, task: TaskState) -> bool:
 
 def _word_running(count: int) -> str:
     """What says ``count`` bundle tasks run."""
-    return f"Running {count} bundle task…" if count == 1 else f"Running {count} bundle tasks…"
+    return f"Running {counted(count, 'bundle task')}…"
 
 
 def follow_bundle(bootstrap: Bootstrap, board: Board) -> BundleNext:

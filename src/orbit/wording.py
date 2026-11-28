@@ -30,6 +30,17 @@ def join_in_words(words: Sequence[str], *, conjunction: Conjunction = "and") -> 
     return f"{', '.join(words[:-1])} {conjunction} {words[-1]}"
 
 
+def noun(count: int, singular: str, plural: str | None = None) -> str:
+    """``singular``, or ``plural`` (``singular`` and an s by default) unless ``count`` is one:
+    ``commit``, ``commits``."""
+    return singular if count == 1 else plural or f"{singular}s"
+
+
+def counted(count: int, singular: str, plural: str | None = None) -> str:
+    """``count`` and its :func:`noun`: ``1 commit``, ``2 commits``."""
+    return f"{count} {noun(count, singular, plural)}"
+
+
 def word_unpassed(sets: Sequence[str]) -> str:
     """That the ``sets`` haven't passed: ``stress hasn't passed``, ``stress and soak haven't
     passed``."""

@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 from typing import Literal
 
 from orbit.agent.domain.server import CertificateDates, certificate_dates, is_revoked
+from orbit.wording import counted
 
 CertificateKind = Literal["CA", "server", "client"]
 """What a certificate in ``certs`` is: the CA, the server's or a client's."""
@@ -80,7 +81,7 @@ def _validity(certificate: ListedCertificate, now: datetime) -> tuple[str, ...]:
 def _days_left(not_after: datetime, now: datetime) -> str:
     """The days from ``now`` to ``not_after``, counted by their dates in UTC."""
     days = (_utc_date(not_after) - _utc_date(now)).days
-    return "1 day left" if days == 1 else f"{days} days left"
+    return f"{counted(days, 'day')} left"
 
 
 def _utc_date(moment: datetime) -> date:

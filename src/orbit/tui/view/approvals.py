@@ -17,7 +17,8 @@ from orbit.protocol import (
     ToolCallDecided,
     ToolCallHeld,
 )
-from orbit.tui.view.common import clipped, counted
+from orbit.tui.view.common import clipped
+from orbit.wording import counted
 
 APPROVAL_TITLE = "Consultation past the hourly limit"
 TOOL_CALL_TITLE = "Tool call waiting for approval"

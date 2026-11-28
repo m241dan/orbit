@@ -22,7 +22,7 @@ from orbit.agent import (
     SkillMap,
     key_parts,
 )
-from orbit.tui.view.common import counted
+from orbit.wording import counted
 
 type Text = Instructions | SkillFileText
 """A value shown by its length, or with ``full`` as its text."""

@@ -21,8 +21,7 @@ from orbit.agent import (
 )
 from orbit.cli.errors import _exit_on
 from orbit.cli.options import ConfigDirOption, StateDirOption
-from orbit.tui.view.common import counted
-from orbit.wording import join_in_words
+from orbit.wording import counted, join_in_words
 
 
 def version() -> None:

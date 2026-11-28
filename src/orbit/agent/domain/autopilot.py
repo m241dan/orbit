@@ -19,6 +19,7 @@ from orbit.protocol import (
     TurnEndReason,
     extract_title,
 )
+from orbit.wording import counted
 
 AutoStart = Literal["started", "joined", "paused", "queued"]
 """What became of the run as drafts were accepted: it ``started``, they ``joined`` the run going,
@@ -160,7 +161,8 @@ def decide_started(disposition: Disposition) -> AutoStart:
 def word_accepted(count: int, start: AutoStart | StartRefused, refusal: str | None = None) -> str:
     """The notice that ``count`` drafts were accepted, and what became of the run as ``start``
     says, with the ``refusal`` that stopped the rest being accepted, if one did."""
-    tasks, they, s = ("1 task", "it", "s") if count == 1 else (f"{count} tasks", "they", "")
+    tasks = counted(count, "task")
+    they, s = ("it", "s") if count == 1 else ("they", "")
     said = (
         f"{tasks}, but the run didn't start: {start.message}"
         if isinstance(start, StartRefused)
@@ -507,6 +509,5 @@ def _word_failed(task: TaskState) -> str:
 def word_done(phases: int, summary: str) -> str:
     """The notice that the goal is done after ``phases`` phases, with the planner's
     ``summary``."""
-    counted = "1 phase" if phases == 1 else f"{phases} phases"
-    said = f"Auto: the goal is done after {counted}."
+    said = f"Auto: the goal is done after {counted(phases, 'phase')}."
     return f"{said} {summary}" if summary else said

@@ -11,9 +11,8 @@ from typing import Literal, assert_never
 
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.verification import CheckSet, VerificationStep
-from orbit.agent.domain.wording import counted
 from orbit.protocol import MergeHold, TaskState, extract_title
-from orbit.wording import word_undone
+from orbit.wording import counted, word_undone
 
 FIX_TITLE = "Fix the failing set: "
 """What the title of a task fixing a set that holds merges starts with, before the set's name."""

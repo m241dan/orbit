@@ -25,8 +25,8 @@ from orbit.tui.view.common import (
     coder_place,
     coder_wait,
     coder_wait_note,
-    counted,
 )
+from orbit.wording import counted
 
 WORKSPACES_TITLE = "Workspaces"
 ADD_PATH: Literal["add_path"] = "add_path"

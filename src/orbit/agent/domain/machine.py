@@ -5,7 +5,7 @@ unknown where it can't be read."""
 from dataclasses import dataclass
 from typing import NewType
 
-from orbit.wording import join_in_words
+from orbit.wording import counted, join_in_words
 
 Bytes = NewType("Bytes", int)
 """A size in bytes."""
@@ -46,7 +46,7 @@ def _describe_cpus(cpus: int | None) -> str:
     """The count of ``cpus``, as ``4 CPUs`` or ``1 CPU``; empty when unknown."""
     if cpus is None:
         return ""
-    return f"{cpus} CPU" if cpus == 1 else f"{cpus} CPUs"
+    return counted(cpus, "CPU")
 
 
 def _describe_memory(memory: Bytes | None) -> str:

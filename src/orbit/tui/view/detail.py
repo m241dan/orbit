@@ -7,9 +7,9 @@ from rich.console import Group, RenderableType
 from rich.text import Text
 
 from orbit.protocol import text_lines
-from orbit.tui.view.common import counted
 from orbit.tui.view.diffs import file_diff
 from orbit.tui.view.tool_calls import ToolCall
+from orbit.wording import counted
 
 DETAIL_HEIGHT = 40
 """How much of the conversation's height the detail pane takes, in percent."""

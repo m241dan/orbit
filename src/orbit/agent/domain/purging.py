@@ -6,9 +6,9 @@ from dataclasses import dataclass
 
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.wording import counted
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import INVALID
+from orbit.wording import counted
 
 
 class PurgeRefused(Refused):

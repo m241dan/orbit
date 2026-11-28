@@ -1,5 +1,5 @@
 """What the other view modules share: entry kinds, the spinner, status icons, model labels,
-a wait for a coder and its wording, token counts, counted nouns, the lines of text, where a
+a wait for a coder and its wording, token counts, the lines of text, where a
 list's highlight goes, the ids of a list's options, the keys a picker shows and the active
 session."""
 
@@ -10,6 +10,7 @@ from typing import Literal
 from rich.cells import cell_len, set_cell_size
 
 from orbit.protocol import Activity, SessionSummary, Settings, StepStatus, TaskStatus
+from orbit.wording import counted
 
 EntryKind = Literal[
     "user",
@@ -54,13 +55,6 @@ STEP_ICONS: dict[StepStatus, str] = {
 def spinner_frame(now: float) -> str:
     """The spinner frame at ``now`` seconds, padded to two columns like the emoji beside it."""
     return SPINNER_FRAMES[int(now * SPINNER_FPS) % len(SPINNER_FRAMES)] + " "
-
-
-def counted(count: int, singular: str, plural: str | None = None) -> str:
-    """``count`` and ``singular``, or ``plural`` (``singular`` and an s by default) unless the
-    count is one: ``1 line``, ``2 lines``."""
-    noun = singular if count == 1 else plural or f"{singular}s"
-    return f"{count} {noun}"
 
 
 def ordinal(number: int) -> str:

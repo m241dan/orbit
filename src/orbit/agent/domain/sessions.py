@@ -39,7 +39,6 @@ from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot
 from orbit.agent.domain.roles import RETIRED_ROLES, word_depth_note
 from orbit.agent.domain.runtimes import CLAUDE
-from orbit.agent.domain.wording import noun
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -54,6 +53,7 @@ from orbit.protocol import (
     Usage,
     levels_of_tool_access,
 )
+from orbit.wording import noun
 
 FORMAT_VERSION = 38
 """The version of the record format this orbit writes, and the newest it reads."""

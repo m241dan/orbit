@@ -4,7 +4,7 @@ facts and carries out the step."""
 
 from typing import Literal
 
-from orbit.agent.domain.wording import counted, noun
+from orbit.wording import counted, noun
 
 MergeStep = Literal["detached", "merged", "fast-forward", "rebase"]
 """How the coder's work goes into the base branch: not at all, without one; nothing to do, as

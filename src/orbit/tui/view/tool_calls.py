@@ -14,8 +14,9 @@ from orbit.protocol import (
     ToolCallStarted,
     text_lines,
 )
-from orbit.tui.view.common import EntryKind, clipped, counted
+from orbit.tui.view.common import EntryKind, clipped
 from orbit.tui.view.diffs import diff_change
+from orbit.wording import counted
 
 TOOL_CALL_SUMMARY_LIMIT = 120
 """The most cells a tool call's summary line takes."""

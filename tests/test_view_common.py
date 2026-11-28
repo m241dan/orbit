@@ -12,7 +12,6 @@ from orbit.tui.view.common import (
     ListHints,
     active_session,
     coder_place,
-    counted,
     kept_highlight,
     option_id,
     picked_row,
@@ -63,18 +62,6 @@ def test_token_counts_are_compact_and_rounded_down(count: int, text: str) -> Non
 )
 def test_text_lines_split_only_at_newlines(text: str, lines: list[str]) -> None:
     assert text_lines(text) == lines
-
-
-@pytest.mark.parametrize(("count", "text"), [(0, "0 lines"), (1, "1 line"), (2, "2 lines")])
-def test_counted_is_singular_only_for_one(count: int, text: str) -> None:
-    assert counted(count, "line") == text
-
-
-def test_counted_takes_an_irregular_plural() -> None:
-    assert (counted(1, "match", "matches"), counted(3, "match", "matches")) == (
-        "1 match",
-        "3 matches",
-    )
 
 
 SHOWN = ("a", "b", "c", None)

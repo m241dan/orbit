@@ -25,6 +25,7 @@ from orbit.tui.view.detail_views import ERROR
 from orbit.tui.view.settings import settings_fields
 from orbit.tui.view.task_editor import skills_text
 from orbit.tui.view.usage import usage_label
+from orbit.wording import noun
 
 NEW_TASK_LABEL = "+ new task"
 USAGE_UNKNOWN = "usage unknown"
@@ -277,7 +278,7 @@ def merges_held(sets: Sequence[str], findings: int = 0) -> str:
     hold merges: ``merges held: stress failed``, several sets joined with commas, then
     ``blocking finding``, or ``blocking findings`` for several. Commas rather than words, as
     the title shares one border line with the list's other parts and has little room."""
-    blocking = "blocking finding" if findings == 1 else "blocking findings"
+    blocking = noun(findings, "blocking finding")
     parts = [*([f"{', '.join(sets)} failed"] if sets else []), *([blocking] if findings else [])]
     return f"merges held: {', '.join(parts)}"
 

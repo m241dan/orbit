@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- [Architecture](development/architecture.md): `noun` and `counted` move into `orbit.wording`, replacing the copies in `orbit.agent.domain.wording` (gone) and `orbit.tui.view.common`, and the hand-written plurals of phases, bundle tasks, CPUs, days left, accepted tasks and blocking findings use them; every message reads as before.
 - [The auto depth](planning/auto-depth.md): the wake-up note names each task by `extract_title`, the first line of its prompt that isn't blank, stripped, as the board does, so a prompt opening with a blank line no longer reads "Landed: ."; a test ties `StopOutcome` to the protocol's `AUTO_*` stop outcomes.
 - [Running agents on Kiro](runtimes/kiro.md): orbit refuses kiro-cli older than 2.32.0: when an enabled role runs on Kiro, it runs `kiro-cli --version` and `orbit chat` exits with status 2 on an older version, naming the roles and the version; a version it can't tell is let be. `Runtime` gains an optional `MinimumVersion`, and the rules are `parse_version`, `is_older` and `describe_outdated` in `orbit.agent.domain.runtimes`, with `read_version` in `orbit.agent.external.runtimes`.
 - [Running Kiro over ACP](runtimes/kiro-acp-runner.md): a prompt that fails with `AcpError` or `AcpClosed` no longer also makes asyncio log "Future exception was never retrieved": the runner reads the error the prompt's shield copies.

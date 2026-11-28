@@ -10,7 +10,7 @@ from orbit.protocol import (
     AUTO_PLANNED_NOTHING,
     AutoEnded,
 )
-from orbit.tui.view.common import counted
+from orbit.wording import counted
 
 ToastSeverity = Literal["information", "warning"]
 """How a toast shows: as news, or as a warning."""
