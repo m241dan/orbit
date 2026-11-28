@@ -18,6 +18,18 @@ from orbit.headless.bundle_progress import (
     start_bootstrap,
     take_bundle_event,
 )
+from orbit.headless.task_landing import (
+    UNFINISHED,
+    Holding,
+    InPlace,
+    Merged,
+    Subject,
+    Unlanded,
+    Unsettled,
+    Waiting,
+    settle_landing,
+    word_ending,
+)
 from orbit.protocol import (
     BUSY,
     DEFAULT_RUNTIME,
@@ -88,11 +100,6 @@ Committing = Literal["commit", "no_commit"]
 working tree uncommitted, ``no_commit``, as ``orbit overview --no-commit`` asks."""
 
 
-Holding = Literal["unheld", "held"]
-"""Whether the overview writer's completed work was said to wait for a merge hold to lift,
-``held``, or wasn't, ``unheld``."""
-
-
 @dataclass(frozen=True)
 class Landed:
     """The overview's work landed on the base branch as ``commit``."""
@@ -159,19 +166,18 @@ of the session it attached to, bootstrapping the docs bundle, waiting for the an
 ``FireTrigger``, for the orbit that owns the repository to add the writer's task its trigger
 queued, or watching the writer's task."""
 
-_UNFINISHED: frozenset[TaskStatus] = frozenset({"pending", "running", "verifying"})
-"""The statuses of a task still to run or running."""
-
 _STEPS: Mapping[TaskStatus, Step] = {"running": Step.WRITING, "verifying": Step.VERIFYING}
 """The step a task at each of these statuses is at."""
 
-_ENDINGS: Mapping[TaskStatus, str] = {
-    "gave_up": "The overview writer gave up",
-    "unverified": "The overview didn't pass verification",
-    "error": "The overview writer failed",
-    "cancelled": "The overview writer's task was stopped",
-}
-"""What says the writer's task ended at each of these statuses without its work done."""
+_WRITER = Subject(
+    "The overview writer's task",
+    {
+        "gave_up": "The overview writer",
+        "unverified": "The overview",
+        "error": "The overview writer",
+    },
+)
+"""Who the writer's task's ending is said of at each status."""
 
 _PAUSES: Mapping[PauseReason, str] = {
     PAUSED_FOR_USAGE_LIMIT: "usage limit on {runtime}",
@@ -624,7 +630,7 @@ def _follow_writer(state: Overview, writer: TaskState) -> Next:
 def _find_writer_task(tasks: Iterable[TaskState]) -> TaskState | None:
     """The last of ``tasks`` the overview writer takes that's still to run or running; none if
     there's none."""
-    writers = [t for t in tasks if t.task.role == OVERVIEW_WRITER and t.status in _UNFINISHED]
+    writers = [t for t in tasks if t.task.role == OVERVIEW_WRITER and t.status in UNFINISHED]
     return writers[-1] if writers else None
 
 
@@ -639,7 +645,7 @@ def _follow_task(state: Overview) -> Next:
     step = _STEPS.get(task.status)
     if step is not None:
         return _step(state, step)
-    return _end(state, task) if task.status not in _UNFINISHED else Next(state)
+    return _end(state, task) if task.status not in UNFINISHED else Next(state)
 
 
 def _step(state: Overview, step: Step) -> Next:
@@ -655,10 +661,12 @@ def _end(state: Overview, task: TaskState) -> Next:
     waiting while its work waits for a merge hold to lift unmerged, else settled as
     :func:`_settle_landing` says; failed, saying why, if it ended otherwise."""
     if task.status != "completed":
-        return _fail(state, _word_failure(task))
-    if state.merge is None and task.id in state.waiting_to_merge:
+        return _fail(state, word_ending(task, _WRITER))
+    waiting: Waiting = "waiting" if task.id in state.waiting_to_merge else "not_waiting"
+    landing = settle_landing(state.merge, waiting, state.held)
+    if isinstance(landing, Unsettled):
         return _hold(state)
-    return Next(state, outcome=_settle_landing(state.merge, state.committing, state.held))
+    return Next(state, outcome=_settle_landing(landing, state.committing))
 
 
 def _hold(state: Overview) -> Next:
@@ -669,21 +677,26 @@ def _hold(state: Overview) -> Next:
     return Next(replace(state, held="held"), lines=(WAITING_TO_LAND,))
 
 
-def _word_failure(task: TaskState) -> str:
-    """What says the writer's ``task`` ended without its work done, and why, if it says."""
-    ending = _ENDINGS.get(task.status, "The overview writer's task ended")
-    return f"{ending}: {task.reason}" if task.reason else f"{ending}."
+def _settle_landing(landing: Merged | InPlace | Unlanded, committing: Committing) -> Outcome:
+    """What the writer's completed work, kept as ``committing`` says, came to as its ``landing``
+    says: landed once merged; written in place; else failed, saying why its work stays on its
+    branch, or that it stopped waiting on the merge hold."""
+    match landing:
+        case Merged(commit=commit):
+            return Landed(commit)
+        case InPlace():
+            return Written(committing)
+        case Unlanded(merge=merge):
+            return Failed(_word_unlanded(merge))
+        case _:
+            assert_never(landing)
 
 
-def _settle_landing(merge: TaskMerged | None, committing: Committing, held: Holding) -> Outcome:
-    """What the writer's completed work, kept as ``committing`` says, came to as ``merge`` says:
-    without a merge, written in place, or failed if it was ``held`` waiting to merge and stopped;
-    landed once merged, else failed, saying why its work stays on its branch."""
+def _word_unlanded(merge: TaskMerged | None) -> str:
+    """Why the writer's work didn't land, as ``merge`` says."""
     if merge is None:
-        return Failed(UNLANDED) if held == "held" else Written(committing)
-    if merge.result == "merged":
-        return Landed(merge.commit)
-    return Failed(merge.detail or f"The overview's work didn't land ({merge.result}).")
+        return UNLANDED
+    return merge.detail or f"The overview's work didn't land ({merge.result})."
 
 
 def _take_session_state(state: Overview, changed: SessionStateChanged) -> Next:

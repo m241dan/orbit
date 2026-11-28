@@ -319,6 +319,7 @@ source_modules = [
     "orbit.headless.overview_progress",
     "orbit.headless.overview_policy",
     "orbit.headless.bundle_progress",
+    "orbit.headless.task_landing",
 ]
 forbidden_modules = [
     "orbit.execution",

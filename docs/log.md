@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- `orbit overview`'s writer and its bundle tasks share one set of rules for when a task has
+  settled, `orbit.headless.task_landing`: the unfinished statuses, where a completed task's work
+  stands as it merges, waits for a merge hold or is written in place, and the wording of an
+  ending without its work done. What `orbit overview` prints is unchanged
+  ([Code types](development/code-types.md)).
 - The TUI shows toasts and warnings as plain text rather than Textual markup, so a planner's
   summary such as `list[int]` or `[@click=app.quit]` shows literally instead of being garbled,
   linked or raising ([The auto depth](planning/auto-depth.md)).

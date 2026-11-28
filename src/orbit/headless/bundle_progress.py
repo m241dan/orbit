@@ -4,9 +4,23 @@ ordinary tasks, the line it prints for each, and whether they all landed."""
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import Literal, assert_never
 
+from orbit.headless.task_landing import (
+    UNFINISHED,
+    Holding,
+    InPlace,
+    Landing,
+    Merged,
+    Subject,
+    Unlanded,
+    Unsettled,
+    Waiting,
+    settle_landing,
+    word_ending,
+)
 from orbit.protocol import (
+    ACTIVE_STATUSES,
     PLAN_TASK,
     PLANNER,
     AcceptTask,
@@ -52,16 +66,8 @@ TASK_REMOVED = "A bundle task was taken off the task list."
 _ASKS: Mapping[Bundling, str] = {"beside": BESIDE, "convert": CONVERT}
 """What ``orbit overview`` asks the planner for each way of bootstrapping."""
 
-_UNFINISHED: frozenset[TaskStatus] = frozenset({"draft", "pending", "running", "verifying"})
-"""The statuses of a bundle task still to run or running."""
-
-_ENDINGS: Mapping[TaskStatus, str] = {
-    "gave_up": "gave up",
-    "unverified": "didn't pass verification",
-    "error": "failed",
-    "cancelled": "was stopped",
-}
-"""What says a bundle task ended at each of these statuses without its work done."""
+_UNFINISHED: frozenset[TaskStatus] = UNFINISHED | frozenset[TaskStatus]({"draft"})
+"""The statuses of a bundle task still to run or running, drafts included."""
 
 
 @dataclass(frozen=True)
@@ -260,24 +266,36 @@ def _settle_landing(running: Running, board: Board, task: TaskState) -> _Settled
     """Where the completed bundle ``task``'s work stands at ``running``: done once merged, or
     written in place without waiting for a merge hold; unsettled while it waits; failed if it
     didn't merge, or stopped waiting without merging."""
-    merge = running.merges.get(task.id)
-    if merge is not None:
-        return "done" if merge.result == "merged" else BundleFailed(_word_unlanded(task, merge))
-    if task.id in board.waiting:
-        return "unsettled"
-    if task.id in running.held:
-        return BundleFailed(f"{_name(task)} stopped waiting on the merge hold without landing.")
-    return "done"
+    landing = _land(running, board, task.id)
+    match landing:
+        case Merged() | InPlace():
+            return "done"
+        case Unsettled():
+            return "unsettled"
+        case Unlanded(merge=merge):
+            return BundleFailed(_word_unlanded(task, merge))
+        case _:
+            assert_never(landing)
+
+
+def _land(running: Running, board: Board, task_id: str) -> Landing:
+    """Where completed bundle task ``task_id``'s work stands at ``running``, with ``board`` as
+    the list stands."""
+    waiting: Waiting = "waiting" if task_id in board.waiting else "not_waiting"
+    held: Holding = "held" if task_id in running.held else "unheld"
+    return settle_landing(running.merges.get(task_id), waiting, held)
 
 
 def _word_failure(task: TaskState) -> str:
     """What says the bundle ``task`` ended without its work done, and why, if it says."""
-    ending = f"{_name(task)} {_ENDINGS.get(task.status, 'ended')}"
-    return f"{ending}: {task.reason}" if task.reason else f"{ending}."
+    return word_ending(task, Subject(_name(task)))
 
 
-def _word_unlanded(task: TaskState, merge: TaskMerged) -> str:
-    """What says the bundle ``task``'s work didn't land, as ``merge`` says."""
+def _word_unlanded(task: TaskState, merge: TaskMerged | None) -> str:
+    """What says the bundle ``task``'s work didn't land, as ``merge`` says, or, with none, that
+    it stopped waiting on the merge hold."""
+    if merge is None:
+        return f"{_name(task)} stopped waiting on the merge hold without landing."
     return f"{_name(task)} didn't land: {merge.detail or merge.result}"
 
 
@@ -305,4 +323,4 @@ def find_bundle_agent(
 
 def _is_working(running: Running, task: TaskState) -> bool:
     """Whether ``task`` is one of the bundle tasks ``running`` follows, and running."""
-    return task.id in running.tasks and task.status in {"running", "verifying"}
+    return task.id in running.tasks and task.status in ACTIVE_STATUSES
