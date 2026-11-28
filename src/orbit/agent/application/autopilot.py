@@ -182,7 +182,8 @@ class Autopilot:
     after the goal was marked done starts a new goal, and :meth:`drop`, a reset of the planner's
     conversation and a depth changed away from ``auto`` forget the goal.
 
-    Its :attr:`state` is saved with the session, after each auto turn too, and :meth:`restore`d
+    Its :attr:`state` is saved with the session, after each auto turn, each idle decision and
+    :meth:`hold` too, and :meth:`restore`d
     as the session reopens, starting nothing: the wake-up is held until the session runs again,
     as :meth:`note_run` says or a turn's drafts are accepted, and :meth:`close` holds it too, so
     the session saved as orbit closes keeps the goal."""
@@ -192,6 +193,7 @@ class Autopilot:
         self._wait = Background(PLANNER, parts.post)  # Waits to carry on a cut-off turn.
         self._carried = CarriedTurns()  # The cut-off turns carried on, and if their wait runs.
         self._goal = Goal()  # The phases so far, the tasks armed, if done, the turn awaited.
+        self._saving = Background(PLANNER, parts.post)  # Saves the goal an idle decision changed.
 
     async def turn_ended(self, turn: EndedTurn) -> None:
         """Act on ``turn``, which just ended, as the auto depth says; another role's turn
@@ -270,10 +272,11 @@ class Autopilot:
 
     async def hold(self) -> None:
         """Cancel the wait and disarm the wake-up, as the user stops the work, saying so if
-        there was a wait."""
+        there was a wait, and save the session with the wake-up disarmed."""
         self._goal = disarm_goal(self._goal)
         if self._forget():
             await self._parts.post(Notice(message=CARRY_ON_CANCELLED_NOTE))
+        await self._parts.save()
 
     async def note_cancelled(self, roles: Collection[str]) -> None:
         """End the wait as a cancelled turn, accepting nothing, if the user cancelled the turns
@@ -296,11 +299,12 @@ class Autopilot:
 
     async def close(self) -> None:
         """Cancel the wait and hold the wake-up, keeping the drafts and summary remembered and
-        the goal for the session to save, and wait for the wait to stop, starting none from then
-        on."""
+        the goal for the session to save, and wait for the wait and a save under way to stop,
+        starting neither from then on: the session's final save holds the goal."""
         self._carried = cancel_carried(self._carried)
         self._goal = hold_goal(self._goal)
         await self._wait.close()
+        await self._saving.close()
 
     @property
     def state(self) -> AutoState:
@@ -321,11 +325,16 @@ class Autopilot:
         stop auto if the phase landed nothing or reached the phase cap, or wake the planner for
         the next phase; nothing at any depth but ``auto``, nor while a cut-off turn waits to
         carry on, its wait not ended or the turn carrying it on waiting in the planner's line or
-        running."""
+        running. The session is saved after, in the background, with the goal changed."""
         carrying_on = self._parts.carrying_on()
         decision = decide_idle(self._goal, self._parts.board.tasks, self._carried, carrying_on)
         if decision is not None and self._parts.depth() == "auto":
             self._carry_out_idle(decision)
+            self._saving.start(self._save())
+
+    async def _save(self) -> None:
+        """Save the session, with the goal as it is when the save runs."""
+        await self._parts.save()
 
     def _carry_out_idle(self, decision: IdleDecision) -> None:
         """Do as ``decision`` says as the session goes idle."""

@@ -364,6 +364,32 @@ async def test_a_turn_ending_at_another_depth_doesnt_save_the_session() -> None:
     assert saves == []
 
 
+async def test_an_idle_decision_saves_the_session_with_the_goal_changed() -> None:
+    saves: list[None] = []
+    run = phases(saves=saves)
+    await run.end("1")
+    run.finish("1")
+    run.autopilot.note_idle()
+    assert await quiet_within(1.0)
+    assert saves == [None, None]
+
+
+async def test_an_idle_check_deciding_nothing_doesnt_save_the_session() -> None:
+    saves: list[None] = []
+    run = phases(saves=saves)
+    await run.end("1")
+    run.autopilot.note_idle()
+    assert await quiet_within(1.0)
+    assert saves == [None]
+
+
+async def test_stopping_the_work_saves_the_session() -> None:
+    saves: list[None] = []
+    run = phases(saves=saves)
+    await run.autopilot.hold()
+    assert saves == [None]
+
+
 def reopened(goal: Goal, carried: CarriedTurns = NO_CARRIED) -> Phases:
     """An autopilot whose session reopened with ``goal`` and ``carried`` saved, the tasks it
     armed that are on its board accepted and pending."""

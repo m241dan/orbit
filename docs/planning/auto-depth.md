@@ -201,8 +201,11 @@ The goal is saved with the session, as its record's `autopilot` (see [What a ses
 holds](../sessions/what-a-session-holds.md)): the phase count and the count toward the cap, the
 tasks the wake-up waits for, whether the planner marked the goal done, and the cut-off turns'
 drafts and held summary. A stop leaves nothing armed, so a session saved after auto stopped
-reopens stopped. The session is saved after each `auto` planner turn, and as it's switched away
-from or orbit quits; at any other depth there's no goal, and nothing is saved for it.
+reopens stopped. The session is saved after each `auto` planner turn, after each change the
+session going idle makes to the goal (a wake-up, a goal done, auto stopping), after `ctrl+s`
+disarms the wake-up, and as it's switched away from or orbit quits, once the work has stopped;
+at any other depth there's no goal, and nothing is saved for it. So a goal that ended as the
+session went idle reopens ended, and doesn't end again.
 
 Reopening the session starts nothing, as with runs: the wake-up, or the end of a goal marked
 done, is held until the session runs again, by `ctrl+r` or by an `auto` turn, such as one

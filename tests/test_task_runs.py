@@ -651,6 +651,7 @@ async def test_a_failure_saving_a_change_the_board_made_is_refused_as_internal(
     assert [(e.code, e.message) for e in refused] == [
         (INTERNAL, "Orbit failed to handle RemoveTask: saving tripped")
     ]
+    monkeypatch.undo()  # Closing saves the session too.
     await session.close()
 
 

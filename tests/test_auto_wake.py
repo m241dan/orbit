@@ -11,6 +11,7 @@ from orbit.protocol import (
     PLANNER,
     ActivateSession,
     AutoEnded,
+    CancelTurn,
     Event,
     NewSession,
     Notice,
@@ -34,6 +35,7 @@ from tests.agent_fakes import (
     idle,
     of_type,
     proposes_two,
+    queued,
     send,
     session_for,
     settled,
@@ -182,4 +184,64 @@ async def test_switching_away_saves_the_phase_count_and_the_armed_tasks() -> Non
     await opened(session, NewSession())
     left = next(record for record in store.saved if record.id == "auth")
     assert left.autopilot == SavedAutopilot(finished=1, in_a_row=1, armed=("3", "4"))
+    await session.close()
+
+
+def saved_goal(store: FakeStore) -> SavedAutopilot | None:
+    """The auto state the session ``auth`` was last saved with in ``store``."""
+    return [record for record in store.saved if record.id == "auth"][-1].autopilot
+
+
+async def test_quitting_mid_phase_saves_the_goal_as_it_is() -> None:
+    store = armed_session(finished=1, in_a_row=1, armed=["3", "4"])
+    session, launcher = switching(store, reviews=False)
+    launcher.planner_turns = [gated_planner(asyncio.Event())]
+    await opened(session, ActivateSession(session="auth"))
+    await send(session, SendMessage(agent=PLANNER, text="Carry on."))
+    await eventually(lambda: len(planner_prompts(launcher)) == 1)
+    await session.close()
+    assert saved_goal(store) == SavedAutopilot(finished=1, armed=("3", "4"))
+
+
+async def ended_on_idle(store: FakeStore, *scripts: Script) -> None:
+    """Open the session ``auth`` in ``store``, run its tasks through agents playing
+    ``scripts`` until auto ends as the session goes idle, and close it with nothing else
+    happening."""
+    session, _ = switching(store, *scripts, reviews=False)
+    await opened(session, ActivateSession(session="auth"))
+    await send(session, RunTasks())
+    await events_until(session, of_type(AutoEnded))
+    await session.close()
+
+
+async def auto_ends_after_reopening(store: FakeStore) -> list[AutoEnded]:
+    """The ``AutoEnded`` events once the session ``auth`` in ``store`` reopens and runs."""
+    session, _ = switching(store, reviews=False)
+    await opened(session, ActivateSession(session="auth"))
+    await send(session, RunTasks())
+    await settled()
+    ended = [event for event in queued(session) if isinstance(event, AutoEnded)]
+    await session.close()
+    return ended
+
+
+async def test_a_goal_done_as_the_session_went_idle_doesnt_end_again_once_reopened() -> None:
+    store = armed_session(finished=1, in_a_row=1, armed=["3", "4"], summary="Built.")
+    await ended_on_idle(store, claims_done, claims_done)
+    assert saved_goal(store) is None
+    assert await auto_ends_after_reopening(store) == []
+
+
+async def test_auto_stopped_as_the_session_went_idle_doesnt_stop_again_once_reopened() -> None:
+    store = armed_session(finished=1, in_a_row=1, armed=["3", "4"])
+    await ended_on_idle(store, gives_up, gives_up)
+    assert await auto_ends_after_reopening(store) == []
+
+
+async def test_stopping_the_work_saves_the_wake_up_disarmed() -> None:
+    store = armed_session(finished=1, in_a_row=1, armed=["3", "4"])
+    session, _ = switching(store, reviews=False)
+    await opened(session, ActivateSession(session="auth"))
+    await send(session, CancelTurn())
+    await eventually(lambda: saved_goal(store) == SavedAutopilot(finished=1, in_a_row=1))
     await session.close()

@@ -2,6 +2,10 @@
 
 ## 2026-11-28
 
+- The session is saved after the `auto` depth's goal changes as the session goes idle, after
+  `ctrl+s` disarms the wake-up, and once more as orbit quits, after the work has stopped, so a
+  goal that ended or stopped while idle no longer reopens and ends a second time
+  ([The auto depth](planning/auto-depth.md)).
 - The `auto` depth asks the planner's seat whether a turn carrying on a cut-off turn waits in its
   line or runs, instead of keeping its own copy, so a halt that drops that turn no longer leaves
   auto holding forever: the first idle after the halt lifts wakes the planner, ends the goal or

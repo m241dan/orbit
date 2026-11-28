@@ -1401,8 +1401,9 @@ class WorkspaceHost:
         as :meth:`_stop_work` does: the review lane, the other lanes that start by themselves,
         the startup check and the sets' runs, so that nothing wakes the work lane, then the work
         in progress, which stops its agent, and the conversational roles' turns; then stop their
-        retired conversations, their conversations, the agents' host, the recording of turns'
-        usage, the saving of the session, releasing its lock, and the writing of its events to
+        retired conversations, their conversations, the agents' host and the recording of turns'
+        usage; then save the session as it ends, with the goal the planner's auto depth held,
+        then stop saving it, releasing its lock, and the writing of its events to
         the store, then end every connection's stream, in that order.
         Each is stopped even if one before it fails or the close is cancelled, as
         :func:`close_all` does."""
@@ -1425,7 +1426,8 @@ class WorkspaceHost:
         stops += [self._seats.close_retired, self._seats.close]
         if self._desk is not None:
             stops.append(self._desk.stop)
-        stops += [self._usage.close, self._keeper.close, self._events.close, self._end_connections]
+        stops += [self._usage.close, self._save, self._keeper.close]
+        stops += [self._events.close, self._end_connections]
         return stops
 
     async def _decline_tool_calls(self) -> None:
