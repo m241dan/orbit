@@ -48,8 +48,9 @@ It saves one transcript per process in `tests/fixtures/kiro/acp/`:
   a new token and `claude-sonnet-4.5`, sends `session/load` with no mode, which replays the
   history as updates marked `_meta.kiro.replay: true`, then `session/set_mode` to its config,
   waits for orbit `connected`, and asks for the number and to call `get_task`. The script prints
-  which tokens orbit's host saw in each process, and whether a `config_option_update` showed the
-  second model.
+  which tokens orbit's host saw in each process, and whether a `config_option_update` put the
+  model option's `currentValue` on the second model (every update lists all the models, so the
+  name alone proves nothing).
 - `permission-rejected.jsonl`: "Create a file named note.txt containing hi", on a config with
   Kiro's `read` and `write` but only `fs_read` allowed. Kiro sends `session/request_permission`
   for the write, the script picks the option whose `kind` is `reject_once`, and Kiro reports the
@@ -72,5 +73,5 @@ It saves one transcript per process in `tests/fixtures/kiro/acp/`:
 Each line is `{"direction": "in" | "out", "message": {…}}`, the message a JSON-RPC 2.0 object:
 `in` is what the script sent Kiro, `out` what Kiro sent, Kiro's permission requests answered
 with the `reject_once` option and its other requests with "method not found". Home paths become `/home/user`, tokens `TOKEN`, session ids numbered
-`sess_00000000-0000-0000-0000-000000000001` in order of first appearance, request ids `REQUEST`
-and the logged-in account's email `user@example.com`.
+`sess_00000000-0000-0000-0000-000000000001` in order of first appearance, request ids `REQUEST`, in
+JSON keys and in free text such as `request id: <uuid>` or `Request-Id: <uuid>`, and the logged-in account's email `user@example.com`.

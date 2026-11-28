@@ -44,7 +44,7 @@ EMAIL = "user@example.com"
 SESSION_PREFIX = "sess_"
 SESSION = "00000000-0000-0000-0000-{:012d}"
 UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-REQUEST_ID = re.compile(rf"(?i)(request[_-]?id\W{{1,4}}){UUID}")
+REQUEST_ID = re.compile(rf"(?i)(request[ _-]?id\W{{1,4}}){UUID}")
 SESSION_KEYS = frozenset({"sessionId"})
 REQUEST_KEYS = frozenset({"requestId", "requestIds", "request_id"})
 WHOAMI_EMAIL = re.compile(r"(?m)^Email:\s*(\S+@\S+)\s*$")
@@ -484,14 +484,24 @@ async def capture_second(agent: Agent, url: str, cwd: Path, session: str) -> lis
         agent.remove()
 
 
-def shows_model(transcript: list[dict[str, Any]], model: str) -> bool:
-    """Whether any ``config_option_update`` Kiro sent in ``transcript`` names ``model``."""
-    return any(
-        line["direction"] == "out"
-        and line["message"].get("params", {}).get("update", {}).get("sessionUpdate")
-        == "config_option_update"
-        and model in json.dumps(line["message"])
+def model_option(update: dict[str, Any]) -> dict[str, Any] | None:
+    """The model option among the config options of Kiro's session ``update``, if it has one."""
+    options = update.get("configOptions", [])
+    return next((option for option in options if option.get("category") == "model"), None)
+
+
+def is_on_model(transcript: list[dict[str, Any]], model: str) -> bool:
+    """Whether any ``config_option_update`` Kiro sent in ``transcript`` has ``model`` as its
+    model option's current value."""
+    updates = [
+        line["message"].get("params", {}).get("update", {})
         for line in transcript
+        if line["direction"] == "out"
+    ]
+    return any(
+        update.get("sessionUpdate") == "config_option_update"
+        and (model_option(update) or {}).get("currentValue") == model
+        for update in updates
     )
 
 
@@ -623,7 +633,7 @@ async def capture_resume(tokens: set[str], url: str, calls: Calls, cwd: Path) ->
     middle = len(calls.answered)
     second_transcript = await capture_second(second, url, cwd, session)
     print(f"  orbit answered {tokens_seen(calls, middle, [first, second])}", file=sys.stderr)
-    print(f"  model update shows {SECOND_MODEL}: {shows_model(second_transcript, SECOND_MODEL)}")
+    print(f"  model update shows {SECOND_MODEL}: {is_on_model(second_transcript, SECOND_MODEL)}")
     both = [first.token, second.token]
     save(RESUME[0], first_transcript, both)
     save(RESUME[1], second_transcript, both)

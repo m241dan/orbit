@@ -296,3 +296,45 @@ def test_anonymising_replaces_request_ids() -> None:
     assert anonymised(output) == (
         '{"requestId": "REQUEST"}\n{"requestIds": ["REQUEST", "REQUEST"]}\n'
     )
+
+
+def test_anonymising_replaces_request_ids_in_free_text() -> None:
+    output = (
+        '{"error": {"message": "failed (request id: 12345678-abcd-4def-8abc-1234567890ab)"}}\n'
+        "Request-Id: 23456789-abcd-4def-8abc-1234567890ab\n"
+    )
+    assert anonymised(output) == (
+        '{"error": {"message": "failed (request id: REQUEST)"}}\nRequest-Id: REQUEST\n'
+    )
+
+
+def model_update(current: str) -> dict[str, Any]:
+    """A transcript line of Kiro's ``config_option_update`` whose model option is at
+    ``current`` and lists ``auto`` and the resume's second model."""
+    model = {
+        "type": "select",
+        "id": "model",
+        "category": "model",
+        "currentValue": current,
+        "options": [{"value": "auto"}, {"value": "claude-sonnet-4.5"}],
+    }
+    mode = {"type": "select", "id": "mode", "category": "mode", "currentValue": "claude-sonnet-4.5"}
+    update = {"sessionUpdate": "config_option_update", "configOptions": [mode, model]}
+    message = {"method": "session/update", "params": {"update": update}}
+    return {"direction": "out", "message": message}
+
+
+def test_a_model_listed_but_not_current_is_not_the_model_a_session_is_on() -> None:
+    assert not capture_script().is_on_model([model_update("auto")], "claude-sonnet-4.5")
+
+
+def test_the_current_model_is_the_model_a_session_is_on() -> None:
+    assert capture_script().is_on_model([model_update("claude-sonnet-4.5")], "claude-sonnet-4.5")
+
+
+def test_a_plain_run_is_not_on_the_resumes_second_model() -> None:
+    assert not capture_script().is_on_model(lines(ACP / "plain.jsonl"), "claude-sonnet-4.5")
+
+
+def test_a_resumed_session_moves_to_the_second_model() -> None:
+    assert capture_script().is_on_model(lines(ACP / "resume-second.jsonl"), "claude-sonnet-4.5")
