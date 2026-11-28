@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, a planner turn that ends without being cut off while the planner waits
+  to carry on, such as its turn hearing consultation replies, now ends the wait, so the planner
+  is no longer told to carry on a turn already taken over (`Autopilot.turn_ended`;
+  [The auto depth](planning/auto-depth.md)).
+
 - Whether a stopped run or planner turn waits for the usage limit's reset or the outage
   backoff is now one Domain rule, `choose_resume_time`, which `Autopilot` and `WorkTurns` both
   use; every wait stays as it was ([API outages](tasks/api-outages.md)).

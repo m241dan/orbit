@@ -82,8 +82,11 @@ stopped.` (or `by an API outage`); in a halted session that turn waits for the h
 
 The cut-off turns' drafts that are still drafts are remembered, and accepted, with the drafts
 of the turn that completes, before the run starts; a turn carrying on that's cut off again waits
-again. Meanwhile there's one wait at a time, and:
+again, in place of the wait before. Meanwhile there's one wait at a time, and:
 
+- a planner turn that ends without being cut off, such as the turn hearing the replies to its
+  consultations, ends the wait: it accepts the remembered drafts if it completes, or leaves
+  them if it fails, and nothing carries on after it;
 - a message to the planner cancels the wait, and runs now; its turn accepts the remembered
   drafts when it completes;
 - `ctrl+s` stops the run as ever, and cancels the wait: `The planner won't carry on by itself.`;

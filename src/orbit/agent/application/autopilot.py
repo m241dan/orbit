@@ -105,8 +105,9 @@ class Autopilot:
     A turn a usage limit cut off waits until the reset, and one an outage cut off waits on the
     runs' backoff, then the planner carries on in a turn of its own; the cut-off turns' drafts
     are remembered until a turn completes, which accepts them with its own, or fails otherwise,
-    which leaves them. One wait at a time: a message to the planner cancels it, as does
-    :meth:`hold`, saying so, and :meth:`note_cancelled`, which ends it as a cancelled turn;
+    which leaves them. One wait at a time: a turn cut off again replaces it, and a planner turn
+    that ends otherwise ends it; a message to the planner cancels it, as does :meth:`hold`,
+    saying so, and :meth:`note_cancelled`, which ends it as a cancelled turn;
     :meth:`drop`, a reset of the planner's conversation, a depth changed away from ``auto`` and
     :meth:`close` drop it, with the drafts remembered."""
 
@@ -124,6 +125,8 @@ class Autopilot:
         self._hear_from(turn)
         drafts = {state.id for state in self._parts.board.drafts_of(PLANNER)}
         decision = decide_drafts(turn, self._parts.depth(), drafts, self._carried)
+        if not isinstance(decision, CarryOn):
+            self._forget()  # The turn that ended took over the wait's job.
         self._carried = decision.task_ids if isinstance(decision, CarryOn) else ()
         await self._carry_out(decision, turn.error)
 

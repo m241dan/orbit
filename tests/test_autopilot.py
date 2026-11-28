@@ -431,6 +431,38 @@ async def test_another_roles_completed_turn_leaves_the_backoff() -> None:
     assert outage.level == 0
 
 
+async def test_a_planner_turn_completing_while_it_waits_ends_the_wait() -> None:
+    pilot = piloted()
+    pilot.board.add_draft(TaskSpec(prompt="Do 6."), PLANNER)
+    await pilot.cut_off(DOWN)
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ("6",)))
+    await pilot.clock.move_to(START + outage_delay(0))
+    assert pilot.carried_on == []
+    assert CARRYING_ON_NOTE not in pilot.notices()
+    assert [pilot.statuses()[task_id] for task_id in ("4", "5", "6")] == ["pending"] * 3
+    assert pilot.notices()[-1] == "Accepted 3 tasks and started the run."
+
+
+async def test_a_planner_turn_failing_while_it_waits_ends_the_wait() -> None:
+    pilot = piloted()
+    await pilot.cut_off(DOWN)
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "error", (), error="Boom."))
+    await pilot.clock.move_to(START + outage_delay(0))
+    assert pilot.carried_on == []
+    assert CARRYING_ON_NOTE not in pilot.notices()
+    assert set(pilot.statuses().values()) == {"draft"}
+
+
+async def test_a_turn_cut_off_again_while_it_waits_carries_on_once_at_its_own_time() -> None:
+    pilot = piloted()
+    await pilot.cut_off()
+    await pilot.cut_off(DOWN, proposed=())
+    await pilot.clock.move_to(START + outage_delay(0))
+    await pilot.clock.move_to(RESET)
+    assert pilot.carried_on == [carry_on_note(DOWN)]
+    assert pilot.notices().count(CARRYING_ON_NOTE) == 1
+
+
 async def test_a_usage_limit_without_a_reset_waits_as_runs_do() -> None:
     pilot = piloted()
     await pilot.cut_off(RuntimeStop(CLAUDE, Failure("usage_limit")))
