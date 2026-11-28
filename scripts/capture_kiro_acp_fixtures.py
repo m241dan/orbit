@@ -4,22 +4,25 @@ A developer tool, run by hand with ``uv run python scripts/capture_kiro_acp_fixt
 machine where ``kiro-cli`` 2.32.0 or later is installed and logged in; the checks never run it.
 It serves orbit's real MCP host on localhost with a test token per process, writes a temporary
 Kiro V3 agent config that reaches it, drives ``kiro-cli acp --agent-engine v3`` through a
-minimal JSON-RPC client a few ways, and saves every message both ways, anonymised, under
-``tests/fixtures/kiro/acp/``. Each run spends a few Kiro credits.
+minimal JSON-RPC client a few ways, normal turns and failures, and saves every message both
+ways, anonymised, under ``tests/fixtures/kiro/acp/``. Each run spends a few Kiro credits.
 """
 
 import asyncio
 import json
+import os
 import re
 import secrets
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterable, Iterator
+import uuid
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from orbit.agent.application.ports import CallHandler, Reply
 from orbit.agent.domain.roles import COMPLETE_TASK, GET_TASK, REPORT_PROGRESS
@@ -63,31 +66,26 @@ TOOLS = (GET_TASK, REPORT_PROGRESS, COMPLETE_TASK)
 
 CLIENT_CAPABILITIES = {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}
 METHOD_NOT_FOUND = -32601
+PERMISSION = "session/request_permission"
+REJECT_KINDS = ("reject_once", "reject_always")
 
 FIRST_MODEL = "claude-haiku-4.5"
 SECOND_MODEL = "claude-sonnet-4.5"
 REMEMBER = "Remember the number 7421, then reply ok"
 RECALL = "What number did I ask you to remember? Then call get_task"
+OUTAGE = {
+    "HTTPS_PROXY": "http://127.0.0.1:9",
+    "HTTP_PROXY": "http://127.0.0.1:9",
+    "NO_PROXY": "127.0.0.1,localhost",
+}
+BAD_MODEL = "no-such-model"
 
-
-@dataclass(frozen=True)
-class Run:
-    """A single-process run to capture: the fixture's name and the prompt it sends."""
-
-    name: str
-    message: str
-
-
-RUNS = (
-    Run("plain", "Say ok"),
-    Run("orbit-tools", "Fetch your task and do it"),
-)
-RESUME = ("resume-first", "resume-second")
-
-
-def fixture_names() -> list[str]:
-    """The names of every fixture the script captures, without their extension."""
-    return [run.name for run in RUNS] + list(RESUME)
+# What an agent's config lets it do: orbit's tools and ``read``, all allowed, or ``read`` and
+# ``write`` with only reading allowed, so that writing asks for permission.
+Permissions = Literal["trusted", "read-only"]
+# Where an agent's config points orbit's MCP server: at orbit's host, or at a closed port.
+Reach = Literal["host", "closed-port"]
+BUILTINS: dict[Permissions, list[str]] = {"trusted": ["read"], "read-only": ["read", "write"]}
 
 
 @dataclass
@@ -112,9 +110,22 @@ def make_handler(tokens: set[str], calls: Calls) -> CallHandler:
     return handle
 
 
-def agent_config(name: str, url: str, token: str, model: str | None = None) -> dict[str, Any]:
+def permission_rules(permissions: Permissions) -> list[dict[str, Any]]:
+    """The permission rules of an agent config that lets the agent do ``permissions``."""
+    orbit = {
+        "capability": "mcp",
+        "match": [f"{SERVER}/{tool}" for tool in TOOLS],
+        "effect": "allow",
+    }
+    read = {"capability": "fs_read", "effect": "allow"}
+    return [orbit, read] if permissions == "trusted" else [read]
+
+
+def agent_config(
+    name: str, url: str, token: str, model: str | None = None, permissions: Permissions = "trusted"
+) -> dict[str, Any]:
     """The Kiro V3 agent config ``name`` that reaches orbit's host at ``url`` with ``token``,
-    with orbit's capture tools and Kiro's built-in ``read``, all pre-trusted, on ``model``."""
+    with orbit's capture tools and Kiro's built-ins as ``permissions`` says, on ``model``."""
     return {
         "name": name,
         "prompt": PROMPT,
@@ -123,27 +134,19 @@ def agent_config(name: str, url: str, token: str, model: str | None = None) -> d
             SERVER: {"url": url, "headers": {"Authorization": f"Bearer {token}"}},
         },
         "includeMcpJson": False,
-        "tools": [*(f"@{SERVER}/{tool}" for tool in TOOLS), "read"],
-        "permissions": {
-            "rules": [
-                {
-                    "capability": "mcp",
-                    "match": [f"{SERVER}/{tool}" for tool in TOOLS],
-                    "effect": "allow",
-                },
-                {"capability": "fs_read", "effect": "allow"},
-            ]
-        },
+        "tools": [*(f"@{SERVER}/{tool}" for tool in TOOLS), *BUILTINS[permissions]],
+        "permissions": {"rules": permission_rules(permissions)},
     }
 
 
 @dataclass(frozen=True)
 class Agent:
-    """A temporary agent config: its name, token and model."""
+    """A temporary agent config: its name, token, model and permissions."""
 
     name: str
     token: str
     model: str | None = None
+    permissions: Permissions = "trusted"
 
     @property
     def path(self) -> Path:
@@ -153,7 +156,7 @@ class Agent:
     def write(self, url: str) -> None:
         """Write this agent's config, reaching orbit's host at ``url``."""
         AGENTS.mkdir(parents=True, exist_ok=True)
-        config = agent_config(self.name, url, self.token, self.model)
+        config = agent_config(self.name, url, self.token, self.model, self.permissions)
         self.path.write_text(json.dumps(config, indent=2) + "\n")
 
     def remove(self) -> None:
@@ -161,9 +164,19 @@ class Agent:
         self.path.unlink(missing_ok=True)
 
 
-def make_agent(suffix: str, model: str | None = None) -> Agent:
+def make_agent(
+    suffix: str, model: str | None = None, permissions: Permissions = "trusted"
+) -> Agent:
     """A new agent named ``orbit-capture-<suffix>`` with a fresh token."""
-    return Agent(f"{AGENT}-{suffix}", secrets.token_urlsafe(32), model)
+    return Agent(f"{AGENT}-{suffix}", secrets.token_urlsafe(32), model, permissions)
+
+
+def closed_url() -> str:
+    """An MCP URL on a localhost port nothing listens on."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    return f"http://127.0.0.1:{port}/mcp"
 
 
 def is_response(message: dict[str, Any], request_id: int) -> bool:
@@ -171,17 +184,49 @@ def is_response(message: dict[str, Any], request_id: int) -> bool:
     return message.get("id") == request_id and "method" not in message
 
 
-def is_orbit_connected(message: dict[str, Any]) -> bool:
-    """Whether ``message`` is Kiro's status saying orbit's MCP server is connected."""
+def is_orbit_status(message: dict[str, Any], status: str) -> bool:
+    """Whether ``message`` is Kiro's status saying orbit's MCP server is ``status``."""
     servers = message.get("params", {}).get("servers", [])
     return message.get("method") == "_kiro/mcp/status" and any(
-        server.get("name") == SERVER and server.get("status") == "connected" for server in servers
+        server.get("name") == SERVER and server.get("status") == status for server in servers
     )
+
+
+def is_orbit_connected(message: dict[str, Any]) -> bool:
+    """Whether ``message`` is Kiro's status saying orbit's MCP server is connected."""
+    return is_orbit_status(message, "connected")
+
+
+def is_orbit_failed(message: dict[str, Any]) -> bool:
+    """Whether ``message`` is Kiro's status saying orbit's MCP server failed."""
+    return is_orbit_status(message, "failed")
+
+
+def is_message_chunk(message: dict[str, Any]) -> bool:
+    """Whether ``message`` is an update carrying a chunk of the agent's reply."""
+    update = message.get("params", {}).get("update", {})
+    return message.get("method") == "session/update" and (
+        update.get("sessionUpdate") == "agent_message_chunk"
+    )
+
+
+def permission_outcome(request: dict[str, Any]) -> dict[str, Any]:
+    """The answer to Kiro's permission ``request``: the option whose kind is ``reject_once``,
+    else ``reject_always``, else cancelled."""
+    options = request.get("params", {}).get("options", [])
+    chosen = next(
+        (option for kind in REJECT_KINDS for option in options if option.get("kind") == kind),
+        None,
+    )
+    if chosen is None:
+        return {"outcome": {"outcome": "cancelled"}}
+    return {"outcome": {"outcome": "selected", "optionId": chosen["optionId"]}}
 
 
 class AcpClient:
     """A minimal ACP client over a ``kiro-cli acp`` process, recording every message both
-    ways in ``transcript`` as ``{"direction", "message"}`` objects."""
+    ways in ``transcript`` as ``{"direction", "message"}`` objects. It rejects Kiro's
+    permission requests and refuses its other requests as unknown."""
 
     def __init__(self, process: asyncio.subprocess.Process) -> None:
         self.process = process
@@ -196,7 +241,7 @@ class AcpClient:
         await self.process.stdin.drain()
 
     async def receive(self) -> dict[str, Any]:
-        """The next message Kiro sends, recorded; Kiro's requests are refused as unknown."""
+        """The next message Kiro sends, recorded; Kiro's requests are answered."""
         assert self.process.stdout is not None
         line = await self.process.stdout.readline()
         if not line:
@@ -204,8 +249,17 @@ class AcpClient:
         message: dict[str, Any] = json.loads(line)
         self.transcript.append({"direction": "out", "message": message})
         if "method" in message and "id" in message:
-            await self.refuse(message)
+            await self.answer(message)
         return message
+
+    async def answer(self, request: dict[str, Any]) -> None:
+        """Reject Kiro's permission ``request``, or refuse any other ``request``."""
+        if request["method"] != PERMISSION:
+            await self.refuse(request)
+            return
+        await self.send(
+            {"jsonrpc": "2.0", "id": request["id"], "result": permission_outcome(request)}
+        )
 
     async def refuse(self, request: dict[str, Any]) -> None:
         """Answer Kiro's ``request`` with "method not found"."""
@@ -219,21 +273,37 @@ class AcpClient:
             messages.append(await self.receive())
         return messages
 
-    async def request(self, method: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        """Send request ``method`` with ``params``; the messages Kiro sends up to and including
-        its response."""
+    async def start_request(self, method: str, params: dict[str, Any]) -> int:
+        """Send request ``method`` with ``params`` without waiting for its response; its id."""
         self.next_id += 1
         request_id = self.next_id
         await self.send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
+        return request_id
+
+    async def notify(self, method: str, params: dict[str, Any]) -> None:
+        """Send the notification ``method`` with ``params``."""
+        await self.send({"jsonrpc": "2.0", "method": method, "params": params})
+
+    async def request(self, method: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        """Send request ``method`` with ``params``; the messages Kiro sends up to and including
+        its response."""
+        request_id = await self.start_request(method, params)
         return await self.read_until(lambda message: is_response(message, request_id))
+
+    async def request_until(
+        self, method: str, params: dict[str, Any], done: Callable[[dict[str, Any]], bool]
+    ) -> list[dict[str, Any]]:
+        """Send request ``method`` with ``params``; the messages Kiro sends up to its response
+        and the first that is ``done``, whichever comes last."""
+        messages = await self.request(method, params)
+        if any(done(message) for message in messages):
+            return messages
+        return messages + await self.read_until(done)
 
     async def request_connected(self, method: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         """Send request ``method`` with ``params``; the messages Kiro sends up to its response
         and orbit's server connected, whichever comes last."""
-        messages = await self.request(method, params)
-        if any(is_orbit_connected(message) for message in messages):
-            return messages
-        return messages + await self.read_until(is_orbit_connected)
+        return await self.request_until(method, params, is_orbit_connected)
 
     async def initialize(self) -> None:
         """Send ``initialize`` and wait for its response."""
@@ -243,12 +313,22 @@ class AcpClient:
 
     async def prompt(self, session: str, text: str) -> list[dict[str, Any]]:
         """Prompt ``session`` with ``text``; the messages up to and including the response."""
-        prompt = [{"type": "text", "text": text}]
-        return await self.request("session/prompt", {"sessionId": session, "prompt": prompt})
+        return await self.request("session/prompt", prompt_params(session, text))
 
 
-async def start_kiro() -> asyncio.subprocess.Process:
-    """A ``kiro-cli acp`` process on the V3 engine, its stderr going to ours."""
+def prompt_params(session: str, text: str) -> dict[str, Any]:
+    """The parameters of a ``session/prompt`` sending ``text`` to ``session``."""
+    return {"sessionId": session, "prompt": [{"type": "text", "text": text}]}
+
+
+def new_session_params(agent: Agent, cwd: Path) -> dict[str, Any]:
+    """The parameters of a ``session/new`` in ``cwd`` on ``agent``'s config."""
+    return {"cwd": str(cwd), "mcpServers": [], "_meta": {"kiro": {"modeId": agent.name}}}
+
+
+async def start_kiro(env: Mapping[str, str]) -> asyncio.subprocess.Process:
+    """A ``kiro-cli acp`` process on the V3 engine with ``env`` added to our environment, its
+    stderr going to ours."""
     return await asyncio.create_subprocess_exec(
         "kiro-cli",
         "acp",
@@ -256,6 +336,7 @@ async def start_kiro() -> asyncio.subprocess.Process:
         "v3",
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
+        env={**os.environ, **env},
         limit=LINE_LIMIT,
     )
 
@@ -271,10 +352,12 @@ async def stop_kiro(process: asyncio.subprocess.Process) -> None:
         await process.wait()
 
 
-async def drive(body: Callable[[AcpClient], Any]) -> list[dict[str, Any]]:
-    """The transcript of one ``kiro-cli acp`` process driven by ``body``, stopped however it
-    ends and if it outlasts ``RUN_SECONDS``."""
-    process = await start_kiro()
+async def drive(
+    body: Callable[[AcpClient], Any], env: Mapping[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """The transcript of one ``kiro-cli acp`` process, with ``env`` added to its environment,
+    driven by ``body``, stopped however it ends and if it outlasts ``RUN_SECONDS``."""
+    process = await start_kiro(env or {})
     client = AcpClient(process)
     try:
         await asyncio.wait_for(body(client), RUN_SECONDS)
@@ -286,13 +369,83 @@ async def drive(body: Callable[[AcpClient], Any]) -> list[dict[str, Any]]:
 async def new_session(client: AcpClient, agent: Agent, cwd: Path) -> str:
     """Start a session in ``cwd`` on ``agent``'s config, waiting for orbit's server; its id."""
     await client.initialize()
-    messages = await client.request_connected(
-        "session/new",
-        {"cwd": str(cwd), "mcpServers": [], "_meta": {"kiro": {"modeId": agent.name}}},
-    )
+    messages = await client.request_connected("session/new", new_session_params(agent, cwd))
     response = next(message for message in messages if is_response(message, client.next_id))
     session: str = response["result"]["sessionId"]
     return session
+
+
+# How a run drives its process: the client, the run's agent, the working directory and the
+# run's message.
+Steps = Callable[[AcpClient, Agent, Path, str], Awaitable[None]]
+
+
+async def prompt_once(client: AcpClient, agent: Agent, cwd: Path, message: str) -> None:
+    """Start a session and prompt it with ``message``, waiting for the response."""
+    session = await new_session(client, agent, cwd)
+    await client.prompt(session, message)
+
+
+async def cancel_after_first_chunk(
+    client: AcpClient, agent: Agent, cwd: Path, message: str
+) -> None:
+    """Start a session, prompt it with ``message``, send ``session/cancel`` after the first
+    chunk of the reply, and wait for the prompt's response."""
+    session = await new_session(client, agent, cwd)
+    request_id = await client.start_request("session/prompt", prompt_params(session, message))
+    await client.read_until(is_message_chunk)
+    await client.notify("session/cancel", {"sessionId": session})
+    await client.read_until(lambda reply: is_response(reply, request_id))
+
+
+async def open_session(client: AcpClient, agent: Agent, cwd: Path, message: str) -> None:
+    """Start a session on a config whose orbit server can't be reached, waiting for its
+    response and orbit's server failed, whichever comes last; ``message`` isn't sent."""
+    await client.initialize()
+    await client.request_until("session/new", new_session_params(agent, cwd), is_orbit_failed)
+
+
+async def load_unknown_session(client: AcpClient, agent: Agent, cwd: Path, message: str) -> None:
+    """Load a made-up session in ``cwd``, waiting for the response; ``message`` isn't sent."""
+    await client.initialize()
+    session = f"{SESSION_PREFIX}{uuid.uuid4()}"
+    await client.request("session/load", {"sessionId": session, "cwd": str(cwd), "mcpServers": []})
+
+
+@dataclass(frozen=True)
+class Run:
+    """A single-process run to capture: the fixture's name, the prompt it sends, how it drives
+    the process, the environment it adds, and its agent's model, permissions and reach."""
+
+    name: str
+    message: str = ""
+    steps: Steps = prompt_once
+    env: Mapping[str, str] = field(default_factory=dict)
+    model: str | None = None
+    permissions: Permissions = "trusted"
+    reach: Reach = "host"
+
+
+RUNS = (
+    Run("plain", "Say ok"),
+    Run("orbit-tools", "Fetch your task and do it"),
+    Run(
+        "permission-rejected",
+        "Create a file named note.txt containing hi",
+        permissions="read-only",
+    ),
+    Run("cancel", "Count slowly from 1 to 200, one number per line", cancel_after_first_chunk),
+    Run("outage", "Say ok", env=OUTAGE),
+    Run("bad-model", "Say ok", model=BAD_MODEL),
+    Run("mcp-unreachable", steps=open_session, reach="closed-port"),
+    Run("unknown-session", steps=load_unknown_session),
+)
+RESUME = ("resume-first", "resume-second")
+
+
+def fixture_names() -> list[str]:
+    """The names of every fixture the script captures, without their extension."""
+    return [run.name for run in RUNS] + list(RESUME)
 
 
 async def capture_first(agent: Agent, url: str, cwd: Path) -> tuple[list[dict[str, Any]], str]:
@@ -434,7 +587,7 @@ async def capture_runs(tokens: set[str], url: str, calls: Calls, cwd: Path) -> N
     for run in RUNS:
         print(f"Capturing {run.name}…", file=sys.stderr)
         before = len(calls.answered)
-        agent = make_agent(run.name)
+        agent = make_agent(run.name, run.model, run.permissions)
         tokens.add(agent.token)
         transcript, used = await capture_run_with(run, agent, url, cwd)
         save(run.name, transcript, [used.token])
@@ -444,15 +597,15 @@ async def capture_runs(tokens: set[str], url: str, calls: Calls, cwd: Path) -> N
 async def capture_run_with(
     run: Run, agent: Agent, url: str, cwd: Path
 ) -> tuple[list[dict[str, Any]], Agent]:
-    """The transcript of ``run`` on ``agent``, reaching orbit's host at ``url``."""
-    agent.write(url)
+    """The transcript of ``run`` on ``agent``, reaching orbit's host at ``url`` unless the run
+    reaches a closed port."""
+    agent.write(url if run.reach == "host" else closed_url())
 
     async def body(client: AcpClient) -> None:
-        session = await new_session(client, agent, cwd)
-        await client.prompt(session, run.message)
+        await run.steps(client, agent, cwd, run.message)
 
     try:
-        return await drive(body), agent
+        return await drive(body, run.env), agent
     finally:
         agent.remove()
 

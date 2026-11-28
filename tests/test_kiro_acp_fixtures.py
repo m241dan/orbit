@@ -56,12 +56,27 @@ def is_replayed(message: dict[str, Any]) -> bool:
     return bool(update.get("_meta", {}).get("kiro", {}).get("replay"))
 
 
-def is_orbit_connected(message: dict[str, Any]) -> bool:
-    """Whether ``message`` is Kiro's status saying orbit's MCP server is connected."""
+def is_orbit_status(message: dict[str, Any], status: str) -> bool:
+    """Whether ``message`` is Kiro's status saying orbit's MCP server is ``status``."""
     servers = message.get("params", {}).get("servers", [])
     return message.get("method") == "_kiro/mcp/status" and any(
-        server["name"] == "orbit" and server["status"] == "connected" for server in servers
+        server["name"] == "orbit" and server["status"] == status for server in servers
     )
+
+
+def is_orbit_connected(message: dict[str, Any]) -> bool:
+    """Whether ``message`` is Kiro's status saying orbit's MCP server is connected."""
+    return is_orbit_status(message, "connected")
+
+
+def sent(fixture: Path, direction: str) -> list[dict[str, Any]]:
+    """The messages in ``fixture`` going ``direction``, in order."""
+    return [line["message"] for line in lines(fixture) if line["direction"] == direction]
+
+
+def is_response(message: dict[str, Any], request_id: int) -> bool:
+    """Whether ``message`` is the response to request ``request_id``."""
+    return message.get("id") == request_id and "method" not in message
 
 
 def first_index(messages: list[dict[str, Any]], method: str) -> int:
@@ -72,11 +87,7 @@ def first_index(messages: list[dict[str, Any]], method: str) -> int:
 def response_index(messages: list[dict[str, Any]], method: str) -> int:
     """The index in ``messages`` of the response to the first request for ``method``."""
     request_id = messages[first_index(messages, method)]["id"]
-    return next(
-        i
-        for i, message in enumerate(messages)
-        if message.get("id") == request_id and "method" not in message
-    )
+    return next(i for i, message in enumerate(messages) if is_response(message, request_id))
 
 
 def connected_after(messages: list[dict[str, Any]], start: int) -> int:
@@ -92,6 +103,12 @@ def test_every_run_is_captured() -> None:
         "orbit-tools.jsonl",
         "resume-first.jsonl",
         "resume-second.jsonl",
+        "permission-rejected.jsonl",
+        "cancel.jsonl",
+        "outage.jsonl",
+        "bad-model.jsonl",
+        "mcp-unreachable.jsonl",
+        "unknown-session.jsonl",
     }
 
 
@@ -172,6 +189,62 @@ def test_a_resumed_session_remembers_the_number() -> None:
         and not update.get("_meta", {}).get("kiro", {}).get("replay")
     )
     assert "7421" in answer
+
+
+def test_a_rejected_permission_fails_the_tool_call() -> None:
+    fixture = ACP / "permission-rejected.jsonl"
+    kiro = sent(fixture, "out")
+    request = kiro[first_index(kiro, "session/request_permission")]
+    kinds = {option["kind"]: option["optionId"] for option in request["params"]["options"]}
+    reply = next(message for message in sent(fixture, "in") if is_response(message, request["id"]))
+    statuses = [
+        update.get("status")
+        for update in updates(fixture)
+        if update["sessionUpdate"] == "tool_call_update"
+    ]
+    assert reply["result"] == {"outcome": {"outcome": "selected", "optionId": kinds["reject_once"]}}
+    assert "failed" in statuses
+
+
+def test_a_cancelled_prompt_ends_in_a_cancelled_stop_reason() -> None:
+    transcript = lines(ACP / "cancel.jsonl")
+    messages = [line["message"] for line in transcript]
+    cancels = [
+        line
+        for line in transcript
+        if line["direction"] == "in" and line["message"].get("method") == "session/cancel"
+    ]
+    response = messages[response_index(messages, "session/prompt")]
+    assert cancels
+    assert response["result"]["stopReason"] == "cancelled"
+
+
+def prompt_error(fixture: Path) -> dict[str, Any]:
+    """The JSON-RPC error Kiro answered the prompt in ``fixture`` with."""
+    messages = [line["message"] for line in lines(fixture)]
+    error: dict[str, Any] = messages[response_index(messages, "session/prompt")]["error"]
+    return error
+
+
+def test_an_outage_answers_the_prompt_with_a_server_error() -> None:
+    assert prompt_error(ACP / "outage.jsonl")["data"]["retryErrorType"] == "SERVER_ERROR"
+
+
+def test_an_unknown_model_answers_the_prompt_with_an_error_naming_it() -> None:
+    assert "no-such-model" in json.dumps(prompt_error(ACP / "bad-model.jsonl"))
+
+
+def test_an_unreachable_orbit_server_fails_without_a_prompt() -> None:
+    messages = [line["message"] for line in lines(ACP / "mcp-unreachable.jsonl")]
+    assert any(is_orbit_status(message, "failed") for message in messages)
+    assert all(message.get("method") != "session/prompt" for message in messages)
+
+
+def test_loading_an_unknown_session_replays_nothing() -> None:
+    messages = [line["message"] for line in lines(ACP / "unknown-session.jsonl")]
+    loaded = response_index(messages, "session/load")
+    assert "result" in messages[loaded]
+    assert not any(is_replayed(message) for message in messages[:loaded])
 
 
 def anonymised(output: str) -> str:

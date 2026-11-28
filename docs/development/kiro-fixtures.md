@@ -33,10 +33,11 @@ stays until the runner switches to ACP.
 `kiro-cli` 2.32.0 or later. It drives `kiro-cli acp --agent-engine v3` through a minimal
 JSON-RPC client of its own: `initialize`, then `session/new` in a temporary directory with the
 run's agent as `_meta.kiro.modeId`, waiting for Kiro to report orbit's MCP server `connected`,
-then `session/prompt`, and stops the process with SIGTERM once the prompt's response arrives.
-Each process gets its own V3 agent config, `~/.kiro/agents/orbit-capture-<x>.json`, with its own
-token, orbit's `get_task`, `report_progress` and `complete_task` and Kiro's `read`, all allowed
-by permission rules; the configs are removed however the run ends.
+then `session/prompt`, and stops the process with SIGTERM once the prompt's response arrives,
+or its last step ends. Each process gets its own V3 agent config,
+`~/.kiro/agents/orbit-capture-<x>.json`, with its own token, orbit's `get_task`,
+`report_progress` and `complete_task` and Kiro's `read`, all allowed by permission rules; the
+configs are removed however the run ends.
 
 It saves one transcript per process in `tests/fixtures/kiro/acp/`:
 
@@ -49,9 +50,27 @@ It saves one transcript per process in `tests/fixtures/kiro/acp/`:
   waits for orbit `connected`, and asks for the number and to call `get_task`. The script prints
   which tokens orbit's host saw in each process, and whether a `config_option_update` showed the
   second model.
+- `permission-rejected.jsonl`: "Create a file named note.txt containing hi", on a config with
+  Kiro's `read` and `write` but only `fs_read` allowed. Kiro sends `session/request_permission`
+  for the write, the script picks the option whose `kind` is `reject_once`, and Kiro reports the
+  `tool_call_update` `failed` and ends the turn.
+- `cancel.jsonl`: "Count slowly from 1 to 200, one number per line", with the notification
+  `session/cancel` sent after the first `agent_message_chunk`; the prompt's response has
+  `stopReason: cancelled`.
+- `outage.jsonl`: "Say ok" with `HTTPS_PROXY` and `HTTP_PROXY` at a closed port and `NO_PROXY`
+  for localhost. `session/new` succeeds, and `session/prompt` gets a JSON-RPC error whose `data`
+  has `errorType: ModelRegistryUnavailableError` and `retryErrorType: SERVER_ERROR`.
+- `bad-model.jsonl`: "Say ok" on a config with `"model": "no-such-model"`; `session/prompt`
+  gets a JSON-RPC error naming the model, with `errorType: AgentModelPinUnservableError` and
+  `retryErrorType: CLIENT_ERROR`.
+- `mcp-unreachable.jsonl`: a config whose orbit server URL is a closed localhost port, up to the
+  `session/new` response, with no prompt. Kiro reports orbit `failed` in `_kiro/mcp/status` and
+  a `session_info_update` whose `displayError.errorType` is `mcp_connection_error`.
+- `unknown-session.jsonl`: `initialize`, then `session/load` with a made-up `sess_<uuid>` id,
+  which Kiro answers as a new, empty session, replaying nothing.
 
 Each line is `{"direction": "in" | "out", "message": {…}}`, the message a JSON-RPC 2.0 object:
-`in` is what the script sent Kiro, `out` what Kiro sent, Kiro's own requests answered with
-"method not found". Home paths become `/home/user`, tokens `TOKEN`, session ids numbered
+`in` is what the script sent Kiro, `out` what Kiro sent, Kiro's permission requests answered
+with the `reject_once` option and its other requests with "method not found". Home paths become `/home/user`, tokens `TOKEN`, session ids numbered
 `sess_00000000-0000-0000-0000-000000000001` in order of first appearance, request ids `REQUEST`
 and the logged-in account's email `user@example.com`.
