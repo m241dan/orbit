@@ -729,6 +729,7 @@ ORBIT_DENIED = (
     "mcp__orbit__edit_draft",
     "mcp__orbit__remove_draft",
     "mcp__orbit__move_draft",
+    "mcp__orbit__finish_goal",
     "mcp__orbit__list_tasks",
     "mcp__orbit__read_task",
     "mcp__orbit__read_skill",

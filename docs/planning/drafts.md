@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The planner's drafts
-description: How the planner proposes tasks as drafts, the skills a draft names, the tools it fixes its drafts with, and accepting them.
+description: How the planner proposes tasks as drafts, the skills a draft names, the tools it fixes its drafts with, finish_goal, and accepting them.
 covers:
   - src/orbit/agent/application/planner.py
   - src/orbit/agent/domain/board.py
@@ -36,8 +36,14 @@ row's details then end with ` · edited by <role>` until you accept or edit it;
 puts one right before `before`, another of its drafts, or at the end of the list without `before`
 (`Moved draft task 5 before 3.`, `Moved draft task 5 to the end.`), leaving it as it was
 otherwise. All three are refused as `read_draft` is, for `before` too, and a move before itself is
-refused (`A draft can't move before itself.`). A role's `tools` naming a draft tool is refused
-(`read_draft comes with propose_task; list that instead.`).
+refused (`A draft can't move before itself.`).
+
+`finish_goal(summary)` comes with them, and marks the goal done at the `auto` depth (`Marked the
+goal done.`), so orbit stops waking the planner for further phases and says the goal is done
+once the session is idle (see [The auto depth](auto-depth.md)). It's refused for any other
+role, and for the planner at any other depth (`finish_goal works only for the planner at the
+auto depth.`). A role's `tools` naming a draft tool, or `finish_goal`, is refused (`read_draft
+comes with propose_task; list that instead.`).
 
 ## Accepting drafts
 

@@ -613,6 +613,39 @@
       "title": "Attach",
       "type": "object"
     },
+    "AutoEnded": {
+      "description": "The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the\nplanner's ``summary`` says; sent to the connections viewing the session.",
+      "properties": {
+        "outcome": {
+          "const": "done",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "phases": {
+          "minimum": 0,
+          "title": "Phases",
+          "type": "integer"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "type": {
+          "const": "auto_ended",
+          "default": "auto_ended",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "outcome",
+        "phases",
+        "summary",
+        "type"
+      ],
+      "title": "AutoEnded",
+      "type": "object"
+    },
     "BusyChanged": {
       "description": "Whether ``lane`` has work in progress; new work for that lane is rejected while busy.",
       "properties": {
@@ -1408,6 +1441,7 @@
               "approval_decided": "#/$defs/ApprovalDecided",
               "approval_requested": "#/$defs/ApprovalRequested",
               "assistant_message": "#/$defs/AssistantMessage",
+              "auto_ended": "#/$defs/AutoEnded",
               "busy_changed": "#/$defs/BusyChanged",
               "catalog": "#/$defs/Catalog",
               "command_accepted": "#/$defs/CommandAccepted",
@@ -1542,6 +1576,9 @@
             },
             {
               "$ref": "#/$defs/ConversationReset"
+            },
+            {
+              "$ref": "#/$defs/AutoEnded"
             },
             {
               "$ref": "#/$defs/ConsultationAsked"

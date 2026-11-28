@@ -1,7 +1,7 @@
 from orbit.agent.domain.tools import DRAFT_TOOLS, ORBIT_TOOLS, OrbitToolGrant, orbit_tool_grant
 
 
-def test_orbit_tools_are_the_twenty_one_in_order() -> None:
+def test_orbit_tools_are_the_twenty_two_in_order() -> None:
     assert ORBIT_TOOLS == (
         "get_task",
         "complete_task",
@@ -21,14 +21,22 @@ def test_orbit_tools_are_the_twenty_one_in_order() -> None:
         "edit_draft",
         "remove_draft",
         "move_draft",
+        "finish_goal",
         "list_tasks",
         "read_task",
         "read_skill",
     )
 
 
-def test_draft_tools_are_the_five_in_order() -> None:
-    assert DRAFT_TOOLS == ("list_drafts", "read_draft", "edit_draft", "remove_draft", "move_draft")
+def test_draft_tools_are_the_six_in_order() -> None:
+    assert DRAFT_TOOLS == (
+        "list_drafts",
+        "read_draft",
+        "edit_draft",
+        "remove_draft",
+        "move_draft",
+        "finish_goal",
+    )
 
 
 def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others() -> None:
@@ -51,6 +59,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "edit_draft",
         "remove_draft",
         "move_draft",
+        "finish_goal",
         "list_tasks",
         "read_task",
         "read_skill",

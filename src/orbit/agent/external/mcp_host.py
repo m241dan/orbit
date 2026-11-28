@@ -29,6 +29,7 @@ from orbit.agent.domain.tools import (
     CONSULT,
     DISMISS_FINDING,
     EDIT_DRAFT,
+    FINISH_GOAL,
     GET_TASK,
     GIVE_UP,
     LIST_DRAFTS,
@@ -249,6 +250,12 @@ def _add_draft_tools(server: MCPServer, call: ToolCall) -> None:
         """Move one of your drafts right before another of your drafts, or to the end of the
         task list when before is left out."""
         return await call(ctx, MOVE_DRAFT, {"task_id": task_id, "before": before})
+
+    @server.tool(structured_output=False)
+    async def finish_goal(summary: str, ctx: Context) -> str:
+        """Mark the goal done, at the auto depth, with a short summary of what was built; orbit
+        stops waking you for further phases."""
+        return await call(ctx, FINISH_GOAL, {"summary": summary})
 
 
 def _build_proxy(handler: CallHandler, lister: ToolLister) -> ServerMiddleware[Any]:

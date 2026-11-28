@@ -11,6 +11,7 @@ from orbit.protocol import (
     ApprovalDecided,
     ApprovalRequested,
     AssistantMessage,
+    AutoEnded,
     BusyChanged,
     Catalog,
     CommandAccepted,
@@ -109,9 +110,9 @@ FeedEvent = TurnEvent | TaskProgress | ActivityEvent | ConsultationEvent
 OwnershipEvent = OwnershipOffered | OwnershipTaken | OwnershipDeclined
 """The session's hold on the repository: offered, taken or declined."""
 
-SessionEvent = ConversationReset | Snapshot | Catalog | HistoryPage | OwnershipEvent
+SessionEvent = ConversationReset | Snapshot | Catalog | HistoryPage | OwnershipEvent | AutoEnded
 """Events about the session viewed: a reset conversation, a snapshot, a catalog, a page of
-history or its hold on the repository."""
+history, its hold on the repository, or the auto depth's goal ended."""
 
 AnswerEvent = CommandAccepted | CommandRefused | Welcome | MessageSent
 """What the backend makes of a command: its outcome, or the message it accepted."""

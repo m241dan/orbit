@@ -27,6 +27,7 @@ from orbit.agent.application.role_copies import RoleCopies
 from orbit.agent.application.role_workspace import workspace_for
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, refuse_finish_goal
 from orbit.agent.domain.board import TaskBoard, draft_line, draft_text
 from orbit.agent.domain.consultations import CANCELLED, failed
 from orbit.agent.domain.depth_notes import (
@@ -49,6 +50,7 @@ from orbit.agent.domain.suggestions import suggested_task, suggestion_refusal, t
 from orbit.agent.domain.tools import (
     CONSULT,
     EDIT_DRAFT,
+    FINISH_GOAL,
     LIST_DRAFTS,
     MOVE_DRAFT,
     PROPOSE_TASK,
@@ -126,6 +128,7 @@ class PlannerChat:
         self._workspace = AsyncExitStack()  # Removes that directory as the conversation ends.
         self._usage = Usage()  # What the turn running, or the last, cost.
         self._proposed: list[str] = []  # The ids of the drafts it proposed.
+        self._done: str | None = None  # The summary it marked the goal done with, if it did.
         self._said = ""  # The last message of the turn running, or the last.
         self._error: str | None = None  # The last error that turn reported.
         self._failed: str | None = None  # That error as the runtime reported it.
@@ -139,6 +142,7 @@ class PlannerChat:
             EDIT_DRAFT: self._edit_draft,
             REMOVE_DRAFT: self._remove_draft,
             MOVE_DRAFT: self._move_draft,
+            FINISH_GOAL: self._finish_goal,
         }
 
     @property
@@ -170,6 +174,12 @@ class PlannerChat:
     def proposed(self) -> tuple[str, ...]:
         """The ids of the drafts the turn running, or the last, proposed, in order."""
         return tuple(self._proposed)
+
+    @property
+    def done(self) -> str | None:
+        """The summary the turn running, or the last, marked the goal done with, if it called
+        ``finish_goal``."""
+        return self._done
 
     def interruption(self, reason: TurnEndReason) -> str | None:
         """Why the turn that ended for ``reason`` gave no reply: it was cancelled, or it failed,
@@ -257,7 +267,7 @@ class PlannerChat:
         The span current, the turn's, records each error the turn reports as it does, in its own
         words, and what the turn cost, the drafts it proposed and how it ended as it ends.
         """
-        self._usage, self._proposed = Usage(), []
+        self._usage, self._proposed, self._done = Usage(), [], None
         self._said, self._error, self._span = "", None, current_span()
         self._failed = None
         reason: TurnEndReason = "cancelled"  # What a turn cancelled again as it ends escapes as.
@@ -484,6 +494,13 @@ class PlannerChat:
         task_id = await self._tasks.change(lambda board: board.add_draft(task, self._role))
         self._proposed.append(task_id)
         return Reply(f"Added draft task {task_id}; the user will accept or drop it.")
+
+    async def _finish_goal(self, arguments: dict[str, Any]) -> Reply:
+        refusal = refuse_finish_goal(self._role, self._desk.planner_depth_in_effect())
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        self._done = str(arguments.get("summary", ""))
+        return Reply(FINISH_GOAL_REPLY)
 
     async def _list_drafts(self, arguments: dict[str, Any]) -> Reply:
         drafts = self._tasks.board.drafts_of(self._role)

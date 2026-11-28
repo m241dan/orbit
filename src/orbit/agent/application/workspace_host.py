@@ -570,7 +570,7 @@ class WorkspaceHost:
 
     def _session_states(self) -> SessionStates:
         """What publishes the open session's state as it changes, its run paused as the work
-        lane's turns say."""
+        lane's turns say, telling the auto depth whenever it's idle."""
         parts = StateParts(
             lambda: self._keeper.id,
             self._activity.now,
@@ -580,6 +580,7 @@ class WorkspaceHost:
             lambda: self._switcher.spend,
             lambda: () if self._holds is None else self._holds.views,
             lambda: () if self._work is None else self._work.waiting_to_merge,
+            lambda: self._autopilot.note_idle(),
         )
         return SessionStates(parts)
 
@@ -734,6 +735,7 @@ class WorkspaceHost:
             self._desk.agents.pause if self._desk else LimitPause(),
             lambda: self.latest_usage(),
             self._outages,
+            self._events.put_nowait,
         )
         return Autopilot(parts)
 

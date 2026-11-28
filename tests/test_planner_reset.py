@@ -143,6 +143,7 @@ async def test_a_reset_rereads_the_planners_role() -> None:
             "edit_draft",
             "remove_draft",
             "move_draft",
+            "finish_goal",
             "consult",
             "read_skill",
         ),

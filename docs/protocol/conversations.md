@@ -1,10 +1,11 @@
 ---
 type: concept
 title: Conversations
-description: SendMessage, the MessageSent echo of what the user said, and ResetConversation, for the planner and the other conversational roles.
+description: SendMessage, the MessageSent echo of what the user said, ResetConversation, for the planner and the other conversational roles, and AutoEnded, the auto depth's goal ending.
 covers:
   - src/orbit/agent/application/work_commands.py
   - src/orbit/protocol/commands.py
+  - src/orbit/protocol/events.py
 ---
 
 # Conversations
@@ -50,3 +51,13 @@ has, with a `Notice` saying why, when the config is invalid. It publishes
 there's nothing to reset (`The planner has no conversation to reset.`). It's refused as
 `SendMessage` to it is, and with `busy` while the agent answers: `The planner is answering;
 press ctrl+x to stop it first.`
+
+## The auto depth's goal ending
+
+At the `auto` depth (see [The auto depth](../planning/auto-depth.md)), when the planner has
+marked the goal done with `finish_goal` and the session is idle, the backend publishes `Notice`
+(`Auto: the goal is done after 2 phases.`, then the planner's summary) and
+`AutoEnded(outcome, phases, summary)` to the connections viewing the session: `outcome`, an
+`AutoOutcome`, is `done`, `phases` how many phases ran, and `summary` what the planner said of
+the goal. It's published once per goal, and never in a session at another depth. The TUI shows
+the notice and takes no other action on it yet.

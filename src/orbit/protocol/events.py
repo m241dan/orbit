@@ -57,6 +57,10 @@ if TYPE_CHECKING:  # Envelopes carry events, so those events hold are resolved i
 
 TurnEndReason = Literal["completed", "cancelled", "max_steps", "error"]
 
+AutoOutcome = Literal["done"]
+"""How the planner's auto depth ended its goal: ``done``, as the planner said with
+``finish_goal``."""
+
 
 class SettingsChanged(_Message):
     """The current settings of the conversational role ``role``, the planner unless given, sent
@@ -390,6 +394,16 @@ class ConversationReset(_Message):
 
     type: Literal["conversation_reset"] = "conversation_reset"
     agent: str
+
+
+class AutoEnded(_Message):
+    """The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the
+    planner's ``summary`` says; sent to the connections viewing the session."""
+
+    type: Literal["auto_ended"] = "auto_ended"
+    outcome: AutoOutcome
+    phases: int = Field(ge=0)
+    summary: str
 
 
 class ConsultationAsked(_Message):
@@ -913,6 +927,7 @@ Event = Annotated[
     | UsageChanged
     | MessageSent
     | ConversationReset
+    | AutoEnded
     | ConsultationAsked
     | ConsultationAnswered
     | ApprovalRequested

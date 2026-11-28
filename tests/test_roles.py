@@ -381,6 +381,7 @@ def test_a_role_that_consults_and_proposes_is_granted_draft_tools_consult_and_re
         "edit_draft",
         "remove_draft",
         "move_draft",
+        "finish_goal",
         "consult",
         "read_skill",
     )
@@ -417,6 +418,12 @@ def test_a_draft_tool_among_a_roles_tools_is_refused() -> None:
     message = "read_draft comes with propose_task; list that instead."
     with pytest.raises(ValidationError, match=message):
         RoleTools(orbit=("propose_task", "read_draft"))
+
+
+def test_finish_goal_among_a_roles_tools_is_refused_as_draft_tools_are() -> None:
+    message = "finish_goal comes with propose_task; list that instead."
+    with pytest.raises(ValidationError, match=message):
+        RoleTools(orbit=("propose_task", "finish_goal"))
 
 
 def test_a_role_that_consults_no_one_is_granted_its_tools_and_read_skill() -> None:

@@ -472,7 +472,13 @@ class PlannerSeat:
         if turn.source in _REPORTED:
             stop = planner.find_stop(reason)
             ended = EndedTurn(
-                self._name, reason, planner.proposed, stop, planner.error, planner.runtime
+                self._name,
+                reason,
+                planner.proposed,
+                stop,
+                planner.error,
+                planner.runtime,
+                planner.done,
             )
             await self._hooks.ended(ended)
         return reason

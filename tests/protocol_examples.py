@@ -26,6 +26,7 @@ from orbit.protocol import (
     ApprovalRequested,
     AssistantMessage,
     Attach,
+    AutoEnded,
     BusyChanged,
     CancelAgent,
     CancelTurn,
@@ -307,6 +308,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
     ),
     event(MessageSent(command_id="c1", agent=PLANNER, text="hello")),
     event(ConversationReset(agent=PLANNER)),
+    event(AutoEnded(outcome="done", phases=2, summary="The flag works.")),
     event(
         ConsultationAsked(
             consultation=1, asker=PLANNER, consultant="experimenter", title="Check X", position=2

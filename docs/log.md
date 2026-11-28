@@ -2,6 +2,14 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, orbit now wakes the planner for each phase: once the tasks its turns
+  accepted have ended and the session is idle, with review fixes run and held work landed, the
+  planner hears `Phase 1 has finished. Landed: …. Failed: … (…). …`; the new `finish_goal`
+  tool, granted with `propose_task`, marks the goal done, and orbit then says `Auto: the goal is
+  done after N phases.` and publishes the new `AutoEnded` event (`Autopilot.note_idle`,
+  `SessionStates.check`; [The auto depth](planning/auto-depth.md),
+  [The planner's drafts](planning/drafts.md), [Conversations](protocol/conversations.md)).
+
 - A planner reset now drops the carry-on turns waiting before its first await, not after its
   last, so the planner's lane freeing while the reset closes the old planner or saves no longer
   starts the carry-on on the fresh conversation (`PlannerSeat.reset`;

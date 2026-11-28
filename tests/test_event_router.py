@@ -12,6 +12,7 @@ from orbit.protocol import (
     AgentsChanged,
     ApprovalDecided,
     ApprovalRequested,
+    AutoEnded,
     Catalog,
     CommandRefused,
     ConsultationAnswered,
@@ -214,6 +215,10 @@ def test_the_streams_agents_and_listings_reach_the_navigation_and_its_totals_not
 
 def test_the_planners_depth_reaches_nothing_but_what_every_event_does() -> None:
     assert routed(PlannerDepthChanged(depth="product", in_effect="product")) == TRACKED
+
+
+def test_the_auto_depths_goal_ended_reaches_nothing_but_what_every_event_does() -> None:
+    assert routed(AutoEnded(outcome="done", phases=2, summary="Built.")) == TRACKED
 
 
 def test_consultations_reach_the_feed() -> None:

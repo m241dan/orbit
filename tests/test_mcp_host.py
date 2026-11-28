@@ -206,6 +206,7 @@ async def test_passes_calls_with_the_token_to_the_handler_and_returns_its_text()
         ("remove_draft", {"task_id": "5"}),
         ("move_draft", {"task_id": "5", "before": "3"}),
         ("move_draft", {"task_id": "5", "before": None}),
+        ("finish_goal", {"summary": "The flag works."}),
         ("list_tasks", {"page": 2}),
         ("read_task", {"task_id": "5"}),
         ("read_skill", {"skill": "code-style", "file": "testing.md"}),

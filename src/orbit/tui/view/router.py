@@ -17,6 +17,7 @@ from orbit.protocol import (
     BusyLane,
     Catalog,
     CommandRefused,
+    ConversationReset,
     DirectoryListing,
     ErrorOccurred,
     Event,
@@ -353,7 +354,8 @@ class EventRouter:
     def _render_session(self, event: SessionEvent) -> None:
         """Rule off a conversational role's conversation where it was reset, show a snapshot of
         the session viewed or a page of its history, follow a catalog, or follow the session's
-        hold on the repository."""
+        hold on the repository; the auto depth's goal ended shows as the notice that comes with
+        it."""
         if isinstance(event, Snapshot):
             self._render_snapshot(event)
         elif isinstance(event, Catalog):
@@ -362,7 +364,7 @@ class EventRouter:
             self._handlers.pager.show(event)
         elif in_group(event, OWNERSHIP_EVENTS):
             self._render_ownership(event)
-        else:
+        elif isinstance(event, ConversationReset):
             self._handlers.feed.append(*reset_entry(event.agent), event.agent)
 
     def _render_catalog(self, catalog: Catalog) -> None:

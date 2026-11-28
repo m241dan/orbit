@@ -214,13 +214,12 @@ async def test_cancelling_the_planners_lane_ends_the_wait_as_a_cancelled_turn() 
 async def test_a_message_to_the_planner_runs_in_place_of_carrying_on() -> None:
     clock = Clock()
     session, launcher, _ = await cut_off(clock)
-    launcher.planner_turns.append(chats)  # Played if it carried on as well.
-    launches = planner_launches(launcher)
+    launcher.planner_turns += [chats, chats]  # The phase's wake-up, and carrying on as well.
     await send(session, SendMessage(agent=PLANNER, text="Also a slow flag."))
     await events_until(session, idle())
     clock.move_to(RESET)
     await settled()
-    assert planner_launches(launcher) == launches + 1
+    assert not any(CARRY_ON_TEXT in launch.prompt for launch in launcher.launches)
     await session.close()
 
 

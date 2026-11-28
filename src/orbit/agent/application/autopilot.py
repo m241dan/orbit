@@ -1,11 +1,13 @@
 """The planner's auto depth carried out: as a planner turn ends, orbit accepts the drafts it
 proposed and starts the work lane, through the work commands, so their gates apply; a turn a
-usage limit or an outage cut off waits, as runs do, then carries on."""
+usage limit or an outage cut off waits, as runs do, then carries on. As the session goes idle
+with the tasks it accepted ended, orbit wakes the planner for the next phase, or says the goal
+is done."""
 
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Protocol, assert_never
 
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.limit_pause import LimitPause
@@ -18,14 +20,21 @@ from orbit.agent.domain.autopilot import (
     AutoStart,
     CarryOn,
     EndedTurn,
+    EndGoal,
+    Goal,
     LeaveDrafts,
     StartRefused,
+    Wake,
+    arm_goal,
     carry_on_note,
     decide_drafts,
+    decide_idle,
     decide_start,
     decide_started,
     find_answering_runtime,
+    mark_done,
     word_accepted,
+    word_done,
     word_waiting,
 )
 from orbit.agent.domain.board import TaskBoard
@@ -39,6 +48,7 @@ from orbit.agent.domain.usage_limits import (
 from orbit.protocol import (
     PLANNER,
     AcceptTask,
+    AutoEnded,
     Disposition,
     Event,
     Notice,
@@ -75,6 +85,10 @@ def _drop_no_carry_ons() -> bool:
     return False
 
 
+def _post_nowhere(event: Event) -> None:
+    """Publish nothing."""
+
+
 def _fetch_no_usage() -> UsageChanged | None:
     """No usage fetched."""
     return None
@@ -88,8 +102,8 @@ class AutopilotParts:
     ``post``, which publishes an event, ``carry_on``, which has the planner hear a note in a
     turn of its own, ``drop_carry_ons``, which drops those turns still waiting in the planner's
     line, returning whether there were any, ``pause``, which times its waits, ``usage``, the
-    usage limits fetched last, if any, and each runtime's ``outages``, the runs' backoff its
-    waits share."""
+    usage limits fetched last, if any, each runtime's ``outages``, the runs' backoff its
+    waits share, and ``announce``, which publishes an event without blocking."""
 
     board: TaskBoard
     handle: HandleCommand
@@ -102,6 +116,7 @@ class AutopilotParts:
     pause: LimitPause = field(default_factory=LimitPause)
     usage: Callable[[], UsageChanged | None] = _fetch_no_usage
     outages: Outages = field(default_factory=Outages)
+    announce: Callable[[Event], None] = _post_nowhere
 
 
 class Autopilot:
@@ -119,13 +134,21 @@ class Autopilot:
     waiting in the planner's line, saying so, as it was said to be carrying on; a message to the
     planner cancels it, as does :meth:`hold`, saying so, and :meth:`note_cancelled`, which ends
     it as a cancelled turn; :meth:`drop`, a reset of the planner's conversation, a depth changed
-    away from ``auto`` and :meth:`close` drop it, with the drafts remembered."""
+    away from ``auto`` and :meth:`close` drop it, with the drafts remembered.
+
+    The tasks accepted arm a wake-up: once :meth:`note_idle` finds them ended, the planner
+    hears what landed and what failed in a turn of its own, the next phase; a turn
+    calling ``finish_goal`` marks the goal done, so the session going idle says so instead of
+    waking it. :meth:`hold` disarms the wake-up, a message to the planner after the goal was
+    marked done starts a new goal, and :meth:`drop`, a reset of the planner's conversation and a
+    depth changed away from ``auto`` forget the goal."""
 
     def __init__(self, parts: AutopilotParts) -> None:
         self._parts = parts
         self._carried: tuple[str, ...] = ()  # The drafts of the cut-off turns carried on.
         self._wait = Background(PLANNER, parts.post)  # Waits to carry on a cut-off turn.
         self._waiting = False  # The wait hasn't ended yet.
+        self._goal = Goal()  # The phases so far, the tasks the wake-up waits for, and if done.
 
     async def turn_ended(self, turn: EndedTurn) -> None:
         """Act on ``turn``, which just ended, as the auto depth says; another role's turn
@@ -133,8 +156,11 @@ class Autopilot:
         if turn.role != PLANNER:
             return
         self._hear_from(turn)
+        depth = self._parts.depth()
+        if depth == "auto":
+            self._goal = mark_done(self._goal, turn)
         drafts = {state.id for state in self._parts.board.drafts_of(PLANNER)}
-        decision = decide_drafts(turn, self._parts.depth(), drafts, self._carried)
+        decision = decide_drafts(turn, depth, drafts, self._carried)
         if not isinstance(decision, CarryOn):
             await self._take_over()
         self._carried = decision.task_ids if isinstance(decision, CarryOn) else ()
@@ -167,9 +193,12 @@ class Autopilot:
 
     def hear_message(self, role: str) -> None:
         """Cancel the wait, if ``role`` is the planner, as the user's message to it runs now
-        instead; the drafts remembered are still accepted once a turn completes."""
+        instead; the drafts remembered are still accepted once a turn completes. After the goal
+        was marked done, the message starts a new goal, its phases counted from 1 again."""
         if role == PLANNER:
             self._forget()
+            if self._goal.summary is not None:
+                self._goal = Goal()
 
     def reset(self, role: str) -> None:
         """Drop the wait and the drafts remembered, if ``role`` is the planner, whose
@@ -178,7 +207,9 @@ class Autopilot:
             self.drop()
 
     async def hold(self) -> None:
-        """Cancel the wait, as the user stops the work, saying so if there was one."""
+        """Cancel the wait and disarm the wake-up, as the user stops the work, saying so if
+        there was a wait."""
+        self._goal = replace(self._goal, armed=())
         if self._forget():
             await self._parts.post(Notice(message=CARRY_ON_CANCELLED_NOTE))
 
@@ -189,20 +220,41 @@ class Autopilot:
             await self.turn_ended(EndedTurn(PLANNER, "cancelled", ()))
 
     def depth_changed(self) -> None:
-        """Drop the wait and the drafts remembered, unless the planner's depth is still
-        ``auto``."""
+        """Drop the wait, the drafts remembered and the goal, unless the planner's depth is
+        still ``auto``."""
         if self._parts.depth() != "auto":
             self.drop()
 
     def drop(self) -> None:
-        """Drop the wait and the drafts remembered, as the session is left."""
+        """Drop the wait, the drafts remembered and the goal, as the session is left."""
         self._forget()
         self._carried = ()
+        self._goal = Goal()
 
     async def close(self) -> None:
-        """Drop the wait, and wait for it to stop, starting none from then on."""
+        """Drop the wait and the goal, and wait for the wait to stop, starting none from then
+        on."""
         self._waiting = False
+        self._goal = Goal()
         await self._wait.close()
+
+    def note_idle(self) -> None:
+        """Act on the session being idle, nothing running nor waiting on a merge hold: once the
+        tasks the wake-up waits for have ended, say the goal is done if the planner marked it so,
+        or wake the planner for the next phase; nothing at any depth but ``auto``."""
+        decision = decide_idle(self._goal, self._parts.board.tasks)
+        if decision is None or self._parts.depth() != "auto":
+            return
+        match decision:
+            case Wake(note=note, goal=goal):
+                self._goal = goal
+                self._parts.carry_on(note)
+            case EndGoal(phases=phases, summary=summary):
+                self._goal = Goal()
+                self._parts.announce(Notice(message=word_done(phases, summary)))
+                self._parts.announce(AutoEnded(outcome="done", phases=phases, summary=summary))
+            case _:
+                assert_never(decision)
 
     def _forget(self) -> bool:
         """Cancel the wait; returns whether there was one."""
@@ -246,14 +298,15 @@ class Autopilot:
         except Refused as refused:
             await self._parts.post(Notice(message=refused.message))
             return
+        self._goal = arm_goal(self._goal, accepted)
         start = await self._start()
-        await self._parts.post(Notice(message=word_accepted(accepted, start, refusal)))
+        await self._parts.post(Notice(message=word_accepted(len(accepted), start, refusal)))
 
-    async def _accept_each(self, task_ids: tuple[str, ...]) -> tuple[int, str | None]:
-        """Accept the drafts ``task_ids`` in order, skipping those no longer drafts; returns how
-        many were accepted and the message of the refusal that stopped the rest, if one did.
+    async def _accept_each(self, task_ids: tuple[str, ...]) -> tuple[list[str], str | None]:
+        """Accept the drafts ``task_ids`` in order, skipping those no longer drafts; returns the
+        ids of those accepted and the message of the refusal that stopped the rest, if one did.
         Raises :class:`Refused` if one is refused before any was accepted."""
-        accepted = 0
+        accepted: list[str] = []
         for task_id in task_ids:
             if not self._is_draft(task_id):
                 continue
@@ -263,7 +316,7 @@ class Autopilot:
                 if not accepted:
                     raise
                 return accepted, refusal.message
-            accepted += 1
+            accepted.append(task_id)
         return accepted, None
 
     def _is_draft(self, task_id: str) -> bool:

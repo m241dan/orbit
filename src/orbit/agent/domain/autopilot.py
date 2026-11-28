@@ -1,14 +1,23 @@
 """What the planner's auto depth does as a planner turn ends: which of the drafts it proposed
 orbit accepts, whether a turn a usage limit or an outage cut off carries on, and what it says of
-them."""
+them; and as the session goes idle, whether a phase has finished, waking the planner, or the goal
+is done."""
 
-from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
+from orbit.agent.domain.board import WAITING
 from orbit.agent.domain.usage_limits import RuntimeStop, runtime_name, word_time
-from orbit.protocol import PLANNER, QUEUED_UNTIL_OWNED, Disposition, PlannerDepth, TurnEndReason
+from orbit.protocol import (
+    PLANNER,
+    QUEUED_UNTIL_OWNED,
+    Disposition,
+    PlannerDepth,
+    TaskState,
+    TurnEndReason,
+)
 
 AutoStart = Literal["started", "joined", "paused", "queued"]
 """What became of the run as drafts were accepted: it ``started``, they ``joined`` the run going,
@@ -28,7 +37,8 @@ class EndedTurn:
     """A conversational turn that ended: the ``role`` that took it, the ``reason`` it ended, and
     the ids of the drafts it ``proposed``, in order; one that ended in error at its runtime's
     usage limit or with its API not answering has that ``stop``, with the ``error`` it reported.
-    The ``runtime`` it ran on, if known.
+    The ``runtime`` it ran on, if known, and the summary it marked the goal ``done`` with, if it
+    called ``finish_goal``.
     """
 
     role: str
@@ -37,6 +47,7 @@ class EndedTurn:
     stop: RuntimeStop | None = None
     error: str = ""
     runtime: str | None = None
+    done: str | None = None
 
 
 @dataclass(frozen=True)
@@ -170,3 +181,119 @@ def carry_on_note(stop: RuntimeStop) -> str:
     """What the planner hears as it carries on the turn ``stop`` cut off."""
     cause = "the usage limit" if stop.failure.kind == "usage_limit" else "an API outage"
     return f"Your last turn was cut off by {cause}; carry on from where you stopped."
+
+
+FINISH_GOAL_REPLY = "Marked the goal done."
+"""What ``finish_goal`` answers the planner at the ``auto`` depth."""
+
+FINISH_GOAL_REFUSAL = "finish_goal works only for the planner at the auto depth."
+"""What ``finish_goal`` answers any other caller, or the planner at another depth."""
+
+
+def refuse_finish_goal(role: str, depth: PlannerDepth) -> str | None:
+    """Why ``role``, with the planner at ``depth``, can't mark the goal done; none for the
+    planner at ``auto``."""
+    return None if role == PLANNER and depth == "auto" else FINISH_GOAL_REFUSAL
+
+
+@dataclass(frozen=True)
+class Goal:
+    """Where the auto depth's goal stands: how many phases ``finished`` with a wake-up, the
+    tasks auto accepted that the next wake-up waits for, ``armed``, in order, and the
+    ``summary`` the planner marked the goal done with, if it did."""
+
+    finished: int = 0
+    armed: tuple[str, ...] = ()
+    summary: str | None = None
+
+
+@dataclass(frozen=True)
+class Wake:
+    """Wake the planner with ``note``, as a phase finished, the goal going on as ``goal``."""
+
+    note: str
+    goal: Goal
+
+
+@dataclass(frozen=True)
+class EndGoal:
+    """Say the goal is done after ``phases`` phases, as the planner's ``summary`` says."""
+
+    phases: int
+    summary: str
+
+
+IdleDecision = Wake | EndGoal
+"""What orbit does as the session goes idle with a phase's tasks ended."""
+
+
+def arm_goal(goal: Goal, task_ids: Sequence[str]) -> Goal:
+    """``goal`` once auto accepted ``task_ids``, the next wake-up waiting for them too."""
+    return replace(goal, armed=tuple(dict.fromkeys((*goal.armed, *task_ids))))
+
+
+def mark_done(goal: Goal, turn: EndedTurn) -> Goal:
+    """``goal`` once ``turn`` ended: marked done with its summary if it called
+    ``finish_goal``."""
+    return goal if turn.done is None else replace(goal, summary=turn.done)
+
+
+def decide_idle(goal: Goal, tasks: Sequence[TaskState]) -> IdleDecision | None:
+    """What to do as the session is idle with ``tasks`` on the board: once none waits, as every
+    task ``goal`` armed has ended, say the goal is done if the planner marked it so, counting the
+    phase its armed tasks make, or wake the planner with the note on that phase; none while a
+    task waits, or with nothing armed and the goal not done."""
+    if not _is_due(goal, tasks):
+        return None
+    phases = goal.finished + 1 if goal.armed else goal.finished
+    if goal.summary is not None:
+        return EndGoal(phases, goal.summary)
+    armed = set(goal.armed)
+    return Wake(word_phase(phases, [t for t in tasks if t.id in armed]), Goal(finished=phases))
+
+
+def _is_due(goal: Goal, tasks: Sequence[TaskState]) -> bool:
+    """Whether ``goal`` has something armed or is done, and none of ``tasks`` waits."""
+    pending = bool(goal.armed) or goal.summary is not None
+    return pending and not any(task.status in WAITING for task in tasks)
+
+
+def word_phase(number: int, tasks: Sequence[TaskState]) -> str:
+    """The note waking the planner as phase ``number`` finished with ``tasks``: the titles of
+    those that landed, and of those that failed with their reasons, each part left out when
+    empty."""
+    landed = [_title(task) for task in tasks if task.status == "completed"]
+    failed = [_word_failed(task) for task in tasks if task.status != "completed"]
+    return " ".join((f"Phase {number} has finished.", *_word_parts(landed, failed), _CHECK_GOAL))
+
+
+_CHECK_GOAL = (
+    "Check the goal against its definition of done: plan the next phase, or call finish_goal if"
+    " it's done."
+)
+"""What the note waking the planner for a phase ends with."""
+
+
+def _word_parts(landed: Sequence[str], failed: Sequence[str]) -> tuple[str, ...]:
+    """The parts of the wake-up note listing the tasks ``landed`` and ``failed``, each left out
+    when empty."""
+    parts = (("Landed", landed), ("Failed", failed))
+    return tuple(f"{label}: {'; '.join(items)}." for label, items in parts if items)
+
+
+def _word_failed(task: TaskState) -> str:
+    """The failed ``task``, named by its title, with its reason, or its status without one."""
+    return f"{_title(task)} ({task.reason or task.status})"
+
+
+def _title(task: TaskState) -> str:
+    """``task``'s title: its prompt's first line."""
+    return task.task.prompt.partition("\n")[0]
+
+
+def word_done(phases: int, summary: str) -> str:
+    """The notice that the goal is done after ``phases`` phases, with the planner's
+    ``summary``."""
+    counted = "1 phase" if phases == 1 else f"{phases} phases"
+    said = f"Auto: the goal is done after {counted}."
+    return f"{said} {summary}" if summary else said

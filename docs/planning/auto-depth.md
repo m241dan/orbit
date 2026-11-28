@@ -1,11 +1,12 @@
 ---
 type: concept
 title: The auto depth
-description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them, carrying on turns cut off by limits or outages.
+description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them, carrying on turns cut off by limits or outages, waking the planner as each phase ends until it marks the goal done.
 covers:
   - src/orbit/agent/external/instructions/planner-auto.md
   - src/orbit/agent/domain/autopilot.py
   - src/orbit/agent/application/autopilot.py
+  - src/orbit/agent/application/session_state.py
 ---
 
 # The auto depth
@@ -106,5 +107,44 @@ again, in place of the wait before. Meanwhile there's one wait at a time, and:
   remembered drafts, as runs' waits are dropped.
 
 At every other depth a cut-off turn ends in error as before, and nothing carries on.
+
+## Phases
+
+Each `auto` turn that has drafts accepted arms a wake-up for the tasks it accepted; the tasks a
+later turn accepts, such as one answering a steering message mid-phase, join them, and one
+wake-up covers them all. Once every task on the board has ended, so none is pending, running or
+verifying, and the session is idle, with nothing running in any lane, no review, no planner
+turn and no verified work waiting on a merge hold, orbit wakes the planner. The fixes reviews
+queue and the work a merge hold kept waiting land first, as they keep the session busy; a
+wake-up due while a planner turn runs waits for that turn to end, and comes only if the session
+is still idle then. The planner hears, in a turn of its own at the end of its line, as a
+carried-on turn does:
+
+`Phase 1 has finished. Landed: Add the flag; Document it. Failed: Add tests (Gave up: blocked).
+Check the goal against its definition of done: plan the next phase, or call finish_goal if it's
+done.`
+
+Each task is named by its title, the first line of its prompt; a task that landed completed,
+and every other is failed, with its reason, or its status without one. The `Landed` or `Failed`
+part is left out when it's empty, and tasks removed from the list are left out. The phase count
+starts at 1 with the first `auto` turn's tasks and goes up with each wake-up. The wake-up's
+turn is an `auto` turn like any other: its drafts are accepted and run, and arm the next
+wake-up; one that proposes nothing arms nothing.
+
+- `ctrl+s` disarms the wake-up; the next `auto` turn that accepts drafts arms it again, and the
+  phase count carries on.
+- Changing the depth away from `auto`, switching sessions and resetting the planner's
+  conversation forget the goal: nothing is armed, and phases count from 1 again.
+
+### Ending the goal
+
+The planner marks the goal done with `finish_goal(summary)` (see [The planner's
+drafts](drafts.md)). From then on orbit doesn't wake it. Once the session is idle, with the
+drafts accepted from the same turn run and ended, orbit says `Auto: the goal is done after 2
+phases.`, followed by the summary, and publishes `AutoEnded(outcome="done", phases=2,
+summary=…)` to the connections viewing the session (see [Conversations](../protocol/conversations.md)).
+The phases counted include the one the done turn's own drafts make. A message to the planner
+after it marked the goal done starts a new goal: the pending end is dropped, and phases count
+from 1 again.
 
 The [auto depth plan](../plans/00056-feature-auto-depth.md) records the requirements.

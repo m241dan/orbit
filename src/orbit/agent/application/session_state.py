@@ -1,7 +1,7 @@
 """Each session's state as connections see it: whether it's the open one, whether it's running
 and what's in progress in it, until when, why and on which runtime its run is paused, what it
 spent by role, the holds on merges and the work waiting for them, and how many connections view
-it, published whenever any of these changes."""
+it, published whenever any of these changes; and telling when the open session is idle."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,13 +13,18 @@ from orbit.agent.domain.usage_limits import Paused
 from orbit.protocol import Event, MergeHold, SessionStateChanged
 
 
+def _stay_put() -> None:
+    """Do nothing as the session is idle."""
+
+
 @dataclass(frozen=True)
 class StateParts:
     """What the state of the sessions is read from: the ``open_session``'s id, the ``activity``
     in progress there, the ``connections`` viewing the sessions, ``post``, which publishes an
     event without blocking, how its run is ``paused``, if it is, what it spent by role
-    (``spend``), the ``holds`` on merges, and the tasks whose work is ``waiting`` for them to
-    lift."""
+    (``spend``), the ``holds`` on merges, the tasks whose work is ``waiting`` for them to
+    lift, and ``idle``, told whenever the open session is checked and found idle with no work
+    waiting."""
 
     open_session: Callable[[], str]
     activity: Callable[[], Activity]
@@ -29,6 +34,7 @@ class StateParts:
     spend: Callable[[], RoleSpend]
     holds: Callable[[], tuple[MergeHold, ...]]
     waiting: Callable[[], tuple[str, ...]]
+    idle: Callable[[], None] = _stay_put
 
 
 def _unviewed(session_id: str) -> SessionStateChanged:
@@ -91,10 +97,18 @@ class SessionStates:
 
     def check(self) -> None:
         """Publish the state of each session whose state changed since it was last published:
-        first those no longer open nor viewed, then those viewed, then the open session."""
+        first those no longer open nor viewed, then those viewed, then the open session; then
+        tell ``idle`` if the open session is idle with no work waiting on a merge hold."""
         now = self.current()
         last, self._last = self._last, now
         left = [_unviewed(session_id) for session_id in last if session_id not in now]
         for state in (*left, *now.values()):
             if last.get(state.session) != state:
                 self._parts.post(state)
+        self._tell_idle(now[self._parts.open_session()])
+
+    def _tell_idle(self, opened: SessionStateChanged) -> None:
+        """Tell ``idle`` if the open session, ``opened``, is idle with no work waiting on a merge
+        hold."""
+        if opened.state == "idle" and not opened.waiting_to_merge:
+            self._parts.idle()

@@ -25,9 +25,10 @@ MOVE_DRAFT = "move_draft"
 LIST_TASKS = "list_tasks"
 READ_TASK = "read_task"
 READ_SKILL = "read_skill"
+FINISH_GOAL = "finish_goal"
 
-DRAFT_TOOLS = (LIST_DRAFTS, READ_DRAFT, EDIT_DRAFT, REMOVE_DRAFT, MOVE_DRAFT)
-"""The tools a role that proposes tasks is granted for its drafts."""
+DRAFT_TOOLS = (LIST_DRAFTS, READ_DRAFT, EDIT_DRAFT, REMOVE_DRAFT, MOVE_DRAFT, FINISH_GOAL)
+"""The tools a role that proposes tasks is granted for its drafts, and to say its goal is done."""
 
 ORBIT_TOOLS = (
     GET_TASK,
