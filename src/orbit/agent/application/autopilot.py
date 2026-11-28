@@ -18,8 +18,11 @@ from orbit.agent.domain.autopilot import (
     CarryOn,
     EndedTurn,
     LeaveDrafts,
+    StartRefused,
     carry_on_note,
     decide_drafts,
+    decide_start,
+    decide_started,
     word_accepted,
     word_waiting,
 )
@@ -34,7 +37,6 @@ from orbit.agent.domain.usage_limits import (
 )
 from orbit.protocol import (
     PLANNER,
-    QUEUED_UNTIL_OWNED,
     AcceptTask,
     Disposition,
     Event,
@@ -202,25 +204,48 @@ class Autopilot:
         self._parts.carry_on(note)
 
     async def _accept(self, task_ids: tuple[str, ...]) -> None:
-        """Accept the drafts ``task_ids`` and start the run, saying so, or saying the refusal
-        that stopped either."""
+        """Accept the drafts ``task_ids`` that are still drafts and start the run, saying so,
+        with the refusal that stopped the rest being accepted or the run starting; a refusal
+        before any were accepted is said alone."""
         try:
             self._parts.check()
-            for task_id in task_ids:
-                await self._parts.handle(AcceptTask(task_id=task_id), AUTO_COMMAND_ID)
-            start = await self._start()
-        except Refused as refusal:
-            await self._parts.post(Notice(message=refusal.message))
+            accepted, refusal = await self._accept_each(task_ids)
+        except Refused as refused:
+            await self._parts.post(Notice(message=refused.message))
             return
-        await self._parts.post(Notice(message=word_accepted(len(task_ids), start)))
+        start = await self._start()
+        await self._parts.post(Notice(message=word_accepted(accepted, start, refusal)))
 
-    async def _start(self) -> AutoStart:
+    async def _accept_each(self, task_ids: tuple[str, ...]) -> tuple[int, str | None]:
+        """Accept the drafts ``task_ids`` in order, skipping those no longer drafts; returns how
+        many were accepted and the message of the refusal that stopped the rest, if one did.
+        Raises :class:`Refused` if one is refused before any was accepted."""
+        accepted = 0
+        for task_id in task_ids:
+            if not self._is_draft(task_id):
+                continue
+            try:
+                await self._parts.handle(AcceptTask(task_id=task_id), AUTO_COMMAND_ID)
+            except Refused as refusal:
+                if not accepted:
+                    raise
+                return accepted, refusal.message
+            accepted += 1
+        return accepted, None
+
+    def _is_draft(self, task_id: str) -> bool:
+        """Whether ``task_id`` is still one of the planner's drafts."""
+        return any(state.id == task_id for state in self._parts.board.drafts_of(PLANNER))
+
+    async def _start(self) -> AutoStart | StartRefused:
         """Start the run as ``RunTasks`` does, unless it's going or paused; returns what became
-        of it."""
+        of it, or its refusal."""
         lane = self._parts.lane
-        if lane.running:
-            return "joined"
-        if lane.paused is not None:
-            return "paused"
-        disposition = await self._parts.handle(RunTasks(), AUTO_COMMAND_ID)
-        return "queued" if disposition == QUEUED_UNTIL_OWNED else "started"
+        start = decide_start(lane.running, lane.paused is not None)
+        if start is not None:
+            return start
+        try:
+            disposition = await self._parts.handle(RunTasks(), AUTO_COMMAND_ID)
+        except Refused as refusal:
+            return StartRefused(refusal.message)
+        return decide_started(disposition)

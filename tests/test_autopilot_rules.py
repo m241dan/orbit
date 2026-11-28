@@ -11,15 +11,25 @@ from orbit.agent.domain.autopilot import (
     CarryOn,
     EndedTurn,
     LeaveDrafts,
+    StartRefused,
     carry_on_note,
     decide_drafts,
+    decide_start,
+    decide_started,
     word_accepted,
     word_unaccepted,
     word_waiting,
 )
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, Failure
 from orbit.agent.domain.usage_limits import RuntimeStop
-from orbit.protocol import PLANNER, PlannerDepth, TurnEndReason
+from orbit.protocol import (
+    HANDLED,
+    PLANNER,
+    QUEUED_UNTIL_OWNED,
+    Disposition,
+    PlannerDepth,
+    TurnEndReason,
+)
 
 ARCHITECT = "architect"
 """Another conversational role than the planner."""
@@ -84,6 +94,61 @@ def test_accepted_drafts_are_counted_with_what_became_of_the_run(
     count: int, start: AutoStart, notice: str
 ) -> None:
     assert word_accepted(count, start) == notice
+
+
+@pytest.mark.parametrize(
+    ("count", "start", "refusal", "notice"),
+    [
+        (
+            1,
+            "started",
+            "The coder role is disabled.",
+            "Accepted 1 task and started the run. "
+            "The others weren't accepted: The coder role is disabled.",
+        ),
+        (
+            2,
+            StartRefused("The coder role is disabled."),
+            None,
+            "Accepted 2 tasks, but the run didn't start: The coder role is disabled.",
+        ),
+        (
+            1,
+            StartRefused("The session is halted."),
+            "The coder role is disabled.",
+            "Accepted 1 task, but the run didn't start: The session is halted. "
+            "The others weren't accepted: The coder role is disabled.",
+        ),
+    ],
+)
+def test_a_refusal_partway_is_said_with_the_drafts_accepted_before_it(
+    count: int, start: AutoStart | StartRefused, refusal: str | None, notice: str
+) -> None:
+    assert word_accepted(count, start, refusal) == notice
+
+
+@pytest.mark.parametrize(
+    ("running", "paused", "start"),
+    [
+        (False, False, None),
+        (True, False, "joined"),
+        (False, True, "paused"),
+        (True, True, "joined"),
+    ],
+)
+def test_the_lane_decides_whether_the_run_is_started(
+    running: bool, paused: bool, start: AutoStart | None
+) -> None:
+    assert decide_start(running, paused) == start
+
+
+@pytest.mark.parametrize(
+    ("disposition", "start"), [(HANDLED, "started"), (QUEUED_UNTIL_OWNED, "queued")]
+)
+def test_the_run_tasks_disposition_says_what_became_of_the_run(
+    disposition: Disposition, start: AutoStart
+) -> None:
+    assert decide_started(disposition) == start
 
 
 @pytest.mark.parametrize(

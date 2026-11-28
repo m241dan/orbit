@@ -3,6 +3,7 @@ the work commands, and one a usage limit or an outage cut off carries on once it
 fakes for the work commands, the work lane, the planner and the clock."""
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -40,6 +41,8 @@ PROPOSED = ("4", "5")
 """The drafts the turn proposed; draft 3 is from an earlier turn."""
 
 HALTED_MESSAGE = "The session is halted."
+
+DISABLED_MESSAGE = "The coder role is disabled."
 
 START = datetime(2026, 10, 21, 17, 0, tzinfo=UTC)
 """When the fake clock starts."""
@@ -101,23 +104,32 @@ class FakeLane:
 class FakeCommands:
     """The work commands on ``board``: accepting a draft accepts it on the board, and running
     the tasks is noted in ``runs`` and answered with ``disposition``, unless ``refusal`` refuses
-    it."""
+    it; accepting a draft among ``refused`` is refused as it says, and accepting one among
+    ``meanwhile`` has the user do what it says as the accept is awaited."""
 
     board: TaskBoard
     disposition: Disposition = HANDLED
     refusal: Refused | None = None
+    refused: dict[str, Refused] = field(default_factory=dict)
+    meanwhile: dict[str, Callable[[], None]] = field(default_factory=dict)
     runs: int = 0
     ids: list[str] = field(default_factory=list)  # The id each command was handled under.
 
     async def handle(self, command: AcceptTask | RunTasks, command_id: str) -> Disposition:
         self.ids.append(command_id)
         if isinstance(command, AcceptTask):
-            self.board.accept(command.task_id)
-            return HANDLED
+            return self._accept(command.task_id)
         if self.refusal is not None:
             raise self.refusal
         self.runs += 1
         return self.disposition
+
+    def _accept(self, task_id: str) -> Disposition:
+        if task_id in self.refused:
+            raise self.refused[task_id]
+        self.board.accept(task_id)
+        self.meanwhile.get(task_id, lambda: None)()
+        return HANDLED
 
 
 @dataclass
@@ -268,11 +280,55 @@ async def test_a_halted_session_says_its_refusal_and_leaves_the_drafts() -> None
     assert pilot.notices() == [HALTED_MESSAGE]
 
 
-async def test_a_refused_run_is_said_as_its_refusal() -> None:
+async def test_a_refused_run_is_said_with_the_drafts_accepted_before_it() -> None:
     pilot = piloted()
-    pilot.commands.refusal = Refused(NOT_CONFIGURED, "The coder role is disabled.")
+    pilot.commands.refusal = Refused(NOT_CONFIGURED, DISABLED_MESSAGE)
     await pilot.end()
-    assert pilot.notices() == ["The coder role is disabled."]
+    assert [pilot.statuses()[task_id] for task_id in PROPOSED] == ["pending", "pending"]
+    expected = f"Accepted 2 tasks, but the run didn't start: {DISABLED_MESSAGE}"
+    assert pilot.notices() == [expected]
+
+
+async def test_a_draft_removed_while_another_is_accepted_is_skipped() -> None:
+    pilot = piloted()
+    pilot.commands.meanwhile["4"] = lambda: pilot.board.remove("5")
+    await pilot.end()
+    assert "5" not in pilot.statuses()
+    assert pilot.statuses()["4"] == "pending"
+    assert pilot.commands.runs == 1
+    assert pilot.notices() == ["Accepted 1 task and started the run."]
+
+
+async def test_an_accept_refused_partway_says_the_drafts_accepted_and_starts_the_run() -> None:
+    pilot = piloted()
+    pilot.commands.refused["5"] = Refused(NOT_CONFIGURED, DISABLED_MESSAGE)
+    await pilot.end()
+    assert [pilot.statuses()[task_id] for task_id in PROPOSED] == ["pending", "draft"]
+    assert pilot.commands.runs == 1
+    expected = (
+        f"Accepted 1 task and started the run. The others weren't accepted: {DISABLED_MESSAGE}"
+    )
+    assert pilot.notices() == [expected]
+
+
+async def test_an_accept_refused_partway_joins_the_run_going() -> None:
+    pilot = piloted(lane=FakeLane(running=True))
+    pilot.commands.refused["5"] = Refused(NOT_CONFIGURED, DISABLED_MESSAGE)
+    await pilot.end()
+    assert pilot.commands.runs == 0
+    expected = (
+        f"Accepted 1 task; it joins the run going. The others weren't accepted: {DISABLED_MESSAGE}"
+    )
+    assert pilot.notices() == [expected]
+
+
+async def test_the_first_accept_refused_says_only_its_refusal_and_starts_nothing() -> None:
+    pilot = piloted()
+    pilot.commands.refused["4"] = Refused(NOT_CONFIGURED, DISABLED_MESSAGE)
+    await pilot.end()
+    assert set(pilot.statuses().values()) == {"draft"}
+    assert pilot.commands.runs == 0
+    assert pilot.notices() == [DISABLED_MESSAGE]
 
 
 async def test_a_read_only_orbit_queues_the_run_as_run_tasks_does() -> None:

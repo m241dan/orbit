@@ -8,12 +8,19 @@ from datetime import datetime
 from typing import Literal
 
 from orbit.agent.domain.usage_limits import RuntimeStop, runtime_name, word_time
-from orbit.protocol import PLANNER, PlannerDepth, TurnEndReason
+from orbit.protocol import PLANNER, QUEUED_UNTIL_OWNED, Disposition, PlannerDepth, TurnEndReason
 
 AutoStart = Literal["started", "joined", "paused", "queued"]
 """What became of the run as drafts were accepted: it ``started``, they ``joined`` the run going,
 they wait for the work lane's pause to end (``paused``), or the run is ``queued`` until this orbit
 owns the repository."""
+
+
+@dataclass(frozen=True)
+class StartRefused:
+    """The run wasn't started, as ``RunTasks`` was refused with ``message``."""
+
+    message: str
 
 
 @dataclass(frozen=True)
@@ -110,11 +117,32 @@ def word_unaccepted(reason: TurnEndReason, count: int) -> str:
     return f"The planner's turn ended ({reason}), so its {drafts} accepted."
 
 
-def word_accepted(count: int, start: AutoStart) -> str:
+def decide_start(running: bool, paused: bool) -> AutoStart | None:
+    """What becomes of the run as drafts are accepted without starting it: they join it if it's
+    ``running``, even if the lane is also ``paused``, or wait for the pause to end; ``None``
+    means the run is to be started."""
+    if running:
+        return "joined"
+    return "paused" if paused else None
+
+
+def decide_started(disposition: Disposition) -> AutoStart:
+    """What became of the run ``RunTasks`` was answered with ``disposition`` for: ``queued``
+    until this orbit owns the repository, or ``started``."""
+    return "queued" if disposition == QUEUED_UNTIL_OWNED else "started"
+
+
+def word_accepted(count: int, start: AutoStart | StartRefused, refusal: str | None = None) -> str:
     """The notice that ``count`` drafts were accepted, and what became of the run as ``start``
-    says."""
+    says, with the ``refusal`` that stopped the rest being accepted, if one did."""
     tasks, they, s = ("1 task", "it", "s") if count == 1 else (f"{count} tasks", "they", "")
-    return f"Accepted {_AFTER_ACCEPTING[start].format(tasks=tasks, they=they, s=s)}"
+    said = (
+        f"{tasks}, but the run didn't start: {start.message}"
+        if isinstance(start, StartRefused)
+        else _AFTER_ACCEPTING[start].format(tasks=tasks, they=they, s=s)
+    )
+    rest = "" if refusal is None else f" The others weren't accepted: {refusal}"
+    return f"Accepted {said}{rest}"
 
 
 def word_waiting(stop: RuntimeStop, at: datetime) -> str:

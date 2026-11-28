@@ -53,7 +53,11 @@ in the backend, however many TUIs view the session, if the depth in effect then 
 
 Accepting and starting go the way the `AcceptTask` and `RunTasks` commands go, so their refusals
 apply: in a halted session, or with a disabled role, the refusal's message is a notice, and the
-drafts not accepted stay drafts. The planner's turn hearing the replies to its consultations
+drafts not accepted stay drafts. Each draft is checked again just before it's accepted, so one
+you accept, edit or remove while orbit is accepting the others is skipped. A refusal after some
+were accepted still counts them, and the run still starts for them: `Accepted 1 task and started
+the run. The others weren't accepted: …`; a refused run is said with the drafts accepted before
+it: `Accepted 2 tasks, but the run didn't start: …`. The planner's turn hearing the replies to its consultations
 accepts its drafts as a message turn does, so an `auto` planner that consults and carries on still
 runs what it proposes once the replies arrive. The planner's turns answering a consultation asked
 of it, and other conversational roles' turns, accept nothing, and at every other depth, including

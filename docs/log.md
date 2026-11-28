@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+- At the `auto` depth, a refusal partway through accepting a turn's drafts, or of the run after
+  them, now says how many were accepted with the refusal, and the run still starts for those
+  accepted; a draft taken off the drafts while others are accepted is skipped. The start
+  decision is the domain's `decide_start` and `decide_started` (`Autopilot`;
+  [The auto depth](planning/auto-depth.md)).
+
 - At the `auto` depth, the planner's turn hearing the replies to its consultations accepts and
   runs its drafts as a message turn does, so a planner that consults and carries on no longer
   stalls; turns answering a consultation asked of the planner still accept nothing
