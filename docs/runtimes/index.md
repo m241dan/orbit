@@ -11,6 +11,8 @@
   that speaks the Agent Client Protocol.
 - [Running agents on Kiro](kiro.md): putting roles on Kiro, starting `kiro-cli`, its stream and
   its credits.
+- [Kiro's ACP updates](kiro-acp-updates.md): Kiro's V3 notifications and prompt result as orbit's
+  events, with the turn's credits.
 - [Kiro's agent configs](kiro-agent-configs.md): the config written for each Kiro agent's run, and
   the tools each level gives.
 - [Kiro's models and effort](kiro-models.md): Kiro's aliases and full ids, and effort its models

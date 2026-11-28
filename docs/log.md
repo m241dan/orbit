@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- Added [Kiro's ACP updates](runtimes/kiro-acp-updates.md): `orbit.agent.external.kiro_acp_updates.KiroAcpTranslation` turns Kiro's V3 `session/update` notifications and `session/prompt` result into orbit's events, joining chunks, unwrapping MCP arguments, skipping replayed updates and summing `turn_completion` credits; nothing uses it yet.
 - The [ACP client](runtimes/acp-client.md)'s `AcpConnection.cancel` returns `None` when the prompt it waits for was cancelled, as it is when the caller awaiting it is cancelled, rather than raising `CancelledError`; callers who want the agent's `{"stopReason": "cancelled"}` await the prompt through `asyncio.shield`.
 - The [ACP client](runtimes/acp-client.md)'s `choose_rejection` ignores permission options whose `kind` or `optionId` isn't a string, so a malformed option (such as a list as its `kind`) no longer raises in the reader and closes the connection.
 - The [ACP client](runtimes/acp-client.md) cancels a turn with a grace period: `AcpConnection.cancel(session_id, pending, grace)` sends `session/cancel` and returns the in-flight prompt's result if it finishes within `grace`, else `None` (also when it ends in `AcpError` or `AcpClosed`), never stopping the process, and works shielded while its caller is being cancelled.
