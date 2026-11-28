@@ -14,31 +14,12 @@ import pytest
 
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.agents import Agent
-from orbit.agent.external.kiro_agents import (
-    READ_ONLY_BUILTINS,
-    KiroAgentFiles,
-    kiro_acp_agent_config,
-    kiro_agent_config,
-)
+from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
 from orbit.protocol import Settings, WorkspaceLevel
 
 URL = "http://127.0.0.1:4321/mcp"
 NOW = datetime(2026, 10, 25, 12, tzinfo=UTC)
 AGENT = Agent(id="agent-7", role="coder", task_id="7", token="secret")
-GRANTED = ("get_task", "report_progress", "complete_task")
-ORBIT = ["@orbit/get_task", "@orbit/report_progress", "@orbit/complete_task"]
-"""The ``GRANTED`` tools, as a Kiro config names them."""
-
-
-def config(
-    level: WorkspaceLevel = "none", web: bool = False, tools: tuple[str, ...] = GRANTED
-) -> dict[str, Any]:
-    """The config of a Kiro agent at workspace ``level``, with ``web`` access or not, whose role
-    is granted orbit's ``tools``."""
-    settings = Settings(workspace_level=level, web=web)
-    instructions = "The role's instructions."
-    launch = AgentLaunch(AGENT, URL, "Go.", settings, ".", instructions, tools, "workspace-1")
-    return kiro_agent_config("The rules.", launch)
 
 
 def acp_config(
@@ -80,59 +61,13 @@ def aged(path: Path, age: timedelta) -> Path:
     return path
 
 
-def test_a_config_gives_only_the_roles_orbit_tools_at_no_level_without_web() -> None:
-    assert config("none") == {
-        "prompt": "The rules.\n\nThe role's instructions.",
-        "mcpServers": {"orbit": {"url": URL, "headers": {"Authorization": "Bearer secret"}}},
-        "includeMcpJson": False,
-        "tools": ORBIT,
-        "allowedTools": ORBIT,
-    }
-
-
 @pytest.mark.parametrize("level", get_args(WorkspaceLevel))
 def test_a_config_lists_exactly_the_orbit_tools_its_role_is_granted(level: WorkspaceLevel) -> None:
-    tools = config(level, True, ("complete_task", "get_task"))["tools"]
+    tools = acp_config(level, True, ("complete_task", "get_task"))["tools"]
     assert [tool for tool in tools if tool.startswith("@orbit")] == [
         "@orbit/complete_task",
         "@orbit/get_task",
     ]
-
-
-SHELL_WITHOUT_WEB = [
-    *("read", "glob", "grep", "write", "shell", "aws", "code", "introspect", "delegate"),
-    "subagent",
-]
-"""The built-ins an agent at the workspace level ``shell`` without web access is given."""
-
-
-@pytest.mark.parametrize(
-    ("level", "web", "builtins"),
-    [
-        ("none", False, []),
-        ("none", True, ["web_search", "web_fetch"]),
-        ("read", False, ["read", "glob", "grep"]),
-        ("read", True, ["read", "glob", "grep", "web_search", "web_fetch"]),
-        ("write", False, ["read", "glob", "grep", "write"]),
-        ("write", True, ["read", "glob", "grep", "write", "web_search", "web_fetch"]),
-        ("shell", False, SHELL_WITHOUT_WEB),
-        ("shell", True, ["@builtin"]),
-    ],
-)
-def test_a_config_adds_the_built_ins_its_level_and_web_access_give_pre_trusted(
-    level: WorkspaceLevel, web: bool, builtins: list[str]
-) -> None:
-    given = config(level, web)
-    assert given["tools"] == [*ORBIT, *builtins]
-    assert given["allowedTools"] == given["tools"]
-
-
-def test_the_read_only_built_ins_neither_write_nor_run_commands() -> None:
-    assert READ_ONLY_BUILTINS == ("read", "glob", "grep")
-
-
-def test_shell_without_web_gives_every_stable_built_in_but_the_webs() -> None:
-    assert not {"web_search", "web_fetch", "@builtin"} & set(config("shell")["tools"])
 
 
 def test_the_agents_live_in_kiros_home_directory() -> None:
@@ -140,29 +75,29 @@ def test_the_agents_live_in_kiros_home_directory() -> None:
 
 
 def test_a_config_is_written_owner_only_under_the_agents_name(tmp_path: Path) -> None:
-    name = KiroAgentFiles(tmp_path).write("agent-7", config())
+    name = KiroAgentFiles(tmp_path).write("agent-7", acp_config())
     path = tmp_path / f"{name}.json"
     assert re.fullmatch(r"orbit-agent-7-[0-9a-f]{16}", name)
-    assert json.loads(path.read_text()) == {"name": name, **config()}
+    assert json.loads(path.read_text()) == {"name": name, **acp_config()}
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 def test_writing_makes_the_agents_directory_owner_only(tmp_path: Path) -> None:
     agents = tmp_path / ".kiro" / "agents"
-    KiroAgentFiles(agents).write("agent-7", config())
+    KiroAgentFiles(agents).write("agent-7", acp_config())
     assert stat.S_IMODE(agents.stat().st_mode) == 0o700
 
 
 def test_a_written_config_once_removed_leaves_no_file(tmp_path: Path) -> None:
     files = KiroAgentFiles(tmp_path)
-    files.remove(files.write("agent-7", config()))
+    files.remove(files.write("agent-7", acp_config()))
     assert list(tmp_path.iterdir()) == []
 
 
 def test_each_write_of_one_agents_config_gets_a_file_of_its_own(tmp_path: Path) -> None:
     files = KiroAgentFiles(tmp_path)
-    first = files.write("agent-7", config())
-    second = files.write("agent-7", config())
+    first = files.write("agent-7", acp_config())
+    second = files.write("agent-7", acp_config())
     assert first != second
     files.remove(first)
     assert [path.name for path in tmp_path.iterdir()] == [f"{second}.json"]

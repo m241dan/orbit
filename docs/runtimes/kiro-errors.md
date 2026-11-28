@@ -4,14 +4,16 @@ title: Kiro's limits and errors
 description: Which of a Kiro agent's errors pause the run as an outage or its usage limit, the hourly retry, and which fail the task.
 covers:
   - src/orbit/agent/domain/usage_limits.py
-  - src/orbit/agent/external/kiro_cli.py
+  - src/orbit/agent/external/kiro_acp_runner.py
 ---
 
 # Kiro's limits and errors
 
-An agent's error is Kiro's API not answering when it carries the `SERVER_ERROR` type Kiro's ACP
-errors give (`… (ModelRegistryUnavailableError, SERVER_ERROR)`, see
-[Kiro's ACP updates](kiro-acp-updates.md#errors)), whatever its words, or when it names a
+An agent's error carries Kiro's message, followed by the types Kiro's ACP error gives in
+parentheses (`Kiro could not load the available models. Please try again.
+(ModelRegistryUnavailableError, SERVER_ERROR)`, see [Kiro's ACP updates](kiro-acp-updates.md#errors)).
+It is Kiro's API not answering when it is labelled `SERVER_ERROR`, whatever its words, or when it
+names a
 connection failure (`dispatch failure`, as Kiro says when it can't reach its service), an HTTP
 server error (`HTTP 503`, `status code: 500`) or an overload, which pauses the run as an outage
 does (see [API outages](../tasks/api-outages.md)), and ends a conversational role's turn in error
@@ -21,7 +23,8 @@ limit reached`), which pauses the run too. Kiro's limits reset monthly and its e
 reset time, so a run its limit stopped tries again every hour (see
 [Usage limits](../tasks/usage-limits.md)). Any other error fails the task with Kiro's own message.
 
-Kiro's wordings for its limits and outages are mostly guessed, so if one of
+Labelled or not, the wording rules still tell a usage limit. Kiro's wordings for its limits and
+outages are mostly guessed, so if one of
 them fails a task rather than pausing the run, or an error that's neither pauses it, please report
 its message. Which runtime's work a pause stops is in [Pauses](../tasks/pauses.md).
 

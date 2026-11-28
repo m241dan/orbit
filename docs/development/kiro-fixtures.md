@@ -1,36 +1,25 @@
 ---
 type: concept
 title: Kiro fixtures
-description: What kiro-cli prints and says over ACP, captured in tests/fixtures/kiro/, and capturing it again.
+description: What kiro-cli says over ACP, captured in tests/fixtures/kiro/acp/, and capturing it again.
 covers:
-  - scripts/capture_kiro_fixtures.py
   - scripts/capture_kiro_acp_fixtures.py
-  - tests/fixtures/kiro/*
   - tests/fixtures/kiro/acp/*
   - tests/fake_acp.py
 ---
 
 # Kiro fixtures
 
-Orbit's Kiro runtime is tested against what `kiro-cli` prints and says, captured in
-`tests/fixtures/kiro/` by two scripts. Each runs on a machine where `kiro-cli` is installed and
+Orbit's Kiro runtime is tested against what `kiro-cli` says over ACP, captured in
+`tests/fixtures/kiro/acp/` by a script. It runs on a machine where `kiro-cli` is installed and
 logged in, serves orbit's real MCP host on localhost with a test token, and saves what Kiro sent
-with home paths, session ids, tokens and request ids replaced. The checks never run either, and
-each run spends a few Kiro credits.
-
-## The headless runner's fixtures
-
-`uv run python scripts/capture_kiro_fixtures.py` captures the fixtures the current runner, over
-`kiro-cli chat`, is tested against: it runs `kiro-cli` on the V2 engine with a temporary
-`~/.kiro/agents/orbit-capture.json` (orbit's tools and Kiro's built-in `read`) for a plain
-reply, orbit's tools, Kiro's `read` tool, an outage and an unknown model, and saves each run's
-stream-json output in `tests/fixtures/kiro/*.jsonl` and its exit code in `exit-codes.json`. It
-stays until the runner switches to ACP.
+with home paths, session ids, tokens and request ids replaced. The checks never run it, and each
+run spends a few Kiro credits.
 
 ## The ACP fixtures
 
 `uv run python scripts/capture_kiro_acp_fixtures.py` captures what the
-[ACP runtime](../plans/00057-feature-acp-runtime.md) will be tested against, and needs
+[ACP runtime](../plans/00057-feature-acp-runtime.md) is tested against, and needs
 `kiro-cli` 2.32.0 or later. It drives `kiro-cli acp --agent-engine v3` through a minimal
 JSON-RPC client of its own: `initialize`, then `session/new` in a temporary directory with the
 run's agent as `_meta.kiro.modeId`, waiting for Kiro to report orbit's MCP server `connected`,

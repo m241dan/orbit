@@ -9,4 +9,4 @@
 - [The frontend's code](frontend.md): `orbit.tui`, its view and its widgets.
 - [Execution](execution.md): `orbit.execution`'s helpers for how work runs.
 - [Profiling](profiling.md): `--profile` and the logs of a blocked event loop.
-- [Kiro fixtures](kiro-fixtures.md): capturing what `kiro-cli` prints for the tests.
+- [Kiro fixtures](kiro-fixtures.md): capturing what `kiro-cli` says over ACP for the tests.

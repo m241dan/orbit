@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Kiro's agent configs
-description: The agent config orbit writes for each Kiro agent's run, with its prompt, orbit's MCP server and the tools its workspace level and web access allow, and when it's removed.
+description: The V3 agent config orbit writes for each Kiro agent's run, with its prompt, model, orbit's MCP server and the selectors and permission rules its workspace level and web access give, and when it's removed.
 covers:
   - src/orbit/agent/external/kiro_agents.py
 ---
@@ -15,23 +15,28 @@ you alone as it holds the agent's token, just before the agent starts, and remov
 agent ends, cancelled or crashed included; one a crash of orbit itself left behind is removed a day
 later, the next time orbit starts its Kiro runtime.
 
-The config's prompt is orbit's rules and then the role's
+The config is in the format of Kiro's V3 engine. Its prompt is orbit's rules and then the role's
 instructions with the agent's skills (see [Delivering skills](../skills/delivery.md)), as Claude's
-agents get them; its only MCP server is orbit's, by URL with the
-agent's token (`includeMcpJson` is off, so no `mcp.json` of yours or the workspace's adds
-others); and its tools are the orbit tools the role is granted, each named `@orbit/<tool>` (such
-as `@orbit/get_task`), so, as on Claude, the agent isn't offered orbit's others, and the built-ins
-the agent's workspace level and web access allow, all trusted up front:
+agents get them; its only MCP server is orbit's, by URL with the agent's token (`includeMcpJson`
+is false, so no `mcp.json` of yours or the workspace's adds others); its `model` is the agent's,
+when it has one, and left out otherwise, so Kiro picks with `auto`. Its tools are the orbit tools
+the role is granted, each named `@orbit/<tool>` (such as `@orbit/get_task`), so, as on Claude, the
+agent isn't offered orbit's others, each allowed by an `mcp` rule in `permissions.rules` matching
+exactly `orbit/<tool>`, and the selectors and rules the agent's workspace level and web access
+give, so they're trusted up front:
 
 - `none`: the role's orbit tools alone.
-- `read`: the role's orbit tools and Kiro's read-only built-ins, `read`, `glob` and `grep`,
-  which read and search files but neither write them nor run commands.
-- `write`: those and `write`, which creates and edits files.
-- `shell`: the role's orbit tools and every built-in (`@builtin`), which edit files and run
-  commands without asking; without web access, every built-in but the web's and the experimental
-  ones, named one by one.
+- `read`: the `read` selector, Kiro's tools that read and search files but neither write them nor
+  run commands, with an `fs_read` allow rule.
+- `write`: those and the `write` selector, which creates and edits files, with an `fs_write`
+  allow rule.
+- `shell`: every built-in (`@builtin`), which edit files and run commands without asking, with a
+  `builtin` allow rule; without web access, deny rules for `web_fetch` and `web_search` too.
 
-With web access, `web_search` and `web_fetch` are added at `none`, `read` and `write`. The levels
+With web access, the `web` selector and allow rules for `web_fetch` and `web_search`, which Kiro
+treats apart, are added at `none`, `read` and `write`. A permission Kiro asks for anyway, for a
+tool the config didn't allow, is rejected (see [Running agents on Kiro](kiro.md)). The levels
 themselves are in [Workspace levels and web access](workspace-levels.md).
 
-The [Kiro runtime plan](../plans/00032-feature-kiro-runtime.md) records the requirements.
+The [Kiro runtime plan](../plans/00032-feature-kiro-runtime.md) records the requirements, and the
+[ACP runtime plan](../plans/00057-feature-acp-runtime.md) the V3 configs.

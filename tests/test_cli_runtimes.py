@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import ClaudeCliRunner, KiroCliRunner, Role, WorkspaceUnavailable
+from orbit.agent import ClaudeCliRunner, KiroAcpRunner, Role, WorkspaceUnavailable
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, RUNTIME_NAMES
 from orbit.cli.runtimes import RUNTIMES, build_runtimes
 from orbit.protocol import (
@@ -77,7 +77,7 @@ def test_kiro_is_built_once_its_cli_is_found_sweeping_away_leftover_configs(
 
     launchers = build_runtimes(on(KIRO, CODER))
     assert list(launchers) == [CLAUDE, KIRO]
-    assert isinstance(launchers[KIRO], KiroCliRunner)
+    assert isinstance(launchers[KIRO], KiroAcpRunner)
     assert sorted(agents.iterdir()) == [fresh]
 
 

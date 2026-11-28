@@ -3,7 +3,6 @@ type: concept
 title: Kiro's models and effort
 description: The aliases orbit gives Kiro, the full model ids it takes, and what happens to an effort a Kiro model ignores.
 covers:
-  - src/orbit/agent/external/kiro_cli.py
   - src/orbit/agent/external/kiro_acp_runner.py
   - src/orbit/agent/external/instructions/runtimes.toml
   - src/orbit/agent/domain/runtimes.py
@@ -29,9 +28,9 @@ aliases (see [Models and their aliases](../configuration/models.md)).
 
 ## Effort
 
-Kiro takes every effort level, but whether it's used is up to the model, and Kiro says
-when its model takes none, as `auto` doesn't. An agent given an effort on such a model runs
-without it, and the conversation says so once for each role in a session (`kiro's model auto
+Kiro takes every effort level, passed as a session starts, but whether it's used is up to the
+model: Kiro says of each model whether it takes effort (`hasEffort`), and `auto` doesn't. An agent
+given an effort on a model that takes none runs without it, and the conversation says so once for each role in a session (`kiro's model auto
 ignores effort; coder runs without it.`), and again after orbit restarts or you switch sessions.
 How a role's effort is set is in [Effort](../configuration/effort.md).
 

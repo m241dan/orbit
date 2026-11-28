@@ -1,10 +1,10 @@
 ---
 type: concept
 title: Running agents on Kiro
-description: Putting roles on Kiro, how orbit finds and starts kiro-cli for each agent, how it reads Kiro's stream, and Kiro's credits.
+description: Putting roles on Kiro, how orbit finds kiro-cli and runs each agent's turn over ACP, what it reads from Kiro's updates, and Kiro's credits.
 covers:
-  - src/orbit/agent/external/kiro_cli.py
-  - src/orbit/agent/external/kiro_stream.py
+  - src/orbit/agent/external/kiro_acp_runner.py
+  - src/orbit/agent/external/kiro_acp_updates.py
   - src/orbit/cli/runtimes.py
 ---
 
@@ -28,29 +28,38 @@ the Kiro CLI and log in, or set those roles' runtime to one you have.`).
 
 ## Starting an agent
 
-Each Kiro agent runs `kiro-cli chat --output-format stream-json --agent orbit-<agent id>-<random
-hex> --agent-engine v2 --require-mcp-startup` in its workspace, with `--model` and `--effort` when
-it has them, `--resume-id <session id>` on a conversation's later turns, so conversational roles
-such as the planner carry their conversations on, and the message telling it to fetch its task.
-Kiro's agent engine is pinned to V2, the one orbit was built and tested against, so a new default
-engine can't change how agents run unnoticed. `--require-mcp-startup` has Kiro exit before the run
-starts, spending no credits, when it can't reach orbit's MCP server: the agent crashes with `Kiro
-couldn't connect to orbit's MCP server at <url>`, which never pauses the run. A run `kiro-cli`
-exits from without saying how it ended is a crash too, with what it printed on stderr. Kiro's
-agents don't get orbit's OTLP headers, which may hold your collector's key.
+Each turn of a Kiro agent runs `kiro-cli acp --agent-engine v3` in its workspace, and orbit talks
+to it as an [Agent Client Protocol](https://agentclientprotocol.com) client. Kiro's agent engine
+is pinned to V3, the one orbit was built and tested against, so a new default engine can't change
+how agents run unnoticed. A task's agent, and a conversation's first turn, opens a new session
+(`session/new`, naming the agent's config); a conversation's later turns, so conversational roles
+such as the planner carry their conversations on, resume its session (`session/load`, then
+`session/set_mode` to the turn's new config, with its own token). A conversation whose Kiro
+session is gone, as Kiro replays none of its history, starts afresh.
+
+Before the prompt is sent, orbit waits up to 30 s for Kiro to report orbit's MCP server connected.
+If it doesn't, no prompt is sent, spending no credits: the agent crashes with `Kiro couldn't
+connect to orbit's MCP server at <url>`, which never pauses the run. A permission Kiro asks for,
+for a tool the agent wasn't given, is rejected and the turn carries on. Cancelling a turn sends
+Kiro `session/cancel` and stops the process if the turn hasn't ended within 5 s. Once the turn
+ends, however it ends, the process is stopped rather than left to exit on its own. `kiro-cli`
+exiting before the turn ends is a crash, with what it printed on stderr. Kiro's agents don't get
+orbit's OTLP headers, which may hold your collector's key.
 
 What the agent is told, the MCP servers it reaches and the tools it may use come from the agent
-config orbit writes for its run (see [Kiro's agent configs](kiro-agent-configs.md)).
+config orbit writes for its run (see [Kiro's agent configs](kiro-agent-configs.md)). The steps of
+a turn are in [Running Kiro over ACP](kiro-acp-runner.md).
 
 ## Kiro's stream
 
-Kiro streams the agent's answers, and its thoughts, in chunks, which orbit joins into whole
+What the agent does comes from Kiro's ACP updates (see [Kiro's ACP updates](kiro-acp-updates.md)).
+Kiro sends the agent's answers, and its thoughts, in chunks, which orbit joins into whole
 messages, each given as one message once something else arrives; a tool call starting and
 completing are its tool's start and finish, with Kiro's name for the tool and its output. The
-stream's session id is what a conversation's later turns resume. How a run finished follows Kiro's
-stop reason: `end_turn` is completed, `cancelled` cancelled, `max_tokens` and `max_turn_requests`
-out of steps, and any other completed. A run Kiro reports an error for ends in error with Kiro's
-message (see [Kiro's limits and errors](kiro-errors.md)).
+credits a turn spent come from Kiro's `turn_completion` summaries. How a turn finished follows
+Kiro's stop reason: `end_turn` is completed, `cancelled` cancelled, `max_tokens` and
+`max_turn_requests` out of steps, and any other completed. A prompt Kiro answers with an error ends
+the turn in error with Kiro's message (see [Kiro's limits and errors](kiro-errors.md)).
 
 ## Credits
 
@@ -61,4 +70,4 @@ them as `orbit.cost.credits` and metrics as `orbit.credits` (see [Metrics](../te
 
 Kiro's models and effort are in [Kiro's models and effort](kiro-models.md).
 [docs/plans/00032-feature-kiro-runtime.md](../plans/00032-feature-kiro-runtime.md) records the
-requirements.
+requirements, and the [ACP runtime plan](../plans/00057-feature-acp-runtime.md) the move to ACP.

@@ -262,6 +262,19 @@ async def test_kiro_runs_on_v3_in_a_session_of_the_agents_own_config(tmp_path: P
     assert prompt == {"sessionId": SESSION_ID, "prompt": [{"type": "text", "text": launch.prompt}]}
 
 
+async def test_kiro_runs_without_orbits_otlp_headers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "authorization=secret")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "authorization=secret")
+    monkeypatch.setenv("ORBIT_TEST_KEPT", "1")
+    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+    await run_agent(runner, launch_of(CODER))
+
+    [call] = read_calls(scenario)
+    assert call["env"] == {"ORBIT_TEST_KEPT": "1"}
+
+
 async def test_the_config_is_removed_and_kiro_stopped_once_the_turn_ends(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
     await run_agent(runner, launch_of(CODER))

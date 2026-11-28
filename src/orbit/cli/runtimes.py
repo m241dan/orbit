@@ -13,7 +13,7 @@ from orbit.agent import (
     KIRO,
     AgentLauncher,
     ClaudeCliRunner,
-    KiroCliRunner,
+    KiroAcpRunner,
     Role,
     WorkspaceUnavailable,
     known_runtimes,
@@ -44,7 +44,7 @@ def _claude(collector: AgentCollector) -> AgentLauncher:
 def _kiro(collector: AgentCollector) -> AgentLauncher:
     """Kiro's launcher, having swept away the agent configs crashed runs left behind; Kiro's
     agents send no telemetry of their own to ``collector``."""
-    runner = KiroCliRunner()
+    runner = KiroAcpRunner()
     runner.sweep(datetime.now(UTC))
     return runner
 

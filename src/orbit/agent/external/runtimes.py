@@ -15,19 +15,19 @@ from orbit.agent.domain.runtimes import (
 )
 from orbit.agent.external.built_in_roles import ROLE_DIRECTORY
 from orbit.agent.external.claude_cli import ClaudeCliRunner
-from orbit.agent.external.kiro_cli import KiroCliRunner
+from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_models
 
 RUNTIME_CAPABILITIES: dict[str, Capabilities] = {
     CLAUDE: ClaudeCliRunner.capabilities,
-    KIRO: KiroCliRunner.capabilities,
+    KIRO: KiroAcpRunner.capabilities,
 }
 """What each runtime this version of orbit knows can do, by name, in order."""
 
 FULL_MODEL_IDS: dict[str, FullIdRule] = {
     CLAUDE: ClaudeCliRunner.full_model_ids,
-    KIRO: KiroCliRunner.full_model_ids,
+    KIRO: KiroAcpRunner.full_model_ids,
 }
 """How each runtime this version of orbit knows tells a full model id, by name, in order."""
 

@@ -121,7 +121,7 @@ from orbit.agent.external.environment_credentials import EnvironmentCredentials
 from orbit.agent.external.fallback_files import FallbackFiles
 from orbit.agent.external.file_names import file_names
 from orbit.agent.external.git_tree import GitCoderTree
-from orbit.agent.external.kiro_cli import KiroCliRunner
+from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.local_zone import LocalZone
 from orbit.agent.external.machine import read_machine
 from orbit.agent.external.mcp_connectors import TransportConnector
@@ -212,7 +212,7 @@ __all__ = [
     "InstructionLines",
     "Instructions",
     "KeyType",
-    "KiroCliRunner",
+    "KiroAcpRunner",
     "Layer",
     "LayeredCredentials",
     "Limits",

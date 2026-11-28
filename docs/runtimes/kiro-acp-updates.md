@@ -13,9 +13,8 @@ covers:
 [ACP runtime](../plans/00057-feature-acp-runtime.md)). It is pure: `feed(message)` takes each
 message Kiro sends during a `session/prompt` and returns the events it completes,
 `finish(result, elapsed)` takes the prompt's result and the time it took, and `fail(error)` takes
-the `AcpError` the prompt was answered with instead. The V2 runner still reads
-`kiro-cli chat`'s stream (see [Running agents on Kiro](kiro.md#kiros-stream)) until Kiro switches to
-ACP.
+the `AcpError` the prompt was answered with instead. [Running Kiro over ACP](kiro-acp-runner.md)
+feeds it.
 
 ## Updates
 

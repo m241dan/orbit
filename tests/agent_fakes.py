@@ -90,7 +90,7 @@ from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData, usage_tot
 from orbit.agent.domain.verification import MAX_FALLBACK_FIXES, CheckSet
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
-from orbit.agent.external.kiro_cli import KiroCliRunner
+from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.mcp_host import list_every_tool
 from orbit.protocol import (
     AGENT_FAILED,
@@ -330,7 +330,7 @@ CLAUDE_MODELS = ModelAliases(
 KIRO_MODELS = ModelAliases(
     KIRO,
     {"auto": "auto", "sonnet": "claude-sonnet-4.5", "haiku": "claude-haiku-4.5"},
-    KiroCliRunner.full_model_ids,
+    KiroAcpRunner.full_model_ids,
 )
 """The models Kiro takes, as orbit ships its aliases."""
 

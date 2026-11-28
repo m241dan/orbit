@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- [Running agents on Kiro](runtimes/kiro.md): Kiro's agents now run over ACP on Kiro's V3 engine: `runtime = "kiro"` builds `KiroAcpRunner`, which `orbit.agent` exports in place of `KiroCliRunner`, and the `kiro-cli chat` runner, its stream parser, V2 configs, fixtures, capture script and stand-in are gone. Nothing changes in your config.
 - [Running Kiro over ACP](runtimes/kiro-acp-runner.md): a turn cancelled mid-prompt sends `session/cancel` and gives Kiro up to `CANCEL_GRACE` (5 s), shielded, to end the prompt before the process is stopped, the config removed and the cancellation re-raised; cancelled before the prompt, Kiro is stopped at once, and a conversation still remembers its session.
 - [Running Kiro over ACP](runtimes/kiro-acp-runner.md): tests pin the effort notice on a resumed session, naming the model of the new config's `config_option_update`, or of the `session/load` result when no update follows, and none without an effort.
 - [Kiro's models and effort](runtimes/kiro-models.md): when an agent hears its model ignores its effort, and the notice's wording, is now the Domain function `orbit.agent.domain.effort_notes.note_ignored_effort`, over a `frozenset` of the sessions and roles told that each Kiro runner replaces whole; `_EffortNotes`, and `kiro_cli`'s import of it, are gone.
