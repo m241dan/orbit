@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- In `auto`, a cut-off planner turn now holds the session's idle decisions until the turn
+  carrying it on ends, not just until its wait ends, so a carry-on turn a halt keeps in the
+  planner's line no longer lets a wake-up, or a stop, come before it
+  ([The auto depth](planning/auto-depth.md)).
+
 - `AutoEnded`'s `outcome`, an `AutoOutcome`, is now an open string with the known outcomes as
   constants (`AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED`, `AUTO_PLANNED_NOTHING`), so a
   peer that doesn't know an outcome decodes it rather than refusing the event; the protocol

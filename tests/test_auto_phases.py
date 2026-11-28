@@ -4,10 +4,12 @@ done or auto stops a runaway run, with fakes for the work commands, the work lan
 planner."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import get_args
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
-from orbit.agent.domain.autopilot import EndedTurn, StopOutcome
+from orbit.agent.application.limit_pause import LimitPause
+from orbit.agent.domain.autopilot import EndedTurn, StopOutcome, carry_on_note
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import RuntimeStop
@@ -28,6 +30,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskStatus,
 )
+from tests.loop_quiet import quiet_within
 
 LIMITED = RuntimeStop("claude", Failure("usage_limit"))
 
@@ -94,9 +97,13 @@ class Phases:
         return [event for event in self.posted if isinstance(event, AutoEnded)]
 
 
-def phases(depth: PlannerDepth = "auto") -> Phases:
+async def no_wait(duration: timedelta) -> None:
+    """Waits no time at all."""
+
+
+def phases(depth: PlannerDepth = "auto", pause: LimitPause | None = None) -> Phases:
     """An autopilot with the planner at ``depth``, on a board with five of its drafts, titled
-    ``Task <n>``."""
+    ``Task <n>``, its waits timed by ``pause``, or by the real clock if none is given."""
     board = TaskBoard()
     for number in range(1, 6):
         board.add_draft(TaskSpec(prompt=f"Task {number}\n\nDo it."), PLANNER)
@@ -121,6 +128,7 @@ def phases(depth: PlannerDepth = "auto") -> Phases:
         lambda: None,
         post,
         woken.append,
+        pause=pause or LimitPause(),
         announce=announced.append,
     )
     return Phases(Autopilot(parts), board, depths, posted, announced, woken)
@@ -467,6 +475,42 @@ async def test_the_wake_up_held_by_a_carry_on_comes_at_the_first_idle_after_its_
     await run.end()
     run.autopilot.note_idle()
     assert run.woken == [f"Phase 1 has finished. Landed: Task 1. {CHECK}"]
+
+
+CARRIED_ON = carry_on_note(LIMITED)
+
+
+async def test_a_carry_on_with_no_drafts_holds_the_wake_up_until_its_turn_ends() -> None:
+    run = phases(pause=LimitPause(sleep=no_wait))
+    await run.end("1")
+    await run.cut_off()
+    assert await quiet_within(1.0)
+    assert run.woken == [CARRIED_ON]
+    run.finish("1")
+    run.autopilot.note_idle()
+    assert (run.woken, run.ended()) == ([CARRIED_ON], [])
+    await run.end()
+    run.autopilot.note_idle()
+    assert run.woken == [CARRIED_ON, f"Phase 1 has finished. Landed: Task 1. {CHECK}"]
+
+
+async def test_a_done_turn_carried_on_after_its_wait_ends_the_goal_once_its_drafts_end() -> None:
+    run = phases(pause=LimitPause(sleep=no_wait))
+    await run.end("1")
+    await run.cut_off("2", done="Built.")
+    assert await quiet_within(1.0)
+    run.finish("1")
+    run.autopilot.note_idle()
+    assert (run.woken, run.ended(), run.posted_ends()) == ([CARRIED_ON], [], [])
+    await run.end()
+    assert [state.id for state in run.board.drafts_of(PLANNER)] == ["3", "4", "5"]
+    run.autopilot.note_idle()
+    assert run.ended() == []
+    run.finish("2")
+    run.autopilot.note_idle()
+    run.autopilot.note_idle()
+    assert run.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
+    assert (run.woken, run.posted_ends()) == ([CARRIED_ON], [])
 
 
 def test_the_auto_outcomes_name_the_wire_strings() -> None:

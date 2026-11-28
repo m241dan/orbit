@@ -208,7 +208,7 @@ PlannerTurn = Literal["prompted", "wake_up"]
 
 CarryOnWait = Literal["waiting", "none"]
 """Whether a planner turn a usage limit or an outage cut off is ``waiting`` to carry on, its wait
-not ended or its drafts remembered, or ``none`` is."""
+or the turn carrying it on not ended, or ``none`` is."""
 
 
 @dataclass(frozen=True)

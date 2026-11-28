@@ -7,7 +7,7 @@ done, or stops a runaway run."""
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Protocol, assert_never
+from typing import Literal, Protocol, assert_never
 
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.limit_pause import LimitPause
@@ -67,6 +67,11 @@ from orbit.protocol import (
 
 AUTO_COMMAND_ID = "auto"
 """The id the commands the auto depth sends are handled under."""
+
+CarryOnStage = Literal["none", "waiting", "queued"]
+"""Where carrying on a planner turn a usage limit or an outage cut off stands: ``none`` is
+pending, its wait for the reset or the backoff is ``waiting``, or the turn carrying it on is
+``queued`` in the planner's line, or running, until a planner turn ends."""
 
 HandleCommand = Callable[[AcceptTask | RunTasks, str], Awaitable[Disposition]]
 """Handles a work command, given its id, as the work commands do: returns whether it ran or was
@@ -164,7 +169,7 @@ class Autopilot:
         self._parts = parts
         self._carried: tuple[str, ...] = ()  # The drafts of the cut-off turns carried on.
         self._wait = Background(PLANNER, parts.post)  # Waits to carry on a cut-off turn.
-        self._waiting = False  # The wait hasn't ended yet.
+        self._stage: CarryOnStage = "none"  # Where carrying on a cut-off turn stands.
         self._goal = Goal()  # The phases so far, the tasks armed, if done, the turn awaited.
 
     async def turn_ended(self, turn: EndedTurn) -> None:
@@ -271,7 +276,7 @@ class Autopilot:
     async def close(self) -> None:
         """Drop the wait and the goal, and wait for the wait to stop, starting none from then
         on."""
-        self._waiting = False
+        self._stage = "none"
         self._goal = Goal()
         await self._wait.close()
 
@@ -280,8 +285,8 @@ class Autopilot:
         tasks the wake-up waits for have ended, say the goal is done if the planner marked it so,
         stop auto if the phase landed nothing or reached the phase cap, or wake the planner for
         the next phase; nothing at any depth but ``auto``, nor while a cut-off turn waits to
-        carry on, its wait not ended or its drafts remembered."""
-        carry_on: CarryOnWait = "waiting" if self._waiting or self._carried else "none"
+        carry on, its wait not ended or the turn carrying it on not ended."""
+        carry_on: CarryOnWait = "none" if self._stage == "none" else "waiting"
         decision = decide_idle(self._goal, self._parts.board.tasks, carry_on)
         if decision is not None and self._parts.depth() == "auto":
             self._carry_out_idle(decision)
@@ -304,10 +309,11 @@ class Autopilot:
                 assert_never(decision)
 
     def _forget(self) -> bool:
-        """Cancel the wait; returns whether there was one."""
-        waiting, self._waiting = self._waiting, False
+        """Cancel the wait and stop counting the turn carrying on as pending; returns whether
+        the wait hadn't ended."""
+        stage, self._stage = self._stage, "none"
         self._wait.cancel()
-        return waiting
+        return stage == "waiting"
 
     async def _wait_out(self, stop: RuntimeStop, error: str) -> None:
         """Say when the planner carries on the turn ``stop``, with ``error``, cut off, and have
@@ -315,7 +321,8 @@ class Autopilot:
         await self._wait.stop()
         at = self._resume_time(stop, error)
         await self._parts.post(Notice(message=word_waiting(stop, at)))
-        self._waiting = self._wait.start(self._carry_on_at(at, carry_on_note(stop)))
+        started = self._wait.start(self._carry_on_at(at, carry_on_note(stop)))
+        self._stage = "waiting" if started else "none"
 
     def _resume_time(self, stop: RuntimeStop, error: str) -> datetime:
         """When the planner carries on the turn ``stop``, with ``error``, cut off, as the runs'
@@ -326,12 +333,15 @@ class Autopilot:
 
     async def _carry_on_at(self, at: datetime, note: str) -> None:
         """Wait until ``at``, then have the planner hear ``note``, saying so; while the session
-        is halted, the turn waits in the planner's line until the halt lifts."""
+        is halted, the turn waits in the planner's line until the halt lifts, and counts as
+        pending until a planner turn ends."""
         pause = self._parts.pause
         try:
             await pause.sleep(max(timedelta(), at - pause.now()))
-        finally:
-            self._waiting = False
+        except BaseException:
+            self._stage = "none"
+            raise
+        self._stage = "queued"
         await self._parts.post(Notice(message=CARRYING_ON_NOTE))
         self._parts.carry_on(note)
 

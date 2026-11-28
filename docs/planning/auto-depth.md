@@ -118,9 +118,9 @@ turn and no verified work waiting on a merge hold, orbit wakes the planner. The 
 queue and the work a merge hold kept waiting land first, as they keep the session busy; a
 wake-up due while a planner turn runs waits for that turn to end, and comes only if the session
 is still idle then. While a turn cut off by a limit or an outage waits to carry on, its wait not
-ended or its drafts remembered, the session going idle decides nothing, neither a wake-up nor
-the goal's end nor a stop: the turn carrying it on comes first, and the first idle after it
-ends decides as usual. The planner hears, in a turn of its own at the end of its line, as a
+ended or the turn carrying it on not ended, even as it waits in the planner's line through a
+halt, the session going idle decides nothing, neither a wake-up nor the goal's end nor a stop:
+the turn carrying it on comes first, and the first idle after it ends decides as usual. The planner hears, in a turn of its own at the end of its line, as a
 carried-on turn does:
 
 `Phase 1 has finished. Landed: Add the flag; Document it. Failed: Add tests (Gave up: blocked).
