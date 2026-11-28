@@ -80,6 +80,10 @@ CARRYING_ON_NOTE = "The planner is carrying on now."
 CARRY_ON_CANCELLED_NOTE = "The planner won't carry on by itself."
 """Said when the user stops the planner waiting to carry on a turn that was cut off."""
 
+CARRY_ON_DROPPED_NOTE = "The planner won't carry on after all: a turn of its ended first."
+"""Said when a planner turn ends while the turn carrying on, already said to be carrying on,
+waits in the planner's line, so that turn is dropped."""
+
 
 def decide_drafts(
     turn: EndedTurn, depth: PlannerDepth, drafts: Collection[str], carried: tuple[str, ...] = ()

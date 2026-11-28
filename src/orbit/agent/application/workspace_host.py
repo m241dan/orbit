@@ -730,6 +730,7 @@ class WorkspaceHost:
             self._halt.check,
             self._events.put,
             lambda note: self._seats.planner.carry_on(note),
+            lambda: self._seats.planner.drop_carry_ons(),
             self._desk.agents.pause if self._desk else LimitPause(),
             lambda: self.latest_usage(),
             self._outages,

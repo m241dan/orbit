@@ -545,14 +545,17 @@ class PlannerSeat:
                 await self._copies.drop(self._name)
             await self._events.put(ConversationReset(agent=self._name))
             await self._hooks.save()
-            self._drop_carry_ons()
+            self.drop_carry_ons()
             self.advance()  # Messages delivered while the conversation was stale.
             self._place()
 
-    def _drop_carry_ons(self) -> None:
-        """Drop the turns waiting to carry on the conversation, as it ends, keeping the others
-        waiting; a new conversation has nothing to carry on."""
-        self._line = [turn for turn in self._line if turn.source != "carry_on"]
+    def drop_carry_ons(self) -> bool:
+        """Drop the turns waiting to carry on a turn that was cut off, keeping the others waiting
+        in order, as the conversation ends or another turn takes over their job; returns whether
+        there were any."""
+        line = self._line
+        self._line = [turn for turn in line if turn.source != "carry_on"]
+        return len(self._line) < len(line)
 
     def _has_conversation(self, planner: PlannerChat) -> bool:
         """Whether there's a conversation to reset: ``planner``'s, or one opened from another

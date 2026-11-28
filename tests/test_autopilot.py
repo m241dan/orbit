@@ -11,6 +11,7 @@ from orbit.agent.application.autopilot import AUTO_COMMAND_ID, Autopilot, Autopi
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.autopilot import (
     CARRY_ON_CANCELLED_NOTE,
+    CARRY_ON_DROPPED_NOTE,
     CARRYING_ON_NOTE,
     EndedTurn,
     carry_on_note,
@@ -133,6 +134,28 @@ class FakeCommands:
 
 
 @dataclass
+class FakeSeat:
+    """The planner's seat: the notes it was asked to carry on with, in ``carried_on``, each
+    waiting in ``line`` while its lane is ``busy``, and those dropped from the line, in
+    ``dropped``."""
+
+    busy: bool = False
+    carried_on: list[str] = field(default_factory=list)
+    line: list[str] = field(default_factory=list)
+    dropped: list[str] = field(default_factory=list)
+
+    def carry_on(self, note: str) -> None:
+        self.carried_on.append(note)
+        if self.busy:
+            self.line.append(note)
+
+    def drop_carry_ons(self) -> bool:
+        line, self.line = self.line, []
+        self.dropped.extend(line)
+        return bool(line)
+
+
+@dataclass
 class Piloted:
     """An autopilot, the fakes it works with, and the events it posted."""
 
@@ -146,6 +169,7 @@ class Piloted:
     clock: Clock
     carried_on: list[str]  # The notes the planner was asked to carry on with.
     outages: Outages  # The backoff the planner shares with the runs.
+    seat: FakeSeat
 
     def statuses(self) -> dict[str, str]:
         """Each task's status, by id."""
@@ -179,7 +203,7 @@ def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Pilot
     work = lane or FakeLane()
     posted: list[Event] = []
     depths, halted = [depth], [False]
-    clock, carried_on, outages = Clock(), list[str](), Outages()
+    clock, seat, outages = Clock(), FakeSeat(), Outages()
 
     async def post(event: Event) -> None:
         posted.append(event)
@@ -195,12 +219,16 @@ def piloted(depth: PlannerDepth = "auto", lane: FakeLane | None = None) -> Pilot
         lambda: depths[-1],
         check,
         post,
-        carried_on.append,
+        seat.carry_on,
+        seat.drop_carry_ons,
         clock.pause,
         outages=outages,
     )
     pilot = Autopilot(parts)
-    return Piloted(pilot, board, commands, work, posted, depths, halted, clock, carried_on, outages)
+    carried_on = seat.carried_on
+    return Piloted(
+        pilot, board, commands, work, posted, depths, halted, clock, carried_on, outages, seat
+    )
 
 
 async def test_a_completed_auto_turn_accepts_its_drafts_and_starts_the_run() -> None:
@@ -453,6 +481,66 @@ async def test_a_planner_turn_failing_while_it_waits_ends_the_wait() -> None:
     assert set(pilot.statuses().values()) == {"draft"}
 
 
+async def queue_carry_on(pilot: Piloted) -> None:
+    """Cut the planner off with an outage, its drafts 4 and 5, then, as its replies turn runs,
+    move the clock past the resume time, so the carry-on turn waits in its line."""
+    pilot.board.add_draft(TaskSpec(prompt="Do 6."), PLANNER)
+    await pilot.cut_off(DOWN)
+    pilot.seat.busy = True
+    await pilot.clock.move_to(START + outage_delay(0))
+    assert pilot.seat.line == [carry_on_note(DOWN)]
+
+
+async def test_a_planner_turn_completing_drops_the_carry_on_turn_waiting_in_line() -> None:
+    pilot = piloted()
+    await queue_carry_on(pilot)
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ("6",)))
+    assert pilot.seat.line == []
+    assert pilot.seat.dropped == [carry_on_note(DOWN)]
+    assert [pilot.statuses()[task_id] for task_id in ("4", "5", "6")] == ["pending"] * 3
+    assert pilot.commands.runs == 1
+    assert pilot.notices()[-3:] == [
+        CARRYING_ON_NOTE,
+        CARRY_ON_DROPPED_NOTE,
+        "Accepted 3 tasks and started the run.",
+    ]
+
+
+async def test_a_planner_turn_failing_drops_the_carry_on_turn_waiting_in_line() -> None:
+    pilot = piloted()
+    await queue_carry_on(pilot)
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "error", (), error="Boom."))
+    assert pilot.seat.dropped == [carry_on_note(DOWN)]
+    assert CARRY_ON_DROPPED_NOTE in pilot.notices()
+    assert pilot.commands.runs == 0
+
+
+async def test_a_planner_turn_cut_off_again_keeps_the_carry_on_waiting_and_waits_again() -> None:
+    pilot = piloted()
+    await queue_carry_on(pilot)
+    await pilot.cut_off(DOWN, proposed=())
+    assert pilot.seat.line == [carry_on_note(DOWN)]
+    assert pilot.seat.dropped == []
+    assert pilot.clock.sleeps[-1] == outage_delay(1)
+    assert CARRY_ON_DROPPED_NOTE not in pilot.notices()
+
+
+async def test_a_planner_turn_ending_with_no_carry_on_waiting_says_nothing_of_one() -> None:
+    pilot = piloted()
+    await pilot.cut_off(DOWN)
+    await pilot.clock.move_to(START + outage_delay(0))
+    await pilot.end()
+    assert pilot.seat.dropped == []
+    assert CARRY_ON_DROPPED_NOTE not in pilot.notices()
+
+
+async def test_another_roles_turn_ending_leaves_the_carry_on_waiting_in_line() -> None:
+    pilot = piloted()
+    await queue_carry_on(pilot)
+    await pilot.end(role="architect")
+    assert pilot.seat.line == [carry_on_note(DOWN)]
+
+
 async def test_a_turn_cut_off_again_while_it_waits_carries_on_once_at_its_own_time() -> None:
     pilot = piloted()
     await pilot.cut_off()
@@ -576,3 +664,17 @@ async def test_closing_drops_the_wait_and_starts_none_after() -> None:
     assert pilot.carried_on == []
     await pilot.autopilot.hold()
     assert pilot.notices()[-1] == word_waiting(LIMITED, RESET)
+
+
+async def test_an_autopilot_without_a_seat_ends_its_wait_dropping_nothing() -> None:
+    board = TaskBoard()
+    posted: list[Event] = []
+
+    async def post(event: Event) -> None:
+        posted.append(event)
+
+    parts = AutopilotParts(
+        board, FakeCommands(board).handle, FakeLane(), lambda: "auto", lambda: None, post
+    )
+    await Autopilot(parts).turn_ended(EndedTurn(PLANNER, "error", (), error="Boom."))
+    assert posted == []

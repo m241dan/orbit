@@ -17,6 +17,7 @@ from orbit.agent.application.planner_seat import (
     PlannerSeat,
     SeatHooks,
     SeatParts,
+    TurnSource,
     WaitingTurn,
 )
 from orbit.agent.application.ports import PlannerRoleReader
@@ -358,6 +359,34 @@ async def test_a_reset_drops_a_waiting_carry_on_but_starts_a_delivered_message()
     [launch] = seated_.launcher.launches
     assert launch.prompt.endswith("The reply.")
     assert "Carry on." not in launch.prompt
+    assert not seated_.seat.running
+
+
+async def test_dropping_carry_ons_keeps_the_other_waiting_turns_in_order() -> None:
+    seated_ = seated()
+    gate = asyncio.Event()
+    seated_.launcher.planner_turns = [gated_planner(gate), chats, chats]
+    await seated_.seat.submit("Plan.", Settings())
+    span = current_span()
+    waiting: tuple[tuple[str, TurnSource], ...] = (
+        ("Check X", "consultation"),
+        ("Carry on.", "carry_on"),
+        ("Check Y", "consultation"),
+        ("Carry on again.", "carry_on"),
+    )
+    for text, source in waiting:
+        seated_.seat.wait(WaitingTurn(text, Settings(), lambda: nullcontext(span), source=source))
+    assert seated_.seat.drop_carry_ons()
+    assert not seated_.seat.drop_carry_ons()
+    gate.set()
+    for _ in range(3):
+        await seated_.turn_ended()
+        seated_.seat.advance()  # As its session's lanes do, once the lane is free.
+    assert [launch.prompt.rsplit("\n", 1)[-1] for launch in seated_.launcher.launches] == [
+        "Plan.",
+        "Check X",
+        "Check Y",
+    ]
     assert not seated_.seat.running
 
 

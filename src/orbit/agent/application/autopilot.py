@@ -11,6 +11,7 @@ from orbit.agent.application.lanes import Background
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.autopilot import (
     CARRY_ON_CANCELLED_NOTE,
+    CARRY_ON_DROPPED_NOTE,
     CARRYING_ON_NOTE,
     AcceptDrafts,
     AutoDecision,
@@ -69,6 +70,11 @@ def _carry_on_nowhere(note: str) -> None:
     """Carry on no turn."""
 
 
+def _drop_no_carry_ons() -> bool:
+    """Drop no turn carrying on; there was none."""
+    return False
+
+
 def _fetch_no_usage() -> UsageChanged | None:
     """No usage fetched."""
     return None
@@ -80,8 +86,10 @@ class AutopilotParts:
     work commands, the work lane's state in ``lane``, ``depth``, the planner's depth in effect,
     ``check``, which refuses work by raising :class:`Refused` while the session is halted,
     ``post``, which publishes an event, ``carry_on``, which has the planner hear a note in a
-    turn of its own, ``pause``, which times its waits, ``usage``, the usage limits fetched last,
-    if any, and each runtime's ``outages``, the runs' backoff its waits share."""
+    turn of its own, ``drop_carry_ons``, which drops those turns still waiting in the planner's
+    line, returning whether there were any, ``pause``, which times its waits, ``usage``, the
+    usage limits fetched last, if any, and each runtime's ``outages``, the runs' backoff its
+    waits share."""
 
     board: TaskBoard
     handle: HandleCommand
@@ -90,6 +98,7 @@ class AutopilotParts:
     check: Callable[[], None]
     post: Callable[[Event], Awaitable[None]]
     carry_on: Callable[[str], None] = _carry_on_nowhere
+    drop_carry_ons: Callable[[], bool] = _drop_no_carry_ons
     pause: LimitPause = field(default_factory=LimitPause)
     usage: Callable[[], UsageChanged | None] = _fetch_no_usage
     outages: Outages = field(default_factory=Outages)
@@ -106,10 +115,11 @@ class Autopilot:
     runs' backoff, then the planner carries on in a turn of its own; the cut-off turns' drafts
     are remembered until a turn completes, which accepts them with its own, or fails otherwise,
     which leaves them. One wait at a time: a turn cut off again replaces it, and a planner turn
-    that ends otherwise ends it; a message to the planner cancels it, as does :meth:`hold`,
-    saying so, and :meth:`note_cancelled`, which ends it as a cancelled turn;
-    :meth:`drop`, a reset of the planner's conversation, a depth changed away from ``auto`` and
-    :meth:`close` drop it, with the drafts remembered."""
+    that ends otherwise ends it, and drops a turn carrying on that a busy lane or a halt keeps
+    waiting in the planner's line, saying so, as it was said to be carrying on; a message to the
+    planner cancels it, as does :meth:`hold`, saying so, and :meth:`note_cancelled`, which ends
+    it as a cancelled turn; :meth:`drop`, a reset of the planner's conversation, a depth changed
+    away from ``auto`` and :meth:`close` drop it, with the drafts remembered."""
 
     def __init__(self, parts: AutopilotParts) -> None:
         self._parts = parts
@@ -126,9 +136,17 @@ class Autopilot:
         drafts = {state.id for state in self._parts.board.drafts_of(PLANNER)}
         decision = decide_drafts(turn, self._parts.depth(), drafts, self._carried)
         if not isinstance(decision, CarryOn):
-            self._forget()  # The turn that ended took over the wait's job.
+            await self._take_over()
         self._carried = decision.task_ids if isinstance(decision, CarryOn) else ()
         await self._carry_out(decision, turn.error)
+
+    async def _take_over(self) -> None:
+        """End the wait and drop the turn carrying on waiting in the planner's line, as the turn
+        that ended took over their job, saying so of the turn dropped, which was said to be
+        carrying on."""
+        self._forget()
+        if self._parts.drop_carry_ons():
+            await self._parts.post(Notice(message=CARRY_ON_DROPPED_NOTE))
 
     def _hear_from(self, turn: EndedTurn) -> None:
         """Forget the outage of the runtime that answered ``turn``, if one did, on the backoff

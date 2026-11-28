@@ -86,7 +86,11 @@ again, in place of the wait before. Meanwhile there's one wait at a time, and:
 
 - a planner turn that ends without being cut off, such as the turn hearing the replies to its
   consultations, ends the wait: it accepts the remembered drafts if it completes, or leaves
-  them if it fails, and nothing carries on after it;
+  them if it fails, and nothing carries on after it. If the wait had already ended while that
+  turn ran, or during a halt, so the carry-on turn is waiting in the planner's line, that turn
+  is dropped too, and orbit, having said `The planner is carrying on now.`, says `The planner
+  won't carry on after all: a turn of its ended first.`; the messages and other turns waiting
+  stay. A turn cut off again drops nothing, and waits again in place of the wait before;
 - a message to the planner cancels the wait, and runs now; its turn accepts the remembered
   drafts when it completes;
 - `ctrl+s` stops the run as ever, and cancels the wait: `The planner won't carry on by itself.`;
