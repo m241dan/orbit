@@ -83,6 +83,11 @@ services:
     image: orbit
     # The host user that owns the repository, so the commits orbit makes are theirs.
     user: "${UID:-1000}:${GID:-1000}"
+    # podman's init (catatonit) as PID 1, with orbit under it, to reap the processes whose parent
+    # exits first: git's auto-maintenance, which detaches after a commit or a fetch, and what
+    # agents' shells leave. Under orbit as PID 1 they stayed zombies until they filled the
+    # container's 2048 process slots and nothing more could start.
+    init: true
     # ANTHROPIC_API_KEY=... or CLAUDE_CODE_OAUTH_TOKEN=..., instead of logging Claude in.
     env_file:
       - path: .env

@@ -215,6 +215,13 @@ orbit owns the repository. A 503 (`starting`, `shutting_down` or `storage_halted
 [Health checks](health-checks.md)) marks it unhealthy; storage halted needs your attention, not a
 restart.
 
+The orbit service runs under podman's init (`init: true`, which starts catatonit as PID 1 with
+`orbit serve` under it). It reaps the processes whose parent exits before they do: git's
+auto-maintenance, which detaches after a commit, a merge or a fetch, and what agents' shells
+leave. Without it they'd stay zombies on PID 1 until they filled the container's process limit,
+2048 by default, and every check failed with "Resource temporarily unavailable". The init comes in
+as the container's created, so `podman-compose up -d orbit` applies it, where a restart doesn't.
+
 To back up the store, back it up inside the container and copy the backup out:
 
 ```sh

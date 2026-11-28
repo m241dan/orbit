@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- The compose stack's orbit service runs under podman's init (`init: true`), which reaps the
+  processes left to PID 1: git 2.47's auto-maintenance detaches after each commit, merge or
+  fetch, and under `orbit serve` as PID 1 each one stayed a zombie, until about 2,000 of them
+  filled the container's 2048 process slots and every check failed to start
+  ([Hosting in a container](serving/container.md)).
 - The task list's tool functions are named as verbs: `parse_page_number`, `word_task_line`,
   `word_task`, `word_task_list_page` in `orbit.agent.domain.board` and `build_task_list_tools`
   in `orbit.agent.application.task_list`. The tools and their replies are unchanged.

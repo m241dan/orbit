@@ -387,6 +387,11 @@ def test_the_example_config_names_this_orbit_as_a_remote_the_tui_joins_inside_it
     }
 
 
+def test_the_orbit_service_runs_under_an_init_that_reaps_what_its_processes_leave_behind() -> None:
+    # git's detached auto-maintenance, and what agents' shells start, end up on PID 1.
+    assert SERVICES["orbit"]["init"] is True
+
+
 def test_the_tui_in_the_orbit_container_draws_in_truecolor() -> None:
     assert environment("orbit") == {"TERM": "xterm-256color", "COLORTERM": "truecolor"}
 
