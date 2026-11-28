@@ -7,6 +7,12 @@
   fetch, and under `orbit serve` as PID 1 each one stayed a zombie, until about 2,000 of them
   filled the container's 2048 process slots and every check failed to start
   ([Hosting in a container](serving/container.md)).
+- The image's toolchain has the Kiro CLI, `kiro-cli` 2.32.0, the version orbit's Kiro runtime was
+  built against, pinned by the `KIRO_CLI_VERSION` build argument and checked against the sha256
+  Kiro's index of releases gives it; the compose stack keeps Kiro's login in the `kiro-login`
+  volume and the agent configs orbit writes for it in `kiro-home`, so roles can run on Kiro in
+  the container after `podman-compose exec orbit kiro-cli login --use-device-flow`
+  ([Hosting in a container](serving/container.md)).
 - The task list's tool functions are named as verbs: `parse_page_number`, `word_task_line`,
   `word_task`, `word_task_list_page` in `orbit.agent.domain.board` and `build_task_list_tools`
   in `orbit.agent.application.task_list`. The tools and their replies are unchanged.

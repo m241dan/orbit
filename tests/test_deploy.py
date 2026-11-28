@@ -256,6 +256,18 @@ def test_each_volume_the_image_sets_is_mounted_writable(variable: str, source: s
     assert mounts(COMPOSE)[environment(CONTAINERFILE, variable)] == Mount("volume", source)
 
 
+@pytest.mark.parametrize(
+    ("target", "source"),
+    [
+        ("/home/orbit/.kiro", "kiro-home"),
+        ("/home/orbit/.local/share/kiro-cli", "kiro-login"),
+    ],
+)
+def test_each_of_kiros_directories_is_a_writable_volume(target: str, source: str) -> None:
+    assert target.startswith(f"{environment(CONTAINERFILE, 'HOME')}/")
+    assert mounts(COMPOSE)[target] == Mount("volume", source)
+
+
 def test_the_config_directory_is_a_writable_bind() -> None:
     target = environment(CONTAINERFILE, "ORBIT_CONFIG_DIR")
     assert mounts(COMPOSE)[target] == Mount("bind", "./orbit-config")
@@ -574,6 +586,8 @@ BUILD_IDS = {"-o": '"${UID}"', "-g": '"${GID}"'}
 PRIVATE_DIRECTORIES = [
     "/home/orbit/.config/orbit",
     "/home/orbit/.local/state/orbit",
+    "/home/orbit/.kiro",
+    "/home/orbit/.local/share/kiro-cli",
     "/home/orbit/.claude",
 ]
 
@@ -723,6 +737,54 @@ def test_only_the_toolchain_stage_runs_a_package_manager() -> None:
 )
 def test_a_package_manager_in_the_final_stage_is_caught(line: str) -> None:
     assert runs_package_manager(stages(f"{CONTAINERFILE}{line}\n")[-1].body)
+
+
+def kiro_install(containerfile: str) -> str:
+    """The toolchain stage's ``RUN`` that installs the Kiro CLI, on one line, or nothing."""
+    toolchain = next(stage for stage in stages(containerfile) if stage.name == "toolchain")
+    runs = [one_line(step.arguments) for step in instructions(toolchain.body)]
+    return next((run for run in runs if "kiro-cli" in run), "")
+
+
+def checks_before_unpacking(install: str) -> bool:
+    """Whether ``install`` checks the archive's sha256 against Kiro's index before unpacking it."""
+    checked, unpacked = install.find("sha256sum -c"), install.find("zipfile -e")
+    return "/stable/index.json" in install and -1 < checked < unpacked
+
+
+def test_the_toolchain_pins_the_kiro_cli_version_as_a_build_argument() -> None:
+    toolchain = next(stage for stage in stages(CONTAINERFILE) if stage.name == "toolchain")
+    assert re.search(r"^ARG KIRO_CLI_VERSION=\d+\.\d+\.\d+$", toolchain.body, re.M)
+    assert "/stable/${KIRO_CLI_VERSION}/" in kiro_install(CONTAINERFILE)
+
+
+def test_the_toolchain_installs_kiros_binaries_on_path() -> None:
+    install = kiro_install(CONTAINERFILE)
+    installed = re.search(r"install -m 755 (?P<files>[^&;|]+) /usr/local/bin/", install)
+    assert installed
+    names = {posixpath.basename(path.strip('"')) for path in installed["files"].split()}
+    assert names == {"kiro-cli", "kiro-cli-chat", "kiro-cli-term"}
+
+
+def test_the_kiro_archive_is_checked_against_kiros_index_before_it_is_unpacked() -> None:
+    assert checks_before_unpacking(kiro_install(CONTAINERFILE))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("sha256sum -c", "cat"),
+        ("/stable/index.json", "/stable/latest/manifest.json"),
+    ],
+)
+def test_an_unchecked_kiro_archive_is_caught(old: str, new: str) -> None:
+    edited = CONTAINERFILE.replace(old, new)
+    assert edited != CONTAINERFILE
+    assert not checks_before_unpacking(kiro_install(edited))
+
+
+def test_a_toolchain_without_kiro_has_no_install() -> None:
+    assert kiro_install("FROM python:3.14-slim AS toolchain\nRUN true\n") == ""
 
 
 def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:

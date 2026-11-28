@@ -4,8 +4,8 @@
 # The image holds no credential: Claude's login, the token and the certificates live in volumes.
 #
 # Three stages:
-# - toolchain: the tools agents work with (Python 3.14, git, curl, Node.js LTS, Claude Code and
-#   uv), the default base of the final stage.
+# - toolchain: the tools agents work with (Python 3.14, git, curl, Node.js LTS, Claude Code, the
+#   Kiro CLI and uv), the default base of the final stage.
 # - orbit-bundle: orbit and its own Python, built with orbit's pinned uv into a self-contained
 #   /opt/orbit, at the paths it has in the final image.
 # - the final stage: BASE_IMAGE with /opt/orbit copied in, an `orbit` launcher on PATH and
@@ -31,6 +31,32 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
     && npm cache clean --force
+
+# Kiro's CLI, pinned at the version orbit's Kiro runtime was built against; raise it with
+# --build-arg. The release zip for this machine is checked against the sha256 Kiro's index of
+# releases gives it, unpacked with Python's zipfile (the image has no unzip), and its three
+# binaries go on PATH. aarch64 takes the musl build, as Kiro's glibc one needs a newer glibc than
+# bookworm's.
+ARG KIRO_CLI_VERSION=2.32.0
+RUN set -eu; \
+    case "$(uname -m)" in \
+        x86_64) package=kirocli-x86_64-linux.zip ;; \
+        aarch64) package=kirocli-aarch64-linux-musl.zip ;; \
+        *) echo "There's no Kiro CLI for $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    work="$(mktemp -d)"; \
+    curl -fsSL https://prod.download.cli.kiro.dev/stable/index.json -o "${work}/index.json"; \
+    curl -fsSL "https://prod.download.cli.kiro.dev/stable/${KIRO_CLI_VERSION}/${package}" \
+        -o "${work}/${package}"; \
+    python3 -I -c 'import json, sys; index = json.load(open(sys.argv[1])); \
+        print(next(p["sha256"] for v in index["versions"] for p in v["packages"] \
+            if p["download"] == sys.argv[2]), sys.argv[3])' \
+        "${work}/index.json" "${KIRO_CLI_VERSION}/${package}" "${work}/${package}" \
+        | sha256sum -c -; \
+    python3 -I -m zipfile -e "${work}/${package}" "${work}"; \
+    install -m 755 "${work}/kirocli/bin/kiro-cli" "${work}/kirocli/bin/kiro-cli-chat" \
+        "${work}/kirocli/bin/kiro-cli-term" /usr/local/bin/; \
+    rm -rf "${work}"
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
 
@@ -88,7 +114,8 @@ RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
             --shell /bin/sh orbit; } \
     && install -d -o "${UID}" -g "${GID}" /home/orbit \
     && install -d -m 700 -o "${UID}" -g "${GID}" \
-        /home/orbit/.config/orbit /home/orbit/.local/state/orbit /home/orbit/.claude
+        /home/orbit/.config/orbit /home/orbit/.local/state/orbit \
+        /home/orbit/.kiro /home/orbit/.local/share/kiro-cli /home/orbit/.claude
 
 # The projects orbit works in are mounted owned by the build's ids, its user's, so git trusts
 # them as they are.

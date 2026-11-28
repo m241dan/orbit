@@ -485,6 +485,13 @@ def test_prometheus_labels_agents_metrics_with_orbits_resource_attributes() -> N
     assert {"orbit.role", "orbit.workspace.id", "orbit.task.id"} <= promoted
 
 
+def test_every_named_volume_orbit_mounts_is_declared() -> None:
+    sources = set(mount_targets(SERVICES["orbit"]).values())
+    named = {source for source in sources if not source.startswith((".", "/", "~", "$"))}
+    assert {"orbit-state", "claude-login", "kiro-home", "kiro-login"} <= named
+    assert named <= set(COMPOSE["volumes"])
+
+
 def test_each_store_keeps_its_data_in_a_named_volume() -> None:
     volumes = set(COMPOSE["volumes"])
     assert mount_targets(SERVICES["tempo"])["/var/tempo"] in volumes

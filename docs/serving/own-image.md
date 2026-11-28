@@ -22,9 +22,9 @@ cd deploy && podman-compose build
 podman build -f deploy/Containerfile --build-arg BASE_IMAGE=my-dev:latest -t orbit .
 ```
 
-The base must be glibc Linux, and must provide git, the agent CLI your roles run on (such as
-`claude`) and every tool your verification steps need, such as uv, compilers and linters: orbit
-adds nothing but itself. When git is missing, `orbit serve --add /workspace` exits with status 2,
+The base must be glibc Linux, and must provide git, the agent CLIs your roles run on (`claude`,
+`kiro-cli` or both) and every tool your verification steps need, such as uv, compilers and
+linters: orbit adds nothing but itself. When git is missing, `orbit serve --add /workspace` exits with status 2,
 saying `Install git or put it on PATH: orbit needs it to work in a repository.`; when the agent
 CLI is missing, it exits with status 2 saying which roles' runtime isn't on `PATH`. Logging Claude
 in with `podman-compose run --rm --no-deps --entrypoint claude orbit auth login` (see
@@ -62,7 +62,8 @@ RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
             --shell /bin/sh orbit; } \
     && install -d -o "${UID}" -g "${GID}" /home/orbit \
     && install -d -m 700 -o "${UID}" -g "${GID}" \
-        /home/orbit/.config/orbit /home/orbit/.local/state/orbit /home/orbit/.claude
+        /home/orbit/.config/orbit /home/orbit/.local/state/orbit \
+        /home/orbit/.kiro /home/orbit/.local/share/kiro-cli /home/orbit/.claude
 
 ENV HOME=/home/orbit \
     ORBIT_CONFIG_DIR=/home/orbit/.config/orbit \

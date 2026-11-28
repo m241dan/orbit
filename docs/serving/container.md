@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hosting in a container
-description: The image deploy/Containerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude in, connecting the TUI on the server or over SSH, its healthcheck, and what it protects.
+description: The image deploy/Containerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting the TUI on the server or over SSH, its healthcheck, and what it protects.
 covers:
   - deploy/Containerfile
   - deploy/compose.yaml
@@ -20,14 +20,17 @@ over TLS behind nginx, beside the observability stack its telemetry goes to (see
 [The observability stack](../telemetry/observability-stack.md)), and `deploy/setup.sh` makes
 everything they need that the repository mustn't hold. It runs on podman with podman-compose 1.3
 or later, rootless included (see [Running the stack on podman](podman.md)). The image holds no
-credential: Claude's login, the token, the certificates and their keys live in volumes, and
-`.containerignore` keeps
-`.env`, `grafana.env`, `orbit-config`, keys and `.git` out of the build.
+credential: Claude's and Kiro's logins, the token, the certificates and their keys live in
+volumes, and `.containerignore` keeps `.env`, `grafana.env`, `orbit-config`, keys and `.git` out
+of the build.
 
 The Containerfile has three stages:
 
 - `toolchain`, the tools the agents work with: Python 3.14, git, curl, Node.js LTS, the Claude
-  Code CLI pinned by the `CLAUDE_CODE_VERSION` build argument, and uv.
+  Code CLI pinned by the `CLAUDE_CODE_VERSION` build argument, the Kiro CLI (`kiro-cli`) pinned
+  by `KIRO_CLI_VERSION`, and uv. The Kiro CLI's release zip is checked against the sha256 Kiro's
+  index of releases gives it before it's unpacked; on aarch64 it's Kiro's musl build, as its glibc
+  one needs a newer glibc than the image's.
 - `orbit-bundle`, orbit itself: orbit's pinned uv downloads a Python 3.14 of orbit's own and
   installs orbit from the checkout with `uv sync --frozen --no-dev --all-extras`, all into a
   self-contained `/opt/orbit`; the extras are the OpenTelemetry SDK and exporters, so
@@ -103,6 +106,8 @@ Its mounts:
 | `deploy/orbit-config` | `/home/orbit/.config/orbit` (`ORBIT_CONFIG_DIR`) | `config.toml`, the token and the certificates |
 | the volume `orbit-state` | `/home/orbit/.local/state/orbit` (`ORBIT_STATE_DIR`) | the store and run files, and the clones of workspaces added by URL |
 | the volume `claude-login` | `/home/orbit/.claude` (`CLAUDE_CONFIG_DIR`) | Claude Code's login |
+| the volume `kiro-login` | `/home/orbit/.local/share/kiro-cli` | the Kiro CLI's login and conversations |
+| the volume `kiro-home` | `/home/orbit/.kiro` | the agent configs orbit writes for Kiro's agents, and Kiro's settings and sessions |
 | `~/.gitconfig`, read-only | `/home/orbit/.gitconfig` | your commit identity |
 
 podman-compose makes a missing bind source as an empty directory of yours, which `orbit serve`
@@ -172,6 +177,18 @@ code it shows back. `claude auth login --console` bills an Anthropic Console acc
 `podman-compose exec orbit claude auth status` says whether it's logged in. Or put
 `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...` from `claude setup-token` run on any
 machine logged in to Claude, in `deploy/.env`.
+
+Roles on Kiro (see [Running agents on Kiro](../runtimes/kiro.md)) need the Kiro CLI logged in
+too, once, into the `kiro-login` volume, which keeps it across restarts and rebuilds:
+
+```sh
+cd deploy
+podman-compose exec orbit kiro-cli login --use-device-flow     # with the stack up
+podman-compose run --rm --no-deps --entrypoint kiro-cli orbit login --use-device-flow   # with it down
+```
+
+The device flow suits a server with no browser: it prints a URL and a code to enter there from
+your own machine. `podman-compose exec orbit kiro-cli whoami` says whether it's logged in.
 
 Then start it, from `deploy/`: `podman-compose up -d`. `orbit serve`
 makes the token in `deploy/orbit-config/token` on first start; `podman-compose logs orbit` shows

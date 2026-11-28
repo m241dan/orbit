@@ -109,6 +109,9 @@ services:
       - ./orbit-config:/home/orbit/.config/orbit
       - orbit-state:/home/orbit/.local/state/orbit
       - claude-login:/home/orbit/.claude
+      # Kiro's login and conversations, and the agent configs and settings orbit and Kiro write.
+      - kiro-login:/home/orbit/.local/share/kiro-cli
+      - kiro-home:/home/orbit/.kiro
       - ~/.gitconfig:/home/orbit/.gitconfig:ro
     # Where `exec` starts, as the TUI's workspace picker offers to add the directory it runs in:
     # the projects folder rather than orbit's home, which holds its token and keys. Pass the
@@ -209,6 +212,8 @@ services:
 volumes:
   orbit-state:
   claude-login:
+  kiro-login:
+  kiro-home:
   tempo-data:
   loki-data:
   prometheus-data:
