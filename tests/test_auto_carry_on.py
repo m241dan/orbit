@@ -1,24 +1,34 @@
 """An auto planner turn cut off by a usage limit carries on by itself in a whole session: it
 waits until the reset, carries on in the same conversation, and its drafts are accepted and run
-once the turn carrying on completes, unless the planner's conversation is reset meanwhile."""
+once the turn carrying on completes, unless the planner's conversation is reset, its turn or the
+work is cancelled, it's messaged, its depth leaves ``auto`` or the session is switched meanwhile.
+An outage it's cut off by waits on the backoff the runs share."""
 
 import asyncio
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
-from orbit.agent.domain.autopilot import CARRYING_ON_NOTE
+from orbit.agent.domain.autopilot import CARRY_ON_CANCELLED_NOTE, CARRYING_ON_NOTE
 from orbit.agent.domain.runtimes import Failure
+from orbit.agent.domain.usage_limits import outage_delay, word_time
 from orbit.protocol import (
     EXPERIMENTER,
     PLANNER,
+    CancelTurn,
     Event,
+    NewSession,
     Notice,
     ResetConversation,
     SendMessage,
     SetPlannerDepth,
+    TaskSpec,
+    TurnEndReason,
 )
 from tests.agent_fakes import (
+    Call,
+    Script,
     ScriptedLauncher,
     board_of,
     chats,
@@ -26,6 +36,7 @@ from tests.agent_fakes import (
     events_until,
     idle,
     proposes_two,
+    run,
     send,
     session_for,
     settled,
@@ -34,6 +45,7 @@ from tests.agent_fakes import (
 START = datetime(2026, 10, 21, 17, 0, tzinfo=UTC)
 RESET = datetime(2026, 10, 21, 18, 0, tzinfo=UTC)
 LIMIT = "You've hit your session limit · resets 6pm (UTC)"
+OVERLOADED = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
 
 
 class Clock:
@@ -61,6 +73,26 @@ class Clock:
 
 def notes(events: list[Event]) -> list[str]:
     return [event.message for event in events if isinstance(event, Notice)]
+
+
+def said(message: str) -> Callable[[Event], bool]:
+    """Whether an event is the notice ``message``."""
+    return lambda event: isinstance(event, Notice) and event.message == message
+
+
+def planner_launches(launcher: ScriptedLauncher) -> int:
+    """How many of ``launcher``'s launches were the planner's turns."""
+    return sum(launch.agent.role == PLANNER for launch in launcher.launches)
+
+
+def fails(launcher: ScriptedLauncher, message: str) -> Script:
+    """A script whose turn ends in error with ``message``, as the CLI reports it."""
+
+    async def script(call: Call) -> TurnEndReason:
+        launcher.turn_errors.append(message)
+        return "error"
+
+    return script
 
 
 async def cut_off(clock: Clock) -> tuple[WorkspaceHost, ScriptedLauncher, list[Event]]:
@@ -116,4 +148,81 @@ async def test_resetting_another_roles_conversation_leaves_the_wait() -> None:
     events = await events_until(session, idle())
     assert CARRYING_ON_NOTE in notes(events)
     assert "Accepted 2 tasks and started the run." in notes(events)
+    await session.close()
+
+
+async def test_cancelling_the_work_says_the_planner_wont_carry_on_and_it_doesnt() -> None:
+    clock = Clock()
+    session, launcher, _ = await cut_off(clock)
+    launches = planner_launches(launcher)
+    await send(session, CancelTurn())
+    await events_until(session, said(CARRY_ON_CANCELLED_NOTE))
+    clock.move_to(RESET)
+    await settled()
+    assert planner_launches(launcher) == launches
+    await session.close()
+
+
+async def test_cancelling_the_planners_lane_ends_the_wait_as_a_cancelled_turn() -> None:
+    clock = Clock()
+    session, launcher, _ = await cut_off(clock)
+    launches = planner_launches(launcher)
+    await send(session, CancelTurn(lane=PLANNER))
+    unaccepted = "The planner's turn ended (cancelled), so its 2 drafts weren't accepted."
+    await events_until(session, said(unaccepted))
+    clock.move_to(RESET)
+    await settled()
+    assert planner_launches(launcher) == launches
+    assert {state.status for state in board_of(session).tasks} == {"draft"}
+    await session.close()
+
+
+async def test_a_message_to_the_planner_runs_in_place_of_carrying_on() -> None:
+    clock = Clock()
+    session, launcher, _ = await cut_off(clock)
+    launcher.planner_turns.append(chats)  # Played if it carried on as well.
+    launches = planner_launches(launcher)
+    await send(session, SendMessage(agent=PLANNER, text="Also a slow flag."))
+    await events_until(session, idle())
+    clock.move_to(RESET)
+    await settled()
+    assert planner_launches(launcher) == launches + 1
+    await session.close()
+
+
+async def test_a_depth_changed_away_from_auto_drops_the_wait() -> None:
+    clock = Clock()
+    session, launcher, _ = await cut_off(clock)
+    launches = planner_launches(launcher)
+    await send(session, SetPlannerDepth(depth="product"))
+    clock.move_to(RESET)
+    await settled()
+    assert planner_launches(launcher) == launches
+    await session.close()
+
+
+async def test_switching_the_session_drops_the_wait() -> None:
+    clock = Clock()
+    session, launcher, _ = await cut_off(clock)
+    launches = planner_launches(launcher)
+    await send(session, NewSession(name="other"))
+    clock.move_to(RESET)
+    await settled()
+    assert planner_launches(launcher) == launches
+    await session.close()
+
+
+async def test_a_planner_outage_after_a_runs_on_its_runtime_waits_on_the_shared_backoff() -> None:
+    clock = Clock()
+    session, _, launcher = session_for(pause=clock.pause)
+    launcher.scripts.append(fails(launcher, OVERLOADED))
+    await run(session, TaskSpec(prompt="Code it."))
+    launcher.planner_turns = [proposes_two]
+    launcher.planner_errors = [OVERLOADED]
+    await send(session, SetPlannerDepth(depth="auto"))
+    await send(session, SendMessage(agent=PLANNER, text="Add a fast flag."))
+    events = await events_until(session, idle(PLANNER))
+    at = word_time(START + outage_delay(1))
+    waiting = f"Claude's API isn't answering; the planner carries on by itself at {at}."
+    assert waiting in notes(events)
     await session.close()
