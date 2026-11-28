@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The ACP client
-description: Orbit's hand-written JSON-RPC client of the Agent Client Protocol, sending requests and notifications to an agent process and receiving its notifications.
+description: Orbit's hand-written JSON-RPC client of the Agent Client Protocol, sending requests and notifications to an agent process, receiving its notifications, and answering its requests.
 covers:
   - src/orbit/agent/external/acp_client.py
 ---
@@ -27,9 +27,21 @@ for reporting a crash, and is empty when stderr isn't piped. Leaving `open` stop
   has ended or once the agent can no longer be written to, such as after it has exited.
 - `notify(method, params)` sends a notification, raising `AcpClosed` when the agent's stdout has
   ended or it can no longer be written to.
-- `messages()` yields the agent's notifications in the order they arrive, and ends when its stdout
-  does.
+- `messages()` yields the agent's notifications, and the permission requests it was refused, in the
+  order they arrive, and ends when its stdout does.
 
 Requests may be awaited while the messages are read: responses reach their requests by id, and a
 response to no waiting request is ignored. Writes are one line each and never interleave. Lines
-that aren't JSON objects are skipped. Requests the agent sends the client go unanswered for now.
+that aren't JSON objects are skipped.
+
+The reader answers the requests the agent sends the client as they arrive:
+
+- `session/request_permission` is rejected, and the request itself is put on `messages()`, so a
+  runner can record the rejection. `choose_rejection(params)` chooses the reply: the option whose `kind`
+  is `reject_once` selected by its id, failing that `reject_always`, and
+  `{"outcome": {"outcome": "cancelled"}}` with neither, so it works whatever ids the agent uses
+  (Kiro's are `reject` and `always-reject`). The turn carries on past the refused tool.
+- Any other method is answered with the JSON-RPC error `-32601`, `Method not found: <method>`.
+  Orbit advertises neither the `fs` nor the `terminal` capability, so agents shouldn't ask.
+
+A reply the agent can no longer take is dropped, and reading goes on.

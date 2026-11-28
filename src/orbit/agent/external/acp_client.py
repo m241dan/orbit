@@ -51,6 +51,20 @@ def parse_error(error: Any) -> AcpError:
     )
 
 
+def choose_rejection(params: dict[str, Any]) -> dict[str, Any]:
+    """The reply to a ``session/request_permission`` with ``params``: the option whose kind is
+    ``reject_once`` selected, failing that ``reject_always``, and cancelled with neither."""
+    options = params.get("options")
+    kinds = {
+        option.get("kind"): option.get("optionId")
+        for option in (options if isinstance(options, list) else [])
+        if isinstance(option, dict)
+    }
+    chosen = kinds.get("reject_once") or kinds.get("reject_always")
+    outcome = {"outcome": "selected", "optionId": chosen} if chosen else {"outcome": "cancelled"}
+    return {"outcome": outcome}
+
+
 class AcpConnection:
     """A JSON-RPC 2.0 connection to an ACP agent, writing to its ``stdin`` and reading from its
     ``stdout``, keeping the tail of its stderr. Open one with :meth:`open`."""
@@ -117,7 +131,8 @@ class AcpConnection:
         await self._write({"method": method, "params": params})
 
     async def messages(self) -> AsyncIterator[dict[str, Any]]:
-        """The notifications the agent sends, in the order they arrive, until its stdout ends."""
+        """The notifications the agent sends, and the permission requests it was refused, in the
+        order they arrive, until its stdout ends."""
         while (message := await self._notifications.get()) is not None:
             yield message
         # Leave the end for any later reader too.
@@ -134,7 +149,9 @@ class AcpConnection:
                 self._stdin.write(line.encode())
                 await self._stdin.drain()
             except ConnectionError as error:
-                raise AcpClosed(f"The agent can't be sent {message['method']}") from error
+                raise AcpClosed(
+                    f"The agent can't be sent {message.get('method', 'a reply')}"
+                ) from error
 
     async def _read(self) -> None:
         """Route each message on the agent's stdout until it ends, then close the connection."""
@@ -142,7 +159,7 @@ class AcpConnection:
             async for raw in self._stdout:
                 message = parse_line(raw)
                 if message is not None:
-                    self._route(message)
+                    await self._route(message)
         finally:
             self._close()
 
@@ -154,13 +171,28 @@ class AcpConnection:
         while chunk := await stderr.read(STDERR_TAIL):
             self._stderr_tail = (self._stderr_tail + chunk)[-STDERR_TAIL:]
 
-    def _route(self, message: dict[str, Any]) -> None:
-        """Queue a notification, or settle the request a response answers. The agent's own
-        requests are left unanswered."""
+    async def _route(self, message: dict[str, Any]) -> None:
+        """Queue a notification, settle the request a response answers, or answer the agent's
+        own request."""
         if "method" not in message:
             self._settle(message)
         elif "id" not in message:
             self._notifications.put_nowait(message)
+        else:
+            await self._answer(message)
+
+    async def _answer(self, request: dict[str, Any]) -> None:
+        """Reject a permission ``request``, queueing it too, or answer any other request that its
+        method isn't found. A reply the agent can no longer take is dropped."""
+        method = request["method"]
+        if method == "session/request_permission":
+            self._notifications.put_nowait(request)
+            params = request.get("params")
+            reply = {"result": choose_rejection(params if isinstance(params, dict) else {})}
+        else:
+            reply = {"error": {"code": -32601, "message": f"Method not found: {method}"}}
+        with contextlib.suppress(AcpClosed):
+            await self._write({"id": request["id"], **reply})
 
     def _settle(self, response: dict[str, Any]) -> None:
         """Settle the waiting request ``response`` answers, if there is one."""

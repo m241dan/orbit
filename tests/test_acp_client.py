@@ -12,7 +12,12 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
+from orbit.agent.external.acp_client import (
+    AcpClosed,
+    AcpConnection,
+    AcpError,
+    choose_rejection,
+)
 from orbit.agent.external.cli_turns import CliCommand, started
 from tests.fake_acp import read_calls
 from tests.waiting import eventually
@@ -28,6 +33,13 @@ NOT_JSON_FIRST = (
 STDIN_CLOSED = (
     "import os, signal; os.close(0); "
     'print(\'{"jsonrpc": "2.0", "method": "closed", "params": {}}\', flush=True); '
+    "signal.pause()"
+)
+# Closes its stdin, asks for permission without params, then sends a notification and waits.
+STDIN_CLOSED_THEN_ASKS = (
+    "import os, signal; os.close(0); "
+    'print(\'{"jsonrpc": "2.0", "id": 1, "method": "session/request_permission"}\', flush=True); '
+    'print(\'{"jsonrpc": "2.0", "method": "after", "params": {}}\', flush=True); '
     "signal.pause()"
 )
 
@@ -216,19 +228,111 @@ async def test_concurrent_requests_answered_in_reverse_get_their_own_results(
     assert list(results) == [{"is": "first"}, {"is": "second"}]
 
 
-async def test_unknown_responses_and_the_agents_requests_are_ignored(tmp_path: Path) -> None:
+async def test_unknown_responses_are_ignored(tmp_path: Path) -> None:
     messages = [
         sent({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
         answered({"jsonrpc": "2.0", "id": 99, "result": {"is": "stray"}}),
-        answered({"jsonrpc": "2.0", "id": 7, "method": "fs/read_text_file", "params": {}}),
         answered({"jsonrpc": "2.0", "id": 1, "result": "not an object"}),
     ]
-    async with connected(tmp_path, messages=messages, exit_at=4) as acp:
+    async with connected(tmp_path, messages=messages, exit_at=3) as acp:
         result = await acp.request("initialize", {})
         received = await collected(acp)
 
     assert result == {}
     assert received == []
+
+
+async def test_an_agent_request_for_an_unknown_method_is_answered_method_not_found(
+    tmp_path: Path,
+) -> None:
+    error = {"code": -32601, "message": "Method not found: fs/read_text_file"}
+    messages = [
+        answered({"jsonrpc": "2.0", "id": 7, "method": "fs/read_text_file", "params": {}}),
+        sent({"jsonrpc": "2.0", "id": 7, "error": error}),
+    ]
+    async with connected(tmp_path, messages=messages, exit_at=2) as acp:
+        received = await collected(acp)
+
+    assert received == []
+    assert read_calls(tmp_path / "scenario.json")[-1]["received"] == [
+        {"jsonrpc": "2.0", "id": 7, "error": error}
+    ]
+
+
+def client_replies(scenario_path: Path) -> list[dict[str, Any]]:
+    """The replies to the agent's requests that the stand-in's last run received."""
+    received = read_calls(scenario_path)[-1]["received"]
+    return [m for m in received if "id" in m and "method" not in m]
+
+
+def first_with_method(messages: list[dict[str, Any]], method: str) -> dict[str, Any]:
+    """The first of ``messages`` whose method is ``method``."""
+    return next(m for m in messages if m.get("method") == method)
+
+
+async def test_a_permission_request_is_rejected_and_the_turn_carries_on(tmp_path: Path) -> None:
+    transcript = recorded("permission-rejected.jsonl")
+    requests = [m for m in lines_of(transcript, "in") if "method" in m]
+    permission = first_with_method(lines_of(transcript, "out"), "session/request_permission")
+    async with running(
+        tmp_path, transcript="permission-rejected.jsonl", exit_at=len(transcript)
+    ) as (process, acp):
+        reading = asyncio.create_task(collected(acp))
+        answers = [await acp.request(r["method"], r["params"]) for r in requests]
+        messages = await reading
+        code = await asyncio.wait_for(process.wait(), timeout=10)
+
+    assert code == 0
+    assert answers[-1] == {"stopReason": "end_turn"}
+    assert client_replies(tmp_path / "scenario.json") == [
+        {"jsonrpc": "2.0", "id": 1, "result": choose_rejection(permission["params"])}
+    ]
+    assert choose_rejection(permission["params"]) == {
+        "outcome": {"outcome": "selected", "optionId": "reject"}
+    }
+    assert permission in messages
+
+
+async def test_a_reply_the_agent_cannot_take_is_dropped_and_reading_goes_on(
+    tmp_path: Path,
+) -> None:
+    async with connected(tmp_path, ("-c", STDIN_CLOSED_THEN_ASKS)) as acp:
+        messages = aiter(acp.messages())
+        async with asyncio.timeout(10):
+            first = await anext(messages)
+            second = await anext(messages)
+
+    assert first == {"jsonrpc": "2.0", "id": 1, "method": "session/request_permission"}
+    assert second == {"jsonrpc": "2.0", "method": "after", "params": {}}
+
+
+def option(option_id: str, kind: str) -> dict[str, str]:
+    return {"optionId": option_id, "name": option_id, "kind": kind}
+
+
+@pytest.mark.parametrize(
+    ("options", "outcome"),
+    [
+        (
+            [option("a", "allow_once"), option("r", "reject_once"), option("ar", "reject_always")],
+            {"outcome": "selected", "optionId": "r"},
+        ),
+        (
+            [option("a", "allow_once"), option("ar", "reject_always")],
+            {"outcome": "selected", "optionId": "ar"},
+        ),
+        ([option("a", "allow_once"), option("aa", "allow_always")], {"outcome": "cancelled"}),
+        ([], {"outcome": "cancelled"}),
+    ],
+)
+def test_a_rejection_selects_reject_once_then_reject_always_else_cancels(
+    options: list[dict[str, str]], outcome: dict[str, str]
+) -> None:
+    assert choose_rejection({"options": options}) == {"outcome": outcome}
+
+
+def test_a_rejection_without_an_options_list_cancels() -> None:
+    assert choose_rejection({"options": "none"}) == {"outcome": {"outcome": "cancelled"}}
 
 
 def received_methods(scenario_path: Path) -> list[object]:

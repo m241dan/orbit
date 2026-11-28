@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- The [ACP client](runtimes/acp-client.md) answers the agent's requests: it rejects `session/request_permission`, selecting the `reject_once` option (failing that `reject_always`, else cancelling) and putting the request on `messages()`, and answers any other method with JSON-RPC error `-32601`.
 - The [ACP client](runtimes/acp-client.md) drains the agent's piped stderr while the connection is open, keeping its last 64 KiB for `AcpConnection.read_stderr()`, so an agent that writes more than a pipe holds to stderr no longer blocks and leaves `request` waiting forever.
 - The [ACP client](runtimes/acp-client.md)'s `request` and `notify` raise `AcpClosed`, in place of `BrokenPipeError` or `ConnectionResetError`, when the agent can no longer be written to, such as after it has exited, and `notify` raises it once stdout has ended, as `request` does.
 - `tests/fake_acp.py` records each run's call in a file of its own, `SCENARIO.json.calls.<start>-<pid>`, so runs on one scenario that overlap no longer overwrite each other's records; `read_calls` gives them in start order, and tests pin the recorded argv, pid, cwd and environment (see [Kiro fixtures](development/kiro-fixtures.md#replaying-them)).
