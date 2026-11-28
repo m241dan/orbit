@@ -352,3 +352,53 @@ def test_runs_alive_at_once_each_keep_their_own_record(
         [hello("first"), hello("first again")],
         [hello("second")],
     ]
+
+
+def test_configs_are_recorded_as_they_were_when_session_new_and_set_mode_arrived(
+    clients: list[Client], tmp_path: Path
+) -> None:
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    (agents / "orbit-x.json").write_text(json.dumps({"name": "orbit-x", "tools": ["read"]}))
+    new = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "session/new",
+        "params": {"cwd": "/w", "mcpServers": [], "_meta": {"kiro": {"modeId": "orbit-x"}}},
+    }
+    set_mode = {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "session/set_mode",
+        "params": {"sessionId": "s", "modeId": "orbit-y"},
+    }
+    messages = [{"direction": "in", "message": new}, {"direction": "in", "message": set_mode}]
+    client = start(clients, tmp_path, messages=messages, agents_dir=str(agents))
+    client.send(new)
+    eventually_sync(lambda: len(client.received()) == 1)
+    (agents / "orbit-x.json").write_text(json.dumps({"name": "orbit-x", "tools": []}))
+    (agents / "orbit-y.json").write_text(json.dumps({"name": "orbit-y", "tools": ["write"]}))
+    client.send(set_mode)
+
+    eventually_sync(lambda: len(client.received()) == 2)
+
+    assert client.calls()[0]["configs"] == {
+        "orbit-x": {"name": "orbit-x", "tools": ["read"]},
+        "orbit-y": {"name": "orbit-y", "tools": ["write"]},
+    }
+
+
+def test_exit_at_the_transcript_s_end_exits_after_its_last_line_with_stdin_open(
+    clients: list[Client], tmp_path: Path
+) -> None:
+    hello_message = hello("last")
+    reply = {"jsonrpc": "2.0", "method": "goodbye", "params": {}}
+    messages = [
+        {"direction": "in", "message": hello_message},
+        {"direction": "out", "message": reply},
+    ]
+    client = start(clients, tmp_path, messages=messages, exit_at=2, exit=4, stderr="done")
+    client.send(hello_message)
+
+    assert client.wait() == (4, "done")
+    assert client.remaining() == [reply]
