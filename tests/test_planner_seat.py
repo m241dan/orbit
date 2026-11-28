@@ -16,6 +16,7 @@ from orbit.agent.application.planner_seat import (
     ROLE_KEPT,
     PlannerSeat,
     SeatHooks,
+    SeatLanes,
     SeatParts,
     TurnSource,
     WaitingTurn,
@@ -31,6 +32,7 @@ from orbit.agent.domain.sessions import SavedConversation, runtime_changed_messa
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import (
     BUSY,
+    EXPERIMENTER,
     INVALID,
     NOT_CONFIGURED,
     PLANNER,
@@ -42,6 +44,7 @@ from orbit.protocol import (
     Event,
     Notice,
     Settings,
+    TurnEndReason,
     TurnFinished,
 )
 from orbit.tracing import current_span
@@ -360,6 +363,104 @@ async def test_a_reset_drops_a_waiting_carry_on_but_starts_a_delivered_message()
     assert launch.prompt.endswith("The reply.")
     assert "Carry on." not in launch.prompt
     assert not seated_.seat.running
+
+
+async def test_a_reset_starts_the_turns_in_its_line_but_a_carry_on_in_their_places() -> None:
+    seated_ = seated()
+    seated_.seat.replace(ON_KIRO)
+    seated_.launcher.planner_turns = [chats, chats]
+    positions: list[int] = []
+    answers: list[TurnEndReason] = []
+
+    async def answer(reason: TurnEndReason, reply: str, interruption: str | None) -> None:
+        answers.append(reason)
+
+    span = current_span()
+    seated_.seat.carry_on("Carry on.")
+    seated_.seat.wait(
+        WaitingTurn(
+            "Check X",
+            Settings(),
+            lambda: nullcontext(span),
+            answered=answer,
+            placed=positions.append,
+            source="consultation",
+        )
+    )
+    await seated_.seat.reset()
+    await seated_.turn_ended()
+    [launch] = seated_.launcher.launches
+    assert launch.prompt.endswith("Check X")
+    assert "Carry on." not in launch.prompt
+    assert positions[-1] == 1
+    assert answers == ["completed"]
+
+
+@dataclass
+class Sharing:
+    """The planner's seat and an experimenter's sharing its lane, the planner's every save
+    waiting for ``saved`` once it sets ``saving``, and the turns the planner said ``ended``."""
+
+    planner: PlannerSeat
+    experimenter: PlannerSeat
+    launcher: ScriptedLauncher
+    saving: asyncio.Event = field(default_factory=asyncio.Event)
+    saved: asyncio.Event = field(default_factory=asyncio.Event)
+    ended: list[EndedTurn] = field(default_factory=list)
+
+
+def sharing() -> Sharing:
+    """The seats of the planner and an experimenter in its lane, the lane's freeing advancing
+    the planner's, as its session's lanes do."""
+    roles = {**ROLES, EXPERIMENTER: ROLES[PLANNER]}
+    agents, launcher = agents_for(roles=roles)
+    events: asyncio.Queue[Event] = asyncio.Queue()
+    desk = AgentDesk(agents, events.put)
+    lanes = SeatLanes(events.put_nowait, lambda lane: shared.planner.advance())
+
+    async def save() -> None:
+        shared.saving.set()
+        await shared.saved.wait()
+
+    async def end(turn: EndedTurn) -> None:
+        shared.ended.append(turn)
+
+    async def unsaved() -> None:
+        pass
+
+    def unused() -> None:
+        pass
+
+    planner_hooks = SeatHooks(save, unused, lambda: (), unused, ended=end)
+    experimenter_hooks = SeatHooks(unsaved, unused, lambda: (), unused)
+    tasks = Tasks(TaskBoard(), events.put)
+    planner = PlannerSeat(SeatParts(desk, tasks, events, planner_hooks, lanes))
+    experimenter = PlannerSeat(
+        SeatParts(desk, tasks, events, experimenter_hooks, lanes), EXPERIMENTER
+    )
+    shared = Sharing(planner, experimenter, launcher)
+    return shared
+
+
+async def test_a_carry_on_waiting_isnt_started_by_the_lane_freeing_as_a_reset_saves() -> None:
+    shared = sharing()
+    shared.planner.replace(ON_KIRO)
+    gate = asyncio.Event()
+    shared.launcher.planner_turns = [gated_planner(gate), chats]  # The second if it carried on.
+    await shared.experimenter.submit("Try X.", Settings())
+    shared.planner.carry_on("Carry on.")
+    resetting = asyncio.create_task(shared.planner.reset())
+    await asyncio.wait_for(shared.saving.wait(), timeout=5)
+    gate.set()
+    experimenting = shared.experimenter.turn
+    assert experimenting is not None
+    await asyncio.wait({experimenting})
+    await asyncio.sleep(0)
+    shared.saved.set()
+    await asyncio.wait_for(resetting, timeout=5)
+    assert shared.planner.turn is None
+    assert not any("Carry on." in launch.prompt for launch in shared.launcher.launches)
+    assert shared.ended == []
 
 
 async def test_dropping_carry_ons_keeps_the_other_waiting_turns_in_order() -> None:

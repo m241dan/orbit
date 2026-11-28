@@ -97,8 +97,10 @@ again, in place of the wait before. Meanwhile there's one wait at a time, and:
 - `ctrl+x` ends the wait as a cancelled turn, which accepts nothing and says so;
 - resetting the planner's conversation ends the wait and drops the remembered drafts, along
   with a carry-on turn already waiting for the planner's lane, such as behind another role's
-  turn in it, so nothing carries on the discarded conversation's turn in the fresh one; the
-  messages and other turns waiting stay; resetting another role's
+  turn in it, so nothing carries on the discarded conversation's turn in the fresh one; it's
+  dropped as the reset starts, so the lane freeing while the reset is under way starts it on
+  neither conversation; the messages and other turns waiting stay, and start after the reset,
+  in their places; resetting another role's
   conversation leaves the wait as it is;
 - switching sessions, quitting, or changing the depth away from `auto` drops the wait and the
   remembered drafts, as runs' waits are dropped.

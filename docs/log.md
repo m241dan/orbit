@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+- A planner reset now drops the carry-on turns waiting before its first await, not after its
+  last, so the planner's lane freeing while the reset closes the old planner or saves no longer
+  starts the carry-on on the fresh conversation (`PlannerSeat.reset`;
+  [The auto depth](planning/auto-depth.md)).
+
 - At the `auto` depth, a planner turn that ends without being cut off now also drops a carry-on
   turn already waiting in the planner's line, such as one queued behind the turn hearing
   consultation replies, saying `The planner won't carry on after all: a turn of its ended
