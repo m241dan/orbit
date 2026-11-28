@@ -24,6 +24,9 @@ _KIRO_UNAVAILABLE = re.compile(
     re.IGNORECASE,
 )
 
+# The type Kiro's ACP errors give, in brackets after the message, when trying again later may work.
+_KIRO_SERVER_ERROR = "SERVER_ERROR"
+
 # Kiro's words for a usage limit, which no captured run shows: any mention of one, as whole words
 # so "delimiter" or "unlimited" don't count. "Limited" and "rate-limited" do, being rate limits.
 _KIRO_LIMIT = re.compile(r"\b(?:limit(?:s|ed)?|quotas?|credits?)\b", re.IGNORECASE)
@@ -189,11 +192,11 @@ def claude_failure(message: str) -> Failure | None:
 
 def kiro_failure(message: str) -> Failure | None:
     """The failure an agent's error ``message`` tells, as Kiro words it: an
-    ``api_unavailable`` when it names a connection failure (``dispatch failure``), an HTTP
-    server error (``HTTP 503``, ``status code: 500``) or an overload; else a ``usage_limit``,
-    retried hourly, when it mentions a limit, a quota or credits; none for any other error. It
-    says no reset time."""
-    if _KIRO_UNAVAILABLE.search(message):
+    ``api_unavailable`` when it carries Kiro's ``SERVER_ERROR`` type (``... (X, SERVER_ERROR)``),
+    or names a connection failure (``dispatch failure``), an HTTP server error (``HTTP 503``,
+    ``status code: 500``) or an overload; else a ``usage_limit``, retried hourly, when it
+    mentions a limit, a quota or credits; none for any other error. It says no reset time."""
+    if _KIRO_SERVER_ERROR in message or _KIRO_UNAVAILABLE.search(message):
         return Failure("api_unavailable")
     if _KIRO_LIMIT.search(message):
         return Failure("usage_limit", retry=KIRO_LIMIT_RETRY)

@@ -373,9 +373,12 @@ KIRO_BAD_MODEL = (
         "error code 529",
         "The model is overloaded, try again later",
         "ServiceOverloadedException: monthly credit limit",
+        "Kiro could not load the available models. (ModelRegistryUnavailableError, SERVER_ERROR)",
+        "Monthly credit limit reached (QuotaError, SERVER_ERROR)",
+        "Busy (SERVER_ERROR)",
     ],
 )
-def test_kiros_connection_failures_server_errors_and_overloads_are_outages(message: str) -> None:
+def test_kiros_server_errors_connection_failures_and_overloads_are_outages(message: str) -> None:
     assert kiro_failure(message) == Failure("api_unavailable")
 
 
@@ -401,6 +404,7 @@ def test_kiros_limits_quotas_and_credits_are_usage_limits_retried_hourly(message
     "message",
     [
         KIRO_BAD_MODEL,
+        "Model 'no-such-model' is not available (AgentModelPinUnservableError, CLIENT_ERROR)",
         "Kiro couldn't connect to orbit's MCP server at http://127.0.0.1:500/mcp",
         "HTTP 404 Not Found",
         "status 5000",

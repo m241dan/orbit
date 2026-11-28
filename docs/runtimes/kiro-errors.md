@@ -9,7 +9,9 @@ covers:
 
 # Kiro's limits and errors
 
-An agent's error is Kiro's API not answering when it names a
+An agent's error is Kiro's API not answering when it carries the `SERVER_ERROR` type Kiro's ACP
+errors give (`… (ModelRegistryUnavailableError, SERVER_ERROR)`, see
+[Kiro's ACP updates](kiro-acp-updates.md#errors)), whatever its words, or when it names a
 connection failure (`dispatch failure`, as Kiro says when it can't reach its service), an HTTP
 server error (`HTTP 503`, `status code: 500`) or an overload, which pauses the run as an outage
 does (see [API outages](../tasks/api-outages.md)), and ends a conversational role's turn in error

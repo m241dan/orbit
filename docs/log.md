@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- [Kiro's ACP updates](runtimes/kiro-acp-updates.md) translate errors and status: `KiroAcpTranslation.fail(error)` ends the turn in error with Kiro's message and its `errorType` and `retryErrorType`, `mcp_state` follows orbit's MCP server through `_kiro/mcp/status` and `mcp_connection_error`, `replayed` says whether any replayed update arrived, and `note_session` with `config_option_update` gives the session's `model` and whether it `ignores_effort`; `kiro_failure` treats `SERVER_ERROR` as an outage before the limit wording ([Kiro's limits and errors](runtimes/kiro-errors.md)).
 - Added [Kiro's ACP updates](runtimes/kiro-acp-updates.md): `orbit.agent.external.kiro_acp_updates.KiroAcpTranslation` turns Kiro's V3 `session/update` notifications and `session/prompt` result into orbit's events, joining chunks, unwrapping MCP arguments, skipping replayed updates and summing `turn_completion` credits; nothing uses it yet.
 - The [ACP client](runtimes/acp-client.md)'s `AcpConnection.cancel` returns `None` when the prompt it waits for was cancelled, as it is when the caller awaiting it is cancelled, rather than raising `CancelledError`; callers who want the agent's `{"stopReason": "cancelled"}` await the prompt through `asyncio.shield`.
 - The [ACP client](runtimes/acp-client.md)'s `choose_rejection` ignores permission options whose `kind` or `optionId` isn't a string, so a malformed option (such as a list as its `kind`) no longer raises in the reader and closes the connection.

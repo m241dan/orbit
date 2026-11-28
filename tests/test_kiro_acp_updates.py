@@ -8,9 +8,14 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation
+from orbit.agent.domain.runtimes import Failure
+from orbit.agent.domain.usage_limits import kiro_failure
+from orbit.agent.external.acp_client import AcpError, parse_error
+from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
 from orbit.protocol import (
+    AGENT_FAILED,
     AssistantMessage,
+    ErrorOccurred,
     Event,
     ToolCallFinished,
     ToolCallStarted,
@@ -374,3 +379,236 @@ def test_turn_with_no_summary_costs_no_credits_and_takes_the_elapsed_time() -> N
 def test_known_message_missing_what_it_must_hold_raises(message: dict[str, Any]) -> None:
     with pytest.raises(RuntimeError, match=r"^Unexpected output from kiro-cli: "):
         KiroAcpTranslation("t").feed(message)
+
+
+def prompt_error(name: str) -> AcpError:
+    """The error Kiro answered the ``session/prompt`` with in the fixture ``name``."""
+    errors = [message["error"] for message in sent(name) if "error" in message]
+    return parse_error(errors[-1])
+
+
+def failed_message(name: str) -> str:
+    """The message of the error ``fail`` gives for the fixture ``name``'s prompt error."""
+    events = KiroAcpTranslation("t").fail(prompt_error(name))
+    error = events[0]
+    assert isinstance(error, ErrorOccurred)
+    return error.message
+
+
+def test_outage_fails_the_turn_with_kiros_message_and_types() -> None:
+    error = prompt_error("outage.jsonl")
+
+    assert KiroAcpTranslation("t").fail(error) == [
+        ErrorOccurred(
+            turn_id="t",
+            code=AGENT_FAILED,
+            message="Kiro could not load the available models. Please try again."
+            " (ModelRegistryUnavailableError, SERVER_ERROR)",
+        ),
+        TurnFinished(turn_id="t", reason="error", usage=Usage()),
+    ]
+
+
+def test_outage_message_is_kiros_api_not_answering() -> None:
+    assert kiro_failure(failed_message("outage.jsonl")) == Failure("api_unavailable")
+
+
+def test_bad_model_message_names_the_model_and_its_types_and_fails_the_task() -> None:
+    message = failed_message("bad-model.jsonl")
+
+    assert "no-such-model" in message
+    assert message.endswith("(AgentModelPinUnservableError, CLIENT_ERROR)")
+    assert kiro_failure(message) is None
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        ({}, "Boom"),
+        ({"errorType": "X"}, "Boom (X)"),
+        ({"retryErrorType": "SERVER_ERROR"}, "Boom (SERVER_ERROR)"),
+        ({"errorType": "X", "retryErrorType": "Y", "agentId": "a"}, "Boom (X, Y)"),
+        ({"errorType": 3, "retryErrorType": ""}, "Boom"),
+    ],
+)
+def test_fail_names_the_types_kiro_gives_after_its_message(
+    data: dict[str, Any], message: str
+) -> None:
+    events = KiroAcpTranslation("t").fail(AcpError(-32000, "Boom", data))
+
+    assert events[0] == ErrorOccurred(turn_id="t", code=AGENT_FAILED, message=message)
+
+
+def test_fail_releases_the_held_message_and_counts_the_credits_so_far() -> None:
+    translation = KiroAcpTranslation("t")
+    translation.feed(chunk("agent_message_chunk", "Half"))
+    translation.feed(completion(("credit", 0.5), elapsedTime=300))
+
+    assert translation.fail(AcpError(-32000, "Boom", {})) == [
+        AssistantMessage(turn_id="t", text="Half"),
+        ErrorOccurred(turn_id="t", code=AGENT_FAILED, message="Boom"),
+        TurnFinished(turn_id="t", reason="error", usage=Usage(credits=0.5, duration_ms=300)),
+    ]
+
+
+def mcp_status(*servers: tuple[str, str]) -> dict[str, Any]:
+    """A ``_kiro/mcp/status`` notification reporting each of ``servers`` with its status."""
+    reported = [{"name": name, "status": status} for name, status in servers]
+    return {"jsonrpc": "2.0", "method": "_kiro/mcp/status", "params": {"servers": reported}}
+
+
+def fed_translation(*messages: dict[str, Any]) -> KiroAcpTranslation:
+    """A translation fed ``messages``, as turn ``t``."""
+    translation = KiroAcpTranslation("t")
+    for message in messages:
+        translation.feed(message)
+    return translation
+
+
+@pytest.mark.parametrize(
+    ("name", "state"), [("plain.jsonl", "connected"), ("mcp-unreachable.jsonl", "failed")]
+)
+def test_mcp_state_ends_as_kiro_last_reported_orbits_server(name: str, state: McpState) -> None:
+    assert fed_translation(*sent(name)).mcp_state == state
+
+
+def test_mcp_state_is_unknown_before_any_status() -> None:
+    assert fed_translation().mcp_state == "unknown"
+    assert fed_translation(mcp_status()).mcp_state == "unknown"
+
+
+def test_mcp_status_of_another_server_leaves_the_state() -> None:
+    translation = fed_translation(
+        mcp_status(("orbit", "connecting")), mcp_status(("other", "failed"))
+    )
+
+    assert translation.mcp_state == "connecting"
+
+
+def test_mcp_status_that_is_not_known_leaves_the_state() -> None:
+    assert fed_translation(mcp_status(("orbit", "connected"), ("orbit", "dazed"))).mcp_state == (
+        "connected"
+    )
+
+
+@pytest.mark.parametrize(
+    ("display_error", "state"),
+    [
+        ({"errorType": "mcp_connection_error", "message": 'MCP server "orbit" failed'}, "failed"),
+        (
+            {"errorType": "mcp_connection_error", "message": 'MCP server "other" failed'},
+            "connected",
+        ),
+        ({"errorType": "other_error", "message": 'MCP server "orbit" failed'}, "connected"),
+    ],
+)
+def test_display_error_connecting_to_orbit_fails_the_mcp_state(
+    display_error: dict[str, Any], state: McpState
+) -> None:
+    translation = fed_translation(
+        mcp_status(("orbit", "connected")),
+        summary(kind="display_error", displayError=display_error),
+    )
+
+    assert translation.mcp_state == state
+
+
+def before_load_response(name: str) -> list[dict[str, Any]]:
+    """The messages Kiro sent in the fixture ``name`` before its ``session/load`` response."""
+    messages = sent(name)
+    response = next(i for i, m in enumerate(messages) if m.get("id") == 2)
+    return messages[:response]
+
+
+def test_replayed_after_a_load_that_replays_history() -> None:
+    assert fed_translation(*before_load_response("resume-second.jsonl")).replayed
+
+
+def test_not_replayed_after_a_load_of_an_unknown_session() -> None:
+    assert not fed_translation(*before_load_response("unknown-session.jsonl")).replayed
+
+
+def session_new_result(name: str) -> dict[str, Any]:
+    """The result of the ``session/new``, or ``session/load``, in the fixture ``name``."""
+    result: dict[str, Any] = next(m["result"] for m in sent(name) if m.get("id") == 2)
+    return result
+
+
+def model_option(result: dict[str, Any]) -> dict[str, Any]:
+    """The model option among a ``session/new`` ``result``'s config options."""
+    option: dict[str, Any] = next(o for o in result["configOptions"] if o["id"] == "model")
+    return option
+
+
+def test_note_session_gives_the_results_model_and_whether_it_takes_effort() -> None:
+    result = session_new_result("plain.jsonl")
+    option = model_option(result)
+    entry = next(e for e in option["options"] if e["value"] == option["currentValue"])
+    translation = KiroAcpTranslation("t")
+    translation.note_session(result)
+
+    assert translation.model == option["currentValue"]
+    assert translation.ignores_effort is (entry["_meta"]["kiro"]["hasEffort"] is False)
+
+
+def is_config_update(message: dict[str, Any]) -> bool:
+    """Whether ``message`` is a ``config_option_update`` notification."""
+    return message.get("method") == "session/update" and (
+        message["params"]["update"]["sessionUpdate"] == "config_option_update"
+    )
+
+
+def test_config_option_update_changes_the_model() -> None:
+    messages = sent("resume-second.jsonl")
+    last_update = [m for m in messages if is_config_update(m)][-1]
+    translation = KiroAcpTranslation("t")
+    translation.note_session(session_new_result("resume-second.jsonl"))
+    first = translation.model
+    for message in messages:
+        translation.feed(message)
+
+    assert first != translation.model
+    assert translation.model == model_option(last_update["params"]["update"])["currentValue"]
+
+
+def models(current: object, *entries: dict[str, Any]) -> dict[str, Any]:
+    """A ``session/new`` result whose model option has ``current`` and ``entries``."""
+    option = {"id": "model", "currentValue": current, "options": list(entries)}
+    return {"configOptions": [{"id": "mode", "currentValue": "vibe"}, option]}
+
+
+def entry(value: str, **kiro: Any) -> dict[str, Any]:
+    """A model entry for ``value``, carrying ``kiro`` under ``_meta.kiro``."""
+    return {"value": value, "_meta": {"kiro": kiro}}
+
+
+@pytest.mark.parametrize(
+    ("result", "model", "ignores"),
+    [
+        (models("a", entry("a", hasEffort=False)), "a", True),
+        (models("a", entry("a", hasEffort=True)), "a", False),
+        (models("a", entry("b", hasEffort=False), entry("a")), "a", False),
+        (models("a", {"value": "a"}), "a", False),
+        (models(7, entry("a", hasEffort=False)), None, False),
+        ({"configOptions": [{"id": "mode"}]}, None, False),
+        ({"configOptions": "model"}, None, False),
+        ({}, None, False),
+    ],
+)
+def test_model_and_effort_are_read_only_from_what_kiro_says(
+    result: dict[str, Any], model: str | None, ignores: bool
+) -> None:
+    translation = KiroAcpTranslation("t")
+    translation.note_session(result)
+
+    assert translation.model == model
+    assert translation.ignores_effort is ignores
+
+
+def test_options_without_a_model_option_keep_the_model() -> None:
+    translation = KiroAcpTranslation("t")
+    translation.note_session(models("a", entry("a", hasEffort=False)))
+    translation.feed(update("config_option_update", configOptions=[{"id": "mode"}]))
+
+    assert translation.model == "a"
+    assert translation.ignores_effort
