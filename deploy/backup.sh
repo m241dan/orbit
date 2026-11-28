@@ -9,6 +9,10 @@
 #   deploy/backup.sh                    # into ~/orbit-backups/<time>
 #   deploy/backup.sh /path/to/backups   # into /path/to/backups/<time>
 #
+# Once a backup has fully succeeded, it removes all but the newest KEEP_BACKUPS backup folders
+# there, 7 by default, or none with KEEP_BACKUPS=0; only folders named by its own time format are
+# ever removed, and never through a symlink.
+#
 # The collector's log archive is plain files already, outside the volumes: copy it as you like.
 # Restore orbit's database with `deploy/import-state.sh <the backup's folder>`, and a volume with
 # `podman volume import deploy_<volume> <volume>.tar` with the stack down. See "Backing up the
@@ -21,6 +25,10 @@ fail() {
 }
 
 command -v podman-compose >/dev/null || fail "podman-compose isn't installed: see deploy/setup.sh."
+
+keep=${KEEP_BACKUPS:-7}
+[[ $keep =~ ^[0-9]+$ ]] || fail "KEEP_BACKUPS must be a count of backups, or 0 to keep them all."
+keep=$((10#$keep))  # So 08 counts eight rather than failing as octal.
 
 # Each volume of the stack but orbit-state, whose database is backed up on its own, and the
 # services that write to them while they run.
@@ -70,3 +78,18 @@ fi
 tar -cf "$backup/config.tar" "${config[@]}"
 
 printf '%s\n' "Backed the stack up to $backup."
+
+# Only now the backup is whole: the folders under the backups folder named by the time, oldest
+# first, as the glob sorts them, less the newest $keep. A symlink is never one of them.
+if [ "$keep" -gt 0 ]; then
+    dated=()
+    for folder in "$backups"/*; do
+        if [[ ${folder##*/} =~ ^[0-9]{8}T[0-9]{6}$ ]] && [ -d "$folder" ] && [ ! -L "$folder" ]; then
+            dated+=("$folder")
+        fi
+    done
+    for ((at = 0; at < ${#dated[@]} - keep; at++)); do
+        rm -rf -- "${dated[at]}"
+        printf '%s\n' "Removed the older backup ${dated[at]}."
+    done
+fi

@@ -1,6 +1,6 @@
 """``deploy/backup.sh``: it backs the stack up into a new dated folder of its own, orbit's database
 safely while orbit runs and each other volume whole, with the stores stopped while theirs are
-written."""
+written, keeping only the newest few backups once a new one has succeeded."""
 
 import os
 import shutil
@@ -55,7 +55,7 @@ elif args[:2] == ["volume", "export"]:
 each service named in ``RUNNING``, a volume exists when ``EXISTING`` names it, and ``volume export``
 prints a stand-in for the volume's tar on stdout."""
 
-TOOLS = ("dirname", "date", "mkdir", "tar", "sh")
+TOOLS = ("dirname", "date", "mkdir", "tar", "sh", "rm")
 """The commands the script runs besides podman, linked into the sandbox so its ``PATH`` holds no
 real podman."""
 
@@ -110,11 +110,13 @@ def sandbox(tmp_path: Path) -> Path:
 @dataclass(frozen=True)
 class Stack:
     """What the stand-ins answer: the services ``running`` up, the stack's ``volumes`` there, and
-    the commands holding ``failing`` failing, when it's given."""
+    the commands holding ``failing`` failing, when it's given; ``keep`` is ``KEEP_BACKUPS``, unset
+    when ``None``."""
 
     running: tuple[str, ...] = STORES
     volumes: tuple[str, ...] = ALL_VOLUMES
     failing: str = ""
+    keep: str | None = None
 
 
 UP = Stack()
@@ -134,7 +136,7 @@ def run_backup(sandbox: Path, *given: str, stack: Stack = UP, cwd: Path | None =
         "RUNNING": " ".join(stack.running),
         "EXISTING": " ".join(f"deploy_{volume}" for volume in stack.volumes),
         "VOLUME": str(sandbox / "volume"),
-    }
+    } | ({} if stack.keep is None else {"KEEP_BACKUPS": stack.keep})
     bash = shutil.which("bash")
     assert bash is not None
     finished = subprocess.run(
@@ -251,3 +253,71 @@ def test_without_podman_compose_it_says_so_and_writes_nothing(sandbox: Path) -> 
     assert run.status != 0
     assert "podman-compose isn't installed" in run.output
     assert not (sandbox / "home" / "orbit-backups").exists()
+
+
+OLD_BACKUPS = ("20200101T000000", "20200102T000000", "20200103T000000", "20200104T000000")
+"""Earlier backups' folders, oldest first, all older than any backup a run makes."""
+
+
+def make_old_backups(backups: Path) -> None:
+    """Make ``OLD_BACKUPS`` in ``backups``, each holding a file, beside a folder of another name."""
+    for name in (*OLD_BACKUPS, "notes"):
+        (backups / name).mkdir(parents=True)
+        (backups / name / "orbit.db").write_text(name)
+
+
+def test_a_successful_backup_keeps_only_the_newest_backups(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    make_old_backups(backups)
+    run = run_backup(sandbox, stack=Stack(keep="2"))
+    assert run.status == 0, run.output
+    names = sorted(path.name for path in backups.iterdir())
+    assert names[:1] == [OLD_BACKUPS[-1]] and names[-1] == "notes" and len(names) == 3
+    assert (backups / names[1] / "config.tar").exists()
+
+
+def test_seven_backups_are_kept_by_default(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    for day in range(1, 10):
+        (backups / f"202001{day:02}T000000").mkdir(parents=True)
+    run = run_backup(sandbox)
+    assert run.status == 0, run.output
+    assert sorted(path.name for path in backups.iterdir())[0] == "20200104T000000"
+    assert len(list(backups.iterdir())) == 7
+
+
+def test_keeping_zero_backups_keeps_them_all(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    make_old_backups(backups)
+    run = run_backup(sandbox, stack=Stack(keep="0"))
+    assert run.status == 0, run.output
+    assert len(list(backups.iterdir())) == len(OLD_BACKUPS) + 2
+
+
+def test_a_failed_export_prunes_no_backup(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    make_old_backups(backups)
+    run = run_backup(sandbox, stack=Stack(failing="export deploy_loki-data", keep="1"))
+    assert run.status != 0
+    assert {*OLD_BACKUPS, "notes"} <= {path.name for path in backups.iterdir()}
+
+
+def test_pruning_leaves_symlinks_and_what_they_point_to(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    target = sandbox / "elsewhere"
+    target.mkdir()
+    (target / "orbit.db").write_text("keep me")
+    backups.mkdir()
+    (backups / "20200101T000000").symlink_to(target)
+    run = run_backup(sandbox, stack=Stack(keep="1"))
+    assert run.status == 0, run.output
+    assert (backups / "20200101T000000").is_symlink()
+    assert (target / "orbit.db").read_text() == "keep me"
+
+
+@pytest.mark.parametrize("keep", ["-1", "two", "3x"])
+def test_a_keep_that_isnt_a_count_is_refused_before_backing_up(sandbox: Path, keep: str) -> None:
+    run = run_backup(sandbox, stack=Stack(keep=keep))
+    assert run.status != 0
+    assert "KEEP_BACKUPS" in run.output
+    assert not run.commands

@@ -388,7 +388,12 @@ collector's log archive is plain files outside the volumes already (see
 [The observability stack](../telemetry/observability-stack.md#data-and-retention)).
 
 Run it on a timer from wherever the stack runs, such as a systemd user timer on the host, or a cron
-job. To restore, put the database back with `deploy/import-state.sh <the backup's folder>`, and a
+job. Each backup holds every volume whole, and Loki keeps its logs forever and Prometheus its
+metrics for a year by default, so backups grow as the stack ages: once a backup has fully
+succeeded, the script removes all but the newest `KEEP_BACKUPS` backups in the folder, 7 by
+default, such as `KEEP_BACKUPS=14 deploy/backup.sh`, or none with `KEEP_BACKUPS=0`. It only ever
+removes folders directly in it named by the time as its own are, never anything else or through a
+symlink, and a backup that fails partway removes none. To restore, put the database back with `deploy/import-state.sh <the backup's folder>`, and a
 volume, with the stack down, with `podman volume import deploy_<volume> <volume>.tar`, after
 `podman volume create deploy_<volume>` if it isn't there.
 
