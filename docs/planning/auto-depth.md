@@ -143,7 +143,7 @@ carried-on turn does:
 Check the goal against its definition of done: plan the next phase, or call finish_goal if it's
 done.`
 
-Each task is named by its title, the first line of its prompt; a task that landed completed,
+Each task is named by its title, the first line of its prompt that isn't blank, stripped; a task that landed completed,
 and every other is failed, with its reason, or its status without one. The `Landed` or `Failed`
 part is left out when it's empty, and tasks removed from the list are left out. The phase count
 starts at 1 with the first `auto` turn's tasks and goes up with each wake-up. The wake-up's

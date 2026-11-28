@@ -1,6 +1,8 @@
 """The auto depth's phase rules: when the session going idle wakes the planner, says the goal
 is done or stops auto, and what the wake-up note and the done and stop notices say."""
 
+from typing import get_args
+
 import pytest
 
 from orbit.agent.domain.autopilot import (
@@ -35,7 +37,16 @@ from orbit.agent.domain.autopilot import (
 )
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import RuntimeStop
-from orbit.protocol import PLANNER, PlannerDepth, TaskSpec, TaskState, TaskStatus
+from orbit.protocol import (
+    AUTO_NOTHING_LANDED,
+    AUTO_PHASE_CAP,
+    AUTO_PLANNED_NOTHING,
+    PLANNER,
+    PlannerDepth,
+    TaskSpec,
+    TaskState,
+    TaskStatus,
+)
 
 CHECK = (
     "Check the goal against its definition of done: plan the next phase, or call finish_goal if"
@@ -97,6 +108,20 @@ def test_the_landed_part_is_left_out_when_nothing_landed() -> None:
 def test_the_failed_part_is_left_out_when_nothing_failed() -> None:
     note = word_phase(3, [task("1", "completed"), task("2", "completed")])
     assert note == f"Phase 3 has finished. Landed: Task 1; Task 2. {CHECK}"
+
+
+def test_the_wake_up_note_names_tasks_by_their_first_non_blank_line_stripped() -> None:
+    spec = TaskSpec(prompt="\n  Fix the parser  \nmore")
+    landed = TaskState(id="1", task=spec, status="completed")
+    failed = TaskState(id="2", task=spec, status="error", reason="Tests failed.")
+    note = word_phase(1, [landed, failed])
+    parts = "Landed: Fix the parser. Failed: Fix the parser (Tests failed.)."
+    assert note == f"Phase 1 has finished. {parts} {CHECK}"
+
+
+def test_the_stop_outcomes_are_the_protocols_auto_stop_outcomes() -> None:
+    stops = {AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING}
+    assert set(get_args(StopOutcome)) == stops
 
 
 def test_a_held_goal_wakes_nothing_and_ends_nothing_until_the_session_runs() -> None:

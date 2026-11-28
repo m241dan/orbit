@@ -17,6 +17,7 @@ from orbit.protocol import (
     PlannerDepth,
     TaskState,
     TurnEndReason,
+    extract_title,
 )
 
 AutoStart = Literal["started", "joined", "paused", "queued"]
@@ -200,7 +201,9 @@ PHASE_CAP = 10
 """How many phases in a row, with no message from the user, auto runs before it stops."""
 
 StopOutcome = Literal["phase_cap", "nothing_landed", "planned_nothing"]
-"""The ways auto stops a runaway run, as ``AutoEnded`` outcomes."""
+"""The ways auto stops a runaway run, as ``AutoEnded`` outcomes: the protocol's
+``AUTO_PHASE_CAP``, ``AUTO_NOTHING_LANDED`` and ``AUTO_PLANNED_NOTHING``, which a test holds
+them to."""
 
 PlannerTurn = Literal["prompted", "wake_up"]
 """The planner turn the goal waits on: a ``wake_up`` turn, as a phase finished, or one
@@ -477,7 +480,7 @@ def word_phase(number: int, tasks: Sequence[TaskState]) -> str:
     """The note waking the planner as phase ``number`` finished with ``tasks``: the titles of
     those that landed, and of those that failed with their reasons, each part left out when
     empty."""
-    landed = [_title(task) for task in tasks if task.status == "completed"]
+    landed = [extract_title(task.task.prompt) for task in tasks if task.status == "completed"]
     failed = [_word_failed(task) for task in tasks if task.status != "completed"]
     return " ".join((f"Phase {number} has finished.", *_word_parts(landed, failed), _CHECK_GOAL))
 
@@ -498,12 +501,7 @@ def _word_parts(landed: Sequence[str], failed: Sequence[str]) -> tuple[str, ...]
 
 def _word_failed(task: TaskState) -> str:
     """The failed ``task``, named by its title, with its reason, or its status without one."""
-    return f"{_title(task)} ({task.reason or task.status})"
-
-
-def _title(task: TaskState) -> str:
-    """``task``'s title: its prompt's first line."""
-    return task.task.prompt.partition("\n")[0]
+    return f"{extract_title(task.task.prompt)} ({task.reason or task.status})"
 
 
 def word_done(phases: int, summary: str) -> str:
