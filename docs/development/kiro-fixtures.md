@@ -7,6 +7,7 @@ covers:
   - scripts/capture_kiro_acp_fixtures.py
   - tests/fixtures/kiro/*
   - tests/fixtures/kiro/acp/*
+  - tests/fake_acp.py
 ---
 
 # Kiro fixtures
@@ -75,3 +76,17 @@ Each line is `{"direction": "in" | "out", "message": {…}}`, the message a JSON
 with the `reject_once` option and its other requests with "method not found". Home paths become `/home/user`, tokens `TOKEN`, session ids numbered
 `sess_00000000-0000-0000-0000-000000000001` in order of first appearance, request ids `REQUEST`, in
 JSON keys and in free text such as `request id: <uuid>` or `Request-Id: <uuid>`, and the logged-in account's email `user@example.com`.
+
+## Replaying them
+
+`tests/fake_acp.py` is a stand-in ACP agent that tests run as a script, `python fake_acp.py
+SCENARIO.json [args...]`, replaying a fixture (`transcript`) and any inline lines after it
+(`messages`). Each message the client sends must match the next `in` line, by method or, for a
+reply to the agent's request, by being a response; on a mismatch it writes both to stderr and
+exits 99. After each match it writes the `out` lines up to the next `in`, a recorded response
+carrying the id the client used; session ids stay as recorded. `ignore_cancel` takes a
+`session/cancel` without a word, and `exit_at` exits before that line, writing `stderr` and
+exiting with `exit`. At the transcript's end it stays alive, ignoring input, until stdin closes or
+SIGTERM comes, and then does the same. Each run appends a line to `SCENARIO.json.calls`, rewritten
+as messages arrive: its argv, pid, cwd, recorded environment, every message received, and the
+agent configs in `agents_dir` that `session/new` or `session/set_mode` named, as they were then.
