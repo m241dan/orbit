@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- Added the [ACP client](runtimes/acp-client.md): `orbit.agent.external.acp_client.AcpConnection` sends JSON-RPC requests and notifications over an agent process's stdio and yields its notifications, raising `AcpError` for error responses and `AcpClosed` when stdout ends first.
 - Added `tests/fake_acp.py`, a stand-in ACP agent that replays the Kiro ACP fixtures to a client, exits 99 when the client strays from the transcript, and records what it received and the agent configs it was given (see [Kiro fixtures](development/kiro-fixtures.md#replaying-them)).
 - `scripts/capture_kiro_acp_fixtures.py` checks a resumed turn's model by the model option's `currentValue` (`is_on_model`), since Kiro's `config_option_update` lists every model whichever is current, and anonymises `request id: <uuid>` in free text too, with tests for both (see [Kiro fixtures](development/kiro-fixtures.md)).
 - Captured Kiro's ACP transcripts for the failures: `scripts/capture_kiro_acp_fixtures.py` also saves `tests/fixtures/kiro/acp/{permission-rejected,cancel,outage,bad-model,mcp-unreachable,unknown-session}.jsonl`, rejecting Kiro's permission requests with their `reject_once` option (see [Kiro fixtures](development/kiro-fixtures.md)).

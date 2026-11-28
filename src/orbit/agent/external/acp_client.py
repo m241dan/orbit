@@ -1,0 +1,149 @@
+"""A client of the Agent Client Protocol (ACP): JSON-RPC 2.0 over an agent process's stdin and
+stdout, sending requests and notifications and receiving the agent's notifications. It knows
+nothing of any one agent."""
+
+import asyncio
+import contextlib
+import json
+from collections.abc import AsyncIterator
+from typing import Any, Self
+
+from orbit.execution.cancelling import stop
+
+
+class AcpError(Exception):
+    """The agent answered a request with an error: its ``code``, ``message`` and ``data`` (the
+    error's ``data`` object, or empty)."""
+
+    def __init__(self, code: int, message: str, data: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.data = data
+
+
+class AcpClosed(Exception):
+    """The agent's stdout ended before it answered a request."""
+
+
+def parse_line(raw: bytes) -> dict[str, Any] | None:
+    """The JSON object on the line ``raw``, or ``None`` when it holds none."""
+    try:
+        message = json.loads(raw)
+    except ValueError:
+        return None
+    return message if isinstance(message, dict) else None
+
+
+def parse_error(error: Any) -> AcpError:
+    """The error a JSON-RPC response's ``error`` member stands for."""
+    fields = error if isinstance(error, dict) else {}
+    code = fields.get("code")
+    data = fields.get("data")
+    return AcpError(
+        code=code if isinstance(code, int) else 0,
+        message=str(fields.get("message", "")),
+        data=data if isinstance(data, dict) else {},
+    )
+
+
+class AcpConnection:
+    """A JSON-RPC 2.0 connection to an ACP agent, writing to its ``stdin`` and reading from its
+    ``stdout``. Open one with :meth:`open`."""
+
+    def __init__(self, stdin: asyncio.StreamWriter, stdout: asyncio.StreamReader) -> None:
+        self._stdin = stdin
+        self._stdout = stdout
+        self._write_lock = asyncio.Lock()
+        self._next_id = 1
+        self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
+        # The agent's notifications, then None once its stdout has ended.
+        self._notifications: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+        self._closed = False
+
+    @classmethod
+    @contextlib.asynccontextmanager
+    async def open(cls, process: asyncio.subprocess.Process) -> AsyncIterator[Self]:
+        """A connection over ``process``'s stdin and stdout, both piped, reading its stdout until
+        this is left."""
+        assert process.stdin and process.stdout
+        connection = cls(process.stdin, process.stdout)
+        reader = asyncio.create_task(connection._read())
+        try:
+            yield connection
+        finally:
+            await stop(reader)
+
+    async def request(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        """The ``result`` of the agent's response to the request ``method`` with ``params``.
+
+        Raises :class:`AcpError` when the agent answers with an error, and :class:`AcpClosed`
+        when its stdout ends first.
+        """
+        if self._closed:
+            raise AcpClosed(f"The agent's output ended before it answered {method}")
+        request_id = self._next_id
+        self._next_id += 1
+        response: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
+        self._pending[request_id] = response
+        try:
+            await self._write({"id": request_id, "method": method, "params": params})
+            return await response
+        finally:
+            self._pending.pop(request_id, None)
+
+    async def notify(self, method: str, params: dict[str, Any]) -> None:
+        """Send the notification ``method`` with ``params``."""
+        await self._write({"method": method, "params": params})
+
+    async def messages(self) -> AsyncIterator[dict[str, Any]]:
+        """The notifications the agent sends, in the order they arrive, until its stdout ends."""
+        while (message := await self._notifications.get()) is not None:
+            yield message
+        # Leave the end for any later reader too.
+        self._notifications.put_nowait(None)
+
+    async def _write(self, message: dict[str, Any]) -> None:
+        """Write ``message`` as one JSON-RPC line, never interleaved with another."""
+        line = json.dumps({"jsonrpc": "2.0", **message}) + "\n"
+        async with self._write_lock:
+            self._stdin.write(line.encode())
+            await self._stdin.drain()
+
+    async def _read(self) -> None:
+        """Route each message on the agent's stdout until it ends, then close the connection."""
+        try:
+            async for raw in self._stdout:
+                message = parse_line(raw)
+                if message is not None:
+                    self._route(message)
+        finally:
+            self._close()
+
+    def _route(self, message: dict[str, Any]) -> None:
+        """Queue a notification, or settle the request a response answers. The agent's own
+        requests are left unanswered."""
+        if "method" not in message:
+            self._settle(message)
+        elif "id" not in message:
+            self._notifications.put_nowait(message)
+
+    def _settle(self, response: dict[str, Any]) -> None:
+        """Settle the waiting request ``response`` answers, if there is one."""
+        request_id = response.get("id")
+        waiting = self._pending.pop(request_id, None) if isinstance(request_id, int) else None
+        if waiting is None or waiting.done():
+            return
+        if "error" in response:
+            waiting.set_exception(parse_error(response["error"]))
+        else:
+            result = response.get("result")
+            waiting.set_result(result if isinstance(result, dict) else {})
+
+    def _close(self) -> None:
+        """Fail every request still waiting with :class:`AcpClosed`, and end the messages."""
+        self._closed = True
+        waiting = [response for response in self._pending.values() if not response.done()]
+        for response in waiting:
+            response.set_exception(AcpClosed("The agent's output ended before it answered"))
+        self._notifications.put_nowait(None)

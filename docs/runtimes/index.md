@@ -7,6 +7,8 @@
   web access, the older tool access, and picking them in the TUI.
 - [What a role's agents may use](role-tools.md): a role's tools table, orbit's tools, the
   workspace level, web access and MCP servers.
+- [The ACP client](acp-client.md): JSON-RPC requests, notifications and messages with an agent
+  that speaks the Agent Client Protocol.
 - [Running agents on Kiro](kiro.md): putting roles on Kiro, starting `kiro-cli`, its stream and
   its credits.
 - [Kiro's agent configs](kiro-agent-configs.md): the config written for each Kiro agent's run, and
