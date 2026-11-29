@@ -46,7 +46,10 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `with_trace_carrier` read and set.
 - `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
   only: `join_in_words` joins words as `a, b and c`, and `noun` and `counted` make a noun
-  plural unless its count is one (`commit`, `2 commits`). It imports no orbit package.
+  plural unless its count is one (`commit`, `2 commits`). It imports no orbit package. A
+  contract in `tests/test_contracts.py` fails on a wording picked by hand by whether a count is
+  one (`"x" if n == 1 else "xs"`) unless its allow-list names it as also inflecting a verb or
+  pronoun.
 - `orbit.telemetry`: the tracing port over the OpenTelemetry SDK, the only package that imports
   `opentelemetry`, and only `orbit.cli` imports it. `TelemetrySettings` is the user config's
   `[telemetry]`; `start_telemetry` gives `Off`, importing nothing of OpenTelemetry, or an

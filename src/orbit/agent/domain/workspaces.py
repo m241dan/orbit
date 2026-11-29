@@ -8,7 +8,7 @@ from enum import Enum, auto
 from orbit.agent.domain.activity import Activity, doing
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.protocol import BUSY, INVALID, UNKNOWN, WRONG_SESSION
-from orbit.wording import join_in_words
+from orbit.wording import join_in_words, noun
 
 ATTACH_FIRST = "Attach a session first."
 """Why a command for a workspace is refused from a connection attached to none."""
@@ -82,7 +82,7 @@ def check_removable(workspace: str, activity: Activity, viewed: Sequence[str]) -
     if work is not None:
         raise Refused(BUSY, f"Can't remove {workspace}: {work}.")
     if viewed:
-        sessions = "session" if len(viewed) == 1 else "sessions"
+        sessions = noun(len(viewed), "session")
         views = f"another frontend views its {sessions} {join_in_words(viewed)}"
         raise Refused(BUSY, f"Can't remove {workspace}: {views}.")
 

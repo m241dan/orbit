@@ -249,6 +249,87 @@ def test_hand_written_joins_are_found_however_they_are_quoted() -> None:
     assert _hand_written_joins(source) == [3, 4, 8, 9, 10]
 
 
+HAND_WRITTEN_PLURAL = re.compile(r"""['"]\)? if [^=]*== 1 else f?(['"]|\()""")
+"""A line that picks between wordings by whether a count is one, as ``"x" if n == 1 else
+"xs"``."""
+INFLECTING_PLURALS = frozenset(
+    {
+        ("agent/domain/activity.py", 'verb = "is" if len(roles) == 1 else "are"'),
+        ("agent/domain/activity.py", "{'it' if len(roles) == 1 else 'them'}"),
+        ("agent/domain/autopilot.py", 'drafts = "draft wasn\'t" if count == 1'),
+        ("agent/domain/autopilot.py", 'they, s = ("it", "s") if count == 1'),
+        ("agent/domain/catalog.py", 'noun, verb = ("role", "is") if len(names) == 1'),
+        ("agent/domain/merge_pass.py", 'have = "has" if len(left) == 1 else "have"'),
+        ("agent/domain/sessions.py", 'frontends = "1 other frontend views" if viewers == 1'),
+        ("agent/domain/skills.py", 'verb = "applies" if len(mapping.use) == 1 else "apply"'),
+        ("agent/domain/streams.py", 'listing = "the stream is" if len(STREAMS) == 1'),
+        ("agent/domain/triggers.py", 'return "every commit" if every == 1'),
+        ("agent/domain/workspaces.py", 'return "the workspace served is" if len(served) == 1'),
+        ("wording.py", 'verb = "hasn\'t" if len(sets) == 1 else "haven\'t"'),
+    }
+)
+"""The wordings picked by whether a count is one that also inflect a verb or pronoun, or drop
+the count, and so can't be orbit.wording's noun or counted: each a module and part of its
+line."""
+
+
+def _hand_written_plurals(source: str) -> list[str]:
+    """The lines of ``source`` that pick between wordings by whether a count is one."""
+    return [line for line in source.splitlines() if HAND_WRITTEN_PLURAL.search(line)]
+
+
+def _is_allowed_plural(module: str, line: str) -> bool:
+    """Whether ``line`` of ``module`` is one of the inflecting plurals allowed."""
+    return any(module == allowed and part in line for allowed, part in INFLECTING_PLURALS)
+
+
+def _source_plurals() -> list[tuple[str, str]]:
+    """Each module of orbit's source and each of its lines that picks between wordings by
+    whether a count is one."""
+    return [
+        (path.relative_to(SOURCE).as_posix(), line)
+        for path in sorted(SOURCE.rglob("*.py"))
+        for line in _hand_written_plurals(path.read_text())
+    ]
+
+
+def test_no_module_pluralises_by_hand_unless_it_inflects_more_than_a_noun() -> None:
+    plurals = [
+        f"{module}: {line.strip()}"
+        for module, line in _source_plurals()
+        if not _is_allowed_plural(module, line)
+    ]
+    assert not plurals, f"{'; '.join(plurals)} pluralise by hand; use orbit.wording.noun"
+
+
+def test_every_inflecting_plural_allowed_is_still_written() -> None:
+    plurals = _source_plurals()
+    stale = [
+        f"{module}: {part}"
+        for module, part in sorted(INFLECTING_PLURALS)
+        if not any(found == module and part in line for found, line in plurals)
+    ]
+    assert not stale, f"{'; '.join(stale)} no longer pluralise by hand; drop them"
+
+
+def test_hand_written_plurals_are_found_however_they_are_quoted() -> None:
+    source = (
+        '    sessions = "session" if len(viewed) == 1 else "sessions"\n'
+        "    noun = 'task' if count == 1 else f'{count} tasks'\n"
+        '    they, s = ("it", "s") if count == 1 else ("they", "")\n'
+        "    return singular if count == 1 else plural\n"
+        '    return "next" if position == 1 else ordinal(position)\n'
+        '    sessions = noun(len(viewed), "session")\n'
+    )
+    assert _hand_written_plurals(source) == source.splitlines()[:3]
+
+
+def test_a_hand_written_plural_is_allowed_only_in_its_own_module() -> None:
+    line = '    verb = "is" if len(roles) == 1 else "are"'
+    assert _is_allowed_plural("agent/domain/activity.py", line)
+    assert not _is_allowed_plural("agent/domain/board.py", line)
+
+
 def test_neither_the_domain_nor_the_protocol_may_import_execution() -> None:
     contract = _contract("Neither the domain nor the protocol uses execution")
     assert contract["type"] == "forbidden"
