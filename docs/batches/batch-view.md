@@ -45,7 +45,8 @@ event loop, as `orbit batch start` does: relative entries are made absolute from
 directory, and a relative `hub` from the batch file's. A file that can't be read, isn't TOML or
 breaks a batch file's rules, such as a stage without `done`, sends nothing; its problems show
 under the list as `orbit batch check` words them, one line each, such as
-`error: Stage Map has no done; say when its goal is met.` Otherwise the TUI sends `StartBatch`
+`error: Stage Map has no done; say when its goal is met.`, as written, never as markup and
+without control characters, so a stage titled `[WIP] Map` shows its brackets. Otherwise the TUI sends `StartBatch`
 with the batch read, as a control-plane command, and once the server accepts it the batch's view opens, as soon as the
 batch is listed. A refusal, such as a local orbit's, shows why under the list.
 

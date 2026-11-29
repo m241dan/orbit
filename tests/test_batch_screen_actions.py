@@ -108,6 +108,22 @@ async def test_a_missing_file_says_so_under_the_list(tmp_path: Path) -> None:
         assert changes(session) == []
 
 
+async def test_a_file_problem_shows_its_stage_title_with_brackets_as_written(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "repos.txt").write_text("one\n")
+    (tmp_path / "batch.toml").write_text(
+        BATCH_FILE.replace('"Map"', '"[WIP] Map"').replace('done = "Mapped."\n', "")
+    )
+    app, session = connected()
+    async with app.run_test() as pilot:
+        await start_from(app, session, pilot, str(tmp_path / "batch.toml"))
+        picker = app.screen
+        assert isinstance(picker, WorkspacesScreen)
+        assert (picker.note or "").startswith("error: Stage [WIP] Map has no done")
+        assert changes(session) == []
+
+
 async def batch_view(session: FakeSession, pilot: Pilot[None], state: BatchState) -> None:
     """Open the batch view of a batch ``state`` with a repository running."""
     sweep = batch((progress("/src/one", "running"),), state=state)

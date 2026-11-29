@@ -220,7 +220,7 @@ class PromptBox(ModalTextArea):
 
 
 class NoteLine(Static):
-    """Line showing a note, hidden while there's none."""
+    """Line showing a note as written, never as markup, hidden while there's none."""
 
     DEFAULT_CSS = """
     NoteLine { display: none; }
@@ -228,7 +228,7 @@ class NoteLine(Static):
 
     def show(self, note: str | None) -> None:
         """Show ``note``, or hide the line when there's none."""
-        self.update(note or "")
+        self.update(Text(note or ""))
         self.display = note is not None
 
     @property

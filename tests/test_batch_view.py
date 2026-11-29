@@ -5,7 +5,13 @@ repository's batch session."""
 from typing import cast
 
 from orbit.protocol import Attach, SessionSummary, WorkspaceEntry
-from orbit.protocol.batches import RepoProgress, RepoState, name_batch_session
+from orbit.protocol.batches import (
+    BatchFileError,
+    BatchProblem,
+    RepoProgress,
+    RepoState,
+    name_batch_session,
+)
 from orbit.tui.view.batches import NOT_STARTED, BatchList, find_batch_session, word_repo
 from orbit.tui.view.workspaces import (
     ADD_PATH,
@@ -14,6 +20,7 @@ from orbit.tui.view.workspaces import (
     row_key,
     row_label,
     word_batch,
+    word_file_error,
     workspace_rows,
 )
 from tests.batch_view_fakes import STAGES, BatchView, batch, held, progress
@@ -59,6 +66,12 @@ def test_a_batch_row_shows_brackets_and_drops_control_characters() -> None:
     label = word_batch(batch(counted(done=1), name="[b]sweep\x1b"))
     assert label.plain == "Batch [b]sweep · running · 1/1 done"
     assert label.spans == []
+
+
+def test_a_batch_file_problem_drops_control_characters() -> None:
+    problem = BatchProblem(severity="error", message="Stage [WIP]\x1b[2J Map has no done.")
+    error = BatchFileError(kind="invalid", problems=(problem,))
+    assert word_file_error(error) == "error: Stage [WIP][2J Map has no done."
 
 
 def test_the_workspaces_a_batch_holds_are_its_served_repositories_and_its_hub() -> None:

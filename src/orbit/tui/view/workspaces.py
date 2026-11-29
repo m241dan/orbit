@@ -131,8 +131,10 @@ def word_batch(batch: BatchSummary) -> Text:
 
 def word_file_error(error: BatchFileError) -> str:
     """Why a batch file was refused, as ``error`` says, as ``orbit batch check`` words it: a line
-    per problem, its severity first."""
-    return "\n".join(f"{problem.severity}: {problem.message}" for problem in error.problems)
+    per problem, its severity first, without control characters."""
+    return "\n".join(
+        f"{problem.severity}: {strip_controls(problem.message)}" for problem in error.problems
+    )
 
 
 def add_command(text: str) -> AddWorkspace:
