@@ -982,7 +982,14 @@ TRACE_VARIABLES = (
     "TRACEPARENT",
     "TRACESTATE",
 )
-CONTENT_VARIABLES = ("OTEL_LOG_USER_PROMPTS", "OTEL_LOG_TOOL_DETAILS", "OTEL_LOG_TOOL_CONTENT")
+CONTENT_VARIABLES = (
+    "OTEL_LOG_USER_PROMPTS",
+    "OTEL_LOG_TOOL_DETAILS",
+    "OTEL_LOG_TOOL_CONTENT",
+    "OTEL_LOG_RAW_API_BODIES",
+    "ENABLE_BETA_TRACING_DETAILED",
+    "BETA_TRACING_ENDPOINT",
+)
 PARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 LAUNCH = AgentLaunch(AGENT, URL, "Go.", Settings(), ".", "Code.", TOOLS, WORKSPACE_ID)
 
@@ -1040,6 +1047,22 @@ def test_an_agents_launch_without_a_trace_context_starts_no_parent() -> None:
 
 
 @pytest.mark.usefixtures("untelemetered")
+def test_an_agent_sending_telemetry_never_inherits_orbits_own_trace_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TRACEPARENT", "00-11111111111111111111111111111111-2222222222222222-01")
+    monkeypatch.setenv("TRACESTATE", "foreign=1")
+    runner = ClaudeCliRunner(endpoint="http://c:4317")
+
+    unparented = runner.env(LAUNCH)
+    parented = runner.env(replace(LAUNCH, traceparent=PARENT))
+
+    assert not {"TRACEPARENT", "TRACESTATE"} & set(unparented)
+    assert parented["TRACEPARENT"] == PARENT
+    assert "TRACESTATE" not in parented
+
+
+@pytest.mark.usefixtures("untelemetered")
 def test_without_a_collector_an_agent_gets_no_trace_variables() -> None:
     launch = replace(LAUNCH, traceparent=PARENT, tracestate="orbit=1")
 
@@ -1053,7 +1076,7 @@ def test_an_agent_sending_telemetry_to_orbits_collector_gets_none_of_the_content
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for name in CONTENT_VARIABLES:
-        monkeypatch.setenv(name, "1")
+        monkeypatch.setenv(name, "http://elsewhere:4318" if name.endswith("ENDPOINT") else "1")
 
     env = ClaudeCliRunner(endpoint="http://c:4317").env(LAUNCH)
 

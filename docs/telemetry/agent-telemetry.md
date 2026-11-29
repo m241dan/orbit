@@ -35,9 +35,13 @@ command, so it could leak the collector's key. Agents don't inherit `OTEL_EXPORT
 nor the traces', metrics' or logs' own headers variables, so a collector that needs headers won't
 receive agents' telemetry. Nor do they get Claude Code's content opt-ins, `OTEL_LOG_USER_PROMPTS`,
 `OTEL_LOG_TOOL_DETAILS` and `OTEL_LOG_TOOL_CONTENT`, even from orbit's own environment: prompts and
-tools' inputs and outputs would bypass orbit's redaction and duplicate what orbit records itself,
-and an inherited `TRACEPARENT` or `TRACESTATE` gives way to the process span's. With `"console"`, `"file"` or `"none"`, orbit passes agents none of these
-variables. Kiro's agents get none of orbit's OTLP headers either (see
+tools' inputs and outputs would bypass orbit's redaction and duplicate what orbit records itself.
+Nor do they get `OTEL_LOG_RAW_API_BODIES`, which sends whole Messages API requests and responses
+as log events, past the redaction too, or `ENABLE_BETA_TRACING_DETAILED` and
+`BETA_TRACING_ENDPOINT`, which put tools' inputs and model output on spans and send the CLI's logs
+and traces to that other endpoint instead of orbit's collector. An inherited `TRACEPARENT` or
+`TRACESTATE` gives way to the process span's. With `"console"`, `"file"` or `"none"`, orbit passes
+agents none of these variables. Kiro's agents get none of orbit's OTLP headers either (see
 [Running agents on Kiro](../runtimes/kiro.md)).
 
 The [metrics and status plan](../plans/00025-feature-metrics-and-status.md) records the

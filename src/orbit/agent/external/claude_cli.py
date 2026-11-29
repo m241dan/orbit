@@ -130,13 +130,18 @@ LIVE_MCP_STATUSES = ("connected", "pending")
 # The variable setting the CLI's effort, which would otherwise override orbit's setting, or the
 # CLI's default when orbit has none.
 EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL"
-# The variables having the CLI put prompts and tools' inputs and outputs in its telemetry, which
-# orbit never sends its collector (the agent-analysis telemetry plan's decision 19), and the
-# trace context of whatever started orbit, which isn't the parent of an agent's spans.
+# The variables having the CLI put prompts, tools' inputs and outputs, whole API bodies or model
+# output in its telemetry, past orbit's redaction (the agent-analysis telemetry plan's decision
+# 19), with the detailed beta tracing's endpoint, which would send logs and traces elsewhere than
+# orbit's collector; and the trace context of whatever started orbit, which isn't the parent of
+# an agent's spans.
 UNSENT_VARIABLES = (
     "OTEL_LOG_USER_PROMPTS",
     "OTEL_LOG_TOOL_DETAILS",
     "OTEL_LOG_TOOL_CONTENT",
+    "OTEL_LOG_RAW_API_BODIES",
+    "ENABLE_BETA_TRACING_DETAILED",
+    "BETA_TRACING_ENDPOINT",
     "TRACEPARENT",
     "TRACESTATE",
 )
@@ -211,8 +216,8 @@ def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
 
 def _inherited(telemetry: Mapping[str, str]) -> dict[str, str]:
     """Orbit's environment, as an agent inherits it: without its effort level, and without the
-    OTLP headers, the content opt-ins and a trace context when the agent sends ``telemetry`` to
-    orbit's collector."""
+    OTLP headers, the variables putting content in its telemetry and a trace context when the
+    agent sends ``telemetry`` to orbit's collector."""
     unsent = (*OTLP_HEADER_VARIABLES, *UNSENT_VARIABLES)
     dropped = (EFFORT_VARIABLE, *(unsent if telemetry else ()))
     return {name: value for name, value in os.environ.items() if name not in dropped}

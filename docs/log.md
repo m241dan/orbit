@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Agents' own telemetry](telemetry/agent-telemetry.md): Claude Code agents sending telemetry no longer inherit `OTEL_LOG_RAW_API_BODIES`, `ENABLE_BETA_TRACING_DETAILED` or `BETA_TRACING_ENDPOINT` from orbit's environment, which would send whole API bodies, tools' inputs and model output past orbit's redaction, or to another endpoint; a test pins that an inherited `TRACEPARENT` or `TRACESTATE` never reaches them.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): `orbit.tracing` gains `redact_text`, `cut_text` and `prepare_body`, pure functions that replace known secrets and prefix-anchored secret patterns with `[redacted:<kind>]` and cut long text to its head and tail around `… N KB cut by orbit's <setting> …`; nothing calls them yet.
 - [Agents' own telemetry](telemetry/agent-telemetry.md): Claude Code agents sending telemetry also send the CLI's beta traces (`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1`, `OTEL_TRACES_EXPORTER=otlp`), their spans nested under the agent's `orbit.agent.process` through `TRACEPARENT`, which `AgentLaunch` now carries; they never get the content opt-ins `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_TOOL_DETAILS` or `OTEL_LOG_TOOL_CONTENT`, even from orbit's environment.
 - [Agent-analysis telemetry requirements](plans/00058-feature-agent-analysis-telemetry.md): the plan for sending the conversation, agents' tool calls and reasoning, and the user's decisions to Loki, with turn and tool-call spans and metrics beside them.
