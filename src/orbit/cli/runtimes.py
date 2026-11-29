@@ -17,13 +17,11 @@ from orbit.agent import (
     MinimumVersion,
     Role,
     WorkspaceUnavailable,
-    describe_outdated,
-    is_older,
     known_runtimes,
     knows_runtime,
     not_on_path,
-    parse_version,
     read_version,
+    refuse_outdated,
     runtime_roles,
 )
 from orbit.telemetry import AgentCollector
@@ -104,10 +102,9 @@ def _check_version(name: str, users: tuple[str, ...]) -> None:
     if required is None:
         return
     output = read_version(runtime.executable, required.argument)
-    version = None if output is None else parse_version(output)
-    if version is not None and is_older(version, required.minimum):
-        message = describe_outdated(name, users, runtime.executable, required, version)
-        raise WorkspaceUnavailable(message)
+    refusal = refuse_outdated(name, users, runtime.executable, required, output)
+    if refusal is not None:
+        raise WorkspaceUnavailable(refusal)
 
 
 def given_runtime(runtime: str | None) -> str | None:

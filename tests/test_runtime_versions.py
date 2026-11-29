@@ -12,6 +12,7 @@ from orbit.agent.domain.runtimes import (
     format_version,
     is_older,
     parse_version,
+    refuse_outdated,
 )
 from orbit.agent.external.runtimes import read_version
 
@@ -57,6 +58,32 @@ def test_an_outdated_executable_names_the_roles_the_versions_and_what_to_do() ->
     assert describe_outdated("kiro", ("planner", "coder"), "kiro-cli", required, (2, 20, 1)) == (
         "Roles planner, coder use the runtime kiro, which needs kiro-cli 2.32.0 or later; you"
         " have 2.20.1. Update the Kiro CLI, or set those roles' runtime to one you have."
+    )
+
+
+KIRO_MINIMUM = MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI")
+
+
+@pytest.mark.parametrize(
+    ("output", "refusal"),
+    [
+        (None, None),
+        ("kiro-cli (unknown build)", None),
+        (
+            "kiro-cli 2.20.1\n",
+            "Roles planner, coder use the runtime kiro, which needs kiro-cli 2.32.0 or later; you"
+            " have 2.20.1. Update the Kiro CLI, or set those roles' runtime to one you have.",
+        ),
+        ("kiro-cli 2.32.0\n", None),
+        ("kiro-cli 2.33.0\n", None),
+        ("kiro-cli 3.0.1\n", None),
+    ],
+)
+def test_only_an_executable_printing_an_older_version_is_refused(
+    output: str | None, refusal: str | None
+) -> None:
+    assert (
+        refuse_outdated("kiro", ("planner", "coder"), "kiro-cli", KIRO_MINIMUM, output) == refusal
     )
 
 

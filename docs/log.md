@@ -1,5 +1,9 @@
 # Log
 
+## 2026-11-29
+
+- [Running agents on Kiro](runtimes/kiro.md): whether an outdated `kiro-cli` is refused is decided by one Domain function, `refuse_outdated` in `orbit.agent.domain.runtimes`, from what `kiro-cli --version` printed; the CLI only reads the version and raises on the message it returns. `parse_version`, `is_older` and `describe_outdated` are no longer exported through `orbit.agent`. The refusal and what's let be are unchanged.
+
 ## 2026-11-28
 
 - [Hosting in a container](serving/container.md#backing-up-the-stack): `deploy/backup.sh` removes all but the newest `KEEP_BACKUPS` backup folders (7 by default, 0 keeps them all) once a backup has fully succeeded, touching only folders named by its own time format and never following symlinks; a failed backup prunes nothing.

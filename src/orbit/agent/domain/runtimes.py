@@ -104,6 +104,22 @@ def describe_outdated(
     )
 
 
+def refuse_outdated(
+    runtime: str,
+    roles: Sequence[str],
+    executable: str,
+    required: MinimumVersion,
+    output: str | None,
+) -> str | None:
+    """Why orbit can't start ``roles``' agents on ``runtime``, if its ``executable``, asked its
+    version, printed ``output`` naming one older than ``required`` asks, or ``None``: an
+    executable that printed nothing, or no version, is let be."""
+    version = None if output is None else parse_version(output)
+    if version is None or not is_older(version, required.minimum):
+        return None
+    return describe_outdated(runtime, roles, executable, required, version)
+
+
 def not_running(runtime: str) -> str:
     """Why a role re-read on ``runtime`` isn't adopted: no agent runs on it in this session, so
     orbit must be restarted to use it."""
