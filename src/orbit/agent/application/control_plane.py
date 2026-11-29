@@ -18,7 +18,13 @@ from orbit.agent.application.connection import (
     SessionConnection,
 )
 from orbit.agent.application.connection_trace import attached, detached, heard
-from orbit.agent.application.content_trace import find_no_agent, record_event
+from orbit.agent.application.content_trace import (
+    ACCEPTED,
+    RefusedOutcome,
+    find_no_agent,
+    record_command,
+    record_event,
+)
 from orbit.agent.application.control_stream import ControlStream
 from orbit.agent.application.failures import command_failure
 from orbit.agent.application.handshake import HandshakeParts
@@ -385,9 +391,11 @@ class ControlPlane:
         outcome: ``CommandRefused`` if it was refused, as it is when it's for no workspace
         attached or the host refuses it, or as ``internal`` if handling it failed, else
         ``CommandAccepted``, or ``Welcome`` for a ``Hello``. Only cancellation escapes, with no
-        outcome. It's all traced in the command's span, current meanwhile."""
-        with command_span(self._telemetry, envelope, self._scope(envelope, connection)) as span:
-            outcome = await self._outcome(envelope, connection, span)
+        outcome. It's all traced in the command's span, current meanwhile, and the command is
+        sent whole as a log record under it once its outcome is known."""
+        scope = self._scope(envelope, connection)
+        with command_span(self._telemetry, envelope, scope) as span:
+            outcome = await self._outcome(envelope, connection, scope, span)
             if outcome is not None:
                 await publish(outcome)
 
@@ -408,11 +416,16 @@ class ControlPlane:
         )
 
     async def _outcome(
-        self, envelope: CommandEnvelope, connection: SessionConnection, span: Span
+        self,
+        envelope: CommandEnvelope,
+        connection: SessionConnection,
+        scope: CommandScope,
+        span: Span,
     ) -> CommandAccepted | CommandRefused | None:
-        """Handle the command in ``envelope``, from ``connection``, recording how it came out on
-        its ``span``, and return its outcome to publish, as :meth:`_answer` says: none for a
-        ``Hello`` welcomed, as the handshake published ``Welcome``."""
+        """Handle the command in ``envelope``, from ``connection`` and sent as ``scope`` says,
+        recording how it came out on its ``span`` and in its log record, and return its outcome
+        to publish, as :meth:`_answer` says: none for a ``Hello`` welcomed, as the handshake
+        published ``Welcome``."""
         command_id = envelope.command_id
         command = envelope.payload
         try:
@@ -420,8 +433,10 @@ class ControlPlane:
         except Exception as exc:  # A bug in one handler mustn't leave its command unanswered.
             code, message = command_failure(command, exc)
             refused(span, code, message, exc)
+            record_command(self._telemetry, envelope, scope, RefusedOutcome(code), span)
             return CommandRefused(command_id=command_id, code=code, message=message)
         accepted(span)
+        record_command(self._telemetry, envelope, scope, ACCEPTED, span)
         if isinstance(command, Hello):
             return None
         return CommandAccepted(command_id=command_id, disposition=disposition)

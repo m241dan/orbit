@@ -1,10 +1,11 @@
 ---
 type: concept
 title: Content logs
-description: The orbit.event log record orbit sends for every event it publishes, which events are left out, its body, attributes and severity, the span it points at, redaction and cutting, and LogQL to find it in Loki.
+description: The orbit.event log record orbit sends for every event it publishes and the orbit.command record for every command it handles, which events are left out, their bodies, attributes and severity, the spans they point at, redaction and cutting, and LogQL to find them in Loki.
 covers:
   - src/orbit/agent/application/outbox.py
   - src/orbit/agent/application/content_trace.py
+  - src/orbit/agent/application/control_plane.py
   - src/orbit/tracing/redaction.py
 ---
 
@@ -14,7 +15,7 @@ Spans hold the structure of what orbit does and, by rule, none of its content (s
 [Spans](spans.md)). The content goes to log records instead: every event orbit publishes, the
 conversation, every agent's messages and tool calls with their arguments and output, and what
 happens to tasks, is sent whole as an OpenTelemetry log record, tied to its span by trace and
-span id. In the [observability stack](observability-stack.md) they land in Loki beside the
+span id, and so is every command a frontend sends, the user's choices among them. In the [observability stack](observability-stack.md) they land in Loki beside the
 Claude Code CLI's own logs, for whoever, or whichever agent, analyses how orbit's agents work.
 They work the same for every runtime.
 
@@ -61,6 +62,32 @@ What frontends get and the session log keeps is unchanged; the store still cuts 
 Task, role and runtime come from the agent desk's lookup of the running agent; an event of an
 agent that's no longer running carries its id alone, and the control plane has no lookup.
 
+## Command records
+
+Every command the control plane handles is sent once its outcome is known, connection plumbing
+included (`Hello`, `Attach`, `History`, `Watch`, `ListDirectory`, `ListReports`, `ShowReport`,
+…), as it shows how the user navigates and what they read. They're sent wherever the control
+plane runs: `orbit serve`, and `orbit chat` with its own backend; `orbit chat` joined to a
+remote server sends none, as the server sends them.
+
+- **Name**: `orbit.command`.
+- **Body**: the command as JSON (`model_dump(mode="json")`), whole; the telemetry adapter redacts
+  and cuts it.
+- **Parent**: the command's [`orbit.command` span](command-spans.md).
+- **Severity**: `INFO` when accepted, `WARN` when refused, `ERROR` when refused as `internal`, as
+  orbit failed partway.
+- **Attributes**, each only when known, the workspace, session and client as the span has them:
+
+| Attribute | What it holds |
+| --- | --- |
+| `orbit.command.type` | the command's `type`, such as `accept_task` or `hello` |
+| `orbit.command.id` | its envelope's `command_id` |
+| `orbit.workspace.id` | the workspace it's for |
+| `orbit.session.id` | the session it's for |
+| `orbit.client` | the client that sent it |
+| `orbit.command.outcome` | `accepted` or `refused` |
+| `orbit.command.code` | a refused command's code, such as `busy` |
+
 ## Redaction and size
 
 The adapter applies [redaction and cutting](redaction.md) to every record: known secrets, live
@@ -84,6 +111,8 @@ Loki stores the attributes as structured metadata, dots turned to underscores:
 {service_name="orbit"} | orbit_event_type="tool_call_finished" | severity_text="WARN"
 {service_name="orbit"} | orbit_task_id="t3" | orbit_role="coder"
 {service_name="orbit"} | trace_id="4bf92f3577b34da6a3ce929d0e0e4736"
+{service_name="orbit"} | orbit_command_type="accept_task"
+{service_name="orbit"} | orbit_command_outcome="refused"
 ```
 
 From a span in Tempo, Grafana's logs link finds the records of its trace.

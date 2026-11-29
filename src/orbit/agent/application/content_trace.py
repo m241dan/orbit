@@ -1,24 +1,32 @@
 """Content logs: each event orbit publishes, sent whole as an ``orbit.event`` log record tied to
-the span its envelope names, with the ids that place it and what the desk knows of its agent
-(the agent-analysis telemetry plan's decisions 3, 4 and 26).
+the span its envelope names, with the ids that place it and what the desk knows of its agent,
+and each command the control plane handles, sent whole as an ``orbit.command`` log record under
+its command span, with how it came out (the agent-analysis telemetry plan's decisions 3, 4, 5
+and 26).
 
-Events answering one connection aren't sent: they're copies of what's sent already.
+Events answering one connection aren't sent: they're copies of what's sent already. Every
+command is, connection plumbing included.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import assert_never
 
+from orbit.agent.application.command_trace import CommandScope
 from orbit.protocol import (
     CONNECTION_EVENTS,
+    INTERNAL,
     PLAN_TASK,
+    CommandEnvelope,
     ErrorOccurred,
     Event,
     EventEnvelope,
     ToolCallFinished,
 )
-from orbit.tracing import AttributeValue, Severity, Telemetry
+from orbit.tracing import AttributeValue, Severity, Span, Telemetry
 
 EVENT_RECORD = "orbit.event"
+COMMAND_RECORD = "orbit.command"
 
 
 @dataclass(frozen=True)
@@ -103,4 +111,81 @@ def record_event(telemetry: Telemetry, envelope: EventEnvelope, find_agent: Find
         describe_event(envelope, agent),
         tell_severity(event),
         telemetry.carried(envelope),
+    )
+
+
+@dataclass(frozen=True)
+class AcceptedOutcome:
+    """That a command was accepted."""
+
+
+@dataclass(frozen=True)
+class RefusedOutcome:
+    """That a command was refused with ``code``."""
+
+    code: str
+
+
+type CommandOutcome = AcceptedOutcome | RefusedOutcome
+"""How a command came out."""
+
+ACCEPTED = AcceptedOutcome()
+
+
+def describe_command(
+    envelope: CommandEnvelope, scope: CommandScope, outcome: CommandOutcome
+) -> dict[str, AttributeValue]:
+    """The attributes of the record of the command in ``envelope``, sent as ``scope`` says and
+    come out as ``outcome`` says, each only when known: its type and id, its workspace, session
+    and client, its outcome and, when refused, its code."""
+    known: dict[str, AttributeValue | None] = {
+        "orbit.command.type": envelope.payload.type,
+        "orbit.command.id": envelope.command_id,
+        "orbit.workspace.id": scope.workspace,
+        "orbit.session.id": scope.session,
+        "orbit.client": scope.client,
+        **_describe_outcome(outcome),
+    }
+    return {name: value for name, value in known.items() if value is not None}
+
+
+def _describe_outcome(outcome: CommandOutcome) -> dict[str, AttributeValue]:
+    """The attributes saying how a command came out as ``outcome`` says."""
+    match outcome:
+        case RefusedOutcome(code=code):
+            return {"orbit.command.outcome": "refused", "orbit.command.code": code}
+        case AcceptedOutcome():
+            return {"orbit.command.outcome": "accepted"}
+        case _:
+            assert_never(outcome)
+
+
+def tell_command_severity(outcome: CommandOutcome) -> Severity:
+    """How severe the record of a command come out as ``outcome`` says is: information when
+    accepted, a warning when refused, and an error when refused as ``internal``, as orbit failed
+    partway."""
+    match outcome:
+        case RefusedOutcome(code=code):
+            return "error" if code == INTERNAL else "warn"
+        case AcceptedOutcome():
+            return "info"
+        case _:
+            assert_never(outcome)
+
+
+def record_command(
+    telemetry: Telemetry,
+    envelope: CommandEnvelope,
+    scope: CommandScope,
+    outcome: CommandOutcome,
+    span: Span,
+) -> None:
+    """Send the command in ``envelope``, sent as ``scope`` says, whole as a record of
+    ``telemetry``'s under its command ``span``, saying it came out as ``outcome`` says."""
+    telemetry.record(
+        COMMAND_RECORD,
+        envelope.payload.model_dump(mode="json"),
+        describe_command(envelope, scope, outcome),
+        tell_command_severity(outcome),
+        span,
     )

@@ -30,4 +30,7 @@ A command refused because handling it failed (`internal`) has the span's error s
 refusal's message, and an `exception` event; other refusals aren't errors, as they're the
 command's doing.
 
+Each command is also sent whole, under its span, as an `orbit.command` log record (see
+[Content logs](content-logs.md)).
+
 The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.
