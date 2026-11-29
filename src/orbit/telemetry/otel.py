@@ -51,11 +51,13 @@ _PROPAGATOR = TraceContextTextMapPropagator()
 
 KILOBYTE = 1024
 
-_SEVERITIES: dict[Severity, SeverityNumber] = {
+SEVERITIES: dict[Severity, SeverityNumber] = {
     "info": SeverityNumber.INFO,
     "warn": SeverityNumber.WARN,
     "error": SeverityNumber.ERROR,
 }
+"""The severity number each of orbit's severities is written with; its ``name`` is the record's
+severity text."""
 
 
 class OtelSpan:
@@ -345,8 +347,8 @@ class OtelLogs:
         self._counts.count_emitted()
         self._logger.emit(
             context=context,
-            severity_number=_SEVERITIES[severity],
-            severity_text=_SEVERITIES[severity].name,
+            severity_number=SEVERITIES[severity],
+            severity_text=SEVERITIES[severity].name,
             event_name=record.name,
             body=record.body,
             attributes=record.attributes,

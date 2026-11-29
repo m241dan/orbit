@@ -14,6 +14,9 @@ LOGGER = "orbit"
 LOG_LINE = "orbit.log"
 """The name of the log record each line becomes."""
 
+LOGGER_KEY = "orbit.logger"
+"""The attribute naming the logger a line was logged on."""
+
 Recorder = Callable[[str, object, Attributes, Severity], None]
 """Emits one log record, given its name, body, attributes and severity, under orbit's current
 span."""
@@ -70,7 +73,7 @@ class LogLines(logging.Handler):
             return
         with skip_lines():
             try:
-                attributes = {"orbit.logger": record.name}
+                attributes = {LOGGER_KEY: record.name}
                 self._record(
                     LOG_LINE,
                     compose_line_body(record),

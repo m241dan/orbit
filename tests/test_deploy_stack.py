@@ -23,6 +23,9 @@ import yaml
 
 from orbit.agent.domain.remotes import RemoteSettings, load_remotes
 from orbit.agent.domain.server import ServerSettings, load_server
+from orbit.telemetry.log_lines import LOGGER_KEY
+from orbit.telemetry.metrics import DECISION_KEYS, TOOL_CALL_KEYS
+from orbit.telemetry.otel import SEVERITIES
 from orbit.telemetry.settings import load_telemetry
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -648,6 +651,65 @@ def test_the_warnings_panel_shows_orbits_own_log_lines_from_loki() -> None:
     assert queries(panel) == [
         '{service_name="orbit"} | orbit_logger=~"orbit.*" | severity_text=~"WARN|ERROR"'
     ]
+
+
+BY_CLAUSE = re.compile(r"\bby \(([^)]*)\)")
+SELECTOR = re.compile(r"\{([^}]*)\}")
+MATCHER = re.compile(r"(\w+)\s*(?:=~|!~|!=|=)\s*\"")
+SEVERITY_REGEX = re.compile(r'severity_text=~"([^"]*)"')
+LOGGER_MATCHER = re.compile(r'\| (\w+)=~"orbit\.\*"')
+TOOL_CALL_PANELS = [
+    "Tool-call failure rate by tool, role and runtime",
+    "Top 10 failing tools",
+    "Tool-call duration by tool (p95)",
+]
+
+
+def prometheus_labels(keys: tuple[str, ...]) -> set[str]:
+    """The Prometheus label names of the attributes ``keys``: dots become underscores."""
+    return {key.replace(".", "_") for key in keys}
+
+
+def query_labels(query: str) -> set[str]:
+    """The labels ``query``'s ``by (...)`` clauses and label matchers name, leaving out ``le``,
+    the histogram's own."""
+    grouped = {
+        label.strip()
+        for clause in BY_CLAUSE.findall(query)
+        for label in clause.split(",")
+        if label.strip()
+    }
+    matched = {label for selector in SELECTOR.findall(query) for label in MATCHER.findall(selector)}
+    return (grouped | matched) - {"le"}
+
+
+def test_a_querys_labels_come_from_its_by_clauses_and_matchers_without_le() -> None:
+    query = 'sum by (le, a, b) (rate(m{c="x", d=~"y"}[5m])) / sum by(e) (m)'
+    assert query_labels(query) == {"a", "b", "c", "d"}
+
+
+@pytest.mark.parametrize("title", TOOL_CALL_PANELS)
+def test_each_tool_call_panel_uses_only_labels_orbits_tool_call_metrics_carry(title: str) -> None:
+    [query] = queries(AGENT_ANALYSIS[title])
+    labels = query_labels(query)
+    assert labels
+    assert labels <= prometheus_labels(TOOL_CALL_KEYS)
+
+
+def test_the_decisions_panel_uses_only_labels_orbits_decisions_carry() -> None:
+    [query] = queries(AGENT_ANALYSIS["Decisions by kind"])
+    assert query_labels(query) == prometheus_labels(DECISION_KEYS)
+
+
+def test_the_warnings_panels_severities_are_those_orbit_writes_for_warnings_and_errors() -> None:
+    [query] = queries(AGENT_ANALYSIS["Orbit warnings and errors"])
+    [severities] = SEVERITY_REGEX.findall(query)
+    assert severities.split("|") == [SEVERITIES["warn"].name, SEVERITIES["error"].name]
+
+
+def test_the_warnings_panels_logger_label_is_the_attribute_orbits_log_lines_carry() -> None:
+    [query] = queries(AGENT_ANALYSIS["Orbit warnings and errors"])
+    assert LOGGER_MATCHER.findall(query) == [LOGGER_KEY.replace(".", "_")]
 
 
 def test_grafana_downloads_no_plugins_as_it_has_no_way_out() -> None:
