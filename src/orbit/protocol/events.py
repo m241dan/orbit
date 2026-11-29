@@ -18,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from orbit.protocol.batches import BatchSummary
 from orbit.protocol.commands import ApprovalDecision
 from orbit.protocol.models import (
     DEFAULT_PLANNER_DEPTH,
@@ -792,14 +793,23 @@ class TriggerEntry(_Message):
 
 class Catalog(_Message):
     """What exists: the ``workspaces`` served and their sessions, the ``agents``' roles, the
-    ``triggers`` and the ``lanes``; sent after ``Welcome`` and, to the connections attached,
-    whenever the sessions change."""
+    ``triggers``, the ``lanes`` and the ``batches`` the server keeps; sent after ``Welcome``
+    and, to the connections attached, whenever the sessions change."""
 
     type: Literal["catalog"] = "catalog"
     workspaces: tuple[WorkspaceEntry, ...]
     agents: tuple[AgentEntry, ...]
     triggers: tuple[TriggerEntry, ...]
     lanes: tuple[str, ...]
+    batches: tuple[BatchSummary, ...] = ()
+
+
+class BatchesChanged(_Message):
+    """Every batch the server keeps, in the order they were started; sent whole whenever one
+    changes. A control-plane event, sent to every connection welcomed and never logged."""
+
+    type: Literal["batches_changed"] = "batches_changed"
+    batches: tuple[BatchSummary, ...]
 
 
 class AgentRef(_Message):
@@ -952,6 +962,7 @@ Event = Annotated[
     | HistoryPage
     | Catalog
     | WorkspaceCloning
+    | BatchesChanged
     | AgentsChanged
     | UsageTotals
     | DirectoryListing

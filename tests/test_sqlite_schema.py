@@ -15,10 +15,13 @@ from orbit.agent.external import sqlite_schema
 from orbit.agent.external.sqlite_schema import MIGRATIONS, StoreError, transaction
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import register
+from tests.batch_fakes import progress, summary
 from tests.store_views import Opener, database, open_view, store_threads
 from tests.waiting import eventually
 
 # Failures at open
+
+BATCH = summary("bug-sweep", progress("/code/one"))
 
 NEWER = rf"orbit\.db has schema version 99, newer than .* {len(MIGRATIONS)};"
 
@@ -464,3 +467,19 @@ async def test_a_version_17_database_upgrades_its_review_counts_with_no_knowledg
         assert await view.review_count() == SuperReviewCount(4, "abc", 1, {}, KnowledgeCount())
     finally:
         await view.close()
+
+
+async def test_a_version_18_database_upgrades_to_keep_batches(
+    monkeypatch: pytest.MonkeyPatch, state: Path
+) -> None:
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite_schema, "MIGRATIONS", MIGRATIONS[:18])
+        sqlite_schema.open_database(state / "orbit.db").close()
+    store = await SqliteStore.open(state)
+    try:
+        await store.save_batch(BATCH)
+        assert await store.list_batches() == [BATCH]
+    finally:
+        await store.close()
+    with database(state) as connection:
+        assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (19,)

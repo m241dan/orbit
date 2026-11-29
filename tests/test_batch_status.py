@@ -1,0 +1,89 @@
+"""What ``orbit batch status`` says of a server's batches: a line per batch with its counts, and
+a line per repository with its stage, state, reason and phase, without control characters."""
+
+from orbit.headless.batch_status import (
+    NO_BATCHES,
+    find_batch,
+    word_batch,
+    word_batch_detail,
+    word_batches,
+    word_repo,
+    word_unknown_batch,
+)
+from orbit.protocol.batches import RepoProgress
+from tests.batch_fakes import STAGES, progress, summary
+
+
+def test_a_batch_line_counts_done_running_stuck_and_failed() -> None:
+    batch = summary(
+        "bug-sweep",
+        progress("/a", "done", stage=1),
+        progress("/b", "running", phase=3),
+        progress("/c", "cloning"),
+        progress("/d", "stuck", "goal not met"),
+        progress("/e", "failed", "in batch other"),
+        progress("/f"),
+    )
+    assert word_batch(batch) == "bug-sweep · running · 1/6 done · 2 running · 1 stuck · 1 failed"
+
+
+def test_a_batch_line_counts_waiting_and_leaves_out_counts_of_none() -> None:
+    batch = summary("bug-sweep", progress("/a", "waiting", "busy"), progress("/b"))
+    assert word_batch(batch) == "bug-sweep · running · 0/2 done · 1 waiting"
+
+
+def test_every_batch_has_a_line_and_none_says_so() -> None:
+    first, second = summary("a", progress("/a")), summary("b", progress("/b"))
+    assert word_batches([first, second]) == (word_batch(first), word_batch(second))
+    assert word_batches([]) == (NO_BATCHES,)
+
+
+def test_a_running_repository_says_its_stage_counted_from_one_and_its_phase() -> None:
+    line = word_repo(progress("/code/one", "running", stage=1, phase=3), STAGES)
+    assert line == "/code/one · stage 2/2 Find bugs · running · phase 3"
+
+
+def test_a_queued_repository_says_no_phase() -> None:
+    assert word_repo(progress("/code/one"), STAGES) == "/code/one · stage 1/2 Analyse · queued"
+
+
+def test_stuck_failed_and_waiting_repositories_say_their_reasons() -> None:
+    lines = [
+        word_repo(progress("/a", state, "why"), STAGES).split(" · ")[2]
+        for state in ("stuck", "failed", "waiting")
+    ]
+    assert lines == ["stuck: why", "failed: why", "waiting: why"]
+
+
+def test_a_repository_past_its_last_stage_says_the_last() -> None:
+    assert word_repo(progress("/a", "done", stage=2), STAGES) == "/a · stage 2/2 Find bugs · done"
+
+
+def test_a_repository_of_a_batch_without_stages_says_none() -> None:
+    assert word_repo(progress("/a"), ()) == "/a · stage 0/0 · queued"
+
+
+def test_a_batch_in_detail_has_its_line_then_one_per_repository() -> None:
+    batch = summary("bug-sweep", progress("/a"), progress("/b", "failed", "gone"))
+    assert word_batch_detail(batch) == (
+        word_batch(batch),
+        "/a · stage 1/2 Analyse · queued",
+        "/b · stage 1/2 Analyse · failed: gone",
+    )
+
+
+def test_the_servers_text_is_said_without_control_characters() -> None:
+    sneaky = RepoProgress(
+        repo="/a\x1b[2J", workspace_id=None, stage=0, state="stuck", reason="no\x07pe", phase=0
+    )
+    batch = summary("bug\x1b]0;x\x07-sweep", sneaky)
+    stages = (STAGES[0].model_copy(update={"title": "Ana\x1blyse"}),)
+    assert "\x1b" not in word_batch(batch)
+    assert word_repo(sneaky, stages) == "/a[2J · stage 1/1 Analyse · stuck: nope"
+    assert word_unknown_batch("x\x1by") == "No batch named xy."
+
+
+def test_a_batch_is_found_by_its_name() -> None:
+    first, second = summary("a", progress("/a")), summary("b", progress("/b"))
+    assert find_batch([first, second], "b") == second
+    assert find_batch([first, second], "c") is None

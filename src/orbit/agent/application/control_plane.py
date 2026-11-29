@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 
+from orbit.agent.application.batches import Batches
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.closing import close_all
@@ -36,12 +37,13 @@ from orbit.agent.application.handshake import HandshakeParts
 from orbit.agent.application.keeper import Clock, local_now
 from orbit.agent.application.outbox import Seqs
 from orbit.agent.application.plane_gauges import PlaneGauges
-from orbit.agent.application.ports import SeqMark, UsageLedger, UsageSource
+from orbit.agent.application.ports import BatchStore, SeqMark, UsageLedger, UsageSource
 from orbit.agent.application.seq_mark import MarkReservations
 from orbit.agent.application.served_set import ServedParts, ServedSet
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
+from orbit.agent.domain.batches import LOCAL_BATCHES
 from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.listings import LOCAL_BROWSING
@@ -64,6 +66,7 @@ from orbit.protocol import (
     Hello,
     ListDirectory,
     RemoveWorkspace,
+    StartBatch,
     TaskStatus,
     TurnFinished,
     UsageChanged,
@@ -151,11 +154,12 @@ class PlaneParts:
     """What a :class:`ControlPlane` records and reports with, each with a default, so a caller
     gives only those it has; :class:`ControlPlane` says what each does. They're the ``mark`` of
     the store every workspace's log shares, the ``ledger`` whose usage totals it adds up, the
-    ``clock`` telling today's midnight for them, and the ``telemetry`` and ``gauges`` it traces
-    and reports through."""
+    ``clock`` telling today's midnight for them, the ``batches`` store it keeps batches in, and
+    the ``telemetry`` and ``gauges`` it traces and reports through."""
 
     mark: SeqMark | None = None
     ledger: UsageLedger | None = None
+    batches: BatchStore | None = None
     clock: Clock = local_now
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
@@ -200,6 +204,11 @@ class ControlPlane:
     told to every connection, and the clone then added as a path is, as a managed one. Without
     a source, as for a local orbit serving its own repository alone, they're refused as
     ``invalid``.
+
+    Given the ``workspaces`` source and the ``batches`` store, ``StartBatch``, from any connection
+    welcomed, attached or not, keeps the batch it starts in the store, as :class:`Batches` does,
+    followed by ``BatchesChanged`` to every connection welcomed; the ``Catalog`` lists the
+    batches kept. Without either, as for a local orbit, it's refused as ``invalid``.
 
     Given ``browsing``, ``ListDirectory``, from any connection welcomed, is answered to that
     connection alone with the listing of a directory on the server's host, each directory a
@@ -267,6 +276,16 @@ class ControlPlane:
         self._started = False
         self._closing = False
         self._served_set = None if workspaces is None else ServedSet(self._served_parts(workspaces))
+        self._batches = self._make_batches(workspaces, parts.batches)
+
+    def _make_batches(
+        self, workspaces: WorkspaceSource | None, store: BatchStore | None
+    ) -> Batches | None:
+        """The batches kept in ``store``, told to every connection welcomed; none without
+        ``workspaces`` or a ``store``, as for a local orbit."""
+        if workspaces is None or store is None:
+            return None
+        return Batches(store, self._events.announce)
 
     def _served_parts(self, workspaces: WorkspaceSource) -> ServedParts:
         """What the served set adds workspaces from ``workspaces`` and removes them with."""
@@ -371,14 +390,16 @@ class ControlPlane:
         given, and the others with their sessions as they are now, and their agents' enabled
         roles, those any workspace converses with marked so, and each personal as the first
         workspace with a role of its name has it, the triggers and the lanes, each listed if any
-        workspace has it."""
+        workspace has it, and the batches kept, if any."""
         hosts = tuple(self._hosts.values())  # Workspaces may be added or removed meanwhile.
         entries = [await self._entry(host, changed) for host in hosts]
         roles = _across(hosts, _listed_roles)
         triggers = _across(hosts, lambda host: host.triggers)
         lanes = _across(hosts, lambda host: host.lanes)
         conversational = _across(hosts, lambda host: host.conversational)
-        return catalog(entries, roles, triggers, lanes, conversational)
+        batches = () if self._batches is None else await self._batches.list_batches()
+        listed = catalog(entries, roles, triggers, lanes, conversational)
+        return listed.model_copy(update={"batches": batches})
 
     @staticmethod
     async def _entry(host: WorkspaceHost, changed: WorkspaceEntry | None) -> WorkspaceEntry:
@@ -485,6 +506,8 @@ class ControlPlane:
         assert not isinstance(command, Hello)  # The handshake answers it.
         if isinstance(command, AddWorkspace | RemoveWorkspace):
             await self._change(command, connection)
+        elif isinstance(command, StartBatch):
+            await self._start_batch(command)
         elif isinstance(command, Attach):
             await self._attach(command, envelope.command_id, connection)
         elif isinstance(command, Watch):
@@ -504,6 +527,13 @@ class ControlPlane:
         if self._served_set is None:
             raise Refused(INVALID, LOCAL_ONLY)
         await self._served_set.change(command, connection)
+
+    async def _start_batch(self, command: StartBatch) -> None:
+        """Start the batch ``command`` describes, as :class:`Batches` does; refused without a
+        source of workspaces or a batch store, as for a local orbit."""
+        if self._batches is None:
+            raise Refused(INVALID, LOCAL_BATCHES)
+        await self._batches.start(command.spec)
 
     async def _list(self, command: ListDirectory, connection: SessionConnection) -> None:
         """Send ``connection`` alone the listing of the directory ``command`` names; refused

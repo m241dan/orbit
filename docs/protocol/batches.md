@@ -1,0 +1,42 @@
+---
+type: concept
+title: Batches on the wire
+description: StartBatch, BatchesChanged and the Catalog's batches, the messages a frontend starts a batch and follows the server's batches with.
+covers:
+  - src/orbit/protocol/batches.py
+  - src/orbit/agent/application/batches.py
+  - src/orbit/agent/domain/batches.py
+---
+
+# Batches on the wire
+
+An `orbit serve` keeps the batches started on it (see [Running batches](../batches/running-batches.md)).
+Any connection welcomed, attached or not, can start one; it's a control-plane command, its
+envelope's `workspace` `null`.
+
+`StartBatch(spec)` sends the batch whole, as a `BatchSpec`: its `name`, its repository list's
+entries in `repos` (absolute paths on the server's host, or URLs), `parallel`, `hub` and
+`stages`, each with `title`, `goal`, `done` and `handoff`. The server checks it by the batch
+file's rules (see [Batch files](../batches/batch-files.md)) and refuses it with `invalid`, giving
+the first error's message, such as `Stage Analyse has no done; say when its goal is met.`; a name
+it keeps a batch under already is refused with `busy`: `A batch named bug-sweep exists.` A local
+orbit refuses `StartBatch` with `invalid`: `A local orbit works on one repository; run orbit serve
+to run batches.`
+
+```json
+{"workspace":null,"traceparent":null,"tracestate":null,"command_id":"b1","session":null,"payload":{"type":"start_batch","spec":{"name":"bug-sweep","repos":["/code/one"],"parallel":4,"hub":null,"stages":[{"title":"Analyse","goal":"Survey it.","done":"A bundle describes it.","handoff":null}]}}}
+```
+
+Accepted, the batch is kept in the store as a `BatchSummary(name, spec, state, repos)`, its
+`state` `running` and each repository a `RepoProgress(repo, workspace_id, stage, state, reason,
+phase, added)`: `queued` at stage 0, phase 0, but for one a batch not `finished` lists already,
+which is `failed` with the reason `in batch <name>`. Then `BatchesChanged(batches)`, every batch
+kept in the order they were started, reaches every connection welcomed, attached or not, and the
+`CommandAccepted` follows.
+
+A batch's `state` is `running`, `stopped` or `finished`; a repository's is `queued`, `waiting`,
+`cloning`, `running`, `stuck`, `done` or `failed`. `added` says whether the batch's own
+`AddWorkspace` served the repository's workspace.
+
+The `Catalog` lists the batches kept in `batches`, so a connection greeted later sees them too;
+it's empty on a local orbit, and for a peer that doesn't send it.

@@ -15,6 +15,7 @@ from orbit.protocol import (
     ApprovalDecided,
     ApprovalRequested,
     AutoEnded,
+    BatchesChanged,
     BusyChanged,
     BusyLane,
     Catalog,
@@ -67,6 +68,7 @@ from orbit.tui.view.events import (
     ReportEvent,
     SessionEvent,
     StateEvent,
+    StreamEvent,
     in_group,
 )
 from orbit.tui.view.feed import ConversationFeed
@@ -473,6 +475,7 @@ class EventRouter:
             case (
                 AgentsChanged()
                 | UsageTotals()
+                | BatchesChanged()
                 | DirectoryListing()
                 | ReportsListed()
                 | ReportShown()
@@ -505,12 +508,12 @@ class EventRouter:
 
     def _follow_stream(
         self,
-        event: AgentsChanged | UsageTotals | DirectoryListing | ReportEvent | ApprovalEvent,
+        event: StreamEvent | ReportEvent | ApprovalEvent,
     ) -> None:
         """Show the agents running across workspaces in the workspace picker, the server's
         directories in its explorer, the reports asked for in their list, and the consultations
         and the agents' calls held for approval in their modal; nothing shows what turns cost
-        across them."""
+        across them, nor the batches yet."""
         if isinstance(event, AgentsChanged):
             self._handlers.navigation.follow_agents(event)
         elif isinstance(event, DirectoryListing):

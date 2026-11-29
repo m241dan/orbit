@@ -7,7 +7,7 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
 
 | Type | Where it lives |
 |---|---|
-| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut marker has the shape of `orbit.agent.domain.storage._cut_text`'s, and since the contracts stop either importing the other, the two are kept in step by hand); `orbit.protocol` (wire models) |
+| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.headless.batch_status` (what `orbit batch status` says of the batches); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut marker has the shape of `orbit.agent.domain.storage._cut_text`'s, and since the contracts stop either importing the other, the two are kept in step by hand); `orbit.protocol` (wire models) |
 | Application | `orbit.agent.application`, with its ports and their exceptions in `application/ports.py`; the controllers in `orbit.tui.view`; the workflows in `orbit.headless`, with their `Connection` port |
 | External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; the Textual widgets in `orbit.tui` |
 | Execution | `orbit.execution`: cancelling and shielding, `Background`, `SideBySide`, `TurnSlot`, `ThreadedSession`, racing (`read_next_before`: the next item of an async iterator before a pending future settles) and sleeping (`sleep_for`, through a port tests replace). It imports no orbit package; a new generic helper goes here. |
@@ -23,8 +23,8 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   jobs such as `orbit overview` without a user interface) are independent. They meet only in
   `orbit.cli`, through `orbit.protocol`, which imports none of them. `orbit.headless` uses
   neither `orbit.client` nor a UI library, and its rules (`overview_progress`,
-  `overview_policy`, `bundle_progress`, `task_landing`) do no I/O; each new headless rules
-  module joins that contract's list and the Domain row above.
+  `overview_policy`, `bundle_progress`, `task_landing`, `batch_status`) do no I/O; each new
+  headless rules module joins that contract's list and the Domain row above.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer).
 - `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx.

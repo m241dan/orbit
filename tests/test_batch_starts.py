@@ -1,0 +1,156 @@
+"""Starting a batch on a control plane: it's checked and kept in the store, told to every
+connection and listed in the Catalog, each repository queued but for one another unfinished batch
+has; a local orbit refuses it, as does a spec that breaks the rules or a name kept already."""
+
+from orbit.agent import ControlPlane
+from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.domain.batches import LOCAL_BATCHES
+from orbit.protocol import (
+    BUSY,
+    INTERNAL,
+    INVALID,
+    BatchesChanged,
+    Catalog,
+    CommandAccepted,
+    StartBatch,
+)
+from orbit.protocol.batches import BatchSummary, StageSpec
+from tests.agent_fakes import HELLO
+from tests.batch_fakes import STAGES, FakeBatchStore, progress, spec, summary
+from tests.connection_helpers import joined, say, taken
+from tests.plane_fakes import FakeSource, payloads, refused, welcomed, workspace
+
+QUEUED = summary("bug-sweep", progress("/code/one"), progress("/code/two"))
+"""The batch :func:`spec` starts, as it's kept."""
+
+
+def serving(store: FakeBatchStore) -> ControlPlane:
+    """A control plane serving the workspace ``a`` from a fake source, keeping batches in
+    ``store``."""
+    return ControlPlane([workspace("a")], workspaces=FakeSource(), parts=PlaneParts(batches=store))
+
+
+async def greeted_batches(plane: ControlPlane) -> tuple[BatchSummary, ...]:
+    """The batches the Catalog lists that greets a new connection to ``plane``."""
+    connection = plane.connect()
+    await say(connection, "hello", HELLO)
+    catalog = payloads(taken(connection))[-1]
+    assert isinstance(catalog, Catalog)
+    return catalog.batches
+
+
+async def test_a_batch_started_is_kept_and_told_to_every_connection() -> None:
+    store = FakeBatchStore()
+    plane = serving(store)
+    attached = await joined(plane, host=plane.hosts[0])
+    taken(attached)
+    starter = await welcomed(plane)
+
+    await say(starter, "start", StartBatch(spec=spec()))
+    told = payloads(taken(starter))
+    told_attached = payloads(taken(attached))
+    await plane.close()
+
+    changed = BatchesChanged(batches=(QUEUED,))
+    assert told == [changed, CommandAccepted(command_id="start")]
+    assert told_attached == [changed]
+    assert store.kept == {"bug-sweep": QUEUED}
+
+
+async def test_a_connection_greeted_later_finds_the_batch_queued_in_its_catalog() -> None:
+    plane = serving(FakeBatchStore())
+    await say(await welcomed(plane), "start", StartBatch(spec=spec()))
+
+    batches = await greeted_batches(plane)
+    await plane.close()
+
+    assert batches == (QUEUED,)
+    assert {repo.state for repo in batches[0].repos} == {"queued"}
+
+
+async def test_the_catalog_lists_the_batches_the_store_kept_before_reading_them_once() -> None:
+    kept = summary("nightly", progress("/code/three", "running", stage=1, phase=2))
+    store = FakeBatchStore(kept)
+    plane = serving(store)
+
+    first, second = await greeted_batches(plane), await greeted_batches(plane)
+    await plane.close()
+
+    assert first == second == (kept,)
+    assert store.listed == 1
+
+
+async def test_a_local_orbit_refuses_batches() -> None:
+    plane = ControlPlane([workspace("a")], parts=PlaneParts(batches=FakeBatchStore()))
+    connection = await welcomed(plane)
+
+    await say(connection, "start", StartBatch(spec=spec()))
+    outcome = payloads(taken(connection))
+    batches = await greeted_batches(plane)
+    await plane.close()
+
+    assert outcome == [refused("start", INVALID, LOCAL_BATCHES)]
+    assert batches == ()
+
+
+async def test_a_stage_without_done_is_refused_as_invalid_naming_it() -> None:
+    store = FakeBatchStore()
+    plane = serving(store)
+    connection = await welcomed(plane)
+    undone = StageSpec(title="Ship it", goal="Release the fix.")
+    broken = spec().model_copy(update={"stages": (*STAGES, undone)})
+
+    await say(connection, "start", StartBatch(spec=broken))
+    outcome = payloads(taken(connection))
+    await plane.close()
+
+    message = "Stage Ship it has no done; say when its goal is met."
+    assert outcome == [refused("start", INVALID, message)]
+    assert store.kept == {}
+
+
+async def test_a_name_kept_already_is_refused_as_busy() -> None:
+    store = FakeBatchStore(QUEUED)
+    plane = serving(store)
+    connection = await welcomed(plane)
+
+    await say(connection, "start", StartBatch(spec=spec("bug-sweep", "/code/three")))
+    outcome = payloads(taken(connection))
+    await plane.close()
+
+    assert outcome == [refused("start", BUSY, "A batch named bug-sweep exists.")]
+    assert store.kept == {"bug-sweep": QUEUED}
+
+
+async def test_a_repository_in_an_unfinished_batch_fails_in_the_second() -> None:
+    finished = summary("old", progress("/code/two", "done")).model_copy(
+        update={"state": "finished"}
+    )
+    store = FakeBatchStore(summary("bug-sweep", progress("/code/one")), finished)
+    plane = serving(store)
+    connection = await welcomed(plane)
+
+    await say(connection, "start", StartBatch(spec=spec("second", "/code/one", "/code/two")))
+    await plane.close()
+
+    assert store.kept["second"].repos == (
+        progress("/code/one", "failed", "in batch bug-sweep"),
+        progress("/code/two"),
+    )
+
+
+async def test_a_batch_the_store_cant_keep_is_refused_as_internal_and_told_to_no_one() -> None:
+    store = FakeBatchStore()
+    store.save_fails = "disk full"
+    plane = serving(store)
+    connection = await welcomed(plane)
+
+    await say(connection, "start", StartBatch(spec=spec()))
+    outcome = payloads(taken(connection))
+    batches = await greeted_batches(plane)
+    await plane.close()
+
+    assert [(event.type, getattr(event, "code", None)) for event in outcome] == [
+        ("command_refused", INTERNAL)
+    ]
+    assert batches == ()

@@ -27,6 +27,7 @@ from orbit.protocol import (
     AssistantMessage,
     Attach,
     AutoEnded,
+    BatchesChanged,
     BusyChanged,
     CancelAgent,
     CancelTurn,
@@ -87,6 +88,7 @@ from orbit.protocol import (
     SettingsChanged,
     ShowReport,
     Snapshot,
+    StartBatch,
     StartupChecked,
     StepState,
     TakeOwnership,
@@ -120,8 +122,42 @@ from orbit.protocol import (
     WorkspaceEntry,
     WorkspaceUsage,
 )
+from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress, StageSpec
 
 WHEN = datetime(2026, 10, 18, 9, 30, tzinfo=UTC)
+BATCH_SPEC = BatchSpec(
+    name="bug-sweep",
+    repos=("/code/one", "https://github.com/o/two.git"),
+    parallel=2,
+    hub="/code/findings",
+    stages=(
+        StageSpec(
+            title="Analyse",
+            goal="Survey the repository.",
+            done="A bundle describes it.",
+            handoff="Add {repo}: {summary}",
+        ),
+    ),
+)
+BATCH = BatchSummary(
+    name="bug-sweep",
+    spec=BATCH_SPEC,
+    state="running",
+    repos=(
+        RepoProgress(
+            repo="/code/one", workspace_id="w1", stage=0, state="running", reason="", phase=2
+        ),
+        RepoProgress(
+            repo="https://github.com/o/two.git",
+            workspace_id=None,
+            stage=0,
+            state="failed",
+            reason="in batch nightly",
+            phase=0,
+            added=True,
+        ),
+    ),
+)
 SETTINGS = Settings(model="opus", tool_access="full", effort="high")
 SPEC = TaskSpec(
     prompt="Fix the bug", settings=SETTINGS, role="reviewer", skills=("python", "application")
@@ -239,6 +275,7 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(Watch(streams=(CONTROL_PLANE_STREAM,))),
     command(ListDirectory()),
     command(ListDirectory(path="/home/me/src")),
+    command(StartBatch(spec=BATCH_SPEC)),
     command(ListReports()),
     command(ShowReport(id=3)),
     command(DeleteReport(id=3)),
@@ -443,8 +480,10 @@ EVENTS: tuple[EventEnvelope, ...] = (
             ),
             triggers=(TriggerEntry(name="super-review", label="Super review", manual=True),),
             lanes=("work", PLANNER_LANE, "audit"),
+            batches=(BATCH,),
         )
     ),
+    event(BatchesChanged(batches=(BATCH,))),
     event(
         WorkspaceCloning(
             url="git@github.com:o/orbit.git", name="orbit", phase="Receiving objects", percent=42

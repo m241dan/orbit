@@ -1,0 +1,166 @@
+"""``orbit batch start`` and ``orbit batch status`` against the orbit serve running here:
+sending the batch checked here, saying the batches it keeps, and exiting 1 when there's none
+running, it refuses, or it keeps no batch of the name asked."""
+
+import os
+import ssl
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner, Result
+
+from orbit.agent import RunFile
+from orbit.cli import app
+from orbit.cli.batch import NEEDS_SERVE
+from orbit.headless.batch_status import word_batch
+from orbit.protocol import BUSY, INCOMPATIBLE, Event, Hello, StartBatch, Welcome
+from tests.batch_fakes import progress, summary
+from tests.overview_fakes import FakeConnection, catalog, refusing
+from tests.server_fakes import URL
+
+runner = CliRunner()
+
+BATCH_FILE = """\
+name = "bug-sweep"
+repos = "repos.txt"
+
+[[stages]]
+title = "Analyse"
+goal = "Survey the repository."
+done = "A bundle describes it."
+
+[[stages]]
+title = "Find bugs"
+goal = "Find its bugs."
+done = "Each bug has a failing test."
+"""
+KEPT = (
+    summary("bug-sweep", progress("/code/one", "running", stage=1, phase=3), progress("/code/two")),
+    summary("nightly", progress("/code/three", "failed", "in batch bug-sweep")),
+)
+
+
+@pytest.fixture
+def batch_file(tmp_path: Path) -> Path:
+    """A batch file of two stages over ``/code/one`` and ``/code/two``, which aren't there."""
+    (tmp_path / "repos.txt").write_text("/code/one\n/code/two\n")
+    path = tmp_path / "batch.toml"
+    path.write_text(BATCH_FILE)
+    return path
+
+
+def _batch(*args: str) -> Result:
+    return runner.invoke(app, ["batch", *args])
+
+
+def greeting(command_id: str) -> Sequence[Event]:
+    """Welcome, then a catalog listing the batches :data:`KEPT`."""
+    return (
+        Welcome(command_id=command_id, server_version="1.0"),
+        catalog().model_copy(update={"batches": KEPT}),
+    )
+
+
+@dataclass
+class Joined:
+    """The orbit serve found running, answering as ``connection`` does, and the URLs
+    ``orbit batch`` joined."""
+
+    connection: FakeConnection
+    urls: list[str] = field(default_factory=list)
+
+    async def accepts(
+        self, url: str, token: str | None, ssl_context: ssl.SSLContext | None = None
+    ) -> bool:
+        return True
+
+    def joined_client(self, url: str, joining: Any) -> FakeConnection:
+        self.urls.append(url)
+        return self.connection
+
+
+@pytest.fixture
+def joined(monkeypatch: pytest.MonkeyPatch, state: Path, token_file: Path) -> Joined:
+    """An orbit serve running for this account, keeping :data:`KEPT` and accepting batches."""
+    fake = Joined(FakeConnection({Hello: greeting}))
+    monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
+    monkeypatch.setattr("orbit.cli.batch.joined_client", fake.joined_client)
+    RunFile(state).write(URL, os.getpid(), None)
+    return fake
+
+
+def test_start_without_a_running_orbit_serve_exits_1_saying_so(batch_file: Path) -> None:
+    result = _batch("start", str(batch_file))
+    assert result.exit_code == 1
+    assert result.stderr.strip() == NEEDS_SERVE
+
+
+def test_status_without_a_running_orbit_serve_exits_1_saying_so() -> None:
+    result = _batch("status")
+    assert result.exit_code == 1
+    assert result.stderr.strip() == NEEDS_SERVE
+
+
+def test_start_sends_the_checked_batch_and_exits_0_once_accepted(
+    joined: Joined, batch_file: Path
+) -> None:
+    result = _batch("start", str(batch_file))
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[-1] == "Started batch bug-sweep: 2 repositories."
+    sent = joined.connection.commands[-1]
+    assert isinstance(sent, StartBatch) and sent.spec.repos == ("/code/one", "/code/two")
+    assert joined.urls == [URL]
+    assert joined.connection.closed
+
+
+def test_start_says_the_warnings_its_check_finds(joined: Joined, batch_file: Path) -> None:
+    result = _batch("start", str(batch_file))
+    assert "warning: /code/one doesn't exist; it will fail and the others run." in result.stdout
+
+
+def test_start_refused_says_why_and_exits_1(joined: Joined, batch_file: Path) -> None:
+    joined.connection.answers[StartBatch] = refusing(BUSY, "A batch named bug-sweep exists.")
+    result = _batch("start", str(batch_file))
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "A batch named bug-sweep exists."
+
+
+def test_start_with_errors_exits_1_contacting_no_server(joined: Joined, batch_file: Path) -> None:
+    batch_file.write_text(BATCH_FILE.replace('done = "A bundle describes it."\n', ""))
+    result = _batch("start", str(batch_file))
+    assert result.exit_code == 1
+    assert "error: Stage Analyse has no done; say when its goal is met." in result.stdout
+    assert joined.urls == []
+
+
+def test_status_says_a_line_for_each_batch(joined: Joined) -> None:
+    result = _batch("status")
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [word_batch(batch) for batch in KEPT]
+    assert joined.connection.closed
+
+
+def test_status_of_a_batch_says_its_line_then_each_repository(joined: Joined) -> None:
+    result = _batch("status", "bug-sweep")
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        "bug-sweep · running · 0/2 done · 1 running",
+        "/code/one · stage 2/2 Find bugs · running · phase 3",
+        "/code/two · stage 1/2 Analyse · queued",
+    ]
+
+
+def test_status_of_an_unknown_batch_exits_1(joined: Joined) -> None:
+    result = _batch("status", "nope")
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "No batch named nope."
+
+
+def test_status_refused_says_why_and_exits_1(joined: Joined) -> None:
+    joined.connection.answers[Hello] = refusing(INCOMPATIBLE, "Speak version 3.")
+    result = _batch("status")
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "Speak version 3."

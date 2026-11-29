@@ -39,6 +39,7 @@ from orbit.protocol import (
     Settings,
     WorkspaceCloning,
 )
+from orbit.protocol.batches import BatchSummary
 
 Publish = Callable[[Event], Awaitable[None]]
 """Publishes an event to the frontend."""
@@ -717,6 +718,25 @@ class UsageLedger(Protocol):
         ``today_start``, and lifetime, of every row plus what sessions spent before turns were
         recorded, as :func:`usage_totals` adds them up. Raises :class:`ReadFailed` when they
         can't be read."""
+        ...
+
+
+class BatchStore(Protocol):
+    """Where the server keeps its batches, by name, across restarts."""
+
+    async def save_batch(self, batch: BatchSummary) -> None:
+        """Keep ``batch``, in place of the batch of its name, if there is one, which keeps its
+        place in the list; raises :class:`StorageFailed` when the database failed."""
+        ...
+
+    async def load_batch(self, name: str) -> BatchSummary | None:
+        """The batch named ``name``, if there is one; raises :class:`ReadFailed` when it can't
+        be read."""
+        ...
+
+    async def list_batches(self) -> list[BatchSummary]:
+        """Every batch kept, in the order they were first kept; raises :class:`ReadFailed` when
+        they can't be read."""
         ...
 
 

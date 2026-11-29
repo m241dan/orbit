@@ -5,10 +5,10 @@ The database is ``orbit.db`` in the state directory, in WAL mode. One connection
 by a single thread: every database call runs there, a statement or a transaction at a time, so a
 caller that's cancelled while awaiting one never leaves the connection mid-transaction. The schema
 and opening it are :mod:`sqlite_schema`'s, the events' log's statements :mod:`sqlite_log`'s, the
-turns' usage :mod:`sqlite_usage`'s, the reports :mod:`sqlite_reports`'s, and copying it to a
-backup :mod:`sqlite_backup`'s; this module holds the sessions' and their tasks' rows', review
-counts', merge holds' and schedules' last-fired times' statements, and runs them all on the
-database's thread.
+turns' usage :mod:`sqlite_usage`'s, the reports :mod:`sqlite_reports`'s, the batches
+:mod:`sqlite_batches`', and copying it to a backup :mod:`sqlite_backup`'s; this module holds the
+sessions' and their tasks' rows', review counts', merge holds' and schedules' last-fired times'
+statements, and runs them all on the database's thread.
 
 Session locks are :class:`SessionLocks` lock files in ``locks/<workspace id>`` in the state
 directory, so that a crash leaves no stale lock behind.
@@ -57,7 +57,7 @@ from orbit.agent.domain.sessions import (
 )
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.usage_totals import UsageRow, UsageTotalsData
-from orbit.agent.external import sqlite_log, sqlite_reports, sqlite_usage
+from orbit.agent.external import sqlite_batches, sqlite_log, sqlite_reports, sqlite_usage
 from orbit.agent.external.session_locks import SessionLocks, check_session_id
 from orbit.agent.external.sqlite_backup import copy_to, is_database_file
 from orbit.agent.external.sqlite_errors import error_kind
@@ -69,6 +69,7 @@ from orbit.agent.external.sqlite_schema import (
 )
 from orbit.execution.cancelling import shielded
 from orbit.protocol import EventEnvelope, ReportShown, ReportSummary
+from orbit.protocol.batches import BatchSummary
 
 DATABASE = "orbit.db"
 LOCKS = "locks"
@@ -152,7 +153,8 @@ class SqliteStore:
     """The state directory's database, shared by every workspace an orbit serves: each
     workspace's saved sessions, events' log and review count are reached through its
     :meth:`workspace_view`, and the workspaces themselves through a ``WorkspaceRegistry``. It's
-    also the :class:`UsageLedger` of every workspace's turns.
+    also the :class:`UsageLedger` of every workspace's turns, and the :class:`BatchStore` of
+    the server's batches.
 
     Each stands for one orbit: the session locks it holds are its own, even against another
     ``SqliteStore`` in the same process. Open one with :meth:`open` and :meth:`close` it when
@@ -428,6 +430,18 @@ class SqliteStore:
             message, self._log(sqlite_reports.delete), workspace, report_id, write=True
         )
 
+    async def save_batch(self, batch: BatchSummary) -> None:
+        message = f"Couldn't save the batch {batch.name} to"
+        await self._or_raise(message, self._log(sqlite_batches.save), batch, write=True)
+
+    async def load_batch(self, name: str) -> BatchSummary | None:
+        message = f"Couldn't read the batch {name} from"
+        return await self._or_raise(message, self._log(sqlite_batches.load), name)
+
+    async def list_batches(self) -> list[BatchSummary]:
+        message = "Couldn't list the batches in"
+        return await self._or_raise(message, self._log(sqlite_batches.listed))
+
     async def record(self, row: UsageRow) -> None:
         message = f"Couldn't record the usage of a turn in the session {row.session_id} in"
         await self._or_raise(message, self._log(sqlite_usage.record), row, write=True)
@@ -494,7 +508,7 @@ class SqliteStore:
         except sqlite3.Error as error:
             text = self._message(message, error)
             raise (self._failed(text, error) if write else ReadFailed(text)) from error
-        except sqlite_log.UndecodableEvent as error:
+        except (sqlite_log.UndecodableEvent, sqlite_batches.UndecodableBatch) as error:
             raise ReadFailed(self._message(message, error)) from error
 
     def _message(self, message: str, error: Exception) -> str:
@@ -526,8 +540,8 @@ class SqliteStore:
         return self._connection
 
     def _log[*A, T](self, function: Callable[[sqlite3.Connection, *A], T]) -> Callable[[*A], T]:
-        """``function`` of :mod:`sqlite_log`, :mod:`sqlite_usage` or :mod:`sqlite_reports`,
-        given the open connection; only on the database's thread."""
+        """``function`` of :mod:`sqlite_log`, :mod:`sqlite_usage`, :mod:`sqlite_reports` or
+        :mod:`sqlite_batches`, given the open connection; only on the database's thread."""
         return lambda *args: function(self._db, *args)
 
     def _locks_of(self, workspace: str) -> SessionLocks:

@@ -92,7 +92,11 @@ def _serving(
         def build(browsing: Browsing) -> ControlPlane:
             hosts = [make() for make in makers]
             parts = PlaneParts(
-                mark=store, ledger=store, telemetry=flags.telemetry, gauges=flags.gauges
+                mark=store,
+                ledger=store,
+                batches=store,
+                telemetry=flags.telemetry,
+                gauges=flags.gauges,
             )
             return ControlPlane(hosts, usage_source, source, browsing, parts)
 

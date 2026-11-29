@@ -12,6 +12,7 @@ from pydantic import Field
 from orbit.protocol.commands import Command
 from orbit.protocol.events import (
     AgentsChanged,
+    BatchesChanged,
     Catalog,
     DirectoryListing,
     Event,
@@ -32,6 +33,7 @@ SESSIONLESS_EVENTS: tuple[type[Event], ...] = (
     Catalog,
     SessionStateChanged,
     WorkspaceCloning,
+    BatchesChanged,
     AgentsChanged,
     UsageTotals,
     DirectoryListing,
@@ -58,6 +60,7 @@ CONTROL_PLANE_EVENTS: tuple[type[Event], ...] = (
     Catalog,
     UsageChanged,
     WorkspaceCloning,
+    BatchesChanged,
     AgentsChanged,
     UsageTotals,
     DirectoryListing,

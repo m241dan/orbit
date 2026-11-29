@@ -16,6 +16,7 @@
   purging one.
 - [Browsing the server's directories](browsing.md): `ListDirectory`, `DirectoryListing` and
   `browse_root`.
+- [Batches on the wire](batches.md): `StartBatch`, `BatchesChanged` and the Catalog's batches.
 - [The control-plane stream](control-plane-stream.md): `Watch`, `AgentsChanged` and
   `UsageTotals`.
 - [Activation](activation.md): `ActivateSession` and `NewSession`, and what every connection gets.

@@ -59,6 +59,41 @@ class BatchProblem(WireTolerant):
     message: str
 
 
+RepoState = Literal["queued", "waiting", "cloning", "running", "stuck", "done", "failed"]
+"""Where a repository of a batch stands: waiting in line (``queued``), waiting for another
+session there to be idle (``waiting``), being cloned, running a stage, stopped short of a stage's
+goal (``stuck``), through its last stage (``done``), or unable to run (``failed``)."""
+
+BatchState = Literal["running", "stopped", "finished"]
+"""Where a batch stands: running, stopped by the user, or finished, every repository ``done``,
+``stuck`` or ``failed``."""
+
+
+class RepoProgress(WireTolerant):
+    """How far a batch has got in one repository: its ``repo`` entry, the ``workspace_id`` it's
+    served as once it is, the index of the ``stage`` it's at, from 0, its ``state`` and the
+    ``reason`` for it, if any, the ``phase`` of the stage's run, and whether the batch's own
+    ``AddWorkspace`` served the workspace (``added``), so deleting the batch stops serving it."""
+
+    repo: str
+    workspace_id: str | None
+    stage: int = Field(ge=0)
+    state: RepoState
+    reason: str
+    phase: int = Field(ge=0)
+    added: bool = False
+
+
+class BatchSummary(WireTolerant):
+    """A batch the server keeps: its ``name``, the ``spec`` it was started with, its ``state``,
+    and how far it has got in each of its ``repos``, in the order the spec lists them."""
+
+    name: str
+    spec: BatchSpec
+    state: BatchState
+    repos: tuple[RepoProgress, ...]
+
+
 class BatchFileError(WireTolerant):
     """Why a batch file was refused (``kind``), and the ``problems`` that say so."""
 

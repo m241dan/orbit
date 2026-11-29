@@ -177,6 +177,14 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         # none for the counts saved before knowledge reviews were kept.
         "ALTER TABLE reviews ADD COLUMN knowledge TEXT NOT NULL DEFAULT '{}'",
     ),
+    (
+        # The batches the server keeps, each one's summary as JSON, by name; they belong to no
+        # workspace, so purging one leaves them.
+        """CREATE TABLE batches (
+            name TEXT PRIMARY KEY,
+            record TEXT NOT NULL
+        )""",
+    ),
 )
 
 

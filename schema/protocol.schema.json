@@ -645,6 +645,115 @@
       "title": "AutoEnded",
       "type": "object"
     },
+    "BatchSpec": {
+      "description": "A batch as its file says it: its ``name``, the entries of its repository list (absolute\npaths on the server's host or URLs), how many repositories run at once (``parallel``), the\nhub's absolute path if any, and its ordered ``stages``.",
+      "properties": {
+        "hub": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hub"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "parallel": {
+          "default": 4,
+          "minimum": 1,
+          "title": "Parallel",
+          "type": "integer"
+        },
+        "repos": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Repos",
+          "type": "array"
+        },
+        "stages": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StageSpec"
+          },
+          "title": "Stages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "BatchSpec",
+      "type": "object"
+    },
+    "BatchSummary": {
+      "description": "A batch the server keeps: its ``name``, the ``spec`` it was started with, its ``state``,\nand how far it has got in each of its ``repos``, in the order the spec lists them.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/RepoProgress"
+          },
+          "title": "Repos",
+          "type": "array"
+        },
+        "spec": {
+          "$ref": "#/$defs/BatchSpec"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "stopped",
+            "finished"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "spec",
+        "state",
+        "repos"
+      ],
+      "title": "BatchSummary",
+      "type": "object"
+    },
+    "BatchesChanged": {
+      "description": "Every batch the server keeps, in the order they were started; sent whole whenever one\nchanges. A control-plane event, sent to every connection welcomed and never logged.",
+      "properties": {
+        "batches": {
+          "items": {
+            "$ref": "#/$defs/BatchSummary"
+          },
+          "title": "Batches",
+          "type": "array"
+        },
+        "type": {
+          "const": "batches_changed",
+          "default": "batches_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "batches",
+        "type"
+      ],
+      "title": "BatchesChanged",
+      "type": "object"
+    },
     "BusyChanged": {
       "description": "Whether ``lane`` has work in progress; new work for that lane is rejected while busy.",
       "properties": {
@@ -714,13 +823,21 @@
       "type": "object"
     },
     "Catalog": {
-      "description": "What exists: the ``workspaces`` served and their sessions, the ``agents``' roles, the\n``triggers`` and the ``lanes``; sent after ``Welcome`` and, to the connections attached,\nwhenever the sessions change.",
+      "description": "What exists: the ``workspaces`` served and their sessions, the ``agents``' roles, the\n``triggers``, the ``lanes`` and the ``batches`` the server keeps; sent after ``Welcome``\nand, to the connections attached, whenever the sessions change.",
       "properties": {
         "agents": {
           "items": {
             "$ref": "#/$defs/AgentEntry"
           },
           "title": "Agents",
+          "type": "array"
+        },
+        "batches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/BatchSummary"
+          },
+          "title": "Batches",
           "type": "array"
         },
         "lanes": {
@@ -826,6 +943,7 @@
               "send_message": "#/$defs/SendMessage",
               "set_planner_depth": "#/$defs/SetPlannerDepth",
               "show_report": "#/$defs/ShowReport",
+              "start_batch": "#/$defs/StartBatch",
               "take_ownership": "#/$defs/TakeOwnership",
               "update_settings": "#/$defs/UpdateSettings",
               "watch": "#/$defs/Watch"
@@ -916,6 +1034,9 @@
             },
             {
               "$ref": "#/$defs/ListDirectory"
+            },
+            {
+              "$ref": "#/$defs/StartBatch"
             },
             {
               "$ref": "#/$defs/ListReports"
@@ -1441,6 +1562,7 @@
               "approval_requested": "#/$defs/ApprovalRequested",
               "assistant_message": "#/$defs/AssistantMessage",
               "auto_ended": "#/$defs/AutoEnded",
+              "batches_changed": "#/$defs/BatchesChanged",
               "busy_changed": "#/$defs/BusyChanged",
               "catalog": "#/$defs/Catalog",
               "command_accepted": "#/$defs/CommandAccepted",
@@ -1627,6 +1749,9 @@
             },
             {
               "$ref": "#/$defs/WorkspaceCloning"
+            },
+            {
+              "$ref": "#/$defs/BatchesChanged"
             },
             {
               "$ref": "#/$defs/AgentsChanged"
@@ -2326,6 +2451,68 @@
         "type"
       ],
       "title": "RenameSession",
+      "type": "object"
+    },
+    "RepoProgress": {
+      "description": "How far a batch has got in one repository: its ``repo`` entry, the ``workspace_id`` it's\nserved as once it is, the index of the ``stage`` it's at, from 0, its ``state`` and the\n``reason`` for it, if any, the ``phase`` of the stage's run, and whether the batch's own\n``AddWorkspace`` served the workspace (``added``), so deleting the batch stops serving it.",
+      "properties": {
+        "added": {
+          "default": false,
+          "title": "Added",
+          "type": "boolean"
+        },
+        "phase": {
+          "minimum": 0,
+          "title": "Phase",
+          "type": "integer"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "repo": {
+          "title": "Repo",
+          "type": "string"
+        },
+        "stage": {
+          "minimum": 0,
+          "title": "Stage",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "waiting",
+            "cloning",
+            "running",
+            "stuck",
+            "done",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "workspace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Workspace Id"
+        }
+      },
+      "required": [
+        "repo",
+        "workspace_id",
+        "stage",
+        "state",
+        "reason",
+        "phase"
+      ],
+      "title": "RepoProgress",
       "type": "object"
     },
     "ReportShown": {
@@ -3291,6 +3478,64 @@
         "type"
       ],
       "title": "Snapshot",
+      "type": "object"
+    },
+    "StageSpec": {
+      "description": "One stage of a batch: its ``title``, the ``goal`` each repository's planner is given, the\n``done`` that says when it's met, and the optional ``handoff`` text for the hub, which may\nuse ``{repo}``, ``{path}`` and ``{summary}``.",
+      "properties": {
+        "done": {
+          "default": "",
+          "title": "Done",
+          "type": "string"
+        },
+        "goal": {
+          "minLength": 1,
+          "title": "Goal",
+          "type": "string"
+        },
+        "handoff": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handoff"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "goal"
+      ],
+      "title": "StageSpec",
+      "type": "object"
+    },
+    "StartBatch": {
+      "description": "Start the batch ``spec`` describes, its repository list's entries paths on the server's\nhost or URLs. A control-plane command: its envelope's ``workspace`` is ``null``, and it may\ncome before ``Attach``; a local orbit refuses it with ``invalid``.\n\nRefused with ``invalid``, giving the first error's message, for a spec that breaks a batch\nfile's rules, and with ``busy`` for a name a batch has already. Accepted, the batch is kept\nin state ``running``, each repository ``queued`` at its first stage but for one in another\nbatch not finished, ``failed`` ``in batch <name>``, and ``BatchesChanged`` follows.",
+      "properties": {
+        "spec": {
+          "$ref": "#/$defs/BatchSpec"
+        },
+        "type": {
+          "const": "start_batch",
+          "default": "start_batch",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "spec",
+        "type"
+      ],
+      "title": "StartBatch",
       "type": "object"
     },
     "StartupChecked": {

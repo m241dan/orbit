@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter
 
+from orbit.protocol.batches import BatchSpec
 from orbit.protocol.models import PlannerDepth, Settings, TaskSpec, _Message
 from orbit.protocol.names import PLANNER, WORK_LANE, BusyLane
 
@@ -311,6 +312,20 @@ class ListDirectory(_Message):
     path: str | None = Field(default=None, min_length=1)
 
 
+class StartBatch(_Message):
+    """Start the batch ``spec`` describes, its repository list's entries paths on the server's
+    host or URLs. A control-plane command: its envelope's ``workspace`` is ``null``, and it may
+    come before ``Attach``; a local orbit refuses it with ``invalid``.
+
+    Refused with ``invalid``, giving the first error's message, for a spec that breaks a batch
+    file's rules, and with ``busy`` for a name a batch has already. Accepted, the batch is kept
+    in state ``running``, each repository ``queued`` at its first stage but for one in another
+    batch not finished, ``failed`` ``in batch <name>``, and ``BatchesChanged`` follows."""
+
+    type: Literal["start_batch"] = "start_batch"
+    spec: BatchSpec
+
+
 class ListReports(_Message):
     """Ask for the workspace's saved reports, answered to this connection alone with
     ``ReportsListed``."""
@@ -367,6 +382,7 @@ Command = Annotated[
     | RemoveWorkspace
     | Watch
     | ListDirectory
+    | StartBatch
     | ListReports
     | ShowReport
     | DeleteReport,

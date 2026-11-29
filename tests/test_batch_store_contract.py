@@ -1,0 +1,49 @@
+"""The rules every batch store keeps, checked on the fake the other tests use and on the real
+SQLite store alike, so that tests built on the fake hold for the real one."""
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.application.ports import BatchStore
+from orbit.agent.external.sqlite_store import SqliteStore
+from tests.batch_fakes import FakeBatchStore, progress, summary
+
+
+@pytest.fixture(params=["fake", "sqlite"])
+async def batch_store(request: pytest.FixtureRequest, state: Path) -> AsyncIterator[BatchStore]:
+    """Each store in turn: the fake, and a real one over a database in ``state``."""
+    if request.param == "fake":
+        yield FakeBatchStore()
+        return
+    store = await SqliteStore.open(state)
+    yield store
+    await store.close()
+
+
+async def test_a_new_store_keeps_no_batches(batch_store: BatchStore) -> None:
+    assert await batch_store.list_batches() == []
+    assert await batch_store.load_batch("bug-sweep") is None
+
+
+async def test_a_saved_batch_is_loaded_by_its_name(batch_store: BatchStore) -> None:
+    batch = summary("bug-sweep", progress("/code/one"), progress("/code/two", "failed", "gone"))
+    await batch_store.save_batch(batch)
+    assert await batch_store.load_batch("bug-sweep") == batch
+
+
+async def test_batches_list_in_the_order_they_were_first_saved(batch_store: BatchStore) -> None:
+    later, earlier = summary("b", progress("/code/one")), summary("a", progress("/code/two"))
+    await batch_store.save_batch(later)
+    await batch_store.save_batch(earlier)
+    assert await batch_store.list_batches() == [later, earlier]
+
+
+async def test_a_batch_saved_again_is_replaced_in_its_place(batch_store: BatchStore) -> None:
+    first, second = summary("a", progress("/code/one")), summary("b", progress("/code/two"))
+    await batch_store.save_batch(first)
+    await batch_store.save_batch(second)
+    stopped = first.model_copy(update={"state": "stopped"})
+    await batch_store.save_batch(stopped)
+    assert await batch_store.list_batches() == [stopped, second]

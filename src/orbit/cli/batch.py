@@ -1,13 +1,37 @@
-"""The ``orbit batch`` commands: writing a batch file's template, and checking a batch file and
-its repository list on this machine."""
+"""The ``orbit batch`` commands: writing a batch file's template, checking a batch file and its
+repository list on this machine, and starting a batch on the running orbit serve and saying how
+its batches stand."""
 
+import asyncio
+import os
+from collections.abc import Awaitable
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, NoReturn, Protocol
 
 import typer
 
-from orbit.agent import check_batch, list_named_paths, make_paths_absolute, read_path_facts
+from orbit import __version__
+from orbit.agent import (
+    check_batch,
+    list_named_paths,
+    make_paths_absolute,
+    read_path_facts,
+    resolve_config_dir,
+    resolve_state_dir,
+)
 from orbit.cli.errors import _exit_on
+from orbit.cli.joining import joined_client, joining_for
+from orbit.cli.options import ConfigDirOption, StateDirOption
+from orbit.cli.overview import _find_running_orbit
+from orbit.headless.batch_run import Failed, read_batches, start_batch
+from orbit.headless.batch_status import (
+    find_batch,
+    word_batch_detail,
+    word_batches,
+    word_unknown_batch,
+)
+from orbit.headless.overview_run import Connection
+from orbit.protocol import Link
 from orbit.protocol.batches import (
     BatchFileError,
     BatchProblem,
@@ -44,6 +68,9 @@ REPOS_TEMPLATE = """\
 # https://github.com/me/other-project.git
 """
 BATCH_EXISTS = "{path} exists; give another file, or edit that one."
+NEEDS_SERVE = "orbit batch needs a running orbit serve; start one with orbit serve."
+CLIENT = f"orbit-batch {__version__}"
+"""What ``orbit batch`` greets a control plane as."""
 
 BatchFileArgument = Annotated[
     Path,
@@ -68,6 +95,18 @@ def init(file: BatchFileArgument) -> None:
     typer.echo(f"Wrote {file}; list its repositories in {repos}, then run orbit batch check.")
 
 
+BatchNameArgument = Annotated[
+    str | None,
+    typer.Argument(metavar="NAME", help="The batch to say each repository of.", show_default=False),
+]
+
+
+class _Joined(Connection, Link, Protocol):
+    """A connection to a control plane in another process, closed once done with."""
+
+    async def close(self) -> None: ...
+
+
 def check(file: BatchFileArgument) -> None:
     """Check the batch file FILE and its repository list on this machine, without contacting a
     server, printing each problem on its own line.
@@ -75,6 +114,62 @@ def check(file: BatchFileArgument) -> None:
     Exits with status 0 if there are no errors (warnings are allowed), 1 if there are, or the
     repository list can't be read, and 2 if the batch file can't be read or isn't TOML.
     """
+    spec = _read_checked_spec(file)
+    typer.echo(f"Batch {spec.name}: {len(spec.repos)} repositories, {len(spec.stages)} stages.")
+
+
+def start(
+    ctx: typer.Context,
+    file: BatchFileArgument,
+    state: StateDirOption = None,
+    config_dir: ConfigDirOption = None,
+) -> None:
+    """Start the batch the batch file FILE describes on the orbit serve running here, sending
+    its repository list's entries, checked first on this machine as orbit batch check does, and
+    return once it's accepted.
+
+    Exits with status 0 once the batch is accepted, 1 if the check finds errors, no orbit serve
+    is running or it refuses the batch, and 2 if the batch file can't be read or isn't TOML.
+    """
+    spec = _read_checked_spec(file)
+    client = _join(ctx, state, config_dir)
+    outcome = asyncio.run(_close_after(client, start_batch(client, client, CLIENT, spec)))
+    if isinstance(outcome, Failed):
+        _fail(outcome.message)
+    typer.echo(f"Started batch {spec.name}: {len(spec.repos)} repositories.")
+
+
+def status(
+    ctx: typer.Context,
+    name: BatchNameArgument = None,
+    state: StateDirOption = None,
+    config_dir: ConfigDirOption = None,
+) -> None:
+    """Say how the batches the orbit serve running here keeps stand, a line each; with NAME,
+    that batch's line, then a line for each of its repositories.
+
+    Exits with status 0 once said, and 1 if no orbit serve is running, it can't be asked, or it
+    keeps no batch named NAME.
+    """
+    client = _join(ctx, state, config_dir)
+    batches = asyncio.run(_close_after(client, read_batches(client, client, CLIENT)))
+    if isinstance(batches, Failed):
+        _fail(batches.message)
+    if name is None:
+        lines = word_batches(batches)
+    else:
+        batch = find_batch(batches, name)
+        if batch is None:
+            _fail(word_unknown_batch(name))
+        lines = word_batch_detail(batch)
+    for line in lines:
+        typer.echo(line)
+
+
+def _read_checked_spec(file: Path) -> BatchSpec:
+    """The batch the batch file ``file`` describes, checked with its repository list on this
+    machine, each problem printed on its own line. Exits as :func:`check` says if it can't be
+    read or has errors."""
     with _exit_on(OSError, message=lambda exc: f"Can't read the batch file {file}: {exc}"):
         text = file.read_text()
     spec = _read_spec(file, text)
@@ -83,7 +178,35 @@ def check(file: BatchFileArgument) -> None:
     _say(problems)
     if any(problem.severity == "error" for problem in problems):
         raise typer.Exit(1)
-    typer.echo(f"Batch {spec.name}: {len(spec.repos)} repositories, {len(spec.stages)} stages.")
+    return spec
+
+
+def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _Joined:
+    """The connection to the orbit serve running on the ``state`` directory, joined with the
+    flags in ``ctx`` and what the config directory ``config_dir`` holds.
+
+    Exits with status 1 if none is running, and 2 if it can't be joined, as
+    :func:`_find_running_orbit` and :func:`joined_client` say.
+    """
+    user_config = resolve_config_dir(config_dir, os.environ)
+    found = _find_running_orbit(resolve_state_dir(state, os.environ), user_config)
+    if found is None:
+        _fail(NEEDS_SERVE)
+    return joined_client(found.url, joining_for(ctx, found.files, user_config, None))
+
+
+async def _close_after[T](client: _Joined, asking: Awaitable[T]) -> T:
+    """What ``asking`` gives, with ``client`` closed after."""
+    try:
+        return await asking
+    finally:
+        await client.close()
+
+
+def _fail(message: str) -> NoReturn:
+    """Print ``message`` and exit with status 1."""
+    typer.echo(message, err=True)
+    raise typer.Exit(1)
 
 
 def _read_spec(file: Path, text: str) -> BatchSpec:

@@ -65,14 +65,17 @@ workspace it's on, with that workspace's defaults, rather than the catalog's mer
 was added to version 2, defaulting to none. Each workspace also carries its `mapped_skills`: the
 skills its project's `[[skills]]` entries `use`, in entry order, each once, none for a workspace
 without agents; this was added to version 2 too, defaulting to none. Each session carries its
-state (see [Session state](session-state.md)).
+state (see [Session state](session-state.md)). Last, `batches` lists the batches the server
+keeps, none on a local orbit (see [Batches on the wire](batches.md)); this was added to version 3,
+defaulting to none.
 
 ## The first Attach
 
 `Hello` attaches the connection to nothing, and nothing more reaches it until its first
 `Attach(workspace, session)` (see [Attaching](attaching.md)); every command but `Attach` and the
-control plane's own, `AddWorkspace`, `RemoveWorkspace` and `ListDirectory` (see
-[Workspaces](workspaces.md) and [Browsing the server's directories](browsing.md)) and `Watch`
+control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory` and `StartBatch` (see
+[Workspaces](workspaces.md), [Browsing the server's directories](browsing.md) and
+[Batches on the wire](batches.md)) and `Watch`
 (see [The control-plane stream](control-plane-stream.md)), sent before then is refused with
 `invalid`. The first `Attach` is answered in this order:
 

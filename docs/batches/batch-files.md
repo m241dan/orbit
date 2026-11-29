@@ -13,8 +13,8 @@ covers:
 
 A batch runs one staged goal across many git repositories. You describe it in a TOML batch file
 and a repository list beside it; `orbit batch init` writes a template of both, and
-`orbit batch check` checks them on this machine without contacting a server. (Running a batch
-comes later; see the [batches plan](../plans/00059-feature-batches.md).)
+`orbit batch check` checks them on this machine without contacting a server; `orbit batch start`
+starts one (see [Running batches](running-batches.md)).
 
 ## The batch file
 

@@ -2,3 +2,5 @@
 
 - [Batch files](batch-files.md): the TOML file that describes a batch, its repository list, the
   rules a batch is checked by, and `orbit batch init` and `orbit batch check`.
+- [Running batches](running-batches.md): starting a batch on `orbit serve` with
+  `orbit batch start`, the states of a batch and its repositories, and `orbit batch status`.

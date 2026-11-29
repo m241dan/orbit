@@ -25,7 +25,7 @@ the open session keeps viewing it, whichever that is, until another session is a
 place. From then on the connection gets the events
 of the session it views, its workspace's events that belong to no session, the control plane's
 own (the types in `CONTROL_PLANE_EVENTS`: its `Welcome`, the `Catalog`s, `UsageChanged`,
-`WorkspaceCloning`, and, while it watches the control-plane stream, `AgentsChanged` and
+`WorkspaceCloning`, `BatchesChanged`, and, while it watches the control-plane stream, `AgentsChanged` and
 `UsageTotals`, and its own `DirectoryListing`s), and the answers to its own commands; another
 session's events don't reach it, nor do another workspace's. `Attach` with the open session's id
 views the open session again, live.
