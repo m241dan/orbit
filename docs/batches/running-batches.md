@@ -93,9 +93,10 @@ owns it (`waiting: another orbit owns it`, until this orbit takes it over, as it
 while the workspace's open session, another session, runs work (`waiting: the open session is
 busy`, until it's idle). The Domain rules `can_free_waiting` (the open session going idle, or
 `OwnershipTaken`) and `pick_waiting` (the repositories `waiting` in that workspace, in a `running`
-batch) say which repositories such an event starts again. One being started when the event comes
-may have read the workspace busy before it was freed; once its start ends, it's started again if
-that left it `waiting`, so it doesn't wait for a second event that never comes. Then its session named `batch: <name>` is opened: the open session
+batch) say which repositories such an event starts again. One being started when the event comes,
+served there or not served yet (the Domain rule `pick_freed`), may have read the workspace busy
+before it was freed; once its start ends, it's started again if that left it `waiting`
+(`is_waiting`), so it doesn't wait for a second event that never comes. Then its session named `batch: <name>` is opened: the open session
 already, kept; saved, activated; else made with `NewSession`. The planner is set to `auto` and
 sent the stage, its goal, a blank line and its definition of done:
 
@@ -140,7 +141,8 @@ to the control plane ending, it's logged and the repository frees its place: one
 clone isn't served yet is `failed` and one `running` is `stuck`, each with the error's message
 (such as `The connection to the control plane ended before it answered.`), and one `waiting`, or
 `cloning` with its clone served already (as while its batch session opens), is `queued` again,
-starting over from its served workspace rather than cloning again. When the
+starting over from its served workspace rather than cloning again. The Domain rule
+`free_start` says how it moves, and that one no longer in flight frees no place. When the
 store can't save a change, the runner waits 10 seconds (`RETRY_WAIT`), then tries again what
 that left undone, and again after each further failure, or sooner if it hears anything more
 meanwhile: a repository still `queued`, as when the store can't save its first change, is

@@ -17,7 +17,6 @@ from orbit.agent.application.ports import BatchStore, StoreFailed
 from orbit.agent.application.workspace_source import WorkspaceSource
 from orbit.agent.domain.batch_file import PathFacts, list_named_paths
 from orbit.agent.domain.batches import (
-    IN_FLIGHT,
     Carry,
     Hold,
     can_free_waiting,
@@ -33,10 +32,12 @@ from orbit.agent.domain.batches import (
     find_repo,
     find_served,
     find_workspace,
+    free_start,
     hold_repo,
     hold_stopped,
     is_depth_lost,
     is_relaunched,
+    is_waiting,
     list_added,
     list_held_paths,
     mark_cloning,
@@ -48,6 +49,7 @@ from orbit.agent.domain.batches import (
     move_repo,
     pick_carried,
     pick_ended,
+    pick_freed,
     pick_lost,
     pick_starts,
     pick_waiting,
@@ -533,17 +535,14 @@ class BatchRunner:
 
     async def _retry(self, workspace_id: str) -> None:
         """Start again each repository of a running batch waiting in the workspace
-        ``workspace_id``, as :func:`pick_waiting` says, and note those being started that may be
-        in it, as one may find it busy from what it read before it was freed, and be left
-        waiting once its start ends."""
+        ``workspace_id``, as :func:`pick_waiting` says, and note those being started it may
+        affect, as :func:`pick_freed` says."""
         for batch in await self._batches.list_batches():
             for progress in pick_waiting(batch, workspace_id):
                 self._launch(batch, progress)
+            starting = {entry for name, entry in self._jobs if name == batch.name}
             self._freed |= {
-                (batch.name, progress.repo)
-                for progress in batch.repos
-                if (batch.name, progress.repo) in self._jobs
-                and progress.workspace_id in (workspace_id, None)
+                (batch.name, entry) for entry in pick_freed(batch, starting, workspace_id)
             }
 
     async def _retry_freed(self) -> None:
@@ -553,7 +552,7 @@ class BatchRunner:
         self._freed -= ended
         for key in ended:
             batch, progress = await self._find(key)
-            if batch is not None and progress is not None and _is_waiting(batch, progress):
+            if batch is not None and progress is not None and is_waiting(batch, progress):
                 self._launch(batch, progress)
 
     async def _note_ending(self, heard: _Ended) -> None:
@@ -647,14 +646,14 @@ class BatchRunner:
         return "freed"
 
     async def _free(self, key: _Key, reason: str) -> _Place:
-        """End the span of the stage the repository ``key`` runs, if any, and, if it's in
-        flight, move it as :func:`fail_start` says, for ``reason``: whether that freed its
-        place; held, logged, noted and tried again later, as :meth:`_retry_later` says, if that
-        can't be saved."""
+        """End the span of the stage the repository ``key`` runs, if any, and, if
+        :func:`free_start` frees its place, move it as :func:`fail_start` says, for ``reason``:
+        whether that freed its place; held, logged, noted and tried again later, as
+        :meth:`_retry_later` says, if that can't be saved."""
         self._end_span(key, "failed")
         try:
             _, progress = await self._find(key)
-            if progress is None or progress.state not in IN_FLIGHT:
+            if progress is None or free_start(progress, reason) is None:
                 return "held"
             await self._move(key, partial(fail_start, reason=reason))
         except StoreFailed as exc:
@@ -825,13 +824,6 @@ class BatchRunner:
         if span is not None:
             span.set(**{"orbit.batch.outcome": outcome})
             span.end()
-
-
-def _is_waiting(batch: BatchSummary, progress: RepoProgress) -> bool:
-    """Whether the repository ``progress`` is of waits in ``batch``, to start again once its
-    workspace is freed, as :func:`pick_waiting` says."""
-    workspace_id = progress.workspace_id
-    return workspace_id is not None and progress in pick_waiting(batch, workspace_id)
 
 
 def _list_keys(noted: Mapping[_Key, object], name: str) -> list[_Key]:

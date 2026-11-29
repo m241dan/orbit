@@ -18,12 +18,15 @@ from orbit.agent.domain.batches import (
     end_stage,
     fail_start,
     find_add_failure,
+    free_start,
     hold_repo,
     is_relaunched,
+    is_waiting,
     mark_served,
     move_repo,
     name_batch_session,
     pick_ended,
+    pick_freed,
     pick_starts,
     pick_waiting,
     put_repo,
@@ -257,6 +260,24 @@ def test_a_start_failing_without_a_message_says_it_failed() -> None:
     assert fail_start(progress("/a", "running"), "") == progress("/a", "stuck", START_FAILED)
 
 
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (progress("/a", "cloning"), progress("/a", "failed", "gone")),
+        (progress("/a", "running"), progress("/a", "stuck", "gone")),
+        (progress("/a", "waiting", SESSION_BUSY), progress("/a")),
+        (progress("/a"), None),
+        (progress("/a", "done", stage=1), None),
+        (progress("/a", "stuck", "x"), None),
+        (progress("/a", "failed", "x"), None),
+    ],
+)
+def test_a_failed_start_frees_a_place_only_for_a_repository_in_flight(
+    before: RepoProgress, after: RepoProgress | None
+) -> None:
+    assert free_start(before, "gone") == after
+
+
 def _changed(*, active: bool, state: SessionState) -> SessionStateChanged:
     return SessionStateChanged(session="today", active=active, state=state, viewers=0)
 
@@ -296,6 +317,36 @@ def test_the_repositories_waiting_in_a_workspace_are_picked_to_start_again() -> 
 def test_a_batch_not_running_picks_none_waiting(state: BatchState) -> None:
     waiting = _served(progress("/a", "waiting", SESSION_BUSY), "one")
     assert pick_waiting(batch(waiting, state=state), "one") == ()
+
+
+@pytest.mark.parametrize(
+    ("repo", "state", "waits"),
+    [
+        (_served(progress("/a", "waiting", SESSION_BUSY), "one"), "running", True),
+        (progress("/a", "waiting", SESSION_BUSY), "running", False),
+        (_served(progress("/a", "running"), "one"), "running", False),
+        (_served(progress("/a", "waiting", SESSION_BUSY), "one"), "stopped", False),
+    ],
+)
+def test_a_repository_waits_only_when_served_waiting_in_a_running_batch(
+    repo: RepoProgress, state: BatchState, waits: bool
+) -> None:
+    assert is_waiting(batch(repo, state=state), repo) == waits
+
+
+@pytest.mark.parametrize(
+    ("repo", "starting", "freed"),
+    [
+        (_served(progress("/a", "running"), "one"), ("/a",), ["/a"]),
+        (progress("/a", "cloning"), ("/a",), ["/a"]),
+        (_served(progress("/a", "running"), "two"), ("/a",), []),
+        (_served(progress("/a", "running"), "one"), (), []),
+    ],
+)
+def test_a_freed_workspace_may_affect_the_repositories_being_started_in_it_or_unserved(
+    repo: RepoProgress, starting: tuple[str, ...], freed: list[str]
+) -> None:
+    assert list(pick_freed(batch(repo), starting, "one")) == freed
 
 
 _REPOSITORY = PathFacts(kind="repository", resolved="/src/one")

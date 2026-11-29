@@ -233,11 +233,18 @@ def mark_running(progress: RepoProgress) -> RepoProgress:
 
 
 def fail_start(progress: RepoProgress, reason: str) -> RepoProgress:
+    """``progress`` once starting its repository failed partway, saying ``reason``, as
+    :func:`free_start` moves it; in any state not in flight, nothing changes."""
+    moved = free_start(progress, reason)
+    return progress if moved is None else moved
+
+
+def free_start(progress: RepoProgress, reason: str) -> RepoProgress | None:
     """``progress`` once starting its repository failed partway, saying ``reason`` (or
     :data:`START_FAILED` if that's blank), freeing the place it took: a clone not yet served
     failed, a stage stuck, as its planner may not have it, and a repository waiting, or cloned
-    and served already, queued again, to start from its workspace; in any other state, nothing
-    changes."""
+    and served already, queued again, to start from its workspace; none in any state not in
+    flight, as that takes no place to free."""
     words = reason or START_FAILED
     match progress.state:
         case "cloning":
@@ -247,7 +254,7 @@ def fail_start(progress: RepoProgress, reason: str) -> RepoProgress:
         case "waiting":
             return _requeue(progress)
         case _:
-            return progress
+            return None
 
 
 def _fail_clone(progress: RepoProgress, reason: str) -> RepoProgress:
@@ -395,6 +402,27 @@ def pick_waiting(batch: BatchSummary, workspace_id: str) -> tuple[RepoProgress, 
         repo
         for repo in batch.repos
         if repo.state == "waiting" and repo.workspace_id == workspace_id
+    )
+
+
+def is_waiting(batch: BatchSummary, progress: RepoProgress) -> bool:
+    """Whether the repository ``progress`` is of waits in ``batch``, to start again once its
+    workspace is freed, as :func:`pick_waiting` says."""
+    workspace_id = progress.workspace_id
+    return workspace_id is not None and progress in pick_waiting(batch, workspace_id)
+
+
+def pick_freed(
+    batch: BatchSummary, starting: Collection[str], workspace_id: str
+) -> tuple[str, ...]:
+    """The entries of ``batch``'s repositories being started, among ``starting``, that the
+    workspace ``workspace_id`` being freed may affect: those served there, or not served yet,
+    as they may yet be added as it, since one may find it busy from what it read before it was
+    freed, and be left waiting once its start ends."""
+    return tuple(
+        repo.repo
+        for repo in batch.repos
+        if repo.repo in starting and repo.workspace_id in (workspace_id, None)
     )
 
 
