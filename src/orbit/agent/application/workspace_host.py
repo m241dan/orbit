@@ -1159,11 +1159,12 @@ class WorkspaceHost:
 
     async def hold_auto(self, session: str) -> None:
         """Disarm the auto wake-up of the session ``session``, if it's the open one, as
-        ``ctrl+s`` does, but leave the work running in it to finish, saving the session: the
-        batch runner stops a batch so. Nothing once closing."""
+        ``ctrl+s`` does, until its planner hears a message, so a planner turn running arms none
+        either, but leave the work running in it to finish, saving the session: the batch
+        runner stops a batch so. Nothing once closing."""
         if self._closing or session != self._keeper.id:
             return
-        await self._autopilot.hold()
+        await self._autopilot.stop()
 
     def check_addressed(self, connection: SessionConnection, session: str | None) -> None:
         """Refuse a command for ``session``, if it names one, unless it's the session

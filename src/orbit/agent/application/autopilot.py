@@ -45,6 +45,7 @@ from orbit.agent.domain.autopilot import (
     mark_done,
     run_goal,
     settle_carried,
+    stop_goal,
     wait_carried,
     word_accepted,
     word_done,
@@ -139,8 +140,8 @@ class Autopilot:
     which accepts them with its own, or fails otherwise, which leaves them. One wait at a time:
     a turn cut off again replaces it, and a planner turn that ends otherwise ends it, and drops
     a turn carrying on that a busy lane or a halt keeps waiting in the planner's line, saying
-    so, as it was said to be carrying on; a message to the planner cancels it, as does
-    :meth:`hold`, saying so, both keeping the drafts and the summary remembered, and
+    so, as it was said to be carrying on; a message to the planner cancels it, as do
+    :meth:`hold` and :meth:`stop`, saying so, all keeping the drafts and the summary remembered, and
     :meth:`note_cancelled`, which ends it as a cancelled turn; :meth:`drop`, a reset of the
     planner's conversation, a depth changed away from ``auto`` and :meth:`close` drop it, with
     the drafts and the summary remembered.
@@ -151,12 +152,13 @@ class Autopilot:
     waking it. Auto stops instead, saying why, after a phase that landed nothing, after
     :data:`PHASE_CAP` phases in a row with no message to the planner, and after a wake-up turn
     that completed planning nothing without marking the goal done; the next turn to have drafts
-    accepted arms the wake-up again. :meth:`hold` disarms the wake-up, a message to the planner
-    after the goal was marked done starts a new goal, and :meth:`drop`, a reset of the planner's
-    conversation and a depth changed away from ``auto`` forget the goal.
+    accepted arms the wake-up again. :meth:`hold` disarms the wake-up, :meth:`stop` disarms it
+    and arms none until the planner hears a message, a message to the planner after the goal
+    was marked done starts a new goal, and :meth:`drop`, a reset of the planner's conversation
+    and a depth changed away from ``auto`` forget the goal.
 
-    Its :attr:`state` is saved with the session, after each auto turn, each idle decision and
-    :meth:`hold` too, and :meth:`restore`d
+    Its :attr:`state` is saved with the session, after each auto turn, each idle decision,
+    :meth:`hold` and :meth:`stop` too, and :meth:`restore`d
     as the session reopens, starting nothing: the wake-up is held until the session runs again,
     as :meth:`note_run` says or a turn's drafts are accepted, and :meth:`close` holds it too, so
     the session saved as orbit closes keeps the goal."""
@@ -246,7 +248,18 @@ class Autopilot:
     async def hold(self) -> None:
         """Cancel the wait and disarm the wake-up, as the user stops the work, saying so if
         there was a wait, and save the session with the wake-up disarmed."""
-        self._goal = disarm_goal(self._goal)
+        await self._hold(disarm_goal(self._goal))
+
+    async def stop(self) -> None:
+        """Cancel the wait and disarm the wake-up, as :meth:`hold` does, as the batch the
+        session runs in stops, and arm none for the tasks accepted from then on, such as those of
+        a planner turn running, until the planner hears a message, such as the batch's resume."""
+        await self._hold(stop_goal(self._goal))
+
+    async def _hold(self, goal: Goal) -> None:
+        """Cancel the wait, the goal going on as ``goal``, saying so if there was a wait, and
+        save the session."""
+        self._goal = goal
         if self._forget():
             await self._parts.post(Notice(message=CARRY_ON_CANCELLED_NOTE))
         await self._parts.save()

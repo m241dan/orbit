@@ -31,6 +31,7 @@ from orbit.agent.domain.autopilot import (
     refuse_finish_goal,
     reopen_auto,
     run_goal,
+    stop_goal,
     word_done,
     word_phase,
     word_stopped,
@@ -159,6 +160,26 @@ def test_arming_adds_the_tasks_each_once_in_order() -> None:
 def test_disarming_clears_the_armed_tasks_and_keeps_the_phases_and_summary() -> None:
     goal = Goal(finished=4, armed=("1", "2"), summary="Built.")
     assert disarm_goal(goal) == Goal(finished=4, summary="Built.")
+
+
+def test_stopping_the_goal_disarms_it_and_arms_nothing_accepted_after() -> None:
+    stopped = stop_goal(Goal(finished=4, armed=("1",), summary="Built."))
+    assert arm_goal(stopped, ["2"]) == Goal(finished=4, summary="Built.", hold="until_message")
+
+
+def test_a_stopped_goal_stays_held_as_the_session_runs() -> None:
+    stopped = stop_goal(Goal(1))
+    assert run_goal(stopped) == stopped
+
+
+def test_a_stopped_goal_is_armed_again_once_the_planner_hears_a_message() -> None:
+    released = hear_message(stop_goal(Goal(1, in_a_row=1, armed=("1",))))
+    assert arm_goal(released, ["2"]) == Goal(1, armed=("2",))
+
+
+def test_a_message_leaves_a_goal_held_until_the_session_runs_held() -> None:
+    held = hold_goal(Goal(1, armed=("1",)))
+    assert hear_message(held) == held
 
 
 LIMITED = RuntimeStop("claude", Failure("usage_limit"), "Claude")

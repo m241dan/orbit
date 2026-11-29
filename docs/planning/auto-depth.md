@@ -153,6 +153,10 @@ runaway run](#stopping-a-runaway-run)).
 
 - `ctrl+s` disarms the wake-up; the next `auto` turn that accepts drafts arms it again, and the
   phase count carries on.
+- Stopping the [batch](../batches/running-batches.md) the session runs in disarms the wake-up
+  until the planner hears a message, such as the batch's resume: drafts accepted meanwhile, such
+  as those of a planner turn running as the batch stopped, still run but arm nothing. The hold
+  isn't saved, and nothing it kept from being armed is either.
 - Changing the depth away from `auto` and resetting the planner's conversation forget the goal:
   nothing is armed, and phases count from 1 again. Switching sessions and quitting save it with
   the session instead.

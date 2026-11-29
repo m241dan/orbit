@@ -280,7 +280,8 @@ starting it again at once would only fail again."""
 class BatchHosts(Protocol):
     """What the batch runner asks of the workspace hosts directly, outside any connection: the
     open session of each workspace served, and disarming a session's auto wake-up as ``ctrl+s``
-    does, leaving its work running, which no command does."""
+    does, until its planner hears a message, leaving its work running, which no command
+    does."""
 
     def list_open_sessions(self) -> dict[str, str]: ...
 
@@ -366,10 +367,11 @@ class BatchRunner:
 
     async def stop(self, name: str, mode: BatchStopMode) -> None:
         """Stop the batch ``name``, as :func:`stop_batch` says, then disarm the auto wake-up of
-        the batch session of each of its running repositories, leaving its phase to finish, and,
-        with ``mode`` ``now``, cancel the task run and the planner's turn there too, as
-        ``CancelTurn`` does. Raises :class:`Refused`, coded ``unknown``, if there's no batch
-        ``name``, and :class:`StoreFailed` when the store can't keep it."""
+        the batch session of each of its running repositories until its planner hears a message,
+        as the resume's, leaving its phase to finish, and, with ``mode`` ``now``, cancel the task
+        run and the planner's turn there too, as ``CancelTurn`` does. Raises :class:`Refused`,
+        coded ``unknown``, if there's no batch ``name``, and :class:`StoreFailed` when the store
+        can't keep it."""
         _, batch = await self._batches.change(name, stop_batch)
         for workspace_id, session in self._list_sessions(batch):
             await self._hosts.hold_auto(workspace_id, session)

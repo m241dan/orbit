@@ -211,9 +211,10 @@ PlannerTurn = Literal["prompted", "wake_up"]
 """The planner turn the goal waits on: a ``wake_up`` turn, as a phase finished, or one
 ``prompted`` otherwise."""
 
-GoalHold = Literal["live", "until_run"]
-"""Whether the goal's wake-up is ``live``, or held ``until_run``, as the session it was saved with
-was reopened or orbit is closing, until the session runs again."""
+GoalHold = Literal["live", "until_run", "until_message"]
+"""Whether the goal's wake-up is ``live``, held ``until_run``, as the session it was saved with
+was reopened or orbit is closing, until the session runs again, or held ``until_message``, as the
+batch it runs in was stopped, until the planner hears a message, such as the batch's resume."""
 
 CarryOnStage = Literal["none", "waiting"]
 """Where the wait to carry on a planner turn a usage limit or an outage cut off stands: its wait
@@ -282,7 +283,7 @@ class Goal:
     of them ``in_a_row`` since the user's last message or auto's last stop, the tasks auto
     accepted that the next wake-up waits for, ``armed``, in order, the ``summary`` the planner
     marked the goal done with, if it did, the planner ``turn`` it waits on, and whether its
-    wake-up is ``hold``, held until the session runs again."""
+    wake-up is ``hold``, held until the session runs again or the planner hears a message."""
 
     finished: int = 0
     in_a_row: int = 0
@@ -343,7 +344,10 @@ def reopen_auto(state: AutoState) -> AutoState:
 
 def arm_goal(goal: Goal, task_ids: Sequence[str]) -> Goal:
     """``goal`` once auto accepted ``task_ids``, the next wake-up waiting for them too, and no
-    longer held if any were accepted, as the session runs again."""
+    longer held until the session runs again if any were accepted, as it runs again; a goal
+    held until the planner hears a message arms nothing, as its batch was stopped."""
+    if goal.hold == "until_message":
+        return goal
     armed = tuple(dict.fromkeys((*goal.armed, *task_ids)))
     return replace(goal, armed=armed, hold="live" if task_ids else goal.hold)
 
@@ -355,14 +359,22 @@ def hold_goal(goal: Goal) -> Goal:
 
 
 def run_goal(goal: Goal) -> Goal:
-    """``goal`` once the session runs again: its wake-up no longer held."""
-    return replace(goal, hold="live")
+    """``goal`` once the session runs again: its wake-up no longer held until it does, still
+    held until the planner hears a message if it was."""
+    return replace(goal, hold="live") if goal.hold == "until_run" else goal
 
 
 def disarm_goal(goal: Goal) -> Goal:
     """``goal`` once the user stopped the work: no wake-up armed, the phase count and summary
     carrying on."""
     return replace(goal, armed=())
+
+
+def stop_goal(goal: Goal) -> Goal:
+    """``goal`` once the batch it runs in was stopped: no wake-up armed, nor armed by the tasks
+    auto accepts from then on, until the planner hears a message, the phase count and summary
+    carrying on."""
+    return replace(goal, armed=(), hold="until_message")
 
 
 def mark_done(goal: Goal, turn: EndedTurn, decision: AutoDecision, carried: CarriedTurns) -> Goal:
@@ -377,12 +389,13 @@ def mark_done(goal: Goal, turn: EndedTurn, decision: AutoDecision, carried: Carr
 
 
 def hear_message(goal: Goal) -> Goal:
-    """``goal`` once the user messaged the planner: a new goal if this one was marked done, or
-    this one with no phases in a row and no wake-up turn awaited, as the message's turn runs
-    first."""
+    """``goal`` once the user, or the batch it runs in, messaged the planner: a new goal if this
+    one was marked done, or this one with no phases in a row and no wake-up turn awaited, as the
+    message's turn runs first, no longer held until a message if it was."""
     if goal.summary is not None:
         return Goal()
-    return replace(goal, in_a_row=0, turn="prompted")
+    hold = "live" if goal.hold == "until_message" else goal.hold
+    return replace(goal, in_a_row=0, turn="prompted", hold=hold)
 
 
 def stop_auto(outcome: StopOutcome, phases: int) -> StopAuto:

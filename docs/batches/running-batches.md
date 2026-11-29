@@ -167,7 +167,10 @@ phases finish.`: no queued repository starts, a repository being started when it
 `queued` again once its workspace is served (one being added or cloned again as the batch is
 resumed included), and no next stage is sent. For each `running`
 repository, the runner disarms its batch session's auto wake-up, as `ctrl+s` does, but leaves the
-work running there: its tasks run on and land, and the planner isn't woken for another phase. A
+work running there: its tasks run on and land, and the planner isn't woken for another phase.
+The wake-up stays disarmed until the planner hears a message, such as the resume's below, so a
+planner turn running as the batch stops, as each phase opens with one, still has its drafts
+accepted and run, but they arm no wake-up (`stop_goal` in `orbit.agent.domain.autopilot`). A
 stage that ends `done` while the batch is stopped leaves its repository `queued` at the next
 stage, which is sent once the batch is resumed. `orbit batch stop <name> --now` also cancels the
 work in those sessions, the task run and any planner turn, as `CancelTurn` does for each lane

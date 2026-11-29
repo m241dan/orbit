@@ -46,7 +46,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from orbit.protocol.batches import BatchSpec, BatchState, BatchSummary, RepoProgress, RepoState
-from tests.agent_fakes import HELLO, Call, attach_to
+from tests.agent_fakes import HELLO, Call, attach_to, claims_done, proposes_two
 from tests.batch_fakes import STAGES, FakeBatchStore
 from tests.batch_runner_fakes import (
     AgentSource,
@@ -60,7 +60,7 @@ from tests.batch_runner_fakes import (
 from tests.connection_helpers import say, taken
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import payloads, welcomed, workspace
-from tests.waiting import eventually_awaited
+from tests.waiting import eventually, eventually_awaited
 
 WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 ACCEPTED = CommandAccepted(command_id="ask")
@@ -234,6 +234,78 @@ async def test_resuming_a_stopped_batch_has_its_running_planners_carry_on() -> N
     assert outcome == ACCEPTED
     assert (batch.state, states(batch)) == ("running", ["running"])
     assert RESUMED in source.launchers["one"].launches[1].prompt
+
+
+class DraftingSource(GatedSource):
+    """A :class:`GatedSource` whose planners' first turns, once ``planned`` is set, propose two
+    drafts, and whose coders claim their tasks done."""
+
+    def make(self, name: str) -> WorkspaceHost:
+        host = super().make(name)
+        launcher = self.launchers[name]
+        launcher.planner_turns = [self._draft, *launcher.planner_turns[1:]]
+        launcher.scripts = [claims_done] * 4
+        return host
+
+    async def _draft(self, call: Call) -> TurnEndReason:
+        await self.planned.wait()
+        return await proposes_two(call)
+
+
+def planner_prompts(source: AgentSource, workspace_id: str) -> list[str]:
+    """The prompts of the planner turns in ``workspace_id``, in order."""
+    launches = source.launchers[workspace_id].launches
+    return [launch.prompt for launch in launches if launch.agent.role == PLANNER]
+
+
+async def landed(running: Running, workspace_id: str, count: int) -> bool:
+    """Whether ``count`` tasks have landed in the open session of ``workspace_id``."""
+    snapshot = await running.snapshot(workspace_id)
+    return [task.status for task in snapshot.tasks] == ["completed"] * count
+
+
+async def stopped_mid_turn(source: DraftingSource) -> Running:
+    """A control plane running a batch over ``one``, stopped as its planner's first turn ran,
+    which then proposed two drafts, accepted and landed."""
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: states(batch) == ["running"])
+    await asyncio.wait_for(launched(source.launchers["one"]), 5)
+    await running.ask(StopBatch(name="bug-sweep", mode="finish"))
+    source.planned.set()
+    await eventually_awaited(partial(landed, running, "one", 2))
+    await eventually_awaited(partial(idle, running.host("one")))
+    await quiet_within(0.5)
+    return running
+
+
+async def test_a_batch_stopped_mid_turn_lands_its_drafts_and_wakes_no_planner() -> None:
+    source = DraftingSource()
+    running = await stopped_mid_turn(source)
+    prompts = planner_prompts(source, "one")
+    armed_after = armed(running.host("one"))
+    await running.close()
+
+    assert len(prompts) == 1
+    assert message(0) in prompts[0]
+    assert armed_after == ()
+
+
+async def test_resuming_a_batch_stopped_mid_turn_wakes_its_planner_to_carry_on() -> None:
+    source = DraftingSource()
+    running = await stopped_mid_turn(source)
+    launcher = source.launchers["one"]
+    launcher.planner_turns = [proposes_two, *launcher.planner_turns]
+
+    await running.ask(ResumeBatch(name="bug-sweep"))
+    await eventually_awaited(partial(landed, running, "one", 4))
+    await eventually(lambda: len(planner_prompts(source, "one")) == 3)
+    prompts = planner_prompts(source, "one")
+    await running.close()
+
+    assert RESUMED in prompts[1]
+    assert "has finished." in prompts[2]
 
 
 async def test_a_store_failing_as_the_runner_carries_the_batches_on_is_logged(
