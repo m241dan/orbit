@@ -14,6 +14,7 @@ from orbit.tui.view.opening import Hosts, Opening, OpeningHost, lists_catalog
 from orbit.tui.view.session_picker import StartupPick
 
 ATTACH = Attach(workspace="w", session="now")
+BATCH_ATTACH = Attach(workspace="w", session="batch")
 OPEN_WITH = RunTasks()
 CATALOG = Catalog(
     workspaces=(
@@ -47,6 +48,7 @@ class FakeSessions:
         self.attach = attach
         self.send = send
         self.joined: list[str] = []
+        self.attached: list[tuple[Attach, StartupPick | None]] = []
         self.opened: list[tuple[StartupPick | None, str | None]] = []
 
     async def attach_active(self) -> bool:
@@ -55,6 +57,10 @@ class FakeSessions:
     async def join(self, workspace: str) -> bool:
         self.joined.append(workspace)
         return await self.attach_active()
+
+    async def attach_session(self, attach: Attach, startup: StartupPick | None = None) -> bool:
+        self.attached.append((attach, startup))
+        return await self.send(attach)
 
     def open(self, startup: StartupPick | None = None, workspace: str | None = None) -> None:
         self.opened.append((startup, workspace))
@@ -172,6 +178,28 @@ async def test_a_workspace_picked_later_opens_its_session_picker() -> None:
     await opener.open_workspace("w", startup=False)
     assert sessions.opened == [(None, "w")]
     assert sent.commands == []
+
+
+async def test_a_batch_session_picked_at_startup_is_attached_to_then_opened_with_once() -> None:
+    opener, sent, sessions, _ = host(linked=True)
+    await opener.attach_session(BATCH_ATTACH, startup=True)
+    await opener.open_workspace("w", startup=True)
+    assert sessions.attached == [(BATCH_ATTACH, "resume")]
+    assert sent.commands == [BATCH_ATTACH, OPEN_WITH, ATTACH]
+
+
+async def test_a_failed_attach_to_the_batch_session_picked_sends_no_opening_command() -> None:
+    opener, sent, _, _ = host(linked=True)
+    sent.failing.add(BATCH_ATTACH.type)
+    await opener.attach_session(BATCH_ATTACH, startup=True)
+    assert sent.commands == [BATCH_ATTACH]
+
+
+async def test_a_batch_session_picked_later_is_attached_to_without_the_opening_command() -> None:
+    opener, sent, sessions, _ = host(linked=True)
+    await opener.attach_session(BATCH_ATTACH, startup=False)
+    assert sessions.attached == [(BATCH_ATTACH, None)]
+    assert sent.commands == [BATCH_ATTACH]
 
 
 def test_in_process_the_first_catalog_shown_opens_the_session_picker_once() -> None:

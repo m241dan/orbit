@@ -68,7 +68,7 @@ class Navigation:
         """Open the session picker of the ``workspace`` picked, as the opening says, or view
         the batch session picked."""
         if isinstance(workspace, Attach):
-            await self.place.attach_session(workspace)
+            await self.opening.attach_session(workspace, startup)
         else:
             await self.opening.open_workspace(workspace, startup)
 

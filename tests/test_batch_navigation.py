@@ -7,6 +7,7 @@ from orbit.protocol import (
     BatchesChanged,
     Catalog,
     CommandRefused,
+    RunTasks,
     SessionRef,
     SessionSummary,
     WorkspaceEntry,
@@ -208,3 +209,59 @@ async def test_picking_a_batch_session_in_the_workspace_viewed_stays_there() -> 
     await navigation.place.attach_session(Attach(workspace="W1", session="s1"))
     assert changes(backend) == [Attach(workspace="W1", session="s1")]
     assert modals.moves == moves
+
+
+async def test_a_batch_session_picked_at_startup_sends_the_opening_command_once() -> None:
+    opening = Opening(command=RunTasks(), repository="/src/three")
+    navigation, modals, backend = navigating(opening, linked=True)
+    await fed(navigation, modals, backend, SERVED)
+    picker = modals.workspaces
+    assert picker is not None
+    (await batch_open(modals, picker)).choose(0)
+    await modals.settle()
+    assert changes(backend) == [Attach(workspace="W1", session="s1"), RunTasks()]
+    navigation.workspaces.lost()
+    await modals.settle()
+    again = modals.workspaces
+    assert again is not None
+    await again.choose(0)
+    await modals.settle()
+    assert changes(backend)[2:] == [Attach(workspace="W3", session="t3")]
+
+
+async def test_a_refused_batch_attach_at_startup_reopens_the_session_picker_at_startup() -> None:
+    opening = Opening(command=RunTasks(), repository="/src/three")
+    navigation, modals, backend = navigating(opening, linked=True)
+    await fed(navigation, modals, backend, SERVED)
+    picker = modals.workspaces
+    assert picker is not None
+    (await batch_open(modals, picker)).choose(0)
+    await modals.settle()
+    command_id = backend.sent[-2].command_id
+    refusal = CommandRefused(command_id=command_id, code="busy", message="Busy")
+    await fed(navigation, modals, backend, refusal)
+    assert modals.sessions is not None
+    assert modals.sessions.startup
+    assert modals.sessions.resume
+
+
+async def test_a_batch_session_picked_later_sends_no_opening_command() -> None:
+    opening = Opening(command=RunTasks(), repository="/src/three")
+    navigation, modals, backend = navigating(opening, linked=True)
+    await fed(navigation, modals, backend, SERVED)
+    first = modals.workspaces
+    assert first is not None
+    await first.choose(0)
+    await modals.settle()
+    navigation.workspaces.open()
+    await modals.settle()
+    picker = modals.workspaces
+    assert picker is not None
+    (await batch_open(modals, picker)).choose(0)
+    await modals.settle()
+    assert changes(backend)[2:] == [Attach(workspace="W1", session="s1")]
+    command_id = backend.sent[-1].command_id
+    refusal = CommandRefused(command_id=command_id, code="busy", message="Busy")
+    await fed(navigation, modals, backend, refusal)
+    assert modals.sessions is not None
+    assert not modals.sessions.startup

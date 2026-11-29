@@ -74,7 +74,10 @@ whose workspace has a `batch: <name>` session closes the pickers, moves the chat
 and attaches to that session, as picking it in the
 [session picker](../sessions/session-picker.md) does: read-only, with the offer to make it the
 active session, when it isn't the workspace's active session, and a refusal opens that workspace's
-session picker saying why. On a repository without one, such as one `queued`, `cloning`, or
+session picker saying why. When the workspace picker was open at startup, or after the chat lost
+its workspace, this is the startup pick: once the attach is sent, the command orbit was started
+with (such as `orbit run`'s) goes out, only once, and a refusal opens the session picker as at
+startup, where `esc` quits orbit. On a repository without one, such as one `queued`, `cloning`, or
 `failed` before it was served, nothing is sent and the line under the list says
 `Not started yet.`
 

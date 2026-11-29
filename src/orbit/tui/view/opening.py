@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from orbit.protocol import Catalog, Command, Event
+from orbit.protocol import Attach, Catalog, Command, Event
 from orbit.tui.view.session_picker import StartupPick
 
 
@@ -35,6 +35,8 @@ class Sessions(Protocol):
     async def attach_active(self) -> bool: ...
 
     async def join(self, workspace: str) -> bool: ...
+
+    async def attach_session(self, attach: Attach, startup: StartupPick | None = None) -> bool: ...
 
     def open(self, startup: StartupPick | None = None, workspace: str | None = None) -> None: ...
 
@@ -94,6 +96,15 @@ class OpeningHost:
             await self._open_on(self._sessions.join(workspace))
             return
         self._sessions.open("resume" if startup else None, workspace)
+
+    async def attach_session(self, attach: Attach, startup: bool) -> None:
+        """View the batch session ``attach`` names; at ``startup``, a refusal opens its
+        workspace's session picker as at startup, and the command to open with is sent once the
+        attach is."""
+        if startup:
+            await self._open_on(self._sessions.attach_session(attach, "resume"))
+            return
+        await self._sessions.attach_session(attach)
 
     def catalog_shown(self) -> None:
         """In process, open the session picker on the first catalog shown, if the app picks

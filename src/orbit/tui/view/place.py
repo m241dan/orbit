@@ -314,19 +314,20 @@ class Place:
 
         picker = self._view.open_picker(sessions, viewing, startup, chosen)
 
-    async def attach_session(self, attach: Attach) -> None:
-        """View the session ``attach`` names, as picking it in its workspace's session picker
-        does: moving to that workspace, read-only unless it's the active session there, or back
-        where this frontend was if that fails to send; a refusal opens that workspace's session
-        picker, saying why. Nothing for the session viewed."""
+    async def attach_session(self, attach: Attach, startup: StartupPick | None = None) -> bool:
+        """Whether viewing the session ``attach`` names was sent, as picking it in its
+        workspace's session picker does: moving to that workspace, read-only unless it's the
+        active session there, or back where this frontend was if that fails to send; a refusal
+        opens that workspace's session picker, saying why, at ``startup`` if given. Nothing is
+        sent for the session viewed."""
         workspace = attach.workspace
         if workspace == self.workspace and attach.session == self.attached:
-            return
+            return False
         sessions = self._catalog.sessions(workspace)
         was = None if workspace == self.workspace else self._move(workspace)
-        refused = Awaited(why=lambda why: self._pick_refused(why, None, workspace))
+        refused = Awaited(why=lambda why: self._pick_refused(why, startup, workspace))
         with action("pick_session"):
-            await self._send_choice((attach,), sessions, refused, was)
+            return await self._send_choice((attach,), sessions, refused, was)
 
     def _pick_refused(self, why: str, startup: StartupPick | None, workspace: str | None) -> None:
         """Show ``why`` a pick was refused in the picker, opening it again as it was opened, at
@@ -343,10 +344,10 @@ class Place:
         sessions: Sequence[SessionSummary],
         awaited: Awaited,
         was: _Spot | None = None,
-    ) -> None:
+    ) -> bool:
         """Send the commands of the user's ``choice`` among ``sessions``, each awaited as
         ``awaited`` says, until one fails to send; if the first does, go back to where this
-        frontend ``was``, if it moved."""
+        frontend ``was``, if it moved. Returns whether they were all sent."""
         # Before sending, as the view may come back before sending returns.
         self._offering = viewed_only(choice, sessions)
         for command in choice:
@@ -354,8 +355,9 @@ class Place:
                 self._offering = None
                 if was is not None:
                     self._be(was)
-                return
+                return False
             was = None  # On the workspace moved to once attached there.
+        return True
 
     def _refresh(self) -> None:
         """Show the sessions in the picker, if it's shown: of the workspace it lists, with its
