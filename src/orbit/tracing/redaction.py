@@ -1,0 +1,99 @@
+"""Redaction and cutting for telemetry text: secrets replaced by ``[redacted:<kind>]``, and long
+text cut to its head and tail around a marker naming how much was cut.
+
+Standard library only, like the rest of ``orbit.tracing``.
+"""
+
+import re
+from collections.abc import Mapping
+from functools import reduce
+
+# Known secrets shorter than this are left in the text, so a short header value can't blank
+# common words.
+_SHORTEST_SECRET = 8
+
+# Prefix-anchored patterns only: shape or entropy rules would blank the SHAs and UUIDs an
+# analyser needs. ``sk-ant-`` comes before ``sk-`` so an Anthropic key is named as one.
+_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"sk-ant-[A-Za-z0-9_-]+"), "anthropic-key"),
+    (re.compile(r"sk-[A-Za-z0-9_-]{20,}"), "openai-key"),
+    (re.compile(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+"), "github-token"),
+    (re.compile(r"AKIA[0-9A-Z]{16}"), "aws-access-key"),
+    (re.compile(r"xox[bp]-[A-Za-z0-9-]+"), "slack-token"),
+    (
+        re.compile(
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+            re.DOTALL,
+        ),
+        "private-key",
+    ),
+)
+
+_BEARER = re.compile(r"(?i:(authorization:\s*bearer\s+))[^\s\"',;]+")
+
+
+def redact_text(text: str, secrets: Mapping[str, str]) -> str:
+    """``text`` with every known secret in ``secrets`` (each mapped to its kind) and every match
+    of a known secret pattern replaced by ``[redacted:<kind>]``."""
+    known = _redact_known(text, secrets)
+    patterned = _redact_patterns(known)
+    return _BEARER.sub(lambda match: f"{match.group(1)}[redacted:bearer-token]", patterned)
+
+
+def _redact_known(text: str, secrets: Mapping[str, str]) -> str:
+    """``text`` with each secret in ``secrets`` at least ``_SHORTEST_SECRET`` long replaced by
+    ``[redacted:<kind>]``, longest first so one secret inside another doesn't leave a part."""
+    usable = sorted(
+        (secret for secret in secrets if len(secret) >= _SHORTEST_SECRET), key=len, reverse=True
+    )
+    if not usable:
+        return text
+    pattern = re.compile("|".join(re.escape(secret) for secret in usable))
+    return pattern.sub(lambda match: f"[redacted:{secrets[match.group(0)]}]", text)
+
+
+def _redact_patterns(text: str) -> str:
+    """``text`` with every match of ``_PATTERNS`` replaced by ``[redacted:<kind>]``, in order."""
+    return reduce(
+        lambda redacted, entry: entry[0].sub(f"[redacted:{entry[1]}]", redacted), _PATTERNS, text
+    )
+
+
+def cut_text(text: str, limit_bytes: int, setting: str) -> str:
+    """``text`` whole if it's no longer than ``limit_bytes`` in UTF-8 or the limit is 0, else its
+    first and last half of the limit around a marker naming how much was cut and by ``setting``.
+    """
+    encoded = text.encode()
+    if limit_bytes == 0 or len(encoded) <= limit_bytes:
+        return text
+    half = limit_bytes // 2
+    # A character split at either end is dropped rather than garbled.
+    head = encoded[:half].decode(errors="ignore")
+    tail = encoded[len(encoded) - half :].decode(errors="ignore")
+    return f"{head}\n… {_format_size(len(encoded) - 2 * half)} cut by orbit's {setting} …\n{tail}"
+
+
+def _format_size(count: int) -> str:
+    """``count`` bytes, readably."""
+    if count < 1024:
+        return f"{count} bytes"
+    if count < 1024 * 1024:
+        return f"{round(count / 1024)} KB"
+    return f"{round(count / (1024 * 1024))} MB"
+
+
+def prepare_body(
+    value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
+) -> object:
+    """``value``, a JSON-able value, with every string in it, however deeply nested, redacted as
+    :func:`redact_text` says and then cut as :func:`cut_text` says; dict keys and other values as
+    they are."""
+    if isinstance(value, str):
+        return cut_text(redact_text(value, secrets), limit_bytes, setting)
+    if isinstance(value, dict):
+        return {
+            key: prepare_body(item, limit_bytes, secrets, setting) for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [prepare_body(item, limit_bytes, secrets, setting) for item in value]
+    return value

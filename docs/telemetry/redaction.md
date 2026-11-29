@@ -1,0 +1,50 @@
+---
+type: concept
+title: Redacting and cutting telemetry text
+description: The pure functions in orbit.tracing.redaction that replace secrets with [redacted:<kind>] and cut long text to its head and tail before it's sent as telemetry.
+covers:
+  - src/orbit/tracing/redaction.py
+---
+
+# Redacting and cutting telemetry text
+
+`orbit.tracing.redaction`, standard library only like the rest of `orbit.tracing`, holds the
+pure functions that make text safe and small enough to send as telemetry. Nothing calls them
+yet; the log pipeline the
+[agent-analysis plan](../plans/00058-feature-agent-analysis-telemetry.md) describes will apply
+them to every record and log line.
+
+## Redaction
+
+`redact_text(text, secrets)` replaces each secret with `[redacted:<kind>]`:
+
+- **Known secrets**: the keys of `secrets`, each mapped to its kind, such as `orbit-token` or
+  `otlp-header`. One shorter than 8 characters, or empty, is ignored, so a short header value
+  doesn't blank common text. Longer ones are matched first, so a secret inside another doesn't
+  leave a part behind.
+- **Prefix-anchored patterns**:
+
+  | Pattern | Kind |
+  |---|---|
+  | `sk-ant-…` | `anthropic-key` |
+  | `sk-` and 20 or more of `[A-Za-z0-9_-]` | `openai-key` |
+  | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_` tokens | `github-token` |
+  | `AKIA` and 16 of `[0-9A-Z]` | `aws-access-key` |
+  | `xoxb-`, `xoxp-` tokens | `slack-token` |
+  | a whole `-----BEGIN … PRIVATE KEY-----` … `-----END … PRIVATE KEY-----` block | `private-key` |
+  | the credential after `Authorization: Bearer `, any case | `bearer-token`, keeping the header |
+
+There are no shape or entropy rules, so commit SHAs, UUIDs and ordinary words stay as they are.
+
+## Cutting
+
+`cut_text(text, limit_bytes, setting)` returns `text` whole if it's no longer than `limit_bytes`
+in UTF-8, or if the limit is 0. Otherwise it keeps the first and last half of the limit around
+`… 172 KB cut by orbit's <setting> …` on a line of its own, dropping a character split at either
+end rather than garbling it. The marker has the same shape as the store's `tool_output_kb` cut.
+
+## Bodies
+
+`prepare_body(value, limit_bytes, secrets, setting)` takes a JSON-able value and redacts, then
+cuts, every string in it, however deeply nested; dict keys, numbers, bools and `None` stay as
+they are. Redacting first means a secret straddling the cut is never half kept.

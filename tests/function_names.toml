@@ -228,6 +228,7 @@ verbs = [
     "record",
     "recount",
     "recover",
+    "redact",
     "redraw",
     "refresh",
     "refuse",

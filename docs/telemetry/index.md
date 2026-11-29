@@ -18,6 +18,8 @@
   verification steps.
 - [Check spans](check-spans.md): `orbit.startup_check` and `orbit.check_set`.
 - [How traces connect](traces.md): parents, links, and the trace context events carry.
+- [Redacting and cutting telemetry text](redaction.md): `[redacted:<kind>]` for secrets, and the
+  head-and-tail cut of long text.
 - [Metrics](metrics.md): the counters and histograms recorded from spans.
 - [Gauges](gauges.md): the live gauges read from the control plane.
 - [Agents' own telemetry](agent-telemetry.md): the Claude Code CLI's metrics and logs, beside

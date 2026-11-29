@@ -1,0 +1,123 @@
+"""Redaction and cutting for telemetry text: known secrets and secret patterns redacted, long
+text cut to its head and tail, and both applied to every string in a JSON-able body."""
+
+import pytest
+
+from orbit.tracing import cut_text, prepare_body, redact_text
+
+GITHUB_TOKEN = "ghp_" + "a1B2c3D4e5" * 3 + "f6G7h8"
+PRIVATE_KEY = (
+    "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nabcdef==\n-----END RSA PRIVATE KEY-----"
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("key sk-ant-api03-abcdefghijklmnop", "key [redacted:anthropic-key]"),
+        ("key sk-abcdefghij0123456789_-", "key [redacted:openai-key]"),
+        ("token=" + GITHUB_TOKEN, "token=[redacted:github-token]"),
+        ("pat github_pat_11ABCDEFG_xyz", "pat [redacted:github-token]"),
+        ("gho_abc ghu_abc ghs_abc ghr_abc", " ".join(["[redacted:github-token]"] * 4)),
+        ("id AKIAIOSFODNN7EXAMPLE.", "id [redacted:aws-access-key]."),
+        ("xoxb-123-abc and xoxp-456-def", "[redacted:slack-token] and [redacted:slack-token]"),
+        (f"before\n{PRIVATE_KEY}\nafter", "before\n[redacted:private-key]\nafter"),
+        (
+            "Authorization: Bearer abc.def.ghi",
+            "Authorization: Bearer [redacted:bearer-token]",
+        ),
+        (
+            "authorization: bearer abc.def.ghi rest",
+            "authorization: bearer [redacted:bearer-token] rest",
+        ),
+    ],
+)
+def test_redact_text_replaces_each_secret_pattern_with_its_kind(text: str, expected: str) -> None:
+    assert redact_text(text, {}) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "commit 8f44c621a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "task 123e4567-e89b-12d3-a456-426614174000",
+        "sk-short and a task-list and AKIA123",
+        "ordinary words about a desk",
+    ],
+)
+def test_redact_text_leaves_shas_uuids_and_ordinary_words(text: str) -> None:
+    assert redact_text(text, {}) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "secrets", "expected"),
+    [
+        ("x s3cr3tvalue1 y", {"s3cr3tvalue1": "otlp-header"}, "x [redacted:otlp-header] y"),
+        ("x abc y", {"abc": "otlp-header"}, "x abc y"),
+        ("x y", {"": "otlp-header"}, "x y"),
+        (
+            "a tok-12345678-long b tok-12345678",
+            {"tok-12345678": "orbit-token", "tok-12345678-long": "otlp-header"},
+            "a [redacted:otlp-header] b [redacted:orbit-token]",
+        ),
+    ],
+)
+def test_redact_text_replaces_known_secrets_of_eight_characters_or_more(
+    text: str, secrets: dict[str, str], expected: str
+) -> None:
+    assert redact_text(text, secrets) == expected
+
+
+def test_cut_text_keeps_the_first_and_last_half_of_the_limit_around_a_marker() -> None:
+    text = "h" * (150 * 1024) + "t" * (150 * 1024)
+
+    cut = cut_text(text, 128 * 1024, "log_field_kb")
+
+    assert cut == "h" * (64 * 1024) + "\n… 172 KB cut by orbit's log_field_kb …\n" + "t" * (
+        64 * 1024
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "limit_bytes"),
+    [("x" * 300 * 1024, 0), ("short", 5), ("", 10)],
+)
+def test_cut_text_returns_text_whole_under_the_limit_or_when_unlimited(
+    text: str, limit_bytes: int
+) -> None:
+    assert cut_text(text, limit_bytes, "log_field_kb") == text
+
+
+@pytest.mark.parametrize(
+    ("text", "limit_bytes", "expected"),
+    [
+        ("aé" + "x" * 20 + "éb", 4, "a\n… 22 bytes cut by orbit's s …\nb"),
+        ("x" * (3 * 1024 * 1024), 2, "x\n… 3 MB cut by orbit's s …\nx"),
+    ],
+)
+def test_cut_text_drops_a_character_split_at_the_cut_and_names_the_size(
+    text: str, limit_bytes: int, expected: str
+) -> None:
+    assert cut_text(text, limit_bytes, "s") == expected
+
+
+def test_prepare_body_redacts_and_cuts_nested_strings_and_leaves_keys_and_other_values() -> None:
+    body = {"a": [{"b": "s3cr3tvalue1 " + "x" * 100}], "n": 3, "f": 1.5, "ok": True, "none": None}
+
+    prepared = prepare_body(body, 40, {"s3cr3tvalue1": "otlp-header"}, "log_field_kb")
+
+    assert prepared == {
+        "a": [{"b": "[redacted:otlp-heade\n… 83 bytes cut by orbit's log_field_kb …\n" + "x" * 20}],
+        "n": 3,
+        "f": 1.5,
+        "ok": True,
+        "none": None,
+    }
+
+
+def test_prepare_body_redacts_a_secret_straddling_the_cut_whole() -> None:
+    secret = "sk-ant-" + "k" * 40
+
+    prepared = prepare_body("y" * 10 + f" {secret} " + "z" * 10, 50, {}, "log_field_kb")
+
+    assert prepared == "y" * 10 + " [redacted:anthropic-key] " + "z" * 10

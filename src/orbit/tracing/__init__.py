@@ -2,7 +2,8 @@
 values through, whatever exports them.
 
 It imports nothing of orbit's and only the standard library; ``NoTelemetry`` records nothing, and
-``NoGauges`` reports nothing.
+``NoGauges`` reports nothing; ``redact_text``, ``cut_text`` and ``prepare_body`` make text safe and
+small enough to send.
 """
 
 from orbit.tracing.context import NoSpan, current_span, no_span, span_block, use_span
@@ -17,6 +18,7 @@ from orbit.tracing.port import (
     SpanHandle,
     Telemetry,
 )
+from orbit.tracing.redaction import cut_text, prepare_body, redact_text
 
 __all__ = [
     "AttributeValue",
@@ -31,7 +33,10 @@ __all__ = [
     "SpanHandle",
     "Telemetry",
     "current_span",
+    "cut_text",
     "no_span",
+    "prepare_body",
+    "redact_text",
     "span_block",
     "use_span",
 ]
