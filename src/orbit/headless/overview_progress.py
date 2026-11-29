@@ -596,9 +596,9 @@ def _is_run_going(refusal: CommandRefused) -> bool:
 
 def _watch_writer(state: Overview, disposition: Disposition) -> Next:
     """What ``orbit overview`` at ``state`` does once its trigger was accepted with
-    ``disposition``: follow the writer's task still to run or running, the last on the list;
-    when there's none, wait for it if orbit queued the trigger until it owns the repository,
-    saying so, and fail otherwise."""
+    ``disposition``: follow the writer's task yet to settle, pending, running or verifying, the
+    last on the list; when there's none, wait for it if orbit queued the trigger until it owns
+    the repository, saying so, and fail otherwise."""
     writer = _find_writer_task(state.tasks.values())
     if writer is not None:
         return _follow_writer(state, writer)
@@ -626,8 +626,8 @@ def _follow_writer(state: Overview, writer: TaskState) -> Next:
 
 
 def _find_writer_task(tasks: Iterable[TaskState]) -> TaskState | None:
-    """The last of ``tasks`` the overview writer takes that's still to run or running; none if
-    there's none."""
+    """The last of ``tasks`` the overview writer takes that's yet to settle: pending, running or
+    verifying; none if there's none."""
     writers = [
         t for t in tasks if t.task.role == OVERVIEW_WRITER and t.status in UNSETTLED_STATUSES
     ]

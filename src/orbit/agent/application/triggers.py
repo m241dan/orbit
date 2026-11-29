@@ -391,8 +391,8 @@ class TriggerEngine:
         fields = {"role": state.task.role, "origin": state.origin}
         event = TriggerEvent(COMMITS, fields, state)
         roles = enabled_roles(self._desk.agents.roles)
-        waiting = self._tasks.board.list_waiting()
-        return count_landing(self._desk.agents.triggers, event, roles, counts, waiting)
+        unsettled = self._tasks.board.list_unsettled()
+        return count_landing(self._desk.agents.triggers, event, roles, counts, unsettled)
 
     async def sift_bundle(self, fired: Sequence[tuple[str, Trigger]], commit: str) -> Sifted:
         """The triggers ``fired``, by name, on a landing of ``commit`` counted, sifted by the
@@ -563,9 +563,9 @@ class TriggerEngine:
     def _add(self, board: TaskBoard, firing: _Firing) -> tuple[str, ...]:
         """Add to ``board`` the tasks of each of the triggers ``firing`` that no guard holds
         back, in order, each seeing those before it, running the checks for each with
-        ``checks``; returns their ids. The tasks waiting are listed once, as the firing starts,
-        each trigger's guards seeing them and the tasks queued before it."""
-        before = board.list_waiting()
+        ``checks``; returns their ids. The tasks yet to settle are listed once, as the firing
+        starts, each trigger's guards seeing them and the tasks queued before it."""
+        before = board.list_unsettled()
 
         def fire_next(queued: tuple[str, ...], named: tuple[str, Trigger]) -> tuple[str, ...]:
             adding = _Adding(board, (*before, *(board.get(task_id) for task_id in queued)))
@@ -631,7 +631,7 @@ class TriggerEngine:
         which name ``skills``, as its review's task renders from them, but ``{diff}``, which
         :meth:`_show_firing_diff` gives."""
         cap = self._desk.agents.review_limits.suggestions
-        pending = pending_titles(self._tasks.board.list_waiting())
+        pending = pending_titles(self._tasks.board.list_unsettled())
         landing = {"task": ", ".join(job.reviewed), "task_skills": ", ".join(skills)}
         return review_values(job, cap, pending) | landing
 

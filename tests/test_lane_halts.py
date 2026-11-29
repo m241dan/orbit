@@ -16,6 +16,7 @@ from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import (
     REVIEWER,
+    UNSETTLED_STATUSES,
     Event,
     EventEnvelope,
     TasksChanged,
@@ -31,9 +32,6 @@ from tests.agent_fakes import (
     gives_up,
     stepless,
 )
-
-WAITING = ("pending", "running")
-"""The statuses of a task that hasn't ended."""
 
 
 async def reviews(call: Call) -> TurnEndReason:
@@ -68,7 +66,7 @@ class Halting:
             self.halt.fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
 
     def _first_ended(self, event: TasksChanged) -> bool:
-        return any(t.id == self.first and t.status not in WAITING for t in event.tasks)
+        return any(t.id == self.first and t.status not in UNSETTLED_STATUSES for t in event.tasks)
 
     def desk(
         self, tree: FakeTree, *scripts: Script, reviewers: Sequence[Script] = ()

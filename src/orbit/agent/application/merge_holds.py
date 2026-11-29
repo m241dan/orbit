@@ -64,8 +64,9 @@ from orbit.agent.domain.verification import CheckSet, VerificationStep, failure_
 from orbit.protocol import CODER, INTERNAL, UNSETTLED_STATUSES, MergeHold, Notice, TaskState
 
 _FIXING = UNSETTLED_STATUSES | CUT_SHORT
-"""The statuses of a task that's still to fix what it fixes: one yet to finish, or one cut short by
-an error, the user or a crash, which the board runs again first."""
+"""The statuses of a task that's still to fix what it fixes: one yet to settle, pending, running
+or verifying, or one cut short by an error, the user or a crash, which the board runs again
+first."""
 
 
 type _Read = Literal["unread", "read"]

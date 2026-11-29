@@ -535,7 +535,7 @@ class ReviewLane:
         """The variables of ``commits`` for ``whole``, a review of the whole codebase, as its
         tasks render from them."""
         landed = await self._landed(whole)
-        pending = pending_titles(self._board.list_waiting())
+        pending = pending_titles(self._board.list_unsettled())
         job = whole.job
         return review_values(job, self.planner.cap(job), pending, landed, whole.kind)
 
@@ -1280,7 +1280,7 @@ class ReviewLane:
         job = group.job
         landed = await self._landed_after(job.commits[-1])
         messages = await self._messages_of(job)
-        pending = pending_titles(self._board.list_waiting())
+        pending = pending_titles(self._board.list_unsettled())
         briefing = MergeBriefing(pending, landed, messages)
         return finished_values(job, group.findings, self.planner.cap_of(batch), briefing)
 

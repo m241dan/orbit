@@ -105,8 +105,8 @@ class TaskBoard:
         self._touched, self._moved, self._removed = set(), set(), set()
         return changes
 
-    def list_waiting(self) -> tuple[TaskState, ...]:
-        """The tasks still to run or running, in run order."""
+    def list_unsettled(self) -> tuple[TaskState, ...]:
+        """The tasks yet to settle: pending, running or verifying, in run order."""
         return tuple(state for state in self._tasks if state.status in UNSETTLED_STATUSES)
 
     def restore(self, tasks: Sequence[TaskState], last_id: int = 0) -> None:

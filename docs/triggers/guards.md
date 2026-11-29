@@ -29,11 +29,11 @@ A trigger's `guards` name the rules that may hold it back:
   that raised one, as `super-fix-review` does for the super review's lenses. A trigger of your own
   without it hears every batch's review, as `bugs-review` and `tests-review` do.
 - `not-queued`: holds the trigger back while a task of its role, or of any role of its list, is
-  still to run or running.
-- `dedupe`: holds the trigger back while a task still to run or running has the first line its
-  task would have.
-- `suggestions-pending`: holds the trigger back while a task the reviews queued is pending or
-  running: a review orbit queued, a task booked as a review (see
+  yet to settle: pending, running or verifying.
+- `dedupe`: holds the trigger back while a task yet to settle has the first line its task would
+  have.
+- `suggestions-pending`: holds the trigger back while a task the reviews queued is yet to
+  settle: a review orbit queued, a task booked as a review (see
   [Reviews orbit queued](../reviews/booked-reviews.md)), a project's own `commits` trigger's
   included, whatever its role, or a task in a review's batch, a suggestion or a fix of one; so the
   super review waits for the work its last suggestions, or another trigger's, are about to do. A

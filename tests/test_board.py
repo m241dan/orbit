@@ -37,7 +37,7 @@ def prompts(board: TaskBoard) -> list[str]:
     return [t.task.prompt for t in board.tasks]
 
 
-def test_active_tasks_are_waiting_and_settled() -> None:
+def test_active_tasks_are_unsettled_and_settled() -> None:
     assert ACTIVE_STATUSES <= UNSETTLED_STATUSES
     assert ACTIVE_STATUSES <= SETTLED
 
@@ -70,14 +70,16 @@ def test_pending_counts_the_tasks_waiting_to_run_alone() -> None:
     assert board.pending == 1
 
 
-def test_list_waiting_gives_the_tasks_still_to_run_or_running_in_order() -> None:
+def test_list_unsettled_gives_the_tasks_pending_running_or_verifying_in_order() -> None:
     board = TaskBoard()
-    running, pending, done = board.add(ONE), board.add(TWO), board.add(FIX)
+    running, pending, verifying = board.add(ONE), board.add(TWO), board.add(FIX)
+    done = board.add(ONE)
     board.add_draft(ONE, "planner")
     board.set_status(running, "running")
+    board.set_status(verifying, "verifying")
     board.set_status(done, "completed")
 
-    assert [state.id for state in board.list_waiting()] == [running, pending]
+    assert [state.id for state in board.list_unsettled()] == [running, pending, verifying]
 
 
 def test_a_fix_goes_right_behind_the_task_it_fixes() -> None:

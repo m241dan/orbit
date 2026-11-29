@@ -390,7 +390,7 @@ def _filed_into(
 
 def runnable_tasks(tasks: Iterable[TaskState]) -> set[str]:
     """The ids of the ``tasks`` that could still run: those not done for good, as a task cut
-    short, still to run or running isn't."""
+    short, or one yet to settle (pending, running or verifying), isn't."""
     return {state.id for state in tasks if state.status not in _DONE}
 
 
@@ -887,8 +887,8 @@ def _normalized(text: str) -> str:
 
 
 def pending_titles(tasks: Sequence[TaskState]) -> tuple[str, ...]:
-    """The first lines of the ``tasks`` still to run or running that a review could repeat:
-    not the reviews orbit queues for itself."""
+    """The first lines of the ``tasks`` yet to settle, pending, running or verifying, that a
+    review could repeat: not the reviews orbit queues for itself."""
     return tuple(
         extract_title(state.task.prompt)
         for state in tasks

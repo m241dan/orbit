@@ -1137,8 +1137,8 @@ def _values(wanted: str | tuple[str, ...]) -> tuple[str, ...]:
 
 def held_back(trigger: Trigger, prompt: str | None, tasks: Sequence[TaskState]) -> bool:
     """Whether a guard of ``trigger`` holds back its task, rendered as ``prompt``, with ``tasks``
-    on the board, of which only those still to run or running count, so a caller may pass just
-    those: ``not-queued`` while a task of one of its roles is still to run or running,
+    on the board, of which only those yet to settle (pending, running or verifying) count, so a
+    caller may pass just those: ``not-queued`` while a task of one of its roles is yet to settle,
     ``dedupe`` while such a task's prompt has the same first line, and ``suggestions-pending``
     while a task the reviews queued is: a task orbit queued as a review, booked into its review
     lane, whatever its role, or a task in a review's batch. ``review-rounds`` and
@@ -1146,8 +1146,8 @@ def held_back(trigger: Trigger, prompt: str | None, tasks: Sequence[TaskState]) 
     changed (see :func:`sift_changes`), and ``bundle-present`` with the files its commit tracks
     (see :func:`sift_bundle`). Without a ``prompt``, as a landing is counted
     before there's one, ``dedupe`` holds nothing back."""
-    waiting = [state for state in tasks if state.status in UNSETTLED_STATUSES]
-    return any(_holds(guard, trigger, prompt, waiting) for guard in trigger.guards)
+    unsettled = [state for state in tasks if state.status in UNSETTLED_STATUSES]
+    return any(_holds(guard, trigger, prompt, unsettled) for guard in trigger.guards)
 
 
 def _holds(
