@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Codes](protocol/codes.md): the `busy` row no longer gives a kept batch's name sent to `StartBatch` as an example, since starting a kept name updates that batch.
 - [Running batches](batches/running-batches.md): updating a batch no longer drops a `queued` repository that holds a workspace, such as a URL's clone kept when the batch was stopped mid-start (`hold_stopped`), which left the workspace served for good once the batch was deleted (`list_added` no longer saw it). `update_batch` counts one holding a workspace as started (`_is_started`), so it stays and `orbit batch start` counts it as kept though removed.
 - [Running batches](batches/running-batches.md): updating a batch no longer drops a repository the batch runner started while the update read the file's paths. `Batches.start` now takes a callable for the entries being started (the control plane passes `BatchRunner.list_starting`) and asks it inside its lock, just before `start_batch`, rather than taking a snapshot from before the paths were read; `BatchRunner.resume` likewise asks inside `Batches.change`.
 - [Running batches](batches/running-batches.md): batch tests now pin that a connection going unanswered as the batch runner carries the batches on at start counts the recovery done (`_recover_owed`): a carried running repository's planner is resumed once, not again when the loop next wakes, and a later batch still starts. Behaviour is unchanged.
