@@ -64,10 +64,12 @@ so no trace stays open for hours while each can still be followed back to its ca
 Each event published, a workspace's or the control plane's own, carries, in its envelope's
 `traceparent` and `tracestate`, the trace context of the span current as it's published, so what a
 frontend shows can be tied to the span that caused it. An event published outside any span
-carries none. An agent's own events, those its process reports, are published with its
-`orbit.agent.process` span current, so they carry that span's context: on the coder's and
-reviewer's path for each event, and on the planner's only while each event is published, not
-across the turn. Each event's `orbit.event` log record points at the same span (see
+carries none. An agent's own events, those its process reports, are published with the
+innermost of its spans open current, so they carry that span's context: a turn's events, its
+`TurnStarted` and `TurnFinished` included, its `orbit.agent.turn` span's, and events outside any
+turn its `orbit.agent.process` span's (see [Agent spans](agent-spans.md)). That holds on the
+coder's and reviewer's path for each event, and on the planner's only while each event is
+published, not across the turn. Each event's `orbit.event` log record points at the same span (see
 [Content logs](content-logs.md)).
 
 Each agent's launch carries the trace context of its `orbit.agent.process` span, in the

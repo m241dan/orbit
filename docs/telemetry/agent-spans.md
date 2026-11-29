@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Agent spans
-description: The orbit.agent.process span of each agent process, and its orbit.agent.request, orbit.mcp.call and orbit.verify.step children.
+description: The orbit.agent.process span of each agent process, and its orbit.agent.turn, orbit.agent.request, orbit.mcp.call and orbit.verify.step children.
 covers:
   - src/orbit/agent/application/agent_trace.py
   - src/orbit/agent/application/tool_proxy.py
@@ -31,6 +31,27 @@ conversation couldn't be resumed runs a second process, and has a span for each.
 
 A process that fails, rather than ending a turn in error, has the span's error status with the
 failure's message, and an `exception` event.
+
+## `orbit.agent.turn`
+
+One span for each turn an agent's process reports, a child of its `orbit.agent.process` span,
+from the turn's `TurnStarted` until its `TurnFinished` is published; a process's turns are
+siblings, in order. It's current while the turn's events, its `TurnStarted` and `TurnFinished`
+included, are published, so their envelopes and `orbit.event` records point at it; events outside
+any turn are published with the process span current. The turn spans are built from orbit's
+events, on every runtime.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.turn.id` | string | The turn's id, as its events carry it. |
+| `orbit.agent.id` | string | The agent's id, as on its process span. |
+| `orbit.role` | string | The agent's role. |
+| `orbit.runtime` | string | The runtime the agent's role runs on. |
+| `orbit.turn.reason` | string | How the turn ended: its `TurnFinished`'s reason (`completed`, `cancelled`, `max_steps` or `error`), or `unfinished` when the process ended, or started another turn, before the turn's `TurnFinished`. |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `orbit.cost.usd`, `orbit.cost.credits` | int, float | What the turn cost, as its `TurnFinished`'s usage says, recorded as an `orbit.task` span records its usage (see [Task spans](task-spans.md)); absent when the event has no usage, or the turn is `unfinished`. |
+
+A turn ending in `error` has the span's error status. A turn left open as its process ends is
+ended, `unfinished`, before the process span.
 
 ## `orbit.agent.request`
 

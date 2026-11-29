@@ -10,7 +10,7 @@ from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent import ControlPlane, PlaneParts
-from orbit.agent.application.agent_trace import PROCESS_SPAN
+from orbit.agent.application.agent_trace import AGENT_TURN_SPAN
 from orbit.agent.application.content_trace import (
     EVENT_RECORD,
     AgentFacts,
@@ -232,7 +232,7 @@ def test_without_telemetry_a_published_event_records_nothing_and_is_delivered_as
     assert stamped(outbox, ONE) == EventEnvelope(seq=1, session="a", payload=ONE)
 
 
-async def test_a_coders_turn_is_a_record_under_its_process_with_what_the_desk_knows() -> None:
+async def test_a_coders_turn_is_a_record_under_its_turn_span_with_what_the_desk_knows() -> None:
     traced = Traced()
     session, _, _ = session_for(claims_done, telemetry=traced.telemetry)
     events = await asyncio.wait_for(run(session), 5)
@@ -242,7 +242,7 @@ async def test_a_coders_turn_is_a_record_under_its_process_with_what_the_desk_kn
     [turn] = [e for e in events if isinstance(e, TurnStarted)]
     [announced] = of_type(traced, "agent_started")
     [record] = of_type(traced, "turn_started")
-    [process] = traced.spans(PROCESS_SPAN)
+    [agent_turn] = traced.spans(AGENT_TURN_SPAN)
     assert dict(attributes(record)) == {
         "orbit.event.type": "turn_started",
         "orbit.seq": attributes(record)["orbit.seq"],
@@ -255,7 +255,7 @@ async def test_a_coders_turn_is_a_record_under_its_process_with_what_the_desk_kn
         "orbit.runtime": "claude",
     }
     assert attributes(record)["orbit.seq"] > attributes(announced)["orbit.seq"]
-    assert record_ids(record) == ids(process)
+    assert record_ids(record) == ids(agent_turn)
 
 
 async def test_an_event_of_an_agent_closed_before_its_published_carries_its_id_alone() -> None:
@@ -272,7 +272,7 @@ async def test_an_event_of_an_agent_closed_before_its_published_carries_its_id_a
     assert "orbit.role" not in attributes(record)
 
 
-async def test_a_planners_event_is_a_record_under_its_process_without_a_task() -> None:
+async def test_a_planners_event_is_a_record_under_its_turn_span_without_a_task() -> None:
     traced = Traced()
     host, _, launcher = session_for(telemetry=traced.telemetry)
     plane = ControlPlane([host], parts=PlaneParts(telemetry=traced.telemetry))
@@ -282,10 +282,10 @@ async def test_a_planners_event_is_a_record_under_its_process_without_a_task() -
     await close(plane)
 
     [record] = of_type(traced, "turn_started")
-    [process] = traced.spans(PROCESS_SPAN)
+    [agent_turn] = traced.spans(AGENT_TURN_SPAN)
     assert attributes(record)["orbit.role"] == PLANNER
     assert "orbit.task.id" not in attributes(record)
-    assert record_ids(record) == ids(process)
+    assert record_ids(record) == ids(agent_turn)
 
 
 async def fetch_limits() -> UsageFetch:

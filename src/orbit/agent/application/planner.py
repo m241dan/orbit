@@ -20,6 +20,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractContextManager, AsyncExitStack, nullcontext
 from typing import Any
 
+from orbit.agent.application.agent_trace import AgentProcess
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.planner_trace import turn_ended
 from orbit.agent.application.ports import Reply, ResumeFailed, Tool
@@ -78,7 +79,7 @@ from orbit.protocol import (
     TurnStarted,
     Usage,
 )
-from orbit.tracing import NoSpan, Span, current_span, use_span
+from orbit.tracing import NoSpan, Span, current_span
 
 Consult = Callable[[str, str, str, Span], Awaitable[Reply]]
 """Asks a consultation: given the asking role, the role it consults, its message, and the
@@ -134,7 +135,7 @@ class PlannerChat:
         self._failed: str | None = None  # That error as the runtime reported it.
         self._span: Span = NoSpan("none")  # That turn's span, which its consultations link to.
         # The span of the agent's process while a turn runs it, which its events publish under.
-        self._process: Span | None = None
+        self._process: AgentProcess | None = None
         self._tools: dict[str, Tool] = {
             PROPOSE_TASK: self._propose_task,
             REPORT_PROGRESS: self._report_progress,
@@ -299,12 +300,12 @@ class PlannerChat:
         return finished or "completed"
 
     async def _publish(self, event: Event, finished: TurnEndReason | None) -> TurnEndReason | None:
-        """Publish ``event``, an error as the user hears it, under the span of the agent's
-        process while it runs, recording the error it reports on the turn's span as it is and
-        adding what it says the turn cost; returns how the turn ended, once its TurnFinished is
-        out, given ``finished`` before it."""
+        """Publish ``event``, an error as the user hears it, under the span of the agent's turn,
+        or of its process outside a turn, while the process runs, recording the error it reports
+        on the planner's turn's span as it is and adding what it says the turn cost; returns how
+        the turn ended, once its TurnFinished is out, given ``finished`` before it."""
         heard = self._heard(event) if isinstance(event, ErrorOccurred) else event
-        with self._in_process():
+        with self._in_process(event):
             await self._desk.publish(heard)
         if isinstance(event, AssistantMessage):
             self._said = event.text
@@ -316,9 +317,10 @@ class PlannerChat:
         self._usage += event.usage or Usage()
         return event.reason
 
-    def _in_process(self) -> AbstractContextManager[object]:
-        """Make the span of the agent's process current for a block, while a turn runs it."""
-        return nullcontext() if self._process is None else use_span(self._process)
+    def _in_process(self, event: Event) -> AbstractContextManager[object]:
+        """Make the innermost open span of the agent's process current for a block publishing
+        ``event``, while a turn runs the process, as :meth:`AgentProcess.trace_publishing` does."""
+        return nullcontext() if self._process is None else self._process.trace_publishing(event)
 
     async def _fail(
         self,
@@ -431,7 +433,7 @@ class PlannerChat:
         )
         launcher = self._desk.agents.launcher(self._role)
         with self._desk.traced(self._agent, current_span()) as process:
-            self._process = process.span
+            self._process = process
             try:
                 async for event in launcher.converse(
                     turn_id, self._desk.give_launch(launch, process)

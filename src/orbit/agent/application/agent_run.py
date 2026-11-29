@@ -63,7 +63,7 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
-from orbit.tracing import Span, current_span, use_span
+from orbit.tracing import Span, current_span
 
 Wake = Literal["exited", "gave_up"]
 """Why the run loop wakes up, other than a claim that the task is done."""
@@ -243,7 +243,8 @@ class AgentRun:
 
     async def _follow(self) -> AgentExitReason:
         """Launch the agent's process and publish what it does, traced, each event under its
-        process's span, until it ends; returns how it exited, unless that's by raising."""
+        turn's span, or its process's outside a turn, until it ends; returns how it exited,
+        unless that's by raising."""
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
@@ -251,7 +252,7 @@ class AgentRun:
         with self._desk.traced(self.agent, self._within) as process:
             async for event in launcher.run_agent(self._desk.give_launch(launch, process)):
                 process.saw(event)
-                with use_span(process.span):
+                with process.trace_publishing(event):
                     await self._publish(event)
                 if isinstance(event, TurnFinished) and event.usage is not None:
                     await self._count(event.usage)

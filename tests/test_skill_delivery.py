@@ -521,7 +521,7 @@ async def test_read_skill_reads_the_skills_the_role_has_at_the_call() -> None:
 
 async def test_reads_are_noted_on_the_agents_process_each_once_and_refusals_are_not() -> None:
     traced = Traced()
-    process = AgentProcess(traced.telemetry.start(PROCESS_SPAN))
+    process = AgentProcess(traced.telemetry.start(PROCESS_SPAN), traced.telemetry, {})
     read_skill = delivering(process).tool(lambda: ROLES[CODER], "agent-1")
     for name, path in (("python", "testing.md"), ("python", "testing.md"), ("cpp", "SKILL.md")):
         await read_skill({"skill": name, "file": path})
