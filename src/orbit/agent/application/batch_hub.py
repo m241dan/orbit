@@ -1,0 +1,287 @@
+"""Handing a batch's stage results to its hub: serving the hub, opening its batch session there
+as a repository's is opened, adding each handoff queued as a task, in order, and starting its
+run, and counting each such task landed or failed as the hub's task events say."""
+
+import asyncio
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from functools import partial
+from typing import Literal, Protocol
+
+from orbit.agent.application.batch_frontend import Driver, Frontend, open_driver
+from orbit.agent.application.failures import log_unexpected
+from orbit.agent.application.workspace_source import WorkspaceSource
+from orbit.agent.domain.batches import (
+    Hold,
+    HubOpening,
+    choose_opening,
+    find_served,
+    find_workspace,
+    is_hub_needed,
+    is_unlanded,
+    refuse_handoff,
+    settle_handoffs,
+    settle_hub_task,
+    take_handoff,
+)
+from orbit.execution.cancelling import stop_all
+from orbit.protocol import (
+    WORK_LANE,
+    AddTask,
+    AddWorkspace,
+    Attach,
+    CancelTurn,
+    CommandRefused,
+    EventEnvelope,
+    RunTasks,
+    TaskChanged,
+    TaskMerged,
+    TasksChanged,
+    TaskSpec,
+    TaskState,
+)
+from orbit.protocol.batches import BatchSummary
+
+type _Place = tuple[str, str]
+"""Where a batch's hub session is: the hub's workspace and the session's id."""
+
+type _Reached = Literal["opened", "held"]
+"""How far handing off got: the hub's batch session opened, or held back from it."""
+
+type _Added = Literal["added", "refused", "none"]
+"""What came of adding a batch's next handoff: added, refused by the hub, or none to add."""
+
+
+class KeptBatches(Protocol):
+    """What the hub asks of the batches kept: listing them, and keeping one as a change makes
+    it."""
+
+    async def list_batches(self) -> tuple[BatchSummary, ...]: ...
+
+    async def update(self, name: str, change: Callable[[BatchSummary], BatchSummary]) -> None: ...
+
+
+class HubUnserved(Exception):
+    """A batch's hub couldn't be served, as its message says."""
+
+
+@dataclass(frozen=True)
+class HubHeard:
+    """The task event ``event`` was published in the session ``session`` of the workspace
+    ``workspace_id``, a batch's hub session."""
+
+    workspace_id: str
+    session: str
+    event: TaskChanged | TasksChanged | TaskMerged
+
+
+class Hub:
+    """Hands the stage results of the batches kept in ``batches`` to their hubs: each hub
+    served, its path read from ``workspaces``, and its batch session, named ``batch: <name>``,
+    opened as a repository's is, through connections from ``connect``, while the hub's open
+    session is idle; then each handoff queued is added there as a coder task, in order, while
+    the batch isn't stopped, and the hub's run started. Each batch's hub is driven in a task of
+    its own, one at a time; ``wake`` is called once one opened its hub session, so handoffs
+    queued meanwhile are added, and ``retry`` once one failed, to try again later.
+
+    Each task handed off is counted landed or failed as the hub session's task events say, as
+    :func:`settle_handoffs` does, and as the tasks its snapshot holds say as it's opened, so
+    those that ended while the runner wasn't listening are counted too."""
+
+    def __init__(
+        self,
+        batches: KeptBatches,
+        connect: Callable[[], Frontend],
+        workspaces: WorkspaceSource,
+        wake: Callable[[], None],
+        retry: Callable[[], None],
+    ) -> None:
+        self._batches = batches
+        self._connect = connect
+        self._workspaces = workspaces
+        self._wake = wake
+        self._retry = retry
+        self._places: dict[str, _Place] = {}  # Each batch's hub session, once opened.
+        self._waiting: dict[str, str] = {}  # Batches waiting for their hub, by its workspace.
+        self._jobs: dict[str, asyncio.Task[_Reached]] = {}
+        self._unlanded: set[tuple[str, str]] = set()  # Hub tasks merged without landing.
+
+    def hear(self, workspace_id: str, envelope: EventEnvelope) -> HubHeard | None:
+        """What ``envelope``, just published in the workspace ``workspace_id``, means for the
+        hubs: a task event in a hub session, if it's one."""
+        event = envelope.payload
+        session = envelope.session
+        if session is None or (workspace_id, session) not in self._places.values():
+            return None
+        if isinstance(event, TaskChanged | TasksChanged | TaskMerged):
+            return HubHeard(workspace_id, session, event)
+        return None
+
+    async def settle(self, heard: HubHeard) -> None:
+        """Count each task handed off that ``heard`` says ended, landed or failed; a merge that
+        didn't land is noted, so its task fails as it's completed, until one lands. Raises
+        :class:`StoreFailed` when the store can't keep it."""
+        event = heard.event
+        if isinstance(event, TaskMerged):
+            self._note_merge(heard.workspace_id, event)
+            return
+        tasks = event.tasks if isinstance(event, TasksChanged) else (event.task,)
+        place = (heard.workspace_id, heard.session)
+        for name in [name for name, each in self._places.items() if each == place]:
+            await self._settle_batch(name, heard.workspace_id, tasks)
+
+    def _note_merge(self, workspace_id: str, merge: TaskMerged) -> None:
+        """Note whether ``merge``, of a task in the hub served as ``workspace_id``, landed."""
+        merged = (workspace_id, merge.task_id)
+        if is_unlanded(merge):
+            self._unlanded.add(merged)
+        else:
+            self._unlanded.discard(merged)
+
+    def free(self, workspace_id: str) -> None:
+        """Let the batches waiting for their hub, served as ``workspace_id``, try again, as its
+        open session went idle or this orbit took it over."""
+        for name in [name for name, each in self._waiting.items() if each == workspace_id]:
+            del self._waiting[name]
+
+    def fill(self, batches: Sequence[BatchSummary]) -> None:
+        """Start driving the hub of each of ``batches`` that :func:`is_hub_needed` says needs it,
+        unless one drives it already, or it waits for its hub."""
+        for batch in batches:
+            hub = batch.spec.hub
+            if hub is not None and self._is_due(batch):
+                self._launch(batch.name, hub)
+
+    def _is_due(self, batch: BatchSummary) -> bool:
+        """Whether ``batch``'s hub is to be driven now: none drives it, it doesn't wait for its
+        hub, and it needs it, as :func:`is_hub_needed` says."""
+        name = batch.name
+        opening: HubOpening = "opened" if name in self._places else "unopened"
+        idle = name not in self._jobs and name not in self._waiting
+        return idle and is_hub_needed(batch, opening)
+
+    async def cancel(self, name: str) -> None:
+        """Cancel the run of the batch ``name``'s hub session, if it was opened, as
+        ``CancelTurn`` does; a refusal, as when nothing runs there, is passed over."""
+        place = self._places.get(name)
+        if place is None:
+            return
+        async with open_driver(self._connect) as driver:
+            await driver.ask(Attach(workspace=place[0], session=place[1]))
+            await driver.ask(CancelTurn(lane=WORK_LANE))
+
+    def forget(self, name: str) -> None:
+        """Forget what's noted of the batch ``name``'s hub, as it's deleted."""
+        self._places.pop(name, None)
+        self._waiting.pop(name, None)
+
+    async def close(self) -> None:
+        """Stop driving every hub."""
+        await stop_all(tuple(self._jobs.values()))
+
+    def _launch(self, name: str, hub: str) -> None:
+        """Drive the batch ``name``'s hub at ``hub`` in a task of its own, noted till it ends."""
+        task = asyncio.create_task(self._guarded(name, hub))
+        self._jobs[name] = task
+        task.add_done_callback(partial(self._forget_job, name))
+
+    def _forget_job(self, name: str, task: asyncio.Task[_Reached]) -> None:
+        """Forget the task ``task`` that drove the batch ``name``'s hub, then, if it opened the
+        hub session, have what's queued since handed off."""
+        self._jobs.pop(name)
+        if not task.cancelled() and task.result() == "opened":
+            self._wake()
+
+    async def _guarded(self, name: str, hub: str) -> _Reached:
+        """Drive the batch ``name``'s hub at ``hub``, as :meth:`_serve_hub` does: how far that
+        got. A failure that escapes it is logged instead, as nothing else awaits it, and tried
+        again later."""
+        try:
+            return await self._serve_hub(name, hub)
+        except Exception as exc:
+            log_unexpected("Couldn't hand a batch's results to its hub", exc)
+            self._retry()
+            return "held"
+
+    async def _serve_hub(self, name: str, hub: str) -> _Reached:
+        """Serve the batch ``name``'s hub at ``hub`` and open its batch session there, count the
+        tasks handed off that its snapshot says ended, then add each handoff queued as a task
+        and start the run, if any was added: how far that got."""
+        async with open_driver(self._connect) as driver:
+            place = await self._open(driver, name, hub)
+            if place is None:
+                return "held"
+            await self._settle_batch(name, place[0], driver.tasks)
+            if await self._add_queued(driver, name):
+                await driver.ask(RunTasks())  # Refused while a run goes; added tasks join it.
+            return "opened"
+
+    async def _open(self, driver: Driver, name: str, hub: str) -> _Place | None:
+        """Where the batch ``name``'s hub session is, once ``hub`` is served and it's opened
+        and attached to, as :func:`choose_opening` says; none, the batch waiting for the hub,
+        while its open session is busy or another orbit owns it, or the host refuses. Raises
+        :class:`HubUnserved` if ``hub`` can't be served."""
+        facts = await self._workspaces.read_path_facts(hub)
+        await driver.ask(AddWorkspace(path=hub))
+        workspace_id = find_served(driver.catalog.workspaces, facts.resolved)
+        if workspace_id is None:
+            raise HubUnserved(f"The hub {hub} isn't served.")
+        opening = choose_opening(find_workspace(driver.catalog.workspaces, workspace_id), name)
+        if isinstance(opening, Hold):
+            self._waiting[name] = workspace_id
+            return None
+        switch = () if opening.switch is None else (opening.switch,)
+        attach = Attach(workspace=workspace_id, session=opening.session)
+        if await driver.ask_each(attach, *switch) is not None:
+            self._waiting[name] = workspace_id
+            return None
+        assert driver.viewed is not None, "Attaching answers with the session's Snapshot."
+        place = (workspace_id, driver.viewed)
+        self._places[name] = place
+        return place
+
+    async def _add_queued(self, driver: Driver, name: str) -> bool:
+        """Add each handoff the batch ``name`` has queued to the hub session ``driver`` is
+        attached to, in order, while the batch isn't stopped, each taken off the queue once
+        it's added, and counted failed if it's refused: whether any was added."""
+        added = False
+        while (added_next := await self._add_next(driver, name)) != "none":
+            added = added or added_next == "added"
+        return added
+
+    async def _add_next(self, driver: Driver, name: str) -> _Added:
+        """Add the first handoff the batch ``name`` has queued to the hub session ``driver`` is
+        attached to, unless it's stopped, as :meth:`_add_queued` says: how that went."""
+        prompt = await self._find_next(name)
+        if prompt is None:
+            return "none"
+        before = {task.id for task in driver.tasks}
+        answer = await driver.ask(AddTask(task=TaskSpec(prompt=prompt)))
+        if isinstance(answer, CommandRefused):
+            await self._batches.update(name, refuse_handoff)
+            return "refused"
+        task_id = next((task.id for task in driver.tasks if task.id not in before), None)
+        await self._batches.update(name, partial(take_handoff, task_id=task_id))
+        return "added"
+
+    async def _find_next(self, name: str) -> str | None:
+        """The first handoff the batch ``name`` has queued, if it's kept and not stopped."""
+        batch = await self._find(name)
+        if batch is None or batch.state == "stopped" or not batch.handoff_queue:
+            return None
+        return batch.handoff_queue[0]
+
+    async def _settle_batch(self, name: str, workspace_id: str, tasks: Sequence[TaskState]) -> None:
+        """Count each task the batch ``name`` handed off to its hub, served as
+        ``workspace_id``, that ``tasks`` says ended, as :func:`settle_handoffs` does, then
+        forget the merges noted of those that ended."""
+        unlanded = {task_id for each, task_id in self._unlanded if each == workspace_id}
+        await self._batches.update(name, partial(settle_handoffs, tasks=tasks, unlanded=unlanded))
+        self._unlanded -= {
+            (workspace_id, task.id) for task in tasks if settle_hub_task(task, ()) is not None
+        }
+
+    async def _find(self, name: str) -> BatchSummary | None:
+        """The batch ``name``, if it's kept."""
+        batches = await self._batches.list_batches()
+        return next((batch for batch in batches if batch.name == name), None)

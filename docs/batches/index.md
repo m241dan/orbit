@@ -5,3 +5,6 @@
 - [Running batches](running-batches.md): starting a batch on `orbit serve` with
   `orbit batch start`, how its repositories' stages run in their `batch: <name>` sessions, the
   states of a batch and its repositories, and `orbit batch status` and `--follow`.
+- [Handoffs to a batch's hub](handoffs.md): how a stage's `handoff` becomes a task in the hub's
+  `batch: <name>` session when the stage ends `done`, how those tasks run, wait and fail, and the
+  `handoffs` line of `orbit batch status`.

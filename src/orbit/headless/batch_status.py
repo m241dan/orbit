@@ -7,7 +7,13 @@ from collections import Counter
 from collections.abc import Sequence
 
 from orbit.protocol import BatchStopMode
-from orbit.protocol.batches import BatchSummary, RepoProgress, RepoState, StageSpec
+from orbit.protocol.batches import (
+    BatchSummary,
+    HandoffCounts,
+    RepoProgress,
+    RepoState,
+    StageSpec,
+)
 from orbit.wording import strip_controls
 
 SEPARATOR = " · "
@@ -47,9 +53,22 @@ def word_batch(batch: BatchSummary) -> str:
 
 
 def word_batch_detail(batch: BatchSummary) -> tuple[str, ...]:
-    """The lines saying ``batch``: its own line, then one for each of its repositories."""
+    """The lines saying ``batch``: its own line, then its handoffs' if it has a hub, as
+    :func:`word_handoffs` says, then one for each of its repositories."""
     stages = batch.spec.stages
-    return (word_batch(batch), *(word_repo(progress, stages) for progress in batch.repos))
+    handoffs = () if batch.spec.hub is None else (word_handoffs(batch.handoffs),)
+    return (
+        word_batch(batch),
+        *handoffs,
+        *(word_repo(progress, stages) for progress in batch.repos),
+    )
+
+
+def word_handoffs(counts: HandoffCounts) -> str:
+    """The line saying how a batch's handoffs to its hub stand, as ``counts`` says, such as
+    ``handoffs: 12 landed · 1 failed · 3 queued``."""
+    parts = (f"{counts.landed} landed", f"{counts.failed} failed", f"{counts.queued} queued")
+    return f"handoffs: {SEPARATOR.join(parts)}"
 
 
 def word_repo(progress: RepoProgress, stages: Sequence[StageSpec]) -> str:

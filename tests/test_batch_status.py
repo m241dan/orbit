@@ -9,11 +9,12 @@ from orbit.headless.batch_status import (
     word_batches,
     word_changes,
     word_finished,
+    word_handoffs,
     word_repo,
     word_started,
     word_unknown_batch,
 )
-from orbit.protocol.batches import RepoProgress
+from orbit.protocol.batches import HandoffCounts, RepoProgress
 from tests.batch_fakes import STAGES, progress, summary
 
 
@@ -73,6 +74,25 @@ def test_a_batch_in_detail_has_its_line_then_one_per_repository() -> None:
         "/a · stage 1/2 Analyse · queued",
         "/b · stage 1/2 Analyse · failed: gone",
     )
+
+
+def test_a_batch_with_a_hub_in_detail_says_its_handoffs_after_its_line() -> None:
+    batch = summary("bug-sweep", progress("/a"))
+    hubbed = batch.model_copy(
+        update={
+            "spec": batch.spec.model_copy(update={"hub": "/hub"}),
+            "handoffs": HandoffCounts(queued=3, landed=12, failed=1),
+        }
+    )
+    assert word_batch_detail(hubbed) == (
+        word_batch(hubbed),
+        "handoffs: 12 landed · 1 failed · 3 queued",
+        "/a · stage 1/2 Analyse · queued",
+    )
+
+
+def test_handoffs_with_none_yet_say_zero_counts() -> None:
+    assert word_handoffs(HandoffCounts()) == "handoffs: 0 landed · 0 failed · 0 queued"
 
 
 def test_the_servers_text_is_said_without_control_characters() -> None:

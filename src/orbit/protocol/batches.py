@@ -88,14 +88,30 @@ class RepoProgress(WireTolerant):
     added: bool = False
 
 
+class HandoffCounts(WireTolerant):
+    """How a batch's handoffs to its hub stand: ``queued``, waiting to be added to the hub's
+    batch session, and of those added, ``landed`` and ``failed``, which gave up, failed
+    verification, failed or didn't land."""
+
+    queued: int = Field(default=0, ge=0)
+    landed: int = Field(default=0, ge=0)
+    failed: int = Field(default=0, ge=0)
+
+
 class BatchSummary(WireTolerant):
     """A batch the server keeps: its ``name``, the ``spec`` it was started with, its ``state``,
-    and how far it has got in each of its ``repos``, in the order the spec lists them."""
+    how far it has got in each of its ``repos``, in the order the spec lists them, how its
+    ``handoffs`` to its hub stand, the ``handoff_queue`` of those still to be added to the hub's
+    batch session, each its prompt, in order, and the ``handoff_tasks``, by id, added there and
+    not yet landed or failed."""
 
     name: str
     spec: BatchSpec
     state: BatchState
     repos: tuple[RepoProgress, ...]
+    handoffs: HandoffCounts = HandoffCounts()
+    handoff_queue: tuple[str, ...] = ()
+    handoff_tasks: tuple[str, ...] = ()
 
 
 class BatchUpdate(WireTolerant):

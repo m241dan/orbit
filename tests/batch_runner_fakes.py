@@ -18,6 +18,7 @@ from orbit.agent.application.ports import RepositoryLock
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
+    CODER,
     AutoEnded,
     BatchesChanged,
     Catalog,
@@ -36,6 +37,7 @@ from orbit.tracing import Attributes, AttributeValue, NoSpan, NoTelemetry, Span,
 from tests.agent_fakes import (
     HELLO,
     LOCK_RETRY,
+    ROLES,
     Call,
     FakeStore,
     ScriptedLauncher,
@@ -84,6 +86,24 @@ def batch_host(
         )
     )
     return host, launcher
+
+
+def coderless_host(name: str) -> WorkspaceHost:
+    """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, whose coder role
+    is disabled, so it refuses every task for it."""
+    roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
+    agents, _ = agents_for(root=f"/src/{name}", tokens=f"{name}-token", roles=roles)
+    numbers = itertools.count(1)
+    return WorkspaceHost(
+        HostParts(
+            agents=agents,
+            workspace=f"/src/{name}",
+            workspace_id=name,
+            new_id=lambda: f"{name}-{next(numbers)}",
+            store=FakeStore(),
+            clock=Ticks(),
+        )
+    )
 
 
 class AgentSource(FakeSource):
@@ -370,10 +390,12 @@ class Running:
         """The host serving ``workspace_id``."""
         return next(host for host in self.plane.hosts if host.workspace_id == workspace_id)
 
-    async def end_auto(self, workspace_id: str, outcome: str = "done", phases: int = 1) -> None:
+    async def end_auto(
+        self, workspace_id: str, outcome: str = "done", phases: int = 1, summary: str = ""
+    ) -> None:
         """Have the open session of ``workspace_id`` say auto ended its goal with ``outcome``
-        after ``phases`` phases."""
-        event = AutoEnded(outcome=outcome, phases=phases, summary="")
+        after ``phases`` phases, as ``summary`` says."""
+        event = AutoEnded(outcome=outcome, phases=phases, summary=summary)
         await self.host(workspace_id).outbox.put(event)
 
     async def entry(self, workspace_id: str) -> WorkspaceEntry:

@@ -125,7 +125,13 @@ from orbit.protocol import (
     WorkspaceEntry,
     WorkspaceUsage,
 )
-from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress, StageSpec
+from orbit.protocol.batches import (
+    BatchSpec,
+    BatchSummary,
+    HandoffCounts,
+    RepoProgress,
+    StageSpec,
+)
 
 WHEN = datetime(2026, 10, 18, 9, 30, tzinfo=UTC)
 BATCH_SPEC = BatchSpec(
@@ -160,6 +166,9 @@ BATCH = BatchSummary(
             added=True,
         ),
     ),
+    handoffs=HandoffCounts(queued=1, landed=3, failed=1),
+    handoff_queue=("Add /code/one: Surveyed it.",),
+    handoff_tasks=("t7",),
 )
 SETTINGS = Settings(model="opus", tool_access="full", effort="high")
 SPEC = TaskSpec(

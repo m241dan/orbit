@@ -6,6 +6,7 @@ batch is stopped, resumed, deleted and carried on after a restart."""
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from string import Formatter
 from typing import Literal
 
 from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats, is_same_entry
@@ -22,6 +23,7 @@ from orbit.protocol import (
     UNKNOWN,
     UNSETTLED_STATUSES,
     ActivateSession,
+    AutoEnded,
     AutoOutcome,
     CommandAccepted,
     CommandRefused,
@@ -33,7 +35,9 @@ from orbit.protocol import (
     SendMessage,
     SessionStateChanged,
     SessionSummary,
+    TaskMerged,
     TaskState,
+    TaskStatus,
     WorkspaceEntry,
 )
 from orbit.protocol.batches import (
@@ -41,6 +45,7 @@ from orbit.protocol.batches import (
     BatchState,
     BatchSummary,
     BatchUpdate,
+    HandoffCounts,
     RepoProgress,
     RepoState,
     StageSpec,
@@ -82,6 +87,18 @@ IN_FLIGHT: frozenset[RepoState] = frozenset({"cloning", "waiting", "running"})
 
 SETTLED: frozenset[RepoState] = frozenset({"done", "stuck", "failed"})
 """The repository states a batch is finished with, once every repository is in one."""
+
+type HandoffOutcome = Literal["landed", "failed"]
+"""How a task handed off to a batch's hub ended: its work landed, or it didn't."""
+
+type HubOpening = Literal["opened", "unopened"]
+"""Whether a batch's hub session has been opened since the runner started, or not."""
+
+_UNLANDED: frozenset[str] = frozenset({"conflict", "blocked", "detached"})
+"""What came of merging a task's commit when its work didn't land."""
+
+_FAILED: frozenset[TaskStatus] = frozenset({"gave_up", "unverified", "error", "cancelled"})
+"""The statuses of a task that ended without its work done."""
 
 _OUTCOMES: Mapping[AutoOutcome, str] = {
     AUTO_PHASE_CAP: "auto reached its phase cap without a message from you",
@@ -178,9 +195,9 @@ def update_batch(
     takes ``spec``'s ``parallel``, ``hub`` and stages, whose text reaches each repository at
     the stages it hasn't started; one done goes back to queued at the first stage added. It
     stays stopped if it was, and is finished or running again as :func:`put_repo` settles it.
-    Its spec's repositories are those it holds. The update counts the entries appended, the
-    repositories dropped, and those kept though ``spec`` lists them under no entry, as
-    :func:`is_same_entry` tells.
+    Its spec's repositories are those it holds, and its handoffs stay as they were. The update
+    counts the entries appended, the repositories dropped, and those kept though ``spec`` lists
+    them under no entry, as :func:`is_same_entry` tells.
 
     Raises :class:`Refused`, coded ``invalid``, if a repository has passed a stage and
     ``spec``'s stages remove or reorder its stages rather than only add more at the end.
@@ -192,11 +209,12 @@ def update_batch(
     lacking = tuple(entry for entry in updated.repos if find_repo(batch, entry) is None)
     repos = (*held, *_queue_new(lacking, taken, facts))
     entries = tuple(repo.repo for repo in repos)
-    summary = BatchSummary(
-        name=batch.name,
-        spec=updated.model_copy(update={"repos": entries}),
-        state=_settle_repos(batch.state, repos),
-        repos=repos,
+    summary = batch.model_copy(
+        update={
+            "spec": updated.model_copy(update={"repos": entries}),
+            "state": _settle_repos(batch.state, repos),
+            "repos": repos,
+        }
     )
     return StartedBatch(summary, _count_update(batch, held, lacking, updated, facts))
 
@@ -874,3 +892,149 @@ def end_repo(batch: BatchSummary, entry: str, outcome: AutoOutcome, phases: int)
         return hold_stopped(moved) if held else moved
 
     return move_repo(batch, entry, change)
+
+
+def fill_handoff(stage: StageSpec, values: Mapping[str, str]) -> str | None:
+    """The prompt ``stage``'s handoff makes, its ``{repo}``, ``{path}`` and ``{summary}`` filled
+    from ``values`` and its doubled braces made single; none if it has no handoff, or the prompt
+    is blank."""
+    if stage.handoff is None:
+        return None
+    filled = "".join(
+        literal + (values.get(field, "") if field else "")
+        for literal, field, _, _ in Formatter().parse(stage.handoff)
+    )
+    return filled if filled.strip() else None
+
+
+def queue_stage_handoff(
+    batch: BatchSummary, entry: str, ended: AutoEnded, path: str
+) -> BatchSummary:
+    """``batch`` once auto ended the stage its repository ``entry``, served at ``path``, runs or
+    is stuck at as ``ended`` says: with the prompt the stage's handoff makes, as
+    :func:`fill_handoff` fills it, queued for its hub if the stage ended ``done``; else as it
+    is."""
+    stage = _find_ended_stage(batch, entry) if ended.outcome == AUTO_DONE else None
+    values = {"repo": entry, "path": path, "summary": ended.summary}
+    prompt = None if stage is None else fill_handoff(stage, values)
+    return batch if prompt is None else queue_handoff(batch, prompt)
+
+
+def _find_ended_stage(batch: BatchSummary, entry: str) -> StageSpec | None:
+    """The stage of ``batch``, if it has a hub, that its repository ``entry`` runs or is stuck
+    at, if it does."""
+    progress = find_repo(batch, entry)
+    if batch.spec.hub is None or progress is None or progress.state not in ("running", "stuck"):
+        return None
+    stages = batch.spec.stages
+    return stages[progress.stage] if progress.stage < len(stages) else None
+
+
+def end_handing_off(batch: BatchSummary, entry: str, ended: AutoEnded, path: str) -> BatchSummary:
+    """``batch`` once auto ended the stage of its repository ``entry``, served at ``path``, as
+    ``ended`` says: its handoff queued, as :func:`queue_stage_handoff` says, and the repository
+    moved on, as :func:`end_repo` says."""
+    handed = queue_stage_handoff(batch, entry, ended, path)
+    return end_repo(handed, entry, ended.outcome, ended.phases)
+
+
+def queue_handoff(batch: BatchSummary, prompt: str) -> BatchSummary:
+    """``batch`` with ``prompt`` queued last for its hub."""
+    queue = (*batch.handoff_queue, prompt)
+    return _put_handoffs(batch, queue, batch.handoff_tasks, batch.handoffs)
+
+
+def take_handoff(batch: BatchSummary, task_id: str | None) -> BatchSummary:
+    """``batch`` once its first queued handoff was added to its hub as the task ``task_id``,
+    noted till it lands or fails; none if its id isn't known, which is then not counted."""
+    tasks = batch.handoff_tasks if task_id is None else (*batch.handoff_tasks, task_id)
+    return _put_handoffs(batch, batch.handoff_queue[1:], tasks, batch.handoffs)
+
+
+def refuse_handoff(batch: BatchSummary) -> BatchSummary:
+    """``batch`` once its hub refused its first queued handoff: dropped, counted failed."""
+    counts = batch.handoffs.model_copy(update={"failed": batch.handoffs.failed + 1})
+    return _put_handoffs(batch, batch.handoff_queue[1:], batch.handoff_tasks, counts)
+
+
+def settle_handoffs(
+    batch: BatchSummary, tasks: Sequence[TaskState], unlanded: Collection[str]
+) -> BatchSummary:
+    """``batch`` once each of its hub's tasks it handed off that's among ``tasks`` and has
+    ended, as :func:`settle_hub_task` tells, given the tasks ``unlanded``, is counted landed or
+    failed, and no longer noted."""
+    ended = _find_ended(tasks, batch.handoff_tasks, unlanded)
+    if not ended:
+        return batch
+    counts = _count_outcomes(batch.handoffs, tuple(ended.values()))
+    left = tuple(task_id for task_id in batch.handoff_tasks if task_id not in ended)
+    return _put_handoffs(batch, batch.handoff_queue, left, counts)
+
+
+def _count_outcomes(counts: HandoffCounts, outcomes: Sequence[HandoffOutcome]) -> HandoffCounts:
+    """``counts`` with each of ``outcomes`` counted landed or failed."""
+    return counts.model_copy(
+        update={
+            "landed": counts.landed + outcomes.count("landed"),
+            "failed": counts.failed + outcomes.count("failed"),
+        }
+    )
+
+
+def _find_ended(
+    tasks: Sequence[TaskState], handed: Collection[str], unlanded: Collection[str]
+) -> dict[str, HandoffOutcome]:
+    """How each of ``tasks`` among those ``handed`` off ended, by its id, if it has, as
+    :func:`settle_hub_task` tells, given the tasks ``unlanded``."""
+    return {
+        task.id: outcome
+        for task in tasks
+        if task.id in handed
+        for outcome in _settle_each(task, unlanded)
+    }
+
+
+def _settle_each(task: TaskState, unlanded: Collection[str]) -> tuple[HandoffOutcome, ...]:
+    """How ``task`` ended, as :func:`settle_hub_task` tells, if it has: none, or one outcome."""
+    outcome = settle_hub_task(task, unlanded)
+    return () if outcome is None else (outcome,)
+
+
+def settle_hub_task(task: TaskState, unlanded: Collection[str]) -> HandoffOutcome | None:
+    """How the hub's ``task`` ended, if it has: landed once completed, unless it's among the
+    tasks ``unlanded``, whose merge didn't land, which failed, as one that ended without its
+    work done did."""
+    if task.status in _FAILED:
+        return "failed"
+    if task.status != "completed":
+        return None
+    return "failed" if task.id in unlanded else "landed"
+
+
+def is_unlanded(merge: TaskMerged) -> bool:
+    """Whether ``merge`` says its task's work didn't land."""
+    return merge.result in _UNLANDED
+
+
+def _put_handoffs(
+    batch: BatchSummary, queue: tuple[str, ...], tasks: tuple[str, ...], counts: HandoffCounts
+) -> BatchSummary:
+    """``batch`` with its handoffs ``queue``, its hub ``tasks`` and their ``counts``, its count
+    of those queued that of ``queue``."""
+    return batch.model_copy(
+        update={
+            "handoff_queue": queue,
+            "handoff_tasks": tasks,
+            "handoffs": counts.model_copy(update={"queued": len(queue)}),
+        }
+    )
+
+
+def is_hub_needed(batch: BatchSummary, opening: HubOpening) -> bool:
+    """Whether ``batch``'s hub session is to be opened, its hub having been opened as
+    ``opening`` says: it has a hub and isn't stopped, and has handoffs queued, or, its hub not
+    opened yet, is running or has handed off tasks yet to land or fail, to count them."""
+    if batch.spec.hub is None or batch.state == "stopped":
+        return False
+    unopened = opening == "unopened" and (batch.state == "running" or bool(batch.handoff_tasks))
+    return bool(batch.handoff_queue) or unopened

@@ -11,6 +11,7 @@ from pathlib import PurePath
 from typing import Literal, Protocol
 
 from orbit.agent.application.batch_frontend import Driver, Frontend, Unanswered, open_driver
+from orbit.agent.application.batch_hub import Hub, HubHeard
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.failures import log_unexpected
 from orbit.agent.application.ports import BatchStore, StoreFailed
@@ -25,7 +26,7 @@ from orbit.agent.domain.batches import (
     choose_carry,
     choose_opening,
     drop_batch,
-    end_repo,
+    end_handing_off,
     fail_start,
     find_add_failure,
     find_batch_named,
@@ -279,7 +280,7 @@ class _Wake:
     """Start what there are places for."""
 
 
-type _Owed = _Ended | _Ready | _DepthLost | _Check
+type _Owed = _Ended | _Ready | _DepthLost | _Check | HubHeard
 """What the runner hears that it handles, kept until it's handled."""
 
 type _Heard = _Owed | _Wake
@@ -300,11 +301,13 @@ starting it again at once would only fail again."""
 
 class BatchHosts(Protocol):
     """What the batch runner asks of the workspace hosts directly, outside any connection: the
-    open session of each workspace served, and disarming a session's auto wake-up as ``ctrl+s``
-    does, until its planner hears a message, leaving its work running, which no command
-    does."""
+    open session of each workspace served, the path of one, and disarming a session's auto
+    wake-up as ``ctrl+s`` does, until its planner hears a message, leaving its work running,
+    which no command does."""
 
     def list_open_sessions(self) -> dict[str, str]: ...
+
+    def find_path(self, workspace_id: str) -> str | None: ...
 
     async def hold_auto(self, workspace_id: str, session: str) -> None: ...
 
@@ -323,7 +326,9 @@ class BatchRunner:
     """Runs the running ``batches``: at most ``parallel`` repositories of each in flight, the
     rest queued, each repository's workspace added from its path or URL as its turn comes, read
     from ``workspaces``, and its stages run one after another in its session named ``batch:
-    <name>``, at the ``auto`` depth, as the domain's rules say. It drives the hosts through
+    <name>``, at the ``auto`` depth, as the domain's rules say; the result of each stage with a
+    handoff that ends ``done`` is handed to the batch's hub, if it has one, as :class:`Hub`
+    does, while the repository moves on. It drives the hosts through
     connections from ``connect``, sending only what a frontend sends, so their refusals and modes
     apply, and hears their events through :meth:`observe`. Each stage a repository runs is
     recorded in an ``orbit.batch.stage`` span of the ``telemetry`` of its ``parts``.
@@ -379,6 +384,7 @@ class BatchRunner:
         self._recovery: _Recovery = "owed"
         self._retrying = Background(self._report_retry)
         self._sleep = parts.sleep
+        self._hub = Hub(batches, connect, workspaces, self.wake, self._retry_later)
 
     def start(self) -> None:
         """Start running the batches, filling their places; called once."""
@@ -398,8 +404,9 @@ class BatchRunner:
     def observe(self, workspace_id: str, envelope: EventEnvelope) -> None:
         """Note what ``envelope``, just published in the workspace ``workspace_id``, means for
         the batches: a session's auto goal ended, or it left the ``auto`` depth, its open session
-        went idle, or another was opened, or this orbit took its repository over."""
-        heard = _hear_of(workspace_id, envelope)
+        went idle, or another was opened, or this orbit took its repository over, or a task
+        changed in a hub's batch session."""
+        heard = self._hub.hear(workspace_id, envelope) or _hear_of(workspace_id, envelope)
         if heard is not None:
             self._heard.put_nowait(heard)
 
@@ -411,21 +418,25 @@ class BatchRunner:
         """Stop the batch ``name``, as :func:`stop_batch` says, then disarm the auto wake-up of
         the batch session of each of its running repositories until its planner hears a message,
         as the resume's, leaving its phase to finish, and, with ``mode`` ``now``, cancel the task
-        run and the planner's turn there too, as ``CancelTurn`` does. Raises :class:`Refused`,
-        coded ``unknown``, if there's no batch ``name``, and :class:`StoreFailed` when the store
-        can't keep it."""
+        run and the planner's turn there too, as ``CancelTurn`` does, and the run of its hub's
+        batch session; no more handoffs are added to the hub meanwhile. Raises
+        :class:`Refused`, coded ``unknown``, if there's no batch ``name``, and
+        :class:`StoreFailed` when the store can't keep it."""
         _, batch = await self._batches.change(name, stop_batch)
         for workspace_id, session in self._list_sessions(batch):
             await self._hosts.hold_auto(workspace_id, session)
             if mode == "now":
                 await self._cancel(workspace_id, session)
+        if mode == "now":
+            await self._hub.cancel(name)
 
     async def resume(self, name: str) -> None:
         """Resume the batch ``name``, as :func:`resume_batch` says, then have the batch session
         of each of its running repositories carry on, its planner told the batch was resumed,
-        and fill its places; nothing more for a batch running already. A repository being
-        started still is left to its start. Raises :class:`Refused`, coded ``unknown``, if
-        there's no batch ``name``, and :class:`StoreFailed` when the store can't keep it."""
+        and fill its places, its queued handoffs added to its hub; nothing more for a batch
+        running already. A repository being started still is left to its start. Raises
+        :class:`Refused`, coded ``unknown``, if there's no batch ``name``, and
+        :class:`StoreFailed` when the store can't keep it."""
         before, batch = await self._batches.change(name, partial(self._resume_kept, name))
         if before == batch:
             return
@@ -445,6 +456,7 @@ class BatchRunner:
         those busy or viewed. Raises as :meth:`Batches.delete` does."""
         batch = await self._batches.delete(name)
         self._forget_batch(name)
+        self._hub.forget(name)
         added = list_added(batch)
         if not added:
             return
@@ -488,6 +500,7 @@ class BatchRunner:
         spans."""
         loop = () if self._loop is None else (self._loop,)
         await stop_all((*loop, *self._jobs.values()))
+        await self._hub.close()
         await self._retrying.close()
         for span in self._spans.values():
             span.end()
@@ -581,12 +594,16 @@ class BatchRunner:
 
     async def _hear(self, heard: _Owed) -> None:
         """Handle ``heard``: note it for the repositories whose stage it ended, make stuck those
-        whose batch session it lost, or start again those waiting in the workspace it freed."""
-        if isinstance(heard, _Ended):
+        whose batch session it lost, or start again those waiting in the workspace it freed, or
+        count the hub's tasks handed off that it says ended."""
+        if isinstance(heard, HubHeard):
+            await self._hub.settle(heard)
+        elif isinstance(heard, _Ended):
             await self._note_ending(heard)
         elif isinstance(heard, _DepthLost):
             await self._mark_depth_changed(heard)
         elif isinstance(heard, _Ready):
+            self._hub.free(heard.workspace_id)
             await self._retry(heard.workspace_id)
             await self._check_lost()
         else:
@@ -612,11 +629,14 @@ class BatchRunner:
             await self._move(key, partial(mark_stuck, reason=reason))
 
     async def _fill(self) -> None:
-        """Start the repositories each batch has places for, as :func:`pick_starts` says."""
-        for batch in await self._batches.list_batches():
+        """Start the repositories each batch has places for, as :func:`pick_starts` says, and
+        drive the hubs that need it, as :meth:`Hub.fill` says."""
+        batches = await self._batches.list_batches()
+        for batch in batches:
             starting = {entry for name, entry in self._jobs if name == batch.name}
             for progress in pick_starts(batch, starting):
                 self._launch(batch, progress)
+        self._hub.fill(batches)
 
     async def _retry(self, workspace_id: str) -> None:
         """Start again each repository of a running batch waiting in the workspace
@@ -671,10 +691,19 @@ class BatchRunner:
 
     async def _end_stage(self, key: _Key, event: AutoEnded) -> None:
         """Move on the repository ``key``, if it's still kept, as auto ending with ``event``
-        says, then end its stage's span."""
-        change = partial(end_repo, entry=key[1], outcome=event.outcome, phases=event.phases)
-        await self._batches.update(key[0], change)
+        says, its stage's handoff queued for the hub, as :func:`end_handing_off` says, then end
+        its stage's span."""
+        await self._batches.update(key[0], partial(self._end_batch, entry=key[1], event=event))
         self._end_span(key, event.outcome)
+
+    def _end_batch(self, batch: BatchSummary, entry: str, event: AutoEnded) -> BatchSummary:
+        """``batch`` once auto ended the stage of its repository ``entry`` as ``event`` says, as
+        :func:`end_handing_off` says, the repository's path that of the workspace it's served
+        as, or its entry while that isn't known."""
+        progress = find_repo(batch, entry)
+        workspace_id = None if progress is None else progress.workspace_id
+        path = None if workspace_id is None else self._hosts.find_path(workspace_id)
+        return end_handing_off(batch, entry, event, path or entry)
 
     async def _start_next_stage(self, key: _Key) -> None:
         """Start the next stage of the repository ``key``, if it's kept and an auto ending moved

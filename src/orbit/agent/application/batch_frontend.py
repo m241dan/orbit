@@ -19,6 +19,8 @@ from orbit.protocol import (
     EventEnvelope,
     Hello,
     Snapshot,
+    TaskChanged,
+    TasksChanged,
     TaskState,
     Welcome,
     WorkspaceCloning,
@@ -50,7 +52,8 @@ class Unanswered(Exception):
 class Driver:
     """Sends commands on ``frontend`` one at a time, each answered before the next, and notes
     among the events it reads meanwhile the latest :attr:`catalog` and the session the latest
-    snapshot is of, the one it :attr:`viewed` last, if any, with the :attr:`tasks` it held."""
+    snapshot is of, the one it :attr:`viewed` last, if any, with the :attr:`tasks` it held, as
+    the task changes read since say they are."""
 
     def __init__(self, frontend: Frontend) -> None:
         self._frontend = frontend
@@ -91,7 +94,7 @@ class Driver:
 
     async def _read[T](self, pick: Callable[[Event], T | None]) -> T:
         """The first of what ``pick`` makes of the events read that isn't none, noting each
-        catalog and snapshot; raises :class:`Unanswered` if they end first."""
+        catalog, snapshot and task change; raises :class:`Unanswered` if they end first."""
         async for envelope in self._events:
             event = envelope.payload
             if isinstance(event, Catalog):
@@ -99,6 +102,8 @@ class Driver:
             elif isinstance(event, Snapshot):
                 self.viewed = event.session.id
                 self.tasks = event.tasks
+            elif isinstance(event, TasksChanged | TaskChanged):
+                self.tasks = _change_tasks(self.tasks, event)
             picked = pick(event)
             if picked is not None:
                 return picked
@@ -135,3 +140,13 @@ def _pick_clone(event: Event, url: str) -> str | ErrorOccurred | None:
     if isinstance(event, ErrorOccurred) and event.url == url:
         return event
     return None
+
+
+def _change_tasks(
+    tasks: tuple[TaskState, ...], event: TasksChanged | TaskChanged
+) -> tuple[TaskState, ...]:
+    """``tasks`` as ``event`` changes them: the whole list, or one task in place of the one of
+    its id."""
+    if isinstance(event, TasksChanged):
+        return event.tasks
+    return tuple(event.task if task.id == event.task.id else task for task in tasks)

@@ -68,7 +68,12 @@ being busy or viewed. What each does to the repositories is in
 
 A batch's `state` is `running`, `stopped` or `finished`; a repository's is `queued`, `waiting`,
 `cloning`, `running`, `stuck`, `done` or `failed`. `added` says whether the batch's own
-`AddWorkspace` served the repository's workspace.
+`AddWorkspace` served the repository's workspace. A `BatchSummary` also carries how its handoffs to
+its hub stand (see [Handoffs to a batch's hub](../batches/handoffs.md)): `handoffs`, a
+`HandoffCounts(queued, landed, failed)`, `handoff_queue`, the prompts still to be added to the
+hub, in order, and `handoff_tasks`, the ids of the hub's tasks added and not yet landed or failed.
+Each defaults to empty or zero, so a record or a peer without them reads as a batch with no
+handoffs.
 
 The `Catalog` lists the batches kept in `batches`, so a connection greeted later sees them too;
 it's empty on a local orbit, and for a peer that doesn't send it. A batch the store can't read is left out, and

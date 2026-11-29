@@ -186,6 +186,11 @@ class _ServedHosts:
         """The id of the open session of each workspace served, by the workspace's id."""
         return {workspace_id: host.saved_session.id for workspace_id, host in self._hosts.items()}
 
+    def find_path(self, workspace_id: str) -> str | None:
+        """The path of the workspace ``workspace_id``, if it's served and given one."""
+        host = self._hosts.get(workspace_id)
+        return None if host is None else host.path
+
     async def hold_auto(self, workspace_id: str, session: str) -> None:
         """Disarm the auto wake-up of the session ``session`` of the workspace ``workspace_id``,
         as :meth:`WorkspaceHost.hold_auto` does; nothing for a workspace not served."""

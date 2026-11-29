@@ -1,6 +1,6 @@
 """Driving the control plane as a frontend, for the batch runner: greeting it, each command
 answered before the next, the catalog and the session viewed noted, the clones waited for, and
-a refused greeting or an ended connection failing as unanswered."""
+the tasks changed noted, and a refused greeting or an ended connection failing as unanswered."""
 
 import asyncio
 from collections.abc import Sequence
@@ -19,6 +19,10 @@ from orbit.protocol import (
     Hello,
     NewSession,
     RenameSession,
+    TaskChanged,
+    TasksChanged,
+    TaskSpec,
+    TaskState,
     WorkspaceCloning,
 )
 from tests.overview_fakes import FakeConnection, catalog, refusing
@@ -99,3 +103,19 @@ async def test_a_clone_waited_for_gives_the_error_once_it_fails() -> None:
     connection.tell(failure)
 
     assert await asyncio.wait_for(driver.wait_for_clone(URL), 5) == failure
+
+
+async def test_task_changes_read_are_noted_in_the_tasks() -> None:
+    connection = FakeConnection()
+    driver = Driver(connection)
+    one = TaskState(id="1", task=TaskSpec(prompt="One."))
+    two = TaskState(id="2", task=TaskSpec(prompt="Two."))
+
+    connection.tell(TasksChanged(tasks=(one, two)))
+    connection.tell(TaskChanged(task=two.model_copy(update={"status": "completed"})))
+    await driver.ask(NewSession(name="batch: x"))
+
+    assert [(task.id, task.status) for task in driver.tasks] == [
+        ("1", "pending"),
+        ("2", "completed"),
+    ]

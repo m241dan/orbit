@@ -695,8 +695,32 @@
       "type": "object"
     },
     "BatchSummary": {
-      "description": "A batch the server keeps: its ``name``, the ``spec`` it was started with, its ``state``,\nand how far it has got in each of its ``repos``, in the order the spec lists them.",
+      "description": "A batch the server keeps: its ``name``, the ``spec`` it was started with, its ``state``,\nhow far it has got in each of its ``repos``, in the order the spec lists them, how its\n``handoffs`` to its hub stand, the ``handoff_queue`` of those still to be added to the hub's\nbatch session, each its prompt, in order, and the ``handoff_tasks``, by id, added there and\nnot yet landed or failed.",
       "properties": {
+        "handoff_queue": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Handoff Queue",
+          "type": "array"
+        },
+        "handoff_tasks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Handoff Tasks",
+          "type": "array"
+        },
+        "handoffs": {
+          "$ref": "#/$defs/HandoffCounts",
+          "default": {
+            "failed": 0,
+            "landed": 0,
+            "queued": 0
+          }
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -1941,6 +1965,31 @@
         "type"
       ],
       "title": "FireTrigger",
+      "type": "object"
+    },
+    "HandoffCounts": {
+      "description": "How a batch's handoffs to its hub stand: ``queued``, waiting to be added to the hub's\nbatch session, and of those added, ``landed`` and ``failed``, which gave up, failed\nverification, failed or didn't land.",
+      "properties": {
+        "failed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "landed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Landed",
+          "type": "integer"
+        },
+        "queued": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Queued",
+          "type": "integer"
+        }
+      },
+      "title": "HandoffCounts",
       "type": "object"
     },
     "Hello": {

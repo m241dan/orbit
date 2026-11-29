@@ -149,7 +149,10 @@ with the ending in words: `a phase landed nothing`, `the planner planned nothing
 reached its phase cap without a message from you`. Its `phase` is the phases auto ran, and starts
 at 0 with each stage. Auto ending in another session of the same workspace, such as one you
 made there, moves no repository: the Domain rule `pick_ended` picks only the repositories whose
-batch session it's of, and `is_relaunched` says one left `running` gets its next stage.
+batch session it's of, and `is_relaunched` says one left `running` gets its next stage. In a
+batch with a hub, a stage with `handoff` that ends `done` queues its handoff for the hub in the
+same change (`end_handing_off`), and the repository moves on without waiting for it (see
+[Handoffs to a batch's hub](handoffs.md)).
 
 **Stuck, and picking it up again.** A stuck repository's place goes to the next in line; steer
 it in its batch session as in any `auto` session. Once that stage's goal ends `done` there, the
@@ -288,7 +291,9 @@ bug-sweep · running · 37/100 done · 4 running · 2 stuck · 1 failed
 
 after the name and state, how many repositories are done, then how many are running (cloning
 included), waiting, stuck and failed, each only if any are. `orbit batch status <name>` prints that
-batch's line, then a line for each repository, with its stage counted from 1 and titled, its state,
+batch's line, then, for a batch with a hub, its handoffs' line (`handoffs: 12 landed · 1 failed ·
+3 queued`, see [Handoffs to a batch's hub](handoffs.md)), then a line for each repository, with
+its stage counted from 1 and titled, its state,
 the reason for one `stuck`, `failed` or `waiting`, and its run's phase once it has one:
 
 ```
