@@ -79,11 +79,18 @@ Known secrets are compiled once for each set of secrets, not again for every str
 
 It fails closed in four more ways, as it's the last barrier before log records leave the machine:
 
-- **Structured `Authorization` headers**: a string under a mapping key `authorization`, any
-  case, or second in a two-item sequence whose first item is the string `authorization`, any
-  case, has the credential after its leading `Bearer ` redacted to `[redacted:bearer-token]`,
-  so `{"headers": {"Authorization": "Bearer eyJ…"}}` and `[("authorization", "Bearer eyJ…")]`
-  don't keep an opaque token no pattern knows. `"Bearer …"` under any other key stays.
+- **Structured `Authorization` headers**: a value under a mapping key, or second in a
+  two-item sequence whose first item is, `authorization` or `proxy-authorization`, any case, as
+  a string or as `bytes` (such as ASGI raw headers, `[(b"authorization", b"Bearer eyJ…")]`), has
+  its credential redacted. The value may be a string, `bytes` (decoded as UTF-8 and sent as a
+  string), or a list or tuple of them, as a multi-valued header is. The credential is the first
+  token after any leading whitespace and one scheme word, up to whitespace, a quote, `,` or `;`;
+  the scheme word and the rest stay as written. After `Bearer`, any case, it becomes
+  `[redacted:bearer-token]`; after another scheme, such as `Basic`, or with no scheme at all,
+  `[redacted:authorization-credential]`. So `{"headers": {"Authorization": "Bearer eyJ…"}}`,
+  `{"Authorization": ["Bearer eyJ…"]}`, `{"Authorization": " Basic dXNl…"}` and a bare
+  `{"Authorization": "eyJ…"}` don't keep an opaque credential no pattern knows. `"Bearer …"`
+  under any other key, and a three-item sequence, stay.
 - **Bytes**: a `bytes` or `bytearray` value becomes a marker naming its type,
   `[unserialisable: bytes]`, never its repr, as a secret written with escapes in a repr could
   slip past redaction.

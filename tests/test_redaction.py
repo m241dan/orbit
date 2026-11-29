@@ -356,6 +356,66 @@ def test_prepare_body_redacts_a_bearer_token_in_an_authorization_header_pair() -
     assert prepared == [("authorization", "Bearer [redacted:bearer-token]")]
 
 
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (
+            [(b"authorization", b"Bearer eyJabc.def")],
+            [("[unserialisable: bytes]", "Bearer [redacted:bearer-token]")],
+        ),
+        (
+            {"Authorization": ["Bearer eyJabc.def"]},
+            {"Authorization": ["Bearer [redacted:bearer-token]"]},
+        ),
+        (
+            {"Authorization": (b"Bearer eyJabc.def", "Bearer eyJghi.jkl")},
+            {"Authorization": ("Bearer [redacted:bearer-token]", "Bearer [redacted:bearer-token]")},
+        ),
+        (
+            {"Authorization": b"Bearer eyJabc.def"},
+            {"Authorization": "Bearer [redacted:bearer-token]"},
+        ),
+        (
+            {"Authorization": " Bearer eyJabc.def"},
+            {"Authorization": " Bearer [redacted:bearer-token]"},
+        ),
+        (
+            {"Authorization": "Basic dXNlcjpwYXNz"},
+            {"Authorization": "Basic [redacted:authorization-credential]"},
+        ),
+        ({"Authorization": "eyJabc.def"}, {"Authorization": "[redacted:authorization-credential]"}),
+        (
+            {"Authorization": "bearer eyJabc.def"},
+            {"Authorization": "bearer [redacted:bearer-token]"},
+        ),
+        (
+            {"Authorization": "BEARER eyJabc.def"},
+            {"Authorization": "BEARER [redacted:bearer-token]"},
+        ),
+        (
+            {"Authorization": "Bearer abc, rest"},
+            {"Authorization": "Bearer [redacted:bearer-token], rest"},
+        ),
+        (
+            {"Proxy-Authorization": "Bearer eyJabc.def"},
+            {"Proxy-Authorization": "Bearer [redacted:bearer-token]"},
+        ),
+        (
+            [("PROXY-AUTHORIZATION", "Basic dXNlcjpwYXNz")],
+            [("PROXY-AUTHORIZATION", "Basic [redacted:authorization-credential]")],
+        ),
+        (
+            {"Authorization": ["Bearer eyJabc.def", 3]},
+            {"Authorization": ["Bearer [redacted:bearer-token]", 3]},
+        ),
+    ],
+)
+def test_prepare_body_redacts_the_credential_of_every_authorization_header_shape(
+    body: object, expected: object
+) -> None:
+    assert prepare_body(body, 0, {}, "log_field_kb") == expected
+
+
 def test_prepare_body_cuts_an_authorization_value_after_redacting_it() -> None:
     prepared = prepare_body({"Authorization": "Bearer " + "t" * 100}, 40, {}, "log_field_kb")
 

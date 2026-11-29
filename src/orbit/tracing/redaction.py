@@ -77,8 +77,10 @@ _BEARER_ANCHOR_ENDS = frozenset("nNrR\"'\\:=")
 # a backslash, so the escaped quote after it stays.
 _BEARER = re.compile(r"(?i:(authorization\\?[\"']?\s*[:=]\s*\\?[\"']?bearer\s+))[^\s\"',;\\]+")
 # The value of a structured ``Authorization`` header, a mapping's value or a header pair's second
-# item, has no ``authorization`` of its own for ``_BEARER`` to anchor on.
-_HEADER_BEARER = re.compile(r"(?i:^(bearer\s+))[^\s\"',;]+")
+# item, has no ``authorization`` of its own for ``_BEARER`` to anchor on: its credential is the
+# first token, after leading whitespace and any one scheme word, which is kept as written.
+_HEADER_CREDENTIAL = re.compile(r"^(\s*([A-Za-z][A-Za-z0-9._-]*\s+)?)[^\s\"',;]+")
+_AUTHORIZATION_HEADERS = frozenset({"authorization", "proxy-authorization"})
 
 
 def redact_text(text: str, secrets: Mapping[str, str]) -> str:
@@ -307,11 +309,15 @@ def prepare_body(
     mapping as a dict, a tuple as a tuple and another sequence as a list; numbers, bools and
     ``None`` as they are. A dict key that JSON allows (a string, number, bool or ``None``) stays
     as it is, and any other key, like ``bytes`` and ``bytearray`` values, becomes the marker
-    :func:`_mark_unserialisable` says. The bearer token of a string under an ``authorization``
-    key, or second in a two-item sequence whose first item is ``authorization``, any case, is
-    redacted too. Anything else, sets and objects included, becomes its ``str``, and is redacted
-    and cut like any string, so no secret passes unseen. A string far longer than the limit has
-    only a head and a tail slice redacted, as :func:`_cut_slices` says, so the cost stays in
+    :func:`_mark_unserialisable` says. Under an authorization header, a mapping key or the
+    first of a two-item sequence that is ``authorization`` or ``proxy-authorization``, any case,
+    as a string or ``bytes``, the credential of a string or ``bytes`` value, or of each such item
+    of a list or tuple value, is redacted too, as :func:`_redact_header` says: ``Bearer …`` to
+    ``Bearer [redacted:bearer-token]``, ``Basic …`` or another scheme to
+    ``Basic [redacted:authorization-credential]``, and a bare credential whole. Anything else,
+    sets and objects included, becomes its ``str``, and is redacted and cut like any string, so
+    no secret passes unseen. A string far longer than the limit has only a head and a tail slice
+    redacted, as :func:`_cut_slices` says, so the cost stays in
     proportion to the limit."""
     if isinstance(value, str):
         return _prepare_text(value, limit_bytes, secrets, setting)
@@ -365,15 +371,45 @@ def _prepare_other(
 def _prepare_header(
     name: object, value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
 ) -> object:
-    """``value`` prepared as :func:`prepare_body` says, with the bearer token redacted first
-    when ``name`` is ``authorization``, any case, and ``value`` a string."""
-    is_authorization = isinstance(name, str) and name.lower() == "authorization"
+    """``value`` prepared as :func:`prepare_body` says, with its credential redacted first as
+    :func:`_redact_header` says when ``name`` is an authorization header as
+    :func:`_is_authorization` says: a string or ``bytes`` value, or each string or ``bytes`` item
+    of a list or tuple value."""
+    if not _is_authorization(name):
+        return prepare_body(value, limit_bytes, secrets, setting)
     redacted = (
-        _HEADER_BEARER.sub(lambda match: f"{match.group(1)}[redacted:bearer-token]", value)
-        if is_authorization and isinstance(value, str)
-        else value
+        tuple(_redact_header(item) for item in value)
+        if isinstance(value, tuple)
+        else [_redact_header(item) for item in value]
+        if isinstance(value, list)
+        else _redact_header(value)
     )
     return prepare_body(redacted, limit_bytes, secrets, setting)
+
+
+def _is_authorization(name: object) -> bool:
+    """Whether ``name``, a string or UTF-8 ``bytes``, is ``authorization`` or
+    ``proxy-authorization``, any case."""
+    text = name.decode(errors="replace") if isinstance(name, bytes | bytearray) else name
+    return isinstance(text, str) and text.lower() in _AUTHORIZATION_HEADERS
+
+
+def _redact_header(value: object) -> object:
+    """``value``, a string or ``bytes`` decoded, with its credential redacted: the first token
+    after leading whitespace and any one scheme word, which stays, as ``[redacted:bearer-token]``
+    after ``Bearer``, any case, else as ``[redacted:authorization-credential]``; any other value
+    as it is."""
+    text = value.decode(errors="replace") if isinstance(value, bytes | bytearray) else value
+    if not isinstance(text, str):
+        return value
+    return _HEADER_CREDENTIAL.sub(_replace_credential, text)
+
+
+def _replace_credential(match: re.Match[str]) -> str:
+    """The scheme and whitespace ``match`` found, then the placeholder for its credential."""
+    scheme = (match.group(2) or "").strip().lower()
+    kind = "bearer-token" if scheme == "bearer" else "authorization-credential"
+    return f"{match.group(1)}[redacted:{kind}]"
 
 
 def _prepare_sequence(
