@@ -96,7 +96,9 @@ It fails closed in five more ways, as it's the last barrier before log records l
   slip past redaction.
 - **Other keys**: a dict key JSON can't hold, such as a tuple or bytes, becomes the same kind of
   marker, `[unserialisable: tuple]`, rather than being skipped, so the record still shows the
-  field was there.
+  field was there. A marker that is already a key, from an earlier key of the same type or a
+  string key equal to it, takes the first free number after its type, such as
+  `[unserialisable: tuple #2]`, so every field keeps its value; string keys stay as they are.
 - **Sets and dataclasses**: a `set` or `frozenset` becomes a list of its items, each prepared
   like any value and sorted by its JSON text, so the same set always gives the same list. A
   dataclass instance becomes a mapping of its fields' names to their values, prepared like any

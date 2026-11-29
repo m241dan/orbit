@@ -355,6 +355,30 @@ def test_prepare_body_keeps_json_keys_and_marks_any_other_key_with_its_type() ->
     }
 
 
+def test_prepare_body_numbers_the_markers_of_colliding_keys_so_every_value_survives() -> None:
+    body = {("a", 1): "x", ("b", 2): "y", ("c", 3): "z"}
+
+    prepared = prepare_body(body, 0, {}, "log_field_kb")
+
+    assert prepared == {
+        "[unserialisable: tuple]": "x",
+        "[unserialisable: tuple #2]": "y",
+        "[unserialisable: tuple #3]": "z",
+    }
+
+
+def test_prepare_body_keeps_a_string_key_equal_to_a_marker_and_numbers_the_marker() -> None:
+    body = {("a", 1): "x", "[unserialisable: tuple]": "s", "[unserialisable: tuple #2]": "t"}
+
+    prepared = prepare_body(body, 0, {}, "log_field_kb")
+
+    assert prepared == {
+        "[unserialisable: tuple #3]": "x",
+        "[unserialisable: tuple]": "s",
+        "[unserialisable: tuple #2]": "t",
+    }
+
+
 @pytest.mark.parametrize("key", ["Authorization", "AUTHORIZATION", "authorization"])
 def test_prepare_body_redacts_a_bearer_token_under_an_authorization_key(key: str) -> None:
     prepared = prepare_body({"headers": {key: "Bearer eyJabc.def"}}, 0, {}, "log_field_kb")

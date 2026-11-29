@@ -65,6 +65,17 @@ def test_a_record_with_a_tuple_key_exports_a_marker_key_in_its_place() -> None:
     assert _body(_record(traced)) == {"[unserialisable: tuple]": "x", "text": "hi"}
 
 
+def test_a_record_with_two_tuple_keys_exports_both_values() -> None:
+    traced = Traced()
+
+    traced.telemetry.record("orbit.event", {("a", 1): "x", ("b", 2): "y"})
+
+    assert _body(_record(traced)) == {
+        "[unserialisable: tuple]": "x",
+        "[unserialisable: tuple #2]": "y",
+    }
+
+
 def test_a_record_with_a_known_secret_in_bytes_exports_no_trace_of_it() -> None:
     secret = "s3cr3t-'value'"
     traced = Traced(secrets={secret: "otlp-header"})

@@ -11,7 +11,7 @@ from bisect import bisect_left
 from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, fields, is_dataclass
 from functools import lru_cache, reduce
-from itertools import chain
+from itertools import chain, count
 from typing import TYPE_CHECKING
 
 from orbit.tracing.port import Attributes, AttributeValue
@@ -313,7 +313,8 @@ def prepare_body(
     mapping as a dict, a tuple as a tuple and another sequence as a list; numbers, bools and
     ``None`` as they are. A dict key that JSON allows (a string, number, bool or ``None``) stays
     as it is, and any other key, like ``bytes`` and ``bytearray`` values, becomes the marker
-    :func:`_mark_unserialisable` says. Under an authorization header, a mapping key or the
+    :func:`_mark_unserialisable` says, numbered as :func:`_prepare_keys` says when that marker
+    is already a key, so no value is lost. Under an authorization header, a mapping key or the
     first of a two-item sequence that is ``authorization`` or ``proxy-authorization``, any case,
     as a string or ``bytes``, the credential of a string or ``bytes`` value, or of each such item
     of a list or tuple value, is redacted too, as :func:`_redact_header` says: ``Bearer …`` to
@@ -329,8 +330,10 @@ def prepare_body(
         return _prepare_text(value, limit_bytes, secrets, setting)
     if isinstance(value, Mapping):
         return {
-            _prepare_key(key): _prepare_header(key, item, limit_bytes, secrets, setting)
-            for key, item in value.items()
+            prepared_key: _prepare_header(key, item, limit_bytes, secrets, setting)
+            for (key, item), prepared_key in zip(
+                value.items(), _prepare_keys(tuple(value)), strict=True
+            )
         }
     if isinstance(value, Sequence) and not isinstance(value, bytes | bytearray):
         return _prepare_sequence(value, limit_bytes, secrets, setting)
@@ -352,13 +355,45 @@ def _mark_unserialisable(value: object) -> str:
     return f"[unserialisable: {type(value).__name__}]"
 
 
-def _prepare_key(key: object) -> object:
-    """``key`` as it is if JSON allows it as a dict key, else its marker as
-    :func:`_mark_unserialisable` says."""
-    # A marker rather than ``skipkeys``, so the record still shows the field was there.
-    if isinstance(key, str | int | float | None):
-        return key
-    return _mark_unserialisable(key)
+def _prepare_keys(keys: Sequence[object]) -> tuple[object, ...]:
+    """``keys``, in order, each as it is if JSON allows it as a dict key, else its marker as
+    :func:`_mark_unserialisable` says, numbered as :func:`_number_marker` says when the plain
+    marker is a key already taken, so every key gives a distinct one."""
+    # A marker rather than ``skipkeys``, so the record still shows the field was there; the
+    # JSON-able keys are taken first, so a string key equal to a marker stays as it is.
+    kept = frozenset(key for key in keys if _is_json_key(key))
+    start: tuple[tuple[object, ...], frozenset[object]] = ((), kept)
+    prepared, _ = reduce(_add_key, keys, start)
+    return prepared
+
+
+def _add_key(
+    state: tuple[tuple[object, ...], frozenset[object]], key: object
+) -> tuple[tuple[object, ...], frozenset[object]]:
+    """``state``, the keys prepared so far and the keys taken, with ``key`` prepared as
+    :func:`_prepare_keys` says and added to both."""
+    prepared, taken = state
+    if _is_json_key(key):
+        return (*prepared, key), taken
+    marker = next(
+        numbered for number in count(1) if (numbered := _number_marker(key, number)) not in taken
+    )
+    return (*prepared, marker), taken | {marker}
+
+
+def _is_json_key(key: object) -> bool:
+    """Whether JSON allows ``key`` as a dict key: a string, number, bool or ``None``."""
+    return isinstance(key, str | int | float | None)
+
+
+def _number_marker(key: object, number: int) -> str:
+    """The marker for ``key`` as :func:`_mark_unserialisable` says, plain for ``number`` 1 and
+    with ``#<number>`` after its type for any other: ``[unserialisable: tuple #2]``."""
+    return (
+        _mark_unserialisable(key)
+        if number == 1
+        else f"[unserialisable: {type(key).__name__} #{number}]"
+    )
 
 
 def _prepare_other(
