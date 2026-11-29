@@ -57,6 +57,38 @@ def test_an_entry_two_unfinished_batches_list_names_the_earlier() -> None:
     assert started.repos == (progress("/code/one", "failed", "in batch first"),)
 
 
+def test_a_batch_whose_only_repository_another_batch_lists_starts_finished() -> None:
+    running = summary("first", progress("/code/one"))
+
+    started = start_batch(spec("second", "/code/one"), (running,), _facts("/code/one"))
+
+    assert started.state == "finished"
+    assert started.repos == (progress("/code/one", "failed", "in batch first"),)
+
+
+def test_a_batch_with_a_free_repository_beside_a_taken_one_starts_running() -> None:
+    running = summary("first", progress("/code/one"))
+    facts = _facts("/code/one", "/code/two")
+
+    started = start_batch(spec("second", "/code/one", "/code/two"), (running,), facts)
+
+    assert started.state == "running"
+    assert started.repos == (
+        progress("/code/one", "failed", "in batch first"),
+        progress("/code/two"),
+    )
+
+
+def test_a_batch_finished_at_start_frees_its_repositories() -> None:
+    running = summary("first", progress("/code/one"))
+    facts = _facts("/code/one")
+    finished = start_batch(spec("second", "/code/one"), (running,), facts)
+
+    started = start_batch(spec("third", "/code/one"), (finished,), facts)
+
+    assert started.repos == (progress("/code/one"),)
+
+
 def test_an_entry_inside_a_repository_an_unfinished_batch_lists_fails() -> None:
     running = summary("first", progress("/code/one"))
     facts = {**_facts("/code/one"), "/code/one/src": PathFacts("repository", "/code/one")}

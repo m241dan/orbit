@@ -44,7 +44,8 @@ exists.` (Starting a running batch's name again to update it comes later; see th
 [batches plan](../plans/00059-feature-batches.md).) Accepted, the batch is `running` and each of
 its repositories `queued` at its first stage, but for one another batch not yet finished
 (`running` or `stopped`) lists already, which is `failed` with the reason `in batch <name>`,
-naming the earliest such batch. A path counts as listed when it's the same repository as one of
+naming the earliest such batch. A batch whose every repository fails so is `finished` at
+once, and holds none of them. A path counts as listed when it's the same repository as one of
 that batch's paths, by top level or fingerprint, so `/code/one/src`, `/code/one/` or a symlink
 to `/code/one` is held by a batch listing `/code/one`; the server reads those paths' facts again
 as it starts the batch. A URL is held only by the same URL. Every frontend is told (see

@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Running batches](batches/running-batches.md): `start_batch` settles the batch it starts as `put_repo` does, so a batch whose every repository fails `in batch <name>` at start is `finished` at once rather than `running` forever; `orbit batch status` shows it finished, `--follow` ends, and it no longer holds its entries against later batches.
 - [Code types](development/code-types.md): the Domain row and the headless rules contract now list `orbit.headless.batch_status` and `orbit.headless.batch_progress`, as the `layers` skill and `pyproject.toml` do.
 - [Running batches](batches/running-batches.md) and [Batches on the wire](protocol/batches.md): `StartBatch` confines `file://` entries to `browse_root` as `AddWorkspace` does: `Batches._read_facts` confines each URL entry's `local_clone_source` (percent-decoded, host ignored), refusing `invalid` outside the root. Remote URLs are accepted as before.
 - [Running batches](batches/running-batches.md) and [Batches on the wire](protocol/batches.md): `start_batch` fails an entry `in batch <name>` when an unfinished batch lists the same repository by another path (inside it, with a trailing slash, through a symlink, or a copy with a matching fingerprint), not only the same text. The rule `is_same_entry` in `orbit.agent.domain.batch_file`, which `drop_repeats` now uses too, decides it; `Batches.start` reads the facts of the paths `list_held_paths` names of the kept unfinished batches inside its start lock. URLs still match by text.

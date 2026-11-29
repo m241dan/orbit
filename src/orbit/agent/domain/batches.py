@@ -70,7 +70,8 @@ def start_batch(
     queued at its first stage, but for one a batch among ``kept`` not finished (running or
     stopped) lists already, as the same entry or the same repository, as
     :func:`is_same_entry` tells, which fails ``in batch <name>``, naming the earliest such
-    batch. An entry that repeats one before it, as :func:`drop_repeats` tells, is dropped, from
+    batch; finished at once if every repository fails so, as :func:`put_repo` settles it. An
+    entry that repeats one before it, as :func:`drop_repeats` tells, is dropped, from
     the batch's spec too, as :func:`check_batch` warns it's ignored. The ``facts`` cover every
     path ``spec`` names, as :func:`check_batch` takes them, and the paths
     :func:`list_held_paths` lists of ``kept``.
@@ -83,7 +84,8 @@ def start_batch(
     started = drop_repeats(spec, facts)
     taken = _list_taken_repos(kept)
     repos = tuple(_queue(entry, _find_holder(entry, taken, facts)) for entry in started.repos)
-    return BatchSummary(name=spec.name, spec=started, state="running", repos=repos)
+    state = _settle("running", settled=all(repo.state in SETTLED for repo in repos))
+    return BatchSummary(name=spec.name, spec=started, state=state, repos=repos)
 
 
 def list_held_paths(kept: Sequence[BatchSummary]) -> tuple[str, ...]:
