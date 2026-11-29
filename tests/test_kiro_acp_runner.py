@@ -685,7 +685,7 @@ async def test_kiro_ending_its_prompt_on_a_cancel_ends_the_turn_before_the_grace
 async def test_cancelling_a_turn_again_during_the_grace_still_waits_it_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=3))
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=1))
     runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl", ignore_cancel=True)
     task = await run_until_received(runner.run_agent(launch_of(CODER)), scenario, "session/prompt")
     task.cancel()
@@ -697,7 +697,7 @@ async def test_cancelling_a_turn_again_during_the_grace_still_waits_it_out(
 
     [call] = read_calls(scenario)
     # A second cancel that reached the turn would have stopped Kiro at once.
-    assert call["terminated_at"] - cancelled_again_at >= 1.5
+    assert call["terminated_at"] - cancelled_again_at >= 0.5
     assert time.monotonic() - cancelled_again_at < 6
     assert await gone(call["pid"])
 
