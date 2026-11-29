@@ -25,6 +25,13 @@ backend's domain nor the protocol imports it (see [Code types](code-types.md)).
   one runs and showing the slot busy meanwhile.
 - `side_by_side`: `SideBySide` runs the jobs a callback picks, up to a number at once, each a
   task of its own, as the review lane does up to `review_slots`.
+- `keyed_jobs`: `KeyedJobs` runs at most one job per key, each a task of its own: a second
+  start under a running key does nothing, a job is forgotten as it ends and its result passed to
+  an on-ended callback unless it was cancelled, `cancel(key)` stops and forgets one at once, and
+  `close` stops them all and starts nothing more. A job that raises is forgotten without the
+  callback, its error going to the event loop's exception handler, since the job should guard
+  its own failures. `BatchRunner` starts its repositories and `Hub` drives its hubs through it,
+  keeping what a result means, logging and retrying in Application.
 - `racing`: `read_next_before(items, pending)`, the next item of an async iterator, or `None` once
   the items end or `pending` settles first, an item already queued by then still coming through;
   the read that loses is stopped, as the Kiro ACP runner reads notifications until a request's

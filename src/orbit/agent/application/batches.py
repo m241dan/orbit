@@ -67,6 +67,7 @@ from orbit.agent.domain.batches import (
 from orbit.agent.domain.clones import local_clone_source
 from orbit.execution.background import Background
 from orbit.execution.cancelling import stop_all
+from orbit.execution.keyed_jobs import KeyedJobs
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     PLANNER,
@@ -373,7 +374,7 @@ class BatchRunner:
         self._telemetry = parts.telemetry
         self._heard: asyncio.Queue[_Heard] = asyncio.Queue()
         self._loop: asyncio.Task[None] | None = None
-        self._jobs: dict[_Key, asyncio.Task[_Place]] = {}
+        self._jobs: KeyedJobs[_Key, _Place] = KeyedJobs(self._end_job)
         self._sessions: dict[_Key, str] = {}  # Each repository's batch session, once opened.
         self._spans: dict[_Key, SpanHandle] = {}  # The stage each repository runs.
         self._endings: dict[_Key, tuple[AutoEnded, ...]] = {}  # Heard, not yet saved.
@@ -412,7 +413,9 @@ class BatchRunner:
 
     def list_starting(self, name: str) -> frozenset[str]:
         """The entries of the repositories of the batch ``name`` being started now."""
-        return frozenset(entry for batch_name, entry in self._jobs if batch_name == name)
+        return frozenset(
+            entry for batch_name, entry in self._jobs.running_keys if batch_name == name
+        )
 
     async def stop(self, name: str, mode: BatchStopMode) -> None:
         """Stop the batch ``name``, as :func:`stop_batch` says, then disarm the auto wake-up of
@@ -499,7 +502,8 @@ class BatchRunner:
         """Stop running the batches, and every repository being started, ending the stages'
         spans."""
         loop = () if self._loop is None else (self._loop,)
-        await stop_all((*loop, *self._jobs.values()))
+        await stop_all(loop)
+        await self._jobs.close()
         await self._hub.close()
         await self._retrying.close()
         for span in self._spans.values():
@@ -624,7 +628,9 @@ class BatchRunner:
         its workspace, as :func:`pick_lost` says, ending its stage's span."""
         batches = await self._batches.list_batches()
         open_sessions = self._hosts.list_open_sessions()
-        for key, reason in pick_lost(batches, self._sessions, open_sessions, self._jobs.keys()):
+        for key, reason in pick_lost(
+            batches, self._sessions, open_sessions, self._jobs.running_keys
+        ):
             self._end_span(key, "stuck")
             await self._move(key, partial(mark_stuck, reason=reason))
 
@@ -633,7 +639,7 @@ class BatchRunner:
         drive the hubs that need it, as :meth:`Hub.fill` says."""
         batches = await self._batches.list_batches()
         for batch in batches:
-            starting = {entry for name, entry in self._jobs if name == batch.name}
+            starting = {entry for name, entry in self._jobs.running_keys if name == batch.name}
             for progress in pick_starts(batch, starting):
                 self._launch(batch, progress)
         self._hub.fill(batches)
@@ -645,7 +651,7 @@ class BatchRunner:
         for batch in await self._batches.list_batches():
             for progress in pick_waiting(batch, workspace_id):
                 self._launch(batch, progress)
-            starting = {entry for name, entry in self._jobs if name == batch.name}
+            starting = {entry for name, entry in self._jobs.running_keys if name == batch.name}
             self._freed |= {
                 (batch.name, entry) for entry in pick_freed(batch, starting, workspace_id)
             }
@@ -653,7 +659,7 @@ class BatchRunner:
     async def _retry_freed(self) -> None:
         """Start again each repository noted freed while it was being started, once its start
         has ended, if that left it waiting, each forgotten then."""
-        ended = self._freed - self._jobs.keys()
+        ended = self._freed - self._jobs.running_keys
         self._freed -= ended
         for key in ended:
             batch, progress = await self._find(key)
@@ -723,7 +729,7 @@ class BatchRunner:
         carry on as ``carry`` says, as :meth:`_carry_repo` does; nothing while one starts it
         already, which gives its planner its stage."""
         key = (batch.name, progress.repo)
-        if key in self._jobs:
+        if self._jobs.is_running(key):
             return
         self._carrying[key] = carry
         self._launch(batch, progress)
@@ -733,7 +739,7 @@ class BatchRunner:
         its batch session carry on, if it's noted to, in a task of its own, noted till it ends;
         nothing while one starts it already."""
         key = (batch.name, progress.repo)
-        if key in self._jobs:
+        if self._jobs.is_running(key):
             return
         carry = self._carrying.pop(key, None)
         self._unfreed.pop(key, None)  # Started again, its new start decides where it goes.
@@ -743,15 +749,12 @@ class BatchRunner:
             if carry is None
             else partial(self._carry_repo, key, progress, carry)
         )
-        task = asyncio.create_task(self._guarded(key, start))
-        self._jobs[key] = task
-        task.add_done_callback(partial(self._forget, key))
+        self._jobs.start(key, partial(self._guarded, key, start))
 
-    def _forget(self, key: _Key, task: asyncio.Task[_Place]) -> None:
-        """Forget the task ``task`` that started the repository ``key``, then, if it may have
-        freed its place, fill the places free."""
-        self._jobs.pop(key)
-        if not task.cancelled() and task.result() == "freed":
+    def _end_job(self, key: _Key, place: _Place) -> None:
+        """Once the job that started the repository ``key`` has ended, unstopped, with its
+        ``place``, fill the places free if it may have freed it."""
+        if place == "freed":
             self.wake()
 
     async def _guarded(self, key: _Key, work: Callable[[], Awaitable[None]]) -> _Place:
