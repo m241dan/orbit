@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Agent-analysis telemetry requirements](plans/00058-feature-agent-analysis-telemetry.md): the plan for sending the conversation, agents' tool calls and reasoning, and the user's decisions to Loki, with turn and tool-call spans and metrics beside them.
 - [Guards](triggers/guards.md): `TaskBoard.list_waiting` is now `list_unsettled`, and the docs beside each use of `UNSETTLED_STATUSES` call it the tasks yet to settle: pending, running or verifying. Which tasks count, and their order, are unchanged.
 - [Architecture](development/architecture.md): `check_removable` names the sessions other frontends view with `noun`, and a contract fails on any wording picked by whether a count is one outside its allow-list of ones that also inflect a verb or pronoun; every message reads as before.
 - [Architecture](development/architecture.md): the backend and `orbit overview` use `UNSETTLED_STATUSES` from `orbit.protocol` directly; the aliases `board.WAITING` and `task_landing.UNFINISHED` are gone, and `bundle_progress`'s own set is `_UNSETTLED_OR_DRAFT`. Which statuses count is unchanged.

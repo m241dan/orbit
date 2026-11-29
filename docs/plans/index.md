@@ -1,5 +1,6 @@
 # Plans
 
+- [Agent-analysis telemetry requirements](00058-feature-agent-analysis-telemetry.md): orbit sends everything agents and the user do to the stack, structure as spans, content as log records, trends as metrics, for an agent that analyses it.
 - [ACP runtime requirements](00057-feature-acp-runtime.md): Kiro's agents run over the Agent Client Protocol, through a shared ACP client, on Kiro's V3 engine.
 - [Auto depth requirements](00056-feature-auto-depth.md): a planner depth that plans, accepts, runs and plans the next phase on its own from one prompt.
 - [Project overview requirements](00055-feature-project-overview.md): an agent-written interactive HTML overview of any project, Update overview and orbit overview.
