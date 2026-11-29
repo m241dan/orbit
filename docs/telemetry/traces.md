@@ -65,7 +65,8 @@ Each event published, a workspace's or the control plane's own, carries, in its 
 `traceparent` and `tracestate`, the trace context of the span current as it's published, so what a
 frontend shows can be tied to the span that caused it. An event published outside any span
 carries none. An agent's own events, those its process reports, are published with the
-innermost of its spans open current, so they carry that span's context: a turn's events, its
+innermost of its spans open current, so they carry that span's context: a tool call's
+`ToolCallStarted` and `ToolCallFinished` its `orbit.tool.call` span's, a turn's other events, its
 `TurnStarted` and `TurnFinished` included, its `orbit.agent.turn` span's, and events outside any
 turn its `orbit.agent.process` span's (see [Agent spans](agent-spans.md)). That holds on the
 coder's and reviewer's path for each event, and on the planner's only while each event is

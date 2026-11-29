@@ -1,7 +1,8 @@
 """Tracing agents: the ``orbit.agent.process`` span of each agent's process, a child of what it
 works for, with the skills it was delivered and the files of them it read, an
 ``orbit.agent.turn`` child for each of its turns, current while the turn's events are published,
-an ``orbit.agent.request`` child for each of its calls to orbit (a
+an ``orbit.tool.call`` child of its turn for each tool it calls, current while the call's events
+are published, an ``orbit.agent.request`` child for each of its calls to orbit (a
 ``read_skill`` call's with the skill and file asked for), and an ``orbit.verify.step`` child of
 a call for each verification step it runs (the remaining spans plan's decisions 10 and 11).
 
@@ -23,6 +24,7 @@ from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
     AgentExitReason,
     Event,
+    ToolCallFinished,
     ToolCallStarted,
     TurnEndReason,
     TurnFinished,
@@ -41,12 +43,17 @@ from orbit.tracing import (
 
 PROCESS_SPAN = "orbit.agent.process"
 AGENT_TURN_SPAN = "orbit.agent.turn"
+TOOL_CALL_SPAN = "orbit.tool.call"
 REQUEST_SPAN = "orbit.agent.request"
 STEP_SPAN = "orbit.verify.step"
 
 type TurnSpanReason = TurnEndReason | Literal["unfinished"]
 """How a turn's span says the turn ended: as its TurnFinished said, or unfinished, when its
 process ended first."""
+
+type ToolOutcome = Literal["ok", "error", "unfinished"]
+"""How a tool call's span says the call came out: as its ToolCallFinished said, or unfinished,
+when its turn or process ended first."""
 
 REQUEST_ERROR = "orbit.agent.request.error"
 SKILL_NAME = "orbit.skill.name"
@@ -78,6 +85,14 @@ class _Turn:
     span: SpanHandle
 
 
+@dataclass(frozen=True)
+class _Call:
+    """The agent's tool call in turn ``turn_id``, open and traced in ``span``."""
+
+    turn_id: str
+    span: SpanHandle
+
+
 def _is_ending(turn: _Turn | None, finished: TurnFinished) -> bool:
     """Whether ``finished`` ends ``turn``, the turn open, if any."""
     return turn is not None and turn.id == finished.turn_id
@@ -95,6 +110,7 @@ class AgentProcess:
         self._telemetry = telemetry
         self._identity = identity
         self._turn: _Turn | None = None
+        self._calls: dict[str, _Call] = {}  # The open tool calls, by call id.
         self._turns = 0
         self._tools: Counter[str] = Counter()
         self._skill_files: set[str] = set()  # Each as skill/path.
@@ -111,18 +127,71 @@ class AgentProcess:
 
     @contextmanager
     def trace_publishing(self, event: Event) -> Iterator[Span]:
-        """Make the innermost open span current for a block publishing ``event``: its turn's,
+        """Make the innermost open span current for a block publishing ``event``: its tool
+        call's, started on its ToolCallStarted and ended after its ToolCallFinished, its turn's,
         started on its TurnStarted and ended after its TurnFinished, or the process's outside
         any turn."""
-        if isinstance(event, TurnStarted):
-            self._start_turn(event.turn_id)
+        self._open(event)
         turn = self._turn
         try:
-            with use_span(self.span if turn is None else turn.span) as span:
+            with use_span(self._find_innermost(event)) as span:
                 yield span
         finally:
-            if isinstance(event, TurnFinished) and _is_ending(turn, event):
-                self._end_turn(event.reason, event.usage)
+            self._close(event, turn)
+
+    def _open(self, event: Event) -> None:
+        """Open the turn or tool call ``event`` starts, if it starts one."""
+        if isinstance(event, TurnStarted):
+            self._start_turn(event.turn_id)
+        elif isinstance(event, ToolCallStarted):
+            self._start_call(event)
+
+    def _find_innermost(self, event: Event) -> SpanHandle:
+        """The innermost open span ``event`` belongs to: its tool call's, if open, else the open
+        turn's, else the process's."""
+        call = (
+            self._calls.get(event.call_id)
+            if isinstance(event, ToolCallStarted | ToolCallFinished)
+            else None
+        )
+        if call is not None:
+            return call.span
+        return self.span if self._turn is None else self._turn.span
+
+    def _close(self, event: Event, turn: _Turn | None) -> None:
+        """End the tool call or turn ``event`` finishes, if open; ``turn`` was open as it was
+        published."""
+        if isinstance(event, ToolCallFinished):
+            self._finish_call(event)
+        elif isinstance(event, TurnFinished) and _is_ending(turn, event):
+            self._end_turn(event.reason, event.usage)
+
+    def _start_call(self, started: ToolCallStarted) -> None:
+        """Open the tool call ``started`` starts in a child of its turn's span, if that turn is
+        open, else of the process's."""
+        turn = self._turn
+        parent = turn.span if turn is not None and turn.id == started.turn_id else self.span
+        attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": started.name,
+            "gen_ai.tool.call.id": started.call_id,
+            **self._identity,
+        }
+        with use_span(parent):
+            span = self._telemetry.start(TOOL_CALL_SPAN, attributes)
+        self._calls[started.call_id] = _Call(started.turn_id, span)
+
+    def _finish_call(self, finished: ToolCallFinished) -> None:
+        """End the open tool call ``finished`` finishes, if any, as it came out."""
+        call = self._calls.pop(finished.call_id, None)
+        if call is not None:
+            _end_call(call, "error" if finished.is_error else "ok")
+
+    def _end_calls(self, turn_id: str | None = None) -> None:
+        """End the tool calls open in turn ``turn_id``, or all of them, as unfinished."""
+        ending = [k for k, call in self._calls.items() if turn_id in (None, call.turn_id)]
+        for call_id in ending:
+            _end_call(self._calls.pop(call_id), "unfinished")
 
     def start_turn(self, turn_id: str) -> None:
         """Open turn ``turn_id`` without publishing its TurnStarted, as when a turn begun in
@@ -145,6 +214,7 @@ class AgentProcess:
         turn, self._turn = self._turn, None
         if turn is None:
             return
+        self._end_calls(turn.id)
         spent = {} if usage is None else usage_attributes(usage)
         turn.span.set_attributes({"orbit.turn.reason": reason, **spent})
         if reason == "error":
@@ -160,6 +230,7 @@ class AgentProcess:
         skills' files it read, each once, sorted, after ending a turn left open as
         unfinished."""
         self._end_turn("unfinished")
+        self._end_calls()
         self.span.set_attributes(
             {
                 "orbit.agent.exit_reason": self.reason,
@@ -169,6 +240,17 @@ class AgentProcess:
             }
         )
         self.span.end()
+
+
+def _end_call(call: _Call, outcome: ToolOutcome) -> None:
+    """End ``call``'s span, recording its ``outcome``, and marking it failed if it's an
+    error."""
+    if outcome == "error":
+        call.span.set_attributes({"orbit.tool.outcome": outcome, "error.type": "tool_error"})
+        call.span.error("The tool call failed.")
+    else:
+        call.span.set_attributes({"orbit.tool.outcome": outcome})
+    call.span.end()
 
 
 @dataclass(frozen=True)

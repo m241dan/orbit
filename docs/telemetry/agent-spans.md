@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Agent spans
-description: The orbit.agent.process span of each agent process, and its orbit.agent.turn, orbit.agent.request, orbit.mcp.call and orbit.verify.step children.
+description: The orbit.agent.process span of each agent process, and its orbit.agent.turn, orbit.tool.call, orbit.agent.request, orbit.mcp.call and orbit.verify.step children.
 covers:
   - src/orbit/agent/application/agent_trace.py
   - src/orbit/agent/application/tool_proxy.py
@@ -54,6 +54,35 @@ its own `TurnStarted`, which isn't published again, and carries the turn's reaso
 
 A turn ending in `error` has the span's error status. A turn left open as its process ends is
 ended, `unfinished`, before the process span.
+
+## `orbit.tool.call`
+
+One span for each tool call an agent's process reports, on every runtime, built from orbit's
+events: from the call's `ToolCallStarted` until its `ToolCallFinished`, the one with the same call
+id, is published. It's a child of the `orbit.agent.turn` span of the turn the call names, while
+that turn is open, and of the `orbit.agent.process` span otherwise. It's current while the call's
+`ToolCallStarted` and `ToolCallFinished` are published, so their envelopes and `orbit.event`
+records point at it; calls in flight at once each have their own span. A `ToolCallFinished` with
+no open call of its id makes no span. Neither the call's arguments nor its output are recorded.
+
+It differs from `orbit.agent.request`: `orbit.tool.call` is the agent's side of every tool call it
+makes, `Bash`, `Edit` or one of orbit's own alike, as the agent reports it; `orbit.agent.request`
+is orbit's side of a call to one of orbit's own tools, as orbit's MCP server handles it. A call to
+one of orbit's tools has both, in their separate places.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `gen_ai.operation.name` | string | Always `execute_tool`. |
+| `gen_ai.tool.name` | string | The tool called, by name as the agent's CLI reports it, such as `Bash` or `mcp__orbit__get_task`. |
+| `gen_ai.tool.call.id` | string | The call's id, as its events carry it. |
+| `orbit.agent.id` | string | The agent's id, as on its process span. |
+| `orbit.role` | string | The agent's role. |
+| `orbit.runtime` | string | The runtime the agent's role runs on. |
+| `orbit.tool.outcome` | string | How the call came out: `ok`, `error` (its `ToolCallFinished` says it failed) or `unfinished` (its turn or process ended before its `ToolCallFinished`). |
+| `error.type` | string | `tool_error` for an `error` call; absent otherwise. |
+
+An `error` call has the span's error status. A call left open as its turn or process ends is
+ended, `unfinished`, before the turn's or process's span.
 
 ## `orbit.agent.request`
 

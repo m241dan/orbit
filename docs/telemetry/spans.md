@@ -51,7 +51,9 @@ span: it goes to log records tied to spans by trace and span id (see
   or the review it works for: its role, the skills its instructions delivered, how it exited, its
   turns, the tools it called, as sorted names with their counts, and the skills' files it read
   with `read_skill`; each turn it reports is a child span, `orbit.agent.turn`, with the turn's id,
-  how it ended (or `unfinished`) and what it cost; each call it makes to orbit's tools is a child
+  how it ended (or `unfinished`) and what it cost; each tool call it reports is a child of its
+  turn, `orbit.tool.call`, with the tool's name, the call's id and how it came out (`ok`, `error`
+  or `unfinished`), never its arguments or output; each call it makes to orbit's tools is a child
   span, `orbit.agent.request`,
   with the tool and whether the reply was an error (a `read_skill` call's with the skill and file
   asked for, `orbit.skill.name` and `orbit.skill.file`, refused or not), and each verification
