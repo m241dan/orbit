@@ -30,7 +30,6 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from orbit.agent.domain.board import WAITING
 from orbit.agent.domain.code_changes import changes_code
 from orbit.agent.domain.config_errors import ConfigError, removal_error, validation_problems
 from orbit.agent.domain.cron import cron_problem
@@ -50,6 +49,7 @@ from orbit.protocol import (
     OVERVIEW,
     SUPER_REVIEW,
     TASK_CHECKS,
+    UNSETTLED_STATUSES,
     TaskState,
     extract_title,
     has_bundle,
@@ -1146,7 +1146,7 @@ def held_back(trigger: Trigger, prompt: str | None, tasks: Sequence[TaskState]) 
     changed (see :func:`sift_changes`), and ``bundle-present`` with the files its commit tracks
     (see :func:`sift_bundle`). Without a ``prompt``, as a landing is counted
     before there's one, ``dedupe`` holds nothing back."""
-    waiting = [state for state in tasks if state.status in WAITING]
+    waiting = [state for state in tasks if state.status in UNSETTLED_STATUSES]
     return any(_holds(guard, trigger, prompt, waiting) for guard in trigger.guards)
 
 

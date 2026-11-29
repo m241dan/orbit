@@ -15,7 +15,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
 
-from orbit.agent.domain.board import CUT_SHORT, FINAL, WAITING
+from orbit.agent.domain.board import CUT_SHORT, FINAL
 from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.review_sample import Choose, Draw, sample_files, with_sample
 from orbit.agent.domain.roles import Role
@@ -25,6 +25,7 @@ from orbit.protocol import (
     REVIEW_ORIGIN,
     REVIEW_ROLES,
     SUPER_REVIEW,
+    UNSETTLED_STATUSES,
     TaskOrigin,
     TaskState,
     TaskStatus,
@@ -891,7 +892,7 @@ def pending_titles(tasks: Sequence[TaskState]) -> tuple[str, ...]:
     return tuple(
         extract_title(state.task.prompt)
         for state in tasks
-        if state.status in WAITING and state.task.role not in _ORBITS_ROLES
+        if state.status in UNSETTLED_STATUSES and state.task.role not in _ORBITS_ROLES
     )
 
 

@@ -5,7 +5,6 @@ import pytest
 from orbit.agent.domain.board import (
     FINAL,
     SETTLED,
-    WAITING,
     TaskBoard,
     draft_line,
     draft_text,
@@ -21,6 +20,7 @@ from orbit.protocol import (
     REVIEW_ORIGIN,
     SUPER_REVIEW,
     UNKNOWN,
+    UNSETTLED_STATUSES,
     Settings,
     TaskSpec,
     TaskState,
@@ -38,13 +38,13 @@ def prompts(board: TaskBoard) -> list[str]:
 
 
 def test_active_tasks_are_waiting_and_settled() -> None:
-    assert ACTIVE_STATUSES <= WAITING
+    assert ACTIVE_STATUSES <= UNSETTLED_STATUSES
     assert ACTIVE_STATUSES <= SETTLED
 
 
 def test_final_statuses_are_the_ends_of_a_run_alone() -> None:
     assert {"completed", "unverified", "gave_up", "cancelled", "error"} == FINAL
-    assert not FINAL & (WAITING | {"draft"})
+    assert not FINAL & (UNSETTLED_STATUSES | {"draft"})
 
 
 def test_starts_empty() -> None:

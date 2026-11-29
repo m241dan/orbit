@@ -26,8 +26,6 @@ from orbit.protocol import (
     extract_title,
 )
 
-# Statuses of a task that's yet to finish: still to run, or running.
-WAITING: frozenset[TaskStatus] = UNSETTLED_STATUSES
 # Statuses a run leaves alone; any other task is worth (another) run.
 SETTLED: frozenset[TaskStatus] = ACTIVE_STATUSES | {"draft", "completed", "unverified", "gave_up"}
 # Statuses of a fix that stopped short, whose work is still in the tree: it runs before any other
@@ -109,7 +107,7 @@ class TaskBoard:
 
     def list_waiting(self) -> tuple[TaskState, ...]:
         """The tasks still to run or running, in run order."""
-        return tuple(state for state in self._tasks if state.status in WAITING)
+        return tuple(state for state in self._tasks if state.status in UNSETTLED_STATUSES)
 
     def restore(self, tasks: Sequence[TaskState], last_id: int = 0) -> None:
         """Replace the board's tasks with ``tasks``, in order; new ids carry on after the

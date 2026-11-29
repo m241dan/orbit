@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Architecture](development/architecture.md): the backend and `orbit overview` use `UNSETTLED_STATUSES` from `orbit.protocol` directly; the aliases `board.WAITING` and `task_landing.UNFINISHED` are gone, and `bundle_progress`'s own set is `_UNSETTLED_OR_DRAFT`. Which statuses count is unchanged.
 - [Running agents on Kiro](runtimes/kiro.md): `read_version` in `orbit.agent.external.runtimes` asks for a runtime's version with one blocking `subprocess.run` call and its timeout, in place of an event loop on a thread of its own; what it returns is unchanged.
 - [Running agents on Kiro](runtimes/kiro.md): whether an outdated `kiro-cli` is refused is decided by one Domain function, `refuse_outdated` in `orbit.agent.domain.runtimes`, from what `kiro-cli --version` printed; the CLI only reads the version and raises on the message it returns. `parse_version`, `is_older` and `describe_outdated` are no longer exported through `orbit.agent`. The refusal and what's let be are unchanged.
 

@@ -19,7 +19,7 @@ from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.board import WAITING, TaskBoard
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.endings import BUG, CANCELLED
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
@@ -29,6 +29,7 @@ from orbit.protocol import (
     GIT_FAILED,
     INTERNAL,
     NOT_CONFIGURED,
+    UNSETTLED_STATUSES,
     AddTask,
     AgentExited,
     BusyChanged,
@@ -327,7 +328,7 @@ async def test_a_fallback_fix_is_shown_before_the_failed_task_ends() -> None:
     )
     events = await asyncio.wait_for(run(session, TaskSpec(prompt="one")), 5)
     fix_shown = first_board(events, lambda tasks: len(tasks) == 2)
-    ended = first_board(events, lambda tasks: tasks[0].status not in WAITING)
+    ended = first_board(events, lambda tasks: tasks[0].status not in UNSETTLED_STATUSES)
     assert fix_shown < ended
 
 

@@ -25,7 +25,7 @@ from orbit.agent.application.ports import CoderTree, Publish, SessionStore, Stor
 from orbit.agent.application.set_runs import SetResult
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.domain.board import CUT_SHORT, WAITING
+from orbit.agent.domain.board import CUT_SHORT
 from orbit.agent.domain.merge_holds import (
     NONE_LIFTED,
     AnyHold,
@@ -61,9 +61,9 @@ from orbit.agent.domain.merge_holds import (
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import CheckSet, VerificationStep, failure_report
-from orbit.protocol import CODER, INTERNAL, MergeHold, Notice, TaskState
+from orbit.protocol import CODER, INTERNAL, UNSETTLED_STATUSES, MergeHold, Notice, TaskState
 
-_FIXING = WAITING | CUT_SHORT
+_FIXING = UNSETTLED_STATUSES | CUT_SHORT
 """The statuses of a task that's still to fix what it fixes: one yet to finish, or one cut short by
 an error, the user or a crash, which the board runs again first."""
 

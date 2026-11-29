@@ -4,7 +4,6 @@ merges, waits for a merge hold or is written in place, and what says it ended un
 import pytest
 
 from orbit.headless.task_landing import (
-    UNFINISHED,
     Holding,
     InPlace,
     Landing,
@@ -16,14 +15,14 @@ from orbit.headless.task_landing import (
     settle_landing,
     word_ending,
 )
-from orbit.protocol import TaskMerged, TaskSpec, TaskState, TaskStatus
+from orbit.protocol import UNSETTLED_STATUSES, TaskMerged, TaskSpec, TaskState, TaskStatus
 
 MERGED = TaskMerged(task_id="t", result="merged", commit="abc123")
 CONFLICT = TaskMerged(task_id="t", result="conflict", detail="Rebase hit a conflict.")
 
 
 def test_unfinished_statuses_are_pending_and_active_but_not_drafts() -> None:
-    assert frozenset({"pending", "running", "verifying"}) == UNFINISHED
+    assert frozenset({"pending", "running", "verifying"}) == UNSETTLED_STATUSES
 
 
 @pytest.mark.parametrize(

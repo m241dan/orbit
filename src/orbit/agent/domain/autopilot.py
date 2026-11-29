@@ -8,11 +8,11 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
-from orbit.agent.domain.board import WAITING
 from orbit.agent.domain.usage_limits import RuntimeStop, runtime_name, word_time
 from orbit.protocol import (
     PLANNER,
     QUEUED_UNTIL_OWNED,
+    UNSETTLED_STATUSES,
     Disposition,
     PlannerDepth,
     TaskState,
@@ -458,7 +458,7 @@ def _is_due(goal: Goal, tasks: Sequence[TaskState]) -> bool:
     ``tasks`` waits."""
     pending = bool(goal.armed) or goal.summary is not None
     live = pending and goal.hold == "live"
-    return live and not any(task.status in WAITING for task in tasks)
+    return live and not any(task.status in UNSETTLED_STATUSES for task in tasks)
 
 
 _STOPPED: Mapping[StopOutcome, str] = {

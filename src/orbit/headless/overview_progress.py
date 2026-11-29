@@ -19,7 +19,6 @@ from orbit.headless.bundle_progress import (
     take_bundle_event,
 )
 from orbit.headless.task_landing import (
-    UNFINISHED,
     Holding,
     InPlace,
     Merged,
@@ -42,6 +41,7 @@ from orbit.protocol import (
     PLANNER,
     PROTOCOL_VERSION,
     QUEUED_UNTIL_OWNED,
+    UNSETTLED_STATUSES,
     AcceptTask,
     AgentStarted,
     Attach,
@@ -628,7 +628,9 @@ def _follow_writer(state: Overview, writer: TaskState) -> Next:
 def _find_writer_task(tasks: Iterable[TaskState]) -> TaskState | None:
     """The last of ``tasks`` the overview writer takes that's still to run or running; none if
     there's none."""
-    writers = [t for t in tasks if t.task.role == OVERVIEW_WRITER and t.status in UNFINISHED]
+    writers = [
+        t for t in tasks if t.task.role == OVERVIEW_WRITER and t.status in UNSETTLED_STATUSES
+    ]
     return writers[-1] if writers else None
 
 
@@ -643,7 +645,7 @@ def _follow_task(state: Overview) -> Next:
     step = _STEPS.get(task.status)
     if step is not None:
         return _step(state, step)
-    return _end(state, task) if task.status not in UNFINISHED else Next(state)
+    return _end(state, task) if task.status not in UNSETTLED_STATUSES else Next(state)
 
 
 def _step(state: Overview, step: Step) -> Next:

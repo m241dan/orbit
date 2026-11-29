@@ -1,15 +1,12 @@
-"""When a task ``orbit overview`` follows has settled: which statuses are still to run or running,
-where a completed task's work stands as it merges, waits for a merge hold or is written in place,
-and what says a task ended without its work done."""
+"""When a task ``orbit overview`` follows has settled: where a completed task's work stands as it
+merges, waits for a merge hold or is written in place, and what says a task ended without its
+work done."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from orbit.protocol import UNSETTLED_STATUSES, TaskMerged, TaskState, TaskStatus
-
-UNFINISHED: frozenset[TaskStatus] = UNSETTLED_STATUSES
-"""The statuses of a task still to run or running; a caller counting drafts adds ``draft``."""
+from orbit.protocol import TaskMerged, TaskState, TaskStatus
 
 Waiting = Literal["waiting", "not_waiting"]
 """Whether a completed task's work waits in the coder's tree for a merge hold to lift,

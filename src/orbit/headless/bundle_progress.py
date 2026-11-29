@@ -7,7 +7,6 @@ from dataclasses import dataclass, field, replace
 from typing import Literal, assert_never
 
 from orbit.headless.task_landing import (
-    UNFINISHED,
     Holding,
     InPlace,
     Landing,
@@ -23,6 +22,7 @@ from orbit.protocol import (
     ACTIVE_STATUSES,
     PLAN_TASK,
     PLANNER,
+    UNSETTLED_STATUSES,
     AcceptTask,
     AgentStarted,
     AssistantMessage,
@@ -66,8 +66,8 @@ TASK_REMOVED = "A bundle task was taken off the task list."
 _ASKS: Mapping[Bundling, str] = {"beside": BESIDE, "convert": CONVERT}
 """What ``orbit overview`` asks the planner for each way of bootstrapping."""
 
-_UNFINISHED: frozenset[TaskStatus] = UNFINISHED | frozenset[TaskStatus]({"draft"})
-"""The statuses of a bundle task still to run or running, drafts included."""
+_UNSETTLED_OR_DRAFT: frozenset[TaskStatus] = UNSETTLED_STATUSES | frozenset[TaskStatus]({"draft"})
+"""The statuses of a bundle task yet to settle: drafts, and those pending, running or verifying."""
 
 
 @dataclass(frozen=True)
@@ -255,7 +255,7 @@ def _settle(running: Running, board: Board, task_id: str) -> _Settled:
     task = board.tasks.get(task_id)
     if task is None:
         return BundleFailed(TASK_REMOVED)
-    if task.status in _UNFINISHED:
+    if task.status in _UNSETTLED_OR_DRAFT:
         return "unsettled"
     if task.status != "completed":
         return BundleFailed(_word_failure(task))
