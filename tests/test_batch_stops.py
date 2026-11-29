@@ -275,8 +275,9 @@ async def test_a_batch_stopped_while_a_repository_is_added_leaves_it_queued_serv
 
 
 async def test_a_batch_stopped_as_its_session_is_attached_to_sends_no_stage() -> None:
+    telemetry = EndedSpans()
     source = AgentSource()
-    running = Running(source)
+    running = Running(source, telemetry=telemetry)
     await running.begin()
     held = running.hold_after(Attach)
     await running.start(spec("/src/one"))
@@ -291,6 +292,25 @@ async def test_a_batch_stopped_as_its_session_is_attached_to_sends_no_stage() ->
 
     assert (final.state, states(final)) == ("stopped", ["queued"])
     assert snapshot.planner_depth != "auto"
+    assert source.launchers["one"].launches == []
+    assert telemetry.outcomes(STAGE_SPAN) == ["stopped"]
+
+
+async def test_a_batch_stopped_as_its_planner_is_set_to_auto_sends_no_stage() -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    held = running.hold_after(SetPlannerDepth)
+    await running.start(spec("/src/one"))
+    await asyncio.wait_for(held.sent.wait(), 5)
+
+    await running.ask(StopBatch(name="bug-sweep"))
+    held.release.set()
+    await quiet_within(0.5)
+    final = running.store.kept["bug-sweep"]
+    await running.close()
+
+    assert (final.state, states(final)) == ("stopped", ["queued"])
     assert source.launchers["one"].launches == []
 
 
