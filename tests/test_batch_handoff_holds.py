@@ -10,8 +10,16 @@ from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.outbox import TRANSCRIPT_LENGTH
 from orbit.agent.application.ports import Merge, ReadFailed
 from orbit.agent.domain.merge_holds import Hold
-from orbit.agent.domain.sessions import SessionRecord
-from orbit.protocol import Event, EventEnvelope, Notice, TaskMerged, TaskSpec, TaskState
+from orbit.agent.domain.sessions import SavedWaiting, SessionRecord
+from orbit.protocol import (
+    Event,
+    EventEnvelope,
+    Notice,
+    SessionStateChanged,
+    TaskMerged,
+    TaskSpec,
+    TaskState,
+)
 from orbit.protocol.batches import BatchSpec, BatchSummary, HandoffCounts
 from tests.agent_fakes import (
     LINT,
@@ -93,16 +101,16 @@ def completed(hub: WorkspaceHost) -> bool:
     return any(task.status == "completed" for task in board_of(hub).tasks)
 
 
-async def held_then_released(
+async def held_batch(
     tree: LandingTree, steps: SetSteps | None = None
-) -> tuple[BatchSummary, BatchSummary]:
-    """The batch as its hub task completed while held, and once the hold lifted and its work
-    landing in ``tree``, checked as ``steps`` say, was counted."""
+) -> tuple[Running, WorkspaceHost]:
+    """The batch runner and its hub, landing in ``tree``, checked as ``steps`` say, once the
+    batch's hub task completed while held."""
     hub, _ = held_hub(tree, steps)
     source = AgentSource()
     running = Running(source, hosts=(hub,))
     await running.begin()
-    sets, holds = parts_of(hub)
+    _, holds = parts_of(hub)
     await eventually(lambda: holds.held)
     await running.start(SPEC)
     await running.until(lambda batch: batch.repos[0].state == "running")
@@ -110,6 +118,16 @@ async def held_then_released(
     await running.end_auto("one", summary="Fixed it.")
     await eventually(lambda: completed(hub))
     await quiet_within(0.5)
+    return running, hub
+
+
+async def held_then_released(
+    tree: LandingTree, steps: SetSteps | None = None
+) -> tuple[BatchSummary, BatchSummary]:
+    """The batch as its hub task completed while held, and once the hold lifted and its work
+    landing in ``tree``, checked as ``steps`` say, was counted."""
+    running, hub = await held_batch(tree, steps)
+    sets, _ = parts_of(hub)
     held = running.store.kept["bug-sweep"]
     sets.run("stress", "nightly")
     counted = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed > 0)
@@ -138,6 +156,20 @@ async def test_a_held_hub_task_whose_recheck_after_a_rebase_fails_counts_failed(
 
     assert (held.handoffs, len(held.handoff_tasks)) == (HandoffCounts(), 1)
     assert counted.handoffs == HandoffCounts(failed=1)
+
+
+async def test_a_held_hub_task_stays_uncounted_as_its_session_is_told_not_open() -> None:
+    running, hub = await held_batch(LandingTree())
+    closed = SessionStateChanged(
+        session=hub.saved_session.id, active=False, state="idle", viewers=0
+    )
+
+    running.runner.observe("hub", EventEnvelope(seq=1, payload=closed))
+    await quiet_within(0.5)
+    held = running.store.kept["bug-sweep"]
+    await running.close()
+
+    assert (held.handoffs, len(held.handoff_tasks)) == (HandoffCounts(), 1)
 
 
 def check_state_after_merges(hub: WorkspaceHost) -> None:
@@ -182,9 +214,9 @@ async def test_two_held_hub_tasks_whose_stacked_landing_conflicts_both_count_fai
     assert counted.handoffs == HandoffCounts(failed=2)
 
 
-def saved_hub(done: TaskState, *events: Event) -> FakeStore:
-    """A store holding the hub's batch session, saved with its task ``done``, having logged
-    ``events``, in order."""
+def saved_hub(done: TaskState, *events: Event, waiting: tuple[SavedWaiting, ...] = ()) -> FakeStore:
+    """A store holding the hub's batch session, saved with its task ``done``, the work
+    ``waiting`` for merges to resume, having logged ``events``, in order."""
     store = FakeStore()
     store.saved.append(
         SessionRecord(
@@ -194,6 +226,7 @@ def saved_hub(done: TaskState, *events: Event) -> FakeStore:
             last_active=WHEN,
             tasks=(done,),
             last_task=1,
+            waiting=waiting,
         )
     )
     store.logged.extend(
@@ -203,10 +236,10 @@ def saved_hub(done: TaskState, *events: Event) -> FakeStore:
     return store
 
 
-def handing_off(store: FakeStore) -> Running:
+def handing_off(store: FakeStore, hub: WorkspaceHost | None = None) -> Running:
     """The batch runner, its batch finished with its hub task ``1`` yet to land or fail, its
-    hub's sessions kept in ``store``."""
-    hub, _ = hub_host(store, LandingTree())
+    hub ``hub``, by default one whose sessions are kept in ``store``."""
+    hub = hub or hub_host(store, LandingTree())[0]
     kept = BatchSummary(
         name="bug-sweep",
         spec=SPEC,
@@ -267,4 +300,25 @@ async def test_a_hub_task_stays_uncounted_while_its_transcript_cant_be_read_till
     assert held.handoffs == HandoffCounts()
     assert held.handoff_tasks == ("1",)
     assert counted.handoffs == HandoffCounts(failed=1)
+    assert counted.handoff_tasks == ()
+
+
+async def test_a_hub_task_whose_work_waits_as_the_hub_opens_counts_once_the_hold_lifts() -> None:
+    store = saved_hub(DONE, waiting=(SavedWaiting(state=DONE, count=1),))
+    store.holds = (Hold("stress", "base", "Stress tests", FAILED, 1),)
+    hub, _ = hub_host(store, LandingTree())
+    running = handing_off(store, hub)
+    sets, holds = parts_of(hub)
+
+    await running.begin()
+    await eventually(lambda: holds.held)
+    await eventually(lambda: hub.saved_session.id == "saved")
+    await quiet_within(0.5)
+    held = running.store.kept["bug-sweep"]
+    sets.run("stress", "nightly")
+    counted = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed > 0)
+    await running.close()
+
+    assert (held.handoffs, held.handoff_tasks) == (HandoffCounts(), ("1",))
+    assert counted.handoffs == HandoffCounts(landed=1)
     assert counted.handoff_tasks == ()
