@@ -9,6 +9,7 @@ from orbit.protocol.batches import (
     StageSpec,
     classify_entry,
     find_spec_problems,
+    name_batch_session,
     parse_batch_file,
     read_repos_path,
 )
@@ -188,3 +189,7 @@ def test_classify_entry_tells_clone_urls_other_schemes_and_paths(
     entry: str, kind: EntryKind
 ) -> None:
     assert classify_entry(entry) == kind
+
+
+def test_the_batch_session_is_named_for_the_batch() -> None:
+    assert name_batch_session("bug-sweep") == "batch: bug-sweep"

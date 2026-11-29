@@ -5,7 +5,7 @@ repository's batch session."""
 from typing import cast
 
 from orbit.protocol import Attach, SessionSummary, WorkspaceEntry
-from orbit.protocol.batches import RepoProgress, RepoState
+from orbit.protocol.batches import RepoProgress, RepoState, name_batch_session
 from orbit.tui.view.batches import NOT_STARTED, BatchList, find_batch_session, word_repo
 from orbit.tui.view.workspaces import (
     ADD_PATH,
@@ -18,7 +18,7 @@ from orbit.tui.view.workspaces import (
 )
 from tests.batch_view_fakes import STAGES, BatchView, batch, held, progress
 
-SWEEP_SESSION = SessionSummary(id="s1", name="batch: bug-sweep")
+SWEEP_SESSION = SessionSummary(id="s1", name=name_batch_session("bug-sweep"))
 TODAY = SessionSummary(id="t1", name="today", active=True)
 W1 = WorkspaceEntry(id="W1", label="one", path="/src/one", sessions=(TODAY, SWEEP_SESSION))
 W2 = WorkspaceEntry(id="W2", label="two", path="/src/two", sessions=(TODAY,))

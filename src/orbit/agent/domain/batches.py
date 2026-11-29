@@ -52,6 +52,7 @@ from orbit.protocol.batches import (
     StageSpec,
     classify_entry,
     find_spec_problems,
+    name_batch_session,
 )
 
 LOCAL_BATCHES = "A local orbit works on one repository; run orbit serve to run batches."
@@ -344,11 +345,6 @@ def find_finish(kept: Sequence[BatchSummary], batch: BatchSummary) -> BatchFinis
 def _is_finished(kept: Sequence[BatchSummary], name: str) -> bool:
     """Whether the batch ``name`` among ``kept`` is ``finished``; not if there's none."""
     return any(other.name == name and other.state == "finished" for other in kept)
-
-
-def name_batch_session(name: str) -> str:
-    """The name of the session the batch ``name`` runs in, in each of its repositories."""
-    return f"batch: {name}"
 
 
 def word_stage_message(stage: StageSpec) -> str:

@@ -131,6 +131,11 @@ class BatchFileError(WireTolerant):
     problems: tuple[BatchProblem, ...]
 
 
+def name_batch_session(name: str) -> str:
+    """The name of the session the batch ``name`` runs in, in each of its repositories."""
+    return f"batch: {name}"
+
+
 def read_repository_entries(repos_text: str) -> tuple[str, ...]:
     """The entries of the repository list ``repos_text``: its lines, stripped, without blank
     lines and lines starting with ``#``."""

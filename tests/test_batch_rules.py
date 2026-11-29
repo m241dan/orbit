@@ -24,7 +24,6 @@ from orbit.agent.domain.batches import (
     is_waiting,
     mark_served,
     move_repo,
-    name_batch_session,
     pick_ended,
     pick_freed,
     pick_starts,
@@ -144,10 +143,6 @@ def test_a_stage_message_is_its_goal_then_its_definition_of_done() -> None:
     assert word_stage_message(STAGES[0]) == (
         "Survey the repository.\n\nDefinition of done: A bundle describes it."
     )
-
-
-def test_the_batch_session_is_named_for_the_batch() -> None:
-    assert name_batch_session("bug-sweep") == "batch: bug-sweep"
 
 
 @pytest.mark.parametrize(

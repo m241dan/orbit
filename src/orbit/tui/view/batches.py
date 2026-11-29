@@ -8,7 +8,14 @@ from typing import Literal, Protocol
 from rich.text import Text
 
 from orbit.protocol import Attach, DeleteBatch, ResumeBatch, StopBatch, WorkspaceEntry
-from orbit.protocol.batches import BatchState, BatchSummary, RepoProgress, RepoState, StageSpec
+from orbit.protocol.batches import (
+    BatchState,
+    BatchSummary,
+    RepoProgress,
+    RepoState,
+    StageSpec,
+    name_batch_session,
+)
 from orbit.tui.view.actions import ActionName, action
 from orbit.tui.view.common import kept_highlight
 from orbit.tui.view.outcomes import Awaited
@@ -19,7 +26,6 @@ from orbit.wording import counted, strip_controls
 BATCH_TITLE = "Batch"
 BATCH_HINT = "j/k move · enter open · s stop · S stop now · r resume · x delete · esc back"
 NOT_STARTED = "Not started yet."
-SESSION_PREFIX = "batch: "
 STOP_NOW_TITLE = "Stop the batch now"
 STOP_NOW_YES = "stop now"
 DELETE_TITLE = "Delete the batch"
@@ -86,7 +92,7 @@ def find_batch_session(
     repository, as ``workspaces`` list it; none until it's served and has one."""
     entry = _find_entry(workspaces, progress.workspace_id)
     sessions = () if entry is None else entry.sessions
-    session = next((each for each in sessions if each.name == SESSION_PREFIX + name), None)
+    session = next((each for each in sessions if each.name == name_batch_session(name)), None)
     if entry is None or session is None:
         return None
     return Attach(workspace=entry.id, session=session.id)
