@@ -209,14 +209,22 @@ def _describe_unknown_placeholder(stage: StageSpec, field: str) -> BatchProblem:
 
 def _find_entry_problems(spec: BatchSpec) -> tuple[BatchProblem, ...]:
     """The errors for the hub in ``spec``'s repository list, and for entries that look like
-    URLs orbit can't clone."""
-    hub = _normalise(spec.hub) if spec.hub is not None else None
+    URLs orbit can't clone.
+
+    Only absolute paths are compared: a relative hub is anchored at the batch file and a
+    relative entry at the repository list, so ``check_batch`` compares them once resolved."""
     in_list = tuple(
         _make_error(f"The hub {entry} is in the repository list.", concerns=entry)
         for entry in spec.repos
-        if _normalise(entry) == hub
+        if _is_hub(entry, spec.hub)
     )
     return (*in_list, *(_describe_bad_url(entry) for entry in spec.repos if _is_bad_url(entry)))
+
+
+def _is_hub(entry: str, hub: str | None) -> bool:
+    """Whether ``entry`` and ``hub`` are the same absolute path."""
+    entry_path = _normalise_absolute(entry)
+    return entry_path is not None and hub is not None and entry_path == _normalise_absolute(hub)
 
 
 def _is_bad_url(entry: str) -> bool:
@@ -232,9 +240,10 @@ def _describe_bad_url(entry: str) -> BatchProblem:
     )
 
 
-def _normalise(path: str) -> str:
-    """``path`` without ``.`` and ``..`` parts or doubled and trailing slashes."""
-    return posixpath.normpath(path)
+def _normalise_absolute(path: str) -> str | None:
+    """``path`` without ``.`` and ``..`` parts or doubled and trailing slashes if it's absolute,
+    else none."""
+    return posixpath.normpath(path) if posixpath.isabs(path) else None
 
 
 def _parse_toml(text: str) -> dict[str, Any] | BatchFileError:

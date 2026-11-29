@@ -72,7 +72,9 @@ About the batch alone, in `find_spec_problems`, all errors, which `parse_batch_f
 - an empty repository list, or no stages;
 - a stage without `done`, naming the stage;
 - a `handoff` without a `hub`, or with an unknown placeholder or an unpaired brace;
-- the hub in the repository list;
+- the hub in the repository list, when both are absolute paths (a relative hub is anchored at
+  the batch file and a relative entry at the list, so `check_batch` compares those once
+  resolved);
 - an entry with a scheme that isn't a URL orbit can clone, such as `http://`.
 
 About the paths, in `check_batch` in `orbit.agent.domain.batch_file`, given each path's facts

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from pytest import MonkeyPatch
 from typer.testing import CliRunner, Result
 
 from orbit.agent.external.batch_paths import make_paths_absolute, read_path_facts
@@ -100,6 +101,41 @@ def test_check_refuses_a_hub_that_is_not_a_repository(tmp_path: Path) -> None:
     assert "error: The hub /home/me/code/findings isn't a git repository." in result.output
 
 
+def _write_listed_batch(tmp_path: Path, hub: str, entries: str) -> Path:
+    _batch("init", str(tmp_path / "batch.toml"))
+    batch = tmp_path / "batch.toml"
+    batch.write_text(
+        batch.read_text()
+        .replace('repos = "repos.txt"', 'repos = "lists/repos.txt"')
+        .replace('"/home/me/code/findings"', f'"{hub}"')
+    )
+    (tmp_path / "lists").mkdir()
+    (tmp_path / "lists" / "repos.txt").write_text(entries)
+    return batch
+
+
+def test_check_anchors_a_relative_hub_and_entries_apart(tmp_path: Path) -> None:
+    batch = _write_listed_batch(tmp_path, "findings", "findings\n")
+    _repository(tmp_path / "findings")
+    _repository(tmp_path / "lists" / "findings")
+
+    result = _batch("check", str(batch))
+
+    assert result.exit_code == 0, result.output
+    assert "is in the repository list" not in result.output
+
+
+def test_check_anchors_entries_at_the_list_and_the_hub_at_the_batch(tmp_path: Path) -> None:
+    batch = _write_listed_batch(tmp_path, "findings", "../project\ngone\n")
+    _repository(tmp_path / "findings")
+    _repository(tmp_path / "project")
+
+    result = _batch("check", str(batch))
+
+    assert result.exit_code == 0, result.output
+    assert f"warning: {tmp_path / 'lists' / 'gone'} doesn't exist" in result.output
+
+
 def test_check_refuses_a_missing_repository_list(tmp_path: Path) -> None:
     (tmp_path / "batch.toml").write_text(BATCH_TEMPLATE)
 
@@ -167,6 +203,14 @@ def test_anchor_paths_makes_entries_and_hub_absolute_leaving_urls(tmp_path: Path
         "http://example.com/b",
     )
     assert anchored.hub == str(tmp_path / "batch" / "hub")
+
+
+def test_anchor_paths_expands_a_tilde_in_an_entry(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    anchored = make_paths_absolute(BatchSpec(name="sweep", repos=("~/x",)), tmp_path, tmp_path)
+
+    assert anchored.repos == (str(tmp_path / "x"),)
 
 
 def test_anchor_paths_leaves_a_batch_without_a_hub_without_one(tmp_path: Path) -> None:

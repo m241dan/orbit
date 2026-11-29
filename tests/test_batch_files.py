@@ -80,6 +80,12 @@ def test_parse_refuses_the_hub_in_the_repository_list() -> None:
     assert _messages(result) == ["The hub /home/me/code/findings/ is in the repository list."]
 
 
+def test_parse_leaves_relative_hub_and_entries_to_the_path_check() -> None:
+    text = EXAMPLE.replace('"/home/me/code/findings"', '"findings"')
+
+    assert isinstance(parse_batch_file(text, "findings\n"), BatchSpec)
+
+
 def test_parse_refuses_an_unknown_handoff_placeholder_naming_it() -> None:
     text = EXAMPLE.replace("{summary}", "{summary} on {branch}")
 
