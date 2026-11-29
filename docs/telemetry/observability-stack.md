@@ -90,7 +90,9 @@ or `{name="orbit.task"}` in Tempo.
 Prometheus names OTLP metrics its own way: dots become underscores, a unit is added (seconds, or
 bytes for `By`, and a unit in braces, such as `{task}`, is dropped), and counters end in `_total`.
 So `orbit.tasks` is `orbit_tasks_total`, `orbit.verify.step.duration` is
-`orbit_verify_step_duration_seconds` (with `_bucket`, `_sum` and `_count`), `orbit.agents.active`
+`orbit_verify_step_duration_seconds` (with `_bucket`, `_sum` and `_count`), `orbit.tool.calls` is
+`orbit_tool_calls_total`, `orbit.tool.call.duration` is `orbit_tool_call_duration_seconds`,
+`orbit.agents.active`
 is `orbit_agents_active`, `orbit.event_log.size` is `orbit_event_log_size_bytes` and
 `gen_ai.client.token.usage` is `gen_ai_client_token_usage`; attributes are labels the same way,
 `orbit.role` becoming `orbit_role`. `job` is the resource's `service.namespace/service.name`, such

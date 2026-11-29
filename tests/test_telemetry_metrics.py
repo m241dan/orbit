@@ -154,6 +154,26 @@ def test_an_agent_process_span_records_its_duration_with_its_role_and_runtime(
     ]
 
 
+def test_a_tool_call_span_counts_the_call_and_records_its_duration_without_its_program(
+    recorded: Recorded,
+) -> None:
+    call: dict[str, AttributeValue] = {
+        "gen_ai.tool.name": "Bash",
+        "orbit.tool.outcome": "error",
+        "orbit.role": "coder",
+        "orbit.runtime": "claude",
+    }
+
+    recorded.end(
+        "orbit.tool.call",
+        {**call, "gen_ai.tool.call.id": "c1", "orbit.tool.program": "uv"},
+        seconds=2.5,
+    )
+
+    assert recorded.points("orbit.tool.calls") == [(call, 1)]
+    assert recorded.points("orbit.tool.call.duration") == [(call, 2.5)]
+
+
 def test_a_review_span_counts_its_suggestions_made_and_refused(recorded: Recorded) -> None:
     recorded.end(
         "orbit.review",
@@ -212,8 +232,11 @@ def test_spans_missing_attributes_record_without_them(recorded: Recorded) -> Non
     recorded.end("orbit.verify.step", seconds=3)
     recorded.end("orbit.agent.process", seconds=4)
     recorded.end("orbit.review", {"orbit.review.suggestions": 2})
+    recorded.end("orbit.tool.call", seconds=5)
 
     assert recorded.points("orbit.tasks") == [({}, 1)]
+    assert recorded.points("orbit.tool.calls") == [({}, 1)]
+    assert recorded.points("orbit.tool.call.duration") == [({}, 5)]
     assert recorded.points("orbit.verify.step.duration") == [({}, 3)]
     assert recorded.points("orbit.agent.duration") == [({}, 4)]
     assert recorded.points("orbit.review.suggestions") == [({"orbit.review.outcome": "made"}, 2)]
@@ -262,6 +285,15 @@ def test_a_span_without_its_times_records_no_duration(recorded: Recorded, name: 
     assert recorded.metrics() == []
 
 
+def test_a_tool_call_span_without_its_times_counts_the_call_but_no_duration(
+    recorded: Recorded,
+) -> None:
+    recorded.processor.on_end(ReadableSpan(name="orbit.tool.call"))
+
+    assert recorded.points("orbit.tool.calls") == [({}, 1)]
+    assert recorded.points("orbit.tool.call.duration") == []
+
+
 def _every_metric(recorded: Recorded) -> None:
     """End spans recording each metric once."""
     usage = {"gen_ai.usage.input_tokens": 10, "orbit.cost.usd": 0.1, "orbit.cost.credits": 0.2}
@@ -269,6 +301,7 @@ def _every_metric(recorded: Recorded) -> None:
     recorded.end("orbit.verify.step")
     recorded.end("orbit.agent.process")
     recorded.end("orbit.review", {"orbit.review.suggestions": 1})
+    recorded.end("orbit.tool.call")
 
 
 @pytest.mark.parametrize(
@@ -281,6 +314,8 @@ def _every_metric(recorded: Recorded) -> None:
         ("orbit.cost", Sum, "USD"),
         ("orbit.credits", Sum, "{credit}"),
         ("orbit.review.suggestions", Sum, "{suggestion}"),
+        ("orbit.tool.calls", Sum, "{call}"),
+        ("orbit.tool.call.duration", Histogram, "s"),
     ],
 )
 def test_each_metric_has_its_kind_and_unit(
@@ -319,6 +354,42 @@ def test_token_usage_has_the_genai_conventions_buckets(recorded: Recorded) -> No
         16777216,
         67108864,
     )
+
+
+def test_tool_call_duration_has_buckets_from_a_twentieth_of_a_second_to_ten_minutes(
+    recorded: Recorded,
+) -> None:
+    _every_metric(recorded)
+
+    [point] = recorded.metric("orbit.tool.call.duration").data.data_points
+
+    assert isinstance(point, HistogramDataPoint)
+    assert tuple(point.explicit_bounds) == (
+        0.05,
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
+        120,
+        300,
+        600,
+    )
+
+
+def test_the_other_durations_keep_the_sdks_default_buckets(recorded: Recorded) -> None:
+    _every_metric(recorded)
+
+    [step] = recorded.metric("orbit.verify.step.duration").data.data_points
+    [agent] = recorded.metric("orbit.agent.duration").data.data_points
+
+    assert isinstance(step, HistogramDataPoint) and isinstance(agent, HistogramDataPoint)
+    assert step.explicit_bounds[0] == 0 and step.explicit_bounds[-1] == 10000
+    assert agent.explicit_bounds == step.explicit_bounds
 
 
 def test_telemetry_records_metrics_from_its_spans_describing_its_resource() -> None:

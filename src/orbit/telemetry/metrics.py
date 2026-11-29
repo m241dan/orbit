@@ -21,6 +21,14 @@ TOKENS = (
 )
 """Each kind of token, as ``gen_ai.token.type`` names it, and the span attribute counting it."""
 
+TOOL_CALL_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0]
+"""The bucket boundaries of ``orbit.tool.call.duration``, in seconds: from a quick read to a
+ten-minute command."""
+
+TOOL_CALL_KEYS = ("gen_ai.tool.name", "orbit.tool.outcome", "orbit.role", "orbit.runtime")
+"""The attributes of a tool call's metrics, leaving out ``orbit.tool.program``, which is on
+spans only."""
+
 SUGGESTIONS = (("made", "orbit.review.suggestions"), ("refused", "orbit.review.refused"))
 """Each ``orbit.review.outcome`` of a review's suggestions, and the span attribute counting
 them."""
@@ -28,8 +36,8 @@ them."""
 
 class MetricsFromSpans(SpanProcessor):
     """Records orbit's metrics with ``meter`` as the spans they come from end: tasks, the
-    durations of verification steps and agent processes, tokens, cost in dollars and credits,
-    and review suggestions."""
+    durations of verification steps, agent processes and tool calls, tool calls, tokens, cost
+    in dollars and credits, and review suggestions."""
 
     def __init__(self, meter: Meter) -> None:
         self._tasks = meter.create_counter(
@@ -60,12 +68,22 @@ class MetricsFromSpans(SpanProcessor):
             unit="{suggestion}",
             description="Suggestions reviews made, queued as tasks or refused.",
         )
+        self._tool_calls = meter.create_counter(
+            "orbit.tool.calls", unit="{call}", description="Tool calls agents made."
+        )
+        self._tool_call_durations = meter.create_histogram(
+            "orbit.tool.call.duration",
+            unit="s",
+            description="How long agents' tool calls ran.",
+            explicit_bucket_boundaries_advisory=TOOL_CALL_BUCKETS,
+        )
         self._recorders: dict[str, Callable[[ReadableSpan], None]] = {
             "orbit.task": self._task,
             "orbit.verify.step": self._step,
             "orbit.agent.process": self._agent,
             "orbit.planner.turn": self._turn,
             "orbit.review": self._review,
+            "orbit.tool.call": self._record_tool_call,
         }
 
     def on_end(self, span: ReadableSpan) -> None:
@@ -86,6 +104,10 @@ class MetricsFromSpans(SpanProcessor):
 
     def _agent(self, span: ReadableSpan) -> None:
         _record_duration(self._agents, span, ("orbit.role", "orbit.runtime"))
+
+    def _record_tool_call(self, span: ReadableSpan) -> None:
+        self._tool_calls.add(1, _picked(span.attributes or {}, TOOL_CALL_KEYS))
+        _record_duration(self._tool_call_durations, span, TOOL_CALL_KEYS)
 
     def _turn(self, span: ReadableSpan) -> None:
         self._usage(span.attributes or {})

@@ -159,6 +159,45 @@ def test_a_tool_call_open_when_its_process_is_killed_ends_unfinished() -> None:
     assert (call.end_time or 0) <= (process_span.end_time or 0)
 
 
+def test_a_coders_tool_calls_are_counted_and_timed_by_tool_outcome_role_and_runtime() -> None:
+    traced = Traced()
+    tracing = AgentTracing(traced.telemetry)
+
+    with tracing.process(AGENT, "claude", (), current_span()) as process:
+        events: list[Event] = [
+            TURN_STARTED,
+            started("c1"),
+            finished("c1", is_error=True),
+            started("c2", name="Read", arguments={"file_path": "a.py"}),
+            finished("c2"),
+            TURN_FINISHED,
+        ]
+        publish(traced, process, events)
+
+    common = {"orbit.role": CODER, "orbit.runtime": "claude"}
+    bash = {"gen_ai.tool.name": "Bash", "orbit.tool.outcome": "error", **common}
+    read = {"gen_ai.tool.name": "Read", "orbit.tool.outcome": "ok", **common}
+    assert sorted(traced.counter("orbit.tool.calls"), key=str) == [(bash, 1), (read, 1)]
+    assert sorted(traced.histogram("orbit.tool.call.duration"), key=str) == [(bash, 1), (read, 1)]
+
+
+def test_an_unfinished_tool_call_is_counted_unfinished() -> None:
+    traced = Traced()
+    tracing = AgentTracing(traced.telemetry)
+
+    with tracing.process(AGENT, "claude", (), current_span()) as process:
+        publish(traced, process, [TURN_STARTED, started("c1"), TURN_FINISHED])
+
+    call = {
+        "gen_ai.tool.name": "Bash",
+        "orbit.tool.outcome": "unfinished",
+        "orbit.role": CODER,
+        "orbit.runtime": "claude",
+    }
+    assert traced.counter("orbit.tool.calls") == [(call, 1)]
+    assert traced.histogram("orbit.tool.call.duration") == [(call, 1)]
+
+
 def test_a_tool_call_finished_with_no_open_call_makes_no_span() -> None:
     traced = Traced()
     tracing = AgentTracing(traced.telemetry)

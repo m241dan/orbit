@@ -6,6 +6,7 @@ from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
 from opentelemetry.sdk.metrics.export import (
     Gauge,
+    Histogram,
     InMemoryMetricReader,
     Metric,
     MetricsData,
@@ -76,6 +77,16 @@ class Traced:
             _point(point) for each in sums if isinstance(each, Sum) for point in each.data_points
         ]
 
+    def histogram(self, name: str) -> list[GaugePoint]:
+        """The points of the histogram called ``name``, as metrics are collected now, each its
+        attributes and its count of records; none if it has none."""
+        histograms = _histograms(_metrics(self.metrics.get_metrics_data()), name)
+        return [
+            (dict(point.attributes or {}), point.count)
+            for histogram in histograms
+            for point in histogram.data_points
+        ]
+
     def task(self) -> ReadableSpan:
         """The one task's span."""
         [task] = self.spans("orbit.task")
@@ -101,6 +112,12 @@ def _gauges(metrics: list[Metric], name: str) -> list[Gauge]:
     """The gauges among ``metrics`` called ``name``."""
     data = [metric.data for metric in metrics if metric.name == name]
     return [gauge for gauge in data if isinstance(gauge, Gauge)]
+
+
+def _histograms(metrics: list[Metric], name: str) -> list[Histogram]:
+    """The histograms among ``metrics`` called ``name``."""
+    data = [metric.data for metric in metrics if metric.name == name]
+    return [histogram for histogram in data if isinstance(histogram, Histogram)]
 
 
 def _point(point: NumberDataPoint) -> GaugePoint:
