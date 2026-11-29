@@ -38,8 +38,8 @@ def summary(name: str = "bug-sweep", *repos: RepoProgress) -> BatchSummary:
 
 class FakeBatchStore:
     """Batches kept in memory, by name, in the order first saved, counting how often they're
-    ``listed``; saves fail while ``save_fails`` says why, and listing them while ``list_fails``
-    says so, as a store that can't be read."""
+    ``listed``; saves and deletes fail while ``save_fails`` says why, and listing them while
+    ``list_fails`` says so, as a store that can't be read."""
 
     def __init__(self, *batches: BatchSummary, list_fails: bool = False) -> None:
         self.kept = {batch.name: batch for batch in batches}
@@ -62,6 +62,13 @@ class FakeBatchStore:
         if self.list_fails:
             raise ReadFailed("Couldn't list the batches in orbit.db: disk I/O error")
         return list(self.kept.values())
+
+    async def delete_batch(self, name: str) -> None:
+        if self.save_fails is not None:
+            raise StorageFailed(
+                self.save_fails, "orbit.db", self.save_fails, StorageErrorKind.UNKNOWN
+            )
+        self.kept.pop(name, None)
 
 
 class GatedBatchStore(FakeBatchStore):

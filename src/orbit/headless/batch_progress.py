@@ -1,7 +1,7 @@
-"""What ``orbit batch`` makes of the control plane's events while it greets it and starts a batch,
-reads the batches or follows one: the catalog it waits for, the answer to its ``StartBatch``, the
-changes to the batch it follows, and why any failed, without the control characters the server's
-text may hold."""
+"""What ``orbit batch`` makes of the control plane's events while it greets it and starts, stops,
+resumes or deletes a batch, reads the batches or follows one: the catalog it waits for, the
+answer to its command, the changes to the batch it follows, and why any failed, without the
+control characters the server's text may hold."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,7 +22,8 @@ from orbit.wording import strip_controls
 
 HELLO_ID = "batch-hello"
 START_ID = "batch-start"
-"""The ids ``orbit batch`` sends its ``Hello`` and its ``StartBatch`` with."""
+"""The ids ``orbit batch`` sends its ``Hello`` and its command about a batch, such as
+``StartBatch``, with."""
 
 CLOSED = "The connection to orbit closed."
 """Why a command failed when the control plane's events ended before it was answered."""
@@ -33,7 +34,7 @@ type Item = EventEnvelope | LinkState | None
 
 @dataclass(frozen=True)
 class Started:
-    """The control plane accepted the batch."""
+    """The control plane accepted the batch, or the command about it."""
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,7 @@ def pick_catalog(event: Event) -> Catalog | Failed | None:
 
 
 def pick_answer(event: Event) -> Started | Failed | None:
-    """Whether ``event`` accepted the batch, or why it refused it."""
+    """Whether ``event`` accepted the batch, or the command about it, or why it refused it."""
     if isinstance(event, CommandAccepted) and event.command_id == START_ID:
         return Started()
     return pick_refusal(event, START_ID)

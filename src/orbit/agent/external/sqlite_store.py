@@ -442,6 +442,10 @@ class SqliteStore:
         message = "Couldn't list the batches in"
         return await self._or_raise(message, self._log(sqlite_batches.listed))
 
+    async def delete_batch(self, name: str) -> None:
+        message = f"Couldn't delete the batch {name} from"
+        await self._or_raise(message, self._log(sqlite_batches.delete), name, write=True)
+
     async def record(self, row: UsageRow) -> None:
         message = f"Couldn't record the usage of a turn in the session {row.session_id} in"
         await self._or_raise(message, self._log(sqlite_usage.record), row, write=True)

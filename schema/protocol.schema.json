@@ -924,6 +924,7 @@
               "cancel_turn": "#/$defs/CancelTurn",
               "decide_approval": "#/$defs/DecideApproval",
               "decide_tool_call": "#/$defs/DecideToolCall",
+              "delete_batch": "#/$defs/DeleteBatch",
               "delete_report": "#/$defs/DeleteReport",
               "delete_session": "#/$defs/DeleteSession",
               "edit_task": "#/$defs/EditTask",
@@ -938,12 +939,14 @@
               "remove_workspace": "#/$defs/RemoveWorkspace",
               "rename_session": "#/$defs/RenameSession",
               "reset_conversation": "#/$defs/ResetConversation",
+              "resume_batch": "#/$defs/ResumeBatch",
               "resume_storage": "#/$defs/ResumeStorage",
               "run_tasks": "#/$defs/RunTasks",
               "send_message": "#/$defs/SendMessage",
               "set_planner_depth": "#/$defs/SetPlannerDepth",
               "show_report": "#/$defs/ShowReport",
               "start_batch": "#/$defs/StartBatch",
+              "stop_batch": "#/$defs/StopBatch",
               "take_ownership": "#/$defs/TakeOwnership",
               "update_settings": "#/$defs/UpdateSettings",
               "watch": "#/$defs/Watch"
@@ -1037,6 +1040,15 @@
             },
             {
               "$ref": "#/$defs/StartBatch"
+            },
+            {
+              "$ref": "#/$defs/StopBatch"
+            },
+            {
+              "$ref": "#/$defs/ResumeBatch"
+            },
+            {
+              "$ref": "#/$defs/DeleteBatch"
             },
             {
               "$ref": "#/$defs/ListReports"
@@ -1314,6 +1326,28 @@
         "type"
       ],
       "title": "DecideToolCall",
+      "type": "object"
+    },
+    "DeleteBatch": {
+      "description": "Delete the batch ``name``: its record goes, every session it ran in is kept, and each\nworkspace the batch added stops being served, but for those busy or viewed. A control-plane\ncommand, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.\n\nRefused with ``unknown`` for a name no batch has, and with ``busy`` for a running batch:\n``Stop the batch first.`` ``BatchesChanged`` follows.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "const": "delete_batch",
+          "default": "delete_batch",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "DeleteBatch",
       "type": "object"
     },
     "DeleteReport": {
@@ -2635,6 +2669,28 @@
       "title": "ResetConversation",
       "type": "object"
     },
+    "ResumeBatch": {
+      "description": "Resume the batch ``name``: it's ``running`` again, its ``failed`` repositories are\nqueued again at their stages, those stuck as their workspace was removed are added again,\nand those stuck as another session was activated reopen their batch session once the open\nsession is idle; each running repository's planner is told to carry on, and the line fills\nup to ``parallel``. A control-plane command, as ``StartBatch`` is; a local orbit refuses it\nwith ``invalid``.\n\nRefused with ``unknown`` for a name no batch has; a running batch is accepted, changing\nnothing. ``BatchesChanged`` follows a change.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "const": "resume_batch",
+          "default": "resume_batch",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "ResumeBatch",
+      "type": "object"
+    },
     "ResumeStorage": {
       "description": "Retry the writes to the store that halted the session, and lift the halt once they work,\nlogging what was parked in the fallback file; refused with ``storage_failed`` while they\nstill fail. Does nothing while the session isn't halted.",
       "properties": {
@@ -3594,6 +3650,37 @@
         "name"
       ],
       "title": "StepState",
+      "type": "object"
+    },
+    "StopBatch": {
+      "description": "Stop the batch ``name``: it's kept in state ``stopped``, no queued repository starts and\nno next stage is sent, and each running repository's auto wake-up is disarmed, so its\ncurrent phase finishes and its planner isn't woken again; with ``mode`` ``now``, the task\nrun and any planner turn in those sessions are cancelled too, as ``CancelTurn`` does. A\ncontrol-plane command, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.\n\nRefused with ``unknown`` for a name no batch has; a batch stopped already is accepted, its\nrecord unchanged, its running repositories' wake-ups disarmed and, ``now``, their work\ncancelled again. ``BatchesChanged`` follows a change.",
+      "properties": {
+        "mode": {
+          "default": "finish",
+          "enum": [
+            "finish",
+            "now"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "const": "stop_batch",
+          "default": "stop_batch",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "StopBatch",
       "type": "object"
     },
     "TakeOwnership": {

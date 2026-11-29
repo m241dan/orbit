@@ -3,7 +3,9 @@ planner answers every message, and the helpers that watch the batches move."""
 
 import asyncio
 import itertools
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Collection
+
+import pytest
 
 from orbit.agent import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import Frontend
@@ -18,9 +20,11 @@ from orbit.protocol import (
     Command,
     CommandAccepted,
     CommandEnvelope,
+    CommandRefused,
     EventEnvelope,
     Snapshot,
     StartBatch,
+    TurnEndReason,
     WorkspaceEntry,
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary
@@ -28,6 +32,7 @@ from orbit.tracing import NoTelemetry, Telemetry
 from tests.agent_fakes import (
     HELLO,
     LOCK_RETRY,
+    Call,
     FakeStore,
     ScriptedLauncher,
     Ticks,
@@ -89,6 +94,28 @@ class AgentSource(FakeSource):
         host, launcher = batch_host(name)
         self.launchers[name] = launcher
         return host
+
+
+class GatedSource(AgentSource):
+    """An :class:`AgentSource` whose planners' first turns each wait for ``gate``, so their
+    sessions run work until ``planned`` is set: those of the workspaces ``gated``, or of every
+    one."""
+
+    def __init__(self, gated: Collection[str] | None = None) -> None:
+        super().__init__()
+        self.planned = asyncio.Event()
+        self._gated = gated
+
+    def make(self, name: str) -> WorkspaceHost:
+        host = super().make(name)
+        launcher = self.launchers[name]
+        if self._gated is None or name in self._gated:
+            launcher.planner_turns = [self._wait, *launcher.planner_turns]
+        return host
+
+    async def _wait(self, call: Call) -> TurnEndReason:
+        await self.planned.wait()
+        return "completed"
 
 
 class CutFrontend:
@@ -174,6 +201,18 @@ class Running:
         """Start the batch ``spec``."""
         await say(self.watcher, "start", StartBatch(spec=spec))
 
+    async def ask(self, command: Command) -> CommandAccepted | CommandRefused:
+        """The outcome of ``command``, sent on a connection of its own."""
+        connection = await welcomed(self.plane)
+        await say(connection, "ask", command)
+        outcome = next(
+            event
+            for event in payloads(taken(connection))
+            if isinstance(event, CommandAccepted | CommandRefused)
+        )
+        await connection.close()
+        return outcome
+
     async def until(
         self, done: Callable[[BatchSummary], bool], name: str = "bug-sweep"
     ) -> BatchSummary:
@@ -250,3 +289,21 @@ class Running:
 
     async def close(self) -> None:
         await self.plane.close()
+
+
+async def runs_work(host: WorkspaceHost) -> bool:
+    """Whether the open session of ``host`` runs work."""
+    entry = await host.entry()
+    return any(session.active and session.state == "running" for session in entry.sessions)
+
+
+async def launched(launcher: ScriptedLauncher, count: int = 1) -> None:
+    """Wait until ``launcher`` launched ``count`` agents."""
+    while len(launcher.launches) < count:
+        await asyncio.sleep(0.01)  # fixed wait: polls the launcher, which tells no one.
+
+
+async def logged(caplog: pytest.LogCaptureFixture, message: str) -> None:
+    """Wait until ``message`` is logged."""
+    while message not in caplog.messages:
+        await asyncio.sleep(0.01)  # fixed wait: polls the log, which tells no one.

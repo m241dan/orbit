@@ -1,6 +1,7 @@
-"""``orbit batch start`` and ``orbit batch status`` against the orbit serve running here:
-sending the batch checked here, saying the batches it keeps, and exiting 1 when there's none
-running, it refuses, or it keeps no batch of the name asked."""
+"""``orbit batch start``, ``status``, ``stop``, ``resume`` and ``delete`` against the orbit serve
+running here: sending the batch checked here or the command about one, saying the batches it
+keeps, and exiting 1 when there's none running, it refuses, or it keeps no batch of the name
+asked."""
 
 import os
 import ssl
@@ -20,11 +21,16 @@ from orbit.headless.batch_status import word_batch
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
+    UNKNOWN,
     BatchesChanged,
+    Command,
     CommandAccepted,
+    DeleteBatch,
     Event,
     Hello,
+    ResumeBatch,
     StartBatch,
+    StopBatch,
     Welcome,
 )
 from tests.batch_fakes import progress, summary
@@ -261,3 +267,60 @@ def test_following_without_a_name_exits_2_saying_to_name_one() -> None:
     result = _batch("status", "--follow")
     assert result.exit_code == 2
     assert result.stderr.strip() == FOLLOW_NEEDS_NAME
+
+
+@pytest.mark.parametrize(
+    ("args", "sent", "said"),
+    [
+        (
+            ("stop", "bug-sweep"),
+            StopBatch(name="bug-sweep"),
+            "Stopped batch bug-sweep; running phases finish.",
+        ),
+        (
+            ("stop", "bug-sweep", "--now"),
+            StopBatch(name="bug-sweep", mode="now"),
+            "Stopped batch bug-sweep; its work was cancelled.",
+        ),
+        (("resume", "bug-sweep"), ResumeBatch(name="bug-sweep"), "Resumed batch bug-sweep."),
+        (
+            ("delete", "bug-sweep"),
+            DeleteBatch(name="bug-sweep"),
+            "Deleted batch bug-sweep; its sessions are kept.",
+        ),
+    ],
+)
+def test_stop_resume_and_delete_send_their_command_and_say_it_was_done(
+    joined: Joined, args: tuple[str, ...], sent: Command, said: str
+) -> None:
+    result = _batch(*args)
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == said
+    assert joined.connection.commands[-1] == sent
+    assert joined.connection.closed
+
+
+@pytest.mark.parametrize(
+    ("command", "kind"),
+    [("stop", StopBatch), ("resume", ResumeBatch), ("delete", DeleteBatch)],
+)
+def test_stop_resume_and_delete_of_an_unknown_batch_say_so_and_exit_1(
+    joined: Joined, command: str, kind: type[Command]
+) -> None:
+    joined.connection.answers[kind] = refusing(UNKNOWN, "No batch named nope.")
+    result = _batch(command, "nope")
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "No batch named nope."
+
+
+def test_deleting_a_running_batch_says_to_stop_it_first_and_exits_1(joined: Joined) -> None:
+    joined.connection.answers[DeleteBatch] = refusing(BUSY, "Stop the batch first.")
+    result = _batch("delete", "bug-sweep")
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "Stop the batch first."
+
+
+def test_stop_without_a_running_orbit_serve_exits_1_saying_so() -> None:
+    result = _batch("stop", "bug-sweep")
+    assert result.exit_code == 1
+    assert result.stderr.strip() == NEEDS_SERVE

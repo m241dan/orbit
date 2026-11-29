@@ -1,5 +1,5 @@
 """The ``batches`` table in the SQLite database: the batches the server keeps, saved, read and
-listed, as functions over a connection, run by :mod:`sqlite_store` on its thread.
+listed and deleted, as functions over a connection, run by :mod:`sqlite_store` on its thread.
 
 Each row holds one batch's :class:`BatchSummary` as JSON, under its name; a batch saved again
 keeps its place, so they list in the order they were first saved. Listing skips a row that
@@ -32,6 +32,12 @@ def save(connection: sqlite3.Connection, batch: BatchSummary) -> None:
             ON CONFLICT (name) DO UPDATE SET record = excluded.record""",
             (batch.name, batch.model_dump_json()),
         )
+
+
+def delete(connection: sqlite3.Connection, name: str) -> None:
+    """Delete the batch named ``name`` from ``connection``, if there is one."""
+    with transaction(connection):
+        connection.execute("DELETE FROM batches WHERE name = ?", (name,))
 
 
 def load(connection: sqlite3.Connection, name: str) -> BatchSummary | None:

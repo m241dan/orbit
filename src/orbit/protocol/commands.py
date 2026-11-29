@@ -326,6 +326,54 @@ class StartBatch(_Message):
     spec: BatchSpec
 
 
+BatchStopMode = Literal["finish", "now"]
+"""How ``StopBatch`` stops a batch: letting the running phases ``finish``, or cancelling them
+``now``."""
+
+
+class StopBatch(_Message):
+    """Stop the batch ``name``: it's kept in state ``stopped``, no queued repository starts and
+    no next stage is sent, and each running repository's auto wake-up is disarmed, so its
+    current phase finishes and its planner isn't woken again; with ``mode`` ``now``, the task
+    run and any planner turn in those sessions are cancelled too, as ``CancelTurn`` does. A
+    control-plane command, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.
+
+    Refused with ``unknown`` for a name no batch has; a batch stopped already is accepted, its
+    record unchanged, its running repositories' wake-ups disarmed and, ``now``, their work
+    cancelled again. ``BatchesChanged`` follows a change."""
+
+    type: Literal["stop_batch"] = "stop_batch"
+    name: str = Field(min_length=1)
+    mode: BatchStopMode = "finish"
+
+
+class ResumeBatch(_Message):
+    """Resume the batch ``name``: it's ``running`` again, its ``failed`` repositories are
+    queued again at their stages, those stuck as their workspace was removed are added again,
+    and those stuck as another session was activated reopen their batch session once the open
+    session is idle; each running repository's planner is told to carry on, and the line fills
+    up to ``parallel``. A control-plane command, as ``StartBatch`` is; a local orbit refuses it
+    with ``invalid``.
+
+    Refused with ``unknown`` for a name no batch has; a running batch is accepted, changing
+    nothing. ``BatchesChanged`` follows a change."""
+
+    type: Literal["resume_batch"] = "resume_batch"
+    name: str = Field(min_length=1)
+
+
+class DeleteBatch(_Message):
+    """Delete the batch ``name``: its record goes, every session it ran in is kept, and each
+    workspace the batch added stops being served, but for those busy or viewed. A control-plane
+    command, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.
+
+    Refused with ``unknown`` for a name no batch has, and with ``busy`` for a running batch:
+    ``Stop the batch first.`` ``BatchesChanged`` follows."""
+
+    type: Literal["delete_batch"] = "delete_batch"
+    name: str = Field(min_length=1)
+
+
 class ListReports(_Message):
     """Ask for the workspace's saved reports, answered to this connection alone with
     ``ReportsListed``."""
@@ -383,6 +431,9 @@ Command = Annotated[
     | Watch
     | ListDirectory
     | StartBatch
+    | StopBatch
+    | ResumeBatch
+    | DeleteBatch
     | ListReports
     | ShowReport
     | DeleteReport,

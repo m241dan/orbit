@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Running batches
-description: Starting a batch on orbit serve, how the batch runner runs each repository's stages in its batch session, the states and when they change, and orbit batch status and --follow.
+description: Starting a batch on orbit serve, how the batch runner runs each repository's stages in its batch session, stopping, resuming and deleting a batch, carrying on after a restart, the states and when they change, and orbit batch status and --follow.
 covers:
   - src/orbit/cli/batch.py
   - src/orbit/agent/application/batch_frontend.py
@@ -16,8 +16,8 @@ covers:
 # Running batches
 
 A batch runs on an `orbit serve`, which keeps it in its store, so it outlasts the command that
-started it and the server's restarts. `orbit batch start` and `orbit batch status` find the
-`orbit serve` running for this account, as `orbit overview` does, and join it; with none running
+started it and the server's restarts. `orbit batch start`, `status`, `stop`, `resume` and
+`delete` find the `orbit serve` running for this account, as `orbit overview` does, and join it; with none running
 they print `orbit batch needs a running orbit serve; start one with orbit serve.` and exit with
 status 1. A local `orbit chat` refuses batches: `A local orbit works on one repository; run orbit
 serve to run batches.`
@@ -66,10 +66,13 @@ time they're asked for.
 in `orbit.agent.domain.batches`) runs every `running` batch. It drives each repository's
 workspace as a frontend would, through an in-process connection to the control plane
 (`orbit.agent.application.batch_frontend`), sending `Hello`, `AddWorkspace`, `Attach`,
-`NewSession` or `ActivateSession`, `SetPlannerDepth` and `SendMessage`, so the workspaces'
-refusals and modes apply as they do to you. It hears every workspace's events beside the
-control-plane stream: each session's `AutoEnded`, its open session going idle and this orbit
-taking a repository over. It starts once `orbit serve` has opened its workspaces, and stops
+`NewSession` or `ActivateSession`, `SetPlannerDepth`, `SendMessage`, `RunTasks`, `CancelTurn`
+and `RemoveWorkspace`, so the workspaces' refusals and modes apply as they do to you. It hears
+every workspace's events beside the control-plane stream: each session's `AutoEnded` and planner
+depth changes, its open session going idle or another being opened, this orbit taking a
+repository over, and the workspaces served changing. Only disarming a session's auto wake-up
+without stopping its work, which no command does, it asks of the workspace's host directly
+(`WorkspaceHost.hold_auto`). It starts once `orbit serve` has opened its workspaces, and stops
 before them.
 
 **The line.** At most `parallel` repositories of a batch are in flight (`cloning`, `waiting` or
@@ -123,6 +126,15 @@ steer it as in `auto`, and usage limits and outages pause each session as they d
 and its sessions are kept. A finished batch whose stuck repository is picked up again is
 `running` again until every repository is settled once more.
 
+**Losing the batch session.** A `running` repository is `stuck` when its batch session can no
+longer run its stage: `stuck: depth changed` when you set its planner's depth to anything but
+`auto` (heard from `PlannerDepthChanged`), `stuck: workspace removed` when its workspace is
+removed from the server, and `stuck: switched to another session` when another session is opened
+in its workspace. Its place goes to the next in line. As for any stuck repository, once its
+stage's goal ends `done` in its batch session (set `auto` again and message the planner, or
+switch back), the batch picks it up again. The Domain rules `is_depth_lost`,
+`mark_depth_changed` and `pick_lost` say which.
+
 **Starting failing partway.** When starting a repository fails partway, such as its connection
 to the control plane ending, it's logged and the repository frees its place: one `cloning` is
 `failed` and one `running` is `stuck`, each with the error's message (such as `The connection to
@@ -138,20 +150,66 @@ a repository runs is recorded in an `orbit.batch.stage` span, with the batch's n
 `refused`, or `failed` when starting it failed partway). The runner starts with no span current, so each stage's span starts its own
 trace, and its spans and commands record on nothing that started it.
 
+## Stopping, resuming and deleting
+
+`orbit batch stop <name>` makes the batch `stopped` and prints `Stopped batch bug-sweep; running
+phases finish.`: no queued repository starts, a repository being started when it stops is
+`queued` again once its workspace is served, and no next stage is sent. For each `running`
+repository, the runner disarms its batch session's auto wake-up, as `ctrl+s` does, but leaves the
+work running there: its tasks run on and land, and the planner isn't woken for another phase. A
+stage that ends `done` while the batch is stopped leaves its repository `queued` at the next
+stage, which is sent once the batch is resumed. `orbit batch stop <name> --now` also cancels the
+work in those sessions, the task run and any planner turn, as `CancelTurn` does for each lane
+(`ctrl+s` and `ctrl+x`), and prints `Stopped batch bug-sweep; its work was cancelled.` Stopping a
+stopped batch changes nothing in its record, though `--now` still cancels the work its running
+repositories' sessions run.
+
+`orbit batch resume <name>` makes the batch `running` again and prints `Resumed batch
+bug-sweep.` Its `failed` repositories are `queued` again at their stage, so a failed clone is
+tried again. Each `running` repository's planner is sent:
+
+```
+The batch was resumed; carry on: plan the next phase, or call finish_goal if the goal is done.
+```
+
+an `auto` turn whose accepted drafts arm the wake-up again. A repository `stuck: workspace
+removed` is added again, and one `stuck: switched to another session` reopens its batch session,
+`waiting: the open session is busy` until the open session is idle; then each is `running` and its
+planner is sent the same message. Any other stuck repository stays stuck. The line then fills up
+to `parallel`. Resuming a running batch changes nothing.
+
+`orbit batch delete <name>` deletes a stopped or finished batch and prints `Deleted batch
+bug-sweep; its sessions are kept.` Its record goes from the store, every session it ran in stays,
+and each workspace the batch added (its repository's `added`) stops being served, as
+`RemoveWorkspace` without purging does; a workspace the server won't remove, busy or viewed in
+another connection, stays served. A running batch is refused: `Stop the batch first.`
+
+Each command prints the server's refusal and exits with status 1 when it's refused, such as `No
+batch named nope.` for a name the server keeps no batch under.
+
+## Carrying on after a restart
+
+When `orbit serve` starts, every batch that isn't `stopped` or `finished` carries on: its
+repositories `queued`, `cloning` or `waiting` start over from adding their workspace (a URL's
+clone is kept rather than cloned again), and for each `running` one the runner reopens its batch
+session and starts its run as `RunTasks` does, or, when there's nothing to run, sends its planner
+the resume message above, so the wake-ups held as the server stopped come again. A stopped batch
+stays stopped.
+
 ## The states
 
-A batch is `running`, `stopped` or `finished`, once every repository is `done`, `stuck` or
-`failed`. A repository is:
+A batch is `running`, `stopped` (by `orbit batch stop`, until it's resumed) or `finished`, once
+every repository is `done`, `stuck` or `failed`. A repository is:
 
 | State | Meaning | Changes when |
 |---|---|---|
 | `queued` | Waiting in line for a place among the batch's `parallel`. | A place frees. |
 | `waiting` | Another orbit owns its workspace, or its open session is busy. | This orbit takes it over, or the session is idle. |
 | `cloning` | Its URL is being cloned. | The clone is served, or fails, or starting it fails. |
-| `running` | Its planner works on a stage. | Auto ends the stage's goal, or starting it fails. |
-| `stuck` | A stage's run stopped short of its goal; steer it in its session. | That stage's goal ends `done`. |
+| `running` | Its planner works on a stage. | Auto ends the stage's goal, starting it fails, or it loses its batch session. |
+| `stuck` | A stage's run stopped short of its goal, or its batch session left `auto`, its workspace was removed or another session was opened there; steer it in its session. | That stage's goal ends `done`, or, for a removed workspace or another session, the batch is resumed. |
 | `done` | Its last stage is done. | Never. |
-| `failed` | It can't run, as its reason says. | Never. |
+| `failed` | It can't run, as its reason says. | The batch is resumed. |
 
 ## Status
 

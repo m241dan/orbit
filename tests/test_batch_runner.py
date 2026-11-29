@@ -11,7 +11,13 @@ from orbit.agent import WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import UNANSWERED
 from orbit.agent.application.batches import STAGE_SPAN
 from orbit.agent.domain.batch_file import PathFacts
-from orbit.agent.domain.batches import NOT_REPOSITORY, NOT_SERVED, OWNED, SESSION_BUSY
+from orbit.agent.domain.batches import (
+    NOT_REPOSITORY,
+    NOT_SERVED,
+    OWNED,
+    SESSION_BUSY,
+    SWITCHED,
+)
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.workspaces import PathKind
 from orbit.protocol import (
@@ -280,7 +286,7 @@ async def test_a_stuck_repository_frees_its_place_and_goes_first_once_its_stage_
     assert repo(moved, "/src/two").reason == "the planner planned nothing more"
 
 
-async def test_auto_ending_in_another_session_of_the_workspace_leaves_the_repository_running() -> (
+async def test_auto_ending_in_another_session_moves_nothing_and_the_batch_session_picks_it_up() -> (
     None
 ):
     source = AgentSource()
@@ -291,6 +297,7 @@ async def test_auto_ending_in_another_session_of_the_workspace_leaves_the_reposi
     await asyncio.wait_for(_launched(source, "one"), 5)
     batch_session = (await running.snapshot("one")).session.id
     user = await _switched(running, NewSession(name="today"))
+    await running.until(lambda batch: batch.repos[0].state == "stuck")
 
     await running.end_auto("one")
     await quiet_within(0.5)
@@ -298,12 +305,14 @@ async def test_auto_ending_in_another_session_of_the_workspace_leaves_the_reposi
     await say(user, "back", ActivateSession(session=batch_session))
     await eventually_awaited(lambda: _open_is(running, batch_session))
     await running.end_auto("one")
-    moved = await running.until(lambda batch: batch.repos[0].stage == 1)
+    moved = await running.until(
+        lambda batch: batch.repos[0].stage == 1 and batch.repos[0].state == "running"
+    )
     await user.close()
     await running.close()
 
-    assert (kept.state, kept.stage) == ("running", 0)
-    assert moved.repos[0].state == "running"
+    assert (kept.state, kept.stage, kept.reason) == ("stuck", 0, SWITCHED)
+    assert moved.repos[0].reason == ""
 
 
 async def test_a_stuck_repository_stays_stuck_when_another_session_of_its_workspace_is_done() -> (

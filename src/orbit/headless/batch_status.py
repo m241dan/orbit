@@ -1,10 +1,12 @@
 """What ``orbit batch`` says of the batches a server keeps: a line for each batch, a line for each
-repository of one, a line for each repository that changed while it follows one, and the line
-saying it finished, without the control characters the server's text may hold."""
+repository of one, a line for each repository that changed while it follows one, the line saying
+it finished, and those saying it was started, stopped, resumed or deleted, without the control
+characters the server's text may hold."""
 
 from collections import Counter
 from collections.abc import Sequence
 
+from orbit.protocol import BatchStopMode
 from orbit.protocol.batches import BatchSummary, RepoProgress, RepoState, StageSpec
 from orbit.wording import strip_controls
 
@@ -69,6 +71,24 @@ def word_repo(progress: RepoProgress, stages: Sequence[StageSpec]) -> str:
 def word_started(name: str, repos: int) -> str:
     """That the batch ``name`` started over ``repos`` repositories."""
     return f"Started batch {strip_controls(name)}: {repos} repositories."
+
+
+def word_stopped(name: str, mode: BatchStopMode) -> str:
+    """That the batch ``name`` stopped, as ``mode`` says: its running phases finishing, or its
+    work cancelled ``now``."""
+    if mode == "now":
+        return f"Stopped batch {strip_controls(name)}; its work was cancelled."
+    return f"Stopped batch {strip_controls(name)}; running phases finish."
+
+
+def word_resumed(name: str) -> str:
+    """That the batch ``name`` was resumed."""
+    return f"Resumed batch {strip_controls(name)}."
+
+
+def word_deleted(name: str) -> str:
+    """That the batch ``name`` was deleted, its sessions kept."""
+    return f"Deleted batch {strip_controls(name)}; its sessions are kept."
 
 
 def word_changes(before: BatchSummary | None, after: BatchSummary) -> tuple[str, ...]:

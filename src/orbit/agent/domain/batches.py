@@ -1,13 +1,15 @@
 """The rules of the batches the server keeps: what starting one keeps, when it's refused, where
 a batch kept again goes among the others, and how a running batch moves on: which repositories
 start next, where each stands after what's heard of it, when the batch is finished, and the words
-its stages and reasons are given in."""
+its stages and reasons are given in; and how a batch is stopped, resumed, deleted and carried on
+after a restart."""
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats, is_same_entry
+from orbit.agent.domain.board import CUT_SHORT
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import (
     AUTO_DONE,
@@ -16,6 +18,9 @@ from orbit.protocol import (
     AUTO_PLANNED_NOTHING,
     BUSY,
     INVALID,
+    PLANNER,
+    UNKNOWN,
+    UNSETTLED_STATUSES,
     ActivateSession,
     AutoOutcome,
     CommandAccepted,
@@ -23,8 +28,12 @@ from orbit.protocol import (
     Event,
     NewSession,
     OwnershipTaken,
+    PlannerDepthChanged,
+    RunTasks,
+    SendMessage,
     SessionStateChanged,
     SessionSummary,
+    TaskState,
     WorkspaceEntry,
 )
 from orbit.protocol.batches import (
@@ -46,7 +55,23 @@ SESSION_BUSY = "the open session is busy"
 NOT_REPOSITORY = "not a git repository"
 NOT_SERVED = "its workspace isn't served"
 START_FAILED = "starting it failed"
+DEPTH_CHANGED = "depth changed"
+WORKSPACE_REMOVED = "workspace removed"
+SWITCHED = "switched to another session"
 """The reasons a repository waits, or fails or is stuck, that the runner finds itself."""
+
+STOP_FIRST = "Stop the batch first."
+"""Why a running batch can't be deleted."""
+
+RESUMED = (
+    "The batch was resumed; carry on: plan the next phase, or call finish_goal if the goal is done."
+)
+"""What a running repository's planner is told as its batch is resumed, or carries on after a
+restart with nothing to run."""
+
+type Carry = Literal["run", "resume"]
+"""How a running repository's batch session carries on: its run started, as after a restart, or
+its planner told the batch was resumed."""
 
 IN_FLIGHT: frozenset[RepoState] = frozenset({"cloning", "waiting", "running"})
 """The repository states that take one of a batch's ``parallel`` places."""
@@ -427,3 +452,169 @@ def _queue(entry: str, other: str | None) -> RepoProgress:
     state: RepoState = "queued" if other is None else "failed"
     reason = "" if other is None else f"in batch {other}"
     return RepoProgress(repo=entry, workspace_id=None, stage=0, state=state, reason=reason, phase=0)
+
+
+def find_batch_named(batches: Sequence[BatchSummary], name: str) -> BatchSummary:
+    """The batch among ``batches`` named ``name``; raises :class:`Refused`, coded ``unknown``,
+    if there's none."""
+    batch = next((batch for batch in batches if batch.name == name), None)
+    if batch is None:
+        raise Refused(UNKNOWN, f"No batch named {name}.")
+    return batch
+
+
+def stop_batch(batch: BatchSummary) -> BatchSummary:
+    """``batch`` once it's stopped: a running one ``stopped``, any other as it is."""
+    if batch.state != "running":
+        return batch
+    return batch.model_copy(update={"state": "stopped"})
+
+
+def resume_batch(batch: BatchSummary) -> BatchSummary:
+    """``batch`` once it's resumed: a running one as it is; any other running again, finished
+    once every repository is settled, with each repository as :func:`resume_repo` makes it."""
+    if batch.state == "running":
+        return batch
+    repos = tuple(resume_repo(progress) for progress in batch.repos)
+    state = _settle("running", settled=all(repo.state in SETTLED for repo in repos))
+    return batch.model_copy(update={"repos": repos, "state": state})
+
+
+def resume_repo(progress: RepoProgress) -> RepoProgress:
+    """``progress`` as its batch is resumed: failed, queued again at its stage; stuck as its
+    workspace was removed, running again, to be served anew, or as another session was
+    activated, running again, to reopen its batch session; in any other state, as it is."""
+    if progress.state == "failed":
+        return progress.model_copy(update={"state": "queued", "reason": ""})
+    if progress.state != "stuck" or progress.reason not in (WORKSPACE_REMOVED, SWITCHED):
+        return progress
+    served = None if progress.reason == WORKSPACE_REMOVED else progress.workspace_id
+    return progress.model_copy(update={"state": "running", "reason": "", "workspace_id": served})
+
+
+def restart_batch(batch: BatchSummary) -> BatchSummary:
+    """``batch`` as the server starts again: running, each repository cloning or waiting queued
+    again, as :func:`restart_repo` says; stopped or finished, as it is."""
+    if batch.state != "running":
+        return batch
+    return batch.model_copy(update={"repos": tuple(map(restart_repo, batch.repos))})
+
+
+def restart_repo(progress: RepoProgress) -> RepoProgress:
+    """``progress`` as the server starts again: cloning or waiting, queued again, to start over
+    from adding its workspace, but a URL's clone, which is kept, not cloned again; in any other
+    state, as it is."""
+    if progress.state not in ("cloning", "waiting"):
+        return progress
+    kept = progress.workspace_id if classify_entry(progress.repo) == "clone_url" else None
+    return progress.model_copy(update={"state": "queued", "reason": "", "workspace_id": kept})
+
+
+def pick_carried(batch: BatchSummary) -> tuple[RepoProgress, ...]:
+    """``batch``'s running repositories, whose batch sessions carry on as it's resumed or the
+    server starts again; none unless it's running."""
+    if batch.state != "running":
+        return ()
+    return tuple(progress for progress in batch.repos if progress.state == "running")
+
+
+def choose_carry(carry: Carry, tasks: Sequence[TaskState]) -> RunTasks | SendMessage:
+    """What a running repository's batch session, holding ``tasks``, is sent to carry on as
+    ``carry`` says: its run started, if a task is still to run, else its planner told the batch
+    was resumed, as it always is for ``resume``."""
+    if carry == "run" and any(_is_to_run(task) for task in tasks):
+        return RunTasks()
+    return SendMessage(agent=PLANNER, text=RESUMED)
+
+
+def _is_to_run(task: TaskState) -> bool:
+    """Whether ``task`` is one a run would run: unsettled, or cut short."""
+    return task.status in UNSETTLED_STATUSES or task.status in CUT_SHORT
+
+
+def check_deletable(batch: BatchSummary) -> None:
+    """Refuse deleting ``batch`` as ``busy`` while it's running."""
+    if batch.state == "running":
+        raise Refused(BUSY, STOP_FIRST)
+
+
+def list_added(batch: BatchSummary) -> tuple[str, ...]:
+    """The ids of the workspaces ``batch`` added, each once, which deleting it stops serving."""
+    return tuple(
+        dict.fromkeys(
+            progress.workspace_id
+            for progress in batch.repos
+            if progress.added and progress.workspace_id is not None
+        )
+    )
+
+
+def drop_batch(kept: Sequence[BatchSummary], name: str) -> tuple[BatchSummary, ...]:
+    """The batches ``kept`` once the batch ``name`` is deleted, the others in their order."""
+    return tuple(batch for batch in kept if batch.name != name)
+
+
+def is_depth_lost(event: Event) -> bool:
+    """Whether ``event``, published in a batch session, takes it off the ``auto`` depth."""
+    return isinstance(event, PlannerDepthChanged) and event.in_effect != "auto"
+
+
+def mark_depth_changed(progress: RepoProgress) -> RepoProgress:
+    """``progress`` once its batch session's planner left the ``auto`` depth: running, stuck
+    saying so; in any other state, as it is."""
+    if progress.state != "running":
+        return progress
+    return mark_stuck(progress, DEPTH_CHANGED)
+
+
+def pick_lost(
+    batches: Sequence[BatchSummary],
+    sessions: Mapping[tuple[str, str], str],
+    open_sessions: Mapping[str, str],
+    starting: Collection[tuple[str, str]],
+) -> tuple[tuple[tuple[str, str], str], ...]:
+    """The running repositories among ``batches``, each as its batch's name and its entry,
+    whose batch session, by ``sessions``, is no longer the open one of their workspace, with
+    the reason they're stuck: their workspace no longer among those ``open_sessions`` lists the
+    open session of, or another session open there. Those not served yet, whose batch session
+    isn't known, or ``starting``, which open it themselves, aren't."""
+    return tuple(
+        ((batch.name, progress.repo), reason)
+        for batch in batches
+        for progress in batch.repos
+        if progress.state == "running" and (batch.name, progress.repo) not in starting
+        for reason in _find_loss(progress, sessions.get((batch.name, progress.repo)), open_sessions)
+    )
+
+
+def _find_loss(
+    progress: RepoProgress, session: str | None, open_sessions: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Why the repository ``progress`` is of lost its batch session ``session``, if it did and
+    it's known, by the ``open_sessions`` of the workspaces served: none, or one reason."""
+    if progress.workspace_id is None or session is None:
+        return ()
+    current = open_sessions.get(progress.workspace_id)
+    if current is None:
+        return (WORKSPACE_REMOVED,)
+    return () if current == session else (SWITCHED,)
+
+
+def hold_stopped(progress: RepoProgress) -> RepoProgress:
+    """``progress`` once its batch was stopped as its start was under way, before its batch
+    session was given a stage: queued again, keeping its workspace."""
+    return progress.model_copy(update={"state": "queued", "reason": ""})
+
+
+def end_repo(batch: BatchSummary, entry: str, outcome: AutoOutcome, phases: int) -> BatchSummary:
+    """``batch`` once auto ended the stage of its repository ``entry`` with ``outcome`` after
+    ``phases`` phases, as :func:`end_stage` says; while ``batch`` is stopped, one moving on to
+    its next stage is queued at it instead, so no stage is sent till it's resumed."""
+    stages = len(batch.spec.stages)
+
+    def change(progress: RepoProgress) -> RepoProgress:
+        moved = end_stage(progress, outcome, phases, stages)
+        held = batch.state == "stopped" and is_relaunched(moved)
+        return hold_stopped(moved) if held else moved
+
+    return move_repo(batch, entry, change)

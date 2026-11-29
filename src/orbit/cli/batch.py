@@ -1,6 +1,6 @@
 """The ``orbit batch`` commands: writing a batch file's template, checking a batch file and its
-repository list on this machine, and starting a batch on the running orbit serve and saying how
-its batches stand, following one until it finishes if asked."""
+repository list on this machine, starting, stopping, resuming and deleting a batch on the running
+orbit serve, and saying how its batches stand, following one until it finishes if asked."""
 
 import asyncio
 import os
@@ -27,16 +27,25 @@ from orbit.cli.joining import joined_client, joining_for
 from orbit.cli.options import ConfigDirOption, StateDirOption
 from orbit.cli.overview import _find_running_orbit
 from orbit.headless.batch_progress import DETACHED, Failed, Finished
-from orbit.headless.batch_run import read_and_follow, read_batches, start_and_follow, start_batch
+from orbit.headless.batch_run import (
+    change_batch,
+    read_and_follow,
+    read_batches,
+    start_and_follow,
+    start_batch,
+)
 from orbit.headless.batch_status import (
     find_batch,
     word_batch_detail,
     word_batches,
+    word_deleted,
+    word_resumed,
     word_started,
+    word_stopped,
     word_unknown_batch,
 )
 from orbit.headless.overview_run import Connection
-from orbit.protocol import Link
+from orbit.protocol import BatchStopMode, DeleteBatch, Link, ResumeBatch, StopBatch
 from orbit.protocol.batches import (
     BatchFileError,
     BatchProblem,
@@ -104,6 +113,16 @@ def init(file: BatchFileArgument) -> None:
 BatchNameArgument = Annotated[
     str | None,
     typer.Argument(metavar="NAME", help="The batch to say each repository of.", show_default=False),
+]
+
+
+BatchToChangeArgument = Annotated[
+    str, typer.Argument(metavar="NAME", help="The batch's name.", show_default=False)
+]
+
+NowOption = Annotated[
+    bool,
+    typer.Option("--now", help="Cancel the running phases' work too, rather than let it finish."),
 ]
 
 
@@ -191,6 +210,71 @@ def status(
         lines = word_batch_detail(batch)
     for line in lines:
         typer.echo(line)
+
+
+def stop(
+    ctx: typer.Context,
+    name: BatchToChangeArgument,
+    now: NowOption = False,
+    state: StateDirOption = None,
+    config_dir: ConfigDirOption = None,
+) -> None:
+    """Stop the batch NAME on the orbit serve running here: no repository starts and no stage
+    is sent, and its running phases finish without waking their planners again; with --now,
+    their work is cancelled too. A stopped batch carries on with orbit batch resume.
+
+    Exits with status 0 once it's stopped, and 1 if no orbit serve is running or it refuses, as
+    when it keeps no batch named NAME.
+    """
+    mode: BatchStopMode = "now" if now else "finish"
+    _change(ctx, state, config_dir, StopBatch(name=name, mode=mode))
+    typer.echo(word_stopped(name, mode))
+
+
+def resume(
+    ctx: typer.Context,
+    name: BatchToChangeArgument,
+    state: StateDirOption = None,
+    config_dir: ConfigDirOption = None,
+) -> None:
+    """Resume the batch NAME on the orbit serve running here: its failed repositories are tried
+    again, its running ones' planners carry on, and its line fills up to parallel again.
+
+    Exits with status 0 once it's resumed, and 1 if no orbit serve is running or it refuses, as
+    when it keeps no batch named NAME.
+    """
+    _change(ctx, state, config_dir, ResumeBatch(name=name))
+    typer.echo(word_resumed(name))
+
+
+def delete(
+    ctx: typer.Context,
+    name: BatchToChangeArgument,
+    state: StateDirOption = None,
+    config_dir: ConfigDirOption = None,
+) -> None:
+    """Delete the stopped or finished batch NAME on the orbit serve running here, keeping its
+    sessions; the workspaces it added stop being served, but for those busy or viewed.
+
+    Exits with status 0 once it's deleted, and 1 if no orbit serve is running or it refuses, as
+    when the batch is running or it keeps no batch named NAME.
+    """
+    _change(ctx, state, config_dir, DeleteBatch(name=name))
+    typer.echo(word_deleted(name))
+
+
+def _change(
+    ctx: typer.Context,
+    state: Path | None,
+    config_dir: Path | None,
+    command: StopBatch | ResumeBatch | DeleteBatch,
+) -> None:
+    """Send ``command`` to the orbit serve running on the ``state`` directory, joined as
+    :func:`_join` says; exits with status 1, saying why, if it's refused or can't be sent."""
+    client = _join(ctx, state, config_dir)
+    outcome = asyncio.run(_close_after(client, change_batch(client, client, CLIENT, command)))
+    if isinstance(outcome, Failed):
+        _fail(outcome.message)
 
 
 def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:

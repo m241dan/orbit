@@ -1,6 +1,7 @@
-"""Starting a batch on a control plane, reading the batches it keeps and following one, as
-``orbit batch start`` and ``orbit batch status`` do: greeting it, then sending ``StartBatch`` or
-reading the ``Catalog``, and, following, saying each change to the batch until it finishes."""
+"""Starting, stopping, resuming and deleting a batch on a control plane, reading the batches it
+keeps and following one, as ``orbit batch`` does: greeting it, then sending ``StartBatch``,
+``StopBatch``, ``ResumeBatch`` or ``DeleteBatch``, or reading the ``Catalog``, and, following,
+saying each change to the batch until it finishes."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -30,12 +31,16 @@ from orbit.headless.batch_status import (
 from orbit.headless.overview_run import Connection, pump_events
 from orbit.protocol import (
     PROTOCOL_VERSION,
+    Command,
     CommandEnvelope,
+    DeleteBatch,
     Event,
     Hello,
     Link,
     NotConnected,
+    ResumeBatch,
     StartBatch,
+    StopBatch,
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary
 
@@ -45,12 +50,32 @@ async def start_batch(
 ) -> Started | Failed:
     """Whether the control plane ``connection`` reaches, told how its ``link`` stands, if it has
     one, accepted the batch ``spec``, greeting it as ``client``, or why not."""
+    return await _send(connection, link, client, StartBatch(spec=spec))
+
+
+async def change_batch(
+    connection: Connection,
+    link: Link | None,
+    client: str,
+    command: StopBatch | ResumeBatch | DeleteBatch,
+) -> Started | Failed:
+    """Whether the control plane ``connection`` reaches, told how its ``link`` stands, if it has
+    one, accepted ``command``, stopping, resuming or deleting one of its batches, greeting it as
+    ``client``, or why not."""
+    return await _send(connection, link, client, command)
+
+
+async def _send(
+    connection: Connection, link: Link | None, client: str, command: Command
+) -> Started | Failed:
+    """Whether the control plane ``connection`` reaches, told how its ``link`` stands, if it has
+    one, accepted ``command``, sent once it has greeted it as ``client``, or why not."""
 
     async def ask(items: asyncio.Queue[Item]) -> Started | Failed:
         greeted = await _wait_for(items, pick_catalog)
         if isinstance(greeted, Failed):
             return greeted
-        await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
+        await connection.send(CommandEnvelope(command_id=START_ID, payload=command))
         return await _wait_for(items, pick_answer)
 
     return await _exchange(connection, link, client, ask)

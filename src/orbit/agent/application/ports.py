@@ -739,6 +739,11 @@ class BatchStore(Protocol):
         they can't be read."""
         ...
 
+    async def delete_batch(self, name: str) -> None:
+        """Forget the batch named ``name``, if there is one; raises :class:`StorageFailed` when
+        the database failed."""
+        ...
+
 
 class UpstreamFailed(Exception):
     """An external MCP server failed: it couldn't start or be reached, it crashed, a call to it

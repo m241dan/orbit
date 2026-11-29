@@ -66,13 +66,16 @@ from orbit.protocol import (
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
+    DeleteBatch,
     Disposition,
     Event,
     EventEnvelope,
     Hello,
     ListDirectory,
     RemoveWorkspace,
+    ResumeBatch,
     StartBatch,
+    StopBatch,
     TaskStatus,
     TurnFinished,
     UsageChanged,
@@ -156,6 +159,36 @@ class _ControlEvents:
             connections.announce(envelope)
 
 
+async def _change_batch(
+    runner: BatchRunner, command: StopBatch | ResumeBatch | DeleteBatch
+) -> None:
+    """Stop, resume or delete the batch ``command`` names, as ``runner`` does."""
+    if isinstance(command, StopBatch):
+        await runner.stop(command.name, command.mode)
+    elif isinstance(command, ResumeBatch):
+        await runner.resume(command.name)
+    else:
+        await runner.delete(command.name)
+
+
+class _ServedHosts:
+    """The hosts served, ``hosts``, by workspace id, as the batch runner asks of them."""
+
+    def __init__(self, hosts: dict[str, WorkspaceHost]) -> None:
+        self._hosts = hosts
+
+    def list_open_sessions(self) -> dict[str, str]:
+        """The id of the open session of each workspace served, by the workspace's id."""
+        return {workspace_id: host.saved_session.id for workspace_id, host in self._hosts.items()}
+
+    async def hold_auto(self, workspace_id: str, session: str) -> None:
+        """Disarm the auto wake-up of the session ``session`` of the workspace ``workspace_id``,
+        as :meth:`WorkspaceHost.hold_auto` does; nothing for a workspace not served."""
+        host = self._hosts.get(workspace_id)
+        if host is not None:
+            await host.hold_auto(session)
+
+
 @dataclass(frozen=True, kw_only=True)
 class PlaneParts:
     """What a :class:`ControlPlane` records and reports with, each with a default, so a caller
@@ -215,9 +248,12 @@ class ControlPlane:
     Given the ``workspaces`` source and the ``batches`` store, ``StartBatch``, from any connection
     welcomed, attached or not, keeps the batch it starts in the store, as :class:`Batches` does,
     followed by ``BatchesChanged`` to every connection welcomed; the ``Catalog`` lists the
-    batches kept. Without either, as for a local orbit, it's refused as ``invalid``. From
-    :meth:`start` on, a :class:`BatchRunner` runs the batches kept, driving the hosts through
-    connections of its own and hearing every host's events.
+    batches kept. ``StopBatch``, ``ResumeBatch`` and ``DeleteBatch`` stop, resume and delete the
+    batch they name, as the :class:`BatchRunner` does. Without either, as for a local orbit,
+    they're refused as ``invalid``. From :meth:`start` on, a :class:`BatchRunner` runs the
+    batches kept, driving the hosts through connections of its own, hearing every host's events
+    and each change to the workspaces served, and asking the hosts directly for their open
+    sessions and to disarm a session's auto wake-up.
 
     Given ``browsing``, ``ListDirectory``, from any connection welcomed, is answered to that
     connection alone with the listing of a directory on the server's host, each directory a
@@ -305,7 +341,8 @@ class ControlPlane:
         ``telemetry``; none without batches, as for a local orbit."""
         if self._batches is None or workspaces is None:
             return None
-        return BatchRunner(self._batches, self.connect, workspaces, telemetry)
+        hosts = _ServedHosts(self._hosts)
+        return BatchRunner(self._batches, self.connect, workspaces, hosts, telemetry)
 
     def _served_parts(self, workspaces: WorkspaceSource) -> ServedParts:
         """What the served set adds workspaces from ``workspaces`` and removes them with."""
@@ -537,8 +574,8 @@ class ControlPlane:
         assert not isinstance(command, Hello)  # The handshake answers it.
         if isinstance(command, AddWorkspace | RemoveWorkspace):
             await self._change(command, connection)
-        elif isinstance(command, StartBatch):
-            await self._start_batch(command)
+        elif isinstance(command, StartBatch | StopBatch | ResumeBatch | DeleteBatch):
+            await self._batch_command(command)
         elif isinstance(command, Attach):
             await self._attach(command, envelope.command_id, connection)
         elif isinstance(command, Watch):
@@ -559,13 +596,19 @@ class ControlPlane:
             raise Refused(INVALID, LOCAL_ONLY)
         await self._served_set.change(command, connection)
 
-    async def _start_batch(self, command: StartBatch) -> None:
-        """Start the batch ``command`` describes, as :class:`Batches` does; refused without a
-        source of workspaces or a batch store, as for a local orbit."""
+    async def _batch_command(
+        self, command: StartBatch | StopBatch | ResumeBatch | DeleteBatch
+    ) -> None:
+        """Start the batch ``command`` describes, as :class:`Batches` does, or stop, resume or
+        delete the batch it names, as the :class:`BatchRunner` does; refused without a source of
+        workspaces or a batch store, as for a local orbit."""
         if self._batches is None or self._runner is None:
             raise Refused(INVALID, LOCAL_BATCHES)
-        await self._batches.start(command.spec)
-        self._runner.wake()
+        if isinstance(command, StartBatch):
+            await self._batches.start(command.spec)
+            self._runner.wake()
+        else:
+            await _change_batch(self._runner, command)
 
     async def _list(self, command: ListDirectory, connection: SessionConnection) -> None:
         """Send ``connection`` alone the listing of the directory ``command`` names; refused
@@ -616,6 +659,8 @@ class ControlPlane:
         """Send every listening connection the catalog, as the workspaces served changed, and
         ``connection``, which changed them, even if it isn't listening yet; for a clone, which
         no connection waits on, every one welcomed but attached to none too."""
+        if self._runner is not None:
+            self._runner.check()
         catalog = await self._catalog()
         if connection is None:
             self._events.announce(catalog)

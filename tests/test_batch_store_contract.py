@@ -78,3 +78,15 @@ async def test_a_store_lists_its_batches_as_put_batch_puts_them(batch_store: Bat
     none: tuple[BatchSummary, ...] = ()
     put = functools.reduce(put_batch, saves, none)
     assert tuple(await batch_store.list_batches()) == put
+
+
+async def test_a_deleted_batch_is_gone_and_the_others_keep_their_order(
+    batch_store: BatchStore,
+) -> None:
+    first, second, third = (summary(name, progress(f"/code/{name}")) for name in "abc")
+    for batch in (first, second, third):
+        await batch_store.save_batch(batch)
+    await batch_store.delete_batch("b")
+    await batch_store.delete_batch("nope")
+    assert await batch_store.list_batches() == [first, third]
+    assert await batch_store.load_batch("b") is None

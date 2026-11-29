@@ -19,6 +19,7 @@ from orbit.protocol import (
     EventEnvelope,
     Hello,
     Snapshot,
+    TaskState,
     Welcome,
     WorkspaceCloning,
 )
@@ -49,7 +50,7 @@ class Unanswered(Exception):
 class Driver:
     """Sends commands on ``frontend`` one at a time, each answered before the next, and notes
     among the events it reads meanwhile the latest :attr:`catalog` and the session the latest
-    snapshot is of, the one it :attr:`viewed` last, if any."""
+    snapshot is of, the one it :attr:`viewed` last, if any, with the :attr:`tasks` it held."""
 
     def __init__(self, frontend: Frontend) -> None:
         self._frontend = frontend
@@ -57,6 +58,7 @@ class Driver:
         self._ids = itertools.count(1)
         self.catalog = Catalog(workspaces=(), agents=(), triggers=(), lanes=())
         self.viewed: str | None = None
+        self.tasks: tuple[TaskState, ...] = ()
 
     async def greet(self) -> None:
         """Say Hello and read the catalog that follows; raises :class:`Unanswered` if it's
@@ -96,6 +98,7 @@ class Driver:
                 self.catalog = event
             elif isinstance(event, Snapshot):
                 self.viewed = event.session.id
+                self.tasks = event.tasks
             picked = pick(event)
             if picked is not None:
                 return picked

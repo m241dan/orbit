@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches on the wire
-description: StartBatch, BatchesChanged and the Catalog's batches, the messages a frontend starts a batch and follows the server's batches with.
+description: StartBatch, StopBatch, ResumeBatch, DeleteBatch, BatchesChanged and the Catalog's batches, the messages a frontend starts, stops, resumes and deletes a batch and follows the server's batches with.
 covers:
   - src/orbit/protocol/batches.py
   - src/orbit/agent/application/batches.py
@@ -41,6 +41,22 @@ repository, by top level or fingerprint. Then `BatchesChanged(batches)`, every b
 kept in the order they were started, reaches every connection welcomed, attached or not, and the
 `CommandAccepted` follows. The server keeps the list it tells in step with the store by one rule,
 `put_batch`: a batch kept again stays in its place, and a new one goes last.
+
+`StopBatch(name, mode)`, `ResumeBatch(name)` and `DeleteBatch(name)` act on the batch kept as
+`name`; each is a control-plane command too, refused `unknown` for a name the server keeps no
+batch under (`No batch named nope.`) and `invalid` by a local orbit, and each change is followed
+by `BatchesChanged` before the `CommandAccepted`. `StopBatch` makes a running batch `stopped`,
+its `mode` `finish` (the default) letting its running phases finish and `now` cancelling their
+work too; `ResumeBatch` makes a batch not running `running` again. Stopping a stopped batch, or
+resuming a running one, is accepted and changes nothing. `DeleteBatch` is refused `busy` for a
+running batch, `Stop the batch first.`; otherwise the batch is no longer kept, its sessions are,
+and the workspaces it added (`added`) stop being served, but for those the server won't remove,
+being busy or viewed. What each does to the repositories is in
+[Running batches](../batches/running-batches.md).
+
+```json
+{"workspace":null,"traceparent":null,"tracestate":null,"command_id":"b2","session":null,"payload":{"type":"stop_batch","name":"bug-sweep","mode":"now"}}
+```
 
 A batch's `state` is `running`, `stopped` or `finished`; a repository's is `queued`, `waiting`,
 `cloning`, `running`, `stuck`, `done` or `failed`. `added` says whether the batch's own
