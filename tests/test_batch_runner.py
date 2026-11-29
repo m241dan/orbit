@@ -12,9 +12,11 @@ from orbit.agent.application.batch_frontend import UNANSWERED
 from orbit.agent.application.batches import RETRY_WAIT, STAGE_SPAN
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import (
+    DEPTH_CHANGED,
     NOT_REPOSITORY,
     NOT_SERVED,
     OWNED,
+    RESUMED,
     SESSION_BUSY,
     SWITCHED,
 )
@@ -29,6 +31,7 @@ from orbit.protocol import (
     DeleteBatch,
     NewSession,
     OwnershipOffered,
+    PlannerDepthChanged,
     SendMessage,
     Session,
     SetPlannerDepth,
@@ -38,7 +41,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
 from tests.agent_fakes import HELLO, Call, FakeLock, attach_to
-from tests.batch_fakes import STAGES, GatedBatchStore
+from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore, progress, summary
 from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
 from tests.connection_helpers import say, taken
 from tests.loop_quiet import quiet_within
@@ -666,6 +669,82 @@ async def test_a_store_failing_as_the_last_stage_ends_finishes_the_batch_once_sa
     await running.close()
 
     assert batch.repos[0].state == "done"
+
+
+async def test_a_store_failing_as_a_batch_session_leaves_auto_makes_it_stuck_once_saves_work(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one", stages=1))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+
+    running.store.save_fails = "disk I/O error"
+    await running.host("one").outbox.put(PlannerDepthChanged(in_effect="behaviour"))
+    await asyncio.wait_for(_logged(caplog, "Couldn't move the batches on"), 5)
+    running.store.save_fails = None
+    await running.sleeps.wake()
+    batch = await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    assert (batch.repos[0].state, batch.repos[0].reason) == ("stuck", DEPTH_CHANGED)
+
+
+async def test_a_store_failing_as_the_runner_starts_carries_the_batches_on_once_saves_work(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
+    host, launcher = batch_host("one", saved=(saved,))
+    carried = progress("/src/one", "running").model_copy(update={"workspace_id": "one"})
+    store = FakeBatchStore(summary("bug-sweep", progress("/src/two", "cloning"), carried))
+    store.save_fails = "disk I/O error"
+    running = Running(AgentSource(), store, hosts=(host,))
+
+    await running.begin()
+    await asyncio.wait_for(_logged(caplog, "Couldn't carry the batches on"), 5)
+    store.save_fails = None
+    await running.sleeps.wake()
+    batch = await running.until(lambda batch: states(batch) == ["running", "running"])
+    await quiet_within(0.5)
+    await running.close()
+
+    assert batch.repos[0].workspace_id == "two"
+    assert len(launcher.launches) == 1
+    assert RESUMED in launcher.launches[0].prompt
+
+
+async def test_a_store_failing_as_a_waiting_repositorys_workspace_frees_starts_it_on_retry(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    host, launcher = batch_host("one")
+    gate = asyncio.Event()
+
+    async def busy(call: Call) -> TurnEndReason:
+        await gate.wait()
+        return "completed"
+
+    launcher.planner_turns = [busy, *launcher.planner_turns]
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "plan", SendMessage(agent=PLANNER, text="Look around."))
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "waiting")
+
+    running.store.save_fails = "disk I/O error"
+    gate.set()
+    await asyncio.wait_for(_logged(caplog, "Couldn't free a batch's repository"), 5)
+    running.store.save_fails = None
+    await running.sleeps.wake()
+    started = await running.until(lambda batch: batch.repos[0].state == "running")
+    await user.close()
+    await running.close()
+
+    assert started.repos[0].reason == ""
 
 
 async def _end_unsaved(running: Running, caplog: pytest.LogCaptureFixture, *outcomes: str) -> None:

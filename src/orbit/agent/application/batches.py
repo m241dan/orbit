@@ -271,8 +271,15 @@ class _Wake:
     """Start what there are places for."""
 
 
-type _Heard = _Ended | _Ready | _DepthLost | _Check | _Wake
+type _Owed = _Ended | _Ready | _DepthLost | _Check
+"""What the runner hears that it handles, kept until it's handled."""
+
+type _Heard = _Owed | _Wake
 """What the runner hears, one at a time."""
+
+type _Recovery = Literal["owed", "done"]
+"""Whether carrying the batches on as the runner starts is still owed, as saving it failed, or
+done."""
 
 type _Sent = Literal["sent", "stopped", "stuck"]
 """How far sending a repository's batch session its commands got: every one sent, or held
@@ -319,9 +326,14 @@ class BatchRunner:
     runner waits :data:`RETRY_WAIT`, through :attr:`sleep`, which tests replace, then tries again
     what that left undone, and so on until it's saved: a repository still queued, as when its
     first move fails to be saved, is started again; one whose move as :func:`fail_start` says
-    failed to be saved is moved so again, freeing its place; and an auto ending that failed to be
+    failed to be saved is moved so again, freeing its place; an auto ending that failed to be
     saved, kept meanwhile, moves its repository on, oldest first, its next stage started once
-    every one is saved. Anything heard meanwhile tries them again too."""
+    every one is saved; and anything else heard whose handling failed to be saved, kept
+    meanwhile with what's heard after it, is handled again, oldest first, so a batch session
+    that left ``auto`` still has its repository stuck, and repositories waiting in a workspace
+    freed still start. Carrying the batches on as it starts, when that fails to be saved, is
+    tried again so too, before anything heard is handled, until it's saved, and then never
+    again. Anything heard meanwhile tries them again too."""
 
     def __init__(
         self,
@@ -345,6 +357,8 @@ class BatchRunner:
         self._freed: frozenset[_Key] = frozenset()  # Freed while in flight, maybe left waiting.
         self._carrying: dict[_Key, Carry] = {}  # Running, to carry on once next launched.
         self._unfreed: dict[_Key, str] = {}  # Failed, by why, but not saved as failed yet.
+        self._owed: tuple[_Owed, ...] = ()  # Heard, not yet handled, oldest first.
+        self._recovery: _Recovery = "owed"
         self._retrying = Background(self._report_retry)
         self.sleep: Sleep = sleep_for
 
@@ -454,16 +468,14 @@ class BatchRunner:
         self._spans.clear()
 
     async def _run(self) -> None:
-        """Carry on the batches as the runner starts, then handle what's heard, one at a time,
-        then fill the places free."""
-        try:
-            await self._recover()
-        except (StoreFailed, Unanswered) as exc:
-            log_unexpected("Couldn't carry the batches on", exc)
+        """Handle what's heard, one at a time: carry on the batches as the runner starts, until
+        that's saved, then handle what's heard and owed, then fill the places free."""
         while True:
-            heard = await self._heard.get()
+            self._owed = _note_owed(self._owed, await self._heard.get())
+            if await self._recover_owed() == "owed":
+                continue
             try:
-                await self._hear(heard)
+                await self._hear_owed()
                 await self._free_unfreed()
                 await self._end_noted()
                 await self._retry_freed()
@@ -471,6 +483,31 @@ class BatchRunner:
             except StoreFailed as exc:
                 log_unexpected("Couldn't move the batches on", exc)
                 self._retry_later()
+
+    async def _recover_owed(self) -> _Recovery:
+        """Carry on the batches, as :meth:`_recover` does, unless that's done already: whether
+        it's still owed, as the store failed to save it, logged and tried again later, as
+        :meth:`_retry_later` says. A control plane that doesn't answer is logged too, but then
+        it's done, as what was saved is carried on."""
+        if self._recovery == "done":
+            return "done"
+        try:
+            await self._recover()
+        except (StoreFailed, Unanswered) as exc:
+            log_unexpected("Couldn't carry the batches on", exc)
+            self._retry_later()
+            self._recovery = "owed" if isinstance(exc, StoreFailed) else "done"
+            return self._recovery
+        self._recovery = "done"
+        return "done"
+
+    async def _hear_owed(self) -> None:
+        """Handle what's heard and owed, oldest first, as :meth:`_hear` does, each forgotten once
+        handled; raises :class:`StoreFailed`, keeping it and those after it, when one can't be
+        saved."""
+        while self._owed:
+            await self._hear(self._owed[0])
+            self._owed = self._owed[1:]
 
     def _retry_later(self) -> None:
         """Have the places free filled, and what a failed save left undone tried again, once
@@ -516,7 +553,7 @@ class BatchRunner:
         async with open_driver(self._connect) as driver:
             self._sessions.update(find_batch_sessions(batches, driver.catalog.workspaces))
 
-    async def _hear(self, heard: _Heard) -> None:
+    async def _hear(self, heard: _Owed) -> None:
         """Handle ``heard``: note it for the repositories whose stage it ended, make stuck those
         whose batch session it lost, or start again those waiting in the workspace it freed."""
         if isinstance(heard, _Ended):
@@ -526,7 +563,7 @@ class BatchRunner:
         elif isinstance(heard, _Ready):
             await self._retry(heard.workspace_id)
             await self._check_lost()
-        elif isinstance(heard, _Check):
+        else:
             await self._check_lost()
 
     async def _mark_depth_changed(self, heard: _DepthLost) -> None:
@@ -880,6 +917,15 @@ class BatchRunner:
         if span is not None:
             span.set(**{"orbit.batch.outcome": outcome})
             span.end()
+
+
+def _note_owed(owed: tuple[_Owed, ...], heard: _Heard) -> tuple[_Owed, ...]:
+    """What's heard and owed once ``heard`` is heard after ``owed``: it last, but a wake, which
+    only fills the places free, as every pass does, or what's owed already and handled alike
+    each time, as an auto ending isn't, as each moves its repository on once more."""
+    if isinstance(heard, _Wake) or (heard in owed and not isinstance(heard, _Ended)):
+        return owed
+    return (*owed, heard)
 
 
 def _list_keys(noted: Mapping[_Key, object], name: str) -> list[_Key]:

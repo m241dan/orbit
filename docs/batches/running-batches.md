@@ -147,10 +147,13 @@ store can't save a change, the runner waits 10 seconds (`RETRY_WAIT`), then trie
 that left undone, and again after each further failure, or sooner if it hears anything more
 meanwhile: a repository still `queued`, as when the store can't save its first change, is
 started again; one whose move to `failed`, `stuck` or `queued` couldn't be saved is moved so
-again, freeing its place; and an auto ending the store couldn't save, kept meanwhile, moves its
+again, freeing its place; an auto ending the store couldn't save, kept meanwhile, moves its
 repository on, in the order heard, each applied once, and its next stage starts only once every
 ending kept of it is saved, so a later ending, such as `stuck`, isn't overwritten by that stage
-starting. So a batch finishes once the store saves again, even when
+starting; and anything else the runner heard whose handling couldn't be saved is kept, with what
+it hears after it, and handled again, oldest first: a batch session that left `auto` still has its
+repository `stuck`, a freed workspace still starts the repositories `waiting` there, and a lost
+batch session is still checked for. So a batch finishes once the store saves again, even when
 nothing more happens in it.
 
 Every change is saved in the store and told to every frontend with `BatchesChanged`. Each stage
@@ -216,7 +219,9 @@ repositories `queued`, `cloning` or `waiting` start over from adding their works
 clone is kept rather than cloned again), and for each `running` one the runner reopens its batch
 session and starts its run as `RunTasks` does, or, when there's nothing to run, sends its planner
 the resume message above, so the wake-ups held as the server stopped come again. A stopped batch
-stays stopped.
+stays stopped. When the store can't save this, it's logged and tried again after `RETRY_WAIT`,
+and after each further failure, before anything heard meanwhile is handled, until it's saved;
+the running repositories' batch sessions carry on only once it is, so just once.
 
 The runner also notes, without sending them anything, the batch session of each served `stuck`
 repository, and of each `running` one of a batch not running, finding it by its name (`batch:
