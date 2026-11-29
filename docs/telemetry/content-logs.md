@@ -1,11 +1,12 @@
 ---
 type: concept
 title: Content logs
-description: The orbit.event log record orbit sends for every event it publishes, the orbit.command record for every command it handles and the orbit.log record for each of its own warnings and errors, which events are left out, their bodies, attributes and severity, the spans they point at, redaction and cutting, and LogQL to find them in Loki.
+description: The orbit.event log record orbit sends for every event it publishes, the orbit.command record for every command it handles, the orbit.agent.launch record for every launch an agent is handed the orbit.log record for each of its own warnings and errors, which events are left out, their bodies, attributes and severity, the spans they point at, redaction and cutting, and LogQL to find them in Loki.
 covers:
   - src/orbit/agent/application/outbox.py
   - src/orbit/agent/application/content_trace.py
   - src/orbit/agent/application/control_plane.py
+  - src/orbit/agent/application/desk.py
   - src/orbit/tracing/redaction.py
   - src/orbit/telemetry/log_lines.py
 ---
@@ -89,6 +90,37 @@ remote server sends none, as the server sends them.
 | `orbit.command.outcome` | `accepted` or `refused` |
 | `orbit.command.code` | a refused command's code, such as `busy` |
 
+## Launch records
+
+Each launch an agent is handed is sent as it's given (`AgentDesk.give_launch`): one for a
+task's agent, coder's or reviewer's, as its run starts, and one for each planner turn, as each is
+a launch of its own. They're the same for every runtime, Claude and Kiro alike. They're log-only:
+no event is published, nothing is stored, and the TUI shows nothing of them.
+
+- **Name**: `orbit.agent.launch`.
+- **Body**: what the agent is told, redacted and cut like every record:
+
+| Field | What it holds |
+| --- | --- |
+| `prompt` | the prompt it's given: a task agent's bootstrap prompt, or the planner turn's prompt |
+| `instructions` | the instructions the desk built: its role's, then its skills, and the planner's depth |
+| `model` | the model id its runtime is given; `null` for the runtime's default |
+| `effort` | its effort; `null` for the runtime's default |
+| `workspace_level` | what it may do in its workspace: `none`, `read`, `write` or `shell` |
+| `web` | whether it has web access |
+| `skills` | the skills delivered to it, by name, in order |
+| `tools` | the orbit tools it may call |
+
+- **Parent**: the agent's `orbit.agent.process` span.
+- **Severity**: `INFO`.
+- **Attributes**: `orbit.agent.id`, `orbit.task.id` (never the planner's `plan`), `orbit.role`,
+  `orbit.runtime` (the runtime its role runs on, such as `claude` or `kiro`),
+  `orbit.workspace.id` and `orbit.session.id`.
+
+```logql
+{service_name="orbit"} | orbit_role="coder" | orbit_task_id="t3"
+```
+
 ## Orbit's own log lines
 
 Each line orbit logs at WARNING or above, on the `orbit` logger or one under it, is sent too, so
@@ -137,6 +169,7 @@ Loki stores the attributes as structured metadata, dots turned to underscores:
 {service_name="orbit"} | trace_id="4bf92f3577b34da6a3ce929d0e0e4736"
 {service_name="orbit"} | orbit_command_type="accept_task"
 {service_name="orbit"} | orbit_command_outcome="refused"
+{service_name="orbit"} | orbit_runtime="kiro" | severity_text="INFO"
 ```
 
 From a span in Tempo, Grafana's logs link finds the records of its trace.

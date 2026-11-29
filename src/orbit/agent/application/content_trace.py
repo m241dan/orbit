@@ -1,18 +1,20 @@
 """Content logs: each event orbit publishes, sent whole as an ``orbit.event`` log record tied to
 the span its envelope names, with the ids that place it and what the desk knows of its agent,
 and each command the control plane handles, sent whole as an ``orbit.command`` log record under
-its command span, with how it came out (the agent-analysis telemetry plan's decisions 3, 4, 5
-and 26).
+its command span, with how it came out, and each launch an agent is handed, sent as an
+``orbit.agent.launch`` log record under its process span, with what it was told (the
+agent-analysis telemetry plan's decisions 3, 4, 5, 6 and 26).
 
 Events answering one connection aren't sent: they're copies of what's sent already. Every
 command is, connection plumbing included.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
 from orbit.agent.application.command_trace import CommandScope
+from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.agents import attribute_task
 from orbit.protocol import (
     CONNECTION_EVENTS,
@@ -27,6 +29,7 @@ from orbit.tracing import AttributeValue, Severity, Span, Telemetry
 
 EVENT_RECORD = "orbit.event"
 COMMAND_RECORD = "orbit.command"
+LAUNCH_RECORD = "orbit.agent.launch"
 
 
 @dataclass(frozen=True)
@@ -188,4 +191,50 @@ def record_command(
         describe_command(envelope, scope, outcome),
         tell_command_severity(outcome),
         span,
+    )
+
+
+def describe_told(launch: AgentLaunch, skills: Sequence[str]) -> dict[str, object]:
+    """The body of ``launch``'s record: what its agent is told, its prompt and instructions, the
+    settings it runs with, the ``skills`` delivered to it, by name, in order, and the orbit tools
+    it may call."""
+    settings = launch.settings
+    return {
+        "prompt": launch.prompt,
+        "instructions": launch.instructions,
+        "model": settings.model,
+        "effort": settings.effort,
+        "workspace_level": settings.workspace_level,
+        "web": settings.web,
+        "skills": list(skills),
+        "tools": list(launch.tools),
+    }
+
+
+def describe_launch(launch: AgentLaunch, runtime: str) -> dict[str, AttributeValue]:
+    """The attributes of ``launch``'s record: its agent, the agent's task, but for the
+    planner's, which is no task, its role, the ``runtime`` it runs on, and its workspace and
+    session."""
+    agent = launch.agent
+    known: dict[str, AttributeValue | None] = {
+        "orbit.agent.id": agent.id,
+        "orbit.task.id": attribute_task(agent.task_id),
+        "orbit.role": agent.role,
+        "orbit.runtime": runtime,
+        "orbit.workspace.id": launch.workspace_id,
+        "orbit.session.id": launch.session_id,
+    }
+    return {name: value for name, value in known.items() if value is not None}
+
+
+def record_launch(
+    telemetry: Telemetry, launch: AgentLaunch, runtime: str, skills: Sequence[str], span: Span
+) -> None:
+    """Send ``launch``, handed to its agent on ``runtime`` and delivering ``skills``, as a
+    record of ``telemetry``'s under its agent's process ``span``."""
+    telemetry.record(
+        LAUNCH_RECORD,
+        describe_told(launch, skills),
+        describe_launch(launch, runtime),
+        parent=span,
     )

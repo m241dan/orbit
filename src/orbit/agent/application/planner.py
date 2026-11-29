@@ -434,7 +434,7 @@ class PlannerChat:
             self._process = process.span
             try:
                 async for event in launcher.converse(
-                    turn_id, self._desk.carry_trace(launch, process)
+                    turn_id, self._desk.give_launch(launch, process)
                 ):
                     process.saw(event)
                     # Only a completed turn surely delivered the notes; otherwise the next prompt

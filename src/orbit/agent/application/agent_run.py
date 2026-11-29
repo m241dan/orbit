@@ -249,7 +249,7 @@ class AgentRun:
         )
         launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._within) as process:
-            async for event in launcher.run_agent(self._desk.carry_trace(launch, process)):
+            async for event in launcher.run_agent(self._desk.give_launch(launch, process)):
                 process.saw(event)
                 with use_span(process.span):
                     await self._publish(event)

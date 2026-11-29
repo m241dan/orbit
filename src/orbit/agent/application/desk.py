@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from orbit.agent.application.agent_trace import REQUEST_ERROR, AgentProcess, AgentTracing
-from orbit.agent.application.content_trace import AgentFacts
+from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import (
@@ -479,11 +479,18 @@ class AgentDesk:
             finally:
                 del self._processes[agent.id]
 
-    def carry_trace(self, launch: AgentLaunch, process: AgentProcess) -> AgentLaunch:
-        """``launch`` carrying the trace context of ``process``'s span, so the spans the agent's
-        runtime records join its trace as that span's children; as it is without telemetry."""
+    def give_launch(self, launch: AgentLaunch, process: AgentProcess) -> AgentLaunch:
+        """``launch`` as its agent is handed it, carrying the trace context of ``process``'s
+        span, so the spans the agent's runtime records join its trace as that span's children;
+        as it is without telemetry. It's logged under that span as an ``orbit.agent.launch``
+        record, with the skills delivered."""
+        agent = launch.agent
+        role = self.agents.roles[agent.role]
+        skills = self._delivery.delivered(role, agent.id)
+        telemetry = self._tracing.telemetry
+        record_launch(telemetry, launch, role.runtime, skills, process.span)
         with use_span(process.span):
-            return self._tracing.telemetry.carry(launch)
+            return telemetry.carry(launch)
 
     async def list_tools(self, token: str) -> ToolListing:
         """The tools the agent with ``token`` is offered: the orbit tools its role allows and
