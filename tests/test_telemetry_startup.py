@@ -51,7 +51,7 @@ from orbit.telemetry.file_exporter import (
     otlp_json,
     otlp_json_metrics,
 )
-from orbit.telemetry.otel import OtelTelemetry
+from orbit.telemetry.otel import KILOBYTE, OtelTelemetry
 from orbit.tracing import NoGauges
 from tests.waiting import eventually_sync
 
@@ -528,6 +528,37 @@ def test_otlp_sends_log_records_to_the_collector_redacting_the_headers_values(
         "text": "sent [redacted:otlp-header]",
         "key": "[redacted:anthropic-key]",
     }
+
+
+def test_otlp_cuts_a_log_records_text_field_past_log_field_kb(
+    tmp_path: Path, collector: tuple[str, Received]
+) -> None:
+    url, received = collector
+    settings = TelemetrySettings(exporter="otlp", endpoint=url, log_field_kb=1)
+    telemetry = start_telemetry(settings, _run(tmp_path))
+
+    telemetry.record("orbit.event", {"output": "x" * 4 * KILOBYTE})
+    telemetry.close()
+
+    [(_, body)] = received.records
+    head, marker, tail = json.loads(body)["output"].split("\n")
+    assert (len(head), len(tail)) == (512, 512)
+    assert marker == "… 3 KB cut by orbit's log_field_kb …"
+
+
+@pytest.mark.parametrize("size", [4 * KILOBYTE, 200 * KILOBYTE])
+def test_with_log_field_kb_zero_otlp_sends_a_long_text_field_whole(
+    tmp_path: Path, collector: tuple[str, Received], size: int
+) -> None:
+    url, received = collector
+    settings = TelemetrySettings(exporter="otlp", endpoint=url, log_field_kb=0)
+    telemetry = start_telemetry(settings, _run(tmp_path))
+
+    telemetry.record("orbit.event", {"output": "x" * size})
+    telemetry.close()
+
+    [(_, body)] = received.records
+    assert json.loads(body) == {"output": "x" * size}
 
 
 def test_the_environments_logs_endpoint_overrides_the_configured_one(
