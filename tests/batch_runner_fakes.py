@@ -3,7 +3,8 @@ planner answers every message, and the helpers that watch the batches move."""
 
 import asyncio
 import itertools
-from collections.abc import AsyncIterator, Callable, Collection
+from collections.abc import AsyncIterator, Callable, Collection, Sequence
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 import pytest
@@ -30,7 +31,7 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary
-from orbit.tracing import NoTelemetry, Telemetry
+from orbit.tracing import Attributes, AttributeValue, NoSpan, NoTelemetry, Span, Telemetry
 from tests.agent_fakes import (
     HELLO,
     LOCK_RETRY,
@@ -168,6 +169,46 @@ class HeldFrontend:
 
     async def close(self) -> None:
         await self._inner.close()
+
+
+@dataclass(frozen=True, eq=False)
+class NotedSpan(NoSpan):
+    """A span called ``name`` noting the ``attributes`` set on it, which it adds to ``ended``,
+    with its name, as it ends."""
+
+    ended: list[tuple[str, dict[str, AttributeValue]]]
+    attributes: dict[str, AttributeValue] = field(default_factory=dict)
+
+    def set(self, **attributes: AttributeValue) -> None:
+        self.attributes.update(attributes)
+
+    def set_attributes(self, attributes: Attributes) -> None:
+        self.attributes.update(attributes)
+
+    def end(self) -> None:
+        self.ended.append((self.name, dict(self.attributes)))
+
+
+class EndedSpans(NoTelemetry):
+    """Telemetry noting each span it starts in ``ended`` as soon as it ends, with the attributes
+    set on it, where a test can see it while the spans of others still run."""
+
+    def __init__(self) -> None:
+        self.ended: list[tuple[str, dict[str, AttributeValue]]] = []
+
+    def start(
+        self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
+    ) -> NotedSpan:
+        """A span called ``name``, with ``attributes``, noted as it ends."""
+        return NotedSpan(name, self.ended, dict(attributes or {}))
+
+    def outcomes(self, name: str) -> list[AttributeValue | None]:
+        """The ``orbit.batch.outcome`` of each span called ``name`` ended so far, in order."""
+        return [
+            attributes.get("orbit.batch.outcome")
+            for ended, attributes in self.ended
+            if ended == name
+        ]
 
 
 class HeldSleeps:

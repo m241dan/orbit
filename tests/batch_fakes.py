@@ -2,6 +2,7 @@
 the batch tests are made of."""
 
 import asyncio
+from collections.abc import Callable
 
 from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.domain.storage_halt import StorageErrorKind
@@ -38,17 +39,20 @@ def summary(name: str = "bug-sweep", *repos: RepoProgress) -> BatchSummary:
 
 class FakeBatchStore:
     """Batches kept in memory, by name, in the order first saved, counting how often they're
-    ``listed``; saves and deletes fail while ``save_fails`` says why, and listing them while
-    ``list_fails`` says so, as a store that can't be read."""
+    ``listed``; saves and deletes fail while ``save_fails`` says why, only saves of the batches
+    ``fails_for`` picks if it's set, and listing them while ``list_fails`` says so, as a store
+    that can't be read."""
 
     def __init__(self, *batches: BatchSummary, list_fails: bool = False) -> None:
         self.kept = {batch.name: batch for batch in batches}
         self.listed = 0
         self.save_fails: str | None = None
+        self.fails_for: Callable[[BatchSummary], bool] | None = None
         self.list_fails = list_fails
 
     async def save_batch(self, batch: BatchSummary) -> None:
-        if self.save_fails is not None:
+        picked = self.fails_for is None or self.fails_for(batch)
+        if self.save_fails is not None and picked:
             raise StorageFailed(
                 self.save_fails, "orbit.db", self.save_fails, StorageErrorKind.UNKNOWN
             )

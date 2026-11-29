@@ -311,8 +311,8 @@ class BatchRunner:
     what that left undone, and so on until it's saved: a repository still queued, as when its
     first move fails to be saved, is started again; one whose move as :func:`fail_start` says
     failed to be saved is moved so again, freeing its place; and an auto ending that failed to be
-    saved, kept meanwhile, moves its repository on, oldest first. Anything heard meanwhile tries
-    them again too."""
+    saved, kept meanwhile, moves its repository on, oldest first, its next stage started once
+    every one is saved. Anything heard meanwhile tries them again too."""
 
     def __init__(
         self,
@@ -565,21 +565,27 @@ class BatchRunner:
 
     async def _end_noted(self) -> None:
         """Move on each repository by the endings noted of it, oldest first, each forgotten once
-        it's saved; raises :class:`StoreFailed`, keeping it and those after it, when one can't
-        be."""
+        it's saved, then start its next stage if it has moved on to one; raises
+        :class:`StoreFailed`, keeping it and those after it, when one can't be. A stage started
+        before the endings after it were saved would set its repository running again over
+        what they made it."""
         for key, events in tuple(self._endings.items()):
             for event in events:
                 await self._end_stage(key, event)
                 self._endings[key] = self._endings[key][1:]
             del self._endings[key]
+            await self._start_next_stage(key)
 
     async def _end_stage(self, key: _Key, event: AutoEnded) -> None:
         """Move on the repository ``key``, if it's still kept, as auto ending with ``event``
-        says, then end its stage's span, starting its next stage if it moves on to one, as
-        :func:`is_relaunched` says."""
+        says, then end its stage's span."""
         change = partial(end_repo, entry=key[1], outcome=event.outcome, phases=event.phases)
         await self._batches.update(key[0], change)
         self._end_span(key, event.outcome)
+
+    async def _start_next_stage(self, key: _Key) -> None:
+        """Start the next stage of the repository ``key``, if it's kept and an auto ending moved
+        it on to one, as :func:`is_relaunched` says."""
         batch, progress = await self._find(key)
         if batch is not None and progress is not None and is_relaunched(progress):
             self._launch(batch, progress)

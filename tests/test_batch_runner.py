@@ -36,7 +36,7 @@ from orbit.protocol import (
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
 from tests.agent_fakes import HELLO, Call, FakeLock, attach_to
 from tests.batch_fakes import STAGES
-from tests.batch_runner_fakes import AgentSource, Running, batch_host
+from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
 from tests.connection_helpers import say
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource
@@ -663,6 +663,85 @@ async def test_a_store_failing_as_the_last_stage_ends_finishes_the_batch_once_sa
     await running.close()
 
     assert batch.repos[0].state == "done"
+
+
+async def _end_unsaved(running: Running, caplog: pytest.LogCaptureFixture, *outcomes: str) -> None:
+    """Have auto end the stage of ``one`` with each of ``outcomes``, in turn, while the store
+    fails to save, each failure logged before the next."""
+    running.store.save_fails = "disk I/O error"
+    for outcome in outcomes:
+        caplog.clear()
+        await running.end_auto("one", outcome)
+        await asyncio.wait_for(_logged(caplog, "Couldn't move the batches on"), 5)
+
+
+async def test_auto_endings_kept_while_saves_fail_move_the_repository_on_in_the_order_heard(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+
+    await _end_unsaved(running, caplog, "done", "nothing_landed")
+    running.store.save_fails = None
+    await running.sleeps.wake()
+    await running.until(lambda batch: batch.repos[0].state == "stuck")
+    await quiet_within(0.5)
+    await running.close()
+
+    kept = running.store.kept["bug-sweep"].repos[0]
+    assert (kept.state, kept.stage) == ("stuck", 1)
+
+
+async def test_a_stage_span_ends_with_its_auto_ending_only_once_that_is_saved(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    telemetry = EndedSpans()
+    source = AgentSource()
+    running = Running(source, telemetry=telemetry)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+
+    await _end_unsaved(running, caplog, "done")
+    unsaved = telemetry.outcomes(STAGE_SPAN)
+    running.store.save_fails = None
+    await running.sleeps.wake()
+    await running.until(lambda batch: batch.repos[0].stage == 1)
+    await running.close()
+
+    assert unsaved == []
+    assert telemetry.outcomes(STAGE_SPAN)[0] == "done"
+
+
+async def test_an_auto_ending_saved_before_a_later_one_fails_is_not_applied_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    telemetry = EndedSpans()
+    source = AgentSource()
+    running = Running(source, telemetry=telemetry)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+
+    await _end_unsaved(running, caplog, "done", "nothing_landed")
+    caplog.clear()
+    running.store.fails_for = lambda batch: batch.repos[0].state == "stuck"
+    await running.sleeps.wake()
+    await running.until(lambda batch: batch.repos[0].stage == 1)
+    await asyncio.wait_for(_logged(caplog, "Couldn't move the batches on"), 5)
+    running.store.save_fails = None
+    await running.sleeps.wake()
+    batch = await running.until(lambda batch: batch.repos[0].state == "stuck")
+    await running.close()
+
+    assert batch.repos[0].stage == 1
+    assert telemetry.outcomes(STAGE_SPAN) == ["done"]
 
 
 async def test_a_failure_waiting_to_try_again_is_logged(
