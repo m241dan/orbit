@@ -61,7 +61,9 @@ def know_runtime(
 ) -> Path:
     """Have orbit know a second runtime, ``name``, launched by a ``launcher``, which is, can do
     and takes the full model ids its class says, and put a stand-in for its executable on PATH
-    in the directory returned."""
+    in the directory returned. As adding a real runtime does, it names the runtime in the
+    domain's ``RUNTIME_NAMES``, for config and role validation, and adds its launcher to
+    ``RUNNERS``."""
     directory = tmp_path / "fake-bin"
     stand_in(directory, FAKE_EXECUTABLE)
     monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ.get('PATH', '')}")

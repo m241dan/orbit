@@ -27,8 +27,10 @@ type Runner = type[ClaudeCliRunner] | type[KiroAcpRunner]
 full model id."""
 
 RUNNERS: dict[str, Runner] = {CLAUDE: ClaudeCliRunner, KIRO: KiroAcpRunner}
-"""The launcher class of each runtime this version of orbit knows, by name, in order: the one
-place a runtime is added, from which its description, capabilities and full-id rule follow."""
+"""The launcher class of each runtime this version of orbit knows, by name, in order, from which
+its description, capabilities and full-id rule follow. A runtime is added in two places: named in
+the domain's ``RUNTIME_NAMES``, which config and role validation read, and given its launcher
+here, in the same order; a test keeps the two in step."""
 
 
 def describe_runtimes() -> dict[str, RuntimeDescription]:
