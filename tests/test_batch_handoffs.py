@@ -7,23 +7,38 @@ from datetime import UTC, datetime
 
 import pytest
 
+from orbit.agent import WorkspaceHost
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     AUTO_PHASE_CAP,
     PLANNER,
+    AddWorkspace,
+    CommandAccepted,
+    DeleteBatch,
     MergeResult,
     ResumeBatch,
     SendMessage,
+    Session,
     StopBatch,
     TaskMerged,
     TurnEndReason,
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary, HandoffCounts
-from tests.agent_fakes import HELLO, Call, Script, attach_to, claims_done, gives_up, hangs
+from tests.agent_fakes import (
+    HELLO,
+    Call,
+    Script,
+    ScriptedLauncher,
+    attach_to,
+    claims_done,
+    gives_up,
+    hangs,
+)
 from tests.batch_fakes import STAGES, FakeBatchStore, progress
 from tests.batch_runner_fakes import (
     AgentSource,
+    HeldFrontend,
     Running,
     batch_host,
     coderless_host,
@@ -138,6 +153,89 @@ async def test_handoffs_wait_while_the_hub_is_busy_and_are_added_in_order_once_i
     assert queued.state == "finished"
     assert tuple(task.task.prompt for task in snapshot.tasks) == queued.handoff_queue
     assert landed.handoffs == HandoffCounts(landed=2)
+
+
+def busy_until(launcher: ScriptedLauncher, gate: asyncio.Event) -> None:
+    """Have the first planner turn ``launcher`` runs wait for ``gate``."""
+
+    async def busy(call: Call) -> TurnEndReason:
+        await gate.wait()
+        return "completed"
+
+    launcher.planner_turns = [busy, *launcher.planner_turns]
+
+
+async def hold_opening(
+    running: Running, source: AgentSource, hub: WorkspaceHost
+) -> tuple[Session, HeldFrontend]:
+    """A user's connection, attached to ``hub`` while its open session runs work, and the
+    connection the batch ``bug-sweep``'s hub job makes, held once its ``AddWorkspace`` is sent,
+    the batch started over ``/src/one`` meanwhile and its repository running."""
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(hub))
+    await say(user, "plan", SendMessage(agent=PLANNER, text="Look around."))
+    await eventually_awaited(lambda: runs_work(hub))
+    held = running.hold_hub_after(AddWorkspace)
+    await running.start(hub_spec("/src/one"))
+    await asyncio.wait_for(held.sent.wait(), 5)
+    await started(running, source, "one")
+    return user, held
+
+
+async def test_a_hub_going_idle_while_its_session_is_being_opened_takes_the_handoff() -> None:
+    hub, hub_launcher = batch_host("hub")
+    gate = asyncio.Event()
+    busy_until(hub_launcher, gate)
+    hub_launcher.scripts = [claims_done]
+    source = AgentSource()
+    running = Running(source, hosts=(hub,))
+    await running.begin()
+    user, held = await hold_opening(running, source, hub)
+    await running.end_auto("one", summary="first")
+    await running.until(lambda batch: batch.handoffs.queued == 1)
+
+    gate.set()
+    await quiet_within(0.5)
+    held.release.set()
+    landed = await running.until(lambda batch: batch.handoffs.landed == 1)
+    await user.close()
+    await running.close()
+
+    assert landed.handoffs == HandoffCounts(landed=1)
+
+
+async def test_a_batch_deleted_while_its_hub_is_being_opened_leaves_a_new_one_free_to_open_it() -> (
+    None
+):
+    hub, hub_launcher = batch_host("hub")
+    gate = asyncio.Event()
+    busy_until(hub_launcher, gate)
+    source = AgentSource()
+    running = Running(source, hosts=(hub,))
+    await running.begin()
+    user, held = await hold_opening(running, source, hub)
+    gate.set()
+    await quiet_within(0.5)
+    stopped = await running.ask(StopBatch(name="bug-sweep"))
+    deleted = await running.ask(DeleteBatch(name="bug-sweep"))
+    held.release.set()
+    await quiet_within(0.5)
+
+    await running.start(hub_spec("/src/one"))
+    await eventually_awaited(lambda: _opens_batch_session(running))
+    await user.close()
+    await running.close()
+
+    assert isinstance(stopped, CommandAccepted)
+    assert isinstance(deleted, CommandAccepted)
+
+
+async def _opens_batch_session(running: Running) -> bool:
+    """Whether the hub's open session is the batch ``bug-sweep``'s, as the catalog says, read
+    without attaching to it, which would publish its state."""
+    entry = await running.entry("hub")
+    return any(session.active and session.name == "batch: bug-sweep" for session in entry.sessions)
 
 
 async def test_a_hub_task_giving_up_counts_failed_and_the_repository_moves_on() -> None:

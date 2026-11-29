@@ -407,6 +407,20 @@ class Running:
         runner._connect = hold_once
         return held
 
+    def hold_hub_after(self, command: type[Command]) -> HeldFrontend:
+        """The next connection the batch runner's hub makes, its events held once a ``command``
+        it sends is sent, as :class:`HeldFrontend` does."""
+        hub = self.runner._hub
+        connect = hub._connect
+        held = HeldFrontend(connect(), command)
+
+        def hold_once() -> Frontend:
+            hub._connect = connect
+            return held
+
+        hub._connect = hold_once
+        return held
+
     def hold_close(self) -> HeldCloseFrontend:
         """The next connection the batch runner makes, its closing held, as
         :class:`HeldCloseFrontend` does."""

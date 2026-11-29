@@ -85,7 +85,9 @@ class Hub:
     session is idle; then each handoff queued is added there as a coder task, in order, while
     the batch isn't stopped, and the hub's run started. Each batch's hub is driven in a task of
     its own, one at a time; ``wake`` is called once one opened its hub session, so handoffs
-    queued meanwhile are added, and ``retry`` once one failed, to try again later.
+    queued meanwhile are added, and ``retry`` once one failed, to try again later. A hub freed
+    while a batch's task drives it is driven again once that task ends, if it left the batch
+    waiting; a batch deleted has its task stopped.
 
     Each task handed off is counted landed or failed as the hub session's task events say, as
     :func:`settle_handoffs` does, and as the tasks its snapshot holds say as it's opened, so
@@ -110,6 +112,7 @@ class Hub:
         self._places: dict[str, _Place] = {}  # Each batch's hub session, once opened.
         self._waiting: dict[str, str] = {}  # Batches waiting for their hub, by its workspace.
         self._jobs: dict[str, asyncio.Task[_Reached]] = {}
+        self._freed: set[str] = set()  # Freed while their job was in flight, maybe left waiting.
         self._unlanded: set[tuple[str, str]] = set()  # Hub tasks merged without landing.
         self._held: dict[_Place, frozenset[str]] = {}  # Hub tasks whose work waits to merge.
 
@@ -170,9 +173,12 @@ class Hub:
 
     def free(self, workspace_id: str) -> None:
         """Let the batches waiting for their hub, served as ``workspace_id``, try again, as its
-        open session went idle or this orbit took it over."""
+        open session went idle or this orbit took it over, and note each whose hub is being
+        driven, as its job may yet leave it waiting from what it read before, to try again once
+        that ends."""
         for name in [name for name, each in self._waiting.items() if each == workspace_id]:
             del self._waiting[name]
+        self._freed |= self._jobs.keys()
 
     def fill(self, batches: Sequence[BatchSummary]) -> None:
         """Start driving the hub of each of ``batches`` that :func:`is_hub_needed` says needs it,
@@ -201,9 +207,15 @@ class Hub:
             await driver.ask(CancelTurn(lane=WORK_LANE))
 
     def forget(self, name: str) -> None:
-        """Forget what's noted of the batch ``name``'s hub, as it's deleted."""
+        """Forget what's noted of the batch ``name``'s hub, as it's deleted, and stop the task
+        driving it, if one does, so it notes nothing more of it, and a new batch of that name may
+        drive its own."""
         self._places.pop(name, None)
         self._waiting.pop(name, None)
+        self._freed.discard(name)
+        job = self._jobs.pop(name, None)
+        if job is not None:
+            job.cancel()
 
     async def close(self) -> None:
         """Stop driving every hub."""
@@ -216,11 +228,23 @@ class Hub:
         task.add_done_callback(partial(self._forget_job, name))
 
     def _forget_job(self, name: str, task: asyncio.Task[_Reached]) -> None:
-        """Forget the task ``task`` that drove the batch ``name``'s hub, then, if it opened the
-        hub session, have what's queued since handed off."""
-        self._jobs.pop(name)
-        if not task.cancelled() and task.result() == "opened":
+        """Forget the task ``task`` that drove the batch ``name``'s hub, unless it was stopped
+        as the batch was deleted, then, if it opened the hub session, have what's queued since
+        handed off, or, if the hub was freed meanwhile and it left the batch waiting, have the
+        hub driven again."""
+        if self._jobs.get(name) is not task:
+            return
+        del self._jobs[name]
+        if self._release_freed(name) or _is_opened(task):
             self._wake()
+
+    def _release_freed(self, name: str) -> bool:
+        """Let the batch ``name`` try again if its hub was freed while its task was in flight,
+        as :meth:`free` notes, and that left it waiting: whether it did."""
+        if name not in self._freed:
+            return False
+        self._freed.discard(name)
+        return self._waiting.pop(name, None) is not None
 
     async def _guarded(self, name: str, hub: str) -> _Reached:
         """Drive the batch ``name``'s hub at ``hub``, as :meth:`_serve_hub` does: how far that
@@ -324,6 +348,11 @@ class Hub:
         """The batch ``name``, if it's kept."""
         batches = await self._batches.list_batches()
         return next((batch for batch in batches if batch.name == name), None)
+
+
+def _is_opened(task: asyncio.Task[_Reached]) -> bool:
+    """Whether ``task``, which drove a batch's hub and has ended, opened its hub session."""
+    return not task.cancelled() and task.result() == "opened"
 
 
 def _is_open(event: Event) -> TypeGuard[SessionStateChanged]:

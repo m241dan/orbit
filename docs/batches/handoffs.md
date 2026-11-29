@@ -26,7 +26,10 @@ its session named `batch: <name>` as it opens a repository's (see
 [Running batches](running-batches.md)): the open session already, kept; saved, activated; else
 made. While another orbit owns the hub, or its open session, another one, runs work, the batch
 waits for it, and opens its session once that session is idle or this orbit takes the hub over.
-It leaves the hub's other sessions and their work alone. The hub's planner is given no goal.
+That holds when the session goes idle while the hub is still being served or attached to: the
+runner notes it, and once that attempt ends having left the batch waiting from what it read
+before, it opens the session again without waiting for anything more. Deleting a batch stops any
+attempt in flight for it, so a new batch of the same name opens the hub afresh. It leaves the hub's other sessions and their work alone. The hub's planner is given no goal.
 
 ## When a task is added
 
