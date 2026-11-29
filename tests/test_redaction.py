@@ -299,6 +299,18 @@ def test_prepare_body_redacts_a_tuple_in_a_dict_in_a_list() -> None:
     assert prepared == [{"argv": ("claude", ("--key", "[redacted:anthropic-key]"))}]
 
 
+def test_prepare_body_redacts_the_first_item_of_a_two_item_tuple() -> None:
+    prepared = prepare_body(("sk-ant-api03-abcdefghijklmnop", "x"), 0, {}, "log_field_kb")
+
+    assert prepared == ("[redacted:anthropic-key]", "x")
+
+
+def test_prepare_body_cuts_the_first_item_of_a_two_item_list() -> None:
+    prepared = prepare_body(["h" * 30 + "t" * 30, "x"], 10, {}, "log_field_kb")
+
+    assert prepared == ["hhhhh\n… 50 bytes cut by orbit's log_field_kb …\nttttt", "x"]
+
+
 def test_prepare_body_redacts_a_mapping_proxy_into_a_dict() -> None:
     body = MappingProxyType({"token": GITHUB_TOKEN, "n": 1})
 
