@@ -24,6 +24,7 @@ from orbit.protocol import (
     OwnershipOffered,
     OwnershipTaken,
     PlannerDepthChanged,
+    ReasoningMessage,
     ReportShown,
     ReportsListed,
     ReportSummary,
@@ -217,6 +218,10 @@ def test_the_streams_agents_and_listings_reach_the_navigation_and_its_totals_not
 
 def test_the_planners_depth_reaches_nothing_but_what_every_event_does() -> None:
     assert routed(PlannerDepthChanged(depth="product", in_effect="product")) == TRACKED
+
+
+def test_reasoning_reaches_nothing_but_what_every_event_does() -> None:
+    assert routed(ReasoningMessage(turn_id="t", agent_id="agent-1", text="hmm")) == TRACKED
 
 
 def test_the_auto_depths_goal_ended_shows_a_toast_then_rings_the_bell() -> None:

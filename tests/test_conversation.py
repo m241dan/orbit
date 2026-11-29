@@ -18,6 +18,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     Notice,
+    ReasoningMessage,
     RunningAgent,
     Snapshot,
     ToolCallFinished,
@@ -1085,3 +1086,24 @@ def test_a_snapshot_clears_the_working_lines_and_the_ticks() -> None:
     snapshotted(session, snapshot_of(OLD))
     assert lines(session) == () and not session.window.ticking
     assert session.conversation.entries(None) == ()
+
+
+def reasoning(agent_id: str, turn: str = "t") -> ReasoningMessage:
+    return ReasoningMessage(turn_id=turn, text="Let me check the tests", agent_id=agent_id)
+
+
+def test_reasoning_shows_nothing_and_leaves_the_turn_working() -> None:
+    session = Session()
+    session.events(started("agent-1", "planner"), turn_began("agent-1"))
+    before = (session.conversation.entries(None), lines(session))
+    session.events(reasoning("agent-1"))
+    assert (session.conversation.entries(None), lines(session)) == before
+
+
+def test_reasoning_read_from_the_log_shows_nothing() -> None:
+    session = Session()
+    session.feed.replace([thought("agent-1", "hi"), reasoning("agent-1")], ())
+    shown = session.conversation.entries(None)
+    session.feed.prepend([reasoning("agent-1")])
+    assert [entry.text for entry in shown] == ["hi"]
+    assert session.conversation.entries(None) == shown

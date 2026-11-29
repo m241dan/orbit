@@ -27,6 +27,10 @@ frontend should treat a code it doesn't know as a generic refusal or error (see
 `paused_for` (see [Session state](session-state.md)), or an `AutoEnded`'s `outcome` (see
 [Conversations](conversations.md)).
 
+`ReasoningMessage` was added this way, within the same `PROTOCOL_VERSION`: an older frontend
+skips it as an event type it doesn't know, which loses nothing it would show (see
+[Conversations](conversations.md)).
+
 ## Deprecated
 
 Deprecated messages are listed in `DEPRECATED_MESSAGES` in `orbit.protocol`, to be removed at

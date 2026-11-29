@@ -29,6 +29,7 @@ from orbit.protocol import (
     Event,
     EventEnvelope,
     Notice,
+    ReasoningMessage,
     SendMessage,
     Snapshot,
     ToolCallFinished,
@@ -170,6 +171,16 @@ def test_a_failed_tool_call_is_a_warning_with_its_calls_id() -> None:
     [record] = traced.records(EVENT_RECORD)
     assert record.log_record.severity_text == "WARN"
     assert attributes(record)["gen_ai.tool.call.id"] == "call-1"
+
+
+def test_a_published_reasoning_message_is_a_record_of_its_type() -> None:
+    traced = Traced()
+    reasoning = ReasoningMessage(turn_id="turn-1", agent_id="agent-1", text="Check the tests.")
+    stamped(traced_outbox(traced), reasoning)
+
+    [record] = of_type(traced, "reasoning_message")
+    assert json.loads(str(record.log_record.body)) == reasoning.model_dump(mode="json")
+    assert attributes(record)["orbit.turn.id"] == "turn-1"
 
 
 def test_an_error_is_an_error_record() -> None:

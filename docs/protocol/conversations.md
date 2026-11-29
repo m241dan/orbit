@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Conversations
-description: SendMessage, the MessageSent echo of what the user said, ResetConversation, for the planner and the other conversational roles, and AutoEnded, the auto depth's goal ending or auto stopping.
+description: SendMessage, the MessageSent echo of what the user said, ResetConversation, for the planner and the other conversational roles, ReasoningMessage, an agent's reasoning kept but not shown, and AutoEnded, the auto depth's goal ending or auto stopping.
 covers:
   - src/orbit/agent/application/work_commands.py
   - src/orbit/protocol/commands.py
@@ -51,6 +51,17 @@ has, with a `Notice` saying why, when the config is invalid. It publishes
 there's nothing to reset (`The planner has no conversation to reset.`). It's refused as
 `SendMessage` to it is, and with `busy` while the agent answers: `The planner is answering;
 press ctrl+x to stop it first.`
+
+## The agent's reasoning
+
+An agent's reasoning during a turn is published as `ReasoningMessage(turn_id, agent_id, text)`,
+among the turn's other events in the order the agent produced them, such as before the
+`AssistantMessage` and `ToolCallStarted` it led to. Like any agent event, it's stored in the
+session log, its text cut by `tool_output_kb`, and sent to telemetry as an `orbit.event` record
+(see [Content logs](../telemetry/content-logs.md)). It isn't shown: the TUI adds no entry for it,
+live, on opening a session or paging its history, and it leaves the turn's state and the busy
+state as they are; `orbit overview` ignores it too. Claude Code's thinking becomes these events
+(see [Running agents on Claude Code](../runtimes/claude.md)).
 
 ## The auto depth's goal ending or stopping
 

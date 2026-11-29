@@ -32,6 +32,10 @@ plane's own events) is sent as it's stamped, with or without a session. Left out
 - a connection's greetings, stamped `logged=False`;
 - events re-sent for a connection viewing a session that isn't open (stamped as `viewed`).
 
+Agents' reasoning, `ReasoningMessage` (`orbit.event.type = "reasoning_message"`), is sent like
+any agent event, with its agent and turn ids; it's the one place besides the session log where
+it can be read, as the TUI doesn't show it (see [Conversations](../protocol/conversations.md)).
+
 What frontends get and the session log keeps is unchanged; the store still cuts long fields by
 `tool_output_kb`, apart from this.
 

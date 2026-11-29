@@ -65,6 +65,7 @@ from orbit.protocol import (
     OwnershipTaken,
     PlannerDepthChanged,
     ProgressNoted,
+    ReasoningMessage,
     ReleaseHold,
     RemoveTask,
     RemoveWorkspace,
@@ -257,6 +258,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(PlannerDepthChanged(in_effect="behaviour")),
     event(TurnStarted(turn_id="turn-1", agent_id="agent-1")),
     event(AssistantMessage(turn_id="turn-1", agent_id="agent-1", text="Done")),
+    event(ReasoningMessage(turn_id="turn-1", agent_id="agent-1", text="Check the tests.")),
     event(
         ToolCallStarted(
             turn_id="turn-1",

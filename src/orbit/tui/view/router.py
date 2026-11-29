@@ -29,6 +29,7 @@ from orbit.protocol import (
     OwnershipTaken,
     PlannerDepth,
     PlannerDepthChanged,
+    ReasoningMessage,
     ReportShown,
     ReportsListed,
     ReviewStatus,
@@ -268,6 +269,15 @@ class EventRouter:
     def render(self, event: Event) -> None:
         """Show ``event`` wherever it concerns."""
         self._follow_agents(event)
+        self._show(event)
+        self._follow_halt(event)
+        # Last, once the turn it ends is counted in the session's total.
+        self._handlers.corner.track(event)
+        if isinstance(event, ErrorOccurred):
+            self._handlers.navigation.follow_error(event)
+
+    def _show(self, event: Event) -> None:
+        """Show ``event`` in the panes or the handler of its group."""
         if in_group(event, STATE_EVENTS):
             self._render_state(event)
         elif in_group(event, FEED_EVENTS):
@@ -276,13 +286,10 @@ class EventRouter:
             self._render_session(event)
         elif in_group(event, ANSWER_EVENTS):
             self._render_answer(event)
+        elif isinstance(event, ReasoningMessage):
+            pass  # Kept in the log and sent to telemetry, but shown nowhere.
         else:
             assert_never(event)
-        self._follow_halt(event)
-        # Last, once the turn it ends is counted in the session's total.
-        self._handlers.corner.track(event)
-        if isinstance(event, ErrorOccurred):
-            self._handlers.navigation.follow_error(event)
 
     def set_busy(self, lane: BusyLane, busy: bool) -> None:
         """Note whether ``lane`` is ``busy``, showing it on the tabs of the conversational roles

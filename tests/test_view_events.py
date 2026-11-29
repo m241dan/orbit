@@ -8,6 +8,7 @@ from orbit.protocol import (
     AssistantMessage,
     Event,
     Notice,
+    ReasoningMessage,
     ReviewStatus,
     Settings,
     SettingsChanged,
@@ -39,8 +40,8 @@ GROUPS: tuple[tuple[type[Event], ...], ...] = (
 )
 """The groupings the app routes events by."""
 
-IGNORED: frozenset[type[Event]] = frozenset()
-"""The events the TUI deliberately doesn't render: none."""
+IGNORED: frozenset[type[Event]] = frozenset({ReasoningMessage})
+"""The events the TUI deliberately doesn't render: agents' reasoning."""
 
 
 def tasks_changed(*task_ids: str) -> TasksChanged:

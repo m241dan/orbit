@@ -1459,6 +1459,7 @@
               "ownership_taken": "#/$defs/OwnershipTaken",
               "planner_depth_changed": "#/$defs/PlannerDepthChanged",
               "progress_noted": "#/$defs/ProgressNoted",
+              "reasoning_message": "#/$defs/ReasoningMessage",
               "report_shown": "#/$defs/ReportShown",
               "reports_listed": "#/$defs/ReportsListed",
               "review_status": "#/$defs/ReviewStatus",
@@ -1500,6 +1501,9 @@
             },
             {
               "$ref": "#/$defs/AssistantMessage"
+            },
+            {
+              "$ref": "#/$defs/ReasoningMessage"
             },
             {
               "$ref": "#/$defs/ToolCallStarted"
@@ -2195,6 +2199,44 @@
         "type"
       ],
       "title": "ProgressNoted",
+      "type": "object"
+    },
+    "ReasoningMessage": {
+      "description": "The agent's reasoning during the turn ``turn_id``, ``text``: kept in the session log and\nsent to telemetry, but not shown.",
+      "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "reasoning_message",
+          "default": "reasoning_message",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn_id",
+        "text",
+        "type"
+      ],
+      "title": "ReasoningMessage",
       "type": "object"
     },
     "ReleaseHold": {

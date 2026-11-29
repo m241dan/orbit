@@ -28,6 +28,7 @@ from orbit.protocol import (
     Effort,
     ErrorOccurred,
     Event,
+    ReasoningMessage,
     Settings,
     ToolCallFinished,
     ToolCallStarted,
@@ -95,7 +96,6 @@ def test_translate_assistant_text_and_tool_use() -> None:
         "type": "assistant",
         "message": {
             "content": [
-                {"type": "thinking", "thinking": "hmm"},
                 {"type": "text", "text": "Let me look."},
                 {"type": "text", "text": ""},
                 {"type": "tool_use", "id": "toolu_1", "name": "Read", "input": {"a": 1}},
@@ -106,6 +106,37 @@ def test_translate_assistant_text_and_tool_use() -> None:
         AssistantMessage(turn_id="t", text="Let me look."),
         ToolCallStarted(turn_id="t", call_id="toolu_1", name="Read", arguments={"a": 1}),
     ]
+
+
+def test_translate_thinking_is_reasoning_in_stream_order() -> None:
+    message = {
+        "type": "assistant",
+        "message": {
+            "content": [
+                {"type": "thinking", "thinking": "Let me check the tests", "signature": "s"},
+                {"type": "text", "text": "Done."},
+                {"type": "tool_use", "id": "toolu_1", "name": "Read", "input": {"a": 1}},
+            ]
+        },
+    }
+    assert translate("t", message) == [
+        ReasoningMessage(turn_id="t", text="Let me check the tests"),
+        AssistantMessage(turn_id="t", text="Done."),
+        ToolCallStarted(turn_id="t", call_id="toolu_1", name="Read", arguments={"a": 1}),
+    ]
+
+
+def test_translate_ignores_empty_and_redacted_thinking() -> None:
+    message = {
+        "type": "assistant",
+        "message": {
+            "content": [
+                {"type": "thinking", "thinking": " \n", "signature": "s"},
+                {"type": "redacted_thinking", "data": "opaque"},
+            ]
+        },
+    }
+    assert translate("t", message) == []
 
 
 def test_translate_tool_results() -> None:

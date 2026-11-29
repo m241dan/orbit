@@ -33,5 +33,11 @@ gives no reason, as when the conversation it was to resume is gone, counts as th
 before the turn began, with its stderr as the reason (`No conversation found with session ID: …`);
 a resuming one goes to a fresh conversation instead (see [The planner](../planning/planner.md)).
 
+Each assistant message's content blocks become events in their order: text that isn't empty an
+`AssistantMessage`, a tool use a `ToolCallStarted`, and thinking whose text isn't blank a
+`ReasoningMessage`, kept in the session log and sent to telemetry but not shown (see
+[Conversations](../protocol/conversations.md)). Blank thinking, redacted thinking and other
+blocks make none.
+
 What Claude's outages look like is under [API outages](../tasks/api-outages.md), and its model
 aliases under [Models and their aliases](../configuration/models.md).

@@ -42,6 +42,7 @@ from orbit.protocol import (
     Effort,
     ErrorOccurred,
     Event,
+    ReasoningMessage,
     Settings,
     ToolCallFinished,
     ToolCallStarted,
@@ -313,20 +314,33 @@ def _events(turn_id: str, message: dict[str, Any]) -> list[Event]:
 
 
 def _assistant_events(turn_id: str, blocks: list[dict[str, Any]]) -> list[Event]:
-    events: list[Event] = []
-    for block in blocks:
-        if block["type"] == "text" and block["text"]:
-            events.append(AssistantMessage(turn_id=turn_id, text=block["text"]))
-        elif block["type"] == "tool_use":
-            events.append(
-                ToolCallStarted(
-                    turn_id=turn_id,
-                    call_id=block["id"],
-                    name=block["name"],
-                    arguments=block["input"],
-                )
+    return [event for block in blocks if (event := _translate_block(turn_id, block)) is not None]
+
+
+def _translate_block(turn_id: str, block: dict[str, Any]) -> Event | None:
+    """The event an assistant content ``block`` makes, if any: text is a message, thinking is
+    reasoning, and a tool use starts a call; empty text or thinking, and other blocks, make none."""
+    match block["type"]:
+        case "text" | "thinking":
+            return _said(turn_id, block)
+        case "tool_use":
+            return ToolCallStarted(
+                turn_id=turn_id,
+                call_id=block["id"],
+                name=block["name"],
+                arguments=block["input"],
             )
-    return events
+        case _:
+            return None
+
+
+def _said(turn_id: str, block: dict[str, Any]) -> Event | None:
+    """The message a text ``block`` makes, or the reasoning a thinking one does, if it isn't
+    empty."""
+    if block["type"] == "text":
+        return AssistantMessage(turn_id=turn_id, text=block["text"]) if block["text"] else None
+    thinking = block["thinking"]
+    return ReasoningMessage(turn_id=turn_id, text=thinking) if thinking.strip() else None
 
 
 def _tool_result_events(turn_id: str, content: str | list[dict[str, Any]]) -> list[Event]:

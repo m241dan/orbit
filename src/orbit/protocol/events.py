@@ -99,6 +99,16 @@ class AssistantMessage(_Message):
     text: str
 
 
+class ReasoningMessage(_Message):
+    """The agent's reasoning during the turn ``turn_id``, ``text``: kept in the session log and
+    sent to telemetry, but not shown."""
+
+    type: Literal["reasoning_message"] = "reasoning_message"
+    turn_id: str
+    agent_id: str | None = None
+    text: str
+
+
 class ToolCallStarted(_Message):
     type: Literal["tool_call_started"] = "tool_call_started"
     turn_id: str
@@ -900,6 +910,7 @@ Event = Annotated[
     | PlannerDepthChanged
     | TurnStarted
     | AssistantMessage
+    | ReasoningMessage
     | ToolCallStarted
     | ToolCallFinished
     | TurnFinished
