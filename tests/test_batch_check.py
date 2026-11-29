@@ -1,9 +1,13 @@
 """The rules about a batch that need facts about the paths it names."""
 
+import pytest
+
 from orbit.agent.domain.batch_file import PathFacts, check_batch, list_named_paths
 from orbit.protocol.batches import BatchProblem, BatchSpec, StageSpec
 
 ROOT = "a" * 40
+OTHER_ROOT = "b" * 40
+HUB_ROOT = "c" * 40
 STAGE = StageSpec(title="Analyse", goal="Survey it.", done="Surveyed.")
 
 
@@ -84,3 +88,40 @@ def test_named_paths_are_the_entries_that_are_not_urls_then_the_hub() -> None:
     spec = _spec("/a", "https://example.com/b.git", hub="/hub")
 
     assert list_named_paths(spec) == ("/a", "/hub")
+
+
+@pytest.mark.parametrize(
+    ("fingerprint_a", "fingerprint_b"),
+    [
+        (f"{ROOT} https://example.com/a.git", f"{OTHER_ROOT} https://example.com/b.git"),
+        (f"{ROOT} https://example.com/a.git", f"{OTHER_ROOT} https://example.com/a.git"),
+        (f"{ROOT} ", f"{OTHER_ROOT} "),
+    ],
+)
+def test_repositories_with_different_paths_and_root_commits_are_not_repeats(
+    fingerprint_a: str, fingerprint_b: str
+) -> None:
+    facts = {"/a": _repository("/a", fingerprint_a), "/b": _repository("/b", fingerprint_b)}
+
+    assert check_batch(_spec("/a", "/b"), facts) == ()
+
+
+def _distinct_facts() -> dict[str, PathFacts]:
+    return {
+        "/a": _repository("/a", f"{ROOT} https://example.com/a.git"),
+        "/b": _repository("/b", f"{OTHER_ROOT} https://example.com/b.git"),
+        "/hub": _repository("/hub", f"{HUB_ROOT} https://example.com/hub.git"),
+    }
+
+
+def test_a_hub_apart_from_the_listed_repositories_is_sound() -> None:
+    assert check_batch(_spec("/a", "/b", hub="/hub"), _distinct_facts()) == ()
+
+
+def test_only_the_entry_resolving_to_the_hub_is_flagged() -> None:
+    facts = {**_distinct_facts(), "/hub/.": _repository("/hub", f"{HUB_ROOT} ")}
+
+    problems = check_batch(_spec("/a", "/b", "/hub/.", hub="/hub"), facts)
+
+    assert _summary(problems) == [("error", "/hub/.")]
+    assert problems[0].message == "The hub /hub is in the repository list."
