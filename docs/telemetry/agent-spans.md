@@ -5,6 +5,7 @@ description: The orbit.agent.process span of each agent process, and its orbit.a
 covers:
   - src/orbit/agent/application/agent_trace.py
   - src/orbit/agent/application/tool_proxy.py
+  - src/orbit/agent/domain/shell_commands.py
 ---
 
 # Agent spans
@@ -63,7 +64,14 @@ id, is published. It's a child of the `orbit.agent.turn` span of the turn the ca
 that turn is open, and of the `orbit.agent.process` span otherwise. It's current while the call's
 `ToolCallStarted` and `ToolCallFinished` are published, so their envelopes and `orbit.event`
 records point at it; calls in flight at once each have their own span. A `ToolCallFinished` with
-no open call of its id makes no span. Neither the call's arguments nor its output are recorded.
+no open call of its id makes no span. Neither the call's arguments nor its output are recorded,
+but for a shell call's program: a call to a shell tool, Claude's `Bash` or `PowerShell` or Kiro's
+`Run Command` (Kiro's ACP updates name it by its title), whose `command` argument is a string
+carries `orbit.tool.program`, the program its command runs first. That's the command's first
+word, split as a POSIX shell would but keeping backslashes, after any leading `NAME=value`
+assignments, without its directory: `FOO=1 uv run pytest` gives `uv`, `/usr/bin/git status`
+`git`, `cd src && pytest` `cd` and `C:\tools\rg.exe x` `rg.exe`. A command that's empty, only
+assignments or has unbalanced quotes has none. It's never a metric label.
 
 It differs from `orbit.agent.request`: `orbit.tool.call` is the agent's side of every tool call it
 makes, `Bash`, `Edit` or one of orbit's own alike, as the agent reports it; `orbit.agent.request`
@@ -80,6 +88,7 @@ one of orbit's tools has both, in their separate places.
 | `orbit.runtime` | string | The runtime the agent's role runs on. |
 | `orbit.tool.outcome` | string | How the call came out: `ok`, `error` (its `ToolCallFinished` says it failed) or `unfinished` (its turn or process ended before its `ToolCallFinished`). |
 | `error.type` | string | `tool_error` for an `error` call; absent otherwise. |
+| `orbit.tool.program` | string | For a shell call, the program its command runs first, such as `git`; absent for any other tool, a call without a string `command`, or a command with no program found. |
 
 An `error` call has the span's error status. A call left open as its turn or process ends is
 ended, `unfinished`, before the turn's or process's span.

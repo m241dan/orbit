@@ -16,7 +16,9 @@ reports, and what its agents send of their own, once telemetry is turned on (see
 (`gen_ai.*`) and start with `orbit.` otherwise.
 
 Nothing a person or an agent wrote travels on a span beyond what is listed in these concepts: no
-prompt, agent message, tool arguments or replies, diff or check output. A task's title is its
+prompt, agent message, tool arguments or replies, diff or check output. The one exception from a
+tool's arguments is a shell call's program, `orbit.tool.program`, the first word of its command
+without its directory (see [Agent spans](agent-spans.md)), on spans only. A task's title is its
 prompt's first line, and its reason the one line the task list shows. Content never goes on a
 span: it goes to log records tied to spans by trace and span id (see
 [Content logs](content-logs.md)).

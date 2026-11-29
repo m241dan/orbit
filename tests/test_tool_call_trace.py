@@ -17,6 +17,7 @@ from orbit.agent.application.agent_trace import (
     AgentTracing,
 )
 from orbit.agent.domain.agents import Agent
+from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation
 from orbit.protocol import (
     CODER,
     Event,
@@ -42,13 +43,18 @@ def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
     return bool(child.parent.span_id == parent.context.span_id)
 
 
-def started(call_id: str, name: str = "Bash", turn_id: str = "t1") -> ToolCallStarted:
+def started(
+    call_id: str,
+    name: str = "Bash",
+    turn_id: str = "t1",
+    arguments: Mapping[str, Any] | None = None,
+) -> ToolCallStarted:
     return ToolCallStarted(
         turn_id=turn_id,
         agent_id=AGENT.id,
         call_id=call_id,
         name=name,
-        arguments={"command": "uv run pytest"},
+        arguments={"command": "uv run pytest"} if arguments is None else dict(arguments),
     )
 
 
@@ -97,6 +103,7 @@ def test_a_failed_tool_call_is_a_failed_span_under_its_turn_carried_by_its_event
         "orbit.runtime": "claude",
         "orbit.tool.outcome": "error",
         "error.type": "tool_error",
+        "orbit.tool.program": "uv",
     }
     assert call.status.status_code is StatusCode.ERROR
     assert carried == {
@@ -204,6 +211,63 @@ def test_a_tool_call_keeps_its_arguments_and_output_off_the_span() -> None:
     [call] = traced.spans(TOOL_CALL_SPAN)
     values = [str(value) for value in attributes(call).values()]
     assert not any("pytest" in value or "secret" in value for value in values)
+
+
+def traced_call(event: ToolCallStarted) -> ReadableSpan:
+    """The span of the tool call ``event`` starts, traced through a turn of an agent's process."""
+    traced = Traced()
+    tracing = AgentTracing(traced.telemetry)
+    with tracing.process(AGENT, "claude", (), current_span()) as process:
+        publish(traced, process, [TURN_STARTED, event, finished(event.call_id), TURN_FINISHED])
+    [call] = traced.spans(TOOL_CALL_SPAN)
+    return call
+
+
+@pytest.mark.parametrize("name", ["Bash", "PowerShell", "Run Command"])
+def test_a_shell_tool_call_names_the_program_its_command_runs(name: str) -> None:
+    call = traced_call(started("c1", name, arguments={"command": "git push"}))
+
+    assert attributes(call)["orbit.tool.program"] == "git"
+
+
+def test_a_kiro_shell_call_names_the_program_its_command_runs() -> None:
+    # As Kiro's V3 engine announces a shell call over ACP: titled, with no toolName.
+    announced = {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+            "sessionId": "s",
+            "update": {
+                "sessionUpdate": "tool_call",
+                "toolCallId": "c1",
+                "title": "Run Command",
+                "kind": "execute",
+                "_meta": {"kiro": {"toolOrigin": "default"}},
+                "rawInput": {"command": "git push", "__tool_use_purpose": "Push"},
+            },
+        },
+    }
+    [event] = KiroAcpTranslation("t1").feed(announced)
+    assert isinstance(event, ToolCallStarted)
+
+    call = traced_call(event)
+
+    assert attributes(call)["orbit.tool.program"] == "git"
+
+
+def test_a_tool_call_to_another_tool_names_no_program() -> None:
+    call = traced_call(started("c1", "Read", arguments={"command": "git push"}))
+
+    assert "orbit.tool.program" not in attributes(call)
+
+
+@pytest.mark.parametrize("arguments", [{}, {"command": ["git", "push"]}, {"command": "X=1"}])
+def test_a_shell_tool_call_without_a_program_in_its_command_names_none(
+    arguments: Mapping[str, Any],
+) -> None:
+    call = traced_call(started("c1", "Bash", arguments=arguments))
+
+    assert "orbit.tool.program" not in attributes(call)
 
 
 def test_without_telemetry_a_tool_calls_events_are_published_under_its_no_op_span() -> None:

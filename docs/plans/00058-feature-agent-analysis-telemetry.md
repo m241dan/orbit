@@ -80,7 +80,7 @@ Today Loki holds only the Claude Code CLI's own log events, with prompts and too
 12. Record Kiro's thought chunks as `ReasoningMessage` events.
 13. Trace each agent turn: `orbit.agent.turn`.
 14. Trace each tool call: `orbit.tool.call`.
-15. Tag shell tool calls with their program: `shell_program` in `orbit.agent.domain`, `orbit.tool.program`.
+15. Tag shell tool calls with their program: `find_shell_program` in `orbit.agent.domain`, `orbit.tool.program`.
 16. Record targets and decisions on command spans: `orbit.decision` and the target ids.
 17. Record tool-call metrics: `orbit.tool.calls`, `orbit.tool.call.duration`.
 18. Record decision metrics: `orbit.decisions`.

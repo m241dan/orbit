@@ -20,6 +20,11 @@ from typing import Literal
 from orbit.agent.application.ports import StepRunner
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.shell_commands import (
+    SHELL_COMMAND_ARGUMENT,
+    SHELL_TOOLS,
+    find_shell_program,
+)
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
     AgentExitReason,
@@ -44,6 +49,7 @@ from orbit.tracing import (
 PROCESS_SPAN = "orbit.agent.process"
 AGENT_TURN_SPAN = "orbit.agent.turn"
 TOOL_CALL_SPAN = "orbit.tool.call"
+TOOL_PROGRAM = "orbit.tool.program"
 REQUEST_SPAN = "orbit.agent.request"
 STEP_SPAN = "orbit.verify.step"
 
@@ -91,6 +97,16 @@ class _Call:
 
     turn_id: str
     span: SpanHandle
+
+
+def name_program(started: ToolCallStarted) -> dict[str, AttributeValue]:
+    """The attributes naming the program the shell command ``started`` runs, if it calls a shell
+    tool with a command whose program is found; nothing else of its arguments."""
+    command = started.arguments.get(SHELL_COMMAND_ARGUMENT)
+    if started.name not in SHELL_TOOLS or not isinstance(command, str):
+        return {}
+    program = find_shell_program(command)
+    return {} if program is None else {TOOL_PROGRAM: program}
 
 
 def _is_ending(turn: _Turn | None, finished: TurnFinished) -> bool:
@@ -176,6 +192,7 @@ class AgentProcess:
             "gen_ai.tool.name": started.name,
             "gen_ai.tool.call.id": started.call_id,
             **self._identity,
+            **name_program(started),
         }
         with use_span(parent):
             span = self._telemetry.start(TOOL_CALL_SPAN, attributes)
