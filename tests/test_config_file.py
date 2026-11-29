@@ -20,7 +20,7 @@ from orbit.agent.domain.config_update import (
     update_text,
 )
 from orbit.agent.domain.layers import PACKAGE, Layer
-from orbit.agent.domain.runtimes import CLAUDE, KIRO, RUNTIME_NAMES, resolve_model
+from orbit.agent.domain.runtimes import CLAUDE, KIRO, resolve_model
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
@@ -36,8 +36,8 @@ from orbit.agent.external.config_file import (
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.role_instructions import resolve_instructions
 from orbit.agent.external.runtimes import (
-    FULL_MODEL_IDS,
-    RUNTIME_CAPABILITIES,
+    list_full_model_ids,
+    list_runtime_capabilities,
     read_package_models,
     read_runtime_rules,
 )
@@ -321,9 +321,8 @@ def test_without_a_runs_runtime_the_roles_keep_theirs(tmp_path: Path, config_dir
 
 
 def test_roles_are_held_to_what_each_runtime_this_version_knows_says_it_can_do() -> None:
-    assert tuple(RUNTIME_CAPABILITIES) == RUNTIME_NAMES
-    assert RUNTIME_CAPABILITIES[CLAUDE] is ClaudeCliRunner.capabilities
-    assert RUNTIME_CAPABILITIES[KIRO] is KiroAcpRunner.capabilities
+    assert list_runtime_capabilities()[CLAUDE] is ClaudeCliRunner.capabilities
+    assert list_runtime_capabilities()[KIRO] is KiroAcpRunner.capabilities
 
 
 def test_the_package_passes_claudes_aliases_through_to_claude_code() -> None:
@@ -339,16 +338,15 @@ def test_the_package_gives_kiro_auto_and_its_sonnet_and_haiku_but_no_opus_or_fab
 
 
 def test_each_runtime_this_version_knows_says_how_to_tell_its_full_model_ids() -> None:
-    assert tuple(FULL_MODEL_IDS) == RUNTIME_NAMES
-    assert FULL_MODEL_IDS[CLAUDE] == ClaudeCliRunner.full_model_ids
+    assert list_full_model_ids()[CLAUDE] == ClaudeCliRunner.full_model_ids
     assert ClaudeCliRunner.full_model_ids.described == 'starting with "claude-"'
-    assert FULL_MODEL_IDS[KIRO] == KiroAcpRunner.full_model_ids
+    assert list_full_model_ids()[KIRO] == KiroAcpRunner.full_model_ids
 
 
 def test_without_a_user_config_each_runtime_takes_the_packages_aliases(config_dir: Path) -> None:
     rules = read_runtime_rules(config_dir)
     assert rules.models == MODELS
-    assert rules.capabilities == RUNTIME_CAPABILITIES
+    assert rules.capabilities == list_runtime_capabilities()
 
 
 def test_the_user_configs_aliases_are_added_to_the_packages_or_take_their_place(

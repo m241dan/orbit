@@ -41,12 +41,16 @@ you have.`), and makes a workspace `orbit serve` can't open. The Catalog lists e
 Each runtime's launcher describes it once, beside what it can do: the name the notes give it
 (`Claude`, `Kiro`), the executable it needs, what to do to install it, and the oldest version of
 that executable orbit accepts, if any (Kiro's `kiro-cli` 2.32.0; Claude Code's is never checked).
-`orbit.agent.external.runtimes` builds `RUNTIME_DESCRIPTIONS` from the launchers, by runtime, and
-start-up, the launchers' own commands, the hint a launcher adds when its executable can't be
-started (`Is the Kiro CLI (kiro-cli) installed and on PATH?`, built by
-`describe_missing_executable`) and the pause and outage notes all read from it, so changing
-a runtime's executable or minimum version is one edit in its launcher's module. The CLI's
-`RUNTIMES` keeps only what builds each launcher.
+`orbit.agent.external.runtimes` names each runtime's launcher class once, in `RUNNERS` (Claude,
+then Kiro), and derives from it each runtime's description (`describe_runtimes`), what it can do
+(`list_runtime_capabilities`) and how it tells a full model id (`list_full_model_ids`), so adding
+a runtime is one entry there. Start-up, the launchers' own commands, the hint a launcher adds
+when its executable can't be started (`Is the Kiro CLI (kiro-cli) installed and on PATH?`, built
+by `describe_missing_executable`) and the pause and outage notes all read the description from
+the launcher, so changing a runtime's executable or minimum version is one edit in its
+launcher's module. The CLI's `build_launcher` builds a runtime's launcher from its class in
+`RUNNERS`, wiring Claude Code's to the agents' telemetry collector and sweeping Kiro's leftover
+agent configs.
 
 ## What a runtime can do
 

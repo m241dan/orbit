@@ -15,10 +15,9 @@ import pytest
 from orbit.agent import ClaudeCliRunner, ControlPlane, WorkspaceHost
 from orbit.agent.application.ports import AgentLaunch, UsageSource
 from orbit.agent.domain.agents import Agent
-from orbit.agent.domain.runtimes import RUNTIME_NAMES, RuntimeDescription
+from orbit.agent.domain.runtimes import CLAUDE, RUNTIME_NAMES, FullIdRule, RuntimeDescription
 from orbit.agent.domain.server import ServerSettings
-from orbit.agent.external.runtimes import RUNTIME_CAPABILITIES, RUNTIME_DESCRIPTIONS
-from orbit.cli.runtimes import RUNTIMES
+from orbit.agent.external.runtimes import RUNNERS
 from orbit.execution.threads import ThreadedSession
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, EventEnvelope, Hello, Settings
 from orbit.telemetry import Off, TelemetryRun, TelemetrySettings
@@ -38,10 +37,15 @@ PATH."""
 
 
 class FakeRuntimeLauncher(ClaudeCliRunner):
-    """:data:`FAKE_RUNTIME`'s launcher: a Claude CLI runner running its executable."""
+    """:data:`FAKE_RUNTIME`'s launcher: a Claude CLI runner running its executable, which takes
+    any model name as a full id, whose agents send their telemetry to the OTLP collector at
+    ``endpoint`` over ``protocol``, if given."""
 
-    def __init__(self) -> None:
-        super().__init__((FAKE_EXECUTABLE,))
+    description = RuntimeDescription(FAKE_RUNTIME, FAKE_EXECUTABLE, "Install the fake")
+    full_model_ids = FullIdRule(".+", "any name")
+
+    def __init__(self, *, endpoint: str | None = None, protocol: str = "http/protobuf") -> None:
+        super().__init__((FAKE_EXECUTABLE,), endpoint=endpoint, protocol=protocol)
 
 
 class LimitedLauncher(FakeRuntimeLauncher):
@@ -49,22 +53,20 @@ class LimitedLauncher(FakeRuntimeLauncher):
     :data:`~tests.agent_fakes.LIMITED` says."""
 
     capabilities = LIMITED
+    description = RuntimeDescription(LIMITED_RUNTIME, FAKE_EXECUTABLE, "Install the fake")
 
 
 def know_runtime(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, launcher: type[FakeRuntimeLauncher]
 ) -> Path:
-    """Have orbit know a second runtime, ``name``, launched by a ``launcher``, which can do what
-    its capabilities say, and put a stand-in for its executable on PATH in the directory
-    returned."""
+    """Have orbit know a second runtime, ``name``, launched by a ``launcher``, which is, can do
+    and takes the full model ids its class says, and put a stand-in for its executable on PATH
+    in the directory returned."""
     directory = tmp_path / "fake-bin"
     stand_in(directory, FAKE_EXECUTABLE)
     monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setattr("orbit.agent.domain.runtimes.RUNTIME_NAMES", (*RUNTIME_NAMES, name))
-    description = RuntimeDescription(name, FAKE_EXECUTABLE, "Install the fake")
-    monkeypatch.setitem(RUNTIME_DESCRIPTIONS, name, description)
-    monkeypatch.setitem(RUNTIMES, name, lambda collector: launcher())
-    monkeypatch.setitem(RUNTIME_CAPABILITIES, name, launcher.capabilities)
+    monkeypatch.setitem(RUNNERS, name, launcher)
     return directory
 
 
@@ -239,9 +241,12 @@ def runners(monkeypatch: pytest.MonkeyPatch) -> list[ClaudeCliRunner]:
     """The runners of agents the CLI builds, one for each workspace."""
     built: list[ClaudeCliRunner] = []
 
-    def runner(*args: Any, **kwargs: Any) -> ClaudeCliRunner:
-        built.append(ClaudeCliRunner(*args, **kwargs))
-        return built[-1]
+    class RecordedRunner(ClaudeCliRunner):
+        """A Claude CLI runner that records itself among those built."""
 
-    monkeypatch.setattr("orbit.cli.runtimes.ClaudeCliRunner", runner)
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            built.append(self)
+
+    monkeypatch.setitem(RUNNERS, CLAUDE, RecordedRunner)
     return built

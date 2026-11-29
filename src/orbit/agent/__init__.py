@@ -146,7 +146,7 @@ from orbit.agent.external.repository import (
 )
 from orbit.agent.external.run_file import RunFile, ServeLock, running_server
 from orbit.agent.external.runtimes import (
-    RUNTIME_DESCRIPTIONS,
+    RUNNERS,
     list_runtime_names,
     read_package_models,
     read_version,
@@ -194,7 +194,7 @@ __all__ = [
     "REMOTE_FILE",
     "REVIEWED_TASK_CELL",
     "ROLE_CELL",
-    "RUNTIME_DESCRIPTIONS",
+    "RUNNERS",
     "TASK_CELL",
     "USER_CONFIG_FILE",
     "AgentLauncher",

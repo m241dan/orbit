@@ -449,7 +449,6 @@ nouns = [
     "_chosen",
     "_claimed",
     "_clashes",
-    "_claude",
     "_client_certificates",
     "_client_file",
     "_client_note",

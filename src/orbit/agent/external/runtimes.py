@@ -22,29 +22,37 @@ from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_models
 
-RUNTIME_DESCRIPTIONS: dict[str, RuntimeDescription] = {
-    CLAUDE: ClaudeCliRunner.description,
-    KIRO: KiroAcpRunner.description,
-}
-"""What each runtime this version of orbit knows is, by name, in order: its name in the notes,
-its executable, what to do to install it, and the oldest version of it orbit accepts."""
+type Runner = type[ClaudeCliRunner] | type[KiroAcpRunner]
+"""A runtime's launcher class, which declares what the runtime is, can do and how it tells a
+full model id."""
 
-RUNTIME_CAPABILITIES: dict[str, Capabilities] = {
-    CLAUDE: ClaudeCliRunner.capabilities,
-    KIRO: KiroAcpRunner.capabilities,
-}
-"""What each runtime this version of orbit knows can do, by name, in order."""
+RUNNERS: dict[str, Runner] = {CLAUDE: ClaudeCliRunner, KIRO: KiroAcpRunner}
+"""The launcher class of each runtime this version of orbit knows, by name, in order: the one
+place a runtime is added, from which its description, capabilities and full-id rule follow."""
 
-FULL_MODEL_IDS: dict[str, FullIdRule] = {
-    CLAUDE: ClaudeCliRunner.full_model_ids,
-    KIRO: KiroAcpRunner.full_model_ids,
-}
-"""How each runtime this version of orbit knows tells a full model id, by name, in order."""
+
+def describe_runtimes() -> dict[str, RuntimeDescription]:
+    """What each runtime this version of orbit knows is, by name, in order, as its launcher
+    says: its name in the notes, its executable, what to do to install it, and the oldest
+    version of it orbit accepts."""
+    return {runtime: runner.description for runtime, runner in RUNNERS.items()}
+
+
+def list_runtime_capabilities() -> dict[str, Capabilities]:
+    """What each runtime this version of orbit knows can do, by name, in order, as its launcher
+    says."""
+    return {runtime: runner.capabilities for runtime, runner in RUNNERS.items()}
+
+
+def list_full_model_ids() -> dict[str, FullIdRule]:
+    """How each runtime this version of orbit knows tells a full model id, by name, in order,
+    as its launcher says."""
+    return {runtime: runner.full_model_ids for runtime, runner in RUNNERS.items()}
 
 
 def list_runtime_names() -> dict[str, str]:
     """How the notes name each runtime this version of orbit knows, by name, in order."""
-    return {runtime: described.name for runtime, described in RUNTIME_DESCRIPTIONS.items()}
+    return {runtime: described.name for runtime, described in describe_runtimes().items()}
 
 
 RUNTIMES_FILE = ROLE_DIRECTORY / "runtimes.toml"
@@ -70,8 +78,10 @@ def read_runtime_rules(config_dir: Path) -> RuntimeRules:
     user config can't be read or is invalid, as the user config is when it gives aliases to a
     runtime this version of orbit doesn't know.
     """
-    models = model_aliases(read_package_models(), read_user_models(config_dir), FULL_MODEL_IDS)
-    return RuntimeRules(dict(RUNTIME_CAPABILITIES), models)
+    models = model_aliases(
+        read_package_models(), read_user_models(config_dir), list_full_model_ids()
+    )
+    return RuntimeRules(list_runtime_capabilities(), models)
 
 
 VERSION_WAIT = timedelta(seconds=10)

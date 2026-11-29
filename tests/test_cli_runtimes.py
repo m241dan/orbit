@@ -8,14 +8,19 @@ from pathlib import Path
 import pytest
 
 from orbit.agent import (
-    RUNTIME_DESCRIPTIONS,
+    RUNNERS,
     ClaudeCliRunner,
     KiroAcpRunner,
     Role,
     WorkspaceUnavailable,
 )
-from orbit.agent.domain.runtimes import CLAUDE, KIRO, RUNTIME_NAMES, MinimumVersion
-from orbit.cli.runtimes import RUNTIMES, build_runtimes
+from orbit.agent.domain.runtimes import CLAUDE, KIRO, MinimumVersion
+from orbit.agent.external.runtimes import (
+    describe_runtimes,
+    list_full_model_ids,
+    list_runtime_capabilities,
+)
+from orbit.cli.runtimes import build_launcher, build_runtimes
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
     CODER,
@@ -51,18 +56,14 @@ def disabled(roles: dict[str, Role], *names: str) -> dict[str, Role]:
     }
 
 
-def test_the_cli_knows_the_runtimes_this_version_of_orbit_does() -> None:
-    assert tuple(RUNTIMES) == RUNTIME_NAMES
-
-
 def test_claude_is_claude_codes_cli_on_path() -> None:
-    claude = RUNTIME_DESCRIPTIONS[CLAUDE]
+    claude = RUNNERS[CLAUDE].description
     assert (claude.executable, claude.install) == ("claude", "Install Claude Code")
-    assert isinstance(RUNTIMES[CLAUDE](AgentCollector()), ClaudeCliRunner)
+    assert isinstance(build_launcher(CLAUDE, AgentCollector()), ClaudeCliRunner)
 
 
 def test_kiro_is_kiros_cli_on_path() -> None:
-    kiro = RUNTIME_DESCRIPTIONS[KIRO]
+    kiro = RUNNERS[KIRO].description
     assert (kiro.executable, kiro.install) == ("kiro-cli", "Install the Kiro CLI and log in")
     assert kiro.minimum == MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI")
 
@@ -155,7 +156,7 @@ def test_kiros_version_isnt_asked_when_no_enabled_role_runs_on_it(
 
 
 def test_claudes_version_is_never_checked() -> None:
-    assert RUNTIME_DESCRIPTIONS[CLAUDE].minimum is None
+    assert RUNNERS[CLAUDE].description.minimum is None
 
 
 def test_the_runtime_the_enabled_roles_use_is_built() -> None:
@@ -216,3 +217,11 @@ def test_a_second_runtimes_missing_executable_names_its_roles_and_how_to_install
         "Roles coder use the runtime fake, but fake-agent isn't on PATH. Install the fake, or set"
         " those roles' runtime to one you have."
     )
+
+
+def test_a_registered_runners_class_says_what_its_runtime_is_can_do_and_takes(
+    fake_runtime: Path,
+) -> None:
+    assert describe_runtimes()[FAKE_RUNTIME] is FakeRuntimeLauncher.description
+    assert list_runtime_capabilities()[FAKE_RUNTIME] is FakeRuntimeLauncher.capabilities
+    assert list_full_model_ids()[FAKE_RUNTIME] is FakeRuntimeLauncher.full_model_ids

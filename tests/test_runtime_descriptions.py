@@ -12,23 +12,24 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.external import claude_cli, kiro_acp_runner
 from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
-from orbit.agent.external.runtimes import RUNTIME_DESCRIPTIONS, list_runtime_names
+from orbit.agent.external.runtimes import RUNNERS, describe_runtimes, list_runtime_names
 from orbit.protocol import DEFAULT_RUNTIME
 from tests.agent_fakes import agents_for
 
 
-def test_the_table_holds_each_runtime_this_version_knows_in_order() -> None:
-    assert tuple(RUNTIME_DESCRIPTIONS) == RUNTIME_NAMES
+def test_the_runners_are_those_of_each_runtime_this_version_knows_in_order() -> None:
+    assert tuple(RUNNERS) == RUNTIME_NAMES
+    assert {CLAUDE: ClaudeCliRunner, KIRO: KiroAcpRunner} == RUNNERS
 
 
-def test_the_table_takes_each_runtimes_description_from_its_launcher() -> None:
-    assert RUNTIME_DESCRIPTIONS[CLAUDE] is ClaudeCliRunner.description
-    assert RUNTIME_DESCRIPTIONS[KIRO] is KiroAcpRunner.description
+def test_each_runtimes_description_comes_from_its_launcher() -> None:
+    assert describe_runtimes()[CLAUDE] is ClaudeCliRunner.description
+    assert describe_runtimes()[KIRO] is KiroAcpRunner.description
 
 
 def test_claude_is_claude_codes_cli_of_any_version() -> None:
     expected = RuntimeDescription("Claude", "claude", "Install Claude Code")
-    assert RUNTIME_DESCRIPTIONS[CLAUDE] == expected
+    assert describe_runtimes()[CLAUDE] == expected
 
 
 def test_kiro_is_kiros_cli_at_2_32_0_or_later() -> None:
@@ -38,7 +39,7 @@ def test_kiro_is_kiros_cli_at_2_32_0_or_later() -> None:
         "Install the Kiro CLI and log in",
         MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI"),
     )
-    assert RUNTIME_DESCRIPTIONS[KIRO] == expected
+    assert describe_runtimes()[KIRO] == expected
 
 
 def test_the_notes_name_each_runtime_as_its_description_does() -> None:
