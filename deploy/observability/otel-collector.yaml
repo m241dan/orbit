@@ -21,7 +21,9 @@ processors:
     check_interval: 1s
     limit_percentage: 80
     spike_limit_percentage: 25
-  # The Claude Code CLI may export delta sums, which Prometheus doesn't take over OTLP.
+  # The Claude Code CLI may export delta sums, which Prometheus doesn't take over OTLP. It passes
+  # cumulative streams, such as orbit's own, through untouched, exemplars included, and batch
+  # only groups points, so the exemplars naming orbit's spans reach Prometheus.
   deltatocumulative: {}
   batch: {}
 

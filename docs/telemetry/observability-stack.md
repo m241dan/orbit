@@ -71,6 +71,12 @@ metrics come from Prometheus, and a span's logs link finds orbit's records in Lo
 trace id, and, from a task's span, its agents' events by `orbit.task.id`, as the agents' logs carry
 the task's id rather than a trace id; a span without a task's id finds no agents' events.
 
+Prometheus stores exemplars (`--enable-feature=exemplar-storage`): the metrics orbit records from
+spans carry, on each point, the trace and span id of the span it comes from, which the collector
+passes through untouched (see [Metrics](metrics.md)). Grafana's Prometheus data source links an
+exemplar's `trace_id` to Tempo, so turning on Exemplars in a panel's query options, or in Explore,
+shows them as points on the graph, each opening its trace.
+
 The Orbit dashboard, in the `Orbit` folder, shows:
 
 - the control plane: agents running, by role, the tasks waiting for a coder, pending tasks,

@@ -12,6 +12,10 @@ datasources:
     editable: false
     jsonData:
       httpMethod: POST
+      # An exemplar opens its trace in Tempo: Prometheus labels exemplars from OTLP with trace_id.
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: tempo
 
   - name: Tempo
     type: tempo

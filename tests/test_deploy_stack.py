@@ -491,6 +491,16 @@ def test_tempo_writes_its_span_metrics_to_prometheus() -> None:
     assert "--web.enable-remote-write-receiver" in SERVICES["prometheus"]["command"]
 
 
+def test_prometheus_keeps_the_exemplars_metrics_carry() -> None:
+    assert "--enable-feature=exemplar-storage" in SERVICES["prometheus"]["command"]
+
+
+def test_grafana_opens_an_exemplars_trace_in_tempo() -> None:
+    by_uid = {entry["uid"]: entry for entry in DATASOURCES["datasources"]}
+    destinations = by_uid["prometheus"]["jsonData"]["exemplarTraceIdDestinations"]
+    assert destinations == [{"name": "trace_id", "datasourceUid": by_uid["tempo"]["uid"]}]
+
+
 def test_prometheus_labels_agents_metrics_with_orbits_resource_attributes() -> None:
     promoted = set(PROMETHEUS["otlp"]["promote_resource_attributes"])
     assert {"orbit.role", "orbit.workspace.id", "orbit.task.id"} <= promoted

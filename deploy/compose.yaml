@@ -191,6 +191,8 @@ services:
       # Metrics arrive over OTLP from the collector, and Tempo's span metrics by remote write.
       - --web.enable-otlp-receiver
       - --web.enable-remote-write-receiver
+      # Keeps the exemplars metrics carry over OTLP, each naming the span it was recorded in.
+      - --enable-feature=exemplar-storage
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
