@@ -102,6 +102,22 @@ async def test_a_batch_listed_already_opens_once_accepted() -> None:
     assert modals.batch is not None
 
 
+async def test_a_batch_started_while_another_screen_is_over_the_picker_opens_once_after() -> None:
+    navigation, modals, backend, picker, view = await picker_open()
+    await typed(picker, "/b/good.toml")
+    view.is_active = False
+    await fed(navigation, modals, backend, accepted(backend))
+    await fed(navigation, modals, backend, BatchesChanged(batches=(STARTED,)))
+    assert modals.batch is None
+    view.is_active = True
+    picker.show((W3,), (), (STARTED,))
+    shown = modals.batch
+    assert shown is not None
+    assert shown.name == "bug-sweep"
+    picker.show((W3,), (), (STARTED,))
+    assert modals.batch is shown
+
+
 async def test_a_file_with_a_stage_missing_done_shows_why_and_sends_nothing() -> None:
     _, _, backend, picker, view = await picker_open()
     await typed(picker, "/b/bad.toml")
