@@ -77,7 +77,7 @@ there's no such edge within 4096 characters, when a slice stays short, or when a
 `-----BEGIN` line comes before the tail, as a private key may run from it into the tail.
 Known secrets are compiled once for each set of secrets, not again for every string.
 
-It fails closed in four more ways, as it's the last barrier before log records leave the machine:
+It fails closed in five more ways, as it's the last barrier before log records leave the machine:
 
 - **Structured `Authorization` headers**: a value under a mapping key, or second in a
   two-item sequence whose first item is, `authorization` or `proxy-authorization`, any case, as
@@ -97,9 +97,13 @@ It fails closed in four more ways, as it's the last barrier before log records l
 - **Other keys**: a dict key JSON can't hold, such as a tuple or bytes, becomes the same kind of
   marker, `[unserialisable: tuple]`, rather than being skipped, so the record still shows the
   field was there.
-- **Other types**: anything else, such as a `set`, a `frozenset`, a dataclass or an object,
-  becomes its `str` (its repr for a dataclass) and is redacted and cut like any string, so a
-  secret it holds is never passed through unseen.
+- **Sets and dataclasses**: a `set` or `frozenset` becomes a list of its items, each prepared
+  like any value and sorted by its JSON text, so the same set always gives the same list. A
+  dataclass instance becomes a mapping of its fields' names to their values, prepared like any
+  mapping. Bytes they hold become the marker, as their repr would escape a secret past
+  redaction.
+- **Other types**: any other object becomes its `str` and is redacted and cut like any string,
+  so a secret it holds is never passed through unseen.
 
 ## Records
 

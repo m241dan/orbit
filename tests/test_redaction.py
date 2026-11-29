@@ -455,18 +455,78 @@ class _Credentials:
     key: str
 
 
-def test_prepare_body_turns_a_frozenset_into_its_redacted_str() -> None:
+@dataclass(frozen=True)
+class _Request:
+    """A value holding bytes and text."""
+
+    raw: bytes
+    note: str
+
+
+class _Opaque:
+    """An object whose ``str`` holds a key."""
+
+    def __str__(self) -> str:
+        return "Opaque(sk-" + "a" * 30 + ")"
+
+
+def test_prepare_body_prepares_a_frozenset_item_by_item_as_a_list() -> None:
     prepared = prepare_body(
         {"argv": frozenset({"Authorization: Bearer abc"})}, 0, {}, "log_field_kb"
     )
 
-    assert prepared == {"argv": "frozenset({'Authorization: Bearer [redacted:bearer-token]'})"}
+    assert prepared == {"argv": ["Authorization: Bearer [redacted:bearer-token]"]}
 
 
-def test_prepare_body_turns_a_dataclass_into_its_redacted_str() -> None:
+def test_prepare_body_turns_bytes_in_a_frozenset_into_the_marker() -> None:
+    prepared = prepare_body(
+        {"s": frozenset({b"Authorization:\tBearer tok123"})}, 0, {}, "log_field_kb"
+    )
+
+    assert prepared == {"s": ["[unserialisable: bytes]"]}
+    assert "tok123" not in json.dumps(prepared)
+
+
+def test_prepare_body_prepares_a_set_the_same_whatever_its_insertion_order() -> None:
+    names = [f"name-{index}" for index in range(50)]
+
+    first = prepare_body(set(names), 0, {}, "log_field_kb")
+    second = prepare_body(set(reversed(names)), 0, {}, "log_field_kb")
+
+    assert first == second == sorted(names, key=json.dumps)
+
+
+def test_prepare_body_sorts_a_set_of_mixed_items_by_their_json() -> None:
+    prepared = prepare_body({2, "b", None}, 0, {}, "log_field_kb")
+
+    assert prepared == ["b", 2, None]
+
+
+def test_prepare_body_prepares_a_dataclass_as_a_mapping_of_its_fields() -> None:
+    secret = "pässwörd-secret"
+    prepared = prepare_body(
+        _Request(secret.encode(), f"{secret} sk-{'a' * 30} " + "x" * 40),
+        30,
+        {secret: "password"},
+        "log_field_kb",
+    )
+
+    assert prepared == {
+        "raw": "[unserialisable: bytes]",
+        "note": "[redacted:passw\n… 52 bytes cut by orbit's log_field_kb …\nxxxxxxxxxxxxxxx",
+    }
+
+
+def test_prepare_body_redacts_a_key_in_a_dataclass_field() -> None:
     prepared = prepare_body(_Credentials("sk-" + "a" * 30), 0, {}, "log_field_kb")
 
-    assert prepared == "_Credentials(key='[redacted:openai-key]')"
+    assert prepared == {"key": "[redacted:openai-key]"}
+
+
+def test_prepare_body_turns_another_object_into_its_redacted_str() -> None:
+    prepared = prepare_body(_Opaque(), 0, {}, "log_field_kb")
+
+    assert prepared == "Opaque([redacted:openai-key])"
 
 
 @pytest.mark.parametrize("value", [1, 1.5, True, None])

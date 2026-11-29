@@ -8,12 +8,16 @@ Standard library only, like the rest of ``orbit.tracing``.
 import json
 import re
 from bisect import bisect_left
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping, Sequence, Set
+from dataclasses import dataclass, fields, is_dataclass
 from functools import lru_cache, reduce
 from itertools import chain
+from typing import TYPE_CHECKING
 
 from orbit.tracing.port import Attributes, AttributeValue
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 LARGEST_RECORD = 1024 * 1024
 """The most bytes a log record's body and attributes may take serialized; a larger record is
@@ -314,11 +318,13 @@ def prepare_body(
     as a string or ``bytes``, the credential of a string or ``bytes`` value, or of each such item
     of a list or tuple value, is redacted too, as :func:`_redact_header` says: ``Bearer …`` to
     ``Bearer [redacted:bearer-token]``, ``Basic …`` or another scheme to
-    ``Basic [redacted:authorization-credential]``, and a bare credential whole. Anything else,
-    sets and objects included, becomes its ``str``, and is redacted and cut like any string, so
-    no secret passes unseen. A string far longer than the limit has only a head and a tail slice
-    redacted, as :func:`_cut_slices` says, so the cost stays in
-    proportion to the limit."""
+    ``Basic [redacted:authorization-credential]``, and a bare credential whole. A set or
+    frozenset becomes a list of its items prepared, as :func:`_prepare_set` says, and a dataclass
+    instance a mapping of its fields prepared, as :func:`_prepare_dataclass` says, so bytes they
+    hold become the marker. Any other object becomes its ``str``, and is redacted and cut like
+    any string, so no secret passes unseen. A string far longer than the limit has only a head
+    and a tail slice redacted, as :func:`_cut_slices` says, so the cost stays in proportion to
+    the limit."""
     if isinstance(value, str):
         return _prepare_text(value, limit_bytes, secrets, setting)
     if isinstance(value, Mapping):
@@ -359,13 +365,45 @@ def _prepare_other(
     value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
 ) -> object:
     """``value`` as it is for a number, a bool or ``None``, its marker as
-    :func:`_mark_unserialisable` says for ``bytes`` and ``bytearray``, else its ``str`` prepared
-    as :func:`prepare_body` says."""
+    :func:`_mark_unserialisable` says for ``bytes`` and ``bytearray``, a list for a set as
+    :func:`_prepare_set` says, a mapping for a dataclass instance as :func:`_prepare_dataclass`
+    says, else its ``str`` prepared as :func:`prepare_body` says."""
     if isinstance(value, int | float | None):
         return value
     if isinstance(value, bytes | bytearray):
         return _mark_unserialisable(value)
+    if isinstance(value, Set):
+        return _prepare_set(value, limit_bytes, secrets, setting)
+    if is_dataclass(value) and not isinstance(value, type):
+        return _prepare_dataclass(value, limit_bytes, secrets, setting)
     return prepare_body(str(value), limit_bytes, secrets, setting)
+
+
+def _prepare_set(
+    value: Set[object], limit_bytes: int, secrets: Mapping[str, str], setting: str
+) -> list[object]:
+    """The items of ``value``, each prepared as :func:`prepare_body` says, as a list sorted by
+    their JSON text, so the same set always gives the same list."""
+    # Item by item rather than the set's ``str``, whose repr of bytes escapes a secret past
+    # redaction.
+    return sorted(
+        (prepare_body(item, limit_bytes, secrets, setting) for item in value),
+        key=lambda prepared: json.dumps(prepared, default=repr),
+    )
+
+
+def _prepare_dataclass(
+    value: DataclassInstance, limit_bytes: int, secrets: Mapping[str, str], setting: str
+) -> object:
+    """``value``, a dataclass instance, as a mapping of its fields' names to their values,
+    prepared as :func:`prepare_body` says for a mapping."""
+    # ``fields`` rather than ``asdict``, which deep-copies every value first.
+    return prepare_body(
+        {field.name: getattr(value, field.name) for field in fields(value)},
+        limit_bytes,
+        secrets,
+        setting,
+    )
 
 
 def _prepare_header(
