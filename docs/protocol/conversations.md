@@ -61,7 +61,8 @@ session log, its text cut by `tool_output_kb`, and sent to telemetry as an `orbi
 (see [Content logs](../telemetry/content-logs.md)). It isn't shown: the TUI adds no entry for it,
 live, on opening a session or paging its history, and it leaves the turn's state and the busy
 state as they are; `orbit overview` ignores it too. Claude Code's thinking becomes these events
-(see [Running agents on Claude Code](../runtimes/claude.md)).
+(see [Running agents on Claude Code](../runtimes/claude.md)), and so do Kiro's thought chunks (see
+[Kiro's ACP updates](../runtimes/kiro-acp-updates.md)).
 
 ## The auto depth's goal ending or stopping
 

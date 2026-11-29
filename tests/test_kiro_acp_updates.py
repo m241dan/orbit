@@ -17,6 +17,7 @@ from orbit.protocol import (
     AssistantMessage,
     ErrorOccurred,
     Event,
+    ReasoningMessage,
     ToolCallFinished,
     ToolCallStarted,
     TurnEndReason,
@@ -202,15 +203,31 @@ def test_replayed_updates_give_nothing() -> None:
     ) == [TurnFinished(turn_id="t", reason="completed", usage=Usage(duration_ms=2000))]
 
 
-def test_thoughts_then_an_answer_give_two_messages_in_order() -> None:
+def test_thoughts_then_an_answer_give_reasoning_then_a_message() -> None:
     assert finished(
-        chunk("agent_thought_chunk", "Let me "),
-        chunk("agent_thought_chunk", "think."),
-        chunk("agent_message_chunk", "Done."),
+        chunk("agent_thought_chunk", "Looking at "),
+        chunk("agent_thought_chunk", "the file"),
+        chunk("agent_message_chunk", "Fixed it"),
     )[:-1] == [
-        AssistantMessage(turn_id="t", text="Let me think."),
-        AssistantMessage(turn_id="t", text="Done."),
+        ReasoningMessage(turn_id="t", text="Looking at the file"),
+        AssistantMessage(turn_id="t", text="Fixed it"),
     ]
+
+
+def test_a_thought_between_answers_is_released_as_reasoning_in_order() -> None:
+    assert finished(
+        chunk("agent_message_chunk", "A"),
+        chunk("agent_thought_chunk", "B"),
+        chunk("agent_message_chunk", "C"),
+    )[:-1] == [
+        AssistantMessage(turn_id="t", text="A"),
+        ReasoningMessage(turn_id="t", text="B"),
+        AssistantMessage(turn_id="t", text="C"),
+    ]
+
+
+def test_empty_thought_chunk_gives_nothing() -> None:
+    assert finished(chunk("agent_thought_chunk", ""))[:-1] == []
 
 
 def test_chunk_without_text_gives_nothing_and_keeps_the_message_joining() -> None:

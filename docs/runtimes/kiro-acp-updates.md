@@ -22,8 +22,11 @@ Only `session/update` notifications give events; other methods, and update kinds
 give none.
 
 - `agent_message_chunk` and `agent_thought_chunk` pieces of the same kind in a row join into one
-  `AssistantMessage`, emitted when anything else arrives or the turn finishes. A chunk with no text
-  gives nothing.
+  message, emitted when anything else arrives, a chunk of the other kind included, or the turn
+  finishes. Joined `agent_message_chunk`s become an `AssistantMessage`; joined
+  `agent_thought_chunk`s become a `ReasoningMessage`, stored and sent to telemetry as the agent's
+  reasoning, like Claude's thinking, but not shown in the TUI (see
+  [Conversations](../protocol/conversations.md)). A chunk with no text gives nothing.
 - `tool_call` gives `ToolCallStarted`, named by `_meta.kiro.toolName`, else the call's `title` (V3
   titles orbit's tools `@orbit/get_task`). Its arguments are `rawInput`, or the `arguments` V3
   wraps an MCP call's in beside its `tool_id`, without Kiro's `__tool_use_purpose`.

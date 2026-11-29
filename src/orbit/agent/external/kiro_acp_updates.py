@@ -22,6 +22,7 @@ from orbit.protocol import (
     AssistantMessage,
     ErrorOccurred,
     Event,
+    ReasoningMessage,
     ToolCallFinished,
     ToolCallStarted,
     TurnEndReason,
@@ -45,6 +46,8 @@ ENDED_STATUSES = ("completed", "failed")
 FAILED_STATUS = "failed"
 CREDIT = "credit"
 TURN_COMPLETION = "turn_completion"
+# The update kind of a chunk of the agent's thoughts, released as reasoning, not as answer text.
+THOUGHT_CHUNK = "agent_thought_chunk"
 UPDATE_METHOD = "session/update"
 MCP_STATUS_METHOD = "_kiro/mcp/status"
 # The name orbit's MCP server goes by in the agents orbit gives Kiro.
@@ -157,9 +160,14 @@ class KiroAcpTranslation:
         return [*released, piece]
 
     def _release(self) -> list[Event]:
-        """The message held, if any, which is no longer held."""
+        """The message held, if any, which is no longer held: reasoning when it joins thoughts,
+        an answer otherwise."""
         held, self._held = self._held, None
-        return [] if held is None else [AssistantMessage(turn_id=self.turn_id, text=held.text)]
+        if held is None:
+            return []
+        if held.kind == THOUGHT_CHUNK:
+            return [ReasoningMessage(turn_id=self.turn_id, text=held.text)]
+        return [AssistantMessage(turn_id=self.turn_id, text=held.text)]
 
     def _pieces(self, message: dict[str, Any]) -> Sequence[Event | _Chunk]:
         """The events and chunks of Kiro's ``message``, noting the credits it reports: none of a
