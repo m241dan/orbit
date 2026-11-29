@@ -60,4 +60,16 @@ end rather than garbling it. The marker has the same shape as the store's `tool_
 cuts, every string in it, however deeply nested in mappings and sequences, so a command's argv
 tuple or a `MappingProxyType` is redacted as a list or dict would be. It returns a tuple for a
 tuple, a dict for any other mapping and a list for any other sequence; dict keys, numbers,
-bools, `None`, `bytes` and `bytearray` stay as they are. Redacting first means a secret straddling the cut is never half kept.
+bools and `None` stay as they are. Redacting first means a secret straddling the cut is never
+half kept.
+
+It fails closed in two more ways, as it's the last barrier before log records leave the machine:
+
+- **Structured `Authorization` headers**: a string under a mapping key `authorization`, any
+  case, or second in a two-item sequence whose first item is the string `authorization`, any
+  case, has the credential after its leading `Bearer ` redacted to `[redacted:bearer-token]`,
+  so `{"headers": {"Authorization": "Bearer eyJ…"}}` and `[("authorization", "Bearer eyJ…")]`
+  don't keep an opaque token no pattern knows. `"Bearer …"` under any other key stays.
+- **Other types**: anything else, such as a `set`, a `frozenset`, a dataclass, an object,
+  `bytes` or `bytearray`, becomes its `str` (`b'…'` for bytes, its repr for a dataclass) and is
+  redacted and cut like any string, so a secret it holds is never passed through unseen.

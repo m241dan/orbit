@@ -2,6 +2,7 @@
 text cut to its head and tail, and both applied to every string in a JSON-able body."""
 
 import time
+from dataclasses import dataclass
 from types import MappingProxyType
 
 import pytest
@@ -276,13 +277,74 @@ def test_prepare_body_redacts_a_mapping_proxy_into_a_dict() -> None:
     assert prepared == {"token": "[redacted:github-token]", "n": 1}
 
 
-def test_prepare_body_returns_another_sequence_as_a_list_and_bytes_as_they_are() -> None:
+def test_prepare_body_returns_another_sequence_as_a_list_and_bytes_as_their_redacted_str() -> None:
     body = {"items": range(2), "raw": b"sk-ant-api03-abcdefghijklmnop", "buf": bytearray(b"x")}
 
     prepared = prepare_body(body, 0, {}, "log_field_kb")
 
     assert prepared == {
         "items": [0, 1],
-        "raw": b"sk-ant-api03-abcdefghijklmnop",
-        "buf": bytearray(b"x"),
+        "raw": "b'[redacted:anthropic-key]'",
+        "buf": "bytearray(b'x')",
     }
+
+
+@pytest.mark.parametrize("key", ["Authorization", "AUTHORIZATION", "authorization"])
+def test_prepare_body_redacts_a_bearer_token_under_an_authorization_key(key: str) -> None:
+    prepared = prepare_body({"headers": {key: "Bearer eyJabc.def"}}, 0, {}, "log_field_kb")
+
+    assert prepared == {"headers": {key: "Bearer [redacted:bearer-token]"}}
+
+
+def test_prepare_body_redacts_a_bearer_token_in_an_authorization_header_pair() -> None:
+    prepared = prepare_body([("authorization", "Bearer eyJabc.def")], 0, {}, "log_field_kb")
+
+    assert prepared == [("authorization", "Bearer [redacted:bearer-token]")]
+
+
+def test_prepare_body_cuts_an_authorization_value_after_redacting_it() -> None:
+    prepared = prepare_body({"Authorization": "Bearer " + "t" * 100}, 40, {}, "log_field_kb")
+
+    assert prepared == {"Authorization": "Bearer [redacted:bearer-token]"}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"token": "Bearer x"},
+        [("token", "Bearer x")],
+        [("authorization", "Bearer x", "extra")],
+        {"Authorization": 3},
+        [("authorization", 3)],
+    ],
+)
+def test_prepare_body_leaves_a_bearer_value_outside_an_authorization_header(body: object) -> None:
+    assert prepare_body(body, 0, {}, "log_field_kb") == body
+
+
+@dataclass(frozen=True)
+class _Credentials:
+    """A value whose repr holds a key."""
+
+    key: str
+
+
+def test_prepare_body_turns_a_frozenset_into_its_redacted_str() -> None:
+    prepared = prepare_body(
+        {"argv": frozenset({"Authorization: Bearer abc"})}, 0, {}, "log_field_kb"
+    )
+
+    assert prepared == {"argv": "frozenset({'Authorization: Bearer [redacted:bearer-token]'})"}
+
+
+def test_prepare_body_turns_a_dataclass_into_its_redacted_str() -> None:
+    prepared = prepare_body(_Credentials("sk-" + "a" * 30), 0, {}, "log_field_kb")
+
+    assert prepared == "_Credentials(key='[redacted:openai-key]')"
+
+
+@pytest.mark.parametrize("value", [1, 1.5, True, None])
+def test_prepare_body_returns_numbers_bools_and_none_unchanged(value: object) -> None:
+    prepared = prepare_body(value, 0, {}, "log_field_kb")
+
+    assert prepared is value

@@ -38,6 +38,9 @@ _KEY_BODY = re.compile(r"(?:[ \t]*(?:\r?\n|(?:\\r)?\\n)[A-Za-z0-9+/=:, \t-]+)*")
 # Quotes may be escaped with a backslash, as in JSON inside a JSON string; the token ends before
 # a backslash, so the escaped quote after it stays.
 _BEARER = re.compile(r"(?i:(authorization\\?[\"']?\s*[:=]\s*\\?[\"']?bearer\s+))[^\s\"',;\\]+")
+# The value of a structured ``Authorization`` header, a mapping's value or a header pair's second
+# item, has no ``authorization`` of its own for ``_BEARER`` to anchor on.
+_HEADER_BEARER = re.compile(r"(?i:^(bearer\s+))[^\s\"',;]+")
 
 
 def redact_text(text: str, secrets: Mapping[str, str]) -> str:
@@ -125,23 +128,58 @@ def prepare_body(
 ) -> object:
     """``value``, a JSON-able value, with every string in it, however deeply nested in mappings
     and sequences, redacted as :func:`redact_text` says and then cut as :func:`cut_text` says; a
-    mapping as a dict, a tuple as a tuple and another sequence as a list; dict keys, bytes and
-    other values as they are."""
+    mapping as a dict, a tuple as a tuple and another sequence as a list; dict keys, numbers,
+    bools and ``None`` as they are. The bearer token of a string under an ``authorization`` key,
+    or second in a two-item sequence whose first item is ``authorization``, any case, is
+    redacted too. Anything else, ``bytes``, sets and objects included, becomes its ``str``, so
+    ``b'…'`` for bytes, and is redacted and cut like any string, so no secret passes unseen."""
     if isinstance(value, str):
         return cut_text(redact_text(value, secrets), limit_bytes, setting)
     if isinstance(value, Mapping):
         return {
-            key: prepare_body(item, limit_bytes, secrets, setting) for key, item in value.items()
+            key: _prepare_header(key, item, limit_bytes, secrets, setting)
+            for key, item in value.items()
         }
     if isinstance(value, Sequence) and not isinstance(value, bytes | bytearray):
         return _prepare_sequence(value, limit_bytes, secrets, setting)
-    return value
+    return _prepare_other(value, limit_bytes, secrets, setting)
+
+
+def _prepare_other(
+    value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
+) -> object:
+    """``value`` as it is for a number, a bool or ``None``, else its ``str`` prepared as
+    :func:`prepare_body` says."""
+    if isinstance(value, int | float | None):
+        return value
+    return prepare_body(str(value), limit_bytes, secrets, setting)
+
+
+def _prepare_header(
+    name: object, value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
+) -> object:
+    """``value`` prepared as :func:`prepare_body` says, with the bearer token redacted first
+    when ``name`` is ``authorization``, any case, and ``value`` a string."""
+    is_authorization = isinstance(name, str) and name.lower() == "authorization"
+    redacted = (
+        _HEADER_BEARER.sub(lambda match: f"{match.group(1)}[redacted:bearer-token]", value)
+        if is_authorization and isinstance(value, str)
+        else value
+    )
+    return prepare_body(redacted, limit_bytes, secrets, setting)
 
 
 def _prepare_sequence(
     value: Sequence[object], limit_bytes: int, secrets: Mapping[str, str], setting: str
 ) -> tuple[object, ...] | list[object]:
-    """``value`` with each item prepared as :func:`prepare_body` says: a tuple for a tuple, else
-    a list."""
-    items = (prepare_body(item, limit_bytes, secrets, setting) for item in value)
+    """``value`` with each item prepared as :func:`prepare_body` says, the second of a pair as
+    a header named by the first: a tuple for a tuple, else a list."""
+    items = (
+        (
+            prepare_body(value[0], limit_bytes, secrets, setting),
+            _prepare_header(value[0], value[1], limit_bytes, secrets, setting),
+        )
+        if len(value) == 2
+        else (prepare_body(item, limit_bytes, secrets, setting) for item in value)
+    )
     return tuple(items) if isinstance(value, tuple) else list(items)
