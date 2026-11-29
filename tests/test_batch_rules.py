@@ -11,6 +11,7 @@ from orbit.agent.domain.batches import (
     START_FAILED,
     Hold,
     Open,
+    can_free_waiting,
     choose_opening,
     end_stage,
     fail_start,
@@ -19,6 +20,7 @@ from orbit.agent.domain.batches import (
     move_repo,
     name_batch_session,
     pick_starts,
+    pick_waiting,
     put_repo,
     refuse_opening,
     word_outcome,
@@ -32,8 +34,12 @@ from orbit.protocol import (
     BUSY,
     UNKNOWN,
     ActivateSession,
+    AutoEnded,
+    Event,
     NewSession,
+    OwnershipTaken,
     SessionState,
+    SessionStateChanged,
     SessionSummary,
     WorkspaceEntry,
 )
@@ -238,3 +244,44 @@ def test_a_start_failing_partway_frees_the_place_it_took(
 
 def test_a_start_failing_without_a_message_says_it_failed() -> None:
     assert fail_start(progress("/a", "running"), "") == progress("/a", "stuck", START_FAILED)
+
+
+def _changed(*, active: bool, state: SessionState) -> SessionStateChanged:
+    return SessionStateChanged(session="today", active=active, state=state, viewers=0)
+
+
+@pytest.mark.parametrize(
+    ("event", "frees"),
+    [
+        (_changed(active=False, state="idle"), False),
+        (_changed(active=True, state="idle"), True),
+        (_changed(active=True, state="running"), False),
+        (OwnershipTaken(), True),
+        (AutoEnded(outcome=AUTO_DONE, phases=1, summary=""), False),
+    ],
+)
+def test_only_the_open_session_going_idle_or_a_takeover_frees_a_waiting_repository(
+    event: Event, frees: bool
+) -> None:
+    assert can_free_waiting(event) == frees
+
+
+def _served(repo: RepoProgress, workspace_id: str) -> RepoProgress:
+    return repo.model_copy(update={"workspace_id": workspace_id})
+
+
+def test_the_repositories_waiting_in_a_workspace_are_picked_to_start_again() -> None:
+    repos = (
+        _served(progress("/a", "waiting", SESSION_BUSY), "one"),
+        _served(progress("/b", "waiting", OWNED), "two"),
+        _served(progress("/c", "running"), "one"),
+        progress("/d", "waiting", SESSION_BUSY),
+        _served(progress("/e", "waiting", OWNED), "one"),
+    )
+    assert entries(pick_waiting(batch(*repos), "one")) == ["/a", "/e"]
+
+
+@pytest.mark.parametrize("state", ["stopped", "finished"])
+def test_a_batch_not_running_picks_none_waiting(state: BatchState) -> None:
+    waiting = _served(progress("/a", "waiting", SESSION_BUSY), "one")
+    assert pick_waiting(batch(waiting, state=state), "one") == ()

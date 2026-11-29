@@ -7,21 +7,32 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent import WorkspaceOwner
+from orbit.agent import WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import UNANSWERED
 from orbit.agent.application.batches import STAGE_SPAN
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import NOT_REPOSITORY, NOT_SERVED, OWNED, SESSION_BUSY
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.workspaces import PathKind
-from orbit.protocol import PLANNER, AddWorkspace, SendMessage, SetPlannerDepth, TurnEndReason
+from orbit.protocol import (
+    PLANNER,
+    AddWorkspace,
+    OwnershipOffered,
+    SendMessage,
+    Session,
+    SetPlannerDepth,
+    TakeOwnership,
+    TurnEndReason,
+)
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
-from tests.agent_fakes import HELLO, Call, attach_to
+from tests.agent_fakes import HELLO, Call, FakeLock, attach_to
 from tests.batch_fakes import STAGES
 from tests.batch_runner_fakes import AgentSource, Running, batch_host
 from tests.connection_helpers import say
+from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource
 from tests.telemetry_helpers import Traced
+from tests.waiting import eventually_awaited
 
 WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
@@ -144,6 +155,72 @@ async def test_a_busy_open_session_has_the_repository_wait_until_it_is_idle() ->
 
     assert waiting.repos[0].reason == SESSION_BUSY
     assert started.repos[0].reason == ""
+
+
+async def test_a_session_going_idle_while_the_repository_is_served_lets_it_run() -> None:
+    host, launcher = batch_host("one")
+    gate = asyncio.Event()
+
+    async def busy(call: Call) -> TurnEndReason:
+        await gate.wait()
+        return "completed"
+
+    launcher.planner_turns = [busy, *launcher.planner_turns]
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "plan", SendMessage(agent=PLANNER, text="Look around."))
+    await eventually_awaited(lambda: _busy(host))
+    held = running.hold_after(AddWorkspace)
+
+    await running.start(spec("/src/one"))
+    await asyncio.wait_for(held.sent.wait(), 5)
+    await quiet_within(0.5)
+    gate.set()
+    await quiet_within(0.5)
+    held.release.set()
+    started = await running.until(lambda batch: batch.repos[0].state == "running")
+    await user.close()
+    await running.close()
+
+    assert started.repos[0].reason == ""
+
+
+async def test_a_repository_waiting_for_another_orbit_runs_once_this_one_takes_over() -> None:
+    lock = FakeLock()
+    host, _ = batch_host("one", owner=WorkspaceOwner(pid=42), lock=lock)
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await running.start(spec("/src/one"))
+    waiting = await running.until(lambda batch: batch.repos[0].state == "waiting")
+
+    lock.free = True
+    await asyncio.wait_for(_offered(user), 5)
+    await say(user, "take", TakeOwnership(take=True))
+    started = await running.until(lambda batch: batch.repos[0].state == "running")
+    await user.close()
+    await running.close()
+
+    assert waiting.repos[0].reason == OWNED
+    assert started.repos[0].reason == ""
+
+
+async def _busy(host: WorkspaceHost) -> bool:
+    """Whether the open session of ``host`` runs work."""
+    entry = await host.entry()
+    return any(session.active and session.state == "running" for session in entry.sessions)
+
+
+async def _offered(connection: Session) -> None:
+    """Wait until ``connection`` is offered the repository."""
+    async for envelope in connection.events():
+        if isinstance(envelope.payload, OwnershipOffered):
+            return
 
 
 async def test_a_workspace_another_orbit_owns_has_the_repository_wait() -> None:

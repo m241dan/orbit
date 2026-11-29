@@ -9,6 +9,7 @@ from orbit.agent import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import Frontend
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.application.ports import RepositoryLock
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     AutoEnded,
@@ -26,6 +27,7 @@ from orbit.protocol.batches import BatchSpec, BatchSummary
 from orbit.tracing import NoTelemetry, Telemetry
 from tests.agent_fakes import (
     HELLO,
+    LOCK_RETRY,
     FakeStore,
     ScriptedLauncher,
     Ticks,
@@ -46,12 +48,13 @@ def batch_host(
     owner: WorkspaceOwner | None = None,
     saved: tuple[SessionRecord, ...] = (),
     elsewhere: frozenset[str] = frozenset(),
+    lock: RepositoryLock | None = None,
 ) -> tuple[WorkspaceHost, ScriptedLauncher]:
     """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, with agents
     whose planner answers :data:`TURNS` messages, its sessions numbered ``<name>-1``,
     ``<name>-2`` and so on and kept in a store of its own holding the sessions ``saved``,
-    those ``elsewhere`` open in another orbit, read-only if another ``owner`` owns it,
-    and its launcher."""
+    those ``elsewhere`` open in another orbit, read-only if another ``owner`` owns it, its
+    repository's ``lock`` tried every :data:`LOCK_RETRY` to take it over, and its launcher."""
     agents, launcher = agents_for(root=f"/src/{name}", tokens=f"{name}-token")
     launcher.planner_turns = [chats] * TURNS
     numbers = itertools.count(1)
@@ -65,6 +68,8 @@ def batch_host(
             workspace_id=name,
             new_id=lambda: f"{name}-{next(numbers)}",
             owner=owner,
+            lock=lock,
+            lock_retry=LOCK_RETRY,
             store=store,
             clock=Ticks(),
         )
@@ -106,6 +111,31 @@ class CutFrontend:
             event = envelope.payload
             if isinstance(event, CommandAccepted) and event.command_id == self._cut:
                 return
+
+    async def close(self) -> None:
+        await self._inner.close()
+
+
+class HeldFrontend:
+    """The connection ``inner``, whose events, once a command of the type ``after`` is sent on
+    it, setting ``sent``, wait for ``release``, as if the control plane were slow to answer."""
+
+    def __init__(self, inner: Frontend, after: type[Command]) -> None:
+        self._inner = inner
+        self._after = after
+        self.sent = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def send(self, envelope: CommandEnvelope, /) -> None:
+        if isinstance(envelope.payload, self._after):
+            self.sent.set()
+        await self._inner.send(envelope)
+
+    async def events(self) -> AsyncIterator[EventEnvelope]:
+        async for envelope in self._inner.events():
+            if self.sent.is_set():
+                await self.release.wait()
+            yield envelope
 
     async def close(self) -> None:
         await self._inner.close()
@@ -171,6 +201,21 @@ class Running:
             return CutFrontend(connect(), command)
 
         runner._connect = cut_once
+
+    def hold_after(self, command: type[Command]) -> HeldFrontend:
+        """The next connection the batch runner makes, its events held once a ``command`` it
+        sends is sent, as :class:`HeldFrontend` does."""
+        runner = self.plane._runner
+        assert runner is not None, "A plane keeping batches runs them."
+        connect = runner._connect
+        held = HeldFrontend(connect(), command)
+
+        def hold_once() -> Frontend:
+            runner._connect = connect
+            return held
+
+        runner._connect = hold_once
+        return held
 
     def host(self, workspace_id: str) -> WorkspaceHost:
         """The host serving ``workspace_id``."""

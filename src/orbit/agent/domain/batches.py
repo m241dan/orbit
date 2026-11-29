@@ -18,7 +18,10 @@ from orbit.protocol import (
     INVALID,
     ActivateSession,
     AutoOutcome,
+    Event,
     NewSession,
+    OwnershipTaken,
+    SessionStateChanged,
     SessionSummary,
     WorkspaceEntry,
 )
@@ -307,6 +310,27 @@ def refuse_opening(progress: RepoProgress, code: str, reason: str) -> RepoProgre
     if code == BUSY:
         return mark_waiting(progress, SESSION_BUSY)
     return mark_stuck(progress, reason)
+
+
+def can_free_waiting(event: Event) -> bool:
+    """Whether ``event``, published in a workspace, may let a repository waiting there open its
+    batch session, releasing the holds :func:`choose_opening` and :func:`refuse_opening` put
+    it in: the open session went idle, or this orbit took the repository over."""
+    if isinstance(event, SessionStateChanged):
+        return event.active and event.state == "idle"
+    return isinstance(event, OwnershipTaken)
+
+
+def pick_waiting(batch: BatchSummary, workspace_id: str) -> tuple[RepoProgress, ...]:
+    """``batch``'s repositories waiting in the workspace ``workspace_id``, to start again once
+    something there :func:`can_free_waiting`; none unless it's running."""
+    if batch.state != "running":
+        return ()
+    return tuple(
+        repo
+        for repo in batch.repos
+        if repo.state == "waiting" and repo.workspace_id == workspace_id
+    )
 
 
 def find_open_session(workspace: WorkspaceEntry) -> SessionSummary | None:

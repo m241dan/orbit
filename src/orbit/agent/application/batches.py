@@ -20,6 +20,7 @@ from orbit.agent.domain.batches import (
     NOT_REPOSITORY,
     NOT_SERVED,
     Hold,
+    can_free_waiting,
     check_batch_path,
     choose_opening,
     end_stage,
@@ -36,6 +37,7 @@ from orbit.agent.domain.batches import (
     mark_stuck,
     move_repo,
     pick_starts,
+    pick_waiting,
     put_batch,
     refuse_opening,
     start_batch,
@@ -54,9 +56,7 @@ from orbit.protocol import (
     ErrorOccurred,
     Event,
     EventEnvelope,
-    OwnershipTaken,
     SendMessage,
-    SessionStateChanged,
     SetPlannerDepth,
 )
 from orbit.protocol.batches import (
@@ -239,6 +239,7 @@ class BatchRunner:
         self._sessions: dict[_Key, str] = {}  # Each repository's batch session, once opened.
         self._spans: dict[_Key, SpanHandle] = {}  # The stage each repository runs.
         self._endings: dict[_Key, tuple[AutoEnded, ...]] = {}  # Heard, not yet saved.
+        self._freed: frozenset[_Key] = frozenset()  # Freed while in flight, maybe left waiting.
 
     def start(self) -> None:
         """Start running the batches, filling their places; called once."""
@@ -257,7 +258,7 @@ class BatchRunner:
         event = envelope.payload
         if isinstance(event, AutoEnded) and envelope.session is not None:
             self._heard.put_nowait(_Ended(workspace_id, envelope.session, event))
-        elif _can_free(event):
+        elif can_free_waiting(event):
             self._heard.put_nowait(_Ready(workspace_id))
 
     async def close(self) -> None:
@@ -276,6 +277,7 @@ class BatchRunner:
             try:
                 await self._hear(heard)
                 await self._end_noted()
+                await self._retry_freed()
                 await self._fill()
             except StoreFailed as exc:
                 log_unexpected("Couldn't move the batches on", exc)
@@ -297,12 +299,28 @@ class BatchRunner:
 
     async def _retry(self, workspace_id: str) -> None:
         """Start again each repository of a running batch waiting in the workspace
-        ``workspace_id``."""
+        ``workspace_id``, as :func:`pick_waiting` says, and note those being started that may be
+        in it, as one may find it busy from what it read before it was freed, and be left
+        waiting once its start ends."""
         for batch in await self._batches.list_batches():
-            for progress in batch.repos:
-                waiting = progress.state == "waiting" and progress.workspace_id == workspace_id
-                if waiting and batch.state == "running":
-                    self._launch(batch, progress)
+            for progress in pick_waiting(batch, workspace_id):
+                self._launch(batch, progress)
+            self._freed |= {
+                (batch.name, progress.repo)
+                for progress in batch.repos
+                if (batch.name, progress.repo) in self._jobs
+                and progress.workspace_id in (workspace_id, None)
+            }
+
+    async def _retry_freed(self) -> None:
+        """Start again each repository noted freed while it was being started, once its start
+        has ended, if that left it waiting, each forgotten then."""
+        ended = self._freed - self._jobs.keys()
+        self._freed -= ended
+        for key in ended:
+            batch, progress = await self._find(key)
+            if batch is not None and progress is not None and _is_waiting(batch, progress):
+                self._launch(batch, progress)
 
     async def _note_ending(self, heard: _Ended) -> None:
         """Note ``heard`` after the endings noted already of each repository whose batch
@@ -498,12 +516,11 @@ class BatchRunner:
             span.end()
 
 
-def _can_free(event: Event) -> bool:
-    """Whether ``event`` may let a repository waiting in its workspace open its batch session:
-    the open session went idle, or this orbit took the repository over."""
-    if isinstance(event, SessionStateChanged):
-        return event.active and event.state == "idle"
-    return isinstance(event, OwnershipTaken)
+def _is_waiting(batch: BatchSummary, progress: RepoProgress) -> bool:
+    """Whether the repository ``progress`` is of waits in ``batch``, to start again once its
+    workspace is freed, as :func:`pick_waiting` says."""
+    workspace_id = progress.workspace_id
+    return workspace_id is not None and progress in pick_waiting(batch, workspace_id)
 
 
 def _end(batch: BatchSummary, *, entry: str, event: AutoEnded) -> BatchSummary:
