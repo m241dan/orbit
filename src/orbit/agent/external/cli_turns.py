@@ -12,6 +12,8 @@ from orbit.protocol import Event, TurnFinished
 
 # Tool results (e.g. whole files) arrive as single JSON lines; allow large ones.
 LINE_LIMIT = 64 * 1024 * 1024
+# How much of the end of a CLI's stderr is kept, to report a crash.
+STDERR_TAIL = 64 * 1024
 # The variables that send headers with OTLP, which may hold the key to orbit's collector; an
 # agent, which can run any command, could leak it.
 OTLP_HEADER_VARIABLES = (
@@ -45,6 +47,27 @@ class Conversations:
         reported one."""
         if session_id:
             self._conversations[agent_id] = session_id
+
+
+class StderrTail:
+    """The last ``limit`` bytes of what a CLI writes to its stderr, kept as it's drained."""
+
+    def __init__(self, limit: int = STDERR_TAIL) -> None:
+        self._limit = limit
+        self._tail = b""
+
+    async def drain(self, stderr: asyncio.StreamReader | None) -> None:
+        """Read ``stderr`` until it ends, keeping only its tail, so the CLI never blocks writing
+        to it; nothing when it isn't piped."""
+        if stderr is None:
+            return
+        while chunk := await stderr.read(self._limit):
+            self._tail = (self._tail + chunk)[-self._limit :]
+
+    def read(self) -> str:
+        """The tail kept so far, decoded with replacements and stripped; empty when there's
+        none."""
+        return self._tail.decode(errors="replace").strip()
 
 
 @dataclass(frozen=True)
@@ -92,14 +115,15 @@ async def followed(
     crash: Callable[[int, str], Exception],
 ) -> AsyncIterator[Event]:
     """The events ``events`` reads from the CLI ``process``'s stdout, until it exits; it was
-    started with its stdout and stderr piped. Its stderr is read meanwhile, and no longer once
-    this ends, however it ends.
+    started with its stdout and stderr piped. Its stderr is drained meanwhile, keeping its last
+    :data:`STDERR_TAIL` bytes, and no longer once this ends, however it ends.
 
-    Raises ``crash`` of its exit status and its stderr if it exits without an event finishing
-    the turn.
+    Raises ``crash`` of its exit status and its stderr's tail if it exits without an event
+    finishing the turn.
     """
     stdout, stderr_pipe = _pipes(process)
-    stderr = asyncio.create_task(stderr_pipe.read())
+    tail = StderrTail()
+    stderr = asyncio.create_task(tail.drain(stderr_pipe))
     try:
         finished = False
         async for event in events(stdout):
@@ -108,7 +132,8 @@ async def followed(
         # Let the CLI exit on its own once it's done, so it can save its session.
         status = await process.wait()
         if not finished:
-            raise crash(status, (await stderr).decode(errors="replace").strip())
+            await stderr
+            raise crash(status, tail.read())
     finally:
         stderr.cancel()
 

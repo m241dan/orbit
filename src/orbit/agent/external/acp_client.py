@@ -9,10 +9,8 @@ from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Any, Self
 
+from orbit.agent.external.cli_turns import StderrTail
 from orbit.execution.cancelling import stop
-
-# How much of the end of the agent's stderr a connection keeps.
-STDERR_TAIL = 64 * 1024
 
 
 class AcpError(Exception):
@@ -89,7 +87,7 @@ class AcpConnection:
         # The agent's notifications, then None once its stdout has ended.
         self._notifications: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._closed = False
-        self._stderr_tail = b""
+        self._stderr_tail = StderrTail()
 
     @classmethod
     @contextlib.asynccontextmanager
@@ -99,7 +97,7 @@ class AcpConnection:
         assert process.stdin and process.stdout
         connection = cls(process.stdin, process.stdout)
         reader = asyncio.create_task(connection._read())
-        drain = asyncio.create_task(connection._drain(process.stderr))
+        drain = asyncio.create_task(connection._stderr_tail.drain(process.stderr))
         try:
             yield connection
         finally:
@@ -111,7 +109,7 @@ class AcpConnection:
     def read_stderr(self) -> str:
         """The last of what the agent has written to its stderr, at most :data:`STDERR_TAIL`
         bytes of it, decoded and stripped; empty when its stderr isn't piped."""
-        return self._stderr_tail.decode(errors="replace").strip()
+        return self._stderr_tail.read()
 
     async def request(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         """The ``result`` of the agent's response to the request ``method`` with ``params``.
@@ -193,14 +191,6 @@ class AcpConnection:
                     await self._route(message)
         finally:
             self._close()
-
-    async def _drain(self, stderr: asyncio.StreamReader | None) -> None:
-        """Read ``stderr`` until it ends, keeping only its tail, so the agent never blocks
-        writing to it."""
-        if stderr is None:
-            return
-        while chunk := await stderr.read(STDERR_TAIL):
-            self._stderr_tail = (self._stderr_tail + chunk)[-STDERR_TAIL:]
 
     async def _route(self, message: dict[str, Any]) -> None:
         """Queue a notification, settle the request a response answers, or answer the agent's

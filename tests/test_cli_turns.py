@@ -12,9 +12,11 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.external.cli_turns import (
+    STDERR_TAIL,
     CliCommand,
     Conversations,
     Crashed,
+    StderrTail,
     crashed,
     followed,
     started,
@@ -102,6 +104,48 @@ async def test_a_crash_is_what_the_runner_makes_of_its_status_and_stderr(tmp_pat
             [event async for event in followed(process, said, unreachable)]
 
 
+async def test_a_crash_carries_only_the_tail_of_a_stderr_longer_than_the_bound(
+    tmp_path: Path,
+) -> None:
+    code = (
+        "import sys; sys.stderr.write('x' * (4 << 20)); sys.stderr.write('the end\\n'); sys.exit(1)"
+    )
+    with pytest.raises(Crashed) as raised:
+        await turn(python(tmp_path, code))
+    message = str(raised.value)
+    assert message.endswith("the end")
+    assert len(message.encode()) == STDERR_TAIL - 1  # Less the newline stripped.
+
+
+# The stderr tail
+
+
+def fed(data: bytes) -> asyncio.StreamReader:
+    """A reader that carries ``data``, then ends."""
+    reader = asyncio.StreamReader()
+    reader.feed_data(data)
+    reader.feed_eof()
+    return reader
+
+
+async def test_a_stderr_tail_keeps_the_last_bytes_within_its_bound() -> None:
+    tail = StderrTail(limit=4)
+    await tail.drain(fed(b"  abcdefgh  "))
+    assert tail.read() == "gh"
+
+
+async def test_a_stderr_tail_shorter_than_its_bound_keeps_it_all_stripped() -> None:
+    tail = StderrTail(limit=64)
+    await tail.drain(fed(b"  Bad \xff key\n"))
+    assert tail.read() == "Bad \ufffd key"
+
+
+async def test_a_stderr_tail_of_no_reader_is_empty() -> None:
+    tail = StderrTail()
+    await tail.drain(None)
+    assert tail.read() == ""
+
+
 # Starting a turn's CLI
 
 
@@ -169,6 +213,19 @@ async def test_cancelling_a_turn_stops_its_cli_and_its_stderr_reader(tmp_path: P
         await task
     assert stderr.cancelled()
     assert running.process and running.process.returncode is not None
+
+
+async def test_a_finished_turn_stops_reading_a_stderr_its_cli_left_open(tmp_path: Path) -> None:
+    # The CLI's child keeps its stderr open after the CLI exits.
+    code = (
+        "import subprocess, sys; "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)']); "
+        f"print({END!r})"
+    )
+    before = asyncio.all_tasks()
+    events = await turn(python(tmp_path, code))
+    assert events == [TurnFinished(turn_id="t", reason="completed")]
+    assert asyncio.all_tasks() == before
 
 
 # Conversations

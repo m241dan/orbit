@@ -32,6 +32,9 @@ reported. A turn Claude Code never starts, which it reports as an error result a
 gives no reason, as when the conversation it was to resume is gone, counts as the CLI exiting
 before the turn began, with its stderr as the reason (`No conversation found with session ID: …`);
 a resuming one goes to a fresh conversation instead (see [The planner](../planning/planner.md)).
+Claude Code's stderr is drained while a turn runs, keeping only its last 64 KiB, so a CLI that
+writes megabytes of it never grows orbit's memory; a crash reports that tail, decoded and stripped,
+or the CLI's exit status when it wrote none.
 
 Each assistant message's content blocks become events in their order: text that isn't empty an
 `AssistantMessage`, a tool use a `ToolCallStarted`, and thinking whose text isn't blank a
