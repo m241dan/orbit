@@ -9,7 +9,7 @@ from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.ports import BatchStore
 from orbit.agent.application.workspace_source import WorkspaceSource
 from orbit.agent.domain.batch_file import PathFacts, list_named_paths
-from orbit.agent.domain.batches import check_batch_path, start_batch
+from orbit.agent.domain.batches import check_batch_path, put_batch, start_batch
 from orbit.protocol import BatchesChanged, Event
 from orbit.protocol.batches import BatchSpec, BatchSummary
 
@@ -56,7 +56,7 @@ class Batches:
         async with self._starting:
             batch = start_batch(spec, await self.list_batches(), facts)
             await self._store.save_batch(batch)
-            kept = (*await self.list_batches(), batch)
+            kept = put_batch(await self.list_batches(), batch)
             self._kept = kept
         self._changed(BatchesChanged(batches=kept))
 

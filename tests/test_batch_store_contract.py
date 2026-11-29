@@ -1,13 +1,16 @@
 """The rules every batch store keeps, checked on the fake the other tests use and on the real
 SQLite store alike, so that tests built on the fake hold for the real one."""
 
+import functools
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import BatchStore, ReadFailed
+from orbit.agent.domain.batches import put_batch
 from orbit.agent.external.sqlite_store import SqliteStore
+from orbit.protocol.batches import BatchSummary
 from tests.batch_fakes import FakeBatchStore, progress, summary
 
 
@@ -65,3 +68,13 @@ async def test_a_batch_saved_again_is_replaced_in_its_place(batch_store: BatchSt
     stopped = first.model_copy(update={"state": "stopped"})
     await batch_store.save_batch(stopped)
     assert await batch_store.list_batches() == [stopped, second]
+
+
+async def test_a_store_lists_its_batches_as_put_batch_puts_them(batch_store: BatchStore) -> None:
+    first, second = summary("a", progress("/code/one")), summary("b", progress("/code/two"))
+    saves = (first, second, first.model_copy(update={"state": "stopped"}))
+    for batch in saves:
+        await batch_store.save_batch(batch)
+    none: tuple[BatchSummary, ...] = ()
+    put = functools.reduce(put_batch, saves, none)
+    assert tuple(await batch_store.list_batches()) == put

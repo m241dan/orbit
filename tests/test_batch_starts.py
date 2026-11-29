@@ -61,6 +61,18 @@ async def test_a_batch_started_is_kept_and_told_to_every_connection() -> None:
     assert store.kept == {"bug-sweep": QUEUED}
 
 
+async def test_a_batch_started_beside_one_kept_is_told_after_it() -> None:
+    kept = summary("nightly", progress("/code/three", "running", stage=1, phase=2))
+    plane = serving(FakeBatchStore(kept))
+    starter = await welcomed(plane)
+
+    await say(starter, "start", StartBatch(spec=spec()))
+    told = payloads(taken(starter))
+    await plane.close()
+
+    assert told[0] == BatchesChanged(batches=(kept, QUEUED))
+
+
 async def test_a_connection_greeted_later_finds_the_batch_queued_in_its_catalog() -> None:
     plane = serving(FakeBatchStore())
     await say(await welcomed(plane), "start", StartBatch(spec=spec()))

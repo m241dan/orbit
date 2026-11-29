@@ -37,7 +37,8 @@ Accepted, the batch is kept in the store as a `BatchSummary(name, spec, state, r
 phase, added)`: `queued` at stage 0, phase 0, but for one a batch not `finished` lists already,
 which is `failed` with the reason `in batch <name>`. Then `BatchesChanged(batches)`, every batch
 kept in the order they were started, reaches every connection welcomed, attached or not, and the
-`CommandAccepted` follows.
+`CommandAccepted` follows. The server keeps the list it tells in step with the store by one rule,
+`put_batch`: a batch kept again stays in its place, and a new one goes last.
 
 A batch's `state` is `running`, `stopped` or `finished`; a repository's is `queued`, `waiting`,
 `cloning`, `running`, `stuck`, `done` or `failed`. `added` says whether the batch's own
