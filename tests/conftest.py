@@ -1,7 +1,9 @@
 """Settings for every test."""
 
 import gc
+import logging
 import os
+from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -90,6 +92,16 @@ def orbit_directories(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv(CONFIG_DIR_VARIABLE, str(tmp_path / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
+
+
+@pytest.fixture(autouse=True)
+def orbit_log_handlers() -> Iterator[None]:
+    """Put back orbit's logger's handlers after each test, so the log lines of telemetry a test
+    never closed don't reach the next."""
+    logger = logging.getLogger("orbit")
+    handlers = list(logger.handlers)
+    yield
+    logger.handlers[:] = handlers
 
 
 @pytest.fixture

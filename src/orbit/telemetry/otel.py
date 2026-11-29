@@ -29,6 +29,7 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 
 from orbit.protocol import trace_carrier, with_trace_carrier
 from orbit.telemetry.gauges import OtelGauges
+from orbit.telemetry.log_lines import LogLines, skip_lines
 from orbit.telemetry.metrics import MetricsFromSpans
 from orbit.telemetry.run import FLUSH_SECONDS
 from orbit.tracing import (
@@ -95,7 +96,8 @@ class OtelTelemetry:
     which exports the metrics recorded from them and the :attr:`gauges` registered; ``counts``
     tells how many spans it couldn't export, and :meth:`close` waits at most ``flush_seconds``
     for the spans, metrics and log records not yet exported. Log records go to ``logs``; with
-    none, :meth:`record` records nothing. The values :meth:`hide` names are redacted in log
+    none, :meth:`record` records nothing; with them, orbit's own warning and error log lines
+    are recorded too, until :meth:`close`. The values :meth:`hide` names are redacted in log
     records beside the pipeline's secrets, until :meth:`forget` names them."""
 
     def __init__(
@@ -115,6 +117,9 @@ class OtelTelemetry:
         self._logs = logs
         self._hiding = threading.Lock()  # Records may be made, and values hidden, off the loop.
         self._hidden: dict[str, str] = {}
+        self._lines = LogLines(self.record) if logs is not None else None
+        if self._lines is not None:
+            self._lines.attach()
 
     @property
     def hidden(self) -> dict[str, str]:
@@ -189,6 +194,8 @@ class OtelTelemetry:
         """Export the spans, metrics and log records not yet exported, side by side, waiting at
         most the flush time for all, then shut down, warning of the spans and log records that
         couldn't be exported."""
+        if self._lines is not None:
+            self._lines.detach()
         deadline = time.monotonic() + self._flush_seconds
         flushes = [
             _flushing(self._flush_spans, "spans"),
@@ -197,6 +204,10 @@ class OtelTelemetry:
         ]
         for flushing in flushes:
             flushing.join(max(deadline - time.monotonic(), 0))
+        self._warn_of_drops()
+
+    def _warn_of_drops(self) -> None:
+        """Warn of the spans and log records that couldn't be exported, if any."""
         dropped = self._counts.dropped
         if dropped:
             logger.warning("Telemetry dropped %d spans it couldn't export.", dropped)
@@ -380,7 +391,8 @@ class _CountedLogs(LogRecordExporter):
         self._counts = counts
 
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
-        result = self._exporter.export(batch)
+        with skip_lines():
+            result = self._exporter.export(batch)
         if result is LogRecordExportResult.SUCCESS:
             self._counts.count_exported(len(batch))
         return result

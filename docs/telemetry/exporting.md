@@ -56,6 +56,10 @@ tracebacks; those the conversation already shows aren't noted again, while the r
 failure flagging a workspace served or not as orbit cleans up after another, are noted like any
 warning.
 
+With a log pipeline (`otlp` or `file`, and `content_logs` on), orbit's own warnings and errors are
+also sent as `orbit.log` log records, by `orbit serve` and `orbit chat` alike, while still showing
+where they do above; OpenTelemetry's never are (see [Content logs](content-logs.md)).
+
 The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md) and the
 [agent-analysis telemetry plan](../plans/00058-feature-agent-analysis-telemetry.md) record the
 requirements.

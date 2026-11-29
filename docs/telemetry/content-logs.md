@@ -1,12 +1,13 @@
 ---
 type: concept
 title: Content logs
-description: The orbit.event log record orbit sends for every event it publishes and the orbit.command record for every command it handles, which events are left out, their bodies, attributes and severity, the spans they point at, redaction and cutting, and LogQL to find them in Loki.
+description: The orbit.event log record orbit sends for every event it publishes, the orbit.command record for every command it handles and the orbit.log record for each of its own warnings and errors, which events are left out, their bodies, attributes and severity, the spans they point at, redaction and cutting, and LogQL to find them in Loki.
 covers:
   - src/orbit/agent/application/outbox.py
   - src/orbit/agent/application/content_trace.py
   - src/orbit/agent/application/control_plane.py
   - src/orbit/tracing/redaction.py
+  - src/orbit/telemetry/log_lines.py
 ---
 
 # Content logs
@@ -87,6 +88,29 @@ remote server sends none, as the server sends them.
 | `orbit.client` | the client that sent it |
 | `orbit.command.outcome` | `accepted` or `refused` |
 | `orbit.command.code` | a refused command's code, such as `busy` |
+
+## Orbit's own log lines
+
+Each line orbit logs at WARNING or above, on the `orbit` logger or one under it, is sent too, so
+whoever analyses orbit's agents sees orbit's own failures beside them. They're sent by whichever
+process logs them: `orbit serve`, and `orbit chat` with its own backend or joined to a remote one,
+whose lines are its own. They still show where they did (stderr, and the chat's notes and the
+lines it prints after closing; see [Exporting and warnings](exporting.md)). Info and debug lines
+are never sent, nor are the `opentelemetry` logger's, nor anything logged while records are
+exported or a line is being sent, so a failing export can't loop. The handler (`LogLines`) is
+attached to the `orbit` logger when the log pipeline starts and removed when telemetry closes,
+before the pipeline shuts down; with no log pipeline none is attached.
+
+- **Name**: `orbit.log`.
+- **Body**: `{"message": …}`, the line's formatted message, with `"exception"`, its formatted
+  traceback, when it has one; redacted and cut like every record.
+- **Parent**: orbit's current span where the line is logged.
+- **Severity**: `WARN` for WARNING, `ERROR` for ERROR and CRITICAL.
+- **Attributes**: `orbit.logger`, the logger's name, such as `orbit.agent.external.git`.
+
+```logql
+{service_name="orbit"} | orbit_logger=~"orbit.*" | severity_text="ERROR"
+```
 
 ## Redaction and size
 
