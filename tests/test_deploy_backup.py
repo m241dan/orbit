@@ -286,6 +286,16 @@ def test_seven_backups_are_kept_by_default(sandbox: Path) -> None:
     assert len(list(backups.iterdir())) == 7
 
 
+def test_a_zero_padded_keep_counts_in_decimal(sandbox: Path) -> None:
+    backups = sandbox / "home" / "orbit-backups"
+    for day in range(1, 10):
+        (backups / f"202001{day:02}T000000").mkdir(parents=True)
+    run = run_backup(sandbox, stack=Stack(keep="08"))
+    assert run.status == 0, run.output
+    assert sorted(path.name for path in backups.iterdir())[0] == "20200103T000000"
+    assert len(list(backups.iterdir())) == 8
+
+
 def test_keeping_zero_backups_keeps_them_all(sandbox: Path) -> None:
     backups = sandbox / "home" / "orbit-backups"
     make_old_backups(backups)
