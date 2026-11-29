@@ -20,11 +20,7 @@ from typing import Literal
 from orbit.agent.application.ports import StepRunner
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.domain.agents import Agent
-from orbit.agent.domain.shell_commands import (
-    SHELL_COMMAND_ARGUMENT,
-    SHELL_TOOLS,
-    find_shell_program,
-)
+from orbit.agent.domain.shell_commands import find_tool_program
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
     AgentExitReason,
@@ -102,10 +98,7 @@ class _Call:
 def name_program(started: ToolCallStarted) -> dict[str, AttributeValue]:
     """The attributes naming the program the shell command ``started`` runs, if it calls a shell
     tool with a command whose program is found; nothing else of its arguments."""
-    command = started.arguments.get(SHELL_COMMAND_ARGUMENT)
-    if started.name not in SHELL_TOOLS or not isinstance(command, str):
-        return {}
-    program = find_shell_program(command)
+    program = find_tool_program(started.name, started.arguments)
     return {} if program is None else {TOOL_PROGRAM: program}
 
 

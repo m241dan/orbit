@@ -1,8 +1,11 @@
-"""The program a shell command runs first, as shell tool calls' spans name it."""
+"""The program a shell command runs first, and the program a tool call runs, as shell tool calls'
+spans name it."""
+
+from collections.abc import Mapping
 
 import pytest
 
-from orbit.agent.domain.shell_commands import find_shell_program
+from orbit.agent.domain.shell_commands import find_shell_program, find_tool_program
 
 
 @pytest.mark.parametrize(
@@ -36,3 +39,23 @@ def test_shell_program_of_a_long_heredoc_reads_only_its_leading_words() -> None:
     command = "cat > f <<'EOF'\n" + "x" * 100_000 + ' "unterminated\nEOF'
 
     assert find_shell_program(command) == "cat"
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "program"),
+    [
+        ("Bash", {"command": "FOO=1 uv run pytest"}, "uv"),
+        ("PowerShell", {"command": "git status"}, "git"),
+        ("Run Command", {"command": "ls -la"}, "ls"),
+        ("Bash", {"command": "'my tool'"}, None),
+        ("Edit", {"command": "git status"}, None),
+        ("Bash", {}, None),
+        ("Bash", {"cmd": "git status"}, None),
+        ("Bash", {"command": ["git", "status"]}, None),
+        ("Bash", {"command": 3}, None),
+    ],
+)
+def test_tool_program_is_found_only_for_a_shell_tool_with_a_string_command(
+    name: str, arguments: Mapping[str, object], program: str | None
+) -> None:
+    assert find_tool_program(name, arguments) == program

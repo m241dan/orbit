@@ -4,14 +4,14 @@ decisions 20 and 29)."""
 
 import re
 import shlex
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
-SHELL_TOOLS = frozenset({"Bash", "PowerShell", "Run Command"})
+_SHELL_TOOLS = frozenset({"Bash", "PowerShell", "Run Command"})
 """The tools that run a shell command, given in their ``command`` argument: Claude's ``Bash`` and
 ``PowerShell``, and Kiro's ``Run Command``, which its ACP updates name by their title, with no
 ``_meta.kiro.toolName``, as the recorded ``tests/fixtures/kiro/acp/shell.jsonl`` shows."""
 
-SHELL_COMMAND_ARGUMENT = "command"
+_SHELL_COMMAND_ARGUMENT = "command"
 
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
@@ -22,6 +22,16 @@ travels on a span."""
 _PATH = re.compile(r"[^\s;&|<>()$`'\"]*")
 """A path to a program, whose directories hold no whitespace or shell syntax, so a quoted script
 can't pass for a program by the name after its last slash."""
+
+
+def find_tool_program(name: str, arguments: Mapping[str, object]) -> str | None:
+    """The program a call to the tool ``name`` with ``arguments`` runs first, when the tool runs a
+    shell command and its ``command`` argument is a string whose program is found; ``None`` for
+    any other tool or call."""
+    command = arguments.get(_SHELL_COMMAND_ARGUMENT)
+    if name not in _SHELL_TOOLS or not isinstance(command, str):
+        return None
+    return find_shell_program(command)
 
 
 def find_shell_program(command: str) -> str | None:
