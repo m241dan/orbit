@@ -13,6 +13,7 @@ from orbit.protocol.commands import Command
 from orbit.protocol.events import (
     AgentsChanged,
     BatchesChanged,
+    BatchFinished,
     Catalog,
     DirectoryListing,
     Event,
@@ -34,6 +35,7 @@ SESSIONLESS_EVENTS: tuple[type[Event], ...] = (
     SessionStateChanged,
     WorkspaceCloning,
     BatchesChanged,
+    BatchFinished,
     AgentsChanged,
     UsageTotals,
     DirectoryListing,
@@ -61,6 +63,7 @@ CONTROL_PLANE_EVENTS: tuple[type[Event], ...] = (
     UsageChanged,
     WorkspaceCloning,
     BatchesChanged,
+    BatchFinished,
     AgentsChanged,
     UsageTotals,
     DirectoryListing,

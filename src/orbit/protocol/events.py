@@ -815,6 +815,18 @@ class BatchesChanged(_Message):
     batches: tuple[BatchSummary, ...]
 
 
+class BatchFinished(_Message):
+    """The batch ``name`` became ``finished``, with ``done``, ``stuck`` and ``failed``
+    repositories; sent once each time it does, so a batch that runs again and finishes again
+    is told again. A control-plane event, sent to every connection welcomed and never logged."""
+
+    type: Literal["batch_finished"] = "batch_finished"
+    name: str
+    done: int = Field(ge=0)
+    stuck: int = Field(ge=0)
+    failed: int = Field(ge=0)
+
+
 class AgentRef(_Message):
     """Agent ``agent_id``, running in the ``role`` on task ``task_id``, in the session
     ``session`` of the workspace ``workspace``."""
@@ -966,6 +978,7 @@ Event = Annotated[
     | Catalog
     | WorkspaceCloning
     | BatchesChanged
+    | BatchFinished
     | AgentsChanged
     | UsageTotals
     | DirectoryListing

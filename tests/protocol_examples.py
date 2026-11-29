@@ -28,6 +28,7 @@ from orbit.protocol import (
     Attach,
     AutoEnded,
     BatchesChanged,
+    BatchFinished,
     BusyChanged,
     CancelAgent,
     CancelTurn,
@@ -500,6 +501,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(BatchesChanged(batches=(BATCH,))),
+    event(BatchFinished(name="bug-sweep", done=90, stuck=7, failed=3)),
     event(
         WorkspaceCloning(
             url="git@github.com:o/orbit.git", name="orbit", phase="Receiving objects", percent=42

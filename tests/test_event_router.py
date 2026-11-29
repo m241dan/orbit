@@ -14,6 +14,7 @@ from orbit.protocol import (
     ApprovalRequested,
     AutoEnded,
     BatchesChanged,
+    BatchFinished,
     Catalog,
     CommandRefused,
     ConsultationAnswered,
@@ -235,6 +236,16 @@ def test_the_auto_depths_goal_ended_shows_a_toast_then_rings_the_bell() -> None:
         "toast",
         "bell",
     ]
+
+
+def test_a_batch_finished_shows_its_toast_then_rings_the_bell_whatever_session_is_viewed() -> None:
+    event = BatchFinished(name="[b]sweep", done=2, stuck=0, failed=1)
+    calls = calls_of(event)
+
+    assert routed(event) == [*TRACKED, "toast", "bell"]
+    calls.toast.assert_called_once_with(
+        "Batch [b]sweep finished: 2 done, 0 stuck, 1 failed.", "warning"
+    )
 
 
 def test_consultations_reach_the_feed() -> None:

@@ -16,6 +16,7 @@ from orbit.protocol import (
     ApprovalRequested,
     AutoEnded,
     BatchesChanged,
+    BatchFinished,
     BusyChanged,
     BusyLane,
     Catalog,
@@ -53,7 +54,8 @@ from orbit.protocol import (
     WorkspaceCloning,
 )
 from orbit.tui.view.approvals import HeldDecision, HeldRequest
-from orbit.tui.view.auto_end import ToastSeverity, word_auto_ended
+from orbit.tui.view.auto_end import Toast, ToastSeverity, word_auto_ended
+from orbit.tui.view.batch_end import word_batch_finished
 from orbit.tui.view.commands import CommandDesk
 from orbit.tui.view.events import (
     ANSWER_EVENTS,
@@ -237,7 +239,7 @@ class AppHooks:
     ``leave_closed_detail`` once the conversation's detail pane closed, to
     ``unfocus_task_list`` if it has the focus, to ``refresh_keys`` shown, as the holds on
     merges change, and to show a ``toast`` and ring the terminal ``bell``, as the auto depth's
-    goal ends."""
+    goal ends or a batch finishes."""
 
     label_triggers: Callable[[dict[str, str | None]], None]
     leave_closed_detail: Callable[[], None]
@@ -387,12 +389,10 @@ class EventRouter:
         elif isinstance(event, ConversationReset):
             self._handlers.feed.append(*reset_entry(event.agent), event.agent)
         else:
-            self._announce_auto_ended(event)
+            self._announce(word_auto_ended(event))
 
-    def _announce_auto_ended(self, event: AutoEnded) -> None:
-        """Show the toast saying the auto depth's goal ended as ``event`` says, and ring the
-        bell once."""
-        toast = word_auto_ended(event)
+    def _announce(self, toast: Toast) -> None:
+        """Show ``toast``, and ring the bell once."""
         self._hooks.toast(toast.message, toast.severity)
         self._hooks.bell()
 
@@ -476,6 +476,7 @@ class EventRouter:
                 AgentsChanged()
                 | UsageTotals()
                 | BatchesChanged()
+                | BatchFinished()
                 | DirectoryListing()
                 | ReportsListed()
                 | ReportShown()
@@ -512,8 +513,9 @@ class EventRouter:
     ) -> None:
         """Show the agents running across workspaces in the workspace picker, the server's
         directories in its explorer, the reports asked for in their list, and the consultations
-        and the agents' calls held for approval in their modal; nothing shows what turns cost
-        across them, nor the batches yet."""
+        and the agents' calls held for approval in their modal, and tell the user a batch
+        finished, with a toast and the bell, whatever session is viewed; nothing shows what
+        turns cost across them, nor the batches yet."""
         if isinstance(event, AgentsChanged):
             self._handlers.navigation.follow_agents(event)
         elif isinstance(event, DirectoryListing):
@@ -522,6 +524,8 @@ class EventRouter:
             self._handlers.reports.follow(event)
         elif isinstance(event, ApprovalEvent):
             self._follow_approval(event)
+        elif isinstance(event, BatchFinished):
+            self._announce(word_batch_finished(event))
 
     def _follow_agents(self, event: Event) -> None:
         panes = self._panes

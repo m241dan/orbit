@@ -49,7 +49,7 @@ An event travels in an `EventEnvelope`:
   store, while it's halted, reserves the block once it resumes.
 - `session`: the session the event belongs to. The event's type decides it: the types in
   `SESSIONLESS_EVENTS` (`UsageChanged`, `Catalog`, `SessionStateChanged`, `WorkspaceCloning`,
-  `BatchesChanged`, `AgentsChanged`, `UsageTotals`, `DirectoryListing`, `ReportsListed` and `ReportShown`)
+  `BatchesChanged`, `BatchFinished`, `AgentsChanged`, `UsageTotals`, `DirectoryListing`, `ReportsListed` and `ReportShown`)
   belong to no session, carry `null` and are never logged, and every other event carries the
   open session's id, but for the answers to a connection viewing another session (its
   `Snapshot`, `CommandAccepted` and `CommandRefused`), which carry that session's id and are
@@ -60,7 +60,8 @@ An event travels in an `EventEnvelope`:
   [The handshake](handshake.md)).
 - `workspace`: the id of the workspace the event belongs to, but for the control plane's own
   events, the types in `CONTROL_PLANE_EVENTS` (`Welcome`, `Catalog`, `UsageChanged`,
-  `WorkspaceCloning`, `BatchesChanged`, `AgentsChanged`, `UsageTotals` and `DirectoryListing`),
+  `WorkspaceCloning`, `BatchesChanged`, `BatchFinished`, `AgentsChanged`, `UsageTotals` and
+  `DirectoryListing`),
   which carry
   `null`, as does the `ErrorOccurred` telling of a failed clone (see
   [Workspaces](workspaces.md)), whose `session` is `null` too.

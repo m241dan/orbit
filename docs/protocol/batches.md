@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches on the wire
-description: StartBatch, StopBatch, ResumeBatch, DeleteBatch, BatchesChanged and the Catalog's batches, the messages a frontend starts, stops, resumes and deletes a batch and follows the server's batches with.
+description: StartBatch, StopBatch, ResumeBatch, DeleteBatch, BatchesChanged, BatchFinished and the Catalog's batches, the messages a frontend starts, stops, resumes and deletes a batch and follows the server's batches with.
 covers:
   - src/orbit/protocol/batches.py
   - src/orbit/agent/application/batches.py
@@ -49,6 +49,17 @@ repositories dropped, and those kept though the spec no longer names them, as th
 it's `null` for a batch started anew, and a peer that doesn't know it drops it. The server keeps
 the list it tells in step with the store by one rule,
 `put_batch`: a batch kept again stays in its place, and a new one goes last.
+
+Each time a change makes a batch `finished`, every repository `done`, `stuck` or `failed`,
+`BatchFinished(name, done, stuck, failed)` follows that change's `BatchesChanged` to every
+connection welcomed, attached or not, counting the batch's repositories in each state. It's a
+control-plane event, its envelope's `workspace` and `session` `null`, never logged, and sent once
+each time the batch becomes `finished`: a batch that runs again and finishes again is told
+again, and one finished already, or carried on finished after a restart, isn't.
+
+```json
+{"workspace":null,"traceparent":null,"tracestate":null,"seq":42,"session":null,"payload":{"type":"batch_finished","name":"bug-sweep","done":90,"stuck":7,"failed":3}}
+```
 
 `StopBatch(name, mode)`, `ResumeBatch(name)` and `DeleteBatch(name)` act on the batch kept as
 `name`; each is a control-plane command too, refused `unknown` for a name the server keeps no

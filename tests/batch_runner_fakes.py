@@ -21,11 +21,13 @@ from orbit.protocol import (
     CODER,
     AutoEnded,
     BatchesChanged,
+    BatchFinished,
     Catalog,
     Command,
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
+    Event,
     EventEnvelope,
     Snapshot,
     StartBatch,
@@ -296,7 +298,8 @@ class HeldSleeps:
 class Running:
     """A control plane keeping batches in ``store``, serving ``hosts`` and the workspaces
     ``source`` adds, traced with ``telemetry``, if given, with a connection, once begun, that
-    hears every change to the batches, each noted in ``seen``; the batch runner sleeps with
+    hears every change to the batches, each noted in ``seen``, and every batch finishing, each
+    noted in ``finished``, as :meth:`until` reads them; the batch runner sleeps with
     ``sleep``, if given, or else through ``sleeps``, never on the event loop's clock."""
 
     def __init__(
@@ -318,6 +321,7 @@ class Running:
         self.plane = ControlPlane(hosts, workspaces=source, parts=parts)
         self._watcher: SessionConnection | None = None
         self.seen: list[BatchSummary] = []
+        self.finished: list[BatchFinished] = []
 
     async def begin(self) -> None:
         """Start the control plane, running the batches kept, and greet the watcher."""
@@ -360,12 +364,26 @@ class Running:
         stream = self.watcher.events()
         while True:
             envelope = await asyncio.wait_for(anext(stream), 5)
-            event = envelope.payload
-            if isinstance(event, BatchesChanged):
-                batch = next(each for each in event.batches if each.name == name)
-                self.seen.append(batch)
-                if done(batch):
-                    return batch
+            batch = self._note(envelope.payload, name)
+            if batch is not None and done(batch):
+                return batch
+
+    def _note(self, event: Event, name: str) -> BatchSummary | None:
+        """The batch ``name`` as ``event`` changes it, noted in ``seen``, if it's a
+        ``BatchesChanged``; a ``BatchFinished`` is noted in ``finished``."""
+        if isinstance(event, BatchFinished):
+            self.finished.append(event)
+        if not isinstance(event, BatchesChanged):
+            return None
+        batch = next(each for each in event.batches if each.name == name)
+        self.seen.append(batch)
+        return batch
+
+    def hear_finished(self) -> list[BatchFinished]:
+        """Every batch finishing the watcher has heard of: those :meth:`until` read, then those
+        queued for it since, which are taken."""
+        queued = payloads(taken(self.watcher))
+        return [*self.finished, *(event for event in queued if isinstance(event, BatchFinished))]
 
     def cut_after(self, command: type[Command]) -> None:
         """Have the next connection the batch runner makes end its events once a ``command`` it

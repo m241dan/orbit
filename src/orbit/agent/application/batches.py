@@ -31,6 +31,7 @@ from orbit.agent.domain.batches import (
     find_add_failure,
     find_batch_named,
     find_batch_sessions,
+    find_finish,
     find_repo,
     find_served,
     find_workspace,
@@ -112,7 +113,8 @@ type _Key = tuple[str, str]
 
 class Batches:
     """The batches kept in ``store``, read from it once first asked for, each change told with
-    ``changed`` as a ``BatchesChanged`` holding them all; the paths a batch names are confined
+    ``changed`` as a ``BatchesChanged`` holding them all, followed by a ``BatchFinished`` each
+    time a change makes a batch ``finished``; the paths a batch names are confined
     by ``browsing``, if given, and read by ``workspaces``. One is started at a time, as each
     reads the others across the store's awaits."""
 
@@ -201,11 +203,16 @@ class Batches:
             return batch
 
     async def _keep(self, batch: BatchSummary) -> None:
-        """Save ``batch``, in place of the one of its name if any, and tell every batch."""
+        """Save ``batch``, in place of the one of its name if any, and tell every batch, and
+        then that ``batch`` finished, if keeping it finished it, as :func:`find_finish` says."""
         await self._store.save_batch(batch)
-        kept = put_batch(await self.list_batches(), batch)
+        before = await self.list_batches()
+        kept = put_batch(before, batch)
         self._kept = kept
         self._changed(BatchesChanged(batches=kept))
+        finish = find_finish(before, batch)
+        if finish is not None:
+            self._changed(finish)
 
     async def _read_facts(self, spec: BatchSpec) -> dict[str, PathFacts]:
         """What's at each path ``spec`` names, by the path as it names it, each confined first,

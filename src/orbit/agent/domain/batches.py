@@ -25,6 +25,7 @@ from orbit.protocol import (
     ActivateSession,
     AutoEnded,
     AutoOutcome,
+    BatchFinished,
     CommandAccepted,
     CommandRefused,
     Event,
@@ -326,6 +327,26 @@ def put_batch(kept: Sequence[BatchSummary], batch: BatchSummary) -> tuple[BatchS
     if not any(other.name == batch.name for other in kept):
         return (*kept, batch)
     return tuple(batch if other.name == batch.name else other for other in kept)
+
+
+def find_finish(kept: Sequence[BatchSummary], batch: BatchSummary) -> BatchFinished | None:
+    """The news that ``batch`` finished, counting its repositories ``done``, ``stuck`` and
+    ``failed``, if keeping it in place of the batch of its name among ``kept``, if any, makes it
+    ``finished``; none if it isn't, or the batch kept was already."""
+    if batch.state != "finished" or _is_finished(kept, batch.name):
+        return None
+    states = [repo.state for repo in batch.repos]
+    return BatchFinished(
+        name=batch.name,
+        done=states.count("done"),
+        stuck=states.count("stuck"),
+        failed=states.count("failed"),
+    )
+
+
+def _is_finished(kept: Sequence[BatchSummary], name: str) -> bool:
+    """Whether the batch ``name`` among ``kept`` is ``finished``; not if there's none."""
+    return any(other.name == name and other.state == "finished" for other in kept)
 
 
 def name_batch_session(name: str) -> str:

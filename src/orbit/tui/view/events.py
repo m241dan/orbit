@@ -13,6 +13,7 @@ from orbit.protocol import (
     AssistantMessage,
     AutoEnded,
     BatchesChanged,
+    BatchFinished,
     BusyChanged,
     Catalog,
     CommandAccepted,
@@ -63,11 +64,12 @@ ProgressEvent = (
 """Snapshots of progress: the verification steps', whether review is paused, usage limits, a
 session's state and a clone's progress."""
 
-StreamEvent = AgentsChanged | UsageTotals | DirectoryListing | BatchesChanged
-"""Snapshots of the control-plane stream: the agents running and the usage totals across the
-workspaces, which the TUI doesn't watch; a listing of the server's directories, which the
-workspace picker's explorer asks for; and the batches the server keeps, which the TUI doesn't
-show yet."""
+StreamEvent = AgentsChanged | UsageTotals | DirectoryListing | BatchesChanged | BatchFinished
+"""The control plane's own events: snapshots of the control-plane stream, the agents running
+and the usage totals across the workspaces, which the TUI doesn't watch; a listing of the
+server's directories, which the workspace picker's explorer asks for; the batches the server
+keeps, which the TUI doesn't show yet; and the news that a batch finished, which every TUI
+tells, whatever session it views."""
 
 ConsultationEvent = ConsultationAsked | ConsultationAnswered
 """A consultation asked, or its place in line, and its reply, which the asker hears as a

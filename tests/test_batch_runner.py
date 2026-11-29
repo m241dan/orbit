@@ -27,6 +27,7 @@ from orbit.protocol import (
     ActivateSession,
     AddWorkspace,
     Attach,
+    BatchFinished,
     CommandAccepted,
     DeleteBatch,
     NewSession,
@@ -46,7 +47,7 @@ from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore, progress,
 from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
 from tests.connection_helpers import say, taken
 from tests.loop_quiet import quiet_within
-from tests.plane_fakes import FakeSource
+from tests.plane_fakes import FakeSource, payloads, welcomed
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually_awaited
 
@@ -389,6 +390,27 @@ async def test_a_finished_batch_runs_again_once_a_stuck_repository_is_picked_up(
     assert (again.state, again.repos[0].stage) == ("running", 1)
 
 
+async def test_a_batch_finishing_running_again_and_finishing_again_is_told_finished_twice() -> None:
+    running = Running(AgentSource())
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.end_auto("one", "phase_cap")
+    await running.until(lambda batch: batch.state == "finished")
+    await running.end_auto("one")
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.end_auto("one")
+    await running.until(lambda batch: batch.state == "finished")
+    finished = running.hear_finished()
+    await running.close()
+
+    assert finished == [
+        BatchFinished(name="bug-sweep", done=0, stuck=1, failed=0),
+        BatchFinished(name="bug-sweep", done=1, stuck=0, failed=0),
+    ]
+
+
 async def test_a_failed_clone_a_missing_path_and_a_plain_directory_fail_and_the_others_run() -> (
     None
 ):
@@ -442,6 +464,31 @@ async def test_every_change_is_saved_and_told_until_the_batch_is_finished() -> N
     assert states(finished) == ["done", "stuck", "failed"]
     assert running.store.kept["bug-sweep"] == finished
     assert len(running.seen) == len({batch.model_dump_json() for batch in running.seen})
+
+
+async def test_the_last_repository_settling_tells_every_connection_once_the_batch_finished() -> (
+    None
+):
+    source = AgentSource()
+    source.kinds["/src/gone"] = PathKind.MISSING
+    running = Running(source)
+    await running.begin()
+    other = await welcomed(running.plane)
+    await running.start(spec("/src/one", "/src/two", "/src/gone", stages=1))
+
+    await running.until(lambda batch: states(batch) == ["running", "running", "failed"])
+    await running.end_auto("one")
+    await running.until(lambda batch: states(batch) == ["done", "running", "failed"])
+    in_flight = running.hear_finished()
+    await running.end_auto("two", "nothing_landed")
+    await running.until(lambda batch: batch.state == "finished")
+    finished = running.hear_finished()
+    told = [event for event in payloads(taken(other)) if isinstance(event, BatchFinished)]
+    await running.close()
+
+    assert in_flight == []
+    assert finished == [BatchFinished(name="bug-sweep", done=1, stuck=1, failed=1)]
+    assert told == finished
 
 
 async def test_a_host_refusing_the_stage_has_the_repository_stuck_saying_why() -> None:

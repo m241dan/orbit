@@ -645,6 +645,45 @@
       "title": "AutoEnded",
       "type": "object"
     },
+    "BatchFinished": {
+      "description": "The batch ``name`` became ``finished``, with ``done``, ``stuck`` and ``failed``\nrepositories; sent once each time it does, so a batch that runs again and finishes again\nis told again. A control-plane event, sent to every connection welcomed and never logged.",
+      "properties": {
+        "done": {
+          "minimum": 0,
+          "title": "Done",
+          "type": "integer"
+        },
+        "failed": {
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "stuck": {
+          "minimum": 0,
+          "title": "Stuck",
+          "type": "integer"
+        },
+        "type": {
+          "const": "batch_finished",
+          "default": "batch_finished",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "done",
+        "stuck",
+        "failed",
+        "type"
+      ],
+      "title": "BatchFinished",
+      "type": "object"
+    },
     "BatchSpec": {
       "description": "A batch as its file says it: its ``name``, the entries of its repository list (absolute\npaths on the server's host or URLs), how many repositories run at once (``parallel``), the\nhub's absolute path if any, and its ordered ``stages``.",
       "properties": {
@@ -1658,6 +1697,7 @@
               "approval_requested": "#/$defs/ApprovalRequested",
               "assistant_message": "#/$defs/AssistantMessage",
               "auto_ended": "#/$defs/AutoEnded",
+              "batch_finished": "#/$defs/BatchFinished",
               "batches_changed": "#/$defs/BatchesChanged",
               "busy_changed": "#/$defs/BusyChanged",
               "catalog": "#/$defs/Catalog",
@@ -1848,6 +1888,9 @@
             },
             {
               "$ref": "#/$defs/BatchesChanged"
+            },
+            {
+              "$ref": "#/$defs/BatchFinished"
             },
             {
               "$ref": "#/$defs/AgentsChanged"

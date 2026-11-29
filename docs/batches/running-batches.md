@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Running batches
-description: Starting a batch on orbit serve, how the batch runner runs each repository's stages in its batch session, stopping, resuming and deleting a batch, carrying on after a restart, the states and when they change, and orbit batch status and --follow.
+description: Starting a batch on orbit serve, how the batch runner runs each repository's stages in its batch session, the toast every TUI shows as a batch finishes, stopping, resuming and deleting a batch, carrying on after a restart, the states and when they change, and orbit batch status and --follow.
 covers:
   - src/orbit/cli/batch.py
   - src/orbit/agent/application/batch_frontend.py
@@ -11,6 +11,7 @@ covers:
   - src/orbit/agent/application/batches.py
   - src/orbit/agent/domain/batches.py
   - src/orbit/agent/external/sqlite_batches.py
+  - src/orbit/tui/view/batch_end.py
 ---
 
 # Running batches
@@ -163,6 +164,19 @@ steer it as in `auto`, and usage limits and outages pause each session as they d
 **Finishing.** Once every repository is `done`, `stuck` or `failed`, the batch is `finished`,
 and its sessions are kept. A finished batch whose stuck repository is picked up again is
 `running` again until every repository is settled once more.
+
+**Telling every TUI.** Each time a batch becomes `finished`, the server tells every connection
+welcomed, attached to a workspace or not and whatever session it views, a `BatchFinished(name,
+done, stuck, failed)` counting its repositories, once, after the `BatchesChanged` that shows it
+finished (see [Batches on the wire](../protocol/batches.md)). Nothing is sent while any
+repository is in flight or queued; a batch that runs again, as when a stuck repository is picked
+up or an update gives it more to do, and finishes again is told again. `Batches` sends it as it
+keeps the change, as the Domain rule `find_finish` says, so a batch finished at once as it starts
+is told too. Every TUI, read-only ones included, shows a toast and rings the terminal bell once:
+`Batch bug-sweep finished: 90 done, 7 stuck, 3 failed.`, as news when none is stuck or failed and
+as a warning otherwise, the name shown as written, never as markup (`word_batch_finished` in
+`orbit.tui.view.batch_end`). A batch session's own `AutoEnded` still toasts in the TUIs viewing
+that session (see [The auto depth](../planning/auto-depth.md)).
 
 **Losing the batch session.** A `running` repository is `stuck` when its batch session can no
 longer run its stage: `stuck: depth changed` when you set its planner's depth to anything but
