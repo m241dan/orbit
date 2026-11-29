@@ -26,7 +26,8 @@ from orbit.cli.errors import _exit_on
 from orbit.cli.joining import joined_client, joining_for
 from orbit.cli.options import ConfigDirOption, StateDirOption
 from orbit.cli.overview import _find_running_orbit
-from orbit.headless.batch_run import Failed, read_batches, start_batch
+from orbit.headless.batch_progress import Failed
+from orbit.headless.batch_run import read_batches, start_batch
 from orbit.headless.batch_status import (
     find_batch,
     word_batch_detail,

@@ -4,19 +4,13 @@ it refuses, its link fails or its events end."""
 
 from collections.abc import AsyncIterator, Sequence
 
-from orbit.headless.batch_run import (
-    CLOSED,
-    HELLO_ID,
-    START_ID,
-    Failed,
-    Started,
-    read_batches,
-    start_batch,
-)
+from orbit.headless.batch_progress import CLOSED, HELLO_ID, START_ID, Failed, Started
+from orbit.headless.batch_run import read_batches, start_batch
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
     CommandAccepted,
+    CommandRefused,
     Event,
     EventEnvelope,
     Hello,
@@ -92,11 +86,21 @@ async def test_a_link_failing_for_good_fails_it_and_one_retried_doesnt() -> None
 async def test_answers_to_other_commands_are_passed_over() -> None:
     connection = FakeConnection()
     connection.answers[StartBatch] = lambda command_id: (
-        CommandAccepted(command_id="other"),
+        CommandRefused(command_id="other", code=BUSY, message="Not this one."),
         CommandAccepted(command_id=command_id),
     )
     outcome = await start_batch(connection, connection, CLIENT, spec())
     assert outcome == Started()
+
+
+async def test_an_acceptance_of_another_command_is_passed_over() -> None:
+    connection = FakeConnection()
+    connection.answers[StartBatch] = lambda command_id: (
+        CommandAccepted(command_id="other"),
+        CommandRefused(command_id=command_id, code=BUSY, message="Busy."),
+    )
+    outcome = await start_batch(connection, connection, CLIENT, spec())
+    assert outcome == Failed("Busy.")
 
 
 async def test_a_command_that_cant_be_sent_fails_it() -> None:

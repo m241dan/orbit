@@ -1,0 +1,93 @@
+"""What ``orbit batch`` makes of the control plane's events: the catalog its greeting waits for,
+the answer to its ``StartBatch``, refusals of its own commands only, and links failing for good."""
+
+from orbit.headless.batch_progress import (
+    CLOSED,
+    HELLO_ID,
+    START_ID,
+    Failed,
+    Started,
+    fail_link,
+    pick_answer,
+    pick_catalog,
+    pick_item,
+    pick_refusal,
+)
+from orbit.protocol import (
+    BUSY,
+    INCOMPATIBLE,
+    CommandAccepted,
+    CommandRefused,
+    Connected,
+    EventEnvelope,
+    Reconnecting,
+    TokenRefused,
+    Welcome,
+)
+from tests.overview_fakes import catalog
+
+
+def refused(command_id: str, message: str = "No.") -> CommandRefused:
+    """A refusal, coded busy, of the command sent as ``command_id``, saying ``message``."""
+    return CommandRefused(command_id=command_id, code=BUSY, message=message)
+
+
+def test_a_catalog_is_what_the_greeting_waits_for() -> None:
+    kept = catalog()
+    assert pick_catalog(kept) == kept
+
+
+def test_the_greeting_refused_fails_with_the_message() -> None:
+    assert pick_catalog(refused(HELLO_ID, "Speak version 3.")) == Failed("Speak version 3.")
+
+
+def test_the_greeting_passes_over_answers_to_other_commands() -> None:
+    assert pick_catalog(refused("other")) is None
+    assert pick_catalog(Welcome(command_id=HELLO_ID, server_version="1.0")) is None
+
+
+def test_the_batch_accepted_is_started() -> None:
+    assert pick_answer(CommandAccepted(command_id=START_ID)) == Started()
+
+
+def test_the_batch_refused_fails_with_the_message() -> None:
+    assert pick_answer(refused(START_ID, "Busy.")) == Failed("Busy.")
+
+
+def test_answers_to_other_commands_contradicting_the_real_one_are_passed_over() -> None:
+    assert pick_answer(refused("other")) is None
+    assert pick_answer(CommandAccepted(command_id="other")) is None
+    assert pick_answer(refused(HELLO_ID)) is None
+    assert pick_answer(CommandAccepted(command_id=HELLO_ID)) is None
+
+
+def test_a_refusal_loses_its_control_characters() -> None:
+    event = CommandRefused(command_id=START_ID, code=INCOMPATIBLE, message="A \x1b[1mx exists.")
+    assert pick_refusal(event, START_ID) == Failed("A [1mx exists.")
+
+
+def test_a_refusal_of_another_command_is_none() -> None:
+    assert pick_refusal(refused("other"), START_ID) is None
+
+
+def test_a_link_up_or_retried_fails_nothing() -> None:
+    assert fail_link(Connected(url="wss://orbit")) is None
+    assert fail_link(Reconnecting(url="wss://orbit", since=0.0)) is None
+
+
+def test_a_link_failing_for_good_fails_with_its_reason() -> None:
+    assert fail_link(TokenRefused(message="Turned away.")) == Failed("Turned away.")
+
+
+def test_the_events_ending_fail_with_closed() -> None:
+    assert pick_item(None, pick_answer) == Failed(CLOSED)
+
+
+def test_an_event_is_what_the_pick_makes_of_it() -> None:
+    envelope = EventEnvelope(seq=1, payload=CommandAccepted(command_id=START_ID))
+    assert pick_item(envelope, pick_answer) == Started()
+
+
+def test_a_link_moving_is_what_its_failure_makes_of_it() -> None:
+    assert pick_item(TokenRefused(message="Turned away."), pick_answer) == Failed("Turned away.")
+    assert pick_item(Reconnecting(url="wss://orbit", since=0.0), pick_answer) is None

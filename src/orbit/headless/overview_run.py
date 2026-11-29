@@ -60,7 +60,7 @@ async def write_overview(connection: Connection, run: OverviewRun) -> Outcome:
     if run.link is not None:
         run.link.watch(items.put_nowait)
     helpers = (
-        asyncio.create_task(_pump_events(connection, items)),
+        asyncio.create_task(pump_events(connection, items.put_nowait)),
         asyncio.create_task(_pass_interrupt(run.interrupted, items)),
     )
     try:
@@ -96,17 +96,17 @@ async def _carry_out(connection: Connection, say: Callable[[str], None], step: N
         await connection.send(CommandEnvelope(command_id=name_command(command), payload=command))
 
 
-async def _pump_events(connection: Connection, items: asyncio.Queue[Item]) -> None:
-    """Put each event ``connection`` brings in ``items``, then ``None`` once they end, however
+async def pump_events(connection: Connection, put: Callable[[EventEnvelope | None], None]) -> None:
+    """Put each event ``connection`` brings with ``put``, then ``None`` once they end, however
     they do."""
     # An event that can't be read ends the link too, which reports it, saying why.
     try:
         async for envelope in connection.events():
-            items.put_nowait(envelope)
+            put(envelope)
     except ProtocolError:
         pass
     finally:
-        items.put_nowait(None)
+        put(None)
 
 
 async def _pass_interrupt(interrupted: asyncio.Event, items: asyncio.Queue[Item]) -> None:

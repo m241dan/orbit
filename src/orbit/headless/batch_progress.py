@@ -1,0 +1,74 @@
+"""What ``orbit batch`` makes of the control plane's events while it greets it and starts a batch
+or reads the batches: the catalog it waits for, the answer to its ``StartBatch``, and why either
+failed, without the control characters the server's text may hold."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from orbit.headless.overview_progress import word_link_failure
+from orbit.protocol import (
+    Catalog,
+    CommandAccepted,
+    CommandRefused,
+    Event,
+    EventEnvelope,
+    LinkState,
+)
+from orbit.wording import strip_controls
+
+HELLO_ID = "batch-hello"
+START_ID = "batch-start"
+"""The ids ``orbit batch`` sends its ``Hello`` and its ``StartBatch`` with."""
+
+CLOSED = "The connection to orbit closed."
+"""Why a command failed when the control plane's events ended before it was answered."""
+
+type Item = EventEnvelope | LinkState | None
+"""What a command waits on: an event, its link moving, or the end of the events."""
+
+
+@dataclass(frozen=True)
+class Started:
+    """The control plane accepted the batch."""
+
+
+@dataclass(frozen=True)
+class Failed:
+    """The control plane couldn't be asked, or refused, as ``message`` says."""
+
+    message: str
+
+
+def pick_item[T](item: Item, pick: Callable[[Event], T | Failed | None]) -> T | Failed | None:
+    """What ``pick`` makes of ``item``'s event, or why the link or the events ended; none while
+    ``item`` settles nothing."""
+    if item is None:
+        return Failed(CLOSED)
+    return pick(item.payload) if isinstance(item, EventEnvelope) else fail_link(item)
+
+
+def fail_link(link: LinkState) -> Failed | None:
+    """Why the link, now ``link``, failed for good; none while it's up or being retried."""
+    failure = word_link_failure(link)
+    return None if failure is None else Failed(failure)
+
+
+def pick_catalog(event: Event) -> Catalog | Failed | None:
+    """The catalog ``event`` is, or why ``event`` refused the greeting."""
+    if isinstance(event, Catalog):
+        return event
+    return pick_refusal(event, HELLO_ID)
+
+
+def pick_answer(event: Event) -> Started | Failed | None:
+    """Whether ``event`` accepted the batch, or why it refused it."""
+    if isinstance(event, CommandAccepted) and event.command_id == START_ID:
+        return Started()
+    return pick_refusal(event, START_ID)
+
+
+def pick_refusal(event: Event, command_id: str) -> Failed | None:
+    """Why ``event`` refused the command sent as ``command_id``, if it did."""
+    if isinstance(event, CommandRefused) and event.command_id == command_id:
+        return Failed(strip_controls(event.message))
+    return None

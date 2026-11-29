@@ -6,6 +6,7 @@ covers:
   - src/orbit/cli/batch.py
   - src/orbit/headless/batch_run.py
   - src/orbit/headless/batch_status.py
+  - src/orbit/headless/batch_progress.py
   - src/orbit/agent/application/batches.py
   - src/orbit/agent/domain/batches.py
   - src/orbit/agent/external/sqlite_batches.py
