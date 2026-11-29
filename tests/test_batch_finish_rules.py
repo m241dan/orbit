@@ -29,7 +29,9 @@ def test_a_stopped_batch_becoming_finished_tells_it() -> None:
 
 
 def test_a_new_batch_finished_at_once_tells_it() -> None:
-    other = summary("nightly", progress("/code/five"))
+    other = summary("nightly", progress("/code/five", "done")).model_copy(
+        update={"state": "finished"}
+    )
 
     assert find_finish((other,), batch("finished")) is not None
 

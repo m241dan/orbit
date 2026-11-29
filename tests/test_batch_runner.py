@@ -27,9 +27,11 @@ from orbit.protocol import (
     ActivateSession,
     AddWorkspace,
     Attach,
+    BatchesChanged,
     BatchFinished,
     CommandAccepted,
     DeleteBatch,
+    Event,
     NewSession,
     OwnershipOffered,
     OwnershipTaken,
@@ -483,12 +485,57 @@ async def test_the_last_repository_settling_tells_every_connection_once_the_batc
     await running.end_auto("two", "nothing_landed")
     await running.until(lambda batch: batch.state == "finished")
     finished = running.hear_finished()
-    told = [event for event in payloads(taken(other)) if isinstance(event, BatchFinished)]
+    heard = payloads(taken(other))
+    told = [event for event in heard if isinstance(event, BatchFinished)]
     await running.close()
 
     assert in_flight == []
     assert finished == [BatchFinished(name="bug-sweep", done=1, stuck=1, failed=1)]
     assert told == finished
+    assert heard.index(told[0]) > _find_finished_change(heard)
+
+
+def _find_finished_change(events: list[Event]) -> int:
+    """The index among ``events`` of the first ``BatchesChanged`` with ``bug-sweep``
+    ``finished``."""
+    return next(
+        index
+        for index, event in enumerate(events)
+        if isinstance(event, BatchesChanged)
+        and any(each.name == "bug-sweep" and each.state == "finished" for each in event.batches)
+    )
+
+
+async def test_a_batch_finished_as_it_starts_is_told_finished_once() -> None:
+    nightly = summary("nightly", progress("/src/one")).model_copy(update={"state": "stopped"})
+    running = Running(AgentSource(), FakeBatchStore(nightly))
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    await running.until(lambda batch: batch.state == "finished")
+    await quiet_within(1)
+    finished = running.hear_finished()
+    await running.close()
+
+    assert finished == [BatchFinished(name="bug-sweep", done=0, stuck=0, failed=1)]
+
+
+async def test_a_batch_kept_finished_is_not_told_finished_again_as_others_change() -> None:
+    source = AgentSource()
+    source.kinds["/src/gone"] = PathKind.MISSING
+    nightly = summary("nightly", progress("/src/five", "done")).model_copy(
+        update={"state": "finished"}
+    )
+    running = Running(source, FakeBatchStore(nightly))
+    await running.begin()
+    await running.start(spec("/src/gone"))
+
+    await running.until(lambda batch: batch.state == "finished")
+    await quiet_within(1)
+    finished = running.hear_finished()
+    await running.close()
+
+    assert finished == [BatchFinished(name="bug-sweep", done=0, stuck=0, failed=1)]
 
 
 async def test_a_host_refusing_the_stage_has_the_repository_stuck_saying_why() -> None:
