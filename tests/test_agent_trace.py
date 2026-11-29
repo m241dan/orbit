@@ -7,6 +7,7 @@ import contextvars
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
@@ -333,6 +334,59 @@ async def test_an_agent_the_user_stops_was_killed() -> None:
     [process] = traced.spans(PROCESS_SPAN)
     assert attributes(process)["orbit.agent.exit_reason"] == "killed"
     assert process.status.status_code is StatusCode.UNSET
+
+
+async def test_a_record_naming_a_live_agents_token_arrives_redacted() -> None:
+    traced = Traced()
+
+    async def records_its_token(call: Call) -> TurnEndReason:
+        traced.telemetry.record("orbit.event", "sent agent-token-1")
+        return await claims_done(call)
+
+    session = traced_session(traced, records_its_token, tokens="agent-token")
+    await asyncio.wait_for(run(session), 5)
+
+    [record] = traced.records("orbit.event")
+    assert record.log_record.body == '"sent [redacted:orbit-token]"'
+
+
+@pytest.mark.parametrize("script", [claims_done, ends_in_error, fails])
+async def test_an_agents_token_is_forgotten_once_its_run_ends(script: Script) -> None:
+    traced = Traced()
+    hidden: list[Mapping[str, str]] = []
+
+    async def notes_hidden(call: Call) -> TurnEndReason:
+        hidden.append(traced.telemetry.hidden)
+        return await script(call)
+
+    session = traced_session(traced, notes_hidden)
+    await asyncio.wait_for(run(session), 5)
+
+    traced.close()
+
+    assert hidden == [{"token-1": "orbit-token"}]
+    assert traced.telemetry.hidden == {}
+
+
+async def test_a_stopped_agents_token_is_forgotten() -> None:
+    traced = Traced()
+    working = asyncio.Event()
+
+    async def works_forever(call: Call) -> TurnEndReason:
+        await call("get_task")
+        working.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    session = traced_session(traced, works_forever)
+    await send(session, AddTask(task=TaskSpec(prompt="a")))
+    await send(session, RunTasks())
+    await asyncio.wait_for(working.wait(), 5)
+    await send(session, CancelTurn())
+    await events_until(session, idle())
+    traced.close()
+
+    assert traced.telemetry.hidden == {}
 
 
 async def stopped_while_checking(traced: Traced, script: Script, steps: Steps) -> list[Event]:

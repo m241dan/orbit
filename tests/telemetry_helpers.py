@@ -43,19 +43,19 @@ class Traced:
 
     def spans(self, name: str) -> list[ReadableSpan]:
         """The spans called ``name`` exported, once every span is."""
-        self._close()
+        self.close()
         return [span for span in self.exporter.get_finished_spans() if span.name == name]
 
     def records(self, name: str) -> list[ReadableLogRecord]:
         """The log records called ``name`` exported, once every record is."""
-        self._close()
+        self.close()
         return [
             record
             for record in self.logs.get_finished_logs()
             if record.log_record.event_name == name
         ]
 
-    def _close(self) -> None:
+    def close(self) -> None:
         """Close the telemetry, once, exporting everything left."""
         if not self._closed:
             self._closed = True

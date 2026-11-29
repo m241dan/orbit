@@ -35,6 +35,7 @@ from orbit.tracing import (
     Attributes,
     AttributeValue,
     Carrier,
+    PreparedRecord,
     Severity,
     Span,
     current_span,
@@ -94,7 +95,8 @@ class OtelTelemetry:
     which exports the metrics recorded from them and the :attr:`gauges` registered; ``counts``
     tells how many spans it couldn't export, and :meth:`close` waits at most ``flush_seconds``
     for the spans, metrics and log records not yet exported. Log records go to ``logs``; with
-    none, :meth:`record` records nothing."""
+    none, :meth:`record` records nothing. The values :meth:`hide` names are redacted in log
+    records beside the pipeline's secrets, until :meth:`forget` names them."""
 
     def __init__(
         self,
@@ -111,6 +113,25 @@ class OtelTelemetry:
         self._counts = counts
         self._flush_seconds = flush_seconds
         self._logs = logs
+        self._hiding = threading.Lock()  # Records may be made, and values hidden, off the loop.
+        self._hidden: dict[str, str] = {}
+
+    @property
+    def hidden(self) -> dict[str, str]:
+        """The values log records redact beyond the pipeline's secrets, each mapped to its kind,
+        as they stand now."""
+        with self._hiding:
+            return dict(self._hidden)
+
+    def hide(self, value: str, kind: str) -> None:
+        """Have log records show ``[redacted:<kind>]`` in place of ``value`` from now on."""
+        with self._hiding:
+            self._hidden[value] = kind
+
+    def forget(self, value: str) -> None:
+        """Stop redacting ``value`` in log records; nothing if it wasn't hidden."""
+        with self._hiding:
+            self._hidden.pop(value, None)
 
     @property
     def gauges(self) -> OtelGauges:
@@ -155,13 +176,14 @@ class OtelTelemetry:
         severity: Severity = "info",
         parent: Span | None = None,
     ) -> None:
-        """Emit one log record called ``name`` whose body is ``body`` as JSON, redacted and cut,
-        with ``attributes``, at ``severity``, carrying the trace context of ``parent``, or of
-        orbit's current span; nothing without a log pipeline."""
+        """Emit one log record called ``name`` whose body is ``body`` as JSON, redacted, the
+        hidden values too, and cut, with ``attributes``, at ``severity``, carrying the trace
+        context of ``parent``, or of orbit's current span; nothing without a log pipeline."""
         if self._logs is None:
             return
         context = _context(current_span() if parent is None else parent)
-        self._logs.emit(name, body, attributes or {}, severity, context)
+        record = self._logs.prepare(name, body, attributes or {}, self.hidden)
+        self._logs.emit(record, severity, context)
 
     def close(self) -> None:
         """Export the spans, metrics and log records not yet exported, side by side, waiting at
@@ -297,21 +319,18 @@ class OtelLogs:
         """How many records were emitted but not exported."""
         return self._counts.dropped
 
-    def emit(
-        self,
-        name: str,
-        body: object,
-        attributes: Attributes,
-        severity: Severity,
-        context: Context,
-    ) -> None:
-        """Emit the record called ``name`` with ``body`` as redacted and cut JSON, and
-        ``attributes``, at ``severity`` in ``context``; in its place, an ``orbit.log.oversize``
-        record if it's too large to send."""
+    def prepare(
+        self, name: str, body: object, attributes: Attributes, hidden: Mapping[str, str]
+    ) -> PreparedRecord:
+        """The record called ``name`` with ``body`` as redacted and cut JSON, and ``attributes``,
+        redacting ``hidden``, mapped to their kinds, beside the pipeline's secrets; in its place,
+        an ``orbit.log.oversize`` record if it's too large to send."""
         pipeline = self._pipeline
-        record = prepare_record(
-            name, body, attributes, pipeline.field_limit_bytes, pipeline.secrets
-        )
+        secrets = {**pipeline.secrets, **hidden}
+        return prepare_record(name, body, attributes, pipeline.field_limit_bytes, secrets)
+
+    def emit(self, record: PreparedRecord, severity: Severity, context: Context) -> None:
+        """Emit ``record``, as :meth:`prepare` made it, at ``severity`` in ``context``."""
         self._counts.count_emitted()
         self._logger.emit(
             context=context,

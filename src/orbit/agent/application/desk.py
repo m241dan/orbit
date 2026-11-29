@@ -75,6 +75,9 @@ UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
 # The reply published for a call whose handling was cancelled, so it doesn't look unanswered.
 STOPPED_HANDLING = Reply("Orbit stopped handling this call.", is_error=True)
 
+# The kind log records name in place of an agent's token, redacted while the agent is open.
+TOKEN_KIND = "orbit-token"
+
 _NO_TELEMETRY = NoTelemetry()
 
 
@@ -411,6 +414,7 @@ class AgentDesk:
         answers, given the ``skills`` its task names beyond its role's, none for a conversational
         agent, and showing under ``tab``, that of the trigger that queued its task, if any."""
         agent = self.registry.register(role, task_id, tab)
+        self._tracing.telemetry.hide(agent.token, TOKEN_KIND)
         self._runs[agent.id] = run
         self._delivery.open(agent.id, skills)
         return agent
@@ -442,6 +446,7 @@ class AgentDesk:
 
     def close(self, agent: Agent) -> None:
         self.registry.revoke(agent.id)
+        self._tracing.telemetry.forget(agent.token)
         if self._proxy is not None:
             self._proxy.release(agent.id)
         self._runs.pop(agent.id, None)

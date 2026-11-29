@@ -22,9 +22,12 @@ running its own control plane or joining one), `service.instance.id`, new each s
 `Telemetry.record(name, body, attributes, severity, parent)` emits one log record: its event name
 is `name`, its body `body` as a JSON string, redacted and cut as `log_field_kb` says (see
 [Redacting and cutting telemetry text](redaction.md)), with every OTLP header value orbit sends,
-from the headers file and the environment, redacted as `otlp-header`. Its severity is INFO, WARN
-or ERROR, and it carries the trace and span id of `parent`, or of orbit's current span, so a
-record ties to the span it happened in; outside any span it carries none. A record whose body and
+from the headers file and the environment, redacted as `otlp-header`, and every running agent's
+token redacted as `orbit-token`: the agent desk hides a token with `Telemetry.hide(value, kind)`
+when it opens the agent and forgets it with `Telemetry.forget(value)` when it closes it, however
+the agent's run ends, so only live agents' tokens are held. Its severity is INFO, WARN or ERROR,
+and it carries the trace and span id of `parent`, or of orbit's current span, so a record ties to
+the span it happened in; outside any span it carries none. A record whose body and
 attributes still take over 1 MB serialized (exactly 1 MB is sent whole) is sent instead as
 `orbit.log.oversize`, as Loki would refuse the whole push. It has an empty body, and keeps only
 the attributes that are ids, bools and numbers, and strings of at most 256 bytes in UTF-8, leaving

@@ -98,6 +98,12 @@ class Telemetry(Protocol):
         ``attributes``, at ``severity``, carrying the trace context of ``parent``, or of the
         current span when ``parent`` is ``None``."""
 
+    def hide(self, value: str, kind: str) -> None:
+        """Have log records show ``[redacted:<kind>]`` in place of ``value`` from now on."""
+
+    def forget(self, value: str) -> None:
+        """Stop redacting ``value`` in log records, as :meth:`hide` had them."""
+
 
 class Gauges(Protocol):
     """What reports live values, each gauge read as metrics are collected."""

@@ -42,6 +42,12 @@ class NoTelemetry:
     ) -> None:
         """Record nothing."""
 
+    def hide(self, value: str, kind: str) -> None:
+        """Hide nothing: no log records are recorded."""
+
+    def forget(self, value: str) -> None:
+        """Forget nothing: nothing was hidden."""
+
 
 class NoGauges:
     """Gauges that report nothing, never reading what's registered."""

@@ -163,6 +163,39 @@ def test_known_secrets_and_secret_patterns_are_redacted_in_the_body() -> None:
     ]
 
 
+def test_a_hidden_value_is_redacted_as_its_kind_beside_the_known_secrets() -> None:
+    traced = Traced(secrets={"collector-key-123": "otlp-header"})
+    traced.telemetry.hide("token-abc-123", "orbit-token")
+
+    traced.telemetry.record("orbit.event", ["key collector-key-123", "token token-abc-123"])
+
+    assert _body(_record(traced)) == [
+        "key [redacted:otlp-header]",
+        "token [redacted:orbit-token]",
+    ]
+
+
+def test_a_forgotten_value_is_no_longer_redacted_or_held() -> None:
+    traced = Traced()
+    traced.telemetry.hide("token-abc-123", "orbit-token")
+    traced.telemetry.forget("token-abc-123")
+
+    traced.telemetry.record("orbit.event", "token token-abc-123")
+
+    assert _body(_record(traced)) == "token token-abc-123"
+    assert traced.telemetry.hidden == {}
+
+
+def test_forgetting_a_value_never_hidden_changes_nothing() -> None:
+    traced = Traced()
+    traced.telemetry.hide("token-abc-123", "orbit-token")
+
+    traced.telemetry.forget("token-xyz-789")
+    traced.close()
+
+    assert traced.telemetry.hidden == {"token-abc-123": "orbit-token"}
+
+
 def test_a_record_still_over_a_megabyte_arrives_as_an_oversize_record() -> None:
     traced = Traced(log_field_kb=0)
     body = {f"field{index}": "x" * 300 * KB for index in range(4)}
@@ -252,6 +285,13 @@ def test_without_a_log_pipeline_a_record_records_nothing() -> None:
 
 def test_no_telemetry_records_nothing() -> None:
     NoTelemetry().record("orbit.event", {"text": "hi"}, {"orbit.seq": 3}, "error", NoSpan("x"))
+
+
+def test_no_telemetry_hides_and_forgets_nothing() -> None:
+    telemetry = NoTelemetry()
+
+    telemetry.hide("token-abc-123", "orbit-token")
+    telemetry.forget("token-abc-123")
 
 
 def test_flushing_the_counted_exporter_flushes_the_one_it_counts_for() -> None:
