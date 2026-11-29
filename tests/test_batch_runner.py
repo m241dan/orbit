@@ -31,6 +31,7 @@ from orbit.protocol import (
     DeleteBatch,
     NewSession,
     OwnershipOffered,
+    OwnershipTaken,
     PlannerDepthChanged,
     SendMessage,
     Session,
@@ -468,7 +469,7 @@ async def test_a_batch_session_that_cannot_be_reopened_has_the_repository_stuck(
     assert batch.repos[0].reason == "Can't open \"batch: bug-sweep\": it's open in another orbit."
 
 
-async def test_a_store_failing_as_a_repository_starts_is_logged_and_it_starts_later(
+async def test_a_store_failing_as_a_repository_starts_is_logged_and_it_starts_on_retry(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     running = Running(AgentSource())
@@ -478,11 +479,12 @@ async def test_a_store_failing_as_a_repository_starts_is_logged_and_it_starts_la
     await asyncio.wait_for(_logged(caplog, "Couldn't start a batch's repository"), 5)
 
     running.store.save_fails = None
-    await running.start(spec("/src/two").model_copy(update={"name": "nightly"}))
+    await running.sleeps.wake()
     batch = await running.until(lambda batch: batch.repos[0].state == "running")
     await running.close()
 
     assert batch.repos[0].workspace_id == "one"
+    assert running.sleeps.slept == [RETRY_WAIT]
 
 
 async def test_a_store_failing_as_a_stage_ends_is_logged_and_the_next_end_moves_it_on(
@@ -745,6 +747,51 @@ async def test_a_store_failing_as_a_waiting_repositorys_workspace_frees_starts_i
     await running.close()
 
     assert started.repos[0].reason == ""
+
+
+async def test_a_waiting_repository_started_again_before_its_unsaved_free_is_retried_runs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    host, launcher = batch_host("one")
+    gate = asyncio.Event()
+
+    async def busy(call: Call) -> TurnEndReason:
+        await gate.wait()
+        return "completed"
+
+    launcher.planner_turns = [busy, *launcher.planner_turns]
+    running = Running(AgentSource(), hosts=(host,))
+    saved: list[str] = []
+
+    def note_save(batch: BatchSummary) -> bool:
+        saved.append(batch.repos[0].state)
+        return batch.repos[0].state in {"running", "queued"}
+
+    running.store.fails_for = note_save
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "plan", SendMessage(agent=PLANNER, text="Look around."))
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "waiting")
+
+    running.store.save_fails = "disk I/O error"
+    gate.set()
+    await asyncio.wait_for(_logged(caplog, "Couldn't free a batch's repository"), 5)
+    running.store.save_fails = None
+    restarted = len(saved)
+    await host.outbox.put(OwnershipTaken())
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await quiet_within(0.5)
+    await running.sleeps.wake()
+    await quiet_within(0.5)
+    await user.close()
+    await running.close()
+
+    kept = running.store.kept["bug-sweep"].repos[0]
+    assert (kept.state, kept.workspace_id) == ("running", "one")
+    assert not {"queued", "stuck"} & set(saved[restarted:])
 
 
 async def _end_unsaved(running: Running, caplog: pytest.LogCaptureFixture, *outcomes: str) -> None:
