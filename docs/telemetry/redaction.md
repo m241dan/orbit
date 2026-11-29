@@ -53,5 +53,7 @@ end rather than garbling it. The marker has the same shape as the store's `tool_
 ## Bodies
 
 `prepare_body(value, limit_bytes, secrets, setting)` takes a JSON-able value and redacts, then
-cuts, every string in it, however deeply nested; dict keys, numbers, bools and `None` stay as
-they are. Redacting first means a secret straddling the cut is never half kept.
+cuts, every string in it, however deeply nested in mappings and sequences, so a command's argv
+tuple or a `MappingProxyType` is redacted as a list or dict would be. It returns a tuple for a
+tuple, a dict for any other mapping and a list for any other sequence; dict keys, numbers,
+bools, `None`, `bytes` and `bytearray` stay as they are. Redacting first means a secret straddling the cut is never half kept.

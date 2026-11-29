@@ -6,7 +6,7 @@ Standard library only, like the rest of ``orbit.tracing``.
 
 import re
 from bisect import bisect_left
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from functools import reduce
 from itertools import chain
 
@@ -118,15 +118,25 @@ def _format_size(count: int) -> str:
 def prepare_body(
     value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
 ) -> object:
-    """``value``, a JSON-able value, with every string in it, however deeply nested, redacted as
-    :func:`redact_text` says and then cut as :func:`cut_text` says; dict keys and other values as
-    they are."""
+    """``value``, a JSON-able value, with every string in it, however deeply nested in mappings
+    and sequences, redacted as :func:`redact_text` says and then cut as :func:`cut_text` says; a
+    mapping as a dict, a tuple as a tuple and another sequence as a list; dict keys, bytes and
+    other values as they are."""
     if isinstance(value, str):
         return cut_text(redact_text(value, secrets), limit_bytes, setting)
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         return {
             key: prepare_body(item, limit_bytes, secrets, setting) for key, item in value.items()
         }
-    if isinstance(value, list):
-        return [prepare_body(item, limit_bytes, secrets, setting) for item in value]
+    if isinstance(value, Sequence) and not isinstance(value, bytes | bytearray):
+        return _prepare_sequence(value, limit_bytes, secrets, setting)
     return value
+
+
+def _prepare_sequence(
+    value: Sequence[object], limit_bytes: int, secrets: Mapping[str, str], setting: str
+) -> tuple[object, ...] | list[object]:
+    """``value`` with each item prepared as :func:`prepare_body` says: a tuple for a tuple, else
+    a list."""
+    items = (prepare_body(item, limit_bytes, secrets, setting) for item in value)
+    return tuple(items) if isinstance(value, tuple) else list(items)

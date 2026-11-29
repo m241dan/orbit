@@ -2,6 +2,7 @@
 text cut to its head and tail, and both applied to every string in a JSON-able body."""
 
 import time
+from types import MappingProxyType
 
 import pytest
 
@@ -220,3 +221,37 @@ def test_prepare_body_redacts_a_secret_straddling_the_cut_whole() -> None:
     prepared = prepare_body("y" * 10 + f" {secret} " + "z" * 10, 50, {}, "log_field_kb")
 
     assert prepared == "y" * 10 + " [redacted:anthropic-key] " + "z" * 10
+
+
+def test_prepare_body_redacts_the_strings_in_a_tuple_and_returns_a_tuple() -> None:
+    prepared = prepare_body(("ok", "Authorization: Bearer abc"), 0, {}, "log_field_kb")
+
+    assert prepared == ("ok", "Authorization: Bearer [redacted:bearer-token]")
+
+
+def test_prepare_body_redacts_a_tuple_in_a_dict_in_a_list() -> None:
+    body = [{"argv": ("claude", ("--key", "sk-ant-api03-abcdefghijklmnop"))}]
+
+    prepared = prepare_body(body, 0, {}, "log_field_kb")
+
+    assert prepared == [{"argv": ("claude", ("--key", "[redacted:anthropic-key]"))}]
+
+
+def test_prepare_body_redacts_a_mapping_proxy_into_a_dict() -> None:
+    body = MappingProxyType({"token": GITHUB_TOKEN, "n": 1})
+
+    prepared = prepare_body(body, 0, {}, "log_field_kb")
+
+    assert prepared == {"token": "[redacted:github-token]", "n": 1}
+
+
+def test_prepare_body_returns_another_sequence_as_a_list_and_bytes_as_they_are() -> None:
+    body = {"items": range(2), "raw": b"sk-ant-api03-abcdefghijklmnop", "buf": bytearray(b"x")}
+
+    prepared = prepare_body(body, 0, {}, "log_field_kb")
+
+    assert prepared == {
+        "items": [0, 1],
+        "raw": b"sk-ant-api03-abcdefghijklmnop",
+        "buf": bytearray(b"x"),
+    }
