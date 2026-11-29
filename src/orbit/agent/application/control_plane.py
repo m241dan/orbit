@@ -402,7 +402,7 @@ class ControlPlane:
         outcome. It's all traced in the command's span, current meanwhile, and the command is
         sent whole as a log record under it once its outcome is known."""
         scope = self._scope(envelope, connection)
-        status = self._find_task_status(envelope.payload, scope.workspace)
+        status = self._find_task_status(envelope.payload, scope)
         with command_span(self._telemetry, envelope, scope, status) as span:
             outcome = await self._outcome(envelope, connection, scope, span)
             if outcome is not None:
@@ -424,12 +424,15 @@ class ControlPlane:
             session=envelope.session or connection.viewed_id,
         )
 
-    def _find_task_status(self, command: Command, workspace: str | None) -> TaskStatus | None:
-        """The status of the task ``command`` names in the ``workspace`` it's for, as it is
-        before the command is handled; None if it names none, or there's no such task there."""
+    def _find_task_status(self, command: Command, scope: CommandScope) -> TaskStatus | None:
+        """The status of the task ``command`` names in the workspace and session of ``scope``,
+        as it is before the command is handled; None if it names none, or there's no such task
+        there."""
         task_id = find_named_task(command)
-        host = None if workspace is None else self._hosts.get(workspace)
-        return None if task_id is None or host is None else host.find_task_status(task_id)
+        host = None if scope.workspace is None else self._hosts.get(scope.workspace)
+        if task_id is None or host is None:
+            return None
+        return host.find_task_status(task_id, scope.session)
 
     async def _outcome(
         self,

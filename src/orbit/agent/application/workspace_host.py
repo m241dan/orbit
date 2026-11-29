@@ -1078,9 +1078,11 @@ class WorkspaceHost:
         """How many of the open session's tasks are pending."""
         return self._board.pending
 
-    def find_task_status(self, task_id: str) -> TaskStatus | None:
-        """The status of the open session's task ``task_id``, or None if there's no such
-        task."""
+    def find_task_status(self, task_id: str, session: str | None) -> TaskStatus | None:
+        """The status of task ``task_id`` of ``session``, or of the open session if None; None
+        if ``session`` isn't the open session, or there's no such task."""
+        if session is not None and session != self._keeper.id:
+            return None
         task = self._board.find(task_id)
         return None if task is None else task.status
 

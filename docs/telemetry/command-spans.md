@@ -24,7 +24,7 @@ trace context.
 | `orbit.session.id` | string | The id of the session the command is for: for an `Attach`, the one it names, refused or not, not the one its connection is leaving; else the one its envelope names, else the one its connection views; absent when it's for none. |
 | `orbit.client` | string | The name of the client that sent the command, as its connection's `Hello` (or a `Hello` itself) gives it; absent before one. |
 | `orbit.task.id` | string | The id of the task the command names: for an `AcceptTask`, `EditTask` or `RemoveTask`, refused or not; else absent. |
-| `orbit.task.status` | string | The status of the task the command names just before the command is handled, such as `draft` for a draft edited or removed; absent when the command names no task or there's no such task in the workspace it's for. |
+| `orbit.task.status` | string | The status of the task the command names just before the command is handled, such as `draft` for a draft edited or removed; read from the session the command is for, or the workspace's open session when it names none; absent when the command names no task, it's for a session other than the open one, such as a saved one viewed, or there's no such task there. |
 | `orbit.agent.id` | string | The id of the agent a `CancelAgent` stops; else absent. |
 | `orbit.trigger` | string | The name of the trigger a `FireTrigger` fires; else absent. |
 | `orbit.consultation.id` | int | The consultation a `DecideApproval` decides; else absent. |

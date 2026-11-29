@@ -360,3 +360,44 @@ async def test_a_command_for_no_workspace_naming_a_task_records_no_status() -> N
     command = _attributes(_command(traced, "remove_task"))
     assert command["orbit.command.outcome"] == "refused"
     assert "orbit.task.status" not in command
+
+
+async def _remove_in(
+    traced: Traced, plane: ControlPlane, session: str | None
+) -> dict[str, AttributeValue]:
+    """The command span's attributes of a ``RemoveTask`` of a pending task ``plane``'s host
+    adds to its open session, sent in an envelope for the workspace and ``session``, from a
+    connection only greeted, not attached."""
+    pending = board_of(host_of(plane)).add(TASK)
+    await frontend(plane).send(CommandEnvelope(command_id=HELLO_ID, payload=HELLO))
+    remove = RemoveTask(task_id=pending)
+    envelope = CommandEnvelope(
+        command_id=COMMAND_ID, workspace=WORKSPACE, session=session, payload=remove
+    )
+    await frontend(plane).send(envelope)
+    await close(plane)
+    return _attributes(_command(traced, "remove_task"))
+
+
+async def test_a_command_for_another_session_records_no_status_of_the_open_ones_task() -> None:
+    traced = Traced()
+    command = await _remove_in(traced, _plane(traced), "other")
+
+    assert command["orbit.session.id"] == "other"
+    assert "orbit.task.status" not in command
+
+
+async def test_a_command_its_envelope_says_is_for_the_open_session_records_its_status() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    command = await _remove_in(traced, plane, host_of(plane).saved_session.id)
+
+    assert command["orbit.task.status"] == "pending"
+
+
+async def test_a_command_for_no_session_known_records_the_open_sessions_task_status() -> None:
+    traced = Traced()
+    command = await _remove_in(traced, _plane(traced), None)
+
+    assert "orbit.session.id" not in command
+    assert command["orbit.task.status"] == "pending"
