@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Redacting and cutting telemetry text](telemetry/redaction.md): a URL's userinfo ends at a quote, `<`, `>`, a bracket or a backslash as well as at `/`, whitespace, `?` or `#`, so a password-bearing URL with no path in compact JSON or markup, such as `{"url":"https://u:p@h","email":"me@x.org"}`, keeps its host and the text after it, where the redaction used to run on to a later `@`.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): a URL password holding `,`, `;` or an unencoded `@`, such as `https://alice:pa,ss@host/r`, and a user holding `,` or `;`, are redacted whole as `[redacted:url-credential]`, where they used to reach records unredacted or partly kept; bounded slicing no longer cuts at a `,` or `;` inside a URL's userinfo.
 - [Content logs](telemetry/content-logs.md): orbit's own warning and error log lines, on the `orbit` logger, are also sent as `orbit.log` log records under orbit's current span, `WARN` or `ERROR`, with the message and any traceback in the body, redacted and cut, and the logger's name as `orbit.logger`; by `orbit serve` and `orbit chat` alike, whenever a log pipeline runs. Info and debug lines, the `opentelemetry` logger's, and lines logged while records are exported are never sent, so a failing export can't loop ([Exporting and warnings](telemetry/exporting.md)).
 

@@ -254,6 +254,19 @@ def test_redact_text_replaces_a_secret_pattern_at_a_token_start(
             f"https://{GITHUB_TOKEN}:x-oauth-basic@github.com/o/r",
             "https://[redacted:url-credential]@github.com/o/r",
         ),
+        (
+            '{"url":"https://u:p@h.example","email":"me@x.org"}',
+            '{"url":"https://[redacted:url-credential]@h.example","email":"me@x.org"}',
+        ),
+        (
+            '<a href="https://u:p@h">me@x.org</a>',
+            '<a href="https://[redacted:url-credential]@h">me@x.org</a>',
+        ),
+        ("https://u:p@h/a@b", "https://[redacted:url-credential]@h/a@b"),
+        ("https://u:p@h?x=a@b", "https://[redacted:url-credential]@h?x=a@b"),
+        ("https://u:p@h#a@b", "https://[redacted:url-credential]@h#a@b"),
+        ("https://u:p@h then x@y", "https://[redacted:url-credential]@h then x@y"),
+        ("https://u:p@ss@h/r", "https://[redacted:url-credential]@h/r"),
     ],
 )
 def test_redact_text_replaces_the_userinfo_of_a_url_with_a_password(

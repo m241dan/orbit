@@ -43,6 +43,14 @@ _SHORTEST_SECRET = 8
 # escaped text, such as JSON, a repr or a URL query, a token also starts after a backslash escape
 # (``\n``, ``\"``) or a percent-escape (``%3D``), whose last character is a letter or digit.
 _TOKEN_START = r"(?:(?<![A-Za-z0-9_-])|(?<=\\[nrt\"'])|(?<=%[0-9A-Fa-f]{2}))"
+# What ends a URL's userinfo: the ``/``, whitespace, ``?`` or ``#`` that ends its authority, and
+# the quotes, brackets and backslash RFC 3986 doesn't allow unencoded there, which close a URL in
+# JSON, markup or prose, so ``"https://u:p@h","email":"me@x.org"`` keeps its host and field.
+_USERINFO_END = r"/\s?#\"'<>()\[\]{}\\"
+# One character of a userinfo, or a whole marker an earlier redaction left in it, such as the
+# user's ``[redacted:github-token]``, so the whole userinfo is still replaced.
+_USERINFO_MARKER = r"\[redacted:[A-Za-z0-9_.-]+\]"
+_USERINFO_CHAR = rf"(?:{_USERINFO_MARKER}|[^{_USERINFO_END}])"
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(_TOKEN_START + r"sk-ant-[A-Za-z0-9_-]+"), "anthropic-key"),
     (re.compile(_TOKEN_START + r"sk-[A-Za-z0-9_-]{20,}"), "openai-key"),
@@ -52,8 +60,14 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Anchored on URL structure, ``scheme://user:password@``, the whole userinfo replaced, as the
     # user can be a token too; last, so a token in it is named by its own kind first. RFC 3986
     # lets userinfo hold ``,`` and ``;`` unencoded, and git takes an unencoded ``@`` in the
-    # password, so the password runs to the last ``@`` before the host.
-    (re.compile(r"(?<=://)[^/@\s:?#]*:[^/@\s?#][^/\s?#]*(?=@)"), "url-credential"),
+    # password, so the password runs to the last ``@`` before whatever ends the userinfo.
+    (
+        re.compile(
+            rf"(?<=://)(?:{_USERINFO_MARKER}|[^@:{_USERINFO_END}])*:"
+            rf"(?:{_USERINFO_MARKER}|[^@{_USERINFO_END}]){_USERINFO_CHAR}*(?=@)"
+        ),
+        "url-credential",
+    ),
 )
 
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
@@ -83,8 +97,8 @@ one."""
 _EDGE_CANDIDATE = ",;"
 # The ``://`` before a userinfo with nothing after it that ends one, and the userinfo's rest up
 # to its ``@``.
-_USERINFO_BEFORE = re.compile(r"://[^/\s?#]*\Z")
-_USERINFO_AFTER = re.compile(r"[^/\s?#]*@")
+_USERINFO_BEFORE = re.compile(rf"://{_USERINFO_CHAR}*\Z")
+_USERINFO_AFTER = re.compile(rf"{_USERINFO_CHAR}*@")
 # What a bearer header's whitespace can follow: ``authorization`` or a quote or backslash after
 # it, ``:`` or ``=``, or ``bearer``.
 _BEARER_ANCHOR_ENDS = frozenset("nNrR\"'\\:=")
@@ -311,8 +325,8 @@ def _is_outside_bearer_header(text: str, position: int) -> bool:
 
 def _is_inside_userinfo(text: str, position: int) -> bool:
     """Whether the character at ``position`` in ``text`` follows a ``://`` and comes before an
-    ``@``, each within ``_EDGE_SEARCH`` characters, with no ``/``, whitespace, ``?`` or ``#``
-    between them, as in a URL's userinfo."""
+    ``@``, each within ``_EDGE_SEARCH`` characters, with nothing between them that ends a URL's
+    userinfo, as in a URL's userinfo."""
     before = text[max(position - _EDGE_SEARCH, 0) : position]
     return (
         _USERINFO_BEFORE.search(before) is not None

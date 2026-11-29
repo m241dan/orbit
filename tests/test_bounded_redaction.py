@@ -119,6 +119,11 @@ def test_prepare_body_redacts_a_secret_straddling_a_slice_edge_of_a_long_string(
         ("https://h/a,b@c", 11, True),
         ("https://u:p, then@later", 11, True),
         ("https://u:p,q", 11, True),
+        ("https://h?a,b@c", 11, True),
+        ("https://u:p#a,b@c", 13, True),
+        ("https://u:a,b?c@d", 11, True),
+        ("https://u:a,b#c@d", 11, True),
+        ('https://u"a,b@c', 11, True),
     ],
     ids=[
         "comma in a password",
@@ -129,6 +134,11 @@ def test_prepare_body_redacts_a_secret_straddling_a_slice_edge_of_a_long_string(
         "comma in a path",
         "comma before whitespace",
         "comma with no at sign after it",
+        "comma after a question mark",
+        "comma after a hash",
+        "comma before a question mark",
+        "comma before a hash",
+        "comma after a quote",
     ],
 )
 def test_is_edge_refuses_a_comma_or_semicolon_only_inside_a_url_userinfo(
