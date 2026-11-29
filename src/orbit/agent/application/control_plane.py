@@ -9,7 +9,13 @@ from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSlots
-from orbit.agent.application.command_trace import CommandScope, accepted, command_span, refused
+from orbit.agent.application.command_trace import (
+    CommandScope,
+    accepted,
+    command_span,
+    find_named_task,
+    refused,
+)
 from orbit.agent.application.connection import (
     ConnectionParts,
     Connections,
@@ -48,6 +54,7 @@ from orbit.protocol import (
     AddWorkspace,
     Attach,
     Catalog,
+    Command,
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
@@ -57,6 +64,7 @@ from orbit.protocol import (
     Hello,
     ListDirectory,
     RemoveWorkspace,
+    TaskStatus,
     TurnFinished,
     UsageChanged,
     Watch,
@@ -394,7 +402,8 @@ class ControlPlane:
         outcome. It's all traced in the command's span, current meanwhile, and the command is
         sent whole as a log record under it once its outcome is known."""
         scope = self._scope(envelope, connection)
-        with command_span(self._telemetry, envelope, scope) as span:
+        status = self._find_task_status(envelope.payload, scope.workspace)
+        with command_span(self._telemetry, envelope, scope, status) as span:
             outcome = await self._outcome(envelope, connection, scope, span)
             if outcome is not None:
                 await publish(outcome)
@@ -414,6 +423,13 @@ class ControlPlane:
             workspace=envelope.workspace or connection.workspace,
             session=envelope.session or connection.viewed_id,
         )
+
+    def _find_task_status(self, command: Command, workspace: str | None) -> TaskStatus | None:
+        """The status of the task ``command`` names in the ``workspace`` it's for, as it is
+        before the command is handled; None if it names none, or there's no such task there."""
+        task_id = find_named_task(command)
+        host = None if workspace is None else self._hosts.get(workspace)
+        return None if task_id is None or host is None else host.find_task_status(task_id)
 
     async def _outcome(
         self,

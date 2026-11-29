@@ -10,13 +10,45 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from orbit.agent.domain.refusals import Refused
-from orbit.protocol import CommandEnvelope
+from orbit.protocol import (
+    AcceptTask,
+    AddTask,
+    CancelAgent,
+    CancelTurn,
+    Command,
+    CommandEnvelope,
+    DecideApproval,
+    DecideToolCall,
+    EditTask,
+    FireTrigger,
+    ReleaseHold,
+    RemoveTask,
+    TaskStatus,
+)
 from orbit.tracing import AttributeValue, Span, Telemetry, use_span
 
 COMMAND_SPAN = "orbit.command"
 
 OUTCOME = "orbit.command.outcome"
 CODE = "orbit.command.code"
+
+TASK_ID = "orbit.task.id"
+TASK_STATUS = "orbit.task.status"
+AGENT_ID = "orbit.agent.id"
+TRIGGER = "orbit.trigger"
+CONSULTATION_ID = "orbit.consultation.id"
+TOOL_CALL_ID = "orbit.tool_call.id"
+DECISION = "orbit.decision"
+
+_DECISIONS: dict[type[Command], str] = {
+    AddTask: "added",
+    AcceptTask: "accepted",
+    EditTask: "edited",
+    RemoveTask: "removed",
+    CancelAgent: "cancelled",
+    CancelTurn: "cancelled",
+    ReleaseHold: "released",
+}
 
 
 @dataclass(frozen=True)
@@ -31,12 +63,19 @@ class CommandScope:
 
 @contextmanager
 def command_span(
-    telemetry: Telemetry, envelope: CommandEnvelope, scope: CommandScope
+    telemetry: Telemetry,
+    envelope: CommandEnvelope,
+    scope: CommandScope,
+    task_status: TaskStatus | None = None,
 ) -> Iterator[Span]:
     """The span of the command in ``envelope``, sent as ``scope`` says, current for the block:
     a child of the remote span ``envelope`` carries, if it carries one, else starting its own
-    trace. An error escaping the block is recorded on it."""
+    trace, naming what the command targets and decides and the ``task_status`` of the task it
+    names before it's handled, if known. An error escaping the block is recorded on it."""
     attributes = _identity(envelope, scope)
+    attributes.update(name_targets(envelope.payload))
+    if task_status is not None:
+        attributes[TASK_STATUS] = task_status
     with use_span(telemetry.carried(envelope)), telemetry.span(COMMAND_SPAN, attributes) as span:
         yield span
 
@@ -65,3 +104,40 @@ def _identity(envelope: CommandEnvelope, scope: CommandScope) -> dict[str, Attri
     attributes: dict[str, AttributeValue] = {"orbit.command.type": envelope.payload.type}
     attributes.update({name: value for name, value in known.items() if value is not None})
     return attributes
+
+
+def find_named_task(command: Command) -> str | None:
+    """The id of the task ``command`` names, if it names one."""
+    return command.task_id if isinstance(command, AcceptTask | EditTask | RemoveTask) else None
+
+
+def name_targets(command: Command) -> dict[str, AttributeValue]:
+    """The attributes naming what ``command`` targets and what it decides, those it has."""
+    task_id = find_named_task(command)
+    named = {} if task_id is None else {TASK_ID: task_id}
+    return {**named, **_name_target(command), **_name_decision(command)}
+
+
+def _name_target(command: Command) -> dict[str, AttributeValue]:
+    """The attributes naming the agent, trigger, consultation or tool call ``command``
+    targets, if it targets one."""
+    match command:
+        case CancelAgent(agent_id=agent_id):
+            return {AGENT_ID: agent_id}
+        case FireTrigger(trigger=trigger):
+            return {TRIGGER: trigger}
+        case DecideApproval(consultation=consultation):
+            return {CONSULTATION_ID: consultation}
+        case DecideToolCall(call=call):
+            return {TOOL_CALL_ID: call}
+        case _:
+            return {}
+
+
+def _name_decision(command: Command) -> dict[str, AttributeValue]:
+    """The attribute naming the decision ``command`` makes, if it makes one: the user's own for
+    an approval or tool call, else what's done to the task, agent, turn or hold."""
+    if isinstance(command, DecideApproval | DecideToolCall):
+        return {DECISION: command.decision}
+    decision = _DECISIONS.get(type(command))
+    return {} if decision is None else {DECISION: decision}

@@ -141,6 +141,7 @@ from orbit.protocol import (
     Settings,
     ShowReport,
     TakeOwnership,
+    TaskStatus,
     TriggerEntry,
     UsageChanged,
     WorkspaceEntry,
@@ -1076,6 +1077,12 @@ class WorkspaceHost:
     def pending_tasks(self) -> int:
         """How many of the open session's tasks are pending."""
         return self._board.pending
+
+    def find_task_status(self, task_id: str) -> TaskStatus | None:
+        """The status of the open session's task ``task_id``, or None if there's no such
+        task."""
+        task = self._board.find(task_id)
+        return None if task is None else task.status
 
     @property
     def log_size(self) -> int:

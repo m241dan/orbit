@@ -7,18 +7,30 @@ from opentelemetry.trace import StatusCode
 from opentelemetry.util.types import AttributeValue
 
 from orbit.agent import ControlPlane, HostParts, PlaneParts, WorkspaceHost
-from orbit.agent.application.command_trace import COMMAND_SPAN
+from orbit.agent.application.command_trace import COMMAND_SPAN, name_targets
 from orbit.protocol import (
     INTERNAL,
     INVALID,
+    PLANNER,
     UNKNOWN,
+    AcceptTask,
     AddTask,
     Attach,
+    CancelAgent,
+    CancelTurn,
+    Command,
     CommandAccepted,
     CommandEnvelope,
     CommandRefused,
+    DecideApproval,
+    DecideToolCall,
+    EditTask,
     EventEnvelope,
+    FireTrigger,
+    ReleaseHold,
+    RemoveTask,
     RunTasks,
+    SendMessage,
     TaskSpec,
     Welcome,
 )
@@ -29,6 +41,7 @@ from tests.agent_fakes import (
     HELLO_ID,
     WORKSPACE,
     FakeStore,
+    board_of,
     close,
     frontend,
     greeted,
@@ -102,6 +115,7 @@ async def test_a_command_is_one_span_naming_it_where_its_for_and_its_client_and_
         "orbit.workspace.id": WORKSPACE,
         "orbit.session.id": session_id,
         "orbit.client": "orbit-tests",
+        "orbit.decision": "added",
         "orbit.command.outcome": "accepted",
     }
     assert command.status.status_code is StatusCode.UNSET
@@ -134,6 +148,7 @@ async def test_a_refused_command_records_its_code_and_its_refusal_carries_it() -
     command = _command(traced, "add_task")
     assert _attributes(command) == {
         _TYPE: "add_task",
+        "orbit.decision": "added",
         "orbit.command.outcome": "refused",
         "orbit.command.code": INVALID,
     }
@@ -256,3 +271,92 @@ async def test_a_command_carrying_no_trace_context_starts_its_own_trace() -> Non
     [connection] = traced.spans("orbit.connection")
     assert command.parent is None
     assert _trace_id(command) != _trace_id(connection)
+
+
+@pytest.mark.parametrize(
+    ("command", "attributes"),
+    [
+        (AddTask(task=TASK), {"orbit.decision": "added"}),
+        (AcceptTask(task_id="t3"), {"orbit.task.id": "t3", "orbit.decision": "accepted"}),
+        (
+            EditTask(task_id="t3", task=TASK),
+            {"orbit.task.id": "t3", "orbit.decision": "edited"},
+        ),
+        (RemoveTask(task_id="t3"), {"orbit.task.id": "t3", "orbit.decision": "removed"}),
+        (
+            CancelAgent(agent_id="agent-7"),
+            {"orbit.agent.id": "agent-7", "orbit.decision": "cancelled"},
+        ),
+        (CancelTurn(), {"orbit.decision": "cancelled"}),
+        (ReleaseHold(), {"orbit.decision": "released"}),
+        (FireTrigger(trigger="nightly"), {"orbit.trigger": "nightly"}),
+        (
+            DecideApproval(consultation=2, decision="allow_hour"),
+            {"orbit.consultation.id": 2, "orbit.decision": "allow_hour"},
+        ),
+        (
+            DecideToolCall(call=4, decision="deny"),
+            {"orbit.tool_call.id": 4, "orbit.decision": "deny"},
+        ),
+        (SendMessage(agent="planner", text="Hello"), {}),
+        (Attach(workspace=WORKSPACE, session="s"), {}),
+        (RunTasks(), {}),
+    ],
+)
+def test_a_command_targets_what_it_names_and_records_its_decision(
+    command: Command, attributes: dict[str, AttributeValue]
+) -> None:
+    assert name_targets(command) == attributes
+
+
+async def test_accepting_a_draft_records_the_task_its_status_before_and_the_decision() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    await greeted(plane)
+    draft = board_of(host_of(plane)).add_draft(TASK, PLANNER)
+    await send(plane, AcceptTask(task_id=draft))
+    await close(plane)
+
+    command = _attributes(_command(traced, "accept_task"))
+    assert command["orbit.command.outcome"] == "accepted"
+    assert (command["orbit.task.id"], command["orbit.task.status"]) == (draft, "draft")
+    assert command["orbit.decision"] == "accepted"
+
+
+async def test_removing_a_pending_task_records_its_status_before_and_the_decision() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    await greeted(plane)
+    pending = board_of(host_of(plane)).add(TASK)
+    await send(plane, RemoveTask(task_id=pending))
+    await close(plane)
+
+    command = _attributes(_command(traced, "remove_task"))
+    assert command["orbit.command.outcome"] == "accepted"
+    assert (command["orbit.task.status"], command["orbit.decision"]) == ("pending", "removed")
+
+
+async def test_a_refused_accept_of_an_unknown_task_records_the_task_but_no_status() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    await send(plane, AcceptTask(task_id="t9"))
+    await close(plane)
+
+    command = _attributes(_command(traced, "accept_task"))
+    assert command["orbit.command.outcome"] == "refused"
+    assert (command["orbit.task.id"], command["orbit.decision"]) == ("t9", "accepted")
+    assert "orbit.task.status" not in command
+
+
+async def test_a_command_for_no_workspace_naming_a_task_records_no_status() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    await frontend(plane).send(CommandEnvelope(command_id=HELLO_ID, payload=HELLO))
+    await frontend(plane).send(
+        CommandEnvelope(command_id=COMMAND_ID, payload=RemoveTask(task_id="1"))
+    )
+    await close(plane)
+
+    command = _attributes(_command(traced, "remove_task"))
+    assert command["orbit.command.outcome"] == "refused"
+    assert "orbit.task.status" not in command

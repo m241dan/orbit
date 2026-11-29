@@ -23,8 +23,17 @@ trace context.
 | `orbit.workspace.id` | string | The id of the workspace the command is for: for an `Attach`, the one it names, refused or not; else the one its envelope names, else the one its connection is attached to; absent when it's for none, as before the connection attaches. |
 | `orbit.session.id` | string | The id of the session the command is for: for an `Attach`, the one it names, refused or not, not the one its connection is leaving; else the one its envelope names, else the one its connection views; absent when it's for none. |
 | `orbit.client` | string | The name of the client that sent the command, as its connection's `Hello` (or a `Hello` itself) gives it; absent before one. |
+| `orbit.task.id` | string | The id of the task the command names: for an `AcceptTask`, `EditTask` or `RemoveTask`, refused or not; else absent. |
+| `orbit.task.status` | string | The status of the task the command names just before the command is handled, such as `draft` for a draft edited or removed; absent when the command names no task or there's no such task in the workspace it's for. |
+| `orbit.agent.id` | string | The id of the agent a `CancelAgent` stops; else absent. |
+| `orbit.trigger` | string | The name of the trigger a `FireTrigger` fires; else absent. |
+| `orbit.consultation.id` | int | The consultation a `DecideApproval` decides; else absent. |
+| `orbit.tool_call.id` | int | The tool call a `DecideToolCall` decides; else absent. |
+| `orbit.decision` | string | The decision the command makes, refused or not: `added` (`AddTask`), `accepted` (`AcceptTask`), `edited` (`EditTask`), `removed` (`RemoveTask`), `cancelled` (`CancelAgent`, `CancelTurn`), `released` (`ReleaseHold`), or the user's own decision for a `DecideApproval` or `DecideToolCall` (`allow`, `allow_hour`, `deny`); absent for other commands. |
 | `orbit.command.outcome` | string | How the command came out: `accepted`, as a `Hello` answered by `Welcome` is, or `refused`. |
 | `orbit.command.code` | string | A refused command's code, such as `busy` or `invalid`; absent when it was accepted. |
+
+The span carries no message text or task prompt; the [content logs](content-logs.md) hold those.
 
 A command refused because handling it failed (`internal`) has the span's error status with the
 refusal's message, and an `exception` event; other refusals aren't errors, as they're the
@@ -33,4 +42,6 @@ command's doing.
 Each command is also sent whole, under its span, as an `orbit.command` log record (see
 [Content logs](content-logs.md)).
 
-The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.
+The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements,
+and the [agent analysis telemetry plan](../plans/00058-feature-agent-analysis-telemetry.md) those
+of the targets and decisions.
