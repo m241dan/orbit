@@ -234,19 +234,33 @@ def mark_running(progress: RepoProgress) -> RepoProgress:
 
 def fail_start(progress: RepoProgress, reason: str) -> RepoProgress:
     """``progress`` once starting its repository failed partway, saying ``reason`` (or
-    :data:`START_FAILED` if that's blank), freeing the place it took: a clone failed, a stage
-    stuck, as its planner may not have it, and a repository waiting queued again; in any other
-    state, nothing changes."""
+    :data:`START_FAILED` if that's blank), freeing the place it took: a clone not yet served
+    failed, a stage stuck, as its planner may not have it, and a repository waiting, or cloned
+    and served already, queued again, to start from its workspace; in any other state, nothing
+    changes."""
     words = reason or START_FAILED
     match progress.state:
         case "cloning":
-            return mark_failed(progress, words)
+            return _fail_clone(progress, words)
         case "running":
             return mark_stuck(progress, words)
         case "waiting":
-            return progress.model_copy(update={"state": "queued", "reason": ""})
+            return _requeue(progress)
         case _:
             return progress
+
+
+def _fail_clone(progress: RepoProgress, reason: str) -> RepoProgress:
+    """``progress``, cloning, once starting its repository failed partway, saying ``reason``:
+    failed while its clone isn't served, else queued again, to start from its workspace."""
+    if progress.workspace_id is None:
+        return mark_failed(progress, reason)
+    return _requeue(progress)
+
+
+def _requeue(progress: RepoProgress) -> RepoProgress:
+    """``progress`` queued again, its reason cleared."""
+    return progress.model_copy(update={"state": "queued", "reason": ""})
 
 
 def end_stage(

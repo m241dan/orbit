@@ -237,6 +237,10 @@ def test_a_refused_opening_waits_while_busy_else_is_stuck(code: str, after: Repo
     ("before", "after"),
     [
         (progress("/a", "cloning"), progress("/a", "failed", "gone")),
+        (
+            mark_served(progress("/a", "cloning"), "one", added=True),
+            mark_served(progress("/a"), "one", added=True),
+        ),
         (progress("/a", "running", stage=1), progress("/a", "stuck", "gone", stage=1)),
         (progress("/a", "waiting", SESSION_BUSY), progress("/a")),
         (progress("/a"), progress("/a")),

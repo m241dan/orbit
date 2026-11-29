@@ -24,6 +24,7 @@ from orbit.protocol import (
     PLANNER,
     ActivateSession,
     AddWorkspace,
+    Attach,
     NewSession,
     OwnershipOffered,
     SendMessage,
@@ -559,6 +560,23 @@ async def test_a_connection_ending_while_cloning_has_it_fail_and_frees_its_place
 
     cloned = repo(batch, "https://example.com/three.git")
     assert (cloned.state, cloned.reason) == ("failed", UNANSWERED)
+
+
+async def test_a_connection_ending_once_a_clone_is_served_starts_it_again_in_its_workspace() -> (
+    None
+):
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    running.cut_after(Attach)
+    await running.start(spec("https://example.com/three.git"))
+
+    batch = await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.close()
+
+    assert source.cloning == ["https://example.com/three.git"]
+    assert batch.repos[0].workspace_id in source.launchers
+    assert batch.repos[0].added
 
 
 async def test_a_store_failing_as_a_failed_start_frees_its_place_is_logged(

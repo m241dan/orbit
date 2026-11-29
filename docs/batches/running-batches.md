@@ -136,9 +136,11 @@ switch back), the batch picks it up again. The Domain rules `is_depth_lost`,
 `mark_depth_changed` and `pick_lost` say which.
 
 **Starting failing partway.** When starting a repository fails partway, such as its connection
-to the control plane ending, it's logged and the repository frees its place: one `cloning` is
-`failed` and one `running` is `stuck`, each with the error's message (such as `The connection to
-the control plane ended before it answered.`), and one `waiting` is `queued` again. When the
+to the control plane ending, it's logged and the repository frees its place: one `cloning` whose
+clone isn't served yet is `failed` and one `running` is `stuck`, each with the error's message
+(such as `The connection to the control plane ended before it answered.`), and one `waiting`, or
+`cloning` with its clone served already (as while its batch session opens), is `queued` again,
+starting over from its served workspace rather than cloning again. When the
 store can't save a change, the runner waits 10 seconds (`RETRY_WAIT`), then tries again what
 that left undone, and again after each further failure, or sooner if it hears anything more
 meanwhile: a repository still `queued`, as when the store can't save its first change, is
