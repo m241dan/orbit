@@ -1,5 +1,6 @@
 # Plans
 
+- [Batches requirements](00059-feature-batches.md): one staged goal run across many repositories, each with its own auto planner, plus content-based change detection, per-step paths, a check cap, a memory gate and OOM protection.
 - [Agent-analysis telemetry requirements](00058-feature-agent-analysis-telemetry.md): orbit sends everything agents and the user do to the stack, structure as spans, content as log records, trends as metrics, for an agent that analyses it.
 - [ACP runtime requirements](00057-feature-acp-runtime.md): Kiro's agents run over the Agent Client Protocol, through a shared ACP client, on Kiro's V3 engine.
 - [Auto depth requirements](00056-feature-auto-depth.md): a planner depth that plans, accepts, runs and plans the next phase on its own from one prompt.
