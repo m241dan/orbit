@@ -2,7 +2,9 @@
 call's events are published."""
 
 import asyncio
+import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -31,6 +33,7 @@ from orbit.tracing import NoSpan, NoTelemetry, current_span
 from tests.telemetry_helpers import Traced, traceparent_of
 
 AGENT = Agent(id="agent-1", role=CODER, task_id="t", token="token-1")
+KIRO_SHELL = Path(__file__).parent / "fixtures" / "kiro" / "acp" / "shell.jsonl"
 
 
 def attributes(span: ReadableSpan) -> Mapping[str, Any]:
@@ -230,29 +233,24 @@ def test_a_shell_tool_call_names_the_program_its_command_runs(name: str) -> None
     assert attributes(call)["orbit.tool.program"] == "git"
 
 
+def kiro_shell_call() -> dict[str, Any]:
+    """The ``session/update`` in Kiro's recorded shell fixture that announces its shell call."""
+    messages = [json.loads(line)["message"] for line in KIRO_SHELL.read_text().splitlines()]
+    return next(
+        message
+        for message in messages
+        if message.get("method") == "session/update"
+        and message["params"]["update"]["sessionUpdate"] == "tool_call"
+    )
+
+
 def test_a_kiro_shell_call_names_the_program_its_command_runs() -> None:
-    # As Kiro's V3 engine announces a shell call over ACP: titled, with no toolName.
-    announced = {
-        "jsonrpc": "2.0",
-        "method": "session/update",
-        "params": {
-            "sessionId": "s",
-            "update": {
-                "sessionUpdate": "tool_call",
-                "toolCallId": "c1",
-                "title": "Run Command",
-                "kind": "execute",
-                "_meta": {"kiro": {"toolOrigin": "default"}},
-                "rawInput": {"command": "git push", "__tool_use_purpose": "Push"},
-            },
-        },
-    }
-    [event] = KiroAcpTranslation("t1").feed(announced)
+    [event] = KiroAcpTranslation("t1").feed(kiro_shell_call())
     assert isinstance(event, ToolCallStarted)
 
     call = traced_call(event)
 
-    assert attributes(call)["orbit.tool.program"] == "git"
+    assert attributes(call)["orbit.tool.program"] == "echo"
 
 
 def test_a_tool_call_to_another_tool_names_no_program() -> None:

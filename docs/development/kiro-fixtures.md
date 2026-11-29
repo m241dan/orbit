@@ -24,7 +24,8 @@ run spends a few Kiro credits.
 JSON-RPC client of its own: `initialize`, then `session/new` in a temporary directory with the
 run's agent as `_meta.kiro.modeId`, waiting for Kiro to report orbit's MCP server `connected`,
 then `session/prompt`, and stops the process with SIGTERM once the prompt's response arrives,
-or its last step ends. Each process gets its own V3 agent config,
+or its last step ends. Fixture names given as arguments, such as `shell`, capture only those
+fixtures; the resume's two are captured together. Each process gets its own V3 agent config,
 `~/.kiro/agents/orbit-capture-<x>.json`, with its own token, orbit's `get_task`,
 `report_progress` and `complete_task` and Kiro's `read`, all allowed by permission rules; the
 configs are removed however the run ends.
@@ -45,6 +46,11 @@ It saves one transcript per process in `tests/fixtures/kiro/acp/`:
   Kiro's `read` and `write` but only `fs_read` allowed. Kiro sends `session/request_permission`
   for the write, the script picks the option whose `kind` is `reject_once`, and Kiro reports the
   `tool_call_update` `failed` and ends the turn.
+- `shell.jsonl`: "Run the shell command `echo hi` and reply with what it printed", on a config
+  with orbit's tools and every built-in (`@builtin`), all allowed, as orbit's `shell` workspace
+  level gives. Kiro announces the call as a `tool_call` titled `Run Command`, `kind: execute`,
+  with no `_meta.kiro.toolName` and the command a string in `rawInput.command`, and reports its
+  output in the `completed` update's `rawOutput`.
 - `cancel.jsonl`: "Count slowly from 1 to 200, one number per line", with the notification
   `session/cancel` sent after the first `agent_message_chunk`; the prompt's response has
   `stopReason: cancelled`.

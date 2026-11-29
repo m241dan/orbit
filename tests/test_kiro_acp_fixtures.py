@@ -121,6 +121,7 @@ def test_every_run_is_captured() -> None:
         "resume-first.jsonl",
         "resume-second.jsonl",
         "permission-rejected.jsonl",
+        "shell.jsonl",
         "cancel.jsonl",
         "outage.jsonl",
         "bad-model.jsonl",
@@ -223,6 +224,21 @@ def test_a_rejected_permission_fails_the_tool_call() -> None:
     assert reply["result"] == {"outcome": {"outcome": "selected", "optionId": kinds["reject_once"]}}
     assert "failed" in statuses
     assert response["result"]["stopReason"] == "end_turn"
+
+
+def test_a_shell_call_is_titled_run_command_with_its_command_as_a_string() -> None:
+    fixture = ACP / "shell.jsonl"
+    [call] = [update for update in updates(fixture) if update["sessionUpdate"] == "tool_call"]
+    statuses = [
+        update.get("status")
+        for update in updates(fixture)
+        if update["sessionUpdate"] == "tool_call_update"
+    ]
+    assert call["title"] == "Run Command"
+    assert "toolName" not in call["_meta"]["kiro"]
+    assert call["rawInput"]["command"] == "echo hi"
+    assert statuses[-1] == "completed"
+    assert prompt_response(fixture)["result"]["stopReason"] == "end_turn"
 
 
 def test_a_cancelled_prompt_ends_in_a_cancelled_stop_reason() -> None:

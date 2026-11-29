@@ -5,7 +5,9 @@ machine where ``kiro-cli`` 2.32.0 or later is installed and logged in; the check
 It serves orbit's real MCP host on localhost with a test token per process, writes a temporary
 Kiro V3 agent config that reaches it, drives ``kiro-cli acp --agent-engine v3`` through a
 minimal JSON-RPC client a few ways, normal turns and failures, and saves every message both
-ways, anonymised, under ``tests/fixtures/kiro/acp/``. Each run spends a few Kiro credits.
+ways, anonymised, under ``tests/fixtures/kiro/acp/``. Fixture names given as arguments, such as
+``shell``, capture only those; the resume's two are captured together. Each run spends a few
+Kiro credits.
 """
 
 import asyncio
@@ -80,12 +82,18 @@ OUTAGE = {
 }
 BAD_MODEL = "no-such-model"
 
-# What an agent's config lets it do: orbit's tools and ``read``, all allowed, or ``read`` and
-# ``write`` with only reading allowed, so that writing asks for permission.
-Permissions = Literal["trusted", "read-only"]
+# What an agent's config lets it do: orbit's tools and ``read``, all allowed; ``read`` and
+# ``write`` with only reading allowed, so that writing asks for permission; or orbit's tools and
+# every built-in, the shell's included, all allowed, as orbit's ``shell`` workspace level does.
+Permissions = Literal["trusted", "read-only", "shell"]
 # Where an agent's config points orbit's MCP server: at orbit's host, or at a closed port.
 Reach = Literal["host", "closed-port"]
-BUILTINS: dict[Permissions, list[str]] = {"trusted": ["read"], "read-only": ["read", "write"]}
+BUILTINS: dict[Permissions, list[str]] = {
+    "trusted": ["read"],
+    "read-only": ["read", "write"],
+    "shell": ["@builtin"],
+}
+SHELL = "Run the shell command `echo hi` and reply with what it printed"
 
 
 @dataclass
@@ -118,7 +126,13 @@ def permission_rules(permissions: Permissions) -> list[dict[str, Any]]:
         "effect": "allow",
     }
     read = {"capability": "fs_read", "effect": "allow"}
-    return [orbit, read] if permissions == "trusted" else [read]
+    builtin = {"capability": "builtin", "effect": "allow"}
+    rules: dict[Permissions, list[dict[str, Any]]] = {
+        "trusted": [orbit, read],
+        "read-only": [read],
+        "shell": [orbit, builtin],
+    }
+    return rules[permissions]
 
 
 def agent_config(
@@ -434,6 +448,7 @@ RUNS = (
         "Create a file named note.txt containing hi",
         permissions="read-only",
     ),
+    Run("shell", SHELL, permissions="shell"),
     Run("cancel", "Count slowly from 1 to 200, one number per line", cancel_after_first_chunk),
     Run("outage", "Say ok", env=OUTAGE),
     Run("bad-model", "Say ok", model=BAD_MODEL),
@@ -592,9 +607,11 @@ def tokens_seen(calls: Calls, since: int, agents: Iterable[Agent]) -> dict[str, 
     }
 
 
-async def capture_runs(tokens: set[str], url: str, calls: Calls, cwd: Path) -> None:
-    """Capture each of ``RUNS``, each on an agent and token of its own."""
-    for run in RUNS:
+async def capture_runs(
+    tokens: set[str], url: str, calls: Calls, cwd: Path, names: frozenset[str]
+) -> None:
+    """Capture each of ``RUNS`` among ``names``, each on an agent and token of its own."""
+    for run in (run for run in RUNS if run.name in names):
         print(f"Capturing {run.name}…", file=sys.stderr)
         before = len(calls.answered)
         agent = make_agent(run.name, run.model, run.permissions)
@@ -639,16 +656,17 @@ async def capture_resume(tokens: set[str], url: str, calls: Calls, cwd: Path) ->
     save(RESUME[1], second_transcript, both)
 
 
-async def main() -> None:
-    """Capture the fixtures, stopping the host however it ends."""
+async def main(names: frozenset[str]) -> None:
+    """Capture the fixtures among ``names``, stopping the host however it ends."""
     tokens: set[str] = set()
     calls = Calls()
     host = McpHost()
     try:
         url = await host.start(make_handler(tokens, calls))
         with tempfile.TemporaryDirectory(prefix="orbit-capture-") as cwd:
-            await capture_runs(tokens, url, calls, Path(cwd))
-            await capture_resume(tokens, url, calls, Path(cwd))
+            await capture_runs(tokens, url, calls, Path(cwd), names)
+            if names & set(RESUME):
+                await capture_resume(tokens, url, calls, Path(cwd))
     finally:
         for config in AGENTS.glob(f"{AGENT}-*.json"):
             config.unlink(missing_ok=True)
@@ -658,4 +676,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(frozenset(sys.argv[1:] or fixture_names())))

@@ -66,7 +66,8 @@ that turn is open, and of the `orbit.agent.process` span otherwise. It's current
 records point at it; calls in flight at once each have their own span. A `ToolCallFinished` with
 no open call of its id makes no span. Neither the call's arguments nor its output are recorded,
 but for a shell call's program: a call to a shell tool, Claude's `Bash` or `PowerShell` or Kiro's
-`Run Command` (Kiro's ACP updates name it by its title), whose `command` argument is a string
+`Run Command` (Kiro's V3 ACP updates name it by its title, with no `_meta.kiro.toolName`, as
+the recorded [Kiro fixture](../development/kiro-fixtures.md) `shell.jsonl` shows), whose `command` argument is a string
 carries `orbit.tool.program`, the program its command runs first. That's the command's first
 word, split as a POSIX shell would but keeping backslashes, after any leading `NAME=value`
 assignments, without its directory: `FOO=1 uv run pytest` gives `uv`, `/usr/bin/git status`

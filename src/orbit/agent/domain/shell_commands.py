@@ -8,7 +8,8 @@ from collections.abc import Iterator
 
 SHELL_TOOLS = frozenset({"Bash", "PowerShell", "Run Command"})
 """The tools that run a shell command, given in their ``command`` argument: Claude's ``Bash`` and
-``PowerShell``, and Kiro's, which its ACP updates name by their title."""
+``PowerShell``, and Kiro's ``Run Command``, which its ACP updates name by their title, with no
+``_meta.kiro.toolName``, as the recorded ``tests/fixtures/kiro/acp/shell.jsonl`` shows."""
 
 SHELL_COMMAND_ARGUMENT = "command"
 
