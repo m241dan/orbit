@@ -4,7 +4,7 @@ too large to send replaced by a small one."""
 
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import cast
 
@@ -545,6 +545,71 @@ def test_prepare_body_redacts_a_key_in_a_dataclass_field() -> None:
     prepared = prepare_body(_Credentials("sk-" + "a" * 30), 0, {}, "log_field_kb")
 
     assert prepared == {"key": "[redacted:openai-key]"}
+
+
+@dataclass
+class _Client:
+    """A value hiding its token from its repr."""
+
+    url: str
+    token: str = field(repr=False)
+
+
+@dataclass
+class _Node:
+    """A value that may refer back to itself."""
+
+    name: str
+    parent: _Node | None = None
+
+
+def test_prepare_body_leaves_out_a_dataclass_field_hidden_from_its_repr() -> None:
+    prepared = prepare_body(_Client("https://example.com", "hunter2"), 0, {}, "log_field_kb")
+
+    assert prepared == {"url": "https://example.com"}
+    assert "token" not in json.dumps(prepared)
+    assert "hunter2" not in json.dumps(prepared)
+
+
+def test_prepare_body_marks_a_dataclass_that_refers_to_itself() -> None:
+    node = _Node("a")
+    node.parent = node
+
+    prepared = prepare_body(node, 0, {}, "log_field_kb")
+
+    assert prepared == {"name": "a", "parent": "[cycle: _Node]"}
+
+
+def test_prepare_body_marks_a_dict_that_holds_itself() -> None:
+    body: dict[str, object] = {"name": "a"}
+    body["self"] = body
+
+    prepared = prepare_body(body, 0, {}, "log_field_kb")
+
+    assert prepared == {"name": "a", "self": "[cycle: dict]"}
+
+
+def test_prepare_body_marks_a_list_that_holds_itself() -> None:
+    items: list[object] = ["a", "b"]
+    items.append(items)
+
+    prepared = prepare_body(items, 0, {}, "log_field_kb")
+
+    assert prepared == ["a", "b", "[cycle: list]"]
+
+
+def test_prepare_body_prepares_the_same_value_twice_side_by_side_in_full() -> None:
+    item = {"key": "sk-" + "a" * 30}
+
+    prepared = prepare_body([item, item], 0, {}, "log_field_kb")
+
+    assert prepared == [{"key": "[redacted:openai-key]"}] * 2
+
+
+def test_prepare_body_turns_a_dataclass_class_into_its_str() -> None:
+    prepared = prepare_body(_Credentials, 0, {}, "log_field_kb")
+
+    assert prepared == str(_Credentials)
 
 
 def test_prepare_body_turns_another_object_into_its_redacted_str() -> None:

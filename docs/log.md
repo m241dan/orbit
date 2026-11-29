@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Redacting and cutting telemetry text](telemetry/redaction.md): `prepare_body` leaves a dataclass's `field(repr=False)` fields out, as its repr did, so a hidden token no longer reaches a log body, and marks a value met again inside itself, such as a self-referencing dataclass, dict or list, as `[cycle: <type>]` where it used to recurse until `RecursionError`.
 - [Exporters](telemetry/exporters.md): with `exporter = "file"` and `content_logs` on, log records go to `telemetry/logs-*.jsonl` in the state directory, one OTLP JSON `ExportLogsServiceRequest` per line, readable by you alone and rotated as the span and metrics files are (`OtlpJsonLogsFileExporter`); cutting, redaction, the oversize record and the dropped-records warning behave as over OTLP. `"console"` still writes none.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): `prepare_body` no longer loses values when dict keys JSON can't hold collide: a marker already taken, by an earlier key of the same type or a string key equal to it, is numbered, such as `[unserialisable: tuple #2]`, so two tuple keys keep both values and a string key equal to a marker stays as it is.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): `prepare_body` prepares a `set` or `frozenset` item by item, as a list sorted by each item's JSON text, and a dataclass instance as a mapping of its fields, so bytes they hold become `[unserialisable: bytes]` rather than a repr whose escapes hid a secret from redaction. Other objects still become their redacted, cut `str`.

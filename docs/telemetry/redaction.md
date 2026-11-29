@@ -102,8 +102,13 @@ It fails closed in five more ways, as it's the last barrier before log records l
 - **Sets and dataclasses**: a `set` or `frozenset` becomes a list of its items, each prepared
   like any value and sorted by its JSON text, so the same set always gives the same list. A
   dataclass instance becomes a mapping of its fields' names to their values, prepared like any
-  mapping. Bytes they hold become the marker, as their repr would escape a secret past
-  redaction.
+  mapping, leaving out `field(repr=False)` fields as its repr would, the usual way to keep a
+  credential out of text. Bytes they hold become the marker, as their repr would escape a secret
+  past redaction.
+- **Cycles**: a mapping, sequence, set or dataclass instance met again inside itself, such as a
+  dict holding itself or a dataclass whose `parent` is itself, becomes a marker naming its type,
+  `[cycle: dict]`, so preparing never recurses without end. The same value twice side by side,
+  as in `[x, x]`, is prepared both times.
 - **Other types**: any other object becomes its `str` and is redacted and cut like any string,
   so a secret it holds is never passed through unseen.
 

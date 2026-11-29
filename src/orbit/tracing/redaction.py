@@ -9,7 +9,7 @@ import json
 import re
 from bisect import bisect_left
 from collections.abc import Iterator, Mapping, Sequence, Set
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, fields, is_dataclass, replace
 from functools import lru_cache, reduce
 from itertools import chain, count
 from typing import TYPE_CHECKING
@@ -321,32 +321,68 @@ def prepare_body(
     ``Bearer [redacted:bearer-token]``, ``Basic …`` or another scheme to
     ``Basic [redacted:authorization-credential]``, and a bare credential whole. A set or
     frozenset becomes a list of its items prepared, as :func:`_prepare_set` says, and a dataclass
-    instance a mapping of its fields prepared, as :func:`_prepare_dataclass` says, so bytes they
-    hold become the marker. Any other object becomes its ``str``, and is redacted and cut like
-    any string, so no secret passes unseen. A string far longer than the limit has only a head
-    and a tail slice redacted, as :func:`_cut_slices` says, so the cost stays in proportion to
-    the limit."""
+    instance a mapping of its fields prepared, as :func:`_prepare_dataclass` says, leaving out
+    ``repr=False`` fields, so bytes they hold become the marker. A value met again inside itself,
+    such as a dict holding itself, becomes the marker :func:`_mark_cycle` says. Any other object
+    becomes its ``str``, and is redacted and cut like any string, so no secret passes unseen. A
+    string far longer than the limit has only a head and a tail slice redacted, as
+    :func:`_cut_slices` says, so the cost stays in proportion to the limit."""
+    return _prepare(value, _Preparing(limit_bytes, secrets, setting))
+
+
+@dataclass(frozen=True)
+class _Preparing:
+    """How a body is being prepared: cut to ``limit_bytes`` with markers naming ``setting``,
+    redacting ``secrets``, inside the values whose ids are in ``open_ids``, each still being
+    prepared further up."""
+
+    limit_bytes: int
+    secrets: Mapping[str, str]
+    setting: str
+    open_ids: frozenset[int] = frozenset()
+
+
+def _prepare(value: object, preparing: _Preparing) -> object:
+    """``value`` prepared as :func:`prepare_body` says, under ``preparing``: the marker
+    :func:`_mark_cycle` says when ``value`` is one of the values being prepared further up."""
+    # Ids stay unique here: every value in ``open_ids`` is held by a caller further up the stack.
     if isinstance(value, str):
-        return _prepare_text(value, limit_bytes, secrets, setting)
+        return _prepare_text(value, preparing)
+    if id(value) in preparing.open_ids:
+        return _mark_cycle(value)
+    inner = replace(preparing, open_ids=preparing.open_ids | {id(value)})
     if isinstance(value, Mapping):
-        return {
-            prepared_key: _prepare_header(key, item, limit_bytes, secrets, setting)
-            for (key, item), prepared_key in zip(
-                value.items(), _prepare_keys(tuple(value)), strict=True
-            )
-        }
+        return _prepare_mapping(value, inner)
     if isinstance(value, Sequence) and not isinstance(value, bytes | bytearray):
-        return _prepare_sequence(value, limit_bytes, secrets, setting)
-    return _prepare_other(value, limit_bytes, secrets, setting)
+        return _prepare_sequence(value, inner)
+    return _prepare_other(value, inner)
 
 
-def _prepare_text(text: str, limit_bytes: int, secrets: Mapping[str, str], setting: str) -> str:
+def _prepare_mapping(value: Mapping[object, object], preparing: _Preparing) -> dict[object, object]:
+    """``value`` as a dict, its keys prepared as :func:`_prepare_keys` says and each value as
+    :func:`_prepare_header` says under its key."""
+    return {
+        prepared_key: _prepare_header(key, item, preparing)
+        for (key, item), prepared_key in zip(
+            value.items(), _prepare_keys(tuple(value)), strict=True
+        )
+    }
+
+
+def _prepare_text(text: str, preparing: _Preparing) -> str:
     """``text`` redacted and cut, by its slices as :func:`_cut_slices` says when it can, else
     whole."""
+    limit_bytes, secrets, setting = preparing.limit_bytes, preparing.secrets, preparing.setting
     sliced = _cut_slices(text, limit_bytes, secrets, setting)
     return (
         sliced if sliced is not None else cut_text(redact_text(text, secrets), limit_bytes, setting)
     )
+
+
+def _mark_cycle(value: object) -> str:
+    """The marker sent in place of ``value``, met again inside itself, naming its type: never
+    its repr, which would hold the cycle."""
+    return f"[cycle: {type(value).__name__}]"
 
 
 def _mark_unserialisable(value: object) -> str:
@@ -396,60 +432,53 @@ def _number_marker(key: object, number: int) -> str:
     )
 
 
-def _prepare_other(
-    value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
-) -> object:
+def _prepare_other(value: object, preparing: _Preparing) -> object:
     """``value`` as it is for a number, a bool or ``None``, its marker as
     :func:`_mark_unserialisable` says for ``bytes`` and ``bytearray``, a list for a set as
     :func:`_prepare_set` says, a mapping for a dataclass instance as :func:`_prepare_dataclass`
-    says, else its ``str`` prepared as :func:`prepare_body` says."""
+    says, else, a dataclass class included, its ``str`` prepared as :func:`prepare_body` says;
+    under ``preparing``, which holds ``value``'s id."""
     if isinstance(value, int | float | None):
         return value
     if isinstance(value, bytes | bytearray):
         return _mark_unserialisable(value)
     if isinstance(value, Set):
-        return _prepare_set(value, limit_bytes, secrets, setting)
+        return _prepare_set(value, preparing)
     if is_dataclass(value) and not isinstance(value, type):
-        return _prepare_dataclass(value, limit_bytes, secrets, setting)
-    return prepare_body(str(value), limit_bytes, secrets, setting)
+        return _prepare_dataclass(value, preparing)
+    return _prepare(str(value), preparing)
 
 
-def _prepare_set(
-    value: Set[object], limit_bytes: int, secrets: Mapping[str, str], setting: str
-) -> list[object]:
+def _prepare_set(value: Set[object], preparing: _Preparing) -> list[object]:
     """The items of ``value``, each prepared as :func:`prepare_body` says, as a list sorted by
     their JSON text, so the same set always gives the same list."""
     # Item by item rather than the set's ``str``, whose repr of bytes escapes a secret past
     # redaction.
     return sorted(
-        (prepare_body(item, limit_bytes, secrets, setting) for item in value),
+        (_prepare(item, preparing) for item in value),
         key=lambda prepared: json.dumps(prepared, default=repr),
     )
 
 
-def _prepare_dataclass(
-    value: DataclassInstance, limit_bytes: int, secrets: Mapping[str, str], setting: str
-) -> object:
-    """``value``, a dataclass instance, as a mapping of its fields' names to their values,
-    prepared as :func:`prepare_body` says for a mapping."""
-    # ``fields`` rather than ``asdict``, which deep-copies every value first.
-    return prepare_body(
-        {field.name: getattr(value, field.name) for field in fields(value)},
-        limit_bytes,
-        secrets,
-        setting,
+def _prepare_dataclass(value: DataclassInstance, preparing: _Preparing) -> object:
+    """``value``, a dataclass instance, as a mapping of its ``repr=True`` fields' names to their
+    values, prepared as :func:`prepare_body` says for a mapping; a field it would itself be met
+    in again becomes the marker :func:`_mark_cycle` says."""
+    # ``fields`` rather than ``asdict``, which deep-copies every value first; ``repr=False``
+    # fields left out as the generated repr leaves them, the usual way to hide a credential.
+    return _prepare(
+        {field.name: getattr(value, field.name) for field in fields(value) if field.repr},
+        preparing,
     )
 
 
-def _prepare_header(
-    name: object, value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
-) -> object:
+def _prepare_header(name: object, value: object, preparing: _Preparing) -> object:
     """``value`` prepared as :func:`prepare_body` says, with its credential redacted first as
     :func:`_redact_header` says when ``name`` is an authorization header as
     :func:`_is_authorization` says: a string or ``bytes`` value, or each string or ``bytes`` item
     of a list or tuple value."""
     if not _is_authorization(name):
-        return prepare_body(value, limit_bytes, secrets, setting)
+        return _prepare(value, preparing)
     redacted = (
         tuple(_redact_header(item) for item in value)
         if isinstance(value, tuple)
@@ -457,7 +486,7 @@ def _prepare_header(
         if isinstance(value, list)
         else _redact_header(value)
     )
-    return prepare_body(redacted, limit_bytes, secrets, setting)
+    return _prepare(redacted, preparing)
 
 
 def _is_authorization(name: object) -> bool:
@@ -486,17 +515,14 @@ def _replace_credential(match: re.Match[str]) -> str:
 
 
 def _prepare_sequence(
-    value: Sequence[object], limit_bytes: int, secrets: Mapping[str, str], setting: str
+    value: Sequence[object], preparing: _Preparing
 ) -> tuple[object, ...] | list[object]:
     """``value`` with each item prepared as :func:`prepare_body` says, the second of a pair as
     a header named by the first: a tuple for a tuple, else a list."""
     items = (
-        (
-            prepare_body(value[0], limit_bytes, secrets, setting),
-            _prepare_header(value[0], value[1], limit_bytes, secrets, setting),
-        )
+        (_prepare(value[0], preparing), _prepare_header(value[0], value[1], preparing))
         if len(value) == 2
-        else (prepare_body(item, limit_bytes, secrets, setting) for item in value)
+        else (_prepare(item, preparing) for item in value)
     )
     return tuple(items) if isinstance(value, tuple) else list(items)
 
