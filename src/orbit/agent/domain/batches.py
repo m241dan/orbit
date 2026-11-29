@@ -512,22 +512,28 @@ def stop_batch(batch: BatchSummary) -> BatchSummary:
     return batch.model_copy(update={"state": "stopped"})
 
 
-def resume_batch(batch: BatchSummary) -> BatchSummary:
+def resume_batch(batch: BatchSummary, starting: Collection[str]) -> BatchSummary:
     """``batch`` once it's resumed: a running one as it is; any other running again, finished
-    once every repository is settled, with each repository as :func:`resume_repo` makes it."""
+    once every repository is settled, with each repository as :func:`resume_repo` makes it but
+    those whose entries are ``starting`` already, which their starts move on."""
     if batch.state == "running":
         return batch
-    repos = tuple(resume_repo(progress) for progress in batch.repos)
+    repos = tuple(
+        progress if progress.repo in starting else resume_repo(progress) for progress in batch.repos
+    )
     state = _settle("running", settled=all(repo.state in SETTLED for repo in repos))
     return batch.model_copy(update={"repos": repos, "state": state})
 
 
 def resume_repo(progress: RepoProgress) -> RepoProgress:
-    """``progress`` as its batch is resumed: failed, queued again at its stage; stuck as its
-    workspace was removed, running again, to be served anew, or as another session was
+    """``progress`` as its batch is resumed: failed, queued again at its stage; cloning or
+    waiting, queued again as :func:`restart_repo` says, as nothing else starts it again; stuck
+    as its workspace was removed, running again, to be served anew, or as another session was
     activated, running again, to reopen its batch session; in any other state, as it is."""
     if progress.state == "failed":
         return progress.model_copy(update={"state": "queued", "reason": ""})
+    if progress.state in ("cloning", "waiting"):
+        return restart_repo(progress)
     if progress.state != "stuck" or progress.reason not in (WORKSPACE_REMOVED, SWITCHED):
         return progress
     served = None if progress.reason == WORKSPACE_REMOVED else progress.workspace_id

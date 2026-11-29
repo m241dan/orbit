@@ -379,10 +379,11 @@ class BatchRunner:
     async def resume(self, name: str) -> None:
         """Resume the batch ``name``, as :func:`resume_batch` says, then have the batch session
         of each of its running repositories carry on, its planner told the batch was resumed,
-        and fill its places; nothing more for a batch running already. Raises :class:`Refused`,
-        coded ``unknown``, if there's no batch ``name``, and :class:`StoreFailed` when the store
-        can't keep it."""
-        before, batch = await self._batches.change(name, resume_batch)
+        and fill its places; nothing more for a batch running already. A repository being
+        started still is left to its start. Raises :class:`Refused`, coded ``unknown``, if
+        there's no batch ``name``, and :class:`StoreFailed` when the store can't keep it."""
+        starting = {entry for batch_name, entry in self._jobs if batch_name == name}
+        before, batch = await self._batches.change(name, partial(resume_batch, starting=starting))
         if before == batch:
             return
         for progress in pick_carried(batch):
@@ -682,10 +683,10 @@ class BatchRunner:
         is, carry on as ``carry`` says: serve its workspace, if it isn't, reopen its batch
         session, then send what :func:`choose_carry` chooses; or have it wait, noted to carry
         on still, or be stuck, as opening it says. Nothing once served if its batch isn't
-        running any more."""
+        running any more, as :meth:`_serve_carried` says."""
         async with open_driver(self._connect) as driver:
-            workspace_id = progress.workspace_id or await self._serve(driver, key)
-            if workspace_id is None or not await self._is_running(key):
+            workspace_id = await self._serve_carried(driver, key, progress)
+            if workspace_id is None:
                 return
             if not await self._attach_session(driver, key, workspace_id):
                 await self._note_carry(key, carry)
@@ -694,6 +695,18 @@ class BatchRunner:
             if key not in self._spans:
                 self._begin_span(key, workspace_id, progress.stage)
             await self._send_or_stick(driver, key, choose_carry(carry, driver.tasks))
+
+    async def _serve_carried(self, driver: Driver, key: _Key, progress: RepoProgress) -> str | None:
+        """The workspace the running repository ``key``, as ``progress`` says it is, is served
+        as, serving it if it isn't, to carry on in while its batch is running; none if it can't
+        be served, or its batch isn't running any more, queued again then, as
+        :func:`hold_stopped` says, if served just now, as it may be left cloning."""
+        workspace_id = progress.workspace_id or await self._serve(driver, key)
+        if workspace_id is None or await self._is_running(key):
+            return workspace_id
+        if progress.workspace_id is None:
+            await self._move(key, hold_stopped)
+        return None
 
     async def _note_carry(self, key: _Key, carry: Carry) -> None:
         """Note that the repository ``key`` carries on as ``carry`` says once it's started

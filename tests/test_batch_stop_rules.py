@@ -79,19 +79,27 @@ def test_stopping_stops_a_running_batch_and_leaves_any_other(
 
 def test_resuming_a_running_batch_changes_nothing() -> None:
     running = batch(progress("/code/one", "failed", "gone"))
-    assert resume_batch(running) == running
+    assert resume_batch(running, starting=()) == running
 
 
 def test_resuming_a_stopped_batch_runs_it_with_each_repository_resumed() -> None:
     stopped = batch(progress("/code/one", "failed", "gone"), served("/code/two"), state="stopped")
-    resumed = resume_batch(stopped)
+    resumed = resume_batch(stopped, starting=())
     assert resumed.state == "running"
     assert [repo.state for repo in resumed.repos] == ["queued", "running"]
 
 
+def test_resuming_leaves_a_repository_being_started_as_it_is() -> None:
+    stopped = batch(
+        progress("/code/one", "cloning"), progress("/code/two", "waiting"), state="stopped"
+    )
+    resumed = resume_batch(stopped, starting={"/code/one"})
+    assert [repo.state for repo in resumed.repos] == ["cloning", "queued"]
+
+
 def test_resuming_a_batch_whose_repositories_are_all_settled_finishes_it() -> None:
     stopped = batch(progress("/code/one", "done"), progress("/code/two", "stuck"), state="stopped")
-    assert resume_batch(stopped).state == "finished"
+    assert resume_batch(stopped, starting=()).state == "finished"
 
 
 @pytest.mark.parametrize(
@@ -112,6 +120,19 @@ def test_resuming_a_batch_whose_repositories_are_all_settled_finishes_it() -> No
         ),
         (served("/code/one", "running"), served("/code/one", "running")),
         (progress("/code/one", "done"), progress("/code/one", "done")),
+        (
+            served("/code/one", "waiting").model_copy(update={"reason": "busy"}),
+            progress("/code/one"),
+        ),
+        (progress("/code/one", "cloning"), progress("/code/one")),
+        (
+            served("https://example.com/one.git", "waiting", workspace_id="w5"),
+            served("https://example.com/one.git", "queued", workspace_id="w5"),
+        ),
+        (
+            served("https://example.com/one.git", "cloning", workspace_id="w5"),
+            served("https://example.com/one.git", "queued", workspace_id="w5"),
+        ),
     ],
 )
 def test_a_repository_resumed_is_queued_or_run_again_as_its_state_and_reason_say(

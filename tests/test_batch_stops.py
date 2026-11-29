@@ -317,6 +317,83 @@ async def test_a_repository_switched_away_reopens_its_batch_session_once_the_ope
     assert [session.id for session in entry.sessions if session.active] == ["saved"]
 
 
+async def test_a_repository_waiting_as_its_batch_stops_starts_its_stage_once_resumed() -> None:
+    host, launcher = batch_host("one")
+    gate = asyncio.Event()
+
+    async def busy(call: Call) -> TurnEndReason:
+        await gate.wait()
+        return "completed"
+
+    launcher.planner_turns = [busy, *launcher.planner_turns]
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "plan", SendMessage(agent=PLANNER, text="Look around."))
+    await eventually_awaited(lambda: runs_work(host))
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: states(batch) == ["waiting"])
+    await running.ask(StopBatch(name="bug-sweep"))
+
+    gate.set()
+    await eventually_awaited(lambda: idle(host))
+    await quiet_within(0.5)
+    stopped = running.store.kept["bug-sweep"]
+    await running.ask(ResumeBatch(name="bug-sweep"))
+    batch = await running.until(lambda batch: states(batch) == ["running"])
+    await asyncio.wait_for(launched(launcher, 2), 5)
+    await user.close()
+    await running.close()
+
+    assert states(stopped) == ["waiting"]
+    assert batch.repos[0].workspace_id == "one"
+    assert message(0) in launcher.launches[-1].prompt
+
+
+async def test_a_clone_carried_on_as_its_batch_stops_is_queued_and_starts_once_resumed() -> None:
+    url = "https://example.com/three.git"
+    source = AgentSource()
+    source.clone_gate = asyncio.Event()
+    store = FakeBatchStore(kept(repo(url, "stuck", "gone", WORKSPACE_REMOVED), state="stopped"))
+    running = Running(source, store)
+    await running.begin()
+    await running.ask(ResumeBatch(name="bug-sweep"))
+    await running.until(lambda batch: states(batch) == ["cloning"])
+
+    await running.ask(StopBatch(name="bug-sweep"))
+    source.clone_gate.set()
+    await running.until(lambda batch: batch.repos[0].workspace_id == "three.git")
+    await quiet_within(0.5)
+    stopped = running.store.kept["bug-sweep"]
+    await running.ask(ResumeBatch(name="bug-sweep"))
+    batch = await running.until(lambda batch: states(batch) == ["running"])
+    await asyncio.wait_for(launched(source.launchers["three.git"]), 5)
+    await running.close()
+
+    assert states(stopped) == ["queued"]
+    assert source.cloning == [url]
+    assert batch.repos[0].workspace_id == "three.git"
+    assert message(0) in source.launchers["three.git"].launches[0].prompt
+
+
+async def test_a_served_repository_carried_on_as_its_batch_stops_stays_running() -> None:
+    host, launcher = batch_host("one")
+    store = FakeBatchStore(kept(repo("/src/one", "stuck", "one", SWITCHED), state="stopped"))
+    running = Running(AgentSource(), store, hosts=(host,))
+    await running.begin()
+
+    await running.runner.resume("bug-sweep")
+    await running.runner.stop("bug-sweep", "finish")
+    await quiet_within(0.5)
+    batch = running.store.kept["bug-sweep"]
+    await running.close()
+
+    assert (batch.state, states(batch)) == ("stopped", ["running"])
+    assert launcher.launches == []
+
+
 async def test_a_resumed_repository_whose_workspace_isnt_served_is_stuck() -> None:
     store = FakeBatchStore(kept(repo("/src/one", "stuck", "gone", SWITCHED), state="stopped"))
     running = Running(AgentSource(), store)

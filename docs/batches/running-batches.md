@@ -164,7 +164,8 @@ trace, and its spans and commands record on nothing that started it.
 
 `orbit batch stop <name>` makes the batch `stopped` and prints `Stopped batch bug-sweep; running
 phases finish.`: no queued repository starts, a repository being started when it stops is
-`queued` again once its workspace is served, and no next stage is sent. For each `running`
+`queued` again once its workspace is served (one being added or cloned again as the batch is
+resumed included), and no next stage is sent. For each `running`
 repository, the runner disarms its batch session's auto wake-up, as `ctrl+s` does, but leaves the
 work running there: its tasks run on and land, and the planner isn't woken for another phase. A
 stage that ends `done` while the batch is stopped leaves its repository `queued` at the next
@@ -176,7 +177,11 @@ repositories' sessions run.
 
 `orbit batch resume <name>` makes the batch `running` again and prints `Resumed batch
 bug-sweep.` Its `failed` repositories are `queued` again at their stage, so a failed clone is
-tried again. Each `running` repository's planner is sent:
+tried again. Its `waiting` and `cloning` repositories, which nothing else would start again
+once the batch is stopped (an open session going idle while it's stopped, or `orbit serve`
+restarting while it clones), are `queued` again too, starting over from adding their workspace
+(a URL's clone is kept rather than cloned again), as after a restart; one whose start is still
+under way is left to it. Each `running` repository's planner is sent:
 
 ```
 The batch was resumed; carry on: plan the next phase, or call finish_goal if the goal is done.
