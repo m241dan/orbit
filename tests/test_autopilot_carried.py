@@ -24,7 +24,7 @@ from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import PLANNER
 
-LIMITED = RuntimeStop("claude", Failure("usage_limit"))
+LIMITED = RuntimeStop("claude", Failure("usage_limit"), "Claude")
 
 CARRIED = CarriedTurns(("1",), "Built.", "waiting")
 

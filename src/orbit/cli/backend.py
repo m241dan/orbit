@@ -52,6 +52,7 @@ from orbit.agent import (
     file_names,
     find_mcp_folder,
     in_git_work_tree,
+    list_runtime_names,
     open_workspace,
     read_checks,
     read_config,
@@ -370,6 +371,7 @@ def _agents(config: OrbitConfig, root: Path, backend: _Backend, config_dir: Path
         checks=config.checks,
         machine=read_machine(),
         read_checks=lambda checked: read_checks(checked, config_dir, runtime),
+        runtime_names=list_runtime_names(),
     )
 
 

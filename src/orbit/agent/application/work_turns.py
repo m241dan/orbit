@@ -203,7 +203,7 @@ class WorkTurns:
         noting it among the outages: an outage, with ``error``, counts among those in a row of
         its runtime, and a usage limit starts its backoff over."""
         outage = self._outages.stopped(stop, error)
-        resuming = tasks_resuming_note(stop.runtime)
+        resuming = tasks_resuming_note(stop.name)
         return (*self._decide_pause(stop, outage), resuming)
 
     async def stop_turn(self) -> None:
@@ -307,8 +307,8 @@ class WorkTurns:
         pause = self._pause
         at = choose_resume_time(stop, outage, self._parts.usage(), pause.now(), pause.waits)
         if outage is None:
-            return Paused(at, PAUSED_FOR_USAGE_LIMIT, stop.runtime), paused_note(at, stop.runtime)
-        note = outage_paused_note(at, outage.error, stop.runtime)
+            return Paused(at, PAUSED_FOR_USAGE_LIMIT, stop.runtime), paused_note(at, stop.name)
+        note = outage_paused_note(at, outage.error, stop.name)
         return Paused(at, PAUSED_FOR_API_UNAVAILABLE, stop.runtime), note
 
     def _wait_for_reset(self, stop: RuntimeStop, cause: Span) -> None:
@@ -321,7 +321,7 @@ class WorkTurns:
         """Say when the run ``outage``, as ``stop`` tells it, stopped, started by ``cause``,
         starts again, and start it then."""
         paused, note = self._decide_pause(stop, outage)
-        self._pause_until(paused, note, _Restart(cause, outage_resuming_note(stop.runtime)))
+        self._pause_until(paused, note, _Restart(cause, outage_resuming_note(stop.name)))
 
     def _pause_until(self, paused: Paused, note: str, restart: _Restart) -> None:
         """Say ``note`` about the run that just stopped, and start it again as ``restart`` says

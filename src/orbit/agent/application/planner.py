@@ -192,7 +192,7 @@ class PlannerChat:
             return CANCELLED
         if reason != "error":
             return None
-        return failed(self.error, self._failure(), self.runtime)
+        return failed(self.error, self._failure(), self._word_runtime())
 
     @property
     def error(self) -> str:
@@ -204,7 +204,11 @@ class PlannerChat:
         """The usage limit or outage that ended the turn that ended for ``reason`` in error, as
         its runtime tells it; none for any other end."""
         failure = self._failure() if reason == "error" else None
-        return None if failure is None else RuntimeStop(self.runtime, failure)
+        return None if failure is None else RuntimeStop(self.runtime, failure, self._word_runtime())
+
+    def _word_runtime(self) -> str:
+        """How the notes name the planner's runtime."""
+        return self._desk.agents.word_runtime(self.runtime)
 
     def _failure(self) -> Failure | None:
         """The usage limit or outage :attr:`error` is, as its role's runtime tells it; none for
@@ -585,7 +589,7 @@ class PlannerChat:
         failure = self._desk.agents.launcher(self._role).failure(error.message)
         if failure is None or failure.kind != "api_unavailable":
             return error
-        return error.model_copy(update={"message": outage_note(self._role, self.runtime)})
+        return error.model_copy(update={"message": outage_note(self._role, self._word_runtime())})
 
 
 async def _refusal(exc: Refused) -> Reply:

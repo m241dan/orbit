@@ -16,7 +16,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.machine import Bytes, Machine, describe_machine
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.runtimes import CLAUDE, KIRO, Failure
+from orbit.agent.domain.runtimes import KIRO, Failure
 from orbit.agent.domain.usage_limits import outage_note
 from orbit.agent.domain.verification import steps_note
 from orbit.protocol import (
@@ -740,7 +740,7 @@ def errors(events: list[Event]) -> list[ErrorOccurred]:
     return [e for e in events if isinstance(e, ErrorOccurred)]
 
 
-PLANNER_DOWN = outage_note(PLANNER, CLAUDE)
+PLANNER_DOWN = outage_note(PLANNER, "Claude")
 """Said when Claude's API not answering fails a planner turn."""
 
 

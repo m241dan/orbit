@@ -145,7 +145,12 @@ from orbit.agent.external.repository import (
     orbit_dir,
 )
 from orbit.agent.external.run_file import RunFile, ServeLock, running_server
-from orbit.agent.external.runtimes import read_package_models, read_version
+from orbit.agent.external.runtimes import (
+    RUNTIME_DESCRIPTIONS,
+    list_runtime_names,
+    read_package_models,
+    read_version,
+)
 from orbit.agent.external.served_workspaces import (
     Configuring,
     HostMaker,
@@ -189,6 +194,7 @@ __all__ = [
     "REMOTE_FILE",
     "REVIEWED_TASK_CELL",
     "ROLE_CELL",
+    "RUNTIME_DESCRIPTIONS",
     "TASK_CELL",
     "USER_CONFIG_FILE",
     "AgentLauncher",
@@ -315,6 +321,7 @@ __all__ = [
     "key_pem",
     "known_runtimes",
     "knows_runtime",
+    "list_runtime_names",
     "list_tracked_files",
     "local_tls",
     "make_ca",

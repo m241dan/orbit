@@ -16,10 +16,10 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 from orbit.agent.domain.config_errors import ConfigError, validation_problems
-from orbit.protocol import Effort, WorkspaceLevel
+from orbit.protocol import DEFAULT_RUNTIME, Effort, WorkspaceLevel
 from orbit.wording import join_in_words
 
-CLAUDE = "claude"
+CLAUDE = DEFAULT_RUNTIME
 """Claude Code, the runtime a role runs on unless it says otherwise, as it's the protocol's
 ``DEFAULT_RUNTIME``."""
 
@@ -69,6 +69,19 @@ class MinimumVersion:
     minimum: Version
     argument: str
     update: str
+
+
+@dataclass(frozen=True)
+class RuntimeDescription:
+    """What a runtime's launcher says of it, the same for every launch: the ``name`` the notes
+    give it, the ``executable`` it needs on PATH, what to do to ``install`` it, and the oldest
+    version of its executable orbit accepts, ``minimum``, if any; with none, its version isn't
+    checked."""
+
+    name: str
+    executable: str
+    install: str
+    minimum: MinimumVersion | None = None
 
 
 def parse_version(output: str) -> Version | None:

@@ -57,7 +57,7 @@ class Lane:
         self.events: list[Event] = []
         self.gate = gate
         self.outages = Outages()
-        self.outages.stopped(RuntimeStop(CLAUDE, Failure("api_unavailable")), OVERLOADED)
+        self.outages.stopped(RuntimeStop(CLAUDE, Failure("api_unavailable"), "Claude"), OVERLOADED)
         agents, launcher = agents_for(*scripts, tree=FakeTree())
         launcher.turn_errors.extend(errors)
         self.tasks = Tasks(TaskBoard(), self.publish)

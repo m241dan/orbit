@@ -67,7 +67,7 @@ class StopsCounted(WorkLane):
     @property
     def runtime_stop(self) -> RuntimeStop | None:
         if self.ends == "limited":
-            return RuntimeStop(CLAUDE, Failure("usage_limit"))
+            return RuntimeStop(CLAUDE, Failure("usage_limit"), "Claude")
         return super().runtime_stop
 
     async def run(self, held: Callable[[str], bool] = lambda _: False) -> RunEnd:
@@ -486,7 +486,7 @@ async def test_a_run_for_the_user_limited_again_starts_again_at_the_new_reset(
     await turn_ended(lane)
     await settled()
     reset = START + timedelta(minutes=20)
-    assert notes(lane)[-1] == paused_note(reset, CLAUDE)
+    assert notes(lane)[-1] == paused_note(reset, "Claude")
     assert lane.sleeps.until == [START + timedelta(minutes=15), reset]
 
 

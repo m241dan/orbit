@@ -15,10 +15,10 @@ import pytest
 from orbit.agent import ClaudeCliRunner, ControlPlane, WorkspaceHost
 from orbit.agent.application.ports import AgentLaunch, UsageSource
 from orbit.agent.domain.agents import Agent
-from orbit.agent.domain.runtimes import RUNTIME_NAMES
+from orbit.agent.domain.runtimes import RUNTIME_NAMES, RuntimeDescription
 from orbit.agent.domain.server import ServerSettings
-from orbit.agent.external.runtimes import RUNTIME_CAPABILITIES
-from orbit.cli.runtimes import RUNTIMES, Runtime
+from orbit.agent.external.runtimes import RUNTIME_CAPABILITIES, RUNTIME_DESCRIPTIONS
+from orbit.cli.runtimes import RUNTIMES
 from orbit.execution.threads import ThreadedSession
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, EventEnvelope, Hello, Settings
 from orbit.telemetry import Off, TelemetryRun, TelemetrySettings
@@ -61,8 +61,9 @@ def know_runtime(
     stand_in(directory, FAKE_EXECUTABLE)
     monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setattr("orbit.agent.domain.runtimes.RUNTIME_NAMES", (*RUNTIME_NAMES, name))
-    runtime = Runtime(FAKE_EXECUTABLE, "Install the fake", lambda collector: launcher())
-    monkeypatch.setitem(RUNTIMES, name, runtime)
+    description = RuntimeDescription(name, FAKE_EXECUTABLE, "Install the fake")
+    monkeypatch.setitem(RUNTIME_DESCRIPTIONS, name, description)
+    monkeypatch.setitem(RUNTIMES, name, lambda collector: launcher())
     monkeypatch.setitem(RUNTIME_CAPABILITIES, name, launcher.capabilities)
     return directory
 

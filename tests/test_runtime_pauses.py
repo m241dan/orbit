@@ -188,7 +188,7 @@ async def test_a_limit_whose_failure_states_its_reset_pauses_the_run_until_then(
     await events_until(session, idle())
     await session.close()
 
-    assert notes(events)[-1] == paused_note(stated, CLAUDE)
+    assert notes(events)[-1] == paused_note(stated, "Claude")
     assert waits.slept == [stated - START]
 
 
@@ -234,7 +234,9 @@ async def test_an_agent_on_another_runtime_finishing_leaves_claudes_backoff_goin
     await session.close()
 
     assert (roles_of(fake), statuses_of(session)) == (["drafter"], ["completed", "error"])
-    assert notes(events)[-1] == outage_paused_note(START + timedelta(minutes=5), OVERLOADED, CLAUDE)
+    assert notes(events)[-1] == outage_paused_note(
+        START + timedelta(minutes=5), OVERLOADED, "Claude"
+    )
 
 
 def reviewing(
@@ -275,7 +277,7 @@ async def test_a_review_hitting_claudes_limit_pauses_claude_and_runs_again_after
     await session.close()
 
     assert (state.paused_for, state.paused_runtime) == (PAUSED_FOR_USAGE_LIMIT, CLAUDE)
-    assert tasks_resuming_note(CLAUDE) in notes(resumed)
+    assert tasks_resuming_note("Claude") in notes(resumed)
     assert statuses_of(session) == ["completed", "completed"]
     assert roles_of(claude) == [REVIEWER] * 3
 
@@ -291,7 +293,7 @@ async def test_a_review_finding_claudes_api_down_pauses_claude_for_the_backoff()
     await session.close()
 
     backoff = START + timedelta(minutes=2)
-    assert notes(events)[-1] == outage_paused_note(backoff, OVERLOADED, CLAUDE)
+    assert notes(events)[-1] == outage_paused_note(backoff, OVERLOADED, "Claude")
     assert last_pause(events).paused_until == backoff
     assert waits.slept == [timedelta(minutes=2)]
     assert statuses_of(session) == ["completed"]
@@ -450,7 +452,7 @@ async def test_a_wake_in_a_reviews_pause_with_claude_work_next_runs_it_once_it_e
     await session.close()
 
     assert CODER in roles_of(claude)
-    assert tasks_resuming_note(CLAUDE) in notes(events)
+    assert tasks_resuming_note("Claude") in notes(events)
     assert RESUMING_NOTE not in notes(events)
 
 
@@ -510,8 +512,8 @@ async def test_a_lanes_pause_ending_while_halted_starts_the_work_once_the_halt_l
     events = await events_until(session, idle())
     await session.close()
 
-    assert tasks_resuming_note(CLAUDE) not in notes(halted)
-    assert notes(events).count(tasks_resuming_note(CLAUDE)) == 1
+    assert tasks_resuming_note("Claude") not in notes(halted)
+    assert notes(events).count(tasks_resuming_note("Claude")) == 1
     assert RESUMING_NOTE not in notes(events)
     assert CODER in roles_of(claude)
 
@@ -544,7 +546,7 @@ async def test_the_work_lanes_own_limit_replaces_a_reviews_pause_and_restarts_th
     await session.close()
 
     assert notes(replaced)[-1] == paused_note(START + timedelta(minutes=15), FAKE)
-    assert tasks_resuming_note(CLAUDE) not in notes(replaced + resumed)
+    assert tasks_resuming_note("Claude") not in notes(replaced + resumed)
     assert roles_of(fake) == ["drafter", "drafter"]
 
 

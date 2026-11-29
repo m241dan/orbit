@@ -452,7 +452,7 @@ def told(why: str) -> str:
 
 def test_a_consulted_turn_stopped_by_an_outage_names_the_runtimes_api() -> None:
     outage = Failure(kind="api_unavailable")
-    assert failed("API Error: 529", outage, CLAUDE) == "Claude's API wasn't answering"
+    assert failed("API Error: 529", outage, "Claude") == "Claude's API wasn't answering"
 
 
 async def test_cancelling_the_consulted_turn_tells_the_asker_it_was_cancelled() -> None:

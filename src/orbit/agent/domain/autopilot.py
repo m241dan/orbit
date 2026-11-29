@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
-from orbit.agent.domain.usage_limits import RuntimeStop, runtime_name, word_time
+from orbit.agent.domain.usage_limits import RuntimeStop, word_time
 from orbit.protocol import (
     PLANNER,
     QUEUED_UNTIL_OWNED,
@@ -174,7 +174,7 @@ def word_accepted(count: int, start: AutoStart | StartRefused, refusal: str | No
 
 def word_waiting(stop: RuntimeStop, at: datetime) -> str:
     """The notice that the planner, cut off by ``stop``, carries on by itself ``at``."""
-    name, when = runtime_name(stop.runtime), word_time(at)
+    name, when = stop.name, word_time(at)
     if stop.failure.kind == "usage_limit":
         return f"The planner hit {name}'s usage limit; it carries on by itself at {when}."
     return f"{name}'s API isn't answering; the planner carries on by itself at {when}."

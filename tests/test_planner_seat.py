@@ -687,7 +687,7 @@ async def test_a_turn_cut_off_by_the_usage_limit_says_so_with_its_error() -> Non
     seated_.launcher.planner_errors = [LIMIT]
     await seated_.seat.submit("Plan.", Settings())
     await seated_.turn_ended()
-    stop = RuntimeStop(CLAUDE, Failure("usage_limit"))
+    stop = RuntimeStop(CLAUDE, Failure("usage_limit"), "Claude")
     assert seated_.ended == [EndedTurn(PLANNER, "error", (), stop, LIMIT, CLAUDE)]
 
 

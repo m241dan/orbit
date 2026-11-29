@@ -94,7 +94,7 @@ def stop(
 ) -> RuntimeStop:
     """A run stopped by a failure of ``kind`` on ``runtime``, resetting at ``resets_at`` if
     given."""
-    return RuntimeStop(runtime, Failure(kind, resets_at))
+    return RuntimeStop(runtime, Failure(kind, resets_at), runtime)
 
 
 def test_a_limit_whose_failure_states_its_reset_starts_the_run_again_then() -> None:
@@ -123,14 +123,14 @@ def test_another_runtimes_usage_doesnt_time_a_limit_so_it_retries() -> None:
 
 
 def test_a_limit_whose_runtime_declares_its_retry_retries_after_that() -> None:
-    hourly = RuntimeStop(KIRO, Failure("usage_limit", retry=timedelta(hours=1)))
+    hourly = RuntimeStop(KIRO, Failure("usage_limit", retry=timedelta(hours=1)), "Kiro")
     assert limit_resume_time(hourly, None, NOW, WAITS) == NOW + timedelta(hours=1)
 
 
 def test_a_declared_retry_still_gives_way_to_a_stated_reset() -> None:
     stated = NOW + timedelta(hours=3)
     limit = Failure("usage_limit", resets_at=stated, retry=timedelta(hours=1))
-    assert limit_resume_time(RuntimeStop(KIRO, limit), None, NOW, WAITS) == stated
+    assert limit_resume_time(RuntimeStop(KIRO, limit, "Kiro"), None, NOW, WAITS) == stated
 
 
 def test_an_outage_whose_failure_states_its_reset_starts_the_run_again_then() -> None:
@@ -186,7 +186,7 @@ def test_a_stop_resumes_at_the_limits_reset_or_after_the_outages_backoff(
 
 def test_the_pause_note_names_the_time_in_utc() -> None:
     at = datetime(2026, 10, 21, 14, 1, tzinfo=UTC) + timedelta(hours=4)
-    assert paused_note(at, CLAUDE) == (
+    assert paused_note(at, "Claude") == (
         "Claude's usage limit is reached, so the run stopped. It starts again by itself at "
         "Wed 21 Oct 18:01 UTC; ctrl+r starts it now and ctrl+s cancels that."
     )
@@ -316,7 +316,7 @@ def test_no_runtime_has_an_outage_at_first() -> None:
 def test_the_outage_note_names_the_error_s_first_line_and_the_time_in_utc() -> None:
     at = datetime(2026, 10, 23, 14, 20, tzinfo=UTC)
     error = "\nAPI Error: 529 Overloaded\n  retrying later"
-    assert outage_paused_note(at, error, CLAUDE) == (
+    assert outage_paused_note(at, error, "Claude") == (
         "Claude's API isn't answering (API Error: 529 Overloaded), so the run stopped. It starts "
         "again by itself at Fri 23 Oct 14:20 UTC; ctrl+r starts it now and ctrl+s cancels that."
     )
@@ -328,20 +328,20 @@ def test_the_outage_notes_name_another_runtime_by_its_name() -> None:
         "fake's API isn't answering (Gateway down), so the run stopped."
     )
     assert outage_resuming_note(FAKE) == "Starting the run again now fake's API may be answering."
-    assert outage_resuming_note(CLAUDE) == (
+    assert outage_resuming_note("Claude") == (
         "Starting the run again now Claude's API may be answering."
     )
 
 
 def test_a_conversational_roles_outage_note_names_claude_and_the_role() -> None:
-    assert outage_note("planner", CLAUDE) == (
+    assert outage_note("planner", "Claude") == (
         "Claude's API isn't answering, so the planner couldn't reply; "
         "send your message again later."
     )
 
 
 def test_a_conversational_roles_outage_note_names_its_runtime() -> None:
-    assert outage_note("architect", KIRO) == (
+    assert outage_note("architect", "Kiro") == (
         "Kiro's API isn't answering, so the architect couldn't reply; "
         "send your message again later."
     )
@@ -420,5 +420,5 @@ def test_kiros_other_errors_are_no_failure(message: str) -> None:
 
 def test_the_notes_name_kiro_by_its_name() -> None:
     at = datetime(2026, 10, 23, 14, 20, tzinfo=UTC)
-    assert paused_note(at, KIRO).startswith("Kiro's usage limit is reached, so the run stopped.")
-    assert outage_resuming_note(KIRO) == "Starting the run again now Kiro's API may be answering."
+    assert paused_note(at, "Kiro").startswith("Kiro's usage limit is reached, so the run stopped.")
+    assert outage_resuming_note("Kiro") == "Starting the run again now Kiro's API may be answering."

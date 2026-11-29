@@ -7,8 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent import ClaudeCliRunner, KiroAcpRunner, Role, WorkspaceUnavailable
-from orbit.agent.domain.runtimes import CLAUDE, KIRO, RUNTIME_NAMES
+from orbit.agent import (
+    RUNTIME_DESCRIPTIONS,
+    ClaudeCliRunner,
+    KiroAcpRunner,
+    Role,
+    WorkspaceUnavailable,
+)
+from orbit.agent.domain.runtimes import CLAUDE, KIRO, RUNTIME_NAMES, MinimumVersion
 from orbit.cli.runtimes import RUNTIMES, build_runtimes
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
@@ -50,14 +56,15 @@ def test_the_cli_knows_the_runtimes_this_version_of_orbit_does() -> None:
 
 
 def test_claude_is_claude_codes_cli_on_path() -> None:
-    claude = RUNTIMES[CLAUDE]
+    claude = RUNTIME_DESCRIPTIONS[CLAUDE]
     assert (claude.executable, claude.install) == ("claude", "Install Claude Code")
-    assert isinstance(claude.launcher(AgentCollector()), ClaudeCliRunner)
+    assert isinstance(RUNTIMES[CLAUDE](AgentCollector()), ClaudeCliRunner)
 
 
 def test_kiro_is_kiros_cli_on_path() -> None:
-    kiro = RUNTIMES[KIRO]
+    kiro = RUNTIME_DESCRIPTIONS[KIRO]
     assert (kiro.executable, kiro.install) == ("kiro-cli", "Install the Kiro CLI and log in")
+    assert kiro.minimum == MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI")
 
 
 def test_kiro_is_built_once_its_cli_is_found_sweeping_away_leftover_configs(
@@ -148,7 +155,7 @@ def test_kiros_version_isnt_asked_when_no_enabled_role_runs_on_it(
 
 
 def test_claudes_version_is_never_checked() -> None:
-    assert RUNTIMES[CLAUDE].minimum is None
+    assert RUNTIME_DESCRIPTIONS[CLAUDE].minimum is None
 
 
 def test_the_runtime_the_enabled_roles_use_is_built() -> None:

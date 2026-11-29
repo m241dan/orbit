@@ -54,10 +54,10 @@ START = datetime(2026, 10, 21, 17, 0, tzinfo=UTC)
 RESET = datetime(2026, 10, 21, 18, 0, tzinfo=UTC)
 """When the usage limit resets."""
 
-LIMITED = RuntimeStop(CLAUDE, Failure("usage_limit", resets_at=RESET))
+LIMITED = RuntimeStop(CLAUDE, Failure("usage_limit", resets_at=RESET), "Claude")
 """Claude's usage limit, which resets at :data:`RESET`."""
 
-DOWN = RuntimeStop(CLAUDE, Failure("api_unavailable"))
+DOWN = RuntimeStop(CLAUDE, Failure("api_unavailable"), "Claude")
 """Claude's API not answering."""
 
 OVERLOADED = "API Error: 529 overloaded_error"
@@ -560,7 +560,7 @@ async def test_a_turn_cut_off_again_while_it_waits_carries_on_once_at_its_own_ti
 
 async def test_a_usage_limit_without_a_reset_waits_as_runs_do() -> None:
     pilot = piloted()
-    await pilot.cut_off(RuntimeStop(CLAUDE, Failure("usage_limit")))
+    await pilot.cut_off(RuntimeStop(CLAUDE, Failure("usage_limit"), "Claude"))
     assert pilot.clock.sleeps == [LimitPause().waits.retry]
 
 

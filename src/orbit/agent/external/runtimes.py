@@ -1,6 +1,6 @@
-"""What each runtime this version of orbit knows can do and the models it takes, as its launcher
-declares them and the package's ``runtimes.toml`` and the user config give its aliases: what the
-roles are held to as they're loaded."""
+"""What each runtime this version of orbit knows is, can do and the models it takes, as its
+launcher declares them and the package's ``runtimes.toml`` and the user config give its aliases:
+what start-up looks for, the notes call it, and the roles are held to as they're loaded."""
 
 import subprocess
 from datetime import timedelta
@@ -11,6 +11,7 @@ from orbit.agent.domain.runtimes import (
     KIRO,
     Capabilities,
     FullIdRule,
+    RuntimeDescription,
     RuntimeRules,
     load_model_tables,
     model_aliases,
@@ -20,6 +21,13 @@ from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.toml_files import read_toml
 from orbit.agent.external.user_config import read_user_models
+
+RUNTIME_DESCRIPTIONS: dict[str, RuntimeDescription] = {
+    CLAUDE: ClaudeCliRunner.description,
+    KIRO: KiroAcpRunner.description,
+}
+"""What each runtime this version of orbit knows is, by name, in order: its name in the notes,
+its executable, what to do to install it, and the oldest version of it orbit accepts."""
 
 RUNTIME_CAPABILITIES: dict[str, Capabilities] = {
     CLAUDE: ClaudeCliRunner.capabilities,
@@ -32,6 +40,12 @@ FULL_MODEL_IDS: dict[str, FullIdRule] = {
     KIRO: KiroAcpRunner.full_model_ids,
 }
 """How each runtime this version of orbit knows tells a full model id, by name, in order."""
+
+
+def list_runtime_names() -> dict[str, str]:
+    """How the notes name each runtime this version of orbit knows, by name, in order."""
+    return {runtime: described.name for runtime, described in RUNTIME_DESCRIPTIONS.items()}
+
 
 RUNTIMES_FILE = ROLE_DIRECTORY / "runtimes.toml"
 """The aliases of the models each runtime takes, shipped with orbit beside the built-in

@@ -76,7 +76,7 @@ def runtime_stop(agents: Agents, role: str, outcome: Outcome) -> RuntimeStop | N
     if outcome.status != "error" or runtime is None:
         return None
     failure = agents.launcher(role).failure(outcome.detail)
-    return None if failure is None else RuntimeStop(runtime, failure)
+    return None if failure is None else RuntimeStop(runtime, failure, agents.word_runtime(runtime))
 
 
 async def run_in_role_workspace(task_id: str, tasks: Tasks, desk: AgentDesk) -> Outcome:

@@ -1821,7 +1821,6 @@ nouns = [
     "runtime",
     "runtime_changed",
     "runtime_changed_message",
-    "runtime_name",
     "runtime_problems",
     "runtime_roles",
     "runtime_stop",

@@ -29,7 +29,13 @@ from typing import Any, get_args
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
-from orbit.agent.domain.runtimes import Capabilities, Failure, FullIdRule
+from orbit.agent.domain.runtimes import (
+    Capabilities,
+    Failure,
+    FullIdRule,
+    MinimumVersion,
+    RuntimeDescription,
+)
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
 from orbit.agent.external.cli_turns import (
@@ -65,7 +71,15 @@ PERMISSION_REJECTED = "orbit.agent.permission_rejected"
 """The span attribute naming the tool a permission was refused for."""
 DEFAULT_MODEL = "auto"
 """The model Kiro picks when given none."""
-MISSING_HINT = "Is the Kiro CLI (kiro-cli) installed and on PATH?"
+DESCRIPTION = RuntimeDescription(
+    "Kiro",
+    "kiro-cli",
+    "Install the Kiro CLI and log in",
+    MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI"),
+)
+"""What Kiro is, the same for every launch: its CLI, ``kiro-cli``, at 2.32.0 or later, which
+the ACP agent engine V3 needs."""
+MISSING_HINT = f"Is the Kiro CLI ({DESCRIPTION.executable}) installed and on PATH?"
 
 # Kiro resumes sessions, reports credits, and takes every workspace level, web access and
 # effort, though a model may ignore the effort; it caps no turns.
@@ -124,13 +138,17 @@ class _Kiro:
 class KiroAcpRunner(Conversations):
     """Runs agents as Kiro sessions over ACP, connected to orbit, with ``kiro-cli acp`` run as
     ``command``, each agent with its config among ``files``, ``~/.kiro/agents``' by default. Its
-    full model ids are those ``full_model_ids`` takes."""
+    full model ids are those ``full_model_ids`` takes, and ``description`` says what it is."""
 
     capabilities = CAPABILITIES
     full_model_ids = FULL_MODEL_IDS
+    description = DESCRIPTION
 
     def __init__(
-        self, command: Sequence[str] = ("kiro-cli",), *, files: KiroAgentFiles | None = None
+        self,
+        command: Sequence[str] = (DESCRIPTION.executable,),
+        *,
+        files: KiroAgentFiles | None = None,
     ) -> None:
         super().__init__()
         self._effort_told: EffortTold = frozenset()
@@ -273,7 +291,7 @@ class _Turn:
                     yield event
             except AcpClosed:
                 status = await process.wait()
-                raise crashed("kiro-cli", status, connection.read_stderr()) from None
+                raise crashed(DESCRIPTION.executable, status, connection.read_stderr()) from None
 
     async def _start(self, stack: contextlib.AsyncExitStack) -> asyncio.subprocess.Process:
         """The running ``kiro-cli acp``, stopped when ``stack`` closes."""

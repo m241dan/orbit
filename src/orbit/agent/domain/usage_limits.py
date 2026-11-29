@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
-from orbit.agent.domain.runtimes import CLAUDE, KIRO, Failure
+from orbit.agent.domain.runtimes import Failure
 from orbit.protocol import PauseReason, UsageChanged, extract_title
 
 _LIMIT_HIT = re.compile(r"\bhit your\b.*\blimit\b|\busage limit reached\b", re.IGNORECASE)
@@ -39,29 +39,27 @@ _OUTAGE_DELAYS = tuple(timedelta(minutes=minutes) for minutes in (2, 5, 10, 20, 
 """How long a run an outage stopped waits, by the backoff's level; the last for every level
 past them."""
 
-_RUNTIME_NAMES = {CLAUDE: "Claude", KIRO: "Kiro"}
-"""How the notes name each runtime that has a name of its own; any other goes by its name."""
-
 RESUMING_NOTE = "Starting the run again after the usage limit."
 """Said as a run a usage limit stopped starts again by itself."""
 
 
-def outage_resuming_note(runtime: str) -> str:
-    """Said as a run an outage of ``runtime``'s API stopped starts again by itself."""
-    return f"Starting the run again now {runtime_name(runtime)}'s API may be answering."
+def outage_resuming_note(name: str) -> str:
+    """Said as a run an outage of the API of the runtime the notes call ``name`` stopped starts
+    again by itself."""
+    return f"Starting the run again now {name}'s API may be answering."
 
 
-def tasks_resuming_note(runtime: str) -> str:
-    """Said as ``runtime``'s tasks start again by themselves, after a pause a lane that starts
-    by itself started."""
-    return f"Starting {runtime_name(runtime)}'s tasks again."
+def tasks_resuming_note(name: str) -> str:
+    """Said as the tasks of the runtime the notes call ``name`` start again by themselves, after
+    a pause a lane that starts by itself started."""
+    return f"Starting {name}'s tasks again."
 
 
-def outage_note(role: str, runtime: str) -> str:
-    """Said in place of the error when ``runtime``'s API not answering fails a turn of the
-    conversational role ``role``."""
+def outage_note(role: str, name: str) -> str:
+    """Said in place of the error when the API of the runtime the notes call ``name`` not
+    answering fails a turn of the conversational role ``role``."""
     return (
-        f"{runtime_name(runtime)}'s API isn't answering, so the {role} couldn't reply; "
+        f"{name}'s API isn't answering, so the {role} couldn't reply; "
         "send your message again later."
     )
 
@@ -89,10 +87,11 @@ class Paused:
 @dataclass(frozen=True)
 class RuntimeStop:
     """A run stopped by an agent's ``failure`` on the runtime ``runtime``, as its launcher told
-    it."""
+    it, which the notes call ``name``."""
 
     runtime: str
     failure: Failure
+    name: str
 
 
 @dataclass(frozen=True)
@@ -152,11 +151,11 @@ def _last_reset(usage: UsageChanged | None) -> datetime | None:
     return max(resets, default=None)
 
 
-def paused_note(at: datetime, runtime: str) -> str:
-    """What's said when ``runtime``'s usage limit stops the run, which starts again by itself
-    ``at``."""
+def paused_note(at: datetime, name: str) -> str:
+    """What's said when the usage limit of the runtime the notes call ``name`` stops the run,
+    which starts again by itself ``at``."""
     return (
-        f"{runtime_name(runtime)}'s usage limit is reached, so the run stopped. It starts again by "
+        f"{name}'s usage limit is reached, so the run stopped. It starts again by "
         f"itself at {word_time(at)}; ctrl+r starts it now and ctrl+s cancels that."
     )
 
@@ -280,19 +279,14 @@ def choose_resume_time(
     return outage_resume_time(stop, outage, now)
 
 
-def outage_paused_note(at: datetime, error: str, runtime: str) -> str:
-    """What's said when ``runtime``'s API not answering, with ``error``, stops the run, which
-    starts again by itself ``at``."""
+def outage_paused_note(at: datetime, error: str, name: str) -> str:
+    """What's said when the API of the runtime the notes call ``name`` not answering, with
+    ``error``, stops the run, which starts again by itself ``at``."""
     return (
-        f"{runtime_name(runtime)}'s API isn't answering ({extract_title(error)}), so the run"
+        f"{name}'s API isn't answering ({extract_title(error)}), so the run"
         f" stopped. It starts again by itself at {word_time(at)}; ctrl+r starts it now and ctrl+s "
         "cancels that."
     )
-
-
-def runtime_name(runtime: str) -> str:
-    """How the notes name the runtime ``runtime``: ``Claude`` for Claude, else its name."""
-    return _RUNTIME_NAMES.get(runtime, runtime)
 
 
 def word_time(at: datetime) -> str:

@@ -38,8 +38,8 @@ ARCHITECT = "architect"
 DRAFTS = frozenset({"4", "5"})
 """The drafts on the board."""
 
-LIMITED = RuntimeStop(CLAUDE, Failure("usage_limit"))
-DOWN = RuntimeStop(KIRO, Failure("api_unavailable"))
+LIMITED = RuntimeStop(CLAUDE, Failure("usage_limit"), "Claude")
+DOWN = RuntimeStop(KIRO, Failure("api_unavailable"), "Kiro")
 AT = datetime(2026, 10, 21, 18, 1, tzinfo=UTC)
 
 

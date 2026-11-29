@@ -42,7 +42,7 @@ from orbit.protocol import (
 from tests.autopilot_fakes import autopilot_parts
 from tests.loop_quiet import quiet_within
 
-LIMITED = RuntimeStop("claude", Failure("usage_limit"))
+LIMITED = RuntimeStop("claude", Failure("usage_limit"), "Claude")
 
 CHECK = (
     "Check the goal against its definition of done: plan the next phase, or call finish_goal if"

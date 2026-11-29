@@ -24,7 +24,7 @@ from urllib.parse import quote
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.agents import Agent, attribute_task
-from orbit.agent.domain.runtimes import Capabilities, Failure, starting_with
+from orbit.agent.domain.runtimes import Capabilities, Failure, RuntimeDescription, starting_with
 from orbit.agent.domain.tools import orbit_tool_grant
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.external.cli_turns import (
@@ -120,6 +120,8 @@ TOKEN_KINDS = (
 )
 USAGE_TOTALS = {"total_cost_usd": "cost_usd", "num_turns": "turns", "duration_ms": "duration_ms"}
 MISSING_HINT = "Is the Claude CLI installed and on PATH?"
+DESCRIPTION = RuntimeDescription("Claude", "claude", "Install Claude Code")
+"""What Claude Code is, the same for every launch: its CLI, ``claude``, of any version."""
 
 # How agents reach orbit, and what they're told about it.
 TOKEN_VARIABLE = "ORBIT_AGENT_TOKEN"
@@ -413,14 +415,16 @@ async def _send(stdin: asyncio.StreamWriter, prompt: str) -> None:
 class ClaudeCliRunner(Conversations):
     """Runs agents as Claude CLI sessions connected to orbit, run as ``command``, which send
     their telemetry to the OTLP collector at ``endpoint`` over ``protocol``, if given. Its full
-    model ids are those ``full_model_ids`` takes, starting with ``MODEL_ID_PREFIX``."""
+    model ids are those ``full_model_ids`` takes, starting with ``MODEL_ID_PREFIX``, and
+    ``description`` says what it is."""
 
     capabilities = CAPABILITIES
     full_model_ids = starting_with(MODEL_ID_PREFIX)
+    description = DESCRIPTION
 
     def __init__(
         self,
-        command: Sequence[str] = ("claude",),
+        command: Sequence[str] = (DESCRIPTION.executable,),
         *,
         endpoint: str | None = None,
         protocol: str = "http/protobuf",
@@ -498,7 +502,9 @@ class _Turn:
         async with contextlib.AsyncExitStack() as stack:
             process = await started(stack, self._command, asyncio.subprocess.PIPE)
             converse = partial(self._converse, turn_id, _stdin(process))
-            async for event in followed(process, converse, partial(crashed, "claude")):
+            async for event in followed(
+                process, converse, partial(crashed, DESCRIPTION.executable)
+            ):
                 yield event
 
     async def _converse(

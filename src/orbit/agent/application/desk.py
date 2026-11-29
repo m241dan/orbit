@@ -157,7 +157,9 @@ class Agents:
     with the verification steps and a trigger's ``{checks}`` tells; its size is unknown unless
     given.
     ``planner_depths`` are the texts the planner is told for each of its depths, by depth, the one
-    in effect after its instructions; without them, it's told none.
+    in effect after its instructions; without them, it's told none. ``runtime_names`` are how the
+    notes name each runtime, by its name, as its launcher describes it; a runtime without one
+    goes by its name.
     """
 
     host: AgentHost
@@ -184,6 +186,7 @@ class Agents:
     machine: Machine = field(default_factory=Machine, kw_only=True)
     read_checks: ReadChecks | None = field(default=None, kw_only=True)
     planner_depths: Mapping[PlannerDepth, str] = field(default_factory=dict, kw_only=True)
+    runtime_names: Mapping[str, str] = field(default_factory=dict, kw_only=True)
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:
@@ -194,6 +197,11 @@ class Agents:
         """The runtime role ``role``'s agents run on; none for a role they don't have."""
         found = self.roles.get(role)
         return None if found is None else found.runtime
+
+    def word_runtime(self, runtime: str) -> str:
+        """How the notes name the runtime ``runtime``: as :attr:`runtime_names` say, else by its
+        name."""
+        return self.runtime_names.get(runtime, runtime)
 
     def launcher(self, role: str) -> AgentLauncher:
         """What starts role ``role``'s agents: the launcher of the runtime it runs on. It must

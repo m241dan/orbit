@@ -161,7 +161,7 @@ def test_disarming_clears_the_armed_tasks_and_keeps_the_phases_and_summary() -> 
     assert disarm_goal(goal) == Goal(finished=4, summary="Built.")
 
 
-LIMITED = RuntimeStop("claude", Failure("usage_limit"))
+LIMITED = RuntimeStop("claude", Failure("usage_limit"), "Claude")
 
 
 HELD = CarriedTurns(("2",), "Built.")

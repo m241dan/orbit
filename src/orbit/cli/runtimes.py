@@ -3,7 +3,6 @@ runtime an enabled role runs on, once its executable is found on PATH and recent
 
 import shutil
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import typer
@@ -11,10 +10,10 @@ import typer
 from orbit.agent import (
     CLAUDE,
     KIRO,
+    RUNTIME_DESCRIPTIONS,
     AgentLauncher,
     ClaudeCliRunner,
     KiroAcpRunner,
-    MinimumVersion,
     Role,
     WorkspaceUnavailable,
     known_runtimes,
@@ -27,19 +26,6 @@ from orbit.agent import (
 from orbit.telemetry import AgentCollector
 
 _NO_COLLECTOR = AgentCollector()
-
-
-@dataclass(frozen=True)
-class Runtime:
-    """A runtime agents run on: the ``executable`` it needs on PATH, what to do to ``install``
-    it, what makes its ``launcher``, whose agents send their own telemetry to a collector, and
-    the oldest version of its executable orbit accepts, ``minimum``, if any; with none, its
-    version isn't checked."""
-
-    executable: str
-    install: str
-    launcher: Callable[[AgentCollector], AgentLauncher]
-    minimum: MinimumVersion | None = None
 
 
 def _claude(collector: AgentCollector) -> AgentLauncher:
@@ -55,16 +41,10 @@ def _kiro(collector: AgentCollector) -> AgentLauncher:
     return runner
 
 
-RUNTIMES: dict[str, Runtime] = {
-    CLAUDE: Runtime("claude", "Install Claude Code", _claude),
-    KIRO: Runtime(
-        "kiro-cli",
-        "Install the Kiro CLI and log in",
-        _kiro,
-        MinimumVersion((2, 32, 0), "--version", "Update the Kiro CLI"),
-    ),
-}
-"""The runtimes this version of orbit knows, by name."""
+RUNTIMES: dict[str, Callable[[AgentCollector], AgentLauncher]] = {CLAUDE: _claude, KIRO: _kiro}
+"""What makes the launcher of each runtime this version of orbit knows, by name, whose agents
+send their own telemetry to a collector; what the runtime is, start-up reads from
+:data:`~orbit.agent.RUNTIME_DESCRIPTIONS`."""
 
 
 def build_runtimes(
@@ -82,13 +62,13 @@ def build_runtimes(
     for name, users in used.items():
         _check_on_path(name, users)
         _check_version(name, users)
-    return {name: RUNTIMES[name].launcher(collector) for name in used}
+    return {name: RUNTIMES[name](collector) for name in used}
 
 
 def _check_on_path(name: str, users: tuple[str, ...]) -> None:
     """Raise :class:`WorkspaceUnavailable` unless the executable of the runtime ``name``, which
     the roles ``users`` run on, is on PATH."""
-    runtime = RUNTIMES[name]
+    runtime = RUNTIME_DESCRIPTIONS[name]
     if shutil.which(runtime.executable) is None:
         raise WorkspaceUnavailable(not_on_path(name, users, runtime.executable, runtime.install))
 
@@ -97,7 +77,7 @@ def _check_version(name: str, users: tuple[str, ...]) -> None:
     """Raise :class:`WorkspaceUnavailable` if the executable of the runtime ``name``, which the
     roles ``users`` run on, says it's older than the runtime accepts. An executable whose
     version can't be told is let be."""
-    runtime = RUNTIMES[name]
+    runtime = RUNTIME_DESCRIPTIONS[name]
     required = runtime.minimum
     if required is None:
         return

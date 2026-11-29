@@ -92,6 +92,7 @@ from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.mcp_host import list_every_tool
+from orbit.agent.external.runtimes import list_runtime_names
 from orbit.protocol import (
     AGENT_FAILED,
     BUILT_IN_ROLE_NAMES,
@@ -1147,7 +1148,8 @@ def agents_for(
     unless given) or ``checks``, else built as :func:`checks_for` says from the ``task_checks``,
     ``sets`` and ``triggers`` among them; agents work in ``root``, ``.`` unless given, or in
     ``temp_dirs``, new :class:`FakeTempDirs` unless given, and have ``exit_grace``, half a
-    second unless given, to exit. The launcher runs the roles on Claude, and ``launchers``
+    second unless given, to exit; the notes name the runtimes orbit knows as orbit does, and
+    any other by its name. The launcher runs the roles on Claude, and ``launchers``
     among ``options``, by runtime, those on others.
     """
     host = host or FakeHost()
@@ -1166,6 +1168,7 @@ def agents_for(
         "roles": ROLES,
         "checks": checks,
         "root": ".",
+        "runtime_names": list_runtime_names(),
     }
     options = {**defaults, "temp_dirs": FakeTempDirs(), **options}
     return Agents(host, launchers, lambda: f"{tokens}-{next(numbers)}", **options), launcher

@@ -38,6 +38,14 @@ runtime claude, but claude isn't on PATH. Install Claude Code, or set those role
 you have.`), and makes a workspace `orbit serve` can't open. The Catalog lists each role's
 `runtime`, and telemetry's `orbit.runtime` is it.
 
+Each runtime's launcher describes it once, beside what it can do: the name the notes give it
+(`Claude`, `Kiro`), the executable it needs, what to do to install it, and the oldest version of
+that executable orbit accepts, if any (Kiro's `kiro-cli` 2.32.0; Claude Code's is never checked).
+`orbit.agent.external.runtimes` builds `RUNTIME_DESCRIPTIONS` from the launchers, by runtime, and
+start-up, the launchers' own commands and the pause and outage notes all read from it, so changing
+a runtime's executable or minimum version is one edit in its launcher's module. The CLI's
+`RUNTIMES` keeps only what builds each launcher.
+
 ## What a runtime can do
 
 Each runtime says what it can do: carry a conversation on (resume), report what its agents' turns

@@ -10,7 +10,6 @@ from typing import Any
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.usage_limits import outage_paused_note
 from orbit.protocol import (
     AddTask,
@@ -113,9 +112,10 @@ def notes(events: list[Event]) -> list[str]:
     return [e.message for e in events if isinstance(e, Notice)]
 
 
-def outage_note(minutes: int, runtime: str = CLAUDE) -> str:
-    """What's said of an outage on ``runtime`` that pauses it for ``minutes``."""
-    return outage_paused_note(START + timedelta(minutes=minutes), OVERLOADED, runtime)
+def outage_note(minutes: int, name: str = "Claude") -> str:
+    """What's said of an outage on the runtime the notes call ``name`` that pauses it for
+    ``minutes``."""
+    return outage_paused_note(START + timedelta(minutes=minutes), OVERLOADED, name)
 
 
 async def test_the_work_lanes_outage_after_another_lanes_on_its_runtime_waits_longer() -> None:
