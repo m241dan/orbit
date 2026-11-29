@@ -36,7 +36,9 @@ error's message, such as `The hub /code/findings isn't a git repository.`, readi
 each path on its own host through its workspace source. Before that, as for `AddWorkspace`, every
 path entry and the hub must be absolute and, once `..` and symlinks are resolved, inside the
 server's `browse_root`, a repository's top level too: `one isn't an absolute path; give the
-absolute path to it.` or `/etc is outside the browsable root /code.` A refused batch is neither
+absolute path to it.` or `/etc is outside the browsable root /code.` So must a `file://` entry's
+path, percent-decoded and its host ignored, as cloning it would copy it; remote URLs are accepted
+as they are. A refused batch is neither
 kept nor told to anyone. The server also refuses a name it keeps a batch under already: `A batch named bug-sweep
 exists.` (Starting a running batch's name again to update it comes later; see the
 [batches plan](../plans/00059-feature-batches.md).) Accepted, the batch is `running` and each of

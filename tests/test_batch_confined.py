@@ -1,7 +1,8 @@
 """Starting a batch on a server with a browsable root: each path it names, entry or hub, must
 be absolute and inside the root once ``..`` and symlinks are resolved, its repository's top
 level too, and the hub a repository, or the batch is refused as invalid, kept and told to no
-one; URL entries are checked by their scheme alone."""
+one; a ``file://`` entry's path must be inside the root too, and remote URLs are accepted
+as they are."""
 
 from pathlib import Path
 
@@ -135,6 +136,54 @@ async def test_a_batch_inside_the_root_with_a_repository_hub_is_accepted(tmp_pat
     root = root_of(tmp_path)
     store = FakeBatchStore()
     spec = batch(str(root / "one"), "https://example.com/two.git", hub=str(root / "hub"))
+
+    told = await started(confined(root, store), spec)
+
+    assert told == [
+        BatchesChanged(batches=(store.kept["bug-sweep"],)),
+        CommandAccepted(command_id="start"),
+    ]
+    assert store.kept["bug-sweep"].spec == spec
+
+
+async def test_a_file_url_outside_the_root_is_refused_as_invalid(tmp_path: Path) -> None:
+    root = root_of(tmp_path)
+    store = FakeBatchStore()
+
+    told = await started(confined(root, store), batch("file:///etc"))
+
+    assert told == [refused("start", INVALID, f"/etc is outside the browsable root {root}.")]
+    assert store.kept == {}
+
+
+async def test_a_percent_encoded_file_url_decoding_outside_the_root_is_refused(
+    tmp_path: Path,
+) -> None:
+    root = root_of(tmp_path)
+    store = FakeBatchStore()
+    url = f"file://{root}/one/%2E%2E/%2E%2E/other"
+
+    told = await started(confined(root, store), batch(url))
+
+    message = f"{root}/one/../../other is outside the browsable root {root}."
+    assert told == [refused("start", INVALID, message)]
+    assert store.kept == {}
+
+
+async def test_a_file_url_with_a_host_outside_the_root_is_refused(tmp_path: Path) -> None:
+    root = root_of(tmp_path)
+    store = FakeBatchStore()
+
+    told = await started(confined(root, store), batch("file://localhost/etc"))
+
+    assert told == [refused("start", INVALID, f"/etc is outside the browsable root {root}.")]
+    assert store.kept == {}
+
+
+async def test_a_file_url_inside_the_root_and_a_remote_url_are_accepted(tmp_path: Path) -> None:
+    root = root_of(tmp_path)
+    store = FakeBatchStore()
+    spec = batch(f"file://{root}/one", "ssh://git@example.com/two.git")
 
     told = await started(confined(root, store), spec)
 

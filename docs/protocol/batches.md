@@ -20,7 +20,8 @@ entries in `repos` (absolute paths on the server's host, or URLs), `parallel`, `
 `stages`, each with `title`, `goal`, `done` and `handoff`. The server refuses it with `invalid`
 when a path entry or the hub isn't absolute, or, with `..` and symlinks resolved, isn't inside its
 `browse_root` (a repository's top level included), as it refuses `AddWorkspace`, such as `/etc is
-outside the browsable root /code.` It then checks the batch by the batch file's rules (see
+outside the browsable root /code.` A `file://` entry's path, percent-decoded and its host ignored,
+must be inside `browse_root` too; remote URLs are accepted as they are. It then checks the batch by the batch file's rules (see
 [Batch files](../batches/batch-files.md)), reading what's at each path on its host, and refuses it
 with `invalid`, giving the first error's message, such as `Stage Analyse has no done; say when its
 goal is met.` or `The hub /code/findings isn't a git repository.`; a name

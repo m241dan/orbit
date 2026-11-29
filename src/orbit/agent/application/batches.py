@@ -38,6 +38,7 @@ from orbit.agent.domain.batches import (
     start_batch,
     word_stage_message,
 )
+from orbit.agent.domain.clones import local_clone_source
 from orbit.execution.cancelling import stop_all
 from orbit.protocol import (
     PLANNER,
@@ -106,8 +107,8 @@ class Batches:
 
         Raises :class:`Refused` as :func:`start_batch` does, and as ``invalid`` for a path that
         isn't absolute or, with its symlinks followed, or its repository's top level, is
-        outside the browsable root; and :class:`StoreFailed` when the store can't read or keep
-        them.
+        outside the browsable root, or for a ``file://`` entry whose path is; and
+        :class:`StoreFailed` when the store can't read or keep them.
         """
         facts = await self._read_facts(spec)
         async with self._changing:
@@ -141,6 +142,7 @@ class Batches:
         for path in paths:
             check_batch_path(path, absolute=PurePath(path).is_absolute())
             await self._confine(path)
+        await self._confine_sources(spec, paths)
         facts = {path: await self._workspaces.read_path_facts(path) for path in paths}
         for found in facts.values():
             if found.kind == "repository":
@@ -154,6 +156,14 @@ class Batches:
         name it, but for those ``facts`` has already."""
         paths = [path for path in list_held_paths(kept) if path not in facts]
         return {path: await self._workspaces.read_path_facts(path) for path in paths}
+
+    async def _confine_sources(self, spec: BatchSpec, paths: tuple[str, ...]) -> None:
+        """Refuse ``spec`` as ``invalid`` when one of its URL entries, those not among its
+        ``paths``, is a ``file://`` URL to a path outside the browsable root, if there is one."""
+        sources = (local_clone_source(entry) for entry in spec.repos if entry not in paths)
+        for source in sources:
+            if source is not None:
+                await self._confine(source)
 
     async def _confine(self, path: str) -> None:
         """Refuse a batch naming ``path`` as ``invalid`` when it's outside the browsable root,
