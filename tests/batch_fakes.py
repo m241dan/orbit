@@ -1,7 +1,7 @@
 """A stand-in for the store the server keeps its batches in, and the batch files and summaries
 the batch tests are made of."""
 
-from orbit.agent.application.ports import StorageFailed
+from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress, RepoState, StageSpec
 
@@ -36,12 +36,14 @@ def summary(name: str = "bug-sweep", *repos: RepoProgress) -> BatchSummary:
 
 class FakeBatchStore:
     """Batches kept in memory, by name, in the order first saved, counting how often they're
-    ``listed``; saves fail while ``save_fails`` says why."""
+    ``listed``; saves fail while ``save_fails`` says why, and listing them while ``list_fails``
+    says so, as a store that can't be read."""
 
-    def __init__(self, *batches: BatchSummary) -> None:
+    def __init__(self, *batches: BatchSummary, list_fails: bool = False) -> None:
         self.kept = {batch.name: batch for batch in batches}
         self.listed = 0
         self.save_fails: str | None = None
+        self.list_fails = list_fails
 
     async def save_batch(self, batch: BatchSummary) -> None:
         if self.save_fails is not None:
@@ -55,4 +57,6 @@ class FakeBatchStore:
 
     async def list_batches(self) -> list[BatchSummary]:
         self.listed += 1
+        if self.list_fails:
+            raise ReadFailed("Couldn't list the batches in orbit.db: disk I/O error")
         return list(self.kept.values())

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import BatchStore
+from orbit.agent.application.ports import BatchStore, ReadFailed
 from orbit.agent.external.sqlite_store import SqliteStore
 from tests.batch_fakes import FakeBatchStore, progress, summary
 
@@ -20,6 +20,24 @@ async def batch_store(request: pytest.FixtureRequest, state: Path) -> AsyncItera
     store = await SqliteStore.open(state)
     yield store
     await store.close()
+
+
+@pytest.fixture(params=["fake", "sqlite"])
+async def unreadable_store(request: pytest.FixtureRequest, state: Path) -> BatchStore:
+    """Each store in turn that can't be read: the fake listing fails in, and a closed real
+    one."""
+    if request.param == "fake":
+        return FakeBatchStore(list_fails=True)
+    store = await SqliteStore.open(state)
+    await store.close()
+    return store
+
+
+async def test_a_store_that_cant_be_read_refuses_the_list_as_a_failed_read(
+    unreadable_store: BatchStore,
+) -> None:
+    with pytest.raises(ReadFailed):
+        await unreadable_store.list_batches()
 
 
 async def test_a_new_store_keeps_no_batches(batch_store: BatchStore) -> None:

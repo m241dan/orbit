@@ -32,12 +32,18 @@ from orbit.agent.application.content_trace import (
     record_event,
 )
 from orbit.agent.application.control_stream import ControlStream
-from orbit.agent.application.failures import command_failure
+from orbit.agent.application.failures import command_failure, log_unexpected, outcome
 from orbit.agent.application.handshake import HandshakeParts
 from orbit.agent.application.keeper import Clock, local_now
 from orbit.agent.application.outbox import Seqs
 from orbit.agent.application.plane_gauges import PlaneGauges
-from orbit.agent.application.ports import BatchStore, SeqMark, UsageLedger, UsageSource
+from orbit.agent.application.ports import (
+    BatchStore,
+    SeqMark,
+    StoreFailed,
+    UsageLedger,
+    UsageSource,
+)
 from orbit.agent.application.seq_mark import MarkReservations
 from orbit.agent.application.served_set import ServedParts, ServedSet
 from orbit.agent.application.usage_monitor import UsageMonitor
@@ -73,6 +79,7 @@ from orbit.protocol import (
     Watch,
     WorkspaceEntry,
 )
+from orbit.protocol.batches import BatchSummary
 from orbit.tracing import Gauges, NoGauges, NoTelemetry, Span, Telemetry
 
 _NO_TELEMETRY = NoTelemetry()
@@ -390,16 +397,27 @@ class ControlPlane:
         given, and the others with their sessions as they are now, and their agents' enabled
         roles, those any workspace converses with marked so, and each personal as the first
         workspace with a role of its name has it, the triggers and the lanes, each listed if any
-        workspace has it, and the batches kept, if any."""
+        workspace has it, and the batches kept, if any, as :meth:`_list_batches` says."""
         hosts = tuple(self._hosts.values())  # Workspaces may be added or removed meanwhile.
         entries = [await self._entry(host, changed) for host in hosts]
         roles = _across(hosts, _listed_roles)
         triggers = _across(hosts, lambda host: host.triggers)
         lanes = _across(hosts, lambda host: host.lanes)
         conversational = _across(hosts, lambda host: host.conversational)
-        batches = () if self._batches is None else await self._batches.list_batches()
+        batches = await self._list_batches()
         listed = catalog(entries, roles, triggers, lanes, conversational)
         return listed.model_copy(update={"batches": batches})
+
+    async def _list_batches(self) -> tuple[BatchSummary, ...]:
+        """The batches kept, if any; none, logged, when the store can't read them, so a Hello is
+        still welcomed and the workspaces still listed, and they're read again next time."""
+        if self._batches is None:
+            return ()
+        batches = await outcome(self._batches.list_batches())
+        if isinstance(batches, StoreFailed):
+            log_unexpected("Couldn't list the batches for the catalog", batches)
+            return ()
+        return batches
 
     @staticmethod
     async def _entry(host: WorkspaceHost, changed: WorkspaceEntry | None) -> WorkspaceEntry:

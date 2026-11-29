@@ -1,6 +1,7 @@
 """Starting a batch on a control plane: it's checked and kept in the store, told to every
 connection and listed in the Catalog, each repository queued but for one another unfinished batch
-has; a local orbit refuses it, as does a spec that breaks the rules or a name kept already."""
+has; a local orbit refuses it, as does a spec that breaks the rules or a name kept already, and
+a store that can't list them refuses it as internal while greetings go on without them."""
 
 from orbit.agent import ControlPlane
 from orbit.agent.application.control_plane import PlaneParts
@@ -153,4 +154,31 @@ async def test_a_batch_the_store_cant_keep_is_refused_as_internal_and_told_to_no
     assert [(event.type, getattr(event, "code", None)) for event in outcome] == [
         ("command_refused", INTERNAL)
     ]
+    assert batches == ()
+
+
+async def test_a_store_that_cant_list_refuses_a_start_as_internal_and_is_read_again() -> None:
+    store = FakeBatchStore(QUEUED, list_fails=True)
+    plane = serving(store)
+    connection = await welcomed(plane)
+
+    await say(connection, "start", StartBatch(spec=spec("second", "/code/three")))
+    outcome = payloads(taken(connection))
+    store.list_fails = False
+    batches = await greeted_batches(plane)
+    await plane.close()
+
+    assert [(event.type, getattr(event, "code", None)) for event in outcome] == [
+        ("command_refused", INTERNAL)
+    ]
+    assert batches == (QUEUED,)
+    assert store.kept == {"bug-sweep": QUEUED}
+
+
+async def test_a_greeting_lists_no_batches_while_the_store_cant_list_them() -> None:
+    plane = serving(FakeBatchStore(QUEUED, list_fails=True))
+
+    batches = await greeted_batches(plane)
+    await plane.close()
+
     assert batches == ()

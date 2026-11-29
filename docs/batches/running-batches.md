@@ -37,6 +37,12 @@ its repositories `queued` at its first stage, but for one another batch not yet 
 already, which is `failed` with the reason `in batch <name>`, and every frontend is told (see
 [Batches on the wire](../protocol/batches.md)). Running each repository's stages comes later.
 
+The server keeps its batches in the `batches` table of its database, `orbit.db`. A row it can't
+read, as one a newer orbit wrote or a corrupt one, is logged as a warning and left out, so the
+others are still listed. When the store can't be read at all, frontends are still greeted, with
+no batches listed, a start is refused as `internal`, and the batches are read again the next
+time they're asked for.
+
 ## The states
 
 A batch is `running`, `stopped` or `finished`, once every repository is `done`, `stuck` or

@@ -2,14 +2,18 @@
 listed, as functions over a connection, run by :mod:`sqlite_store` on its thread.
 
 Each row holds one batch's :class:`BatchSummary` as JSON, under its name; a batch saved again
-keeps its place, so they list in the order they were first saved."""
+keeps its place, so they list in the order they were first saved. Listing skips a row that
+isn't a valid summary, logging it, so one bad row doesn't hide the others."""
 
+import logging
 import sqlite3
 
 from pydantic import ValidationError
 
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.protocol.batches import BatchSummary
+
+logger = logging.getLogger(__name__)
 
 
 class UndecodableBatch(Exception):
@@ -37,9 +41,21 @@ def load(connection: sqlite3.Connection, name: str) -> BatchSummary | None:
 
 
 def listed(connection: sqlite3.Connection) -> list[BatchSummary]:
-    """The batches in ``connection``, in the order they were first saved."""
+    """The batches in ``connection`` that are valid summaries, in the order they were first
+    saved; each row that isn't is logged and left out, as a newer orbit's or a corrupt one."""
     rows = connection.execute("SELECT name, record FROM batches ORDER BY rowid").fetchall()
-    return [_decode(name, record) for name, record in rows]
+    decoded = [_decode_or_log(name, record) for name, record in rows]
+    return [batch for batch in decoded if batch is not None]
+
+
+def _decode_or_log(name: str, record: str) -> BatchSummary | None:
+    """The batch ``name`` the JSON ``record`` holds; none, logged, if it isn't a valid
+    summary."""
+    try:
+        return _decode(name, record)
+    except UndecodableBatch as error:
+        logger.warning("Skipped a batch that can't be read: %s", error)
+        return None
 
 
 def _decode(name: str, record: str) -> BatchSummary:

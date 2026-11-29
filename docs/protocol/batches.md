@@ -39,4 +39,6 @@ A batch's `state` is `running`, `stopped` or `finished`; a repository's is `queu
 `AddWorkspace` served the repository's workspace.
 
 The `Catalog` lists the batches kept in `batches`, so a connection greeted later sees them too;
-it's empty on a local orbit, and for a peer that doesn't send it.
+it's empty on a local orbit, and for a peer that doesn't send it. A batch the store can't read is left out, and
+when the store can't be read at all the list is empty, so a `Hello` is still welcomed; a
+`StartBatch` meanwhile is refused as `internal`.
