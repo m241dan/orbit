@@ -5,6 +5,7 @@ import logging
 import threading
 import time
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -37,9 +38,11 @@ RESOURCE = Resource.create({"service.name": "orbit-tests"})
 
 
 def _telemetry(
-    exporter: SpanExporter, flush_seconds: float = 5.0, reader: MetricReader | None = None
+    exporter: SpanExporter,
+    flush_wait: timedelta = timedelta(seconds=5),
+    reader: MetricReader | None = None,
 ) -> OtelTelemetry:
-    return otel_telemetry(exporter, reader or InMemoryMetricReader(), RESOURCE, flush_seconds)
+    return otel_telemetry(exporter, reader or InMemoryMetricReader(), RESOURCE, flush_wait)
 
 
 def _exported(build: Build) -> dict[str, ReadableSpan]:
@@ -352,7 +355,7 @@ def test_closing_after_every_span_is_exported_warns_of_nothing(
 
 def test_closing_waits_no_longer_than_the_flush_time(caplog: pytest.LogCaptureFixture) -> None:
     stuck = Stuck()
-    telemetry = _telemetry(stuck, flush_seconds=0.2)
+    telemetry = _telemetry(stuck, flush_wait=timedelta(seconds=0.2))
     with telemetry.span("orbit.task"):
         pass
 
@@ -426,7 +429,7 @@ def test_closing_exports_the_metrics_not_yet_exported() -> None:
 
 def test_closing_waits_no_longer_than_the_flush_time_for_metrics() -> None:
     spans, metrics = Stuck(), StuckMetrics()
-    telemetry = _telemetry(spans, flush_seconds=0.2, reader=_periodic(metrics))
+    telemetry = _telemetry(spans, flush_wait=timedelta(seconds=0.2), reader=_periodic(metrics))
     with telemetry.span("orbit.task"):
         pass
 

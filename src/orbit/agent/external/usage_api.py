@@ -10,6 +10,7 @@ from typing import TypeGuard
 import httpx
 
 from orbit.agent.domain.usage import (
+    MAX_RETRY_WAIT,
     UsageFetch,
     UsageRateLimited,
     UsageReport,
@@ -96,13 +97,17 @@ def _report(response: httpx.Response) -> UsageFetch:
         return UsageUnavailable("unexpected response")
 
 
-def _retry_after(value: str | None) -> float | None:
-    """The seconds a ``Retry-After`` header ``value`` asks for, or ``None`` if it isn't a
-    finite, non-negative number (an HTTP date counts as not a number)."""
+def _retry_after(value: str | None) -> timedelta | None:
+    """The wait a ``Retry-After`` header ``value`` asks for, at most :data:`MAX_RETRY_WAIT`, or
+    ``None`` if it isn't a finite, positive number of seconds (an HTTP date counts as not a
+    number)."""
     if value is None:
         return None
     try:
         seconds = float(value)
     except ValueError:
         return None
-    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+    if not math.isfinite(seconds) or seconds <= 0:
+        return None
+    # Clamped before it becomes a timedelta, which overflows for huge values.
+    return timedelta(seconds=min(seconds, MAX_RETRY_WAIT.total_seconds()))

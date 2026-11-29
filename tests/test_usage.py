@@ -93,43 +93,41 @@ def test_rejects_malformed_payloads(payload: object) -> None:
 
 
 def test_reports_and_unavailable_outcomes_wait_the_refresh_period() -> None:
-    assert next_delay(UsageReport(LIMITS)) == REFRESH_INTERVAL.total_seconds()
-    assert next_delay(UsageUnavailable("no credentials")) == REFRESH_INTERVAL.total_seconds()
+    assert next_delay(UsageReport(LIMITS)) == REFRESH_INTERVAL
+    assert next_delay(UsageUnavailable("no credentials")) == REFRESH_INTERVAL
 
 
 @pytest.mark.parametrize(
     ("retry_after", "delay"),
     [
-        (None, REFRESH_INTERVAL.total_seconds()),
-        (0.0, REFRESH_INTERVAL.total_seconds()),
-        (-3.0, REFRESH_INTERVAL.total_seconds()),
-        (10.0, MIN_REFRESH_INTERVAL.total_seconds()),
-        (900.0, 900.0),
-        (MAX_RETRY_WAIT.total_seconds() + 1.0, MAX_RETRY_WAIT.total_seconds()),
-        (1e300, MAX_RETRY_WAIT.total_seconds()),
-        (float("inf"), MAX_RETRY_WAIT.total_seconds()),
-        (float("nan"), REFRESH_INTERVAL.total_seconds()),
+        (None, REFRESH_INTERVAL),
+        (timedelta(), REFRESH_INTERVAL),
+        (timedelta(seconds=-3), REFRESH_INTERVAL),
+        (timedelta(seconds=10), MIN_REFRESH_INTERVAL),
+        (timedelta(seconds=900), timedelta(seconds=900)),
+        (MAX_RETRY_WAIT + timedelta(seconds=1), MAX_RETRY_WAIT),
+        (timedelta.max, MAX_RETRY_WAIT),
     ],
 )
 def test_a_rate_limit_waits_as_asked_within_the_minimum_and_maximum(
-    retry_after: float | None, delay: float
+    retry_after: timedelta | None, delay: timedelta
 ) -> None:
     assert next_delay(UsageRateLimited(retry_after)) == delay
 
 
 @pytest.mark.parametrize("outcome", [UsageReport(LIMITS), UsageUnavailable("offline")])
 def test_refresh_is_due_after_the_minimum_period(outcome: UsageReport | UsageUnavailable) -> None:
-    assert not refresh_due(MIN_REFRESH_INTERVAL.total_seconds() - 1, outcome)
-    assert refresh_due(MIN_REFRESH_INTERVAL.total_seconds(), outcome)
+    assert not refresh_due(MIN_REFRESH_INTERVAL - timedelta(seconds=1), outcome)
+    assert refresh_due(MIN_REFRESH_INTERVAL, outcome)
 
 
-@pytest.mark.parametrize("retry_after", [600.0, None])
+@pytest.mark.parametrize("retry_after", [timedelta(seconds=600), None])
 def test_refresh_after_a_rate_limit_is_due_once_its_delay_has_passed(
-    retry_after: float | None,
+    retry_after: timedelta | None,
 ) -> None:
     outcome = UsageRateLimited(retry_after)
-    assert not refresh_due(MIN_REFRESH_INTERVAL.total_seconds(), outcome)
-    assert not refresh_due(next_delay(outcome) - 1, outcome)
+    assert not refresh_due(MIN_REFRESH_INTERVAL, outcome)
+    assert not refresh_due(next_delay(outcome) - timedelta(seconds=1), outcome)
     assert refresh_due(next_delay(outcome), outcome)
 
 
@@ -138,21 +136,21 @@ def test_a_report_is_ok_with_its_limits() -> None:
 
 
 def test_a_rate_limit_keeps_the_last_limits_and_says_when_it_retries() -> None:
-    event = usage_event(UsageRateLimited(120.0), LIMITS, NOW)
+    event = usage_event(UsageRateLimited(timedelta(seconds=120)), LIMITS, NOW)
     assert event == UsageChanged(
         limits=LIMITS, status="rate_limited", retry_at=NOW + timedelta(seconds=120)
     )
 
 
 def test_a_huge_rate_limit_retries_after_the_maximum() -> None:
-    event = usage_event(UsageRateLimited(1e12), LIMITS, NOW)
+    event = usage_event(UsageRateLimited(timedelta(days=10_000)), LIMITS, NOW)
     assert event == UsageChanged(
         limits=LIMITS, status="rate_limited", retry_at=NOW + MAX_RETRY_WAIT
     )
 
 
 def test_an_enormous_rate_limit_retries_after_the_maximum() -> None:
-    event = usage_event(UsageRateLimited(1e300), (), NOW)
+    event = usage_event(UsageRateLimited(timedelta.max), (), NOW)
     assert event.retry_at == NOW + MAX_RETRY_WAIT
 
 

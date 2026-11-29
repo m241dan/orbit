@@ -59,7 +59,7 @@ class Monitored:
 
 @pytest.fixture
 def no_delay(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(usage_monitor, "next_delay", lambda outcome: 0)
+    monkeypatch.setattr(usage_monitor, "next_delay", lambda outcome: timedelta())
 
 
 async def test_the_first_fetch_is_published_right_away() -> None:
@@ -71,7 +71,9 @@ async def test_the_first_fetch_is_published_right_away() -> None:
 
 @pytest.mark.usefixtures("no_delay")
 async def test_the_last_limits_are_kept_when_a_fetch_brings_none() -> None:
-    source = Source(UsageReport(LIMITS), UsageRateLimited(120), UsageUnavailable("offline"))
+    source = Source(
+        UsageReport(LIMITS), UsageRateLimited(timedelta(seconds=120)), UsageUnavailable("offline")
+    )
     watched = Monitored(source)
     watched.monitor.start()
     events = [await watched.next() for _ in range(3)]
@@ -134,7 +136,7 @@ async def test_a_nudge_under_a_minute_after_the_last_fetch_does_nothing() -> Non
 
 
 async def test_a_nudge_before_a_rate_limits_retry_time_does_nothing() -> None:
-    source = Source(UsageRateLimited(600), UsageReport(LATER))
+    source = Source(UsageRateLimited(timedelta(seconds=600)), UsageReport(LATER))
     watched = Monitored(source)
     watched.monitor.start()
     await watched.next()
@@ -255,7 +257,7 @@ async def quiet_of_usage(stream: AsyncIterator[Event]) -> bool:
 
 @pytest.fixture
 def always_due(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(usage_monitor, "refresh_due", lambda seconds, outcome: True)
+    monkeypatch.setattr(usage_monitor, "refresh_due", lambda since_last_fetch, outcome: True)
 
 
 async def test_a_session_without_a_usage_source_sends_no_usage() -> None:

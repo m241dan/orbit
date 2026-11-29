@@ -5,7 +5,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from orbit.agent.application.failures import log_unexpected
 from orbit.agent.application.lanes import Background
@@ -70,7 +70,7 @@ class UsageMonitor:
         if self._fetching or self._last is None:
             return
         fetched_at, outcome = self._last
-        if refresh_due(self._clock() - fetched_at, outcome):
+        if refresh_due(timedelta(seconds=self._clock() - fetched_at), outcome):
             self._wake.set()
 
     async def close(self) -> None:
@@ -104,7 +104,7 @@ class UsageMonitor:
         self._last = (fetched_at, outcome)
         return outcome
 
-    async def _wait(self, delay: float) -> None:
-        """Wait ``delay`` seconds, or until nudged."""
+    async def _wait(self, delay: timedelta) -> None:
+        """Wait ``delay``, or until nudged."""
         with suppress(TimeoutError):
-            await asyncio.wait_for(self._wake.wait(), delay)
+            await asyncio.wait_for(self._wake.wait(), delay.total_seconds())

@@ -6,7 +6,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from orbit.agent.domain.usage import UsageRateLimited, UsageReport, UsageUnavailable
+from orbit.agent.domain.usage import (
+    MAX_RETRY_WAIT,
+    UsageRateLimited,
+    UsageReport,
+    UsageUnavailable,
+)
 from orbit.agent.external.usage_api import BETA_HEADER, FETCH_TIMEOUT, USAGE_URL, UsageApi
 from orbit.protocol import UsageLimit
 
@@ -166,23 +171,25 @@ async def test_a_refused_token_is_an_expired_login(tmp_path: Path, status: int) 
 
 
 @pytest.mark.parametrize(
-    ("retry_after", "seconds"),
+    ("retry_after", "wait"),
     [
-        ("120", 120.0),
-        ("2.5", 2.5),
-        ("0", 0.0),
+        ("120", timedelta(seconds=120)),
+        ("2.5", timedelta(seconds=2.5)),
+        ("1e300", MAX_RETRY_WAIT),
+        ("0", None),
+        ("-5", None),
         ("Wed, 21 Oct 2026 07:28:00 GMT", None),
         ("inf", None),
+        ("-inf", None),
         ("nan", None),
-        ("-5", None),
     ],
 )
-async def test_a_rate_limit_waits_as_long_as_it_asks(
-    tmp_path: Path, retry_after: str, seconds: float | None
+async def test_a_rate_limit_waits_as_long_as_it_asks_up_to_the_maximum(
+    tmp_path: Path, retry_after: str, wait: timedelta | None
 ) -> None:
     response = httpx.Response(429, headers={"Retry-After": retry_after})
     fetch = api(logged_in(tmp_path), responding(response))
-    assert await fetch() == UsageRateLimited(seconds)
+    assert await fetch() == UsageRateLimited(wait)
 
 
 async def test_a_rate_limit_without_retry_after_has_no_wait(tmp_path: Path) -> None:

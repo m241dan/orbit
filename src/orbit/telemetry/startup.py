@@ -1,6 +1,7 @@
 """Starting the telemetry the settings ask for: none at all, importing nothing of
 OpenTelemetry, or the SDK's, which needs the extra that installs it."""
 
+from datetime import timedelta
 from typing import Protocol
 
 from orbit.telemetry.headers import read_headers
@@ -44,10 +45,10 @@ class Off(NoTelemetry):
 def start_telemetry(
     settings: TelemetrySettings,
     run: TelemetryRun,
-    flush_seconds: float = FLUSH_WAIT.total_seconds(),
+    flush_wait: timedelta = FLUSH_WAIT,
 ) -> RunningTelemetry:
     """The telemetry ``settings`` ask for, for orbit running as ``run`` says, flushing for at
-    most ``flush_seconds`` on exit; with no exporter, :class:`Off`, importing nothing of
+    most ``flush_wait`` on exit; with no exporter, :class:`Off`, importing nothing of
     OpenTelemetry.
 
     Raises :class:`HeadersFileError` if the headers file can't be used, and
@@ -60,7 +61,7 @@ def start_telemetry(
     try:
         from orbit.telemetry.exporters import started
 
-        return started(settings, run, headers, flush_seconds)
+        return started(settings, run, headers, flush_wait)
     except ImportError:
         raise TelemetryNotInstalled(
             f"Telemetry is configured but not installed: pip install 'orbit[{settings.extra}]'"

@@ -5,6 +5,7 @@ import socket
 import sys
 import uuid
 from collections.abc import Mapping
+from datetime import timedelta
 
 from opentelemetry.sdk._logs.export import LogRecordExporter
 from opentelemetry.sdk.metrics.export import (
@@ -22,7 +23,13 @@ from orbit.telemetry.file_exporter import (
     OtlpJsonMetricsFileExporter,
     Rotation,
 )
-from orbit.telemetry.otel import KILOBYTE, LogPipeline, OtelTelemetry, otel_telemetry
+from orbit.telemetry.otel import (
+    KILOBYTE,
+    LogPipeline,
+    OtelTelemetry,
+    convert_to_millis,
+    otel_telemetry,
+)
 from orbit.telemetry.run import TelemetryRun
 from orbit.telemetry.settings import (
     OtlpTarget,
@@ -41,15 +48,15 @@ def started(
     settings: TelemetrySettings,
     run: TelemetryRun,
     headers: Mapping[str, str],
-    flush_seconds: float,
+    flush_wait: timedelta,
 ) -> OtelTelemetry:
     """Telemetry exporting as ``settings`` say, over OTLP with the headers file's ``headers``,
-    for orbit running as ``run`` says, flushing for at most ``flush_seconds`` on exit."""
-    spans, metrics, logs = _exporters(settings, run, headers, flush_seconds)
+    for orbit running as ``run`` says, flushing for at most ``flush_wait`` on exit."""
+    spans, metrics, logs = _exporters(settings, run, headers, flush_wait.total_seconds())
     reader = PeriodicExportingMetricReader(
         metrics,
         export_interval_millis=settings.metrics_interval_s * 1000,
-        export_timeout_millis=flush_seconds * 1000,
+        export_timeout_millis=convert_to_millis(flush_wait),
     )
     pipeline = (
         LogPipeline(
@@ -60,7 +67,7 @@ def started(
         if logs is not None
         else None
     )
-    return otel_telemetry(spans, reader, resource(settings, run), flush_seconds, pipeline)
+    return otel_telemetry(spans, reader, resource(settings, run), flush_wait, pipeline)
 
 
 def resource(settings: TelemetrySettings, run: TelemetryRun) -> Resource:

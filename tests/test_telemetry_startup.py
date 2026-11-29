@@ -770,7 +770,7 @@ def test_closing_with_an_unreachable_collector_returns_in_time_warning_of_the_dr
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     settings = TelemetrySettings(exporter="otlp", endpoint=f"http://127.0.0.1:{_closed_port()}")
-    telemetry = start_telemetry(settings, _run(tmp_path), flush_seconds=0.5)
+    telemetry = start_telemetry(settings, _run(tmp_path), flush_wait=timedelta(seconds=0.5))
     with telemetry.span("orbit.task"):
         pass
 

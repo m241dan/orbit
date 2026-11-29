@@ -25,9 +25,9 @@ class UsageReport:
 
 @dataclass(frozen=True)
 class UsageRateLimited:
-    """A fetch refused for its rate, to be tried again after ``retry_after`` seconds if given."""
+    """A fetch refused for its rate, to be tried again after ``retry_after`` if given."""
 
-    retry_after: float | None
+    retry_after: timedelta | None
 
 
 @dataclass(frozen=True)
@@ -82,26 +82,24 @@ def _parse_time(value: object) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def next_delay(outcome: UsageFetch) -> float:
-    """Seconds to wait after ``outcome`` before fetching again: as long as a rate limit asks,
+def next_delay(outcome: UsageFetch) -> timedelta:
+    """The time to wait after ``outcome`` before fetching again: as long as a rate limit asks,
     between the minimum and the maximum, and the refresh period otherwise, including when the
-    rate limit asks for no time or a NaN."""
+    rate limit asks for no time."""
     match outcome:
-        case UsageRateLimited(retry_after) if retry_after is not None and retry_after > 0:
-            return min(
-                max(retry_after, MIN_REFRESH_INTERVAL.total_seconds()),
-                MAX_RETRY_WAIT.total_seconds(),
-            )
+        case UsageRateLimited(retry_after) if retry_after is not None and retry_after > timedelta():
+            return min(max(retry_after, MIN_REFRESH_INTERVAL), MAX_RETRY_WAIT)
         case _:
-            return REFRESH_INTERVAL.total_seconds()
+            return REFRESH_INTERVAL
 
 
-def refresh_due(seconds_since_last_fetch: float, last_outcome: UsageFetch) -> bool:
-    """Whether enough time has passed since the last fetch, which came to ``last_outcome``, to
-    fetch again: the minimum period, or as long as a rate limit asked."""
+def refresh_due(since_last_fetch: timedelta, last_outcome: UsageFetch) -> bool:
+    """Whether ``since_last_fetch``, the time since the last fetch, which came to
+    ``last_outcome``, is long enough to fetch again: the minimum period, or as long as a rate
+    limit asked."""
     if isinstance(last_outcome, UsageRateLimited):
-        return seconds_since_last_fetch >= next_delay(last_outcome)
-    return seconds_since_last_fetch >= MIN_REFRESH_INTERVAL.total_seconds()
+        return since_last_fetch >= next_delay(last_outcome)
+    return since_last_fetch >= MIN_REFRESH_INTERVAL
 
 
 def usage_event(
@@ -111,6 +109,6 @@ def usage_event(
     if isinstance(outcome, UsageReport):
         return UsageChanged(limits=outcome.limits)
     if isinstance(outcome, UsageRateLimited):
-        retry_at = now + timedelta(seconds=next_delay(outcome))
+        retry_at = now + next_delay(outcome)
         return UsageChanged(limits=last_limits, status="rate_limited", retry_at=retry_at)
     return UsageChanged(limits=last_limits, status="unavailable", detail=outcome.reason)
