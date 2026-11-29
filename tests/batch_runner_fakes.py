@@ -208,6 +208,27 @@ class HeldFrontend:
         await self._inner.close()
 
 
+class HeldCloseFrontend:
+    """The connection ``inner``, whose closing sets ``closing`` and waits for ``release``, as
+    if the control plane were slow to let it go."""
+
+    def __init__(self, inner: Frontend) -> None:
+        self._inner = inner
+        self.closing = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def send(self, envelope: CommandEnvelope, /) -> None:
+        await self._inner.send(envelope)
+
+    def events(self) -> AsyncIterator[EventEnvelope]:
+        return self._inner.events()
+
+    async def close(self) -> None:
+        self.closing.set()
+        await self.release.wait()
+        await self._inner.close()
+
+
 @dataclass(frozen=True, eq=False)
 class NotedSpan(NoSpan):
     """A span called ``name`` noting the ``attributes`` set on it, which it adds to ``ended``,
@@ -378,6 +399,20 @@ class Running:
         assert runner is not None, "A plane keeping batches runs them."
         connect = runner._connect
         held = HeldFrontend(connect(), command)
+
+        def hold_once() -> Frontend:
+            runner._connect = connect
+            return held
+
+        runner._connect = hold_once
+        return held
+
+    def hold_close(self) -> HeldCloseFrontend:
+        """The next connection the batch runner makes, its closing held, as
+        :class:`HeldCloseFrontend` does."""
+        runner = self.runner
+        connect = runner._connect
+        held = HeldCloseFrontend(connect())
 
         def hold_once() -> Frontend:
             runner._connect = connect

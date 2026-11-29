@@ -48,6 +48,7 @@ from orbit.protocol import (
     ResumeBatch,
     SendMessage,
     SetPlannerDepth,
+    StartBatch,
     StopBatch,
     TaskSpec,
     TaskState,
@@ -63,7 +64,7 @@ from tests.agent_fakes import (
     proposes_two,
     store_of,
 )
-from tests.batch_fakes import STAGES, FakeBatchStore
+from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore
 from tests.batch_runner_fakes import (
     AgentSource,
     EndedFrontend,
@@ -653,6 +654,41 @@ async def test_resuming_while_a_clone_runs_leaves_it_cloning_and_clones_once() -
     assert source.cloning == [url]
     assert batch.repos[0].workspace_id == "three.git"
     assert len(source.launchers["three.git"].launches) == 1
+
+
+async def test_a_start_ending_while_a_resume_waits_its_turn_has_the_resume_requeue_it() -> None:
+    url = "https://example.com/three.git"
+    source = AgentSource()
+    source.clone_gate = asyncio.Event()
+    source.clone_fails = "Couldn't reach example.com."
+    store = GatedBatchStore()
+    store.gate.set()
+    running = Running(source, store)
+    await running.begin()
+    held = running.hold_close()
+    await running.start(spec(url))
+    await running.until(lambda batch: states(batch) == ["cloning"])
+    await running.ask(StopBatch(name="bug-sweep"))
+    source.clone_gate.set()
+    await asyncio.wait_for(held.closing.wait(), 5)
+    store.gate.clear()
+    store.saving.clear()
+
+    update = asyncio.create_task(running.ask(StartBatch(spec=spec(url))))
+    await asyncio.wait_for(store.saving.wait(), 5)
+    resume = asyncio.create_task(running.ask(ResumeBatch(name="bug-sweep")))
+    await quiet_within(0.5)
+    source.clone_fails = None
+    held.release.set()
+    await eventually(lambda: not running.runner.list_starting("bug-sweep"))
+    store.gate.set()
+    _, resumed = await asyncio.wait_for(asyncio.gather(update, resume), 5)
+    batch = await running.until(lambda batch: states(batch) == ["running"])
+    await running.close()
+
+    assert resumed == ACCEPTED
+    assert source.cloning == [url, url]
+    assert batch.repos[0].workspace_id == "three.git"
 
 
 async def test_a_served_repository_carried_on_as_its_batch_stops_stays_running() -> None:
