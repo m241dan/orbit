@@ -18,6 +18,7 @@ from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SpanExporter
 from orbit import __version__
 from orbit.telemetry.file_exporter import (
     OtlpJsonFileExporter,
+    OtlpJsonLogsFileExporter,
     OtlpJsonMetricsFileExporter,
     Rotation,
 )
@@ -80,8 +81,8 @@ def _exporters(
     settings: TelemetrySettings, run: TelemetryRun, headers: Mapping[str, str], timeout: float
 ) -> Exporters:
     """The exporters ``settings`` name: to stderr, to files in the state directory, or over OTLP
-    with ``headers``, giving up on a request after ``timeout`` seconds; log records go only over
-    OTLP, and only if ``settings`` turn them on."""
+    with ``headers``, giving up on a request after ``timeout`` seconds; log records go to files or
+    over OTLP, never to stderr, and only if ``settings`` turn them on."""
     if settings.exporter == "console":
         spans = ConsoleSpanExporter(service_name=settings.service_name, out=sys.stderr)
         return spans, ConsoleMetricExporter(out=sys.stderr), None
@@ -91,7 +92,7 @@ def _exporters(
         return (
             OtlpJsonFileExporter(directory, rotation),
             OtlpJsonMetricsFileExporter(directory, rotation),
-            None,
+            OtlpJsonLogsFileExporter(directory, rotation) if settings.content_logs else None,
         )
     traces = otlp_target(settings, headers, run.environ, "traces")
     metrics = otlp_target(settings, headers, run.environ, "metrics")

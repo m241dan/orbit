@@ -1,6 +1,6 @@
-"""Spans and metrics written as OTLP JSON, one ``ExportTraceServiceRequest`` or
-``ExportMetricsServiceRequest`` per line, as the Collector's ``otlpjsonfile`` receiver reads
-them."""
+"""Spans, metrics and log records written as OTLP JSON, one ``ExportTraceServiceRequest``,
+``ExportMetricsServiceRequest`` or ``ExportLogsServiceRequest`` per line, as the Collector's
+``otlpjsonfile`` receiver reads them."""
 
 import base64
 import json
@@ -13,8 +13,11 @@ from pathlib import Path
 from typing import Any
 
 from google.protobuf.json_format import MessageToDict
+from opentelemetry.exporter.otlp.proto.common._log_encoder import encode_logs
 from opentelemetry.exporter.otlp.proto.common.metrics_encoder import encode_metrics
 from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
+from opentelemetry.sdk._logs import ReadableLogRecord
+from opentelemetry.sdk._logs.export import LogRecordExporter, LogRecordExportResult
 from opentelemetry.sdk.metrics.export import MetricExporter, MetricExportResult, MetricsData
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
@@ -22,7 +25,8 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 logger = logging.getLogger(__name__)
 
 _IDS = ("traceId", "spanId", "parentSpanId")
-"""The fields of spans and links OTLP JSON writes in hex, where protobuf's JSON has base64."""
+"""The fields of spans, links and log records OTLP JSON writes in hex, where protobuf's JSON has
+base64."""
 
 
 def _now() -> datetime:
@@ -31,7 +35,7 @@ def _now() -> datetime:
 
 @dataclass(frozen=True)
 class Rotation:
-    """How span and metrics files rotate: a new one before a line would take the current one
+    """How span, metrics and logs files rotate: a new one before a line would take the current one
     past ``max_bytes``, keeping the newest ``keep``."""
 
     max_bytes: int
@@ -142,6 +146,34 @@ class OtlpJsonMetricsFileExporter(MetricExporter):
         return True
 
 
+class OtlpJsonLogsFileExporter(LogRecordExporter):
+    """Writes log records to ``logs-*.jsonl`` files in ``directory``, rotated as ``rotation``
+    says, each named for when ``clock`` says it was started."""
+
+    def __init__(
+        self, directory: Path, rotation: Rotation, clock: Callable[[], datetime] = _now
+    ) -> None:
+        self._lines = JsonLines(directory, "logs", rotation, clock)
+
+    def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
+        """Write ``batch`` as one line; a failure to write is a failed export, logged as a
+        warning, as the SDK doesn't log it."""
+        try:
+            self._lines.write(encode_otlp_json_logs(batch))
+        except OSError as exc:
+            directory = self._lines.directory
+            logger.warning("Telemetry couldn't write log records to %s: %s", directory, exc)
+            return LogRecordExportResult.FAILURE
+        return LogRecordExportResult.SUCCESS
+
+    def shutdown(self) -> None:
+        """Nothing is held open between exports."""
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        """Every export is written before it returns, so there's nothing to flush."""
+        return True
+
+
 def otlp_json(spans: Sequence[ReadableSpan]) -> dict[str, Any]:
     """``spans`` as an OTLP JSON ``ExportTraceServiceRequest``."""
     request = MessageToDict(encode_spans(spans))
@@ -158,6 +190,16 @@ def otlp_json_metrics(metrics_data: MetricsData) -> dict[str, Any]:
     """``metrics_data`` as an OTLP JSON ``ExportMetricsServiceRequest``; it has no ids to
     write in hex, as orbit's metrics carry no exemplars."""
     return MessageToDict(encode_metrics(metrics_data))
+
+
+def encode_otlp_json_logs(batch: Sequence[ReadableLogRecord]) -> dict[str, Any]:
+    """``batch`` as an OTLP JSON ``ExportLogsServiceRequest``."""
+    request = MessageToDict(encode_logs(batch))
+    for resource in request.get("resourceLogs", []):
+        for scope in resource.get("scopeLogs", []):
+            for record in scope.get("logRecords", []):
+                _hex_ids(record)
+    return request
 
 
 def _hex_ids(item: dict[str, Any]) -> None:

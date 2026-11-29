@@ -46,13 +46,16 @@ from orbit.telemetry import (
 )
 from orbit.telemetry.file_exporter import (
     OtlpJsonFileExporter,
+    OtlpJsonLogsFileExporter,
     OtlpJsonMetricsFileExporter,
     Rotation,
+    encode_otlp_json_logs,
     otlp_json,
     otlp_json_metrics,
 )
 from orbit.telemetry.otel import KILOBYTE, OtelTelemetry
 from orbit.tracing import NoGauges
+from tests.telemetry_helpers import Traced
 from tests.waiting import eventually_sync
 
 
@@ -372,6 +375,132 @@ def test_a_metrics_file_export_that_cant_be_written_fails_logging_a_warning(
     [record] = caplog.records
     assert (record.name, record.levelno) == ("orbit.telemetry.file_exporter", logging.WARNING)
     assert record.getMessage().startswith(f"Telemetry couldn't write metrics to {blocked}: ")
+    assert exporter.force_flush()
+    exporter.shutdown()
+
+
+def _log_lines(directory: Path) -> list[str]:
+    """The lines of the logs files in ``directory``, oldest first."""
+    files = sorted(directory.glob("logs-*.jsonl"))
+    return [line for path in files for line in path.read_text().splitlines()]
+
+
+def _logged(name: str) -> ReadableLogRecord:
+    """A log record called ``name``, made inside a span."""
+    traced = Traced()
+    with traced.telemetry.span("orbit.task"):
+        traced.telemetry.record(name, {"text": "hi"})
+    [record] = traced.records(name)
+    return record
+
+
+def _log_names(directory: Path) -> list[str]:
+    """The name of the one log record of each line of the logs files in ``directory``."""
+    return [
+        json.loads(line)["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]["eventName"]
+        for line in _log_lines(directory)
+    ]
+
+
+def test_the_file_exporter_writes_log_records_as_encode_otlp_json_logs_lines(
+    tmp_path: Path,
+) -> None:
+    telemetry = start_telemetry(TelemetrySettings(exporter="file"), _run(tmp_path))
+    with telemetry.span("orbit.task"):
+        telemetry.record("orbit.event", {"text": "sent sk-ant-api03-x"})
+    telemetry.close()
+
+    directory = tmp_path / "state" / "telemetry"
+    [line] = _log_lines(directory)
+    Parse(line, ExportLogsServiceRequest())
+    [resource_logs] = json.loads(line)["resourceLogs"]
+    resource = _attributes(resource_logs["resource"]["attributes"])
+    assert resource["service.namespace"] == "orbit-serve"
+    [record] = resource_logs["scopeLogs"][0]["logRecords"]
+    assert record["eventName"] == "orbit.event"
+    assert json.loads(record["body"]["stringValue"]) == {"text": "sent [redacted:anthropic-key]"}
+    [span] = _lines(directory)[0]["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    assert (record["traceId"], record["spanId"]) == (span["traceId"], span["spanId"])
+    [path] = directory.glob("logs-*.jsonl")
+    assert path.stat().st_mode & 0o077 == 0
+
+
+def test_the_file_exporter_cuts_a_log_records_text_field_past_log_field_kb(
+    tmp_path: Path,
+) -> None:
+    telemetry = start_telemetry(TelemetrySettings(exporter="file", log_field_kb=1), _run(tmp_path))
+    telemetry.record("orbit.event", {"output": "x" * 4 * KILOBYTE})
+    telemetry.close()
+
+    [line] = _log_lines(tmp_path / "state" / "telemetry")
+    record = json.loads(line)["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]
+    head, marker, tail = json.loads(record["body"]["stringValue"])["output"].split("\n")
+    assert (len(head), len(tail)) == (512, 512)
+    assert marker == "… 3 KB cut by orbit's log_field_kb …"
+
+
+def test_without_content_logs_the_file_exporter_writes_no_logs_file(tmp_path: Path) -> None:
+    settings = TelemetrySettings(exporter="file", content_logs=False)
+    telemetry = start_telemetry(settings, _run(tmp_path))
+    with telemetry.span("orbit.task"):
+        telemetry.record("orbit.event", {"text": "hi"})
+    telemetry.close()
+
+    directory = tmp_path / "state" / "telemetry"
+    assert len(_lines(directory)) == 1
+    assert list(directory.glob("logs-*.jsonl")) == []
+
+
+def test_the_logs_file_exporter_rotates_past_its_size_keeping_the_newest_files(
+    tmp_path: Path,
+) -> None:
+    line = len(json.dumps(encode_otlp_json_logs([_logged("log-0")]), separators=(",", ":"))) + 1
+    exporter = OtlpJsonLogsFileExporter(tmp_path, Rotation(2 * line + 10, keep=2), Ticking())
+
+    results = [exporter.export([_logged(f"log-{n}")]) for n in range(5)]
+
+    assert set(results) == {LogRecordExportResult.SUCCESS}
+    files = sorted(tmp_path.glob("logs-*.jsonl"))
+    assert [len(path.read_text().splitlines()) for path in files] == [2, 1]
+    assert _log_names(tmp_path) == ["log-2", "log-3", "log-4"]
+
+
+def test_logs_and_span_files_rotate_apart(tmp_path: Path) -> None:
+    rotation = Rotation(1_000_000, keep=1)
+    spans = OtlpJsonFileExporter(tmp_path, rotation, Ticking())
+    logs = OtlpJsonLogsFileExporter(tmp_path, rotation, Ticking())
+
+    spans.export([_ended("orbit.task")])
+    logs.export([_logged("orbit.event")])
+
+    assert len(list(tmp_path.glob("spans-*.jsonl"))) == 1
+    assert _log_names(tmp_path) == ["orbit.event"]
+
+
+def test_encode_otlp_json_logs_writes_a_records_ids_in_hex() -> None:
+    record = _logged("orbit.event")
+    context = record.log_record
+
+    [written] = encode_otlp_json_logs([record])["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+
+    assert written["traceId"] == f"{context.trace_id:032x}"
+    assert written["spanId"] == f"{context.span_id:016x}"
+
+
+def test_a_logs_file_export_that_cant_be_written_fails_logging_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocked = tmp_path / "telemetry"
+    blocked.write_text("a file, not a directory")
+    exporter = OtlpJsonLogsFileExporter(blocked, Rotation(1_000_000, 5))
+
+    with caplog.at_level(logging.WARNING):
+        result = exporter.export([_logged("orbit.event")])
+
+    assert result is LogRecordExportResult.FAILURE
+    [record] = caplog.records
+    assert (record.name, record.levelno) == ("orbit.telemetry.file_exporter", logging.WARNING)
+    assert record.getMessage().startswith(f"Telemetry couldn't write log records to {blocked}: ")
     assert exporter.force_flush()
     exporter.shutdown()
 

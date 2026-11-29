@@ -39,15 +39,15 @@ file_max_mb = 50                  # the file exporter's files grow to this size 
 file_keep = 5                     # and this many are kept
 metrics_interval_s = 60           # metrics are exported this often, in seconds
 service_name = "orbit"            # the service.name spans and metrics are sent under
-content_logs = true               # whether log records are sent over OTLP
+content_logs = true               # whether log records are sent over OTLP or to files
 log_field_kb = 128                # each text field in a log record is cut past this; 0 for none
 ```
 
 `content_logs` turns orbit's log records on or off: the conversation, agents' work and commands,
 and orbit's own warnings, each tied to the span it happened in; spans and metrics go as they would
-either way. Log records go only over OTLP (see [Exporters](exporters.md)). Each text field in a
-record longer than `log_field_kb` KB is cut to its first and last halves around `… N KB cut by
-orbit's log_field_kb …`, and secrets in it, the headers' values among them, are redacted (see
+either way. Log records go over OTLP or to files, never to the console (see
+[Exporters](exporters.md)). Each text field in a record longer than `log_field_kb` KB is cut to
+its first and last halves around `… N KB cut by orbit's log_field_kb …`, and secrets in it, the headers' values among them, are redacted (see
 [Redacting and cutting telemetry text](redaction.md)).
 
 Over HTTP, orbit adds `/v1/traces` to `endpoint` for spans, `/v1/metrics` for metrics and
