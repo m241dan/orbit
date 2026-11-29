@@ -16,7 +16,9 @@ from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.workspaces import PathKind
 from orbit.protocol import (
     PLANNER,
+    ActivateSession,
     AddWorkspace,
+    NewSession,
     OwnershipOffered,
     SendMessage,
     Session,
@@ -276,6 +278,82 @@ async def test_a_stuck_repository_frees_its_place_and_goes_first_once_its_stage_
     assert repo(picked, "/src/one").stage == 1
     assert states(moved) == ["running", "stuck", "queued"]
     assert repo(moved, "/src/two").reason == "the planner planned nothing more"
+
+
+async def test_auto_ending_in_another_session_of_the_workspace_leaves_the_repository_running() -> (
+    None
+):
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+    batch_session = (await running.snapshot("one")).session.id
+    user = await _switched(running, NewSession(name="today"))
+
+    await running.end_auto("one")
+    await quiet_within(0.5)
+    kept = running.store.kept["bug-sweep"].repos[0]
+    await say(user, "back", ActivateSession(session=batch_session))
+    await eventually_awaited(lambda: _open_is(running, batch_session))
+    await running.end_auto("one")
+    moved = await running.until(lambda batch: batch.repos[0].stage == 1)
+    await user.close()
+    await running.close()
+
+    assert (kept.state, kept.stage) == ("running", 0)
+    assert moved.repos[0].state == "running"
+
+
+async def test_a_stuck_repository_stays_stuck_when_another_session_of_its_workspace_is_done() -> (
+    None
+):
+    running = Running(AgentSource())
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.end_auto("one", "nothing_landed")
+    await running.until(lambda batch: batch.repos[0].state == "stuck")
+    user = await _switched(running, NewSession(name="today"))
+
+    await running.end_auto("one")
+    await quiet_within(0.5)
+    kept = running.store.kept["bug-sweep"]
+    await user.close()
+    await running.close()
+
+    assert (kept.repos[0].state, kept.repos[0].stage) == ("stuck", 0)
+
+
+async def _switched(running: Running, switch: NewSession) -> Session:
+    """A user connection attached to the workspace ``one`` once its open session is idle,
+    having made ``switch`` there, open once it is."""
+    host = running.host("one")
+    await eventually_awaited(lambda: _idle(host))
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "switch", switch)
+    await eventually_awaited(lambda: _open_named(host, switch.name))
+    return user
+
+
+async def _idle(host: WorkspaceHost) -> bool:
+    """Whether the open session of ``host`` is idle."""
+    return not await _busy(host)
+
+
+async def _open_named(host: WorkspaceHost, name: str | None) -> bool:
+    """Whether the open session of ``host`` is named ``name``."""
+    entry = await host.entry()
+    return any(session.active and session.name == name for session in entry.sessions)
+
+
+async def _open_is(running: Running, session_id: str) -> bool:
+    """Whether the open session of the workspace ``one`` is ``session_id``."""
+    entry = await running.host("one").entry()
+    return any(session.active and session.id == session_id for session in entry.sessions)
 
 
 async def test_a_finished_batch_runs_again_once_a_stuck_repository_is_picked_up() -> None:

@@ -17,18 +17,18 @@ from orbit.agent.application.workspace_source import WorkspaceSource
 from orbit.agent.domain.batch_file import PathFacts, list_named_paths
 from orbit.agent.domain.batches import (
     IN_FLIGHT,
-    NOT_REPOSITORY,
-    NOT_SERVED,
     Hold,
     can_free_waiting,
     check_batch_path,
     choose_opening,
     end_stage,
     fail_start,
+    find_add_failure,
     find_repo,
     find_served,
     find_workspace,
     hold_repo,
+    is_relaunched,
     list_held_paths,
     mark_cloning,
     mark_failed,
@@ -36,6 +36,7 @@ from orbit.agent.domain.batches import (
     mark_served,
     mark_stuck,
     move_repo,
+    pick_ended,
     pick_starts,
     pick_waiting,
     put_batch,
@@ -51,7 +52,6 @@ from orbit.protocol import (
     Attach,
     AutoEnded,
     BatchesChanged,
-    CommandAccepted,
     CommandRefused,
     ErrorOccurred,
     Event,
@@ -324,14 +324,10 @@ class BatchRunner:
 
     async def _note_ending(self, heard: _Ended) -> None:
         """Note ``heard`` after the endings noted already of each repository whose batch
-        session it's of."""
-        for batch in await self._batches.list_batches():
-            for progress in batch.repos:
-                key = (batch.name, progress.repo)
-                if progress.workspace_id == heard.workspace_id and (
-                    self._sessions.get(key) == heard.session
-                ):
-                    self._endings[key] = (*self._endings.get(key, ()), heard.event)
+        session it's of, as :func:`pick_ended` says."""
+        batches = await self._batches.list_batches()
+        for key in pick_ended(batches, self._sessions, heard.workspace_id, heard.session):
+            self._endings[key] = (*self._endings.get(key, ()), heard.event)
 
     async def _end_noted(self) -> None:
         """Move on each repository by the endings noted of it, oldest first, each forgotten once
@@ -346,11 +342,11 @@ class BatchRunner:
     async def _end_stage(self, key: _Key, event: AutoEnded) -> None:
         """Move on the repository ``key``, if it's still kept, as auto ending with ``event``
         says, then end its stage's span, starting its next stage if it moves on to one, as
-        running after an ending means."""
+        :func:`is_relaunched` says."""
         await self._batches.update(key[0], partial(_end, entry=key[1], event=event))
         self._end_span(key, event.outcome)
         batch, progress = await self._find(key)
-        if batch is not None and progress is not None and progress.state == "running":
+        if batch is not None and progress is not None and is_relaunched(progress):
             self._launch(batch, progress)
 
     async def _find(self, key: _Key) -> tuple[BatchSummary | None, RepoProgress | None]:
@@ -442,7 +438,7 @@ class BatchRunner:
         served = find_served(driver.catalog.workspaces, facts.resolved)
         answer = await driver.ask(AddWorkspace(path=key[1]))
         workspace_id = find_served(driver.catalog.workspaces, facts.resolved)
-        failure = _find_add_failure(answer, workspace_id, facts)
+        failure = find_add_failure(answer, workspace_id, facts)
         if workspace_id is not None:
             await self._move(
                 key, partial(mark_served, workspace_id=workspace_id, added=served is None)
@@ -528,16 +524,3 @@ def _end(batch: BatchSummary, *, entry: str, event: AutoEnded) -> BatchSummary:
     stages = len(batch.spec.stages)
     change = partial(end_stage, outcome=event.outcome, phases=event.phases, stages=stages)
     return move_repo(batch, entry, change)
-
-
-def _find_add_failure(
-    answer: CommandAccepted | CommandRefused, workspace_id: str | None, facts: PathFacts
-) -> str | None:
-    """Why a repository whose path ``AddWorkspace`` answered with ``answer``, served then as
-    ``workspace_id``, with the ``facts`` of its path, fails, if it does: the refusal's message,
-    its workspace not served, or its not being a git repository."""
-    if isinstance(answer, CommandRefused):
-        return answer.message
-    if workspace_id is None:
-        return NOT_SERVED
-    return None if facts.kind == "repository" else NOT_REPOSITORY

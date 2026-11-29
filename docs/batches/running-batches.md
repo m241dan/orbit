@@ -83,7 +83,7 @@ workspace served already is accepted changing nothing, and `added` stays false. 
 `cloning` until its clone is served, and a clone that fails is `failed` with git's message. A
 path refused, such as one with nothing there, is `failed` with the refusal's message, such as
 `Can't add /code/gone: there's nothing there.`, and a plain directory, served, is `failed: not a
-git repository`. The other repositories run on.
+git repository`; the Domain rule `find_add_failure` says which. The other repositories run on.
 
 **The batch session.** Once its workspace is served, a repository waits while another orbit
 owns it (`waiting: another orbit owns it`, until this orbit takes it over, as it does today) or
@@ -109,7 +109,9 @@ planner, leaves it `stuck` with the refusal's message.
 the same way, or, after the last, makes the repository `done`. Any other ending makes it `stuck`,
 with the ending in words: `a phase landed nothing`, `the planner planned nothing more`, or `auto
 reached its phase cap without a message from you`. Its `phase` is the phases auto ran, and starts
-at 0 with each stage.
+at 0 with each stage. Auto ending in another session of the same workspace, such as one you
+made there, moves no repository: the Domain rule `pick_ended` picks only the repositories whose
+batch session it's of, and `is_relaunched` says one left `running` gets its next stage.
 
 **Stuck, and picking it up again.** A stuck repository's place goes to the next in line; steer
 it in its batch session as in any `auto` session. Once that stage's goal ends `done` there, the

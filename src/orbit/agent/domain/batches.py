@@ -18,6 +18,8 @@ from orbit.protocol import (
     INVALID,
     ActivateSession,
     AutoOutcome,
+    CommandAccepted,
+    CommandRefused,
     Event,
     NewSession,
     OwnershipTaken,
@@ -242,6 +244,30 @@ def end_stage(
     )
 
 
+def pick_ended(
+    batches: Sequence[BatchSummary],
+    sessions: Mapping[tuple[str, str], str],
+    workspace_id: str,
+    session: str,
+) -> tuple[tuple[str, str], ...]:
+    """The repositories among ``batches``, each as its batch's name and its entry, that auto
+    ending the goal of the session ``session`` of the workspace ``workspace_id`` moves on: those
+    served there whose batch session, by ``sessions``, is that one."""
+    return tuple(
+        (batch.name, progress.repo)
+        for batch in batches
+        for progress in batch.repos
+        if progress.workspace_id == workspace_id
+        and sessions.get((batch.name, progress.repo)) == session
+    )
+
+
+def is_relaunched(moved: RepoProgress) -> bool:
+    """Whether the repository ``moved`` is of, once an auto ending moved it on, starts its next
+    stage: it's still running."""
+    return moved.state == "running"
+
+
 def move_repo(
     batch: BatchSummary, entry: str, change: Callable[[RepoProgress], RepoProgress]
 ) -> BatchSummary:
@@ -331,6 +357,19 @@ def pick_waiting(batch: BatchSummary, workspace_id: str) -> tuple[RepoProgress, 
         for repo in batch.repos
         if repo.state == "waiting" and repo.workspace_id == workspace_id
     )
+
+
+def find_add_failure(
+    answer: CommandAccepted | CommandRefused, workspace_id: str | None, facts: PathFacts
+) -> str | None:
+    """Why a repository whose path ``AddWorkspace`` answered with ``answer``, served then as
+    ``workspace_id``, with the ``facts`` of its path, fails, if it does: the refusal's message,
+    its workspace not served, or its not being a git repository."""
+    if isinstance(answer, CommandRefused):
+        return answer.message
+    if workspace_id is None:
+        return NOT_SERVED
+    return None if facts.kind == "repository" else NOT_REPOSITORY
 
 
 def find_open_session(workspace: WorkspaceEntry) -> SessionSummary | None:

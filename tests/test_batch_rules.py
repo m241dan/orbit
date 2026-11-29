@@ -4,7 +4,9 @@ the words its stages and reasons are given in."""
 
 import pytest
 
+from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import (
+    NOT_REPOSITORY,
     NOT_SERVED,
     OWNED,
     SESSION_BUSY,
@@ -15,10 +17,13 @@ from orbit.agent.domain.batches import (
     choose_opening,
     end_stage,
     fail_start,
+    find_add_failure,
     hold_repo,
+    is_relaunched,
     mark_served,
     move_repo,
     name_batch_session,
+    pick_ended,
     pick_starts,
     pick_waiting,
     put_repo,
@@ -35,6 +40,8 @@ from orbit.protocol import (
     UNKNOWN,
     ActivateSession,
     AutoEnded,
+    CommandAccepted,
+    CommandRefused,
     Event,
     NewSession,
     OwnershipTaken,
@@ -285,3 +292,63 @@ def test_the_repositories_waiting_in_a_workspace_are_picked_to_start_again() -> 
 def test_a_batch_not_running_picks_none_waiting(state: BatchState) -> None:
     waiting = _served(progress("/a", "waiting", SESSION_BUSY), "one")
     assert pick_waiting(batch(waiting, state=state), "one") == ()
+
+
+_REPOSITORY = PathFacts(kind="repository", resolved="/src/one")
+_PLAIN = PathFacts(kind="not_repository", resolved="/src/one")
+_REFUSED = CommandRefused(command_id="add", code=UNKNOWN, message="Can't add /src/one.")
+
+
+@pytest.mark.parametrize(
+    ("answer", "workspace_id", "facts", "failure"),
+    [
+        (_REFUSED, None, _REPOSITORY, "Can't add /src/one."),
+        (CommandAccepted(command_id="add"), None, _REPOSITORY, NOT_SERVED),
+        (CommandAccepted(command_id="add"), "one", _PLAIN, NOT_REPOSITORY),
+        (CommandAccepted(command_id="add"), "one", _REPOSITORY, None),
+    ],
+)
+def test_adding_a_path_fails_when_refused_not_served_or_not_a_repository(
+    answer: CommandAccepted | CommandRefused,
+    workspace_id: str | None,
+    facts: PathFacts,
+    failure: str | None,
+) -> None:
+    assert find_add_failure(answer, workspace_id, facts) == failure
+
+
+@pytest.mark.parametrize(
+    ("workspace_id", "session", "ended"),
+    [
+        ("one", "batch", [("bug-sweep", "/a")]),
+        ("one", "today", []),
+        ("two", "batch", [("bug-sweep", "/c")]),
+        ("three", "batch", []),
+    ],
+)
+def test_an_ending_moves_the_repositories_whose_batch_session_it_is_of(
+    workspace_id: str, session: str, ended: list[tuple[str, str]]
+) -> None:
+    repos = (
+        _served(progress("/a", "running"), "one"),
+        _served(progress("/b", "stuck", "x"), "one"),
+        _served(progress("/c", "running"), "two"),
+        progress("/d"),
+    )
+    sessions = {("bug-sweep", "/a"): "batch", ("bug-sweep", "/c"): "batch"}
+    assert list(pick_ended((batch(*repos),), sessions, workspace_id, session)) == ended
+
+
+@pytest.mark.parametrize(
+    ("moved", "relaunched"),
+    [
+        (progress("/a", "running", stage=1), True),
+        (progress("/a", "done", stage=1), False),
+        (progress("/a", "stuck", "x"), False),
+        (progress("/a", "queued", stage=1), False),
+    ],
+)
+def test_a_repository_an_ending_leaves_running_starts_its_next_stage(
+    moved: RepoProgress, relaunched: bool
+) -> None:
+    assert is_relaunched(moved) == relaunched
