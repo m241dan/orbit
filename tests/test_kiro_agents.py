@@ -14,7 +14,7 @@ import pytest
 
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.agents import Agent
-from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
+from orbit.agent.external.kiro_agents import KiroAgentFiles, build_kiro_acp_agent_config
 from orbit.protocol import Settings, WorkspaceLevel
 
 URL = "http://127.0.0.1:4321/mcp"
@@ -32,7 +32,7 @@ def acp_config(
     ``model``, whose role is granted orbit's ``tools``."""
     settings = Settings(workspace_level=level, web=web, model=model)
     launch = AgentLaunch(AGENT, URL, "Go.", settings, ".", "Instructions.", tools, "workspace-1")
-    return kiro_acp_agent_config("The rules.", launch)
+    return build_kiro_acp_agent_config("The rules.", launch)
 
 
 ORBIT_RULE = {

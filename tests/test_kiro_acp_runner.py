@@ -29,7 +29,7 @@ from orbit.agent.external.kiro_acp_runner import (
     KiroAcpRunner,
     read_tool_title,
 )
-from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
+from orbit.agent.external.kiro_agents import KiroAgentFiles, build_kiro_acp_agent_config
 from orbit.protocol import (
     AssistantMessage,
     ErrorOccurred,
@@ -273,7 +273,9 @@ async def test_kiro_runs_on_v3_in_a_session_of_the_agents_own_config(tmp_path: P
     params = session_new(scenario)
     name = params["_meta"]["kiro"]["modeId"]
     assert params == {"cwd": str(tmp_path), "mcpServers": [], "_meta": {"kiro": {"modeId": name}}}
-    assert call["configs"] == {name: {"name": name, **kiro_acp_agent_config(AGENT_RULES, launch)}}
+    assert call["configs"] == {
+        name: {"name": name, **build_kiro_acp_agent_config(AGENT_RULES, launch)}
+    }
     prompt = call["received"][2]["params"]
     assert prompt == {"sessionId": SESSION_ID, "prompt": [{"type": "text", "text": launch.prompt}]}
 
@@ -537,7 +539,9 @@ async def test_a_resumed_conversation_loads_its_session_then_moves_it_to_the_new
     set_mode = call["received"][2]["params"]
     name = set_mode["modeId"]
     assert set_mode == {"sessionId": SESSION_ID, "modeId": name}
-    assert call["configs"] == {name: {"name": name, **kiro_acp_agent_config(AGENT_RULES, launch)}}
+    assert call["configs"] == {
+        name: {"name": name, **build_kiro_acp_agent_config(AGENT_RULES, launch)}
+    }
     assert "n3w" in json.dumps(call["configs"])
     assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
     assert runner.conversation("agent-3") == SESSION_ID

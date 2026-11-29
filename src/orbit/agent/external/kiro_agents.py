@@ -100,7 +100,7 @@ def list_permission_rules(access: AcpAccess) -> list[dict[str, str]]:
     ]
 
 
-def kiro_acp_agent_config(rules: str, launch: AgentLaunch) -> dict[str, Any]:
+def build_kiro_acp_agent_config(rules: str, launch: AgentLaunch) -> dict[str, Any]:
     """The V3 config of ``launch``'s Kiro agent, told orbit's ``rules`` and then its role's
     instructions, connected to orbit's MCP server at the launch's URL with its agent's token, and
     to no other, on the launch's model if it names one, given and allowed the orbit tools its

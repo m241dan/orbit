@@ -116,7 +116,7 @@ async def plain_process(
 
 
 async def collected(connection: AcpConnection) -> list[dict[str, Any]]:
-    return [message async for message in connection.messages()]
+    return [message async for message in connection.read_messages()]
 
 
 def lines_of(transcript: list[dict[str, Any]], direction: str) -> list[dict[str, Any]]:
@@ -192,14 +192,14 @@ async def test_writing_to_an_agent_that_has_exited_raises_closed(tmp_path: Path)
 
 async def test_a_notification_the_agent_cannot_take_raises_closed(tmp_path: Path) -> None:
     async with connected(tmp_path, ("-c", STDIN_CLOSED)) as acp:
-        await anext(aiter(acp.messages()))
+        await anext(aiter(acp.read_messages()))
         with pytest.raises(AcpClosed, match="session/cancel"):
             await acp.notify("session/cancel", {"sessionId": "s"})
 
 
 async def test_a_request_the_agent_cannot_take_raises_closed(tmp_path: Path) -> None:
     async with connected(tmp_path, ("-c", STDIN_CLOSED)) as acp:
-        await anext(aiter(acp.messages()))
+        await anext(aiter(acp.read_messages()))
         with pytest.raises(AcpClosed, match="session/new"):
             await acp.request("session/new", {})
 
@@ -300,7 +300,7 @@ async def test_a_reply_the_agent_cannot_take_is_dropped_and_reading_goes_on(
     tmp_path: Path,
 ) -> None:
     async with connected(tmp_path, ("-c", STDIN_CLOSED_THEN_ASKS)) as acp:
-        messages = aiter(acp.messages())
+        messages = aiter(acp.read_messages())
         async with asyncio.timeout(10):
             first = await anext(messages)
             second = await anext(messages)
@@ -437,7 +437,7 @@ async def test_leaving_the_connection_while_stderr_is_open_leaves_no_task_pendin
     tmp_path: Path,
 ) -> None:
     async with connected(tmp_path, ("-c", STDIN_CLOSED)) as acp:
-        await anext(aiter(acp.messages()))
+        await anext(aiter(acp.read_messages()))
 
     assert asyncio.all_tasks() == {asyncio.current_task()}
 

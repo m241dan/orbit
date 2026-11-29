@@ -196,7 +196,7 @@ class KiroAcpTranslation:
                 self._note_config(update["configOptions"])
                 return []
             case _:
-                return _update_pieces(self.turn_id, update)
+                return _translate_update(self.turn_id, update)
 
     def _note_mcp_status(self, servers: object) -> None:
         """Note the status of orbit's server among Kiro's ``servers``, if it's there with a
@@ -282,22 +282,22 @@ def _parse_credits(usage: object) -> float:
     return float(usage)
 
 
-def _update_pieces(turn_id: str, update: dict[str, Any]) -> Sequence[Event | _Chunk]:
-    """The events and chunks of a session ``update``: none of a kind not known here, or for a
-    chunk with no text."""
+def _translate_update(turn_id: str, update: dict[str, Any]) -> Sequence[Event | _Chunk]:
+    """The pieces a message, thought or tool-call ``update`` turns into: none of a kind not
+    known here, or for a chunk with no text."""
     match kind := update["sessionUpdate"]:
         case "agent_message_chunk" | "agent_thought_chunk":
             text = update["content"].get("text", "")
             return [_Chunk(kind, text)] if text else []
         case "tool_call":
-            return [_call_started(turn_id, update)]
+            return [_start_call(turn_id, update)]
         case "tool_call_update":
-            return _call_ended(turn_id, update)
+            return _end_call(turn_id, update)
         case _:
             return []
 
 
-def _call_started(turn_id: str, update: dict[str, Any]) -> ToolCallStarted:
+def _start_call(turn_id: str, update: dict[str, Any]) -> ToolCallStarted:
     """The start of the tool call ``update`` announces, under Kiro's name for the tool (or the
     call's title when it gives none), with the arguments the model chose."""
     name = _read_kiro_meta(update).get("toolName") or update["title"]
@@ -320,7 +320,7 @@ def _extract_arguments(raw_input: dict[str, Any]) -> dict[str, Any]:
     return raw_input
 
 
-def _call_ended(turn_id: str, update: dict[str, Any]) -> list[Event]:
+def _end_call(turn_id: str, update: dict[str, Any]) -> list[Event]:
     """The end of the tool call ``update`` reports, if it ended: completed or failed."""
     status = update.get("status")
     if status not in ENDED_STATUSES:

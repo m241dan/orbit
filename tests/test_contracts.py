@@ -352,6 +352,8 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 FUNCTION_NAMES = TESTS / "function_names.toml"
 """The verbs a function's name may start with, and the baseline of the noun names orbit's
 functions had when the ratchet began, which may only shrink."""
+NOUN_BASELINE_SIZE = 1724
+"""How many noun names the baseline lists; lower it as entries are removed, never raise it."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
 """What a predicate's name may start with instead of a verb."""
 HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")
@@ -442,6 +444,17 @@ def test_the_noun_baseline_lists_only_noun_names_still_in_use() -> None:
     config = _function_names_config()
     stale = _stale(_source_function_names(), frozenset(config["verbs"]), set(config["nouns"]))
     assert not stale, f"drop {', '.join(stale)} from the nouns in {FUNCTION_NAMES.name}"
+
+
+def test_the_noun_baseline_grows_no_larger_than_its_pinned_size() -> None:
+    nouns = _function_names_config()["nouns"]
+    assert len(nouns) <= NOUN_BASELINE_SIZE, (
+        f"{FUNCTION_NAMES.name} lists {len(nouns)} nouns, more than {NOUN_BASELINE_SIZE}: "
+        "name the new function as a verb instead"
+    )
+    assert len(nouns) == NOUN_BASELINE_SIZE, (
+        f"{FUNCTION_NAMES.name} lists {len(nouns)} nouns: lower NOUN_BASELINE_SIZE to match"
+    )
 
 
 EXAMPLE_FUNCTIONS = (

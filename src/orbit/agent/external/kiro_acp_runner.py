@@ -40,7 +40,7 @@ from orbit.agent.external.cli_turns import (
     started,
 )
 from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
-from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
+from orbit.agent.external.kiro_agents import KiroAgentFiles, build_kiro_acp_agent_config
 from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
@@ -90,7 +90,7 @@ AGENT_RULES = (
 )
 
 
-def kiro_env() -> dict[str, str]:
+def build_kiro_env() -> dict[str, str]:
     """The environment an agent's ``kiro-cli`` runs in: orbit's own, without the OTLP headers it
     may hold, as they may hold the key to orbit's collector, which an agent could leak."""
     return {name: value for name, value in os.environ.items() if name not in OTLP_HEADER_VARIABLES}
@@ -195,7 +195,7 @@ class _Exchange:
     ) -> AsyncIterator[Event]:
         """The events of the notifications that arrive until ``pending`` settles, or ``until``
         holds, stopping ``pending`` if this ends first."""
-        messages = self.connection.messages()
+        messages = self.connection.read_messages()
         try:
             while (
                 not until() and (message := await read_next_before(messages, pending)) is not None
@@ -258,6 +258,8 @@ class _Turn:
         self.session_id: str | None = None
 
     async def run(self) -> AsyncIterator[Event]:
+        """Yield the turn's events, from :class:`TurnStarted` to the turn's end; raise the crash
+        error when Kiro's output ends early."""
         yield TurnStarted(turn_id=self._turn_id, agent_id=self._launch.agent.id)
         # However the turn ends, leaving the stack stops Kiro and whatever it started, without
         # waiting for it to exit on its own, then removes its config.
@@ -276,13 +278,13 @@ class _Turn:
     async def _start(self, stack: contextlib.AsyncExitStack) -> asyncio.subprocess.Process:
         """The running ``kiro-cli acp``, stopped when ``stack`` closes."""
         args = (*self._kiro.command, *ACP_ARGS)
-        command = CliCommand(args, kiro_env(), self._launch.cwd, MISSING_HINT)
+        command = CliCommand(args, build_kiro_env(), self._launch.cwd, MISSING_HINT)
         return await started(stack, command, asyncio.subprocess.PIPE)
 
     def _configure(self, stack: contextlib.AsyncExitStack) -> str:
         """Write the agent's config, removed when ``stack`` closes; returns the name Kiro knows
         it by."""
-        config = kiro_acp_agent_config(AGENT_RULES, self._launch)
+        config = build_kiro_acp_agent_config(AGENT_RULES, self._launch)
         files = self._kiro.files
         try:
             name = files.write(self._launch.agent.id, config)

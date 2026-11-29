@@ -1560,8 +1560,6 @@ nouns = [
     "kept_groups",
     "kept_highlight",
     "kind",
-    "kiro_acp_agent_config",
-    "kiro_env",
     "kiro_failure",
     "kiro_tool_name",
     "knowledge_json",

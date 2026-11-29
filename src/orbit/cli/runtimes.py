@@ -80,12 +80,12 @@ def build_runtimes(
     """
     used = runtime_roles(roles)
     for name, users in used.items():
-        _found(name, users)
+        _check_on_path(name, users)
         _check_version(name, users)
     return {name: RUNTIMES[name].launcher(collector) for name in used}
 
 
-def _found(name: str, users: tuple[str, ...]) -> None:
+def _check_on_path(name: str, users: tuple[str, ...]) -> None:
     """Raise :class:`WorkspaceUnavailable` unless the executable of the runtime ``name``, which
     the roles ``users`` run on, is on PATH."""
     runtime = RUNTIMES[name]

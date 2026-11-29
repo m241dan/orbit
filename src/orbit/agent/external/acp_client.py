@@ -161,7 +161,7 @@ class AcpConnection:
             return None
         return pending.result()
 
-    async def messages(self) -> AsyncIterator[dict[str, Any]]:
+    async def read_messages(self) -> AsyncIterator[dict[str, Any]]:
         """The notifications the agent sends, and the permission requests it was refused, in the
         order they arrive, until its stdout ends."""
         while (message := await self._notifications.get()) is not None:
