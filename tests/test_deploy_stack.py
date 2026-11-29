@@ -653,7 +653,7 @@ def test_the_warnings_panel_shows_orbits_own_log_lines_from_loki() -> None:
     ]
 
 
-BY_CLAUSE = re.compile(r"\bby \(([^)]*)\)")
+GROUPING_CLAUSE = re.compile(r"\b(?:by|without)\s*\(([^)]*)\)")
 SELECTOR = re.compile(r"\{([^}]*)\}")
 MATCHER = re.compile(r"(\w+)\s*(?:=~|!~|!=|=)\s*\"")
 SEVERITY_REGEX = re.compile(r'severity_text=~"([^"]*)"')
@@ -671,11 +671,11 @@ def prometheus_labels(keys: tuple[str, ...]) -> set[str]:
 
 
 def query_labels(query: str) -> set[str]:
-    """The labels ``query``'s ``by (...)`` clauses and label matchers name, leaving out ``le``,
-    the histogram's own."""
+    """The labels ``query``'s ``by (...)`` and ``without (...)`` clauses and label matchers name,
+    leaving out ``le``, the histogram's own."""
     grouped = {
         label.strip()
-        for clause in BY_CLAUSE.findall(query)
+        for clause in GROUPING_CLAUSE.findall(query)
         for label in clause.split(",")
         if label.strip()
     }
@@ -683,9 +683,14 @@ def query_labels(query: str) -> set[str]:
     return (grouped | matched) - {"le"}
 
 
-def test_a_querys_labels_come_from_its_by_clauses_and_matchers_without_le() -> None:
+def test_a_querys_labels_come_from_its_grouping_clauses_and_matchers_without_le() -> None:
     query = 'sum by (le, a, b) (rate(m{c="x", d=~"y"}[5m])) / sum by(e) (m)'
-    assert query_labels(query) == {"a", "b", "c", "d"}
+    assert query_labels(query) == {"a", "b", "c", "d", "e"}
+
+
+def test_a_querys_labels_include_its_without_clauses_with_or_without_a_space() -> None:
+    query = "sum without (f) (m) / sum without(g) (m)"
+    assert query_labels(query) == {"f", "g"}
 
 
 @pytest.mark.parametrize("title", TOOL_CALL_PANELS)
