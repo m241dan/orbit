@@ -183,6 +183,24 @@ def test_the_file_exporter_writes_metrics_lines_that_parse_as_otlp_json_metrics(
     }
 
 
+def test_the_file_exporter_writes_metric_exemplar_ids_in_hex_naming_their_span(
+    tmp_path: Path,
+) -> None:
+    telemetry = start_telemetry(TelemetrySettings(exporter="file"), _run(tmp_path))
+    with telemetry.span("orbit.verify.step", {"orbit.verify.step.name": "Ruff lint"}):
+        pass
+    telemetry.close()
+
+    directory = tmp_path / "state" / "telemetry"
+    [line] = _metric_lines(directory)
+    [metric] = json.loads(line)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
+    [point] = metric["histogram"]["dataPoints"]
+    [exemplar] = point["exemplars"]
+    [request] = _lines(directory)
+    [step] = request["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    assert (exemplar["traceId"], exemplar["spanId"]) == (step["traceId"], step["spanId"])
+
+
 def test_metrics_are_exported_every_metrics_interval(tmp_path: Path) -> None:
     settings = TelemetrySettings(exporter="file", metrics_interval_s=1)
     telemetry = start_telemetry(settings, _run(tmp_path))

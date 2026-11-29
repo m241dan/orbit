@@ -12,7 +12,9 @@ Orbit records metrics from its spans as each ends, and exports them where the sp
 `metrics_interval_s` seconds, and once more as it closes. Counters and histograms are cumulative
 over each run of orbit, its `service.instance.id`. Each takes its attributes from its span: a span
 lacking one records without it, as a planner turn, which has no `orbit.role`, does. A count of 0,
-or none, isn't recorded. Metrics carry no exemplars.
+or none, isn't recorded. Each point carries exemplars naming the span it was recorded from, by its
+trace and span id, so a point leads to its span; the live gauges, read outside any span, carry
+none.
 
 | Metric | Kind | Unit | Attributes | Source |
 | --- | --- | --- | --- | --- |

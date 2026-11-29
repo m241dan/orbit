@@ -2,6 +2,8 @@
 
 from collections.abc import Callable, Mapping, Sequence
 
+from opentelemetry import trace
+from opentelemetry.context import Context
 from opentelemetry.metrics import Histogram, Meter
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor
 from opentelemetry.util.types import AttributeValue
@@ -83,7 +85,7 @@ class MetricsFromSpans(SpanProcessor):
         self._decisions = meter.create_counter(
             "orbit.decisions", unit="{decision}", description="Decisions accepted commands made."
         )
-        self._recorders: dict[str, Callable[[ReadableSpan], None]] = {
+        self._recorders: dict[str, Callable[[ReadableSpan, Context], None]] = {
             "orbit.task": self._task,
             "orbit.verify.step": self._step,
             "orbit.agent.process": self._agent,
@@ -97,64 +99,77 @@ class MetricsFromSpans(SpanProcessor):
         """Record the metrics ``span`` is a source of, if any."""
         recorder = self._recorders.get(span.name)
         if recorder is not None:
-            recorder(span)
+            recorder(span, _build_span_context(span))
 
-    def _task(self, span: ReadableSpan) -> None:
+    def _task(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
         keys = ("orbit.task.status", "orbit.role", "orbit.workspace.id")
-        self._tasks.add(1, _picked(attributes, keys))
-        self._usage(attributes)
+        self._tasks.add(1, _picked(attributes, keys), context)
+        self._usage(attributes, context)
 
-    def _step(self, span: ReadableSpan) -> None:
+    def _step(self, span: ReadableSpan, context: Context) -> None:
         keys = ("orbit.verify.step.name", "orbit.verify.step.result")
-        _record_duration(self._steps, span, keys)
+        _record_duration(self._steps, span, keys, context)
 
-    def _agent(self, span: ReadableSpan) -> None:
-        _record_duration(self._agents, span, ("orbit.role", "orbit.runtime"))
+    def _agent(self, span: ReadableSpan, context: Context) -> None:
+        _record_duration(self._agents, span, ("orbit.role", "orbit.runtime"), context)
 
-    def _record_tool_call(self, span: ReadableSpan) -> None:
-        self._tool_calls.add(1, _picked(span.attributes or {}, TOOL_CALL_KEYS))
-        _record_duration(self._tool_call_durations, span, TOOL_CALL_KEYS)
+    def _record_tool_call(self, span: ReadableSpan, context: Context) -> None:
+        self._tool_calls.add(1, _picked(span.attributes or {}, TOOL_CALL_KEYS), context)
+        _record_duration(self._tool_call_durations, span, TOOL_CALL_KEYS, context)
 
-    def _record_decision(self, span: ReadableSpan) -> None:
+    def _record_decision(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
         accepted = attributes.get("orbit.command.outcome") == "accepted"
         if accepted and "orbit.decision" in attributes:
-            self._decisions.add(1, _picked(attributes, DECISION_KEYS))
+            self._decisions.add(1, _picked(attributes, DECISION_KEYS), context)
 
-    def _turn(self, span: ReadableSpan) -> None:
-        self._usage(span.attributes or {})
+    def _turn(self, span: ReadableSpan, context: Context) -> None:
+        self._usage(span.attributes or {}, context)
 
-    def _review(self, span: ReadableSpan) -> None:
+    def _review(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
-        self._usage(attributes)
+        self._usage(attributes, context)
         role = _picked(attributes, ("orbit.role",))
         for outcome, key in SUGGESTIONS:
             count = _amount(attributes, key)
             if count > 0:
-                self._suggestions.add(count, {**role, "orbit.review.outcome": outcome})
+                self._suggestions.add(count, {**role, "orbit.review.outcome": outcome}, context)
 
-    def _usage(self, attributes: Attributes) -> None:
+    def _usage(self, attributes: Attributes, context: Context) -> None:
         """Record the tokens and cost ``attributes`` count, each kind of token apart, and
-        dollars apart from credits."""
+        dollars apart from credits, in ``context``."""
         model = _picked(attributes, ("gen_ai.request.model", "orbit.role"))
         for kind, key in TOKENS:
             count = _amount(attributes, key)
             if count > 0:
-                self._tokens.record(count, {**model, "gen_ai.token.type": kind})
+                self._tokens.record(count, {**model, "gen_ai.token.type": kind}, context)
         for counter, key in ((self._cost, "orbit.cost.usd"), (self._credits, "orbit.cost.credits")):
             cost = _amount(attributes, key)
             if cost > 0:
-                counter.add(cost, model)
+                counter.add(cost, model, context)
 
 
-def _record_duration(histogram: Histogram, span: ReadableSpan, keys: Sequence[str]) -> None:
+def _build_span_context(span: ReadableSpan) -> Context:
+    """The context whose current span is ``span``, for the exemplars recorded from it; an empty
+    one, naming no span, if ``span`` has no span context."""
+    # Orbit keeps its own current span, not OpenTelemetry's, and a span has left the current
+    # context by the time it ends, so the recordings name the span through a context of their
+    # own; without one, their exemplars would name no span.
+    if span.context is None:
+        return Context()
+    return trace.set_span_in_context(trace.NonRecordingSpan(span.context), Context())
+
+
+def _record_duration(
+    histogram: Histogram, span: ReadableSpan, keys: Sequence[str], context: Context
+) -> None:
     """Record how long ``span`` ran, in seconds, in ``histogram``, with its attributes at
-    ``keys``; nothing if it lacks a time."""
+    ``keys``, in ``context``; nothing if it lacks a time."""
     if span.start_time is None or span.end_time is None:
         return
     seconds = (span.end_time - span.start_time) / 1e9
-    histogram.record(seconds, _picked(span.attributes or {}, keys))
+    histogram.record(seconds, _picked(span.attributes or {}, keys), context)
 
 
 def _picked(attributes: Attributes, keys: Sequence[str]) -> dict[str, AttributeValue]:

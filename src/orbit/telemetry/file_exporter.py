@@ -25,8 +25,8 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 logger = logging.getLogger(__name__)
 
 _IDS = ("traceId", "spanId", "parentSpanId")
-"""The fields of spans, links and log records OTLP JSON writes in hex, where protobuf's JSON has
-base64."""
+"""The fields of spans, links, log records and exemplars OTLP JSON writes in hex, where
+protobuf's JSON has base64."""
 
 
 def _now() -> datetime:
@@ -187,9 +187,28 @@ def otlp_json(spans: Sequence[ReadableSpan]) -> dict[str, Any]:
 
 
 def otlp_json_metrics(metrics_data: MetricsData) -> dict[str, Any]:
-    """``metrics_data`` as an OTLP JSON ``ExportMetricsServiceRequest``; it has no ids to
-    write in hex, as orbit's metrics carry no exemplars."""
-    return MessageToDict(encode_metrics(metrics_data))
+    """``metrics_data`` as an OTLP JSON ``ExportMetricsServiceRequest``, its exemplars' ids in
+    hex."""
+    request = MessageToDict(encode_metrics(metrics_data))
+    for resource in request.get("resourceMetrics", []):
+        for scope in resource.get("scopeMetrics", []):
+            for metric in scope.get("metrics", []):
+                for exemplar in _collect_exemplars(metric):
+                    _hex_ids(exemplar)
+    return request
+
+
+def _collect_exemplars(metric: dict[str, Any]) -> list[dict[str, Any]]:
+    """The exemplars of OTLP JSON ``metric``'s points, whatever kind of metric it is."""
+    return [
+        exemplar for point in _collect_points(metric) for exemplar in point.get("exemplars", [])
+    ]
+
+
+def _collect_points(metric: dict[str, Any]) -> list[dict[str, Any]]:
+    """The points of OTLP JSON ``metric``, whatever kind of metric it is."""
+    data = [value for value in metric.values() if isinstance(value, dict)]
+    return [point for each in data for point in each.get("dataPoints", [])]
 
 
 def encode_otlp_json_logs(batch: Sequence[ReadableLogRecord]) -> dict[str, Any]:

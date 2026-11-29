@@ -18,7 +18,7 @@ from opentelemetry.sdk._logs.export import (
     LogRecordExporter,
     LogRecordExportResult,
 )
-from opentelemetry.sdk.metrics import AlwaysOffExemplarFilter, MeterProvider
+from opentelemetry.sdk.metrics import MeterProvider, TraceBasedExemplarFilter
 from opentelemetry.sdk.metrics.export import MetricReader
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor, TracerProvider
@@ -424,13 +424,14 @@ def otel_telemetry(
     logs: LogPipeline | None = None,
 ) -> OtelTelemetry:
     """Telemetry describing ``resource``, every span batched to ``exporter``, with no sampling,
-    the metrics recorded from them read by ``reader``, and log records batched to ``logs``, if
-    given."""
-    # Orbit keeps its own current span, not OpenTelemetry's, so exemplars would name no span.
+    the metrics recorded from them read by ``reader``, with exemplars naming their spans, and
+    log records batched to ``logs``, if given."""
+    # Exemplars name the span each recording comes from, which MetricsFromSpans passes in
+    # explicitly: orbit keeps its own current span, not OpenTelemetry's.
     meters = MeterProvider(
         metric_readers=[reader],
         resource=resource,
-        exemplar_filter=AlwaysOffExemplarFilter(),
+        exemplar_filter=TraceBasedExemplarFilter(),
         shutdown_on_exit=False,
     )
     provider = TracerProvider(sampler=ALWAYS_ON, resource=resource, shutdown_on_exit=False)

@@ -3,7 +3,6 @@
 from typing import Any
 
 import pytest
-from opentelemetry import context, trace
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import (
     DataPointT,
@@ -21,6 +20,7 @@ from opentelemetry.util.types import Attributes, AttributeValue
 
 from orbit.telemetry.metrics import MetricsFromSpans
 from orbit.telemetry.otel import otel_telemetry
+from tests.telemetry_helpers import Traced
 
 START = 1_000_000_000_000
 """When each span starts, in nanoseconds."""
@@ -452,20 +452,68 @@ def test_telemetry_records_metrics_from_its_spans_describing_its_resource() -> N
     assert [metric.name for metric in scope.metrics] == ["orbit.tasks"]
 
 
-def test_metrics_carry_no_exemplars_even_in_an_opentelemetry_span() -> None:
-    reader = InMemoryMetricReader()
-    resource = Resource.create({"service.name": "orbit-tests"})
-    telemetry = otel_telemetry(InMemorySpanExporter(), reader, resource)
-    task = telemetry.start("orbit.task")
-    token = context.attach(trace.set_span_in_context(task.otel))
-    try:
-        task.end()
-    finally:
-        context.detach(token)
+def _exemplar_ids(traced: Traced, name: str) -> list[tuple[int | None, int | None]]:
+    """The trace and span id of each exemplar on the points of the metric called ``name``."""
+    points = [point for metric in _metrics(traced, name) for point in metric.data.data_points]
+    return [(exemplar.trace_id, exemplar.span_id) for p in points for exemplar in p.exemplars]
 
-    data = reader.get_metrics_data()
-    telemetry.close()
 
+def _metrics(traced: Traced, name: str) -> list[Metric]:
+    """The metrics called ``name`` that ``traced`` collects now."""
+    data = traced.metrics.get_metrics_data()
     assert data is not None
-    [point] = data.resource_metrics[0].scope_metrics[0].metrics[0].data.data_points
-    assert point.exemplars == []
+    scopes = [scope for resource in data.resource_metrics for scope in resource.scope_metrics]
+    return [metric for scope in scopes for metric in scope.metrics if metric.name == name]
+
+
+def _ids(span: ReadableSpan) -> tuple[int | None, int | None]:
+    """``span``'s trace and span id."""
+    assert span.context is not None
+    return span.context.trace_id, span.context.span_id
+
+
+def test_a_verify_step_duration_carries_an_exemplar_naming_its_step_span() -> None:
+    traced = Traced()
+    with traced.telemetry.span("orbit.verify.step", {"orbit.verify.step.name": "Ruff lint"}):
+        pass
+
+    exemplars = _exemplar_ids(traced, "orbit.verify.step.duration")
+
+    [step] = traced.spans("orbit.verify.step")
+    assert exemplars == [_ids(step)]
+
+
+def test_a_task_count_carries_an_exemplar_naming_its_task_span() -> None:
+    traced = Traced()
+    with traced.telemetry.span("orbit.task", {"orbit.role": "coder"}):
+        pass
+
+    exemplars = _exemplar_ids(traced, "orbit.tasks")
+
+    assert exemplars == [_ids(traced.task())]
+
+
+def test_a_tool_call_count_carries_an_exemplar_naming_its_tool_call_span() -> None:
+    traced = Traced()
+    with (
+        traced.telemetry.span("orbit.task"),
+        traced.telemetry.span("orbit.tool.call", {"gen_ai.tool.name": "Read"}),
+    ):
+        pass
+
+    exemplars = _exemplar_ids(traced, "orbit.tool.calls")
+
+    [call] = traced.spans("orbit.tool.call")
+    assert exemplars == [_ids(call)]
+
+
+def test_gauge_points_carry_no_exemplars_even_read_in_a_span() -> None:
+    traced = Traced()
+    traced.telemetry.gauges.register("orbit.queue.depth", "{task}", "Waiting.", lambda: [(2, {})])
+    with traced.telemetry.span("orbit.task"):
+        exemplars = _exemplar_ids(traced, "orbit.queue.depth")
+        points = traced.gauge("orbit.queue.depth")
+
+    traced.close()
+    assert points == [({}, 2)]
+    assert exemplars == []
