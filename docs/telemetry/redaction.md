@@ -69,7 +69,7 @@ A string far longer than the limit, at least twice half the limit plus 8192 char
 only a head and a tail slice redacted, so a several-MB tool result costs about what one of
 128 KB does (about 30 ms, where redacting it whole took a second). Each slice keeps
 4096 characters past half the limit and ends, or starts, at an edge no secret can straddle: a
-comma or a semicolon not inside a URL's userinfo (after a `://` and before an `@`, within 4096 characters, with no `/`, whitespace, `?`, `#`, quote, `<`, `>`, bracket or backslash between), or whitespace that doesn't follow `authorization`, `bearer`, `:`, `=` or a
+comma or a semicolon not inside a URL's userinfo (after a `://` and before an `@`, with no `/`, whitespace, `?`, `#`, quote, `<`, `>`, bracket or backslash between; each is looked for within 4096 characters, and a side whose 4096 characters hold none of those, with text beyond them, counts as reaching one, as a password may be longer), or whitespace that doesn't follow `authorization`, `bearer`, `:`, `=` or a
 quote, where no occurrence of a known secret holds the character there or the one before. When
 redaction leaves a slice under half the limit, its edge moves on past the shortfall, at most
 eight times. The result is the cut that redacting the whole string gives, except the marker

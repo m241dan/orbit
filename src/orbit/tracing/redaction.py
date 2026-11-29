@@ -99,6 +99,10 @@ _EDGE_CANDIDATE = ",;"
 # to its ``@``.
 _USERINFO_BEFORE = re.compile(rf"://{_USERINFO_CHAR}*\Z")
 _USERINFO_AFTER = re.compile(rf"{_USERINFO_CHAR}*@")
+# A search window holding userinfo characters only, so the ``://`` or ``@`` may lie beyond it, as
+# the URL credential pattern has no length limit; a marker may be cut at the window's start or end.
+_USERINFO_RUN_BEFORE = re.compile(rf"(?:[A-Za-z0-9_.:-]*\])?{_USERINFO_CHAR}*")
+_USERINFO_RUN_AFTER = re.compile(rf"{_USERINFO_CHAR}*(?:\[[A-Za-z0-9_.:-]*)?")
 # What a bearer header's whitespace can follow: ``authorization`` or a quote or backslash after
 # it, ``:`` or ``=``, or ``bearer``.
 _BEARER_ANCHOR_ENDS = frozenset("nNrR\"'\\:=")
@@ -324,13 +328,30 @@ def _is_outside_bearer_header(text: str, position: int) -> bool:
 
 
 def _is_inside_userinfo(text: str, position: int) -> bool:
-    """Whether the character at ``position`` in ``text`` follows a ``://`` and comes before an
-    ``@``, each within ``_EDGE_SEARCH`` characters, with nothing between them that ends a URL's
-    userinfo, as in a URL's userinfo."""
-    before = text[max(position - _EDGE_SEARCH, 0) : position]
-    return (
-        _USERINFO_BEFORE.search(before) is not None
-        and _USERINFO_AFTER.match(text, position, position + _EDGE_SEARCH) is not None
+    """Whether the character at ``position`` in ``text`` may be in a URL's userinfo: whether it
+    follows a ``://`` and comes before an ``@``, with nothing between them that ends a URL's
+    userinfo, each within ``_EDGE_SEARCH`` characters or beyond a window of that many that holds
+    nothing ending one, as the userinfo may be longer than the window."""
+    return _can_follow_scheme(text, position) and _can_precede_at(text, position)
+
+
+def _can_follow_scheme(text: str, position: int) -> bool:
+    """Whether the userinfo characters before ``position`` in ``text`` run back to a ``://``
+    or through the whole ``_EDGE_SEARCH`` characters before it, with text before those."""
+    # Two characters more, so a ``://`` cut by the window's start is still found.
+    before = text[max(position - _EDGE_SEARCH - 2, 0) : position]
+    return _USERINFO_BEFORE.search(before) is not None or (
+        position > _EDGE_SEARCH
+        and _USERINFO_RUN_BEFORE.fullmatch(text, position - _EDGE_SEARCH, position) is not None
+    )
+
+
+def _can_precede_at(text: str, position: int) -> bool:
+    """Whether the userinfo characters from ``position`` in ``text`` run to an ``@`` or through
+    the whole ``_EDGE_SEARCH`` characters from it, with text after those."""
+    end = position + _EDGE_SEARCH
+    return _USERINFO_AFTER.match(text, position, end) is not None or (
+        end < len(text) and _USERINFO_RUN_AFTER.fullmatch(text, position, end) is not None
     )
 
 

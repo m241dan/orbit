@@ -148,6 +148,61 @@ def test_is_edge_refuses_a_comma_or_semicolon_only_inside_a_url_userinfo(
     assert _is_edge(text, position, ()) is expected
 
 
+# A password running past ``_EDGE_SEARCH`` on both sides of its comma, so the ``://`` and the
+# ``@`` both lie beyond the edge search's reach.
+LONG_PASSWORD = "p" * (_EDGE_SEARCH + 900) + "," + "q" * (_EDGE_SEARCH + 900)
+LONG_URL = " https://alice:" + LONG_PASSWORD + "@git.example.com/repo.git "
+
+
+@pytest.mark.parametrize(
+    ("text", "hidden"),
+    [
+        (_filled(100) + LONG_URL + _filled(LENGTH), "p" * 30),
+        (_filled(LENGTH) + LONG_URL + _filled(100), "q" * 30),
+    ],
+    ids=["comma in the head's edge search", "comma in the tail's edge search"],
+)
+def test_prepare_body_redacts_a_url_password_longer_than_the_edge_search_around_a_comma(
+    text: str, hidden: str
+) -> None:
+    prepared = prepare_body(text, LIMIT_BYTES, SECRETS, "log_field_kb")
+
+    assert isinstance(prepared, str)
+    assert hidden not in prepared
+    assert _unmarked(prepared) == _unmarked(_fully_prepared(text, SECRETS))
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        ("https://u:" + "p" * (_EDGE_SEARCH + 10), "q@h/r", False),
+        ("https://u:" + "p" * (_EDGE_SEARCH - 4), "q@h/r", False),
+        ("https://u:p", "q" * (_EDGE_SEARCH + 10) + "@h/r", False),
+        ("https://u:" + "p" * (_EDGE_SEARCH + 10) + " " + "p" * 10, "q@h/r", True),
+        ("https://u:" + "p" * (_EDGE_SEARCH + 10) + "/" + "p" * 10, "q@h/r", True),
+        ("p" * _EDGE_SEARCH, "q@h/r", True),
+        ("https://u:p", "q" * 10 + " " + "q" * (_EDGE_SEARCH + 10) + "@h", True),
+        ("https://u:p", "q" * (_EDGE_SEARCH - 10) + "[redacted:github-token]@h", False),
+        ("https://u:[redacted:github-token]" + "p" * (_EDGE_SEARCH - 10), "q@h", False),
+    ],
+    ids=[
+        "scheme beyond the edge search",
+        "scheme cut by the edge search's start",
+        "at sign beyond the edge search",
+        "long run broken by a space",
+        "long run broken by a slash",
+        "run from the text's start",
+        "long run broken by a space before the at sign",
+        "marker cut by the edge search's end",
+        "marker cut by the edge search's start",
+    ],
+)
+def test_is_edge_refuses_a_comma_whose_url_userinfo_reaches_past_the_edge_search(
+    before: str, after: str, expected: bool
+) -> None:
+    assert _is_edge(before + "," + after, len(before), ()) is expected
+
+
 @pytest.mark.parametrize("middle", ["m", "é"], ids=["ascii", "non-ascii"])
 def test_prepare_body_counts_the_unredacted_middle_of_a_long_string_in_bytes(middle: str) -> None:
     secret = "q" * 5000
