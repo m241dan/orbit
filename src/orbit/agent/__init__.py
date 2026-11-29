@@ -30,7 +30,12 @@ from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.batch_file import PathFacts, check_batch, list_named_paths
+from orbit.agent.domain.batch_file import (
+    PathFacts,
+    check_batch,
+    drop_repeats,
+    list_named_paths,
+)
 from orbit.agent.domain.certificate_list import certificate_lines
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.client_bundle import (
@@ -312,6 +317,7 @@ __all__ = [
     "config_report",
     "copies_folder",
     "create_user_config",
+    "drop_repeats",
     "file_names",
     "find_mcp_folder",
     "fingerprint",

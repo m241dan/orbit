@@ -2,7 +2,7 @@
 
 import pytest
 
-from orbit.agent.domain.batch_file import PathFacts, check_batch, list_named_paths
+from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats, list_named_paths
 from orbit.protocol.batches import BatchProblem, BatchSpec, StageSpec
 
 ROOT = "a" * 40
@@ -135,3 +135,25 @@ def test_only_the_entry_resolving_to_the_hub_is_flagged() -> None:
 
     assert _summary(problems) == [("error", "/hub/.")]
     assert problems[0].message == "The hub /hub is in the repository list."
+
+
+def test_dropping_repeats_keeps_the_first_of_each_repository_and_url() -> None:
+    url = "https://example.com/b.git"
+    facts = {
+        "/a": _repository("/a"),
+        "/link": _repository("/a"),
+        "/copy": _repository("/copy", f"{ROOT} "),
+        "/same": _repository("/same", f"{ROOT} "),
+    }
+    spec = _spec("/a", url, "/a", "/link", url, "/copy", "/same")
+
+    assert drop_repeats(spec, facts).repos == ("/a", url, "/copy")
+
+
+def test_dropping_repeats_drops_a_missing_path_listed_twice_but_keeps_distinct_ones() -> None:
+    facts = {
+        "/gone": PathFacts(kind="missing", resolved="/x"),
+        "/also": PathFacts(kind="missing", resolved="/x"),
+    }
+
+    assert drop_repeats(_spec("/gone", "/also", "/gone"), facts).repos == ("/gone", "/also")

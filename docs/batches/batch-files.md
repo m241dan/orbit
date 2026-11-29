@@ -91,7 +91,9 @@ the paths' host by `read_path_facts` (the CLI calls it directly, and a server th
 source's `read_path_facts`, applying only the errors):
 
 - the same repository twice, by the same top level or a matching fingerprint (root commits and
-  `origin`): a warning, and the second is ignored;
+  `origin`): a warning, and the second is ignored: `drop_repeats` drops it, and any entry listed
+  twice word for word, a URL too, so `orbit batch start` sends the batch without it and a server
+  starting one keeps only the first;
 - a path that doesn't exist or isn't a git repository: a warning; when the batch runs, that
   repository fails and the others run;
 - a hub that isn't a git repository, or is one of the listed repositories: an error.

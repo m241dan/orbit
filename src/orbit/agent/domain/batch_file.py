@@ -43,6 +43,34 @@ def check_batch(spec: BatchSpec, facts: Mapping[str, PathFacts]) -> tuple[BatchP
     )
 
 
+def drop_repeats(spec: BatchSpec, facts: Mapping[str, PathFacts]) -> BatchSpec:
+    """``spec`` without the entries that repeat one before them, given the ``facts`` of every
+    path it names: the same entry, or a repository that :func:`check_batch` warns repeats one by
+    resolved path or fingerprint."""
+    repos = tuple(
+        entry
+        for index, entry in enumerate(spec.repos)
+        if not _repeats(entry, spec.repos[:index], facts)
+    )
+    return spec.model_copy(update={"repos": repos})
+
+
+def _repeats(entry: str, earlier: Sequence[str], facts: Mapping[str, PathFacts]) -> bool:
+    """Whether ``entry`` repeats one of the ``earlier`` entries: the same entry, or, as a
+    repository, the same repository as one of them."""
+    if entry in earlier:
+        return True
+    if not _is_repository(entry, facts):
+        return False
+    repositories = [other for other in earlier if _is_repository(other, facts)]
+    return _find_first_same(facts[entry], repositories, facts) is not None
+
+
+def _is_repository(entry: str, facts: Mapping[str, PathFacts]) -> bool:
+    """Whether ``entry`` is a path to a repository, as its ``facts`` say."""
+    return classify_entry(entry) == "path" and facts[entry].kind == "repository"
+
+
 def _list_paths(spec: BatchSpec) -> tuple[str, ...]:
     """The entries of ``spec``'s repository list that are paths, as :func:`classify_entry`
     tells them."""

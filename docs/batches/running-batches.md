@@ -24,8 +24,8 @@ serve to run batches.`
 
 `orbit batch start <file>` reads the batch file and its repository list and checks them as
 `orbit batch check` does (see [Batch files](batch-files.md)), printing each problem; errors stop
-it with status 1, before it contacts the server. It then sends the batch whole, with the list's
-entries rather than its path, so the paths are those on the server's host. Once the server
+it with status 1, before it contacts the server. It then sends the batch whole, but for the entries the check
+warns repeat one before them, with the list's entries rather than its path, so the paths are those on the server's host. Once the server
 accepts it, it prints `Started batch bug-sweep: 3 repositories.` and exits with status 0; a
 refusal prints the server's message and exits with status 1.
 
@@ -38,9 +38,13 @@ absolute path to it.` or `/etc is outside the browsable root /code.` A refused b
 kept nor told to anyone. The server also refuses a name it keeps a batch under already: `A batch named bug-sweep
 exists.` (Starting a running batch's name again to update it comes later; see the
 [batches plan](../plans/00059-feature-batches.md).) Accepted, the batch is `running` and each of
-its repositories `queued` at its first stage, but for one another batch not yet finished lists
-already, which is `failed` with the reason `in batch <name>`, and every frontend is told (see
-[Batches on the wire](../protocol/batches.md)). Running each repository's stages comes later.
+its repositories `queued` at its first stage, but for one another batch not yet finished
+(`running` or `stopped`) lists already, which is `failed` with the reason `in batch <name>`,
+naming the earliest such batch, and every frontend is told (see
+[Batches on the wire](../protocol/batches.md)). An entry that repeats one before it, word for word or as the same
+repository, is dropped rather than failed, from the kept batch's spec too, so a repository is
+queued once and counted once. The server starts one batch at a time, so of two starts of the
+same name at once the second is refused `busy`. Running each repository's stages comes later.
 
 The server keeps its batches in the `batches` table of its database, `orbit.db`. A row it can't
 read, as one a newer orbit wrote or a corrupt one, is logged as a warning and left out, so the

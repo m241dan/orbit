@@ -3,6 +3,8 @@ connection and listed in the Catalog, each repository queued but for one another
 has; a local orbit refuses it, as does a spec that breaks the rules or a name kept already, and
 a store that can't list them refuses it as internal while greetings go on without them."""
 
+import asyncio
+
 from orbit.agent import ControlPlane
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.batches import LOCAL_BATCHES
@@ -17,8 +19,9 @@ from orbit.protocol import (
 )
 from orbit.protocol.batches import BatchSummary, StageSpec
 from tests.agent_fakes import HELLO
-from tests.batch_fakes import STAGES, FakeBatchStore, progress, spec, summary
+from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore, progress, spec, summary
 from tests.connection_helpers import joined, say, taken
+from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource, payloads, refused, welcomed, workspace
 
 QUEUED = summary("bug-sweep", progress("/code/one"), progress("/code/two"))
@@ -138,6 +141,37 @@ async def test_a_repository_in_an_unfinished_batch_fails_in_the_second() -> None
         progress("/code/one", "failed", "in batch bug-sweep"),
         progress("/code/two"),
     )
+
+
+async def test_an_entry_listed_twice_is_queued_once() -> None:
+    store = FakeBatchStore()
+    plane = serving(store)
+    connection = await welcomed(plane)
+
+    await say(connection, "start", StartBatch(spec=spec("twice", "/code/one", "/code/one")))
+    await plane.close()
+
+    assert store.kept["twice"].repos == (progress("/code/one"),)
+
+
+async def test_a_second_start_of_a_name_being_saved_is_refused_as_busy() -> None:
+    store = GatedBatchStore()
+    plane = serving(store)
+    first, second = await welcomed(plane), await welcomed(plane)
+
+    starting = asyncio.ensure_future(say(first, "first", StartBatch(spec=spec())))
+    await asyncio.wait_for(store.saving.wait(), 5)
+    racing = asyncio.ensure_future(say(second, "second", StartBatch(spec=spec())))
+    await quiet_within(0.5)
+    store.gate.set()
+    await asyncio.wait_for(asyncio.gather(starting, racing), 5)
+    outcome = payloads(taken(second))
+    batches = await greeted_batches(plane)
+    await plane.close()
+
+    assert outcome[-1] == refused("second", BUSY, "A batch named bug-sweep exists.")
+    assert store.saves == 1
+    assert batches == (QUEUED,)
 
 
 async def test_a_batch_the_store_cant_keep_is_refused_as_internal_and_told_to_no_one() -> None:

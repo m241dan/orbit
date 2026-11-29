@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 
-from orbit.agent.domain.batch_file import PathFacts, check_batch
+from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import BUSY, INVALID
 from orbit.protocol.batches import (
@@ -28,17 +28,20 @@ def start_batch(
     spec: BatchSpec, kept: Sequence[BatchSummary], facts: Mapping[str, PathFacts]
 ) -> BatchSummary:
     """The batch ``spec`` starts, beside the batches ``kept``: running, with each repository
-    queued at its first stage, but for one a batch among ``kept`` not finished lists already,
-    which fails ``in batch <name>``.
+    queued at its first stage, but for one a batch among ``kept`` not finished (running or
+    stopped) lists already, which fails ``in batch <name>``, naming the earliest such batch.
+    An entry that repeats one before it, as :func:`drop_repeats` tells, is dropped, from the
+    batch's spec too, as :func:`check_batch` warns it's ignored.
 
     Raises :class:`Refused`, coded ``invalid`` with the first error's message, if ``spec``
     breaks a batch file's rules, by itself or given the ``facts`` of every path it names, as
     :func:`check_batch` takes them, and ``busy`` if a batch among ``kept`` has its name.
     """
     _check_new_batch(spec, kept, facts)
+    started = drop_repeats(spec, facts)
     taken = _list_taken_repos(kept)
-    repos = tuple(_queue(entry, taken.get(entry)) for entry in spec.repos)
-    return BatchSummary(name=spec.name, spec=spec, state="running", repos=repos)
+    repos = tuple(_queue(entry, taken.get(entry)) for entry in started.repos)
+    return BatchSummary(name=spec.name, spec=started, state="running", repos=repos)
 
 
 def _check_new_batch(

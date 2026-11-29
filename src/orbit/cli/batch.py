@@ -4,7 +4,7 @@ its batches stand."""
 
 import asyncio
 import os
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from pathlib import Path
 from typing import Annotated, NoReturn, Protocol
 
@@ -12,7 +12,9 @@ import typer
 
 from orbit import __version__
 from orbit.agent import (
+    PathFacts,
     check_batch,
+    drop_repeats,
     list_named_paths,
     make_path_absolute,
     make_paths_absolute,
@@ -115,7 +117,7 @@ def check(file: BatchFileArgument) -> None:
     Exits with status 0 if there are no errors (warnings are allowed), 1 if there are, or the
     repository list can't be read, and 2 if the batch file can't be read or isn't TOML.
     """
-    spec = _read_checked_spec(file)
+    spec, _ = _read_checked_spec(file)
     typer.echo(f"Batch {spec.name}: {len(spec.repos)} repositories, {len(spec.stages)} stages.")
 
 
@@ -126,13 +128,13 @@ def start(
     config_dir: ConfigDirOption = None,
 ) -> None:
     """Start the batch the batch file FILE describes on the orbit serve running here, sending
-    its repository list's entries, checked first on this machine as orbit batch check does, and
-    return once it's accepted.
+    its repository list's entries, checked first on this machine as orbit batch check does,
+    without those the check warns repeat one before them, and return once it's accepted.
 
     Exits with status 0 once the batch is accepted, 1 if the check finds errors, no orbit serve
     is running or it refuses the batch, and 2 if the batch file can't be read or isn't TOML.
     """
-    spec = _read_checked_spec(file)
+    spec = drop_repeats(*_read_checked_spec(file))
     client = _join(ctx, state, config_dir)
     outcome = asyncio.run(_close_after(client, start_batch(client, client, CLIENT, spec)))
     if isinstance(outcome, Failed):
@@ -167,10 +169,10 @@ def status(
         typer.echo(line)
 
 
-def _read_checked_spec(file: Path) -> BatchSpec:
+def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
     """The batch the batch file ``file`` describes, checked with its repository list on this
-    machine, each problem printed on its own line. Exits as :func:`check` says if it can't be
-    read or has errors."""
+    machine, each problem printed on its own line, and the facts of the paths it names. Exits as
+    :func:`check` says if it can't be read or has errors."""
     with _exit_on(
         OSError,
         UnicodeDecodeError,
@@ -183,7 +185,7 @@ def _read_checked_spec(file: Path) -> BatchSpec:
     _say(problems)
     if any(problem.severity == "error" for problem in problems):
         raise typer.Exit(1)
-    return spec
+    return spec, facts
 
 
 def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _Joined:

@@ -1,6 +1,8 @@
 """A stand-in for the store the server keeps its batches in, and the batch files and summaries
 the batch tests are made of."""
 
+import asyncio
+
 from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress, RepoState, StageSpec
@@ -60,3 +62,20 @@ class FakeBatchStore:
         if self.list_fails:
             raise ReadFailed("Couldn't list the batches in orbit.db: disk I/O error")
         return list(self.kept.values())
+
+
+class GatedBatchStore(FakeBatchStore):
+    """A :class:`FakeBatchStore` whose saves, once ``saving`` is set, wait for ``gate``,
+    counting the ``saves`` begun."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate = asyncio.Event()
+        self.saving = asyncio.Event()
+        self.saves = 0
+
+    async def save_batch(self, batch: BatchSummary) -> None:
+        self.saves += 1
+        self.saving.set()
+        await self.gate.wait()
+        await super().save_batch(batch)

@@ -116,6 +116,17 @@ def test_start_sends_the_checked_batch_and_exits_0_once_accepted(
     assert joined.connection.closed
 
 
+def test_start_sends_the_batch_without_a_repeated_entry(
+    joined: Joined, batch_file: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "repos.txt").write_text("/code/one\n/code/two\n/code/one\n")
+    result = _batch("start", str(batch_file))
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[-1] == "Started batch bug-sweep: 2 repositories."
+    sent = joined.connection.commands[-1]
+    assert isinstance(sent, StartBatch) and sent.spec.repos == ("/code/one", "/code/two")
+
+
 def test_start_says_the_warnings_its_check_finds(joined: Joined, batch_file: Path) -> None:
     result = _batch("start", str(batch_file))
     assert "warning: /code/one doesn't exist; it will fail and the others run." in result.stdout
