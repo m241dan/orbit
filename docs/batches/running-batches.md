@@ -202,7 +202,9 @@ to `parallel`. Resuming a running batch changes nothing.
 bug-sweep; its sessions are kept.` Its record goes from the store, every session it ran in stays,
 and each workspace the batch added (its repository's `added`) stops being served, as
 `RemoveWorkspace` without purging does; a workspace the server won't remove, busy or viewed in
-another connection, stays served. A running batch is refused: `Stop the batch first.`
+another connection, stays served. A running batch is refused: `Stop the batch first.` Endings
+kept of a stopped batch's repositories, as when the store couldn't save them, are dropped with it,
+even while the runner is saving them, and the runner carries on with the other batches.
 
 Each command prints the server's refusal and exits with status 1 when it's refused, such as `No
 batch named nope.` for a name the server keeps no batch under.

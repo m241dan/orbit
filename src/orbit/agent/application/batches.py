@@ -589,13 +589,22 @@ class BatchRunner:
         it's saved, then start its next stage if it has moved on to one; raises
         :class:`StoreFailed`, keeping it and those after it, when one can't be. A stage started
         before the endings after it were saved would set its repository running again over
-        what they made it."""
-        for key, events in tuple(self._endings.items()):
-            for event in events:
-                await self._end_stage(key, event)
-                self._endings[key] = self._endings[key][1:]
-            del self._endings[key]
-            await self._start_next_stage(key)
+        what they made it. A repository whose batch is deleted meanwhile, forgetting its
+        endings, is left there."""
+        for key in tuple(self._endings):
+            if await self._end_kept(key):
+                await self._start_next_stage(key)
+
+    async def _end_kept(self, key: _Key) -> bool:
+        """Move on the repository ``key`` by each ending noted of it, oldest first, each
+        forgotten once it's saved: whether they all were, rather than forgotten with its batch,
+        deleted meanwhile."""
+        for event in self._endings.get(key, ()):
+            await self._end_stage(key, event)
+            if key not in self._endings:
+                return False
+            self._endings[key] = self._endings[key][1:]
+        return self._endings.pop(key, None) is not None
 
     async def _end_stage(self, key: _Key, event: AutoEnded) -> None:
         """Move on the repository ``key``, if it's still kept, as auto ending with ``event``

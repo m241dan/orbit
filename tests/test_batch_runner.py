@@ -25,19 +25,22 @@ from orbit.protocol import (
     ActivateSession,
     AddWorkspace,
     Attach,
+    CommandAccepted,
+    DeleteBatch,
     NewSession,
     OwnershipOffered,
     SendMessage,
     Session,
     SetPlannerDepth,
+    StopBatch,
     TakeOwnership,
     TurnEndReason,
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
 from tests.agent_fakes import HELLO, Call, FakeLock, attach_to
-from tests.batch_fakes import STAGES
+from tests.batch_fakes import STAGES, GatedBatchStore
 from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
-from tests.connection_helpers import say
+from tests.connection_helpers import say, taken
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource
 from tests.telemetry_helpers import Traced
@@ -742,6 +745,41 @@ async def test_an_auto_ending_saved_before_a_later_one_fails_is_not_applied_agai
 
     assert batch.repos[0].stage == 1
     assert telemetry.outcomes(STAGE_SPAN) == ["done"]
+
+
+async def test_a_batch_deleted_while_its_kept_endings_are_saved_leaves_the_runner_running(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = GatedBatchStore()
+    store.gate.set()
+    source = AgentSource()
+    running = Running(source, store)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+    await running.ask(StopBatch(name="bug-sweep"))
+    await _end_unsaved(running, caplog, "done", "nothing_landed")
+
+    caplog.clear()
+    store.save_fails = None
+    store.gate.clear()
+    store.saving.clear()
+    await running.sleeps.wake()
+    await asyncio.wait_for(store.saving.wait(), 5)
+    deleting = asyncio.create_task(running.ask(DeleteBatch(name="bug-sweep")))
+    await quiet_within(0.5)
+    store.gate.set()
+    deleted = await asyncio.wait_for(deleting, 5)
+    taken(running.watcher)  # The batches as they were, then none left.
+    await running.start(spec("/src/two").model_copy(update={"name": "other"}))
+    other = await running.until(lambda batch: states(batch) == ["running"], "other")
+    await running.close()
+
+    assert isinstance(deleted, CommandAccepted)
+    assert "bug-sweep" not in store.kept
+    assert states(other) == ["running"]
+    assert caplog.messages == []
 
 
 async def test_a_failure_waiting_to_try_again_is_logged(
