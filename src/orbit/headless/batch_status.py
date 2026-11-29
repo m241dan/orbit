@@ -1,7 +1,7 @@
 """What ``orbit batch`` says of the batches a server keeps: a line for each batch, a line for each
 repository of one, a line for each repository that changed while it follows one, the line saying
-it finished, and those saying it was started, stopped, resumed or deleted, without the control
-characters the server's text may hold."""
+it finished, and those saying it was started, updated, stopped, resumed or deleted, without the
+control characters the server's text may hold."""
 
 from collections import Counter
 from collections.abc import Sequence
@@ -71,6 +71,15 @@ def word_repo(progress: RepoProgress, stages: Sequence[StageSpec]) -> str:
 def word_started(name: str, repos: int) -> str:
     """That the batch ``name`` started over ``repos`` repositories."""
     return f"Started batch {strip_controls(name)}: {repos} repositories."
+
+
+def word_updated(name: str, added: int, dropped: int, kept: int) -> str:
+    """That the batch ``name`` was updated: ``added`` repositories appended, ``dropped`` ones
+    dropped, and ``kept`` ones kept though removed, as they had started."""
+    return (
+        f"Updated batch {strip_controls(name)}: {added} added, {dropped} dropped, {kept} kept"
+        " though removed (already started)."
+    )
 
 
 def word_stopped(name: str, mode: BatchStopMode) -> str:

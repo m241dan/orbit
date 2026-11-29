@@ -6,7 +6,7 @@ control characters the server's text may hold."""
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from orbit.headless.batch_status import find_batch, word_unknown_batch
+from orbit.headless.batch_status import find_batch, word_started, word_unknown_batch, word_updated
 from orbit.headless.overview_progress import word_link_failure
 from orbit.protocol import (
     BatchesChanged,
@@ -17,7 +17,7 @@ from orbit.protocol import (
     EventEnvelope,
     LinkState,
 )
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchSpec, BatchSummary
 from orbit.wording import strip_controls
 
 HELLO_ID = "batch-hello"
@@ -35,6 +35,17 @@ type Item = EventEnvelope | LinkState | None
 @dataclass(frozen=True)
 class Started:
     """The control plane accepted the batch, or the command about it."""
+
+
+@dataclass(frozen=True)
+class Updated:
+    """The control plane accepted the batch, updating the one of its name it kept: ``added``
+    repositories appended, ``dropped`` ones dropped, and ``kept`` ones kept though the batch no
+    longer lists them, as they had started."""
+
+    added: int
+    dropped: int
+    kept: int
 
 
 @dataclass(frozen=True)
@@ -88,6 +99,29 @@ def pick_start(event: Event, name: str) -> Started | BatchSummary | Failed | Non
     if isinstance(event, BatchesChanged):
         return find_batch(event.batches, name)
     return pick_answer(event)
+
+
+def tell_start_outcome(
+    before: BatchSummary | None, after: BatchSummary | None, spec: BatchSpec
+) -> Started | Updated:
+    """What came of starting the batch ``spec``, kept ``before`` as the catalog listed it, if
+    it did, and ``after`` as the last change told before it was accepted listed it, if one
+    did: started, if it wasn't kept, else updated, counting the entries it gained, those it
+    lost, and those it holds that ``spec`` doesn't list."""
+    if before is None:
+        return Started()
+    held = {progress.repo for progress in (after or before).repos}
+    had = {progress.repo for progress in before.repos}
+    return Updated(
+        added=len(held - had), dropped=len(had - held), kept=len(had & held - set(spec.repos))
+    )
+
+
+def word_accepted(spec: BatchSpec, outcome: Started | Updated) -> str:
+    """The line saying the batch ``spec`` was started, or updated, as ``outcome`` says."""
+    if isinstance(outcome, Updated):
+        return word_updated(spec.name, outcome.added, outcome.dropped, outcome.kept)
+    return word_started(spec.name, len(spec.repos))
 
 
 def pick_refusal(event: Event, command_id: str) -> Failed | None:

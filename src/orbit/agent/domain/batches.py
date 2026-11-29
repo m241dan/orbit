@@ -1,8 +1,8 @@
-"""The rules of the batches the server keeps: what starting one keeps, when it's refused, where
-a batch kept again goes among the others, and how a running batch moves on: which repositories
-start next, where each stands after what's heard of it, when the batch is finished, and the words
-its stages and reasons are given in; and how a batch is stopped, resumed, deleted and carried on
-after a restart."""
+"""The rules of the batches the server keeps: what starting one keeps, how starting one kept
+already updates it, when it's refused, where a batch kept again goes among the others, and how a
+running batch moves on: which repositories start next, where each stands after what's heard of
+it, when the batch is finished, and the words its stages and reasons are given in; and how a
+batch is stopped, resumed, deleted and carried on after a restart."""
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -60,6 +60,9 @@ WORKSPACE_REMOVED = "workspace removed"
 SWITCHED = "switched to another session"
 """The reasons a repository waits, or fails or is stuck, that the runner finds itself."""
 
+RESHAPED = "Stages can only be added at the end once a repository has passed one."
+"""Why a batch started again can't remove or reorder its stages."""
+
 STOP_FIRST = "Stop the batch first."
 """Why a running batch can't be deleted."""
 
@@ -95,7 +98,10 @@ def check_batch_path(path: str, *, absolute: bool) -> None:
 
 
 def start_batch(
-    spec: BatchSpec, kept: Sequence[BatchSummary], facts: Mapping[str, PathFacts]
+    spec: BatchSpec,
+    kept: Sequence[BatchSummary],
+    facts: Mapping[str, PathFacts],
+    starting: Collection[str] = (),
 ) -> BatchSummary:
     """The batch ``spec`` starts, beside the batches ``kept``: running, with each repository
     queued at its first stage, but for one a batch among ``kept`` not finished (running or
@@ -103,20 +109,142 @@ def start_batch(
     :func:`is_same_entry` tells, which fails ``in batch <name>``, naming the earliest such
     batch; finished at once if every repository fails so, as :func:`put_repo` settles it. An
     entry that repeats one before it, as :func:`drop_repeats` tells, is dropped, from
-    the batch's spec too, as :func:`check_batch` warns it's ignored. The ``facts`` cover every
-    path ``spec`` names, as :func:`check_batch` takes them, and the paths
-    :func:`list_held_paths` lists of ``kept``.
+    the batch's spec too, as :func:`check_batch` warns it's ignored. A batch among ``kept``
+    with ``spec``'s name is updated instead, as :func:`update_batch` says, its repositories
+    whose entries are ``starting`` taken as started. The ``facts`` cover every path ``spec``
+    names, as :func:`check_batch` takes them, and the paths :func:`list_known_paths` lists of
+    ``kept``.
 
     Raises :class:`Refused`, coded ``invalid`` with the first error's message, if ``spec``
-    breaks a batch file's rules, by itself or given the ``facts`` of its paths, and ``busy`` if
-    a batch among ``kept`` has its name.
+    breaks a batch file's rules, by itself or given the ``facts`` of its paths, or changes the
+    stages of a batch kept as :func:`update_batch` refuses.
     """
-    _check_new_batch(spec, kept, facts)
+    _check_spec(spec, facts)
+    batch = next((each for each in kept if each.name == spec.name), None)
+    if batch is None:
+        return _start_new(spec, kept, facts)
+    others = tuple(each for each in kept if each.name != spec.name)
+    return update_batch(batch, spec, others, facts, starting)
+
+
+def _start_new(
+    spec: BatchSpec, kept: Sequence[BatchSummary], facts: Mapping[str, PathFacts]
+) -> BatchSummary:
+    """The batch ``spec`` starts, of a name none of ``kept`` has, as :func:`start_batch`
+    says."""
     started = drop_repeats(spec, facts)
-    taken = _list_taken_repos(kept)
-    repos = tuple(_queue(entry, _find_holder(entry, taken, facts)) for entry in started.repos)
-    state = _settle("running", settled=all(repo.state in SETTLED for repo in repos))
-    return BatchSummary(name=spec.name, spec=started, state=state, repos=repos)
+    repos = _queue_new(started.repos, _list_taken_repos(kept), facts)
+    return BatchSummary(
+        name=spec.name, spec=started, state=_settle_repos("running", repos), repos=repos
+    )
+
+
+def _queue_new(
+    entries: Sequence[str], taken: Sequence[tuple[str, str]], facts: Mapping[str, PathFacts]
+) -> tuple[RepoProgress, ...]:
+    """The repositories ``entries`` of a batch as each joins it: queued at its first stage, or
+    failed if one of the ``taken`` entries has it already, as :func:`_find_holder` tells."""
+    return tuple(_queue(entry, _find_holder(entry, taken, facts)) for entry in entries)
+
+
+def _settle_repos(state: BatchState, repos: Sequence[RepoProgress]) -> BatchState:
+    """The state of a batch in ``state`` with ``repos``, as :func:`_settle` settles it."""
+    return _settle(state, settled=all(repo.state in SETTLED for repo in repos))
+
+
+def update_batch(
+    batch: BatchSummary,
+    spec: BatchSpec,
+    others: Sequence[BatchSummary],
+    facts: Mapping[str, PathFacts],
+    starting: Collection[str],
+) -> BatchSummary:
+    """``batch`` once started again as ``spec``, of its name, says, beside the batches
+    ``others``, given the ``facts`` of every path they, it and ``spec`` name.
+    Its repositories stay, in their order, but those ``spec`` doesn't list that are queued and
+    not ``starting``, which are dropped; the entries ``spec`` lists that it lacks are appended,
+    each queued at its first stage, or failed ``in batch <name>`` as :func:`start_batch` fails
+    one another batch not finished, or this one, lists already. It takes ``spec``'s
+    ``parallel``, ``hub`` and stages, whose text reaches each repository at the stages it
+    hasn't started; one done goes back to queued at the first stage added. It stays stopped if
+    it was, and is finished or running again as :func:`put_repo` settles it. Its spec's
+    repositories are those it holds.
+
+    Raises :class:`Refused`, coded ``invalid``, if a repository has passed a stage and
+    ``spec``'s stages remove or reorder its stages rather than only add more at the end.
+    """
+    _check_stages(batch, spec.stages)
+    updated = drop_repeats(spec, facts)
+    held = _hold_repos(batch, updated, starting)
+    taken = (*_list_taken_repos(others), *((repo.repo, batch.name) for repo in held))
+    lacking = tuple(entry for entry in updated.repos if find_repo(batch, entry) is None)
+    repos = (*held, *_queue_new(lacking, taken, facts))
+    entries = tuple(repo.repo for repo in repos)
+    return BatchSummary(
+        name=batch.name,
+        spec=updated.model_copy(update={"repos": entries}),
+        state=_settle_repos(batch.state, repos),
+        repos=repos,
+    )
+
+
+def _hold_repos(
+    batch: BatchSummary, spec: BatchSpec, starting: Collection[str]
+) -> tuple[RepoProgress, ...]:
+    """``batch``'s repositories it keeps as it's updated to ``spec``: those ``spec`` lists,
+    started, or whose entries are ``starting``, each as :func:`_reopen` makes it."""
+    return tuple(
+        _reopen(repo, len(batch.spec.stages), len(spec.stages))
+        for repo in batch.repos
+        if repo.repo in spec.repos or repo.state != "queued" or repo.repo in starting
+    )
+
+
+def _check_stages(batch: BatchSummary, stages: Sequence[StageSpec]) -> None:
+    """Refuse ``stages`` for ``batch`` as :func:`update_batch` says."""
+    if _is_passed(batch) and _is_reshaped(batch.spec.stages, stages):
+        raise Refused(INVALID, RESHAPED)
+
+
+def _is_passed(batch: BatchSummary) -> bool:
+    """Whether one of ``batch``'s repositories has passed a stage: it's at a later one, or
+    done."""
+    return any(repo.stage > 0 or repo.state == "done" for repo in batch.repos)
+
+
+def _is_reshaped(stages: Sequence[StageSpec], new: Sequence[StageSpec]) -> bool:
+    """Whether the ``new`` stages do more to ``stages`` than change their text and add more at
+    the end: they're fewer, or one of the first of them has the title of another of
+    ``stages``, moved there."""
+    titles = {stage.title for stage in stages}
+    return len(new) < len(stages) or any(
+        changed.title != stage.title and changed.title in titles
+        for stage, changed in zip(stages, new, strict=False)
+    )
+
+
+def _reopen(progress: RepoProgress, stages: int, new: int) -> RepoProgress:
+    """``progress``, of a batch of ``stages`` stages that now has ``new``: done, queued again
+    at the first stage added, if there's one; otherwise as it is."""
+    if progress.state != "done" or new <= stages:
+        return progress
+    return progress.model_copy(
+        update={"state": "queued", "reason": "", "stage": stages, "phase": 0}
+    )
+
+
+def list_known_paths(kept: Sequence[BatchSummary], name: str) -> tuple[str, ...]:
+    """The paths beside a spec's own that :func:`start_batch` needs facts of to start the batch
+    ``name`` beside ``kept``: those :func:`list_held_paths` lists, then the path entries of the
+    batch ``name`` among ``kept``, if any, which it may update, each once."""
+    own = (
+        progress.repo
+        for batch in kept
+        if batch.name == name
+        for progress in batch.repos
+        if classify_entry(progress.repo) == "path"
+    )
+    return tuple(dict.fromkeys((*list_held_paths(kept), *own)))
 
 
 def list_held_paths(kept: Sequence[BatchSummary]) -> tuple[str, ...]:
@@ -456,17 +584,13 @@ def find_served(workspaces: Sequence[WorkspaceEntry], path: str) -> str | None:
     return next((entry.id for entry in workspaces if entry.path == path), None)
 
 
-def _check_new_batch(
-    spec: BatchSpec, kept: Sequence[BatchSummary], facts: Mapping[str, PathFacts]
-) -> None:
+def _check_spec(spec: BatchSpec, facts: Mapping[str, PathFacts]) -> None:
     """Refuse ``spec`` as :func:`start_batch` says, if it breaks a rule, given the ``facts`` of
-    its paths, or names one of ``kept``."""
+    its paths."""
     problems = (*find_spec_problems(spec), *check_batch(spec, facts))
     errors = [problem for problem in problems if problem.severity == "error"]
     if errors:
         raise Refused(INVALID, errors[0].message)
-    if any(batch.name == spec.name for batch in kept):
-        raise Refused(BUSY, f"A batch named {spec.name} exists.")
 
 
 def _list_taken_repos(kept: Sequence[BatchSummary]) -> tuple[tuple[str, str], ...]:

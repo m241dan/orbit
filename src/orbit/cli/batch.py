@@ -26,7 +26,7 @@ from orbit.cli.errors import _exit_on
 from orbit.cli.joining import joined_client, joining_for
 from orbit.cli.options import ConfigDirOption, StateDirOption
 from orbit.cli.overview import _find_running_orbit
-from orbit.headless.batch_progress import DETACHED, Failed, Finished
+from orbit.headless.batch_progress import DETACHED, Failed, Finished, word_accepted
 from orbit.headless.batch_run import (
     change_batch,
     read_and_follow,
@@ -40,7 +40,6 @@ from orbit.headless.batch_status import (
     word_batches,
     word_deleted,
     word_resumed,
-    word_started,
     word_stopped,
     word_unknown_batch,
 )
@@ -161,8 +160,10 @@ def start(
 ) -> None:
     """Start the batch the batch file FILE describes on the orbit serve running here, sending
     its repository list's entries, checked first on this machine as orbit batch check does,
-    without those the check warns repeat one before them, and return once it's accepted; with
-    --follow, stay, printing a line for each repository that changes, until it finishes.
+    without those the check warns repeat one before them, and return once it's accepted; a
+    batch of its name kept already is updated, saying how many repositories were added,
+    dropped, and kept though removed as they had started; with --follow, stay, printing a line
+    for each repository that changes, until it finishes.
 
     Exits with status 0 once the batch is accepted, or with --follow once it finishes, 1 if the
     check finds errors, no orbit serve is running, it refuses the batch or, following, the
@@ -176,7 +177,7 @@ def start(
     outcome = asyncio.run(_close_after(client, start_batch(client, client, CLIENT, spec)))
     if isinstance(outcome, Failed):
         _fail(outcome.message)
-    typer.echo(word_started(spec.name, len(spec.repos)))
+    typer.echo(word_accepted(spec, outcome))
 
 
 def status(

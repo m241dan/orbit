@@ -1,0 +1,64 @@
+"""Starting a running batch's name again on a control plane: the batch runner starts what the
+update adds, as many at once as its new ``parallel``, and a repository in a stage finishes the
+text it was sent, taking the new text at its next stage."""
+
+import asyncio
+
+from orbit.protocol.batches import BatchSpec, BatchSummary, StageSpec
+from tests.batch_fakes import STAGES
+from tests.batch_runner_fakes import AgentSource, Running
+
+
+def spec(*repos: str, parallel: int = 4, stages: tuple[StageSpec, ...] = STAGES) -> BatchSpec:
+    """The batch ``bug-sweep`` over ``repos``, ``parallel`` at once, in ``stages``."""
+    return BatchSpec(name="bug-sweep", repos=repos, parallel=parallel, stages=stages)
+
+
+def states(batch: BatchSummary) -> list[str]:
+    return [progress.state for progress in batch.repos]
+
+
+def message(stage: StageSpec) -> str:
+    """What the planner is given for ``stage``."""
+    return f"{stage.goal}\n\nDefinition of done: {stage.done}"
+
+
+async def _launched(source: AgentSource, workspace_id: str, count: int = 1) -> None:
+    """Wait until the planner of ``workspace_id`` was launched ``count`` times."""
+    while len(source.launchers[workspace_id].launches) < count:
+        await asyncio.sleep(0.01)  # fixed wait: polls the launcher, which tells no one.
+
+
+async def test_a_running_repository_finishes_its_stage_text_and_takes_the_new_next_one() -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: states(batch) == ["running"])
+    await asyncio.wait_for(_launched(source, "one"), 5)
+    first = STAGES[0].model_copy(update={"goal": "Survey it again."})
+    second = STAGES[1].model_copy(update={"goal": "Find every bug."})
+
+    await running.start(spec("/src/one", stages=(first, second)))
+    await running.until(lambda batch: batch.spec.stages == (first, second))
+    await running.end_auto("one")
+    await running.until(lambda batch: batch.repos[0].stage == 1)
+    await asyncio.wait_for(_launched(source, "one", 2), 5)
+    await running.close()
+
+    launches = source.launchers["one"].launches
+    assert message(STAGES[0]) in launches[0].prompt
+    assert message(second) in launches[1].prompt
+
+
+async def test_an_entry_added_runs_and_a_larger_parallel_starts_more_at_once() -> None:
+    running = Running(AgentSource())
+    await running.begin()
+    await running.start(spec("/src/one", "/src/two", parallel=1))
+    await running.until(lambda batch: states(batch) == ["running", "queued"])
+
+    await running.start(spec("/src/one", "/src/two", "/src/three", parallel=3))
+    batch = await running.until(lambda batch: states(batch) == ["running"] * 3)
+    await running.close()
+
+    assert [progress.repo for progress in batch.repos] == ["/src/one", "/src/two", "/src/three"]

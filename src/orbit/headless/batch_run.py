@@ -15,18 +15,20 @@ from orbit.headless.batch_progress import (
     Finished,
     Item,
     Started,
+    Updated,
     pick_answer,
     pick_catalog,
     pick_change,
     pick_item,
     pick_start,
+    tell_start_outcome,
+    word_accepted,
 )
 from orbit.headless.batch_status import (
     find_batch,
     word_batch_detail,
     word_changes,
     word_finished,
-    word_started,
     word_unknown_batch,
 )
 from orbit.headless.overview_run import Connection, pump_events
@@ -48,10 +50,30 @@ from orbit.protocol.batches import BatchSpec, BatchSummary
 
 async def start_batch(
     connection: Connection, link: Link | None, client: str, spec: BatchSpec
-) -> Started | Failed:
+) -> Started | Updated | Failed:
     """Whether the control plane ``connection`` reaches, told how its ``link`` stands, if it has
-    one, accepted the batch ``spec``, greeting it as ``client``, or why not."""
-    return await _send(connection, link, client, StartBatch(spec=spec))
+    one, accepted the batch ``spec``, greeting it as ``client``, starting it or updating the
+    one of its name, as :func:`tell_start_outcome` says, or why not."""
+
+    async def ask(items: asyncio.Queue[Item]) -> Started | Updated | Failed:
+        return await _start(connection, items, spec)
+
+    return await _exchange(connection, link, client, ask)
+
+
+async def _start(
+    connection: Connection, items: asyncio.Queue[Item], spec: BatchSpec
+) -> Started | Updated | Failed:
+    """What came of sending the batch ``spec`` once ``connection`` greets it, as
+    :func:`tell_start_outcome` says of the batch of its name before and after, or why it failed."""
+    greeted = await _wait_for(items, pick_catalog)
+    if isinstance(greeted, Failed):
+        return greeted
+    await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
+    after = await _wait_for_start(items, spec.name)
+    if isinstance(after, Failed):
+        return after
+    return tell_start_outcome(find_batch(greeted.batches, spec.name), after, spec)
 
 
 async def change_batch(
@@ -110,11 +132,12 @@ async def start_and_follow(
         greeted = await _wait_for(items, pick_catalog)
         if isinstance(greeted, Failed):
             return greeted
+        before = find_batch(greeted.batches, spec.name)
         await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
         started = await _wait_for_start(items, spec.name)
         if isinstance(started, Failed):
             return started
-        say(word_started(spec.name, len(spec.repos)))
+        say(word_accepted(spec, tell_start_outcome(before, started, spec)))
         return await follow(items, spec.name, started, say)
 
     return await _exchange(connection, link, client, ask)

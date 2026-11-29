@@ -248,10 +248,11 @@ class ControlPlane:
     ``invalid``.
 
     Given the ``workspaces`` source and the ``batches`` store, ``StartBatch``, from any connection
-    welcomed, attached or not, keeps the batch it starts in the store, as :class:`Batches` does,
-    followed by ``BatchesChanged`` to every connection welcomed; the ``Catalog`` lists the
-    batches kept. ``StopBatch``, ``ResumeBatch`` and ``DeleteBatch`` stop, resume and delete the
-    batch they name, as the :class:`BatchRunner` does. Without either, as for a local orbit,
+    welcomed, attached or not, keeps the batch it starts in the store, or the one of its name
+    updated, as :class:`Batches` does, followed by ``BatchesChanged`` to every connection
+    welcomed; the ``Catalog`` lists the batches kept. ``StopBatch``, ``ResumeBatch`` and
+    ``DeleteBatch`` stop, resume and delete the batch they name, as the :class:`BatchRunner`
+    does. Without either, as for a local orbit,
     they're refused as ``invalid``. From :meth:`start` on, a :class:`BatchRunner` runs the
     batches kept, driving the hosts through connections of its own, hearing every host's events
     and each change to the workspaces served, and asking the hosts directly for their open
@@ -609,7 +610,8 @@ class ControlPlane:
         if self._batches is None or self._runner is None:
             raise Refused(INVALID, LOCAL_BATCHES)
         if isinstance(command, StartBatch):
-            await self._batches.start(command.spec)
+            starting = self._runner.list_starting(command.spec.name)
+            await self._batches.start(command.spec, starting)
             self._runner.wake()
         else:
             await _change_batch(self._runner, command)

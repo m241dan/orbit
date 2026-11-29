@@ -1,6 +1,6 @@
 """What ``orbit batch`` makes of the control plane's events: the catalog its greeting waits for,
-the answer to its ``StartBatch``, refusals of its own commands only, the changes to a batch it
-follows, and links failing for good."""
+the answer to its ``StartBatch`` and what its update did, refusals of its own commands only, the
+changes to a batch it follows, and links failing for good."""
 
 from orbit.headless.batch_progress import (
     CLOSED,
@@ -8,6 +8,7 @@ from orbit.headless.batch_progress import (
     START_ID,
     Failed,
     Started,
+    Updated,
     fail_link,
     pick_answer,
     pick_catalog,
@@ -15,6 +16,8 @@ from orbit.headless.batch_progress import (
     pick_item,
     pick_refusal,
     pick_start,
+    tell_start_outcome,
+    word_accepted,
 )
 from orbit.protocol import (
     BUSY,
@@ -28,7 +31,7 @@ from orbit.protocol import (
     TokenRefused,
     Welcome,
 )
-from tests.batch_fakes import progress, summary
+from tests.batch_fakes import progress, spec, summary
 from tests.overview_fakes import catalog
 
 
@@ -117,3 +120,29 @@ def test_the_start_picks_its_answer_and_the_batch_as_each_change_before_it_lists
         (catalog(), None),
     )
     assert [pick_start(event, "bug-sweep") for event, _ in cases] == [want for _, want in cases]
+
+
+def test_a_start_of_a_batch_not_kept_is_started_and_said_so() -> None:
+    outcome = tell_start_outcome(None, summary("bug-sweep", progress("/code/one")), spec())
+    assert outcome == Started()
+    assert word_accepted(spec(), outcome) == "Started batch bug-sweep: 2 repositories."
+
+
+def test_an_update_counts_entries_added_dropped_and_kept_though_removed() -> None:
+    before = summary(
+        "bug-sweep", progress("/code/a", "running"), progress("/code/b"), progress("/code/x")
+    )
+    after = summary(
+        "bug-sweep", progress("/code/a", "running"), progress("/code/b"), progress("/code/c")
+    )
+    outcome = tell_start_outcome(before, after, spec("bug-sweep", "/code/b", "/code/c"))
+    assert outcome == Updated(added=1, dropped=1, kept=1)
+    assert word_accepted(spec(), outcome) == (
+        "Updated batch bug-sweep: 1 added, 1 dropped, 1 kept though removed (already started)."
+    )
+
+
+def test_an_update_told_by_no_change_counts_from_the_batch_before() -> None:
+    before = summary("bug-sweep", progress("/code/a", "running"))
+    outcome = tell_start_outcome(before, None, spec("bug-sweep", "/code/b"))
+    assert outcome == Updated(added=0, dropped=0, kept=1)

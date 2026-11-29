@@ -24,8 +24,12 @@ outside the browsable root /code.` A `file://` entry's path, percent-decoded and
 must be inside `browse_root` too; remote URLs are accepted as they are. It then checks the batch by the batch file's rules (see
 [Batch files](../batches/batch-files.md)), reading what's at each path on its host, and refuses it
 with `invalid`, giving the first error's message, such as `Stage Analyse has no done; say when its
-goal is met.` or `The hub /code/findings isn't a git repository.`; a name
-it keeps a batch under already is refused with `busy`: `A batch named bug-sweep exists.` A local
+goal is met.` or `The hub /code/findings isn't a git repository.` A name it keeps a batch under
+already updates that batch (see [Running batches](../batches/running-batches.md#updating-a-batch)):
+entries it lacks are appended, those the spec lacks dropped while `queued`, and it takes the
+spec's `parallel`, `hub` and stages; once a repository has passed a stage, stages that don't only
+add more at the end are refused with `invalid`: `Stages can only be added at the end once a
+repository has passed one.` A local
 orbit refuses `StartBatch` with `invalid`: `A local orbit works on one repository; run orbit serve
 to run batches.`
 

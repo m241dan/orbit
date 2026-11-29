@@ -318,9 +318,12 @@ class StartBatch(_Message):
     come before ``Attach``; a local orbit refuses it with ``invalid``.
 
     Refused with ``invalid``, giving the first error's message, for a spec that breaks a batch
-    file's rules, and with ``busy`` for a name a batch has already. Accepted, the batch is kept
-    in state ``running``, each repository ``queued`` at its first stage but for one in another
-    batch not finished, ``failed`` ``in batch <name>``, and ``BatchesChanged`` follows."""
+    file's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``
+    at its first stage but for one in another batch not finished, ``failed`` ``in batch
+    <name>``, and ``BatchesChanged`` follows. For a name a batch has already, that batch is
+    updated instead: entries it lacks are appended, those the spec lacks dropped while still
+    queued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has
+    passed a stage, stages may only be added at the end, else it's refused with ``invalid``."""
 
     type: Literal["start_batch"] = "start_batch"
     spec: BatchSpec

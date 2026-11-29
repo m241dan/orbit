@@ -39,9 +39,8 @@ server's `browse_root`, a repository's top level too: `one isn't an absolute pat
 absolute path to it.` or `/etc is outside the browsable root /code.` So must a `file://` entry's
 path, percent-decoded and its host ignored, as cloning it would copy it; remote URLs are accepted
 as they are. A refused batch is neither
-kept nor told to anyone. The server also refuses a name it keeps a batch under already: `A batch named bug-sweep
-exists.` (Starting a running batch's name again to update it comes later; see the
-[batches plan](../plans/00059-feature-batches.md).) Accepted, the batch is `running` and each of
+kept nor told to anyone. A name it keeps a batch under already updates that batch instead (see
+[Updating a batch](#updating-a-batch)). Accepted, the batch is `running` and each of
 its repositories `queued` at its first stage, but for one another batch not yet finished
 (`running` or `stopped`) lists already, which is `failed` with the reason `in batch <name>`,
 naming the earliest such batch. A batch whose every repository fails so is `finished` at
@@ -52,7 +51,37 @@ as it starts the batch. A URL is held only by the same URL. Every frontend is to
 [Batches on the wire](../protocol/batches.md)). An entry that repeats one before it, word for word or as the same
 repository, is dropped rather than failed, from the kept batch's spec too, so a repository is
 queued once and counted once. The server starts one batch at a time, so of two starts of the
-same name at once the second is refused `busy`.
+same name at once the second updates the batch the first kept.
+
+## Updating a batch
+
+`orbit batch start <file>` with the name of a batch the server keeps, in any state, updates it
+rather than starting another (`update_batch` in `orbit.agent.domain.batches`, which `start_batch`
+hands it to). The file is checked as for a new batch, and then:
+
+- Entries the batch lacks are appended, `queued` at its first stage, or `failed` `in batch
+  <name>` when another unfinished batch, or this one, lists the same repository, as at start.
+- Entries the file no longer lists are dropped while they're `queued` and not being started;
+  any that have started stay, and are counted as kept.
+- `parallel` and `hub` take the new values, so a larger `parallel` starts more at once once the
+  runner is woken.
+- The stages take the new text, which reaches a repository at each stage it hasn't started yet: a
+  repository in a stage finishes the goal it was sent, and its next stage sends the new text.
+  Before any repository has passed a stage the stages may change freely. Once one has (it's at a
+  later stage, or `done`), the stages must start with as many as before and may only add more at
+  the end; fewer stages, or a stage moved to another's place by its title, is refused `invalid`:
+  `Stages can only be added at the end once a repository has passed one.` A `done` repository
+  whose batch gains stages goes back to `queued` at the first stage added.
+- A `stopped` batch stays stopped (resume starts it); a `finished` one runs again if anything is
+  left to do, and a running one whose repositories are all settled after the update is
+  `finished`.
+
+The batch's spec lists the repositories it holds afterwards, those kept though removed included.
+The store keeps the updated record and `BatchesChanged` follows, as for a new batch. In place of
+`Started batch …`, `orbit batch start` prints `Updated batch bug-sweep: 1 added, 0 dropped, 1 kept
+though removed (already started).`, counting the entries the batch gained and lost between the
+catalog it was greeted with and the last change told before the server accepted the update, and
+those it still holds that the file doesn't list.
 
 The server keeps its batches in the `batches` table of its database, `orbit.db`. A row it can't
 read, as one a newer orbit wrote or a corrupt one, is logged as a warning and left out, so the

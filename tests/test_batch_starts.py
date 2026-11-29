@@ -1,7 +1,8 @@
 """Starting a batch on a control plane: it's checked and kept in the store, told to every
 connection and listed in the Catalog, each repository queued but for one another unfinished batch
-has; a local orbit refuses it, as does a spec that breaks the rules or a name kept already, and
-a store that can't list them refuses it as internal while greetings go on without them."""
+has, or the batch of its name updated; a local orbit refuses it, as does a spec that breaks the
+rules, and a store that can't list them refuses it as internal while greetings go on without
+them."""
 
 import asyncio
 
@@ -9,9 +10,8 @@ from orbit.agent import ControlPlane
 from orbit.agent.application.batches import Batches
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.batch_file import PathFacts
-from orbit.agent.domain.batches import LOCAL_BATCHES
+from orbit.agent.domain.batches import LOCAL_BATCHES, RESHAPED
 from orbit.protocol import (
-    BUSY,
     INTERNAL,
     INVALID,
     BatchesChanged,
@@ -128,17 +128,33 @@ async def test_a_stage_without_done_is_refused_as_invalid_naming_it() -> None:
     assert store.kept == {}
 
 
-async def test_a_name_kept_already_is_refused_as_busy() -> None:
+async def test_a_name_kept_already_updates_that_batch_and_tells_it() -> None:
     store = FakeBatchStore(QUEUED)
     plane = serving(store)
     connection = await welcomed(plane)
 
-    await say(connection, "start", StartBatch(spec=spec("bug-sweep", "/code/three")))
+    await say(connection, "start", StartBatch(spec=spec("bug-sweep", "/code/one", "/code/three")))
     outcome = payloads(taken(connection))
     await plane.close()
 
-    assert outcome == [refused("start", BUSY, "A batch named bug-sweep exists.")]
-    assert store.kept == {"bug-sweep": QUEUED}
+    updated = summary("bug-sweep", progress("/code/one"), progress("/code/three"))
+    assert outcome == [BatchesChanged(batches=(updated,)), CommandAccepted(command_id="start")]
+    assert store.kept == {"bug-sweep": updated}
+
+
+async def test_an_update_removing_a_passed_stage_is_refused_as_invalid() -> None:
+    passed = summary("bug-sweep", progress("/code/one", "running", stage=1))
+    store = FakeBatchStore(passed)
+    plane = serving(store)
+    connection = await welcomed(plane)
+    shortened = spec("bug-sweep", "/code/one").model_copy(update={"stages": STAGES[1:]})
+
+    await say(connection, "start", StartBatch(spec=shortened))
+    outcome = payloads(taken(connection))
+    await plane.close()
+
+    assert outcome == [refused("start", INVALID, RESHAPED)]
+    assert store.kept == {"bug-sweep": passed}
 
 
 async def test_a_repository_in_an_unfinished_batch_fails_in_the_second() -> None:
@@ -169,14 +185,16 @@ async def test_an_entry_listed_twice_is_queued_once() -> None:
     assert store.kept["twice"].repos == (progress("/code/one"),)
 
 
-async def test_a_second_start_of_a_name_being_saved_is_refused_as_busy() -> None:
+async def test_a_second_start_of_a_name_being_saved_updates_it_once_kept() -> None:
     store = GatedBatchStore()
     plane = serving(store)
     first, second = await welcomed(plane), await welcomed(plane)
 
     starting = asyncio.ensure_future(say(first, "first", StartBatch(spec=spec())))
     await asyncio.wait_for(store.saving.wait(), 5)
-    racing = asyncio.ensure_future(say(second, "second", StartBatch(spec=spec())))
+    racing = asyncio.ensure_future(
+        say(second, "second", StartBatch(spec=spec("bug-sweep", "/code/one")))
+    )
     await quiet_within(0.5)
     store.gate.set()
     await asyncio.wait_for(asyncio.gather(starting, racing), 5)
@@ -184,9 +202,9 @@ async def test_a_second_start_of_a_name_being_saved_is_refused_as_busy() -> None
     batches = await greeted_batches(plane)
     await plane.close()
 
-    assert outcome[-1] == refused("second", BUSY, "A batch named bug-sweep exists.")
-    assert store.saves == 1
-    assert batches == (QUEUED,)
+    assert outcome[-1] == CommandAccepted(command_id="second")
+    assert store.saves == 2
+    assert batches == (summary("bug-sweep", progress("/code/one")),)
 
 
 async def test_a_batch_the_store_cant_keep_is_refused_as_internal_and_told_to_no_one() -> None:

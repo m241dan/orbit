@@ -80,6 +80,14 @@ def greeting(command_id: str) -> Sequence[Event]:
     )
 
 
+def greeting_without_the_batch(command_id: str) -> Sequence[Event]:
+    """Welcome, then a catalog listing only the batch ``nightly`` of :data:`KEPT`."""
+    return (
+        Welcome(command_id=command_id, server_version="1.0"),
+        catalog().model_copy(update={"batches": KEPT[1:]}),
+    )
+
+
 @dataclass
 class Joined:
     """The orbit serve found running, answering as ``connection`` does, and the URLs
@@ -123,6 +131,7 @@ def test_status_without_a_running_orbit_serve_exits_1_saying_so() -> None:
 def test_start_sends_the_checked_batch_and_exits_0_once_accepted(
     joined: Joined, batch_file: Path
 ) -> None:
+    joined.connection.answers[Hello] = greeting_without_the_batch
     result = _batch("start", str(batch_file))
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines()[-1] == "Started batch bug-sweep: 2 repositories."
@@ -135,6 +144,7 @@ def test_start_sends_the_checked_batch_and_exits_0_once_accepted(
 def test_start_sends_the_batch_without_a_repeated_entry(
     joined: Joined, batch_file: Path, tmp_path: Path
 ) -> None:
+    joined.connection.answers[Hello] = greeting_without_the_batch
     (tmp_path / "repos.txt").write_text("/code/one\n/code/two\n/code/one\n")
     result = _batch("start", str(batch_file))
     assert result.exit_code == 0, result.output
@@ -146,6 +156,27 @@ def test_start_sends_the_batch_without_a_repeated_entry(
 def test_start_says_the_warnings_its_check_finds(joined: Joined, batch_file: Path) -> None:
     result = _batch("start", str(batch_file))
     assert "warning: /code/one doesn't exist; it will fail and the others run." in result.stdout
+
+
+def test_start_of_a_batch_kept_says_what_its_update_added_dropped_and_kept(
+    joined: Joined, batch_file: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "repos.txt").write_text("/code/two\n/code/three\n")
+    updated = summary(
+        "bug-sweep",
+        progress("/code/one", "running", stage=1, phase=3),
+        progress("/code/two"),
+        progress("/code/three"),
+    )
+    joined.connection.answers[StartBatch] = lambda command_id: (
+        BatchesChanged(batches=(updated, KEPT[1])),
+        CommandAccepted(command_id=command_id),
+    )
+    result = _batch("start", str(batch_file))
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[-1] == (
+        "Updated batch bug-sweep: 1 added, 0 dropped, 1 kept though removed (already started)."
+    )
 
 
 def test_start_refused_says_why_and_exits_1(joined: Joined, batch_file: Path) -> None:
@@ -207,6 +238,7 @@ FINISHED = KEPT[0].model_copy(
 def test_start_following_says_each_change_and_the_summary_then_exits_0(
     joined: Joined, batch_file: Path
 ) -> None:
+    joined.connection.answers[Hello] = greeting_without_the_batch
     joined.connection.answers[StartBatch] = lambda command_id: (
         CommandAccepted(command_id=command_id),
         BatchesChanged(batches=(FINISHED,)),

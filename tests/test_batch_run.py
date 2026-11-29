@@ -1,12 +1,26 @@
 """Starting a batch and reading the batches through a control plane, as ``orbit batch`` does:
-greeting it, then sending ``StartBatch`` or reading the Catalog, and failing with the reason when
-it refuses, its link fails or its events end."""
+greeting it, then sending ``StartBatch`` or a command about a batch, or reading the Catalog, and
+failing with the reason when it refuses, its link fails or its events end."""
 
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 
-from orbit.headless.batch_progress import CLOSED, HELLO_ID, START_ID, Failed, Finished, Started
-from orbit.headless.batch_run import read_and_follow, read_batches, start_and_follow, start_batch
+from orbit.headless.batch_progress import (
+    CLOSED,
+    HELLO_ID,
+    START_ID,
+    Failed,
+    Finished,
+    Started,
+    Updated,
+)
+from orbit.headless.batch_run import (
+    change_batch,
+    read_and_follow,
+    read_batches,
+    start_and_follow,
+    start_batch,
+)
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
@@ -20,6 +34,7 @@ from orbit.protocol import (
     ProtocolError,
     Reconnecting,
     StartBatch,
+    StopBatch,
     TokenRefused,
     Welcome,
 )
@@ -57,6 +72,13 @@ async def test_a_batch_refused_fails_with_the_message_without_control_characters
 async def test_a_refused_greeting_fails_sending_nothing_more() -> None:
     connection = FakeConnection({Hello: refusing(INCOMPATIBLE, "Speak version 3.")})
     outcome = await start_batch(connection, connection, CLIENT, spec())
+    assert outcome == Failed("Speak version 3.")
+    assert len(connection.sent) == 1
+
+
+async def test_a_refused_greeting_fails_a_command_about_a_batch_sending_nothing_more() -> None:
+    connection = FakeConnection({Hello: refusing(INCOMPATIBLE, "Speak version 3.")})
+    outcome = await change_batch(connection, connection, CLIENT, StopBatch(name="bug-sweep"))
     assert outcome == Failed("Speak version 3.")
     assert len(connection.sent) == 1
 
@@ -159,6 +181,32 @@ async def test_a_batch_started_and_followed_says_each_change_until_it_finishes()
         "/code/one · stage 2/2 Find bugs · done",
         "Batch bug-sweep finished: 1 done, 0 stuck, 0 failed.",
     ]
+
+
+async def test_a_batch_kept_already_is_updated_counting_what_it_gained() -> None:
+    updated = summary("bug-sweep", progress("/code/one"), progress("/code/two"))
+    connection = FakeConnection({Hello: greeting_with_batches})
+    connection.answers[StartBatch] = lambda command_id: (
+        changed(updated),
+        CommandAccepted(command_id=command_id),
+    )
+    outcome = await start_batch(connection, connection, CLIENT, spec())
+    assert outcome == Updated(added=1, dropped=0, kept=0)
+
+
+async def test_a_batch_kept_already_and_followed_says_it_was_updated() -> None:
+    connection = FakeConnection({Hello: greeting_with_batches})
+    connection.answers[StartBatch] = lambda command_id: (
+        changed(RUNNING),
+        CommandAccepted(command_id=command_id),
+        changed(FINISHED),
+    )
+    lines: list[str] = []
+    outcome = await start_and_follow(connection, connection, CLIENT, spec(), lines.append)
+    assert outcome == Finished()
+    assert lines[0] == (
+        "Updated batch bug-sweep: 0 added, 0 dropped, 0 kept though removed (already started)."
+    )
 
 
 async def test_a_batch_refused_or_greeting_refused_is_not_followed() -> None:

@@ -3,7 +3,7 @@ checked by what's at them, listing them, running them, stopping, resuming and de
 carrying them on after a restart, each change told to every connection."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
@@ -40,7 +40,7 @@ from orbit.agent.domain.batches import (
     is_relaunched,
     is_waiting,
     list_added,
-    list_held_paths,
+    list_known_paths,
     mark_cloning,
     mark_depth_changed,
     mark_failed,
@@ -136,9 +136,10 @@ class Batches:
                 self._kept = tuple(await self._store.list_batches())
             return self._kept
 
-    async def start(self, spec: BatchSpec) -> None:
-        """Keep the batch ``spec`` starts, as :func:`start_batch` says, given what's at the
-        paths it names, then tell every batch.
+    async def start(self, spec: BatchSpec, starting: Collection[str] = ()) -> None:
+        """Keep the batch ``spec`` starts, or the one of its name updated, its repositories
+        whose entries are ``starting`` taken as started, as :func:`start_batch` says, given
+        what's at the paths it names, then tell every batch.
 
         Raises :class:`Refused` as :func:`start_batch` does, and as ``invalid`` for a path that
         isn't absolute or, with its symlinks followed, or its repository's top level, is
@@ -148,8 +149,8 @@ class Batches:
         facts = await self._read_facts(spec)
         async with self._changing:
             kept = await self.list_batches()
-            held = await self._read_held_facts(kept, facts)
-            batch = start_batch(spec, kept, {**held, **facts})
+            held = await self._read_held_facts(kept, spec.name, facts)
+            batch = start_batch(spec, kept, {**held, **facts}, starting)
             await self._keep(batch)
 
     async def update(self, name: str, change: Callable[[BatchSummary], BatchSummary]) -> None:
@@ -213,11 +214,12 @@ class Batches:
         return facts
 
     async def _read_held_facts(
-        self, kept: tuple[BatchSummary, ...], facts: dict[str, PathFacts]
+        self, kept: tuple[BatchSummary, ...], name: str, facts: dict[str, PathFacts]
     ) -> dict[str, PathFacts]:
-        """What's at each path the unfinished batches among ``kept`` hold, by the path as they
-        name it, but for those ``facts`` has already."""
-        paths = [path for path in list_held_paths(kept) if path not in facts]
+        """What's at each path the unfinished batches among ``kept`` hold, and the batch of
+        ``name`` among them, by the path as they name it, but for those ``facts`` has
+        already."""
+        paths = [path for path in list_known_paths(kept, name) if path not in facts]
         return {path: await self._workspaces.read_path_facts(path) for path in paths}
 
     async def _confine_sources(self, spec: BatchSpec, paths: tuple[str, ...]) -> None:
@@ -395,6 +397,10 @@ class BatchRunner:
         if heard is not None:
             self._heard.put_nowait(heard)
 
+    def list_starting(self, name: str) -> frozenset[str]:
+        """The entries of the repositories of the batch ``name`` being started now."""
+        return frozenset(entry for batch_name, entry in self._jobs if batch_name == name)
+
     async def stop(self, name: str, mode: BatchStopMode) -> None:
         """Stop the batch ``name``, as :func:`stop_batch` says, then disarm the auto wake-up of
         the batch session of each of its running repositories until its planner hears a message,
@@ -414,7 +420,7 @@ class BatchRunner:
         and fill its places; nothing more for a batch running already. A repository being
         started still is left to its start. Raises :class:`Refused`, coded ``unknown``, if
         there's no batch ``name``, and :class:`StoreFailed` when the store can't keep it."""
-        starting = {entry for batch_name, entry in self._jobs if batch_name == name}
+        starting = self.list_starting(name)
         before, batch = await self._batches.change(name, partial(resume_batch, starting=starting))
         if before == batch:
             return

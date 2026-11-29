@@ -3575,7 +3575,7 @@
       "type": "object"
     },
     "StartBatch": {
-      "description": "Start the batch ``spec`` describes, its repository list's entries paths on the server's\nhost or URLs. A control-plane command: its envelope's ``workspace`` is ``null``, and it may\ncome before ``Attach``; a local orbit refuses it with ``invalid``.\n\nRefused with ``invalid``, giving the first error's message, for a spec that breaks a batch\nfile's rules, and with ``busy`` for a name a batch has already. Accepted, the batch is kept\nin state ``running``, each repository ``queued`` at its first stage but for one in another\nbatch not finished, ``failed`` ``in batch <name>``, and ``BatchesChanged`` follows.",
+      "description": "Start the batch ``spec`` describes, its repository list's entries paths on the server's\nhost or URLs. A control-plane command: its envelope's ``workspace`` is ``null``, and it may\ncome before ``Attach``; a local orbit refuses it with ``invalid``.\n\nRefused with ``invalid``, giving the first error's message, for a spec that breaks a batch\nfile's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``\nat its first stage but for one in another batch not finished, ``failed`` ``in batch\n<name>``, and ``BatchesChanged`` follows. For a name a batch has already, that batch is\nupdated instead: entries it lacks are appended, those the spec lacks dropped while still\nqueued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has\npassed a stage, stages may only be added at the end, else it's refused with ``invalid``.",
       "properties": {
         "spec": {
           "$ref": "#/$defs/BatchSpec"
