@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Running batches](batches/running-batches.md): a repository whose start fails partway, such as its connection to the control plane ending while it clones or once its stage is set, no longer holds its place for good. `BatchRunner` ends its stage's span (`failed`) and moves it as the new Domain rule `fail_start` says (`cloning` to `failed`, `running` to `stuck`, with the error's message; `waiting` back to `queued`), then fills the places free once the job is forgotten. An `AutoEnded` the store can't save is kept per repository and applied, in order, once anything more is heard, its span ended only after it's saved.
 - [Running batches](batches/running-batches.md): `start_batch` settles the batch it starts as `put_repo` does, so a batch whose every repository fails `in batch <name>` at start is `finished` at once rather than `running` forever; `orbit batch status` shows it finished, `--follow` ends, and it no longer holds its entries against later batches.
 - [Code types](development/code-types.md): the Domain row and the headless rules contract now list `orbit.headless.batch_status` and `orbit.headless.batch_progress`, as the `layers` skill and `pyproject.toml` do.
 - [Running batches](batches/running-batches.md) and [Batches on the wire](protocol/batches.md): `StartBatch` confines `file://` entries to `browse_root` as `AddWorkspace` does: `Batches._read_facts` confines each URL entry's `local_clone_source` (percent-decoded, host ignored), refusing `invalid` outside the root. Remote URLs are accepted as before.

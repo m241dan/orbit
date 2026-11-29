@@ -117,10 +117,19 @@ steer it as in `auto`, and usage limits and outages pause each session as they d
 and its sessions are kept. A finished batch whose stuck repository is picked up again is
 `running` again until every repository is settled once more.
 
+**Starting failing partway.** When starting a repository fails partway, such as its connection
+to the control plane ending, it's logged and the repository frees its place: one `cloning` is
+`failed` and one `running` is `stuck`, each with the error's message (such as `The connection to
+the control plane ended before it answered.`), and one `waiting` is `queued` again. One still
+`queued`, as when the store can't save its first change, is started again once the runner hears
+anything more. An auto ending the store can't save is kept, and moves its repository on, in the
+order heard, once the runner hears anything more.
+
 Every change is saved in the store and told to every frontend with `BatchesChanged`. Each stage
 a repository runs is recorded in an `orbit.batch.stage` span, with the batch's name
 (`orbit.batch.name`), the workspace id, the stage's index (`orbit.batch.stage`) and how it ended
-(`orbit.batch.outcome`: the auto ending, or `refused`); the runner starts with no span current, so
+(`orbit.batch.outcome`: the auto ending once it's saved, `refused`, or `failed` when starting it
+failed partway); the runner starts with no span current, so
 its spans and commands record on nothing that started it.
 
 ## The states
@@ -132,8 +141,8 @@ A batch is `running`, `stopped` or `finished`, once every repository is `done`, 
 |---|---|---|
 | `queued` | Waiting in line for a place among the batch's `parallel`. | A place frees. |
 | `waiting` | Another orbit owns its workspace, or its open session is busy. | This orbit takes it over, or the session is idle. |
-| `cloning` | Its URL is being cloned. | The clone is served, or fails. |
-| `running` | Its planner works on a stage. | Auto ends the stage's goal. |
+| `cloning` | Its URL is being cloned. | The clone is served, or fails, or starting it fails. |
+| `running` | Its planner works on a stage. | Auto ends the stage's goal, or starting it fails. |
 | `stuck` | A stage's run stopped short of its goal; steer it in its session. | That stage's goal ends `done`. |
 | `done` | Its last stage is done. | Never. |
 | `failed` | It can't run, as its reason says. | Never. |

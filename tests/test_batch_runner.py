@@ -8,12 +8,13 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent import WorkspaceOwner
+from orbit.agent.application.batch_frontend import UNANSWERED
 from orbit.agent.application.batches import STAGE_SPAN
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import NOT_REPOSITORY, NOT_SERVED, OWNED, SESSION_BUSY
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.workspaces import PathKind
-from orbit.protocol import PLANNER, SendMessage, TurnEndReason
+from orbit.protocol import PLANNER, AddWorkspace, SendMessage, SetPlannerDepth, TurnEndReason
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
 from tests.agent_fakes import HELLO, Call, attach_to
 from tests.batch_fakes import STAGES
@@ -332,6 +333,86 @@ async def test_a_store_failing_as_a_stage_ends_is_logged_and_the_next_end_moves_
     await running.close()
 
     assert batch.repos[0].state == "done"
+
+
+async def test_a_store_failing_as_a_stage_ends_moves_it_on_once_something_more_is_heard(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    traced = Traced()
+    source = AgentSource()
+    running = Running(source, telemetry=traced.telemetry)
+    await running.begin()
+    await running.start(spec("/src/one", stages=1))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+
+    running.store.save_fails = "disk I/O error"
+    await running.end_auto("one")
+    await asyncio.wait_for(_logged(caplog, "Couldn't move the batches on"), 5)
+    running.store.save_fails = None
+    await running.start(spec("/src/two").model_copy(update={"name": "nightly"}))
+    batch = await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    assert batch.repos[0].state == "done"
+    outcomes = [
+        (span.attributes or {}).get("orbit.batch.outcome") for span in traced.spans(STAGE_SPAN)
+    ]
+    assert outcomes[0] == "done"
+
+
+async def test_a_connection_ending_once_the_stage_is_set_has_it_stuck_and_frees_its_place() -> None:
+    traced = Traced()
+    running = Running(AgentSource(), telemetry=traced.telemetry)
+    await running.begin()
+    running.cut_after(SetPlannerDepth)
+    await running.start(spec("/src/one", "/src/two", parallel=1))
+
+    batch = await running.until(lambda batch: repo(batch, "/src/two").state == "running")
+    await running.close()
+
+    assert (repo(batch, "/src/one").state, repo(batch, "/src/one").reason) == (
+        "stuck",
+        UNANSWERED,
+    )
+    first = traced.spans(STAGE_SPAN)[0]
+    assert dict(first.attributes or {}) == {
+        "orbit.batch.name": "bug-sweep",
+        "orbit.workspace.id": "one",
+        "orbit.batch.stage": 0,
+        "orbit.batch.outcome": "failed",
+    }
+
+
+async def test_a_connection_ending_while_cloning_has_it_fail_and_frees_its_place() -> None:
+    running = Running(AgentSource())
+    await running.begin()
+    running.cut_after(AddWorkspace)
+    await running.start(spec("https://example.com/three.git", "/src/two", parallel=1))
+
+    batch = await running.until(lambda batch: repo(batch, "/src/two").state == "running")
+    await running.close()
+
+    cloned = repo(batch, "https://example.com/three.git")
+    assert (cloned.state, cloned.reason) == ("failed", UNANSWERED)
+
+
+async def test_a_store_failing_as_a_failed_start_frees_its_place_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = AgentSource()
+    source.clone_gate = asyncio.Event()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("https://example.com/three.git"))
+    await running.until(lambda batch: batch.repos[0].state == "cloning")
+
+    running.store.save_fails = "disk I/O error"
+    source.clone_gate.set()
+    await asyncio.wait_for(_logged(caplog, "Couldn't free a batch's repository"), 5)
+    await running.close()
+
+    assert running.store.kept["bug-sweep"].repos[0].state == "cloning"
 
 
 async def _logged(caplog: pytest.LogCaptureFixture, message: str) -> None:

@@ -8,10 +8,12 @@ from orbit.agent.domain.batches import (
     NOT_SERVED,
     OWNED,
     SESSION_BUSY,
+    START_FAILED,
     Hold,
     Open,
     choose_opening,
     end_stage,
+    fail_start,
     hold_repo,
     mark_served,
     move_repo,
@@ -216,3 +218,23 @@ def test_a_hold_puts_the_repository_in_its_state_for_its_reason(hold: Hold, stat
 )
 def test_a_refused_opening_waits_while_busy_else_is_stuck(code: str, after: RepoProgress) -> None:
     assert refuse_opening(progress("/a"), code, "No session gone.") == after
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (progress("/a", "cloning"), progress("/a", "failed", "gone")),
+        (progress("/a", "running", stage=1), progress("/a", "stuck", "gone", stage=1)),
+        (progress("/a", "waiting", SESSION_BUSY), progress("/a")),
+        (progress("/a"), progress("/a")),
+        (progress("/a", "stuck", "x"), progress("/a", "stuck", "x")),
+    ],
+)
+def test_a_start_failing_partway_frees_the_place_it_took(
+    before: RepoProgress, after: RepoProgress
+) -> None:
+    assert fail_start(before, "gone") == after
+
+
+def test_a_start_failing_without_a_message_says_it_failed() -> None:
+    assert fail_start(progress("/a", "running"), "") == progress("/a", "stuck", START_FAILED)

@@ -3,9 +3,10 @@ planner answers every message, and the helpers that watch the batches move."""
 
 import asyncio
 import itertools
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 
 from orbit.agent import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
+from orbit.agent.application.batch_frontend import Frontend
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.sessions import SessionRecord
@@ -13,6 +14,10 @@ from orbit.protocol import (
     AutoEnded,
     BatchesChanged,
     Catalog,
+    Command,
+    CommandAccepted,
+    CommandEnvelope,
+    EventEnvelope,
     Snapshot,
     StartBatch,
     WorkspaceEntry,
@@ -81,6 +86,31 @@ class AgentSource(FakeSource):
         return host
 
 
+class CutFrontend:
+    """The connection ``inner``, whose events end once the first command of the type ``after``
+    sent on it is accepted, as if the control plane had gone."""
+
+    def __init__(self, inner: Frontend, after: type[Command]) -> None:
+        self._inner = inner
+        self._after = after
+        self._cut: str | None = None
+
+    async def send(self, envelope: CommandEnvelope, /) -> None:
+        if self._cut is None and isinstance(envelope.payload, self._after):
+            self._cut = envelope.command_id
+        await self._inner.send(envelope)
+
+    async def events(self) -> AsyncIterator[EventEnvelope]:
+        async for envelope in self._inner.events():
+            yield envelope
+            event = envelope.payload
+            if isinstance(event, CommandAccepted) and event.command_id == self._cut:
+                return
+
+    async def close(self) -> None:
+        await self._inner.close()
+
+
 class Running:
     """A control plane keeping batches in ``store``, serving ``hosts`` and the workspaces
     ``source`` adds, traced with ``telemetry``, if given, with a connection, once begun, that
@@ -128,6 +158,19 @@ class Running:
                 self.seen.append(batch)
                 if done(batch):
                     return batch
+
+    def cut_after(self, command: type[Command]) -> None:
+        """Have the next connection the batch runner makes end its events once a ``command`` it
+        sends is accepted, as :class:`CutFrontend` does."""
+        runner = self.plane._runner
+        assert runner is not None, "A plane keeping batches runs them."
+        connect = runner._connect
+
+        def cut_once() -> Frontend:
+            runner._connect = connect
+            return CutFrontend(connect(), command)
+
+        runner._connect = cut_once
 
     def host(self, workspace_id: str) -> WorkspaceHost:
         """The host serving ``workspace_id``."""

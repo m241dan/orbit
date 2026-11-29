@@ -40,6 +40,7 @@ OWNED = "another orbit owns it"
 SESSION_BUSY = "the open session is busy"
 NOT_REPOSITORY = "not a git repository"
 NOT_SERVED = "its workspace isn't served"
+START_FAILED = "starting it failed"
 """The reasons a repository waits, or fails or is stuck, that the runner finds itself."""
 
 IN_FLIGHT: frozenset[RepoState] = frozenset({"cloning", "waiting", "running"})
@@ -199,6 +200,23 @@ def mark_stuck(progress: RepoProgress, reason: str) -> RepoProgress:
 def mark_running(progress: RepoProgress) -> RepoProgress:
     """``progress`` once its repository's planner is given its stage."""
     return progress.model_copy(update={"state": "running", "reason": ""})
+
+
+def fail_start(progress: RepoProgress, reason: str) -> RepoProgress:
+    """``progress`` once starting its repository failed partway, saying ``reason`` (or
+    :data:`START_FAILED` if that's blank), freeing the place it took: a clone failed, a stage
+    stuck, as its planner may not have it, and a repository waiting queued again; in any other
+    state, nothing changes."""
+    words = reason or START_FAILED
+    match progress.state:
+        case "cloning":
+            return mark_failed(progress, words)
+        case "running":
+            return mark_stuck(progress, words)
+        case "waiting":
+            return progress.model_copy(update={"state": "queued", "reason": ""})
+        case _:
+            return progress
 
 
 def end_stage(

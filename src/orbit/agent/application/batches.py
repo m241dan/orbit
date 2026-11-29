@@ -3,11 +3,11 @@ checked by what's at them, listing them, and running them, each change told to e
 connection."""
 
 import asyncio
-from collections.abc import Callable, Coroutine
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import PurePath
-from typing import Any
+from typing import Literal
 
 from orbit.agent.application.batch_frontend import Driver, Frontend, open_driver
 from orbit.agent.application.browsing import Browsing
@@ -16,12 +16,15 @@ from orbit.agent.application.ports import BatchStore, StoreFailed
 from orbit.agent.application.workspace_source import WorkspaceSource
 from orbit.agent.domain.batch_file import PathFacts, list_named_paths
 from orbit.agent.domain.batches import (
+    IN_FLIGHT,
     NOT_REPOSITORY,
     NOT_SERVED,
     Hold,
     check_batch_path,
     choose_opening,
     end_stage,
+    fail_start,
+    find_repo,
     find_served,
     find_workspace,
     hold_repo,
@@ -198,6 +201,10 @@ class _Wake:
 type _Heard = _Ended | _Ready | _Wake
 """What the runner hears, one at a time."""
 
+type _Place = Literal["freed", "held"]
+"""Whether starting a repository may have freed its place, or left it held: still queued, so
+starting it again at once would only fail again."""
+
 
 class BatchRunner:
     """Runs the running ``batches``: at most ``parallel`` repositories of each in flight, the
@@ -210,7 +217,10 @@ class BatchRunner:
 
     It's long-lived background work, started with no span current; what it hears is handled one
     at a time, and each repository it starts is driven in a task of its own. A failure that
-    escapes one is logged, and the repository is started again once something more is heard."""
+    escapes one is logged, its stage's span ended, and the repository moved as
+    :func:`fail_start` says, freeing its place; one still queued, as when that move or the first
+    fails to be saved, is started again once something more is heard. An auto ending that fails
+    to be saved is kept, and moves its repository on once something more is heard."""
 
     def __init__(
         self,
@@ -225,9 +235,10 @@ class BatchRunner:
         self._telemetry = telemetry
         self._heard: asyncio.Queue[_Heard] = asyncio.Queue()
         self._loop: asyncio.Task[None] | None = None
-        self._jobs: dict[_Key, asyncio.Task[None]] = {}
+        self._jobs: dict[_Key, asyncio.Task[_Place]] = {}
         self._sessions: dict[_Key, str] = {}  # Each repository's batch session, once opened.
         self._spans: dict[_Key, SpanHandle] = {}  # The stage each repository runs.
+        self._endings: dict[_Key, tuple[AutoEnded, ...]] = {}  # Heard, not yet saved.
 
     def start(self) -> None:
         """Start running the batches, filling their places; called once."""
@@ -264,15 +275,16 @@ class BatchRunner:
             heard = await self._heard.get()
             try:
                 await self._hear(heard)
+                await self._end_noted()
                 await self._fill()
             except StoreFailed as exc:
                 log_unexpected("Couldn't move the batches on", exc)
 
     async def _hear(self, heard: _Heard) -> None:
-        """Handle ``heard``: move on the repositories whose stage it ended, or start again
+        """Handle ``heard``: note it for the repositories whose stage it ended, or start again
         those waiting in the workspace it freed."""
         if isinstance(heard, _Ended):
-            await self._end_stages(heard)
+            await self._note_ending(heard)
         elif isinstance(heard, _Ready):
             await self._retry(heard.workspace_id)
 
@@ -292,29 +304,42 @@ class BatchRunner:
                 if waiting and batch.state == "running":
                     self._launch(batch, progress)
 
-    async def _end_stages(self, heard: _Ended) -> None:
-        """Move on each repository whose batch session ``heard`` is of, as :func:`end_stage`
-        says, starting its next stage if it ran one and the goal is done."""
+    async def _note_ending(self, heard: _Ended) -> None:
+        """Note ``heard`` after the endings noted already of each repository whose batch
+        session it's of."""
         for batch in await self._batches.list_batches():
             for progress in batch.repos:
                 key = (batch.name, progress.repo)
                 if progress.workspace_id == heard.workspace_id and (
                     self._sessions.get(key) == heard.session
                 ):
-                    await self._end_stage(batch, progress, heard.event)
+                    self._endings[key] = (*self._endings.get(key, ()), heard.event)
 
-    async def _end_stage(
-        self, batch: BatchSummary, progress: RepoProgress, event: AutoEnded
-    ) -> None:
-        """Move on the repository ``progress`` is of, in ``batch``, as auto ending with
-        ``event`` says, starting its next stage if it moves on to one."""
-        key = (batch.name, progress.repo)
+    async def _end_noted(self) -> None:
+        """Move on each repository by the endings noted of it, oldest first, each forgotten once
+        it's saved; raises :class:`StoreFailed`, keeping it and those after it, when one can't
+        be."""
+        for key, events in tuple(self._endings.items()):
+            for event in events:
+                await self._end_stage(key, event)
+                self._endings[key] = self._endings[key][1:]
+            del self._endings[key]
+
+    async def _end_stage(self, key: _Key, event: AutoEnded) -> None:
+        """Move on the repository ``key``, if it's still kept, as auto ending with ``event``
+        says, then end its stage's span, starting its next stage if it moves on to one, as
+        running after an ending means."""
+        await self._batches.update(key[0], partial(_end, entry=key[1], event=event))
         self._end_span(key, event.outcome)
-        change = partial(_end, event=event, stages=len(batch.spec.stages))
-        await self._move(key, change)
-        moved = change(progress)
-        if moved.state == "running":
-            self._launch(batch, moved)
+        batch, progress = await self._find(key)
+        if batch is not None and progress is not None and progress.state == "running":
+            self._launch(batch, progress)
+
+    async def _find(self, key: _Key) -> tuple[BatchSummary | None, RepoProgress | None]:
+        """The batch of the repository ``key`` and how far it has got in it, each if kept."""
+        batches = await self._batches.list_batches()
+        batch = next((each for each in batches if each.name == key[0]), None)
+        return batch, None if batch is None else find_repo(batch, key[1])
 
     def _launch(self, batch: BatchSummary, progress: RepoProgress) -> None:
         """Start the repository ``progress`` is of, in ``batch``, at the stage it's at, in a
@@ -323,19 +348,43 @@ class BatchRunner:
         if key in self._jobs:
             return
         stage = batch.spec.stages[progress.stage]
-        task = asyncio.create_task(self._guarded(self._start_repo(key, progress, stage)))
+        start = partial(self._start_repo, key, progress, stage)
+        task = asyncio.create_task(self._guarded(key, start))
         self._jobs[key] = task
-        task.add_done_callback(lambda _: self._jobs.pop(key))
+        task.add_done_callback(partial(self._forget, key))
 
-    async def _guarded(self, work: Coroutine[Any, Any, None]) -> None:
-        """Run ``work``, then fill the place it may have freed; a failure that escapes it is
-        logged instead, as nothing else awaits it."""
+    def _forget(self, key: _Key, task: asyncio.Task[_Place]) -> None:
+        """Forget the task ``task`` that started the repository ``key``, then, if it may have
+        freed its place, fill the places free."""
+        self._jobs.pop(key)
+        if not task.cancelled() and task.result() == "freed":
+            self.wake()
+
+    async def _guarded(self, key: _Key, work: Callable[[], Awaitable[None]]) -> _Place:
+        """Run ``work``, starting the repository ``key``: whether its place may be free after.
+        A failure that escapes it is logged instead, as nothing else awaits it, and the
+        repository's place freed."""
         try:
-            await work
+            await work()
         except Exception as exc:
             log_unexpected("Couldn't start a batch's repository", exc)
-            return
-        self.wake()
+            return await self._free(key, str(exc))
+        return "freed"
+
+    async def _free(self, key: _Key, reason: str) -> _Place:
+        """End the span of the stage the repository ``key`` runs, if any, and, if it's in
+        flight, move it as :func:`fail_start` says, for ``reason``: whether that freed its
+        place; held, logged, if that can't be saved."""
+        self._end_span(key, "failed")
+        try:
+            _, progress = await self._find(key)
+            if progress is None or progress.state not in IN_FLIGHT:
+                return "held"
+            await self._move(key, partial(fail_start, reason=reason))
+        except StoreFailed as exc:
+            log_unexpected("Couldn't free a batch's repository", exc)
+            return "held"
+        return "freed"
 
     async def _start_repo(self, key: _Key, progress: RepoProgress, stage: StageSpec) -> None:
         """Start the repository ``key``, as ``progress`` says it is, at its ``stage``: serve its
@@ -457,10 +506,11 @@ def _can_free(event: Event) -> bool:
     return isinstance(event, OwnershipTaken)
 
 
-def _end(progress: RepoProgress, *, event: AutoEnded, stages: int) -> RepoProgress:
-    """``progress`` once auto ended its stage as ``event`` says, in a batch of ``stages``
-    stages."""
-    return end_stage(progress, event.outcome, event.phases, stages)
+def _end(batch: BatchSummary, *, entry: str, event: AutoEnded) -> BatchSummary:
+    """``batch`` once auto ended the stage of its repository ``entry`` as ``event`` says."""
+    stages = len(batch.spec.stages)
+    change = partial(end_stage, outcome=event.outcome, phases=event.phases, stages=stages)
+    return move_repo(batch, entry, change)
 
 
 def _find_add_failure(
