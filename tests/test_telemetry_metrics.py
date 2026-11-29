@@ -174,6 +174,44 @@ def test_a_tool_call_span_counts_the_call_and_records_its_duration_without_its_p
     assert recorded.points("orbit.tool.call.duration") == [(call, 2.5)]
 
 
+def test_an_accepted_command_with_a_decision_counts_it_by_type_and_decision(
+    recorded: Recorded,
+) -> None:
+    recorded.end(
+        "orbit.command",
+        {
+            "orbit.command.type": "decide_tool_call",
+            "orbit.command.outcome": "accepted",
+            "orbit.decision": "deny",
+            "orbit.tool_call.id": 4,
+        },
+    )
+
+    assert recorded.points("orbit.decisions") == [
+        ({"orbit.command.type": "decide_tool_call", "orbit.decision": "deny"}, 1)
+    ]
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {
+            "orbit.command.type": "accept_task",
+            "orbit.command.outcome": "refused",
+            "orbit.decision": "accepted",
+        },
+        {"orbit.command.type": "send_message", "orbit.command.outcome": "accepted"},
+        {"orbit.command.type": "accept_task", "orbit.decision": "accepted"},
+    ],
+)
+def test_a_command_refused_unfinished_or_without_a_decision_counts_no_decision(
+    recorded: Recorded, attributes: dict[str, AttributeValue]
+) -> None:
+    recorded.end("orbit.command", attributes)
+
+    assert recorded.points("orbit.decisions") == []
+
+
 def test_a_review_span_counts_its_suggestions_made_and_refused(recorded: Recorded) -> None:
     recorded.end(
         "orbit.review",
@@ -302,6 +340,9 @@ def _every_metric(recorded: Recorded) -> None:
     recorded.end("orbit.agent.process")
     recorded.end("orbit.review", {"orbit.review.suggestions": 1})
     recorded.end("orbit.tool.call")
+    recorded.end(
+        "orbit.command", {"orbit.command.outcome": "accepted", "orbit.decision": "accepted"}
+    )
 
 
 @pytest.mark.parametrize(
@@ -316,6 +357,7 @@ def _every_metric(recorded: Recorded) -> None:
         ("orbit.review.suggestions", Sum, "{suggestion}"),
         ("orbit.tool.calls", Sum, "{call}"),
         ("orbit.tool.call.duration", Histogram, "s"),
+        ("orbit.decisions", Sum, "{decision}"),
     ],
 )
 def test_each_metric_has_its_kind_and_unit(

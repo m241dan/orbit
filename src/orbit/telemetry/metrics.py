@@ -33,11 +33,14 @@ SUGGESTIONS = (("made", "orbit.review.suggestions"), ("refused", "orbit.review.r
 """Each ``orbit.review.outcome`` of a review's suggestions, and the span attribute counting
 them."""
 
+DECISION_KEYS = ("orbit.command.type", "orbit.decision")
+"""The attributes of ``orbit.decisions``."""
+
 
 class MetricsFromSpans(SpanProcessor):
     """Records orbit's metrics with ``meter`` as the spans they come from end: tasks, the
     durations of verification steps, agent processes and tool calls, tool calls, tokens, cost
-    in dollars and credits, and review suggestions."""
+    in dollars and credits, review suggestions and the decisions accepted commands make."""
 
     def __init__(self, meter: Meter) -> None:
         self._tasks = meter.create_counter(
@@ -77,6 +80,9 @@ class MetricsFromSpans(SpanProcessor):
             description="How long agents' tool calls ran.",
             explicit_bucket_boundaries_advisory=TOOL_CALL_BUCKETS,
         )
+        self._decisions = meter.create_counter(
+            "orbit.decisions", unit="{decision}", description="Decisions accepted commands made."
+        )
         self._recorders: dict[str, Callable[[ReadableSpan], None]] = {
             "orbit.task": self._task,
             "orbit.verify.step": self._step,
@@ -84,6 +90,7 @@ class MetricsFromSpans(SpanProcessor):
             "orbit.planner.turn": self._turn,
             "orbit.review": self._review,
             "orbit.tool.call": self._record_tool_call,
+            "orbit.command": self._record_decision,
         }
 
     def on_end(self, span: ReadableSpan) -> None:
@@ -108,6 +115,12 @@ class MetricsFromSpans(SpanProcessor):
     def _record_tool_call(self, span: ReadableSpan) -> None:
         self._tool_calls.add(1, _picked(span.attributes or {}, TOOL_CALL_KEYS))
         _record_duration(self._tool_call_durations, span, TOOL_CALL_KEYS)
+
+    def _record_decision(self, span: ReadableSpan) -> None:
+        attributes = span.attributes or {}
+        accepted = attributes.get("orbit.command.outcome") == "accepted"
+        if accepted and "orbit.decision" in attributes:
+            self._decisions.add(1, _picked(attributes, DECISION_KEYS))
 
     def _turn(self, span: ReadableSpan) -> None:
         self._usage(span.attributes or {})

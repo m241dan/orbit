@@ -401,3 +401,39 @@ async def test_a_command_for_no_session_known_records_the_open_sessions_task_sta
 
     assert "orbit.session.id" not in command
     assert command["orbit.task.status"] == "pending"
+
+
+async def test_accepting_a_draft_and_removing_another_counts_each_decision() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    await greeted(plane)
+    board = board_of(host_of(plane))
+    draft, other = board.add_draft(TASK, PLANNER), board.add_draft(TASK, PLANNER)
+    await send(plane, AcceptTask(task_id=draft))
+    await send(plane, RemoveTask(task_id=other))
+    await close(plane)
+
+    assert sorted(traced.counter("orbit.decisions"), key=str) == [
+        ({_TYPE: "accept_task", "orbit.decision": "accepted"}, 1),
+        ({_TYPE: "remove_task", "orbit.decision": "removed"}, 1),
+    ]
+
+
+async def test_a_refused_accept_counts_no_decision() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    await send(plane, AcceptTask(task_id="t9"))
+    await close(plane)
+
+    assert _attributes(_command(traced, "accept_task"))["orbit.command.outcome"] == "refused"
+    assert traced.counter("orbit.decisions") == []
+
+
+async def test_sending_a_message_counts_no_decision() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    await send(plane, SendMessage(agent="planner", text="Hello"))
+    await close(plane)
+
+    assert _commands(traced, "send_message")
+    assert traced.counter("orbit.decisions") == []

@@ -25,6 +25,7 @@ or none, isn't recorded. Metrics carry no exemplars.
 | `orbit.cost` | counter | `USD` | `gen_ai.request.model`, `orbit.role` | The `orbit.cost.usd` of those spans. |
 | `orbit.credits` | counter | `{credit}` | `gen_ai.request.model`, `orbit.role` | The `orbit.cost.credits` of those spans. |
 | `orbit.review.suggestions` | counter | `{suggestion}` | `orbit.review.outcome`, `orbit.role` | The `orbit.review.suggestions` of each `orbit.review` span, with `orbit.review.outcome` `made`, and its `orbit.review.refused`, with `refused`. |
+| `orbit.decisions` | counter | `{decision}` | `orbit.command.type`, `orbit.decision` | 1 for each `orbit.command` span with `orbit.command.outcome` `accepted` and an `orbit.decision`; a refused command, or one deciding nothing, counts none. |
 
 `gen_ai.client.token.usage` has the buckets the GenAI conventions give it, 1, 4, 16 and so on, each
 4 times the last, to 67108864; `orbit.tool.call.duration` has buckets of 0.05, 0.1, 0.25, 0.5, 1,
@@ -32,8 +33,9 @@ or none, isn't recorded. Metrics carry no exemplars.
 0 to 10000 seconds. A shell call's `orbit.tool.program` stays on its span and is never a metric's
 attribute.
 
-In Prometheus, `orbit.tool.calls` is `orbit_tool_calls_total` and `orbit.tool.call.duration` is
-`orbit_tool_call_duration_seconds`, as [the observability stack](observability-stack.md) explains.
+In Prometheus, `orbit.tool.calls` is `orbit_tool_calls_total`, `orbit.tool.call.duration` is
+`orbit_tool_call_duration_seconds` and `orbit.decisions` is `orbit_decisions_total`, as
+[the observability stack](observability-stack.md) explains.
 
 With `exporter = "none"`, orbit records none. The live gauges it reports beside them are in
 [Gauges](gauges.md).
