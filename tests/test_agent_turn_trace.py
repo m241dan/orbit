@@ -33,7 +33,7 @@ from orbit.protocol import (
     TurnStarted,
     Usage,
 )
-from orbit.tracing import NoTelemetry, current_span
+from orbit.tracing import NoSpan, NoTelemetry, Telemetry, current_span
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -97,13 +97,13 @@ def child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
 
 
 def turns_session(
-    traced: Traced, turns: list[tuple[str, TurnEndReason]]
+    telemetry: Telemetry, turns: list[tuple[str, TurnEndReason]]
 ) -> tuple[WorkspaceHost, TurnsLauncher]:
-    """A session whose coder reports ``turns``, traced by ``traced``."""
+    """A session whose coder reports ``turns``, traced by ``telemetry``."""
     launcher = TurnsLauncher(FakeHost(), turns)
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"runtime": "fake"})}
     session, _, _ = session_for(
-        telemetry=traced.telemetry, host=launcher.host, roles=roles, launchers={"fake": launcher}
+        telemetry=telemetry, host=launcher.host, roles=roles, launchers={"fake": launcher}
     )
     return session, launcher
 
@@ -132,7 +132,7 @@ def of_turn(sent: list[EventEnvelope], turn_id: str) -> list[EventEnvelope]:
 
 async def test_a_coders_turn_is_a_span_under_its_process_carried_by_its_events() -> None:
     traced = Traced()
-    session, _ = turns_session(traced, [("t1", "completed")])
+    session, _ = turns_session(traced.telemetry, [("t1", "completed")])
     sent = await run_enveloped(session)
     await close(session)
 
@@ -155,7 +155,7 @@ async def test_a_coders_turn_is_a_span_under_its_process_carried_by_its_events()
 
 async def test_two_turns_are_sibling_spans_in_order() -> None:
     traced = Traced()
-    session, _ = turns_session(traced, [("t1", "completed"), ("t2", "completed")])
+    session, _ = turns_session(traced.telemetry, [("t1", "completed"), ("t2", "completed")])
     await run_enveloped(session)
     await close(session)
 
@@ -255,15 +255,28 @@ def test_a_turn_finished_for_another_turn_leaves_the_open_turn_open() -> None:
     assert attributes(turn)["orbit.turn.reason"] == "unfinished"
 
 
-def test_without_telemetry_a_turns_events_are_published_under_the_process() -> None:
+def test_without_telemetry_the_current_span_in_a_turn_is_the_turns_no_op_span() -> None:
     tracing = AgentTracing(NoTelemetry())
 
     with tracing.process(AGENT, "claude", (), current_span()) as process:
-        with process.trace_publishing(TurnStarted(turn_id="t1", agent_id=AGENT.id)):
-            pass
+        with process.trace_publishing(TurnStarted(turn_id="t1", agent_id=AGENT.id)) as started:
+            assert isinstance(started, NoSpan) and started.name == AGENT_TURN_SPAN
+            assert started is not process.span
         finished = TurnFinished(turn_id="t1", agent_id=AGENT.id, reason="completed")
-        with process.trace_publishing(finished) as span:
-            assert current_span() is span
+        with process.trace_publishing(finished) as ending:
+            assert ending is started
+        after = AssistantMessage(turn_id="t1", text="done", agent_id=AGENT.id)
+        with process.trace_publishing(after) as span:
+            assert span is process.span
+
+
+async def test_without_telemetry_no_event_of_a_run_carries_a_traceparent() -> None:
+    session, _ = turns_session(NoTelemetry(), [("t1", "completed")])
+    sent = await run_enveloped(session)
+    await close(session)
+
+    assert of_turn(sent, "t1") != []
+    assert {e.traceparent for e in sent} == {None}
 
 
 async def test_a_planner_turns_agent_turn_nests_under_its_process() -> None:
