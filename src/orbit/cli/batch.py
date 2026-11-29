@@ -1,6 +1,6 @@
 """The ``orbit batch`` commands: writing a batch file's template, checking a batch file and its
 repository list on this machine, and starting a batch on the running orbit serve and saying how
-its batches stand."""
+its batches stand, following one until it finishes if asked."""
 
 import asyncio
 import os
@@ -26,12 +26,13 @@ from orbit.cli.errors import _exit_on
 from orbit.cli.joining import joined_client, joining_for
 from orbit.cli.options import ConfigDirOption, StateDirOption
 from orbit.cli.overview import _find_running_orbit
-from orbit.headless.batch_progress import Failed
-from orbit.headless.batch_run import read_batches, start_batch
+from orbit.headless.batch_progress import DETACHED, Failed, Finished
+from orbit.headless.batch_run import read_and_follow, read_batches, start_and_follow, start_batch
 from orbit.headless.batch_status import (
     find_batch,
     word_batch_detail,
     word_batches,
+    word_started,
     word_unknown_batch,
 )
 from orbit.headless.overview_run import Connection
@@ -73,6 +74,7 @@ REPOS_TEMPLATE = """\
 """
 BATCH_EXISTS = "{path} exists; give another file, or edit that one."
 NEEDS_SERVE = "orbit batch needs a running orbit serve; start one with orbit serve."
+FOLLOW_NEEDS_NAME = "Name the batch to follow: orbit batch status NAME --follow."
 CLIENT = f"orbit-batch {__version__}"
 """What ``orbit batch`` greets a control plane as."""
 
@@ -105,6 +107,15 @@ BatchNameArgument = Annotated[
 ]
 
 
+FollowOption = Annotated[
+    bool,
+    typer.Option(
+        "--follow",
+        help="Stay, printing a line for each repository that changes, until the batch finishes.",
+    ),
+]
+
+
 class _Joined(Connection, Link, Protocol):
     """A connection to a control plane in another process, closed once done with."""
 
@@ -125,36 +136,48 @@ def check(file: BatchFileArgument) -> None:
 def start(
     ctx: typer.Context,
     file: BatchFileArgument,
+    follow: FollowOption = False,
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
 ) -> None:
     """Start the batch the batch file FILE describes on the orbit serve running here, sending
     its repository list's entries, checked first on this machine as orbit batch check does,
-    without those the check warns repeat one before them, and return once it's accepted.
+    without those the check warns repeat one before them, and return once it's accepted; with
+    --follow, stay, printing a line for each repository that changes, until it finishes.
 
-    Exits with status 0 once the batch is accepted, 1 if the check finds errors, no orbit serve
-    is running or it refuses the batch, and 2 if the batch file can't be read or isn't TOML.
+    Exits with status 0 once the batch is accepted, or with --follow once it finishes, 1 if the
+    check finds errors, no orbit serve is running, it refuses the batch or, following, the
+    connection is lost, 2 if the batch file can't be read or isn't TOML, and 130 when Ctrl+C
+    stops it following, the batch carrying on.
     """
     spec = drop_repeats(*_read_checked_spec(file))
     client = _join(ctx, state, config_dir)
+    if follow:
+        _follow(client, start_and_follow(client, client, CLIENT, spec, typer.echo))
     outcome = asyncio.run(_close_after(client, start_batch(client, client, CLIENT, spec)))
     if isinstance(outcome, Failed):
         _fail(outcome.message)
-    typer.echo(f"Started batch {spec.name}: {len(spec.repos)} repositories.")
+    typer.echo(word_started(spec.name, len(spec.repos)))
 
 
 def status(
     ctx: typer.Context,
     name: BatchNameArgument = None,
+    follow: FollowOption = False,
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
 ) -> None:
     """Say how the batches the orbit serve running here keeps stand, a line each; with NAME,
-    that batch's line, then a line for each of its repositories.
+    that batch's line, then a line for each of its repositories, and with --follow, stay,
+    printing a line for each repository that changes, until it finishes.
 
-    Exits with status 0 once said, and 1 if no orbit serve is running, it can't be asked, or it
-    keeps no batch named NAME.
+    Exits with status 0 once said, or with --follow once the batch finishes, 1 if no orbit serve
+    is running, it can't be asked, it keeps no batch named NAME or, following, the connection is
+    lost, 2 for --follow without NAME, and 130 when Ctrl+C stops it following, the batch carrying
+    on.
     """
+    if follow:
+        _follow_status(ctx, name, state, config_dir)
     client = _join(ctx, state, config_dir)
     batches = asyncio.run(_close_after(client, read_batches(client, client, CLIENT)))
     if isinstance(batches, Failed):
@@ -201,6 +224,33 @@ def _join(ctx: typer.Context, state: Path | None, config_dir: Path | None) -> _J
     if found is None:
         _fail(NEEDS_SERVE)
     return joined_client(found.url, joining_for(ctx, found.files, user_config, None))
+
+
+def _follow_status(
+    ctx: typer.Context, name: str | None, state: Path | None, config_dir: Path | None
+) -> NoReturn:
+    """Say the batch ``name`` and follow it, as :func:`status` does with --follow, on the orbit
+    serve running on the ``state`` directory, joined as :func:`_join` says; exits with status 2
+    without ``name``."""
+    if name is None:
+        typer.echo(FOLLOW_NEEDS_NAME, err=True)
+        raise typer.Exit(2)
+    client = _join(ctx, state, config_dir)
+    _follow(client, read_and_follow(client, client, CLIENT, name, typer.echo))
+
+
+def _follow(client: _Joined, following: Awaitable[Finished | Failed]) -> NoReturn:
+    """Follow a batch with ``following``, closing ``client`` after, and exit: with status 0 once
+    it finishes, 1, saying why, if it can't be followed, and 130, saying the batch carries on,
+    when Ctrl+C stops it."""
+    try:
+        outcome = asyncio.run(_close_after(client, following))
+    except KeyboardInterrupt:
+        typer.echo(DETACHED)
+        raise typer.Exit(130) from None
+    if isinstance(outcome, Failed):
+        _fail(outcome.message)
+    raise typer.Exit(0)
 
 
 async def _close_after[T](client: _Joined, asking: Awaitable[T]) -> T:

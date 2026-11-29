@@ -1,5 +1,6 @@
-"""What ``orbit batch status`` says of the batches a server keeps: a line for each batch, and a
-line for each repository of one, without the control characters the server's text may hold."""
+"""What ``orbit batch`` says of the batches a server keeps: a line for each batch, a line for each
+repository of one, a line for each repository that changed while it follows one, and the line
+saying it finished, without the control characters the server's text may hold."""
 
 from collections import Counter
 from collections.abc import Sequence
@@ -63,6 +64,31 @@ def word_repo(progress: RepoProgress, stages: Sequence[StageSpec]) -> str:
             *phase,
         )
     )
+
+
+def word_started(name: str, repos: int) -> str:
+    """That the batch ``name`` started over ``repos`` repositories."""
+    return f"Started batch {strip_controls(name)}: {repos} repositories."
+
+
+def word_changes(before: BatchSummary | None, after: BatchSummary) -> tuple[str, ...]:
+    """The lines saying each repository of ``after`` that isn't as it was in ``before``, every
+    one of them without ``before``, as :func:`word_repo` says it."""
+    was = {} if before is None else {progress.repo: progress for progress in before.repos}
+    stages = after.spec.stages
+    return tuple(
+        word_repo(progress, stages)
+        for progress in after.repos
+        if was.get(progress.repo) != progress
+    )
+
+
+def word_finished(batch: BatchSummary) -> str:
+    """The line saying ``batch`` finished, with how many of its repositories are done, stuck and
+    failed, such as ``Batch bug-sweep finished: 90 done, 7 stuck, 3 failed.``"""
+    states = Counter(progress.state for progress in batch.repos)
+    counts = ", ".join(f"{states[state]} {state}" for state in ("done", "stuck", "failed"))
+    return f"Batch {strip_controls(batch.name)} finished: {counts}."
 
 
 def find_batch(batches: Sequence[BatchSummary], name: str) -> BatchSummary | None:

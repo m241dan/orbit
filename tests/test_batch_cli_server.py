@@ -14,9 +14,19 @@ from typer.testing import CliRunner, Result
 
 from orbit.agent import RunFile
 from orbit.cli import app
-from orbit.cli.batch import NEEDS_SERVE
+from orbit.cli.batch import FOLLOW_NEEDS_NAME, NEEDS_SERVE
+from orbit.headless.batch_progress import CLOSED, DETACHED, Finished
 from orbit.headless.batch_status import word_batch
-from orbit.protocol import BUSY, INCOMPATIBLE, Event, Hello, StartBatch, Welcome
+from orbit.protocol import (
+    BUSY,
+    INCOMPATIBLE,
+    BatchesChanged,
+    CommandAccepted,
+    Event,
+    Hello,
+    StartBatch,
+    Welcome,
+)
 from tests.batch_fakes import progress, summary
 from tests.overview_fakes import FakeConnection, catalog, refusing
 from tests.server_fakes import URL
@@ -175,3 +185,79 @@ def test_status_refused_says_why_and_exits_1(joined: Joined) -> None:
     result = _batch("status")
     assert result.exit_code == 1
     assert result.stderr.strip() == "Speak version 3."
+
+
+FINISHED = KEPT[0].model_copy(
+    update={
+        "state": "finished",
+        "repos": (
+            progress("/code/one", "done", stage=1),
+            progress("/code/two", "stuck", "a phase landed nothing"),
+        ),
+    }
+)
+
+
+def test_start_following_says_each_change_and_the_summary_then_exits_0(
+    joined: Joined, batch_file: Path
+) -> None:
+    joined.connection.answers[StartBatch] = lambda command_id: (
+        CommandAccepted(command_id=command_id),
+        BatchesChanged(batches=(FINISHED,)),
+    )
+    result = _batch("start", str(batch_file), "--follow")
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[-4:] == [
+        "Started batch bug-sweep: 2 repositories.",
+        "/code/one · stage 2/2 Find bugs · done",
+        "/code/two · stage 1/2 Analyse · stuck: a phase landed nothing",
+        "Batch bug-sweep finished: 1 done, 1 stuck, 0 failed.",
+    ]
+    assert joined.connection.closed
+
+
+def test_status_following_a_batch_says_it_then_its_changes(joined: Joined) -> None:
+    joined.connection.answers[Hello] = lambda command_id: (
+        *greeting(command_id),
+        BatchesChanged(batches=(FINISHED, KEPT[1])),
+    )
+    result = _batch("status", "bug-sweep", "--follow")
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        "bug-sweep · running · 0/2 done · 1 running",
+        "/code/one · stage 2/2 Find bugs · running · phase 3",
+        "/code/two · stage 1/2 Analyse · queued",
+        "/code/one · stage 2/2 Find bugs · done",
+        "/code/two · stage 1/2 Analyse · stuck: a phase landed nothing",
+        "Batch bug-sweep finished: 1 done, 1 stuck, 0 failed.",
+    ]
+
+
+def test_following_a_lost_connection_says_why_and_exits_1(joined: Joined) -> None:
+    def greet_then_end(command_id: str) -> Sequence[Event]:
+        joined.connection.end()
+        return greeting(command_id)
+
+    joined.connection.answers[Hello] = greet_then_end
+    result = _batch("status", "bug-sweep", "--follow")
+    assert result.exit_code == 1
+    assert result.stderr.strip() == CLOSED
+
+
+def test_ctrl_c_while_following_detaches_and_exits_130(
+    joined: Joined, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def interrupted(*args: object) -> Finished:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("orbit.cli.batch.read_and_follow", interrupted)
+    result = _batch("status", "bug-sweep", "--follow")
+    assert result.exit_code == 130
+    assert result.stdout.strip() == DETACHED
+    assert joined.connection.closed
+
+
+def test_following_without_a_name_exits_2_saying_to_name_one() -> None:
+    result = _batch("status", "--follow")
+    assert result.exit_code == 2
+    assert result.stderr.strip() == FOLLOW_NEEDS_NAME

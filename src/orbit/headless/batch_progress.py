@@ -1,12 +1,15 @@
-"""What ``orbit batch`` makes of the control plane's events while it greets it and starts a batch
-or reads the batches: the catalog it waits for, the answer to its ``StartBatch``, and why either
-failed, without the control characters the server's text may hold."""
+"""What ``orbit batch`` makes of the control plane's events while it greets it and starts a batch,
+reads the batches or follows one: the catalog it waits for, the answer to its ``StartBatch``, the
+changes to the batch it follows, and why any failed, without the control characters the server's
+text may hold."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from orbit.headless.batch_status import find_batch, word_unknown_batch
 from orbit.headless.overview_progress import word_link_failure
 from orbit.protocol import (
+    BatchesChanged,
     Catalog,
     CommandAccepted,
     CommandRefused,
@@ -14,6 +17,7 @@ from orbit.protocol import (
     EventEnvelope,
     LinkState,
 )
+from orbit.protocol.batches import BatchSummary
 from orbit.wording import strip_controls
 
 HELLO_ID = "batch-hello"
@@ -30,6 +34,15 @@ type Item = EventEnvelope | LinkState | None
 @dataclass(frozen=True)
 class Started:
     """The control plane accepted the batch."""
+
+
+@dataclass(frozen=True)
+class Finished:
+    """The batch followed finished."""
+
+
+DETACHED = "Detached; the batch carries on."
+"""What ``orbit batch`` says when Ctrl+C stops it following a batch."""
 
 
 @dataclass(frozen=True)
@@ -72,3 +85,12 @@ def pick_refusal(event: Event, command_id: str) -> Failed | None:
     if isinstance(event, CommandRefused) and event.command_id == command_id:
         return Failed(strip_controls(event.message))
     return None
+
+
+def pick_change(event: Event, name: str) -> BatchSummary | Failed | None:
+    """The batch ``name`` as the ``BatchesChanged`` ``event`` is lists it, or why it can't be
+    followed further, as it lists no batch ``name``; none for any other event."""
+    if not isinstance(event, BatchesChanged):
+        return None
+    batch = find_batch(event.batches, name)
+    return Failed(word_unknown_batch(name)) if batch is None else batch

@@ -7,7 +7,10 @@ from orbit.headless.batch_status import (
     word_batch,
     word_batch_detail,
     word_batches,
+    word_changes,
+    word_finished,
     word_repo,
+    word_started,
     word_unknown_batch,
 )
 from orbit.protocol.batches import RepoProgress
@@ -87,3 +90,31 @@ def test_a_batch_is_found_by_its_name() -> None:
     first, second = summary("a", progress("/a")), summary("b", progress("/b"))
     assert find_batch([first, second], "b") == second
     assert find_batch([first, second], "c") is None
+
+
+def test_the_changes_said_are_the_repositories_not_as_they_were() -> None:
+    before = summary("bug-sweep", progress("/a"), progress("/b"))
+    after = summary("bug-sweep", progress("/a", "running"), progress("/b"))
+    assert word_changes(before, after) == ("/a · stage 1/2 Analyse · running",)
+
+
+def test_without_a_batch_before_every_repository_is_a_change() -> None:
+    after = summary("bug-sweep", progress("/a"), progress("/b", "stuck", "a phase landed nothing"))
+    assert word_changes(None, after) == (
+        "/a · stage 1/2 Analyse · queued",
+        "/b · stage 1/2 Analyse · stuck: a phase landed nothing",
+    )
+
+
+def test_a_finished_batch_counts_done_stuck_and_failed() -> None:
+    batch = summary(
+        "bug\x1b-sweep",
+        progress("/a", "done", stage=1),
+        progress("/b", "done", stage=1),
+        progress("/c", "stuck", "x"),
+    )
+    assert word_finished(batch) == "Batch bug-sweep finished: 2 done, 1 stuck, 0 failed."
+
+
+def test_a_batch_started_is_said_with_its_repositories() -> None:
+    assert word_started("bug-sweep", 3) == "Started batch bug-sweep: 3 repositories."

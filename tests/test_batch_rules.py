@@ -1,0 +1,218 @@
+"""The rules a running batch moves on by: which repositories start next, where each stands after
+auto ends a stage, when the batch is finished, how a repository's batch session is opened, and
+the words its stages and reasons are given in."""
+
+import pytest
+
+from orbit.agent.domain.batches import (
+    NOT_SERVED,
+    OWNED,
+    SESSION_BUSY,
+    Hold,
+    Open,
+    choose_opening,
+    end_stage,
+    hold_repo,
+    mark_served,
+    move_repo,
+    name_batch_session,
+    pick_starts,
+    put_repo,
+    refuse_opening,
+    word_outcome,
+    word_stage_message,
+)
+from orbit.protocol import (
+    AUTO_DONE,
+    AUTO_NOTHING_LANDED,
+    AUTO_PHASE_CAP,
+    AUTO_PLANNED_NOTHING,
+    BUSY,
+    UNKNOWN,
+    ActivateSession,
+    NewSession,
+    SessionState,
+    SessionSummary,
+    WorkspaceEntry,
+)
+from orbit.protocol.batches import BatchState, BatchSummary, RepoProgress, RepoState
+from tests.batch_fakes import STAGES, progress, summary
+
+
+def batch(*repos: RepoProgress, parallel: int = 2, state: BatchState = "running") -> BatchSummary:
+    made = summary("bug-sweep", *repos)
+    return made.model_copy(
+        update={"state": state, "spec": made.spec.model_copy(update={"parallel": parallel})}
+    )
+
+
+def entries(repos: tuple[RepoProgress, ...]) -> list[str]:
+    return [repo.repo for repo in repos]
+
+
+@pytest.mark.parametrize(
+    ("states", "starting", "picked"),
+    [
+        (("queued", "queued", "queued"), (), ["/a", "/b"]),
+        (("running", "queued", "queued"), (), ["/b"]),
+        (("waiting", "cloning", "queued"), (), []),
+        (("queued", "queued", "queued"), ("/a",), ["/b"]),
+        (("stuck", "done", "queued"), (), ["/c"]),
+        (("failed", "queued", "queued"), (), ["/b", "/c"]),
+    ],
+)
+def test_the_places_left_free_are_filled_in_list_order(
+    states: tuple[RepoState, ...], starting: tuple[str, ...], picked: list[str]
+) -> None:
+    repos = tuple(progress(f"/{name}", state) for name, state in zip("abc", states, strict=True))
+    assert entries(pick_starts(batch(*repos), starting)) == picked
+
+
+def test_a_repository_picked_up_again_goes_to_the_front_of_the_line() -> None:
+    repos = (progress("/a"), progress("/b"), progress("/c", stage=1))
+    assert entries(pick_starts(batch(*repos, parallel=2), ())) == ["/c", "/a"]
+
+
+@pytest.mark.parametrize("state", ["stopped", "finished"])
+def test_a_batch_not_running_starts_nothing(state: BatchState) -> None:
+    assert pick_starts(batch(progress("/a"), state=state), ()) == ()
+
+
+@pytest.mark.parametrize(
+    ("before", "outcome", "after"),
+    [
+        (progress("/a", "running"), AUTO_DONE, progress("/a", "running", stage=1)),
+        (progress("/a", "running", stage=1), AUTO_DONE, progress("/a", "done", stage=1, phase=4)),
+        (
+            progress("/a", "running"),
+            AUTO_NOTHING_LANDED,
+            progress("/a", "stuck", "a phase landed nothing", phase=4),
+        ),
+        (progress("/a", "stuck", "x"), AUTO_DONE, progress("/a", "queued", stage=1)),
+        (
+            progress("/a", "stuck", "x", stage=1),
+            AUTO_DONE,
+            progress("/a", "done", stage=1, phase=4),
+        ),
+        (
+            progress("/a", "stuck", "x"),
+            AUTO_PHASE_CAP,
+            progress("/a", "stuck", word_outcome(AUTO_PHASE_CAP), phase=4),
+        ),
+        (progress("/a", "waiting", OWNED), AUTO_DONE, progress("/a", "waiting", OWNED)),
+        (progress("/a", "done", stage=1), AUTO_DONE, progress("/a", "done", stage=1)),
+    ],
+)
+def test_auto_ending_a_stage_moves_the_repository_on(
+    before: RepoProgress, outcome: str, after: RepoProgress
+) -> None:
+    assert end_stage(before, outcome, 4, len(STAGES)) == after
+
+
+@pytest.mark.parametrize(
+    ("outcome", "words"),
+    [
+        (AUTO_PHASE_CAP, "auto reached its phase cap without a message from you"),
+        (AUTO_NOTHING_LANDED, "a phase landed nothing"),
+        (AUTO_PLANNED_NOTHING, "the planner planned nothing more"),
+        ("depth_changed", "auto stopped: depth_changed"),
+    ],
+)
+def test_each_way_auto_stops_short_is_put_in_words(outcome: str, words: str) -> None:
+    assert word_outcome(outcome) == words
+
+
+def test_a_stage_message_is_its_goal_then_its_definition_of_done() -> None:
+    assert word_stage_message(STAGES[0]) == (
+        "Survey the repository.\n\nDefinition of done: A bundle describes it."
+    )
+
+
+def test_the_batch_session_is_named_for_the_batch() -> None:
+    assert name_batch_session("bug-sweep") == "batch: bug-sweep"
+
+
+@pytest.mark.parametrize(
+    ("before", "states", "after"),
+    [
+        ("running", ("done", "stuck"), "finished"),
+        ("running", ("done", "running"), "running"),
+        ("finished", ("queued", "stuck"), "running"),
+        ("finished", ("done", "failed"), "finished"),
+        ("stopped", ("done", "failed"), "stopped"),
+        ("stopped", ("queued", "failed"), "stopped"),
+    ],
+)
+def test_a_batch_is_finished_once_every_repository_is_settled(
+    before: BatchState, states: tuple[RepoState, RepoState], after: BatchState
+) -> None:
+    kept = batch(progress("/a", "running"), progress("/b", states[1]), state=before)
+    moved = put_repo(kept, progress("/a", states[0]))
+    assert (moved.state, [repo.state for repo in moved.repos]) == (after, list(states))
+
+
+def test_moving_a_repository_the_batch_doesnt_list_changes_nothing() -> None:
+    kept = batch(progress("/a"))
+    assert move_repo(kept, "/b", lambda repo: repo.model_copy(update={"state": "done"})) == kept
+
+
+def test_a_repository_the_batch_added_stays_added() -> None:
+    added = mark_served(progress("/a"), "one", added=True)
+    assert mark_served(added, "one", added=False).added
+
+
+def _session(name: str, *, active: bool = False, state: SessionState = "idle") -> SessionSummary:
+    return SessionSummary(id=name.replace(" ", "-"), name=name, active=active, state=state)
+
+
+def _workspace(*sessions: SessionSummary, read_only: bool = False) -> WorkspaceEntry:
+    return WorkspaceEntry(id="one", label="one", read_only=read_only, sessions=sessions)
+
+
+@pytest.mark.parametrize(
+    ("workspace", "opening"),
+    [
+        (None, Hold("stuck", NOT_SERVED)),
+        (_workspace(_session("today", active=True), read_only=True), Hold("waiting", OWNED)),
+        (
+            _workspace(_session("today", active=True, state="running")),
+            Hold("waiting", SESSION_BUSY),
+        ),
+        (_workspace(_session("today")), Hold("waiting", SESSION_BUSY)),
+        (
+            _workspace(_session("batch: bug-sweep", active=True, state="running")),
+            Open("batch:-bug-sweep", None),
+        ),
+        (
+            _workspace(_session("today", active=True)),
+            Open("today", NewSession(name="batch: bug-sweep")),
+        ),
+        (
+            _workspace(_session("today", active=True), _session("batch: bug-sweep")),
+            Open("today", ActivateSession(session="batch:-bug-sweep")),
+        ),
+    ],
+)
+def test_a_batch_session_is_opened_once_the_workspace_lets_it(
+    workspace: WorkspaceEntry | None, opening: Hold | Open
+) -> None:
+    assert choose_opening(workspace, "bug-sweep") == opening
+
+
+@pytest.mark.parametrize(
+    ("hold", "state"), [(Hold("waiting", OWNED), "waiting"), (Hold("stuck", NOT_SERVED), "stuck")]
+)
+def test_a_hold_puts_the_repository_in_its_state_for_its_reason(hold: Hold, state: str) -> None:
+    held = hold_repo(progress("/a"), hold)
+    assert (held.state, held.reason) == (state, hold.reason)
+
+
+@pytest.mark.parametrize(
+    ("code", "after"),
+    [
+        (BUSY, progress("/a", "waiting", SESSION_BUSY)),
+        (UNKNOWN, progress("/a", "stuck", "No session gone.")),
+    ],
+)
+def test_a_refused_opening_waits_while_busy_else_is_stuck(code: str, after: RepoProgress) -> None:
+    assert refuse_opening(progress("/a"), code, "No session gone.") == after

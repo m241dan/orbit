@@ -6,6 +6,7 @@ a store that can't list them refuses it as internal while greetings go on withou
 import asyncio
 
 from orbit.agent import ControlPlane
+from orbit.agent.application.batches import Batches
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.batches import LOCAL_BATCHES
 from orbit.protocol import (
@@ -15,6 +16,7 @@ from orbit.protocol import (
     BatchesChanged,
     Catalog,
     CommandAccepted,
+    Event,
     StartBatch,
 )
 from orbit.protocol.batches import BatchSummary, StageSpec
@@ -228,3 +230,15 @@ async def test_a_greeting_lists_no_batches_while_the_store_cant_list_them() -> N
     await plane.close()
 
     assert batches == ()
+
+
+async def test_updating_a_batch_not_kept_or_leaving_it_unchanged_keeps_and_tells_nothing() -> None:
+    store = FakeBatchStore(QUEUED)
+    told: list[Event] = []
+    batches = Batches(store, FakeSource(), None, told.append)
+
+    await batches.update("nightly", lambda batch: batch.model_copy(update={"state": "stopped"}))
+    await batches.update("bug-sweep", lambda batch: batch)
+
+    assert told == []
+    assert store.kept == {"bug-sweep": QUEUED}

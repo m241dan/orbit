@@ -4,11 +4,12 @@ it refuses, its link fails or its events end."""
 
 from collections.abc import AsyncIterator, Sequence
 
-from orbit.headless.batch_progress import CLOSED, HELLO_ID, START_ID, Failed, Started
-from orbit.headless.batch_run import read_batches, start_batch
+from orbit.headless.batch_progress import CLOSED, HELLO_ID, START_ID, Failed, Finished, Started
+from orbit.headless.batch_run import read_and_follow, read_batches, start_and_follow, start_batch
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
+    BatchesChanged,
     CommandAccepted,
     CommandRefused,
     Event,
@@ -21,6 +22,7 @@ from orbit.protocol import (
     TokenRefused,
     Welcome,
 )
+from orbit.protocol.batches import BatchSummary
 from tests.batch_fakes import progress, spec, summary
 from tests.overview_fakes import FakeConnection, catalog, refusing
 
@@ -125,3 +127,103 @@ async def test_an_event_that_cant_be_read_ends_the_reading() -> None:
             yield  # Unreached: it makes this a generator.
 
     assert await read_batches(Garbled(), None, CLIENT) == Failed(CLOSED)
+
+
+def changed(*batches: BatchSummary) -> BatchesChanged:
+    return BatchesChanged(batches=batches)
+
+
+RUNNING = summary("bug-sweep", progress("/code/one", "running"))
+FINISHED = KEPT.model_copy(
+    update={"state": "finished", "repos": (progress("/code/one", "done", stage=1),)}
+)
+
+
+async def test_a_batch_started_and_followed_says_each_change_until_it_finishes() -> None:
+    def accept_then_change(command_id: str) -> Sequence[Event]:
+        return (
+            CommandAccepted(command_id=command_id),
+            changed(RUNNING),
+            changed(RUNNING),
+            changed(FINISHED),
+        )
+
+    connection = FakeConnection({StartBatch: accept_then_change})
+    lines: list[str] = []
+    outcome = await start_and_follow(connection, connection, CLIENT, spec(), lines.append)
+    assert outcome == Finished()
+    assert lines == [
+        "Started batch bug-sweep: 2 repositories.",
+        "/code/one · stage 1/2 Analyse · running",
+        "/code/one · stage 2/2 Find bugs · done",
+        "Batch bug-sweep finished: 1 done, 0 stuck, 0 failed.",
+    ]
+
+
+async def test_a_batch_refused_or_greeting_refused_is_not_followed() -> None:
+    refusing_start = FakeConnection({StartBatch: refusing(BUSY, "Exists.")})
+    refusing_hello = FakeConnection({Hello: refusing(INCOMPATIBLE, "Speak version 3.")})
+    lines: list[str] = []
+    started = await start_and_follow(refusing_start, None, CLIENT, spec(), lines.append)
+    greeted = await start_and_follow(refusing_hello, None, CLIENT, spec(), lines.append)
+    read = await read_and_follow(refusing_hello, None, CLIENT, "bug-sweep", lines.append)
+    assert (started, greeted, read) == (
+        Failed("Exists."),
+        Failed("Speak version 3."),
+        Failed("Speak version 3."),
+    )
+    assert lines == []
+
+
+async def test_a_batch_followed_from_the_catalog_says_it_first_then_its_changes() -> None:
+    def greet_then_change(command_id: str) -> Sequence[Event]:
+        return (*greeting_with_batches(command_id), changed(RUNNING), changed(FINISHED))
+
+    connection = FakeConnection({Hello: greet_then_change})
+    lines: list[str] = []
+    outcome = await read_and_follow(connection, None, CLIENT, "bug-sweep", lines.append)
+    assert outcome == Finished()
+    assert lines[:2] == ["bug-sweep · running · 0/1 done", "/code/one · stage 1/2 Analyse · queued"]
+    assert lines[2:] == [
+        "/code/one · stage 1/2 Analyse · running",
+        "/code/one · stage 2/2 Find bugs · done",
+        "Batch bug-sweep finished: 1 done, 0 stuck, 0 failed.",
+    ]
+
+
+async def test_a_batch_finished_already_is_said_finished_at_once() -> None:
+    def greet_finished(command_id: str) -> Sequence[Event]:
+        return (
+            Welcome(command_id=command_id, server_version="1.0"),
+            catalog().model_copy(update={"batches": (FINISHED,)}),
+        )
+
+    lines: list[str] = []
+    connection = FakeConnection({Hello: greet_finished})
+    outcome = await read_and_follow(connection, None, CLIENT, "bug-sweep", lines.append)
+    assert outcome == Finished()
+    assert lines[-1] == "Batch bug-sweep finished: 1 done, 0 stuck, 0 failed."
+
+
+async def test_a_batch_unknown_or_gone_cant_be_followed() -> None:
+    def greet_then_gone(command_id: str) -> Sequence[Event]:
+        return (*greeting_with_batches(command_id), changed())
+
+    connection = FakeConnection({Hello: greet_then_gone})
+    gone = await read_and_follow(connection, None, CLIENT, "bug-sweep", list[str]().append)
+    unknown = await read_and_follow(
+        FakeConnection({Hello: greeting_with_batches}), None, CLIENT, "nope", list[str]().append
+    )
+    assert (gone, unknown) == (Failed("No batch named bug-sweep."), Failed("No batch named nope."))
+
+
+async def test_a_followed_batch_whose_events_end_fails_saying_so() -> None:
+    connection = FakeConnection()
+
+    def accept_then_end(command_id: str) -> Sequence[Event]:
+        connection.end()
+        return (CommandAccepted(command_id=command_id),)
+
+    connection.answers[StartBatch] = accept_then_end
+    outcome = await start_and_follow(connection, None, CLIENT, spec(), list[str]().append)
+    assert outcome == Failed(CLOSED)

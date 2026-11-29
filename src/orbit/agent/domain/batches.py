@@ -1,21 +1,58 @@
-"""The rules of the batches the server keeps: what starting one keeps, when it's refused, and
-where a batch kept again goes among the others."""
+"""The rules of the batches the server keeps: what starting one keeps, when it's refused, where
+a batch kept again goes among the others, and how a running batch moves on: which repositories
+start next, where each stands after what's heard of it, when the batch is finished, and the words
+its stages and reasons are given in."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
 
 from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats
 from orbit.agent.domain.refusals import Refused
-from orbit.protocol import BUSY, INVALID
+from orbit.protocol import (
+    AUTO_DONE,
+    AUTO_NOTHING_LANDED,
+    AUTO_PHASE_CAP,
+    AUTO_PLANNED_NOTHING,
+    BUSY,
+    INVALID,
+    ActivateSession,
+    AutoOutcome,
+    NewSession,
+    SessionSummary,
+    WorkspaceEntry,
+)
 from orbit.protocol.batches import (
     BatchSpec,
+    BatchState,
     BatchSummary,
     RepoProgress,
     RepoState,
+    StageSpec,
     find_spec_problems,
 )
 
 LOCAL_BATCHES = "A local orbit works on one repository; run orbit serve to run batches."
 """Why a local orbit refuses batches."""
+
+OWNED = "another orbit owns it"
+SESSION_BUSY = "the open session is busy"
+NOT_REPOSITORY = "not a git repository"
+NOT_SERVED = "its workspace isn't served"
+"""The reasons a repository waits, or fails or is stuck, that the runner finds itself."""
+
+IN_FLIGHT: frozenset[RepoState] = frozenset({"cloning", "waiting", "running"})
+"""The repository states that take one of a batch's ``parallel`` places."""
+
+SETTLED: frozenset[RepoState] = frozenset({"done", "stuck", "failed"})
+"""The repository states a batch is finished with, once every repository is in one."""
+
+_OUTCOMES: Mapping[AutoOutcome, str] = {
+    AUTO_PHASE_CAP: "auto reached its phase cap without a message from you",
+    AUTO_NOTHING_LANDED: "a phase landed nothing",
+    AUTO_PLANNED_NOTHING: "the planner planned nothing more",
+}
+"""The words for each way auto stops short of a stage's goal."""
 
 
 def check_batch_path(path: str, *, absolute: bool) -> None:
@@ -51,6 +88,208 @@ def put_batch(kept: Sequence[BatchSummary], batch: BatchSummary) -> tuple[BatchS
     if not any(other.name == batch.name for other in kept):
         return (*kept, batch)
     return tuple(batch if other.name == batch.name else other for other in kept)
+
+
+def name_batch_session(name: str) -> str:
+    """The name of the session the batch ``name`` runs in, in each of its repositories."""
+    return f"batch: {name}"
+
+
+def word_stage_message(stage: StageSpec) -> str:
+    """The message the planner of a repository's batch session is given for ``stage``: its goal,
+    then its definition of done."""
+    return f"{stage.goal}\n\nDefinition of done: {stage.done}"
+
+
+def word_outcome(outcome: AutoOutcome) -> str:
+    """Why a repository is stuck after auto ended a stage with ``outcome``, in words."""
+    return _OUTCOMES.get(outcome, f"auto stopped: {outcome}")
+
+
+def pick_starts(batch: BatchSummary, starting: Collection[str]) -> tuple[RepoProgress, ...]:
+    """``batch``'s queued repositories to start now, besides those whose entries are ``starting``
+    already: as many as its ``parallel`` places left free by those in flight or starting, none
+    unless it's running. The line is those picked up again after being stuck, queued past their
+    first stage, then the rest, each in list order."""
+    if batch.state != "running":
+        return ()
+    line = sorted(_list_queued(batch, starting), key=lambda repo: repo.stage == 0)
+    return tuple(line[: max(batch.spec.parallel - _count_taken(batch, starting), 0)])
+
+
+def _count_taken(batch: BatchSummary, starting: Collection[str]) -> int:
+    """How many of ``batch``'s places its repositories in flight, or whose entries are
+    ``starting``, take."""
+    return sum(1 for repo in batch.repos if repo.state in IN_FLIGHT or repo.repo in starting)
+
+
+def _list_queued(batch: BatchSummary, starting: Collection[str]) -> list[RepoProgress]:
+    """``batch``'s queued repositories but those whose entries are ``starting``, in list
+    order."""
+    return [repo for repo in batch.repos if repo.state == "queued" and repo.repo not in starting]
+
+
+def find_repo(batch: BatchSummary, entry: str) -> RepoProgress | None:
+    """How far ``batch`` has got in the repository ``entry``, if it lists it."""
+    return next((repo for repo in batch.repos if repo.repo == entry), None)
+
+
+def put_repo(batch: BatchSummary, progress: RepoProgress) -> BatchSummary:
+    """``batch`` with the repository ``progress`` names as ``progress`` says, finished once every
+    repository is settled while it ran, and running again once one is no longer settled after
+    it finished."""
+    repos = tuple(progress if repo.repo == progress.repo else repo for repo in batch.repos)
+    state = _settle(batch.state, settled=all(repo.state in SETTLED for repo in repos))
+    return batch.model_copy(update={"repos": repos, "state": state})
+
+
+def _settle(state: BatchState, *, settled: bool) -> BatchState:
+    """The state of a batch in ``state`` once its repositories are all ``settled``, or not."""
+    if settled and state == "running":
+        return "finished"
+    if not settled and state == "finished":
+        return "running"
+    return state
+
+
+def mark_cloning(progress: RepoProgress) -> RepoProgress:
+    """``progress`` as its repository's URL is cloned."""
+    return progress.model_copy(update={"state": "cloning", "reason": ""})
+
+
+def mark_served(progress: RepoProgress, workspace_id: str, *, added: bool) -> RepoProgress:
+    """``progress`` once its repository is served as ``workspace_id``, the batch having
+    ``added`` it, or having added it before."""
+    return progress.model_copy(
+        update={"workspace_id": workspace_id, "added": progress.added or added}
+    )
+
+
+def mark_failed(progress: RepoProgress, reason: str) -> RepoProgress:
+    """``progress`` once its repository can't run, for ``reason``."""
+    return progress.model_copy(update={"state": "failed", "reason": reason})
+
+
+def mark_waiting(progress: RepoProgress, reason: str) -> RepoProgress:
+    """``progress`` while its repository waits, for ``reason``, to open its batch session."""
+    return progress.model_copy(update={"state": "waiting", "reason": reason})
+
+
+def mark_stuck(progress: RepoProgress, reason: str) -> RepoProgress:
+    """``progress`` once its repository's stage stopped short of its goal, for ``reason``."""
+    return progress.model_copy(update={"state": "stuck", "reason": reason})
+
+
+def mark_running(progress: RepoProgress) -> RepoProgress:
+    """``progress`` once its repository's planner is given its stage."""
+    return progress.model_copy(update={"state": "running", "reason": ""})
+
+
+def end_stage(
+    progress: RepoProgress, outcome: AutoOutcome, phases: int, stages: int
+) -> RepoProgress:
+    """``progress`` once auto ended its stage's goal with ``outcome`` after ``phases`` phases, in
+    a batch of ``stages`` stages. Running, ``done`` runs the next stage, from its first phase,
+    or makes it done after the last, and any other outcome makes it stuck, saying why. Stuck,
+    ``done`` queues it at the next stage, or makes it done after the last. In any other state,
+    nothing changes."""
+    if progress.state not in ("running", "stuck"):
+        return progress
+    if outcome != AUTO_DONE:
+        return mark_stuck(progress, word_outcome(outcome)).model_copy(update={"phase": phases})
+    if progress.stage + 1 >= stages:
+        return progress.model_copy(update={"state": "done", "reason": "", "phase": phases})
+    state: RepoState = "running" if progress.state == "running" else "queued"
+    return progress.model_copy(
+        update={"state": state, "reason": "", "stage": progress.stage + 1, "phase": 0}
+    )
+
+
+def move_repo(
+    batch: BatchSummary, entry: str, change: Callable[[RepoProgress], RepoProgress]
+) -> BatchSummary:
+    """``batch`` with the repository ``entry`` as ``change`` makes it, as :func:`put_repo` puts
+    it; ``batch`` as it is if it doesn't list ``entry``."""
+    progress = find_repo(batch, entry)
+    return batch if progress is None else put_repo(batch, change(progress))
+
+
+@dataclass(frozen=True)
+class Hold:
+    """A repository can't open its batch session now: it goes to ``state`` for ``reason``."""
+
+    state: Literal["waiting", "stuck"]
+    reason: str
+
+
+@dataclass(frozen=True)
+class Open:
+    """A repository opens its batch session: attached to the workspace's open ``session``, it
+    sends ``switch``, if any, to make its batch session the open one."""
+
+    session: str
+    switch: ActivateSession | NewSession | None
+
+
+def choose_opening(workspace: WorkspaceEntry | None, batch: str) -> Hold | Open:
+    """How a repository of the batch ``batch`` served as ``workspace``, none once it isn't
+    served, opens its batch session: it waits while another orbit owns the workspace or its open
+    session, another, runs work; its batch session open already, it's attached to; else the
+    saved one is activated, or a new one made."""
+    if workspace is None:
+        return Hold("stuck", NOT_SERVED)
+    if workspace.read_only:
+        return Hold("waiting", OWNED)
+    return _choose_session_opening(workspace, name_batch_session(batch))
+
+
+def _choose_session_opening(workspace: WorkspaceEntry, name: str) -> Hold | Open:
+    """How the session ``name`` is opened in ``workspace``, as :func:`choose_opening` says, once
+    no other orbit owns it."""
+    current = find_open_session(workspace)
+    if current is not None and current.name == name:
+        return Open(current.id, None)
+    if current is None or current.state == "running":
+        return Hold("waiting", SESSION_BUSY)
+    return Open(current.id, _pick_switch(workspace, name))
+
+
+def _pick_switch(workspace: WorkspaceEntry, name: str) -> ActivateSession | NewSession:
+    """What makes the session ``name`` the open one in ``workspace``: activating the saved one,
+    if there is one, else making it."""
+    saved = next((session for session in workspace.sessions if session.name == name), None)
+    return NewSession(name=name) if saved is None else ActivateSession(session=saved.id)
+
+
+def hold_repo(progress: RepoProgress, hold: Hold) -> RepoProgress:
+    """``progress`` as ``hold`` says, waiting or stuck for its reason."""
+    mark = mark_waiting if hold.state == "waiting" else mark_stuck
+    return mark(progress, hold.reason)
+
+
+def refuse_opening(progress: RepoProgress, code: str, reason: str) -> RepoProgress:
+    """``progress`` once the host refused, coded ``code``, to open its batch session, saying
+    ``reason``: waiting while the open session is busy, else stuck for that reason."""
+    if code == BUSY:
+        return mark_waiting(progress, SESSION_BUSY)
+    return mark_stuck(progress, reason)
+
+
+def find_open_session(workspace: WorkspaceEntry) -> SessionSummary | None:
+    """The open session of ``workspace``, if the catalog marks one."""
+    return next((session for session in workspace.sessions if session.active), None)
+
+
+def find_workspace(
+    workspaces: Sequence[WorkspaceEntry], workspace_id: str
+) -> WorkspaceEntry | None:
+    """The workspace among ``workspaces`` whose id is ``workspace_id``, if any."""
+    return next((entry for entry in workspaces if entry.id == workspace_id), None)
+
+
+def find_served(workspaces: Sequence[WorkspaceEntry], path: str) -> str | None:
+    """The id of the workspace among ``workspaces`` served at ``path``, if any."""
+    return next((entry.id for entry in workspaces if entry.path == path), None)
 
 
 def _check_new_batch(

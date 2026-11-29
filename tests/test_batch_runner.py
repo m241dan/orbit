@@ -1,0 +1,396 @@
+"""Running a batch on a control plane: its repositories served as their turns come, at most
+``parallel`` at once, each stage given to the planner of its ``batch: <name>`` session at the
+``auto`` depth and moved on as auto ends, and the batch finished once each is settled."""
+
+import asyncio
+from datetime import UTC, datetime
+
+import pytest
+
+from orbit.agent import WorkspaceOwner
+from orbit.agent.application.batches import STAGE_SPAN
+from orbit.agent.domain.batch_file import PathFacts
+from orbit.agent.domain.batches import NOT_REPOSITORY, NOT_SERVED, OWNED, SESSION_BUSY
+from orbit.agent.domain.sessions import SessionRecord
+from orbit.agent.domain.workspaces import PathKind
+from orbit.protocol import PLANNER, SendMessage, TurnEndReason
+from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
+from tests.agent_fakes import HELLO, Call, attach_to
+from tests.batch_fakes import STAGES
+from tests.batch_runner_fakes import AgentSource, Running, batch_host
+from tests.connection_helpers import say
+from tests.plane_fakes import FakeSource
+from tests.telemetry_helpers import Traced
+
+WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
+
+
+def spec(*repos: str, parallel: int = 4, stages: int = 2) -> BatchSpec:
+    """The batch ``bug-sweep`` over ``repos``, ``parallel`` at once, in the first ``stages`` of
+    :data:`STAGES`."""
+    return BatchSpec(name="bug-sweep", repos=repos, parallel=parallel, stages=STAGES[:stages])
+
+
+def repo(batch: BatchSummary, entry: str) -> RepoProgress:
+    return next(progress for progress in batch.repos if progress.repo == entry)
+
+
+def states(batch: BatchSummary) -> list[str]:
+    return [progress.state for progress in batch.repos]
+
+
+def message(index: int) -> str:
+    """What the planner is given for stage ``index`` of :data:`STAGES`."""
+    stage = STAGES[index]
+    return f"{stage.goal}\n\nDefinition of done: {stage.done}"
+
+
+async def test_at_most_parallel_repositories_start_and_the_next_starts_once_one_is_done() -> None:
+    running = Running(AgentSource())
+    await running.begin()
+    await running.start(spec("/src/one", "/src/two", "/src/three", parallel=2, stages=1))
+
+    first = await running.until(lambda batch: states(batch) == ["running", "running", "queued"])
+    await running.end_auto("one")
+    after = await running.until(lambda batch: repo(batch, "/src/three").state == "running")
+    await running.close()
+
+    assert states(first) == ["running", "running", "queued"]
+    assert states(after) == ["done", "running", "running"]
+    assert "three" not in running.source.opened[:2]
+
+
+async def test_a_repository_not_served_is_added_and_one_served_already_is_not() -> None:
+    served, _ = batch_host("two")
+    running = Running(AgentSource(), hosts=(served,))
+    await running.begin()
+    await running.start(spec("/src/one", "/src/two"))
+
+    batch = await running.until(lambda batch: states(batch) == ["running", "running"])
+    await running.close()
+
+    assert [(each.workspace_id, each.added) for each in batch.repos] == [
+        ("one", True),
+        ("two", False),
+    ]
+    assert running.source.opened == ["/src/one"]
+
+
+async def test_the_batch_session_is_named_set_to_auto_and_its_planner_given_the_stage() -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    entry = await running.entry("one")
+    snapshot = await running.snapshot("one")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+    await running.close()
+
+    assert snapshot.session.name == "batch: bug-sweep"
+    assert snapshot.planner_depth == "auto"
+    assert [session.name for session in entry.sessions if session.active] == ["batch: bug-sweep"]
+    launch = source.launchers["one"].launches[0]
+    assert message(0) in launch.prompt
+    assert launch.session_id == snapshot.session.id
+
+
+async def _launched(source: AgentSource, workspace_id: str, count: int = 1) -> None:
+    """Wait until the planner of ``workspace_id`` was launched ``count`` times."""
+    while len(source.launchers[workspace_id].launches) < count:
+        await asyncio.sleep(0.01)  # fixed wait: polls the launcher, which tells no one.
+
+
+async def test_a_workspace_with_the_batch_session_saved_reopens_it() -> None:
+    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
+    host, _ = batch_host("one", saved=(saved,))
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    entry = await running.entry("one")
+    await running.close()
+
+    names = [session.name for session in entry.sessions]
+    assert names.count("batch: bug-sweep") == 1
+    assert [session.id for session in entry.sessions if session.active] == ["saved"]
+
+
+async def test_a_busy_open_session_has_the_repository_wait_until_it_is_idle() -> None:
+    host, launcher = batch_host("one")
+    gate = asyncio.Event()
+
+    async def busy(call: Call) -> TurnEndReason:
+        await gate.wait()
+        return "completed"
+
+    launcher.planner_turns = [busy, *launcher.planner_turns]
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "plan", SendMessage(agent=PLANNER, text="Look around."))
+
+    await running.start(spec("/src/one"))
+    waiting = await running.until(lambda batch: batch.repos[0].state == "waiting")
+    gate.set()
+    started = await running.until(lambda batch: batch.repos[0].state == "running")
+    await user.close()
+    await running.close()
+
+    assert waiting.repos[0].reason == SESSION_BUSY
+    assert started.repos[0].reason == ""
+
+
+async def test_a_workspace_another_orbit_owns_has_the_repository_wait() -> None:
+    host, _ = batch_host("one", owner=WorkspaceOwner(pid=42))
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    await running.start(spec("/src/one", "/src/two"))
+
+    batch = await running.until(lambda batch: states(batch) == ["waiting", "running"])
+    await running.close()
+
+    assert batch.repos[0].reason == OWNED
+
+
+async def test_a_stage_done_gives_the_planner_the_next_and_the_last_done_makes_it_done() -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+    await running.end_auto("one", phases=3)
+    second = await running.until(lambda batch: batch.repos[0].stage == 1)
+    await asyncio.wait_for(_launched(source, "one", 2), 5)
+    await running.end_auto("one", phases=2)
+    done = await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    assert (second.repos[0].state, second.repos[0].phase) == ("running", 0)
+    assert message(1) in source.launchers["one"].launches[1].prompt
+    assert (done.repos[0].state, done.repos[0].stage, done.repos[0].phase) == ("done", 1, 2)
+
+
+async def test_a_stuck_repository_frees_its_place_and_goes_first_once_its_stage_is_done() -> None:
+    running = Running(AgentSource())
+    await running.begin()
+    await running.start(spec("/src/one", "/src/two", "/src/three", parallel=1))
+
+    await running.until(lambda batch: states(batch) == ["running", "queued", "queued"])
+    await running.end_auto("one", "nothing_landed", phases=2)
+    stuck = await running.until(lambda batch: repo(batch, "/src/two").state == "running")
+    await running.end_auto("one")
+    picked = await running.until(lambda batch: repo(batch, "/src/one").state == "queued")
+    await running.end_auto("two", "planned_nothing")
+    moved = await running.until(lambda batch: repo(batch, "/src/one").state == "running")
+    await running.close()
+
+    assert (repo(stuck, "/src/one").state, repo(stuck, "/src/one").reason) == (
+        "stuck",
+        "a phase landed nothing",
+    )
+    assert repo(picked, "/src/one").stage == 1
+    assert states(moved) == ["running", "stuck", "queued"]
+    assert repo(moved, "/src/two").reason == "the planner planned nothing more"
+
+
+async def test_a_finished_batch_runs_again_once_a_stuck_repository_is_picked_up() -> None:
+    running = Running(AgentSource())
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.end_auto("one", "phase_cap")
+    finished = await running.until(lambda batch: batch.state == "finished")
+    await running.end_auto("one")
+    again = await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.close()
+
+    assert finished.repos[0].state == "stuck"
+    assert (again.state, again.repos[0].stage) == ("running", 1)
+
+
+async def test_a_failed_clone_a_missing_path_and_a_plain_directory_fail_and_the_others_run() -> (
+    None
+):
+    source = AgentSource()
+    source.clone_fails = "Couldn't clone https://example.com/bad.git: not found"
+    source.kinds["/src/gone"] = PathKind.MISSING
+    source.facts["/src/plain"] = PathFacts(kind="not_repository", resolved="/src/plain")
+    running = Running(source)
+    await running.begin()
+    entries = ("https://example.com/bad.git", "/src/gone", "/src/plain", "/src/one")
+    await running.start(spec(*entries))
+
+    batch = await running.until(lambda batch: states(batch) == [*["failed"] * 3, "running"])
+    await running.close()
+
+    assert [(each.state, each.reason) for each in batch.repos[:3]] == [
+        ("failed", "Couldn't clone https://example.com/bad.git: not found"),
+        ("failed", "Can't add /src/gone: there's nothing there."),
+        ("failed", NOT_REPOSITORY),
+    ]
+    assert batch.repos[2].added
+
+
+async def test_a_repository_cloned_is_added_and_runs() -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("https://example.com/three.git"))
+
+    cloning = await running.until(lambda batch: batch.repos[0].state == "cloning")
+    batch = await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.close()
+
+    assert cloning.repos[0].workspace_id is None
+    assert (batch.repos[0].workspace_id, batch.repos[0].added) == ("three.git", True)
+
+
+async def test_every_change_is_saved_and_told_until_the_batch_is_finished() -> None:
+    source = AgentSource()
+    source.kinds["/src/gone"] = PathKind.MISSING
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one", "/src/two", "/src/gone", stages=1))
+
+    await running.until(lambda batch: states(batch) == ["running", "running", "failed"])
+    await running.end_auto("one")
+    await running.end_auto("two", "nothing_landed")
+    finished = await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    assert states(finished) == ["done", "stuck", "failed"]
+    assert running.store.kept["bug-sweep"] == finished
+    assert len(running.seen) == len({batch.model_dump_json() for batch in running.seen})
+
+
+async def test_a_host_refusing_the_stage_has_the_repository_stuck_saying_why() -> None:
+    running = Running(FakeSource())
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    batch = await running.until(lambda batch: batch.repos[0].state == "stuck")
+    await running.close()
+
+    assert batch.repos[0].reason == "Planning needs agents and a planner role."
+    assert batch.state == "finished"
+
+
+async def test_a_batch_session_that_cannot_be_reopened_has_the_repository_stuck() -> None:
+    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
+    host, _ = batch_host("one", saved=(saved,), elsewhere=frozenset({"saved"}))
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    batch = await running.until(lambda batch: batch.repos[0].state == "stuck")
+    await running.close()
+
+    assert batch.repos[0].reason == "Can't open \"batch: bug-sweep\": it's open in another orbit."
+
+
+async def test_a_store_failing_as_a_repository_starts_is_logged_and_it_starts_later(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    running = Running(AgentSource())
+    await running.begin()
+    await running.start(spec("/src/one"))
+    running.store.save_fails = "disk I/O error"
+    await asyncio.wait_for(_logged(caplog, "Couldn't start a batch's repository"), 5)
+
+    running.store.save_fails = None
+    await running.start(spec("/src/two").model_copy(update={"name": "nightly"}))
+    batch = await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.close()
+
+    assert batch.repos[0].workspace_id == "one"
+
+
+async def test_a_store_failing_as_a_stage_ends_is_logged_and_the_next_end_moves_it_on(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one", stages=1))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+
+    running.store.save_fails = "disk I/O error"
+    await running.end_auto("one")
+    await asyncio.wait_for(_logged(caplog, "Couldn't move the batches on"), 5)
+    running.store.save_fails = None
+    await running.end_auto("one")
+    batch = await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    assert batch.repos[0].state == "done"
+
+
+async def _logged(caplog: pytest.LogCaptureFixture, message: str) -> None:
+    """Wait until ``message`` is logged."""
+    while message not in caplog.messages:
+        await asyncio.sleep(0.01)  # fixed wait: polls the log, which tells no one.
+
+
+async def test_each_stage_run_is_recorded_in_a_span_with_its_outcome() -> None:
+    traced = Traced()
+    source = AgentSource()
+    running = Running(source, telemetry=traced.telemetry)
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+    await running.end_auto("one")
+    await running.until(lambda batch: batch.repos[0].stage == 1)
+    await asyncio.wait_for(_launched(source, "one", 2), 5)
+    await running.end_auto("one", "nothing_landed")
+    await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    spans = traced.spans(STAGE_SPAN)
+    assert [dict(span.attributes or {}) for span in spans] == [
+        {
+            "orbit.batch.name": "bug-sweep",
+            "orbit.workspace.id": "one",
+            "orbit.batch.stage": stage,
+            "orbit.batch.outcome": outcome,
+        }
+        for stage, outcome in ((0, "done"), (1, "nothing_landed"))
+    ]
+    assert all(span.parent is None for span in spans)
+
+
+async def test_a_stage_span_left_running_ends_as_the_plane_closes() -> None:
+    traced = Traced()
+    source = AgentSource()
+    running = Running(source, telemetry=traced.telemetry)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.close()
+
+    spans = traced.spans(STAGE_SPAN)
+    assert len(spans) == 1
+    assert "orbit.batch.outcome" not in (spans[0].attributes or {})
+
+
+async def test_a_path_served_somewhere_the_catalog_doesnt_list_fails() -> None:
+    source = AgentSource()
+    source.facts["/src/one"] = PathFacts(kind="repository", resolved="/elsewhere/one")
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    batch = await running.until(lambda batch: batch.repos[0].state == "failed")
+    await running.close()
+
+    assert (batch.repos[0].reason, batch.repos[0].workspace_id) == (NOT_SERVED, None)

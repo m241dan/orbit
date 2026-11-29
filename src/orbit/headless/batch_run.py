@@ -1,20 +1,31 @@
-"""Starting a batch on a control plane, and reading the batches it keeps, as ``orbit batch start``
-and ``orbit batch status`` do: greeting it, then sending ``StartBatch`` or reading the
-``Catalog``."""
+"""Starting a batch on a control plane, reading the batches it keeps and following one, as
+``orbit batch start`` and ``orbit batch status`` do: greeting it, then sending ``StartBatch`` or
+reading the ``Catalog``, and, following, saying each change to the batch until it finishes."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from functools import partial
 
 from orbit.execution.cancelling import stop_all
 from orbit.headless.batch_progress import (
     HELLO_ID,
     START_ID,
     Failed,
+    Finished,
     Item,
     Started,
     pick_answer,
     pick_catalog,
+    pick_change,
     pick_item,
+)
+from orbit.headless.batch_status import (
+    find_batch,
+    word_batch_detail,
+    word_changes,
+    word_finished,
+    word_started,
+    word_unknown_batch,
 )
 from orbit.headless.overview_run import Connection, pump_events
 from orbit.protocol import (
@@ -56,6 +67,70 @@ async def read_batches(
         return catalog if isinstance(catalog, Failed) else catalog.batches
 
     return await _exchange(connection, link, client, ask)
+
+
+type Say = Callable[[str], None]
+"""Prints a line."""
+
+
+async def start_and_follow(
+    connection: Connection, link: Link | None, client: str, spec: BatchSpec, say: Say
+) -> Finished | Failed:
+    """Whether the batch ``spec``, started on the control plane ``connection`` reaches, told how
+    its ``link`` stands, if it has one, greeting it as ``client``, finished, saying with ``say``
+    that it started, then each change to it, as :func:`follow` does, or why it failed."""
+
+    async def ask(items: asyncio.Queue[Item]) -> Finished | Failed:
+        greeted = await _wait_for(items, pick_catalog)
+        if isinstance(greeted, Failed):
+            return greeted
+        await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
+        started = await _wait_for(items, pick_answer)
+        if isinstance(started, Failed):
+            return started
+        say(word_started(spec.name, len(spec.repos)))
+        return await follow(items, spec.name, None, say)
+
+    return await _exchange(connection, link, client, ask)
+
+
+async def read_and_follow(
+    connection: Connection, link: Link | None, client: str, name: str, say: Say
+) -> Finished | Failed:
+    """Whether the batch ``name`` the control plane ``connection`` reaches keeps, told how its
+    ``link`` stands, if it has one, greeting it as ``client``, finished, saying with ``say`` its
+    line and each of its repositories', then each change to it, as :func:`follow` does, or why it
+    failed, as when there's no batch ``name``."""
+
+    async def ask(items: asyncio.Queue[Item]) -> Finished | Failed:
+        catalog = await _wait_for(items, pick_catalog)
+        if isinstance(catalog, Failed):
+            return catalog
+        batch = find_batch(catalog.batches, name)
+        if batch is None:
+            return Failed(word_unknown_batch(name))
+        for line in word_batch_detail(batch):
+            say(line)
+        return await follow(items, name, batch, say)
+
+    return await _exchange(connection, link, client, ask)
+
+
+async def follow(
+    items: asyncio.Queue[Item], name: str, last: BatchSummary | None, say: Say
+) -> Finished | Failed:
+    """Say with ``say`` a line for each repository of the batch ``name`` that changes, from
+    ``last``, as the batches told in ``items`` change, until it's finished, then the line saying
+    so; or why it can't be followed, as the link or the events ended, or the batch is gone."""
+    while last is None or last.state != "finished":
+        batch = await _wait_for(items, partial(pick_change, name=name))
+        if isinstance(batch, Failed):
+            return batch
+        for line in word_changes(last, batch):
+            say(line)
+        last = batch
+    say(word_finished(last))
+    return Finished()
 
 
 async def _exchange[T](

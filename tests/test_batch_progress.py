@@ -1,5 +1,6 @@
 """What ``orbit batch`` makes of the control plane's events: the catalog its greeting waits for,
-the answer to its ``StartBatch``, refusals of its own commands only, and links failing for good."""
+the answer to its ``StartBatch``, refusals of its own commands only, the changes to a batch it
+follows, and links failing for good."""
 
 from orbit.headless.batch_progress import (
     CLOSED,
@@ -10,12 +11,14 @@ from orbit.headless.batch_progress import (
     fail_link,
     pick_answer,
     pick_catalog,
+    pick_change,
     pick_item,
     pick_refusal,
 )
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
+    BatchesChanged,
     CommandAccepted,
     CommandRefused,
     Connected,
@@ -24,6 +27,7 @@ from orbit.protocol import (
     TokenRefused,
     Welcome,
 )
+from tests.batch_fakes import progress, summary
 from tests.overview_fakes import catalog
 
 
@@ -91,3 +95,10 @@ def test_an_event_is_what_the_pick_makes_of_it() -> None:
 def test_a_link_moving_is_what_its_failure_makes_of_it() -> None:
     assert pick_item(TokenRefused(message="Turned away."), pick_answer) == Failed("Turned away.")
     assert pick_item(Reconnecting(url="wss://orbit", since=0.0), pick_answer) is None
+
+
+def test_a_change_is_picked_only_from_the_batches_changing() -> None:
+    kept = summary("bug-sweep", progress("/code/one"))
+    assert pick_change(BatchesChanged(batches=(kept,)), "bug-sweep") == kept
+    assert pick_change(BatchesChanged(batches=(kept,)), "nope") == Failed("No batch named nope.")
+    assert pick_change(catalog(), "bug-sweep") is None

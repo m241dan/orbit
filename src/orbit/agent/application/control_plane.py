@@ -5,7 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 
-from orbit.agent.application.batches import Batches
+from orbit.agent.application.batches import Batches, BatchRunner
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.closing import close_all
@@ -215,7 +215,9 @@ class ControlPlane:
     Given the ``workspaces`` source and the ``batches`` store, ``StartBatch``, from any connection
     welcomed, attached or not, keeps the batch it starts in the store, as :class:`Batches` does,
     followed by ``BatchesChanged`` to every connection welcomed; the ``Catalog`` lists the
-    batches kept. Without either, as for a local orbit, it's refused as ``invalid``.
+    batches kept. Without either, as for a local orbit, it's refused as ``invalid``. From
+    :meth:`start` on, a :class:`BatchRunner` runs the batches kept, driving the hosts through
+    connections of its own and hearing every host's events.
 
     Given ``browsing``, ``ListDirectory``, from any connection welcomed, is answered to that
     connection alone with the listing of a directory on the server's host, each directory a
@@ -284,6 +286,7 @@ class ControlPlane:
         self._closing = False
         self._served_set = None if workspaces is None else ServedSet(self._served_parts(workspaces))
         self._batches = self._make_batches(workspaces, parts.batches)
+        self._runner = self._make_runner(workspaces, parts.telemetry)
 
     def _make_batches(
         self, workspaces: WorkspaceSource | None, store: BatchStore | None
@@ -294,6 +297,15 @@ class ControlPlane:
         if workspaces is None or store is None:
             return None
         return Batches(store, workspaces, self._browsing, self._events.announce)
+
+    def _make_runner(
+        self, workspaces: WorkspaceSource | None, telemetry: Telemetry
+    ) -> BatchRunner | None:
+        """What runs the batches kept, reading paths from ``workspaces`` and tracing with
+        ``telemetry``; none without batches, as for a local orbit."""
+        if self._batches is None or workspaces is None:
+            return None
+        return BatchRunner(self._batches, self.connect, workspaces, telemetry)
 
     def _served_parts(self, workspaces: WorkspaceSource) -> ServedParts:
         """What the served set adds workspaces from ``workspaces`` and removes them with."""
@@ -550,9 +562,10 @@ class ControlPlane:
     async def _start_batch(self, command: StartBatch) -> None:
         """Start the batch ``command`` describes, as :class:`Batches` does; refused without a
         source of workspaces or a batch store, as for a local orbit."""
-        if self._batches is None:
+        if self._batches is None or self._runner is None:
             raise Refused(INVALID, LOCAL_BATCHES)
         await self._batches.start(command.spec)
+        self._runner.wake()
 
     async def _list(self, command: ListDirectory, connection: SessionConnection) -> None:
         """Send ``connection`` alone the listing of the directory ``command`` names; refused
@@ -576,10 +589,12 @@ class ControlPlane:
 
     async def start(self) -> None:
         """Start serving the hosts this was built with, as :meth:`_begin` does, one by one, with
-        no frontend connected; raises what opening a session raises, such as ``RuntimeError``
-        when a store fails."""
+        no frontend connected, then running the batches kept, if there are any; raises what
+        opening a session raises, such as ``RuntimeError`` when a store fails."""
         for host in self.hosts:
             await self._begin(host)
+        if self._runner is not None:
+            self._runner.start()
 
     async def _begin(self, host: WorkspaceHost) -> None:
         """Have ``host`` open its most recently active session, then serve it and start its
@@ -668,10 +683,13 @@ class ControlPlane:
     def _deliver(self, host: WorkspaceHost, envelope: EventEnvelope) -> None:
         """Pass ``envelope``, just published by ``host``, to the connections attached to its
         workspace it's for, and the agents it starts or ends to the control-plane stream, then
-        have ``host`` publish its open session's state if that changed."""
+        have ``host`` publish its open session's state if that changed; the batch runner, if there
+        is one, hears it too."""
         self._nudge_usage(envelope.payload)
         host.connections.deliver(envelope)
         self._stream.observe(host.workspace_id, envelope)
+        if self._runner is not None:
+            self._runner.observe(host.workspace_id, envelope)
         host.check_state()
 
     def _start_background(self, host: WorkspaceHost) -> None:
@@ -694,14 +712,21 @@ class ControlPlane:
         return self._usage.latest if self._usage else None
 
     async def close(self) -> None:
-        """Stop the clones under way, each removing what it cloned, then the usage monitor, if
-        there is one, and the reading of the usage totals, then close every host, which ends the
-        streams of the connections attached to its workspace, then end the others', then reserve
-        in the mark, if there is one, the ``seq`` still to be reserved; each is closed even if
-        stopping one before it fails or the close is cancelled, as :func:`close_all` does."""
+        """Stop running the batches, then the clones under way, each removing what it cloned,
+        then the usage monitor, if there is one, and the reading of the usage totals, then close
+        every host, which ends the streams of the connections attached to its workspace, then end
+        the others', then reserve in the mark, if there is one, the ``seq`` still to be reserved;
+        each is closed even if stopping one before it fails or the close is cancelled, as
+        :func:`close_all` does."""
         self._closing = True
-        # A clone being served waits for the lock the rest take, so the clones stop first.
-        await close_all([self._clones.close, self._close_served])
+        # The batch runner drives the hosts, so it stops before them; a clone being served waits
+        # for the lock the rest take, so the clones stop first.
+        await close_all([self._close_runner, self._clones.close, self._close_served])
+
+    async def _close_runner(self) -> None:
+        """Stop running the batches, if there are any."""
+        if self._runner is not None:
+            await self._runner.close()
 
     async def _close_served(self) -> None:
         """Close each of :meth:`_stops`, as :meth:`close` says, once no workspace is being

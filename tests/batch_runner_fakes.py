@@ -1,0 +1,164 @@
+"""A control plane running batches over workspaces a fake source serves, each with agents whose
+planner answers every message, and the helpers that watch the batches move."""
+
+import asyncio
+import itertools
+from collections.abc import Callable
+
+from orbit.agent import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
+from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.domain.sessions import SessionRecord
+from orbit.protocol import (
+    AutoEnded,
+    BatchesChanged,
+    Catalog,
+    Snapshot,
+    StartBatch,
+    WorkspaceEntry,
+)
+from orbit.protocol.batches import BatchSpec, BatchSummary
+from orbit.tracing import NoTelemetry, Telemetry
+from tests.agent_fakes import (
+    HELLO,
+    FakeStore,
+    ScriptedLauncher,
+    Ticks,
+    agents_for,
+    attach_to,
+    chats,
+)
+from tests.batch_fakes import FakeBatchStore
+from tests.connection_helpers import say, taken
+from tests.plane_fakes import FakeSource, payloads, welcomed
+
+TURNS = 10
+"""How many planner turns each workspace's planner answers."""
+
+
+def batch_host(
+    name: str,
+    owner: WorkspaceOwner | None = None,
+    saved: tuple[SessionRecord, ...] = (),
+    elsewhere: frozenset[str] = frozenset(),
+) -> tuple[WorkspaceHost, ScriptedLauncher]:
+    """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, with agents
+    whose planner answers :data:`TURNS` messages, its sessions numbered ``<name>-1``,
+    ``<name>-2`` and so on and kept in a store of its own holding the sessions ``saved``,
+    those ``elsewhere`` open in another orbit, read-only if another ``owner`` owns it,
+    and its launcher."""
+    agents, launcher = agents_for(root=f"/src/{name}", tokens=f"{name}-token")
+    launcher.planner_turns = [chats] * TURNS
+    numbers = itertools.count(1)
+    store = FakeStore()
+    store.saved.extend(saved)
+    store.elsewhere.update(elsewhere)
+    host = WorkspaceHost(
+        HostParts(
+            agents=agents,
+            workspace=f"/src/{name}",
+            workspace_id=name,
+            new_id=lambda: f"{name}-{next(numbers)}",
+            owner=owner,
+            store=store,
+            clock=Ticks(),
+        )
+    )
+    return host, launcher
+
+
+class AgentSource(FakeSource):
+    """A :class:`FakeSource` whose workspaces are :func:`batch_host`\\ s, each launcher noted by
+    its workspace id in ``launchers``."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.launchers: dict[str, ScriptedLauncher] = {}
+
+    def make(self, name: str) -> WorkspaceHost:
+        host, launcher = batch_host(name)
+        self.launchers[name] = launcher
+        return host
+
+
+class Running:
+    """A control plane keeping batches in ``store``, serving ``hosts`` and the workspaces
+    ``source`` adds, traced with ``telemetry``, if given, with a connection, once begun, that
+    hears every change to the batches, each noted in ``seen``."""
+
+    def __init__(
+        self,
+        source: FakeSource,
+        store: FakeBatchStore | None = None,
+        hosts: tuple[WorkspaceHost, ...] = (),
+        telemetry: Telemetry | None = None,
+    ) -> None:
+        self.source = source
+        self.store = store or FakeBatchStore()
+        parts = PlaneParts(batches=self.store, telemetry=telemetry or NoTelemetry())
+        self.plane = ControlPlane(hosts, workspaces=source, parts=parts)
+        self._watcher: SessionConnection | None = None
+        self.seen: list[BatchSummary] = []
+
+    async def begin(self) -> None:
+        """Start the control plane, running the batches kept, and greet the watcher."""
+        await self.plane.start()
+        self._watcher = await welcomed(self.plane)
+
+    @property
+    def watcher(self) -> SessionConnection:
+        assert self._watcher is not None, "Begun first."
+        return self._watcher
+
+    async def start(self, spec: BatchSpec) -> None:
+        """Start the batch ``spec``."""
+        await say(self.watcher, "start", StartBatch(spec=spec))
+
+    async def until(
+        self, done: Callable[[BatchSummary], bool], name: str = "bug-sweep"
+    ) -> BatchSummary:
+        """The batch ``name`` once a change to it is ``done``, each change within five
+        seconds."""
+        stream = self.watcher.events()
+        while True:
+            envelope = await asyncio.wait_for(anext(stream), 5)
+            event = envelope.payload
+            if isinstance(event, BatchesChanged):
+                batch = next(each for each in event.batches if each.name == name)
+                self.seen.append(batch)
+                if done(batch):
+                    return batch
+
+    def host(self, workspace_id: str) -> WorkspaceHost:
+        """The host serving ``workspace_id``."""
+        return next(host for host in self.plane.hosts if host.workspace_id == workspace_id)
+
+    async def end_auto(self, workspace_id: str, outcome: str = "done", phases: int = 1) -> None:
+        """Have the open session of ``workspace_id`` say auto ended its goal with ``outcome``
+        after ``phases`` phases."""
+        event = AutoEnded(outcome=outcome, phases=phases, summary="")
+        await self.host(workspace_id).outbox.put(event)
+
+    async def entry(self, workspace_id: str) -> WorkspaceEntry:
+        """The catalog's entry for ``workspace_id``, as a new connection is greeted with."""
+        connection = self.plane.connect()
+        await say(connection, "hello", HELLO)
+        catalog = payloads(taken(connection))[-1]
+        await connection.close()
+        assert isinstance(catalog, Catalog)
+        return next(entry for entry in catalog.workspaces if entry.id == workspace_id)
+
+    async def snapshot(self, workspace_id: str) -> Snapshot:
+        """The snapshot of the open session of ``workspace_id``, as a new connection attaching
+        is greeted with."""
+        connection = self.plane.connect()
+        await say(connection, "hello", HELLO)
+        await say(connection, "attach", attach_to(self.host(workspace_id)))
+        snapshot = next(
+            event for event in payloads(taken(connection)) if isinstance(event, Snapshot)
+        )
+        await connection.close()
+        return snapshot
+
+    async def close(self) -> None:
+        await self.plane.close()
