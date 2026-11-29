@@ -370,13 +370,14 @@ class Running:
 
     def _note(self, event: Event, name: str) -> BatchSummary | None:
         """The batch ``name`` as ``event`` changes it, noted in ``seen``, if it's a
-        ``BatchesChanged``; a ``BatchFinished`` is noted in ``finished``."""
+        ``BatchesChanged`` listing it; a ``BatchFinished`` is noted in ``finished``."""
         if isinstance(event, BatchFinished):
             self.finished.append(event)
         if not isinstance(event, BatchesChanged):
             return None
-        batch = next(each for each in event.batches if each.name == name)
-        self.seen.append(batch)
+        batch = next((each for each in event.batches if each.name == name), None)
+        if batch is not None:
+            self.seen.append(batch)
         return batch
 
     def hear_finished(self) -> list[BatchFinished]:

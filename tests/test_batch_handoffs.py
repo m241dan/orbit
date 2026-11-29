@@ -174,6 +174,38 @@ async def test_handoffs_wait_while_the_hub_is_busy_and_are_added_in_order_once_i
     assert landed.handoffs == HandoffCounts(landed=2)
 
 
+async def test_a_batch_waiting_on_a_hub_another_batch_runs_in_is_freed_once_it_goes_idle() -> None:
+    hub, hub_launcher = batch_host("hub")
+    gate = asyncio.Event()
+
+    async def held(call: Call) -> TurnEndReason:
+        await gate.wait()
+        return await claims_done(call)
+
+    hub_launcher.scripts = [held, claims_done]
+    source = AgentSource()
+    running = Running(source, hosts=(hub,))
+    await running.begin()
+    await running.start(hub_spec("/src/one", handoffs=(HANDOFF,)))
+    await started(running, source, "one")
+    await running.end_auto("one", summary="first")
+    await asyncio.wait_for(launched(hub_launcher), 5)
+    other = hub_spec("/src/two", handoffs=(HANDOFF,)).model_copy(update={"name": "other"})
+    await running.start(other)
+    await running.until(lambda batch: batch.repos[0].state == "running", "other")
+    await asyncio.wait_for(launched(source.launchers["two"]), 5)
+
+    await running.end_auto("two", summary="second")
+    waiting = await running.until(lambda batch: batch.handoffs.queued == 1, "other")
+    await quiet_within(0.5)
+    gate.set()
+    landed = await running.until(lambda batch: batch.handoffs.landed == 1, "other")
+    await running.close()
+
+    assert waiting.handoff_queue == ("Add /src/two at /src/two: second",)
+    assert landed.handoffs == HandoffCounts(landed=1)
+
+
 def busy_until(launcher: ScriptedLauncher, gate: asyncio.Event) -> None:
     """Have the first planner turn ``launcher`` runs wait for ``gate``."""
 
