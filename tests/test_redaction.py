@@ -39,6 +39,7 @@ PRIVATE_KEY = (
             '"Authorization: Bearer [redacted:bearer-token]", next',
         ),
         ("Authorization: Bearer abc;x", "Authorization: Bearer [redacted:bearer-token];x"),
+        ("Authorization: Bearer abc,x", "Authorization: Bearer [redacted:bearer-token],x"),
         (
             '{"Authorization": "Bearer eyJabc.def"}',
             '{"Authorization": "Bearer [redacted:bearer-token]"}',
@@ -80,6 +81,20 @@ def test_redact_text_replaces_each_secret_pattern_with_its_kind(text: str, expec
             "before [redacted:private-key]\n… 3 KB cut …\nend",
         ),
         ("-----BEGIN EC PRIVATE KEY-----", "[redacted:private-key]"),
+        (
+            "-----BEGIN PRIVATE KEY-----\r\nMIIEvQIBADANBgkq\r\nhkiG9w0BAQEFAASC\r\n"
+            "\r\nPlain prose.",
+            "[redacted:private-key]\r\n\r\nPlain prose.",
+        ),
+        (
+            "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n"
+            "DEK-Info: AES-128-CBC,AB12\nMIIEowIBAAKCAQEA\n\nPlain prose.",
+            "[redacted:private-key]\n\nPlain prose.",
+        ),
+        (
+            "-----BEGIN PRIVATE KEY-----  \nMIIEvQIB\tADANBgkq  \nhkiG9w0BAQEFAASC\n\nPlain prose.",
+            "[redacted:private-key]\n\nPlain prose.",
+        ),
     ],
 )
 def test_redact_text_redacts_a_private_key_without_its_end_line_to_the_end_of_its_body(
@@ -127,6 +142,9 @@ def test_redact_text_redacts_megabytes_of_unended_private_key_markers_quickly(
         "see risk-assessment-framework-v2",
         "task-management-service-api",
         "mask-rcnn-resnet50-fpn-coco",
+        "mask-ant-design-system",
+        "task-ant-runner",
+        "Xsk-abcdefghij0123456789",
         "a_sk-abcdefghij0123456789 xAKIAIOSFODNN7EXAMPLE 1ghp_abc -xoxb-123",
     ],
 )
