@@ -3,12 +3,14 @@ starts again, and the repositories made stuck as their batch session leaves ``au
 workspace stops being served."""
 
 import asyncio
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
 
 import pytest
 
 from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.application.batch_frontend import Frontend
 from orbit.agent.application.batches import STAGE_SPAN
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
@@ -64,6 +66,7 @@ from tests.agent_fakes import (
 from tests.batch_fakes import STAGES, FakeBatchStore
 from tests.batch_runner_fakes import (
     AgentSource,
+    EndedFrontend,
     EndedSpans,
     GatedSource,
     Running,
@@ -452,6 +455,51 @@ async def test_a_connection_unanswered_as_the_runner_carries_the_batches_on_is_l
     batch = await running.until(lambda batch: states(batch) == ["running"], name="nightly")
     await running.close()
 
+    assert batch.state == "running"
+
+
+def end_recovering_noting_openers(running: Running, until: Callable[[], bool]) -> list[str]:
+    """Who opens each connection the batch runner makes from now on, in order: ``recovery``
+    for its loop, carrying the batches on, or ``job`` for a repository being started; each the
+    loop opens ends before anything is answered, as :class:`EndedFrontend` does, until
+    ``until`` holds."""
+    runner = running.runner
+    connect = runner._connect
+    openers: list[str] = []
+
+    def noted() -> Frontend:
+        recovering = asyncio.current_task() is runner._loop
+        openers.append("recovery" if recovering else "job")
+        return EndedFrontend() if recovering and not until() else connect()
+
+    runner._connect = noted
+    return openers
+
+
+async def test_a_connection_unanswered_as_the_runner_carries_the_batches_on_carries_them_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
+    host, launcher = batch_host("one", saved=(saved,))
+    store = FakeBatchStore(
+        kept(repo("/src/one", "running", "one"), state="running"),
+        kept(repo("/src/three", "running", "three"), state="stopped", name="stopped"),
+    )
+    running = Running(AgentSource(), store, hosts=(host,))
+    openers = end_recovering_noting_openers(running, lambda: bool(launcher.launches))
+
+    await running.begin()
+    await asyncio.wait_for(logged(caplog, "Couldn't carry the batches on"), 5)
+    await asyncio.wait_for(launched(launcher), 5)
+    await eventually(lambda: not running.runner._jobs)
+    await running.start(spec("/src/two").model_copy(update={"name": "nightly"}))
+    batch = await running.until(lambda batch: states(batch) == ["running"], name="nightly")
+    await quiet_within(0.5)
+    await running.close()
+
+    assert len(launcher.launches) == 1
+    assert RESUMED in launcher.launches[0].prompt
+    assert openers == ["recovery", "job", "job"]
     assert batch.state == "running"
 
 
