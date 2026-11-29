@@ -22,7 +22,9 @@ The agent's token reaches the CLI in `ORBIT_AGENT_TOKEN`, which the MCP config r
 [How agents reach orbit](reaching-orbit.md)). Which of Claude Code's built-in tools an agent has,
 and the mode it starts in, follow its workspace level and web access (see
 [Workspace levels and web access](workspace-levels.md)). With the OTLP exporter, the CLI also sends
-its own metrics and logs to orbit's collector (see
+its own metrics, logs and beta traces to orbit's collector, with `CLAUDE_CODE_ENABLE_TELEMETRY`,
+`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA`, the `OTEL_*` exporter variables and `TRACEPARENT`, so its
+spans nest under the agent's `orbit.agent.process`, but never the content opt-ins (see
 [Agents' own telemetry](../telemetry/agent-telemetry.md)).
 
 A conversational role's later turns pass `--resume <session id>`, the session its last turn

@@ -65,7 +65,7 @@ from tests.agent_fakes import (
     suggests,
 )
 from tests.session_builders import on_claude, opened, saved, store_with, switching
-from tests.telemetry_helpers import Traced
+from tests.telemetry_helpers import Traced, traceparent_of
 from tests.waiting import eventually
 
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
@@ -410,6 +410,37 @@ async def test_a_planner_turns_process_is_under_the_turn_with_its_calls_under_it
     calls = requests(traced)
     assert tools(calls) == ["propose_task", "propose_task"]
     assert all(child_of(call, process) for call in calls)
+
+
+async def test_a_coders_launch_carries_the_trace_context_of_its_process() -> None:
+    traced = Traced()
+    session, _, launcher = session_for(claims_done, telemetry=traced.telemetry, host=ServerHost())
+    await asyncio.wait_for(run(session), 5)
+
+    [process] = traced.spans(PROCESS_SPAN)
+    [launch] = launcher.launches
+    assert launch.traceparent == traceparent_of(process)
+
+
+async def test_a_planner_turns_launch_carries_the_trace_context_of_its_process() -> None:
+    traced = Traced()
+    plane, launcher = traced_plane(traced)
+    launcher.planner_turns = [proposes_two]
+    await send(plane, SendMessage(agent=PLANNER, text="Plan."))
+    await events_until(plane, idle("planner"))
+    await close(plane)
+
+    [process] = traced.spans(PROCESS_SPAN)
+    [launch] = launcher.launches
+    assert launch.traceparent == traceparent_of(process)
+
+
+async def test_without_telemetry_an_agents_launch_carries_no_trace_context() -> None:
+    session, _, launcher = session_for(claims_done)
+    await asyncio.wait_for(run(session), 5)
+
+    [launch] = launcher.launches
+    assert (launch.traceparent, launch.tracestate) == (None, None)
 
 
 async def test_a_planner_process_ending_its_turn_in_error_crashed() -> None:

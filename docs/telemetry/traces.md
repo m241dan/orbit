@@ -6,6 +6,7 @@ covers:
   - src/orbit/tracing/port.py
   - src/orbit/protocol/envelope.py
   - src/orbit/agent/application/outbox.py
+  - src/orbit/agent/application/desk.py
 ---
 
 # How traces connect
@@ -64,5 +65,12 @@ Each event published, a workspace's or the control plane's own, carries, in its 
 `traceparent` and `tracestate`, the trace context of the span current as it's published, so what a
 frontend shows can be tied to the span that caused it. An event published outside any span
 carries none.
+
+Each agent's launch carries the trace context of its `orbit.agent.process` span, in the
+`traceparent` and `tracestate` of its `AgentLaunch`, which the desk fills in with the process span
+current; without telemetry they're empty. Claude Code agents get it as `TRACEPARENT` and
+`TRACESTATE`, so the CLI's own beta spans (`claude_code.interaction`, `claude_code.llm_request`,
+`claude_code.tool`) join orbit's trace as children of the process span (see
+[Agents' own telemetry](agent-telemetry.md)). Kiro's agents ignore it.
 
 The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.

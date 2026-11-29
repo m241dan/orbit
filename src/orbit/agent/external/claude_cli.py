@@ -7,8 +7,9 @@ Later turns of a conversation pass ``--resume <session_id>`` so Claude keeps it.
 Agents are runs of the CLI connected to orbit's MCP server, told to fetch their task
 from it. Their token travels in the environment, so other users can't read it from the
 process list. Their effort is orbit's setting, or the CLI's default, never orbit's own
-environment's. Given a collector, agents send the CLI's own metrics and logs to it, labelled
-with who they are, but never with orbit's headers.
+environment's. Given a collector, agents send the CLI's own metrics, logs and traces to it,
+labelled with who they are, its spans under their process's, but never with orbit's headers or
+the content of their prompts and tools.
 """
 
 import asyncio
@@ -129,6 +130,16 @@ LIVE_MCP_STATUSES = ("connected", "pending")
 # The variable setting the CLI's effort, which would otherwise override orbit's setting, or the
 # CLI's default when orbit has none.
 EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL"
+# The variables having the CLI put prompts and tools' inputs and outputs in its telemetry, which
+# orbit never sends its collector (the agent-analysis telemetry plan's decision 19), and the
+# trace context of whatever started orbit, which isn't the parent of an agent's spans.
+UNSENT_VARIABLES = (
+    "OTEL_LOG_USER_PROMPTS",
+    "OTEL_LOG_TOOL_DETAILS",
+    "OTEL_LOG_TOOL_CONTENT",
+    "TRACEPARENT",
+    "TRACESTATE",
+)
 # How agents are told to work is in the replies to their calls, which know their role.
 AGENT_RULES = (
     "You are an agent working for orbit, which hands out tasks and verifies the work. Talk to"
@@ -200,17 +211,20 @@ def agent_env(agent: Agent, telemetry: Mapping[str, str]) -> dict[str, str]:
 
 def _inherited(telemetry: Mapping[str, str]) -> dict[str, str]:
     """Orbit's environment, as an agent inherits it: without its effort level, and without the
-    OTLP headers when the agent sends ``telemetry`` to orbit's collector."""
-    dropped = (EFFORT_VARIABLE, *(OTLP_HEADER_VARIABLES if telemetry else ()))
+    OTLP headers, the content opt-ins and a trace context when the agent sends ``telemetry`` to
+    orbit's collector."""
+    unsent = (*OTLP_HEADER_VARIABLES, *UNSENT_VARIABLES)
+    dropped = (EFFORT_VARIABLE, *(unsent if telemetry else ()))
     return {name: value for name, value in os.environ.items() if name not in dropped}
 
 
 def agent_telemetry_env(
-    endpoint: str | None, protocol: str, resource: Mapping[str, str]
+    endpoint: str | None, protocol: str, resource: Mapping[str, str], trace: Mapping[str, str]
 ) -> dict[str, str]:
-    """The variables having an agent's CLI send its metrics and logs to the OTLP collector at
-    ``endpoint``, its base URL, over ``protocol`` (``http/protobuf`` or ``grpc``), described by
-    the attributes ``resource``; none without an endpoint."""
+    """The variables having an agent's CLI send its metrics, logs and traces to the OTLP
+    collector at ``endpoint``, its base URL, over ``protocol`` (``http/protobuf`` or ``grpc``),
+    described by the attributes ``resource``, its spans under the trace context ``trace``'s
+    variables give; none without an endpoint."""
     if endpoint is None:
         return {}
     # OpenTelemetry's spec has the values percent-encoded, so commas and equals signs in them
@@ -218,12 +232,22 @@ def agent_telemetry_env(
     attributes = ",".join(f"{key}={quote(value, safe='')}" for key, value in resource.items())
     return {
         "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+        "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",  # The CLI's spans, still a beta.
         "OTEL_METRICS_EXPORTER": "otlp",
         "OTEL_LOGS_EXPORTER": "otlp",
+        "OTEL_TRACES_EXPORTER": "otlp",
         "OTEL_EXPORTER_OTLP_PROTOCOL": protocol,
         "OTEL_EXPORTER_OTLP_ENDPOINT": endpoint,
         "OTEL_RESOURCE_ATTRIBUTES": attributes,
+        **trace,
     }
+
+
+def carry_trace_context(launch: AgentLaunch) -> dict[str, str]:
+    """The variables giving ``launch``'s agent the W3C trace context it carries, those of it
+    it has."""
+    context = {"TRACEPARENT": launch.traceparent, "TRACESTATE": launch.tracestate}
+    return {name: value for name, value in context.items() if value is not None}
 
 
 def agent_resource(launch: AgentLaunch) -> dict[str, str]:
@@ -429,7 +453,9 @@ class ClaudeCliRunner(Conversations):
 
     def env(self, launch: AgentLaunch) -> dict[str, str]:
         """The environment ``launch``'s agent runs in."""
-        telemetry = agent_telemetry_env(self._endpoint, self._protocol, agent_resource(launch))
+        telemetry = agent_telemetry_env(
+            self._endpoint, self._protocol, agent_resource(launch), carry_trace_context(launch)
+        )
         return agent_env(launch.agent, telemetry)
 
 

@@ -67,7 +67,7 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
-from orbit.tracing import NoTelemetry, Span, Telemetry, current_span, no_span
+from orbit.tracing import NoTelemetry, Span, Telemetry, current_span, no_span, use_span
 
 # The refusal of a call from an agent that isn't running.
 UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
@@ -464,6 +464,12 @@ class AgentDesk:
                 yield process
             finally:
                 del self._processes[agent.id]
+
+    def carry_trace(self, launch: AgentLaunch, process: AgentProcess) -> AgentLaunch:
+        """``launch`` carrying the trace context of ``process``'s span, so the spans the agent's
+        runtime records join its trace as that span's children; as it is without telemetry."""
+        with use_span(process.span):
+            return self._tracing.telemetry.carry(launch)
 
     async def list_tools(self, token: str) -> ToolListing:
         """The tools the agent with ``token`` is offered: the orbit tools its role allows and

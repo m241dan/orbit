@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Agents' own telemetry](telemetry/agent-telemetry.md): Claude Code agents sending telemetry also send the CLI's beta traces (`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1`, `OTEL_TRACES_EXPORTER=otlp`), their spans nested under the agent's `orbit.agent.process` through `TRACEPARENT`, which `AgentLaunch` now carries; they never get the content opt-ins `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_TOOL_DETAILS` or `OTEL_LOG_TOOL_CONTENT`, even from orbit's environment.
 - [Agent-analysis telemetry requirements](plans/00058-feature-agent-analysis-telemetry.md): the plan for sending the conversation, agents' tool calls and reasoning, and the user's decisions to Loki, with turn and tool-call spans and metrics beside them.
 - [Guards](triggers/guards.md): `TaskBoard.list_waiting` is now `list_unsettled`, and the docs beside each use of `UNSETTLED_STATUSES` call it the tasks yet to settle: pending, running or verifying. Which tasks count, and their order, are unchanged.
 - [Architecture](development/architecture.md): `check_removable` names the sessions other frontends view with `noun`, and a contract fails on any wording picked by whether a count is one outside its allow-list of ones that also inflect a verb or pronoun; every message reads as before.

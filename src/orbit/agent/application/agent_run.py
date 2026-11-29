@@ -247,9 +247,9 @@ class AgentRun:
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
-        events = self._desk.agents.launcher(self.agent.role).run_agent(launch)
+        launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._within) as process:
-            async for event in events:
+            async for event in launcher.run_agent(self._desk.carry_trace(launch, process)):
                 process.saw(event)
                 await self._publish(event)
                 if isinstance(event, TurnFinished) and event.usage is not None:

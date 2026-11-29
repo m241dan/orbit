@@ -227,7 +227,8 @@ class AgentLaunch:
     """How to start ``agent``: connected to orbit at ``url``, told ``prompt``, with ``settings``,
     working in the directory ``cwd`` for the workspace ``workspace_id``, in its session
     ``session_id``. ``instructions`` describe its role, and ``tools`` are the orbit tools it may
-    call."""
+    call. ``traceparent`` and ``tracestate`` are the W3C trace context of the agent's process
+    span, if it's traced, for the runtime's own spans to join as its children."""
 
     agent: Agent
     url: str
@@ -238,6 +239,8 @@ class AgentLaunch:
     tools: tuple[str, ...]
     workspace_id: str
     session_id: str = ""
+    traceparent: str | None = None
+    tracestate: str | None = None
 
 
 class ResumeFailed(RuntimeError):

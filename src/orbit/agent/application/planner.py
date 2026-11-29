@@ -421,8 +421,9 @@ class PlannerChat:
         launch = await self._desk.launch(
             self._agent, self._compose_prompt(prompt, steps, notes), own, root
         )
+        launcher = self._desk.agents.launcher(self._role)
         with self._desk.traced(self._agent, current_span()) as process:
-            async for event in self._desk.agents.launcher(self._role).converse(turn_id, launch):
+            async for event in launcher.converse(turn_id, self._desk.carry_trace(launch, process)):
                 process.saw(event)
                 # Only a completed turn surely delivered the notes; otherwise the next prompt
                 # repeats them. Notes told during the turn wait for the next.

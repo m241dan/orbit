@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, get_args
 
@@ -975,18 +976,31 @@ HEADER_VARIABLES = (
 )
 
 
+TRACE_VARIABLES = (
+    "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA",
+    "OTEL_TRACES_EXPORTER",
+    "TRACEPARENT",
+    "TRACESTATE",
+)
+CONTENT_VARIABLES = ("OTEL_LOG_USER_PROMPTS", "OTEL_LOG_TOOL_DETAILS", "OTEL_LOG_TOOL_CONTENT")
+PARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+LAUNCH = AgentLaunch(AGENT, URL, "Go.", Settings(), ".", "Code.", TOOLS, WORKSPACE_ID)
+
+
 @pytest.fixture
 def untelemetered(monkeypatch: pytest.MonkeyPatch) -> None:
     """An environment for orbit setting none of the variables agents' telemetry takes."""
-    for name in (*TELEMETRY_VARIABLES, *HEADER_VARIABLES):
+    for name in (*TELEMETRY_VARIABLES, *HEADER_VARIABLES, *TRACE_VARIABLES, *CONTENT_VARIABLES):
         monkeypatch.delenv(name, raising=False)
 
 
 def test_agents_send_their_metrics_and_logs_to_the_collector_describing_themselves() -> None:
-    assert agent_telemetry_env("http://c:4318", "http/protobuf", RESOURCE) == {
+    assert agent_telemetry_env("http://c:4318", "http/protobuf", RESOURCE, {}) == {
         "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+        "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
         "OTEL_METRICS_EXPORTER": "otlp",
         "OTEL_LOGS_EXPORTER": "otlp",
+        "OTEL_TRACES_EXPORTER": "otlp",
         "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
         "OTEL_EXPORTER_OTLP_ENDPOINT": "http://c:4318",
         "OTEL_RESOURCE_ATTRIBUTES": (
@@ -996,14 +1010,54 @@ def test_agents_send_their_metrics_and_logs_to_the_collector_describing_themselv
 
 
 def test_the_resource_attributes_values_are_percent_encoded() -> None:
-    env = agent_telemetry_env("http://c:4317", "grpc", {"orbit.task.id": "a b,c=d%é"})
+    env = agent_telemetry_env("http://c:4317", "grpc", {"orbit.task.id": "a b,c=d%é"}, {})
 
     assert env["OTEL_RESOURCE_ATTRIBUTES"] == "orbit.task.id=a%20b%2Cc%3Dd%25%C3%A9"
     assert env["OTEL_EXPORTER_OTLP_PROTOCOL"] == "grpc"
 
 
 def test_without_a_collector_agents_send_no_telemetry() -> None:
-    assert agent_telemetry_env(None, "http/protobuf", RESOURCE) == {}
+    assert agent_telemetry_env(None, "http/protobuf", RESOURCE, {"TRACEPARENT": PARENT}) == {}
+
+
+@pytest.mark.usefixtures("untelemetered")
+def test_an_agents_traces_carry_on_the_trace_context_its_launch_carries() -> None:
+    launch = replace(LAUNCH, traceparent=PARENT, tracestate="orbit=1")
+
+    env = ClaudeCliRunner(endpoint="http://c:4317").env(launch)
+
+    assert env["CLAUDE_CODE_ENHANCED_TELEMETRY_BETA"] == "1"
+    assert env["OTEL_TRACES_EXPORTER"] == "otlp"
+    assert (env["TRACEPARENT"], env["TRACESTATE"]) == (PARENT, "orbit=1")
+
+
+@pytest.mark.usefixtures("untelemetered")
+def test_an_agents_launch_without_a_trace_context_starts_no_parent() -> None:
+    env = ClaudeCliRunner(endpoint="http://c:4317").env(LAUNCH)
+
+    assert env["OTEL_TRACES_EXPORTER"] == "otlp"
+    assert not {"TRACEPARENT", "TRACESTATE"} & set(env)
+
+
+@pytest.mark.usefixtures("untelemetered")
+def test_without_a_collector_an_agent_gets_no_trace_variables() -> None:
+    launch = replace(LAUNCH, traceparent=PARENT, tracestate="orbit=1")
+
+    env = ClaudeCliRunner().env(launch)
+
+    assert not set(TRACE_VARIABLES) & set(env)
+
+
+@pytest.mark.usefixtures("untelemetered")
+def test_an_agent_sending_telemetry_to_orbits_collector_gets_none_of_the_content_opt_ins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in CONTENT_VARIABLES:
+        monkeypatch.setenv(name, "1")
+
+    env = ClaudeCliRunner(endpoint="http://c:4317").env(LAUNCH)
+
+    assert not set(CONTENT_VARIABLES) & set(env)
 
 
 @pytest.mark.usefixtures("untelemetered")
