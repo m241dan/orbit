@@ -81,6 +81,15 @@ def pick_answer(event: Event) -> Started | Failed | None:
     return pick_refusal(event, START_ID)
 
 
+def pick_start(event: Event, name: str) -> Started | BatchSummary | Failed | None:
+    """Whether ``event`` accepted the batch ``name``, or why it refused it, as :func:`pick_answer`
+    says; or the batch as the ``BatchesChanged`` ``event`` is lists it, told before the answer;
+    none for any other event, or a ``BatchesChanged`` that lists no batch ``name``."""
+    if isinstance(event, BatchesChanged):
+        return find_batch(event.batches, name)
+    return pick_answer(event)
+
+
 def pick_refusal(event: Event, command_id: str) -> Failed | None:
     """Why ``event`` refused the command sent as ``command_id``, if it did."""
     if isinstance(event, CommandRefused) and event.command_id == command_id:

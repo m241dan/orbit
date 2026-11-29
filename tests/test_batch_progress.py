@@ -14,6 +14,7 @@ from orbit.headless.batch_progress import (
     pick_change,
     pick_item,
     pick_refusal,
+    pick_start,
 )
 from orbit.protocol import (
     BUSY,
@@ -102,3 +103,17 @@ def test_a_change_is_picked_only_from_the_batches_changing() -> None:
     assert pick_change(BatchesChanged(batches=(kept,)), "bug-sweep") == kept
     assert pick_change(BatchesChanged(batches=(kept,)), "nope") == Failed("No batch named nope.")
     assert pick_change(catalog(), "bug-sweep") is None
+
+
+def test_the_start_picks_its_answer_and_the_batch_as_each_change_before_it_lists_it() -> None:
+    kept = summary("bug-sweep", progress("/code/one"))
+    other = summary("other", progress("/code/two"))
+    cases = (
+        (CommandAccepted(command_id=START_ID), Started()),
+        (refused(START_ID, "Busy."), Failed("Busy.")),
+        (BatchesChanged(batches=(other, kept)), kept),
+        (BatchesChanged(batches=(other,)), None),
+        (CommandAccepted(command_id="other"), None),
+        (catalog(), None),
+    )
+    assert [pick_start(event, "bug-sweep") for event, _ in cases] == [want for _, want in cases]

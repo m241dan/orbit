@@ -2,6 +2,7 @@
 greeting it, then sending ``StartBatch`` or reading the Catalog, and failing with the reason when
 it refuses, its link fails or its events end."""
 
+import asyncio
 from collections.abc import AsyncIterator, Sequence
 
 from orbit.headless.batch_progress import CLOSED, HELLO_ID, START_ID, Failed, Finished, Started
@@ -227,3 +228,49 @@ async def test_a_followed_batch_whose_events_end_fails_saying_so() -> None:
     connection.answers[StartBatch] = accept_then_end
     outcome = await start_and_follow(connection, None, CLIENT, spec(), list[str]().append)
     assert outcome == Failed(CLOSED)
+
+
+async def test_a_batch_finished_as_it_starts_and_followed_is_said_finished_at_once() -> None:
+    other = summary("other", progress("/code/two"))
+    finished_at_start = FINISHED.model_copy(
+        update={"repos": (progress("/code/one", "failed", "in batch first"),)}
+    )
+
+    def change_then_accept(command_id: str) -> Sequence[Event]:
+        return (
+            changed(other, RUNNING),
+            changed(finished_at_start),
+            changed(other),
+            CommandAccepted(command_id=command_id),
+        )
+
+    connection = FakeConnection({StartBatch: change_then_accept})
+    lines: list[str] = []
+    outcome = await asyncio.wait_for(
+        start_and_follow(connection, connection, CLIENT, spec(), lines.append), timeout=5
+    )
+    assert outcome == Finished()
+    assert lines == [
+        "Started batch bug-sweep: 2 repositories.",
+        "Batch bug-sweep finished: 0 done, 0 stuck, 1 failed.",
+    ]
+
+
+async def test_a_batch_running_as_it_starts_says_only_the_changes_after_it() -> None:
+    def change_then_accept(command_id: str) -> Sequence[Event]:
+        return (
+            changed(RUNNING),
+            CommandAccepted(command_id=command_id),
+            changed(RUNNING),
+            changed(FINISHED),
+        )
+
+    connection = FakeConnection({StartBatch: change_then_accept})
+    lines: list[str] = []
+    outcome = await start_and_follow(connection, connection, CLIENT, spec(), lines.append)
+    assert outcome == Finished()
+    assert lines == [
+        "Started batch bug-sweep: 2 repositories.",
+        "/code/one · stage 2/2 Find bugs · done",
+        "Batch bug-sweep finished: 1 done, 0 stuck, 0 failed.",
+    ]

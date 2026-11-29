@@ -19,6 +19,7 @@ from orbit.headless.batch_progress import (
     pick_catalog,
     pick_change,
     pick_item,
+    pick_start,
 )
 from orbit.headless.batch_status import (
     find_batch,
@@ -110,13 +111,30 @@ async def start_and_follow(
         if isinstance(greeted, Failed):
             return greeted
         await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
-        started = await _wait_for(items, pick_answer)
+        started = await _wait_for_start(items, spec.name)
         if isinstance(started, Failed):
             return started
         say(word_started(spec.name, len(spec.repos)))
-        return await follow(items, spec.name, None, say)
+        return await follow(items, spec.name, started, say)
 
     return await _exchange(connection, link, client, ask)
+
+
+async def _wait_for_start(items: asyncio.Queue[Item], name: str) -> BatchSummary | Failed | None:
+    """The batch ``name`` as the last change told in ``items`` before the control plane accepted
+    it lists it, none if none did, or why it was refused, the link or the events ending first."""
+    last: BatchSummary | None = None
+    while True:
+        picked: Started | BatchSummary | Failed = await _wait_for(
+            items, partial(pick_start, name=name)
+        )
+        match picked:
+            case Started():
+                return last
+            case Failed():
+                return picked
+            case _:
+                last = picked
 
 
 async def read_and_follow(

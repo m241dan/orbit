@@ -251,8 +251,9 @@ status 0:
 Batch bug-sweep finished: 90 done, 7 stuck, 3 failed.
 ```
 
-`start --follow` prints every repository at the first change after it started. A batch finished
-already prints the summary at once. Ctrl+C prints `Detached; the batch carries on.` and exits with
+`start --follow` prints each repository that changed since the last change told before the
+server accepted the start, or every repository at the first change if none was. A batch finished
+already, such as one whose every repository failed at start, prints the summary at once. Ctrl+C prints `Detached; the batch carries on.` and exits with
 status 130, the batch running on in `orbit serve`. A lost connection prints why, such as `The
 connection to orbit closed.`, and exits with status 1, as does a batch that's gone. `--follow`
 without a name is a usage error: `Name the batch to follow: orbit batch status NAME --follow.`,
