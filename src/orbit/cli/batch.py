@@ -14,6 +14,7 @@ from orbit import __version__
 from orbit.agent import (
     check_batch,
     list_named_paths,
+    make_path_absolute,
     make_paths_absolute,
     read_path_facts,
     resolve_config_dir,
@@ -219,7 +220,7 @@ def _read_spec(file: Path, text: str) -> BatchSpec:
     repos_path = read_repos_path(text)
     if isinstance(repos_path, BatchFileError):
         _refuse(repos_path)
-    list_file = file.parent / Path(repos_path).expanduser()
+    list_file = make_path_absolute(repos_path, file.parent)
     try:
         repos_text = list_file.read_text()
     except (OSError, UnicodeDecodeError) as exc:

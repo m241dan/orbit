@@ -90,6 +90,16 @@ def test_named_paths_are_the_entries_that_are_not_urls_then_the_hub() -> None:
     assert list_named_paths(spec) == ("/a", "/hub")
 
 
+def test_an_entry_with_a_scheme_after_a_slash_is_a_path() -> None:
+    spec = _spec("dir/x://y", "ftp://x")
+    facts = {"dir/x://y": PathFacts(kind="missing", resolved="dir/x://y")}
+
+    assert (list_named_paths(spec), _summary(check_batch(spec, facts))) == (
+        ("dir/x://y",),
+        [("warning", "dir/x://y")],
+    )
+
+
 @pytest.mark.parametrize(
     ("fingerprint_a", "fingerprint_b"),
     [

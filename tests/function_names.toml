@@ -43,6 +43,7 @@ verbs = [
     "check",
     "choose",
     "claim",
+    "classify",
     "clean",
     "clear",
     "clone",

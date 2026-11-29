@@ -136,6 +136,16 @@ def test_check_anchors_entries_at_the_list_and_the_hub_at_the_batch(tmp_path: Pa
     assert f"warning: {tmp_path / 'lists' / 'gone'} doesn't exist" in result.output
 
 
+def test_check_anchors_an_entry_with_a_scheme_after_a_slash_at_the_list(tmp_path: Path) -> None:
+    batch = _write_listed_batch(tmp_path, "findings", "dir/x://y\n")
+    _repository(tmp_path / "findings")
+
+    result = _batch("check", str(batch))
+
+    assert result.exit_code == 0, result.output
+    assert f"warning: {tmp_path / 'lists' / 'dir' / 'x:' / 'y'} doesn't exist" in result.output
+
+
 def test_check_refuses_a_missing_repository_list(tmp_path: Path) -> None:
     (tmp_path / "batch.toml").write_text(BATCH_TEMPLATE)
 

@@ -23,6 +23,10 @@ _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 Severity = Literal["error", "warning"]
 """How bad a problem with a batch is: an ``error`` refuses it, a ``warning`` doesn't."""
 
+EntryKind = Literal["clone_url", "other_scheme", "path"]
+"""What a repository-list entry is: a URL orbit can clone (``clone_url``), something else with a
+scheme, which orbit refuses (``other_scheme``), or a path."""
+
 BatchFileErrorKind = Literal["not_toml", "invalid"]
 """Why a batch file was refused: it isn't TOML, or it's TOML that isn't a valid batch."""
 
@@ -106,6 +110,14 @@ def read_repository_entries(repos_text: str) -> tuple[str, ...]:
     lines and lines starting with ``#``."""
     lines = (line.strip() for line in repos_text.splitlines())
     return tuple(line for line in lines if line and not line.startswith("#"))
+
+
+def classify_entry(entry: str) -> EntryKind:
+    """What the repository-list ``entry`` is: a URL orbit can clone, another entry starting with
+    a scheme, or a path."""
+    if looks_like_url(entry):
+        return "clone_url"
+    return "other_scheme" if _SCHEME.match(entry) else "path"
 
 
 def read_repos_path(text: str) -> str | BatchFileError:
@@ -229,7 +241,7 @@ def _is_hub(entry: str, hub: str | None) -> bool:
 
 def _is_bad_url(entry: str) -> bool:
     """Whether ``entry`` has a scheme but isn't a URL orbit can clone."""
-    return _SCHEME.match(entry) is not None and not looks_like_url(entry)
+    return classify_entry(entry) == "other_scheme"
 
 
 def _describe_bad_url(entry: str) -> BatchProblem:

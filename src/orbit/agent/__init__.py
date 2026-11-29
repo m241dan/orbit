@@ -79,7 +79,11 @@ from orbit.agent.domain.server import LocalTls, RunningServer, ServerSettings, T
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.domain.workspaces import PathKind
-from orbit.agent.external.batch_paths import make_paths_absolute, read_path_facts
+from orbit.agent.external.batch_paths import (
+    make_path_absolute,
+    make_paths_absolute,
+    read_path_facts,
+)
 from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.agent.external.certificates import (
     CA_DAYS,
@@ -330,6 +334,7 @@ __all__ = [
     "list_tracked_files",
     "local_tls",
     "make_ca",
+    "make_path_absolute",
     "make_paths_absolute",
     "not_on_path",
     "open_workspace",

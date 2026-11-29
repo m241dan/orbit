@@ -1,9 +1,13 @@
 """Parsing a batch file and its repository list, and the rules about the batch alone."""
 
+import pytest
+
 from orbit.protocol.batches import (
     BatchFileError,
     BatchSpec,
+    EntryKind,
     StageSpec,
+    classify_entry,
     find_spec_problems,
     parse_batch_file,
     read_repos_path,
@@ -168,3 +172,19 @@ def test_spec_problems_names_the_stage_each_concerns() -> None:
 
 def test_spec_problems_finds_nothing_wrong_with_a_sound_spec() -> None:
     assert find_spec_problems(_spec(stages=[STAGE])) == ()
+
+
+@pytest.mark.parametrize(
+    ("entry", "kind"),
+    [
+        ("https://example.com/a.git", "clone_url"),
+        ("git@example.com:team/a.git", "clone_url"),
+        ("ftp://x", "other_scheme"),
+        ("../a", "path"),
+        ("dir/x://y", "path"),
+    ],
+)
+def test_classify_entry_tells_clone_urls_other_schemes_and_paths(
+    entry: str, kind: EntryKind
+) -> None:
+    assert classify_entry(entry) == kind

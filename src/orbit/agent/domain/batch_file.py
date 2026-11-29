@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from orbit.agent.domain.fingerprints import fingerprints_match
-from orbit.protocol.batches import BatchProblem, BatchSpec
-from orbit.protocol.clones import looks_like_url
+from orbit.protocol.batches import BatchProblem, BatchSpec, classify_entry
 
 PathKind = Literal["missing", "not_repository", "repository"]
 """What's at a path: nothing, something outside a git repository, or a git repository."""
@@ -27,9 +26,8 @@ class PathFacts:
 
 def list_named_paths(spec: BatchSpec) -> tuple[str, ...]:
     """The paths in ``spec`` that :func:`check_batch` needs facts of: its entries that aren't
-    URLs, then its hub, if any."""
-    entries = tuple(entry for entry in spec.repos if not looks_like_url(entry))
-    return (*entries, *([spec.hub] if spec.hub is not None else []))
+    URLs or other schemed entries, then its hub, if any."""
+    return (*_list_paths(spec), *([spec.hub] if spec.hub is not None else []))
 
 
 def check_batch(spec: BatchSpec, facts: Mapping[str, PathFacts]) -> tuple[BatchProblem, ...]:
@@ -37,12 +35,18 @@ def check_batch(spec: BatchSpec, facts: Mapping[str, PathFacts]) -> tuple[BatchP
     as it names it: warnings for entries that aren't repositories or repeat one before them
     (which is ignored), and errors for a hub that isn't a repository or is one of the
     entries."""
-    paths = tuple(entry for entry in spec.repos if not looks_like_url(entry))
+    paths = _list_paths(spec)
     return (
         *(problem for entry in paths for problem in _find_kind_problems(entry, facts[entry])),
         *_find_repeat_problems(paths, facts),
         *(_find_hub_problems(spec.hub, paths, facts) if spec.hub is not None else ()),
     )
+
+
+def _list_paths(spec: BatchSpec) -> tuple[str, ...]:
+    """The entries of ``spec``'s repository list that are paths, as :func:`classify_entry`
+    tells them."""
+    return tuple(entry for entry in spec.repos if classify_entry(entry) == "path")
 
 
 def _find_kind_problems(entry: str, facts: PathFacts) -> tuple[BatchProblem, ...]:

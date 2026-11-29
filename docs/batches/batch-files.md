@@ -53,8 +53,15 @@ One repository per line: a path, relative to the list's file or absolute (`~` is
 URL as adding a workspace accepts (`https://`, `ssh://`, `file://` or `user@host:path`). Blank
 lines and lines starting with `#` are ignored.
 
+`classify_entry` in `orbit.protocol.batches` tells each entry's kind (`EntryKind`) once for
+every side: `clone_url` for a URL orbit can clone, `other_scheme` for anything else starting
+with a scheme such as `ftp://` (refused), and `path` for the rest, including an entry like
+`dir/x://y`, whose scheme isn't at its start.
+
 The CLI reads the list and makes its paths and the hub absolute, so the batch it sends a server
-holds the entries themselves, each an absolute path on the server's host or a URL.
+holds the entries themselves, each an absolute path on the server's host or a URL. The list's file is anchored at
+the batch file's directory, and its path entries at the list's directory, both by
+`make_path_absolute` in `orbit.agent.external.batch_paths`.
 
 ## The model
 
