@@ -915,8 +915,7 @@ async def test_a_failure_waiting_to_try_again_is_logged(
         raise RuntimeError("no clock")
 
     source = AgentSource()
-    running = Running(source)
-    running.runner.sleep = fail
+    running = Running(source, sleep=fail)
     await running.begin()
     await running.start(spec("/src/one", stages=1))
     await running.until(lambda batch: batch.repos[0].state == "running")

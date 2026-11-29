@@ -553,8 +553,8 @@ async def test_a_served_repository_carried_on_as_its_batch_stops_stays_running()
     running = Running(AgentSource(), store, hosts=(host,))
     await running.begin()
 
-    await running.runner.resume("bug-sweep")
-    await running.runner.stop("bug-sweep", "finish")
+    await running.ask(ResumeBatch(name="bug-sweep"))
+    await running.ask(StopBatch(name="bug-sweep"))
     await quiet_within(0.5)
     batch = running.store.kept["bug-sweep"]
     await running.close()

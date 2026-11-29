@@ -16,6 +16,7 @@ from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.ports import RepositoryLock
 from orbit.agent.domain.sessions import SessionRecord
+from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
     AutoEnded,
     BatchesChanged,
@@ -238,8 +239,8 @@ class HeldSleeps:
 class Running:
     """A control plane keeping batches in ``store``, serving ``hosts`` and the workspaces
     ``source`` adds, traced with ``telemetry``, if given, with a connection, once begun, that
-    hears every change to the batches, each noted in ``seen``; the batch runner sleeps through
-    ``sleeps``, never on the event loop's clock."""
+    hears every change to the batches, each noted in ``seen``; the batch runner sleeps with
+    ``sleep``, if given, or else through ``sleeps``, never on the event loop's clock."""
 
     def __init__(
         self,
@@ -247,13 +248,17 @@ class Running:
         store: FakeBatchStore | None = None,
         hosts: tuple[WorkspaceHost, ...] = (),
         telemetry: Telemetry | None = None,
+        sleep: Sleep | None = None,
     ) -> None:
         self.source = source
         self.store = store or FakeBatchStore()
-        parts = PlaneParts(batches=self.store, telemetry=telemetry or NoTelemetry())
-        self.plane = ControlPlane(hosts, workspaces=source, parts=parts)
         self.sleeps = HeldSleeps()
-        self.runner.sleep = self.sleeps.sleep
+        parts = PlaneParts(
+            batches=self.store,
+            sleep=sleep or self.sleeps.sleep,
+            telemetry=telemetry or NoTelemetry(),
+        )
+        self.plane = ControlPlane(hosts, workspaces=source, parts=parts)
         self._watcher: SessionConnection | None = None
         self.seen: list[BatchSummary] = []
 

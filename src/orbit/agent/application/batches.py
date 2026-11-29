@@ -301,6 +301,16 @@ class BatchHosts(Protocol):
     async def hold_auto(self, workspace_id: str, session: str) -> None: ...
 
 
+@dataclass(frozen=True, kw_only=True)
+class RunnerParts:
+    """What a :class:`BatchRunner` traces and waits with: the ``telemetry`` each stage's span is
+    recorded in, and the ``sleep`` it waits :data:`RETRY_WAIT` with before trying a failed save
+    again."""
+
+    telemetry: Telemetry
+    sleep: Sleep = sleep_for
+
+
 class BatchRunner:
     """Runs the running ``batches``: at most ``parallel`` repositories of each in flight, the
     rest queued, each repository's workspace added from its path or URL as its turn comes, read
@@ -308,7 +318,7 @@ class BatchRunner:
     <name>``, at the ``auto`` depth, as the domain's rules say. It drives the hosts through
     connections from ``connect``, sending only what a frontend sends, so their refusals and modes
     apply, and hears their events through :meth:`observe`. Each stage a repository runs is
-    recorded in an ``orbit.batch.stage`` span of ``telemetry``.
+    recorded in an ``orbit.batch.stage`` span of the ``telemetry`` of its ``parts``.
 
     A running repository whose batch session leaves the ``auto`` depth, whose workspace stops
     being served, or whose workspace has another session opened, as ``hosts`` tells, is stuck
@@ -323,7 +333,7 @@ class BatchRunner:
     at a time, and each repository it starts is driven in a task of its own. A failure that
     escapes one is logged, its stage's span ended, and the repository moved as
     :func:`fail_start` says, freeing its place. When the store fails to save a change, the
-    runner waits :data:`RETRY_WAIT`, through :attr:`sleep`, which tests replace, then tries again
+    runner waits :data:`RETRY_WAIT`, through the ``sleep`` of its ``parts``, then tries again
     what that left undone, and so on until it's saved: a repository still queued, as when its
     first move fails to be saved, is started again; one whose move as :func:`fail_start` says
     failed to be saved is moved so again, freeing its place; an auto ending that failed to be
@@ -341,13 +351,13 @@ class BatchRunner:
         connect: Callable[[], Frontend],
         workspaces: WorkspaceSource,
         hosts: BatchHosts,
-        telemetry: Telemetry,
+        parts: RunnerParts,
     ) -> None:
         self._batches = batches
         self._connect = connect
         self._workspaces = workspaces
         self._hosts = hosts
-        self._telemetry = telemetry
+        self._telemetry = parts.telemetry
         self._heard: asyncio.Queue[_Heard] = asyncio.Queue()
         self._loop: asyncio.Task[None] | None = None
         self._jobs: dict[_Key, asyncio.Task[_Place]] = {}
@@ -360,7 +370,7 @@ class BatchRunner:
         self._owed: tuple[_Owed, ...] = ()  # Heard, not yet handled, oldest first.
         self._recovery: _Recovery = "owed"
         self._retrying = Background(self._report_retry)
-        self.sleep: Sleep = sleep_for
+        self._sleep = parts.sleep
 
     def start(self) -> None:
         """Start running the batches, filling their places; called once."""
@@ -516,7 +526,7 @@ class BatchRunner:
 
     async def _wake_after(self) -> None:
         """Wait out :data:`RETRY_WAIT`, then have the places free filled."""
-        await self.sleep(RETRY_WAIT)
+        await self._sleep(RETRY_WAIT)
         self.wake()
 
     async def _report_retry(self, exc: Exception) -> None:

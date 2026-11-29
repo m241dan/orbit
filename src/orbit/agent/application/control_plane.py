@@ -5,7 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 
-from orbit.agent.application.batches import Batches, BatchRunner
+from orbit.agent.application.batches import Batches, BatchRunner, RunnerParts
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.closing import close_all
@@ -56,6 +56,7 @@ from orbit.agent.domain.listings import LOCAL_BROWSING
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
+from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     HANDLED,
     INVALID,
@@ -201,6 +202,7 @@ class PlaneParts:
     ledger: UsageLedger | None = None
     batches: BatchStore | None = None
     clock: Clock = local_now
+    sleep: Sleep = sleep_for
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
 
@@ -322,7 +324,7 @@ class ControlPlane:
         self._closing = False
         self._served_set = None if workspaces is None else ServedSet(self._served_parts(workspaces))
         self._batches = self._make_batches(workspaces, parts.batches)
-        self._runner = self._make_runner(workspaces, parts.telemetry)
+        self._runner = self._make_runner(workspaces, parts)
 
     def _make_batches(
         self, workspaces: WorkspaceSource | None, store: BatchStore | None
@@ -335,14 +337,16 @@ class ControlPlane:
         return Batches(store, workspaces, self._browsing, self._events.announce)
 
     def _make_runner(
-        self, workspaces: WorkspaceSource | None, telemetry: Telemetry
+        self, workspaces: WorkspaceSource | None, parts: PlaneParts
     ) -> BatchRunner | None:
-        """What runs the batches kept, reading paths from ``workspaces`` and tracing with
-        ``telemetry``; none without batches, as for a local orbit."""
+        """What runs the batches kept, reading paths from ``workspaces``, tracing with the
+        ``telemetry`` of ``parts`` and waiting with its ``sleep``; none without batches, as for a
+        local orbit."""
         if self._batches is None or workspaces is None:
             return None
         hosts = _ServedHosts(self._hosts)
-        return BatchRunner(self._batches, self.connect, workspaces, hosts, telemetry)
+        runner_parts = RunnerParts(telemetry=parts.telemetry, sleep=parts.sleep)
+        return BatchRunner(self._batches, self.connect, workspaces, hosts, runner_parts)
 
     def _served_parts(self, workspaces: WorkspaceSource) -> ServedParts:
         """What the served set adds workspaces from ``workspaces`` and removes them with."""
