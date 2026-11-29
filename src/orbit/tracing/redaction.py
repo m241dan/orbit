@@ -32,7 +32,7 @@ _KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
 # base64 and header lines after BEGIN, up to a blank line or anything else.
 _KEY_BODY = re.compile(r"(?:[ \t]*\r?\n[A-Za-z0-9+/=:, \t-]+)*")
 
-_BEARER = re.compile(r"(?i:(authorization:\s*bearer\s+))[^\s\"',;]+")
+_BEARER = re.compile(r"(?i:(authorization[\"']?\s*[:=]\s*[\"']?bearer\s+))[^\s\"',;]+")
 
 
 def redact_text(text: str, secrets: Mapping[str, str]) -> str:

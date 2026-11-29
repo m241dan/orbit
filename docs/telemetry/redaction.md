@@ -34,7 +34,7 @@ them to every record and log line.
   | `AKIA` and 16 of `[0-9A-Z]` | `aws-access-key` |
   | `xoxb-`, `xoxp-` tokens | `slack-token` |
   | a `-----BEGIN … PRIVATE KEY-----` line to the next `-----END … PRIVATE KEY-----` line, or with none, to the end of the base64 and header lines after it | `private-key` |
-  | the credential after `Authorization: Bearer `, any case | `bearer-token`, keeping the header |
+  | the credential after `Authorization: Bearer `, any case, also written as JSON (`"Authorization": "Bearer …"`), a Python repr or with `=`, up to whitespace, a quote, `,` or `;` | `bearer-token`, keeping the header and its quotes |
 
 A private key cut short, by the store's head-and-tail cut, `head id_rsa` or a streamed chunk,
 still has its body redacted: without an END line, redaction stops at a blank line or at a line

@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Redacting and cutting telemetry text](telemetry/redaction.md): bearer tokens in `Authorization` headers printed as JSON (`{"Authorization": "Bearer …"}`), as a Python repr, or with `=` are now redacted too, keeping the header and its quotes as written.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): a private key without its END line, as a head-and-tail cut or `head id_rsa` leaves it, has its body redacted to the end of its base64 lines, and END lines are found once, so many BEGIN lines without one no longer cost a rescan of the text each; tests pin that a key stops at its first END line and a bearer token before a quote, comma or semicolon.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): `redact_text`'s secret patterns match only where their prefix starts a token, so kebab-case names such as `risk-assessment-framework-v2` or `task-management-service-api` are no longer partly redacted; tests pin the 8-character known-secret threshold and the bytes, KB and MB boundaries of `cut_text`'s marker.
 - [Agents' own telemetry](telemetry/agent-telemetry.md): Claude Code agents sending telemetry no longer inherit `OTEL_LOG_RAW_API_BODIES`, `ENABLE_BETA_TRACING_DETAILED` or `BETA_TRACING_ENDPOINT` from orbit's environment, which would send whole API bodies, tools' inputs and model output past orbit's redaction, or to another endpoint; a test pins that an inherited `TRACEPARENT` or `TRACESTATE` never reaches them.

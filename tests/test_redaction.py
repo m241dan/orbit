@@ -38,6 +38,17 @@ PRIVATE_KEY = (
         ),
         ("Authorization: Bearer abc;x", "Authorization: Bearer [redacted:bearer-token];x"),
         (
+            '{"Authorization": "Bearer eyJabc.def"}',
+            '{"Authorization": "Bearer [redacted:bearer-token]"}',
+        ),
+        (
+            "{'Authorization': 'Bearer eyJabc.def'}",
+            "{'Authorization': 'Bearer [redacted:bearer-token]'}",
+        ),
+        ("authorization=Bearer tok", "authorization=Bearer [redacted:bearer-token]"),
+        ("Authorization: Bearer tok rest", "Authorization: Bearer [redacted:bearer-token] rest"),
+        ("authorization: bearer tok", "authorization: bearer [redacted:bearer-token]"),
+        (
             f"{PRIVATE_KEY}\nmiddle\n{PRIVATE_KEY}",
             "[redacted:private-key]\nmiddle\n[redacted:private-key]",
         ),
