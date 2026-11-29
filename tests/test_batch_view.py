@@ -182,3 +182,16 @@ def test_going_back_closes_with_nothing() -> None:
     view = BatchView()
     BatchList(view, "bug-sweep", (SWEEP,), ()).back()
     assert view.dismissed == [None]
+
+
+def test_the_batch_view_picks_up_a_workspace_served_while_it_is_open() -> None:
+    view = BatchView()
+    sweep = batch((RUNNING_ONE, progress("/src/two", "running", "W2")))
+    listed = BatchList(view, "bug-sweep", (sweep,), (W1,))
+    served = W2.model_copy(
+        update={"sessions": (TODAY, SessionSummary(id="s2", name=SWEEP_SESSION.name))}
+    )
+    listed.show((sweep,), (W1, served))
+    assert view.rows[1] == "two · stage 1/2 Map · running"
+    listed.choose(1)
+    assert view.dismissed == [Attach(workspace="W2", session="s2")]

@@ -160,6 +160,22 @@ async def test_enter_on_a_queued_repository_says_not_started_and_sends_nothing()
     assert changes(backend) == []
 
 
+async def test_the_batch_view_attaches_to_a_batch_session_served_while_it_is_open() -> None:
+    navigation, modals, backend = navigating(Opening(repository="/src/three"), linked=True)
+    await fed(navigation, modals, backend, SERVED)
+    picker = modals.workspaces
+    assert picker is not None
+    shown = await batch_open(modals, picker)
+    shown.choose(1)
+    await modals.settle()
+    assert batch_view(shown).note == "Not started yet."
+    w2 = W2.model_copy(update={"sessions": (SessionSummary(id="s2", name="batch: bug-sweep"),)})
+    await fed(navigation, modals, backend, SERVED.model_copy(update={"workspaces": (W1, w2, W3)}))
+    shown.choose(1)
+    await modals.settle()
+    assert changes(backend) == [Attach(workspace="W2", session="s2")]
+
+
 async def test_the_batch_session_viewed_read_only_offers_to_activate_it() -> None:
     navigation, modals, backend = navigating(Opening(repository="/src/three"), linked=True)
     await fed(navigation, modals, backend, SERVED)
