@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol, assert_never
 
 from orbit.protocol import (
+    HIDDEN_EVENTS,
     PLANNER,
     PLANNER_LANE,
     STORAGE_FAILED,
@@ -56,7 +57,6 @@ from orbit.tui.view.commands import CommandDesk
 from orbit.tui.view.events import (
     ANSWER_EVENTS,
     FEED_EVENTS,
-    HIDDEN_EVENTS,
     OWNERSHIP_EVENTS,
     SESSION_EVENTS,
     STATE_EVENTS,

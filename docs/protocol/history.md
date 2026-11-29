@@ -20,6 +20,7 @@ page. A `History` for a session that isn't this workspace's is refused with `unk
 whose log can't be read, such as while the database stays locked, is refused with `internal`,
 naming the database and the error, so the frontend can ask again; without a store, the page is
 empty and `more` is false. Neither the transcript nor a page holds the events no frontend shows,
-`HIDDEN_EVENT_TYPES` such as `ReasoningMessage`, nor counts them against its limit, and `more`
+`HIDDEN_EVENT_TYPES` such as `ReasoningMessage`, derived from `HiddenEvent` in `orbit.protocol`
+where both frontends and the backend read it, nor counts them against its limit, and `more`
 is false when only such events remain earlier. The TUI asks for the page before the oldest event it shows when the
 cursor moves up past the top of the conversation, one request at a time.

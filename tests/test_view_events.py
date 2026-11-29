@@ -4,6 +4,8 @@ from typing import get_args
 import pytest
 
 from orbit.protocol import (
+    HIDDEN_EVENT_TYPES,
+    HIDDEN_EVENTS,
     AgentStarted,
     AssistantMessage,
     Event,
@@ -26,7 +28,6 @@ from orbit.protocol import (
 from orbit.tui.view.events import (
     ANSWER_EVENTS,
     FEED_EVENTS,
-    HIDDEN_EVENTS,
     SESSION_EVENTS,
     STATE_EVENTS,
     coalesce,
@@ -158,6 +159,11 @@ def test_reasoning_is_hidden_and_in_no_other_group() -> None:
     reasoning = ReasoningMessage(turn_id="t", agent_id="agent-1", text="Check the tests.")
     assert in_group(reasoning, HIDDEN_EVENTS)
     assert [group for group in GROUPS if in_group(reasoning, group)] == [HIDDEN_EVENTS]
+
+
+def test_hidden_event_types_are_the_type_names_of_the_hidden_events() -> None:
+    names = {kind.model_fields["type"].default for kind in HIDDEN_EVENTS}
+    assert names == HIDDEN_EVENT_TYPES == {"reasoning_message"}
 
 
 def test_in_group_is_whether_the_event_is_of_the_group() -> None:

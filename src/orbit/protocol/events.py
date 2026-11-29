@@ -969,6 +969,16 @@ event_adapter: TypeAdapter[Event] = TypeAdapter(Event)
 EVENT_TYPES = message_types(Event)
 """The ``type`` names of every event, so decoding can skip those it doesn't know."""
 
-HIDDEN_EVENT_TYPES: frozenset[str] = frozenset({"reasoning_message"})
-"""The ``type`` names of the events no frontend shows, kept in the log and sent to telemetry:
-the transcript and history pages leave them out, so their limits count only events shown."""
+HiddenEvent = ReasoningMessage
+"""Events kept in the log and sent to telemetry but shown nowhere: agents' reasoning. A union
+once there are more, read by both frontends and the backend."""
+
+# ``get_args`` of a single class is empty; make this one with ``get_args`` once it's a union.
+HIDDEN_EVENTS: tuple[type[HiddenEvent], ...] = (ReasoningMessage,)
+"""The classes of :data:`HiddenEvent`, for ``isinstance``."""
+
+HIDDEN_EVENT_TYPES: frozenset[str] = frozenset(
+    kind.model_fields["type"].default for kind in HIDDEN_EVENTS
+)
+"""The ``type`` names of :data:`HIDDEN_EVENTS`, kept in the log and sent to telemetry: the
+transcript and history pages leave them out, so their limits count only events shown."""

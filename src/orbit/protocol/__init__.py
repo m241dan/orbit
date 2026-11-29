@@ -83,6 +83,7 @@ from orbit.protocol.envelope import (
 )
 from orbit.protocol.events import (
     HIDDEN_EVENT_TYPES,
+    HIDDEN_EVENTS,
     AgentEntry,
     AgentExited,
     AgentExitReason,
@@ -106,6 +107,7 @@ from orbit.protocol.events import (
     DirectoryListing,
     ErrorOccurred,
     Event,
+    HiddenEvent,
     HistoryPage,
     LogGap,
     MergeResult,
@@ -299,6 +301,7 @@ __all__ = [
     "GIT_FAILED",
     "GOING_AWAY",
     "HANDLED",
+    "HIDDEN_EVENTS",
     "HIDDEN_EVENT_TYPES",
     "INCOMPATIBLE",
     "INTERNAL",
@@ -409,6 +412,7 @@ __all__ = [
     "FireTrigger",
     "HandshakeFailed",
     "Hello",
+    "HiddenEvent",
     "History",
     "HistoryPage",
     "Link",
