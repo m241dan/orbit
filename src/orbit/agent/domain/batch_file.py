@@ -55,15 +55,23 @@ def drop_repeats(spec: BatchSpec, facts: Mapping[str, PathFacts]) -> BatchSpec:
     return spec.model_copy(update={"repos": repos})
 
 
-def _repeats(entry: str, earlier: Sequence[str], facts: Mapping[str, PathFacts]) -> bool:
-    """Whether ``entry`` repeats one of the ``earlier`` entries: the same entry, or, as a
-    repository, the same repository as one of them."""
-    if entry in earlier:
+def is_same_entry(entry: str, other: str, facts: Mapping[str, PathFacts]) -> bool:
+    """Whether the entries ``entry`` and ``other`` are the same repository, given the ``facts``
+    of every path among them: the same entry, or paths to repositories with the same resolved
+    path or fingerprints that match."""
+    if entry == other:
         return True
-    if not _is_repository(entry, facts):
-        return False
-    repositories = [other for other in earlier if _is_repository(other, facts)]
-    return _find_first_same(facts[entry], repositories, facts) is not None
+    return (
+        _is_repository(entry, facts)
+        and _is_repository(other, facts)
+        and _is_same(facts[entry], facts[other])
+    )
+
+
+def _repeats(entry: str, earlier: Sequence[str], facts: Mapping[str, PathFacts]) -> bool:
+    """Whether ``entry`` repeats one of the ``earlier`` entries, as :func:`is_same_entry`
+    tells."""
+    return any(is_same_entry(entry, other, facts) for other in earlier)
 
 
 def _is_repository(entry: str, facts: Mapping[str, PathFacts]) -> bool:

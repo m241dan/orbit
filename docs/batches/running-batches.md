@@ -42,7 +42,10 @@ exists.` (Starting a running batch's name again to update it comes later; see th
 [batches plan](../plans/00059-feature-batches.md).) Accepted, the batch is `running` and each of
 its repositories `queued` at its first stage, but for one another batch not yet finished
 (`running` or `stopped`) lists already, which is `failed` with the reason `in batch <name>`,
-naming the earliest such batch, and every frontend is told (see
+naming the earliest such batch. A path counts as listed when it's the same repository as one of
+that batch's paths, by top level or fingerprint, so `/code/one/src`, `/code/one/` or a symlink
+to `/code/one` is held by a batch listing `/code/one`; the server reads those paths' facts again
+as it starts the batch. A URL is held only by the same URL. Every frontend is told (see
 [Batches on the wire](../protocol/batches.md)). An entry that repeats one before it, word for word or as the same
 repository, is dropped rather than failed, from the kept batch's spec too, so a repository is
 queued once and counted once. The server starts one batch at a time, so of two starts of the

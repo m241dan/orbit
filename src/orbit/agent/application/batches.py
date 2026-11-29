@@ -25,6 +25,7 @@ from orbit.agent.domain.batches import (
     find_served,
     find_workspace,
     hold_repo,
+    list_held_paths,
     mark_cloning,
     mark_failed,
     mark_running,
@@ -110,7 +111,9 @@ class Batches:
         """
         facts = await self._read_facts(spec)
         async with self._changing:
-            batch = start_batch(spec, await self.list_batches(), facts)
+            kept = await self.list_batches()
+            held = await self._read_held_facts(kept, facts)
+            batch = start_batch(spec, kept, {**held, **facts})
             await self._keep(batch)
 
     async def update(self, name: str, change: Callable[[BatchSummary], BatchSummary]) -> None:
@@ -143,6 +146,14 @@ class Batches:
             if found.kind == "repository":
                 await self._confine(found.resolved)  # Its work tree may reach above the root.
         return facts
+
+    async def _read_held_facts(
+        self, kept: tuple[BatchSummary, ...], facts: dict[str, PathFacts]
+    ) -> dict[str, PathFacts]:
+        """What's at each path the unfinished batches among ``kept`` hold, by the path as they
+        name it, but for those ``facts`` has already."""
+        paths = [path for path in list_held_paths(kept) if path not in facts]
+        return {path: await self._workspaces.read_path_facts(path) for path in paths}
 
     async def _confine(self, path: str) -> None:
         """Refuse a batch naming ``path`` as ``invalid`` when it's outside the browsable root,

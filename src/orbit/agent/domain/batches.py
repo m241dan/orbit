@@ -7,7 +7,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats
+from orbit.agent.domain.batch_file import PathFacts, check_batch, drop_repeats, is_same_entry
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import (
     AUTO_DONE,
@@ -29,6 +29,7 @@ from orbit.protocol.batches import (
     RepoProgress,
     RepoState,
     StageSpec,
+    classify_entry,
     find_spec_problems,
 )
 
@@ -67,19 +68,32 @@ def start_batch(
 ) -> BatchSummary:
     """The batch ``spec`` starts, beside the batches ``kept``: running, with each repository
     queued at its first stage, but for one a batch among ``kept`` not finished (running or
-    stopped) lists already, which fails ``in batch <name>``, naming the earliest such batch.
-    An entry that repeats one before it, as :func:`drop_repeats` tells, is dropped, from the
-    batch's spec too, as :func:`check_batch` warns it's ignored.
+    stopped) lists already, as the same entry or the same repository, as
+    :func:`is_same_entry` tells, which fails ``in batch <name>``, naming the earliest such
+    batch. An entry that repeats one before it, as :func:`drop_repeats` tells, is dropped, from
+    the batch's spec too, as :func:`check_batch` warns it's ignored. The ``facts`` cover every
+    path ``spec`` names, as :func:`check_batch` takes them, and the paths
+    :func:`list_held_paths` lists of ``kept``.
 
     Raises :class:`Refused`, coded ``invalid`` with the first error's message, if ``spec``
-    breaks a batch file's rules, by itself or given the ``facts`` of every path it names, as
-    :func:`check_batch` takes them, and ``busy`` if a batch among ``kept`` has its name.
+    breaks a batch file's rules, by itself or given the ``facts`` of its paths, and ``busy`` if
+    a batch among ``kept`` has its name.
     """
     _check_new_batch(spec, kept, facts)
     started = drop_repeats(spec, facts)
     taken = _list_taken_repos(kept)
-    repos = tuple(_queue(entry, taken.get(entry)) for entry in started.repos)
+    repos = tuple(_queue(entry, _find_holder(entry, taken, facts)) for entry in started.repos)
     return BatchSummary(name=spec.name, spec=started, state="running", repos=repos)
+
+
+def list_held_paths(kept: Sequence[BatchSummary]) -> tuple[str, ...]:
+    """The entries of the batches among ``kept`` not finished that are paths, whose facts
+    :func:`start_batch` needs to tell a repository they hold reached by another path."""
+    return tuple(
+        dict.fromkeys(
+            entry for entry, _ in _list_taken_repos(kept) if classify_entry(entry) == "path"
+        )
+    )
 
 
 def put_batch(kept: Sequence[BatchSummary], batch: BatchSummary) -> tuple[BatchSummary, ...]:
@@ -305,16 +319,23 @@ def _check_new_batch(
         raise Refused(BUSY, f"A batch named {spec.name} exists.")
 
 
-def _list_taken_repos(kept: Sequence[BatchSummary]) -> dict[str, str]:
-    """The name of the batch among ``kept`` not finished that lists each repository entry, by
-    entry, the first if there are several."""
-    listed = (
+def _list_taken_repos(kept: Sequence[BatchSummary]) -> tuple[tuple[str, str], ...]:
+    """Each repository entry of the batches among ``kept`` not finished, with the name of the
+    batch that lists it, in the order they're kept."""
+    return tuple(
         (progress.repo, batch.name)
         for batch in kept
         if batch.state != "finished"
         for progress in batch.repos
     )
-    return dict(reversed(list(listed)))
+
+
+def _find_holder(
+    entry: str, taken: Sequence[tuple[str, str]], facts: Mapping[str, PathFacts]
+) -> str | None:
+    """The name of the first batch among the ``taken`` entries that has ``entry``, as
+    :func:`is_same_entry` tells, if any."""
+    return next((name for other, name in taken if is_same_entry(entry, other, facts)), None)
 
 
 def _queue(entry: str, other: str | None) -> RepoProgress:

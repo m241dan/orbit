@@ -35,7 +35,8 @@ to run batches.`
 Accepted, the batch is kept in the store as a `BatchSummary(name, spec, state, repos)`, its
 `state` `running` and each repository a `RepoProgress(repo, workspace_id, stage, state, reason,
 phase, added)`: `queued` at stage 0, phase 0, but for one a batch not `finished` lists already,
-which is `failed` with the reason `in batch <name>`. Then `BatchesChanged(batches)`, every batch
+which is `failed` with the reason `in batch <name>`: the same entry, or a path to the same
+repository, by top level or fingerprint. Then `BatchesChanged(batches)`, every batch
 kept in the order they were started, reaches every connection welcomed, attached or not, and the
 `CommandAccepted` follows. The server keeps the list it tells in step with the store by one rule,
 `put_batch`: a batch kept again stays in its place, and a new one goes last.

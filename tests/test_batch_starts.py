@@ -8,6 +8,7 @@ import asyncio
 from orbit.agent import ControlPlane
 from orbit.agent.application.batches import Batches
 from orbit.agent.application.control_plane import PlaneParts
+from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import LOCAL_BATCHES
 from orbit.protocol import (
     BUSY,
@@ -242,3 +243,18 @@ async def test_updating_a_batch_not_kept_or_leaving_it_unchanged_keeps_and_tells
 
     assert told == []
     assert store.kept == {"bug-sweep": QUEUED}
+
+
+async def test_a_path_inside_a_repository_an_unfinished_batch_lists_fails_in_the_second() -> None:
+    store = FakeBatchStore(summary("bug-sweep", progress("/code/one")))
+    source = FakeSource()
+    source.facts["/code/one/src"] = PathFacts(kind="repository", resolved="/code/one")
+    plane = ControlPlane([workspace("a")], workspaces=source, parts=PlaneParts(batches=store))
+    connection = await welcomed(plane)
+
+    await say(connection, "start", StartBatch(spec=spec("second", "/code/one/src")))
+    await plane.close()
+
+    assert store.kept["second"].repos == (
+        progress("/code/one/src", "failed", "in batch bug-sweep"),
+    )
