@@ -93,6 +93,25 @@ async def test_a_stage_ending_done_hands_its_filled_handoff_to_the_hub_and_runs_
     assert (batch.repos[0].stage, batch.repos[0].state) == (1, "running")
 
 
+async def test_a_cloned_repository_hands_off_its_served_path_and_its_url_as_the_repo() -> None:
+    hub, hub_launcher = batch_host("hub")
+    hub_launcher.scripts = [claims_done]
+    source = AgentSource()
+    running = Running(source, hosts=(hub,))
+    await running.begin()
+    await running.start(hub_spec("https://example.com/three.git"))
+    await started(running, source, "three.git")
+
+    await running.end_auto("three.git", summary="Fixed a bug.")
+    await running.until(lambda batch: batch.handoffs.landed == 1)
+    snapshot = await running.snapshot("hub")
+    await running.close()
+
+    # The clone is served as the workspace ``three.git``, which the fake hosts at /src/three.git.
+    prompt = "Add https://example.com/three.git at /src/three.git: Fixed a bug."
+    assert [task.task.prompt for task in snapshot.tasks] == [prompt]
+
+
 async def test_a_stage_without_a_handoff_or_not_done_hands_nothing_off() -> None:
     hub, hub_launcher = batch_host("hub")
     source = AgentSource()
