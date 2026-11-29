@@ -9,9 +9,10 @@ from functools import partial
 import pytest
 
 from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.application.batches import STAGE_SPAN
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
-from orbit.agent.domain.autopilot import NO_CARRIED, AutoState, Goal
+from orbit.agent.domain.autopilot import NO_CARRIED, AutoState, Goal, GoalHold
 from orbit.agent.domain.batches import (
     DEPTH_CHANGED,
     LOCAL_BATCHES,
@@ -22,7 +23,7 @@ from orbit.agent.domain.batches import (
     SWITCHED,
     WORKSPACE_REMOVED,
 )
-from orbit.agent.domain.sessions import SessionRecord
+from orbit.agent.domain.sessions import SessionRecord, locked_message
 from orbit.agent.domain.workspaces import PathKind
 from orbit.protocol import (
     BUSY,
@@ -32,11 +33,14 @@ from orbit.protocol import (
     ActivateSession,
     AddWorkspace,
     Attach,
+    AutoEnded,
+    BatchesChanged,
     Catalog,
     Command,
     CommandAccepted,
     CommandRefused,
     DeleteBatch,
+    EventEnvelope,
     NewSession,
     RemoveWorkspace,
     ResumeBatch,
@@ -48,10 +52,19 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from orbit.protocol.batches import BatchSpec, BatchState, BatchSummary, RepoProgress, RepoState
-from tests.agent_fakes import HELLO, Call, attach_to, claims_done, proposes_two
+from tests.agent_fakes import (
+    HELLO,
+    Call,
+    FakeStore,
+    attach_to,
+    claims_done,
+    proposes_two,
+    store_of,
+)
 from tests.batch_fakes import STAGES, FakeBatchStore
 from tests.batch_runner_fakes import (
     AgentSource,
+    EndedSpans,
     GatedSource,
     Running,
     batch_host,
@@ -121,6 +134,11 @@ def armed(host: WorkspaceHost) -> tuple[str, ...]:
     return host._autopilot.state.goal.armed
 
 
+def held(host: WorkspaceHost) -> GoalHold:
+    """Until when ``host``'s auto wake-up arms nothing for the tasks accepted."""
+    return host._autopilot.state.goal.hold
+
+
 async def idle(host: WorkspaceHost) -> bool:
     return not await runs_work(host)
 
@@ -174,6 +192,44 @@ async def test_stopping_now_cancels_the_planner_turns_in_the_running_sessions() 
 
     assert outcome == ACCEPTED
     assert batch.state == "stopped"
+
+
+async def test_stopping_now_cancels_the_coder_running_in_a_batch_session_and_disarms_it() -> None:
+    gate = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def codes(call: Call) -> TurnEndReason:
+        try:
+            await gate.wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+        return "completed"
+
+    host, launcher = batch_host("one")
+    launcher.planner_turns = [proposes_two, *launcher.planner_turns]
+    launcher.scripts = [codes, codes]
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: states(batch) == ["running"])
+    await eventually(lambda: any(launch.agent.role == "coder" for launch in launcher.launches))
+    armed_before = armed(host)
+
+    outcome = await running.ask(StopBatch(name="bug-sweep", mode="now"))
+    await asyncio.wait_for(cancelled.wait(), 5)
+    shut = not gate.is_set()
+    disarmed = (armed(host), held(host))
+    await quiet_within(0.5)
+    prompts = [launch for launch in launcher.launches if launch.agent.role == PLANNER]
+    gate.set()
+    await running.close()
+
+    assert outcome == ACCEPTED
+    assert armed_before != ()
+    assert shut
+    assert disarmed == ((), "until_message")
+    assert len(prompts) == 1
 
 
 async def test_a_stage_done_while_stopped_waits_queued_for_the_resume() -> None:
@@ -807,6 +863,78 @@ async def test_deleting_a_stopped_batch_forgets_it_and_stops_serving_what_it_add
     assert batches == ()
     assert "bug-sweep" not in running.store.kept
     assert workspaces == ["three", "two"]
+
+
+async def test_deleting_a_batch_tells_every_connection_the_batches_left_before_accepting() -> None:
+    store = FakeBatchStore(kept(repo("/src/one", "failed", reason="gone"), state="finished"))
+    running = Running(AgentSource(), store)
+    await running.begin()
+    connection = await welcomed(running.plane)
+
+    await say(connection, "ask", DeleteBatch(name="bug-sweep"))
+    told = [
+        event
+        for event in payloads(taken(connection))
+        if isinstance(event, BatchesChanged | CommandAccepted)
+    ]
+    await connection.close()
+    await running.close()
+
+    assert told == [BatchesChanged(batches=()), ACCEPTED]
+
+
+async def test_deleting_a_stopped_batch_ends_its_running_repositorys_stage_as_deleted() -> None:
+    telemetry = EndedSpans()
+    source = AgentSource()
+    running = Running(source, telemetry=telemetry)
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: states(batch) == ["running"])
+    await asyncio.wait_for(launched(source.launchers["one"]), 5)
+    await eventually_awaited(lambda: idle(running.host("one")))
+    await running.ask(StopBatch(name="bug-sweep"))
+
+    outcome = await running.ask(DeleteBatch(name="bug-sweep"))
+    outcomes = telemetry.outcomes(STAGE_SPAN)
+    await running.close()
+
+    assert outcome == ACCEPTED
+    assert outcomes == ["deleted"]
+
+
+async def test_a_batch_started_again_after_a_delete_isnt_moved_by_the_old_batch_session() -> None:
+    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
+    host, launcher = batch_host("one", saved=(saved,))
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    await running.start(spec("/src/one"))
+    await running.until(lambda batch: states(batch) == ["running"])
+    await asyncio.wait_for(launched(launcher), 5)
+    await eventually_awaited(lambda: idle(host))
+    await running.ask(StopBatch(name="bug-sweep"))
+    await running.ask(DeleteBatch(name="bug-sweep"))
+    taken(running.watcher)  # The batches as they were, then none left.
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "today", NewSession(name="today"))
+    store = store_of(host)
+    assert isinstance(store, FakeStore)
+    store.elsewhere.add("saved")  # So the new batch can't open it, and is stuck unattached.
+    await running.start(spec("/src/one"))
+    started = await running.until(lambda batch: states(batch) == ["stuck"])
+
+    ended = AutoEnded(outcome="done", phases=1, summary="")
+    running.runner.observe(
+        "one", EventEnvelope(seq=1, workspace="one", session="saved", payload=ended)
+    )
+    await quiet_within(0.5)
+    batch = running.store.kept["bug-sweep"]
+    await user.close()
+    await running.close()
+
+    assert (started.repos[0].stage, started.repos[0].reason) == (0, locked_message(saved.name))
+    assert (batch.repos[0].stage, states(batch)) == (0, ["stuck"])
 
 
 async def greeted_batches(running: Running) -> tuple[BatchSummary, ...]:
