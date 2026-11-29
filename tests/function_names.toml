@@ -11,6 +11,7 @@ verbs = [
     "advance",
     "agree",
     "allow",
+    "anchor",
     "announce",
     "answer",
     "append",

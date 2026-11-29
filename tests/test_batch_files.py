@@ -4,14 +4,19 @@ import pytest
 
 from orbit.protocol.batches import (
     BatchFileError,
+    BatchProblem,
     BatchSpec,
     EntryKind,
     StageSpec,
+    anchor_path,
+    anchor_spec_paths,
     classify_entry,
     find_spec_problems,
     name_batch_session,
     parse_batch_file,
     read_repos_path,
+    refuse_unreadable,
+    word_problems,
 )
 
 EXAMPLE = """\
@@ -193,3 +198,81 @@ def test_classify_entry_tells_clone_urls_other_schemes_and_paths(
 
 def test_the_batch_session_is_named_for_the_batch() -> None:
     assert name_batch_session("bug-sweep") == "batch: bug-sweep"
+
+
+def _expand_user(path: str) -> str:
+    """``path`` with a leading ``~`` as the home ``/home/me``."""
+    return "/home/me" + path[1:] if path.startswith("~") else path
+
+
+@pytest.mark.parametrize(
+    ("entry", "anchored"),
+    [
+        ("one", "/lists/one"),
+        ("sub/../two", "/lists/sub/../two"),
+        ("./dir//five/", "/lists/dir/five"),
+        ("/abs/three", "/abs/three"),
+        ("~/four", "/home/me/four"),
+        ("https://example.com/a.git", "https://example.com/a.git"),
+        ("ftp://example.com/b", "ftp://example.com/b"),
+    ],
+)
+def test_anchor_spec_paths_anchors_path_entries_at_the_list_and_leaves_urls(
+    entry: str, anchored: str
+) -> None:
+    spec = anchor_spec_paths(
+        BatchSpec(name="sweep", repos=(entry,)), "/batch", "/lists", _expand_user
+    )
+
+    assert spec.repos == (anchored,)
+
+
+@pytest.mark.parametrize(
+    ("hub", "anchored"),
+    [("hub", "/batch/hub"), ("/abs/hub", "/abs/hub"), ("~/hub", "/home/me/hub"), (None, None)],
+)
+def test_anchor_spec_paths_anchors_a_relative_hub_at_the_batch_file(
+    hub: str | None, anchored: str | None
+) -> None:
+    spec = anchor_spec_paths(BatchSpec(name="sweep", hub=hub), "/batch", "/lists", _expand_user)
+
+    assert spec.hub == anchored
+
+
+def test_anchor_path_leaves_an_absolute_path_and_anchors_a_relative_one() -> None:
+    paths = [anchor_path(path, "/batch", _expand_user) for path in ("repos.txt", "/r.txt")]
+
+    assert paths == ["/batch/repos.txt", "/r.txt"]
+
+
+def test_refuse_unreadable_names_what_could_not_be_read_where_and_why() -> None:
+    error = refuse_unreadable("repository list", "/b/repos.txt", "gone")
+
+    assert error == BatchFileError(
+        kind="invalid",
+        problems=(
+            BatchProblem(
+                severity="error", message="Can't read the repository list /b/repos.txt: gone"
+            ),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("problems", "worded"),
+    [
+        ((), ""),
+        ((BatchProblem(severity="warning", message="B"),), "warning: B"),
+        (
+            (
+                BatchProblem(severity="error", message="A"),
+                BatchProblem(severity="warning", message="B"),
+            ),
+            "error: A\nwarning: B",
+        ),
+    ],
+)
+def test_word_problems_says_each_problem_on_its_own_line_severity_first(
+    problems: tuple[BatchProblem, ...], worded: str
+) -> None:
+    assert word_problems(problems) == worded

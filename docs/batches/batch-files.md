@@ -60,8 +60,14 @@ with a scheme such as `ftp://` (refused), and `path` for the rest, including an 
 
 The CLI reads the list and makes its paths and the hub absolute, so the batch it sends a server
 holds the entries themselves, each an absolute path on the server's host or a URL. The list's file is anchored at
-the batch file's directory, and its path entries at the list's directory, both by
-`make_path_absolute` in `orbit.agent.external.batch_paths`.
+the batch file's directory, and its path entries at the list's directory, both by the pure rules
+`anchor_path` and `anchor_spec_paths` in `orbit.protocol.batches`, which the CLI
+(`orbit.agent.external.batch_paths`) and the TUI (`orbit.tui.batch_files`) both use: each side
+makes its base directories absolute and passes in how `~` is expanded, as only it knows the home
+directory. A list that can't be read is refused as `refuse_unreadable` words it, such as `Can't
+read the repository list /code/repos.txt: …`, and each problem is said on its own line, its
+severity first, by `word_problem` and `word_problems`, as `orbit batch check` prints them and the
+TUI shows them.
 
 ## The model
 

@@ -22,7 +22,7 @@ from orbit.protocol import (
     looks_like_url,
     with_state,
 )
-from orbit.protocol.batches import BatchFileError, BatchSummary, RepoState
+from orbit.protocol.batches import BatchFileError, BatchSummary, RepoState, word_problems
 from orbit.tui.view.common import (
     ListHints,
     active_session,
@@ -132,8 +132,9 @@ def word_batch(batch: BatchSummary) -> Text:
 def word_file_error(error: BatchFileError) -> str:
     """Why a batch file was refused, as ``error`` says, as ``orbit batch check`` words it: a line
     per problem, its severity first, without control characters."""
-    return "\n".join(
-        f"{problem.severity}: {strip_controls(problem.message)}" for problem in error.problems
+    return word_problems(
+        problem.model_copy(update={"message": strip_controls(problem.message)})
+        for problem in error.problems
     )
 
 

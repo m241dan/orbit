@@ -8,6 +8,7 @@ files and sends their contents, so a server on another host gets the entries the
 import posixpath
 import re
 import tomllib
+from collections.abc import Callable, Iterable
 from string import Formatter
 from typing import Any, Literal
 
@@ -29,6 +30,10 @@ scheme, which orbit refuses (``other_scheme``), or a path."""
 
 BatchFileErrorKind = Literal["not_toml", "invalid"]
 """Why a batch file was refused: it isn't TOML, or it's TOML that isn't a valid batch."""
+
+ExpandUser = Callable[[str], str]
+"""Expands a leading ``~`` in a path to a home directory, which only the side reading the
+batch file knows, so it's given to the rules here rather than read by them."""
 
 
 class StageSpec(WireTolerant):
@@ -149,6 +154,45 @@ def classify_entry(entry: str) -> EntryKind:
     if looks_like_url(entry):
         return "clone_url"
     return "other_scheme" if _SCHEME.match(entry) else "path"
+
+
+def anchor_path(path: str, base: str, expand_user: ExpandUser) -> str:
+    """``path``, with ``~`` expanded by ``expand_user``, made absolute from the absolute
+    ``base`` if it's relative, without ``.`` parts or doubled and trailing slashes, as a path
+    joined on its host reads; ``..`` parts stay, for the host to resolve."""
+    joined = posixpath.join(base, expand_user(path))
+    return "/" + "/".join(part for part in joined.split("/") if part not in ("", "."))
+
+
+def anchor_spec_paths(
+    spec: BatchSpec, batch_dir: str, list_dir: str, expand_user: ExpandUser
+) -> BatchSpec:
+    """``spec`` with its relative path entries made absolute from the absolute ``list_dir``,
+    where its repository list is, and a relative hub from the absolute ``batch_dir``, where its
+    batch file is, ``~`` expanded in each by ``expand_user``; URLs, and entries with a scheme,
+    stay as they are."""
+    hub = None if spec.hub is None else anchor_path(spec.hub, batch_dir, expand_user)
+    repos = tuple(
+        anchor_path(entry, list_dir, expand_user) if classify_entry(entry) == "path" else entry
+        for entry in spec.repos
+    )
+    return spec.model_copy(update={"repos": repos, "hub": hub})
+
+
+def refuse_unreadable(what: str, file: str, reason: str) -> BatchFileError:
+    """The error refusing a batch whose ``what``, such as its ``repository list``, at ``file``
+    can't be read, for ``reason``."""
+    return _make_invalid(_make_error(f"Can't read the {what} {file}: {reason}"))
+
+
+def word_problem(problem: BatchProblem) -> str:
+    """The line saying ``problem``, its severity first, as ``orbit batch check`` prints it."""
+    return f"{problem.severity}: {problem.message}"
+
+
+def word_problems(problems: Iterable[BatchProblem]) -> str:
+    """The lines saying ``problems``, in order, one per problem (:func:`word_problem`)."""
+    return "\n".join(word_problem(problem) for problem in problems)
 
 
 def read_repos_path(text: str) -> str | BatchFileError:

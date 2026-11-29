@@ -51,6 +51,8 @@ from orbit.protocol.batches import (
     BatchSpec,
     parse_batch_file,
     read_repos_path,
+    refuse_unreadable,
+    word_problem,
 )
 
 REPOS_FILE = "repos.txt"
@@ -362,8 +364,7 @@ def _read_spec(file: Path, text: str) -> BatchSpec:
     try:
         repos_text = list_file.read_text()
     except (OSError, UnicodeDecodeError) as exc:
-        unreadable = f"Can't read the repository list {list_file}: {exc}"
-        _refuse(BatchFileError(kind="invalid", problems=(_make_error(unreadable),)))
+        _refuse(refuse_unreadable("repository list", str(list_file), str(exc)))
     spec = parse_batch_file(text, repos_text)
     if isinstance(spec, BatchFileError):
         _refuse(spec)
@@ -379,9 +380,4 @@ def _refuse(error: BatchFileError) -> NoReturn:
 def _say(problems: tuple[BatchProblem, ...]) -> None:
     """Print each of ``problems`` on its own line, its severity first."""
     for problem in problems:
-        typer.echo(f"{problem.severity}: {problem.message}")
-
-
-def _make_error(message: str) -> BatchProblem:
-    """An error about the batch as a whole saying ``message``."""
-    return BatchProblem(severity="error", message=message)
+        typer.echo(word_problem(problem))

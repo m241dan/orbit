@@ -1,15 +1,17 @@
 """Reading a batch file and its repository list on the TUI's machine, as ``orbit batch start``
 reads them, with the list's paths made absolute from where the list is."""
 
+import os
 from pathlib import Path
 
 from orbit.protocol.batches import (
     BatchFileError,
-    BatchProblem,
     BatchSpec,
-    classify_entry,
+    anchor_path,
+    anchor_spec_paths,
     parse_batch_file,
     read_repos_path,
+    refuse_unreadable,
 )
 
 
@@ -24,14 +26,14 @@ def read_batch_file(path: Path) -> BatchSpec | BatchFileError:
     repos_path = read_repos_path(text)
     if isinstance(repos_path, BatchFileError):
         return repos_path
-    list_file = _make_absolute(repos_path, file.parent)
+    list_file = Path(anchor_path(repos_path, str(file.parent), os.path.expanduser))
     repos_text = _read_text(list_file, "repository list")
     if isinstance(repos_text, BatchFileError):
         return repos_text
     spec = parse_batch_file(text, repos_text)
     if isinstance(spec, BatchFileError):
         return spec
-    return _make_paths_absolute(spec, file.parent, list_file.parent)
+    return anchor_spec_paths(spec, str(file.parent), str(list_file.parent), os.path.expanduser)
 
 
 def _read_text(file: Path, what: str) -> str | BatchFileError:
@@ -39,21 +41,4 @@ def _read_text(file: Path, what: str) -> str | BatchFileError:
     try:
         return file.read_text()
     except (OSError, UnicodeDecodeError) as exc:
-        problem = BatchProblem(severity="error", message=f"Can't read the {what} {file}: {exc}")
-        return BatchFileError(kind="invalid", problems=(problem,))
-
-
-def _make_paths_absolute(spec: BatchSpec, batch_dir: Path, list_dir: Path) -> BatchSpec:
-    """``spec`` with its relative path entries made absolute from ``list_dir`` and a relative
-    hub from ``batch_dir``; URLs, and entries with a scheme, stay as they are."""
-    hub = None if spec.hub is None else str(_make_absolute(spec.hub, batch_dir))
-    repos = tuple(
-        str(_make_absolute(entry, list_dir)) if classify_entry(entry) == "path" else entry
-        for entry in spec.repos
-    )
-    return spec.model_copy(update={"repos": repos, "hub": hub})
-
-
-def _make_absolute(path: str, base: Path) -> Path:
-    """``path``, with ``~`` expanded, made absolute from the absolute ``base`` if relative."""
-    return base / Path(path).expanduser()
+        return refuse_unreadable(what, str(file), str(exc))
