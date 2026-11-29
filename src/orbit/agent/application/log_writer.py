@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from orbit.agent.application.failures import ReportedOnce, outcome, unexpected
 from orbit.agent.application.ports import EventLog, Fallback, Publish, StoreFailed
 from orbit.agent.domain.refusals import stopped_on
-from orbit.agent.domain.replay import LogBounds, in_order, latest, pending_bounds
+from orbit.agent.domain.replay import LogBounds, in_order, latest, pending_bounds, shown
 from orbit.agent.domain.storage import trim_target
 from orbit.agent.domain.storage_halt import SeqSpan, lost_spans
 from orbit.protocol import SAVE_FAILED, EventEnvelope
@@ -129,25 +129,25 @@ class LogWriter:
             self._task = asyncio.create_task(self._run())
 
     async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
-        """The last ``limit`` events of the session ``session_id``, oldest first: those in the
-        log, and after them those still to be written, each once. Raises :class:`ReadFailed`
-        when the log can't be read."""
+        """The last ``limit`` events of the session ``session_id`` of the types frontends show,
+        oldest first: those in the log, and after them those still to be written, each once.
+        Raises :class:`ReadFailed` when the log can't be read."""
         # Read on both sides of the log's read: an event written meanwhile is in the log, or
         # was still to be written before it, and one added meanwhile is still to be written.
         before = self._unwritten(session_id)
         logged = await self._log.recent(session_id, limit)
-        return latest(in_order([*logged, *before, *self._unwritten(session_id)]), limit)
+        return latest(in_order(shown([*logged, *before, *self._unwritten(session_id)])), limit)
 
     async def before(
         self, session_id: str, before_seq: int, limit: int
     ) -> tuple[list[EventEnvelope], bool]:
-        """The last ``limit`` events of the session ``session_id`` before ``before_seq``, oldest
-        first, logged or still to be written, each once, and whether earlier ones remain. Raises
-        :class:`ReadFailed` when the log can't be read."""
+        """The last ``limit`` events of the session ``session_id`` before ``before_seq`` of the
+        types frontends show, oldest first, logged or still to be written, each once, and whether
+        earlier shown ones remain. Raises :class:`ReadFailed` when the log can't be read."""
         # Read on both sides of the log's read, as recent does.
         pending = self._unwritten(session_id)
         logged, more = await self._log.before(session_id, before_seq, limit)
-        found = in_order([*logged, *pending, *self._unwritten(session_id)])
+        found = in_order(shown([*logged, *pending, *self._unwritten(session_id)]))
         earlier = [envelope for envelope in found if envelope.seq < before_seq]
         return latest(earlier, limit), more or len(earlier) > limit
 

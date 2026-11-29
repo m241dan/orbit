@@ -67,7 +67,7 @@ from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import AnyHold
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.replay import LogBounds
+from orbit.agent.domain.replay import LogBounds, shown
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import ReviewLimits, SuperReviewCount
 from orbit.agent.domain.roles import Role, built_in_roles
@@ -123,6 +123,7 @@ from orbit.protocol import (
     History,
     HistoryPage,
     Notice,
+    ReasoningMessage,
     ReportShown,
     ReportSummary,
     ResumeStorage,
@@ -729,14 +730,16 @@ class FakeStore:
         if self.on_recent is not None:
             await self.on_recent(session_id)
         await asyncio.sleep(0)  # Reading takes a while.
-        return [envelope for envelope in self.logged if envelope.session == session_id][-limit:]
+        return shown([envelope for envelope in self.logged if envelope.session == session_id])[
+            -limit:
+        ]
 
     async def before(
         self, session_id: str, before_seq: int, limit: int
     ) -> tuple[list[EventEnvelope], bool]:
         await asyncio.sleep(0)  # Reading takes a while.
         logged = self.logged
-        earlier = [e for e in logged if e.session == session_id and e.seq < before_seq]
+        earlier = shown([e for e in logged if e.session == session_id and e.seq < before_seq])
         return earlier[-limit:], len(earlier) > limit
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:
@@ -1714,6 +1717,14 @@ def notice(seq: int, session: str | None = "a", message: str | None = None) -> E
     ``session``."""
     return EventEnvelope(
         seq=seq, session=session, payload=Notice(message=f"n{seq}" if message is None else message)
+    )
+
+
+def reasoning(seq: int, session: str | None = "a") -> EventEnvelope:
+    """A reasoning message, an event no frontend shows, in an envelope at ``seq`` of
+    ``session``."""
+    return EventEnvelope(
+        seq=seq, session=session, payload=ReasoningMessage(turn_id="t", text=f"r{seq}")
     )
 
 

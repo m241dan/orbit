@@ -82,6 +82,7 @@ from orbit.protocol.envelope import (
     with_trace_carrier,
 )
 from orbit.protocol.events import (
+    HIDDEN_EVENT_TYPES,
     AgentEntry,
     AgentExited,
     AgentExitReason,
@@ -298,6 +299,7 @@ __all__ = [
     "GIT_FAILED",
     "GOING_AWAY",
     "HANDLED",
+    "HIDDEN_EVENT_TYPES",
     "INCOMPATIBLE",
     "INTERNAL",
     "INVALID",

@@ -23,6 +23,11 @@ events, up to 200 at a time, to the session's start, or, once its log was trimme
 `session_log_mb` under [How much the store keeps](../storage/storage-settings.md)), to
 the line "Older events were removed (session_log_mb)".
 
+Events no frontend shows, `HIDDEN_EVENT_TYPES` in `orbit.protocol`, such as an agent's
+`ReasoningMessage`, stay in the event log, count towards its size and trimming, and are sent to
+telemetry, but the transcript on opening and each page of history leave them out: the 500 and
+the 200 count only events shown, and a page says no more remain when only hidden ones lie earlier.
+
 When the event log can't be read, such as while the database stays locked, the conversation opens
 empty, followed by an error saying its events couldn't be read and why, so an empty conversation
 isn't taken for the session's.

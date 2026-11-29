@@ -207,9 +207,9 @@ class Outbox:
             self.seqs.catch_up(await self._event_log.latest_seq())
 
     async def transcript(self, session_id: str) -> Transcript:
-        """The last :data:`TRANSCRIPT_LENGTH` events of the session ``session_id``, oldest
-        first, logged or still to be; none without a log, or with the error saying why when the
-        log can't be read."""
+        """The last :data:`TRANSCRIPT_LENGTH` events of the session ``session_id`` of the types
+        frontends show, oldest first, logged or still to be; none without a log, or with the
+        error saying why when the log can't be read."""
         if self._writer is None:
             return Transcript()
         try:
@@ -220,10 +220,10 @@ class Outbox:
     async def history(
         self, session_id: str, before_seq: int, limit: int
     ) -> tuple[tuple[EventEnvelope, ...], bool, bool]:
-        """The last ``limit`` events of the session ``session_id`` before ``before_seq``, oldest
-        first, logged or still to be, whether earlier ones remain, and, when none do, whether
-        earlier ones were trimmed from the log; none without a log. Raises :class:`ReadFailed`
-        when the log can't be read."""
+        """The last ``limit`` events of the session ``session_id`` before ``before_seq`` of the
+        types frontends show, oldest first, logged or still to be, whether earlier shown ones
+        remain, and, when none do, whether earlier ones were trimmed from the log; none without
+        a log. Raises :class:`ReadFailed` when the log can't be read."""
         if self._writer is None:
             return (), False, False
         earlier, more = await self._writer.before(session_id, before_seq, limit)

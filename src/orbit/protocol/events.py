@@ -968,3 +968,7 @@ event_adapter: TypeAdapter[Event] = TypeAdapter(Event)
 
 EVENT_TYPES = message_types(Event)
 """The ``type`` names of every event, so decoding can skip those it doesn't know."""
+
+HIDDEN_EVENT_TYPES: frozenset[str] = frozenset({"reasoning_message"})
+"""The ``type`` names of the events no frontend shows, kept in the log and sent to telemetry:
+the transcript and history pages leave them out, so their limits count only events shown."""

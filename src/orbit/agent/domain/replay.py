@@ -4,7 +4,7 @@ from a Snapshot."""
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from orbit.protocol import EventEnvelope
+from orbit.protocol import HIDDEN_EVENT_TYPES, EventEnvelope
 
 
 @dataclass(frozen=True)
@@ -64,6 +64,11 @@ def in_order(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
     """``envelopes`` by ``seq``, oldest first, each ``seq`` once."""
     by_seq = {envelope.seq: envelope for envelope in envelopes}
     return [by_seq[seq] for seq in sorted(by_seq)]
+
+
+def shown(envelopes: Sequence[EventEnvelope]) -> list[EventEnvelope]:
+    """``envelopes``, in their order, but for those of the types no frontend shows."""
+    return [envelope for envelope in envelopes if envelope.payload.type not in HIDDEN_EVENT_TYPES]
 
 
 def latest(envelopes: Sequence[EventEnvelope], limit: int) -> list[EventEnvelope]:

@@ -546,16 +546,17 @@ class EventLog(SeqMark, Protocol):
         ...
 
     async def recent(self, session_id: str, limit: int) -> list[EventEnvelope]:
-        """The last ``limit`` events logged of the session ``session_id``, oldest first. Raises
+        """The last ``limit`` events logged of the session ``session_id`` of the types frontends
+        show, oldest first, leaving out :data:`~orbit.protocol.HIDDEN_EVENT_TYPES`. Raises
         :class:`ReadFailed` when they can't be read."""
         ...
 
     async def before(
         self, session_id: str, before_seq: int, limit: int
     ) -> tuple[list[EventEnvelope], bool]:
-        """The last ``limit`` events logged of the session ``session_id`` before ``before_seq``,
-        oldest first, and whether earlier ones remain. Raises :class:`ReadFailed` when they can't
-        be read."""
+        """The last ``limit`` events logged of the session ``session_id`` before ``before_seq`` of
+        the types frontends show, oldest first, and whether earlier shown ones remain. Raises
+        :class:`ReadFailed` when they can't be read."""
         ...
 
     async def after(self, session_id: str, after_seq: int) -> list[EventEnvelope]:

@@ -296,9 +296,9 @@ class SqliteStore:
 
     async def recent(self, workspace: str, session_id: str, limit: int) -> list[EventEnvelope]:
         """The last ``limit`` events logged of the session ``session_id`` in the workspace
-        ``workspace``, oldest first, but for those of types this orbit doesn't know. Raises
-        :class:`ReadFailed` when they can't be read, as when one of them isn't a valid
-        envelope."""
+        ``workspace`` of the types frontends show, oldest first, but for those of types this
+        orbit doesn't know. Raises :class:`ReadFailed` when they can't be read, as when one of
+        them isn't a valid envelope."""
         check_session_id(session_id)
         message = f"Couldn't read the events of the session {session_id} from"
         return await self._or_raise(
@@ -309,9 +309,10 @@ class SqliteStore:
         self, workspace: str, session_id: str, before_seq: int, limit: int
     ) -> tuple[list[EventEnvelope], bool]:
         """The last ``limit`` events logged of the session ``session_id`` in the workspace
-        ``workspace`` before ``before_seq``, oldest first, but for those of types this orbit
-        doesn't know, and whether earlier ones remain. Raises :class:`ReadFailed` when they
-        can't be read, as when one of them isn't a valid envelope."""
+        ``workspace`` before ``before_seq`` of the types frontends show, oldest first, but for
+        those of types this orbit doesn't know, and whether earlier shown ones remain. Raises
+        :class:`ReadFailed` when they can't be read, as when one of them isn't a valid
+        envelope."""
         check_session_id(session_id)
         message = f"Couldn't read the events of the session {session_id} from"
         return await self._or_raise(

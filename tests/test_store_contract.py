@@ -9,7 +9,8 @@ import pytest
 
 from orbit.agent.application.ports import ReadFailed, SessionStore
 from orbit.agent.domain.sessions import Unreadable
-from tests.agent_fakes import FakeStore, notice
+from orbit.protocol import EventEnvelope
+from tests.agent_fakes import FakeStore, notice, reasoning
 from tests.store_views import WHEN, Opener, database, record
 
 
@@ -125,6 +126,41 @@ async def test_appending_skips_the_events_held_already(subject: Subject) -> None
     await store.append("a", [notice(1), notice(2)])
     assert await store.append("a", [notice(2), notice(3)]) == 1
     assert await store.recent("a", 10) == [notice(1), notice(2), notice(3)]
+
+
+async def test_recent_events_leave_out_hidden_ones_and_count_only_those_shown(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    await store.append("a", [_mixed(seq) for seq in range(1, 7)])
+    assert await store.recent("a", 3) == [notice(1), notice(3), notice(5)]
+
+
+async def test_events_before_a_seq_leave_out_hidden_ones_and_count_only_those_shown(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    await store.append("a", [_mixed(seq) for seq in range(1, 8)])
+    assert await store.before("a", 7, 2) == ([notice(3), notice(5)], True)
+
+
+async def test_events_before_a_seq_with_only_hidden_ones_earlier_say_none_remain(
+    subject: Subject,
+) -> None:
+    store = subject.store
+    await store.append("a", [reasoning(1), reasoning(2), notice(3), reasoning(4)])
+    assert await store.before("a", 5, 1) == ([notice(3)], False)
+
+
+async def test_hidden_events_stay_logged_for_reading_after_a_seq(subject: Subject) -> None:
+    store = subject.store
+    await store.append("a", [notice(1), reasoning(2)])
+    assert await store.after("a", 0) == [notice(1), reasoning(2)]
+
+
+def _mixed(seq: int) -> EventEnvelope:
+    """A notice at an odd ``seq`` and a reasoning message, hidden, at an even one."""
+    return notice(seq) if seq % 2 else reasoning(seq)
 
 
 async def test_events_after_a_seq_that_cant_be_read_raise(subject: Subject) -> None:

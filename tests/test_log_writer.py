@@ -55,6 +55,7 @@ from tests.agent_fakes import (
     notice,
     payloads_of,
     publish,
+    reasoning,
     refused,
     save_used,
     send,
@@ -853,6 +854,23 @@ async def test_events_before_a_seq_say_more_remain_when_the_log_holds_more() -> 
     writer = LogWriter(log, Published())
 
     assert await writer.before("a", 3, 1) == ([notice(2)], True)
+
+
+async def test_recent_and_earlier_events_leave_out_hidden_ones_still_queued() -> None:
+    log = GatedLog()
+    log.logged = [notice(1), reasoning(2)]
+    writer = LogWriter(log, Published())
+    writer.add("a", notice(3))
+    await log.waiting.wait()  # 3 is being written.
+    writer.add("a", reasoning(4))
+    writer.add("a", notice(5))
+    writer.add("a", reasoning(6))
+
+    assert await writer.recent("a", 2) == [notice(3), notice(5)]
+    assert await writer.before("a", 7, 2) == ([notice(3), notice(5)], True)
+    assert await writer.before("a", 5, 2) == ([notice(1), notice(3)], False)
+    log.gate.set()
+    await writer.close()
 
 
 async def test_events_after_a_seq_are_the_logged_ones_then_those_still_queued() -> None:

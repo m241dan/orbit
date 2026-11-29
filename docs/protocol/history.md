@@ -19,5 +19,7 @@ from the log because the session's log grew past `session_log_mb`, and is false 
 page. A `History` for a session that isn't this workspace's is refused with `unknown`, and one
 whose log can't be read, such as while the database stays locked, is refused with `internal`,
 naming the database and the error, so the frontend can ask again; without a store, the page is
-empty and `more` is false. The TUI asks for the page before the oldest event it shows when the
+empty and `more` is false. Neither the transcript nor a page holds the events no frontend shows,
+`HIDDEN_EVENT_TYPES` such as `ReasoningMessage`, nor counts them against its limit, and `more`
+is false when only such events remain earlier. The TUI asks for the page before the oldest event it shows when the
 cursor moves up past the top of the conversation, one request at a time.

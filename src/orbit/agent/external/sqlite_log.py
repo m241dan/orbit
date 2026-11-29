@@ -13,10 +13,15 @@ from collections.abc import Sequence
 
 from orbit.agent.domain.replay import LogBounds
 from orbit.agent.external.sqlite_schema import transaction
-from orbit.protocol import EventEnvelope, ProtocolError, decode_event, encode
+from orbit.protocol import HIDDEN_EVENT_TYPES, EventEnvelope, ProtocolError, decode_event, encode
 
 type EventRow = tuple[str, str, int, str, str, int]
 type JsonRow = tuple[int, str]
+
+_HIDDEN_TYPES = tuple(sorted(HIDDEN_EVENT_TYPES))
+_SHOWN = f"type NOT IN ({', '.join('?' * len(_HIDDEN_TYPES))})"
+"""The condition on an ``events`` row that its type is shown, with :data:`_HIDDEN_TYPES` as its
+parameters."""
 
 
 class UndecodableEvent(Exception):
@@ -110,12 +115,12 @@ def _insert_event(connection: sqlite3.Connection, row: EventRow) -> bool:
 def recent(
     connection: sqlite3.Connection, workspace: str, session_id: str, limit: int
 ) -> list[EventEnvelope]:
-    """The session ``session_id``'s last ``limit`` events in the workspace ``workspace``, oldest
-    first, but for those of types this orbit doesn't know."""
+    """The session ``session_id``'s last ``limit`` events in the workspace ``workspace`` of the
+    types frontends show, oldest first, but for those of types this orbit doesn't know."""
     rows = connection.execute(
-        """SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ?
+        f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND {_SHOWN}
         ORDER BY seq DESC LIMIT ?""",
-        (workspace, session_id, limit),
+        (workspace, session_id, *_HIDDEN_TYPES, limit),
     )
     return _decoded(_json_rows(rows))
 
@@ -124,12 +129,12 @@ def before(
     connection: sqlite3.Connection, workspace: str, session_id: str, before_seq: int, limit: int
 ) -> tuple[list[EventEnvelope], bool]:
     """The session ``session_id``'s last ``limit`` events in the workspace ``workspace`` before
-    ``before_seq``, oldest first, but for those of types this orbit doesn't know, and whether
-    earlier ones remain."""
+    ``before_seq`` of the types frontends show, oldest first, but for those of types this orbit
+    doesn't know, and whether earlier shown ones remain."""
     rows = connection.execute(
-        """SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND seq < ?
-        ORDER BY seq DESC LIMIT ?""",
-        (workspace, session_id, before_seq, limit + 1),
+        f"""SELECT seq, json FROM events WHERE workspace_id = ? AND session_id = ? AND seq < ?
+        AND {_SHOWN} ORDER BY seq DESC LIMIT ?""",
+        (workspace, session_id, before_seq, *_HIDDEN_TYPES, limit + 1),
     )
     json_rows = _json_rows(rows)
     return _decoded(json_rows[:limit]), len(json_rows) > limit
