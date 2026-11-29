@@ -9,6 +9,7 @@ from orbit.protocol.batches import RepoProgress, RepoState
 from orbit.tui.view.batches import NOT_STARTED, BatchList, find_batch_session, word_repo
 from orbit.tui.view.workspaces import (
     ADD_PATH,
+    START_BATCH,
     find_batched_workspaces,
     row_key,
     row_label,
@@ -73,7 +74,7 @@ def test_a_hub_not_served_holds_no_workspace() -> None:
 def test_the_picker_lists_batches_after_the_clones_hiding_their_workspaces() -> None:
     sweep = batch((RUNNING_ONE, progress("/src/two", "running", "W2")))
     rows = workspace_rows((W1, W2, W3), "/src/one", (), (sweep,))
-    assert rows == (W3, sweep, ADD_PATH)
+    assert rows == (W3, sweep, START_BATCH, ADD_PATH)
 
 
 def test_a_batch_row_has_its_own_key_and_label() -> None:

@@ -16,8 +16,6 @@ from orbit.protocol import (
     DirectoryListing,
     ErrorOccurred,
     Event,
-    ListDirectory,
-    RemoveWorkspace,
     SessionStateChanged,
     SessionSummary,
     Snapshot,
@@ -25,8 +23,8 @@ from orbit.protocol import (
     WorkspaceCloning,
     WorkspaceEntry,
 )
-from orbit.protocol.batches import BatchSummary
-from orbit.tui.view.batches import BatchList, Closed
+from orbit.protocol.batches import BatchFileError, BatchProblem, BatchSpec, BatchSummary
+from orbit.tui.view.batches import BatchChange, BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.explorer import Explorer
 from orbit.tui.view.navigation import Navigation, Send, Views
@@ -37,7 +35,12 @@ from orbit.tui.view.session_picker import SessionChange, SessionChoice, SessionP
 from orbit.tui.view.sessions import Viewing
 from orbit.tui.view.typing_list import Label
 from orbit.tui.view.workspace_list import Picked
-from orbit.tui.view.workspace_picker import Explored, WorkspacePick, WorkspacePicker
+from orbit.tui.view.workspace_picker import (
+    Explored,
+    WorkspaceChange,
+    WorkspacePick,
+    WorkspacePicker,
+)
 from tests.batch_view_fakes import BatchView
 from tests.desk_fakes import Backend
 
@@ -122,7 +125,10 @@ class SessionPickerView(ListView):
 
 class WorkspacePickerView(ListView):
     """A workspace picker's fake screen, whose explorer holds the real explorer's model, and
-    whose batch view the real batch view's."""
+    whose batch view the real batch view's; it reads the batch files the modals hold, saying
+    any other can't be read."""
+
+    placeholder = ""
 
     def dismiss(self, result: WorkspacePick) -> None:
         self.is_attached = False
@@ -146,10 +152,18 @@ class WorkspacePickerView(ListView):
     def ask(self, question: Question, answered: Answered) -> None:
         self._modals.questions.append((question, answered))
 
-    async def change(
-        self, command: AddWorkspace | RemoveWorkspace | Watch | ListDirectory, awaited: Awaited
-    ) -> object:
+    async def change(self, command: WorkspaceChange, awaited: Awaited) -> object:
         return await self._modals.send(command, awaited)
+
+    async def read_batch(self, path: str) -> BatchSpec | BatchFileError:
+        found = self._modals.batch_files.get(path)
+        if found is not None:
+            return found
+        problem = BatchProblem(severity="error", message=f"Can't read the batch file {path}")
+        return BatchFileError(kind="invalid", problems=(problem,))
+
+    def show_box_placeholder(self, placeholder: str) -> None:
+        self.placeholder = placeholder
 
 
 class ModalBatchView(BatchView):
@@ -161,7 +175,12 @@ class ModalBatchView(BatchView):
 
     def dismiss(self, result: Attach | None) -> None:
         super().dismiss(result)
+        self.is_attached = False
         self._modals.close_batch(result)
+
+    async def change(self, command: BatchChange, awaited: Awaited) -> object:
+        await super().change(command, awaited)
+        return await self._modals.send(command, awaited)
 
 
 class ExplorerView:
@@ -215,6 +234,7 @@ class Modals:
         self.explorer: Explorer | None = None
         self.explorer_view: ExplorerView | None = None
         self.batch: BatchList | None = None
+        self.batch_files: dict[str, BatchSpec | BatchFileError] = {}  # The files read, by path.
         self._batch_closed: Closed | None = None
         self.offers: list[tuple[Question, Answered]] = []
         self.confirms: list[tuple[str, str, str, Any]] = []

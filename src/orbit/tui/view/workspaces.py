@@ -22,7 +22,7 @@ from orbit.protocol import (
     looks_like_url,
     with_state,
 )
-from orbit.protocol.batches import BatchSummary, RepoState
+from orbit.protocol.batches import BatchFileError, BatchSummary, RepoState
 from orbit.tui.view.common import (
     ListHints,
     active_session,
@@ -37,7 +37,10 @@ SEPARATOR = " · "
 BATCH_PREFIX = "Batch "
 ADD_PATH: Literal["add_path"] = "add_path"
 ADD_PATH_LABEL = "Add a path or URL…"
+START_BATCH: Literal["start_batch"] = "start_batch"
+START_BATCH_LABEL = "Start a batch from a file…"
 PATH_PLACEHOLDER = "Absolute path on the server's host, or a repository's URL to clone"
+BATCH_FILE_PLACEHOLDER = "Path of a batch file on this machine"
 READ_ONLY_NOTE = "read-only"
 REMOVE_MESSAGE = "Its sessions can be kept, for when it's added again, or deleted with it."
 KEEP_CHOICE = "Keep its sessions"
@@ -47,6 +50,7 @@ CANCEL_INDEX = 2
 LIST_HINT = "j/k move · enter open · x remove · esc close"
 STARTUP_HINT = "j/k move · enter open · x remove · esc quit"
 PATH_HINT = "enter add · esc back"
+BATCH_FILE_HINT = "enter start · esc back"
 WORKSPACES_HINTS = ListHints(closing=LIST_HINT, quitting=STARTUP_HINT)
 ROLE_ORDER = (CODER, REVIEWER, PLANNER)
 """The order the agents summary counts the built-in roles in, before any others."""
@@ -59,9 +63,16 @@ _COUNTED: tuple[tuple[str, tuple[RepoState, ...]], ...] = (
 )
 """What a batch's row counts besides those done, each with the states it counts, in order."""
 
-WorkspaceRow = WorkspaceEntry | AddWorkspace | WorkspaceCloning | BatchSummary | Literal["add_path"]
+WorkspaceRow = (
+    WorkspaceEntry
+    | AddWorkspace
+    | WorkspaceCloning
+    | BatchSummary
+    | Literal["start_batch"]
+    | Literal["add_path"]
+)
 """A row of the picker: a workspace served, adding the repository the frontend runs in, a clone
-under way, a batch, or adding a path or URL typed in."""
+under way, a batch, starting a batch from a file, or adding a path or URL typed in."""
 
 
 def workspace_rows(
@@ -72,12 +83,13 @@ def workspace_rows(
 ) -> tuple[WorkspaceRow, ...]:
     """The rows the picker lists: adding the ``repository`` the frontend runs in first, if
     there's one and none of ``workspaces`` is at it, then ``workspaces`` but those ``batches``
-    hold, then the clones ``cloning``, then ``batches``, then adding a path or URL."""
+    hold, then the clones ``cloning``, then ``batches``, then starting a batch from a file, then
+    adding a path or URL."""
     served = workspace_at(workspaces, repository) is not None
     first = [] if repository is None or served else [AddWorkspace(path=repository)]
     held = find_batched_workspaces(batches, workspaces)
     plain = [entry for entry in workspaces if entry.id not in held]
-    return (*first, *plain, *cloning, *batches, ADD_PATH)
+    return (*first, *plain, *cloning, *batches, START_BATCH, ADD_PATH)
 
 
 def find_batched_workspaces(
@@ -117,6 +129,12 @@ def word_batch(batch: BatchSummary) -> Text:
     return Text(SEPARATOR.join(parts))
 
 
+def word_file_error(error: BatchFileError) -> str:
+    """Why a batch file was refused, as ``error`` says, as ``orbit batch check`` words it: a line
+    per problem, its severity first."""
+    return "\n".join(f"{problem.severity}: {problem.message}" for problem in error.problems)
+
+
 def add_command(text: str) -> AddWorkspace:
     """Adding what the user typed, ``text``: by its ``url`` if it's a repository's URL, as the
     server takes one (:func:`looks_like_url`), else by its ``path``."""
@@ -153,6 +171,8 @@ def row_key(row: WorkspaceRow) -> str | None:
         return f"cloning {row.url}"
     if isinstance(row, BatchSummary):
         return f"batch {row.name}"
+    if row == START_BATCH:
+        return "start batch"
     return row.id if isinstance(row, WorkspaceEntry) else None
 
 
@@ -166,7 +186,7 @@ def row_label(row: WorkspaceRow, agents: Sequence[AgentRef] = ()) -> str | Text:
         return clone_label(row)
     if isinstance(row, BatchSummary):
         return word_batch(row)
-    return ADD_PATH_LABEL
+    return START_BATCH_LABEL if row == START_BATCH else ADD_PATH_LABEL
 
 
 def workspace_label(entry: WorkspaceEntry, agents: Sequence[AgentRef] = ()) -> str:

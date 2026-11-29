@@ -40,6 +40,8 @@ opens on that repository.
   2 stuck`; `enter` opens its batch view (see [The batch view](../batches/batch-view.md)). While a
   batch exists, its repositories' workspaces and its hub's are left out of the list above, and
   deleting the batch brings them back.
+- `Start a batch from a file…`: `enter` asks for a batch file's path on this machine and starts
+  the batch it describes (see [The batch view](../batches/batch-view.md)).
 - `Add a path or URL…`: `enter` opens [the explorer](explorer.md).
 
 ## Picking and removing

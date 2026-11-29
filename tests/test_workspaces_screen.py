@@ -115,7 +115,12 @@ async def test_the_usage_totals_change_nothing_shown() -> None:
         await feed_events(session, pilot, SERVED)
         totals = UsageTotals(workspaces=(), total=UsageTotal(today=Usage(), lifetime=Usage()))
         await feed_events(session, pilot, totals)
-        assert rows(workspaces(app)) == [B_ROW, A_ROW, "Add a path or URL…"]
+        assert rows(workspaces(app)) == [
+            B_ROW,
+            A_ROW,
+            "Start a batch from a file…",
+            "Add a path or URL…",
+        ]
 
 
 PROJ_URL = "https://github.com/o/proj.git"
@@ -142,7 +147,12 @@ async def test_reconnecting_drops_the_clones_from_before() -> None:
         await link.move(pilot, Reconnecting(URL, app.clock()))
         assert rows(workspaces(app))[2] == "Cloning proj… Resolving"
         await link.move(pilot, Connected(URL))
-        assert rows(workspaces(app)) == [B_ROW, A_ROW, "Add a path or URL…"]
+        assert rows(workspaces(app)) == [
+            B_ROW,
+            A_ROW,
+            "Start a batch from a file…",
+            "Add a path or URL…",
+        ]
 
 
 async def test_picking_a_workspace_opens_its_session_picker_whose_pick_attaches() -> None:

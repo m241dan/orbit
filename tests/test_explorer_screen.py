@@ -77,7 +77,7 @@ def more(screen: ExplorerScreen) -> str | None:
 async def explore(app: OrbitApp, pilot: Pilot[None], *listings: DirectoryListing) -> None:
     """Open the explorer from the picker at startup, and have the server send ``listings``."""
     await feed_events(session_of(app), pilot, SERVED)
-    await pilot.press("j", "enter")
+    await pilot.press("j", "j", "enter")
     await feed_events(session_of(app), pilot, *listings)
 
 

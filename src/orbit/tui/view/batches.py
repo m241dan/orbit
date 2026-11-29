@@ -2,28 +2,67 @@
 following the batches as the server changes them, whose rows open a repository's
 ``batch: <name>`` session."""
 
-from collections.abc import Awaitable, Callable, Sequence
-from typing import Protocol
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from typing import Literal, Protocol
 
 from rich.text import Text
 
-from orbit.protocol import Attach, WorkspaceEntry
-from orbit.protocol.batches import BatchSummary, RepoProgress, RepoState, StageSpec
+from orbit.protocol import Attach, DeleteBatch, ResumeBatch, StopBatch, WorkspaceEntry
+from orbit.protocol.batches import BatchState, BatchSummary, RepoProgress, RepoState, StageSpec
+from orbit.tui.view.actions import ActionName, action
 from orbit.tui.view.common import kept_highlight
+from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.typing_list import Label
 from orbit.tui.view.workspaces import SEPARATOR, find_batch, word_batch
-from orbit.wording import strip_controls
+from orbit.wording import counted, strip_controls
 
 BATCH_TITLE = "Batch"
-BATCH_HINT = "j/k move · enter open · esc back"
+BATCH_HINT = "j/k move · enter open · s stop · S stop now · r resume · x delete · esc back"
 NOT_STARTED = "Not started yet."
 SESSION_PREFIX = "batch: "
+STOP_NOW_TITLE = "Stop the batch now"
+STOP_NOW_YES = "stop now"
+DELETE_TITLE = "Delete the batch"
+DELETE_YES = "delete"
+
+type BatchAction = Literal["stop", "stop_now", "resume", "delete"]
+"""What the batch view's keys do to its batch: stop it, stop it now, resume it or delete it."""
+
+_ACTIONABLE: Mapping[BatchAction, frozenset[BatchState]] = {
+    "stop": frozenset({"running"}),
+    "stop_now": frozenset({"running", "stopped"}),
+    "resume": frozenset({"stopped", "finished"}),
+    "delete": frozenset({"running", "stopped", "finished"}),
+}
+"""The states of a batch each action applies to; deleting a running batch is sent, for the
+server to refuse saying why."""
 
 _REASONED: frozenset[RepoState] = frozenset({"stuck", "failed", "waiting"})
 """The repository states a row gives the reason for."""
 
 Closed = Callable[[Attach | None], Awaitable[None]]
 """Takes what the batch view closed with: attaching to a repository's batch session, or none."""
+BatchChange = StopBatch | ResumeBatch | DeleteBatch
+"""What the batch view sends about its batch."""
+BatchChanged = Callable[[BatchChange, Awaited], Awaitable[object]]
+"""Sends a change to a batch to the backend, awaiting its outcome as told; whatever it returns
+is ignored."""
+
+
+def can_act(act: BatchAction, state: BatchState) -> bool:
+    """Whether ``act`` applies to a batch in ``state``."""
+    return state in _ACTIONABLE[act]
+
+
+def word_stop_now(batch: BatchSummary) -> str:
+    """What stopping ``batch`` now asks: ``Cancel the running work in 3 repositories?``."""
+    running = sum(progress.state == "running" for progress in batch.repos)
+    return f"Cancel the running work in {counted(running, 'repository', 'repositories')}?"
+
+
+def word_delete(name: str) -> str:
+    """What deleting the batch ``name`` asks."""
+    return f"Delete batch {strip_controls(name)}? Its sessions are kept."
 
 
 def word_repo(
@@ -80,6 +119,11 @@ class BatchListView(Protocol):
     it."""
 
     @property
+    def is_attached(self) -> bool:
+        """Whether the view is still open."""
+        ...
+
+    @property
     def is_mounted(self) -> bool:
         """Whether the view is on screen yet, its widgets composed."""
         ...
@@ -107,13 +151,28 @@ class BatchListView(Protocol):
         """Close the view with ``result``."""
         ...
 
+    async def change(self, command: BatchChange, awaited: Awaited) -> object:
+        """Send ``command`` to the backend, awaiting its outcome as told."""
+        ...
+
+    def confirm(
+        self, title: str, message: str, yes: str, then: Callable[[], Awaitable[object]]
+    ) -> None:
+        """Ask ``title`` with ``message``, ``yes`` naming what confirms, and await ``then`` only
+        if the user confirms."""
+        ...
+
 
 class BatchList:
     """The batch view of the batch ``name`` among ``batches``, over the ``workspaces`` served,
     shown in ``view``: its line, then a row per repository, in its list's order, following
     :meth:`show`; closes with attaching to the repository picked's batch session, or with none
     on going back or once the batch is gone. Picking a repository without that session yet
-    says it's not started yet, under the list."""
+    says it's not started yet, under the list.
+
+    Stopping, stopping now, resuming and deleting the batch send their commands through the
+    view, stopping now and deleting once the user confirms, each only in the states it applies
+    to; a refusal shows why under the list, until the next change is sent."""
 
     hint = BATCH_HINT
 
@@ -175,3 +234,54 @@ class BatchList:
     def back(self) -> None:
         """Go back to the workspace picker."""
         self._view.dismiss(None)
+
+    async def stop(self) -> None:
+        """Stop the running batch, letting its running phases finish."""
+        if self._can_do("stop"):
+            await self._change("stop_batch", StopBatch(name=self.name, mode="finish"))
+
+    def stop_now(self) -> None:
+        """Stop the batch, cancelling its running work, once the user confirms."""
+        batch = self.batch
+        if batch is None or not can_act("stop_now", batch.state):
+            return
+        stopping = StopBatch(name=self.name, mode="now")
+        self._view.confirm(
+            STOP_NOW_TITLE,
+            word_stop_now(batch),
+            STOP_NOW_YES,
+            lambda: self._change("stop_batch", stopping),
+        )
+
+    async def resume(self) -> None:
+        """Resume the stopped or finished batch."""
+        if self._can_do("resume"):
+            await self._change("resume_batch", ResumeBatch(name=self.name))
+
+    def delete(self) -> None:
+        """Delete the batch once the user confirms; a running one's refusal says why."""
+        if not self._can_do("delete"):
+            return
+        deleting = DeleteBatch(name=self.name)
+        self._view.confirm(
+            DELETE_TITLE,
+            word_delete(self.name),
+            DELETE_YES,
+            lambda: self._change("delete_batch", deleting),
+        )
+
+    def _can_do(self, act: BatchAction) -> bool:
+        """Whether ``act`` applies to the batch as it stands; nothing does once it's gone."""
+        return self.batch is not None and can_act(act, self.batch.state)
+
+    async def _change(self, name: ActionName, command: BatchChange) -> None:
+        """Send ``command`` as the user's action ``name``, showing why it's refused under the
+        list, in place of any note shown."""
+        self._view.show_note(None)
+        with action(name):
+            await self._view.change(command, Awaited(why=self._refused))
+
+    def _refused(self, why: str) -> None:
+        """Show ``why`` a change was refused under the list; nothing once the view is closed."""
+        if self._view.is_attached:
+            self._view.show_note(why)

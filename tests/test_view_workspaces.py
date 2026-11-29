@@ -19,6 +19,7 @@ from orbit.tui.view.workspaces import (
     LIST_HINT,
     PATH_HINT,
     REMOVE_MESSAGE,
+    START_BATCH,
     STARTUP_HINT,
     WORKSPACES_HINTS,
     add_command,
@@ -52,19 +53,25 @@ NAMESAKE = WorkspaceCloning(url="git@host:o/proj.git", name="proj", phase="Count
 
 
 def test_rows_list_the_served_workspaces_then_adding_a_path() -> None:
-    assert workspace_rows((A, B), "/src/repoA") == (A, B, ADD_PATH)
+    assert workspace_rows((A, B), "/src/repoA") == (A, B, START_BATCH, ADD_PATH)
 
 
 def test_rows_list_the_clones_under_way_before_adding_a_path() -> None:
-    assert workspace_rows((A,), "/src/repoA", (CLONING,)) == (A, CLONING, ADD_PATH)
+    assert workspace_rows((A,), "/src/repoA", (CLONING,)) == (A, CLONING, START_BATCH, ADD_PATH)
 
 
 def test_rows_offer_to_add_the_repository_first_while_it_is_not_served() -> None:
-    assert workspace_rows((A, B), "/src/repoC") == (AddWorkspace(path="/src/repoC"), A, B, ADD_PATH)
+    assert workspace_rows((A, B), "/src/repoC") == (
+        AddWorkspace(path="/src/repoC"),
+        A,
+        B,
+        START_BATCH,
+        ADD_PATH,
+    )
 
 
 def test_rows_without_a_repository_offer_none_to_add() -> None:
-    assert workspace_rows((A,), None) == (A, ADD_PATH)
+    assert workspace_rows((A,), None) == (A, START_BATCH, ADD_PATH)
 
 
 def test_the_workspace_at_the_repository_is_preselected() -> None:
@@ -159,6 +166,7 @@ def test_row_labels() -> None:
     assert row_label(B) == "repoB · /src/repoB"
     assert row_label(B, (agent("b", "coder"),)) == "repoB · /src/repoB · 1 coder"
     assert row_label(ADD_PATH) == "Add a path or URL…"
+    assert row_label(START_BATCH) == "Start a batch from a file…"
     assert row_label(CLONING) == "Cloning proj… Receiving objects"
 
 
@@ -314,6 +322,7 @@ def test_row_keys_tell_rows_apart_by_workspace_or_path() -> None:
     assert row_key(A) == row_key(A.model_copy(update={"sessions": ()})) == "a"
     assert row_key(AddWorkspace(path="/src/a")) == "add /src/a"
     assert row_key(ADD_PATH) is None
+    assert row_key(START_BATCH) == "start batch"
 
 
 def test_relisting_with_no_row_highlighted_highlights_none() -> None:
@@ -324,4 +333,4 @@ def test_relisting_with_no_row_highlighted_highlights_none() -> None:
 def test_relisting_without_the_last_workspace_highlighted_keeps_it_off_adding_a_path() -> None:
     shown = tuple(map(row_key, workspace_rows((A, B), None)))
     keys = tuple(map(row_key, workspace_rows((A,), None)))
-    assert kept_highlight(shown, 1, keys) == 0
+    assert kept_highlight(shown, 1, keys) == 1

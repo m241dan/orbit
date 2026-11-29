@@ -24,6 +24,7 @@ RUNNING = progress("/src/one", "running", "W1", stage=1, phase=3)
 QUEUED = progress("/src/two", "queued")
 SWEEP = batch((RUNNING, QUEUED), name="[b]sweep")
 SWEEP_ROW = "Batch [b]sweep · running · 0/2 done · 1 running"
+START_ROW = "Start a batch from a file…"
 SERVED = Catalog(workspaces=(W1, W3), agents=(), triggers=(), lanes=(), batches=(SWEEP,))
 
 
@@ -55,7 +56,7 @@ async def test_enter_on_a_batch_row_opens_its_view_as_plain_text() -> None:
         await feed_events(session, pilot, SERVED)
         picker = app.screen
         assert isinstance(picker, WorkspacesScreen)
-        assert rows(picker) == ["three · /src/three", SWEEP_ROW, "Add a path or URL…"]
+        assert rows(picker) == ["three · /src/three", SWEEP_ROW, START_ROW, "Add a path or URL…"]
         await pilot.press("j", "enter")
         screen = batch_screen(app)
         assert title(screen) == SWEEP_ROW
@@ -64,7 +65,7 @@ async def test_enter_on_a_batch_row_opens_its_view_as_plain_text() -> None:
             "/src/two · stage 1/2 Map · queued",
         ]
         assert str(screen.query_one("Vertical").border_subtitle) == (
-            "j/k move · enter open · esc back"
+            "j/k move · enter open · s stop · S stop now · r resume · x delete · esc back"
         )
 
 

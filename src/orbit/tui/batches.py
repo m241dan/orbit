@@ -1,7 +1,7 @@
 """The batch view: a batch's line, then one row per repository, opened from the workspace
 picker."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import ClassVar
 
 from rich.text import Text
@@ -13,16 +13,19 @@ from textual.widgets import OptionList, Static
 
 from orbit.protocol import Attach, WorkspaceEntry
 from orbit.protocol.batches import BatchSummary
-from orbit.tui.view.batches import BATCH_TITLE, BatchList
-from orbit.tui.widgets import ListScreen
+from orbit.tui.view.batches import BATCH_TITLE, BatchChange, BatchChanged, BatchList
+from orbit.tui.view.outcomes import Awaited
+from orbit.tui.widgets import ListScreen, confirm
 
 
 class BatchScreen(ListScreen[Attach | None]):
     """Shows the :class:`BatchList` of the batch ``name`` among ``batches``, over the
-    ``workspaces`` served, dismissing with attaching to the batch session picked, or none.
+    ``workspaces`` served, sending its changes with ``change``, dismissing with attaching to the
+    batch session picked, or none.
 
-    ``j``/``k`` (and the arrows) move, enter picks the highlighted repository, and escape goes
-    back to the workspace picker.
+    ``j``/``k`` (and the arrows) move, enter picks the highlighted repository, ``s`` stops the
+    batch, ``S`` stops it now and ``x`` deletes it, each of those two once confirmed, ``r``
+    resumes it, and escape goes back to the workspace picker.
     """
 
     AUTO_FOCUS = "OptionList"
@@ -40,13 +43,22 @@ class BatchScreen(ListScreen[Attach | None]):
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "back", show=False),
+        Binding("s", "stop", show=False),
+        Binding("S", "stop_now", show=False),
+        Binding("r", "resume", show=False),
+        Binding("x", "delete", show=False),
     ]
 
     def __init__(
-        self, name: str, batches: Sequence[BatchSummary], workspaces: Sequence[WorkspaceEntry]
+        self,
+        name: str,
+        batches: Sequence[BatchSummary],
+        workspaces: Sequence[WorkspaceEntry],
+        change: BatchChanged,
     ) -> None:
         super().__init__()
         self.batch_list = BatchList(self, name, batches, workspaces)
+        self._change = change
 
     def compose(self) -> ComposeResult:
         with Vertical() as box:
@@ -62,8 +74,28 @@ class BatchScreen(ListScreen[Attach | None]):
     def show_note(self, note: str | None) -> None:
         self._show_note(note)
 
+    async def change(self, command: BatchChange, awaited: Awaited) -> object:
+        return await self._change(command, awaited)
+
+    def confirm(
+        self, title: str, message: str, yes: str, then: Callable[[], Awaitable[object]]
+    ) -> None:
+        confirm(self.app.push_screen, title, message, yes, then)
+
     def action_back(self) -> None:
         self.batch_list.back()
+
+    async def action_stop(self) -> None:
+        await self.batch_list.stop()
+
+    def action_stop_now(self) -> None:
+        self.batch_list.stop_now()
+
+    async def action_resume(self) -> None:
+        await self.batch_list.resume()
+
+    def action_delete(self) -> None:
+        self.batch_list.delete()
 
     @on(OptionList.OptionSelected)
     def _choose(self, event: OptionList.OptionSelected) -> None:

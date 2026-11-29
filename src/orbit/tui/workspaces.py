@@ -1,7 +1,9 @@
 """The modal where the user picks a workspace the control plane serves, adds one or removes
 one."""
 
+import asyncio
 from collections.abc import Sequence
+from pathlib import Path
 from typing import ClassVar
 
 from textual import on
@@ -14,12 +16,10 @@ from orbit.protocol import (
     AddWorkspace,
     Attach,
     DirectoryListing,
-    ListDirectory,
-    RemoveWorkspace,
-    Watch,
     WorkspaceEntry,
 )
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchFileError, BatchSpec, BatchSummary
+from orbit.tui.batch_files import read_batch_file
 from orbit.tui.batches import BatchScreen
 from orbit.tui.explorer import ExplorerScreen
 from orbit.tui.modal import ModalSlot, Push
@@ -31,6 +31,7 @@ from orbit.tui.view.workspace_picker import (
     Answered,
     Change,
     Explored,
+    WorkspaceChange,
     WorkspacePick,
     WorkspacePicker,
 )
@@ -104,14 +105,18 @@ class WorkspacesScreen(TypingListScreen[WorkspacePick]):
         workspaces: Sequence[WorkspaceEntry],
         closed: Closed,
     ) -> BatchList:
-        screen = BatchScreen(name, batches, workspaces)
+        screen = BatchScreen(name, batches, workspaces, self._change)
         self.app.push_screen(screen, closed)
         return screen.batch_list
 
-    async def change(
-        self, command: AddWorkspace | RemoveWorkspace | Watch | ListDirectory, awaited: Awaited
-    ) -> object:
+    async def change(self, command: WorkspaceChange, awaited: Awaited) -> object:
         return await self._change(command, awaited)
+
+    async def read_batch(self, path: str) -> BatchSpec | BatchFileError:
+        return await asyncio.to_thread(read_batch_file, Path(path))
+
+    def show_box_placeholder(self, placeholder: str) -> None:
+        self.query_one(Input).placeholder = placeholder
 
     def ask(self, question: Question, answered: Answered) -> None:
         screen = ChoiceScreen(

@@ -39,6 +39,7 @@ B = WorkspaceEntry(id="B", label="repoB", path="/src/repoB", sessions=(TODAY_B,)
 C = WorkspaceEntry(id="C", label="repoC", path="/src/repoC", sessions=(TODAY_C,))
 A_ROW = "repoA · /src/repoA · today, idle"
 B_ROW = "repoB · /src/repoB · flags, idle"
+START_ROW = "Start a batch from a file…"
 ADD_ROW = "Add a path or URL…"
 STARTUP_HINT = "j/k move · enter open · x remove · esc quit"
 WATCHING = Watch(streams=(CONTROL_PLANE_STREAM,))
@@ -164,7 +165,7 @@ async def test_the_startup_picker_lists_the_workspaces_with_the_repositorys_high
     await fed(navigation, modals, backend, SERVED)
     picker = workspaces(modals)
     assert picker.startup
-    assert workspace_rows(modals) == [B_ROW, A_ROW, ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
     assert modals.workspaces_view is not None and modals.workspaces_view.highlighted == 1
     assert changes(backend) == []
 
@@ -174,9 +175,9 @@ async def test_each_workspace_row_shows_its_running_agents_by_role() -> None:
     await fed(navigation, modals, backend, SERVED)
     running = (agent("A", "coder", 1), agent("A", "reviewer", 2), agent("A", "coder", 3))
     await fed(navigation, modals, backend, AgentsChanged(agents=running))
-    assert workspace_rows(modals) == [B_ROW, f"{A_ROW} · 2 coders · 1 reviewer", ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, f"{A_ROW} · 2 coders · 1 reviewer", START_ROW, ADD_ROW]
     await fed(navigation, modals, backend, AgentsChanged(agents=()))
-    assert workspace_rows(modals) == [B_ROW, A_ROW, ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
 
 
 async def test_a_picker_opened_again_shows_no_agents_until_they_are_sent_again() -> None:
@@ -186,7 +187,7 @@ async def test_a_picker_opened_again_shows_no_agents_until_they_are_sent_again()
     await pick_workspace(modals)
     await pick_session(modals)
     await opened_workspaces(navigation, modals)
-    assert workspace_rows(modals) == [B_ROW, A_ROW, ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
 
 
 async def test_agents_changing_while_the_picker_is_closed_show_nothing() -> None:
@@ -194,20 +195,20 @@ async def test_agents_changing_while_the_picker_is_closed_show_nothing() -> None
     await joined_a(navigation, modals, backend)
     await fed(navigation, modals, backend, AgentsChanged(agents=(agent("B", "coder", 1),)))
     await opened_workspaces(navigation, modals)
-    assert workspace_rows(modals) == [B_ROW, A_ROW, ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
 
 
 async def test_a_directory_listing_with_no_explorer_open_changes_nothing_shown() -> None:
     navigation, modals, backend = linked()
     await fed(navigation, modals, backend, SERVED)
     await fed(navigation, modals, backend, DirectoryListing(path="/srv", entries=(), total=0))
-    assert workspace_rows(modals) == [B_ROW, A_ROW, ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
 
 
 async def test_a_directory_listing_reaches_the_explorer_open() -> None:
     navigation, modals, backend = linked()
     await fed(navigation, modals, backend, SERVED)
-    await pick_workspace(modals, 2)
+    await pick_workspace(modals, 3)
     await fed(navigation, modals, backend, DirectoryListing(path="/srv", entries=(), total=0))
     assert modals.explorer_view is not None and modals.explorer_view.title == "/srv"
 
@@ -218,10 +219,10 @@ async def test_a_clones_progress_shows_in_its_row_until_it_is_served() -> None:
     await fed(navigation, modals, backend, cloned("Counting objects"))
     assert workspace_rows(modals)[2] == "Cloning proj… Counting objects"
     await fed(navigation, modals, backend, cloned("Receiving objects", percent=42))
-    assert workspace_rows(modals) == [B_ROW, A_ROW, "Cloning proj… 42%", ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, A_ROW, "Cloning proj… 42%", START_ROW, ADD_ROW]
     await fed(navigation, modals, backend, catalog(B, A, PROJ))
     await fed(navigation, modals, backend, cloned("Done", percent=100, workspace="P"))
-    assert workspace_rows(modals)[2:] == ["proj · /srv/clones/proj", ADD_ROW]
+    assert workspace_rows(modals)[2:] == ["proj · /srv/clones/proj", START_ROW, ADD_ROW]
 
 
 async def test_a_clone_under_way_shows_in_a_picker_opened_later() -> None:
@@ -258,7 +259,7 @@ async def test_a_clone_failing_drops_its_row_and_shows_gits_message_in_the_boxs_
         )
         view = modals.workspaces_view
         assert view is not None
-        assert view.rows == [B_ROW, A_ROW, ADD_ROW]
+        assert view.rows == [B_ROW, A_ROW, START_ROW, ADD_ROW]
         assert (view.box, view.box_note) == (PROJ_URL, failed)
 
 
@@ -289,7 +290,7 @@ async def test_a_clone_failing_with_the_picker_closed_drops_its_row() -> None:
         navigation, modals, backend, ErrorOccurred(code=GIT_FAILED, message=failed, url=PROJ_URL)
     )
     await opened_workspaces(navigation, modals)
-    assert workspace_rows(modals) == [B_ROW, A_ROW, ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
 
 
 async def test_reconnecting_drops_the_clones_from_before() -> None:
@@ -298,7 +299,7 @@ async def test_reconnecting_drops_the_clones_from_before() -> None:
     await fed(navigation, modals, backend, cloned("Resolving"))
     assert workspace_rows(modals)[2] == "Cloning proj… Resolving"
     navigation.reconnected()
-    assert workspace_rows(modals) == [B_ROW, A_ROW, ADD_ROW]
+    assert workspace_rows(modals) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
 
 
 async def test_picking_a_workspace_opens_its_session_picker_whose_pick_attaches() -> None:
@@ -321,7 +322,7 @@ async def test_resuming_attaches_to_the_active_session() -> None:
 async def test_a_repository_not_served_is_offered_first_and_added_then_its_sessions_shown() -> None:
     navigation, modals, backend = linked("/src/repoC")
     await fed(navigation, modals, backend, SERVED)
-    assert workspace_rows(modals) == ["Add /src/repoC", B_ROW, A_ROW, ADD_ROW]
+    assert workspace_rows(modals) == ["Add /src/repoC", B_ROW, A_ROW, START_ROW, ADD_ROW]
     await pick_workspace(modals)
     assert changes(backend) == [AddWorkspace(path="/src/repoC")]
     accept_change(backend)
@@ -472,7 +473,7 @@ async def test_the_workspace_viewed_removed_opens_a_picker_whose_escape_quits() 
     await joined_a(navigation, modals, backend)
     await fed(navigation, modals, backend, catalog(B))
     picker = workspaces(modals)
-    assert workspace_rows(modals) == ["Add /src/repoA", B_ROW, ADD_ROW]
+    assert workspace_rows(modals) == ["Add /src/repoA", B_ROW, START_ROW, ADD_ROW]
     assert picker.startup and picker.hint == STARTUP_HINT
     picker.back()
     assert modals.workspaces_view is not None and modals.workspaces_view.quit_count == 1

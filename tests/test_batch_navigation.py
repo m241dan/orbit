@@ -33,6 +33,7 @@ SWEEP = batch(
     )
 )
 SWEEP_ROW = "Batch bug-sweep · running · 0/2 done · 1 running"
+START_ROW = "Start a batch from a file…"
 ADD_ROW = "Add a path or URL…"
 ONE_ROW = "one · stage 2/2 Find bugs · running · phase 3"
 TWO_ROW = "two · stage 1/2 Map · queued"
@@ -70,7 +71,7 @@ def batch_view(shown: BatchList) -> ModalBatchView:
 
 async def test_the_picker_lists_a_row_per_batch_hiding_its_workspaces() -> None:
     modals, _, _ = await picker_open()
-    assert rows(modals) == [W3_ROW, SWEEP_ROW, ADD_ROW]
+    assert rows(modals) == [W3_ROW, SWEEP_ROW, START_ROW, ADD_ROW]
 
 
 async def test_deleting_the_batch_brings_its_workspaces_back() -> None:
@@ -81,7 +82,7 @@ async def test_deleting_the_batch_brings_its_workspaces_back() -> None:
         "two · /src/two",
         W3_ROW,
     ]
-    assert rows(modals)[3:] == [ADD_ROW]
+    assert rows(modals)[3:] == [START_ROW, ADD_ROW]
 
 
 async def test_removing_on_a_batch_row_asks_nothing() -> None:

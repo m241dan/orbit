@@ -2,7 +2,7 @@
 it lists, picking, adding and removing workspaces, and the clones under way."""
 
 from collections.abc import Awaitable, Callable, Sequence
-from typing import Protocol
+from typing import Literal, Protocol
 
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
@@ -11,39 +11,47 @@ from orbit.protocol import (
     Attach,
     ListDirectory,
     RemoveWorkspace,
+    StartBatch,
     Watch,
     WorkspaceCloning,
     WorkspaceEntry,
 )
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchFileError, BatchSpec, BatchSummary
 from orbit.tui.view.actions import action
-from orbit.tui.view.batches import BatchList, Closed
+from orbit.tui.view.batches import BatchChange, BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.typing_list import Label, TypingList, TypingListView
 from orbit.tui.view.workspaces import (
     ADD_PATH,
+    BATCH_FILE_HINT,
+    BATCH_FILE_PLACEHOLDER,
     CANCEL_INDEX,
     PATH_HINT,
+    PATH_PLACEHOLDER,
     REMOVE_MESSAGE,
+    START_BATCH,
     WORKSPACES_HINTS,
     WorkspaceRow,
     add_command,
     added_workspace,
+    find_batch,
     preselected,
     removal,
     remove_choices,
     remove_title,
     row_key,
     row_label,
+    word_file_error,
     workspace_rows,
 )
 
-Change = Callable[
-    [AddWorkspace | RemoveWorkspace | Watch | ListDirectory, Awaited], Awaitable[object]
-]
-"""Sends adding or removing a workspace, the streams to watch, or listing a directory, to the
-backend, awaiting its outcome as told; whatever it returns is ignored."""
+WorkspaceChange = AddWorkspace | RemoveWorkspace | Watch | ListDirectory | StartBatch | BatchChange
+"""What the workspace picker and the screens it opens send: adding or removing a workspace, the
+streams to watch, listing a directory, starting a batch, or changing one."""
+Change = Callable[[WorkspaceChange, Awaited], Awaitable[object]]
+"""Sends a :data:`WorkspaceChange` to the backend, awaiting its outcome as told; whatever it
+returns is ignored."""
 Explored = Callable[[str | AddWorkspace | None], Awaitable[None]]
 """Takes what the explorer closed with: the id of a workspace to open, the ``AddWorkspace``
 accepted, or none."""
@@ -52,16 +60,25 @@ Answered = Callable[[int | None], Awaitable[None]]
 WorkspacePick = str | Attach | None
 """What the workspace picker closes with: the id of the workspace picked, attaching to a batch
 session picked in the batch view, or none."""
+BoxUse = Literal["path", "batch_file"]
+"""What the picker's text box takes: a path or URL to add, or a batch file's path to start."""
 
 
 class WorkspacePickerView(TypingListView[WorkspacePick], Protocol):
     """What the workspace picker shows, the screens it opens over itself, and where it sends
     its commands."""
 
-    async def change(
-        self, command: AddWorkspace | RemoveWorkspace | Watch | ListDirectory, awaited: Awaited
-    ) -> object:
+    async def change(self, command: WorkspaceChange, awaited: Awaited) -> object:
         """Send ``command`` to the backend, awaiting its outcome as told."""
+        ...
+
+    async def read_batch(self, path: str) -> BatchSpec | BatchFileError:
+        """The batch the batch file at ``path`` on this machine describes, with its repository
+        list's entries, or why it can't be read or is refused."""
+        ...
+
+    def show_box_placeholder(self, placeholder: str) -> None:
+        """Show ``placeholder`` in the text box while it's empty."""
         ...
 
     @property
@@ -93,11 +110,14 @@ class WorkspacePickerView(TypingListView[WorkspacePick], Protocol):
 class WorkspacePicker(TypingList[WorkspacePick]):
     """Lists ``workspaces`` but those the :attr:`batches` hold, offering first to add the
     ``repository`` the frontend runs in while none is at it, then the clones :attr:`cloning`,
-    then the batches, then to add a path or URL; closes with the id of the workspace picked, or
-    attaching to the batch session picked in a batch's view.
+    then the batches, then to start a batch from a file, then to add a path or URL; closes with
+    the id of the workspace picked, or attaching to the batch session picked in a batch's view.
 
     Picking a batch opens its view over the picker, which follows the batches shown; going
-    back from it comes back to the picker.
+    back from it comes back to the picker. Picking ``Start a batch from a file…`` asks for a
+    batch file's path on this machine, then reads it and its repository list: their problems
+    show under the list and nothing is sent, else ``StartBatch`` is, and once it's accepted the
+    batch's view opens as soon as the batch is listed; a refusal shows why under the list.
 
     Picking adds the repository, or opens the explorer, which may open a
     workspace, picking it, or add one; either way the workspace added by its path is picked once
@@ -126,6 +146,8 @@ class WorkspacePicker(TypingList[WorkspacePick]):
         self.repository = repository
         self._adding: str | None = None  # The path added, until its workspace is listed.
         self._cloning: str | None = None  # The URL added, until its clone fails or another is.
+        self._box: BoxUse = "path"  # What the text box takes, while it's shown.
+        self._starting: str | None = None  # The batch started, until its view opens.
 
     @property
     def rows(self) -> tuple[WorkspaceRow, ...]:
@@ -167,8 +189,11 @@ class WorkspacePicker(TypingList[WorkspacePick]):
         self.cloning = tuple(cloning)
         self.batches = tuple(batches)
         self._show_batch()
-        if not self._pick_added() and self._view.is_mounted:
+        if self._pick_added():
+            return
+        if self._view.is_mounted:
             self._relist(shown, self.keys, self.labels)
+        self._open_started()
 
     def _show_batch(self) -> None:
         """Show the batches in the batch view, if it's open, which closes once its batch is
@@ -200,8 +225,8 @@ class WorkspacePicker(TypingList[WorkspacePick]):
         return True
 
     async def choose(self, index: int) -> None:
-        """Pick row ``index``: open its workspace, add the repository, open the batch's view or
-        open the explorer."""
+        """Pick row ``index``: open its workspace, add the repository, open the batch's view, ask
+        for a batch file to start or open the explorer."""
         row = self.rows[index]
         if isinstance(row, WorkspaceEntry):
             self._view.dismiss(row.id)
@@ -209,6 +234,8 @@ class WorkspacePicker(TypingList[WorkspacePick]):
             await self._add(row)
         elif isinstance(row, BatchSummary):
             self._open_batch(row.name)
+        elif row == START_BATCH:
+            self.ask_for_batch_file()
         elif row == ADD_PATH:
             self._picker_view.explore(self._explored)
 
@@ -231,10 +258,52 @@ class WorkspacePicker(TypingList[WorkspacePick]):
             self._view.dismiss(pick)
 
     async def typed(self, text: str) -> None:
-        """Add the path or URL typed in the path box, ``text``, if any."""
+        """Add the path or URL typed in the path box, ``text``, if any, or start the batch the
+        batch file at it describes, while the box takes a batch file."""
         text = text.strip()
-        if text:
+        if not text:
+            return
+        if self._box == "batch_file":
+            await self._start_batch(text)
+        else:
             await self._add(add_command(text))
+
+    def ask_for_batch_file(self) -> None:
+        """Type the path of a batch file to start in the text box."""
+        self._box = "batch_file"
+        self._picker_view.show_box_placeholder(BATCH_FILE_PLACEHOLDER)
+        self._type(BATCH_FILE_HINT)
+
+    async def _start_batch(self, path: str) -> None:
+        """Go back to the list, then read the batch file at ``path`` and send ``StartBatch`` for
+        it, opening its view once accepted; its problems show under the list, sending
+        nothing."""
+        self._type(None)
+        self._view.show_note(None)
+        spec = await self._picker_view.read_batch(path)
+        if isinstance(spec, BatchFileError):
+            self._refused(word_file_error(spec))
+            return
+        awaited = Awaited(accepted=lambda: self._started(spec.name), why=self._refused)
+        with action("start_batch"):
+            await self._picker_view.change(StartBatch(spec=spec), awaited)
+
+    def _started(self, name: str) -> None:
+        """Open the batch ``name``'s view now it's accepted, once it's listed, unless the picker
+        is closed."""
+        if self._view.is_attached:
+            self._starting = name
+            self._open_started()
+
+    def _open_started(self) -> None:
+        """Open the view of the batch started, once it's listed, unless another screen is over
+        the picker."""
+        starting = self._starting
+        if starting is None or not self._picker_view.is_active:
+            return
+        if find_batch(self.batches, starting) is not None:
+            self._starting = None
+            self._open_batch(starting)
 
     async def _add(self, adding: AddWorkspace) -> None:
         """Send ``adding``, picking the workspace added by its path once it's accepted and
@@ -259,6 +328,8 @@ class WorkspacePicker(TypingList[WorkspacePick]):
 
     def type_path(self, text: str = "") -> None:
         """Type a path or URL to add in the path box, starting from ``text``."""
+        self._box = "path"
+        self._picker_view.show_box_placeholder(PATH_PLACEHOLDER)
         self._type(PATH_HINT, text)
 
     def clone_failed(self, url: str, message: str) -> None:

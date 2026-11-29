@@ -2,10 +2,11 @@
 
 from textual.app import App
 
-from orbit.protocol import AddWorkspace, Attach, ListDirectory, RemoveWorkspace, Watch
+from orbit.protocol import Attach
 from orbit.tui.view.catalog import CatalogState
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.workspace_list import Served, WorkspaceList
+from orbit.tui.view.workspace_picker import WorkspaceChange
 from orbit.tui.workspaces import WorkspacesHost, WorkspacesScreen
 
 
@@ -19,9 +20,7 @@ class Host(App[None]):
         self.screens = WorkspacesHost(self.push_screen, self._change)
         self.host = WorkspaceList(self.screens, self._change, self._chosen, Served(CatalogState()))
 
-    async def _change(
-        self, command: AddWorkspace | RemoveWorkspace | Watch | ListDirectory, awaited: Awaited
-    ) -> None:
+    async def _change(self, command: WorkspaceChange, awaited: Awaited) -> None:
         """Send nothing."""
 
     async def _chosen(self, workspace: str | Attach, startup: bool) -> None:

@@ -1,7 +1,7 @@
 """The batches the TUI's tests show, and the batch view's fake screen: what it shows, as it shows
-it, and what it closed with."""
+it, what it sent, what it asked, and what it closed with."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 
 from rich.text import Text
 
@@ -14,7 +14,11 @@ from orbit.protocol.batches import (
     RepoState,
     StageSpec,
 )
+from orbit.tui.view.batches import BatchChange
+from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.typing_list import Label
+
+Then = Callable[[], Awaitable[object]]
 
 STAGES = (
     StageSpec(title="Map", goal="Map it.", done="Mapped."),
@@ -51,9 +55,12 @@ def batch(
 
 
 class BatchView:
-    """What the batch view shows, as it shows it: the highlight is set as a test moves it."""
+    """What the batch view shows, as it shows it: the highlight is set as a test moves it. It
+    records the changes sent, with what awaits each, and the confirmations asked, each title,
+    message, what confirms and what's done then."""
 
     def __init__(self, mounted: bool = True) -> None:
+        self.is_attached = True
         self.is_mounted = mounted
         self.highlighted: int | None = 0
         self.title = ""
@@ -61,6 +68,8 @@ class BatchView:
         self.rows: list[str] = []
         self.note: str | None = None
         self.dismissed: list[Attach | None] = []
+        self.sent: list[tuple[BatchChange, Awaited]] = []
+        self.confirms: list[tuple[str, str, str, Then]] = []
 
     def show_title(self, title: Text) -> None:
         self.title = str(title)
@@ -76,3 +85,10 @@ class BatchView:
 
     def dismiss(self, result: Attach | None) -> None:
         self.dismissed.append(result)
+
+    async def change(self, command: BatchChange, awaited: Awaited) -> object:
+        self.sent.append((command, awaited))
+        return None
+
+    def confirm(self, title: str, message: str, yes: str, then: Then) -> None:
+        self.confirms.append((title, message, yes, then))

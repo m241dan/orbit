@@ -8,19 +8,24 @@ from orbit.protocol import (
     Activity,
     AddWorkspace,
     AgentRef,
-    ListDirectory,
     RemoveWorkspace,
     SessionSummary,
     Watch,
     WorkspaceCloning,
     WorkspaceEntry,
 )
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchFileError, BatchSpec, BatchSummary
 from orbit.tui.view.batches import BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.typing_list import Label
-from orbit.tui.view.workspace_picker import Answered, Explored, WorkspacePick, WorkspacePicker
+from orbit.tui.view.workspace_picker import (
+    Answered,
+    Explored,
+    WorkspaceChange,
+    WorkspacePick,
+    WorkspacePicker,
+)
 from tests.batch_view_fakes import BatchView
 from tests.desk_fakes import Backend
 
@@ -33,6 +38,7 @@ B = WorkspaceEntry(id="B", label="repoB", path="/src/repoB", sessions=(TODAY_B,)
 C = WorkspaceEntry(id="C", label="repoC", path="/src/repoC", sessions=(TODAY_C,))
 A_ROW = "repoA · /src/repoA · today, idle"
 B_ROW = "repoB · /src/repoB · flags, idle"
+START_ROW = "Start a batch from a file…"
 ADD_ROW = "Add a path or URL…"
 PROJ_URL = "https://github.com/o/proj.git"
 PROJ = WorkspaceEntry(id="P", label="proj", path="/srv/clones/proj", managed=True, sessions=())
@@ -117,10 +123,14 @@ class View:
         self.batches.append((batch, closed))
         return batch
 
-    async def change(
-        self, command: AddWorkspace | RemoveWorkspace | Watch | ListDirectory, awaited: Awaited
-    ) -> object:
+    async def change(self, command: WorkspaceChange, awaited: Awaited) -> object:
         return await self._backend.desk.send(command, awaited)
+
+    async def read_batch(self, path: str) -> BatchSpec | BatchFileError:
+        raise AssertionError(f"No batch file is read here: {path}")
+
+    def show_box_placeholder(self, placeholder: str) -> None:
+        self.placeholder = placeholder
 
 
 async def picker(
@@ -150,25 +160,25 @@ def changes(backend: Backend) -> list[object]:
 async def test_the_picker_preselects_the_workspace_at_the_repository_and_watches() -> None:
     picked, view, backend = await picker()
     assert picked.startup
-    assert labels(picked) == [B_ROW, A_ROW, ADD_ROW]
-    assert picked.keys == ("B", "A", None)
+    assert labels(picked) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
+    assert picked.keys == ("B", "A", "start batch", None)
     assert view.highlighted == 1
     assert backend.commands == [Watch(streams=(CONTROL_PLANE_STREAM,))]
 
 
 async def test_without_a_repository_served_the_first_workspace_is_preselected() -> None:
     picked, view, _ = await picker(repository=None)
-    assert labels(picked) == [B_ROW, A_ROW, ADD_ROW]
+    assert labels(picked) == [B_ROW, A_ROW, START_ROW, ADD_ROW]
     assert view.highlighted == 0
 
 
 async def test_each_workspace_row_shows_its_running_agents_by_role() -> None:
     picked, view, _ = await picker()
     picked.show_agents((agent("A", "coder", 1), agent("A", "reviewer", 2), agent("A", "coder", 3)))
-    assert view.rows == [B_ROW, f"{A_ROW} · 2 coders · 1 reviewer", ADD_ROW]
+    assert view.rows == [B_ROW, f"{A_ROW} · 2 coders · 1 reviewer", START_ROW, ADD_ROW]
     assert view.highlighted == 1
     picked.show_agents(())
-    assert view.rows == [B_ROW, A_ROW, ADD_ROW]
+    assert view.rows == [B_ROW, A_ROW, START_ROW, ADD_ROW]
 
 
 async def test_agents_shown_before_the_picker_is_mounted_show_once_it_is() -> None:
@@ -193,9 +203,14 @@ async def test_clones_show_after_the_workspaces_with_their_progress() -> None:
     picked.show((B, A), (cloned("Counting objects"),))
     assert view.rows[2] == "Cloning proj… Counting objects"
     picked.show((B, A), (cloned("Receiving objects", percent=42),))
-    assert view.rows == [B_ROW, A_ROW, "Cloning proj… 42%", ADD_ROW]
+    assert view.rows == [B_ROW, A_ROW, "Cloning proj… 42%", START_ROW, ADD_ROW]
     picked.show((B, A, PROJ), (cloned("Resolving"),))
-    assert view.rows[2:] == ["proj · /srv/clones/proj", "Cloning proj… Resolving", ADD_ROW]
+    assert view.rows[2:] == [
+        "proj · /srv/clones/proj",
+        "Cloning proj… Resolving",
+        START_ROW,
+        ADD_ROW,
+    ]
 
 
 async def test_picking_or_removing_a_clones_row_does_nothing() -> None:
@@ -216,7 +231,7 @@ async def test_picking_a_workspace_closes_with_it() -> None:
 
 async def test_picking_add_a_path_opens_the_explorer_whose_pick_is_taken() -> None:
     picked, view, backend = await picker()
-    await picked.choose(2)
+    await picked.choose(3)
     [explored] = view.explored
     await explored(None)
     assert view.dismissed == []
@@ -230,7 +245,7 @@ async def test_picking_add_a_path_opens_the_explorer_whose_pick_is_taken() -> No
 
 async def test_an_explorer_add_of_a_url_awaits_its_clone() -> None:
     picked, view, _ = await picker()
-    await picked.choose(2)
+    await picked.choose(3)
     await view.explored[0](AddWorkspace(url=PROJ_URL))
     picked.clone_failed(PROJ_URL, "Couldn't clone it.")
     assert (view.box, view.box_note) == (PROJ_URL, "Couldn't clone it.")
@@ -281,7 +296,7 @@ async def test_a_clone_fails_only_once() -> None:
 
 async def test_a_repository_not_served_is_offered_first_and_picked_once_added() -> None:
     picked, view, backend = await picker(repository="/src/repoC")
-    assert labels(picked) == ["Add /src/repoC", B_ROW, A_ROW, ADD_ROW]
+    assert labels(picked) == ["Add /src/repoC", B_ROW, A_ROW, START_ROW, ADD_ROW]
     assert view.highlighted == 0
     await picked.choose(0)
     assert changes(backend) == [AddWorkspace(path="/src/repoC")]
@@ -296,7 +311,7 @@ async def test_a_workspace_added_and_listed_before_its_acceptance_is_picked_on_i
     await picked.choose(0)
     picked.show((B, A, C))
     assert view.dismissed == []
-    assert view.rows[-2] == "repoC · /src/repoC · new, idle"
+    assert view.rows[-3] == "repoC · /src/repoC · new, idle"
     backend.accept()
     assert view.dismissed == ["C"]
 
@@ -344,7 +359,7 @@ async def test_another_workspace_listed_after_adding_one_served_is_not_picked() 
     backend.accept()
     picked.show((B, A, C))
     assert view.dismissed == []
-    assert view.rows[-2] == "repoC · /src/repoC · new, idle"
+    assert view.rows[-3] == "repoC · /src/repoC · new, idle"
 
 
 async def test_an_empty_path_sends_nothing_and_escape_goes_back_to_the_list() -> None:
@@ -422,7 +437,7 @@ async def test_a_refused_add_of_the_repository_shows_under_the_list() -> None:
 async def test_a_removal_listed_keeps_the_highlight_on_its_row() -> None:
     picked, view, _ = await picker()
     picked.show((A,))
-    assert view.rows == [A_ROW, ADD_ROW]
+    assert view.rows == [A_ROW, START_ROW, ADD_ROW]
     assert view.highlighted == 0
     picked.show((C, A))
     assert view.highlighted == 1
@@ -435,12 +450,12 @@ async def test_a_gone_row_highlighted_moves_to_where_it_was() -> None:
     assert view.highlighted == 1
 
 
-async def test_removing_the_last_workspace_highlighted_moves_to_the_one_above() -> None:
+async def test_removing_the_last_workspace_highlighted_keeps_the_highlight_in_place() -> None:
     picked, view, _ = await picker(repository=None)
     view.highlighted = 1
     picked.show((B,))
-    assert view.rows == [B_ROW, ADD_ROW]
-    assert view.highlighted == 0
+    assert view.rows == [B_ROW, START_ROW, ADD_ROW]
+    assert view.highlighted == 1
 
 
 async def test_listing_before_the_picker_is_mounted_only_keeps_the_workspaces() -> None:
