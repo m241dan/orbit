@@ -17,7 +17,8 @@ from orbit.agent.application.content_trace import (
     describe_event,
     tell_severity,
 )
-from orbit.agent.application.outbox import Outbox
+from orbit.agent.application.control_plane import _ControlEvents
+from orbit.agent.application.outbox import Outbox, Seqs
 from orbit.agent.domain.usage import UsageFetch, UsageReport
 from orbit.protocol import (
     CODER,
@@ -47,10 +48,12 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
+from tests.connection_helpers import joined, until
 from tests.protocol_examples import EVENTS
 from tests.telemetry_helpers import Traced
 
 ONE = Notice(message="one")
+LIMITS = (UsageLimit(label="Session", percent=60.0),)
 CODER_FACTS = AgentFacts(role=CODER, task_id="t1", runtime="claude")
 FAILED = ToolCallFinished(
     turn_id="turn-1", agent_id="agent-1", call_id="call-1", output="no", is_error=True
@@ -274,18 +277,42 @@ async def test_a_planners_event_is_a_record_under_its_process_without_a_task() -
     assert record_ids(record) == ids(process)
 
 
+async def fetch_limits() -> UsageFetch:
+    """A usage report of :data:`LIMITS`."""
+    return UsageReport(LIMITS)
+
+
 async def test_the_control_planes_own_event_is_a_record_without_a_workspace() -> None:
     traced = Traced()
-    limits = (UsageLimit(label="Session", percent=60.0),)
-
-    async def fetch() -> UsageFetch:
-        return UsageReport(limits)
-
     host, _, _ = session_for(telemetry=traced.telemetry)
-    plane = ControlPlane([host], fetch, parts=PlaneParts(telemetry=traced.telemetry))
+    plane = ControlPlane([host], fetch_limits, parts=PlaneParts(telemetry=traced.telemetry))
     await greeted(plane)
     await events_until(plane, lambda event: isinstance(event, UsageChanged))
     await close(plane)
 
     [record] = of_type(traced, "usage_changed")
     assert "orbit.workspace.id" not in attributes(record)
+
+
+async def test_a_later_connections_greeting_with_the_latest_usage_is_no_second_record() -> None:
+    traced = Traced()
+    host, _, _ = session_for(telemetry=traced.telemetry)
+    plane = ControlPlane([host], fetch_limits, parts=PlaneParts(telemetry=traced.telemetry))
+    await greeted(plane)
+    await events_until(plane, lambda event: isinstance(event, UsageChanged))
+    later = await joined(plane, "later")
+    arrived = await until(later, lambda event: isinstance(event, UsageChanged))
+    await close(plane)
+
+    assert arrived[-1] == UsageChanged(limits=LIMITS)
+    assert len(of_type(traced, "usage_changed")) == 1
+
+
+def test_the_control_planes_greetings_and_re_sends_for_a_viewer_are_no_records() -> None:
+    traced = Traced()
+    events = _ControlEvents(Seqs(), lambda: (), traced.telemetry)
+    events.stamp(ONE, logged=False)
+    events.stamp(ErrorOccurred(code="internal", message="no"), logged=False)
+    events.stamp(ONE, "b")
+
+    assert traced.records(EVENT_RECORD) == []
