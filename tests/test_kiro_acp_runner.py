@@ -30,7 +30,6 @@ from orbit.agent.external.kiro_acp_runner import (
     read_tool_title,
 )
 from orbit.agent.external.kiro_agents import KiroAgentFiles, kiro_acp_agent_config
-from orbit.agent.external.processes import process_alive
 from orbit.protocol import (
     AssistantMessage,
     ErrorOccurred,
@@ -682,20 +681,20 @@ async def test_kiro_ending_its_prompt_on_a_cancel_ends_the_turn_before_the_grace
 async def test_cancelling_a_turn_again_during_the_grace_still_waits_it_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=0.5))
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=3))
     runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl", ignore_cancel=True)
     task = await run_until_received(runner.run_agent(launch_of(CODER)), scenario, "session/prompt")
     task.cancel()
     await eventually(lambda: has_received(scenario, "session/cancel"))
+    cancelled_again_at = time.monotonic()
     task.cancel()
-    # Long enough for a turn the second cancel reached to have stopped Kiro and ended.
-    await asyncio.wait({task}, timeout=0.1)
-
-    [call] = read_calls(scenario)
-    assert not task.done()
-    assert process_alive(call["pid"])
     with pytest.raises(asyncio.CancelledError):
         await task
+
+    [call] = read_calls(scenario)
+    # A second cancel that reached the turn would have stopped Kiro at once.
+    assert call["terminated_at"] - cancelled_again_at >= 1.5
+    assert time.monotonic() - cancelled_again_at < 6
     assert await gone(call["pid"])
 
 

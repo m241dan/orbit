@@ -20,7 +20,8 @@ Each run records ``{"argv", "pid", "cwd", "env", "received", "configs"}`` in a f
 keep their own records: ``received`` is every message the client sent, and ``configs`` the agent
 configs in ``agents_dir`` that ``session/new`` or ``session/set_mode`` named, as they were then.
 ``<start>`` is the run's monotonic start time, zero-padded, so ``read_calls`` gives the records in
-start order.
+start order. A SIGTERM adds ``terminated_at``, the ``time.monotonic()`` it came at, before the
+run finishes.
 """
 
 import json
@@ -202,6 +203,8 @@ def main() -> None:
     run = start_run(Path(sys.argv[1]))
 
     def on_term(signum: int, frame: FrameType | None) -> None:
+        run.record["terminated_at"] = time.monotonic()
+        save_record(run)
         finish(run)
 
     signal.signal(signal.SIGTERM, on_term)
