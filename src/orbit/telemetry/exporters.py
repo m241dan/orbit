@@ -52,7 +52,7 @@ def started(
 ) -> OtelTelemetry:
     """Telemetry exporting as ``settings`` say, over OTLP with the headers file's ``headers``,
     for orbit running as ``run`` says, flushing for at most ``flush_wait`` on exit."""
-    spans, metrics, logs = _exporters(settings, run, headers, flush_wait.total_seconds())
+    spans, metrics, logs = _exporters(settings, run, headers, flush_wait)
     reader = PeriodicExportingMetricReader(
         metrics,
         export_interval_millis=settings.metrics_interval_s * 1000,
@@ -85,11 +85,14 @@ def resource(settings: TelemetrySettings, run: TelemetryRun) -> Resource:
 
 
 def _exporters(
-    settings: TelemetrySettings, run: TelemetryRun, headers: Mapping[str, str], timeout: float
+    settings: TelemetrySettings,
+    run: TelemetryRun,
+    headers: Mapping[str, str],
+    flush_wait: timedelta,
 ) -> Exporters:
     """The exporters ``settings`` name: to stderr, to files in the state directory, or over OTLP
-    with ``headers``, giving up on a request after ``timeout`` seconds; log records go to files or
-    over OTLP, never to stderr, and only if ``settings`` turn them on."""
+    with ``headers``, giving up on a request after ``flush_wait``; log records go to files or over
+    OTLP, never to stderr, and only if ``settings`` turn them on."""
     if settings.exporter == "console":
         spans = ConsoleSpanExporter(service_name=settings.service_name, out=sys.stderr)
         return spans, ConsoleMetricExporter(out=sys.stderr), None
@@ -105,43 +108,58 @@ def _exporters(
     metrics = otlp_target(settings, headers, run.environ, "metrics")
     logs = otlp_target(settings, headers, run.environ, "logs") if settings.content_logs else None
     if settings.protocol == "grpc":
-        return _grpc(traces, metrics, logs, timeout)
-    return _http(traces, metrics, logs, timeout)
+        return _grpc(traces, metrics, logs, flush_wait)
+    return _http(traces, metrics, logs, flush_wait)
 
 
 def _http(
-    traces: OtlpTarget, metrics: OtlpTarget, logs: OtlpTarget | None, timeout: float
+    traces: OtlpTarget, metrics: OtlpTarget, logs: OtlpTarget | None, flush_wait: timedelta
 ) -> Exporters:
     """Exporters sending spans to ``traces``, metrics to ``metrics`` and log records to
-    ``logs``, if given, over OTLP/HTTP with protobuf."""
+    ``logs``, if given, over OTLP/HTTP with protobuf, giving up on a request after
+    ``flush_wait``."""
     from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
     return (
-        OTLPSpanExporter(endpoint=traces.endpoint, headers=dict(traces.headers), timeout=timeout),
-        OTLPMetricExporter(
-            endpoint=metrics.endpoint, headers=dict(metrics.headers), timeout=timeout
+        OTLPSpanExporter(
+            endpoint=traces.endpoint,
+            headers=dict(traces.headers),
+            timeout=flush_wait.total_seconds(),
         ),
-        OTLPLogExporter(endpoint=logs.endpoint, headers=dict(logs.headers), timeout=timeout)
+        OTLPMetricExporter(
+            endpoint=metrics.endpoint,
+            headers=dict(metrics.headers),
+            timeout=flush_wait.total_seconds(),
+        ),
+        OTLPLogExporter(
+            endpoint=logs.endpoint, headers=dict(logs.headers), timeout=flush_wait.total_seconds()
+        )
         if logs is not None
         else None,
     )
 
 
 def _grpc(
-    traces: OtlpTarget, metrics: OtlpTarget, logs: OtlpTarget | None, timeout: float
+    traces: OtlpTarget, metrics: OtlpTarget, logs: OtlpTarget | None, flush_wait: timedelta
 ) -> Exporters:
     """Exporters sending spans to ``traces``, metrics to ``metrics`` and log records to
-    ``logs``, if given, over OTLP/gRPC."""
+    ``logs``, if given, over OTLP/gRPC, giving up on a request after ``flush_wait``."""
     from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 
     return (
-        OTLPSpanExporter(endpoint=traces.endpoint, headers=_lower(traces), timeout=timeout),
-        OTLPMetricExporter(endpoint=metrics.endpoint, headers=_lower(metrics), timeout=timeout),
-        OTLPLogExporter(endpoint=logs.endpoint, headers=_lower(logs), timeout=timeout)
+        OTLPSpanExporter(
+            endpoint=traces.endpoint, headers=_lower(traces), timeout=flush_wait.total_seconds()
+        ),
+        OTLPMetricExporter(
+            endpoint=metrics.endpoint, headers=_lower(metrics), timeout=flush_wait.total_seconds()
+        ),
+        OTLPLogExporter(
+            endpoint=logs.endpoint, headers=_lower(logs), timeout=flush_wait.total_seconds()
+        )
         if logs is not None
         else None,
     )

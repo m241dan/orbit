@@ -1,8 +1,10 @@
 """The flush wait reaching the OpenTelemetry SDK's providers and readers in milliseconds."""
 
+import importlib
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from opentelemetry.sdk._logs import LoggerProvider
@@ -10,8 +12,10 @@ from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SpanExporter
 
 from orbit.telemetry import TelemetryRun, TelemetrySettings, start_telemetry
+from orbit.telemetry.exporters import started
 from orbit.telemetry.otel import convert_to_millis
 
 Timeouts = list[tuple[str, float | None]]
@@ -94,3 +98,42 @@ def test_a_custom_flush_wait_reaches_the_sdk_in_milliseconds(
 )
 def test_a_duration_is_given_in_whole_milliseconds(duration: timedelta, milliseconds: int) -> None:
     assert convert_to_millis(duration) == milliseconds
+
+
+def _http_timeout(exporter: Any) -> float:
+    """The seconds an OTLP/HTTP ``exporter`` waits on a request, kept on its client."""
+    timeout: float = exporter._client._timeout
+    return timeout
+
+
+def _grpc_timeout(exporter: Any) -> float:
+    """The seconds an OTLP/gRPC ``exporter`` waits on a request, kept on itself."""
+    timeout: float = exporter._timeout
+    return timeout
+
+
+@pytest.mark.parametrize(
+    ("protocol", "package", "stored_timeout"),
+    [("http/protobuf", "http", _http_timeout), ("grpc", "grpc", _grpc_timeout)],
+)
+def test_the_otlp_span_exporter_gives_up_on_a_request_after_the_flush_wait(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    protocol: Literal["http/protobuf", "grpc"],
+    package: str,
+    stored_timeout: Callable[[Any], float],
+) -> None:
+    made: list[SpanExporter] = []
+    module = f"opentelemetry.exporter.otlp.proto.{package}.trace_exporter"
+    exporter = importlib.import_module(module).OTLPSpanExporter
+
+    def recorded(**kwargs: Any) -> SpanExporter:
+        made.append(exporter(**kwargs))
+        return made[-1]
+
+    monkeypatch.setattr(f"{module}.OTLPSpanExporter", recorded)
+    settings = TelemetrySettings(exporter="otlp", protocol=protocol, endpoint="127.0.0.1:4317")
+
+    started(settings, _run(tmp_path), {}, timedelta(seconds=1.5)).close()
+
+    assert [stored_timeout(span_exporter) for span_exporter in made] == [1.5]
