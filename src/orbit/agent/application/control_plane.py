@@ -13,7 +13,6 @@ from orbit.agent.application.command_trace import (
     CommandScope,
     accepted,
     command_span,
-    find_named_task,
     refused,
 )
 from orbit.agent.application.connection import (
@@ -44,6 +43,7 @@ from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
 from orbit.agent.domain.catalog import catalog
+from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.listings import LOCAL_BROWSING
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role

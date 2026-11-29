@@ -178,7 +178,8 @@ from outside (`AgentHost`, `AgentLauncher`, `CoderTree`, `StepRunner`, `Workspac
 The rules, with no I/O: the `TaskBoard` (in `board`: task order, statuses, fix
 chains) and what a crash leaves of its tasks (`interrupted`), `endings` (why a task ended
 other than completed: a line for the board and the full text), `refusals` (`Refused`, a
-command the rules won't carry out, and why), `verification` (`StepProgress`, each
+command the rules won't carry out, and why), `command_targets` (which task, agent, trigger, consultation or tool call a
+command targets, and the decision it makes, as its span records them), `verification` (`StepProgress`, each
 verification step's status, kept by the `Verifier` and the startup check; when a task needs
 verifying, how many fixes to try per step, and the fix prompt), `usage_limits` (whether an
 agent's error says it hit Claude's usage limit, and when a run a runtime's limit or outage

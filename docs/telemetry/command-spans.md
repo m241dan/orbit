@@ -4,6 +4,7 @@ title: Command spans
 description: The orbit.command span of each command a frontend sends, its attributes and when it's an error.
 covers:
   - src/orbit/agent/application/command_trace.py
+  - src/orbit/agent/domain/command_targets.py
 ---
 
 # Command spans
@@ -32,6 +33,11 @@ trace context.
 | `orbit.decision` | string | The decision the command makes, refused or not: `added` (`AddTask`), `accepted` (`AcceptTask`), `edited` (`EditTask`), `removed` (`RemoveTask`), `cancelled` (`CancelAgent`, `CancelTurn`), `released` (`ReleaseHold`), or the user's own decision for a `DecideApproval` or `DecideToolCall` (`allow`, `allow_hour`, `deny`); absent for other commands. |
 | `orbit.command.outcome` | string | How the command came out: `accepted`, as a `Hello` answered by `Welcome` is, or `refused`. |
 | `orbit.command.code` | string | A refused command's code, such as `busy` or `invalid`; absent when it was accepted. |
+
+Which task, agent, trigger, consultation or tool call a command targets, and which decision it
+makes, are Domain rules of the command alone, in `orbit.agent.domain.command_targets`
+(`find_named_task`, `find_decision` and the `find_target_*` lookups); `command_trace` only maps
+them onto the attributes.
 
 The span carries no message text or task prompt; the [content logs](content-logs.md) hold those.
 

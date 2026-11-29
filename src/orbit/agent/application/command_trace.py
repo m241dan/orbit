@@ -9,22 +9,16 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from orbit.agent.domain.refusals import Refused
-from orbit.protocol import (
-    AcceptTask,
-    AddTask,
-    CancelAgent,
-    CancelTurn,
-    Command,
-    CommandEnvelope,
-    DecideApproval,
-    DecideToolCall,
-    EditTask,
-    FireTrigger,
-    ReleaseHold,
-    RemoveTask,
-    TaskStatus,
+from orbit.agent.domain.command_targets import (
+    find_decision,
+    find_named_task,
+    find_target_agent,
+    find_target_consultation,
+    find_target_tool_call,
+    find_target_trigger,
 )
+from orbit.agent.domain.refusals import Refused
+from orbit.protocol import Command, CommandEnvelope, TaskStatus
 from orbit.tracing import AttributeValue, Span, Telemetry, use_span
 
 COMMAND_SPAN = "orbit.command"
@@ -39,16 +33,6 @@ TRIGGER = "orbit.trigger"
 CONSULTATION_ID = "orbit.consultation.id"
 TOOL_CALL_ID = "orbit.tool_call.id"
 DECISION = "orbit.decision"
-
-_DECISIONS: dict[type[Command], str] = {
-    AddTask: "added",
-    AcceptTask: "accepted",
-    EditTask: "edited",
-    RemoveTask: "removed",
-    CancelAgent: "cancelled",
-    CancelTurn: "cancelled",
-    ReleaseHold: "released",
-}
 
 
 @dataclass(frozen=True)
@@ -106,38 +90,14 @@ def _identity(envelope: CommandEnvelope, scope: CommandScope) -> dict[str, Attri
     return attributes
 
 
-def find_named_task(command: Command) -> str | None:
-    """The id of the task ``command`` names, if it names one."""
-    return command.task_id if isinstance(command, AcceptTask | EditTask | RemoveTask) else None
-
-
 def name_targets(command: Command) -> dict[str, AttributeValue]:
     """The attributes naming what ``command`` targets and what it decides, those it has."""
-    task_id = find_named_task(command)
-    named = {} if task_id is None else {TASK_ID: task_id}
-    return {**named, **_name_target(command), **_name_decision(command)}
-
-
-def _name_target(command: Command) -> dict[str, AttributeValue]:
-    """The attributes naming the agent, trigger, consultation or tool call ``command``
-    targets, if it targets one."""
-    match command:
-        case CancelAgent(agent_id=agent_id):
-            return {AGENT_ID: agent_id}
-        case FireTrigger(trigger=trigger):
-            return {TRIGGER: trigger}
-        case DecideApproval(consultation=consultation):
-            return {CONSULTATION_ID: consultation}
-        case DecideToolCall(call=call):
-            return {TOOL_CALL_ID: call}
-        case _:
-            return {}
-
-
-def _name_decision(command: Command) -> dict[str, AttributeValue]:
-    """The attribute naming the decision ``command`` makes, if it makes one: the user's own for
-    an approval or tool call, else what's done to the task, agent, turn or hold."""
-    if isinstance(command, DecideApproval | DecideToolCall):
-        return {DECISION: command.decision}
-    decision = _DECISIONS.get(type(command))
-    return {} if decision is None else {DECISION: decision}
+    found: dict[str, AttributeValue | None] = {
+        TASK_ID: find_named_task(command),
+        AGENT_ID: find_target_agent(command),
+        TRIGGER: find_target_trigger(command),
+        CONSULTATION_ID: find_target_consultation(command),
+        TOOL_CALL_ID: find_target_tool_call(command),
+        DECISION: find_decision(command),
+    }
+    return {name: value for name, value in found.items() if value is not None}
