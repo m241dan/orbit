@@ -16,6 +16,7 @@ from opentelemetry.sdk.metrics.export import (
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import Span
 from opentelemetry.util.types import Attributes, AttributeValue
 
 from orbit.telemetry.metrics import MetricsFromSpans
@@ -53,10 +54,11 @@ class Recorded:
         provider.add_span_processor(self.processor)
         self._tracer = provider.get_tracer("tests")
 
-    def end(self, name: str, attributes: Attributes = None, seconds: float = 1.0) -> None:
-        """End a span called ``name`` with ``attributes``, ``seconds`` after it started."""
+    def end(self, name: str, attributes: Attributes = None, seconds: float = 1.0) -> Span:
+        """The span called ``name`` with ``attributes``, ended ``seconds`` after it started."""
         span = self._tracer.start_span(name, attributes=attributes, start_time=START)
         span.end(end_time=START + int(seconds * 1e9))
+        return span
 
     def metrics(self) -> list[Metric]:
         """Every metric recorded."""
@@ -332,17 +334,44 @@ def test_a_tool_call_span_without_its_times_counts_the_call_but_no_duration(
     assert recorded.points("orbit.tool.call.duration") == []
 
 
-def _every_metric(recorded: Recorded) -> None:
-    """End spans recording each metric once."""
+def _every_metric(recorded: Recorded) -> dict[str, Span]:
+    """The span ended for each metric's name, ending spans that record each metric once."""
     usage = {"gen_ai.usage.input_tokens": 10, "orbit.cost.usd": 0.1, "orbit.cost.credits": 0.2}
-    recorded.end("orbit.task", usage)
-    recorded.end("orbit.verify.step")
-    recorded.end("orbit.agent.process")
-    recorded.end("orbit.review", {"orbit.review.suggestions": 1})
-    recorded.end("orbit.tool.call")
-    recorded.end(
+    task = recorded.end("orbit.task", usage)
+    step = recorded.end("orbit.verify.step")
+    agent = recorded.end("orbit.agent.process")
+    review = recorded.end("orbit.review", {"orbit.review.suggestions": 1})
+    call = recorded.end("orbit.tool.call")
+    command = recorded.end(
         "orbit.command", {"orbit.command.outcome": "accepted", "orbit.decision": "accepted"}
     )
+    return {
+        "orbit.tasks": task,
+        "orbit.verify.step.duration": step,
+        "orbit.agent.duration": agent,
+        "gen_ai.client.token.usage": task,
+        "orbit.cost": task,
+        "orbit.credits": task,
+        "orbit.review.suggestions": review,
+        "orbit.tool.calls": call,
+        "orbit.tool.call.duration": call,
+        "orbit.decisions": command,
+    }
+
+
+METRIC_NAMES = [
+    "orbit.tasks",
+    "orbit.verify.step.duration",
+    "orbit.agent.duration",
+    "gen_ai.client.token.usage",
+    "orbit.cost",
+    "orbit.credits",
+    "orbit.review.suggestions",
+    "orbit.tool.calls",
+    "orbit.tool.call.duration",
+    "orbit.decisions",
+]
+"""The name of each metric recorded from spans."""
 
 
 @pytest.mark.parametrize(
@@ -372,6 +401,21 @@ def test_each_metric_has_its_kind_and_unit(
     assert metric.description
     if isinstance(metric.data, Sum):
         assert metric.data.is_monotonic
+
+
+@pytest.mark.parametrize("name", METRIC_NAMES)
+def test_each_point_carries_one_exemplar_naming_the_span_it_was_recorded_from(
+    recorded: Recorded, name: str
+) -> None:
+    spans = _every_metric(recorded)
+
+    points = recorded.metric(name).data.data_points
+
+    context = spans[name].get_span_context()
+    assert points and context.trace_id and context.span_id
+    assert [[(e.trace_id, e.span_id) for e in point.exemplars] for point in points] == [
+        [(context.trace_id, context.span_id)] for _ in points
+    ]
 
 
 def test_token_usage_has_the_genai_conventions_buckets(recorded: Recorded) -> None:
