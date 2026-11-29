@@ -1,0 +1,189 @@
+"""Preparing a string far longer than its limit: only a head and a tail slice are redacted, at
+edges no secret can straddle, so the result is the cut full redaction gives but for the size the
+marker names."""
+
+import re
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from orbit.tracing import cut_text, prepare_body, redact_text
+from orbit.tracing.redaction import _EDGE_MARGIN, _EDGE_SEARCH
+
+_PROPERTY_SETTINGS = settings(database=None, deadline=None)
+
+LIMIT_BYTES = 1024
+REACH = LIMIT_BYTES // 2 + _EDGE_MARGIN
+LENGTH = 2 * (REACH + _EDGE_SEARCH) + 10_000
+FILLER = "lorem ipsum dolor sit amet, consectetur\n"
+KNOWN = "s3cr3t value, with spaces 42"
+SECRETS = {KNOWN: "otlp-header"}
+# Known secrets with an edge after each, redacting to a fourteenth of their length.
+SHRINKING = ("q" * 200 + ". ") * 100
+MARKER = re.compile(r"\n… [^\n]* cut by orbit's log_field_kb …\n")
+
+
+def _unmarked(text: object) -> str:
+    """``text``, a prepared string, with its cut marker's size left out."""
+    assert isinstance(text, str)
+    return MARKER.sub("\n… cut …\n", text)
+
+
+def _fully_prepared(text: str, secrets: dict[str, str]) -> str:
+    """``text`` redacted whole and then cut, as preparing it did before slices."""
+    return cut_text(redact_text(text, secrets), LIMIT_BYTES, "log_field_kb")
+
+
+def _filled(length: int) -> str:
+    """``length`` characters of prose."""
+    return (FILLER * (length // len(FILLER) + 1))[:length]
+
+
+# A known secret this long, redacted to its 22-character marker, shortens a slice it starts or
+# ends by ``SHIFT`` more than ``_EDGE_MARGIN``, so the half of the slice kept reaches ``SHIFT``
+# past the first edge that would have done.
+SHIFT = 128
+SHORTENER = "G" * (_EDGE_MARGIN + len("[redacted:otlp-header]") + SHIFT)
+STRADDLE_SECRETS = {KNOWN: "otlp-header", SHORTENER: "otlp-header"}
+BEARER = "Authorization: Bearer" + " " * 40 + "eyJhbGciOi.payload.sig"
+SK_ANT = " sk-ant-api03-" + "k" * 40 + " "
+PRIVATE_KEY = "-----BEGIN RSA PRIVATE KEY-----" + "\nMIIEowIBAAKCAQEA" * 40
+
+
+def _straddling(secret: str, at: int, edge: str) -> str:
+    """``LENGTH`` characters of prose shortened at the ``edge`` end, with the boundary of the
+    half kept falling at character ``at`` of ``secret``."""
+    if edge == "head":
+        start = REACH + SHIFT - at
+        return SHORTENER + _filled(start - len(SHORTENER)) + secret + _filled(LENGTH - start)
+    start = LENGTH - REACH - SHIFT - at
+    rest = LENGTH - start - len(secret) - len(SHORTENER)
+    return _filled(start) + secret + _filled(rest) + SHORTENER
+
+
+@pytest.mark.parametrize(
+    ("secret", "at", "hidden", "edge"),
+    [
+        (KNOWN, len(KNOWN) - 3, "s3cr3t", "head"),
+        (KNOWN, KNOWN.index("spaces") + 1, "paces 42", "tail"),
+        (SK_ANT, len(SK_ANT) - 2, "k" * 30, "head"),
+        (SK_ANT, 2, "k" * 30, "tail"),
+        (BEARER, len(BEARER) - 2, "eyJhbGciOi", "head"),
+        (BEARER, BEARER.index("Bearer") + 20, "payload", "tail"),
+        (PRIVATE_KEY, len(PRIVATE_KEY) // 2, "MIIEowIBAAKCAQEA", "head"),
+        (PRIVATE_KEY, len(PRIVATE_KEY) // 2, "MIIEowIBAAKCAQEA", "tail"),
+    ],
+    ids=[
+        "known secret at the head edge",
+        "known secret at the tail edge",
+        "anthropic key at the head edge",
+        "anthropic key at the tail edge",
+        "bearer header at the head edge",
+        "bearer header at the tail edge",
+        "unended private key at the head edge",
+        "unended private key at the tail edge",
+    ],
+)
+def test_prepare_body_redacts_a_secret_straddling_a_slice_edge_of_a_long_string(
+    secret: str, at: int, hidden: str, edge: str
+) -> None:
+    text = _straddling(secret, at, edge)
+
+    prepared = prepare_body(text, LIMIT_BYTES, STRADDLE_SECRETS, "log_field_kb")
+
+    assert isinstance(prepared, str)
+    assert hidden not in prepared
+    assert _unmarked(prepared) == _unmarked(_fully_prepared(text, STRADDLE_SECRETS))
+
+
+@pytest.mark.parametrize("middle", ["m", "é"], ids=["ascii", "non-ascii"])
+def test_prepare_body_counts_the_unredacted_middle_of_a_long_string_in_bytes(middle: str) -> None:
+    secret = "q" * 5000
+    filling = (middle * 8 + " ") * 2000
+    text = _filled(REACH + _EDGE_SEARCH) + filling + secret + filling + _filled(REACH)
+
+    prepared = prepare_body(text, LIMIT_BYTES, {secret: "otlp-header"}, "log_field_kb")
+
+    size = round((len(text.encode()) - LIMIT_BYTES) / 1024)
+    assert isinstance(prepared, str)
+    assert f"… {size} KB cut by orbit's log_field_kb …" in prepared
+
+
+@pytest.mark.parametrize(
+    ("text", "secrets"),
+    [
+        ("x" * LENGTH, SECRETS),
+        (" " * LENGTH, SECRETS),
+        ("-----BEGIN RSA PRIVATE KEY-----" + _filled(LENGTH), SECRETS),
+        (_filled(LENGTH), {"lorem ipsum": "-----BEGIN RSA PRIVATE KEY-----"}),
+        (SHRINKING + _filled(LENGTH), {"q" * 200: "k"}),
+        (_filled(LENGTH) + SHRINKING, {"q" * 200: "k"}),
+    ],
+    ids=[
+        "no edge to cut at",
+        "only whitespace",
+        "a private key before the tail",
+        "a kind naming a private key",
+        "a head redacted under half the limit at every edge tried",
+        "a tail redacted under half the limit at every edge tried",
+    ],
+)
+def test_prepare_body_redacts_a_long_string_whole_when_its_slices_cant_be_cut_safely(
+    text: str, secrets: dict[str, str]
+) -> None:
+    prepared = prepare_body(text, LIMIT_BYTES, secrets, "log_field_kb")
+
+    assert prepared == _fully_prepared(text, secrets)
+
+
+_PIECES = (
+    " ",
+    "\n",
+    ",",
+    ";",
+    "\\n",
+    "%3D",
+    '"',
+    "'",
+    ":",
+    "=",
+    "x",
+    "lorem",
+    "abababab",
+    "Authorization: Bearer ",
+    "authorization=",
+    "bearer",
+    "Bearer s3cret-tok",
+    "sk-ant-",
+    "sk-",
+    "abc123_-",
+    "AKIA",
+    "IOSFODNN7EXAMPLE",
+    "ghp_",
+    "xoxb-",
+    "-----BEGIN RSA PRIVATE KEY-----",
+    "-----END RSA PRIVATE KEY-----",
+    "MIIabc==",
+    KNOWN,
+)
+_PROPERTY_SECRETS = {
+    KNOWN: "otlp-header",
+    "abababab": "repeat",
+    "babababa": "shifted",
+    "Bearer s3cret-tok": "header",
+}
+_RUNS = st.tuples(st.sampled_from(_PIECES), st.integers(1, 30)).map(lambda run: run[0] * run[1])
+_SIDES = st.lists(_RUNS, min_size=50, max_size=200).map("".join)
+
+
+@_PROPERTY_SETTINGS
+@given(head=_SIDES, tail=_SIDES)
+def test_prepare_body_cuts_a_long_string_as_full_redaction_does_but_for_the_marker_size(
+    head: str, tail: str
+) -> None:
+    text = head + _filled(2 * (REACH + _EDGE_SEARCH)) + tail
+
+    prepared = prepare_body(text, LIMIT_BYTES, _PROPERTY_SECRETS, "log_field_kb")
+
+    assert _unmarked(prepared) == _unmarked(_fully_prepared(text, _PROPERTY_SECRETS))

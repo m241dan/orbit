@@ -10,7 +10,7 @@ import re
 from bisect import bisect_left
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from functools import reduce
+from functools import lru_cache, reduce
 from itertools import chain
 
 from orbit.tracing.port import Attributes, AttributeValue
@@ -18,6 +18,10 @@ from orbit.tracing.port import Attributes, AttributeValue
 LARGEST_RECORD = 1024 * 1024
 """The most bytes a log record's body and attributes may take serialized; a larger record is
 replaced by an ``orbit.log.oversize`` one."""
+
+_EDGE_TRIES = 8
+"""The most edges tried for each slice, each further in when the last left the slice redacted
+under half the limit."""
 
 OVERSIZE = "orbit.log.oversize"
 """The name of the record sent in place of one too large to send."""
@@ -50,6 +54,25 @@ _KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
 # escaped (a literal ``\n`` or ``\r\n``), as in a JSON ``private_key`` field.
 _KEY_BODY = re.compile(r"(?:[ \t]*(?:\r?\n|(?:\\r)?\\n)[A-Za-z0-9+/=:, \t-]+)*")
 
+# Every private key starts with a BEGIN line, and only a key spans more than a known secret or
+# a token, so text with no BEGIN line before a slice edge has no key across it.
+_KEY_START = "-----BEGIN"
+
+_EDGE_MARGIN = 4096
+"""The characters each slice of a long string keeps past half the limit, so the slice redacted
+still holds half the limit when redaction shortens it."""
+
+_EDGE_SEARCH = 4096
+"""The most characters searched for a slice edge, and for the start of the whitespace before
+one."""
+
+# A slice edge is just before one of these. No pattern or bearer token holds whitespace, a comma
+# or a semicolon, and a bearer header holds only whitespace, never a comma or semicolon.
+_EDGE_CANDIDATE = ",;"
+# What a bearer header's whitespace can follow: ``authorization`` or a quote or backslash after
+# it, ``:`` or ``=``, or ``bearer``.
+_BEARER_ANCHOR_ENDS = frozenset("nNrR\"'\\:=")
+
 # Quotes may be escaped with a backslash, as in JSON inside a JSON string; the token ends before
 # a backslash, so the escaped quote after it stays.
 _BEARER = re.compile(r"(?i:(authorization\\?[\"']?\s*[:=]\s*\\?[\"']?bearer\s+))[^\s\"',;\\]+")
@@ -67,15 +90,35 @@ def redact_text(text: str, secrets: Mapping[str, str]) -> str:
     return _BEARER.sub(lambda match: f"{match.group(1)}[redacted:bearer-token]", patterned)
 
 
+@dataclass(frozen=True)
+class _KnownSecrets:
+    """The known secrets at least ``_SHORTEST_SECRET`` long, ``usable``, longest first, and the
+    ``pattern`` matching any of them, preferring the longest, or ``None`` with none."""
+
+    usable: tuple[str, ...]
+    pattern: re.Pattern[str] | None
+
+
+@lru_cache(maxsize=16)
+def _compile_known(secrets: frozenset[str]) -> _KnownSecrets:
+    """The known secrets of ``secrets`` compiled once, rather than for every string redacted."""
+    usable = tuple(
+        sorted(
+            (secret for secret in secrets if len(secret) >= _SHORTEST_SECRET),
+            key=len,
+            reverse=True,
+        )
+    )
+    pattern = re.compile("|".join(re.escape(secret) for secret in usable)) if usable else None
+    return _KnownSecrets(usable, pattern)
+
+
 def _redact_known(text: str, secrets: Mapping[str, str]) -> str:
     """``text`` with each secret in ``secrets`` at least ``_SHORTEST_SECRET`` long replaced by
     ``[redacted:<kind>]``, longest first so one secret inside another doesn't leave a part."""
-    usable = sorted(
-        (secret for secret in secrets if len(secret) >= _SHORTEST_SECRET), key=len, reverse=True
-    )
-    if not usable:
+    pattern = _compile_known(frozenset(secrets)).pattern
+    if pattern is None:
         return text
-    pattern = re.compile("|".join(re.escape(secret) for secret in usable))
     return pattern.sub(lambda match: f"[redacted:{secrets[match.group(0)]}]", text)
 
 
@@ -123,10 +166,128 @@ def cut_text(text: str, limit_bytes: int, setting: str) -> str:
     if limit_bytes == 0 or len(encoded) <= limit_bytes:
         return text
     half = limit_bytes // 2
+    return _join_cut(
+        encoded[:half], len(encoded) - 2 * half, encoded[len(encoded) - half :], setting
+    )
+
+
+def _join_cut(head: bytes, cut_bytes: int, tail: bytes, setting: str) -> str:
+    """``head`` and ``tail`` around a marker naming the ``cut_bytes`` cut by ``setting``."""
     # A character split at either end is dropped rather than garbled.
-    head = encoded[:half].decode(errors="ignore")
-    tail = encoded[len(encoded) - half :].decode(errors="ignore")
-    return f"{head}\n… {_format_size(len(encoded) - 2 * half)} cut by orbit's {setting} …\n{tail}"
+    return (
+        f"{head.decode(errors='ignore')}\n… {_format_size(cut_bytes)} cut by orbit's {setting} …"
+        f"\n{tail.decode(errors='ignore')}"
+    )
+
+
+type _Slice = tuple[int, bytes]
+"""Where a slice of a long string ends or starts, and the slice redacted, in UTF-8."""
+
+
+@dataclass(frozen=True)
+class _Slicing:
+    """A long ``text`` to cut to a head and a tail slice that each redact, with ``secrets`` and
+    the ``usable`` ones of them, to at least ``half`` bytes."""
+
+    text: str
+    half: int
+    secrets: Mapping[str, str]
+    usable: tuple[str, ...]
+
+
+def _cut_slices(
+    text: str, limit_bytes: int, secrets: Mapping[str, str], setting: str
+) -> str | None:
+    """``text`` redacted and cut as ``cut_text(redact_text(text, secrets), ...)`` would cut it,
+    but for the marker counting the middle unredacted, redacting only the slices
+    :func:`_find_slices` says; ``None`` when there are none."""
+    slices = None if limit_bytes == 0 else _find_slices(text, limit_bytes // 2, secrets)
+    if slices is None:
+        return None
+    (head_end, head), (tail_start, tail) = slices
+    half = limit_bytes // 2
+    middle = text[head_end:tail_start]
+    # An ASCII string knows it is; another is encoded only to be counted.
+    middle_bytes = len(middle) if middle.isascii() else len(middle.encode())
+    cut_bytes = len(head) + middle_bytes + len(tail) - 2 * half
+    return _join_cut(head[:half], cut_bytes, tail[len(tail) - half :], setting)
+
+
+def _find_slices(text: str, half: int, secrets: Mapping[str, str]) -> tuple[_Slice, _Slice] | None:
+    """The head and the tail slice of ``text`` as :func:`_find_head` and :func:`_find_tail`
+    say, from ``half`` and ``_EDGE_MARGIN`` characters in from either end; ``None`` when
+    ``text`` is too short for both, when either has no edge or the two meet, or when ``text``
+    may hold a private key before its tail, which redaction could carry across the edge."""
+    reach = half + _EDGE_MARGIN
+    if len(text) < 2 * (reach + _EDGE_SEARCH) or _can_hold_key(text, len(text) - reach, secrets):
+        return None
+    slicing = _Slicing(text, half, secrets, _compile_known(frozenset(secrets)).usable)
+    head = _find_head(slicing, reach, _EDGE_TRIES)
+    tail = _find_tail(slicing, len(text) - reach, _EDGE_TRIES)
+    if head is None or tail is None or head[0] >= tail[0]:
+        return None
+    return head, tail
+
+
+def _find_head(slicing: _Slicing, start: int, tries: int) -> _Slice | None:
+    """The head slice of ``slicing``'s text up to its first edge at or after ``start``, as
+    :func:`_is_edge` says, searched for over ``_EDGE_SEARCH`` characters; while it redacts to
+    under half the limit, the one past the shortfall instead, at most ``tries`` times in all."""
+    text = slicing.text
+    end = _find_edge(text, range(start, min(start + _EDGE_SEARCH, len(text))), slicing.usable)
+    if end is None:
+        return None
+    head = redact_text(text[:end], slicing.secrets).encode()
+    if len(head) >= slicing.half:
+        return end, head
+    return None if tries == 1 else _find_head(slicing, end + slicing.half - len(head), tries - 1)
+
+
+def _find_tail(slicing: _Slicing, start: int, tries: int) -> _Slice | None:
+    """The tail slice of ``slicing``'s text from its last edge at or before ``start``, as
+    :func:`_find_head` finds the head's."""
+    text = slicing.text
+    begin = _find_edge(text, range(start, max(start - _EDGE_SEARCH, 0), -1), slicing.usable)
+    if begin is None:
+        return None
+    tail = redact_text(text[begin:], slicing.secrets).encode()
+    if len(tail) >= slicing.half:
+        return begin, tail
+    return None if tries == 1 else _find_tail(slicing, begin - slicing.half + len(tail), tries - 1)
+
+
+def _can_hold_key(text: str, stop: int, secrets: Mapping[str, str]) -> bool:
+    """Whether ``text`` before ``stop``, or a kind in ``secrets`` its redaction writes, holds a
+    private key's BEGIN line."""
+    return text.find(_KEY_START, 0, stop) != -1 or any(
+        _KEY_START in kind for kind in secrets.values()
+    )
+
+
+def _find_edge(text: str, positions: range, usable: Sequence[str]) -> int | None:
+    """The first of ``positions`` that is an edge of ``text`` as :func:`_is_edge` says."""
+    return next((position for position in positions if _is_edge(text, position, usable)), None)
+
+
+def _is_edge(text: str, position: int, usable: Sequence[str]) -> bool:
+    """Whether ``text`` can be cut just before ``position`` with no secret across the cut: the
+    character there is whitespace not inside a bearer header, a comma or a semicolon, and no
+    occurrence of a known secret in ``usable`` holds it or the one before it."""
+    character = text[position]
+    is_candidate = character in _EDGE_CANDIDATE or (
+        character.isspace() and _is_outside_bearer_header(text, position)
+    )
+    return is_candidate and not any(
+        text.find(secret, max(position - len(secret), 0), position + len(secret)) != -1
+        for secret in usable
+    )
+
+
+def _is_outside_bearer_header(text: str, position: int) -> bool:
+    """Whether the whitespace at ``position`` in ``text`` follows, within ``_EDGE_SEARCH``
+    characters, something a bearer header's whitespace can't."""
+    before = text[max(position - _EDGE_SEARCH, 0) : position].rstrip()
+    return before != "" and before[-1] not in _BEARER_ANCHOR_ENDS
 
 
 def _format_size(count: int) -> str:
@@ -149,9 +310,11 @@ def prepare_body(
     :func:`_mark_unserialisable` says. The bearer token of a string under an ``authorization``
     key, or second in a two-item sequence whose first item is ``authorization``, any case, is
     redacted too. Anything else, sets and objects included, becomes its ``str``, and is redacted
-    and cut like any string, so no secret passes unseen."""
+    and cut like any string, so no secret passes unseen. A string far longer than the limit has
+    only a head and a tail slice redacted, as :func:`_cut_slices` says, so the cost stays in
+    proportion to the limit."""
     if isinstance(value, str):
-        return cut_text(redact_text(value, secrets), limit_bytes, setting)
+        return _prepare_text(value, limit_bytes, secrets, setting)
     if isinstance(value, Mapping):
         return {
             _prepare_key(key): _prepare_header(key, item, limit_bytes, secrets, setting)
@@ -160,6 +323,15 @@ def prepare_body(
     if isinstance(value, Sequence) and not isinstance(value, bytes | bytearray):
         return _prepare_sequence(value, limit_bytes, secrets, setting)
     return _prepare_other(value, limit_bytes, secrets, setting)
+
+
+def _prepare_text(text: str, limit_bytes: int, secrets: Mapping[str, str], setting: str) -> str:
+    """``text`` redacted and cut, by its slices as :func:`_cut_slices` says when it can, else
+    whole."""
+    sliced = _cut_slices(text, limit_bytes, secrets, setting)
+    return (
+        sliced if sliced is not None else cut_text(redact_text(text, secrets), limit_bytes, setting)
+    )
 
 
 def _mark_unserialisable(value: object) -> str:

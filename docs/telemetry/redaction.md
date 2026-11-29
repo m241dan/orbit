@@ -64,6 +64,19 @@ tuple, a dict for any other mapping and a list for any other sequence; numbers, 
 `None` stay as they are, and so do dict keys JSON allows (strings, numbers, bools and `None`). Redacting first means a secret straddling the cut is never
 half kept.
 
+A string far longer than the limit, at least twice half the limit plus 8192 characters, has
+only a head and a tail slice redacted, so a several-MB tool result costs about what one of
+128 KB does (about 30 ms, where redacting it whole took a second). Each slice keeps
+4096 characters past half the limit and ends, or starts, at an edge no secret can straddle: a
+comma, a semicolon, or whitespace that doesn't follow `authorization`, `bearer`, `:`, `=` or a
+quote, where no occurrence of a known secret holds the character there or the one before. When
+redaction leaves a slice under half the limit, its edge moves on past the shortfall, at most
+eight times. The result is the cut that redacting the whole string gives, except the marker
+counts the middle as it was, unredacted. The whole string is redacted as before when
+there's no such edge within 4096 characters, when a slice stays short, or when a
+`-----BEGIN` line comes before the tail, as a private key may run from it into the tail.
+Known secrets are compiled once for each set of secrets, not again for every string.
+
 It fails closed in four more ways, as it's the last barrier before log records leave the machine:
 
 - **Structured `Authorization` headers**: a string under a mapping key `authorization`, any
