@@ -138,10 +138,14 @@ switch back), the batch picks it up again. The Domain rules `is_depth_lost`,
 **Starting failing partway.** When starting a repository fails partway, such as its connection
 to the control plane ending, it's logged and the repository frees its place: one `cloning` is
 `failed` and one `running` is `stuck`, each with the error's message (such as `The connection to
-the control plane ended before it answered.`), and one `waiting` is `queued` again. One still
-`queued`, as when the store can't save its first change, is started again once the runner hears
-anything more. An auto ending the store can't save is kept, and moves its repository on, in the
-order heard, once the runner hears anything more.
+the control plane ended before it answered.`), and one `waiting` is `queued` again. When the
+store can't save a change, the runner waits 10 seconds (`RETRY_WAIT`), then tries again what
+that left undone, and again after each further failure, or sooner if it hears anything more
+meanwhile: a repository still `queued`, as when the store can't save its first change, is
+started again; one whose move to `failed`, `stuck` or `queued` couldn't be saved is moved so
+again, freeing its place; and an auto ending the store couldn't save, kept meanwhile, moves its
+repository on, in the order heard. So a batch finishes once the store saves again, even when
+nothing more happens in it.
 
 Every change is saved in the store and told to every frontend with `BatchesChanged`. Each stage
 a repository runs is recorded in an `orbit.batch.stage` span, with the batch's name

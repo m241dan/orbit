@@ -3,13 +3,13 @@
 ``auto`` depth and moved on as auto ends, and the batch finished once each is settled."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from orbit.agent import WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import UNANSWERED
-from orbit.agent.application.batches import STAGE_SPAN
+from orbit.agent.application.batches import RETRY_WAIT, STAGE_SPAN
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import (
     NOT_REPOSITORY,
@@ -577,6 +577,94 @@ async def test_a_store_failing_as_a_failed_start_frees_its_place_is_logged(
     await running.close()
 
     assert running.store.kept["bug-sweep"].repos[0].state == "cloning"
+
+
+async def test_a_store_failing_to_free_a_failed_start_frees_it_once_saves_work_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = AgentSource()
+    source.clone_gate = asyncio.Event()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("https://example.com/three.git", "/src/two", parallel=1))
+    await running.until(lambda batch: batch.repos[0].state == "cloning")
+
+    running.store.save_fails = "disk I/O error"
+    source.clone_gate.set()
+    await asyncio.wait_for(_logged(caplog, "Couldn't free a batch's repository"), 5)
+    running.store.save_fails = None
+    await running.sleeps.wake()
+    batch = await running.until(lambda batch: repo(batch, "/src/two").state == "running")
+    await running.close()
+
+    cloned = repo(batch, "https://example.com/three.git")
+    assert (cloned.state, cloned.reason) == ("failed", "disk I/O error")
+    assert running.sleeps.slept[0] == RETRY_WAIT
+
+
+async def test_a_store_failing_to_free_a_failed_start_again_tries_once_more_later(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = AgentSource()
+    source.clone_gate = asyncio.Event()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("https://example.com/three.git", parallel=1))
+    await running.until(lambda batch: batch.repos[0].state == "cloning")
+
+    running.store.save_fails = "disk I/O error"
+    source.clone_gate.set()
+    await asyncio.wait_for(_logged(caplog, "Couldn't free a batch's repository"), 5)
+    caplog.clear()
+    await running.sleeps.wake()
+    await asyncio.wait_for(_logged(caplog, "Couldn't free a batch's repository"), 5)
+    running.store.save_fails = None
+    await running.sleeps.wake()
+    batch = await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    assert batch.repos[0].state == "failed"
+
+
+async def test_a_store_failing_as_the_last_stage_ends_finishes_the_batch_once_saves_work(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec("/src/one", stages=1))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+
+    running.store.save_fails = "disk I/O error"
+    await running.end_auto("one")
+    await asyncio.wait_for(_logged(caplog, "Couldn't move the batches on"), 5)
+    running.store.save_fails = None
+    await running.sleeps.wake()
+    batch = await running.until(lambda batch: batch.state == "finished")
+    await running.close()
+
+    assert batch.repos[0].state == "done"
+
+
+async def test_a_failure_waiting_to_try_again_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def fail(duration: timedelta) -> None:
+        raise RuntimeError("no clock")
+
+    source = AgentSource()
+    running = Running(source)
+    running.runner.sleep = fail
+    await running.begin()
+    await running.start(spec("/src/one", stages=1))
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await asyncio.wait_for(_launched(source, "one"), 5)
+
+    running.store.save_fails = "disk I/O error"
+    await running.end_auto("one")
+    await asyncio.wait_for(_logged(caplog, "Couldn't wait to move the batches on"), 5)
+    await running.close()
 
 
 async def _logged(caplog: pytest.LogCaptureFixture, message: str) -> None:

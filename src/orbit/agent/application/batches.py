@@ -5,6 +5,7 @@ carrying them on after a restart, each change told to every connection."""
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from functools import partial
 from pathlib import PurePath
 from typing import Literal, Protocol
@@ -59,7 +60,9 @@ from orbit.agent.domain.batches import (
     word_stage_message,
 )
 from orbit.agent.domain.clones import local_clone_source
+from orbit.execution.background import Background
 from orbit.execution.cancelling import stop_all
+from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     PLANNER,
     PLANNER_LANE,
@@ -91,6 +94,10 @@ from orbit.tracing import Attributes, SpanHandle, Telemetry, no_span
 
 STAGE_SPAN = "orbit.batch.stage"
 """The span each stage a repository of a batch runs is recorded in."""
+
+RETRY_WAIT = timedelta(seconds=10)
+"""How long the batch runner waits, after the store fails to save a change, before it tries
+again what that left undone."""
 
 type _Key = tuple[str, str]
 """A repository of a batch: the batch's name and the repository's entry."""
@@ -299,9 +306,13 @@ class BatchRunner:
     It's long-lived background work, started with no span current; what it hears is handled one
     at a time, and each repository it starts is driven in a task of its own. A failure that
     escapes one is logged, its stage's span ended, and the repository moved as
-    :func:`fail_start` says, freeing its place; one still queued, as when that move or the first
-    fails to be saved, is started again once something more is heard. An auto ending that fails
-    to be saved is kept, and moves its repository on once something more is heard."""
+    :func:`fail_start` says, freeing its place. When the store fails to save a change, the
+    runner waits :data:`RETRY_WAIT`, through :attr:`sleep`, which tests replace, then tries again
+    what that left undone, and so on until it's saved: a repository still queued, as when its
+    first move fails to be saved, is started again; one whose move as :func:`fail_start` says
+    failed to be saved is moved so again, freeing its place; and an auto ending that failed to be
+    saved, kept meanwhile, moves its repository on, oldest first. Anything heard meanwhile tries
+    them again too."""
 
     def __init__(
         self,
@@ -324,6 +335,9 @@ class BatchRunner:
         self._endings: dict[_Key, tuple[AutoEnded, ...]] = {}  # Heard, not yet saved.
         self._freed: frozenset[_Key] = frozenset()  # Freed while in flight, maybe left waiting.
         self._carrying: dict[_Key, Carry] = {}  # Running, to carry on once next launched.
+        self._unfreed: dict[_Key, str] = {}  # Failed, by why, but not saved as failed yet.
+        self._retrying = Background(self._report_retry)
+        self.sleep: Sleep = sleep_for
 
     def start(self) -> None:
         """Start running the batches, filling their places; called once."""
@@ -414,7 +428,7 @@ class BatchRunner:
         spans."""
         for key in _list_keys(self._spans, name):
             self._end_span(key, "deleted")
-        for noted in (self._sessions, self._endings, self._carrying):
+        for noted in (self._sessions, self._endings, self._carrying, self._unfreed):
             for key in _list_keys(noted, name):
                 del noted[key]
 
@@ -423,6 +437,7 @@ class BatchRunner:
         spans."""
         loop = () if self._loop is None else (self._loop,)
         await stop_all((*loop, *self._jobs.values()))
+        await self._retrying.close()
         for span in self._spans.values():
             span.end()
         self._spans.clear()
@@ -438,11 +453,34 @@ class BatchRunner:
             heard = await self._heard.get()
             try:
                 await self._hear(heard)
+                await self._free_unfreed()
                 await self._end_noted()
                 await self._retry_freed()
                 await self._fill()
             except StoreFailed as exc:
                 log_unexpected("Couldn't move the batches on", exc)
+                self._retry_later()
+
+    def _retry_later(self) -> None:
+        """Have the places free filled, and what a failed save left undone tried again, once
+        :data:`RETRY_WAIT` has passed; nothing more while such a wait is under way already."""
+        self._retrying.start(self._wake_after())
+
+    async def _wake_after(self) -> None:
+        """Wait out :data:`RETRY_WAIT`, then have the places free filled."""
+        await self.sleep(RETRY_WAIT)
+        self.wake()
+
+    async def _report_retry(self, exc: Exception) -> None:
+        """Log ``exc``, which escaped waiting to try again."""
+        log_unexpected("Couldn't wait to move the batches on", exc)
+
+    async def _free_unfreed(self) -> None:
+        """Free each repository noted failed but not saved so, as :meth:`_free` does, each
+        forgotten first, and noted again if it can't be saved still."""
+        for key, reason in tuple(self._unfreed.items()):
+            del self._unfreed[key]
+            await self._free(key, reason)
 
     async def _recover(self) -> None:
         """Carry on the running batches, as after a restart: their repositories cloning or
@@ -570,6 +608,7 @@ class BatchRunner:
         if key in self._jobs:
             return
         carry = self._carrying.pop(key, None)
+        self._unfreed.pop(key, None)  # Started again, its new start decides where it goes.
         stage = batch.spec.stages[progress.stage]
         start = (
             partial(self._start_repo, key, progress, stage)
@@ -590,18 +629,22 @@ class BatchRunner:
     async def _guarded(self, key: _Key, work: Callable[[], Awaitable[None]]) -> _Place:
         """Run ``work``, starting the repository ``key``: whether its place may be free after.
         A failure that escapes it is logged instead, as nothing else awaits it, and the
-        repository's place freed."""
+        repository's place freed; a failed save is tried again later, as :meth:`_retry_later`
+        says."""
         try:
             await work()
         except Exception as exc:
             log_unexpected("Couldn't start a batch's repository", exc)
+            if isinstance(exc, StoreFailed):
+                self._retry_later()
             return await self._free(key, str(exc))
         return "freed"
 
     async def _free(self, key: _Key, reason: str) -> _Place:
         """End the span of the stage the repository ``key`` runs, if any, and, if it's in
         flight, move it as :func:`fail_start` says, for ``reason``: whether that freed its
-        place; held, logged, if that can't be saved."""
+        place; held, logged, noted and tried again later, as :meth:`_retry_later` says, if that
+        can't be saved."""
         self._end_span(key, "failed")
         try:
             _, progress = await self._find(key)
@@ -610,6 +653,8 @@ class BatchRunner:
             await self._move(key, partial(fail_start, reason=reason))
         except StoreFailed as exc:
             log_unexpected("Couldn't free a batch's repository", exc)
+            self._unfreed[key] = reason
+            self._retry_later()
             return "held"
         return "freed"
 

@@ -4,11 +4,13 @@ planner answers every message, and the helpers that watch the batches move."""
 import asyncio
 import itertools
 from collections.abc import AsyncIterator, Callable, Collection
+from datetime import timedelta
 
 import pytest
 
 from orbit.agent import ControlPlane, HostParts, WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import Frontend
+from orbit.agent.application.batches import BatchRunner
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.ports import RepositoryLock
@@ -168,10 +170,35 @@ class HeldFrontend:
         await self._inner.close()
 
 
+class HeldSleeps:
+    """Sleeps that each wait until a test wakes them, every length of time asked for noted in
+    ``slept``, and ``asleep`` set while one waits."""
+
+    def __init__(self) -> None:
+        self.slept: list[timedelta] = []
+        self.asleep = asyncio.Event()
+        self._woken = asyncio.Event()
+
+    async def sleep(self, duration: timedelta) -> None:
+        """Note ``duration``, then wait until :meth:`wake` is called."""
+        self.slept.append(duration)
+        self.asleep.set()
+        await self._woken.wait()
+
+    async def wake(self) -> None:
+        """End the sleeps waiting, once one does, within five seconds."""
+        await asyncio.wait_for(self.asleep.wait(), 5)
+        woken = self._woken
+        self._woken = asyncio.Event()
+        self.asleep.clear()
+        woken.set()
+
+
 class Running:
     """A control plane keeping batches in ``store``, serving ``hosts`` and the workspaces
     ``source`` adds, traced with ``telemetry``, if given, with a connection, once begun, that
-    hears every change to the batches, each noted in ``seen``."""
+    hears every change to the batches, each noted in ``seen``; the batch runner sleeps through
+    ``sleeps``, never on the event loop's clock."""
 
     def __init__(
         self,
@@ -184,6 +211,8 @@ class Running:
         self.store = store or FakeBatchStore()
         parts = PlaneParts(batches=self.store, telemetry=telemetry or NoTelemetry())
         self.plane = ControlPlane(hosts, workspaces=source, parts=parts)
+        self.sleeps = HeldSleeps()
+        self.runner.sleep = self.sleeps.sleep
         self._watcher: SessionConnection | None = None
         self.seen: list[BatchSummary] = []
 
@@ -191,6 +220,13 @@ class Running:
         """Start the control plane, running the batches kept, and greet the watcher."""
         await self.plane.start()
         self._watcher = await welcomed(self.plane)
+
+    @property
+    def runner(self) -> BatchRunner:
+        """What runs the batches kept."""
+        runner = self.plane._runner
+        assert runner is not None, "A plane keeping batches runs them."
+        return runner
 
     @property
     def watcher(self) -> SessionConnection:
