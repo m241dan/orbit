@@ -60,26 +60,34 @@ end rather than garbling it. The marker has the same shape as the store's `tool_
 `prepare_body(value, limit_bytes, secrets, setting)` takes a JSON-able value and redacts, then
 cuts, every string in it, however deeply nested in mappings and sequences, so a command's argv
 tuple or a `MappingProxyType` is redacted as a list or dict would be. It returns a tuple for a
-tuple, a dict for any other mapping and a list for any other sequence; dict keys, numbers,
-bools and `None` stay as they are. Redacting first means a secret straddling the cut is never
+tuple, a dict for any other mapping and a list for any other sequence; numbers, bools and
+`None` stay as they are, and so do dict keys JSON allows (strings, numbers, bools and `None`). Redacting first means a secret straddling the cut is never
 half kept.
 
-It fails closed in two more ways, as it's the last barrier before log records leave the machine:
+It fails closed in four more ways, as it's the last barrier before log records leave the machine:
 
 - **Structured `Authorization` headers**: a string under a mapping key `authorization`, any
   case, or second in a two-item sequence whose first item is the string `authorization`, any
   case, has the credential after its leading `Bearer ` redacted to `[redacted:bearer-token]`,
   so `{"headers": {"Authorization": "Bearer eyJ…"}}` and `[("authorization", "Bearer eyJ…")]`
   don't keep an opaque token no pattern knows. `"Bearer …"` under any other key stays.
-- **Other types**: anything else, such as a `set`, a `frozenset`, a dataclass, an object,
-  `bytes` or `bytearray`, becomes its `str` (`b'…'` for bytes, its repr for a dataclass) and is
-  redacted and cut like any string, so a secret it holds is never passed through unseen.
+- **Bytes**: a `bytes` or `bytearray` value becomes a marker naming its type,
+  `[unserialisable: bytes]`, never its repr, as a secret written with escapes in a repr could
+  slip past redaction.
+- **Other keys**: a dict key JSON can't hold, such as a tuple or bytes, becomes the same kind of
+  marker, `[unserialisable: tuple]`, rather than being skipped, so the record still shows the
+  field was there.
+- **Other types**: anything else, such as a `set`, a `frozenset`, a dataclass or an object,
+  becomes its `str` (its repr for a dataclass) and is redacted and cut like any string, so a
+  secret it holds is never passed through unseen.
 
 ## Records
 
 `prepare_record(name, body, attributes, limit_bytes, secrets)` returns a `PreparedRecord`: the
 event name, the JSON body text and the attributes to send. The body is `body` prepared as
-`prepare_body` says, under `log_field_kb`, as JSON. When the body's text and the attributes'
+`prepare_body` says, under `log_field_kb`, as JSON. Serialising never raises: an attribute of a
+type the port doesn't allow is sized by its marker, so an odd payload can't fail the workflow
+being recorded. When the body's text and the attributes'
 JSON take over `LARGEST_RECORD` (1 MB) together, exactly 1 MB being sent whole, it returns an
 `OVERSIZE` (`orbit.log.oversize`) record instead: an empty body, `orbit.log.name` and
 `orbit.log.size` (the original name and size in bytes), and of the original attributes only the

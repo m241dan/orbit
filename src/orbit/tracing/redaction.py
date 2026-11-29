@@ -143,16 +143,18 @@ def prepare_body(
 ) -> object:
     """``value``, a JSON-able value, with every string in it, however deeply nested in mappings
     and sequences, redacted as :func:`redact_text` says and then cut as :func:`cut_text` says; a
-    mapping as a dict, a tuple as a tuple and another sequence as a list; dict keys, numbers,
-    bools and ``None`` as they are. The bearer token of a string under an ``authorization`` key,
-    or second in a two-item sequence whose first item is ``authorization``, any case, is
-    redacted too. Anything else, ``bytes``, sets and objects included, becomes its ``str``, so
-    ``b'…'`` for bytes, and is redacted and cut like any string, so no secret passes unseen."""
+    mapping as a dict, a tuple as a tuple and another sequence as a list; numbers, bools and
+    ``None`` as they are. A dict key that JSON allows (a string, number, bool or ``None``) stays
+    as it is, and any other key, like ``bytes`` and ``bytearray`` values, becomes the marker
+    :func:`_mark_unserialisable` says. The bearer token of a string under an ``authorization``
+    key, or second in a two-item sequence whose first item is ``authorization``, any case, is
+    redacted too. Anything else, sets and objects included, becomes its ``str``, and is redacted
+    and cut like any string, so no secret passes unseen."""
     if isinstance(value, str):
         return cut_text(redact_text(value, secrets), limit_bytes, setting)
     if isinstance(value, Mapping):
         return {
-            key: _prepare_header(key, item, limit_bytes, secrets, setting)
+            _prepare_key(key): _prepare_header(key, item, limit_bytes, secrets, setting)
             for key, item in value.items()
         }
     if isinstance(value, Sequence) and not isinstance(value, bytes | bytearray):
@@ -160,13 +162,31 @@ def prepare_body(
     return _prepare_other(value, limit_bytes, secrets, setting)
 
 
+def _mark_unserialisable(value: object) -> str:
+    """The marker sent in place of ``value``, which JSON can't hold, naming its type: never its
+    repr, which redaction may not see a secret through, as with escaped bytes."""
+    return f"[unserialisable: {type(value).__name__}]"
+
+
+def _prepare_key(key: object) -> object:
+    """``key`` as it is if JSON allows it as a dict key, else its marker as
+    :func:`_mark_unserialisable` says."""
+    # A marker rather than ``skipkeys``, so the record still shows the field was there.
+    if isinstance(key, str | int | float | None):
+        return key
+    return _mark_unserialisable(key)
+
+
 def _prepare_other(
     value: object, limit_bytes: int, secrets: Mapping[str, str], setting: str
 ) -> object:
-    """``value`` as it is for a number, a bool or ``None``, else its ``str`` prepared as
-    :func:`prepare_body` says."""
+    """``value`` as it is for a number, a bool or ``None``, its marker as
+    :func:`_mark_unserialisable` says for ``bytes`` and ``bytearray``, else its ``str`` prepared
+    as :func:`prepare_body` says."""
     if isinstance(value, int | float | None):
         return value
+    if isinstance(value, bytes | bytearray):
+        return _mark_unserialisable(value)
     return prepare_body(str(value), limit_bytes, secrets, setting)
 
 
@@ -222,8 +242,12 @@ def prepare_record(
     if the body's text and the attributes take over :data:`LARGEST_RECORD` bytes serialized, an
     :data:`OVERSIZE` record in its place, with an empty body, the id attributes as
     :func:`_is_id` says, ``orbit.log.name`` and ``orbit.log.size``."""
-    text = json.dumps(prepare_body(body, limit_bytes, secrets, "log_field_kb"), ensure_ascii=False)
-    size = len(text.encode()) + len(json.dumps(dict(attributes)).encode())
+    prepared = prepare_body(body, limit_bytes, secrets, "log_field_kb")
+    # ``default`` so an attribute of a type the port doesn't allow can't raise into the caller.
+    text = json.dumps(prepared, ensure_ascii=False, default=_mark_unserialisable)
+    size = len(text.encode()) + len(
+        json.dumps(dict(attributes), default=_mark_unserialisable).encode()
+    )
     if size <= LARGEST_RECORD:
         return PreparedRecord(name, text, attributes)
     ids = {key: value for key, value in attributes.items() if _is_id(value)}

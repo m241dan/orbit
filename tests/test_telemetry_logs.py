@@ -49,6 +49,34 @@ def test_a_record_is_named_with_its_body_as_json_its_attributes_and_info_severit
     assert record.severity_text == "INFO"
 
 
+def test_a_record_with_a_bytes_value_exports_a_marker_in_its_place() -> None:
+    traced = Traced()
+
+    traced.telemetry.record("orbit.event", {"b": b"\x00", "text": "hi", "n": 3})
+
+    assert _body(_record(traced)) == {"b": "[unserialisable: bytes]", "text": "hi", "n": 3}
+
+
+def test_a_record_with_a_tuple_key_exports_a_marker_key_in_its_place() -> None:
+    traced = Traced()
+
+    traced.telemetry.record("orbit.event", {("a", 1): "x", "text": "hi"})
+
+    assert _body(_record(traced)) == {"[unserialisable: tuple]": "x", "text": "hi"}
+
+
+def test_a_record_with_a_known_secret_in_bytes_exports_no_trace_of_it() -> None:
+    secret = "s3cr3t-'value'"
+    traced = Traced(secrets={secret: "otlp-header"})
+
+    traced.telemetry.record("orbit.event", {"b": secret.encode()})
+
+    body = _record(traced).log_record.body
+    assert isinstance(body, str)
+    assert "s3cr3t" not in body
+    assert json.loads(body) == {"b": "[unserialisable: bytes]"}
+
+
 @pytest.mark.parametrize(
     ("severity", "number"), [("warn", SeverityNumber.WARN), ("error", SeverityNumber.ERROR)]
 )

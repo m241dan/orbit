@@ -6,6 +6,7 @@ import json
 import time
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import cast
 
 import pytest
 
@@ -306,15 +307,39 @@ def test_prepare_body_redacts_a_mapping_proxy_into_a_dict() -> None:
     assert prepared == {"token": "[redacted:github-token]", "n": 1}
 
 
-def test_prepare_body_returns_another_sequence_as_a_list_and_bytes_as_their_redacted_str() -> None:
+def test_prepare_body_returns_another_sequence_as_a_list_and_bytes_as_a_type_marker() -> None:
     body = {"items": range(2), "raw": b"sk-ant-api03-abcdefghijklmnop", "buf": bytearray(b"x")}
 
     prepared = prepare_body(body, 0, {}, "log_field_kb")
 
     assert prepared == {
         "items": [0, 1],
-        "raw": "b'[redacted:anthropic-key]'",
-        "buf": "bytearray(b'x')",
+        "raw": "[unserialisable: bytes]",
+        "buf": "[unserialisable: bytearray]",
+    }
+
+
+def test_prepare_body_leaves_a_known_secret_in_bytes_out_of_the_marker() -> None:
+    secret = "it's-a-s3cr3t\u00e9"
+
+    prepared = prepare_body({"raw": secret.encode()}, 0, {secret: "otlp-header"}, "log_field_kb")
+
+    assert prepared == {"raw": "[unserialisable: bytes]"}
+
+
+def test_prepare_body_keeps_json_keys_and_marks_any_other_key_with_its_type() -> None:
+    body = {"s": 1, 2: 2, 1.5: 3, True: 4, None: 5, ("a", 1): 6, b"k": 7}
+
+    prepared = prepare_body(body, 0, {}, "log_field_kb")
+
+    assert prepared == {
+        "s": 1,
+        2: 2,
+        1.5: 3,
+        True: 4,
+        None: 5,
+        "[unserialisable: tuple]": 6,
+        "[unserialisable: bytes]": 7,
     }
 
 
@@ -429,6 +454,14 @@ def test_prepare_record_redacts_and_cuts_the_body_as_prepare_body_does() -> None
     )
     assert "[redacted:otlp-header]" in record.body
     assert "cut by orbit's log_field_kb" in record.body
+
+
+def test_prepare_record_sizes_an_attribute_json_cant_hold_by_its_marker_without_raising() -> None:
+    attributes = cast(Attributes, {"raw": b"\x00"})
+
+    record = prepare_record("orbit.event", {"b": b"\x00"}, attributes, 0, {})
+
+    assert record == PreparedRecord("orbit.event", '{"b": "[unserialisable: bytes]"}', attributes)
 
 
 def test_prepare_record_keeps_only_the_id_attributes_of_an_oversize_record() -> None:
