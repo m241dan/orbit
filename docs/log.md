@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Redacting and cutting telemetry text](telemetry/redaction.md): a URL password holding `,`, `;` or an unencoded `@`, such as `https://alice:pa,ss@host/r`, and a user holding `,` or `;`, are redacted whole as `[redacted:url-credential]`, where they used to reach records unredacted or partly kept; bounded slicing no longer cuts at a `,` or `;` inside a URL's userinfo.
 - [Content logs](telemetry/content-logs.md): orbit's own warning and error log lines, on the `orbit` logger, are also sent as `orbit.log` log records under orbit's current span, `WARN` or `ERROR`, with the message and any traceback in the body, redacted and cut, and the logger's name as `orbit.logger`; by `orbit serve` and `orbit chat` alike, whenever a log pipeline runs. Info and debug lines, the `opentelemetry` logger's, and lines logged while records are exported are never sent, so a failing export can't loop ([Exporting and warnings](telemetry/exporting.md)).
 
 - [Redacting and cutting telemetry text](telemetry/redaction.md): the userinfo of a URL with a password, `scheme://user:password@`, is redacted as `[redacted:url-credential]`, anchored on the `://` and `@` around it, so an `AddWorkspace` URL holding a credential no longer reaches `orbit.command` or `orbit.event` records with its password, whether the command is accepted or refused. URLs without a password, such as `ssh://git@host/repo` and `git@host:path`, stay as they are.

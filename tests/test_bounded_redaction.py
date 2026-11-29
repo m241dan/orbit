@@ -9,7 +9,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from orbit.tracing import cut_text, prepare_body, redact_text
-from orbit.tracing.redaction import _EDGE_MARGIN, _EDGE_SEARCH
+from orbit.tracing.redaction import _EDGE_MARGIN, _EDGE_SEARCH, _is_edge
 
 _PROPERTY_SETTINGS = settings(database=None, deadline=None)
 
@@ -50,6 +50,8 @@ BEARER = "Authorization: Bearer" + " " * 40 + "eyJhbGciOi.payload.sig"
 SK_ANT = " sk-ant-api03-" + "k" * 40 + " "
 PRIVATE_KEY = "-----BEGIN RSA PRIVATE KEY-----" + "\nMIIEowIBAAKCAQEA" * 40
 URL = " https://alice:" + "p" * 40 + "@git.example.com/repo.git "
+# A password whose comma and semicolon are the only edges for ``SHIFT`` characters either side.
+SPLIT_URL = " https://alice:" + "p" * 200 + ",;" + "q" * 200 + "@git.example.com/repo.git "
 
 
 def _straddling(secret: str, at: int, edge: str) -> str:
@@ -76,6 +78,8 @@ def _straddling(secret: str, at: int, edge: str) -> str:
         (PRIVATE_KEY, len(PRIVATE_KEY) // 2, "MIIEowIBAAKCAQEA", "tail"),
         (URL, URL.index("@") - 2, "p" * 30, "head"),
         (URL, URL.index("pppp") + 4, "p" * 30, "tail"),
+        (SPLIT_URL, SPLIT_URL.index(","), "p" * 30, "head"),
+        (SPLIT_URL, SPLIT_URL.index(";"), "q" * 30, "tail"),
     ],
     ids=[
         "known secret at the head edge",
@@ -88,6 +92,8 @@ def _straddling(secret: str, at: int, edge: str) -> str:
         "unended private key at the tail edge",
         "url credential at the head edge",
         "url credential at the tail edge",
+        "comma in a url password at the head edge",
+        "semicolon in a url password at the tail edge",
     ],
 )
 def test_prepare_body_redacts_a_secret_straddling_a_slice_edge_of_a_long_string(
@@ -100,6 +106,36 @@ def test_prepare_body_redacts_a_secret_straddling_a_slice_edge_of_a_long_string(
     assert isinstance(prepared, str)
     assert hidden not in prepared
     assert _unmarked(prepared) == _unmarked(_fully_prepared(text, STRADDLE_SECRETS))
+
+
+@pytest.mark.parametrize(
+    ("text", "position", "expected"),
+    [
+        ("see https://user:pa,ss@h/r", 19, False),
+        ("see https://user:pa;ss@h/r", 19, False),
+        ("see https://us,er:pass@h/r", 14, False),
+        ("see https://u:p@s,s@h/r", 17, False),
+        ("one, two", 3, True),
+        ("https://h/a,b@c", 11, True),
+        ("https://u:p, then@later", 11, True),
+        ("https://u:p,q", 11, True),
+    ],
+    ids=[
+        "comma in a password",
+        "semicolon in a password",
+        "comma in a user",
+        "comma after an at sign in a password",
+        "comma in prose",
+        "comma in a path",
+        "comma before whitespace",
+        "comma with no at sign after it",
+    ],
+)
+def test_is_edge_refuses_a_comma_or_semicolon_only_inside_a_url_userinfo(
+    text: str, position: int, expected: bool
+) -> None:
+    assert text[position] in ",;"
+    assert _is_edge(text, position, ()) is expected
 
 
 @pytest.mark.parametrize("middle", ["m", "é"], ids=["ascii", "non-ascii"])
@@ -153,6 +189,9 @@ _PIECES = (
     "'",
     ":",
     "=",
+    "://",
+    "@",
+    "/",
     "x",
     "lorem",
     "abababab",

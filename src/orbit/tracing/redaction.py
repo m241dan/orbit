@@ -50,8 +50,10 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(_TOKEN_START + r"AKIA[0-9A-Z]{16}"), "aws-access-key"),
     (re.compile(_TOKEN_START + r"xox[bp]-[A-Za-z0-9-]+"), "slack-token"),
     # Anchored on URL structure, ``scheme://user:password@``, the whole userinfo replaced, as the
-    # user can be a token too; last, so a token in it is named by its own kind first.
-    (re.compile(r"(?<=://)[^/@\s,;:?#]*:[^/@\s,;?#]+(?=@)"), "url-credential"),
+    # user can be a token too; last, so a token in it is named by its own kind first. RFC 3986
+    # lets userinfo hold ``,`` and ``;`` unencoded, and git takes an unencoded ``@`` in the
+    # password, so the password runs to the last ``@`` before the host.
+    (re.compile(r"(?<=://)[^/@\s:?#]*:[^/@\s?#][^/\s?#]*(?=@)"), "url-credential"),
 )
 
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
@@ -74,9 +76,15 @@ _EDGE_SEARCH = 4096
 one."""
 
 # A slice edge is just before one of these. No pattern or bearer token holds whitespace, a comma
-# or a semicolon, and a bearer header holds only whitespace, never a comma or semicolon. The URL
-# credential's ``://`` and ``@`` sit right beside it, so neither can fall across an edge either.
+# or a semicolon, but for a URL credential's userinfo, which may hold a comma or semicolon but no
+# whitespace, so one inside a userinfo is no edge. A bearer header holds only whitespace, never a
+# comma or semicolon. The URL credential's ``://`` and ``@`` sit right beside it, so neither can
+# fall across an edge either.
 _EDGE_CANDIDATE = ",;"
+# The ``://`` before a userinfo with nothing after it that ends one, and the userinfo's rest up
+# to its ``@``.
+_USERINFO_BEFORE = re.compile(r"://[^/\s?#]*\Z")
+_USERINFO_AFTER = re.compile(r"[^/\s?#]*@")
 # What a bearer header's whitespace can follow: ``authorization`` or a quote or backslash after
 # it, ``:`` or ``=``, or ``bearer``.
 _BEARER_ANCHOR_ENDS = frozenset("nNrR\"'\\:=")
@@ -281,10 +289,11 @@ def _find_edge(text: str, positions: range, usable: Sequence[str]) -> int | None
 
 def _is_edge(text: str, position: int, usable: Sequence[str]) -> bool:
     """Whether ``text`` can be cut just before ``position`` with no secret across the cut: the
-    character there is whitespace not inside a bearer header, a comma or a semicolon, and no
-    occurrence of a known secret in ``usable`` holds it or the one before it."""
+    character there is whitespace not inside a bearer header, or a comma or a semicolon not
+    inside a URL's userinfo, and no occurrence of a known secret in ``usable`` holds it or the
+    one before it."""
     character = text[position]
-    is_candidate = character in _EDGE_CANDIDATE or (
+    is_candidate = (character in _EDGE_CANDIDATE and not _is_inside_userinfo(text, position)) or (
         character.isspace() and _is_outside_bearer_header(text, position)
     )
     return is_candidate and not any(
@@ -298,6 +307,17 @@ def _is_outside_bearer_header(text: str, position: int) -> bool:
     characters, something a bearer header's whitespace can't."""
     before = text[max(position - _EDGE_SEARCH, 0) : position].rstrip()
     return before != "" and before[-1] not in _BEARER_ANCHOR_ENDS
+
+
+def _is_inside_userinfo(text: str, position: int) -> bool:
+    """Whether the character at ``position`` in ``text`` follows a ``://`` and comes before an
+    ``@``, each within ``_EDGE_SEARCH`` characters, with no ``/``, whitespace, ``?`` or ``#``
+    between them, as in a URL's userinfo."""
+    before = text[max(position - _EDGE_SEARCH, 0) : position]
+    return (
+        _USERINFO_BEFORE.search(before) is not None
+        and _USERINFO_AFTER.match(text, position, position + _EDGE_SEARCH) is not None
+    )
 
 
 def _format_size(count: int) -> str:

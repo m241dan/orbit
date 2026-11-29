@@ -238,6 +238,18 @@ def test_redact_text_replaces_a_secret_pattern_at_a_token_start(
         ),
         ("https://:tok3n@h/r", "https://[redacted:url-credential]@h/r"),
         ("https://u:pa:ss@h/r", "https://[redacted:url-credential]@h/r"),
+        ("https://u:pa,ss@h/r", "https://[redacted:url-credential]@h/r"),
+        ("https://u:pa;ss@h/r", "https://[redacted:url-credential]@h/r"),
+        ("https://us,er:pw@h/r", "https://[redacted:url-credential]@h/r"),
+        ("https://u:p@ss@h/r", "https://[redacted:url-credential]@h/r"),
+        (
+            '{"url": "https://alice:pa,ss@h.example/r.git"}',
+            '{"url": "https://[redacted:url-credential]@h.example/r.git"}',
+        ),
+        (
+            "Can't clone https://alice:se;cr@t@h/r.git: denied",
+            "Can't clone https://[redacted:url-credential]@h/r.git: denied",
+        ),
         (
             f"https://{GITHUB_TOKEN}:x-oauth-basic@github.com/o/r",
             "https://[redacted:url-credential]@github.com/o/r",
