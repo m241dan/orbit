@@ -569,6 +569,87 @@ def test_a_panel_inside_a_row_counts_among_the_dashboards_panels() -> None:
     assert datasource_uids(dashboard) == {"loki"}
 
 
+def row_panels(dashboard: Mapping[str, Any], title: str) -> dict[str, dict[str, Any]]:
+    """The panels under ``dashboard``'s row titled ``title``, by their titles: those after it on
+    the dashboard up to the next row."""
+    top = dashboard["panels"]
+    start = next(index for index, panel in enumerate(top) if panel["title"] == title) + 1
+    following = list(enumerate(top))[start:]
+    end = next((index for index, panel in following if panel["type"] == "row"), len(top))
+    return {panel["title"]: panel for panel in top[start:end]}
+
+
+def queries(panel: Mapping[str, Any]) -> list[str]:
+    """The PromQL or LogQL queries ``panel``'s targets run."""
+    return [target["expr"] for target in panel["targets"]]
+
+
+ORBIT_DASHBOARD: dict[str, Any] = json.loads((GRAFANA / "dashboards" / "orbit.json").read_text())
+AGENT_ANALYSIS = row_panels(ORBIT_DASHBOARD, "Agent analysis")
+
+
+def test_the_panels_under_a_row_end_at_the_next_row() -> None:
+    dashboard = {
+        "panels": [
+            {"type": "row", "title": "A"},
+            {"type": "stat", "title": "a"},
+            {"type": "row", "title": "B"},
+            {"type": "stat", "title": "b"},
+        ]
+    }
+    assert list(row_panels(dashboard, "A")) == ["a"]
+    assert list(row_panels(dashboard, "B")) == ["b"]
+
+
+def test_the_agent_analysis_row_holds_its_panels() -> None:
+    assert list(AGENT_ANALYSIS) == [
+        "Tool-call failure rate by tool, role and runtime",
+        "Top 10 failing tools",
+        "Tool-call duration by tool (p95)",
+        "Decisions by kind",
+        "Orbit warnings and errors",
+    ]
+
+
+def test_the_failure_rate_divides_failed_tool_calls_by_all_by_tool_role_and_runtime() -> None:
+    [query] = queries(AGENT_ANALYSIS["Tool-call failure rate by tool, role and runtime"])
+    by = "sum by (gen_ai_tool_name, orbit_role, orbit_runtime)"
+    failed = f'{by} (increase(orbit_tool_calls_total{{orbit_tool_outcome="error"}}[$__range]))'
+    assert query.startswith(f"({failed} or ")
+    assert query.endswith(f") / {by} (increase(orbit_tool_calls_total[$__range]))")
+
+
+def test_the_top_failing_tools_are_the_ten_with_most_errors() -> None:
+    assert queries(AGENT_ANALYSIS["Top 10 failing tools"]) == [
+        "topk(10, sum by (gen_ai_tool_name) "
+        '(increase(orbit_tool_calls_total{orbit_tool_outcome="error"}[$__range])))'
+    ]
+
+
+def test_the_tool_call_duration_panel_shows_exemplars() -> None:
+    panel = AGENT_ANALYSIS["Tool-call duration by tool (p95)"]
+    assert queries(panel) == [
+        "histogram_quantile(0.95, sum by (le, gen_ai_tool_name) "
+        "(rate(orbit_tool_call_duration_seconds_bucket[$__rate_interval])))"
+    ]
+    assert [target["exemplar"] for target in panel["targets"]] == [True]
+
+
+def test_the_decisions_panel_counts_decisions_by_command_and_decision() -> None:
+    assert queries(AGENT_ANALYSIS["Decisions by kind"]) == [
+        "sum by (orbit_command_type, orbit_decision) "
+        "(increase(orbit_decisions_total[$__rate_interval]))"
+    ]
+
+
+def test_the_warnings_panel_shows_orbits_own_log_lines_from_loki() -> None:
+    panel = AGENT_ANALYSIS["Orbit warnings and errors"]
+    assert panel["datasource"]["uid"] == "loki"
+    assert queries(panel) == [
+        '{service_name="orbit"} | orbit_logger=~"orbit.*" | severity_text=~"WARN|ERROR"'
+    ]
+
+
 def test_grafana_downloads_no_plugins_as_it_has_no_way_out() -> None:
     assert "edge" not in networks("grafana")
     assert environment("grafana")["GF_PLUGINS_PREINSTALL_DISABLED"] == "true"

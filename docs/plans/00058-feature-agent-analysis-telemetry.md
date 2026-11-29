@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Agent-analysis telemetry requirements
-status: in-progress
+status: done
 date: 2026-11-29
 ---
 

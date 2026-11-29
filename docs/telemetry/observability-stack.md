@@ -85,11 +85,31 @@ The Orbit dashboard, in the `Orbit` folder, shows:
   by step, agents' run time by role, and review suggestions made and refused;
 - usage: cost, tokens and credits over the time range, cost by role and model, and tokens by kind;
 - the agents' own telemetry: cost by role, tokens by type, and their log events;
-- the recent traces of `orbit` (`{resource.service.name="orbit"}`), each opening in full.
+- the recent traces of `orbit` (`{resource.service.name="orbit"}`), each opening in full;
+- agent analysis: the share of tool calls that failed over the time range by tool, role and
+  runtime, the ten tools with the most failed calls, each tool's 95th-percentile call duration
+  with its exemplars on, the user's decisions by command and decision (`orbit_decisions_total`),
+  and orbit's own recent warnings and errors (its `orbit.log` records, see
+  [Content logs](content-logs.md)).
 
 Explore queries any of them, such as `{service_name="claude-code"} | orbit_role="coder"` or
 `{service_name="orbit"} | orbit_event_type="tool_call_finished"` in Loki,
 or `{name="orbit.task"}` in Tempo.
+
+To ask why agents' tool calls fail, start from the failed calls' spans in Tempo, such as the
+failed `git` calls:
+
+```traceql
+{status = error && name = "orbit.tool.call" && span.orbit.tool.program = "git"}
+```
+
+then read what those calls were given and returned, and what orbit itself logged, in Loki:
+
+```logql
+{service_name="orbit"} | orbit_event_type="tool_call_finished"
+{service_name="orbit"} | orbit_event_type="tool_call_finished" | trace_id="4bf92f3577b34da6a3ce929d0e0e4736"
+{service_name="orbit"} | orbit_logger=~"orbit.*" | severity_text=~"WARN|ERROR"
+```
 
 ## Metric names in Prometheus
 
