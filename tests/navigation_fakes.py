@@ -7,6 +7,8 @@ from typing import Any
 from orbit.protocol import (
     AddWorkspace,
     AgentsChanged,
+    Attach,
+    BatchesChanged,
     Catalog,
     Command,
     CommandAccepted,
@@ -23,6 +25,8 @@ from orbit.protocol import (
     WorkspaceCloning,
     WorkspaceEntry,
 )
+from orbit.protocol.batches import BatchSummary
+from orbit.tui.view.batches import BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.explorer import Explorer
 from orbit.tui.view.navigation import Navigation, Send, Views
@@ -33,7 +37,8 @@ from orbit.tui.view.session_picker import SessionChange, SessionChoice, SessionP
 from orbit.tui.view.sessions import Viewing
 from orbit.tui.view.typing_list import Label
 from orbit.tui.view.workspace_list import Picked
-from orbit.tui.view.workspace_picker import Explored, WorkspacePicker
+from orbit.tui.view.workspace_picker import Explored, WorkspacePick, WorkspacePicker
+from tests.batch_view_fakes import BatchView
 from tests.desk_fakes import Backend
 
 Pending = Callable[[], Awaitable[object]]
@@ -116,15 +121,27 @@ class SessionPickerView(ListView):
 
 
 class WorkspacePickerView(ListView):
-    """A workspace picker's fake screen, whose explorer holds the real explorer's model."""
+    """A workspace picker's fake screen, whose explorer holds the real explorer's model, and
+    whose batch view the real batch view's."""
 
-    def dismiss(self, result: str | None) -> None:
+    def dismiss(self, result: WorkspacePick) -> None:
         self.is_attached = False
         self.closed.append(result)
         self._modals.close_workspaces(result)
 
     def explore(self, explored: Explored) -> None:
         self._modals.open_explorer(explored)
+
+    def open_batch(
+        self,
+        name: str,
+        batches: Sequence[BatchSummary],
+        workspaces: Sequence[WorkspaceEntry],
+        closed: Closed,
+    ) -> BatchList:
+        return self._modals.open_batch(
+            BatchList(ModalBatchView(self._modals), name, batches, workspaces), closed
+        )
 
     def ask(self, question: Question, answered: Answered) -> None:
         self._modals.questions.append((question, answered))
@@ -133,6 +150,18 @@ class WorkspacePickerView(ListView):
         self, command: AddWorkspace | RemoveWorkspace | Watch | ListDirectory, awaited: Awaited
     ) -> object:
         return await self._modals.send(command, awaited)
+
+
+class ModalBatchView(BatchView):
+    """The batch view's fake screen, closing as a modal of :class:`Modals`."""
+
+    def __init__(self, modals: Modals) -> None:
+        super().__init__()
+        self._modals = modals
+
+    def dismiss(self, result: Attach | None) -> None:
+        super().dismiss(result)
+        self._modals.close_batch(result)
 
 
 class ExplorerView:
@@ -185,6 +214,8 @@ class Modals:
         self.workspaces_view: WorkspacePickerView | None = None
         self.explorer: Explorer | None = None
         self.explorer_view: ExplorerView | None = None
+        self.batch: BatchList | None = None
+        self._batch_closed: Closed | None = None
         self.offers: list[tuple[Question, Answered]] = []
         self.confirms: list[tuple[str, str, str, Any]] = []
         self.questions: list[tuple[Question, Answered]] = []
@@ -269,7 +300,17 @@ class Modals:
         self._pending.append(mounted)
         return picker
 
-    def close_workspaces(self, result: str | None) -> None:
+    def open_batch(self, batch: BatchList, closed: Closed) -> BatchList:
+        self.batch, self._batch_closed = batch, closed
+        return batch
+
+    def close_batch(self, result: Attach | None) -> None:
+        closed = self._batch_closed
+        assert closed is not None  # Only a batch view shown closes.
+        self.batch = self._batch_closed = None
+        self._pending.append(lambda: closed(result))
+
+    def close_workspaces(self, result: WorkspacePick) -> None:
         picked = self._picked
         assert picked is not None  # Only a picker shown closes.
         self.workspaces = self.workspaces_view = self._picked = None
@@ -344,6 +385,7 @@ _FOLLOWERS: dict[type[Event], Callable[[Navigation, Any], None]] = {
     ErrorOccurred: Navigation.follow_error,
     DirectoryListing: Navigation.follow_listing,
     AgentsChanged: Navigation.follow_agents,
+    BatchesChanged: Navigation.follow_batches,
 }
 """How ``navigation`` follows each kind of event the router hands it."""
 

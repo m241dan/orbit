@@ -314,6 +314,20 @@ class Place:
 
         picker = self._view.open_picker(sessions, viewing, startup, chosen)
 
+    async def attach_session(self, attach: Attach) -> None:
+        """View the session ``attach`` names, as picking it in its workspace's session picker
+        does: moving to that workspace, read-only unless it's the active session there, or back
+        where this frontend was if that fails to send; a refusal opens that workspace's session
+        picker, saying why. Nothing for the session viewed."""
+        workspace = attach.workspace
+        if workspace == self.workspace and attach.session == self.attached:
+            return
+        sessions = self._catalog.sessions(workspace)
+        was = None if workspace == self.workspace else self._move(workspace)
+        refused = Awaited(why=lambda why: self._pick_refused(why, None, workspace))
+        with action("pick_session"):
+            await self._send_choice((attach,), sessions, refused, was)
+
     def _pick_refused(self, why: str, startup: StartupPick | None, workspace: str | None) -> None:
         """Show ``why`` a pick was refused in the picker, opening it again as it was opened, at
         ``startup`` and on the ``workspace``, unless one is shown; no view of it comes."""

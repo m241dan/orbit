@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The workspace picker
-description: Picking, adding and removing the workspaces an orbit serve serves, from the picker a connected chat starts with.
+description: Picking, adding and removing the workspaces an orbit serve serves, from the picker a connected chat starts with, which lists the batches too.
 covers:
   - src/orbit/tui/workspaces.py
   - src/orbit/tui/view/workspaces.py
@@ -36,6 +36,10 @@ opens on that repository.
   percentage), until the clone is served and listed in its place. It goes if the clone fails, or
   the server refuses or fails to serve it, and every clone's row goes once a lost link to the
   server is back, as clones under way stop with the server.
+- A row for each batch the server keeps, `Batch bug-sweep · running · 37/100 done · 4 running ·
+  2 stuck`; `enter` opens its batch view (see [The batch view](../batches/batch-view.md)). While a
+  batch exists, its repositories' workspaces and its hub's are left out of the list above, and
+  deleting the batch brings them back.
 - `Add a path or URL…`: `enter` opens [the explorer](explorer.md).
 
 ## Picking and removing
@@ -44,7 +48,7 @@ opens on that repository.
 [The session picker](../sessions/session-picker.md)), and picking a session there moves the chat
 to that workspace.
 
-`x` asks whether to stop serving the highlighted workspace: `Keep its sessions` (preselected) keeps
+`x` on a batch's row does nothing. On a workspace, it asks whether to stop serving it: `Keep its sessions` (preselected) keeps
 them for when it's added again, `Delete its sessions too` purges its records (see
 [Purging](../serving/purging.md)) and, for a clone the server
 made, names its directory, which goes too, and `Cancel` or `esc` removes nothing. It's refused,

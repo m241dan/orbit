@@ -218,8 +218,8 @@ def test_the_streams_agents_and_listings_reach_the_navigation_and_its_totals_not
     assert routed(totals) == TRACKED
 
 
-def test_the_batches_reach_nothing_but_what_every_event_does() -> None:
-    assert routed(BatchesChanged(batches=())) == TRACKED
+def test_the_batches_reach_the_navigation() -> None:
+    assert routed(BatchesChanged(batches=())) == [*TRACKED, "navigation.follow_batches"]
 
 
 def test_the_planners_depth_reaches_nothing_but_what_every_event_does() -> None:

@@ -511,21 +511,32 @@ class EventRouter:
         self,
         event: StreamEvent | ReportEvent | ApprovalEvent,
     ) -> None:
-        """Show the agents running across workspaces in the workspace picker, the server's
-        directories in its explorer, the reports asked for in their list, and the consultations
-        and the agents' calls held for approval in their modal, and tell the user a batch
-        finished, with a toast and the bell, whatever session is viewed; nothing shows what
-        turns cost across them, nor the batches yet."""
-        if isinstance(event, AgentsChanged):
-            self._handlers.navigation.follow_agents(event)
-        elif isinstance(event, DirectoryListing):
-            self._handlers.navigation.follow_listing(event)
+        """Show the agents running across workspaces and the batches the server keeps in the
+        workspace picker, the server's directories in its explorer, the reports asked for in
+        their list, and the consultations and the agents' calls held for approval in their
+        modal, and tell the user a batch finished, with a toast and the bell, whatever session
+        is viewed; nothing shows what turns cost across them."""
+        if isinstance(event, AgentsChanged | DirectoryListing | BatchesChanged):
+            self._follow_control_plane(event)
         elif isinstance(event, ReportsListed | ReportShown):
             self._handlers.reports.follow(event)
         elif isinstance(event, ApprovalEvent):
             self._follow_approval(event)
         elif isinstance(event, BatchFinished):
             self._announce(word_batch_finished(event))
+
+    def _follow_control_plane(
+        self, event: AgentsChanged | DirectoryListing | BatchesChanged
+    ) -> None:
+        """Show the agents running or the batches kept in the workspace picker, or the server's
+        directories in its explorer."""
+        navigation = self._handlers.navigation
+        if isinstance(event, AgentsChanged):
+            navigation.follow_agents(event)
+        elif isinstance(event, DirectoryListing):
+            navigation.follow_listing(event)
+        else:
+            navigation.follow_batches(event)
 
     def _follow_agents(self, event: Event) -> None:
         panes = self._panes

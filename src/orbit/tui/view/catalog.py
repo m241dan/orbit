@@ -1,28 +1,37 @@
-"""The latest catalog's workspaces and sessions, which every picker reads, and each workspace's
-agents, whose roles the task editor offers, and mapped skills, which the task list shows."""
+"""The latest catalog's workspaces and sessions, which every picker reads, each workspace's
+agents, whose roles the task editor offers, and mapped skills, which the task list shows, and the
+batches the server keeps, which the workspace picker lists."""
 
 from orbit.protocol import (
     AgentEntry,
+    BatchesChanged,
     Catalog,
     SessionStateChanged,
     SessionSummary,
     WorkspaceEntry,
 )
+from orbit.protocol.batches import BatchSummary
 from orbit.tui.view.sessions import workspace_sessions
 from orbit.tui.view.workspaces import with_states
 
 
 class CatalogState:
     """Keeps the workspaces the latest ``Catalog`` lists, as ``SessionStateChanged`` changes
-    their sessions, with each one's agents: the one copy the hosts read, so every picker shows
-    the same states."""
+    their sessions, with each one's agents, and the batches it keeps, as ``BatchesChanged``
+    changes them: the one copy the hosts read, so every picker shows the same states."""
 
     def __init__(self) -> None:
         self.workspaces: tuple[WorkspaceEntry, ...] = ()
+        self.batches: tuple[BatchSummary, ...] = ()
 
     def follow(self, catalog: Catalog) -> None:
-        """Keep the workspaces ``catalog`` lists."""
+        """Keep the workspaces and the batches ``catalog`` lists."""
         self.workspaces = catalog.workspaces
+        self.batches = catalog.batches
+
+    def follow_batches(self, changed: BatchesChanged) -> None:
+        """Keep the batches ``changed`` lists."""
+        self.batches = changed.batches
 
     def follow_state(self, changed: SessionStateChanged) -> None:
         """Note ``changed``'s session's state, in whichever workspace lists it."""

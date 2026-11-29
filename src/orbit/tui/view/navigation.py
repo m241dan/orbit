@@ -8,6 +8,8 @@ from typing import Protocol
 
 from orbit.protocol import (
     AgentsChanged,
+    Attach,
+    BatchesChanged,
     Catalog,
     Command,
     DirectoryListing,
@@ -62,9 +64,13 @@ class Navigation:
         )
         self.opening = OpeningHost(opening, linked, send, Hosts(self.place, self.workspaces))
 
-    async def _open_workspace(self, workspace: str, startup: bool) -> None:
-        """Open the session picker of the ``workspace`` picked, as the opening says."""
-        await self.opening.open_workspace(workspace, startup)
+    async def _open_workspace(self, workspace: str | Attach, startup: bool) -> None:
+        """Open the session picker of the ``workspace`` picked, as the opening says, or view
+        the batch session picked."""
+        if isinstance(workspace, Attach):
+            await self.place.attach_session(workspace)
+        else:
+            await self.opening.open_workspace(workspace, startup)
 
     def follow_catalog(self, catalog: Catalog) -> None:
         """List ``catalog``'s workspaces and sessions; one that no longer lists the workspace
@@ -103,6 +109,12 @@ class Navigation:
     def follow_agents(self, changed: AgentsChanged) -> None:
         """Show the agents running in the workspace picker, if it's shown."""
         self.workspaces.follow_agents(changed)
+
+    def follow_batches(self, changed: BatchesChanged) -> None:
+        """Keep the batches ``changed`` lists, showing them in the workspace picker, if it's
+        shown."""
+        self.catalog.follow_batches(changed)
+        self.workspaces.follow()
 
     def reconnected(self) -> None:
         """Drop the clones under way, now the link is back."""

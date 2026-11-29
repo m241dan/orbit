@@ -7,22 +7,26 @@ from typing import Protocol
 
 from orbit.protocol import (
     AgentsChanged,
+    Attach,
     DirectoryListing,
     ErrorOccurred,
     Watch,
     WorkspaceCloning,
     WorkspaceEntry,
 )
+from orbit.protocol.batches import BatchSummary
 from orbit.tui.view.actions import action
 from orbit.tui.view.catalog import CatalogState
 from orbit.tui.view.outcomes import Awaited
-from orbit.tui.view.workspace_picker import Change, WorkspacePicker
+from orbit.tui.view.workspace_picker import Change, WorkspacePick, WorkspacePicker
 from orbit.tui.view.workspaces import with_clone, without_clone
 
-Chosen = Callable[[str, bool], Awaitable[None]]
-"""Takes the id of the workspace picked, and whether it was picked at startup."""
-Picked = Callable[[str | None], Awaitable[None]]
-"""Takes what the workspace picker closed with: the id of the workspace picked, or none."""
+Chosen = Callable[[str | Attach, bool], Awaitable[None]]
+"""Takes the id of the workspace picked, or attaching to the batch session picked, and whether
+it was picked at startup."""
+Picked = Callable[[WorkspacePick], Awaitable[None]]
+"""Takes what the workspace picker closed with: the id of the workspace picked, attaching to the
+batch session picked, or none."""
 
 
 @dataclass(frozen=True)
@@ -82,8 +86,14 @@ class WorkspaceList:
         """The workspaces the catalog lists."""
         return self._catalog.workspaces
 
+    @property
+    def batches(self) -> tuple[BatchSummary, ...]:
+        """The batches the catalog keeps."""
+        return self._catalog.batches
+
     def follow(self) -> None:
-        """Follow the catalog's latest listing, or a session's state changing in it."""
+        """Follow the catalog's latest listing, a session's state changing in it, or its
+        batches changing."""
         self._refresh()
 
     def follow_cloning(self, progress: WorkspaceCloning) -> None:
@@ -127,7 +137,7 @@ class WorkspaceList:
             return
         picker: WorkspacePicker | None = None
 
-        async def picked(workspace: str | None) -> None:
+        async def picked(workspace: WorkspacePick) -> None:
             assert picker is not None  # Opened before it can close.
             await self._change(Watch(streams=()), Awaited())
             if workspace is not None:
@@ -136,6 +146,7 @@ class WorkspaceList:
 
         picker = self._view.open_picker(self.workspaces, self._repository, startup, picked)
         picker.cloning = self.cloning
+        picker.batches = self.batches
 
     def lost(self) -> None:
         """Let the user pick a workspace now the app is on none: open the picker as at startup,
@@ -150,4 +161,4 @@ class WorkspaceList:
         """Show the workspaces in the picker, if it's shown."""
         shown = self._view.picker
         if shown is not None:
-            shown.show(self.workspaces, self.cloning)
+            shown.show(self.workspaces, self.cloning, self.batches)

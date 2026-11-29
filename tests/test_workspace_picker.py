@@ -15,10 +15,13 @@ from orbit.protocol import (
     WorkspaceCloning,
     WorkspaceEntry,
 )
+from orbit.protocol.batches import BatchSummary
+from orbit.tui.view.batches import BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.typing_list import Label
-from orbit.tui.view.workspace_picker import Answered, Explored, WorkspacePicker
+from orbit.tui.view.workspace_picker import Answered, Explored, WorkspacePick, WorkspacePicker
+from tests.batch_view_fakes import BatchView
 from tests.desk_fakes import Backend
 
 TODAY_A = SessionSummary(id="a1", name="today", active=True)
@@ -67,7 +70,8 @@ class View:
         self.note: str | None = None
         self.box: str | None = None  # The text box's text, while it's shown.
         self.box_note = ""
-        self.dismissed: list[str | None] = []
+        self.dismissed: list[WorkspacePick] = []
+        self.batches: list[tuple[BatchList, Closed]] = []
         self.quit_count = 0
         self.explored: list[Explored] = []
         self.asked: list[Asked] = []
@@ -90,7 +94,7 @@ class View:
     def show_box_note(self, note: str) -> None:
         self.box_note = note
 
-    def dismiss(self, result: str | None) -> None:
+    def dismiss(self, result: WorkspacePick) -> None:
         self.dismissed.append(result)
 
     def quit(self) -> None:
@@ -101,6 +105,17 @@ class View:
 
     def ask(self, question: Question, answered: Answered) -> None:
         self.asked.append((question, answered))
+
+    def open_batch(
+        self,
+        name: str,
+        batches: Sequence[BatchSummary],
+        workspaces: Sequence[WorkspaceEntry],
+        closed: Closed,
+    ) -> BatchList:
+        batch = BatchList(BatchView(), name, batches, workspaces)
+        self.batches.append((batch, closed))
+        return batch
 
     async def change(
         self, command: AddWorkspace | RemoveWorkspace | Watch | ListDirectory, awaited: Awaited
@@ -124,7 +139,7 @@ async def picker(
 
 
 def labels(picked: WorkspacePicker) -> list[str]:
-    return list(picked.labels)
+    return [str(label) for label in picked.labels]
 
 
 def changes(backend: Backend) -> list[object]:

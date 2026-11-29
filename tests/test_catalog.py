@@ -4,6 +4,7 @@ from textual.app import App
 
 from orbit.protocol import (
     AgentEntry,
+    Attach,
     Catalog,
     SessionStateChanged,
     SessionSummary,
@@ -96,7 +97,7 @@ async def _change(command: object, awaited: object) -> None:
     """Send nothing."""
 
 
-async def _chosen(workspace: str, startup: bool) -> None:
+async def _chosen(workspace: str | Attach, startup: bool) -> None:
     """Pick nothing."""
 
 

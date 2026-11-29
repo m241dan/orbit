@@ -8,16 +8,19 @@ from orbit.protocol import (
     CONTROL_PLANE_STREAM,
     AddWorkspace,
     AgentRef,
+    Attach,
     ListDirectory,
     RemoveWorkspace,
     Watch,
     WorkspaceCloning,
     WorkspaceEntry,
 )
+from orbit.protocol.batches import BatchSummary
 from orbit.tui.view.actions import action
+from orbit.tui.view.batches import BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.outcomes import Awaited
-from orbit.tui.view.typing_list import TypingList, TypingListView
+from orbit.tui.view.typing_list import Label, TypingList, TypingListView
 from orbit.tui.view.workspaces import (
     ADD_PATH,
     CANCEL_INDEX,
@@ -46,9 +49,12 @@ Explored = Callable[[str | AddWorkspace | None], Awaitable[None]]
 accepted, or none."""
 Answered = Callable[[int | None], Awaitable[None]]
 """Takes the index of the choice picked, or none."""
+WorkspacePick = str | Attach | None
+"""What the workspace picker closes with: the id of the workspace picked, attaching to a batch
+session picked in the batch view, or none."""
 
 
-class WorkspacePickerView(TypingListView[str | None], Protocol):
+class WorkspacePickerView(TypingListView[WorkspacePick], Protocol):
     """What the workspace picker shows, the screens it opens over itself, and where it sends
     its commands."""
 
@@ -72,11 +78,26 @@ class WorkspacePickerView(TypingListView[str | None], Protocol):
         """Ask ``question``, calling ``answered`` with the index of the choice picked."""
         ...
 
+    def open_batch(
+        self,
+        name: str,
+        batches: Sequence[BatchSummary],
+        workspaces: Sequence[WorkspaceEntry],
+        closed: Closed,
+    ) -> BatchList:
+        """Open the batch view of the batch ``name`` among ``batches``, over ``workspaces``,
+        calling ``closed`` with what it closes with by itself; returns it."""
+        ...
 
-class WorkspacePicker(TypingList[str | None]):
-    """Lists ``workspaces``, offering first to add the ``repository`` the frontend runs in while
-    none is at it, then the clones :attr:`cloning`, then to add a path or URL; closes with the id
-    of the workspace picked.
+
+class WorkspacePicker(TypingList[WorkspacePick]):
+    """Lists ``workspaces`` but those the :attr:`batches` hold, offering first to add the
+    ``repository`` the frontend runs in while none is at it, then the clones :attr:`cloning`,
+    then the batches, then to add a path or URL; closes with the id of the workspace picked, or
+    attaching to the batch session picked in a batch's view.
+
+    Picking a batch opens its view over the picker, which follows the batches shown; going
+    back from it comes back to the picker.
 
     Picking adds the repository, or opens the explorer, which may open a
     workspace, picking it, or add one; either way the workspace added by its path is picked once
@@ -100,6 +121,8 @@ class WorkspacePicker(TypingList[str | None]):
         self.workspaces = tuple(workspaces)
         self.cloning: tuple[WorkspaceCloning, ...] = ()  # The clones under way, as shown.
         self.agents: tuple[AgentRef, ...] = ()  # The agents running, as shown.
+        self.batches: tuple[BatchSummary, ...] = ()  # The batches the server keeps, as shown.
+        self._batch: BatchList | None = None  # The batch view opened from here, while open.
         self.repository = repository
         self._adding: str | None = None  # The path added, until its workspace is listed.
         self._cloning: str | None = None  # The URL added, until its clone fails or another is.
@@ -107,7 +130,7 @@ class WorkspacePicker(TypingList[str | None]):
     @property
     def rows(self) -> tuple[WorkspaceRow, ...]:
         """The rows listed, in order."""
-        return workspace_rows(self.workspaces, self.repository, self.cloning)
+        return workspace_rows(self.workspaces, self.repository, self.cloning, self.batches)
 
     @property
     def keys(self) -> tuple[str | None, ...]:
@@ -115,7 +138,7 @@ class WorkspacePicker(TypingList[str | None]):
         return tuple(map(row_key, self.rows))
 
     @property
-    def labels(self) -> tuple[str, ...]:
+    def labels(self) -> tuple[Label, ...]:
         """What the rows show, in order."""
         return tuple(row_label(row, self.agents) for row in self.rows)
 
@@ -130,16 +153,32 @@ class WorkspacePicker(TypingList[str | None]):
         await self._picker_view.change(Watch(streams=(CONTROL_PLANE_STREAM,)), Awaited())
 
     def show(
-        self, workspaces: Sequence[WorkspaceEntry], cloning: Sequence[WorkspaceCloning] = ()
+        self,
+        workspaces: Sequence[WorkspaceEntry],
+        cloning: Sequence[WorkspaceCloning] = (),
+        batches: Sequence[BatchSummary] = (),
     ) -> None:
-        """List ``workspaces`` and the clones ``cloning`` in place of those listed, keeping the
-        highlight on the row it was on, or where it was if that one's gone; picks the workspace
-        being added once listed."""
+        """List ``workspaces``, the clones ``cloning`` and ``batches`` in place of those listed,
+        keeping the highlight on the row it was on, or where it was if that one's gone, and show
+        the batches in the batch view, if it's open; picks the workspace being added once
+        listed."""
         shown = self.keys
         self.workspaces = tuple(workspaces)
         self.cloning = tuple(cloning)
+        self.batches = tuple(batches)
+        self._show_batch()
         if not self._pick_added() and self._view.is_mounted:
             self._relist(shown, self.keys, self.labels)
+
+    def _show_batch(self) -> None:
+        """Show the batches in the batch view, if it's open, which closes once its batch is
+        gone."""
+        shown = self._batch
+        if shown is None:
+            return
+        shown.show(self.batches, self.workspaces)
+        if shown.batch is None:
+            self._batch = None
 
     def show_agents(self, agents: Sequence[AgentRef]) -> None:
         """Show ``agents`` running in place of those shown, keeping the highlight."""
@@ -161,14 +200,28 @@ class WorkspacePicker(TypingList[str | None]):
         return True
 
     async def choose(self, index: int) -> None:
-        """Pick row ``index``: open its workspace, add the repository, or open the explorer."""
+        """Pick row ``index``: open its workspace, add the repository, open the batch's view or
+        open the explorer."""
         row = self.rows[index]
         if isinstance(row, WorkspaceEntry):
             self._view.dismiss(row.id)
         elif isinstance(row, AddWorkspace):
             await self._add(row)
+        elif isinstance(row, BatchSummary):
+            self._open_batch(row.name)
         elif row == ADD_PATH:
             self._picker_view.explore(self._explored)
+
+    def _open_batch(self, name: str) -> None:
+        """Open the batch ``name``'s view, closing the picker with the batch session picked
+        there, if any."""
+
+        async def closed(attach: Attach | None) -> None:
+            self._batch = None
+            if attach is not None:
+                self._view.dismiss(attach)
+
+        self._batch = self._picker_view.open_batch(name, self.batches, self.workspaces, closed)
 
     async def _explored(self, pick: str | AddWorkspace | None) -> None:
         """Pick the workspace the explorer opened, or the one it added once it's listed."""

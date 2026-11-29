@@ -1,9 +1,12 @@
 """The list of workspaces a control plane serves, to pick one from, add one or remove one."""
 
 import posixpath
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import PurePosixPath
 from typing import Literal
+
+from rich.text import Text
 
 from orbit.protocol import (
     CODER,
@@ -19,6 +22,7 @@ from orbit.protocol import (
     looks_like_url,
     with_state,
 )
+from orbit.protocol.batches import BatchSummary, RepoState
 from orbit.tui.view.common import (
     ListHints,
     active_session,
@@ -26,9 +30,11 @@ from orbit.tui.view.common import (
     coder_wait,
     coder_wait_note,
 )
-from orbit.wording import counted
+from orbit.wording import counted, strip_controls
 
 WORKSPACES_TITLE = "Workspaces"
+SEPARATOR = " · "
+BATCH_PREFIX = "Batch "
 ADD_PATH: Literal["add_path"] = "add_path"
 ADD_PATH_LABEL = "Add a path or URL…"
 PATH_PLACEHOLDER = "Absolute path on the server's host, or a repository's URL to clone"
@@ -45,22 +51,70 @@ WORKSPACES_HINTS = ListHints(closing=LIST_HINT, quitting=STARTUP_HINT)
 ROLE_ORDER = (CODER, REVIEWER, PLANNER)
 """The order the agents summary counts the built-in roles in, before any others."""
 
-WorkspaceRow = WorkspaceEntry | AddWorkspace | WorkspaceCloning | Literal["add_path"]
+_COUNTED: tuple[tuple[str, tuple[RepoState, ...]], ...] = (
+    ("running", ("running", "cloning")),
+    ("waiting", ("waiting",)),
+    ("stuck", ("stuck",)),
+    ("failed", ("failed",)),
+)
+"""What a batch's row counts besides those done, each with the states it counts, in order."""
+
+WorkspaceRow = WorkspaceEntry | AddWorkspace | WorkspaceCloning | BatchSummary | Literal["add_path"]
 """A row of the picker: a workspace served, adding the repository the frontend runs in, a clone
-under way, or adding a path or URL typed in."""
+under way, a batch, or adding a path or URL typed in."""
 
 
 def workspace_rows(
     workspaces: Sequence[WorkspaceEntry],
     repository: str | None,
     cloning: Sequence[WorkspaceCloning] = (),
+    batches: Sequence[BatchSummary] = (),
 ) -> tuple[WorkspaceRow, ...]:
     """The rows the picker lists: adding the ``repository`` the frontend runs in first, if
-    there's one and none of ``workspaces`` is at it, then ``workspaces``, then the clones
-    ``cloning``, then adding a path or URL."""
+    there's one and none of ``workspaces`` is at it, then ``workspaces`` but those ``batches``
+    hold, then the clones ``cloning``, then ``batches``, then adding a path or URL."""
     served = workspace_at(workspaces, repository) is not None
     first = [] if repository is None or served else [AddWorkspace(path=repository)]
-    return (*first, *workspaces, *cloning, ADD_PATH)
+    held = find_batched_workspaces(batches, workspaces)
+    plain = [entry for entry in workspaces if entry.id not in held]
+    return (*first, *plain, *cloning, *batches, ADD_PATH)
+
+
+def find_batched_workspaces(
+    batches: Sequence[BatchSummary], workspaces: Sequence[WorkspaceEntry]
+) -> frozenset[str]:
+    """The ids of the workspaces among ``workspaces`` that ``batches`` hold: each repository's,
+    once served, and each hub's, the workspace at its path."""
+    repos = (progress.workspace_id for batch in batches for progress in batch.repos)
+    hubs = (_find_hub_workspace(batch, workspaces) for batch in batches)
+    return frozenset(workspace for workspace in (*repos, *hubs) if workspace is not None)
+
+
+def _find_hub_workspace(batch: BatchSummary, workspaces: Sequence[WorkspaceEntry]) -> str | None:
+    """The id of the workspace among ``workspaces`` at ``batch``'s hub, if it has one served."""
+    hub = batch.spec.hub
+    entry = None if hub is None else added_workspace(workspaces, hub)
+    return None if entry is None else entry.id
+
+
+def find_batch(batches: Sequence[BatchSummary], name: str) -> BatchSummary | None:
+    """The batch among ``batches`` named ``name``, if there is one."""
+    return next((batch for batch in batches if batch.name == name), None)
+
+
+def word_batch(batch: BatchSummary) -> Text:
+    """The row saying ``batch``, as plain text: its name, its state, how many of its
+    repositories are done, then how many are running, waiting, stuck and failed, each only if
+    any are, such as ``Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck``."""
+    states = Counter(progress.state for progress in batch.repos)
+    counts = ((label, sum(states[state] for state in counted)) for label, counted in _COUNTED)
+    parts = (
+        BATCH_PREFIX + strip_controls(batch.name),
+        batch.state,
+        f"{states['done']}/{len(batch.repos)} done",
+        *(f"{count} {label}" for label, count in counts if count),
+    )
+    return Text(SEPARATOR.join(parts))
 
 
 def add_command(text: str) -> AddWorkspace:
@@ -97,10 +151,12 @@ def row_key(row: WorkspaceRow) -> str | None:
         return f"add {row.path}"
     if isinstance(row, WorkspaceCloning):
         return f"cloning {row.url}"
+    if isinstance(row, BatchSummary):
+        return f"batch {row.name}"
     return row.id if isinstance(row, WorkspaceEntry) else None
 
 
-def row_label(row: WorkspaceRow, agents: Sequence[AgentRef] = ()) -> str:
+def row_label(row: WorkspaceRow, agents: Sequence[AgentRef] = ()) -> str | Text:
     """What the picker shows for ``row``, with the ``agents`` running in its workspace."""
     if isinstance(row, AddWorkspace):
         return f"Add {row.path}"
@@ -108,6 +164,8 @@ def row_label(row: WorkspaceRow, agents: Sequence[AgentRef] = ()) -> str:
         return workspace_label(row, agents)
     if isinstance(row, WorkspaceCloning):
         return clone_label(row)
+    if isinstance(row, BatchSummary):
+        return word_batch(row)
     return ADD_PATH_LABEL
 
 

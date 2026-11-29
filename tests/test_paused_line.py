@@ -1,6 +1,6 @@
 """A paused run as the app shows it: the line by the prompt while the session viewed's run waits
 to start again, and the same in that session's row of the picker; the wording is in
-test_view_sessions."""
+test_attach_sessions."""
 
 from datetime import datetime
 

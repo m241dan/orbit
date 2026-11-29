@@ -8,3 +8,6 @@
 - [Handoffs to a batch's hub](handoffs.md): how a stage's `handoff` becomes a task in the hub's
   `batch: <name>` session when the stage ends `done`, how those tasks run, wait and fail, and the
   `handoffs` line of `orbit batch status`.
+- [The batch view](batch-view.md): the batches in the TUI's workspace picker, the workspaces they
+  hide there, and the batch view of a batch's repositories, which opens a repository's batch
+  session.

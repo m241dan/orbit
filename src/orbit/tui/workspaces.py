@@ -12,18 +12,28 @@ from textual.widgets import Input, OptionList
 
 from orbit.protocol import (
     AddWorkspace,
+    Attach,
     DirectoryListing,
     ListDirectory,
     RemoveWorkspace,
     Watch,
     WorkspaceEntry,
 )
+from orbit.protocol.batches import BatchSummary
+from orbit.tui.batches import BatchScreen
 from orbit.tui.explorer import ExplorerScreen
 from orbit.tui.modal import ModalSlot, Push
+from orbit.tui.view.batches import BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.workspace_list import Picked
-from orbit.tui.view.workspace_picker import Answered, Change, Explored, WorkspacePicker
+from orbit.tui.view.workspace_picker import (
+    Answered,
+    Change,
+    Explored,
+    WorkspacePick,
+    WorkspacePicker,
+)
 from orbit.tui.view.workspaces import (
     PATH_PLACEHOLDER,
     WORKSPACES_TITLE,
@@ -31,14 +41,14 @@ from orbit.tui.view.workspaces import (
 from orbit.tui.widgets import ChoiceScreen, TypingListScreen
 
 
-class WorkspacesScreen(TypingListScreen[str | None]):
+class WorkspacesScreen(TypingListScreen[WorkspacePick]):
     """Shows the :class:`WorkspacePicker` of ``workspaces``, dismissing with the id of the
-    workspace picked.
+    workspace picked, or attaching to the batch session picked in a batch's view.
 
     ``j``/``k`` (and the arrows) move, enter picks the highlighted row, and enter in the path
     box adds the path or URL typed; ``x`` removes the highlighted workspace, asking how first.
     Escape leaves the path box, or dismisses with none, or quits orbit at startup. The explorer
-    it opens is shown the directories listed.
+    it opens is shown the directories listed; enter on a batch opens its :class:`BatchScreen`.
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -87,6 +97,17 @@ class WorkspacesScreen(TypingListScreen[str | None]):
 
         self.app.push_screen(explorer, closed)
 
+    def open_batch(
+        self,
+        name: str,
+        batches: Sequence[BatchSummary],
+        workspaces: Sequence[WorkspaceEntry],
+        closed: Closed,
+    ) -> BatchList:
+        screen = BatchScreen(name, batches, workspaces)
+        self.app.push_screen(screen, closed)
+        return screen.batch_list
+
     async def change(
         self, command: AddWorkspace | RemoveWorkspace | Watch | ListDirectory, awaited: Awaited
     ) -> object:
@@ -117,9 +138,9 @@ class WorkspacesHost:
     """Shows the workspace picker a :class:`WorkspaceList` asks for, one at a time, with
     ``push``, its changes sent with ``change``, and the directories listed in its explorer."""
 
-    def __init__(self, push: Push[WorkspacesScreen, str], change: Change) -> None:
+    def __init__(self, push: Push[WorkspacesScreen, str | Attach], change: Change) -> None:
         self._change = change
-        self._picker = ModalSlot[WorkspacesScreen, str](push)
+        self._picker = ModalSlot[WorkspacesScreen, str | Attach](push)
 
     @property
     def shown(self) -> WorkspacesScreen | None:
