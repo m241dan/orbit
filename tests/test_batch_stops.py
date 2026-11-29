@@ -439,6 +439,22 @@ async def test_a_store_failing_as_the_runner_carries_the_batches_on_is_logged(
     assert states(store.kept["bug-sweep"]) == ["waiting"]
 
 
+async def test_a_connection_unanswered_as_the_runner_carries_the_batches_on_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = FakeBatchStore(kept(repo("/src/one", "running", "one"), state="stopped"))
+    running = Running(AgentSource(), store)
+    running.end_next()
+
+    await running.begin()
+    await asyncio.wait_for(logged(caplog, "Couldn't carry the batches on"), 5)
+    await running.start(spec("/src/two").model_copy(update={"name": "nightly"}))
+    batch = await running.until(lambda batch: states(batch) == ["running"], name="nightly")
+    await running.close()
+
+    assert batch.state == "running"
+
+
 async def test_resuming_tells_running_planners_requeues_failed_and_re_adds_removed() -> None:
     host, launcher = batch_host("one")
     store = FakeBatchStore(

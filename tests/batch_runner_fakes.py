@@ -147,6 +147,22 @@ class CutFrontend:
         await self._inner.close()
 
 
+class EndedFrontend:
+    """A connection whose events end before anything is answered, its greeting included, as if
+    the control plane had gone."""
+
+    async def send(self, envelope: CommandEnvelope, /) -> None:
+        pass
+
+    async def events(self) -> AsyncIterator[EventEnvelope]:
+        ended: tuple[EventEnvelope, ...] = ()
+        for envelope in ended:
+            yield envelope
+
+    async def close(self) -> None:
+        pass
+
+
 class HeldFrontend:
     """The connection ``inner``, whose events, once a command of the type ``after`` is sent on
     it, setting ``sent``, wait for ``release``, as if the control plane were slow to answer."""
@@ -322,6 +338,18 @@ class Running:
             return CutFrontend(connect(), command)
 
         runner._connect = cut_once
+
+    def end_next(self) -> None:
+        """Have the next connection the batch runner makes end before anything is answered, as
+        :class:`EndedFrontend` does."""
+        runner = self.runner
+        connect = runner._connect
+
+        def end_once() -> Frontend:
+            runner._connect = connect
+            return EndedFrontend()
+
+        runner._connect = end_once
 
     def hold_after(self, command: type[Command]) -> HeldFrontend:
         """The next connection the batch runner makes, its events held once a ``command`` it
