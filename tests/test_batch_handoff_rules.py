@@ -14,6 +14,7 @@ from orbit.agent.domain.batches import (
     refuse_handoff,
     settle_handoffs,
     settle_hub_task,
+    settle_released,
     take_handoff,
     update_batch,
 )
@@ -174,11 +175,26 @@ def test_a_refused_handoff_is_dropped_and_counted_failed() -> None:
     ],
 )
 def test_a_hub_task_settles_by_its_status(status: TaskStatus, outcome: str | None) -> None:
-    assert settle_hub_task(task("t1", status), ()) == outcome
+    assert settle_hub_task(task("t1", status), (), ()) == outcome
 
 
 def test_a_completed_hub_task_whose_merge_did_not_land_failed() -> None:
-    assert settle_hub_task(task("t1", "completed"), {"t1"}) == "failed"
+    assert settle_hub_task(task("t1", "completed"), {"t1"}, ()) == "failed"
+
+
+@pytest.mark.parametrize(
+    ("status", "unlanded", "outcome"),
+    [
+        ("completed", (), None),
+        ("completed", ("t1",), None),
+        ("gave_up", (), "failed"),
+        ("cancelled", (), "failed"),
+    ],
+)
+def test_a_hub_task_whose_work_waits_to_merge_settles_only_if_it_failed(
+    status: TaskStatus, unlanded: tuple[str, ...], outcome: str | None
+) -> None:
+    assert settle_hub_task(task("t1", status), unlanded, {"t1"}) == outcome
 
 
 @pytest.mark.parametrize(
@@ -207,7 +223,7 @@ def test_settling_counts_the_ended_tasks_handed_off_and_forgets_them() -> None:
         task("other", "completed"),
     )
 
-    settled = settle_handoffs(batch, tasks, {"t4"})
+    settled = settle_handoffs(batch, tasks, {"t4"}, ())
 
     assert settled.handoffs == HandoffCounts(landed=1, failed=2)
     assert settled.handoff_tasks == ("t3",)
@@ -216,7 +232,41 @@ def test_settling_counts_the_ended_tasks_handed_off_and_forgets_them() -> None:
 def test_settling_with_nothing_ended_leaves_the_batch_as_it_is() -> None:
     batch = hubbed(HANDOFF, None).model_copy(update={"handoff_tasks": ("t1",)})
 
-    assert settle_handoffs(batch, (task("t1", "running"),), ()) is batch
+    assert settle_handoffs(batch, (task("t1", "running"),), (), ()) is batch
+
+
+def test_settling_keeps_a_completed_task_noted_while_its_work_waits_to_merge() -> None:
+    batch = hubbed(HANDOFF, None).model_copy(update={"handoff_tasks": ("t1", "t2")})
+    tasks = (task("t1", "completed"), task("t2", "completed"))
+
+    settled = settle_handoffs(batch, tasks, (), {"t1"})
+
+    assert settled.handoffs == HandoffCounts(landed=1)
+    assert settled.handoff_tasks == ("t1",)
+
+
+@pytest.mark.parametrize(
+    ("unlanded", "counts"),
+    [
+        ((), HandoffCounts(landed=1)),
+        (("t1",), HandoffCounts(failed=1)),
+    ],
+)
+def test_a_task_whose_waiting_work_is_released_counts_as_its_merge_went(
+    unlanded: tuple[str, ...], counts: HandoffCounts
+) -> None:
+    batch = hubbed(HANDOFF, None).model_copy(update={"handoff_tasks": ("t1", "t2")})
+
+    settled = settle_released(batch, {"t1", "other"}, unlanded)
+
+    assert settled.handoffs == counts
+    assert settled.handoff_tasks == ("t2",)
+
+
+def test_releasing_work_of_no_task_handed_off_leaves_the_batch_as_it_is() -> None:
+    batch = hubbed(HANDOFF, None).model_copy(update={"handoff_tasks": ("t1",)})
+
+    assert settle_released(batch, {"other"}, ()) is batch
 
 
 def opened_with(

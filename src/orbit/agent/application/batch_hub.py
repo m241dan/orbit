@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TypeGuard
 
 from orbit.agent.application.batch_frontend import Driver, Frontend, open_driver
 from orbit.agent.application.failures import log_unexpected
@@ -22,6 +22,7 @@ from orbit.agent.domain.batches import (
     refuse_handoff,
     settle_handoffs,
     settle_hub_task,
+    settle_released,
     take_handoff,
 )
 from orbit.execution.cancelling import stop_all
@@ -32,8 +33,10 @@ from orbit.protocol import (
     Attach,
     CancelTurn,
     CommandRefused,
+    Event,
     EventEnvelope,
     RunTasks,
+    SessionStateChanged,
     TaskChanged,
     TaskMerged,
     TasksChanged,
@@ -67,12 +70,12 @@ class HubUnserved(Exception):
 
 @dataclass(frozen=True)
 class HubHeard:
-    """The task event ``event`` was published in the session ``session`` of the workspace
-    ``workspace_id``, a batch's hub session."""
+    """The task event ``event``, or the change of state of the open session, was published in
+    the session ``session`` of the workspace ``workspace_id``, a batch's hub session."""
 
     workspace_id: str
     session: str
-    event: TaskChanged | TasksChanged | TaskMerged
+    event: TaskChanged | TasksChanged | TaskMerged | SessionStateChanged
 
 
 class Hub:
@@ -86,7 +89,10 @@ class Hub:
 
     Each task handed off is counted landed or failed as the hub session's task events say, as
     :func:`settle_handoffs` does, and as the tasks its snapshot holds say as it's opened, so
-    those that ended while the runner wasn't listening are counted too."""
+    those that ended while the runner wasn't listening are counted too. A task completed while
+    a set holds merges, its work waiting in the hub's tree, is counted only once that work lands
+    or fails to, as the session's state, and its snapshot as it's opened, say it no longer
+    waits."""
 
     def __init__(
         self,
@@ -105,30 +111,54 @@ class Hub:
         self._waiting: dict[str, str] = {}  # Batches waiting for their hub, by its workspace.
         self._jobs: dict[str, asyncio.Task[_Reached]] = {}
         self._unlanded: set[tuple[str, str]] = set()  # Hub tasks merged without landing.
+        self._held: dict[_Place, frozenset[str]] = {}  # Hub tasks whose work waits to merge.
 
     def hear(self, workspace_id: str, envelope: EventEnvelope) -> HubHeard | None:
         """What ``envelope``, just published in the workspace ``workspace_id``, means for the
-        hubs: a task event in a hub session, if it's one."""
+        hubs: a task event in a hub session, or a change of state of one that's open, if it's
+        one."""
         event = envelope.payload
-        session = envelope.session
+        session = event.session if isinstance(event, SessionStateChanged) else envelope.session
         if session is None or (workspace_id, session) not in self._places.values():
             return None
-        if isinstance(event, TaskChanged | TasksChanged | TaskMerged):
+        if isinstance(event, TaskChanged | TasksChanged | TaskMerged) or _is_open(event):
             return HubHeard(workspace_id, session, event)
         return None
 
     async def settle(self, heard: HubHeard) -> None:
         """Count each task handed off that ``heard`` says ended, landed or failed; a merge that
-        didn't land is noted, so its task fails as it's completed, until one lands. Raises
-        :class:`StoreFailed` when the store can't keep it."""
+        didn't land is noted, so its task fails as it's completed, or as its work stops waiting
+        for merges to resume, until one lands. Raises :class:`StoreFailed` when the store can't
+        keep it."""
         event = heard.event
+        place = (heard.workspace_id, heard.session)
         if isinstance(event, TaskMerged):
             self._note_merge(heard.workspace_id, event)
+        elif isinstance(event, SessionStateChanged):
+            await self._release(place, frozenset(event.waiting_to_merge))
+        else:
+            tasks = event.tasks if isinstance(event, TasksChanged) else (event.task,)
+            for name in self._list_at(place):
+                await self._settle_batch(name, place, tasks)
+
+    def _list_at(self, place: _Place) -> list[str]:
+        """The names of the batches whose hub session is at ``place``."""
+        return [name for name, each in self._places.items() if each == place]
+
+    async def _release(self, place: _Place, waiting: frozenset[str]) -> None:
+        """Note that the hub session at ``place`` holds the work of the tasks ``waiting`` for
+        merges to resume, and count each task handed off whose work no longer waits as
+        :func:`settle_released` does, then forget the merges noted of them."""
+        released = self._held.get(place, frozenset()) - waiting
+        self._held[place] = waiting
+        if not released:
             return
-        tasks = event.tasks if isinstance(event, TasksChanged) else (event.task,)
-        place = (heard.workspace_id, heard.session)
-        for name in [name for name, each in self._places.items() if each == place]:
-            await self._settle_batch(name, heard.workspace_id, tasks)
+        workspace_id = place[0]
+        unlanded = {task_id for each, task_id in self._unlanded if each == workspace_id}
+        for name in self._list_at(place):
+            change = partial(settle_released, released=released, unlanded=unlanded)
+            await self._batches.update(name, change)
+        self._unlanded -= {(workspace_id, task_id) for task_id in released}
 
     def _note_merge(self, workspace_id: str, merge: TaskMerged) -> None:
         """Note whether ``merge``, of a task in the hub served as ``workspace_id``, landed."""
@@ -205,13 +235,17 @@ class Hub:
 
     async def _serve_hub(self, name: str, hub: str) -> _Reached:
         """Serve the batch ``name``'s hub at ``hub`` and open its batch session there, count the
-        tasks handed off that its snapshot says ended, then add each handoff queued as a task
+        tasks handed off that its snapshot says ended, as the merges its transcript logged and
+        the work it holds waiting for merges to resume say, then add each handoff queued as a task
         and start the run, if any was added: how far that got."""
         async with open_driver(self._connect) as driver:
             place = await self._open(driver, name, hub)
             if place is None:
                 return "held"
-            await self._settle_batch(name, place[0], driver.tasks)
+            self._held[place] = frozenset(driver.waiting)
+            for merge in driver.merges:
+                self._note_merge(place[0], merge)
+            await self._settle_batch(name, place, driver.tasks)
             if await self._add_queued(driver, name):
                 await driver.ask(RunTasks())  # Refused while a run goes; added tasks join it.
             return "opened"
@@ -271,17 +305,28 @@ class Hub:
             return None
         return batch.handoff_queue[0]
 
-    async def _settle_batch(self, name: str, workspace_id: str, tasks: Sequence[TaskState]) -> None:
-        """Count each task the batch ``name`` handed off to its hub, served as
-        ``workspace_id``, that ``tasks`` says ended, as :func:`settle_handoffs` does, then
-        forget the merges noted of those that ended."""
+    async def _settle_batch(self, name: str, place: _Place, tasks: Sequence[TaskState]) -> None:
+        """Count each task the batch ``name`` handed off to its hub session at ``place`` that
+        ``tasks`` says ended, as :func:`settle_handoffs` does, given the work the session holds
+        waiting for merges to resume, then forget the merges noted of those that ended."""
+        workspace_id = place[0]
         unlanded = {task_id for each, task_id in self._unlanded if each == workspace_id}
-        await self._batches.update(name, partial(settle_handoffs, tasks=tasks, unlanded=unlanded))
+        waiting = self._held.get(place, frozenset())
+        change = partial(settle_handoffs, tasks=tasks, unlanded=unlanded, waiting=waiting)
+        await self._batches.update(name, change)
         self._unlanded -= {
-            (workspace_id, task.id) for task in tasks if settle_hub_task(task, ()) is not None
+            (workspace_id, task.id)
+            for task in tasks
+            if settle_hub_task(task, (), waiting) is not None
         }
 
     async def _find(self, name: str) -> BatchSummary | None:
         """The batch ``name``, if it's kept."""
         batches = await self._batches.list_batches()
         return next((batch for batch in batches if batch.name == name), None)
+
+
+def _is_open(event: Event) -> TypeGuard[SessionStateChanged]:
+    """Whether ``event`` is the change of state of the workspace's open session, which alone
+    says what work waits for merges to resume."""
+    return isinstance(event, SessionStateChanged) and event.active

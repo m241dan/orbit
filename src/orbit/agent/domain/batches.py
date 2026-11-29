@@ -958,12 +958,34 @@ def refuse_handoff(batch: BatchSummary) -> BatchSummary:
 
 
 def settle_handoffs(
-    batch: BatchSummary, tasks: Sequence[TaskState], unlanded: Collection[str]
+    batch: BatchSummary,
+    tasks: Sequence[TaskState],
+    unlanded: Collection[str],
+    waiting: Collection[str],
 ) -> BatchSummary:
     """``batch`` once each of its hub's tasks it handed off that's among ``tasks`` and has
-    ended, as :func:`settle_hub_task` tells, given the tasks ``unlanded``, is counted landed or
-    failed, and no longer noted."""
-    ended = _find_ended(tasks, batch.handoff_tasks, unlanded)
+    ended, as :func:`settle_hub_task` tells, given the tasks ``unlanded`` and those whose work
+    is ``waiting``, is counted landed or failed, and no longer noted."""
+    return _count_ended(batch, _find_ended(tasks, batch.handoff_tasks, unlanded, waiting))
+
+
+def settle_released(
+    batch: BatchSummary, released: Collection[str], unlanded: Collection[str]
+) -> BatchSummary:
+    """``batch`` once each of its hub's tasks it handed off whose work, having waited for merges
+    to resume, was ``released``, landing or not, is counted as :func:`settle_merge` tells,
+    given the tasks ``unlanded``, and no longer noted."""
+    ended = {
+        task_id: settle_merge(task_id, unlanded)
+        for task_id in batch.handoff_tasks
+        if task_id in released
+    }
+    return _count_ended(batch, ended)
+
+
+def _count_ended(batch: BatchSummary, ended: Mapping[str, HandoffOutcome]) -> BatchSummary:
+    """``batch`` once each of its hub's tasks ``ended``, by id, is counted as it ended, and no
+    longer noted."""
     if not ended:
         return batch
     counts = _count_outcomes(batch.handoffs, tuple(ended.values()))
@@ -982,33 +1004,48 @@ def _count_outcomes(counts: HandoffCounts, outcomes: Sequence[HandoffOutcome]) -
 
 
 def _find_ended(
-    tasks: Sequence[TaskState], handed: Collection[str], unlanded: Collection[str]
+    tasks: Sequence[TaskState],
+    handed: Collection[str],
+    unlanded: Collection[str],
+    waiting: Collection[str],
 ) -> dict[str, HandoffOutcome]:
     """How each of ``tasks`` among those ``handed`` off ended, by its id, if it has, as
-    :func:`settle_hub_task` tells, given the tasks ``unlanded``."""
+    :func:`settle_hub_task` tells, given the tasks ``unlanded`` and those whose work is
+    ``waiting``."""
     return {
         task.id: outcome
         for task in tasks
         if task.id in handed
-        for outcome in _settle_each(task, unlanded)
+        for outcome in _settle_each(task, unlanded, waiting)
     }
 
 
-def _settle_each(task: TaskState, unlanded: Collection[str]) -> tuple[HandoffOutcome, ...]:
+def _settle_each(
+    task: TaskState, unlanded: Collection[str], waiting: Collection[str]
+) -> tuple[HandoffOutcome, ...]:
     """How ``task`` ended, as :func:`settle_hub_task` tells, if it has: none, or one outcome."""
-    outcome = settle_hub_task(task, unlanded)
+    outcome = settle_hub_task(task, unlanded, waiting)
     return () if outcome is None else (outcome,)
 
 
-def settle_hub_task(task: TaskState, unlanded: Collection[str]) -> HandoffOutcome | None:
-    """How the hub's ``task`` ended, if it has: landed once completed, unless it's among the
-    tasks ``unlanded``, whose merge didn't land, which failed, as one that ended without its
-    work done did."""
+def settle_hub_task(
+    task: TaskState, unlanded: Collection[str], waiting: Collection[str]
+) -> HandoffOutcome | None:
+    """How the hub's ``task`` ended, if it has: failed, as one that ended without its work done
+    did; or, once completed, as :func:`settle_merge` tells, given the tasks ``unlanded``,
+    unless it's among the tasks whose work is ``waiting`` for merges to resume, which haven't
+    ended till it lands or fails to."""
     if task.status in _FAILED:
         return "failed"
-    if task.status != "completed":
+    if task.status != "completed" or task.id in waiting:
         return None
-    return "failed" if task.id in unlanded else "landed"
+    return settle_merge(task.id, unlanded)
+
+
+def settle_merge(task_id: str, unlanded: Collection[str]) -> HandoffOutcome:
+    """How the hub's task ``task_id``, completed, ended as its work merged or didn't: failed
+    if it's among the tasks ``unlanded``, whose merge didn't land, and landed otherwise."""
+    return "failed" if task_id in unlanded else "landed"
 
 
 def is_unlanded(merge: TaskMerged) -> bool:

@@ -238,7 +238,8 @@ async def test_a_blocking_task_holds_merges_runs_first_and_its_clean_review_lift
     assert seen.merged() == [("1", "c1"), (fix.id, "c2")]
 
     reviewed.set()
-    await eventually(lambda: len(seen.merged()) == 3)
+    # The stacked landing tells of its merge before it takes the work off the waiting list.
+    await eventually(lambda: len(seen.merged()) == 3 and waiting(session) == ())
     shown = await snapshot_of(session)
     seen.close()
     await session.close()

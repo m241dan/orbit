@@ -20,6 +20,7 @@ from orbit.protocol import (
     Hello,
     Snapshot,
     TaskChanged,
+    TaskMerged,
     TasksChanged,
     TaskState,
     Welcome,
@@ -53,7 +54,8 @@ class Driver:
     """Sends commands on ``frontend`` one at a time, each answered before the next, and notes
     among the events it reads meanwhile the latest :attr:`catalog` and the session the latest
     snapshot is of, the one it :attr:`viewed` last, if any, with the :attr:`tasks` it held, as
-    the task changes read since say they are."""
+    the task changes read since say they are, the ids of those whose work was :attr:`waiting`
+    for merges to resume, and the :attr:`merges` its transcript logged, oldest first."""
 
     def __init__(self, frontend: Frontend) -> None:
         self._frontend = frontend
@@ -62,6 +64,8 @@ class Driver:
         self.catalog = Catalog(workspaces=(), agents=(), triggers=(), lanes=())
         self.viewed: str | None = None
         self.tasks: tuple[TaskState, ...] = ()
+        self.waiting: tuple[str, ...] = ()
+        self.merges: tuple[TaskMerged, ...] = ()
 
     async def greet(self) -> None:
         """Say Hello and read the catalog that follows; raises :class:`Unanswered` if it's
@@ -102,6 +106,8 @@ class Driver:
             elif isinstance(event, Snapshot):
                 self.viewed = event.session.id
                 self.tasks = event.tasks
+                self.waiting = event.waiting_to_merge
+                self.merges = _list_merges(event)
             elif isinstance(event, TasksChanged | TaskChanged):
                 self.tasks = _change_tasks(self.tasks, event)
             picked = pick(event)
@@ -140,6 +146,15 @@ def _pick_clone(event: Event, url: str) -> str | ErrorOccurred | None:
     if isinstance(event, ErrorOccurred) and event.url == url:
         return event
     return None
+
+
+def _list_merges(snapshot: Snapshot) -> tuple[TaskMerged, ...]:
+    """The merges ``snapshot``'s transcript logged, oldest first."""
+    return tuple(
+        envelope.payload
+        for envelope in snapshot.transcript
+        if isinstance(envelope.payload, TaskMerged)
+    )
 
 
 def _change_tasks(

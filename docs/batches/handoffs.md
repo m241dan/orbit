@@ -62,6 +62,14 @@ that gave up, failed verification, ended in an error or was cancelled, or whose 
 (`conflict`, `blocked` or `detached`), counts as failed. A failed one shows so in the hub as any
 task does; the repository it came from isn't affected.
 
+A task that completes while a named set holds the hub's merges (see
+[Merge holds](../verification/merge-holds.md)) has its work wait in the hub's tree, and isn't counted yet: it
+stays noted while the hub's open session lists it among the work `waiting_to_merge`, in its
+`SessionStateChanged` and its snapshot. Once the hold lifts and its work no longer waits, it
+counts as landed, or as failed if the `TaskMerged` heard for it last didn't land
+(`settle_released`). As the runner opens the hub's session it reads the merges its snapshot's
+transcript logged too, so a held landing that failed while the server was down counts failed.
+
 ## Stopping and resuming
 
 `StopBatch` stops handoffs being added; those queued stay in the record, and stages that end

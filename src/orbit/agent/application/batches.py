@@ -405,10 +405,10 @@ class BatchRunner:
         """Note what ``envelope``, just published in the workspace ``workspace_id``, means for
         the batches: a session's auto goal ended, or it left the ``auto`` depth, its open session
         went idle, or another was opened, or this orbit took its repository over, or a task
-        changed in a hub's batch session."""
-        heard = self._hub.hear(workspace_id, envelope) or _hear_of(workspace_id, envelope)
-        if heard is not None:
-            self._heard.put_nowait(heard)
+        changed in a hub's batch session, or the work it holds waiting for merges to resume."""
+        for heard in (self._hub.hear(workspace_id, envelope), _hear_of(workspace_id, envelope)):
+            if heard is not None:
+                self._heard.put_nowait(heard)
 
     def list_starting(self, name: str) -> frozenset[str]:
         """The entries of the repositories of the batch ``name`` being started now."""
