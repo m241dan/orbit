@@ -22,9 +22,10 @@ DEFAULT_ENDPOINTS: dict[OtlpProtocol, str] = {
 }
 """The collector's base URL OTLP sends to by default, by protocol."""
 
-Signal = Literal["traces", "metrics"]
-"""What OTLP sends: spans or metrics. OTLP over HTTP adds ``/v1/<signal>`` to a collector's base
-URL for each, and each has variables of its own, ``OTEL_EXPORTER_OTLP_<SIGNAL>_*``."""
+Signal = Literal["traces", "metrics", "logs"]
+"""What OTLP sends: spans, metrics or log records. OTLP over HTTP adds ``/v1/<signal>`` to a
+collector's base URL for each, and each has variables of its own,
+``OTEL_EXPORTER_OTLP_<SIGNAL>_*``."""
 
 
 class TelemetryConfigError(ValueError):
@@ -36,7 +37,8 @@ class TelemetrySettings(BaseModel):
     the collector's base URL ``endpoint`` (the exporter's default if ``None``), the
     ``protocol``, and the ``headers_file`` holding the headers sent; the files the file exporter
     writes grow to ``file_max_mb`` each, ``file_keep`` of them kept; metrics are exported every
-    ``metrics_interval_s`` seconds; ``service_name`` names orbit to the collector."""
+    ``metrics_interval_s`` seconds; ``service_name`` names orbit to the collector; log records
+    are sent if ``content_logs``, each text field in them cut past ``log_field_kb`` KB."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -67,6 +69,18 @@ class TelemetrySettings(BaseModel):
     )
     service_name: str = Field(
         default="orbit", min_length=1, description="The name orbit goes by to the collector."
+    )
+    content_logs: bool = Field(
+        default=True,
+        description=(
+            "Whether orbit sends log records: the conversation, agents' work and commands, its"
+            " own warnings."
+        ),
+    )
+    log_field_kb: int = Field(
+        default=128,
+        ge=0,
+        description="The longest text field, in KB, a log record keeps whole; 0 for unlimited.",
     )
 
     @property
@@ -149,6 +163,16 @@ def _endpoint(
     if base is None or settings.protocol == "grpc":
         return base
     return f"{base.rstrip('/')}/v1/{signal}"
+
+
+def collect_otlp_secrets(
+    settings: TelemetrySettings, headers: Mapping[str, str], environ: Mapping[str, str]
+) -> dict[str, str]:
+    """Every header value OTLP sends as ``settings``, the headers file's ``headers`` and
+    ``environ`` say, for any signal, each mapped to its kind, ``otlp-header``."""
+    signals: tuple[Signal, ...] = ("traces", "metrics", "logs")
+    targets = (otlp_target(settings, headers, environ, signal) for signal in signals)
+    return {value: "otlp-header" for target in targets for value in target.headers.values()}
 
 
 @dataclass(frozen=True)

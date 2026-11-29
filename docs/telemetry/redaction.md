@@ -9,10 +9,10 @@ covers:
 # Redacting and cutting telemetry text
 
 `orbit.tracing.redaction`, standard library only like the rest of `orbit.tracing`, holds the
-pure functions that make text safe and small enough to send as telemetry. Nothing calls them
-yet; the log pipeline the
-[agent-analysis plan](../plans/00058-feature-agent-analysis-telemetry.md) describes will apply
-them to every record and log line.
+pure functions that make text safe and small enough to send as telemetry. The log pipeline
+applies `prepare_body` to every log record's body, with `log_field_kb` as its limit and the OTLP
+headers' values as known secrets (see [Exporting and warnings](exporting.md)); the
+[agent-analysis plan](../plans/00058-feature-agent-analysis-telemetry.md) describes the rest.
 
 ## Redaction
 

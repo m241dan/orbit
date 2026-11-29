@@ -5,12 +5,12 @@ from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 
 from orbit.tracing.context import NoSpan, span_block
-from orbit.tracing.port import Attributes, Carrier, Reading, Span
+from orbit.tracing.port import Attributes, Carrier, Reading, Severity, Span
 
 
 class NoTelemetry:
-    """Telemetry whose spans ignore everything but still nest as the current span, and which
-    carries no trace context."""
+    """Telemetry whose spans ignore everything but still nest as the current span, which records
+    no log records and carries no trace context."""
 
     def span(
         self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
@@ -31,6 +31,16 @@ class NoTelemetry:
     def carried(self, envelope: Carrier) -> NoSpan:
         """A no-op span, whatever trace context ``envelope`` carries."""
         return NoSpan("carried")
+
+    def record(
+        self,
+        name: str,
+        body: object,
+        attributes: Attributes | None = None,
+        severity: Severity = "info",
+        parent: Span | None = None,
+    ) -> None:
+        """Record nothing."""
 
 
 class NoGauges:

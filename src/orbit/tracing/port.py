@@ -1,9 +1,10 @@
-"""What tracing offers the code it traces: spans, the telemetry that starts them, the envelopes
-that carry their trace context between processes, and the gauges that report live values."""
+"""What tracing offers the code it traces: spans, the telemetry that starts them and records log
+records, the envelopes that carry their trace context between processes, and the gauges that
+report live values."""
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from typing import Protocol, Self
+from typing import Literal, Protocol, Self
 
 type AttributeValue = (
     str | bool | int | float | Sequence[str] | Sequence[bool] | Sequence[int] | Sequence[float]
@@ -15,6 +16,9 @@ type Attributes = Mapping[str, AttributeValue]
 
 type Reading = tuple[float, Attributes]
 """A gauge's value, with its attributes."""
+
+type Severity = Literal["info", "warn", "error"]
+"""How severe what a log record tells is."""
 
 
 class Span(Protocol):
@@ -60,8 +64,8 @@ class Carrier(Protocol):
 
 
 class Telemetry(Protocol):
-    """What starts spans, each a child of the current span, if any, and carries the current
-    span's trace context in envelopes."""
+    """What starts spans, each a child of the current span, if any, records log records, and
+    carries the current span's trace context in envelopes."""
 
     def span(
         self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
@@ -81,6 +85,18 @@ class Telemetry(Protocol):
     def carried(self, envelope: Carrier) -> Span:
         """The remote span whose trace context ``envelope`` carries, to make current so the
         spans started under it are its children, or to link to."""
+
+    def record(
+        self,
+        name: str,
+        body: object,
+        attributes: Attributes | None = None,
+        severity: Severity = "info",
+        parent: Span | None = None,
+    ) -> None:
+        """Emit one log record called ``name`` whose body is ``body``, a JSON-able value, with
+        ``attributes``, at ``severity``, carrying the trace context of ``parent``, or of the
+        current span when ``parent`` is ``None``."""
 
 
 class Gauges(Protocol):

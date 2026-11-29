@@ -1,5 +1,9 @@
-"""Telemetry exporting its spans to memory, and the trace context naming them."""
+"""Telemetry exporting its spans and log records to memory, and the trace context naming them."""
 
+from collections.abc import Mapping
+
+from opentelemetry.sdk._logs import ReadableLogRecord
+from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
 from opentelemetry.sdk.metrics.export import (
     Gauge,
     InMemoryMetricReader,
@@ -13,30 +17,49 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from orbit.agent.application.command_trace import COMMAND_SPAN
-from orbit.telemetry.otel import OtelTelemetry, otel_telemetry
+from orbit.telemetry.otel import KILOBYTE, LogPipeline, OtelTelemetry, otel_telemetry
 
 GaugePoint = tuple[dict[str, object], float]
 """A gauge's or a counter's point: its attributes and its value."""
 
 
 class Traced:
-    """Telemetry exporting its spans to memory, and recording metrics there."""
+    """Telemetry exporting its spans and log records to memory, and recording metrics there; its
+    log records keep text fields of ``log_field_kb`` KB whole, and redact ``secrets``."""
 
-    def __init__(self) -> None:
+    def __init__(self, log_field_kb: int = 128, secrets: Mapping[str, str] | None = None) -> None:
         self.exporter = InMemorySpanExporter()
         self.metrics = InMemoryMetricReader()
+        self.logs = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
+        pipeline = LogPipeline(self.logs, log_field_kb * KILOBYTE, secrets or {})
         self.telemetry: OtelTelemetry = otel_telemetry(
-            self.exporter, self.metrics, Resource.create({"service.name": "orbit-tests"})
+            self.exporter,
+            self.metrics,
+            Resource.create({"service.name": "orbit-tests"}),
+            logs=pipeline,
         )
 
         self._closed = False
 
     def spans(self, name: str) -> list[ReadableSpan]:
         """The spans called ``name`` exported, once every span is."""
+        self._close()
+        return [span for span in self.exporter.get_finished_spans() if span.name == name]
+
+    def records(self, name: str) -> list[ReadableLogRecord]:
+        """The log records called ``name`` exported, once every record is."""
+        self._close()
+        return [
+            record
+            for record in self.logs.get_finished_logs()
+            if record.log_record.event_name == name
+        ]
+
+    def _close(self) -> None:
+        """Close the telemetry, once, exporting everything left."""
         if not self._closed:
             self._closed = True
             self.telemetry.close()
-        return [span for span in self.exporter.get_finished_spans() if span.name == name]
 
     def gauge(self, name: str) -> list[GaugePoint]:
         """The points of the gauge called ``name``, as metrics are collected now; none if it has

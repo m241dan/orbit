@@ -228,6 +228,8 @@ def test_the_console_exporter_stops_chat_before_the_tui_starts(
         ("sample = 1", "telemetry.sample"),
         ("metrics_interval_s = 0", "telemetry.metrics_interval_s"),
         ('metrics_interval_s = "x"', "telemetry.metrics_interval_s"),
+        ("log_field_kb = -1", "telemetry.log_field_kb"),
+        ("content_log = false", "telemetry.content_log"),
     ],
 )
 def test_an_invalid_telemetry_setting_stops_chat_naming_the_file_and_the_key(

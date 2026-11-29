@@ -1,10 +1,12 @@
-"""The OpenTelemetry pipeline the telemetry settings ask for: its exporters and its resource."""
+"""The OpenTelemetry pipeline the telemetry settings ask for: its exporters, for spans, metrics
+and log records, and its resource."""
 
 import socket
 import sys
 import uuid
 from collections.abc import Mapping
 
+from opentelemetry.sdk._logs.export import LogRecordExporter
 from opentelemetry.sdk.metrics.export import (
     ConsoleMetricExporter,
     MetricExporter,
@@ -19,14 +21,19 @@ from orbit.telemetry.file_exporter import (
     OtlpJsonMetricsFileExporter,
     Rotation,
 )
-from orbit.telemetry.otel import OtelTelemetry, otel_telemetry
+from orbit.telemetry.otel import KILOBYTE, LogPipeline, OtelTelemetry, otel_telemetry
 from orbit.telemetry.run import TelemetryRun
-from orbit.telemetry.settings import OtlpTarget, TelemetrySettings, otlp_target
+from orbit.telemetry.settings import (
+    OtlpTarget,
+    TelemetrySettings,
+    collect_otlp_secrets,
+    otlp_target,
+)
 
 MEGABYTE = 1024 * 1024
 
-Exporters = tuple[SpanExporter, MetricExporter]
-"""Where spans go, and where metrics go."""
+Exporters = tuple[SpanExporter, MetricExporter, LogRecordExporter | None]
+"""Where spans go, where metrics go, and where log records go, if anywhere."""
 
 
 def started(
@@ -37,13 +44,22 @@ def started(
 ) -> OtelTelemetry:
     """Telemetry exporting as ``settings`` say, over OTLP with the headers file's ``headers``,
     for orbit running as ``run`` says, flushing for at most ``flush_seconds`` on exit."""
-    spans, metrics = _exporters(settings, run, headers, flush_seconds)
+    spans, metrics, logs = _exporters(settings, run, headers, flush_seconds)
     reader = PeriodicExportingMetricReader(
         metrics,
         export_interval_millis=settings.metrics_interval_s * 1000,
         export_timeout_millis=flush_seconds * 1000,
     )
-    return otel_telemetry(spans, reader, resource(settings, run), flush_seconds)
+    pipeline = (
+        LogPipeline(
+            logs,
+            settings.log_field_kb * KILOBYTE,
+            collect_otlp_secrets(settings, headers, run.environ),
+        )
+        if logs is not None
+        else None
+    )
+    return otel_telemetry(spans, reader, resource(settings, run), flush_seconds, pipeline)
 
 
 def resource(settings: TelemetrySettings, run: TelemetryRun) -> Resource:
@@ -64,26 +80,33 @@ def _exporters(
     settings: TelemetrySettings, run: TelemetryRun, headers: Mapping[str, str], timeout: float
 ) -> Exporters:
     """The exporters ``settings`` name: to stderr, to files in the state directory, or over OTLP
-    with ``headers``, giving up on a request after ``timeout`` seconds."""
+    with ``headers``, giving up on a request after ``timeout`` seconds; log records go only over
+    OTLP, and only if ``settings`` turn them on."""
     if settings.exporter == "console":
         spans = ConsoleSpanExporter(service_name=settings.service_name, out=sys.stderr)
-        return spans, ConsoleMetricExporter(out=sys.stderr)
+        return spans, ConsoleMetricExporter(out=sys.stderr), None
     if settings.exporter == "file":
         directory = run.state_dir / "telemetry"
         rotation = Rotation(settings.file_max_mb * MEGABYTE, settings.file_keep)
-        return OtlpJsonFileExporter(directory, rotation), OtlpJsonMetricsFileExporter(
-            directory, rotation
+        return (
+            OtlpJsonFileExporter(directory, rotation),
+            OtlpJsonMetricsFileExporter(directory, rotation),
+            None,
         )
     traces = otlp_target(settings, headers, run.environ, "traces")
     metrics = otlp_target(settings, headers, run.environ, "metrics")
+    logs = otlp_target(settings, headers, run.environ, "logs") if settings.content_logs else None
     if settings.protocol == "grpc":
-        return _grpc(traces, metrics, timeout)
-    return _http(traces, metrics, timeout)
+        return _grpc(traces, metrics, logs, timeout)
+    return _http(traces, metrics, logs, timeout)
 
 
-def _http(traces: OtlpTarget, metrics: OtlpTarget, timeout: float) -> Exporters:
-    """Exporters sending spans to ``traces`` and metrics to ``metrics`` over OTLP/HTTP with
-    protobuf."""
+def _http(
+    traces: OtlpTarget, metrics: OtlpTarget, logs: OtlpTarget | None, timeout: float
+) -> Exporters:
+    """Exporters sending spans to ``traces``, metrics to ``metrics`` and log records to
+    ``logs``, if given, over OTLP/HTTP with protobuf."""
+    from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
@@ -92,17 +115,27 @@ def _http(traces: OtlpTarget, metrics: OtlpTarget, timeout: float) -> Exporters:
         OTLPMetricExporter(
             endpoint=metrics.endpoint, headers=dict(metrics.headers), timeout=timeout
         ),
+        OTLPLogExporter(endpoint=logs.endpoint, headers=dict(logs.headers), timeout=timeout)
+        if logs is not None
+        else None,
     )
 
 
-def _grpc(traces: OtlpTarget, metrics: OtlpTarget, timeout: float) -> Exporters:
-    """Exporters sending spans to ``traces`` and metrics to ``metrics`` over OTLP/gRPC."""
+def _grpc(
+    traces: OtlpTarget, metrics: OtlpTarget, logs: OtlpTarget | None, timeout: float
+) -> Exporters:
+    """Exporters sending spans to ``traces``, metrics to ``metrics`` and log records to
+    ``logs``, if given, over OTLP/gRPC."""
+    from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 
     return (
         OTLPSpanExporter(endpoint=traces.endpoint, headers=_lower(traces), timeout=timeout),
         OTLPMetricExporter(endpoint=metrics.endpoint, headers=_lower(metrics), timeout=timeout),
+        OTLPLogExporter(endpoint=logs.endpoint, headers=_lower(logs), timeout=timeout)
+        if logs is not None
+        else None,
     )
 
 

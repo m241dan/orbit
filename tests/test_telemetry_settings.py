@@ -18,7 +18,7 @@ from orbit.telemetry import (
     parse_headers,
     read_headers,
 )
-from orbit.telemetry.settings import Exporter
+from orbit.telemetry.settings import Exporter, collect_otlp_secrets
 
 
 def test_without_a_telemetry_table_telemetry_is_off() -> None:
@@ -29,6 +29,7 @@ def test_without_a_telemetry_table_telemetry_is_off() -> None:
     assert (settings.protocol, settings.file_max_mb, settings.file_keep) == ("http/protobuf", 50, 5)
     assert settings.metrics_interval_s == 60
     assert settings.service_name == "orbit"
+    assert (settings.content_logs, settings.log_field_kb) == (True, 128)
 
 
 def test_the_telemetry_table_sets_every_key() -> None:
@@ -41,6 +42,8 @@ def test_the_telemetry_table_sets_every_key() -> None:
         "file_keep": 3,
         "metrics_interval_s": 15,
         "service_name": "orbit-ci",
+        "content_logs": False,
+        "log_field_kb": 0,
     }
 
     assert load_telemetry({"telemetry": table}) == TelemetrySettings.model_validate(table)
@@ -57,6 +60,8 @@ def test_the_telemetry_table_sets_every_key() -> None:
         ({"metrics_interval_s": "x"}, "telemetry.metrics_interval_s"),
         ({"service_name": ""}, "telemetry.service_name"),
         ({"sampler": "always_on"}, "telemetry.sampler"),
+        ({"log_field_kb": -1}, "telemetry.log_field_kb"),
+        ({"content_logs": "yes"}, "telemetry.content_logs"),
     ],
 )
 def test_an_invalid_telemetry_setting_is_refused_naming_the_key(
@@ -105,7 +110,7 @@ def test_without_an_endpoint_the_exporter_chooses() -> None:
     assert otlp_target(TelemetrySettings(), {}, {}, "traces") == OtlpTarget(None, {})
 
 
-@pytest.mark.parametrize("signal", ["traces", "metrics"])
+@pytest.mark.parametrize("signal", ["traces", "metrics", "logs"])
 def test_over_http_the_signals_path_is_added_to_the_endpoint(signal: Signal) -> None:
     settings = TelemetrySettings(endpoint="http://collector:4318/")
 
@@ -114,7 +119,7 @@ def test_over_http_the_signals_path_is_added_to_the_endpoint(signal: Signal) -> 
     assert endpoint == f"http://collector:4318/v1/{signal}"
 
 
-@pytest.mark.parametrize("signal", ["traces", "metrics"])
+@pytest.mark.parametrize("signal", ["traces", "metrics", "logs"])
 def test_over_grpc_the_endpoint_is_used_as_it_is(signal: Signal) -> None:
     settings = TelemetrySettings(endpoint="collector:4317", protocol="grpc")
 
@@ -127,6 +132,7 @@ def test_the_environments_endpoint_overrides_the_configured_one() -> None:
 
     assert otlp_target(settings, {}, environ, "traces").endpoint == "http://env:4318/v1/traces"
     assert otlp_target(settings, {}, environ, "metrics").endpoint == "http://env:4318/v1/metrics"
+    assert otlp_target(settings, {}, environ, "logs").endpoint == "http://env:4318/v1/logs"
 
 
 ENVIRON = {
@@ -136,13 +142,19 @@ ENVIRON = {
     "OTEL_EXPORTER_OTLP_HEADERS": "x-team=env,x-key=env",
     "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-key=traces",
     "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "x-key=metrics",
+    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://logs:4318/records",
+    "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "x-key=logs",
 }
 """An environment setting every variable for each signal."""
 
 
 @pytest.mark.parametrize(
     ("signal", "endpoint"),
-    [("traces", "http://traces:4318/spans"), ("metrics", "http://metrics:4318/points")],
+    [
+        ("traces", "http://traces:4318/spans"),
+        ("metrics", "http://metrics:4318/points"),
+        ("logs", "http://logs:4318/records"),
+    ],
 )
 def test_the_environments_endpoint_for_the_signal_is_used_as_it_is(
     signal: Signal, endpoint: str
@@ -152,13 +164,22 @@ def test_the_environments_endpoint_for_the_signal_is_used_as_it_is(
     assert otlp_target(settings, {}, ENVIRON, signal).endpoint == endpoint
 
 
-@pytest.mark.parametrize("signal", ["traces", "metrics"])
+@pytest.mark.parametrize("signal", ["traces", "metrics", "logs"])
 def test_the_environments_headers_override_the_files_by_name(signal: Signal) -> None:
     from_file = {"x-team": "file", "x-file": "file", "x-key": "file"}
 
     headers = otlp_target(TelemetrySettings(), from_file, ENVIRON, signal).headers
 
     assert headers == {"x-team": "env", "x-file": "file", "x-key": signal}
+
+
+def test_every_header_value_otlp_sends_is_a_secret_of_its_own_kind() -> None:
+    from_file = {"x-file": "file-secret", "x-key": "overridden"}
+
+    secrets = collect_otlp_secrets(TelemetrySettings(), from_file, ENVIRON)
+
+    kinds = dict.fromkeys(["file-secret", "env", "traces", "metrics", "logs"], "otlp-header")
+    assert secrets == kinds
 
 
 def test_agents_send_their_telemetry_to_the_collector_orbits_goes_to() -> None:

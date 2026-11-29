@@ -16,10 +16,13 @@ from typing import Any, ClassVar
 
 import pytest
 from google.protobuf.json_format import Parse
+from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
 from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
     ExportMetricsServiceRequest,
 )
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+from opentelemetry.sdk._logs import ReadableLogRecord
+from opentelemetry.sdk._logs.export import LogRecordExporter, LogRecordExportResult
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import (
     InMemoryMetricReader,
@@ -387,15 +390,38 @@ def test_the_console_exporter_writes_spans_and_metrics_to_stderr(
     assert captured.out == ""
 
 
+def test_the_console_exporter_writes_no_log_records(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    telemetry = start_telemetry(TelemetrySettings(exporter="console"), _run(tmp_path))
+    with telemetry.span("orbit.task"):
+        telemetry.record("orbit.event", {"text": "hi"})
+    telemetry.close()
+
+    captured = capsys.readouterr()
+    assert '"name": "orbit.task"' in captured.err
+    assert "orbit.event" not in captured.err
+
+
 @dataclass
 class Received:
-    """What a collector received: each request's path and authorization header, and the spans'
-    and metrics' names."""
+    """What a collector received: each request's path and authorization header, the spans' and
+    metrics' names, and the log records' names and bodies."""
 
     paths: list[str] = field(default_factory=list)
     authorization: list[str | None] = field(default_factory=list)
     spans: list[str] = field(default_factory=list)
     metrics: list[str] = field(default_factory=list)
+    records: list[tuple[str, str]] = field(default_factory=list)
+
+    def logs(self, body: bytes) -> None:
+        """Keep the names and bodies of the log records in ``body``, an OTLP logs request."""
+        request = ExportLogsServiceRequest.FromString(body)
+        for resource in request.resource_logs:
+            for scope in resource.scope_logs:
+                self.records += [
+                    (record.event_name, record.body.string_value) for record in scope.log_records
+                ]
 
     def traces(self, body: bytes) -> None:
         """Keep the names of the spans in ``body``, an OTLP traces request."""
@@ -420,6 +446,8 @@ def _handler(received: Received) -> type[BaseHTTPRequestHandler]:
             received.authorization.append(self.headers.get("Authorization"))
             if self.path == "/v1/metrics":
                 received.metric_names(body)
+            elif self.path.endswith("logs"):
+                received.logs(body)
             else:
                 received.traces(body)
             self.send_response(200)
@@ -481,6 +509,58 @@ def test_otlp_sends_spans_and_metrics_to_the_collector_with_the_headers_files_he
     assert received.metrics == ["orbit.tasks"]
 
 
+def test_otlp_sends_log_records_to_the_collector_redacting_the_headers_values(
+    tmp_path: Path, collector: tuple[str, Received]
+) -> None:
+    url, received = collector
+    _write_headers(tmp_path)
+    settings = TelemetrySettings(exporter="otlp", endpoint=url, headers_file="otel-headers")
+    telemetry = start_telemetry(settings, _run(tmp_path))
+
+    telemetry.record("orbit.event", {"text": "sent Bearer abc", "key": "sk-ant-api03-x"})
+    telemetry.close()
+
+    assert "/v1/logs" in received.paths
+    assert received.authorization == ["Bearer abc"] * len(received.paths)
+    [(name, body)] = received.records
+    assert name == "orbit.event"
+    assert json.loads(body) == {
+        "text": "sent [redacted:otlp-header]",
+        "key": "[redacted:anthropic-key]",
+    }
+
+
+def test_the_environments_logs_endpoint_overrides_the_configured_one(
+    tmp_path: Path, collector: tuple[str, Received]
+) -> None:
+    url, received = collector
+    settings = TelemetrySettings(exporter="otlp", endpoint=url)
+    run = _run(tmp_path, {"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": f"{url}/custom/logs"})
+    telemetry = start_telemetry(settings, run)
+
+    telemetry.record("orbit.event", {"text": "hi"})
+    telemetry.close()
+
+    assert "/custom/logs" in received.paths
+    assert "/v1/logs" not in received.paths
+    assert received.records == [("orbit.event", '{"text": "hi"}')]
+
+
+def test_without_content_logs_otlp_sends_spans_but_no_log_records(
+    tmp_path: Path, collector: tuple[str, Received]
+) -> None:
+    url, received = collector
+    settings = TelemetrySettings(exporter="otlp", endpoint=url, content_logs=False)
+    telemetry = start_telemetry(settings, _run(tmp_path))
+    with telemetry.span("orbit.task"):
+        telemetry.record("orbit.event", {"text": "hi"})
+    telemetry.close()
+
+    assert received.spans == ["orbit.task"]
+    assert received.records == []
+    assert "/v1/logs" not in received.paths
+
+
 def test_the_environments_endpoint_overrides_the_configured_one(
     tmp_path: Path, collector: tuple[str, Received]
 ) -> None:
@@ -537,6 +617,23 @@ class Recorded(SpanExporter):
         return SpanExportResult.SUCCESS
 
 
+class RecordedLogs(LogRecordExporter):
+    """A stand-in for the gRPC log exporter, recording how it was made with the span
+    exporter's."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        Recorded.made.append(kwargs)
+
+    def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
+        return LogRecordExportResult.SUCCESS
+
+    def shutdown(self) -> None:
+        """Nothing to shut down."""
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        return True
+
+
 class RecordedMetrics(MetricExporter):
     """A stand-in for the gRPC metric exporter, recording how it was made with the span
     exporter's."""
@@ -563,6 +660,7 @@ def test_otlp_over_grpc_sends_lowercase_headers_to_the_endpoint_as_given(
     grpc = "opentelemetry.exporter.otlp.proto.grpc"
     monkeypatch.setattr(f"{grpc}.trace_exporter.OTLPSpanExporter", Recorded)
     monkeypatch.setattr(f"{grpc}.metric_exporter.OTLPMetricExporter", RecordedMetrics)
+    monkeypatch.setattr(f"{grpc}._log_exporter.OTLPLogExporter", RecordedLogs)
     Recorded.made = []
     _write_headers(tmp_path)
     settings = TelemetrySettings(
@@ -576,4 +674,4 @@ def test_otlp_over_grpc_sends_lowercase_headers_to_the_endpoint_as_given(
         "headers": {"authorization": "Bearer abc"},
         "timeout": 5.0,
     }
-    assert Recorded.made == [made, made]
+    assert Recorded.made == [made, made, made]

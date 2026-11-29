@@ -54,6 +54,10 @@
 # metrics_interval_s = 60
 # The name orbit goes by to the collector.
 # service_name = "orbit"
+# Whether orbit sends log records: the conversation, agents' work and commands, its own warnings.
+# content_logs = true
+# The longest text field, in KB, a log record keeps whole; 0 for unlimited.
+# log_field_kb = 128
 
 # [roles]
 # The model the role's agents run, an alias or a full id.

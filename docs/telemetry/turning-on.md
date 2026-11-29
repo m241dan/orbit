@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Turning telemetry on
-description: The extras that install the OpenTelemetry SDK, the user config's [telemetry] table, the headers file and the OTEL_EXPORTER_OTLP_* variables that override it.
+description: The extras that install the OpenTelemetry SDK, the user config's [telemetry] table with its log-record switch and field limit, the headers file and the OTEL_EXPORTER_OTLP_* variables that override it.
 covers:
   - pyproject.toml
   - src/orbit/telemetry/settings.py
@@ -39,12 +39,22 @@ file_max_mb = 50                  # the file exporter's files grow to this size 
 file_keep = 5                     # and this many are kept
 metrics_interval_s = 60           # metrics are exported this often, in seconds
 service_name = "orbit"            # the service.name spans and metrics are sent under
+content_logs = true               # whether log records are sent over OTLP
+log_field_kb = 128                # each text field in a log record is cut past this; 0 for none
 ```
 
-Over HTTP, orbit adds `/v1/traces` to `endpoint` for spans and `/v1/metrics` for metrics; over
-gRPC it's used as it is, such as `collector:4317`. An unknown key in `[telemetry]`, or a value it
-doesn't take, stops orbit with status 2 and a message naming the file and the key; a
-`metrics_interval_s` that isn't a whole number of seconds, at least 1, is one. The `"console"` and
+`content_logs` turns orbit's log records on or off: the conversation, agents' work and commands,
+and orbit's own warnings, each tied to the span it happened in; spans and metrics go as they would
+either way. Log records go only over OTLP (see [Exporters](exporters.md)). Each text field in a
+record longer than `log_field_kb` KB is cut to its first and last halves around `… N KB cut by
+orbit's log_field_kb …`, and secrets in it, the headers' values among them, are redacted (see
+[Redacting and cutting telemetry text](redaction.md)).
+
+Over HTTP, orbit adds `/v1/traces` to `endpoint` for spans, `/v1/metrics` for metrics and
+`/v1/logs` for log records; over gRPC it's used as it is, such as `collector:4317`. An unknown key
+in `[telemetry]`, or a value it doesn't take, stops orbit with status 2 and a message naming the
+file and the key; a `metrics_interval_s` that isn't a whole number of seconds, at least 1, is one,
+as is a negative `log_field_kb`. The `"console"` and
 `"file"` exporters are in [Exporters](exporters.md).
 
 ## The headers file
@@ -57,11 +67,13 @@ with status 2 and `run chmod 600 <path>`. The headers are never passed to agents
 
 ## The environment
 
-The standard variables override the configuration: `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` for spans
-and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` for metrics, each used as it is, or else
-`OTEL_EXPORTER_OTLP_ENDPOINT`, a base URL, for `endpoint`; and `OTEL_EXPORTER_OTLP_HEADERS` and
-then `OTEL_EXPORTER_OTLP_TRACES_HEADERS` for spans or `OTEL_EXPORTER_OTLP_METRICS_HEADERS` for
-metrics (`name=value` pairs separated by commas) over the headers file's, header by header.
+The standard variables override the configuration: `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` for spans,
+`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` for metrics and `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` for log
+records, each used as it is, or else `OTEL_EXPORTER_OTLP_ENDPOINT`, a base URL, for `endpoint`;
+and `OTEL_EXPORTER_OTLP_HEADERS` and then `OTEL_EXPORTER_OTLP_TRACES_HEADERS` for spans,
+`OTEL_EXPORTER_OTLP_METRICS_HEADERS` for metrics or `OTEL_EXPORTER_OTLP_LOGS_HEADERS` for log
+records (`name=value` pairs separated by commas) over the headers file's, header by header.
 
-The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md) records the
+The [telemetry pipeline plan](../plans/00021-feature-telemetry-pipeline.md) and the
+[agent-analysis telemetry plan](../plans/00058-feature-agent-analysis-telemetry.md) record the
 requirements.
