@@ -167,6 +167,26 @@ def test_check_exits_2_for_a_batch_file_it_cannot_read(tmp_path: Path) -> None:
     assert "Can't read the batch file" in result.output
 
 
+def test_check_exits_2_for_a_batch_file_that_is_not_text(tmp_path: Path) -> None:
+    (tmp_path / "batch.toml").write_bytes(b"\xff\xfe")
+
+    result = _batch("check", str(tmp_path / "batch.toml"))
+
+    assert result.exit_code == 2
+    assert f"Can't read the batch file {tmp_path / 'batch.toml'}" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_check_refuses_a_repository_list_that_is_not_text(tmp_path: Path) -> None:
+    (tmp_path / "batch.toml").write_text(BATCH_TEMPLATE)
+    (tmp_path / "repos.txt").write_bytes(b"\xff\xfe")
+
+    result = _batch("check", str(tmp_path / "batch.toml"))
+
+    assert result.exit_code == 1
+    assert f"error: Can't read the repository list {tmp_path / 'repos.txt'}" in result.output
+
+
 def test_path_facts_tell_a_repository_by_its_top_level_and_fingerprint(tmp_path: Path) -> None:
     root = _repository(tmp_path / "project")
     (root / "sub").mkdir()

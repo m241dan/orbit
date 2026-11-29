@@ -99,5 +99,6 @@ overwrite an existing batch file, exiting with status 1 and saying so.
 
 `orbit batch check <file>` reads the batch file and its repository list, and prints each problem
 on its own line, `error:` or `warning:` first. It exits with status 0 when there are no errors
-(warnings are allowed), 1 when there are, including a repository list it can't read, and 2 when
-the batch file can't be read or isn't TOML. It contacts no server.
+(warnings are allowed), 1 when there are, including a repository list it can't read or that
+isn't text, and 2 when the batch file can't be read, isn't text or isn't TOML. It
+contacts no server.

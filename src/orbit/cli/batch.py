@@ -170,7 +170,11 @@ def _read_checked_spec(file: Path) -> BatchSpec:
     """The batch the batch file ``file`` describes, checked with its repository list on this
     machine, each problem printed on its own line. Exits as :func:`check` says if it can't be
     read or has errors."""
-    with _exit_on(OSError, message=lambda exc: f"Can't read the batch file {file}: {exc}"):
+    with _exit_on(
+        OSError,
+        UnicodeDecodeError,
+        message=lambda exc: f"Can't read the batch file {file}: {exc}",
+    ):
         text = file.read_text()
     spec = _read_spec(file, text)
     facts = {path: read_path_facts(path) for path in list_named_paths(spec)}
@@ -218,7 +222,7 @@ def _read_spec(file: Path, text: str) -> BatchSpec:
     list_file = file.parent / Path(repos_path).expanduser()
     try:
         repos_text = list_file.read_text()
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         unreadable = f"Can't read the repository list {list_file}: {exc}"
         _refuse(BatchFileError(kind="invalid", problems=(_make_error(unreadable),)))
     spec = parse_batch_file(text, repos_text)
