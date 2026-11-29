@@ -547,6 +547,30 @@ async def test_a_clone_carried_on_as_its_batch_stops_is_queued_and_starts_once_r
     assert message(0) in source.launchers["three.git"].launches[0].prompt
 
 
+async def test_resuming_while_a_clone_runs_leaves_it_cloning_and_clones_once() -> None:
+    url = "https://example.com/three.git"
+    source = AgentSource()
+    source.clone_gate = asyncio.Event()
+    running = Running(source)
+    await running.begin()
+    await running.start(spec(url))
+    await running.until(lambda batch: states(batch) == ["cloning"])
+    await running.ask(StopBatch(name="bug-sweep"))
+
+    await running.ask(ResumeBatch(name="bug-sweep"))
+    resumed = running.store.kept["bug-sweep"]
+    source.clone_gate.set()
+    batch = await running.until(lambda batch: states(batch) == ["running"])
+    await asyncio.wait_for(launched(source.launchers["three.git"]), 5)
+    await quiet_within(0.5)
+    await running.close()
+
+    assert (resumed.state, states(resumed)) == ("running", ["cloning"])
+    assert source.cloning == [url]
+    assert batch.repos[0].workspace_id == "three.git"
+    assert len(source.launchers["three.git"].launches) == 1
+
+
 async def test_a_served_repository_carried_on_as_its_batch_stops_stays_running() -> None:
     host, launcher = batch_host("one")
     store = FakeBatchStore(kept(repo("/src/one", "stuck", "one", SWITCHED), state="stopped"))
