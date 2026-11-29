@@ -13,10 +13,10 @@ from dataclasses import dataclass
 from typing import assert_never
 
 from orbit.agent.application.command_trace import CommandScope
+from orbit.agent.domain.agents import attribute_task
 from orbit.protocol import (
     CONNECTION_EVENTS,
     INTERNAL,
-    PLAN_TASK,
     CommandEnvelope,
     ErrorOccurred,
     Event,
@@ -60,7 +60,7 @@ def _describe_agent(agent: AgentFacts | None) -> dict[str, AttributeValue | None
     if agent is None:
         return {}
     return {
-        "orbit.task.id": None if agent.task_id == PLAN_TASK else agent.task_id,
+        "orbit.task.id": attribute_task(agent.task_id),
         "orbit.role": agent.role,
         "orbit.runtime": agent.runtime,
     }

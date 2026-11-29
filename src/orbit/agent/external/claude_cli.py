@@ -23,7 +23,7 @@ from typing import Any, get_args
 from urllib.parse import quote
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
-from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.agents import Agent, attribute_task
 from orbit.agent.domain.runtimes import Capabilities, Failure, starting_with
 from orbit.agent.domain.tools import orbit_tool_grant
 from orbit.agent.domain.usage_limits import claude_failure
@@ -38,7 +38,6 @@ from orbit.agent.external.cli_turns import (
 )
 from orbit.protocol import (
     AGENT_FAILED,
-    PLAN_TASK,
     AssistantMessage,
     Effort,
     ErrorOccurred,
@@ -259,7 +258,8 @@ def agent_resource(launch: AgentLaunch) -> dict[str, str]:
     """The attributes describing ``launch``'s agent in its telemetry: its task's id, unless it's
     the planner, which has none, its own id, its role and its workspace's id."""
     agent = launch.agent
-    task = {} if agent.task_id == PLAN_TASK else {"orbit.task.id": agent.task_id}
+    task_id = attribute_task(agent.task_id)
+    task = {} if task_id is None else {"orbit.task.id": task_id}
     return {
         **task,
         "orbit.agent.id": agent.id,

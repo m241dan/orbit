@@ -4,6 +4,8 @@ import itertools
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from orbit.protocol import PLAN_TASK
+
 
 @dataclass(frozen=True)
 class Agent:
@@ -19,6 +21,12 @@ class Agent:
     task_id: str
     token: str
     tab: str | None = None
+
+
+def attribute_task(task_id: str) -> str | None:
+    """The task id ``task_id`` to attribute an agent's telemetry to, unless it's the planner's
+    ``plan``, which is no task."""
+    return None if task_id == PLAN_TASK else task_id
 
 
 class AgentRegistry:

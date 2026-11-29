@@ -20,6 +20,7 @@ verbs = [
     "ask",
     "attach",
     "attempt",
+    "attribute",
     "authorize",
     "await",
     "batch",

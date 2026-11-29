@@ -2,7 +2,8 @@ import itertools
 
 import pytest
 
-from orbit.agent.domain.agents import AgentRegistry
+from orbit.agent.domain.agents import AgentRegistry, attribute_task
+from orbit.protocol import PLAN_TASK
 
 
 def registry() -> AgentRegistry:
@@ -61,3 +62,11 @@ def test_a_repeated_token_is_rejected() -> None:
     agents.register("coder", task_id="1")
     with pytest.raises(RuntimeError):
         agents.register("coder", task_id="2")
+
+
+def test_the_planners_task_is_attributed_to_no_task() -> None:
+    assert attribute_task(PLAN_TASK) is None
+
+
+def test_an_ordinary_task_is_attributed_to_itself() -> None:
+    assert attribute_task("7") == "7"
