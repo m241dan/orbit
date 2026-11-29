@@ -252,6 +252,7 @@ def handing_off(store: FakeStore, hub: WorkspaceHost | None = None) -> Running:
 
 DONE = TaskState(id="1", task=TaskSpec(prompt="Add one."), status="completed")
 UNLANDED = TaskMerged(task_id="1", result="conflict", detail=CONFLICT.detail)
+REBASED = TaskMerged(task_id="1", result="rebased", detail="The work is on orbit/coder.")
 
 
 async def test_a_hub_task_whose_landing_failed_while_the_runner_was_down_counts_failed() -> None:
@@ -269,6 +270,28 @@ async def test_a_hub_task_whose_failed_landing_is_older_than_the_transcript_coun
     conflicted = DONE.model_copy(update={"merge": "conflict"})
     later = [Notice(message=f"Note {each}.") for each in range(TRANSCRIPT_LENGTH)]
     running = handing_off(saved_hub(conflicted, UNLANDED, *later))
+
+    await running.begin()
+    batch = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed > 0)
+    await running.close()
+
+    assert batch.handoffs == HandoffCounts(failed=1)
+
+
+async def test_a_hub_task_whose_work_was_left_rebased_off_the_base_counts_failed() -> None:
+    rebased = DONE.model_copy(update={"merge": "rebased"})
+    later = [Notice(message=f"Note {each}.") for each in range(TRANSCRIPT_LENGTH)]
+    running = handing_off(saved_hub(rebased, REBASED, *later))
+
+    await running.begin()
+    batch = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed > 0)
+    await running.close()
+
+    assert batch.handoffs == HandoffCounts(failed=1)
+
+
+async def test_a_hub_task_whose_logged_merge_left_it_rebased_counts_failed() -> None:
+    running = handing_off(saved_hub(DONE, REBASED))
 
     await running.begin()
     batch = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed > 0)

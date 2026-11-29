@@ -8,7 +8,6 @@ from orbit.agent.domain.batches import (
     end_handing_off,
     fill_handoff,
     is_hub_needed,
-    is_unlanded,
     is_unmerged,
     queue_handoff,
     queue_stage_handoff,
@@ -187,7 +186,7 @@ def test_a_completed_hub_task_whose_merge_did_not_land_failed() -> None:
     ("merge", "outcome"),
     [
         ("merged", "landed"),
-        ("rebased", "landed"),
+        ("rebased", "failed"),
         ("conflict", "failed"),
         ("blocked", "failed"),
         ("detached", "failed"),
@@ -236,22 +235,6 @@ def test_a_hub_task_whose_work_waits_to_merge_settles_only_if_it_failed(
     status: TaskStatus, unlanded: tuple[str, ...], outcome: str | None
 ) -> None:
     assert settle_hub_task(task("t1", status), unlanded, {"t1"}) == outcome
-
-
-@pytest.mark.parametrize(
-    ("result", "unlanded"),
-    [
-        ("merged", False),
-        ("rebased", False),
-        ("conflict", True),
-        ("blocked", True),
-        ("detached", True),
-    ],
-)
-def test_a_merge_is_unlanded_unless_it_merged_or_rebased(
-    result: MergeResult, unlanded: bool
-) -> None:
-    assert is_unlanded(TaskMerged(task_id="t1", result=result)) is unlanded
 
 
 def test_settling_counts_the_ended_tasks_handed_off_and_forgets_them() -> None:

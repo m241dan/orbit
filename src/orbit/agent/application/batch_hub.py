@@ -17,7 +17,6 @@ from orbit.agent.domain.batches import (
     find_served,
     find_workspace,
     is_hub_needed,
-    is_unlanded,
     is_unmerged,
     refuse_handoff,
     settle_handoffs,
@@ -115,7 +114,6 @@ class Hub:
         self._waiting: dict[str, str] = {}  # Batches waiting for their hub, by its workspace.
         self._jobs: KeyedJobs[str, _Reached] = KeyedJobs(self._end_job)
         self._freed: set[str] = set()  # Freed while their job was in flight, maybe left waiting.
-        self._unlanded: set[tuple[str, str]] = set()  # Hub tasks merged without landing.
         self._unmerged: set[tuple[str, str]] = set()  # Hub tasks whose work isn't on the base.
         self._held: dict[_Place, frozenset[str]] = {}  # Hub tasks whose work waits to merge.
         self._unread: set[str] = set()  # Batches whose hub transcript couldn't be read.
@@ -168,20 +166,16 @@ class Hub:
         self._forget_merges(workspace_id, released)
 
     def _note_merge(self, workspace_id: str, merge: TaskMerged) -> None:
-        """Note whether ``merge``, of a task in the hub served as ``workspace_id``, landed, and
-        whether its work is on the base."""
-        merged = (workspace_id, merge.task_id)
+        """Note whether ``merge``, of a task in the hub served as ``workspace_id``, left its work
+        on the base."""
         self._forget_merges(workspace_id, (merge.task_id,))
-        if is_unlanded(merge):
-            self._unlanded.add(merged)
         if is_unmerged(merge):
-            self._unmerged.add(merged)
+            self._unmerged.add((workspace_id, merge.task_id))
 
     def _forget_merges(self, workspace_id: str, task_ids: Collection[str]) -> None:
         """Forget the merges noted of the tasks ``task_ids`` in the hub served as
         ``workspace_id``."""
         forgotten = {(workspace_id, task_id) for task_id in task_ids}
-        self._unlanded -= forgotten
         self._unmerged -= forgotten
 
     def free(self, workspace_id: str) -> None:
@@ -359,7 +353,7 @@ class Hub:
         unlanded = (
             None
             if name in self._unread
-            else {task_id for each, task_id in self._unlanded if each == workspace_id}
+            else {task_id for each, task_id in self._unmerged if each == workspace_id}
         )
         waiting = self._held.get(place, frozenset())
         change = partial(settle_handoffs, tasks=tasks, unlanded=unlanded, waiting=waiting)

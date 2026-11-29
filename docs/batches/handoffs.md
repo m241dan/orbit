@@ -60,9 +60,11 @@ dropped and counted failed.
 The runner notes each task it added (`handoff_tasks`) and learns how it ends from the hub
 session's task events (`TaskChanged`, `TasksChanged` and `TaskMerged`), and from the tasks in the
 session's snapshot each time it opens it, so a task that ended while the server was down is
-counted too (`settle_handoffs`, `settle_hub_task`). A task that completes counts as landed; one
-that gave up, failed verification, ended in an error or was cancelled, or whose merge didn't land
-(`conflict`, `blocked` or `detached`), counts as failed. A failed one shows so in the hub as any
+counted too (`settle_handoffs`, `settle_hub_task`). A task that completes counts as landed once
+its work is merged; one that gave up, failed verification, ended in an error or was cancelled, or
+whose merge left its work off the base (`is_unmerged`: `conflict`, `blocked`, `detached`, or
+`rebased`, as when the base kept moving and the work was left on the task's branch), counts as
+failed. A failed one shows so in the hub as any
 task does; the repository it came from isn't affected.
 
 A task that completes while a named set holds the hub's merges (see
@@ -75,9 +77,11 @@ its recheck after the rebase failed. The hub tells each piece's `TaskMerged` bef
 stops listing that piece, so every piece of stacked work that fails to land counts failed.
 
 As the runner opens the hub's session, a completed task in its snapshot that no longer waits is
-counted by its own `merge`, what came of merging its work last (`settle_completed`), so a
-landing that failed while the runner wasn't listening counts failed, however long ago its
-`TaskMerged` was logged. A completed task whose `merge` says nothing, such as one saved before
+counted by its own `merge`, what came of merging its work last (`settle_completed`), by the same
+rule as the held release: landed only if it's `merged`, and failed otherwise, `rebased` included.
+So a landing that failed while the runner wasn't listening counts failed, however long ago its
+`TaskMerged` was logged, as does held work whose recheck after the rebase failed before the
+runner heard the hub's state stop listing it. A completed task whose `merge` says nothing, such as one saved before
 tasks kept it, is counted by the merges the snapshot's transcript logged. While that transcript
 couldn't be read (the snapshot's `transcript_unread`), such a task isn't counted: it stays in
 `handoff_tasks`, and the runner opens the hub's session again after a wait, until it's read.

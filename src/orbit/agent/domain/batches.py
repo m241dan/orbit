@@ -95,9 +95,6 @@ type HandoffOutcome = Literal["landed", "failed"]
 type HubOpening = Literal["opened", "unopened"]
 """Whether a batch's hub session has been opened since the runner started, or not."""
 
-_UNLANDED: frozenset[str] = frozenset({"conflict", "blocked", "detached"})
-"""What came of merging a task's commit when its work didn't land."""
-
 _FAILED: frozenset[TaskStatus] = frozenset({"gave_up", "unverified", "error", "cancelled"})
 """The statuses of a task that ended without its work done."""
 
@@ -1066,11 +1063,11 @@ def settle_hub_task(
 
 def settle_completed(task: TaskState, unlanded: Collection[str] | None) -> HandoffOutcome | None:
     """How the hub's ``task``, completed, ended as its work merged or didn't: as its own
-    ``merge`` says, failed if that didn't land, once it was merged; else as :func:`settle_merge`
-    tells, given the tasks ``unlanded``, or not yet, when which those are isn't known, as when
-    the hub session's events couldn't be read."""
+    ``merge`` says, once it was merged, landed only if that ``merged``, as :func:`is_unmerged`
+    holds; else as :func:`settle_merge` tells, given the tasks ``unlanded``, or not yet, when
+    which those are isn't known, as when the hub session's events couldn't be read."""
     if task.merge is not None:
-        return "failed" if task.merge in _UNLANDED else "landed"
+        return "landed" if task.merge == "merged" else "failed"
     if unlanded is None:
         return None
     return settle_merge(task.id, unlanded)
@@ -1078,19 +1075,15 @@ def settle_completed(task: TaskState, unlanded: Collection[str] | None) -> Hando
 
 def settle_merge(task_id: str, unlanded: Collection[str]) -> HandoffOutcome:
     """How the hub's task ``task_id``, completed, ended as its work merged or didn't: failed
-    if it's among the tasks ``unlanded``, whose merge didn't land, and landed otherwise."""
+    if it's among the tasks ``unlanded``, whose merge left its work off the base, as
+    :func:`is_unmerged` says, and landed otherwise."""
     return "failed" if task_id in unlanded else "landed"
-
-
-def is_unlanded(merge: TaskMerged) -> bool:
-    """Whether ``merge`` says its task's work didn't land."""
-    return merge.result in _UNLANDED
 
 
 def is_unmerged(merge: TaskMerged) -> bool:
     """Whether ``merge`` says its task's work isn't on the base: it didn't land, or was replayed
-    on top, ``rebased``, but not merged, as work waiting for merges to resume is when the base
-    kept moving or its recheck failed."""
+    on top, ``rebased``, but not merged, as when the base kept moving or the recheck of work
+    waiting for merges to resume failed, leaving the work on the task's branch."""
     return merge.result != "merged"
 
 
