@@ -40,6 +40,7 @@ from orbit.protocol.batches import (
     BatchSpec,
     BatchState,
     BatchSummary,
+    BatchUpdate,
     RepoProgress,
     RepoState,
     StageSpec,
@@ -90,6 +91,15 @@ _OUTCOMES: Mapping[AutoOutcome, str] = {
 """The words for each way auto stops short of a stage's goal."""
 
 
+@dataclass(frozen=True)
+class StartedBatch:
+    """The ``batch`` a start keeps and, if it updated the batch of its name, the ``update``
+    counting what that did."""
+
+    batch: BatchSummary
+    update: BatchUpdate | None = None
+
+
 def check_batch_path(path: str, *, absolute: bool) -> None:
     """Refuse a batch naming the repository or hub at ``path`` as ``invalid`` unless it's
     ``absolute``."""
@@ -102,7 +112,7 @@ def start_batch(
     kept: Sequence[BatchSummary],
     facts: Mapping[str, PathFacts],
     starting: Collection[str] = (),
-) -> BatchSummary:
+) -> StartedBatch:
     """The batch ``spec`` starts, beside the batches ``kept``: running, with each repository
     queued at its first stage, but for one a batch among ``kept`` not finished (running or
     stopped) lists already, as the same entry or the same repository, as
@@ -122,7 +132,7 @@ def start_batch(
     _check_spec(spec, facts)
     batch = next((each for each in kept if each.name == spec.name), None)
     if batch is None:
-        return _start_new(spec, kept, facts)
+        return StartedBatch(_start_new(spec, kept, facts))
     others = tuple(each for each in kept if each.name != spec.name)
     return update_batch(batch, spec, others, facts, starting)
 
@@ -158,7 +168,7 @@ def update_batch(
     others: Sequence[BatchSummary],
     facts: Mapping[str, PathFacts],
     starting: Collection[str],
-) -> BatchSummary:
+) -> StartedBatch:
     """``batch`` once started again as ``spec``, of its name, says, beside the batches
     ``others``, given the ``facts`` of every path they, it and ``spec`` name.
     Its repositories stay, in their order, but those ``spec`` doesn't list that are queued, not
@@ -168,7 +178,9 @@ def update_batch(
     takes ``spec``'s ``parallel``, ``hub`` and stages, whose text reaches each repository at
     the stages it hasn't started; one done goes back to queued at the first stage added. It
     stays stopped if it was, and is finished or running again as :func:`put_repo` settles it.
-    Its spec's repositories are those it holds.
+    Its spec's repositories are those it holds. The update counts the entries appended, the
+    repositories dropped, and those kept though ``spec`` lists them under no entry, as
+    :func:`is_same_entry` tells.
 
     Raises :class:`Refused`, coded ``invalid``, if a repository has passed a stage and
     ``spec``'s stages remove or reorder its stages rather than only add more at the end.
@@ -180,12 +192,36 @@ def update_batch(
     lacking = tuple(entry for entry in updated.repos if find_repo(batch, entry) is None)
     repos = (*held, *_queue_new(lacking, taken, facts))
     entries = tuple(repo.repo for repo in repos)
-    return BatchSummary(
+    summary = BatchSummary(
         name=batch.name,
         spec=updated.model_copy(update={"repos": entries}),
         state=_settle_repos(batch.state, repos),
         repos=repos,
     )
+    return StartedBatch(summary, _count_update(batch, held, lacking, updated, facts))
+
+
+def _count_update(
+    batch: BatchSummary,
+    held: Sequence[RepoProgress],
+    lacking: Sequence[str],
+    spec: BatchSpec,
+    facts: Mapping[str, PathFacts],
+) -> BatchUpdate:
+    """What updating ``batch`` to ``spec`` did, holding the repositories ``held`` and appending
+    the entries ``lacking``, as :func:`update_batch` counts it, given the ``facts`` of every
+    path they name."""
+    return BatchUpdate(
+        added=len(lacking),
+        dropped=len(batch.repos) - len(held),
+        kept=sum(1 for repo in held if not _is_listed(repo.repo, spec.repos, facts)),
+    )
+
+
+def _is_listed(entry: str, entries: Sequence[str], facts: Mapping[str, PathFacts]) -> bool:
+    """Whether one of ``entries`` is the repository ``entry``, as :func:`is_same_entry` tells,
+    given the ``facts`` of every path among them."""
+    return any(is_same_entry(entry, other, facts) for other in entries)
 
 
 def _hold_repos(

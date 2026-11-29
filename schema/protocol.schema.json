@@ -730,6 +730,33 @@
       "title": "BatchSummary",
       "type": "object"
     },
+    "BatchUpdate": {
+      "description": "What starting a batch kept already did to it: ``added`` repositories appended,\n``dropped`` ones dropped, and ``kept`` ones kept though the new list no longer names them,\nas they had started.",
+      "properties": {
+        "added": {
+          "minimum": 0,
+          "title": "Added",
+          "type": "integer"
+        },
+        "dropped": {
+          "minimum": 0,
+          "title": "Dropped",
+          "type": "integer"
+        },
+        "kept": {
+          "minimum": 0,
+          "title": "Kept",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added",
+        "dropped",
+        "kept"
+      ],
+      "title": "BatchUpdate",
+      "type": "object"
+    },
     "BatchesChanged": {
       "description": "Every batch the server keeps, in the order they were started; sent whole whenever one\nchanges. A control-plane event, sent to every connection welcomed and never logged.",
       "properties": {
@@ -879,8 +906,19 @@
       "type": "object"
     },
     "CommandAccepted": {
-      "description": "Command ``command_id`` was accepted, with the ``disposition`` that says what came of it:\nhandled, the events its handling published coming before, or queued to run once this orbit\nowns the repository; an older peer says nothing of it, handled.",
+      "description": "Command ``command_id`` was accepted, with the ``disposition`` that says what came of it:\nhandled, the events its handling published coming before, or queued to run once this orbit\nowns the repository; an older peer says nothing of it, handled. For a ``StartBatch`` that\nupdated the batch of its name, ``batch_update`` counts what the update did; none for one\nthat started a new batch, any other command, and an older peer.",
       "properties": {
+        "batch_update": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BatchUpdate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "command_id": {
           "title": "Command Id",
           "type": "string"
@@ -3575,7 +3613,7 @@
       "type": "object"
     },
     "StartBatch": {
-      "description": "Start the batch ``spec`` describes, its repository list's entries paths on the server's\nhost or URLs. A control-plane command: its envelope's ``workspace`` is ``null``, and it may\ncome before ``Attach``; a local orbit refuses it with ``invalid``.\n\nRefused with ``invalid``, giving the first error's message, for a spec that breaks a batch\nfile's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``\nat its first stage but for one in another batch not finished, ``failed`` ``in batch\n<name>``, and ``BatchesChanged`` follows. For a name a batch has already, that batch is\nupdated instead: entries it lacks are appended, those the spec lacks dropped while still\nqueued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has\npassed a stage, stages may only be added at the end, else it's refused with ``invalid``.",
+      "description": "Start the batch ``spec`` describes, its repository list's entries paths on the server's\nhost or URLs. A control-plane command: its envelope's ``workspace`` is ``null``, and it may\ncome before ``Attach``; a local orbit refuses it with ``invalid``.\n\nRefused with ``invalid``, giving the first error's message, for a spec that breaks a batch\nfile's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``\nat its first stage but for one in another batch not finished, ``failed`` ``in batch\n<name>``, and ``BatchesChanged`` follows. For a name a batch has already, that batch is\nupdated instead: entries it lacks are appended, those the spec lacks dropped while still\nqueued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has\npassed a stage, stages may only be added at the end, else it's refused with ``invalid``.\nIts ``CommandAccepted`` then counts, in ``batch_update``, the entries appended, those\ndropped, and those kept though the spec lacks them, as they had started.",
       "properties": {
         "spec": {
           "$ref": "#/$defs/BatchSpec"

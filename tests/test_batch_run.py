@@ -12,7 +12,6 @@ from orbit.headless.batch_progress import (
     Failed,
     Finished,
     Started,
-    Updated,
 )
 from orbit.headless.batch_run import (
     change_batch,
@@ -38,7 +37,7 @@ from orbit.protocol import (
     TokenRefused,
     Welcome,
 )
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchSummary, BatchUpdate
 from tests.batch_fakes import progress, spec, summary
 from tests.overview_fakes import FakeConnection, catalog, refusing
 
@@ -183,22 +182,25 @@ async def test_a_batch_started_and_followed_says_each_change_until_it_finishes()
     ]
 
 
-async def test_a_batch_kept_already_is_updated_counting_what_it_gained() -> None:
+async def test_a_batch_kept_already_is_updated_as_the_server_counted() -> None:
     updated = summary("bug-sweep", progress("/code/one"), progress("/code/two"))
+    counts = BatchUpdate(added=1, dropped=0, kept=0)
     connection = FakeConnection({Hello: greeting_with_batches})
     connection.answers[StartBatch] = lambda command_id: (
         changed(updated),
-        CommandAccepted(command_id=command_id),
+        CommandAccepted(command_id=command_id, batch_update=counts),
     )
     outcome = await start_batch(connection, connection, CLIENT, spec())
-    assert outcome == Updated(added=1, dropped=0, kept=0)
+    assert outcome == counts
 
 
 async def test_a_batch_kept_already_and_followed_says_it_was_updated() -> None:
     connection = FakeConnection({Hello: greeting_with_batches})
     connection.answers[StartBatch] = lambda command_id: (
         changed(RUNNING),
-        CommandAccepted(command_id=command_id),
+        CommandAccepted(
+            command_id=command_id, batch_update=BatchUpdate(added=0, dropped=0, kept=0)
+        ),
         changed(FINISHED),
     )
     lines: list[str] = []
@@ -206,6 +208,25 @@ async def test_a_batch_kept_already_and_followed_says_it_was_updated() -> None:
     assert outcome == Finished()
     assert lines[0] == (
         "Updated batch bug-sweep: 0 added, 0 dropped, 0 kept though removed (already started)."
+    )
+
+
+async def test_a_batch_changed_between_greeting_and_start_says_the_counts_the_server_sent() -> None:
+    meanwhile = summary("bug-sweep", progress("/code/one"), progress("/code/three"))
+    updated = summary("bug-sweep", progress("/code/one"), progress("/code/three"), progress("/x"))
+    counts = BatchUpdate(added=1, dropped=0, kept=1)
+    connection = FakeConnection({Hello: greeting_with_batches})
+    connection.answers[StartBatch] = lambda command_id: (
+        changed(meanwhile),
+        changed(updated),
+        CommandAccepted(command_id=command_id, batch_update=counts),
+        changed(FINISHED),
+    )
+    lines: list[str] = []
+    outcome = await start_and_follow(connection, connection, CLIENT, spec(), lines.append)
+    assert outcome == Finished()
+    assert lines[0] == (
+        "Updated batch bug-sweep: 1 added, 0 dropped, 1 kept though removed (already started)."
     )
 
 

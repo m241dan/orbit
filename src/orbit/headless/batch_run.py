@@ -15,13 +15,12 @@ from orbit.headless.batch_progress import (
     Finished,
     Item,
     Started,
-    Updated,
     pick_answer,
     pick_catalog,
     pick_change,
     pick_item,
     pick_start,
-    tell_start_outcome,
+    pick_start_answer,
     word_accepted,
 )
 from orbit.headless.batch_status import (
@@ -45,35 +44,24 @@ from orbit.protocol import (
     StartBatch,
     StopBatch,
 )
-from orbit.protocol.batches import BatchSpec, BatchSummary
+from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate
 
 
 async def start_batch(
     connection: Connection, link: Link | None, client: str, spec: BatchSpec
-) -> Started | Updated | Failed:
+) -> Started | BatchUpdate | Failed:
     """Whether the control plane ``connection`` reaches, told how its ``link`` stands, if it has
     one, accepted the batch ``spec``, greeting it as ``client``, starting it or updating the
-    one of its name, as :func:`tell_start_outcome` says, or why not."""
+    one of its name, as :func:`pick_start_answer` says, or why not."""
 
-    async def ask(items: asyncio.Queue[Item]) -> Started | Updated | Failed:
-        return await _start(connection, items, spec)
+    async def ask(items: asyncio.Queue[Item]) -> Started | BatchUpdate | Failed:
+        greeted = await _wait_for(items, pick_catalog)
+        if isinstance(greeted, Failed):
+            return greeted
+        await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
+        return await _wait_for(items, pick_start_answer)
 
     return await _exchange(connection, link, client, ask)
-
-
-async def _start(
-    connection: Connection, items: asyncio.Queue[Item], spec: BatchSpec
-) -> Started | Updated | Failed:
-    """What came of sending the batch ``spec`` once ``connection`` greets it, as
-    :func:`tell_start_outcome` says of the batch of its name before and after, or why it failed."""
-    greeted = await _wait_for(items, pick_catalog)
-    if isinstance(greeted, Failed):
-        return greeted
-    await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
-    after = await _wait_for_start(items, spec.name)
-    if isinstance(after, Failed):
-        return after
-    return tell_start_outcome(find_batch(greeted.batches, spec.name), after, spec)
 
 
 async def change_batch(
@@ -132,28 +120,32 @@ async def start_and_follow(
         greeted = await _wait_for(items, pick_catalog)
         if isinstance(greeted, Failed):
             return greeted
-        before = find_batch(greeted.batches, spec.name)
         await connection.send(CommandEnvelope(command_id=START_ID, payload=StartBatch(spec=spec)))
         started = await _wait_for_start(items, spec.name)
         if isinstance(started, Failed):
             return started
-        say(word_accepted(spec, tell_start_outcome(before, started, spec)))
-        return await follow(items, spec.name, started, say)
+        outcome, last = started
+        say(word_accepted(spec, outcome))
+        return await follow(items, spec.name, last, say)
 
     return await _exchange(connection, link, client, ask)
 
 
-async def _wait_for_start(items: asyncio.Queue[Item], name: str) -> BatchSummary | Failed | None:
-    """The batch ``name`` as the last change told in ``items`` before the control plane accepted
-    it lists it, none if none did, or why it was refused, the link or the events ending first."""
+async def _wait_for_start(
+    items: asyncio.Queue[Item], name: str
+) -> tuple[Started | BatchUpdate, BatchSummary | None] | Failed:
+    """What the control plane answered to starting the batch ``name``, as
+    :func:`pick_start_answer` says, with the batch as the last change told in ``items`` before
+    it lists it, none if none did; or why it was refused, the link or the events ending
+    first."""
     last: BatchSummary | None = None
     while True:
-        picked: Started | BatchSummary | Failed = await _wait_for(
+        picked: Started | BatchUpdate | BatchSummary | Failed = await _wait_for(
             items, partial(pick_start, name=name)
         )
         match picked:
-            case Started():
-                return last
+            case Started() | BatchUpdate():
+                return picked, last
             case Failed():
                 return picked
             case _:

@@ -83,9 +83,10 @@ hands it to). The file is checked as for a new batch, and then:
 The batch's spec lists the repositories it holds afterwards, those kept though removed included.
 The store keeps the updated record and `BatchesChanged` follows, as for a new batch. In place of
 `Started batch …`, `orbit batch start` prints `Updated batch bug-sweep: 1 added, 0 dropped, 1 kept
-though removed (already started).`, counting the entries the batch gained and lost between the
-catalog it was greeted with and the last change told before the server accepted the update, and
-those it still holds that the file doesn't list.
+though removed (already started).`, wording the counts the server sent with its `CommandAccepted`
+(`batch_update`): `update_batch` counts the entries appended, the repositories dropped, and those
+it keeps that the file names under no entry, so one the file names by another path to the same
+repository isn't counted as kept though removed.
 
 The server keeps its batches in the `batches` table of its database, `orbit.db`. A row it can't
 read, as one a newer orbit wrote or a corrupt one, is logged as a warning and left out, so the

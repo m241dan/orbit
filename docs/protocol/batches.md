@@ -43,7 +43,11 @@ phase, added)`: `queued` at stage 0, phase 0, but for one a batch not `finished`
 which is `failed` with the reason `in batch <name>`: the same entry, or a path to the same
 repository, by top level or fingerprint. Then `BatchesChanged(batches)`, every batch
 kept in the order they were started, reaches every connection welcomed, attached or not, and the
-`CommandAccepted` follows. The server keeps the list it tells in step with the store by one rule,
+`CommandAccepted` follows. For a start that updated a batch kept, that `CommandAccepted` carries
+`batch_update`, a `BatchUpdate(added, dropped, kept)` counting the entries appended, the
+repositories dropped, and those kept though the spec no longer names them, as they had started;
+it's `null` for a batch started anew, and a peer that doesn't know it drops it. The server keeps
+the list it tells in step with the store by one rule,
 `put_batch`: a batch kept again stays in its place, and a new one goes last.
 
 `StopBatch(name, mode)`, `ResumeBatch(name)` and `DeleteBatch(name)` act on the batch kept as

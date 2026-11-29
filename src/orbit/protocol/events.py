@@ -18,7 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchSummary, BatchUpdate
 from orbit.protocol.commands import ApprovalDecision
 from orbit.protocol.models import (
     DEFAULT_PLANNER_DEPTH,
@@ -241,11 +241,14 @@ class ErrorOccurred(_Message):
 class CommandAccepted(_Message):
     """Command ``command_id`` was accepted, with the ``disposition`` that says what came of it:
     handled, the events its handling published coming before, or queued to run once this orbit
-    owns the repository; an older peer says nothing of it, handled."""
+    owns the repository; an older peer says nothing of it, handled. For a ``StartBatch`` that
+    updated the batch of its name, ``batch_update`` counts what the update did; none for one
+    that started a new batch, any other command, and an older peer."""
 
     type: Literal["command_accepted"] = "command_accepted"
     command_id: str
     disposition: Disposition = HANDLED
+    batch_update: BatchUpdate | None = None
 
 
 class Welcome(_Message):

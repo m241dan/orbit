@@ -83,11 +83,15 @@ from orbit.protocol import (
     Watch,
     WorkspaceEntry,
 )
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchSummary, BatchUpdate
 from orbit.tracing import Gauges, NoGauges, NoTelemetry, Span, Telemetry
 
 _NO_TELEMETRY = NoTelemetry()
 _NO_GAUGES = NoGauges()
+
+type _Taken = Disposition | BatchUpdate
+"""What came of a command handled: its disposition, or what a ``StartBatch`` that updated the
+batch of its name did, handled."""
 
 
 def _last_seq(hosts: Iterable[WorkspaceHost], mark: SeqMark | None) -> int:
@@ -542,7 +546,7 @@ class ControlPlane:
         command_id = envelope.command_id
         command = envelope.payload
         try:
-            disposition = await self._take(envelope, connection)
+            taken = await self._take(envelope, connection)
         except Exception as exc:  # A bug in one handler mustn't leave its command unanswered.
             code, message = command_failure(command, exc)
             refused(span, code, message, exc)
@@ -552,9 +556,11 @@ class ControlPlane:
         record_command(self._telemetry, envelope, scope, ACCEPTED, span)
         if isinstance(command, Hello):
             return None
-        return CommandAccepted(command_id=command_id, disposition=disposition)
+        if isinstance(taken, BatchUpdate):
+            return CommandAccepted(command_id=command_id, batch_update=taken)
+        return CommandAccepted(command_id=command_id, disposition=taken)
 
-    async def _take(self, envelope: CommandEnvelope, connection: SessionConnection) -> Disposition:
+    async def _take(self, envelope: CommandEnvelope, connection: SessionConnection) -> _Taken:
         """Handle the command in ``envelope``, from ``connection``, and return what came of it:
         a ``Hello`` is handled by the handshake, and the others once it's welcomed them."""
         command = envelope.payload
@@ -571,7 +577,7 @@ class ControlPlane:
         if not connection.handshake.welcomed:
             heard(connection.trace, hello, self._seqs.last)
 
-    async def _route(self, envelope: CommandEnvelope, connection: SessionConnection) -> Disposition:
+    async def _route(self, envelope: CommandEnvelope, connection: SessionConnection) -> _Taken:
         """Handle the command in ``envelope``, from ``connection`` once it's welcomed, and return
         what came of it: the control plane's own here, handled, the others in the workspace
         they're for."""
@@ -580,7 +586,7 @@ class ControlPlane:
         if isinstance(command, AddWorkspace | RemoveWorkspace):
             await self._change(command, connection)
         elif isinstance(command, StartBatch | StopBatch | ResumeBatch | DeleteBatch):
-            await self._batch_command(command)
+            return await self._batch_command(command)
         elif isinstance(command, Attach):
             await self._attach(command, envelope.command_id, connection)
         elif isinstance(command, Watch):
@@ -603,17 +609,19 @@ class ControlPlane:
 
     async def _batch_command(
         self, command: StartBatch | StopBatch | ResumeBatch | DeleteBatch
-    ) -> None:
+    ) -> _Taken:
         """Start the batch ``command`` describes, as :class:`Batches` does, or stop, resume or
-        delete the batch it names, as the :class:`BatchRunner` does; refused without a source of
+        delete the batch it names, as the :class:`BatchRunner` does, and return what came of
+        it: what updating the batch of its name did, or handled; refused without a source of
         workspaces or a batch store, as for a local orbit."""
         if self._batches is None or self._runner is None:
             raise Refused(INVALID, LOCAL_BATCHES)
-        if isinstance(command, StartBatch):
-            await self._batches.start(command.spec, self._runner.list_starting)
-            self._runner.wake()
-        else:
+        if not isinstance(command, StartBatch):
             await _change_batch(self._runner, command)
+            return HANDLED
+        update = await self._batches.start(command.spec, self._runner.list_starting)
+        self._runner.wake()
+        return HANDLED if update is None else update
 
     async def _list(self, command: ListDirectory, connection: SessionConnection) -> None:
         """Send ``connection`` alone the listing of the directory ``command`` names; refused

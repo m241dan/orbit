@@ -20,7 +20,7 @@ from orbit.protocol import (
     Event,
     StartBatch,
 )
-from orbit.protocol.batches import BatchSummary, StageSpec
+from orbit.protocol.batches import BatchSummary, BatchUpdate, StageSpec
 from tests.agent_fakes import HELLO
 from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore, progress, spec, summary
 from tests.connection_helpers import joined, say, taken
@@ -138,7 +138,9 @@ async def test_a_name_kept_already_updates_that_batch_and_tells_it() -> None:
     await plane.close()
 
     updated = summary("bug-sweep", progress("/code/one"), progress("/code/three"))
-    assert outcome == [BatchesChanged(batches=(updated,)), CommandAccepted(command_id="start")]
+    counts = BatchUpdate(added=1, dropped=1, kept=0)
+    accepted = CommandAccepted(command_id="start", batch_update=counts)
+    assert outcome == [BatchesChanged(batches=(updated,)), accepted]
     assert store.kept == {"bug-sweep": updated}
 
 
@@ -202,7 +204,8 @@ async def test_a_second_start_of_a_name_being_saved_updates_it_once_kept() -> No
     batches = await greeted_batches(plane)
     await plane.close()
 
-    assert outcome[-1] == CommandAccepted(command_id="second")
+    counts = BatchUpdate(added=0, dropped=1, kept=0)
+    assert outcome[-1] == CommandAccepted(command_id="second", batch_update=counts)
     assert store.saves == 2
     assert batches == (summary("bug-sweep", progress("/code/one")),)
 

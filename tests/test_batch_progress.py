@@ -1,15 +1,13 @@
 """What ``orbit batch`` makes of the control plane's events: the catalog its greeting waits for,
-the answer to its ``StartBatch`` and what its update did, refusals of its own commands only, the
-changes to a batch it follows, and links failing for good."""
+the answer to its ``StartBatch`` and the update the server counted, refusals of its own commands
+only, the changes to a batch it follows, and links failing for good."""
 
-from orbit.agent.domain.batches import update_batch
 from orbit.headless.batch_progress import (
     CLOSED,
     HELLO_ID,
     START_ID,
     Failed,
     Started,
-    Updated,
     fail_link,
     pick_answer,
     pick_catalog,
@@ -17,7 +15,7 @@ from orbit.headless.batch_progress import (
     pick_item,
     pick_refusal,
     pick_start,
-    tell_start_outcome,
+    pick_start_answer,
     word_accepted,
 )
 from orbit.protocol import (
@@ -32,8 +30,11 @@ from orbit.protocol import (
     TokenRefused,
     Welcome,
 )
+from orbit.protocol.batches import BatchUpdate
 from tests.batch_fakes import progress, spec, summary
 from tests.overview_fakes import catalog
+
+COUNTS = BatchUpdate(added=1, dropped=2, kept=3)
 
 
 def refused(command_id: str, message: str = "No.") -> CommandRefused:
@@ -114,6 +115,7 @@ def test_the_start_picks_its_answer_and_the_batch_as_each_change_before_it_lists
     other = summary("other", progress("/code/two"))
     cases = (
         (CommandAccepted(command_id=START_ID), Started()),
+        (CommandAccepted(command_id=START_ID, batch_update=COUNTS), COUNTS),
         (refused(START_ID, "Busy."), Failed("Busy.")),
         (BatchesChanged(batches=(other, kept)), kept),
         (BatchesChanged(batches=(other,)), None),
@@ -123,36 +125,20 @@ def test_the_start_picks_its_answer_and_the_batch_as_each_change_before_it_lists
     assert [pick_start(event, "bug-sweep") for event, _ in cases] == [want for _, want in cases]
 
 
-def test_a_start_of_a_batch_not_kept_is_started_and_said_so() -> None:
-    outcome = tell_start_outcome(None, summary("bug-sweep", progress("/code/one")), spec())
+def test_a_start_accepted_without_counts_is_started_and_said_so() -> None:
+    outcome = pick_start_answer(CommandAccepted(command_id=START_ID))
     assert outcome == Started()
     assert word_accepted(spec(), outcome) == "Started batch bug-sweep: 2 repositories."
 
 
-def test_an_update_counts_entries_added_dropped_and_kept_though_removed() -> None:
-    before = summary(
-        "bug-sweep", progress("/code/a", "running"), progress("/code/b"), progress("/code/x")
-    )
-    after = summary(
-        "bug-sweep", progress("/code/a", "running"), progress("/code/b"), progress("/code/c")
-    )
-    outcome = tell_start_outcome(before, after, spec("bug-sweep", "/code/b", "/code/c"))
-    assert outcome == Updated(added=1, dropped=1, kept=1)
+def test_a_start_accepted_with_counts_is_said_updated_as_the_server_counted() -> None:
+    outcome = pick_start_answer(CommandAccepted(command_id=START_ID, batch_update=COUNTS))
+    assert outcome == COUNTS
     assert word_accepted(spec(), outcome) == (
-        "Updated batch bug-sweep: 1 added, 1 dropped, 1 kept though removed (already started)."
+        "Updated batch bug-sweep: 1 added, 2 dropped, 3 kept though removed (already started)."
     )
 
 
-def test_an_update_counts_a_queued_repository_holding_a_workspace_as_kept() -> None:
-    served = progress("/code/a").model_copy(update={"workspace_id": "w1", "added": True})
-    before = summary("bug-sweep", served, progress("/code/b"))
-    update = spec("bug-sweep", "/code/b")
-    after = update_batch(before, update, (), {}, ())
-    outcome = tell_start_outcome(before, after, update)
-    assert outcome == Updated(added=0, dropped=0, kept=1)
-
-
-def test_an_update_told_by_no_change_counts_from_the_batch_before() -> None:
-    before = summary("bug-sweep", progress("/code/a", "running"))
-    outcome = tell_start_outcome(before, None, spec("bug-sweep", "/code/b"))
-    assert outcome == Updated(added=0, dropped=0, kept=1)
+def test_a_start_refused_fails_and_other_answers_are_passed_over() -> None:
+    assert pick_start_answer(refused(START_ID, "Busy.")) == Failed("Busy.")
+    assert pick_start_answer(CommandAccepted(command_id="other", batch_update=COUNTS)) is None

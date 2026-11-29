@@ -5,9 +5,8 @@ text it was sent, taking the new text at its next stage."""
 import asyncio
 
 from orbit.agent.domain.batch_file import PathFacts
-from orbit.headless.batch_progress import tell_start_outcome, word_accepted
-from orbit.protocol import AddWorkspace
-from orbit.protocol.batches import BatchSpec, BatchSummary, StageSpec
+from orbit.protocol import AddWorkspace, CommandAccepted, StartBatch
+from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate, StageSpec
 from tests.batch_fakes import STAGES
 from tests.batch_runner_fakes import AgentSource, Running
 
@@ -93,11 +92,10 @@ async def test_a_repository_mid_start_is_kept_by_an_update_that_omits_it() -> No
     await running.begin()
     held = running.hold_after(AddWorkspace)
     await running.start(spec("/src/one"))
-    before = await running.until(lambda batch: states(batch) == ["queued"])
+    await running.until(lambda batch: states(batch) == ["queued"])
     await asyncio.wait_for(held.sent.wait(), 5)
-    update = spec("/src/two")
 
-    await running.start(update)
+    accepted = await running.ask(StartBatch(spec=spec("/src/two")))
     after = await running.until(lambda batch: "/src/two" in repos(batch))
     held.release.set()
     await running.close()
@@ -106,10 +104,8 @@ async def test_a_repository_mid_start_is_kept_by_an_update_that_omits_it() -> No
         ("/src/one", "queued"),
         ("/src/two", "queued"),
     ]
-    outcome = tell_start_outcome(before, after, update)
-    assert word_accepted(update, outcome) == (
-        "Updated batch bug-sweep: 1 added, 0 dropped, 1 kept though removed (already started)."
-    )
+    assert isinstance(accepted, CommandAccepted)
+    assert accepted.batch_update == BatchUpdate(added=1, dropped=0, kept=1)
 
 
 async def test_a_repository_launched_while_an_update_reads_its_paths_is_kept() -> None:

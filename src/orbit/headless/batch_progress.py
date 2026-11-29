@@ -17,7 +17,7 @@ from orbit.protocol import (
     EventEnvelope,
     LinkState,
 )
-from orbit.protocol.batches import BatchSpec, BatchSummary
+from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate
 from orbit.wording import strip_controls
 
 HELLO_ID = "batch-hello"
@@ -35,17 +35,6 @@ type Item = EventEnvelope | LinkState | None
 @dataclass(frozen=True)
 class Started:
     """The control plane accepted the batch, or the command about it."""
-
-
-@dataclass(frozen=True)
-class Updated:
-    """The control plane accepted the batch, updating the one of its name it kept: ``added``
-    repositories appended, ``dropped`` ones dropped, and ``kept`` ones kept though the batch no
-    longer lists them, as they had started."""
-
-    added: int
-    dropped: int
-    kept: int
 
 
 @dataclass(frozen=True)
@@ -92,34 +81,26 @@ def pick_answer(event: Event) -> Started | Failed | None:
     return pick_refusal(event, START_ID)
 
 
-def pick_start(event: Event, name: str) -> Started | BatchSummary | Failed | None:
-    """Whether ``event`` accepted the batch ``name``, or why it refused it, as :func:`pick_answer`
+def pick_start_answer(event: Event) -> Started | BatchUpdate | Failed | None:
+    """Whether ``event`` accepted the batch, started anew, or what updating the one of its name
+    did, as the control plane counted it, or why it refused it."""
+    if isinstance(event, CommandAccepted) and event.command_id == START_ID:
+        return Started() if event.batch_update is None else event.batch_update
+    return pick_refusal(event, START_ID)
+
+
+def pick_start(event: Event, name: str) -> Started | BatchUpdate | BatchSummary | Failed | None:
+    """What ``event`` answered to starting the batch ``name``, as :func:`pick_start_answer`
     says; or the batch as the ``BatchesChanged`` ``event`` is lists it, told before the answer;
     none for any other event, or a ``BatchesChanged`` that lists no batch ``name``."""
     if isinstance(event, BatchesChanged):
         return find_batch(event.batches, name)
-    return pick_answer(event)
+    return pick_start_answer(event)
 
 
-def tell_start_outcome(
-    before: BatchSummary | None, after: BatchSummary | None, spec: BatchSpec
-) -> Started | Updated:
-    """What came of starting the batch ``spec``, kept ``before`` as the catalog listed it, if
-    it did, and ``after`` as the last change told before it was accepted listed it, if one
-    did: started, if it wasn't kept, else updated, counting the entries it gained, those it
-    lost, and those it holds that ``spec`` doesn't list."""
-    if before is None:
-        return Started()
-    held = {progress.repo for progress in (after or before).repos}
-    had = {progress.repo for progress in before.repos}
-    return Updated(
-        added=len(held - had), dropped=len(had - held), kept=len(had & held - set(spec.repos))
-    )
-
-
-def word_accepted(spec: BatchSpec, outcome: Started | Updated) -> str:
+def word_accepted(spec: BatchSpec, outcome: Started | BatchUpdate) -> str:
     """The line saying the batch ``spec`` was started, or updated, as ``outcome`` says."""
-    if isinstance(outcome, Updated):
+    if isinstance(outcome, BatchUpdate):
         return word_updated(spec.name, outcome.added, outcome.dropped, outcome.kept)
     return word_started(spec.name, len(spec.repos))
 

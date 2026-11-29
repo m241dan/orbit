@@ -90,6 +90,7 @@ from orbit.protocol import (
 from orbit.protocol.batches import (
     BatchSpec,
     BatchSummary,
+    BatchUpdate,
     RepoProgress,
     StageSpec,
     classify_entry,
@@ -136,11 +137,14 @@ class Batches:
                 self._kept = tuple(await self._store.list_batches())
             return self._kept
 
-    async def start(self, spec: BatchSpec, starting: Callable[[str], Collection[str]]) -> None:
+    async def start(
+        self, spec: BatchSpec, starting: Callable[[str], Collection[str]]
+    ) -> BatchUpdate | None:
         """Keep the batch ``spec`` starts, or the one of its name updated, its repositories
         whose entries ``starting`` gives for its name taken as started, as :func:`start_batch`
-        says, given what's at the paths it names, then tell every batch. ``starting`` is asked
-        last, once the batch kept can't change, as a repository may be started meanwhile.
+        says, given what's at the paths it names, then tell every batch: what the update did,
+        as :func:`start_batch` counts it, or none for a batch started anew. ``starting`` is
+        asked last, once the batch kept can't change, as a repository may be started meanwhile.
 
         Raises :class:`Refused` as :func:`start_batch` does, and as ``invalid`` for a path that
         isn't absolute or, with its symlinks followed, or its repository's top level, is
@@ -151,8 +155,9 @@ class Batches:
         async with self._changing:
             kept = await self.list_batches()
             held = await self._read_held_facts(kept, spec.name, facts)
-            batch = start_batch(spec, kept, {**held, **facts}, starting(spec.name))
-            await self._keep(batch)
+            started = start_batch(spec, kept, {**held, **facts}, starting(spec.name))
+            await self._keep(started.batch)
+            return started.update
 
     async def update(self, name: str, change: Callable[[BatchSummary], BatchSummary]) -> None:
         """Keep the batch ``name`` as ``change`` makes it of the one kept, and tell every batch,

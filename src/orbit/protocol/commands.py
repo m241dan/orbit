@@ -323,7 +323,9 @@ class StartBatch(_Message):
     <name>``, and ``BatchesChanged`` follows. For a name a batch has already, that batch is
     updated instead: entries it lacks are appended, those the spec lacks dropped while still
     queued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has
-    passed a stage, stages may only be added at the end, else it's refused with ``invalid``."""
+    passed a stage, stages may only be added at the end, else it's refused with ``invalid``.
+    Its ``CommandAccepted`` then counts, in ``batch_update``, the entries appended, those
+    dropped, and those kept though the spec lacks them, as they had started."""
 
     type: Literal["start_batch"] = "start_batch"
     spec: BatchSpec

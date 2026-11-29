@@ -33,6 +33,7 @@ from orbit.protocol import (
     StopBatch,
     Welcome,
 )
+from orbit.protocol.batches import BatchUpdate
 from tests.batch_fakes import progress, summary
 from tests.overview_fakes import FakeConnection, catalog, refusing
 from tests.server_fakes import URL
@@ -170,7 +171,9 @@ def test_start_of_a_batch_kept_says_what_its_update_added_dropped_and_kept(
     )
     joined.connection.answers[StartBatch] = lambda command_id: (
         BatchesChanged(batches=(updated, KEPT[1])),
-        CommandAccepted(command_id=command_id),
+        CommandAccepted(
+            command_id=command_id, batch_update=BatchUpdate(added=1, dropped=0, kept=1)
+        ),
     )
     result = _batch("start", str(batch_file))
     assert result.exit_code == 0, result.output

@@ -98,6 +98,16 @@ class BatchSummary(WireTolerant):
     repos: tuple[RepoProgress, ...]
 
 
+class BatchUpdate(WireTolerant):
+    """What starting a batch kept already did to it: ``added`` repositories appended,
+    ``dropped`` ones dropped, and ``kept`` ones kept though the new list no longer names them,
+    as they had started."""
+
+    added: int = Field(ge=0)
+    dropped: int = Field(ge=0)
+    kept: int = Field(ge=0)
+
+
 class BatchFileError(WireTolerant):
     """Why a batch file was refused (``kind``), and the ``problems`` that say so."""
 

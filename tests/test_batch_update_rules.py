@@ -14,7 +14,7 @@ from orbit.agent.domain.batches import (
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import INVALID
-from orbit.protocol.batches import BatchSpec, BatchState, BatchSummary, StageSpec
+from orbit.protocol.batches import BatchSpec, BatchState, BatchSummary, BatchUpdate, StageSpec
 from tests.batch_fakes import STAGES, progress, spec, summary
 
 SHIP = StageSpec(title="Ship it", goal="Ship the fixes.", done="Each fix is merged.")
@@ -34,7 +34,7 @@ def _staged(*stages: StageSpec, repos: tuple[str, ...] = ("/code/a",)) -> BatchS
 
 def _update(batch: BatchSummary, new: BatchSpec, *starting: str) -> BatchSummary:
     paths = {*new.repos, *(repo.repo for repo in batch.repos)}
-    return update_batch(batch, new, (), _facts(*paths), starting)
+    return update_batch(batch, new, (), _facts(*paths), starting).batch
 
 
 def test_entries_are_appended_queued_and_started_ones_kept_though_removed() -> None:
@@ -99,7 +99,9 @@ def test_an_entry_another_unfinished_batch_lists_is_appended_failed() -> None:
     batch = summary("bug-sweep", progress("/code/a"))
     facts = _facts("/code/a", "/code/c")
 
-    updated = update_batch(batch, spec("bug-sweep", "/code/a", "/code/c"), (other,), facts, ())
+    updated = update_batch(
+        batch, spec("bug-sweep", "/code/a", "/code/c"), (other,), facts, ()
+    ).batch
 
     assert updated.repos[-1] == progress("/code/c", "failed", "in batch nightly")
 
@@ -108,7 +110,7 @@ def test_another_path_to_a_repository_the_batch_holds_is_appended_failed() -> No
     batch = summary("bug-sweep", progress("/code/a", "running"))
     facts = {**_facts("/code/a"), "/code/link": PathFacts("repository", "/code/a")}
 
-    updated = update_batch(batch, spec("bug-sweep", "/code/link"), (), facts, ())
+    updated = update_batch(batch, spec("bug-sweep", "/code/link"), (), facts, ()).batch
 
     assert updated.repos == (
         progress("/code/a", "running"),
@@ -120,9 +122,47 @@ def test_a_queued_repository_dropped_frees_its_repository_for_another_path() -> 
     batch = summary("bug-sweep", progress("/code/a"))
     facts = {**_facts("/code/a"), "/code/link": PathFacts("repository", "/code/a")}
 
-    updated = update_batch(batch, spec("bug-sweep", "/code/link"), (), facts, ())
+    updated = update_batch(batch, spec("bug-sweep", "/code/link"), (), facts, ()).batch
 
     assert updated.repos == (progress("/code/link"),)
+
+
+def test_an_update_counts_entries_added_dropped_and_kept_though_removed() -> None:
+    batch = summary(
+        "bug-sweep", progress("/code/a", "running"), progress("/code/b"), progress("/code/x")
+    )
+    new = spec("bug-sweep", "/code/b", "/code/c")
+    paths = {*new.repos, *(repo.repo for repo in batch.repos)}
+
+    started = update_batch(batch, new, (), _facts(*paths), ())
+
+    assert started.update == BatchUpdate(added=1, dropped=1, kept=1)
+
+
+def test_an_update_counts_a_queued_repository_holding_a_workspace_as_kept() -> None:
+    served = progress("/code/a").model_copy(update={"workspace_id": "w1", "added": True})
+    batch = summary("bug-sweep", served, progress("/code/b"))
+
+    started = update_batch(
+        batch, spec("bug-sweep", "/code/b"), (), _facts("/code/a", "/code/b"), ()
+    )
+
+    assert started.update == BatchUpdate(added=0, dropped=0, kept=1)
+
+
+def test_an_update_doesnt_count_a_repository_listed_under_another_spelling_as_kept() -> None:
+    batch = summary("bug-sweep", progress("/code/a", "running"))
+    facts = {**_facts("/code/a"), "/code/link": PathFacts("repository", "/code/a")}
+
+    started = update_batch(batch, spec("bug-sweep", "/code/link"), (), facts, ())
+
+    assert started.update == BatchUpdate(added=1, dropped=0, kept=0)
+
+
+def test_a_batch_started_anew_counts_no_update() -> None:
+    started = start_batch(spec("bug-sweep", "/code/a"), (), _facts("/code/a"))
+
+    assert started.update is None
 
 
 def test_removing_a_stage_once_one_is_passed_is_refused() -> None:
@@ -215,7 +255,7 @@ def test_starting_a_name_kept_already_updates_that_batch() -> None:
     other = summary("nightly", progress("/code/c"))
     facts = _facts("/code/a", "/code/b", "/code/c")
 
-    updated = start_batch(spec("bug-sweep", "/code/b", "/code/c"), (batch, other), facts)
+    updated = start_batch(spec("bug-sweep", "/code/b", "/code/c"), (batch, other), facts).batch
 
     assert updated.repos == (
         progress("/code/a", "running"),
