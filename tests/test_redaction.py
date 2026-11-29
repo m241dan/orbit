@@ -46,6 +46,14 @@ PRIVATE_KEY = (
             "{'Authorization': 'Bearer eyJabc.def'}",
             "{'Authorization': 'Bearer [redacted:bearer-token]'}",
         ),
+        (
+            r"{\"Authorization\": \"Bearer eyJabc.def\"}",
+            r"{\"Authorization\": \"Bearer [redacted:bearer-token]\"}",
+        ),
+        (
+            r"{\'Authorization\': \'Bearer eyJabc.def\'}",
+            r"{\'Authorization\': \'Bearer [redacted:bearer-token]\'}",
+        ),
         ("authorization=Bearer tok", "authorization=Bearer [redacted:bearer-token]"),
         ("Authorization: Bearer tok rest", "Authorization: Bearer [redacted:bearer-token] rest"),
         ("authorization: bearer tok", "authorization: bearer [redacted:bearer-token]"),
@@ -77,6 +85,12 @@ def test_redact_text_redacts_a_private_key_without_its_end_line_to_the_end_of_it
     text: str, expected: str
 ) -> None:
     assert redact_text(text, {}) == expected
+
+
+def test_redact_text_redacts_a_json_escaped_private_key_body_up_to_a_real_blank_line() -> None:
+    text = r'"-----BEGIN PRIVATE KEY-----\nMIIEvAAAA\r\nBBBB' + "\n\nPlain prose here."
+
+    assert redact_text(text, {}) == '"[redacted:private-key]\n\nPlain prose here.'
 
 
 def test_redact_text_redacts_an_encrypted_private_key_with_a_blank_line_whole() -> None:
@@ -148,7 +162,24 @@ def test_redact_text_replaces_known_secrets_of_eight_characters_or_more(
         ("xoxb-123-abc", "slack-token"),
     ],
 )
-@pytest.mark.parametrize("before", ["", "key ", "key=", 'key "', "key:", "\t"])
+@pytest.mark.parametrize(
+    "before",
+    [
+        "",
+        "key ",
+        "key=",
+        'key "',
+        "key:",
+        "\t",
+        r"a\n",
+        r"x\t",
+        r"a\r",
+        r"k\"",
+        r"k\'",
+        "k%3D",
+        "k%22",
+    ],
+)
 def test_redact_text_replaces_a_secret_pattern_at_a_token_start(
     secret: str, kind: str, before: str
 ) -> None:

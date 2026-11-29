@@ -23,8 +23,10 @@ headers' values as known secrets (see [Exporting and warnings](exporting.md)); t
   doesn't blank common text. Longer ones are matched first, so a secret inside another doesn't
   leave a part behind.
 - **Prefix-anchored patterns**, each prefix only where it starts a token: at the start of the
-  text or after anything but a letter, digit, `_` or `-`, so `risk-assessment-framework-v2` or
-  `task-management-service-api` stays as it is:
+  text, after anything but a letter, digit, `_` or `-`, or after an escape such as `\n`, `\t`,
+  `\r`, `\"`, `\'` or `%3D`, so `risk-assessment-framework-v2` or
+  `task-management-service-api` stays as it is but a token inside escaped JSON, a repr or a
+  URL-encoded query doesn't:
 
   | Pattern | Kind |
   |---|---|
@@ -34,11 +36,13 @@ headers' values as known secrets (see [Exporting and warnings](exporting.md)); t
   | `AKIA` and 16 of `[0-9A-Z]` | `aws-access-key` |
   | `xoxb-`, `xoxp-` tokens | `slack-token` |
   | a `-----BEGIN … PRIVATE KEY-----` line to the next `-----END … PRIVATE KEY-----` line, or with none, to the end of the base64 and header lines after it | `private-key` |
-  | the credential after `Authorization: Bearer `, any case, also written as JSON (`"Authorization": "Bearer …"`), a Python repr or with `=`, up to whitespace, a quote, `,` or `;` | `bearer-token`, keeping the header and its quotes |
+  | the credential after `Authorization: Bearer `, any case, also written as JSON (`"Authorization": "Bearer …"`), a Python repr, with backslash-escaped quotes (`{\"Authorization\": \"Bearer …\"}`) or with `=`, up to whitespace, a quote, a backslash, `,` or `;` | `bearer-token`, keeping the header and its quotes |
 
 A private key cut short, by the store's head-and-tail cut, `head id_rsa` or a streamed chunk,
 still has its body redacted: without an END line, redaction stops at a blank line or at a line
-holding anything but base64, spaces and `:,-`. END lines are found once for the whole text, so
+holding anything but base64, spaces and `:,-`. An escaped line break, a literal `\n` or `\r\n`
+as in a JSON `private_key` field, counts as a line break, so an escaped key's body is redacted
+too. END lines are found once for the whole text, so
 megabytes of BEGIN lines without one take linear time.
 
 There are no shape or entropy rules, so commit SHAs, UUIDs and ordinary words stay as they are.

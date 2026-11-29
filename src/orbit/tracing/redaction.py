@@ -16,8 +16,10 @@ _SHORTEST_SECRET = 8
 
 # Prefix-anchored patterns only: shape or entropy rules would blank the SHAs and UUIDs an
 # analyser needs. ``sk-ant-`` comes before ``sk-`` so an Anthropic key is named as one.
-# Each prefix must start a token, so ``risk-assessment-…`` or ``task-management-…`` stays.
-_TOKEN_START = r"(?<![A-Za-z0-9_-])"
+# Each prefix must start a token, so ``risk-assessment-…`` or ``task-management-…`` stays. In
+# escaped text, such as JSON, a repr or a URL query, a token also starts after a backslash escape
+# (``\n``, ``\"``) or a percent-escape (``%3D``), whose last character is a letter or digit.
+_TOKEN_START = r"(?:(?<![A-Za-z0-9_-])|(?<=\\[nrt\"'])|(?<=%[0-9A-Fa-f]{2}))"
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(_TOKEN_START + r"sk-ant-[A-Za-z0-9_-]+"), "anthropic-key"),
     (re.compile(_TOKEN_START + r"sk-[A-Za-z0-9_-]{20,}"), "openai-key"),
@@ -29,10 +31,13 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
 # A key's body without its END line, as tool output cut short or ``head id_rsa`` leaves it: the
-# base64 and header lines after BEGIN, up to a blank line or anything else.
-_KEY_BODY = re.compile(r"(?:[ \t]*\r?\n[A-Za-z0-9+/=:, \t-]+)*")
+# base64 and header lines after BEGIN, up to a blank line or anything else. A line break may be
+# escaped (a literal ``\n`` or ``\r\n``), as in a JSON ``private_key`` field.
+_KEY_BODY = re.compile(r"(?:[ \t]*(?:\r?\n|(?:\\r)?\\n)[A-Za-z0-9+/=:, \t-]+)*")
 
-_BEARER = re.compile(r"(?i:(authorization[\"']?\s*[:=]\s*[\"']?bearer\s+))[^\s\"',;]+")
+# Quotes may be escaped with a backslash, as in JSON inside a JSON string; the token ends before
+# a backslash, so the escaped quote after it stays.
+_BEARER = re.compile(r"(?i:(authorization\\?[\"']?\s*[:=]\s*\\?[\"']?bearer\s+))[^\s\"',;\\]+")
 
 
 def redact_text(text: str, secrets: Mapping[str, str]) -> str:
