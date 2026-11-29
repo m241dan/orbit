@@ -184,7 +184,10 @@ class AgentProcess:
 
     def _start_call(self, started: ToolCallStarted) -> None:
         """Open the tool call ``started`` starts in a child of its turn's span, if that turn is
-        open, else of the process's."""
+        open, else of the process's, ending a call open with the same id as unfinished."""
+        repeated = self._calls.pop(started.call_id, None)
+        if repeated is not None:
+            _end_call(repeated, "unfinished")
         turn = self._turn
         parent = turn.span if turn is not None and turn.id == started.turn_id else self.span
         attributes = {

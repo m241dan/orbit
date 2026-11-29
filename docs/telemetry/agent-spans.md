@@ -86,7 +86,7 @@ one of orbit's tools has both, in their separate places.
 | `orbit.agent.id` | string | The agent's id, as on its process span. |
 | `orbit.role` | string | The agent's role. |
 | `orbit.runtime` | string | The runtime the agent's role runs on. |
-| `orbit.tool.outcome` | string | How the call came out: `ok`, `error` (its `ToolCallFinished` says it failed) or `unfinished` (its turn or process ended before its `ToolCallFinished`). |
+| `orbit.tool.outcome` | string | How the call came out: `ok`, `error` (its `ToolCallFinished` says it failed) or `unfinished` (its turn or process ended before its `ToolCallFinished`, or another `ToolCallStarted` with the same id arrived first, which ends the earlier call and opens a new one). |
 | `error.type` | string | `tool_error` for an `error` call; absent otherwise. |
 | `orbit.tool.program` | string | For a shell call, the program its command runs first, such as `git`; absent for any other tool, a call without a string `command`, or a command with no program found. |
 

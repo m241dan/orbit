@@ -280,3 +280,44 @@ def test_without_telemetry_a_tool_calls_events_are_published_under_its_no_op_spa
             assert closing is opening
         with process.trace_publishing(finished("c1")) as after:
             assert after is process.span
+
+
+def test_a_repeated_tool_call_start_ends_the_earlier_call_unfinished() -> None:
+    traced = Traced()
+    tracing = AgentTracing(traced.telemetry)
+
+    with tracing.process(AGENT, "claude", (), current_span()) as process:
+        publish(
+            traced,
+            process,
+            [TURN_STARTED, started("c1"), started("c1"), finished("c1"), TURN_FINISHED],
+        )
+
+    [turn] = traced.spans(AGENT_TURN_SPAN)
+    first, second = traced.spans(TOOL_CALL_SPAN)
+    assert attributes(first)["orbit.tool.outcome"] == "unfinished"
+    assert attributes(second)["orbit.tool.outcome"] == "ok"
+    assert all((call.end_time or 0) <= (turn.end_time or 0) for call in (first, second))
+
+
+def test_a_tool_call_from_another_turn_is_under_the_process_and_outlives_the_turn() -> None:
+    traced = Traced()
+    tracing = AgentTracing(traced.telemetry)
+
+    with tracing.process(AGENT, "claude", (), current_span()) as process:
+        carried = publish(
+            traced,
+            process,
+            [TURN_STARTED, started("c1", turn_id="t0"), TURN_FINISHED, finished("c1")],
+        )
+
+    [process_span] = traced.spans(PROCESS_SPAN)
+    [turn] = traced.spans(AGENT_TURN_SPAN)
+    [call] = traced.spans(TOOL_CALL_SPAN)
+    assert child_of(call, process_span)
+    assert not child_of(call, turn)
+    assert attributes(call)["orbit.tool.outcome"] == "ok"
+    assert carried == {
+        "tool_call_started:c1": traceparent_of(call),
+        "tool_call_finished:c1": traceparent_of(call),
+    }
