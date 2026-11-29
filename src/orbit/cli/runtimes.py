@@ -68,21 +68,23 @@ def build_runtimes(
 def _check_on_path(name: str, users: tuple[str, ...]) -> None:
     """Raise :class:`WorkspaceUnavailable` unless the executable of the runtime ``name``, which
     the roles ``users`` run on, is on PATH."""
-    runtime = RUNTIME_DESCRIPTIONS[name]
-    if shutil.which(runtime.executable) is None:
-        raise WorkspaceUnavailable(not_on_path(name, users, runtime.executable, runtime.install))
+    description = RUNTIME_DESCRIPTIONS[name]
+    if shutil.which(description.executable) is None:
+        raise WorkspaceUnavailable(
+            not_on_path(name, users, description.executable, description.install)
+        )
 
 
 def _check_version(name: str, users: tuple[str, ...]) -> None:
     """Raise :class:`WorkspaceUnavailable` if the executable of the runtime ``name``, which the
     roles ``users`` run on, says it's older than the runtime accepts. An executable whose
     version can't be told is let be."""
-    runtime = RUNTIME_DESCRIPTIONS[name]
-    required = runtime.minimum
+    description = RUNTIME_DESCRIPTIONS[name]
+    required = description.minimum
     if required is None:
         return
-    output = read_version(runtime.executable, required.argument)
-    refusal = refuse_outdated(name, users, runtime.executable, required, output)
+    output = read_version(description.executable, required.argument)
+    refusal = refuse_outdated(name, users, description.executable, required, output)
     if refusal is not None:
         raise WorkspaceUnavailable(refusal)
 

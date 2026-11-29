@@ -7,9 +7,11 @@ from orbit.agent.domain.runtimes import (
     RUNTIME_NAMES,
     MinimumVersion,
     RuntimeDescription,
+    describe_missing_executable,
 )
+from orbit.agent.external import claude_cli, kiro_acp_runner
 from orbit.agent.external.claude_cli import ClaudeCliRunner
-from orbit.agent.external.kiro_acp_runner import MISSING_HINT, KiroAcpRunner
+from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.runtimes import RUNTIME_DESCRIPTIONS, list_runtime_names
 from orbit.protocol import DEFAULT_RUNTIME
 from tests.agent_fakes import agents_for
@@ -44,7 +46,18 @@ def test_the_notes_name_each_runtime_as_its_description_does() -> None:
 
 
 def test_kiros_missing_cli_hint_names_its_executable() -> None:
-    assert MISSING_HINT == "Is the Kiro CLI (kiro-cli) installed and on PATH?"
+    assert kiro_acp_runner.MISSING_HINT == "Is the Kiro CLI (kiro-cli) installed and on PATH?"
+
+
+def test_claudes_missing_cli_hint_names_its_executable() -> None:
+    assert claude_cli.MISSING_HINT == "Is the Claude CLI (claude) installed and on PATH?"
+
+
+def test_a_missing_cli_hint_follows_its_descriptions_executable() -> None:
+    description = RuntimeDescription("Claude", "claude-next", "Install Claude Code")
+    assert describe_missing_executable(description) == (
+        "Is the Claude CLI (claude-next) installed and on PATH?"
+    )
 
 
 def test_claude_is_the_protocols_default_runtime() -> None:

@@ -35,6 +35,7 @@ from orbit.agent.domain.runtimes import (
     FullIdRule,
     MinimumVersion,
     RuntimeDescription,
+    describe_missing_executable,
 )
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
@@ -79,7 +80,7 @@ DESCRIPTION = RuntimeDescription(
 )
 """What Kiro is, the same for every launch: its CLI, ``kiro-cli``, at 2.32.0 or later, which
 the ACP agent engine V3 needs."""
-MISSING_HINT = f"Is the Kiro CLI ({DESCRIPTION.executable}) installed and on PATH?"
+MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
 # Kiro resumes sessions, reports credits, and takes every workspace level, web access and
 # effort, though a model may ignore the effort; it caps no turns.

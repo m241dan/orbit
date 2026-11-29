@@ -84,6 +84,12 @@ class RuntimeDescription:
     minimum: MinimumVersion | None = None
 
 
+def describe_missing_executable(description: RuntimeDescription) -> str:
+    """What follows the message saying the executable of the runtime ``description`` describes
+    can't be started because it isn't there, naming that executable."""
+    return f"Is the {description.name} CLI ({description.executable}) installed and on PATH?"
+
+
 def parse_version(output: str) -> Version | None:
     """The first ``<major>.<minor>.<patch>`` in ``output``, a program's version as it prints
     it, or ``None`` if it has none."""

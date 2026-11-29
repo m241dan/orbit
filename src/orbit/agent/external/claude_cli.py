@@ -24,7 +24,13 @@ from urllib.parse import quote
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.agents import Agent, attribute_task
-from orbit.agent.domain.runtimes import Capabilities, Failure, RuntimeDescription, starting_with
+from orbit.agent.domain.runtimes import (
+    Capabilities,
+    Failure,
+    RuntimeDescription,
+    describe_missing_executable,
+    starting_with,
+)
 from orbit.agent.domain.tools import orbit_tool_grant
 from orbit.agent.domain.usage_limits import claude_failure
 from orbit.agent.external.cli_turns import (
@@ -119,9 +125,9 @@ TOKEN_KINDS = (
     "cache_read_input_tokens",
 )
 USAGE_TOTALS = {"total_cost_usd": "cost_usd", "num_turns": "turns", "duration_ms": "duration_ms"}
-MISSING_HINT = "Is the Claude CLI installed and on PATH?"
 DESCRIPTION = RuntimeDescription("Claude", "claude", "Install Claude Code")
 """What Claude Code is, the same for every launch: its CLI, ``claude``, of any version."""
+MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
 # How agents reach orbit, and what they're told about it.
 TOKEN_VARIABLE = "ORBIT_AGENT_TOKEN"
