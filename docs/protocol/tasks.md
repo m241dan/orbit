@@ -59,6 +59,12 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   `reviewer`'s task from a trigger that books no review, included. A frontend follows the same
   rule as `EditTask`'s refusal: a `review` can't be edited. It was added to version 2; a task
   without it reads as `task`.
+- A `TaskState`'s `merge` is what came of merging the task's work into the base the last time it
+  was merged, the `result` of its latest `TaskMerged` (`merged`, `rebased`, `conflict`, `blocked`
+  or `detached`), so it's known after that event has left the transcript; `null` before its work
+  was ever merged, or for a task whose role doesn't work in the coder's tree. Orbit publishes the
+  task with it right after each `TaskMerged`. It was added to version 3; a task without it reads
+  as `null`.
 - `AcceptTask(task_id)` makes the draft task `task_id`, one the planner proposed, a pending
   task, to be run. It's refused with `not_configured` for a draft in a disabled role, as `AddTask`
   and `EditTask` are, leaving it a draft, and with `invalid` for a task that isn't a draft: `Task

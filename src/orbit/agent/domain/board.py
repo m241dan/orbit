@@ -16,6 +16,7 @@ from orbit.protocol import (
     REVIEW_ORIGIN,
     UNKNOWN,
     UNSETTLED_STATUSES,
+    MergeResult,
     QueuedAs,
     TaskOrigin,
     TaskSpec,
@@ -232,6 +233,10 @@ class TaskBoard:
         index = self.position(task_id)
         update = {"attempt": attempt, "max_attempts": max_attempts}
         self._put(index, self._tasks[index].model_copy(update=update))
+
+    def note_merge(self, task_id: str, merge: MergeResult) -> None:
+        """Note ``merge``, what came of merging task ``task_id``'s work, as its latest."""
+        self._update(task_id, {"merge": merge})
 
     def add_usage(self, task_id: str, usage: Usage) -> None:
         """Count ``usage``, what a turn run for task ``task_id`` cost, towards its total."""

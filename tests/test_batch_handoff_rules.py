@@ -184,6 +184,46 @@ def test_a_completed_hub_task_whose_merge_did_not_land_failed() -> None:
 
 
 @pytest.mark.parametrize(
+    ("merge", "outcome"),
+    [
+        ("merged", "landed"),
+        ("rebased", "landed"),
+        ("conflict", "failed"),
+        ("blocked", "failed"),
+        ("detached", "failed"),
+    ],
+)
+def test_a_completed_hub_task_settles_by_its_own_merge_whatever_merges_were_heard(
+    merge: MergeResult, outcome: str
+) -> None:
+    merged = task("t1", "completed").model_copy(update={"merge": merge})
+
+    assert settle_hub_task(merged, (), ()) == outcome
+    assert settle_hub_task(merged, None, ()) == outcome
+
+
+def test_a_completed_hub_task_whose_merge_is_unknown_has_not_settled() -> None:
+    assert settle_hub_task(task("t1", "completed"), None, ()) is None
+
+
+def test_a_failed_hub_task_settles_failed_though_merges_are_unknown() -> None:
+    assert settle_hub_task(task("t1", "gave_up"), None, ()) == "failed"
+
+
+def test_settling_with_merges_unknown_keeps_a_completed_task_noted_till_they_are() -> None:
+    batch = hubbed(HANDOFF, None).model_copy(update={"handoff_tasks": ("t1",)})
+    tasks = (task("t1", "completed"),)
+
+    held = settle_handoffs(batch, tasks, None, ())
+    settled = settle_handoffs(held, tasks, {"t1"}, ())
+
+    assert held.handoffs == HandoffCounts()
+    assert held.handoff_tasks == ("t1",)
+    assert settled.handoffs == HandoffCounts(failed=1)
+    assert settled.handoff_tasks == ()
+
+
+@pytest.mark.parametrize(
     ("status", "unlanded", "outcome"),
     [
         ("completed", (), None),

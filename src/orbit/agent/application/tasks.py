@@ -8,7 +8,7 @@ from functools import partial
 from orbit.agent.application.ports import Publish
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
-from orbit.protocol import Event, TaskChanged, TasksChanged, TaskStatus, Usage
+from orbit.protocol import Event, TaskChanged, TaskMerged, TasksChanged, TaskStatus, Usage
 
 Changed = Callable[[], Awaitable[None]]
 """Called after a change, to act on it."""
@@ -16,6 +16,10 @@ Changed = Callable[[], Awaitable[None]]
 
 async def unchanged() -> None:
     """Does nothing about a change."""
+
+
+async def ignore_refusal(error: Refused) -> None:
+    """Does nothing about a change the board refused, as for a task removed meanwhile."""
 
 
 class Tasks:
@@ -114,6 +118,14 @@ class Tasks:
     async def start(self, task_id: str) -> None:
         """Mark task ``task_id`` running and publish it."""
         await self.change_task(task_id, lambda board: board.set_status(task_id, "running"))
+
+    async def note_merge(self, merge: TaskMerged) -> None:
+        """Note on its task what came of ``merge`` and publish that task; nothing for a task
+        removed meanwhile."""
+        task_id = merge.task_id
+        await self.change_task(
+            task_id, lambda board: board.note_merge(task_id, merge.result), ignore_refusal
+        )
 
     async def finish(
         self, task_id: str, status: TaskStatus, reason: str = "", detail: str = ""

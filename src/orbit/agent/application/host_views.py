@@ -293,6 +293,7 @@ class SessionSnapshots:
             approvals=parts.seats.approvals,
             tool_calls=parts.tool_calls.waiting,
             transcript=transcript.events,
+            transcript_unread=transcript.unread,
             viewers=state.viewers,
             role_spent=parts.switcher.spend.by_role,
             caused_spent=parts.switcher.spend.caused,

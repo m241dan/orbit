@@ -26,6 +26,7 @@ from orbit.protocol.models import (
     Activity,
     Effort,
     MergeHold,
+    MergeResult,
     PlannerDepth,
     SessionRef,
     SessionState,
@@ -270,15 +271,6 @@ class CommandRefused(_Message):
     command_id: str
     code: str
     message: str
-
-
-MergeResult = Literal["merged", "rebased", "conflict", "blocked", "detached"]
-"""What came of merging a task's commit into the base branch.
-
-``merged``: the base now has it. ``rebased``: the base had moved, so it was replayed on top and
-must be verified again. ``conflict``: it couldn't be replayed. ``blocked``: the base's checkout
-has changes in the way. ``detached``: there's no base branch to merge into.
-"""
 
 
 class TaskMerged(_Message):
@@ -532,9 +524,10 @@ class Snapshot(_Message):
     them, the ``review`` status (none when reviews are off), the ``agents`` running, the
     consultations held for ``approvals``, the agents' calls to MCP tools held for approval
     (``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest
-    first, in the envelopes they were sent in, and, while the session is halted because storage
-    failed, ``storage_halt``: why, and how to resume; ``read_only`` says another orbit owns the
-    repository, so the work this one is asked to run waits, and
+    first, in the envelopes they were sent in, with ``transcript_unread`` saying why it holds
+    none when they couldn't be read (empty when they were), and, while the session is halted
+    because storage failed, ``storage_halt``: why, and how to resume; ``read_only`` says another
+    orbit owns the repository, so the work this one is asked to run waits, and
     ``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the
     offer is settled. ``active`` says whether the session is the workspace's open one, which runs
     work; one that isn't is a read-only view, from its saved record and its last logged events.
@@ -576,6 +569,7 @@ class Snapshot(_Message):
     planner_depth: PlannerDepth | None = None
     planner_depth_in_effect: PlannerDepth = DEFAULT_PLANNER_DEPTH
     planner_depth_default: PlannerDepth = DEFAULT_PLANNER_DEPTH
+    transcript_unread: str = ""
     _dropped_oldest: int | None = PrivateAttr(default=None)
 
     @field_validator("transcript", mode="before")

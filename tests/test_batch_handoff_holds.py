@@ -7,10 +7,11 @@ import itertools
 from datetime import UTC, datetime
 
 from orbit.agent import HostParts, WorkspaceHost
-from orbit.agent.application.ports import Merge
+from orbit.agent.application.outbox import TRANSCRIPT_LENGTH
+from orbit.agent.application.ports import Merge, ReadFailed
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.sessions import SessionRecord
-from orbit.protocol import Event, EventEnvelope, TaskMerged, TaskSpec, TaskState
+from orbit.protocol import Event, EventEnvelope, Notice, TaskMerged, TaskSpec, TaskState
 from orbit.protocol.batches import BatchSpec, BatchSummary, HandoffCounts
 from tests.agent_fakes import (
     LINT,
@@ -181,8 +182,9 @@ async def test_two_held_hub_tasks_whose_stacked_landing_conflicts_both_count_fai
     assert counted.handoffs == HandoffCounts(failed=2)
 
 
-async def test_a_hub_task_whose_landing_failed_while_the_runner_was_down_counts_failed() -> None:
-    done = TaskState(id="1", task=TaskSpec(prompt="Add one."), status="completed")
+def saved_hub(done: TaskState, *events: Event) -> FakeStore:
+    """A store holding the hub's batch session, saved with its task ``done``, having logged
+    ``events``, in order."""
     store = FakeStore()
     store.saved.append(
         SessionRecord(
@@ -194,8 +196,16 @@ async def test_a_hub_task_whose_landing_failed_while_the_runner_was_down_counts_
             last_task=1,
         )
     )
-    merged = TaskMerged(task_id="1", result="conflict", detail=CONFLICT.detail)
-    store.logged.append(EventEnvelope(seq=1, session="saved", payload=merged))
+    store.logged.extend(
+        EventEnvelope(seq=seq, session="saved", payload=event)
+        for seq, event in enumerate(events, start=1)
+    )
+    return store
+
+
+def handing_off(store: FakeStore) -> Running:
+    """The batch runner, its batch finished with its hub task ``1`` yet to land or fail, its
+    hub's sessions kept in ``store``."""
     hub, _ = hub_host(store, LandingTree())
     kept = BatchSummary(
         name="bug-sweep",
@@ -204,7 +214,15 @@ async def test_a_hub_task_whose_landing_failed_while_the_runner_was_down_counts_
         repos=(progress("/src/one", "done", stage=1),),
         handoff_tasks=("1",),
     )
-    running = Running(AgentSource(), store=FakeBatchStore(kept), hosts=(hub,))
+    return Running(AgentSource(), store=FakeBatchStore(kept), hosts=(hub,))
+
+
+DONE = TaskState(id="1", task=TaskSpec(prompt="Add one."), status="completed")
+UNLANDED = TaskMerged(task_id="1", result="conflict", detail=CONFLICT.detail)
+
+
+async def test_a_hub_task_whose_landing_failed_while_the_runner_was_down_counts_failed() -> None:
+    running = handing_off(saved_hub(DONE, UNLANDED))
 
     await running.begin()
     batch = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed > 0)
@@ -212,3 +230,41 @@ async def test_a_hub_task_whose_landing_failed_while_the_runner_was_down_counts_
 
     assert batch.handoffs == HandoffCounts(failed=1)
     assert batch.handoff_tasks == ()
+
+
+async def test_a_hub_task_whose_failed_landing_is_older_than_the_transcript_counts_failed() -> None:
+    conflicted = DONE.model_copy(update={"merge": "conflict"})
+    later = [Notice(message=f"Note {each}.") for each in range(TRANSCRIPT_LENGTH)]
+    running = handing_off(saved_hub(conflicted, UNLANDED, *later))
+
+    await running.begin()
+    batch = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed > 0)
+    await running.close()
+
+    assert batch.handoffs == HandoffCounts(failed=1)
+
+
+async def test_a_hub_task_stays_uncounted_while_its_transcript_cant_be_read_till_it_can() -> None:
+    store = saved_hub(DONE, UNLANDED)
+    unreadable = ["The database is locked."]
+
+    async def read(session_id: str) -> None:
+        if unreadable:
+            raise ReadFailed(unreadable[0])
+
+    store.on_recent = read
+    running = handing_off(store)
+
+    await running.begin()
+    await running.sleeps.asleep.wait()
+    await quiet_within(0.5)
+    held = running.store.kept["bug-sweep"]
+    unreadable.clear()
+    await running.sleeps.wake()
+    counted = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed > 0)
+    await running.close()
+
+    assert held.handoffs == HandoffCounts()
+    assert held.handoff_tasks == ("1",)
+    assert counted.handoffs == HandoffCounts(failed=1)
+    assert counted.handoff_tasks == ()

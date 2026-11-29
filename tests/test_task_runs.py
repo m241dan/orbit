@@ -527,6 +527,15 @@ async def test_without_steps_the_greeting_says_so_and_a_run_lands_the_task_unver
     assert steps.runs == []
 
 
+async def test_a_task_whose_work_merged_says_so_itself() -> None:
+    session, _, _ = session_for(claims_done, verification=checking((), Steps()), tree=FakeTree())
+    events = await asyncio.wait_for(run(session), 5)
+    await session.close()
+
+    [task] = board(events)
+    assert task.merge == "merged"
+
+
 @pytest.mark.parametrize(("after", "reason"), [("b", "no_steps"), ("a", "no_changes")])
 async def test_a_work_lane_without_steps_skips_verification_saying_why(
     after: str, reason: SkipReason

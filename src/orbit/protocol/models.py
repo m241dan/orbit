@@ -276,6 +276,15 @@ whatever the task's role; or a ``task``, every other, a review the user or the p
 one a trigger queued without booking it, included."""
 
 
+MergeResult = Literal["merged", "rebased", "conflict", "blocked", "detached"]
+"""What came of merging a task's commit into the base branch.
+
+``merged``: the base now has it. ``rebased``: the base had moved, so it was replayed on top and
+must be verified again. ``conflict``: it couldn't be replayed. ``blocked``: the base's checkout
+has changes in the way. ``detached``: there's no base branch to merge into.
+"""
+
+
 class TaskState(_Message):
     """One entry of the task list. ``id`` stays the same while the list changes around it.
 
@@ -289,7 +298,8 @@ class TaskState(_Message):
     that proposed a draft, such as ``planner``; none for every other task. ``edited`` says
     that role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as
     a ``review`` of its own, booked into its review lane, which can't be edited (see
-    :data:`QueuedAs`).
+    :data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its
+    latest ``TaskMerged`` says; none before it ever was.
     """
 
     id: str
@@ -307,6 +317,7 @@ class TaskState(_Message):
     proposed_by: str | None = None
     edited: bool = False
     queued_as: QueuedAs = "task"
+    merge: MergeResult | None = None
 
 
 SessionState = Literal["running", "idle"]

@@ -3424,7 +3424,7 @@
       "type": "object"
     },
     "Snapshot": {
-      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, and, while the session is halted because storage\nfailed, ``storage_halt``: why, and how to resume; ``read_only`` says another orbit owns the\nrepository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.",
+      "description": "The session a connection views as it stands, sent in answer to ``Attach`` and after every\nswitch; its envelope's ``seq`` is the point it's current to.\n\nIt holds the ``session``'s summary, its ``settings`` (the planner's), each conversational role's\nsettings by role (``role_settings``, the planner's among them) and the planner's\n``model_choices``, with the id each resolves to (``model_ids``, by alias), whether each lane\nis ``busy``, its ``tasks``, the verification ``steps``, the ``steps_title`` they show\nunder and the ``steps_output`` of a named set's failed run, as ``VerificationChanged`` has\nthem, the ``review`` status (none when reviews are off), the ``agents`` running, the\nconsultations held for ``approvals``, the agents' calls to MCP tools held for approval\n(``tool_calls``), the ``transcript``: the session's last logged events, at most 500, oldest\nfirst, in the envelopes they were sent in, with ``transcript_unread`` saying why it holds\nnone when they couldn't be read (empty when they were), and, while the session is halted\nbecause storage failed, ``storage_halt``: why, and how to resume; ``read_only`` says another\norbit owns the repository, so the work this one is asked to run waits, and\n``ownership_offered`` that the repository is offered, as ``OwnershipOffered`` said, until the\noffer is settled. ``active`` says whether the session is the workspace's open one, which runs\nwork; one that isn't is a read-only view, from its saved record and its last logged events.\n``open_session`` names the workspace's open session, and ``viewers`` counts the connections\nviewing this one. ``role_spent`` is what the session spent by role, and ``caused_spent`` what\neach role caused its consultants to spend, by asker then consultant. ``merge_holds`` are the\nnamed sets holding merges into the user's branch, and ``waiting_to_merge`` the ids of the\ntasks whose verified work waits in the coder's tree for them to lift, in the order it lands.\n``planner_depth`` is the depth the session picks for the planner, none for its role's, and\n``planner_depth_in_effect`` the depth it asks at, as ``PlannerDepthChanged`` has them.",
       "properties": {
         "active": {
           "default": true,
@@ -3630,6 +3630,11 @@
           },
           "title": "Transcript",
           "type": "array"
+        },
+        "transcript_unread": {
+          "default": "",
+          "title": "Transcript Unread",
+          "type": "string"
         },
         "type": {
           "const": "snapshot",
@@ -3989,7 +3994,7 @@
       "type": "object"
     },
     "TaskState": {
-      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``attempt`` counts the fixes asked of the agent working on it, out\nof ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`).",
+      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``attempt`` counts the fixes asked of the agent working on it, out\nof ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its\nlatest ``TaskMerged`` says; none before it ever was.",
       "properties": {
         "attempt": {
           "default": 0,
@@ -4035,6 +4040,25 @@
           "minimum": 0,
           "title": "Max Attempts",
           "type": "integer"
+        },
+        "merge": {
+          "anyOf": [
+            {
+              "enum": [
+                "merged",
+                "rebased",
+                "conflict",
+                "blocked",
+                "detached"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Merge"
         },
         "origin": {
           "default": "manual",

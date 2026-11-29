@@ -94,6 +94,7 @@ class SessionParts(TypedDict):
     approvals: NotRequired[tuple[ApprovalRequested, ...]]
     tool_calls: NotRequired[tuple[ToolCallHeld, ...]]
     transcript: tuple[EventEnvelope, ...]
+    transcript_unread: NotRequired[str]
     active: NotRequired[bool]
     viewers: int
     role_spent: NotRequired[dict[str, Usage]]
@@ -278,6 +279,7 @@ class SessionViews:
             review=None,
             agents=(),
             transcript=transcript.events,
+            transcript_unread=transcript.unread,
             active=False,
             viewers=parts.states.of(record.id).viewers,
             role_spent=record.role_spent,

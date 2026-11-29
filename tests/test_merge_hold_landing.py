@@ -18,6 +18,7 @@ from tests.agent_fakes import (
     TRIGGERS,
     FakeStore,
     Script,
+    board_of,
     checking,
     claims_done,
     session_for,
@@ -193,6 +194,20 @@ async def test_released_work_that_conflicts_is_told_of_with_the_detail_and_lande
         TaskMerged(task_id="1", result="conflict", detail=conflict.detail)
     ]
     assert shown.waiting_to_merge == () and not holds.held and reviews(session) == []
+
+
+async def test_released_work_that_conflicts_says_so_on_its_task() -> None:
+    conflict = Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")
+    session, _, seen = restored(tree=LandingTree(conflict))
+    await waiting_in(session)
+    sets, _ = parts_of(session)
+    sets.run("stress", "nightly")
+    await eventually(lambda: board_of(session).get("1").merge is not None)
+    shown = await snapshot_of(session)
+    seen.close()
+    await session.close()
+
+    assert [task.merge for task in shown.tasks] == ["conflict"]
 
 
 async def test_released_work_failing_its_recheck_after_a_rebase_landed_nothing() -> None:

@@ -34,6 +34,12 @@ class Transcript:
     events: tuple[EventEnvelope, ...] = ()
     error: ErrorOccurred | None = None
 
+    @property
+    def unread(self) -> str:
+        """Why the transcript holds none of the session's events, as its ``error`` says: empty
+        when they were read."""
+        return "" if self.error is None else self.error.message
+
 
 @dataclass(frozen=True)
 class Shown:

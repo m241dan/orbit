@@ -72,8 +72,15 @@ stays noted while the hub's open session lists it among the work `waiting_to_mer
 counts as landed, or as failed if the `TaskMerged` heard for it last didn't merge
 (`settle_released`, `is_unmerged`): one that didn't land, or one `rebased` but not merged, as when
 its recheck after the rebase failed. The hub tells each piece's `TaskMerged` before its state
-stops listing that piece, so every piece of stacked work that fails to land counts failed. As the runner opens the hub's session it reads the merges its snapshot's
-transcript logged too, so a held landing that failed while the server was down counts failed.
+stops listing that piece, so every piece of stacked work that fails to land counts failed.
+
+As the runner opens the hub's session, a completed task in its snapshot that no longer waits is
+counted by its own `merge`, what came of merging its work last (`settle_completed`), so a
+landing that failed while the runner wasn't listening counts failed, however long ago its
+`TaskMerged` was logged. A completed task whose `merge` says nothing, such as one saved before
+tasks kept it, is counted by the merges the snapshot's transcript logged. While that transcript
+couldn't be read (the snapshot's `transcript_unread`), such a task isn't counted: it stays in
+`handoff_tasks`, and the runner opens the hub's session again after a wait, until it's read.
 
 ## Stopping and resuming
 

@@ -147,5 +147,6 @@ the connection that asked gets it once, before its `Snapshot`. Orbit sends no Ca
 session's state changes.
 A frontend replaces the conversation it shows with every Snapshot's transcript, so joining
 shows where the session left off and a switch shows the session switched to.
-When the log can't be read, the transcript is empty and an `ErrorOccurred` coded `internal`
-follows the Snapshot, saying the conversation's events couldn't be read and why.
+When the log can't be read, the transcript is empty, the Snapshot's `transcript_unread` says why
+(it's empty otherwise, and for an older peer), and an `ErrorOccurred` coded `internal` follows the
+Snapshot, saying the conversation's events couldn't be read and why.

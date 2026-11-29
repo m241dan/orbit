@@ -1,10 +1,10 @@
 """Landing a task's verified work: committing it in the coder's tree and merging it, with any
 work stacked beneath it there, which waited for merges to resume."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
-from orbit.agent.application.ports import CoderTree, Merge, Publish
+from orbit.agent.application.ports import CoderTree, Merge
 from orbit.agent.application.task_trace import MERGE_CONFLICT_EVENT, MERGE_RESULT
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.merge_holds import stacked_commits
@@ -14,6 +14,9 @@ from orbit.tracing import current_span
 
 # Times the work is rebased onto a base that keeps moving before orbit stops trying.
 MAX_REBASES = 3
+
+PublishMerge = Callable[[TaskMerged], Awaitable[None]]
+"""Publishes what came of merging a task's work."""
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,7 @@ class Lander:
     :attr:`stacked` the commits that landed with it, as :attr:`Landing.stacked` says. Each
     piece of work that merges is published as merged, those stacked first, in order."""
 
-    def __init__(self, tree: CoderTree, verifier: Verifier | None, publish: Publish) -> None:
+    def __init__(self, tree: CoderTree, verifier: Verifier | None, publish: PublishMerge) -> None:
         self._tree = tree
         self._verifier = verifier
         self._publish = publish

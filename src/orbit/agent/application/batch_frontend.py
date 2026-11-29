@@ -55,7 +55,8 @@ class Driver:
     among the events it reads meanwhile the latest :attr:`catalog` and the session the latest
     snapshot is of, the one it :attr:`viewed` last, if any, with the :attr:`tasks` it held, as
     the task changes read since say they are, the ids of those whose work was :attr:`waiting`
-    for merges to resume, and the :attr:`merges` its transcript logged, oldest first."""
+    for merges to resume, and the :attr:`merges` its transcript logged, oldest first, none when
+    it couldn't be read, as its ``transcript_unread`` says."""
 
     def __init__(self, frontend: Frontend) -> None:
         self._frontend = frontend
@@ -65,7 +66,7 @@ class Driver:
         self.viewed: str | None = None
         self.tasks: tuple[TaskState, ...] = ()
         self.waiting: tuple[str, ...] = ()
-        self.merges: tuple[TaskMerged, ...] = ()
+        self.merges: tuple[TaskMerged, ...] | None = ()
 
     async def greet(self) -> None:
         """Say Hello and read the catalog that follows; raises :class:`Unanswered` if it's
@@ -148,8 +149,11 @@ def _pick_clone(event: Event, url: str) -> str | ErrorOccurred | None:
     return None
 
 
-def _list_merges(snapshot: Snapshot) -> tuple[TaskMerged, ...]:
-    """The merges ``snapshot``'s transcript logged, oldest first."""
+def _list_merges(snapshot: Snapshot) -> tuple[TaskMerged, ...] | None:
+    """The merges ``snapshot``'s transcript logged, oldest first; none when it couldn't be
+    read."""
+    if snapshot.transcript_unread:
+        return None
     return tuple(
         envelope.payload
         for envelope in snapshot.transcript

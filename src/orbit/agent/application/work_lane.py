@@ -632,7 +632,7 @@ class WorkLane:
         if self._held_back(state):
             await self._wait(state, message)
             return outcome
-        lander = Lander(tree, self._recheck(state), self._publish)
+        lander = Lander(tree, self._recheck(state), self._publish_noting)
         landing = await self._land_reloading_checks(
             tree, lambda: self._merge(task_id, lander, message, root)
         )
@@ -823,7 +823,7 @@ class WorkLane:
         """What landing the work ``waiting`` in ``tree`` came to, rechecked after a rebase as
         the last piece's work; what merged is noted as landed, however the landing ends."""
         last = waiting[-1].state
-        lander = Lander(tree, self._recheck(last), self._publish)
+        lander = Lander(tree, self._recheck(last), self._publish_noting)
         stacked = [each.stacked for each in waiting]
         try:
             return await lander.land_stacked(await tree.prepare(True), stacked)
@@ -839,11 +839,18 @@ class WorkLane:
             return
         result, detail = _unmerged(landing)
         for each in waiting:
-            await self._publish(TaskMerged(task_id=each.state.id, result=result, detail=detail))
+            merge = TaskMerged(task_id=each.state.id, result=result, detail=detail)
+            await self._publish_noting(merge)
         self._waiting = [each for each in self._waiting if each not in waiting]
         for each in waiting:
             await self._report_unlanded(each.state)
         await self._waiting_changed()
+
+    async def _publish_noting(self, merge: TaskMerged) -> None:
+        """Publish ``merge``, then note on its task what came of it, so the task says so though
+        the event is long gone."""
+        await self._publish(merge)
+        await self._tasks.note_merge(merge)
 
     async def _report_unlanded(self, state: TaskState) -> None:
         """Tell the review lane, if any, that the task that ended as ``state``, whose work
