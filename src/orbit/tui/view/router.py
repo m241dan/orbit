@@ -29,7 +29,6 @@ from orbit.protocol import (
     OwnershipTaken,
     PlannerDepth,
     PlannerDepthChanged,
-    ReasoningMessage,
     ReportShown,
     ReportsListed,
     ReviewStatus,
@@ -57,6 +56,7 @@ from orbit.tui.view.commands import CommandDesk
 from orbit.tui.view.events import (
     ANSWER_EVENTS,
     FEED_EVENTS,
+    HIDDEN_EVENTS,
     OWNERSHIP_EVENTS,
     SESSION_EVENTS,
     STATE_EVENTS,
@@ -286,7 +286,7 @@ class EventRouter:
             self._render_session(event)
         elif in_group(event, ANSWER_EVENTS):
             self._render_answer(event)
-        elif isinstance(event, ReasoningMessage):
+        elif in_group(event, HIDDEN_EVENTS):
             pass  # Kept in the log and sent to telemetry, but shown nowhere.
         else:
             assert_never(event)

@@ -28,6 +28,7 @@ from orbit.protocol import (
     OwnershipOffered,
     OwnershipTaken,
     PlannerDepthChanged,
+    ReasoningMessage,
     ReportShown,
     ReportsListed,
     ReviewStatus,
@@ -117,6 +118,9 @@ history, its hold on the repository, or the auto depth's goal ended."""
 AnswerEvent = CommandAccepted | CommandRefused | Welcome | MessageSent
 """What the backend makes of a command: its outcome, or the message it accepted."""
 
+HiddenEvent = ReasoningMessage
+"""Events kept in the log and sent to telemetry but shown nowhere: agents' reasoning."""
+
 STATE_EVENTS: tuple[type[StateEvent], ...] = get_args(StateEvent)
 TASK_PROGRESS_EVENTS: tuple[type[TaskProgress], ...] = get_args(TaskProgress)
 ACTIVITY_EVENTS: tuple[type[ActivityEvent], ...] = get_args(ActivityEvent)
@@ -125,6 +129,8 @@ FEED_EVENTS: tuple[type[FeedEvent], ...] = get_args(FeedEvent)
 OWNERSHIP_EVENTS: tuple[type[OwnershipEvent], ...] = get_args(OwnershipEvent)
 SESSION_EVENTS: tuple[type[SessionEvent], ...] = get_args(SessionEvent)
 ANSWER_EVENTS: tuple[type[AnswerEvent], ...] = get_args(AnswerEvent)
+# ``get_args`` of a single class is empty; make this one with ``get_args`` once it's a union.
+HIDDEN_EVENTS: tuple[type[HiddenEvent], ...] = (ReasoningMessage,)
 """The classes in each grouping, for ``isinstance``."""
 
 
