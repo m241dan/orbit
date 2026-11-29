@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import PurePath
 from typing import Literal, Protocol
 
-from orbit.agent.application.batch_frontend import Driver, Frontend, open_driver
+from orbit.agent.application.batch_frontend import Driver, Frontend, Unanswered, open_driver
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.failures import log_unexpected
 from orbit.agent.application.ports import BatchStore, StoreFailed
@@ -29,6 +29,7 @@ from orbit.agent.domain.batches import (
     fail_start,
     find_add_failure,
     find_batch_named,
+    find_batch_sessions,
     find_repo,
     find_served,
     find_workspace,
@@ -51,6 +52,7 @@ from orbit.agent.domain.batches import (
     pick_ended,
     pick_freed,
     pick_lost,
+    pick_noted,
     pick_starts,
     pick_waiting,
     put_batch,
@@ -456,7 +458,7 @@ class BatchRunner:
         then fill the places free."""
         try:
             await self._recover()
-        except StoreFailed as exc:
+        except (StoreFailed, Unanswered) as exc:
             log_unexpected("Couldn't carry the batches on", exc)
         while True:
             heard = await self._heard.get()
@@ -494,12 +496,25 @@ class BatchRunner:
     async def _recover(self) -> None:
         """Carry on the running batches, as after a restart: their repositories cloning or
         waiting queued again, as :func:`restart_batch` says, and the batch sessions of their
-        running ones carrying on, their runs started."""
+        running ones carrying on, their runs started; then note the batch sessions of the
+        repositories an auto ending still moves on, as :meth:`_note_sessions` does."""
         for batch in await self._batches.list_batches():
             await self._batches.update(batch.name, restart_batch)
-        for batch in await self._batches.list_batches():
+        batches = await self._batches.list_batches()
+        for batch in batches:
             for progress in pick_carried(batch):
                 self._carry_on(batch, progress, "run")
+        await self._note_sessions(batches)
+
+    async def _note_sessions(self, batches: tuple[BatchSummary, ...]) -> None:
+        """Note the batch session of each repository of ``batches`` that :func:`pick_noted`
+        picks, found by its name in the catalog, as :func:`find_batch_sessions` says, so its
+        auto ending is heard; nothing is sent to them. No connection is made if there are
+        none."""
+        if not any(pick_noted(batch) for batch in batches):
+            return
+        async with open_driver(self._connect) as driver:
+            self._sessions.update(find_batch_sessions(batches, driver.catalog.workspaces))
 
     async def _hear(self, heard: _Heard) -> None:
         """Handle ``heard``: note it for the repositories whose stage it ended, make stuck those

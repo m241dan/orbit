@@ -9,6 +9,7 @@ from functools import partial
 import pytest
 
 from orbit.agent import ControlPlane, WorkspaceHost
+from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.autopilot import NO_CARRIED, AutoState, Goal
 from orbit.agent.domain.batches import (
@@ -707,6 +708,68 @@ async def test_a_restarted_running_repository_that_cant_be_added_fails() -> None
     await running.close()
 
     assert batch.repos[0].reason == "Can't add /src/gone: there's nothing there."
+
+
+async def restarted_over(*kept_batches: BatchSummary) -> tuple[Running, SessionConnection]:
+    """A control plane started again over ``kept_batches``, serving ``one``, which keeps the
+    batch session ``saved`` of ``bug-sweep``, and a user's connection that has made it the open
+    session there."""
+    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
+    host, _ = batch_host("one", saved=(saved,))
+    running = Running(AgentSource(), FakeBatchStore(*kept_batches), hosts=(host,))
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "back", ActivateSession(session="saved"))
+    return running, user
+
+
+async def test_a_stuck_repositorys_stage_done_after_a_restart_moves_it_on_till_the_batch_ends() -> (
+    None
+):
+    running, user = await restarted_over(
+        kept(repo("/src/one", "stuck", "one", DEPTH_CHANGED), state="running")
+    )
+
+    await running.end_auto("one")
+    moved = await running.until(
+        lambda batch: batch.repos[0].stage == 1 and states(batch) == ["running"]
+    )
+    await running.end_auto("one")
+    finished = await running.until(lambda batch: batch.state == "finished")
+    await user.close()
+    await running.close()
+
+    assert moved.repos[0].reason == ""
+    assert states(finished) == ["done"]
+
+
+async def test_a_stopped_batchs_running_repository_done_after_a_restart_queues_its_next_stage() -> (
+    None
+):
+    running, user = await restarted_over(kept(repo("/src/one", "running", "one"), state="stopped"))
+
+    await running.end_auto("one")
+    batch = await running.until(lambda batch: batch.repos[0].stage == 1)
+    await user.close()
+    await running.close()
+
+    assert (batch.state, states(batch)) == ("stopped", ["queued"])
+
+
+async def test_a_stage_done_in_another_session_after_a_restart_moves_nothing() -> None:
+    stuck = kept(repo("/src/one", "stuck", "one", DEPTH_CHANGED), state="running")
+    running, user = await restarted_over(stuck)
+    await say(user, "today", NewSession(name="today"))
+
+    await running.end_auto("one")
+    await quiet_within(0.5)
+    batch = running.store.kept["bug-sweep"]
+    await user.close()
+    await running.close()
+
+    assert batch == stuck
 
 
 async def test_deleting_a_running_batch_is_refused_until_it_is_stopped() -> None:

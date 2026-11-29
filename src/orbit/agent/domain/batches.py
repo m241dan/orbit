@@ -566,6 +566,45 @@ def pick_carried(batch: BatchSummary) -> tuple[RepoProgress, ...]:
     return tuple(progress for progress in batch.repos if progress.state == "running")
 
 
+def pick_noted(batch: BatchSummary) -> tuple[RepoProgress, ...]:
+    """``batch``'s served repositories that an auto ending in their batch session still moves
+    on, though they don't carry on, as the server starts again: stuck ones, and running ones
+    unless it's running."""
+    return tuple(
+        progress
+        for progress in batch.repos
+        if progress.workspace_id is not None
+        and (
+            progress.state == "stuck" or (progress.state == "running" and batch.state != "running")
+        )
+    )
+
+
+def find_batch_sessions(
+    batches: Sequence[BatchSummary], workspaces: Sequence[WorkspaceEntry]
+) -> dict[tuple[str, str], str]:
+    """The batch session, by its id, of each repository among ``batches`` that
+    :func:`pick_noted` picks, by its batch's name and its entry, whose workspace among
+    ``workspaces`` keeps a session of its batch session's name."""
+    found = (
+        ((batch.name, progress.repo), _find_session_named(workspaces, progress, batch.name))
+        for batch in batches
+        for progress in pick_noted(batch)
+    )
+    return {key: session for key, session in found if session is not None}
+
+
+def _find_session_named(
+    workspaces: Sequence[WorkspaceEntry], progress: RepoProgress, batch: str
+) -> str | None:
+    """The id of the session the batch ``batch`` runs in, in the workspace among ``workspaces``
+    the repository ``progress`` is of is served as, if it keeps one."""
+    workspace = next((entry for entry in workspaces if entry.id == progress.workspace_id), None)
+    name = name_batch_session(batch)
+    sessions = () if workspace is None else workspace.sessions
+    return next((session.id for session in sessions if session.name == name), None)
+
+
 def choose_carry(carry: Carry, tasks: Sequence[TaskState]) -> RunTasks | SendMessage:
     """What a running repository's batch session, holding ``tasks``, is sent to carry on as
     ``carry`` says: its run started, if a task is still to run, else its planner told the batch

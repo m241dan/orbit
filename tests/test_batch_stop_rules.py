@@ -16,11 +16,13 @@ from orbit.agent.domain.batches import (
     drop_batch,
     end_repo,
     find_batch_named,
+    find_batch_sessions,
     is_depth_lost,
     list_added,
     mark_depth_changed,
     pick_carried,
     pick_lost,
+    pick_noted,
     restart_batch,
     resume_batch,
     resume_repo,
@@ -38,9 +40,11 @@ from orbit.protocol import (
     PlannerDepthChanged,
     RunTasks,
     SendMessage,
+    SessionSummary,
     TaskSpec,
     TaskState,
     TaskStatus,
+    WorkspaceEntry,
 )
 from orbit.protocol.batches import BatchState, BatchSummary, RepoProgress, RepoState
 from tests.batch_fakes import progress, summary
@@ -169,6 +173,43 @@ def test_the_running_repositories_of_a_running_batch_carry_on() -> None:
     running = batch(served("/code/one"), progress("/code/two"), served("/code/three", "stuck"))
     assert pick_carried(running) == (running.repos[0],)
     assert pick_carried(running.model_copy(update={"state": "stopped"})) == ()
+
+
+def test_the_served_stuck_repositories_of_a_running_batch_are_noted() -> None:
+    running = batch(
+        served("/code/one"),
+        served("/code/two", "stuck"),
+        progress("/code/three", "stuck"),
+        served("/code/four", "queued"),
+    )
+    assert pick_noted(running) == (running.repos[1],)
+
+
+def test_the_served_running_and_stuck_repositories_of_a_stopped_batch_are_noted() -> None:
+    stopped = batch(served("/code/one"), served("/code/two", "stuck"), state="stopped")
+    assert pick_noted(stopped) == stopped.repos
+
+
+def entry(workspace_id: str, *names: str) -> WorkspaceEntry:
+    """The served workspace ``workspace_id``, keeping a session of each of ``names``, each its
+    id the name with its workspace's id before it."""
+    sessions = tuple(SessionSummary(id=f"{workspace_id}/{name}", name=name) for name in names)
+    return WorkspaceEntry(id=workspace_id, label=workspace_id, read_only=False, sessions=sessions)
+
+
+def test_a_noted_repositorys_batch_session_is_found_by_its_name_in_its_workspace() -> None:
+    kept = (
+        batch(
+            served("/code/one", "stuck", "w1"),
+            served("/code/two", "stuck", "w2"),
+            served("/code/three", "stuck", "w3"),
+            served("/code/four", "running", "w1"),
+        ),
+    )
+    workspaces = (entry("w1", "today", "batch: nightly", "batch: bug-sweep"), entry("w2", "today"))
+    assert find_batch_sessions(kept, workspaces) == {
+        ("bug-sweep", "/code/one"): "w1/batch: bug-sweep"
+    }
 
 
 def task(status: TaskStatus) -> TaskState:

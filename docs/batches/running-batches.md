@@ -216,6 +216,12 @@ session and starts its run as `RunTasks` does, or, when there's nothing to run, 
 the resume message above, so the wake-ups held as the server stopped come again. A stopped batch
 stays stopped.
 
+The runner also notes, without sending them anything, the batch session of each served `stuck`
+repository, and of each `running` one of a batch not running, finding it by its name (`batch:
+<name>`) among its workspace's saved sessions (the Domain rules `pick_noted` and
+`find_batch_sessions`). So once such a stage's goal ends `done` there after the restart, the
+batch still picks the repository up again, or, while it's stopped, queues it at its next stage.
+
 ## The states
 
 A batch is `running`, `stopped` (by `orbit batch stop`, until it's resumed) or `finished`, once
