@@ -30,6 +30,7 @@ from orbit.protocol import (
     UNKNOWN,
     ActivateSession,
     AddWorkspace,
+    Attach,
     Catalog,
     Command,
     CommandAccepted,
@@ -214,6 +215,45 @@ async def test_a_batch_stopped_while_a_repository_is_added_leaves_it_queued_serv
 
     assert (batch.state, final.repos[0].state) == ("stopped", "queued")
     assert source.launchers["one"].launches == []
+
+
+async def test_a_batch_stopped_as_its_session_is_attached_to_sends_no_stage() -> None:
+    source = AgentSource()
+    running = Running(source)
+    await running.begin()
+    held = running.hold_after(Attach)
+    await running.start(spec("/src/one"))
+    await asyncio.wait_for(held.sent.wait(), 5)
+
+    await running.ask(StopBatch(name="bug-sweep"))
+    held.release.set()
+    await quiet_within(0.5)
+    final = running.store.kept["bug-sweep"]
+    snapshot = await running.snapshot("one")
+    await running.close()
+
+    assert (final.state, states(final)) == ("stopped", ["queued"])
+    assert snapshot.planner_depth != "auto"
+    assert source.launchers["one"].launches == []
+
+
+async def test_a_batch_stopped_as_a_carried_session_is_attached_to_sends_no_carry() -> None:
+    host, launcher = batch_host("one")
+    store = FakeBatchStore(kept(repo("/src/one", "stuck", "one", SWITCHED), state="stopped"))
+    running = Running(AgentSource(), store, hosts=(host,))
+    await running.begin()
+    held = running.hold_after(Attach)
+    await running.ask(ResumeBatch(name="bug-sweep"))
+    await asyncio.wait_for(held.sent.wait(), 5)
+
+    await running.ask(StopBatch(name="bug-sweep"))
+    held.release.set()
+    await quiet_within(0.5)
+    final = running.store.kept["bug-sweep"]
+    await running.close()
+
+    assert (final.state, states(final)) == ("stopped", ["running"])
+    assert launcher.launches == []
 
 
 async def test_resuming_a_stopped_batch_has_its_running_planners_carry_on() -> None:

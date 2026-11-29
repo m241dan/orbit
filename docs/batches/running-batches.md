@@ -165,7 +165,9 @@ trace, and its spans and commands record on nothing that started it.
 `orbit batch stop <name>` makes the batch `stopped` and prints `Stopped batch bug-sweep; running
 phases finish.`: no queued repository starts, a repository being started when it stops is
 `queued` again once its workspace is served (one being added or cloned again as the batch is
-resumed included), and no next stage is sent. For each `running`
+resumed included), or once its batch session is open, its stage not sent, and no next stage is
+sent. A running repository whose batch session is being reopened as the batch is resumed, or as
+`orbit serve` starts, stays `running` without being sent the resume message or its run. For each `running`
 repository, the runner disarms its batch session's auto wake-up, as `ctrl+s` does, but leaves the
 work running there: its tasks run on and land, and the planner isn't woken for another phase.
 The wake-up stays disarmed until the planner hears a message, such as the resume's below, so a

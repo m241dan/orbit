@@ -272,6 +272,10 @@ class _Wake:
 type _Heard = _Ended | _Ready | _DepthLost | _Check | _Wake
 """What the runner hears, one at a time."""
 
+type _Sent = Literal["sent", "stopped", "stuck"]
+"""How far sending a repository's batch session its commands got: every one sent, or held
+back as its batch stopped, or stopped at one refused."""
+
 type _Place = Literal["freed", "held"]
 """Whether starting a repository may have freed its place, or left it held: still queued, so
 starting it again at once would only fail again."""
@@ -669,8 +673,8 @@ class BatchRunner:
     async def _start_repo(self, key: _Key, progress: RepoProgress, stage: StageSpec) -> None:
         """Start the repository ``key``, as ``progress`` says it is, at its ``stage``: serve its
         workspace, if it isn't yet, then open its batch session and give the planner the
-        stage; queued again, as :func:`hold_stopped` says, once served, if its batch was
-        stopped meanwhile."""
+        stage; queued again, as :func:`hold_stopped` says, once served, or once its batch
+        session is open, if its batch was stopped meanwhile."""
         async with open_driver(self._connect) as driver:
             workspace_id = progress.workspace_id or await self._serve(driver, key)
             if workspace_id is None:
@@ -685,7 +689,8 @@ class BatchRunner:
         is, carry on as ``carry`` says: serve its workspace, if it isn't, reopen its batch
         session, then send what :func:`choose_carry` chooses; or have it wait, noted to carry
         on still, or be stuck, as opening it says. Nothing once served if its batch isn't
-        running any more, as :meth:`_serve_carried` says."""
+        running any more, as :meth:`_serve_carried` says, nor sent if it stops meanwhile, as
+        :meth:`_send_or_stick` says."""
         async with open_driver(self._connect) as driver:
             workspace_id = await self._serve_carried(driver, key, progress)
             if workspace_id is None:
@@ -795,27 +800,39 @@ class BatchRunner:
     ) -> None:
         """Give the planner of the repository ``key``'s batch session, open in the workspace
         ``workspace_id``, the ``stage``, by its index, at the ``auto`` depth, the repository
-        running it; stuck, with the refusal's message, if the host refuses that."""
+        running it; stuck, with the refusal's message, if the host refuses that; queued again, as
+        :func:`hold_stopped` says, if its batch stops before it's sent."""
         index, spec = stage
         await self._move(key, mark_running)
         self._begin_span(key, workspace_id, index)
-        await self._send_or_stick(
+        sent = await self._send_or_stick(
             driver,
             key,
             SetPlannerDepth(depth="auto"),
             SendMessage(agent=PLANNER, text=word_stage_message(spec)),
         )
+        if sent == "stopped":
+            await self._move(key, hold_stopped)
 
     async def _send_or_stick(
         self, driver: Driver, key: _Key, *commands: SetPlannerDepth | SendMessage | RunTasks
-    ) -> None:
-        """Send each of ``commands`` to the batch session of the repository ``key``, as
-        :meth:`Driver.ask_each` does; stuck, with the refusal's message, its stage's span
-        ended, if one is refused."""
-        refusal = await driver.ask_each(*commands)
-        if refusal is not None:
-            self._end_span(key, "refused")
-            await self._move(key, partial(mark_stuck, reason=refusal.message))
+    ) -> _Sent:
+        """Send each of ``commands`` in turn to the batch session of the repository ``key``,
+        each once the one before is accepted, while its batch is running: how far that got.
+        The repository is stuck, with the refusal's message, if one is refused; its stage's
+        span is ended then, or if its batch stops first. Each command is checked for just
+        before it's sent, with nothing between that a stop could land in, so one that stops
+        the batch as a session is attached to holds back what's sent there."""
+        for command in commands:
+            if not await self._is_running(key):
+                self._end_span(key, "stopped")
+                return "stopped"
+            answer = await driver.ask(command)
+            if isinstance(answer, CommandRefused):
+                self._end_span(key, "refused")
+                await self._move(key, partial(mark_stuck, reason=answer.message))
+                return "stuck"
+        return "sent"
 
     async def _move(self, key: _Key, change: Callable[[RepoProgress], RepoProgress]) -> None:
         """Have the repository ``key`` as ``change`` makes it, kept and told; nothing if its
