@@ -2,6 +2,7 @@
 the answer to its ``StartBatch`` and what its update did, refusals of its own commands only, the
 changes to a batch it follows, and links failing for good."""
 
+from orbit.agent.domain.batches import update_batch
 from orbit.headless.batch_progress import (
     CLOSED,
     HELLO_ID,
@@ -140,6 +141,15 @@ def test_an_update_counts_entries_added_dropped_and_kept_though_removed() -> Non
     assert word_accepted(spec(), outcome) == (
         "Updated batch bug-sweep: 1 added, 1 dropped, 1 kept though removed (already started)."
     )
+
+
+def test_an_update_counts_a_queued_repository_holding_a_workspace_as_kept() -> None:
+    served = progress("/code/a").model_copy(update={"workspace_id": "w1", "added": True})
+    before = summary("bug-sweep", served, progress("/code/b"))
+    update = spec("bug-sweep", "/code/b")
+    after = update_batch(before, update, (), {}, ())
+    outcome = tell_start_outcome(before, after, update)
+    assert outcome == Updated(added=0, dropped=0, kept=1)
 
 
 def test_an_update_told_by_no_change_counts_from_the_batch_before() -> None:

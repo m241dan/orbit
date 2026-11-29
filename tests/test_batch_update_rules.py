@@ -5,7 +5,13 @@ repository has passed one, and its state kept, finished or running again."""
 import pytest
 
 from orbit.agent.domain.batch_file import PathFacts
-from orbit.agent.domain.batches import RESHAPED, list_known_paths, start_batch, update_batch
+from orbit.agent.domain.batches import (
+    RESHAPED,
+    list_added,
+    list_known_paths,
+    start_batch,
+    update_batch,
+)
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import INVALID
 from orbit.protocol.batches import BatchSpec, BatchState, BatchSummary, StageSpec
@@ -59,6 +65,24 @@ def test_a_queued_repository_being_started_is_kept_though_removed() -> None:
     updated = _update(batch, spec("bug-sweep", "/code/b"), "/code/a")
 
     assert updated.repos == (progress("/code/a"), progress("/code/b"))
+
+
+def test_a_queued_repository_holding_a_workspace_it_added_is_kept_though_removed() -> None:
+    served = progress("/code/a").model_copy(update={"workspace_id": "w1", "added": True})
+    batch = _in_state(summary("bug-sweep", served, progress("/code/b")), "stopped")
+
+    updated = _update(batch, spec("bug-sweep", "/code/b"))
+
+    assert updated.repos == (served, progress("/code/b"))
+    assert list_added(updated) == ("w1",)
+
+
+def test_a_queued_repository_with_no_workspace_no_longer_listed_is_dropped() -> None:
+    batch = _in_state(summary("bug-sweep", progress("/code/a"), progress("/code/b")), "stopped")
+
+    updated = _update(batch, spec("bug-sweep", "/code/b"))
+
+    assert updated.repos == (progress("/code/b"),)
 
 
 def test_parallel_and_hub_take_the_new_values() -> None:

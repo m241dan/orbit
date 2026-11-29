@@ -161,14 +161,14 @@ def update_batch(
 ) -> BatchSummary:
     """``batch`` once started again as ``spec``, of its name, says, beside the batches
     ``others``, given the ``facts`` of every path they, it and ``spec`` name.
-    Its repositories stay, in their order, but those ``spec`` doesn't list that are queued and
-    not ``starting``, which are dropped; the entries ``spec`` lists that it lacks are appended,
-    each queued at its first stage, or failed ``in batch <name>`` as :func:`start_batch` fails
-    one another batch not finished, or this one, lists already. It takes ``spec``'s
-    ``parallel``, ``hub`` and stages, whose text reaches each repository at the stages it
-    hasn't started; one done goes back to queued at the first stage added. It stays stopped if
-    it was, and is finished or running again as :func:`put_repo` settles it. Its spec's
-    repositories are those it holds.
+    Its repositories stay, in their order, but those ``spec`` doesn't list that are queued, not
+    ``starting`` and hold no workspace, which are dropped; the entries ``spec`` lists that it
+    lacks are appended, each queued at its first stage, or failed ``in batch <name>`` as
+    :func:`start_batch` fails one another batch not finished, or this one, lists already. It
+    takes ``spec``'s ``parallel``, ``hub`` and stages, whose text reaches each repository at
+    the stages it hasn't started; one done goes back to queued at the first stage added. It
+    stays stopped if it was, and is finished or running again as :func:`put_repo` settles it.
+    Its spec's repositories are those it holds.
 
     Raises :class:`Refused`, coded ``invalid``, if a repository has passed a stage and
     ``spec``'s stages remove or reorder its stages rather than only add more at the end.
@@ -191,12 +191,21 @@ def update_batch(
 def _hold_repos(
     batch: BatchSummary, spec: BatchSpec, starting: Collection[str]
 ) -> tuple[RepoProgress, ...]:
-    """``batch``'s repositories it keeps as it's updated to ``spec``: those ``spec`` lists,
-    started, or whose entries are ``starting``, each as :func:`_reopen` makes it."""
+    """``batch``'s repositories it keeps as it's updated to ``spec``: those ``spec`` lists, or
+    started, as :func:`_is_started` tells, each as :func:`_reopen` makes it."""
     return tuple(
         _reopen(repo, len(batch.spec.stages), len(spec.stages))
         for repo in batch.repos
-        if repo.repo in spec.repos or repo.state != "queued" or repo.repo in starting
+        if repo.repo in spec.repos or _is_started(repo, starting)
+    )
+
+
+def _is_started(progress: RepoProgress, starting: Collection[str]) -> bool:
+    """Whether the repository ``progress`` is of has started: it's past ``queued``, its entry
+    is ``starting``, or it holds a workspace, as one queued again keeping its served workspace
+    does."""
+    return (
+        progress.state != "queued" or progress.repo in starting or progress.workspace_id is not None
     )
 
 
