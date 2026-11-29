@@ -124,6 +124,11 @@ class AgentProcess:
             if isinstance(event, TurnFinished) and _is_ending(turn, event):
                 self._end_turn(event.reason, event.usage)
 
+    def start_turn(self, turn_id: str) -> None:
+        """Open turn ``turn_id`` without publishing its TurnStarted, as when a turn begun in
+        another process carries on in this one, so its events are published under its span."""
+        self._start_turn(turn_id)
+
     def _start_turn(self, turn_id: str) -> None:
         """Open turn ``turn_id`` in a child of the process's span, ending a turn left open as
         unfinished."""

@@ -11,8 +11,12 @@ from opentelemetry.trace import StatusCode
 
 from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.agent_trace import AGENT_TURN_SPAN, PROCESS_SPAN, AgentTracing
-from orbit.agent.application.ports import AgentLaunch, Reply
+from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.planner import PlannerChat
+from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
+from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.board import TaskBoard
 from orbit.protocol import (
     CODER,
     PLANNER,
@@ -22,6 +26,7 @@ from orbit.protocol import (
     EventEnvelope,
     RunTasks,
     SendMessage,
+    Settings,
     TaskSpec,
     TurnEndReason,
     TurnFinished,
@@ -31,8 +36,11 @@ from orbit.protocol import (
 from orbit.tracing import NoTelemetry, current_span
 from tests.agent_fakes import (
     ROLES,
+    Call,
     FakeHost,
     ScriptedLauncher,
+    agents_for,
+    chats,
     claims_done,
     close,
     events_until,
@@ -274,3 +282,32 @@ async def test_a_planner_turns_agent_turn_nests_under_its_process() -> None:
     assert attributes(turn)["orbit.role"] == PLANNER
     assert attributes(turn)["orbit.turn.reason"] == "completed"
     assert attributes(turn)["gen_ai.usage.input_tokens"] == 10
+
+
+async def resume_lost(call: Call) -> TurnEndReason:
+    raise ResumeFailed("No conversation found with session ID: saved-1")
+
+
+async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_turn_span() -> None:
+    traced = Traced()
+    agents, launcher = agents_for()
+    launcher.planner_turns = [resume_lost, chats]
+    launcher.planner_usages = [USAGE]
+    finishing: list[str | None] = []  # The traceparent each TurnFinished is published with.
+
+    async def publish(event: Event) -> None:
+        if isinstance(event, TurnFinished):
+            finishing.append(
+                traced.telemetry.carry(EventEnvelope(seq=1, payload=event)).traceparent
+            )
+
+    desk = AgentDesk(agents, publish, traced.telemetry)
+    chat = PlannerChat(desk, Tasks(TaskBoard(), publish), lambda: ())
+    chat.restore("saved-1")
+    assert await chat.answer("Carry on.", Settings()) == "completed"
+
+    _, fresh = sorted(traced.spans(PROCESS_SPAN), key=lambda s: s.start_time or 0)
+    [turn] = [span for span in traced.spans(AGENT_TURN_SPAN) if child_of(span, fresh)]
+    assert attributes(turn)["orbit.turn.reason"] == "completed"
+    assert {k: attributes(turn)[k] for k in USAGE_ATTRIBUTES} == USAGE_ATTRIBUTES
+    assert finishing == [traceparent_of(turn)]

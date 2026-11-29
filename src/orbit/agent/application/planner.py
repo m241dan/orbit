@@ -386,7 +386,8 @@ class PlannerChat:
     async def _start_fresh(
         self, turn_id: str, prompt: str, settings: Settings, unheard: DepthNotes
     ) -> AsyncIterator[Event]:
-        """Turn ``turn_id`` again, in a fresh conversation, after its TurnStarted is out, in the
+        """Turn ``turn_id`` again, in a fresh conversation, after its TurnStarted is out, its
+        process's turn span opened on the TurnStarted it drops, in the
         directory made for the one it replaces, as it needs no other; it hears the notes saved
         but the note of a change to its depth pending as the turn began, ``unheard``'s, or
         since, as it hears its depth from its instructions."""
@@ -399,6 +400,10 @@ class PlannerChat:
         async for event in self._converse(turn_id, prompt, settings):
             if not isinstance(event, TurnStarted):
                 yield event
+            else:
+                # Its TurnStarted is out already, but this process's turn needs its own span.
+                assert self._process is not None  # The process runs while it reports.
+                self._process.start_turn(event.turn_id)
 
     async def _converse(
         self, turn_id: str, prompt: str, settings: Settings

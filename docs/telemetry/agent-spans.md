@@ -39,7 +39,9 @@ from the turn's `TurnStarted` until its `TurnFinished` is published; a process's
 siblings, in order. It's current while the turn's events, its `TurnStarted` and `TurnFinished`
 included, are published, so their envelopes and `orbit.event` records point at it; events outside
 any turn are published with the process span current. The turn spans are built from orbit's
-events, on every runtime.
+events, on every runtime. A planner turn whose saved conversation couldn't be resumed has a turn
+span in each of its two processes: the first's ends `unfinished`, and the fresh process's opens on
+its own `TurnStarted`, which isn't published again, and carries the turn's reason and usage.
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
