@@ -2,7 +2,7 @@
 
 import typer
 
-from orbit.cli import certs, chat, config, init, maintenance, overview, serve, status
+from orbit.cli import batch, certs, chat, config, init, maintenance, overview, serve, status
 
 app = typer.Typer(help="Orbit command-line tool.", no_args_is_help=True)
 db = typer.Typer(help="Look after orbit's database of saved sessions.", no_args_is_help=True)
@@ -17,6 +17,10 @@ config_app = typer.Typer(
     help="Show the configuration orbit resolves for a workspace.", no_args_is_help=True
 )
 app.add_typer(config_app, name="config")
+batch_app = typer.Typer(
+    help="Run one staged goal across many repositories, as a batch file says.", no_args_is_help=True
+)
+app.add_typer(batch_app, name="batch")
 app.command()(chat.chat)
 app.command()(serve.serve)
 app.command()(status.status)
@@ -31,3 +35,5 @@ certs_app.command()(certs.init)
 certs_app.command()(certs.server)
 certs_app.command()(certs.client)
 certs_app.command("list")(certs.list_certificates)
+batch_app.command()(batch.init)
+batch_app.command()(batch.check)

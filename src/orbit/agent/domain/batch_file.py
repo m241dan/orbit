@@ -1,0 +1,111 @@
+"""The rules about a batch that need facts about the paths it names: which repositories it
+repeats, which entries aren't repositories, and whether its hub is one. The facts come in as
+values, read by External on the host the paths are on."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from orbit.agent.domain.fingerprints import fingerprints_match
+from orbit.protocol.batches import BatchProblem, BatchSpec
+from orbit.protocol.clones import looks_like_url
+
+PathKind = Literal["missing", "not_repository", "repository"]
+"""What's at a path: nothing, something outside a git repository, or a git repository."""
+
+
+@dataclass(frozen=True)
+class PathFacts:
+    """What's known of a path a batch names: its ``kind``, its ``resolved`` path (the
+    repository's top level for a repository, else the path with symlinks resolved), and the
+    repository's ``fingerprint``, none outside one or before its first commit."""
+
+    kind: PathKind
+    resolved: str
+    fingerprint: str | None = None
+
+
+def list_named_paths(spec: BatchSpec) -> tuple[str, ...]:
+    """The paths in ``spec`` that :func:`check_batch` needs facts of: its entries that aren't
+    URLs, then its hub, if any."""
+    entries = tuple(entry for entry in spec.repos if not looks_like_url(entry))
+    return (*entries, *([spec.hub] if spec.hub is not None else []))
+
+
+def check_batch(spec: BatchSpec, facts: Mapping[str, PathFacts]) -> tuple[BatchProblem, ...]:
+    """What's wrong with ``spec`` given the ``facts`` of every path it names, keyed by the path
+    as it names it: warnings for entries that aren't repositories or repeat one before them
+    (which is ignored), and errors for a hub that isn't a repository or is one of the
+    entries."""
+    paths = tuple(entry for entry in spec.repos if not looks_like_url(entry))
+    return (
+        *(problem for entry in paths for problem in _find_kind_problems(entry, facts[entry])),
+        *_find_repeat_problems(paths, facts),
+        *(_find_hub_problems(spec.hub, paths, facts) if spec.hub is not None else ()),
+    )
+
+
+def _find_kind_problems(entry: str, facts: PathFacts) -> tuple[BatchProblem, ...]:
+    """The warning for ``entry``, as its ``facts`` say, if it isn't a repository."""
+    if facts.kind == "repository":
+        return ()
+    reason = "doesn't exist" if facts.kind == "missing" else "isn't a git repository"
+    return (_make_warning(f"{entry} {reason}; it will fail and the others run.", entry),)
+
+
+def _find_repeat_problems(
+    paths: Sequence[str], facts: Mapping[str, PathFacts]
+) -> tuple[BatchProblem, ...]:
+    """The warnings for the repository ``paths`` that repeat one listed before them, by
+    resolved path or fingerprint."""
+    repositories = [entry for entry in paths if facts[entry].kind == "repository"]
+    return tuple(
+        _make_warning(f"{entry} is the same repository as {first}; it's ignored.", entry)
+        for index, entry in enumerate(repositories)
+        if (first := _find_first_same(facts[entry], repositories[:index], facts)) is not None
+    )
+
+
+def _find_first_same(
+    target: PathFacts, earlier: Sequence[str], facts: Mapping[str, PathFacts]
+) -> str | None:
+    """The first of the ``earlier`` entries that's the same repository as ``target``, if
+    any."""
+    return next((entry for entry in earlier if _is_same(target, facts[entry])), None)
+
+
+def _is_same(a: PathFacts, b: PathFacts) -> bool:
+    """Whether the repositories ``a`` and ``b`` are the same: the same resolved path, or
+    fingerprints that match."""
+    if a.resolved == b.resolved:
+        return True
+    return (
+        a.fingerprint is not None
+        and b.fingerprint is not None
+        and fingerprints_match(a.fingerprint, b.fingerprint)
+    )
+
+
+def _find_hub_problems(
+    hub: str, paths: Sequence[str], facts: Mapping[str, PathFacts]
+) -> tuple[BatchProblem, ...]:
+    """The errors for the ``hub``, given the repository ``paths``: it isn't a repository, or
+    resolves to one of them."""
+    hub_facts = facts[hub]
+    not_repository = BatchProblem(
+        severity="error", concerns=hub, message=f"The hub {hub} isn't a git repository."
+    )
+    if hub_facts.kind != "repository":
+        return (not_repository,)
+    return tuple(
+        BatchProblem(
+            severity="error", concerns=entry, message=f"The hub {hub} is in the repository list."
+        )
+        for entry in paths
+        if facts[entry].resolved == hub_facts.resolved
+    )
+
+
+def _make_warning(message: str, concerns: str) -> BatchProblem:
+    """A warning saying ``message`` about the entry ``concerns``."""
+    return BatchProblem(severity="warning", concerns=concerns, message=message)

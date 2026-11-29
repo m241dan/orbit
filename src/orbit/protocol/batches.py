@@ -1,0 +1,228 @@
+"""A batch: one staged goal run across many repositories, as a batch file says it, and the rules
+about the batch alone that the CLI, the server and the TUI all check it by.
+
+A batch file is TOML naming the batch, its repository list (a file of one path or URL per line),
+how many repositories run at once, an optional hub, and its ordered stages. The CLI reads both
+files and sends their contents, so a server on another host gets the entries themselves."""
+
+import posixpath
+import re
+import tomllib
+from string import Formatter
+from typing import Any, Literal
+
+from pydantic import Field, ValidationError
+
+from orbit.protocol.clones import looks_like_url
+from orbit.protocol.models import WireTolerant
+
+DEFAULT_PARALLEL = 4
+HANDOFF_PLACEHOLDERS = frozenset({"repo", "path", "summary"})
+_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+
+Severity = Literal["error", "warning"]
+"""How bad a problem with a batch is: an ``error`` refuses it, a ``warning`` doesn't."""
+
+BatchFileErrorKind = Literal["not_toml", "invalid"]
+"""Why a batch file was refused: it isn't TOML, or it's TOML that isn't a valid batch."""
+
+
+class StageSpec(WireTolerant):
+    """One stage of a batch: its ``title``, the ``goal`` each repository's planner is given, the
+    ``done`` that says when it's met, and the optional ``handoff`` text for the hub, which may
+    use ``{repo}``, ``{path}`` and ``{summary}``."""
+
+    title: str = Field(min_length=1)
+    goal: str = Field(min_length=1)
+    done: str = ""
+    handoff: str | None = None
+
+
+class BatchSpec(WireTolerant):
+    """A batch as its file says it: its ``name``, the entries of its repository list (absolute
+    paths on the server's host or URLs), how many repositories run at once (``parallel``), the
+    hub's absolute path if any, and its ordered ``stages``."""
+
+    name: str = Field(min_length=1)
+    repos: tuple[str, ...] = ()
+    parallel: int = Field(default=DEFAULT_PARALLEL, ge=1)
+    hub: str | None = None
+    stages: tuple[StageSpec, ...] = ()
+
+
+class BatchProblem(WireTolerant):
+    """A problem with a batch: its ``severity``, the stage title or repository entry it
+    ``concerns`` (none for the batch as a whole), and its ``message``."""
+
+    severity: Severity
+    concerns: str | None = None
+    message: str
+
+
+class BatchFileError(WireTolerant):
+    """Why a batch file was refused (``kind``), and the ``problems`` that say so."""
+
+    kind: BatchFileErrorKind
+    problems: tuple[BatchProblem, ...]
+
+
+def read_repository_entries(repos_text: str) -> tuple[str, ...]:
+    """The entries of the repository list ``repos_text``: its lines, stripped, without blank
+    lines and lines starting with ``#``."""
+    lines = (line.strip() for line in repos_text.splitlines())
+    return tuple(line for line in lines if line and not line.startswith("#"))
+
+
+def read_repos_path(text: str) -> str | BatchFileError:
+    """The repository list's path the batch file ``text`` names in ``repos``, or why it can't
+    be read from it."""
+    data = _parse_toml(text)
+    if isinstance(data, BatchFileError):
+        return data
+    repos = data.get("repos")
+    if isinstance(repos, str) and repos:
+        return repos
+    return _make_invalid(
+        _make_error("repos must name the repository list file, such as repos.txt.")
+    )
+
+
+def parse_batch_file(text: str, repos_text: str) -> BatchSpec | BatchFileError:
+    """The batch the batch file ``text`` describes, with the entries of the repository list
+    ``repos_text``, or why it's refused: it isn't TOML, isn't a valid batch, or breaks one of
+    :func:`find_spec_problems`' rules."""
+    data = _parse_toml(text)
+    if isinstance(data, BatchFileError):
+        return data
+    try:
+        spec = BatchSpec.model_validate({**data, "repos": read_repository_entries(repos_text)})
+    except ValidationError as exc:
+        return _make_invalid(
+            *(_make_error(_describe_validation_error(error)) for error in exc.errors())
+        )
+    problems = find_spec_problems(spec)
+    return _make_invalid(*problems) if problems else spec
+
+
+def find_spec_problems(spec: BatchSpec) -> tuple[BatchProblem, ...]:
+    """What's wrong with ``spec`` by itself, every one an error: no repositories or stages, a
+    stage without ``done``, a ``handoff`` without a hub or with an unknown placeholder, the hub
+    in the repository list, or an entry that looks like a URL but isn't one orbit can clone."""
+    return (
+        *_find_shape_problems(spec),
+        *(problem for stage in spec.stages for problem in _find_stage_problems(stage, spec.hub)),
+        *_find_entry_problems(spec),
+    )
+
+
+def _find_shape_problems(spec: BatchSpec) -> tuple[BatchProblem, ...]:
+    """The errors for a ``spec`` with no repositories or no stages."""
+    empty_list = _make_error("The repository list is empty; add a path or URL per line.")
+    no_stages = _make_error("The batch has no stages; add at least one [[stages]] table.")
+    return (*([empty_list] if not spec.repos else []), *([no_stages] if not spec.stages else []))
+
+
+def _find_stage_problems(stage: StageSpec, hub: str | None) -> tuple[BatchProblem, ...]:
+    """The errors for ``stage`` in a batch whose hub is ``hub``."""
+    no_done = _make_error(
+        f"Stage {stage.title} has no done; say when its goal is met.", concerns=stage.title
+    )
+    return (
+        *([no_done] if not stage.done.strip() else []),
+        *(_find_handoff_problems(stage, hub) if stage.handoff is not None else ()),
+    )
+
+
+def _find_handoff_problems(stage: StageSpec, hub: str | None) -> tuple[BatchProblem, ...]:
+    """The errors for ``stage``'s handoff, in a batch whose hub is ``hub``."""
+    no_hub = _make_error(
+        f"Stage {stage.title} has a handoff, but the batch has no hub to hand it to.",
+        concerns=stage.title,
+    )
+    return (*([no_hub] if hub is None else []), *_find_placeholder_problems(stage))
+
+
+def _find_placeholder_problems(stage: StageSpec) -> tuple[BatchProblem, ...]:
+    """The errors for placeholders in ``stage``'s handoff other than ``{repo}``, ``{path}`` and
+    ``{summary}``, or for braces that don't pair."""
+    try:
+        fields = _list_placeholders(stage.handoff or "")
+    except ValueError:
+        unpaired = (
+            f"Stage {stage.title}'s handoff has a brace that doesn't pair; write {{{{ or }}}}"
+            " for a brace itself."
+        )
+        return (_make_error(unpaired, concerns=stage.title),)
+    unknown = dict.fromkeys(field for field in fields if field not in HANDOFF_PLACEHOLDERS)
+    return tuple(_describe_unknown_placeholder(stage, field) for field in unknown)
+
+
+def _list_placeholders(text: str) -> tuple[str, ...]:
+    """The names of the ``{…}`` placeholders in ``text``, in order. Raises :class:`ValueError`
+    for a brace that doesn't pair."""
+    return tuple(field for _, field, _, _ in Formatter().parse(text) if field)
+
+
+def _describe_unknown_placeholder(stage: StageSpec, field: str) -> BatchProblem:
+    """The error for ``stage``'s handoff using the unknown placeholder ``field``."""
+    return _make_error(
+        f"Stage {stage.title}'s handoff uses {{{field}}}; it may use {{repo}}, {{path}} and"
+        " {summary}.",
+        concerns=stage.title,
+    )
+
+
+def _find_entry_problems(spec: BatchSpec) -> tuple[BatchProblem, ...]:
+    """The errors for the hub in ``spec``'s repository list, and for entries that look like
+    URLs orbit can't clone."""
+    hub = _normalise(spec.hub) if spec.hub is not None else None
+    in_list = tuple(
+        _make_error(f"The hub {entry} is in the repository list.", concerns=entry)
+        for entry in spec.repos
+        if _normalise(entry) == hub
+    )
+    return (*in_list, *(_describe_bad_url(entry) for entry in spec.repos if _is_bad_url(entry)))
+
+
+def _is_bad_url(entry: str) -> bool:
+    """Whether ``entry`` has a scheme but isn't a URL orbit can clone."""
+    return _SCHEME.match(entry) is not None and not looks_like_url(entry)
+
+
+def _describe_bad_url(entry: str) -> BatchProblem:
+    """The error for ``entry``, which looks like a URL orbit can't clone."""
+    return _make_error(
+        f"{entry} isn't a URL orbit can clone; use https://, ssh://, file:// or user@host:path.",
+        concerns=entry,
+    )
+
+
+def _normalise(path: str) -> str:
+    """``path`` without ``.`` and ``..`` parts or doubled and trailing slashes."""
+    return posixpath.normpath(path)
+
+
+def _parse_toml(text: str) -> dict[str, Any] | BatchFileError:
+    """The table the TOML ``text`` holds, or the error saying it isn't TOML."""
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        return BatchFileError(
+            kind="not_toml", problems=(_make_error(f"The batch file isn't TOML: {exc}"),)
+        )
+
+
+def _describe_validation_error(error: Any) -> str:
+    """What's said of pydantic's validation ``error``: where it is, and its message."""
+    where = ".".join(str(part) for part in error["loc"])
+    return f"{where}: {error['msg']}" if where else str(error["msg"])
+
+
+def _make_invalid(*problems: BatchProblem) -> BatchFileError:
+    """The error refusing a batch file that's TOML for ``problems``."""
+    return BatchFileError(kind="invalid", problems=problems)
+
+
+def _make_error(message: str, concerns: str | None = None) -> BatchProblem:
+    """An error saying ``message``, about the stage or entry ``concerns`` if any."""
+    return BatchProblem(severity="error", concerns=concerns, message=message)

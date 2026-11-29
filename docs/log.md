@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Batch files](batches/batch-files.md): the new Batches area. A batch file is TOML (`name`, `repos`, `parallel`, `hub`, `[[stages]]` with `title`, `goal`, `done` and `handoff`) with a repository list beside it; `orbit.protocol.batches` holds `BatchSpec`, `StageSpec`, `BatchProblem`, `parse_batch_file` and `find_spec_problems`, `orbit.agent.domain.batch_file` the path rules in `check_batch`, and `orbit batch init` and `orbit batch check` write a template and check one.
 - [Batches requirements](plans/00059-feature-batches.md): planned batch work across many repositories, and verification that runs only the checks a change needs within the machine's limits.
 - [A role's runtime](configuration/runtime.md): the page, `RUNNERS`' docstring and the test helper `know_runtime` say that adding a runtime takes two entries, its name in the domain's `RUNTIME_NAMES`, which config and role validation read, and its launcher in `RUNNERS`, in the same order, rather than one. Behaviour is unchanged.
 - [Exporters](telemetry/exporters.md): `orbit.telemetry.exporters`' `_exporters`, `_http` and `_grpc` take the `flush_wait` `timedelta` rather than a float of seconds, which they convert with `.total_seconds()` only in the OTLP exporters' constructor calls. A test checks that the OTLP span exporter over HTTP and over gRPC built by `started` stores the flush wait's seconds as its timeout. Values and behaviour are unchanged.

@@ -30,6 +30,7 @@ from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
 from orbit.agent.domain.agent_task import Limits
+from orbit.agent.domain.batch_file import PathFacts, check_batch, list_named_paths
 from orbit.agent.domain.certificate_list import certificate_lines
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.client_bundle import (
@@ -78,6 +79,7 @@ from orbit.agent.domain.server import LocalTls, RunningServer, ServerSettings, T
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.domain.workspaces import PathKind
+from orbit.agent.external.batch_paths import make_paths_absolute, read_path_facts
 from orbit.agent.external.built_in_roles import read_planner_depths
 from orbit.agent.external.certificates import (
     CA_DAYS,
@@ -241,6 +243,7 @@ __all__ = [
     "OpenedWorkspace",
     "Opening",
     "OrbitConfig",
+    "PathFacts",
     "PathKind",
     "PlaneParts",
     "PrivateKey",
@@ -300,6 +303,7 @@ __all__ = [
     "bundle_url",
     "certificate_lines",
     "certificate_pem",
+    "check_batch",
     "client_bundle",
     "config_report",
     "copies_folder",
@@ -321,10 +325,12 @@ __all__ = [
     "key_pem",
     "known_runtimes",
     "knows_runtime",
+    "list_named_paths",
     "list_runtime_names",
     "list_tracked_files",
     "local_tls",
     "make_ca",
+    "make_paths_absolute",
     "not_on_path",
     "open_workspace",
     "open_workspace_store",
@@ -337,6 +343,7 @@ __all__ = [
     "read_config_sources",
     "read_machine",
     "read_package_models",
+    "read_path_facts",
     "read_planner_depths",
     "read_remotes",
     "read_server",

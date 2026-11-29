@@ -17,6 +17,8 @@ day by day.
   turns, and where tasks run and how their work lands.
 - [Verification](verification/index.md): the verification steps, fixes, the startup check, check
   sets and merge holds, and setting up verification.
+- [Batches](batches/index.md): batch files, which run one staged goal across many repositories,
+  and checking them with `orbit batch`.
 - [Planning](planning/index.md): the planner, how deep it asks, its drafts and plan records,
   consultants and reports.
 - [Reviews](reviews/index.md): lens reviews, the merge pass, findings and where their fixes go,
