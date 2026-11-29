@@ -20,6 +20,7 @@ from orbit.agent import (
 )
 from orbit.agent.application.outbox import SEQ_BLOCK
 from orbit.agent.application.seq_mark import MarkReservations
+from orbit.agent.domain.batch_file import PathFacts
 from orbit.protocol import AddWorkspace, WorkspaceCloning
 from tests.agent_fakes import HELLO, FakeStore
 from tests.connection_helpers import say, taken
@@ -91,6 +92,9 @@ class GatedSource:
 
     async def top_level(self, path: str) -> str:
         return path
+
+    async def read_path_facts(self, path: str) -> PathFacts:
+        return PathFacts(kind="repository", resolved=path)
 
     async def clone(self, url: str, progress: Callable[[WorkspaceCloning], None]) -> str:
         raise CloneFailed("Nothing is cloned here.")

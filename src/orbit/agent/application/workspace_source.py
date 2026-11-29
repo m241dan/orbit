@@ -6,6 +6,7 @@ from typing import Protocol
 
 from orbit.agent.application.ports import Cloner
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.purging import Purged
 from orbit.agent.domain.workspaces import PathKind
 from orbit.protocol import INVALID
@@ -32,6 +33,11 @@ class WorkspaceSource(Cloner, Protocol):
     async def top_level(self, path: str) -> str:
         """The path of the workspace the directory at ``path`` stands for: its repository's top
         level, if it's in one, else itself, resolved."""
+        ...
+
+    async def read_path_facts(self, path: str) -> PathFacts:
+        """What's at ``path``, for a batch's rules: nothing, something outside a git
+        repository, or a repository, with its top level and fingerprint."""
         ...
 
     async def open(self, root: str, *, managed: bool = False) -> WorkspaceHost:

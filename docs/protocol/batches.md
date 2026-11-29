@@ -6,6 +6,7 @@ covers:
   - src/orbit/protocol/batches.py
   - src/orbit/agent/application/batches.py
   - src/orbit/agent/domain/batches.py
+  - src/orbit/agent/application/workspace_source.py
 ---
 
 # Batches on the wire
@@ -16,9 +17,13 @@ envelope's `workspace` `null`.
 
 `StartBatch(spec)` sends the batch whole, as a `BatchSpec`: its `name`, its repository list's
 entries in `repos` (absolute paths on the server's host, or URLs), `parallel`, `hub` and
-`stages`, each with `title`, `goal`, `done` and `handoff`. The server checks it by the batch
-file's rules (see [Batch files](../batches/batch-files.md)) and refuses it with `invalid`, giving
-the first error's message, such as `Stage Analyse has no done; say when its goal is met.`; a name
+`stages`, each with `title`, `goal`, `done` and `handoff`. The server refuses it with `invalid`
+when a path entry or the hub isn't absolute, or, with `..` and symlinks resolved, isn't inside its
+`browse_root` (a repository's top level included), as it refuses `AddWorkspace`, such as `/etc is
+outside the browsable root /code.` It then checks the batch by the batch file's rules (see
+[Batch files](../batches/batch-files.md)), reading what's at each path on its host, and refuses it
+with `invalid`, giving the first error's message, such as `Stage Analyse has no done; say when its
+goal is met.` or `The hub /code/findings isn't a git repository.`; a name
 it keeps a batch under already is refused with `busy`: `A batch named bug-sweep exists.` A local
 orbit refuses `StartBatch` with `invalid`: `A local orbit works on one repository; run orbit serve
 to run batches.`

@@ -96,6 +96,21 @@ async def test_a_directory_inside_a_repository_stands_for_its_top_level(
     assert await source.top_level(str(tmp_path)) == str(tmp_path.resolve())
 
 
+async def test_the_facts_of_a_batch_path_tell_a_repository_from_a_plain_directory(
+    stack: ExitStack, store: SqliteStore, tmp_path: Path
+) -> None:
+    root = directory(tmp_path)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    plain = directory(tmp_path, "plain")
+    source = workspaces(stack, store)
+
+    repository = await source.read_path_facts(str(root))
+    other = await source.read_path_facts(str(plain))
+
+    assert (repository.kind, repository.resolved) == ("repository", str(root.resolve()))
+    assert (other.kind, other.resolved) == ("not_repository", str(plain.resolve()))
+
+
 async def test_opening_a_workspace_flags_it_served_and_locks_it_until_closed(
     stack: ExitStack, store: SqliteStore, tmp_path: Path
 ) -> None:

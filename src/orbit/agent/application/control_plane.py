@@ -288,11 +288,12 @@ class ControlPlane:
     def _make_batches(
         self, workspaces: WorkspaceSource | None, store: BatchStore | None
     ) -> Batches | None:
-        """The batches kept in ``store``, told to every connection welcomed; none without
-        ``workspaces`` or a ``store``, as for a local orbit."""
+        """The batches kept in ``store``, told to every connection welcomed, the paths each
+        names read from ``workspaces`` and confined by browsing; none without ``workspaces`` or
+        a ``store``, as for a local orbit."""
         if workspaces is None or store is None:
             return None
-        return Batches(store, self._events.announce)
+        return Batches(store, workspaces, self._browsing, self._events.announce)
 
     def _served_parts(self, workspaces: WorkspaceSource) -> ServedParts:
         """What the served set adds workspaces from ``workspaces`` and removes them with."""

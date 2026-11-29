@@ -16,6 +16,7 @@ from orbit.agent import (
 )
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import RepositoryLock, UsageLedger
+from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.purging import Purged
 from orbit.agent.domain.workspaces import RegisteredWorkspace
 from orbit.protocol import (
@@ -115,9 +116,10 @@ async def offered(connection: SessionConnection) -> None:
 class FakeSource:
     """Workspaces for a control plane to serve: each path is a directory, but for those
     ``kinds`` says otherwise, standing for itself, but for those ``tops`` names the top level
-    of; noting the workspaces ``opened``, by path, those opened ``managed``, ``closed``, by id,
-    the ``flags`` set and the workspaces ``restored`` served, by id, each waiting for
-    ``flag_gate``, if given, and failing as ``unflag_fails`` says, if it does, when it's
+    of, and a repository standing for itself to a batch, but for those ``facts`` says
+    otherwise; noting the workspaces ``opened``, by path, those opened ``managed``,
+    ``closed``, by id, the ``flags`` set and the workspaces ``restored`` served, by id, each
+    waiting for ``flag_gate``, if given, and failing as ``unflag_fails`` says, if it does, when it's
     cleared. Each URL ``cloning`` is cloned to
     ``/clones/<its last part>``, reporting one step of progress, then waiting for
     ``clone_gate``, if given, and failing as ``clone_fails`` says, if it does; the clones
@@ -140,6 +142,7 @@ class FakeSource:
         self.managed: list[str] = []
         self.kinds = kinds or {}
         self.tops = tops or {}
+        self.facts: dict[str, PathFacts] = {}
         self.opened: list[str] = []
         self.closed: list[str] = []
         self.hosts: list[WorkspaceHost] = []
@@ -165,6 +168,9 @@ class FakeSource:
 
     async def top_level(self, path: str) -> str:
         return self.tops.get(path, path)
+
+    async def read_path_facts(self, path: str) -> PathFacts:
+        return self.facts.get(path, PathFacts(kind="repository", resolved=path))
 
     async def clone(self, url: str, progress: Callable[[WorkspaceCloning], None]) -> str:
         self.cloning.append(url)

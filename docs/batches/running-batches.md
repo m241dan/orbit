@@ -30,7 +30,12 @@ accepts it, it prints `Started batch bug-sweep: 3 repositories.` and exits with 
 refusal prints the server's message and exits with status 1.
 
 The server checks the batch by the same rules, refusing one that breaks them with the first
-error's message, and refuses a name it keeps a batch under already: `A batch named bug-sweep
+error's message, such as `The hub /code/findings isn't a git repository.`, reading what's at
+each path on its own host through its workspace source. Before that, as for `AddWorkspace`, every
+path entry and the hub must be absolute and, once `..` and symlinks are resolved, inside the
+server's `browse_root`, a repository's top level too: `one isn't an absolute path; give the
+absolute path to it.` or `/etc is outside the browsable root /code.` A refused batch is neither
+kept nor told to anyone. The server also refuses a name it keeps a batch under already: `A batch named bug-sweep
 exists.` (Starting a running batch's name again to update it comes later; see the
 [batches plan](../plans/00059-feature-batches.md).) Accepted, the batch is `running` and each of
 its repositories `queued` at its first stage, but for one another batch not yet finished lists

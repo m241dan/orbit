@@ -14,12 +14,14 @@ from orbit.agent.application.ports import Cloner
 from orbit.agent.application.recovery import RecoveryFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceUnavailable
+from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.config import OrbitConfig
 from orbit.agent.domain.config_errors import INVALID_CONFIG, ConfigError
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.purging import Purged, PurgeRefused
 from orbit.agent.domain.refusals import failed_to
 from orbit.agent.domain.workspaces import PathKind
+from orbit.agent.external.batch_paths import read_path_facts
 from orbit.agent.external.config_file import read_config
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
@@ -288,6 +290,10 @@ class ServedWorkspaces:
         """The path of the workspace the directory at ``path`` stands for, as
         :func:`top_level` finds it."""
         return str(await asyncio.to_thread(top_level, Path(path).resolve()))
+
+    async def read_path_facts(self, path: str) -> PathFacts:
+        """What's at ``path``, as :func:`read_path_facts` reads it."""
+        return await asyncio.to_thread(read_path_facts, path)
 
     async def clone(self, url: str, progress: Callable[[WorkspaceCloning], None]) -> str:
         """The path of a new clone of the repository at ``url``, as the cloner makes it."""

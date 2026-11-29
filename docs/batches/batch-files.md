@@ -69,8 +69,9 @@ the batch file's directory, and its path entries at the list's directory, both b
 the list's entries, `parallel`, `hub` and `stages`), `StageSpec` (`title`, `goal`, `done` and
 `handoff`), and `BatchProblem`, a problem's `severity` (`error` or `warning`), the stage title or
 entry it `concerns`, and its `message`. `parse_batch_file(text, repos_text)` returns a
-`BatchSpec`, or a `BatchFileError` whose `kind` is `not_toml` or `invalid`, with its problems. No
-protocol message carries these models yet.
+`BatchSpec`, or a `BatchFileError` whose `kind` is `not_toml` or `invalid`, with its problems.
+`StartBatch` carries a `BatchSpec`, and `BatchesChanged` and `Catalog.batches` carry it in each
+`BatchSummary`; see [Batches on the wire](../protocol/batches.md).
 
 ## The rules
 
@@ -86,7 +87,8 @@ About the batch alone, in `find_spec_problems`, all errors, which `parse_batch_f
 
 About the paths, in `check_batch` in `orbit.agent.domain.batch_file`, given each path's facts
 (nothing there, not a repository, or a repository with its top level and fingerprint), read on
-the paths' host by `read_path_facts`:
+the paths' host by `read_path_facts` (the CLI calls it directly, and a server through its workspace
+source's `read_path_facts`, applying only the errors):
 
 - the same repository twice, by the same top level or a matching fingerprint (root commits and
   `origin`): a warning, and the second is ignored;

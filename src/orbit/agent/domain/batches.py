@@ -1,7 +1,8 @@
 """The rules of the batches the server keeps: what starting one keeps, and when it's refused."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
+from orbit.agent.domain.batch_file import PathFacts, check_batch
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import BUSY, INVALID
 from orbit.protocol.batches import (
@@ -16,24 +17,37 @@ LOCAL_BATCHES = "A local orbit works on one repository; run orbit serve to run b
 """Why a local orbit refuses batches."""
 
 
-def start_batch(spec: BatchSpec, kept: Sequence[BatchSummary]) -> BatchSummary:
+def check_batch_path(path: str, *, absolute: bool) -> None:
+    """Refuse a batch naming the repository or hub at ``path`` as ``invalid`` unless it's
+    ``absolute``."""
+    if not absolute:
+        raise Refused(INVALID, f"{path} isn't an absolute path; give the absolute path to it.")
+
+
+def start_batch(
+    spec: BatchSpec, kept: Sequence[BatchSummary], facts: Mapping[str, PathFacts]
+) -> BatchSummary:
     """The batch ``spec`` starts, beside the batches ``kept``: running, with each repository
     queued at its first stage, but for one a batch among ``kept`` not finished lists already,
     which fails ``in batch <name>``.
 
     Raises :class:`Refused`, coded ``invalid`` with the first error's message, if ``spec``
-    breaks a batch file's rules, and ``busy`` if a batch among ``kept`` has its name.
+    breaks a batch file's rules, by itself or given the ``facts`` of every path it names, as
+    :func:`check_batch` takes them, and ``busy`` if a batch among ``kept`` has its name.
     """
-    _check_new_batch(spec, kept)
+    _check_new_batch(spec, kept, facts)
     taken = _list_taken_repos(kept)
     repos = tuple(_queue(entry, taken.get(entry)) for entry in spec.repos)
     return BatchSummary(name=spec.name, spec=spec, state="running", repos=repos)
 
 
-def _check_new_batch(spec: BatchSpec, kept: Sequence[BatchSummary]) -> None:
-    """Refuse ``spec`` as :func:`start_batch` says, if it breaks a rule or names one of
-    ``kept``."""
-    errors = [problem for problem in find_spec_problems(spec) if problem.severity == "error"]
+def _check_new_batch(
+    spec: BatchSpec, kept: Sequence[BatchSummary], facts: Mapping[str, PathFacts]
+) -> None:
+    """Refuse ``spec`` as :func:`start_batch` says, if it breaks a rule, given the ``facts`` of
+    its paths, or names one of ``kept``."""
+    problems = (*find_spec_problems(spec), *check_batch(spec, facts))
+    errors = [problem for problem in problems if problem.severity == "error"]
     if errors:
         raise Refused(INVALID, errors[0].message)
     if any(batch.name == spec.name for batch in kept):
