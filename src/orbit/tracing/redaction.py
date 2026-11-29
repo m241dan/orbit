@@ -1,14 +1,29 @@
-"""Redaction and cutting for telemetry text: secrets replaced by ``[redacted:<kind>]``, and long
-text cut to its head and tail around a marker naming how much was cut.
+"""Redaction and cutting for telemetry text: secrets replaced by ``[redacted:<kind>]``, long
+text cut to its head and tail around a marker naming how much was cut, and a log record too large
+to send replaced by a small one.
 
 Standard library only, like the rest of ``orbit.tracing``.
 """
 
+import json
 import re
 from bisect import bisect_left
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from functools import reduce
 from itertools import chain
+
+from orbit.tracing.port import Attributes, AttributeValue
+
+LARGEST_RECORD = 1024 * 1024
+"""The most bytes a log record's body and attributes may take serialized; a larger record is
+replaced by an ``orbit.log.oversize`` one."""
+
+OVERSIZE = "orbit.log.oversize"
+"""The name of the record sent in place of one too large to send."""
+
+LONGEST_ID = 256
+"""The most bytes, in UTF-8, a string attribute may take to be kept on an oversize record."""
 
 # Known secrets shorter than this are left in the text, so a short header value can't blank
 # common words.
@@ -183,3 +198,41 @@ def _prepare_sequence(
         else (prepare_body(item, limit_bytes, secrets, setting) for item in value)
     )
     return tuple(items) if isinstance(value, tuple) else list(items)
+
+
+@dataclass(frozen=True)
+class PreparedRecord:
+    """A log record as it's sent: its event ``name``, its ``body`` as JSON text and its
+    ``attributes``."""
+
+    name: str
+    body: str
+    attributes: Attributes
+
+
+def prepare_record(
+    name: str,
+    body: object,
+    attributes: Attributes,
+    limit_bytes: int,
+    secrets: Mapping[str, str],
+) -> PreparedRecord:
+    """The record called ``name`` with ``body`` prepared as :func:`prepare_body` says, under
+    ``log_field_kb``'s ``limit_bytes`` and with ``secrets``, as JSON text, and ``attributes``;
+    if the body's text and the attributes take over :data:`LARGEST_RECORD` bytes serialized, an
+    :data:`OVERSIZE` record in its place, with an empty body, the id attributes as
+    :func:`_is_id` says, ``orbit.log.name`` and ``orbit.log.size``."""
+    text = json.dumps(prepare_body(body, limit_bytes, secrets, "log_field_kb"), ensure_ascii=False)
+    size = len(text.encode()) + len(json.dumps(dict(attributes)).encode())
+    if size <= LARGEST_RECORD:
+        return PreparedRecord(name, text, attributes)
+    ids = {key: value for key, value in attributes.items() if _is_id(value)}
+    return PreparedRecord(OVERSIZE, "", {**ids, "orbit.log.name": name, "orbit.log.size": size})
+
+
+def _is_id(value: AttributeValue) -> bool:
+    """Whether ``value`` is small enough to keep on an oversize record: a bool or a number, or a
+    string of at most :data:`LONGEST_ID` bytes; never a sequence."""
+    if isinstance(value, str):
+        return len(value.encode()) <= LONGEST_ID
+    return isinstance(value, bool | int | float)

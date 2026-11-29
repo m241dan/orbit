@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Redacting and cutting telemetry text
-description: The pure functions in orbit.tracing.redaction that replace secrets with [redacted:<kind>] and cut long text to its head and tail before it's sent as telemetry.
+description: The pure functions in orbit.tracing.redaction that replace secrets with [redacted:<kind>], cut long text to its head and tail, and replace a log record over 1 MB with a small oversize one before it's sent as telemetry.
 covers:
   - src/orbit/tracing/redaction.py
 ---
@@ -10,8 +10,9 @@ covers:
 
 `orbit.tracing.redaction`, standard library only like the rest of `orbit.tracing`, holds the
 pure functions that make text safe and small enough to send as telemetry. The log pipeline
-applies `prepare_body` to every log record's body, with `log_field_kb` as its limit and the OTLP
-headers' values as known secrets (see [Exporting and warnings](exporting.md)); the
+applies `prepare_record` to every log record, preparing its body with `prepare_body`, with
+`log_field_kb` as its limit and the OTLP headers' values as known secrets (see
+[Exporting and warnings](exporting.md)); the
 [agent-analysis plan](../plans/00058-feature-agent-analysis-telemetry.md) describes the rest.
 
 ## Redaction
@@ -73,3 +74,14 @@ It fails closed in two more ways, as it's the last barrier before log records le
 - **Other types**: anything else, such as a `set`, a `frozenset`, a dataclass, an object,
   `bytes` or `bytearray`, becomes its `str` (`b'…'` for bytes, its repr for a dataclass) and is
   redacted and cut like any string, so a secret it holds is never passed through unseen.
+
+## Records
+
+`prepare_record(name, body, attributes, limit_bytes, secrets)` returns a `PreparedRecord`: the
+event name, the JSON body text and the attributes to send. The body is `body` prepared as
+`prepare_body` says, under `log_field_kb`, as JSON. When the body's text and the attributes'
+JSON take over `LARGEST_RECORD` (1 MB) together, exactly 1 MB being sent whole, it returns an
+`OVERSIZE` (`orbit.log.oversize`) record instead: an empty body, `orbit.log.name` and
+`orbit.log.size` (the original name and size in bytes), and of the original attributes only the
+ids: bools, numbers and strings of at most 256 bytes in UTF-8. Longer strings and sequences are
+left out, so the replacement stays small even when a large attribute made the record too large.

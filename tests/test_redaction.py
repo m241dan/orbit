@@ -1,13 +1,24 @@
 """Redaction and cutting for telemetry text: known secrets and secret patterns redacted, long
-text cut to its head and tail, and both applied to every string in a JSON-able body."""
+text cut to its head and tail, both applied to every string in a JSON-able body, and a log record
+too large to send replaced by a small one."""
 
+import json
 import time
 from dataclasses import dataclass
 from types import MappingProxyType
 
 import pytest
 
-from orbit.tracing import cut_text, prepare_body, redact_text
+from orbit.tracing import (
+    LARGEST_RECORD,
+    OVERSIZE,
+    Attributes,
+    PreparedRecord,
+    cut_text,
+    prepare_body,
+    prepare_record,
+    redact_text,
+)
 
 GITHUB_TOKEN = "ghp_" + "a1B2c3D4e5" * 3 + "f6G7h8"
 PRIVATE_KEY = (
@@ -366,3 +377,82 @@ def test_prepare_body_returns_numbers_bools_and_none_unchanged(value: object) ->
     prepared = prepare_body(value, 0, {}, "log_field_kb")
 
     assert prepared is value
+
+
+# ``{"a": ""}`` takes 9 bytes serialized, ``{"k": "v"}`` 10 and ``{}`` 2.
+_FILLER = 1024 * 1024 - 18
+
+
+@pytest.mark.parametrize(
+    ("body", "attributes", "expected"),
+    [
+        (
+            {"text": "hi"},
+            {"orbit.seq": 3},
+            PreparedRecord("orbit.event", '{"text": "hi"}', {"orbit.seq": 3}),
+        ),
+        (
+            {"a": "x" * (_FILLER - 1)},
+            {"k": "v"},
+            PreparedRecord("orbit.event", f'{{"a": "{"x" * (_FILLER - 1)}"}}', {"k": "v"}),
+        ),
+        (
+            {"a": "x" * _FILLER},
+            {"k": "v"},
+            PreparedRecord(
+                OVERSIZE,
+                "",
+                {"k": "v", "orbit.log.name": "orbit.event", "orbit.log.size": LARGEST_RECORD + 1},
+            ),
+        ),
+        (
+            {"a": "x" * _FILLER},
+            {},
+            PreparedRecord("orbit.event", f'{{"a": "{"x" * _FILLER}"}}', {}),
+        ),
+    ],
+)
+def test_prepare_record_sends_a_record_up_to_a_megabyte_whole_and_a_larger_one_as_oversize(
+    body: object, attributes: Attributes, expected: PreparedRecord
+) -> None:
+    assert prepare_record("orbit.event", body, attributes, 0, {}) == expected
+
+
+def test_prepare_record_redacts_and_cuts_the_body_as_prepare_body_does() -> None:
+    body = {"key": "collector-key-123", "text": "é" * 100}
+    secrets = {"collector-key-123": "otlp-header"}
+
+    record = prepare_record("orbit.event", body, {}, 100, secrets)
+
+    assert record.body == json.dumps(
+        prepare_body(body, 100, secrets, "log_field_kb"), ensure_ascii=False
+    )
+    assert "[redacted:otlp-header]" in record.body
+    assert "cut by orbit's log_field_kb" in record.body
+
+
+def test_prepare_record_keeps_only_the_id_attributes_of_an_oversize_record() -> None:
+    attributes: Attributes = {
+        "big": "a" * 2_000_000,
+        "orbit.task.id": "task-7",
+        "orbit.seq": 3,
+        "orbit.ok": True,
+        "orbit.share": 0.5,
+        "edge": "b" * 256,
+        "past": "c" * 257,
+        "list": ["x"],
+    }
+
+    record = prepare_record("orbit.event", "", attributes, 0, {})
+
+    assert record.name == OVERSIZE
+    assert record.attributes == {
+        "orbit.task.id": "task-7",
+        "orbit.seq": 3,
+        "orbit.ok": True,
+        "orbit.share": 0.5,
+        "edge": "b" * 256,
+        "orbit.log.name": "orbit.event",
+        "orbit.log.size": len(json.dumps(dict(attributes)).encode()) + 2,
+    }
+    assert len(json.dumps(dict(record.attributes)).encode()) < LARGEST_RECORD

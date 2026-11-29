@@ -2,7 +2,6 @@
 following orbit's own, the trace context carried in envelopes, metrics recorded from the spans,
 live gauges, and log records batched to an exporter of their own."""
 
-import json
 import logging
 import threading
 import time
@@ -39,7 +38,7 @@ from orbit.tracing import (
     Severity,
     Span,
     current_span,
-    prepare_body,
+    prepare_record,
     span_block,
     use_span,
 )
@@ -49,13 +48,6 @@ logger = logging.getLogger(__name__)
 _PROPAGATOR = TraceContextTextMapPropagator()
 
 KILOBYTE = 1024
-
-LARGEST_RECORD = 1024 * KILOBYTE
-"""The most bytes a log record's body and attributes may take serialized; a larger record is
-replaced by an ``orbit.log.oversize`` one."""
-
-OVERSIZE = "orbit.log.oversize"
-"""The name of the record sent in place of one too large to send."""
 
 _SEVERITIES: dict[Severity, SeverityNumber] = {
     "info": SeverityNumber.INFO,
@@ -317,19 +309,17 @@ class OtelLogs:
         ``attributes``, at ``severity`` in ``context``; in its place, an ``orbit.log.oversize``
         record if it's too large to send."""
         pipeline = self._pipeline
-        prepared = prepare_body(body, pipeline.field_limit_bytes, pipeline.secrets, "log_field_kb")
-        text = json.dumps(prepared, ensure_ascii=False)
-        size = len(text.encode()) + len(json.dumps(dict(attributes)).encode())
-        oversize = {**attributes, "orbit.log.name": name, "orbit.log.size": size}
-        record = (name, text, attributes) if size <= LARGEST_RECORD else (OVERSIZE, "", oversize)
+        record = prepare_record(
+            name, body, attributes, pipeline.field_limit_bytes, pipeline.secrets
+        )
         self._counts.count_emitted()
         self._logger.emit(
             context=context,
             severity_number=_SEVERITIES[severity],
             severity_text=_SEVERITIES[severity].name,
-            event_name=record[0],
-            body=record[1],
-            attributes=record[2],
+            event_name=record.name,
+            body=record.body,
+            attributes=record.attributes,
         )
 
     def flush(self) -> None:

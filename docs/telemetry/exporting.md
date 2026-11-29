@@ -25,9 +25,13 @@ is `name`, its body `body` as a JSON string, redacted and cut as `log_field_kb` 
 from the headers file and the environment, redacted as `otlp-header`. Its severity is INFO, WARN
 or ERROR, and it carries the trace and span id of `parent`, or of orbit's current span, so a
 record ties to the span it happened in; outside any span it carries none. A record whose body and
-attributes still take over 1 MB serialized is sent instead as `orbit.log.oversize`, with an empty
-body and its attributes plus `orbit.log.name`, the original name, and `orbit.log.size`, its size
-in bytes, as Loki would refuse the whole push.
+attributes still take over 1 MB serialized (exactly 1 MB is sent whole) is sent instead as
+`orbit.log.oversize`, as Loki would refuse the whole push. It has an empty body, and keeps only
+the attributes that are ids, bools and numbers, and strings of at most 256 bytes in UTF-8, leaving
+out longer strings and sequences, plus `orbit.log.name`, the original name, and `orbit.log.size`,
+its size in bytes; so it stays well under 1 MB even when its attributes were what made it too
+large. `prepare_record` in `orbit.tracing.redaction` decides this (see
+[Redacting and cutting telemetry text](redaction.md)).
 
 ## Sending and flushing
 
