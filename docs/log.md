@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Agent spans](telemetry/agent-spans.md): `orbit.tool.program` is kept only when the command's first word is shaped like a program's name, at most 64 characters of letters, digits, `.`, `_`, `+` and `-` along a path free of whitespace and shell syntax ([Spans](telemetry/spans.md)), so a PowerShell `$env:KEY="secret"` or a quoted script no longer reaches a span; `find_shell_program` reads only the words up to the program, so a long heredoc isn't tokenised whole and unbalanced quotes after the program no longer drop it (`echo "unterminated` gives `echo`).
 - [Agent spans](telemetry/agent-spans.md): a `ToolCallStarted` repeating the id of a call still open ends the earlier `orbit.tool.call` span as `unfinished` before it opens a new one, as a repeated `TurnStarted` does for turns, so the earlier span is no longer left open and unexported.
 - [Agent spans](telemetry/agent-spans.md): a tool call to a shell tool (Claude's `Bash` or `PowerShell`, Kiro's `Run Command`) with a string `command` argument carries `orbit.tool.program` on its `orbit.tool.call` span: the program its command runs first, leading `NAME=value` assignments skipped and any directory stripped (`FOO=1 uv run pytest` → `uv`), absent when it can't be found, decided by `find_shell_program` in `orbit.agent.domain.shell_commands`. It's the one thing of a tool's arguments on any span ([Spans](telemetry/spans.md)), and never a metric label. Other tools' spans are unchanged.
 

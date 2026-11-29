@@ -70,8 +70,13 @@ but for a shell call's program: a call to a shell tool, Claude's `Bash` or `Powe
 carries `orbit.tool.program`, the program its command runs first. That's the command's first
 word, split as a POSIX shell would but keeping backslashes, after any leading `NAME=value`
 assignments, without its directory: `FOO=1 uv run pytest` gives `uv`, `/usr/bin/git status`
-`git`, `cd src && pytest` `cd` and `C:\tools\rg.exe x` `rg.exe`. A command that's empty, only
-assignments or has unbalanced quotes has none. It's never a metric label.
+`git`, `cd src && pytest` `cd` and `C:\tools\rg.exe x` `rg.exe`. Only a word shaped like a
+program's name is kept: letters, digits, `.`, `_`, `+` and `-`, starting with a letter or digit,
+at most 64 characters, along a path free of whitespace and shell syntax, so a command that's
+empty, only assignments, unbalanced in its quotes before the program, or that starts with
+something else, such as `$env:KEY="v"; x` or a quoted script, has none. Only the words up to the
+program are read, so a long heredoc costs no more than its first words, and `echo "unterminated`
+gives `echo`. It's never a metric label.
 
 It differs from `orbit.agent.request`: `orbit.tool.call` is the agent's side of every tool call it
 makes, `Bash`, `Edit` or one of orbit's own alike, as the agent reports it; `orbit.agent.request`
