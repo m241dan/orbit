@@ -22,7 +22,9 @@ them to every record and log line.
   `otlp-header`. One shorter than 8 characters, or empty, is ignored, so a short header value
   doesn't blank common text. Longer ones are matched first, so a secret inside another doesn't
   leave a part behind.
-- **Prefix-anchored patterns**:
+- **Prefix-anchored patterns**, each prefix only where it starts a token: at the start of the
+  text or after anything but a letter, digit, `_` or `-`, so `risk-assessment-framework-v2` or
+  `task-management-service-api` stays as it is:
 
   | Pattern | Kind |
   |---|---|

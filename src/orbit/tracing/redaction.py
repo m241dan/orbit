@@ -14,12 +14,14 @@ _SHORTEST_SECRET = 8
 
 # Prefix-anchored patterns only: shape or entropy rules would blank the SHAs and UUIDs an
 # analyser needs. ``sk-ant-`` comes before ``sk-`` so an Anthropic key is named as one.
+# Each prefix must start a token, so ``risk-assessment-…`` or ``task-management-…`` stays.
+_TOKEN_START = r"(?<![A-Za-z0-9_-])"
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"sk-ant-[A-Za-z0-9_-]+"), "anthropic-key"),
-    (re.compile(r"sk-[A-Za-z0-9_-]{20,}"), "openai-key"),
-    (re.compile(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+"), "github-token"),
-    (re.compile(r"AKIA[0-9A-Z]{16}"), "aws-access-key"),
-    (re.compile(r"xox[bp]-[A-Za-z0-9-]+"), "slack-token"),
+    (re.compile(_TOKEN_START + r"sk-ant-[A-Za-z0-9_-]+"), "anthropic-key"),
+    (re.compile(_TOKEN_START + r"sk-[A-Za-z0-9_-]{20,}"), "openai-key"),
+    (re.compile(_TOKEN_START + r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+"), "github-token"),
+    (re.compile(_TOKEN_START + r"AKIA[0-9A-Z]{16}"), "aws-access-key"),
+    (re.compile(_TOKEN_START + r"xox[bp]-[A-Za-z0-9-]+"), "slack-token"),
     (
         re.compile(
             r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",

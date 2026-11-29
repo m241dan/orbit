@@ -43,6 +43,10 @@ def test_redact_text_replaces_each_secret_pattern_with_its_kind(text: str, expec
         "task 123e4567-e89b-12d3-a456-426614174000",
         "sk-short and a task-list and AKIA123",
         "ordinary words about a desk",
+        "see risk-assessment-framework-v2",
+        "task-management-service-api",
+        "mask-rcnn-resnet50-fpn-coco",
+        "a_sk-abcdefghij0123456789 xAKIAIOSFODNN7EXAMPLE 1ghp_abc -xoxb-123",
     ],
 )
 def test_redact_text_leaves_shas_uuids_and_ordinary_words(text: str) -> None:
@@ -66,6 +70,33 @@ def test_redact_text_replaces_known_secrets_of_eight_characters_or_more(
     text: str, secrets: dict[str, str], expected: str
 ) -> None:
     assert redact_text(text, secrets) == expected
+
+
+@pytest.mark.parametrize(
+    ("secret", "kind"),
+    [
+        ("sk-abcdefghij0123456789", "openai-key"),
+        ("sk-ant-api03-abcdefghijklmnop", "anthropic-key"),
+        (GITHUB_TOKEN, "github-token"),
+        ("AKIAIOSFODNN7EXAMPLE", "aws-access-key"),
+        ("xoxb-123-abc", "slack-token"),
+    ],
+)
+@pytest.mark.parametrize("before", ["", "key ", "key=", 'key "', "key:", "\t"])
+def test_redact_text_replaces_a_secret_pattern_at_a_token_start(
+    secret: str, kind: str, before: str
+) -> None:
+    assert redact_text(f"{before}{secret}", {}) == f"{before}[redacted:{kind}]"
+
+
+@pytest.mark.parametrize(
+    ("secret", "expected"),
+    [("abcdefgh", "x [redacted:otlp-header] y"), ("abcdefg", "x abcdefg y")],
+)
+def test_redact_text_replaces_known_secrets_from_exactly_eight_characters(
+    secret: str, expected: str
+) -> None:
+    assert redact_text(f"x {secret} y", {secret: "otlp-header"}) == expected
 
 
 def test_cut_text_keeps_the_first_and_last_half_of_the_limit_around_a_marker() -> None:
@@ -93,6 +124,9 @@ def test_cut_text_returns_text_whole_under_the_limit_or_when_unlimited(
     [
         ("aé" + "x" * 20 + "éb", 4, "a\n… 22 bytes cut by orbit's s …\nb"),
         ("x" * (3 * 1024 * 1024), 2, "x\n… 3 MB cut by orbit's s …\nx"),
+        ("x" * (1023 + 2), 2, "x\n… 1023 bytes cut by orbit's s …\nx"),
+        ("x" * (1024 + 2), 2, "x\n… 1 KB cut by orbit's s …\nx"),
+        ("x" * (1024 * 1024 + 2), 2, "x\n… 1 MB cut by orbit's s …\nx"),
     ],
 )
 def test_cut_text_drops_a_character_split_at_the_cut_and_names_the_size(
