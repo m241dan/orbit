@@ -44,6 +44,11 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `orbit.protocol` nor the backend's domain imports it. Trace context crosses the wire in the
   envelopes' `traceparent` and `tracestate`, which `orbit.protocol`'s `trace_carrier` and
   `with_trace_carrier` read and set.
+  Beside the port, `orbit.tracing.redaction` holds pure Domain rules for what telemetry text may
+  carry: `redact_text` replaces secrets, `cut_text` cuts long text to its head and tail, and
+  `prepare_body` does both through nested values. Its cut marker has the same shape as
+  `orbit.agent.domain.storage._cut_text`'s (`… N KB cut by orbit's <setting> …`); the import
+  contracts stop either module importing the other, so the two are kept in step by hand.
 - `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
   only: `join_in_words` joins words as `a, b and c`, and `noun` and `counted` make a noun
   plural unless its count is one (`commit`, `2 commits`). It imports no orbit package. A

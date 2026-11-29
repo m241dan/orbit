@@ -19,12 +19,12 @@ Domain at the bottom.
 
 | Type | Where it lives |
 |---|---|
-| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.protocol` (wire models) |
+| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut marker has the shape of `orbit.agent.domain.storage._cut_text`'s, and since the contracts stop either importing the other, the two are kept in step by hand); `orbit.protocol` (wire models) |
 | Application | `orbit.agent.application`, with its ports and their exceptions in `application/ports.py`; the controllers in `orbit.tui.view`; the workflows in `orbit.headless`, with their `Connection` port |
 | External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; the Textual widgets in `orbit.tui` |
 | Execution | `orbit.execution` (see [Execution](execution.md)) |
 | Entry | `orbit.cli` and `orbit.__main__` |
-| Ports and tools | `orbit.tracing` (the tracing port, standard library only) and `orbit.profiling` (wired in by the CLI) |
+| Ports and tools | `orbit.tracing` (the tracing port, standard library only, with the Domain rules of `orbit.tracing.redaction` beside it) and `orbit.profiling` (wired in by the CLI) |
 | Shared wording | `orbit.wording`: pure helpers for words both the backend's domain and the TUI's view use, such as `join_in_words` |
 
 The project's `layers` skill, in `.orbit/skills/layers/SKILL.md`, is this map as orbit's agents

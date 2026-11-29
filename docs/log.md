@@ -2,6 +2,7 @@
 
 ## 2026-11-29
 
+- [Code types](development/code-types.md): the layers map and [Architecture](development/architecture.md) name `orbit.tracing.redaction` as pure Domain rules for what telemetry text may carry, and note that its cut marker shares its shape with `orbit.agent.domain.storage._cut_text`'s, kept in step by hand.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): `prepare_body` now walks tuples and every other mapping and sequence, not only dicts and lists, so a tuple argv holding a bearer token or an `sk-` key no longer keeps it; it returns a tuple for a tuple, a dict for a mapping and a list for another sequence, and leaves `bytes` as they are.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): bearer tokens in `Authorization` headers printed as JSON (`{"Authorization": "Bearer …"}`), as a Python repr, or with `=` are now redacted too, keeping the header and its quotes as written.
 - [Redacting and cutting telemetry text](telemetry/redaction.md): a private key without its END line, as a head-and-tail cut or `head id_rsa` leaves it, has its body redacted to the end of its base64 lines, and END lines are found once, so many BEGIN lines without one no longer cost a rescan of the text each; tests pin that a key stops at its first END line and a bearer token before a quote, comma or semicolon.
