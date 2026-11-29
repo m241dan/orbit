@@ -1,13 +1,13 @@
 import json
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 
 from orbit.agent.domain.usage import UsageRateLimited, UsageReport, UsageUnavailable
-from orbit.agent.external.usage_api import BETA_HEADER, TIMEOUT_SECONDS, USAGE_URL, UsageApi
+from orbit.agent.external.usage_api import BETA_HEADER, FETCH_TIMEOUT, USAGE_URL, UsageApi
 from orbit.protocol import UsageLimit
 
 TOKEN = "sk-ant-oat01-secret-token"
@@ -78,7 +78,7 @@ async def test_the_request_times_out_after_ten_seconds(tmp_path: Path) -> None:
         return httpx.Response(200, json={})
 
     await api(logged_in(tmp_path), handler)()
-    assert TIMEOUT_SECONDS == 10
+    assert timedelta(seconds=10) == FETCH_TIMEOUT
     assert timeouts == [httpx.Timeout(10).as_dict()]
 
 

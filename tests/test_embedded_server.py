@@ -5,6 +5,7 @@ import asyncio
 import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -111,7 +112,7 @@ def with_lifespan(shutdowns: list[str], grace: int | None = None) -> EmbeddedSer
 async def test_a_server_told_to_exit_stops_at_once_rather_than_on_its_next_tick(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("orbit.agent.external.embedded_server.TICK_SECONDS", 3600)
+    monkeypatch.setattr("orbit.agent.external.embedded_server.TICK_INTERVAL", timedelta(hours=1))
     shutdowns: list[str] = []
     server = with_lifespan(shutdowns)
     serving = await server.start_serving(bound(), "It failed.")
@@ -124,7 +125,7 @@ async def test_a_server_told_to_exit_stops_at_once_rather_than_on_its_next_tick(
 async def test_a_stopping_server_waits_only_until_its_connections_have_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_SECONDS", 3600)
+    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_WAIT", timedelta(hours=1))
     server = embedded()
     serving = await server.start_serving(bound(), "It failed.")
     connection = Lingering(server, after=0.01)
@@ -137,7 +138,7 @@ async def test_a_stopping_server_waits_only_until_its_connections_have_closed(
 async def test_a_connection_open_past_the_settling_is_waited_for_until_it_closes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_SECONDS", 0)
+    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_WAIT", timedelta(0))
     server = embedded()
     serving = await server.start_serving(bound(), "It failed.")
     Lingering(server, after=0.05)
@@ -149,7 +150,7 @@ async def test_a_connection_open_past_the_settling_is_waited_for_until_it_closes
 async def test_past_the_grace_a_connection_still_open_is_left_and_the_tasks_cancelled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_SECONDS", 0)
+    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_WAIT", timedelta(0))
     shutdowns: list[str] = []
     server = with_lifespan(shutdowns, grace=0)
     serving = await server.start_serving(bound(), "It failed.")
@@ -177,7 +178,7 @@ async def test_tasks_left_running_are_waited_for_until_they_finish() -> None:
 async def test_a_server_forced_to_exit_waits_for_nothing_and_skips_the_lifespans_shutdown(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_SECONDS", 0)
+    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_WAIT", timedelta(0))
     shutdowns: list[str] = []
     server = with_lifespan(shutdowns)
     serving = await server.start_serving(bound(), "It failed.")
@@ -200,7 +201,7 @@ def test_a_server_told_to_exit_can_be_told_to_carry_on() -> None:
 async def test_a_server_forced_to_exit_while_waiting_on_a_connection_stops_waiting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_SECONDS", 0)
+    monkeypatch.setattr("orbit.agent.external.embedded_server.SETTLE_WAIT", timedelta(0))
     server = embedded()
     serving = await server.start_serving(bound(), "It failed.")
     connection = Lingering(server, after=None)

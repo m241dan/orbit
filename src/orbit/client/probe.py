@@ -2,10 +2,11 @@
 that's closed at once."""
 
 import ssl
+from datetime import timedelta
 
 from orbit.client.upgrade import open_connection
 
-PROBE_SECONDS = 5
+PROBE_WAIT = timedelta(seconds=5)
 """How long the upgrade may take before the control plane is taken as unreachable."""
 
 
@@ -18,7 +19,7 @@ async def accepts(url: str, token: str | None, ssl_context: ssl.SSLContext | Non
     if it can't be reached safely, as its handshake fails in a way that would fail again.
     """
     websocket = await open_connection(
-        url, token, ssl_context=ssl_context, open_timeout=PROBE_SECONDS
+        url, token, ssl_context=ssl_context, open_timeout=PROBE_WAIT.total_seconds()
     )
     if websocket is None:
         return False

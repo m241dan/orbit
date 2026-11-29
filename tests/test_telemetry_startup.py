@@ -36,7 +36,7 @@ from opentelemetry.trace import Link
 
 from orbit import __version__
 from orbit.telemetry import (
-    FLUSH_SECONDS,
+    FLUSH_WAIT,
     HeadersFileError,
     Off,
     TelemetryNotInstalled,
@@ -64,7 +64,7 @@ def _run(tmp_path: Path, environ: dict[str, str] | None = None) -> TelemetryRun:
 
 
 def test_orbit_waits_five_seconds_at_most_for_spans_on_exit() -> None:
-    assert FLUSH_SECONDS == 5.0
+    assert timedelta(seconds=5) == FLUSH_WAIT
 
 
 def test_with_no_exporter_telemetry_is_off_and_closes_doing_nothing(tmp_path: Path) -> None:

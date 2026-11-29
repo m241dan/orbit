@@ -66,3 +66,13 @@ baseline entry no function has any more, so the baseline only shrinks as functio
 `NOUN_BASELINE_SIZE` in the same test module pins how many entries the baseline holds: a list
 longer than it fails, asking for the new function to be named as a verb, and a shorter one fails
 until the constant is lowered to match.
+
+## Duration constants
+
+Units live in types, as the `code-style` skill says, so a module-level duration is a
+`timedelta` named for what it is, such as `PING_INTERVAL` or `STOP_GRACE`, and a call that takes
+a float of seconds passes its `.total_seconds()`. A contract in `tests/test_contracts.py` fails on
+a module-level constant under `src/orbit` named `*_SECONDS` or `*_MS`, asking for a timedelta,
+unless it's on `UNIT_SUFFIXED_ALLOWED`: plain numbers that cross a boundary, such as
+`TOOL_TIMEOUT_MS`, the milliseconds the Claude CLI reads from `MCP_TOOL_TIMEOUT`. An allowed entry
+no module defines any more fails too.

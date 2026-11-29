@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+from datetime import timedelta
 from pathlib import Path
 from typing import TypeGuard
 
@@ -18,7 +19,7 @@ from orbit.agent.domain.usage import (
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 BETA_HEADER = "oauth-2025-04-20"
-TIMEOUT_SECONDS = 10
+FETCH_TIMEOUT = timedelta(seconds=10)
 
 _CREDENTIALS = Path("~/.claude/.credentials.json")
 
@@ -53,7 +54,9 @@ class UsageApi:
             "anthropic-beta": BETA_HEADER,
             "Accept": "application/json",
         }
-        async with httpx.AsyncClient(transport=self._transport, timeout=TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(
+            transport=self._transport, timeout=FETCH_TIMEOUT.total_seconds()
+        ) as client:
             return await client.get(USAGE_URL, headers=headers)
 
 

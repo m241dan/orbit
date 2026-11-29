@@ -5,13 +5,14 @@ import contextlib
 import os
 import signal
 from collections.abc import AsyncIterator, Mapping, Sequence
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from orbit.execution.cancelling import shielded
 
 # How long a stopped program's process group has to exit after SIGTERM before it's SIGKILLed.
-STOP_GRACE_SECONDS = 2.0
+STOP_GRACE = timedelta(seconds=2)
 
 
 @contextlib.asynccontextmanager
@@ -61,7 +62,7 @@ async def _stop_group(process: asyncio.subprocess.Process) -> None:
     try:
         # wait() also waits for the pipes to close, which a lingering grandchild holds open.
         with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(process.wait(), STOP_GRACE_SECONDS)
+            await asyncio.wait_for(process.wait(), STOP_GRACE.total_seconds())
     finally:
         _signal_group(process.pid, signal.SIGKILL)
         await process.wait()

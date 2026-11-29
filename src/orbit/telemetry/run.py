@@ -2,9 +2,10 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
-FLUSH_SECONDS = 5.0
+FLUSH_WAIT = timedelta(seconds=5)
 """The longest orbit waits on exit for the spans not yet exported."""
 
 

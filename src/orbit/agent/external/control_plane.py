@@ -27,6 +27,7 @@ import socket
 import ssl
 from collections.abc import Awaitable, Callable, Collection
 from contextlib import suppress
+from datetime import timedelta
 from functools import partial
 from typing import Protocol
 
@@ -87,7 +88,7 @@ HEALTH_JSON = "application/health+json"
 HEALTH_PATHS = frozenset({"/healthz", "/readyz"})
 """The paths of the health checks, which answer without the token or a client certificate."""
 
-GRACE_SECONDS = 5
+SHUTDOWN_GRACE = timedelta(seconds=5)
 """How long the server waits, as it shuts down, for the WebSockets to finish closing."""
 
 _REASON_BYTES = 123  # The most a close frame's reason may hold.
@@ -360,7 +361,7 @@ class ControlPlaneServer:
             http=self._http_protocol(),
             ws=CertifiedWebSocketProtocol,
             ws_max_size=self._settings.max_message_bytes,
-            timeout_graceful_shutdown=GRACE_SECONDS,
+            timeout_graceful_shutdown=int(SHUTDOWN_GRACE.total_seconds()),
         )
 
     def _http_protocol(self) -> type[asyncio.Protocol] | str:

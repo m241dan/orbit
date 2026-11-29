@@ -4,7 +4,7 @@ OpenTelemetry, or the SDK's, which needs the extra that installs it."""
 from typing import Protocol
 
 from orbit.telemetry.headers import read_headers
-from orbit.telemetry.run import FLUSH_SECONDS, TelemetryRun
+from orbit.telemetry.run import FLUSH_WAIT, TelemetryRun
 from orbit.telemetry.settings import TelemetrySettings
 from orbit.tracing import Gauges, NoGauges, NoTelemetry, Telemetry
 
@@ -42,7 +42,9 @@ class Off(NoTelemetry):
 
 
 def start_telemetry(
-    settings: TelemetrySettings, run: TelemetryRun, flush_seconds: float = FLUSH_SECONDS
+    settings: TelemetrySettings,
+    run: TelemetryRun,
+    flush_seconds: float = FLUSH_WAIT.total_seconds(),
 ) -> RunningTelemetry:
     """The telemetry ``settings`` ask for, for orbit running as ``run`` says, flushing for at
     most ``flush_seconds`` on exit; with no exporter, :class:`Off`, importing nothing of

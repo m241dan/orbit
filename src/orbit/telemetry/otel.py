@@ -31,7 +31,7 @@ from orbit.protocol import trace_carrier, with_trace_carrier
 from orbit.telemetry.gauges import OtelGauges
 from orbit.telemetry.log_lines import LogLines, skip_lines
 from orbit.telemetry.metrics import MetricsFromSpans
-from orbit.telemetry.run import FLUSH_SECONDS
+from orbit.telemetry.run import FLUSH_WAIT
 from orbit.tracing import (
     Attributes,
     AttributeValue,
@@ -105,7 +105,7 @@ class OtelTelemetry:
         provider: TracerProvider,
         meters: MeterProvider,
         counts: SpanCounts,
-        flush_seconds: float = FLUSH_SECONDS,
+        flush_seconds: float = FLUSH_WAIT.total_seconds(),
         logs: OtelLogs | None = None,
     ) -> None:
         self._provider = provider
@@ -420,7 +420,7 @@ def otel_telemetry(
     exporter: SpanExporter,
     reader: MetricReader,
     resource: Resource,
-    flush_seconds: float = FLUSH_SECONDS,
+    flush_seconds: float = FLUSH_WAIT.total_seconds(),
     logs: LogPipeline | None = None,
 ) -> OtelTelemetry:
     """Telemetry describing ``resource``, every span batched to ``exporter``, with no sampling,

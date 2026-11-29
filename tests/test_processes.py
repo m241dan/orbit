@@ -2,6 +2,7 @@ import asyncio
 import os
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -124,7 +125,7 @@ async def test_cancelling_lets_the_child_exit_cleanly_on_sigterm(tmp_path: Path)
 async def test_a_group_ignoring_sigterm_is_killed_after_the_grace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(processes, "STOP_GRACE_SECONDS", 0.1)
+    monkeypatch.setattr(processes, "STOP_GRACE", timedelta(seconds=0.1))
     script = 'trap "" TERM; sleep 30 & echo $! > "$PID_FILE"; wait'
     grandchild = await cancelled_grandchild(tmp_path, script)
     assert await gone(grandchild)

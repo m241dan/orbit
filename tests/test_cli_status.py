@@ -7,7 +7,7 @@ import socket
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -230,7 +230,7 @@ async def test_a_control_plane_that_doesnt_answer_in_time_exits_2(
         async for _ in connection:
             pass
 
-    monkeypatch.setattr("orbit.cli.status.STATUS_SECONDS", 0.2)
+    monkeypatch.setattr("orbit.cli.status.STATUS_WAIT", timedelta(seconds=0.2))
     async with serve(silent, "127.0.0.1", 0) as server:
         url = f"ws://127.0.0.1:{next(iter(server.sockets)).getsockname()[1]}/"
         result = await status_of("--connect", url)

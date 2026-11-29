@@ -6,11 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 from orbit.protocol import UsageChanged, UsageLimit
 
-REFRESH_SECONDS = 300
-MIN_REFRESH_SECONDS = 60
+REFRESH_INTERVAL = timedelta(seconds=300)
+MIN_REFRESH_INTERVAL = timedelta(seconds=60)
 # The longest a rate limit can hold off the next fetch, an hour, so that a bogus Retry-After
 # can't stall the limits for good or overflow the time it's added to.
-MAX_RETRY_SECONDS = 3600
+MAX_RETRY_WAIT = timedelta(seconds=3600)
 
 # The usage endpoint's windows we show, by key, and the labels they're shown with.
 _WINDOWS = (("five_hour", "Session"), ("seven_day", "Week"))
@@ -88,9 +88,12 @@ def next_delay(outcome: UsageFetch) -> float:
     rate limit asks for no time or a NaN."""
     match outcome:
         case UsageRateLimited(retry_after) if retry_after is not None and retry_after > 0:
-            return min(max(retry_after, MIN_REFRESH_SECONDS), MAX_RETRY_SECONDS)
+            return min(
+                max(retry_after, MIN_REFRESH_INTERVAL.total_seconds()),
+                MAX_RETRY_WAIT.total_seconds(),
+            )
         case _:
-            return REFRESH_SECONDS
+            return REFRESH_INTERVAL.total_seconds()
 
 
 def refresh_due(seconds_since_last_fetch: float, last_outcome: UsageFetch) -> bool:
@@ -98,7 +101,7 @@ def refresh_due(seconds_since_last_fetch: float, last_outcome: UsageFetch) -> bo
     fetch again: the minimum period, or as long as a rate limit asked."""
     if isinstance(last_outcome, UsageRateLimited):
         return seconds_since_last_fetch >= next_delay(last_outcome)
-    return seconds_since_last_fetch >= MIN_REFRESH_SECONDS
+    return seconds_since_last_fetch >= MIN_REFRESH_INTERVAL.total_seconds()
 
 
 def usage_event(

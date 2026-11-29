@@ -3,6 +3,7 @@ declares them and the package's ``runtimes.toml`` and the user config give its a
 roles are held to as they're loaded."""
 
 import subprocess
+from datetime import timedelta
 from pathlib import Path
 
 from orbit.agent.domain.runtimes import (
@@ -59,21 +60,21 @@ def read_runtime_rules(config_dir: Path) -> RuntimeRules:
     return RuntimeRules(dict(RUNTIME_CAPABILITIES), models)
 
 
-VERSION_TIMEOUT_SECONDS = 10.0
+VERSION_WAIT = timedelta(seconds=10)
 """How long a runtime's executable has to print its version before orbit stops asking."""
 
 
 def read_version(executable: str, argument: str) -> str | None:
     """What ``executable`` prints when run with ``argument`` to tell its version, or ``None``
     if it can't be run, exits with a failure or doesn't answer within
-    :data:`VERSION_TIMEOUT_SECONDS`."""
+    :data:`VERSION_WAIT`."""
     try:
         result = subprocess.run(
             (executable, argument),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            timeout=VERSION_TIMEOUT_SECONDS,
+            timeout=VERSION_WAIT.total_seconds(),
             check=False,
         )
     except OSError, subprocess.TimeoutExpired:

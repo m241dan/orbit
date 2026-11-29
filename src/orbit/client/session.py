@@ -19,6 +19,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from websockets.asyncio.client import ClientConnection
@@ -55,7 +56,7 @@ from orbit.protocol import (
     encode,
 )
 
-PING_SECONDS = 20
+PING_INTERVAL = timedelta(seconds=20)
 """How often the connection is pinged, and how long a ping may go unanswered before it's
 taken as lost."""
 
@@ -284,8 +285,8 @@ class WebSocketSession:
                 token,
                 ssl_context=self._ssl_context,
                 linked=self._ever_linked,
-                ping_interval=PING_SECONDS,
-                ping_timeout=PING_SECONDS,
+                ping_interval=PING_INTERVAL.total_seconds(),
+                ping_timeout=PING_INTERVAL.total_seconds(),
                 # Unlimited: the control plane, shown the token, enforces its own limit.
                 max_size=None,
             )

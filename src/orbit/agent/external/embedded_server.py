@@ -5,6 +5,7 @@ import logging
 import socket
 from collections.abc import Iterator, Sized
 from contextlib import contextmanager, suppress
+from datetime import timedelta
 
 import uvicorn
 
@@ -14,12 +15,12 @@ from orbit.execution.cancelling import stop_all
 logger = logging.getLogger("uvicorn.error")
 """Where uvicorn says what a server shutting down waits for."""
 
-TICK_SECONDS = 0.1
+TICK_INTERVAL = timedelta(seconds=0.1)
 """How often a running server ticks, refreshing the date it sends, as uvicorn's does."""
-SETTLE_SECONDS = 0.1
+SETTLE_WAIT = timedelta(seconds=0.1)
 """How long, at most, a stopping server gives the connections it asked to close before it waits
 on them within its graceful shutdown's time limit, as uvicorn's does."""
-POLL_SECONDS = 0.005
+POLL_INTERVAL = timedelta(seconds=0.005)
 """How often a stopping server checks whether its connections and tasks have finished."""
 WAITING_FOR_CONNECTIONS = "Waiting for connections to close. (CTRL+C to force quit)"
 WAITING_FOR_TASKS = "Waiting for background tasks to complete. (CTRL+C to force quit)"
@@ -84,7 +85,7 @@ class EmbeddedServer(uvicorn.Server):
         while not should_exit:
             counter = (counter + 1) % 864000
             with suppress(TimeoutError):
-                async with asyncio.timeout(TICK_SECONDS):
+                async with asyncio.timeout(TICK_INTERVAL.total_seconds()):
                     await self._exiting.wait()
             should_exit = await self.on_tick(counter)
 
@@ -96,7 +97,7 @@ class EmbeddedServer(uvicorn.Server):
         logger.info("Shutting down")
         self._close(sockets)
         with suppress(TimeoutError):
-            async with asyncio.timeout(SETTLE_SECONDS):
+            async with asyncio.timeout(SETTLE_WAIT.total_seconds()):
                 await self._drained(self.server_state.connections)
         try:
             limit = self.config.timeout_graceful_shutdown
@@ -141,4 +142,4 @@ class EmbeddedServer(uvicorn.Server):
     async def _drained(self, pending: Sized) -> None:
         """Wait until ``pending`` is empty, unless forced to exit."""
         while pending and not self.force_exit:
-            await asyncio.sleep(POLL_SECONDS)
+            await asyncio.sleep(POLL_INTERVAL.total_seconds())

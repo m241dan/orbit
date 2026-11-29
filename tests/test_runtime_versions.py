@@ -1,6 +1,7 @@
 """The versions of runtimes' executables: asking them, reading them from what they print,
 comparing them, and what says one is too old."""
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -115,5 +116,5 @@ def test_an_executable_that_cant_be_run_tells_no_version(tmp_path: Path) -> None
 def test_an_executable_that_doesnt_answer_in_time_tells_no_version(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr("orbit.agent.external.runtimes.VERSION_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr("orbit.agent.external.runtimes.VERSION_WAIT", timedelta(seconds=0.1))
     assert read_version(write_program(tmp_path, "exec sleep 30"), "--version") is None

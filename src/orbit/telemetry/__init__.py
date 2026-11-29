@@ -5,7 +5,7 @@ settings turn telemetry on.
 """
 
 from orbit.telemetry.headers import HeadersFileError, parse_headers, read_headers
-from orbit.telemetry.run import FLUSH_SECONDS, TelemetryRun
+from orbit.telemetry.run import FLUSH_WAIT, TelemetryRun
 from orbit.telemetry.settings import (
     AgentCollector,
     OtlpTarget,
@@ -25,7 +25,7 @@ from orbit.telemetry.startup import (
 )
 
 __all__ = [
-    "FLUSH_SECONDS",
+    "FLUSH_WAIT",
     "AgentCollector",
     "HeadersFileError",
     "Off",

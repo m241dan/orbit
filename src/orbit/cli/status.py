@@ -4,6 +4,7 @@ import asyncio
 import os
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Protocol
 
@@ -62,8 +63,8 @@ from orbit.protocol import (
     Welcome,
 )
 
-STATUS_SECONDS = 10.0
-"""How long the control plane has to answer every question orbit status asks, in seconds."""
+STATUS_WAIT = timedelta(seconds=10)
+"""How long the control plane has to answer every question orbit status asks."""
 
 NOT_RUNNING = "No orbit serve is running for this account."
 """What orbit status says when it finds no control plane running here."""
@@ -107,7 +108,7 @@ def status(
         found = Discovered(target.url, target.files)
     client = joined_client(found.url, joining_for(ctx, found.files, user_config, None))
     with _exit_on(_Unreachable):
-        report = asyncio.run(_reported(client, found.url, STATUS_SECONDS))
+        report = asyncio.run(_reported(client, found.url, STATUS_WAIT.total_seconds()))
     typer.echo(status_json(report) if as_json else status_text(report))
 
 

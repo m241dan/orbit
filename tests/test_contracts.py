@@ -330,6 +330,70 @@ def test_a_hand_written_plural_is_allowed_only_in_its_own_module() -> None:
     assert not _is_allowed_plural("agent/domain/board.py", line)
 
 
+UNIT_SUFFIXED = re.compile(r"[A-Z0-9_]+_(SECONDS|MS)")
+"""A constant's name carrying a unit of time, as ``POLL_SECONDS`` or ``WAIT_MS``."""
+UNIT_SUFFIXED_ALLOWED = frozenset({("agent/external/claude_cli.py", "TOOL_TIMEOUT_MS")})
+"""The unit-suffixed constants that are plain numbers crossing a boundary, such as a config key
+or an environment variable another program reads: each a module and the constant's name."""
+
+
+def _assigned_names(statement: ast.stmt) -> list[str]:
+    """The plain names ``statement`` assigns to, if it's an assignment."""
+    match statement:
+        case ast.Assign(targets=targets):
+            return [target.id for target in targets if isinstance(target, ast.Name)]
+        case ast.AnnAssign(target=ast.Name(id=name)):
+            return [name]
+        case _:
+            return []
+
+
+def _unit_suffixed_constants(source: str) -> list[str]:
+    """The module-level constants of ``source`` whose names carry a unit of time."""
+    return [
+        name
+        for statement in ast.parse(source).body
+        for name in _assigned_names(statement)
+        if UNIT_SUFFIXED.fullmatch(name)
+    ]
+
+
+def _source_unit_suffixed_constants() -> list[tuple[str, str]]:
+    """Each module of orbit's source and each of its constants whose name carries a unit."""
+    return [
+        (path.relative_to(SOURCE).as_posix(), name)
+        for path in sorted(SOURCE.rglob("*.py"))
+        for name in _unit_suffixed_constants(path.read_text())
+    ]
+
+
+def test_no_module_names_a_duration_constant_for_its_unit_unless_it_crosses_a_boundary() -> None:
+    constants = [
+        f"{module}: {name}"
+        for module, name in _source_unit_suffixed_constants()
+        if (module, name) not in UNIT_SUFFIXED_ALLOWED
+    ]
+    assert not constants, f"{'; '.join(constants)} carry a unit; use a timedelta"
+
+
+def test_every_unit_suffixed_constant_allowed_is_still_defined() -> None:
+    constants = _source_unit_suffixed_constants()
+    stale = [f"{module}: {name}" for module, name in sorted(UNIT_SUFFIXED_ALLOWED - set(constants))]
+    assert not stale, f"{'; '.join(stale)} are no longer defined; drop them"
+
+
+def test_unit_suffixed_constants_are_found_only_at_module_level() -> None:
+    source = (
+        "POLL_SECONDS = 0.005\n"
+        "WAIT_MS: int = 30\n"
+        "POLL_INTERVAL = timedelta(seconds=0.005)\n"
+        "SECONDS = 1\n"
+        "def wait() -> None:\n"
+        "    GRACE_SECONDS = 5\n"
+    )
+    assert _unit_suffixed_constants(source) == ["POLL_SECONDS", "WAIT_MS"]
+
+
 def test_neither_the_domain_nor_the_protocol_may_import_execution() -> None:
     contract = _contract("Neither the domain nor the protocol uses execution")
     assert contract["type"] == "forbidden"
