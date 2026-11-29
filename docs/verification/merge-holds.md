@@ -37,7 +37,11 @@ The fix lands despite the hold, together with the work stacked beneath it, the t
 before it started; work that finishes after it keeps waiting. Once the fix lands, the set runs again
 on the new commit: passing lifts its hold (`Merges resumed: mutation passed.`), and once no hold is
 left the waiting work lands, in order, a conflict handled as any merge's (see
-[How work lands](../tasks/landing.md)).
+[How work lands](../tasks/landing.md)). Waiting work that doesn't land stays in the tree, and each
+piece is told of with a `TaskMerged` before the session's state stops listing it in
+`waiting_to_merge`; if the work, rebased onto your commits, fails its recheck, each piece's
+`TaskMerged` is `rebased`, its detail naming the step that failed (`⚠ Not merged (rebased): Lint
+failed after rebasing`).
 
 ## When the fix doesn't work
 

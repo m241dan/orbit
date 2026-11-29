@@ -69,8 +69,10 @@ A task that completes while a named set holds the hub's merges (see
 [Merge holds](../verification/merge-holds.md)) has its work wait in the hub's tree, and isn't counted yet: it
 stays noted while the hub's open session lists it among the work `waiting_to_merge`, in its
 `SessionStateChanged` and its snapshot. Once the hold lifts and its work no longer waits, it
-counts as landed, or as failed if the `TaskMerged` heard for it last didn't land
-(`settle_released`). As the runner opens the hub's session it reads the merges its snapshot's
+counts as landed, or as failed if the `TaskMerged` heard for it last didn't merge
+(`settle_released`, `is_unmerged`): one that didn't land, or one `rebased` but not merged, as when
+its recheck after the rebase failed. The hub tells each piece's `TaskMerged` before its state
+stops listing that piece, so every piece of stacked work that fails to land counts failed. As the runner opens the hub's session it reads the merges its snapshot's
 transcript logged too, so a held landing that failed while the server was down counts failed.
 
 ## Stopping and resuming

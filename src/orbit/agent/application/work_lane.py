@@ -77,6 +77,7 @@ from orbit.protocol import (
     GIT_FAILED,
     INVALID,
     ErrorOccurred,
+    MergeResult,
     Notice,
     TaskMerged,
     TaskSpec,
@@ -831,16 +832,16 @@ class WorkLane:
 
     async def _report_unmerged(self, waiting: Sequence[_Waiting], landing: Landing) -> None:
         """Tell of each piece of work ``waiting`` that ``landing`` didn't merge as ended with
-        its detail, nothing landed: it stays in the tree, as work that didn't merge does."""
+        its detail, nothing landed: it stays in the tree, as work that didn't merge does. Each
+        piece's merge is published before any piece stops waiting, so no state told of meanwhile
+        shows one released before its merge is heard."""
         if landing.result == "merged":
             return
+        result, detail = _unmerged(landing)
+        for each in waiting:
+            await self._publish(TaskMerged(task_id=each.state.id, result=result, detail=detail))
         self._waiting = [each for each in self._waiting if each not in waiting]
         for each in waiting:
-            if landing.result is not None:
-                merged = TaskMerged(
-                    task_id=each.state.id, result=landing.result, detail=landing.detail
-                )
-                await self._publish(merged)
             await self._report_unlanded(each.state)
         await self._waiting_changed()
 
@@ -899,6 +900,17 @@ class WorkLane:
                 self._review.joined(fix_id)
 
         await self._tasks.change(add)
+
+
+def _unmerged(landing: Landing) -> tuple[MergeResult, str]:
+    """What came of ``landing``, which didn't merge, and why, as its merge is told of: a
+    recheck that failed after a rebase, as the work was replayed on top, ``rebased``, and
+    failed."""
+    if landing.failure is None:
+        assert landing.result is not None  # A landing that didn't fail its recheck merged.
+        return landing.result, landing.detail
+    reason, _ = failure_reason(*landing.failure, rebased=True)
+    return "rebased", reason
 
 
 def _message(state: TaskState, outcome: Outcome) -> str:

@@ -1,7 +1,8 @@
 """Landing the work that waited for merges to resume, in a session: a hold lifting while a fix runs
 lands the work beneath with it; work whose commits a rebase dropped landed nothing; a task that
 committed nothing leaves nothing waiting; and once released, work that conflicts, or fails its
-recheck after a rebase, is told of as ended without landing."""
+recheck after a rebase, is told of as ended without landing, each piece's merge before any state
+that no longer shows it waiting."""
 
 import asyncio
 from dataclasses import replace
@@ -11,11 +12,12 @@ from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Merge
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.merge_holds import Hold, title_fix
-from orbit.protocol import TaskMerged
+from orbit.protocol import Event, SessionStateChanged, TaskMerged
 from tests.agent_fakes import (
     LINT,
     TRIGGERS,
     FakeStore,
+    Script,
     checking,
     claims_done,
     session_for,
@@ -50,9 +52,11 @@ class SquashingTree(LandingTree):
         return commits[-1:] if start == "base" else commits
 
 
-def restored(**options: Any) -> tuple[WorkspaceHost, SetSteps, Seen]:
-    """A session restoring the hold :data:`KEPT`, whose stress set passes when run, with
-    ``options`` over the default, and the events it publishes."""
+def restored(
+    scripts: tuple[Script, ...] = (claims_done,), **options: Any
+) -> tuple[WorkspaceHost, SetSteps, Seen]:
+    """A session restoring the hold :data:`KEPT`, whose stress set passes when run, its agents
+    playing ``scripts``, with ``options`` over the default, and the events it publishes."""
     store = FakeStore()
     store.holds = (KEPT,)
     steps = SetSteps(stress=[True])
@@ -63,7 +67,7 @@ def restored(**options: Any) -> tuple[WorkspaceHost, SetSteps, Seen]:
         "store": store,
         "triggers": NO_REVIEW,
     }
-    session, _, _ = session_for(claims_done, **{**defaults, **options})
+    session, _, _ = session_for(*scripts, **{**defaults, **options})
     return session, steps, Seen(session)
 
 
@@ -202,3 +206,75 @@ async def test_released_work_failing_its_recheck_after_a_rebase_landed_nothing()
     seen.close()
     await session.close()
     assert seen.merged() == []
+
+
+def check_state_after_merges(session: WorkspaceHost) -> None:
+    """Have the session publish its state as soon as its work lane publishes each merge, as a
+    viewer attaching meanwhile would."""
+    lane = work_lane_of(session)
+    assert lane is not None
+    publish = lane._publish
+
+    async def publish_then_check(event: Event) -> None:
+        await publish(event)
+        if isinstance(event, TaskMerged):
+            session.check_state()
+
+    lane._publish = publish_then_check
+
+
+def released_before_merged(events: list[Event], task_ids: set[str]) -> set[str]:
+    """The tasks among ``task_ids`` that a state in ``events`` showed no longer waiting, once
+    one had, before their merge was told of."""
+    return {
+        task_id
+        for index, event in enumerate(events)
+        if isinstance(event, SessionStateChanged)
+        for task_id in task_ids - set(event.waiting_to_merge)
+        if is_shown_waiting(events[:index], task_id) and not is_merged(events[:index], task_id)
+    }
+
+
+def is_shown_waiting(events: list[Event], task_id: str) -> bool:
+    """Whether a state in ``events`` showed task ``task_id``'s work waiting."""
+    return any(
+        isinstance(event, SessionStateChanged) and task_id in event.waiting_to_merge
+        for event in events
+    )
+
+
+def is_merged(events: list[Event], task_id: str) -> bool:
+    """Whether ``events`` told of task ``task_id``'s merge."""
+    return any(isinstance(event, TaskMerged) and event.task_id == task_id for event in events)
+
+
+async def test_released_pieces_that_conflict_are_each_told_of_before_they_stop_waiting() -> None:
+    conflict = Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")
+    session, _, seen = restored(tree=LandingTree(conflict), scripts=(claims_done, claims_done))
+    _, holds = parts_of(session)
+    await eventually(lambda: holds.held)
+    check_state_after_merges(session)
+    await start(session, "Add A.", "Add B.")
+    await eventually(lambda: waiting(session) == ("1", "2"))
+    sets, _ = parts_of(session)
+    sets.run("stress", "nightly")
+    await eventually(lambda: waiting(session) == () and not holds.held)
+    seen.close()
+    await session.close()
+    merges = [e for e in seen.events if isinstance(e, TaskMerged)]
+    assert [(m.task_id, m.result) for m in merges] == [("1", "conflict"), ("2", "conflict")]
+    assert released_before_merged(seen.told, {"1", "2"}) == set()
+
+
+async def test_released_work_failing_its_recheck_is_told_of_as_rebased_with_the_failure() -> None:
+    session, steps, seen = restored(tree=LandingTree(Merge("rebased")))
+    steps.task_results = [True, False]
+    await waiting_in(session)
+    sets, holds = parts_of(session)
+    sets.run("stress", "nightly")
+    await eventually(lambda: waiting(session) == () and not holds.held)
+    seen.close()
+    await session.close()
+    assert [e for e in seen.events if isinstance(e, TaskMerged)] == [
+        TaskMerged(task_id="1", result="rebased", detail="Lint failed after rebasing")
+    ]

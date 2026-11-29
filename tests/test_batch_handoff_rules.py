@@ -9,6 +9,7 @@ from orbit.agent.domain.batches import (
     fill_handoff,
     is_hub_needed,
     is_unlanded,
+    is_unmerged,
     queue_handoff,
     queue_stage_handoff,
     refuse_handoff,
@@ -321,3 +322,17 @@ def test_a_stored_batch_without_handoffs_loads_with_zero_counts() -> None:
 
     assert batch.handoffs == HandoffCounts(queued=0, landed=0, failed=0)
     assert (batch.handoff_queue, batch.handoff_tasks) == ((), ())
+
+
+@pytest.mark.parametrize(
+    ("result", "unmerged"),
+    [
+        ("merged", False),
+        ("rebased", True),
+        ("conflict", True),
+        ("blocked", True),
+        ("detached", True),
+    ],
+)
+def test_a_merge_is_unmerged_unless_it_merged(result: MergeResult, unmerged: bool) -> None:
+    assert is_unmerged(TaskMerged(task_id="t1", result=result)) is unmerged

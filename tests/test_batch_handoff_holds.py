@@ -1,6 +1,7 @@
 """Counting a batch's hub task while a set holds the hub's merges: a task that completes while
 held, its work waiting in the hub's tree, isn't counted till that work lands, landed, or fails to,
-failed, as the hub's snapshot says too once the runner starts again."""
+failed, as the hub's snapshot says too once the runner starts again; each piece of stacked work
+that fails to land counts failed, however its session's state is told meanwhile."""
 
 import itertools
 from datetime import UTC, datetime
@@ -9,7 +10,7 @@ from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.ports import Merge
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.sessions import SessionRecord
-from orbit.protocol import EventEnvelope, TaskMerged, TaskSpec, TaskState
+from orbit.protocol import Event, EventEnvelope, TaskMerged, TaskSpec, TaskState
 from orbit.protocol.batches import BatchSpec, BatchSummary, HandoffCounts
 from tests.agent_fakes import (
     LINT,
@@ -21,6 +22,7 @@ from tests.agent_fakes import (
     chats,
     checking,
     claims_done,
+    work_lane_of,
 )
 from tests.batch_fakes import STAGES, FakeBatchStore, progress
 from tests.batch_runner_fakes import TURNS, AgentSource, Running, launched
@@ -36,17 +38,22 @@ SPEC = BatchSpec(
     stages=(STAGES[0].model_copy(update={"handoff": "Add {repo}: {summary}"}),),
 )
 
+TWO_REPOS = SPEC.model_copy(update={"repos": ("/src/one", "/src/two")})
+
 
 WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
 
-def hub_host(store: FakeStore, tree: LandingTree) -> tuple[WorkspaceHost, ScriptedLauncher]:
+def hub_host(
+    store: FakeStore, tree: LandingTree, steps: SetSteps | None = None, coders: int = 1
+) -> tuple[WorkspaceHost, ScriptedLauncher]:
     """The host of the workspace ``hub``, at ``/src/hub``, keeping its sessions in ``store`` and
-    landing its coders' work in ``tree``, whose stress set holds merges and passes when run, and
-    its launcher, whose coder claims its task done."""
-    checks = checking((LINT,), SetSteps(stress=[True]))
+    landing its coders' work in ``tree``, its checks coming out as ``steps`` say, by default
+    its stress set, which holds merges, passing when run, and its launcher, whose ``coders``
+    each claim their task done."""
+    checks = checking((LINT,), steps or SetSteps(stress=[True]))
     agents, launcher = agents_for(
-        claims_done,
+        *[claims_done] * coders,
         root="/src/hub",
         tokens="hub-token",
         task_checks=checks.task_checks,
@@ -70,12 +77,14 @@ def hub_host(store: FakeStore, tree: LandingTree) -> tuple[WorkspaceHost, Script
     return host, launcher
 
 
-def held_hub(tree: LandingTree) -> tuple[WorkspaceHost, ScriptedLauncher]:
-    """A :func:`hub_host` landing in ``tree`` that restores a hold on merges, which its stress
-    set lifts once run."""
+def held_hub(
+    tree: LandingTree, steps: SetSteps | None = None, coders: int = 1
+) -> tuple[WorkspaceHost, ScriptedLauncher]:
+    """A :func:`hub_host` landing in ``tree``, checking as ``steps`` say, with ``coders``
+    coders, that restores a hold on merges, which its stress set lifts once run."""
     store = FakeStore()
     store.holds = (Hold("stress", "base", "Stress tests", FAILED, 1),)
-    return hub_host(store, tree)
+    return hub_host(store, tree, steps, coders)
 
 
 def completed(hub: WorkspaceHost) -> bool:
@@ -83,10 +92,12 @@ def completed(hub: WorkspaceHost) -> bool:
     return any(task.status == "completed" for task in board_of(hub).tasks)
 
 
-async def held_then_released(tree: LandingTree) -> tuple[BatchSummary, BatchSummary]:
+async def held_then_released(
+    tree: LandingTree, steps: SetSteps | None = None
+) -> tuple[BatchSummary, BatchSummary]:
     """The batch as its hub task completed while held, and once the hold lifted and its work
-    landing in ``tree`` was counted."""
-    hub, _ = held_hub(tree)
+    landing in ``tree``, checked as ``steps`` say, was counted."""
+    hub, _ = held_hub(tree, steps)
     source = AgentSource()
     running = Running(source, hosts=(hub,))
     await running.begin()
@@ -117,6 +128,57 @@ async def test_a_held_hub_task_whose_landing_merges_counts_landed() -> None:
 
     assert (held.handoffs, len(held.handoff_tasks)) == (HandoffCounts(), 1)
     assert counted.handoffs == HandoffCounts(landed=1)
+
+
+async def test_a_held_hub_task_whose_recheck_after_a_rebase_fails_counts_failed() -> None:
+    steps = SetSteps(stress=[True])
+    steps.task_results = [True, False]
+    held, counted = await held_then_released(LandingTree(Merge("rebased")), steps)
+
+    assert (held.handoffs, len(held.handoff_tasks)) == (HandoffCounts(), 1)
+    assert counted.handoffs == HandoffCounts(failed=1)
+
+
+def check_state_after_merges(hub: WorkspaceHost) -> None:
+    """Have ``hub`` publish its state as soon as its work lane publishes each merge, as a
+    viewer attaching meanwhile would."""
+    lane = work_lane_of(hub)
+    assert lane is not None
+    publish = lane._publish
+
+    async def publish_then_check(event: Event) -> None:
+        await publish(event)
+        if isinstance(event, TaskMerged):
+            hub.check_state()
+
+    lane._publish = publish_then_check
+
+
+def tasks_completed(hub: WorkspaceHost) -> int:
+    """How many of the hub's tasks completed."""
+    return sum(task.status == "completed" for task in board_of(hub).tasks)
+
+
+async def test_two_held_hub_tasks_whose_stacked_landing_conflicts_both_count_failed() -> None:
+    hub, _ = held_hub(LandingTree(CONFLICT), coders=2)
+    source = AgentSource()
+    running = Running(source, hosts=(hub,))
+    await running.begin()
+    sets, holds = parts_of(hub)
+    await eventually(lambda: holds.held)
+    check_state_after_merges(hub)
+    await running.start(TWO_REPOS)
+    await running.until(lambda batch: all(repo.state == "running" for repo in batch.repos))
+    for name in ("one", "two"):
+        await launched(source.launchers[name])
+        await running.end_auto(name, summary="Fixed it.")
+    await eventually(lambda: tasks_completed(hub) == 2)
+    await quiet_within(0.5)
+    sets.run("stress", "nightly")
+    counted = await running.until(lambda batch: batch.handoffs.landed + batch.handoffs.failed == 2)
+    await running.close()
+
+    assert counted.handoffs == HandoffCounts(failed=2)
 
 
 async def test_a_hub_task_whose_landing_failed_while_the_runner_was_down_counts_failed() -> None:

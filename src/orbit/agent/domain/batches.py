@@ -995,7 +995,8 @@ def settle_released(
 ) -> BatchSummary:
     """``batch`` once each of its hub's tasks it handed off whose work, having waited for merges
     to resume, was ``released``, landing or not, is counted as :func:`settle_merge` tells,
-    given the tasks ``unlanded``, and no longer noted."""
+    given the tasks ``unlanded``, those whose merge :func:`is_unmerged`, and no longer
+    noted."""
     ended = {
         task_id: settle_merge(task_id, unlanded)
         for task_id in batch.handoff_tasks
@@ -1072,6 +1073,13 @@ def settle_merge(task_id: str, unlanded: Collection[str]) -> HandoffOutcome:
 def is_unlanded(merge: TaskMerged) -> bool:
     """Whether ``merge`` says its task's work didn't land."""
     return merge.result in _UNLANDED
+
+
+def is_unmerged(merge: TaskMerged) -> bool:
+    """Whether ``merge`` says its task's work isn't on the base: it didn't land, or was replayed
+    on top, ``rebased``, but not merged, as work waiting for merges to resume is when the base
+    kept moving or its recheck failed."""
+    return merge.result != "merged"
 
 
 def _put_handoffs(

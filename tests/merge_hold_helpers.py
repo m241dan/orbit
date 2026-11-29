@@ -17,8 +17,10 @@ from tests.agent_fakes import (
     FakeTree,
     Script,
     board_of,
+    frontend,
+    greeted,
+    greeting_only,
     holds_of,
-    payloads,
     sets_of,
 )
 
@@ -78,15 +80,21 @@ def waits_for(gate: asyncio.Event, summary: str = "done") -> Script:
 
 
 class Seen:
-    """The events ``session`` publishes, gathered in the background until closed."""
+    """The events ``session`` publishes, gathered in the background until closed: ``events``
+    as :func:`~tests.agent_fakes.payloads` gives them, and ``told``, in order with them, the
+    sessions' states too."""
 
     def __init__(self, session: WorkspaceHost) -> None:
         self.events: list[Event] = []
+        self.told: list[Event] = []
         self._pump = asyncio.ensure_future(self._gather(session))
 
     async def _gather(self, session: WorkspaceHost) -> None:
-        async for event in payloads(session):
-            self.events.append(event)
+        await greeted(session)
+        async for envelope in frontend(session).events():
+            self.told.append(envelope.payload)
+            if not greeting_only(envelope.payload):
+                self.events.append(envelope.payload)
 
     def notices(self) -> list[str]:
         return [event.message for event in self.events if isinstance(event, Notice)]

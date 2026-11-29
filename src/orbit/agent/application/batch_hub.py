@@ -2,7 +2,7 @@
 as a repository's is opened, adding each handoff queued as a task, in order, and starting its
 run, and counting each such task landed or failed as the hub's task events say."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Literal, Protocol, TypeGuard
@@ -18,6 +18,7 @@ from orbit.agent.domain.batches import (
     find_workspace,
     is_hub_needed,
     is_unlanded,
+    is_unmerged,
     refuse_handoff,
     settle_handoffs,
     settle_hub_task,
@@ -113,6 +114,7 @@ class Hub:
         self._jobs: KeyedJobs[str, _Reached] = KeyedJobs(self._end_job)
         self._freed: set[str] = set()  # Freed while their job was in flight, maybe left waiting.
         self._unlanded: set[tuple[str, str]] = set()  # Hub tasks merged without landing.
+        self._unmerged: set[tuple[str, str]] = set()  # Hub tasks whose work isn't on the base.
         self._held: dict[_Place, frozenset[str]] = {}  # Hub tasks whose work waits to merge.
 
     def hear(self, workspace_id: str, envelope: EventEnvelope) -> HubHeard | None:
@@ -156,19 +158,28 @@ class Hub:
         if not released:
             return
         workspace_id = place[0]
-        unlanded = {task_id for each, task_id in self._unlanded if each == workspace_id}
+        unmerged = {task_id for each, task_id in self._unmerged if each == workspace_id}
         for name in self._list_at(place):
-            change = partial(settle_released, released=released, unlanded=unlanded)
+            change = partial(settle_released, released=released, unlanded=unmerged)
             await self._batches.update(name, change)
-        self._unlanded -= {(workspace_id, task_id) for task_id in released}
+        self._forget_merges(workspace_id, released)
 
     def _note_merge(self, workspace_id: str, merge: TaskMerged) -> None:
-        """Note whether ``merge``, of a task in the hub served as ``workspace_id``, landed."""
+        """Note whether ``merge``, of a task in the hub served as ``workspace_id``, landed, and
+        whether its work is on the base."""
         merged = (workspace_id, merge.task_id)
+        self._forget_merges(workspace_id, (merge.task_id,))
         if is_unlanded(merge):
             self._unlanded.add(merged)
-        else:
-            self._unlanded.discard(merged)
+        if is_unmerged(merge):
+            self._unmerged.add(merged)
+
+    def _forget_merges(self, workspace_id: str, task_ids: Collection[str]) -> None:
+        """Forget the merges noted of the tasks ``task_ids`` in the hub served as
+        ``workspace_id``."""
+        forgotten = {(workspace_id, task_id) for task_id in task_ids}
+        self._unlanded -= forgotten
+        self._unmerged -= forgotten
 
     def free(self, workspace_id: str) -> None:
         """Let the batches waiting for their hub, served as ``workspace_id``, try again, as its
@@ -329,11 +340,10 @@ class Hub:
         waiting = self._held.get(place, frozenset())
         change = partial(settle_handoffs, tasks=tasks, unlanded=unlanded, waiting=waiting)
         await self._batches.update(name, change)
-        self._unlanded -= {
-            (workspace_id, task.id)
-            for task in tasks
-            if settle_hub_task(task, (), waiting) is not None
-        }
+        self._forget_merges(
+            workspace_id,
+            [task.id for task in tasks if settle_hub_task(task, (), waiting) is not None],
+        )
 
     async def _find(self, name: str) -> BatchSummary | None:
         """The batch ``name``, if it's kept."""
