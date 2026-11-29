@@ -33,8 +33,13 @@ them to every record and log line.
   | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_` tokens | `github-token` |
   | `AKIA` and 16 of `[0-9A-Z]` | `aws-access-key` |
   | `xoxb-`, `xoxp-` tokens | `slack-token` |
-  | a whole `-----BEGIN … PRIVATE KEY-----` … `-----END … PRIVATE KEY-----` block | `private-key` |
+  | a `-----BEGIN … PRIVATE KEY-----` line to the next `-----END … PRIVATE KEY-----` line, or with none, to the end of the base64 and header lines after it | `private-key` |
   | the credential after `Authorization: Bearer `, any case | `bearer-token`, keeping the header |
+
+A private key cut short, by the store's head-and-tail cut, `head id_rsa` or a streamed chunk,
+still has its body redacted: without an END line, redaction stops at a blank line or at a line
+holding anything but base64, spaces and `:,-`. END lines are found once for the whole text, so
+megabytes of BEGIN lines without one take linear time.
 
 There are no shape or entropy rules, so commit SHAs, UUIDs and ordinary words stay as they are.
 

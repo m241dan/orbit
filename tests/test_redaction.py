@@ -1,6 +1,8 @@
 """Redaction and cutting for telemetry text: known secrets and secret patterns redacted, long
 text cut to its head and tail, and both applied to every string in a JSON-able body."""
 
+import time
+
 import pytest
 
 from orbit.tracing import cut_text, prepare_body, redact_text
@@ -30,10 +32,62 @@ PRIVATE_KEY = (
             "authorization: bearer abc.def.ghi rest",
             "authorization: bearer [redacted:bearer-token] rest",
         ),
+        (
+            '"Authorization: Bearer abc.def", next',
+            '"Authorization: Bearer [redacted:bearer-token]", next',
+        ),
+        ("Authorization: Bearer abc;x", "Authorization: Bearer [redacted:bearer-token];x"),
+        (
+            f"{PRIVATE_KEY}\nmiddle\n{PRIVATE_KEY}",
+            "[redacted:private-key]\nmiddle\n[redacted:private-key]",
+        ),
     ],
 )
 def test_redact_text_replaces_each_secret_pattern_with_its_kind(text: str, expected: str) -> None:
     assert redact_text(text, {}) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC\n\nPlain prose here.",
+            "[redacted:private-key]\n\nPlain prose here.",
+        ),
+        (
+            "before -----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk=\n… 3 KB cut …\nend",
+            "before [redacted:private-key]\n… 3 KB cut …\nend",
+        ),
+        ("-----BEGIN EC PRIVATE KEY-----", "[redacted:private-key]"),
+    ],
+)
+def test_redact_text_redacts_a_private_key_without_its_end_line_to_the_end_of_its_body(
+    text: str, expected: str
+) -> None:
+    assert redact_text(text, {}) == expected
+
+
+def test_redact_text_redacts_an_encrypted_private_key_with_a_blank_line_whole() -> None:
+    key = (
+        "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,AB12\n"
+        "\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----"
+    )
+
+    assert redact_text(f"a\n{key}\nb", {}) == "a\n[redacted:private-key]\nb"
+
+
+@pytest.mark.parametrize("separator", ["\n", "\n\n"])
+def test_redact_text_redacts_megabytes_of_unended_private_key_markers_quickly(
+    separator: str,
+) -> None:
+    text = ("-----BEGIN RSA PRIVATE KEY-----" + separator) * 100_000
+    started = time.perf_counter()
+
+    redacted = redact_text(text, {})
+
+    # A generous bound: the quadratic rescan this guards against takes many minutes.
+    assert time.perf_counter() - started < 5
+    assert "BEGIN" not in redacted
 
 
 @pytest.mark.parametrize(

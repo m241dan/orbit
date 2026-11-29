@@ -5,8 +5,10 @@ Standard library only, like the rest of ``orbit.tracing``.
 """
 
 import re
-from collections.abc import Mapping
+from bisect import bisect_left
+from collections.abc import Iterator, Mapping
 from functools import reduce
+from itertools import chain
 
 # Known secrets shorter than this are left in the text, so a short header value can't blank
 # common words.
@@ -22,14 +24,13 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(_TOKEN_START + r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+"), "github-token"),
     (re.compile(_TOKEN_START + r"AKIA[0-9A-Z]{16}"), "aws-access-key"),
     (re.compile(_TOKEN_START + r"xox[bp]-[A-Za-z0-9-]+"), "slack-token"),
-    (
-        re.compile(
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
-            re.DOTALL,
-        ),
-        "private-key",
-    ),
 )
+
+_KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+_KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
+# A key's body without its END line, as tool output cut short or ``head id_rsa`` leaves it: the
+# base64 and header lines after BEGIN, up to a blank line or anything else.
+_KEY_BODY = re.compile(r"(?:[ \t]*\r?\n[A-Za-z0-9+/=:, \t-]+)*")
 
 _BEARER = re.compile(r"(?i:(authorization:\s*bearer\s+))[^\s\"',;]+")
 
@@ -38,7 +39,8 @@ def redact_text(text: str, secrets: Mapping[str, str]) -> str:
     """``text`` with every known secret in ``secrets`` (each mapped to its kind) and every match
     of a known secret pattern replaced by ``[redacted:<kind>]``."""
     known = _redact_known(text, secrets)
-    patterned = _redact_patterns(known)
+    keyless = _redact_private_keys(known)
+    patterned = _redact_patterns(keyless)
     return _BEARER.sub(lambda match: f"{match.group(1)}[redacted:bearer-token]", patterned)
 
 
@@ -52,6 +54,35 @@ def _redact_known(text: str, secrets: Mapping[str, str]) -> str:
         return text
     pattern = re.compile("|".join(re.escape(secret) for secret in usable))
     return pattern.sub(lambda match: f"[redacted:{secrets[match.group(0)]}]", text)
+
+
+def _redact_private_keys(text: str) -> str:
+    """``text`` with each private key, from its BEGIN line to the next END line or, with none,
+    to the end of its body, replaced by ``[redacted:private-key]``."""
+    bounds = [0, *chain.from_iterable(_find_private_keys(text)), len(text)]
+    kept = (text[start:stop] for start, stop in zip(bounds[::2], bounds[1::2], strict=True))
+    return "[redacted:private-key]".join(kept)
+
+
+def _find_private_keys(text: str) -> Iterator[tuple[int, int]]:
+    """The start and end of each private key in ``text``, in order and without overlaps."""
+    # END lines are found once, so a BEGIN without one doesn't rescan the rest of the text.
+    ends = [(match.start(), match.end()) for match in _KEY_END.finditer(text)]
+    position = 0
+    while (begin := _KEY_BEGIN.search(text, position)) is not None:
+        position = _find_private_key_end(text, begin.end(), ends)
+        yield begin.start(), position
+
+
+def _find_private_key_end(text: str, body_start: int, ends: list[tuple[int, int]]) -> int:
+    """The end of the private key whose body starts at ``body_start`` in ``text``: the end of
+    the first of ``ends`` after it, or with none, the end of its base64 lines."""
+    index = bisect_left(ends, (body_start, 0))
+    if index < len(ends):
+        return ends[index][1]
+    body = _KEY_BODY.match(text, body_start)
+    assert body is not None, "_KEY_BODY matches the empty string"
+    return body.end()
 
 
 def _redact_patterns(text: str) -> str:
