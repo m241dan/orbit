@@ -325,6 +325,17 @@ async def test_a_config_that_cant_be_written_fails_the_turn_saying_so(tmp_path: 
         await run_agent(runner, launch_of(CODER))
 
 
+async def test_a_missing_kiro_cli_fails_the_turn_with_kiros_install_hint(tmp_path: Path) -> None:
+    missing = str(tmp_path / "no-such-kiro")
+    runner = KiroAcpRunner(command=(missing,), files=KiroAgentFiles(tmp_path / "agents"))
+    with pytest.raises(RuntimeError) as raised:
+        await run_agent(runner, launch_of(CODER))
+    assert str(raised.value) == (
+        f"Could not start {missing!r}: no such program. "
+        "Is the Kiro CLI (kiro-cli) installed and on PATH?"
+    )
+
+
 # Orbit's MCP server
 
 
