@@ -18,6 +18,7 @@ from orbit.telemetry.log_lines import LogLines
 from orbit.telemetry.otel import LogPipeline, otel_telemetry
 from orbit.tracing import Attributes, Severity
 from tests.telemetry_helpers import Traced
+from tests.waiting import eventually_sync
 
 
 def _line(traced: Traced) -> ReadableLogRecord:
@@ -142,8 +143,8 @@ class _Logging(LogRecordExporter):
         self.batches: list[int] = []
 
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
-        self.batches.append(len(batch))
         logging.getLogger("orbit.telemetry.x").warning("couldn't export")
+        self.batches.append(len(batch))
         return LogRecordExportResult.FAILURE
 
     def shutdown(self) -> None:
@@ -153,7 +154,12 @@ class _Logging(LogRecordExporter):
         return True
 
 
-def test_the_warnings_a_failing_export_logs_are_not_exported() -> None:
+def test_the_warnings_a_failing_export_logs_are_not_exported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A short schedule delay lets the batch worker export while the handler is still attached,
+    # as it does in a long-running orbit serve.
+    monkeypatch.setenv("OTEL_BLRP_SCHEDULE_DELAY", "10")
     exporter = _Logging()
     telemetry = otel_telemetry(
         InMemorySpanExporter(),
@@ -162,6 +168,7 @@ def test_the_warnings_a_failing_export_logs_are_not_exported() -> None:
         logs=LogPipeline(exporter),
     )
     logging.getLogger("orbit.y").warning("first")
+    eventually_sync(lambda: exporter.batches)
     telemetry.close()
 
     assert exporter.batches == [1]
