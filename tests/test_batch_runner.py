@@ -19,6 +19,7 @@ from orbit.agent.domain.batches import (
     RESUMED,
     SESSION_BUSY,
     SWITCHED,
+    word_outcome,
 )
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.workspaces import PathKind
@@ -520,22 +521,50 @@ async def test_a_batch_finished_as_it_starts_is_told_finished_once() -> None:
     assert finished == [BatchFinished(name="bug-sweep", done=0, stuck=0, failed=1)]
 
 
-async def test_a_batch_kept_finished_is_not_told_finished_again_as_others_change() -> None:
-    source = AgentSource()
-    source.kinds["/src/gone"] = PathKind.MISSING
-    nightly = summary("nightly", progress("/src/five", "done")).model_copy(
-        update={"state": "finished"}
-    )
-    running = Running(source, FakeBatchStore(nightly))
+async def test_a_finished_batch_whose_stuck_repository_ends_stuck_again_is_told_finished_once() -> (
+    None
+):
+    running = Running(AgentSource())
     await running.begin()
-    await running.start(spec("/src/gone"))
+    await running.start(spec("/src/one"))
 
-    await running.until(lambda batch: batch.state == "finished")
-    await quiet_within(1)
+    await running.until(lambda batch: batch.repos[0].state == "running")
+    await running.end_auto("one", "phase_cap")
+    first = await running.until(lambda batch: batch.state == "finished")
+    await running.end_auto("one", "nothing_landed", phases=2)
+    again = await running.until(lambda batch: batch.repos[0].reason != first.repos[0].reason)
+    await quiet_within(0.5)
     finished = running.hear_finished()
     await running.close()
 
-    assert finished == [BatchFinished(name="bug-sweep", done=0, stuck=0, failed=1)]
+    assert (again.state, again.repos[0].state) == ("finished", "stuck")
+    assert again.repos[0] != first.repos[0]
+    assert finished == [BatchFinished(name="bug-sweep", done=0, stuck=1, failed=0)]
+
+
+async def test_a_finished_batch_kept_again_after_a_restart_is_not_told_finished_again() -> None:
+    stuck = progress("/src/one", "stuck", word_outcome("phase_cap"))
+    batch = summary("bug-sweep", stuck.model_copy(update={"workspace_id": "one"}))
+    kept = batch.model_copy(update={"state": "finished"})
+    saved = SessionRecord(id="saved", name="batch: bug-sweep", created=WHEN, last_active=WHEN)
+    host, _ = batch_host("one", saved=(saved,))
+    running = Running(AgentSource(), FakeBatchStore(kept), hosts=(host,))
+    await running.begin()
+    user = running.plane.connect()
+    await say(user, "hello", HELLO)
+    await say(user, "attach", attach_to(host))
+    await say(user, "back", ActivateSession(session="saved"))
+
+    await running.end_auto("one", "nothing_landed", phases=2)
+    again = await running.until(lambda batch: batch.repos[0].reason != stuck.reason)
+    await quiet_within(0.5)
+    finished = running.hear_finished()
+    await user.close()
+    await running.close()
+
+    assert (again.state, again.repos[0].state) == ("finished", "stuck")
+    assert running.store.kept["bug-sweep"] == again
+    assert finished == []
 
 
 async def test_a_host_refusing_the_stage_has_the_repository_stuck_saying_why() -> None:
