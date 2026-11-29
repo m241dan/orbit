@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from orbit.agent.application.agent_trace import REQUEST_ERROR, AgentProcess, AgentTracing
+from orbit.agent.application.content_trace import AgentFacts
 from orbit.agent.application.failures import unexpected
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.ports import (
@@ -422,6 +423,14 @@ class AgentDesk:
     def find(self, agent_id: str) -> Agent | None:
         """Running agent ``agent_id``, if there is one."""
         return next((agent for agent in self.registry.live if agent.id == agent_id), None)
+
+    def describe(self, agent_id: str) -> AgentFacts | None:
+        """What's known of running agent ``agent_id``: its role, its task and its role's
+        runtime; none once it's no longer running."""
+        agent = self.find(agent_id)
+        if agent is None:
+            return None
+        return AgentFacts(agent.role, agent.task_id, self.agents.runtime(agent.role))
 
     @property
     def running(self) -> tuple[RunningAgent, ...]:

@@ -340,13 +340,13 @@ async def test_a_record_naming_a_live_agents_token_arrives_redacted() -> None:
     traced = Traced()
 
     async def records_its_token(call: Call) -> TurnEndReason:
-        traced.telemetry.record("orbit.event", "sent agent-token-1")
+        traced.telemetry.record("orbit.test", "sent agent-token-1")
         return await claims_done(call)
 
     session = traced_session(traced, records_its_token, tokens="agent-token")
     await asyncio.wait_for(run(session), 5)
 
-    [record] = traced.records("orbit.event")
+    [record] = traced.records("orbit.test")
     assert record.log_record.body == '"sent [redacted:orbit-token]"'
 
 

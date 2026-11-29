@@ -26,12 +26,16 @@ datasources:
         enabled: true
       tracesToMetrics:
         datasourceUid: prometheus
-      # A task's span to its agents' logs, which carry the task's id rather than a trace id;
-      # $$ keeps Grafana from reading ${...} as an environment variable.
+      # A span to orbit's log records in its trace, by trace id, and a task's span to its agents'
+      # logs, which carry the task's id rather than a trace id; a span without a task's id
+      # matches no task. $$ keeps Grafana from reading ${...} as an environment variable.
       tracesToLogsV2:
         datasourceUid: loki
         customQuery: true
-        query: '{service_name="claude-code"} | orbit_task_id="$${__span.tags["orbit.task.id"]}"'
+        query: >-
+          {service_name=~"orbit|claude-code"}
+          | trace_id="$${__trace.traceId}"
+          or (orbit_task_id="$${__span.tags["orbit.task.id"]}" and orbit_task_id!="")
 
   - name: Loki
     type: loki

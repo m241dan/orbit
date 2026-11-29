@@ -953,6 +953,37 @@ def test_loki_keeps_logs_for_the_period_its_environment_gives_with_retention_on(
     assert LOKI["compactor"]["retention_enabled"] is True
 
 
+def test_loki_takes_lines_of_up_to_a_megabyte_as_orbits_records_run() -> None:
+    assert LOKI["limits_config"]["max_line_size"] == "1MB"
+
+
+def test_lokis_ingestion_limits_are_raised_with_its_line_limit() -> None:
+    limits = LOKI["limits_config"]
+    assert (limits["ingestion_rate_mb"], limits["ingestion_burst_size_mb"]) == (16, 32)
+    assert (limits["per_stream_rate_limit"], limits["per_stream_rate_limit_burst"]) == (
+        "16MB",
+        "32MB",
+    )
+
+
+def tempo_logs_query() -> str:
+    """The query Tempo's data source finds a span's logs with."""
+    by_uid = {entry["uid"]: entry for entry in DATASOURCES["datasources"]}
+    query: str = by_uid["tempo"]["jsonData"]["tracesToLogsV2"]["query"]
+    return query
+
+
+def test_a_spans_logs_are_orbits_records_in_its_trace() -> None:
+    query = tempo_logs_query()
+    assert query.startswith('{service_name=~"orbit|claude-code"}')
+    assert '| trace_id="$${__trace.traceId}"' in query
+
+
+def test_a_tasks_span_still_finds_its_agents_logs_by_the_tasks_id() -> None:
+    task = 'orbit_task_id="$${__span.tags["orbit.task.id"]}" and orbit_task_id!=""'
+    assert f"or ({task})" in tempo_logs_query()
+
+
 def test_tempo_keeps_traces_for_the_period_its_environment_gives() -> None:
     assert TEMPO["compactor"]["compaction"]["block_retention"] == "${BLOCK_RETENTION}"
 

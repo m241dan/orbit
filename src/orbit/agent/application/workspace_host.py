@@ -477,8 +477,9 @@ class WorkspaceHost:
     def _agent_desk(self, agents: Agents | None, parts: HostParts) -> AgentDesk | None:
         """The desk launching ``agents`` for the ``parts``' workspace, in the session open,
         publishing as :meth:`_publish_agents` does, tracing with their telemetry, holding the
-        agents' calls that need approval among the session's and answering the tools that read
-        its task list; none without agents."""
+        agents' calls that need approval among the session's, answering the tools that read
+        its task list and telling the session's outbox what's known of its agents; none without
+        agents."""
         if agents is None:
             return None
         desk = AgentDesk(
@@ -487,6 +488,7 @@ class WorkspaceHost:
         desk.session = lambda: self._keeper.id
         desk.task_list_tools = build_task_list_tools(self._board)
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
+        self._events.find_agent = desk.describe
         return desk
 
     def _conversation_seats(self) -> ConversationSeats:

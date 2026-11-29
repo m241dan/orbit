@@ -1,7 +1,7 @@
-# Loki in deploy/compose.yaml: the agents' logs (the Claude Code CLI's events), from the
-# collector over OTLP, kept on the loki-data volume for RETENTION_PERIOD, which compose.yaml sets
-# from LOKI_RETENTION: forever (0s, which turns deletion off) by default. Loki runs with
-# -config.expand-env=true to read it.
+# Loki in deploy/compose.yaml: the agents' logs (the Claude Code CLI's events) and orbit's own
+# log records (its events), from the collector over OTLP, kept on the loki-data volume for
+# RETENTION_PERIOD, which compose.yaml sets from LOKI_RETENTION: forever (0s, which turns
+# deletion off) by default. Loki runs with -config.expand-env=true to read it.
 # See docs/telemetry/observability-stack.md.
 
 auth_enabled: false
@@ -37,6 +37,12 @@ limits_config:
   allow_structured_metadata: true
   volume_enabled: true
   retention_period: ${RETENTION_PERIOD}
+  # Orbit's records run up to 1 MB, its cut text fields included; a push holds many of them.
+  max_line_size: 1MB
+  ingestion_rate_mb: 16
+  ingestion_burst_size_mb: 32
+  per_stream_rate_limit: 16MB
+  per_stream_rate_limit_burst: 32MB
 
 compactor:
   working_directory: /loki/compactor

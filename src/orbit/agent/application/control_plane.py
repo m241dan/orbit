@@ -18,6 +18,7 @@ from orbit.agent.application.connection import (
     SessionConnection,
 )
 from orbit.agent.application.connection_trace import attached, detached, heard
+from orbit.agent.application.content_trace import find_no_agent, record_event
 from orbit.agent.application.control_stream import ControlStream
 from orbit.agent.application.failures import command_failure
 from orbit.agent.application.handshake import HandshakeParts
@@ -90,8 +91,8 @@ async def _untold(entry: WorkspaceEntry) -> None:
 class _ControlEvents:
     """The control plane's own events, each stamped with the next of ``seqs`` as no workspace's
     and no session's, and the trace context of the span current then, as ``telemetry`` carries
-    it, and delivered to every listening connection among those ``everywhere`` gives,
-    whichever workspace it's attached to."""
+    it, sent to ``telemetry`` as a log record too, and delivered to every listening connection
+    among those ``everywhere`` gives, whichever workspace it's attached to."""
 
     def __init__(
         self,
@@ -106,8 +107,12 @@ class _ControlEvents:
     def stamp(
         self, item: Event, viewed: str | None = None, *, logged: bool = True
     ) -> EventEnvelope:
-        """``item`` in its envelope, stamped now; it's never logged."""
-        return self._telemetry.carry(EventEnvelope(seq=self._seqs.next(), payload=item))
+        """``item`` in its envelope, stamped now; it's never logged, but it's recorded as a
+        log record of :attr:`_telemetry`'s, unless not ``logged`` or stamped for ``viewed``."""
+        envelope = self._telemetry.carry(EventEnvelope(seq=self._seqs.next(), payload=item))
+        if viewed is None and logged:
+            record_event(self._telemetry, envelope, find_no_agent)
+        return envelope
 
     def put_nowait(self, item: Event) -> None:
         """Stamp ``item`` and deliver it to every listening connection."""

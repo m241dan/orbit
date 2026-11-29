@@ -17,7 +17,9 @@ reports, and what its agents send of their own, once telemetry is turned on (see
 
 Nothing a person or an agent wrote travels on a span beyond what is listed in these concepts: no
 prompt, agent message, tool arguments or replies, diff or check output. A task's title is its
-prompt's first line, and its reason the one line the task list shows.
+prompt's first line, and its reason the one line the task list shows. Content never goes on a
+span: it goes to log records tied to spans by trace and span id (see
+[Content logs](content-logs.md)).
 
 ## The spans
 

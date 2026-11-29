@@ -1,0 +1,92 @@
+---
+type: concept
+title: Content logs
+description: The orbit.event log record orbit sends for every event it publishes, which events are left out, its body, attributes and severity, the span it points at, redaction and cutting, and LogQL to find it in Loki.
+covers:
+  - src/orbit/agent/application/outbox.py
+  - src/orbit/agent/application/content_trace.py
+  - src/orbit/tracing/redaction.py
+---
+
+# Content logs
+
+Spans hold the structure of what orbit does and, by rule, none of its content (see
+[Spans](spans.md)). The content goes to log records instead: every event orbit publishes, the
+conversation, every agent's messages and tool calls with their arguments and output, and what
+happens to tasks, is sent whole as an OpenTelemetry log record, tied to its span by trace and
+span id. In the [observability stack](observability-stack.md) they land in Loki beside the
+Claude Code CLI's own logs, for whoever, or whichever agent, analyses how orbit's agents work.
+They work the same for every runtime.
+
+## Which events
+
+Each event stamped by a workspace's outbox or the control plane's (`Outbox.stamp`, and the control
+plane's own events) is sent as it's stamped, with or without a session. Left out:
+
+- the events answering one connection (`CONNECTION_EVENTS`: `Welcome`, `Catalog`, `Snapshot`,
+  `HistoryPage`, `AgentsChanged`, `UsageTotals`, `DirectoryListing`, `ReportsListed`,
+  `ReportShown`), as they're copies of what was sent already;
+- a connection's greetings, stamped `logged=False`;
+- events re-sent for a connection viewing a session that isn't open (stamped as `viewed`).
+
+What frontends get and the session log keeps is unchanged; the store still cuts long fields by
+`tool_output_kb`, apart from this.
+
+## The record
+
+- **Name**: `orbit.event`.
+- **Body**: the event as JSON (`model_dump(mode="json")`), whole; the telemetry adapter redacts and
+  cuts it.
+- **Parent**: the span the envelope's trace context names, so the record and the envelope point
+  at the same span. While an agent's own events are published, coder's, reviewer's or planner's,
+  its `orbit.agent.process` span is current, so they point at it; the planner's is current only
+  while each event is published, not across its turn (see [How traces connect](traces.md)).
+- **Severity**: `WARN` for a `ToolCallFinished` with `is_error`, `ERROR` for an `ErrorOccurred`,
+  `INFO` for the rest.
+- **Attributes**, each only when known:
+
+| Attribute | What it holds |
+| --- | --- |
+| `orbit.event.type` | the event's `type`, such as `turn_started` or `tool_call_finished` |
+| `orbit.seq` | its envelope's `seq` |
+| `orbit.workspace.id` | its workspace; none for the control plane's own events |
+| `orbit.session.id` | its session; none for events that belong to none |
+| `orbit.agent.id` | the event's `agent_id` |
+| `orbit.turn.id` | the event's `turn_id` |
+| `gen_ai.tool.call.id` | the event's `call_id` |
+| `orbit.task.id` | the agent's task, from the desk; never the planner's `plan` |
+| `orbit.role` | the agent's role, from the desk |
+| `orbit.runtime` | the runtime its role runs on, from the desk |
+
+Task, role and runtime come from the agent desk's lookup of the running agent; an event of an
+agent that's no longer running carries its id alone, and the control plane has no lookup.
+
+## Redaction and size
+
+The adapter applies [redaction and cutting](redaction.md) to every record: known secrets, live
+agents' tokens among them, and prefix-anchored secret patterns become `[redacted:<kind>]`, and
+each text field longer than `[telemetry] log_field_kb` (128 by default; 0 for none) is cut to its
+first and last halves around `… N KB cut by orbit's log_field_kb …`. A record still over 1 MB is
+sent as a small `orbit.log.oversize` record with its type, ids and size instead, as Loki would
+refuse the whole push. Loki takes lines up to 1 MB (see
+[The observability stack](observability-stack.md)).
+
+`[telemetry] content_logs = false` turns these records off, leaving spans and metrics as they are
+(see [Turning telemetry on](turning-on.md)); they go to the `otlp` and `file` exporters, never
+`console`. With telemetry off nothing is recorded.
+
+## Finding them in Loki
+
+Loki stores the attributes as structured metadata, dots turned to underscores:
+
+```logql
+{service_name="orbit"} | orbit_event_type="tool_call_finished"
+{service_name="orbit"} | orbit_event_type="tool_call_finished" | severity_text="WARN"
+{service_name="orbit"} | orbit_task_id="t3" | orbit_role="coder"
+{service_name="orbit"} | trace_id="4bf92f3577b34da6a3ce929d0e0e4736"
+```
+
+From a span in Tempo, Grafana's logs link finds the records of its trace.
+
+The [agent-analysis telemetry plan](../plans/00058-feature-agent-analysis-telemetry.md) records
+the requirements.

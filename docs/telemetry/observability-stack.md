@@ -34,9 +34,16 @@ and the image has the extras that needs. So once the stack is up, `orbit serve` 
 metrics (see [Spans](spans.md), [Metrics](metrics.md) and [Gauges](gauges.md)), chats run in
 the orbit container send theirs, and the agents orbit runs send the Claude Code CLI's own metrics and
 logs (see [Agents' own telemetry](agent-telemetry.md)), all to the collector by its service name.
-The collector's metrics pipeline turns delta sums cumulative, as Prometheus takes no deltas over
-OTLP. `orbit serve`'s own log lines go to stderr, as before: `podman-compose logs orbit` shows them,
-not Loki.
+`orbit serve` also sends an `orbit.event` log record for every event it publishes, so Loki holds
+orbit's records, under `service_name="orbit"`, beside the CLI's (see
+[Content logs](content-logs.md)). The collector's metrics pipeline turns delta sums cumulative, as
+Prometheus takes no deltas over OTLP. `orbit serve`'s own log lines go to stderr, as before:
+`podman-compose logs orbit` shows them, not Loki.
+
+Loki takes lines up to 1 MB (`max_line_size: 1MB`), as orbit's records run up to that once their
+text fields are cut by `log_field_kb`, and its ingestion limits are raised with it:
+`ingestion_rate_mb: 16`, `ingestion_burst_size_mb: 32`, `per_stream_rate_limit: 16MB` and
+`per_stream_rate_limit_burst: 32MB`.
 
 A chat on another machine can send its telemetry to the stack too, through nginx, which passes
 OTLP over HTTP on the server's loopback port 4318 to the collector: forward it with
@@ -60,8 +67,9 @@ change it in Grafana, or with `podman-compose exec grafana grafana cli admin res
 Grafana has no way out of the stack, it fetches no plugins.
 
 Its data sources are `Prometheus` (the default), `Tempo` and `Loki`. Tempo's service map and span
-metrics come from Prometheus, and a span's logs link from a task's span to its agents' events in
-Loki by `orbit.task.id`, as the agents' logs carry the task's id rather than a trace id.
+metrics come from Prometheus, and a span's logs link finds orbit's records in Loki by the span's
+trace id, and, from a task's span, its agents' events by `orbit.task.id`, as the agents' logs carry
+the task's id rather than a trace id; a span without a task's id finds no agents' events.
 
 The Orbit dashboard, in the `Orbit` folder, shows:
 
@@ -73,7 +81,8 @@ The Orbit dashboard, in the `Orbit` folder, shows:
 - the agents' own telemetry: cost by role, tokens by type, and their log events;
 - the recent traces of `orbit` (`{resource.service.name="orbit"}`), each opening in full.
 
-Explore queries any of them, such as `{service_name="claude-code"} | orbit_role="coder"` in Loki,
+Explore queries any of them, such as `{service_name="claude-code"} | orbit_role="coder"` or
+`{service_name="orbit"} | orbit_event_type="tool_call_finished"` in Loki,
 or `{name="orbit.task"}` in Tempo.
 
 ## Metric names in Prometheus

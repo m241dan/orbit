@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+from orbit.agent.application.content_trace import FindAgent, find_no_agent, record_event
 from orbit.agent.application.log_writer import LogWriter, Overflow
 from orbit.agent.application.ports import EventLog, ReadFailed, StoreFailed
 from orbit.agent.domain.replay import can_replay
@@ -115,7 +116,9 @@ class Outbox:
     highest in ``log`` (if there is one) else from one, and shared with the outboxes of other
     workspaces once they're given the same, the session ``open_session`` names then, unless
     the event belongs to none, the :attr:`workspace`, unless it belongs to the control plane,
-    and the trace context of the span current then, as :attr:`telemetry` carries it.
+    and the trace context of the span current then, as :attr:`telemetry` carries it. Each
+    envelope published is also sent whole to :attr:`telemetry` as a log record, with what
+    :attr:`find_agent` knows of its agent, as :func:`record_event` says.
 
     With a ``log``, each envelope of a session is also written to it in the background, but for
     the events answering one connection; :meth:`catch_up` counts on from its highest ``seq``
@@ -140,6 +143,8 @@ class Outbox:
         self.workspace: str | None = None
         # What carries the current span's trace context in each envelope, once set.
         self.telemetry: Telemetry = _NO_TELEMETRY
+        # What's known of the agent an event names, for its log record, once set.
+        self.find_agent: FindAgent = find_no_agent
         self._cut_bytes = storage.tool_output_bytes
         # The last event's place in the stream, counted across sessions and workspaces.
         self.seqs = Seqs(log.max_seq() if log else 0, self.reserve)
@@ -159,16 +164,20 @@ class Outbox:
     def stamp(
         self, item: Event, viewed: str | None = None, *, logged: bool = True
     ) -> EventEnvelope:
-        """``item`` in its envelope, stamped now, and logged as if published, unless not
-        ``logged``, but not delivered; with ``viewed``, it's stamped as that session's, a
-        session that isn't open, and never logged, as it answers a connection viewing it."""
+        """``item`` in its envelope, stamped now, and logged and recorded as if published,
+        unless not ``logged``, but not delivered; with ``viewed``, it's stamped as that
+        session's, a session that isn't open, and never logged or recorded, as it answers a
+        connection viewing it."""
         seq = self.seqs.next()
         workspace, session = self._place(item, viewed)
         envelope = self.telemetry.carry(
             EventEnvelope(seq=seq, workspace=workspace, session=session, payload=item)
         )
-        if session is not None and viewed is None and logged:
+        if viewed is not None or not logged:
+            return envelope
+        if session is not None:
             self._log(session, envelope)
+        record_event(self.telemetry, envelope, self.find_agent)
         return envelope
 
     def reserve(self, seq: int) -> None:

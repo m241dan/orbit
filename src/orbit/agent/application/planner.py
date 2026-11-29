@@ -17,7 +17,7 @@ outlives the conversation's agent.
 import asyncio
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AsyncExitStack
+from contextlib import AbstractContextManager, AsyncExitStack, nullcontext
 from typing import Any
 
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
@@ -78,7 +78,7 @@ from orbit.protocol import (
     TurnStarted,
     Usage,
 )
-from orbit.tracing import NoSpan, Span, current_span
+from orbit.tracing import NoSpan, Span, current_span, use_span
 
 Consult = Callable[[str, str, str, Span], Awaitable[Reply]]
 """Asks a consultation: given the asking role, the role it consults, its message, and the
@@ -133,6 +133,8 @@ class PlannerChat:
         self._error: str | None = None  # The last error that turn reported.
         self._failed: str | None = None  # That error as the runtime reported it.
         self._span: Span = NoSpan("none")  # That turn's span, which its consultations link to.
+        # The span of the agent's process while a turn runs it, which its events publish under.
+        self._process: Span | None = None
         self._tools: dict[str, Tool] = {
             PROPOSE_TASK: self._propose_task,
             REPORT_PROGRESS: self._report_progress,
@@ -297,11 +299,13 @@ class PlannerChat:
         return finished or "completed"
 
     async def _publish(self, event: Event, finished: TurnEndReason | None) -> TurnEndReason | None:
-        """Publish ``event``, an error as the user hears it, recording the error it reports on
-        the turn's span as it is and adding what it says the turn cost; returns how the turn
-        ended, once its TurnFinished is out, given ``finished`` before it."""
+        """Publish ``event``, an error as the user hears it, under the span of the agent's
+        process while it runs, recording the error it reports on the turn's span as it is and
+        adding what it says the turn cost; returns how the turn ended, once its TurnFinished is
+        out, given ``finished`` before it."""
         heard = self._heard(event) if isinstance(event, ErrorOccurred) else event
-        await self._desk.publish(heard)
+        with self._in_process():
+            await self._desk.publish(heard)
         if isinstance(event, AssistantMessage):
             self._said = event.text
         if isinstance(event, ErrorOccurred):
@@ -311,6 +315,10 @@ class PlannerChat:
             return finished
         self._usage += event.usage or Usage()
         return event.reason
+
+    def _in_process(self) -> AbstractContextManager[object]:
+        """Make the span of the agent's process current for a block, while a turn runs it."""
+        return nullcontext() if self._process is None else use_span(self._process)
 
     async def _fail(
         self,
@@ -423,14 +431,20 @@ class PlannerChat:
         )
         launcher = self._desk.agents.launcher(self._role)
         with self._desk.traced(self._agent, current_span()) as process:
-            async for event in launcher.converse(turn_id, self._desk.carry_trace(launch, process)):
-                process.saw(event)
-                # Only a completed turn surely delivered the notes; otherwise the next prompt
-                # repeats them. Notes told during the turn wait for the next.
-                if isinstance(event, TurnFinished) and event.reason == "completed":
-                    self._told = steps
-                    del self._notes[: len(notes)]
-                yield event
+            self._process = process.span
+            try:
+                async for event in launcher.converse(
+                    turn_id, self._desk.carry_trace(launch, process)
+                ):
+                    process.saw(event)
+                    # Only a completed turn surely delivered the notes; otherwise the next prompt
+                    # repeats them. Notes told during the turn wait for the next.
+                    if isinstance(event, TurnFinished) and event.reason == "completed":
+                        self._told = steps
+                        del self._notes[: len(notes)]
+                    yield event
+            finally:
+                self._process = None
 
     def _prompted(self) -> None:
         """Note that a prompt carries the notes, a depth note among them, and that the planner
