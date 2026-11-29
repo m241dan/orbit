@@ -136,10 +136,11 @@ class Batches:
                 self._kept = tuple(await self._store.list_batches())
             return self._kept
 
-    async def start(self, spec: BatchSpec, starting: Collection[str] = ()) -> None:
+    async def start(self, spec: BatchSpec, starting: Callable[[str], Collection[str]]) -> None:
         """Keep the batch ``spec`` starts, or the one of its name updated, its repositories
-        whose entries are ``starting`` taken as started, as :func:`start_batch` says, given
-        what's at the paths it names, then tell every batch.
+        whose entries ``starting`` gives for its name taken as started, as :func:`start_batch`
+        says, given what's at the paths it names, then tell every batch. ``starting`` is asked
+        last, once the batch kept can't change, as a repository may be started meanwhile.
 
         Raises :class:`Refused` as :func:`start_batch` does, and as ``invalid`` for a path that
         isn't absolute or, with its symlinks followed, or its repository's top level, is
@@ -150,7 +151,7 @@ class Batches:
         async with self._changing:
             kept = await self.list_batches()
             held = await self._read_held_facts(kept, spec.name, facts)
-            batch = start_batch(spec, kept, {**held, **facts}, starting)
+            batch = start_batch(spec, kept, {**held, **facts}, starting(spec.name))
             await self._keep(batch)
 
     async def update(self, name: str, change: Callable[[BatchSummary], BatchSummary]) -> None:
@@ -420,13 +421,17 @@ class BatchRunner:
         and fill its places; nothing more for a batch running already. A repository being
         started still is left to its start. Raises :class:`Refused`, coded ``unknown``, if
         there's no batch ``name``, and :class:`StoreFailed` when the store can't keep it."""
-        starting = self.list_starting(name)
-        before, batch = await self._batches.change(name, partial(resume_batch, starting=starting))
+        before, batch = await self._batches.change(name, partial(self._resume_kept, name))
         if before == batch:
             return
         for progress in pick_carried(batch):
             self._carry_on(batch, progress, "resume")
         self.wake()
+
+    def _resume_kept(self, name: str, batch: BatchSummary) -> BatchSummary:
+        """The batch ``name``, kept as ``batch``, resumed, as :func:`resume_batch` says, its
+        repositories being started now taken as started; asked once ``batch`` can't change."""
+        return resume_batch(batch, starting=self.list_starting(name))
 
     async def delete(self, name: str) -> None:
         """Delete the batch ``name``, keeping its sessions, as :meth:`Batches.delete` does,

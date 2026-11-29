@@ -62,7 +62,9 @@ hands it to). The file is checked as for a new batch, and then:
 - Entries the batch lacks are appended, `queued` at its first stage, or `failed` `in batch
   <name>` when another unfinished batch, or this one, lists the same repository, as at start.
 - Entries the file no longer lists are dropped while they're `queued` and not being started;
-  any that have started stay, and are counted as kept.
+  any that have started stay, and are counted as kept. Which are being started is asked of the
+  batch runner (`BatchRunner.list_starting`) only once the update holds the batches, after the
+  paths are read, so one the runner starts meanwhile, still `queued` until its first save, stays.
 - `parallel` and `hub` take the new values, so a larger `parallel` starts more at once once the
   runner is woken.
 - The stages take the new text, which reaches a repository at each stage it hasn't started yet: a

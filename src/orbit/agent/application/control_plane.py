@@ -610,8 +610,7 @@ class ControlPlane:
         if self._batches is None or self._runner is None:
             raise Refused(INVALID, LOCAL_BATCHES)
         if isinstance(command, StartBatch):
-            starting = self._runner.list_starting(command.spec.name)
-            await self._batches.start(command.spec, starting)
+            await self._batches.start(command.spec, self._runner.list_starting)
             self._runner.wake()
         else:
             await _change_batch(self._runner, command)
