@@ -133,10 +133,10 @@ order heard, once the runner hears anything more.
 
 Every change is saved in the store and told to every frontend with `BatchesChanged`. Each stage
 a repository runs is recorded in an `orbit.batch.stage` span, with the batch's name
-(`orbit.batch.name`), the workspace id, the stage's index (`orbit.batch.stage`) and how it ended
-(`orbit.batch.outcome`: the auto ending once it's saved, `refused`, or `failed` when starting it
-failed partway); the runner starts with no span current, so
-its spans and commands record on nothing that started it.
+(`orbit.batch.name`), the workspace id (`orbit.workspace.id`), the stage's index
+(`orbit.batch.stage`) and how it ended (`orbit.batch.outcome`: the auto ending once it's saved,
+`refused`, or `failed` when starting it failed partway). The runner starts with no span current, so each stage's span starts its own
+trace, and its spans and commands record on nothing that started it.
 
 ## The states
 
