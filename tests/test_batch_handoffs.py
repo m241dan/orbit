@@ -262,6 +262,7 @@ async def test_a_batch_deleted_while_its_hub_is_being_opened_leaves_a_new_one_fr
     hub, hub_launcher = batch_host("hub")
     gate = asyncio.Event()
     busy_until(hub_launcher, gate)
+    hub_launcher.scripts = [claims_done]
     source = AgentSource()
     running = Running(source, hosts=(hub,))
     await running.begin()
@@ -272,14 +273,19 @@ async def test_a_batch_deleted_while_its_hub_is_being_opened_leaves_a_new_one_fr
     deleted = await running.ask(DeleteBatch(name="bug-sweep"))
     held.release.set()
     await quiet_within(0.5)
+    assert not await _opens_batch_session(running)
 
     await running.start(hub_spec("/src/one"))
     await eventually_awaited(lambda: _opens_batch_session(running))
+    await started(running, source, "one")
+    await running.end_auto("one", summary="again")
+    landed = await running.until(lambda batch: batch.handoffs.landed == 1)
     await user.close()
     await running.close()
 
     assert isinstance(stopped, CommandAccepted)
     assert isinstance(deleted, CommandAccepted)
+    assert landed.handoffs == HandoffCounts(landed=1)
 
 
 async def _opens_batch_session(running: Running) -> bool:
