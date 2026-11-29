@@ -37,8 +37,8 @@ LONGEST_ID = 256
 # common words.
 _SHORTEST_SECRET = 8
 
-# Prefix-anchored patterns only: shape or entropy rules would blank the SHAs and UUIDs an
-# analyser needs. ``sk-ant-`` comes before ``sk-`` so an Anthropic key is named as one.
+# Prefix- and structure-anchored patterns only: shape or entropy rules would blank the SHAs and
+# UUIDs an analyser needs. ``sk-ant-`` comes before ``sk-`` so an Anthropic key is named as one.
 # Each prefix must start a token, so ``risk-assessment-…`` or ``task-management-…`` stays. In
 # escaped text, such as JSON, a repr or a URL query, a token also starts after a backslash escape
 # (``\n``, ``\"``) or a percent-escape (``%3D``), whose last character is a letter or digit.
@@ -49,6 +49,9 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(_TOKEN_START + r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+"), "github-token"),
     (re.compile(_TOKEN_START + r"AKIA[0-9A-Z]{16}"), "aws-access-key"),
     (re.compile(_TOKEN_START + r"xox[bp]-[A-Za-z0-9-]+"), "slack-token"),
+    # Anchored on URL structure, ``scheme://user:password@``, the whole userinfo replaced, as the
+    # user can be a token too; last, so a token in it is named by its own kind first.
+    (re.compile(r"(?<=://)[^/@\s,;:?#]*:[^/@\s,;?#]+(?=@)"), "url-credential"),
 )
 
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
@@ -71,7 +74,8 @@ _EDGE_SEARCH = 4096
 one."""
 
 # A slice edge is just before one of these. No pattern or bearer token holds whitespace, a comma
-# or a semicolon, and a bearer header holds only whitespace, never a comma or semicolon.
+# or a semicolon, and a bearer header holds only whitespace, never a comma or semicolon. The URL
+# credential's ``://`` and ``@`` sit right beside it, so neither can fall across an edge either.
 _EDGE_CANDIDATE = ",;"
 # What a bearer header's whitespace can follow: ``authorization`` or a quote or backslash after
 # it, ``:`` or ``=``, or ``bearer``.

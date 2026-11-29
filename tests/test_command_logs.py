@@ -21,7 +21,9 @@ from orbit.agent.application.content_trace import (
 from orbit.protocol import (
     BUSY,
     INTERNAL,
+    INVALID,
     AcceptTask,
+    AddWorkspace,
     CommandEnvelope,
     RemoveTask,
     TaskSpec,
@@ -41,10 +43,15 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
+from tests.connection_helpers import say
+from tests.plane_fakes import FakeSource, welcomed
 from tests.telemetry_helpers import Traced
+from tests.waiting import eventually
 
 TASK = TaskSpec(prompt="Add a flag.")
 ACCEPT = CommandEnvelope(command_id="c9", payload=AcceptTask(task_id="1"))
+PASSWORD = "s3cretPassw0rd"
+CREDENTIAL_URL = f"https://alice:{PASSWORD}@git.example.com/repo.git"
 
 
 def _plane(traced: Traced) -> ControlPlane:
@@ -178,3 +185,32 @@ async def test_a_hello_and_an_attach_are_records_too() -> None:
     assert _attributes(attach)["orbit.command.id"] == ATTACH_ID
     assert _attributes(attach)["orbit.command.outcome"] == "accepted"
     assert _record_ids(attach) == _ids(_span(traced, "attach"))
+
+
+async def test_an_accepted_clone_records_its_url_with_no_password() -> None:
+    traced = Traced()
+    source = FakeSource()
+    plane = ControlPlane(workspaces=source, parts=PlaneParts(telemetry=traced.telemetry))
+    connection = await welcomed(plane)
+    await say(connection, "clone", AddWorkspace(url=CREDENTIAL_URL))
+    await eventually(lambda: source.opened)
+    await plane.close()
+
+    record = _record(traced, "add_workspace")
+    assert _attributes(record)["orbit.command.outcome"] == "accepted"
+    assert json.loads(str(record.log_record.body))["url"] == (
+        "https://[redacted:url-credential]@git.example.com/repo.git"
+    )
+    assert not [r for r in traced.logs.get_finished_logs() if PASSWORD in str(r.log_record.body)]
+
+
+async def test_a_refused_clone_records_its_url_with_no_password() -> None:
+    traced = Traced()
+    plane = _plane(traced)
+    await send(plane, AddWorkspace(url=CREDENTIAL_URL))
+    await close(plane)
+
+    record = _record(traced, "add_workspace")
+    assert _attributes(record)["orbit.command.code"] == INVALID
+    assert PASSWORD not in str(record.log_record.body)
+    assert "[redacted:url-credential]" in str(record.log_record.body)

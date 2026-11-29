@@ -36,6 +36,7 @@ applies `prepare_record` to every log record, preparing its body with `prepare_b
   | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_` tokens | `github-token` |
   | `AKIA` and 16 of `[0-9A-Z]` | `aws-access-key` |
   | `xoxb-`, `xoxp-` tokens | `slack-token` |
+  | the userinfo of a URL with a password, `scheme://user:password@`, anchored on the `://` before it and the `@` after it, also inside JSON or an error message; the user is replaced too, as it can be a token, so `https://alice:pw@host/r` becomes `https://[redacted:url-credential]@host/r`. A URL with no password, such as `ssh://git@host/repo`, `git@host:path` or `https://host/repo`, and `a:b@c` without `://` before it stay as they are | `url-credential` |
   | a `-----BEGIN … PRIVATE KEY-----` line to the next `-----END … PRIVATE KEY-----` line, or with none, to the end of the base64 and header lines after it | `private-key` |
   | the credential after `Authorization: Bearer `, any case, also written as JSON (`"Authorization": "Bearer …"`), a Python repr, with backslash-escaped quotes (`{\"Authorization\": \"Bearer …\"}`) or with `=`, up to whitespace, a quote, a backslash, `,` or `;` | `bearer-token`, keeping the header and its quotes |
 

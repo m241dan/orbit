@@ -49,6 +49,7 @@ STRADDLE_SECRETS = {KNOWN: "otlp-header", SHORTENER: "otlp-header"}
 BEARER = "Authorization: Bearer" + " " * 40 + "eyJhbGciOi.payload.sig"
 SK_ANT = " sk-ant-api03-" + "k" * 40 + " "
 PRIVATE_KEY = "-----BEGIN RSA PRIVATE KEY-----" + "\nMIIEowIBAAKCAQEA" * 40
+URL = " https://alice:" + "p" * 40 + "@git.example.com/repo.git "
 
 
 def _straddling(secret: str, at: int, edge: str) -> str:
@@ -73,6 +74,8 @@ def _straddling(secret: str, at: int, edge: str) -> str:
         (BEARER, BEARER.index("Bearer") + 20, "payload", "tail"),
         (PRIVATE_KEY, len(PRIVATE_KEY) // 2, "MIIEowIBAAKCAQEA", "head"),
         (PRIVATE_KEY, len(PRIVATE_KEY) // 2, "MIIEowIBAAKCAQEA", "tail"),
+        (URL, URL.index("@") - 2, "p" * 30, "head"),
+        (URL, URL.index("pppp") + 4, "p" * 30, "tail"),
     ],
     ids=[
         "known secret at the head edge",
@@ -83,6 +86,8 @@ def _straddling(secret: str, at: int, edge: str) -> str:
         "bearer header at the tail edge",
         "unended private key at the head edge",
         "unended private key at the tail edge",
+        "url credential at the head edge",
+        "url credential at the tail edge",
     ],
 )
 def test_prepare_body_redacts_a_secret_straddling_a_slice_edge_of_a_long_string(

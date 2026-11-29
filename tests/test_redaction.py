@@ -218,6 +218,57 @@ def test_redact_text_replaces_a_secret_pattern_at_a_token_start(
 
 
 @pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "https://alice:s3cretPassw0rd@git.example.com/repo.git",
+            "https://[redacted:url-credential]@git.example.com/repo.git",
+        ),
+        (
+            "https://oauth2:glpat-AbCdEf0123456789xyz@gitlab.com/o/r.git",
+            "https://[redacted:url-credential]@gitlab.com/o/r.git",
+        ),
+        (
+            '{"type": "add_workspace", "url": "https://u:p4ss@h.example/r.git"}',
+            '{"type": "add_workspace", "url": "https://[redacted:url-credential]@h.example/r.git"}',
+        ),
+        (
+            "Can't clone https://u:p@h/r.git: denied",
+            "Can't clone https://[redacted:url-credential]@h/r.git: denied",
+        ),
+        ("https://:tok3n@h/r", "https://[redacted:url-credential]@h/r"),
+        ("https://u:pa:ss@h/r", "https://[redacted:url-credential]@h/r"),
+        (
+            f"https://{GITHUB_TOKEN}:x-oauth-basic@github.com/o/r",
+            "https://[redacted:url-credential]@github.com/o/r",
+        ),
+    ],
+)
+def test_redact_text_replaces_the_userinfo_of_a_url_with_a_password(
+    text: str, expected: str
+) -> None:
+    assert redact_text(text, {}) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ssh://git@host/repo",
+        "git@github.com:o/r.git",
+        "https://host/repo",
+        "user@host:path",
+        "https://alice@host/repo",
+        "plain a:b@c text",
+        "https://host/a:b@c",
+        "https://u:@host/r",
+        "https://u:p, then@later",
+    ],
+)
+def test_redact_text_leaves_urls_without_a_password(text: str) -> None:
+    assert redact_text(text, {}) == text
+
+
+@pytest.mark.parametrize(
     ("secret", "expected"),
     [("abcdefgh", "x [redacted:otlp-header] y"), ("abcdefg", "x abcdefg y")],
 )
