@@ -40,9 +40,7 @@ from orbit.protocol import (
     TurnEndReason,
     extract_title,
 )
-from orbit.tracing import Span, current_span
-
-OUTCOME = "orbit.consultation.outcome"
+from orbit.tracing import AttributeKey, Span, current_span
 
 
 def label(role: str) -> str:
@@ -357,7 +355,7 @@ class Consultations:
             return
         del self._pending[asked.number]
         span = current_span()
-        span.set_attributes({OUTCOME: reason})
+        span.set_attributes({AttributeKey.CONSULTATION_OUTCOME: reason})
         if why is None:
             self._replied(asked.saved, reply, span)
         else:

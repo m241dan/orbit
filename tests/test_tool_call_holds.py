@@ -11,14 +11,14 @@ import pytest
 from orbit.agent.application.approvals import Timer
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
-from orbit.agent.application.tool_proxy import CALL_SPAN, STOPPED, Caller, McpProxying, ToolProxy
+from orbit.agent.application.tool_proxy import STOPPED, Caller, McpProxying, ToolProxy
 from orbit.agent.domain.approvals import EXPIRY
 from orbit.agent.domain.mcp_proxy import UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import Role, RoleTools
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import DecideToolCall, Event, ToolCallDecided, ToolCallHeld
-from orbit.tracing import NoSpan
+from orbit.tracing import NoSpan, SpanName
 from tests.mcp_fakes import FakeConnector, FakeCredentials, FakeSession
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -223,7 +223,7 @@ async def test_a_held_calls_span_records_how_it_was_settled_and_how_long_it_wait
     holding.clock.now = 90
     holding.approvals.decide(DecideToolCall.model_validate({"call": 1, "decision": decision}))
     await task
-    [span] = holding.traced.spans(CALL_SPAN)
+    [span] = holding.traced.spans(SpanName.MCP_CALL)
     assert span.attributes is not None
     assert span.attributes["orbit.mcp.outcome"] == outcome
     assert span.attributes["orbit.mcp.approval"] == approval
@@ -236,7 +236,7 @@ async def test_a_withdrawn_calls_span_says_so() -> None:
     task = await holding.held()
     holding.proxy.release("a1")
     await task
-    [span] = holding.traced.spans(CALL_SPAN)
+    [span] = holding.traced.spans(SpanName.MCP_CALL)
     assert span.attributes is not None
     assert span.attributes["orbit.mcp.approval"] == "withdrawn"
     assert span.attributes["orbit.mcp.outcome"] == "stopped"
@@ -245,7 +245,7 @@ async def test_a_withdrawn_calls_span_says_so() -> None:
 async def test_an_expired_calls_span_says_so_after_an_hour() -> None:
     holding = Holding()
     await (await holding.held())
-    [span] = holding.traced.spans(CALL_SPAN)
+    [span] = holding.traced.spans(SpanName.MCP_CALL)
     assert span.attributes is not None
     assert span.attributes["orbit.mcp.approval"] == "expired"
     assert span.attributes["orbit.mcp.approval_wait_ms"] == EXPIRY // timedelta(milliseconds=1)

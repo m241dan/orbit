@@ -28,6 +28,9 @@ class SpanName:
     REVIEW: Final = "orbit.review"
     CHECK_SET: Final = "orbit.check_set"
     STARTUP_CHECK: Final = "orbit.startup_check"
+    BATCH_STAGE: Final = "orbit.batch.stage"
+    MCP_CALL: Final = "orbit.mcp.call"
+    TUI_ACTION: Final = "orbit.tui.action"
 
 
 class RecordName:
@@ -36,6 +39,8 @@ class RecordName:
     EVENT: Final = "orbit.event"
     COMMAND: Final = "orbit.command"
     AGENT_LAUNCH: Final = "orbit.agent.launch"
+    LOG_LINE: Final = "orbit.log"
+    OVERSIZE: Final = "orbit.log.oversize"
 
 
 class SpanEventName:
@@ -44,6 +49,10 @@ class SpanEventName:
     VERIFY_STEP: Final = "orbit.verify.step"
     TASK_GAVE_UP: Final = "orbit.task.gave_up"
     MERGE_CONFLICT: Final = "orbit.merge.conflict"
+    TRIGGER_PATHS_FAILED: Final = "orbit.trigger.paths_failed"
+    TRIGGER_BUNDLE_FAILED: Final = "orbit.trigger.bundle_failed"
+    TRIGGER_BUNDLE_UNREAD: Final = "orbit.trigger.bundle_unread"
+    MCP_REFUSED: Final = "orbit.mcp.refused"
 
 
 class AttributeKey:
@@ -114,6 +123,14 @@ class AttributeKey:
     TURN_REASON: Final = "orbit.turn.reason"
     TOOL_OUTCOME: Final = "orbit.tool.outcome"
     TOOL_PROGRAM: Final = "orbit.tool.program"
+    PERMISSION_REJECTED: Final = "orbit.agent.permission_rejected"
+
+    # Proxied MCP calls.
+    MCP_SERVER: Final = "orbit.mcp.server"
+    MCP_TOOL: Final = "orbit.mcp.tool"
+    MCP_OUTCOME: Final = "orbit.mcp.outcome"
+    MCP_APPROVAL: Final = "orbit.mcp.approval"
+    MCP_APPROVAL_WAIT_MS: Final = "orbit.mcp.approval_wait_ms"
 
     # The planner and its consultations.
     PLANNER_DRAFTS: Final = "orbit.planner.drafts"
@@ -121,6 +138,7 @@ class AttributeKey:
     CONSULTATION_ASKER: Final = "orbit.consultation.asker"
     CONSULTATION_CONSULTANT: Final = "orbit.consultation.consultant"
     CONSULTATION_WAIT_MS: Final = "orbit.consultation.wait_ms"
+    CONSULTATION_OUTCOME: Final = "orbit.consultation.outcome"
 
     # Reviews.
     REVIEW_COMMITS: Final = "orbit.review.commits"
@@ -131,6 +149,19 @@ class AttributeKey:
     REVIEW_SUGGESTIONS: Final = "orbit.review.suggestions"
     REVIEW_REFUSED: Final = "orbit.review.refused"
     REVIEW_OUTCOME: Final = "orbit.review.outcome"
+
+    # Batches.
+    BATCH_NAME: Final = "orbit.batch.name"
+    BATCH_STAGE: Final = "orbit.batch.stage"
+    BATCH_OUTCOME: Final = "orbit.batch.outcome"
+
+    # The TUI's actions.
+    ACTION: Final = "orbit.action"
+
+    # Orbit's own log lines, and the records sent in place of those too large to send.
+    LOGGER: Final = "orbit.logger"
+    LOG_NAME: Final = "orbit.log.name"
+    LOG_SIZE: Final = "orbit.log.size"
 
     # What work cost.
     COST_USD: Final = "orbit.cost.usd"

@@ -11,7 +11,6 @@ import pytest
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.tool_proxy import (
-    CALL_SPAN,
     STOPPED,
     Caller,
     McpProxying,
@@ -21,7 +20,7 @@ from orbit.agent.domain.mcp_proxy import UpstreamTool
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import Role, RoleTools
 from orbit.protocol import INTERNAL, ErrorOccurred, Event, Notice
-from orbit.tracing import NoSpan, Span
+from orbit.tracing import NoSpan, Span, SpanName
 from tests.mcp_fakes import STAND_IN_TOOLS, FakeConnector, FakeCredentials
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -513,7 +512,7 @@ async def test_a_call_is_traced_with_its_server_tool_and_outcome_and_no_argument
     agent = proxied.traced.telemetry.start("orbit.agent.process")
     await proxied.call("github__get_issue_", coder(agent), number=7)
     agent.end()
-    [span] = proxied.traced.spans(CALL_SPAN)
+    [span] = proxied.traced.spans(SpanName.MCP_CALL)
     assert span.attributes == {
         "orbit.mcp.server": "github",
         "orbit.mcp.tool": "github__get_issue_",
@@ -538,7 +537,7 @@ async def test_a_calls_span_says_how_it_came_out(
 ) -> None:
     proxied = Proxied()
     await proxied.call(tool)
-    [span] = proxied.traced.spans(CALL_SPAN)
+    [span] = proxied.traced.spans(SpanName.MCP_CALL)
     assert span.attributes is not None
     assert span.attributes["orbit.mcp.outcome"] == outcome
     assert span.status.description == error
@@ -551,6 +550,6 @@ async def test_a_stopped_calls_span_says_so() -> None:
     await asyncio.wait_for(proxied.connector.sessions[0].waiting.wait(), 5)
     await proxied.proxy.close()
     await slow
-    [span] = proxied.traced.spans(CALL_SPAN)
+    [span] = proxied.traced.spans(SpanName.MCP_CALL)
     assert span.attributes is not None
     assert span.attributes["orbit.mcp.outcome"] == "stopped"

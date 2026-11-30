@@ -53,7 +53,7 @@ from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
 from orbit.protocol import Effort, Event, TurnStarted, WorkspaceLevel
-from orbit.tracing import current_span
+from orbit.tracing import AttributeKey, current_span
 
 # The engine configs and updates were captured on, rather than whatever Kiro defaults to next.
 ACP_ARGS = ("acp", "--agent-engine", "v3")
@@ -69,8 +69,6 @@ CANCEL_GRACE = timedelta(seconds=5)
 """How long a cancelled turn gives Kiro to end its prompt before the process is stopped."""
 SETTLED_MCP_STATES: tuple[McpState, ...] = ("connected", "failed")
 PERMISSION_METHOD = "session/request_permission"
-PERMISSION_REJECTED = "orbit.agent.permission_rejected"
-"""The span attribute naming the tool a permission was refused for."""
 DEFAULT_MODEL = "auto"
 """The model Kiro picks when given none."""
 DESCRIPTION = RuntimeDescription(
@@ -255,7 +253,9 @@ class _Exchange:
         """The events Kiro's ``message`` completes, as the agent's, recording a permission it
         was refused on the current span."""
         if message.get("method") == PERMISSION_METHOD:
-            current_span().set_attributes({PERMISSION_REJECTED: read_tool_title(message)})
+            current_span().set_attributes(
+                {AttributeKey.PERMISSION_REJECTED: read_tool_title(message)}
+            )
         return [self.own(event) for event in self.translation.feed(message)]
 
     def own(self, event: Event) -> Event:

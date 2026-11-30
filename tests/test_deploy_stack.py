@@ -23,10 +23,10 @@ import yaml
 
 from orbit.agent.domain.remotes import RemoteSettings, load_remotes
 from orbit.agent.domain.server import ServerSettings, load_server
-from orbit.telemetry.log_lines import LOGGER_KEY
 from orbit.telemetry.metrics import DECISION_KEYS, TOOL_CALL_KEYS
 from orbit.telemetry.otel import SEVERITIES
 from orbit.telemetry.settings import load_telemetry
+from orbit.tracing import AttributeKey
 
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOY = ROOT / "deploy"
@@ -714,7 +714,7 @@ def test_the_warnings_panels_severities_are_those_orbit_writes_for_warnings_and_
 
 def test_the_warnings_panels_logger_label_is_the_attribute_orbits_log_lines_carry() -> None:
     [query] = queries(AGENT_ANALYSIS["Orbit warnings and errors"])
-    assert LOGGER_MATCHER.findall(query) == [LOGGER_KEY.replace(".", "_")]
+    assert LOGGER_MATCHER.findall(query) == [AttributeKey.LOGGER.replace(".", "_")]
 
 
 def test_grafana_downloads_no_plugins_as_it_has_no_way_out() -> None:

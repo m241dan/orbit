@@ -14,6 +14,7 @@ from functools import lru_cache, reduce
 from itertools import chain, count
 from typing import TYPE_CHECKING
 
+from orbit.tracing.names import AttributeKey, RecordName
 from orbit.tracing.port import Attributes, AttributeValue
 
 if TYPE_CHECKING:
@@ -26,9 +27,6 @@ replaced by an ``orbit.log.oversize`` one."""
 _EDGE_TRIES = 8
 """The most edges tried for each slice, each further in when the last left the slice redacted
 under half the limit."""
-
-OVERSIZE = "orbit.log.oversize"
-"""The name of the record sent in place of one too large to send."""
 
 LONGEST_ID = 256
 """The most bytes, in UTF-8, a string attribute may take to be kept on an oversize record."""
@@ -605,8 +603,8 @@ def prepare_record(
 ) -> PreparedRecord:
     """The record called ``name`` with ``body`` prepared as :func:`prepare_body` says, under
     ``log_field_kb``'s ``limit_bytes`` and with ``secrets``, as JSON text, and ``attributes``;
-    if the body's text and the attributes take over :data:`LARGEST_RECORD` bytes serialized, an
-    :data:`OVERSIZE` record in its place, with an empty body, the id attributes as
+    if the body's text and the attributes take over :data:`LARGEST_RECORD` bytes serialized, a
+    :data:`RecordName.OVERSIZE` record in its place, with an empty body, the id attributes as
     :func:`_is_id` says, ``orbit.log.name`` and ``orbit.log.size``."""
     prepared = prepare_body(body, limit_bytes, secrets, "log_field_kb")
     # ``default`` so an attribute of a type the port doesn't allow can't raise into the caller.
@@ -617,7 +615,11 @@ def prepare_record(
     if size <= LARGEST_RECORD:
         return PreparedRecord(name, text, attributes)
     ids = {key: value for key, value in attributes.items() if _is_id(value)}
-    return PreparedRecord(OVERSIZE, "", {**ids, "orbit.log.name": name, "orbit.log.size": size})
+    return PreparedRecord(
+        RecordName.OVERSIZE,
+        "",
+        {**ids, AttributeKey.LOG_NAME: name, AttributeKey.LOG_SIZE: size},
+    )
 
 
 def _is_id(value: AttributeValue) -> bool:

@@ -12,9 +12,9 @@ import pytest
 
 from orbit.tracing import (
     LARGEST_RECORD,
-    OVERSIZE,
     Attributes,
     PreparedRecord,
+    RecordName,
     cut_text,
     prepare_body,
     prepare_record,
@@ -722,7 +722,7 @@ _FILLER = 1024 * 1024 - 18
             {"a": "x" * _FILLER},
             {"k": "v"},
             PreparedRecord(
-                OVERSIZE,
+                RecordName.OVERSIZE,
                 "",
                 {"k": "v", "orbit.log.name": "orbit.event", "orbit.log.size": LARGEST_RECORD + 1},
             ),
@@ -775,7 +775,7 @@ def test_prepare_record_keeps_only_the_id_attributes_of_an_oversize_record() -> 
 
     record = prepare_record("orbit.event", "", attributes, 0, {})
 
-    assert record.name == OVERSIZE
+    assert record.name == RecordName.OVERSIZE
     assert record.attributes == {
         "orbit.task.id": "task-7",
         "orbit.seq": 3,

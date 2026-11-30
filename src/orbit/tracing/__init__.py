@@ -31,7 +31,6 @@ from orbit.tracing.port import (
 )
 from orbit.tracing.redaction import (
     LARGEST_RECORD,
-    OVERSIZE,
     PreparedRecord,
     cut_text,
     prepare_body,
@@ -41,7 +40,6 @@ from orbit.tracing.redaction import (
 
 __all__ = [
     "LARGEST_RECORD",
-    "OVERSIZE",
     "AttributeKey",
     "AttributeValue",
     "Attributes",

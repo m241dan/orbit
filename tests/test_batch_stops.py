@@ -11,7 +11,6 @@ import pytest
 
 from orbit.agent import ControlPlane, WorkspaceHost
 from orbit.agent.application.batch_frontend import Frontend
-from orbit.agent.application.batches import STAGE_SPAN
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.autopilot import NO_CARRIED, AutoState, Goal, GoalHold
@@ -55,6 +54,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from orbit.protocol.batches import BatchSpec, BatchState, BatchSummary, RepoProgress, RepoState
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     HELLO,
     Call,
@@ -297,7 +297,7 @@ async def test_a_batch_stopped_as_its_session_is_attached_to_sends_no_stage() ->
     assert (final.state, states(final)) == ("stopped", ["queued"])
     assert snapshot.planner_depth != "auto"
     assert source.launchers["one"].launches == []
-    assert telemetry.outcomes(STAGE_SPAN) == ["stopped"]
+    assert telemetry.outcomes(SpanName.BATCH_STAGE) == ["stopped"]
 
 
 async def test_a_batch_stopped_as_its_planner_is_set_to_auto_sends_no_stage() -> None:
@@ -1039,7 +1039,7 @@ async def test_deleting_a_stopped_batch_ends_its_running_repositorys_stage_as_de
     await running.ask(StopBatch(name="bug-sweep"))
 
     outcome = await running.ask(DeleteBatch(name="bug-sweep"))
-    outcomes = telemetry.outcomes(STAGE_SPAN)
+    outcomes = telemetry.outcomes(SpanName.BATCH_STAGE)
     await running.close()
 
     assert outcome == ACCEPTED

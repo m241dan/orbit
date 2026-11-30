@@ -20,7 +20,7 @@ from mcp.types import TextContent
 from orbit.agent.application.desk import UNKNOWN_AGENT, AgentDesk, Agents
 from orbit.agent.application.ports import AgentHost, McpConnector, Reply, ToolListing
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
-from orbit.agent.application.tool_proxy import CALL_SPAN, STOPPED, McpProxying
+from orbit.agent.application.tool_proxy import STOPPED, McpProxying
 from orbit.agent.domain.mcp_servers import McpServer
 from orbit.agent.domain.roles import Role, RoleTools
 from orbit.agent.domain.tools import ORBIT_TOOLS
@@ -37,7 +37,7 @@ from orbit.protocol import (
     ToolCallDecided,
     ToolCallHeld,
 )
-from orbit.tracing import NoSpan
+from orbit.tracing import NoSpan, SpanName
 from tests.agent_fakes import FakeHost, FakeTempDirs
 from tests.mcp_fakes import FakeConnector
 from tests.telemetry_helpers import Traced
@@ -278,7 +278,7 @@ async def test_a_proxied_call_is_traced_linked_to_its_agents_process(tmp_path: P
     coder = desk.open(Answering(), "coder", "1")
     with desk.traced(coder, NoSpan("task")):
         await desk.handle(coder.token, "github__get_issue", {"number": 1})
-    [call] = traced.spans(CALL_SPAN)
+    [call] = traced.spans(SpanName.MCP_CALL)
     [process] = traced.spans("orbit.agent.process")
     [link] = call.links
     assert process.context is not None

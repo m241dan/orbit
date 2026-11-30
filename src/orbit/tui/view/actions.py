@@ -8,11 +8,8 @@ from contextvars import ContextVar
 from typing import Literal
 
 from orbit.protocol import CommandEnvelope
-from orbit.tracing import SpanHandle, Telemetry
+from orbit.tracing import AttributeKey, SpanHandle, SpanName, Telemetry
 from orbit.tui.view.commands import Send
-
-ACTION_SPAN = "orbit.tui.action"
-"""The span each user action sending commands is traced in."""
 
 type ActionName = Literal[
     "run_tasks",
@@ -106,6 +103,6 @@ def carried(envelope: CommandEnvelope, telemetry: Telemetry) -> CommandEnvelope:
     if current is None or current.over:
         return envelope
     if current.span is None:
-        current.span = telemetry.start(ACTION_SPAN, {"orbit.action": current.name})
+        current.span = telemetry.start(SpanName.TUI_ACTION, {AttributeKey.ACTION: current.name})
     with current.span.use():
         return telemetry.carry(envelope)

@@ -98,10 +98,7 @@ from orbit.protocol.batches import (
     StageSpec,
     classify_entry,
 )
-from orbit.tracing import Attributes, SpanHandle, Telemetry, no_span
-
-STAGE_SPAN = "orbit.batch.stage"
-"""The span each stage a repository of a batch runs is recorded in."""
+from orbit.tracing import AttributeKey, Attributes, SpanHandle, SpanName, Telemetry, no_span
 
 RETRY_WAIT = timedelta(seconds=10)
 """How long the batch runner waits, after the store fails to save a change, before it tries
@@ -969,18 +966,18 @@ class BatchRunner:
         """Start the span of the stage ``stage`` the repository ``key``, served as
         ``workspace_id``, runs."""
         attributes: Attributes = {
-            "orbit.batch.name": key[0],
-            "orbit.workspace.id": workspace_id,
-            "orbit.batch.stage": stage,
+            AttributeKey.BATCH_NAME: key[0],
+            AttributeKey.WORKSPACE_ID: workspace_id,
+            AttributeKey.BATCH_STAGE: stage,
         }
-        self._spans[key] = self._telemetry.start(STAGE_SPAN, attributes)
+        self._spans[key] = self._telemetry.start(SpanName.BATCH_STAGE, attributes)
 
     def _end_span(self, key: _Key, outcome: str) -> None:
         """End the span of the stage the repository ``key`` runs, if any, with its
         ``outcome``."""
         span = self._spans.pop(key, None)
         if span is not None:
-            span.set(**{"orbit.batch.outcome": outcome})
+            span.set(**{AttributeKey.BATCH_OUTCOME: outcome})
             span.end()
 
 

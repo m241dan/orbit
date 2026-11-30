@@ -559,23 +559,18 @@ def test_a_baseline_entry_no_longer_a_noun_named_function_is_stale() -> None:
     assert stale == ["depth_gone", "find_changed_from"]
 
 
-TELEMETRY_WRITERS = (
-    "agent/application/agent_trace.py",
-    "agent/application/command_trace.py",
-    "agent/application/connection_trace.py",
-    "agent/application/content_trace.py",
-    "agent/application/planner_trace.py",
-    "agent/application/plane_gauges.py",
-    "agent/application/review_trace.py",
-    "agent/application/set_trace.py",
-    "agent/application/span_usage.py",
-    "agent/application/startup_trace.py",
-    "agent/application/task_trace.py",
-    "agent/external/claude_cli.py",
-    "telemetry/metrics.py",
+TELEMETRY_VOCABULARY = "tracing/names.py"
+"""The module that writes telemetry's span names, record and event names and attribute keys,
+which every other module takes from it."""
+NOT_TELEMETRY_NAMES = frozenset(
+    {
+        # The file the SQLite store keeps its database in.
+        ("agent/external/sqlite_store.py", "orbit.db"),
+        # The logger telemetry's own warnings are logged on, under the ``orbit`` logger.
+        ("tui/view/transcript.py", "orbit.telemetry"),
+    }
 )
-"""The modules that write telemetry's span names and attribute keys, or read them back, each
-of which takes them from ``orbit.tracing.names``."""
+"""The strings, by module, that start ``orbit.`` without naming anything of telemetry's."""
 TELEMETRY_NAME = re.compile(r"orbit\.[\w.]*")
 """A string naming a span, record or event of orbit's, or an attribute's key, or the start of
 one."""
@@ -613,13 +608,73 @@ def _telemetry_literals(source: str) -> list[str]:
     ]
 
 
-def test_no_telemetry_writer_spells_a_span_name_or_attribute_key_as_a_literal() -> None:
-    literals = [
+def _telemetry_modules(root: Path) -> list[str]:
+    """The modules under ``root``, by their paths relative to it, that may write or read
+    telemetry's names: every one but the vocabulary itself."""
+    return sorted(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*.py")
+        if path.relative_to(root).as_posix() != TELEMETRY_VOCABULARY
+    )
+
+
+def _spelled_names(root: Path) -> list[str]:
+    """The telemetry names the modules under ``root`` spell as literals, each with its module,
+    leaving out :data:`NOT_TELEMETRY_NAMES`."""
+    return [
         f"{module}: {literal}"
-        for module in TELEMETRY_WRITERS
-        for literal in _telemetry_literals((SOURCE / module).read_text())
+        for module in _telemetry_modules(root)
+        for literal in _telemetry_literals((root / module).read_text())
+        if (module, literal) not in NOT_TELEMETRY_NAMES
     ]
+
+
+def test_no_module_spells_a_span_name_or_attribute_key_as_a_literal() -> None:
+    literals = _spelled_names(SOURCE)
     assert not literals, f"{'; '.join(literals)}; take them from orbit.tracing.names"
+
+
+def test_a_telemetry_name_spelled_in_any_module_is_found(tmp_path: Path) -> None:
+    (tmp_path / "tracing").mkdir()
+    (tmp_path / "tracing" / "names.py").write_text('WORKSPACE_ID = "orbit.workspace.id"\n')
+    (tmp_path / "agent" / "application").mkdir(parents=True)
+    (tmp_path / "agent" / "application" / "batches.py").write_text(
+        'attributes = {"orbit.workspace.id": workspace_id}\n'
+    )
+    (tmp_path / "agent" / "external").mkdir(parents=True)
+    (tmp_path / "agent" / "external" / "sqlite_store.py").write_text('DATABASE = "orbit.db"\n')
+    assert _spelled_names(tmp_path) == ["agent/application/batches.py: orbit.workspace.id"]
+
+
+OUTCOME_VALUES = frozenset({"accepted", "refused"})
+"""The values of ``orbit.command.outcome``, which the metrics compare with only through
+``CommandOutcomeValue``."""
+
+
+def _outcome_literals(source: str) -> list[str]:
+    """The command outcome values the Python ``source`` compares with as string literals."""
+    return [
+        operand.value
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Compare)
+        for operand in (node.left, *node.comparators)
+        if isinstance(operand, ast.Constant) and operand.value in OUTCOME_VALUES
+    ]
+
+
+def test_the_metrics_compare_command_outcomes_only_through_their_constants() -> None:
+    literals = _outcome_literals((SOURCE / "telemetry/metrics.py").read_text())
+    assert not literals, f"{', '.join(literals)}; compare with CommandOutcomeValue"
+
+
+def test_an_outcome_compared_as_a_literal_is_found() -> None:
+    source = (
+        'accepted = attributes.get(KEY) == "accepted"\n'
+        'refused = "refused" != attributes.get(KEY)\n'
+        'pairs = (("refused", REVIEW_REFUSED),)\n'
+        "kept = attributes.get(KEY) == CommandOutcomeValue.ACCEPTED\n"
+    )
+    assert _outcome_literals(source) == ["accepted", "refused"]
 
 
 def test_telemetry_literals_are_found_however_they_are_written() -> None:

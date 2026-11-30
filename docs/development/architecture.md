@@ -49,8 +49,10 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `prepare_body` does both through nested values. Its cut marker has the same shape as
   `orbit.agent.domain.storage._cut_text`'s (`… N KB cut by orbit's <setting> …`); the import
   contracts stop either module importing the other, so the two are kept in step by hand.
-  `orbit.tracing.names` writes telemetry's vocabulary once: span names, attribute keys and
-  command outcomes, which the backend's trace modules write and `orbit.telemetry.metrics` reads.
+  `orbit.tracing.names` writes telemetry's vocabulary once: span, record and event names,
+  attribute keys and command outcomes, which every module that records telemetry, in the
+  backend, `orbit.telemetry` and the TUI, takes from it and `orbit.telemetry.metrics` reads; a
+  contract in `tests/test_contracts.py` fails on an `orbit.` name spelled anywhere else.
 - `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
   only: `join_in_words` joins words as `a, b and c`, and `noun` and `counted` make a noun
   plural unless its count is one (`commit`, `2 commits`). It imports no orbit package. A

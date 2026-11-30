@@ -6,16 +6,10 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
-from orbit.tracing import Attributes, Severity
+from orbit.tracing import AttributeKey, Attributes, RecordName, Severity
 
 LOGGER = "orbit"
 """The logger, with those under it, whose lines are exported; never ``opentelemetry``'s."""
-
-LOG_LINE = "orbit.log"
-"""The name of the log record each line becomes."""
-
-LOGGER_KEY = "orbit.logger"
-"""The attribute naming the logger a line was logged on."""
 
 Recorder = Callable[[str, object, Attributes, Severity], None]
 """Emits one log record, given its name, body, attributes and severity, under orbit's current
@@ -73,9 +67,9 @@ class LogLines(logging.Handler):
             return
         with skip_lines():
             try:
-                attributes = {LOGGER_KEY: record.name}
+                attributes = {AttributeKey.LOGGER: record.name}
                 self._record(
-                    LOG_LINE,
+                    RecordName.LOG_LINE,
                     compose_line_body(record),
                     attributes,
                     decide_line_severity(record.levelno),

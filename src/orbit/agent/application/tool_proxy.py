@@ -67,16 +67,15 @@ from orbit.execution.background import Background
 from orbit.execution.cancelling import stop_all
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import INTERNAL, ErrorOccurred, Notice, ToolCallDecision
-from orbit.tracing import NoTelemetry, Span, Telemetry, no_span
-
-CALL_SPAN = "orbit.mcp.call"
-SERVER = "orbit.mcp.server"
-TOOL = "orbit.mcp.tool"
-OUTCOME = "orbit.mcp.outcome"
-APPROVAL = "orbit.mcp.approval"
-APPROVAL_WAIT = "orbit.mcp.approval_wait_ms"
-REFUSED = "orbit.mcp.refused"
-"""The event recorded on an agent's span when a call it makes to a proxied tool is refused."""
+from orbit.tracing import (
+    AttributeKey,
+    NoTelemetry,
+    Span,
+    SpanEventName,
+    SpanName,
+    Telemetry,
+    no_span,
+)
 
 type Outcome = Literal["ok", "tool_error", "failed", "refused", "declined", "stopped"]
 """How a proxied call came out: answered, answered with the tool's error, failed by the server,
@@ -249,14 +248,14 @@ class ToolProxy:
         grant = find_grant(caller.role, server)
         if grant is None or not self._proxied(server):
             return self._refuse(caller, name)
-        attributes = {SERVER: server, TOOL: name}
-        with self._telemetry.span(CALL_SPAN, attributes, links=[caller.span]) as span:
+        attributes = {AttributeKey.MCP_SERVER: server, AttributeKey.MCP_TOOL: name}
+        with self._telemetry.span(SpanName.MCP_CALL, attributes, links=[caller.span]) as span:
             try:
                 reply, outcome = await self._answer(caller, grant, name, arguments, span)
             except asyncio.CancelledError:
-                span.set_attributes({OUTCOME: "stopped"})
+                span.set_attributes({AttributeKey.MCP_OUTCOME: "stopped"})
                 raise
-            span.set_attributes({OUTCOME: outcome})
+            span.set_attributes({AttributeKey.MCP_OUTCOME: outcome})
             if outcome in ("failed", "refused"):
                 span.error(reply.text)
             return reply
@@ -301,7 +300,12 @@ class ToolProxy:
 
         def noted(ruling: Ruling) -> None:
             wait = round(ruling.held / timedelta(milliseconds=1))
-            span.set_attributes({APPROVAL: ruling.decision, APPROVAL_WAIT: wait})
+            span.set_attributes(
+                {
+                    AttributeKey.MCP_APPROVAL: ruling.decision,
+                    AttributeKey.MCP_APPROVAL_WAIT_MS: wait,
+                }
+            )
 
         if self._approvals is None:
             noted(Ruling("declined", timedelta(0)))
@@ -330,7 +334,7 @@ class ToolProxy:
 
     def _refuse(self, caller: Caller, name: str) -> Reply:
         """The refusal of ``caller``'s call to ``name``, recorded on its span."""
-        caller.span.event(REFUSED, {TOOL: name})
+        caller.span.event(SpanEventName.MCP_REFUSED, {AttributeKey.MCP_TOOL: name})
         return Reply(word_refusal(caller.role_name, name), is_error=True)
 
     async def _failed(self, server: str, reason: FailureReason) -> Reply:

@@ -165,18 +165,13 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
-from orbit.tracing import Span, current_span
+from orbit.tracing import Span, SpanEventName, current_span
 
 _ENDED_FINDINGS: Mapping[TaskEnding, str] = {
     "fixed": FINDINGS_FIXED,
     "given_up": FINDINGS_GIVEN_UP,
 }
 """The attribute of a filed task's span counting its findings, by what its end made of them."""
-
-BUNDLE_UNREAD_EVENT = "orbit.trigger.bundle_unread"
-"""The event on the span current when git can't read the docs bundle at the commit a knowledge
-review or sweep is queued for, for each trigger it's queued by, which goes ahead without its
-concepts."""
 
 Publishing = Literal["published", "quiet"]
 """How what a review's end queues is shown: published and run, or, as a session opens, only put
@@ -999,7 +994,7 @@ class ReviewLane:
                 commit, [path for path in tracked if is_bundle_file(path)]
             )
         except TreeFailed as exc:  # The review goes ahead without its concepts, but not unseen.
-            note_triggers(BUNDLE_UNREAD_EVENT, fired, lambda _: True, exc)
+            note_triggers(SpanEventName.TRIGGER_BUNDLE_UNREAD, fired, lambda _: True, exc)
             return None
         return await asyncio.to_thread(parse_bundle, texts)
 

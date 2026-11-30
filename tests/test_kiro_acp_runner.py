@@ -25,7 +25,6 @@ from orbit.agent.external.cli_turns import Crashed
 from orbit.agent.external.kiro_acp_runner import (
     AGENT_RULES,
     CAPABILITIES,
-    PERMISSION_REJECTED,
     KiroAcpRunner,
     read_tool_title,
 )
@@ -42,7 +41,7 @@ from orbit.protocol import (
     TurnStarted,
     Usage,
 )
-from orbit.tracing import Attributes, AttributeValue, use_span
+from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
 from tests.fake_acp import read_calls
 from tests.process_checks import gone
 from tests.waiting import eventually
@@ -476,7 +475,7 @@ async def test_a_refused_permission_is_recorded_on_the_span_and_the_turn_goes_on
     with use_span(span):
         events = await run_agent(runner, launch_of(CODER))
 
-    assert span.attributes == {PERMISSION_REJECTED: "Write File"}
+    assert span.attributes == {AttributeKey.PERMISSION_REJECTED: "Write File"}
     assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
 
 

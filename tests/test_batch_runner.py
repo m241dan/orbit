@@ -9,7 +9,7 @@ import pytest
 
 from orbit.agent import WorkspaceHost, WorkspaceOwner
 from orbit.agent.application.batch_frontend import UNANSWERED
-from orbit.agent.application.batches import RETRY_WAIT, STAGE_SPAN
+from orbit.agent.application.batches import RETRY_WAIT
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import (
     DEPTH_CHANGED,
@@ -45,6 +45,7 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
+from orbit.tracing import SpanName
 from tests.agent_fakes import HELLO, Call, FakeLock, attach_to
 from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore, progress, summary
 from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
@@ -652,7 +653,8 @@ async def test_a_store_failing_as_a_stage_ends_moves_it_on_once_something_more_i
 
     assert batch.repos[0].state == "done"
     outcomes = [
-        (span.attributes or {}).get("orbit.batch.outcome") for span in traced.spans(STAGE_SPAN)
+        (span.attributes or {}).get("orbit.batch.outcome")
+        for span in traced.spans(SpanName.BATCH_STAGE)
     ]
     assert outcomes[0] == "done"
 
@@ -671,7 +673,7 @@ async def test_a_connection_ending_once_the_stage_is_set_has_it_stuck_and_frees_
         "stuck",
         UNANSWERED,
     )
-    first = traced.spans(STAGE_SPAN)[0]
+    first = traced.spans(SpanName.BATCH_STAGE)[0]
     assert dict(first.attributes or {}) == {
         "orbit.batch.name": "bug-sweep",
         "orbit.workspace.id": "one",
@@ -960,14 +962,14 @@ async def test_a_stage_span_ends_with_its_auto_ending_only_once_that_is_saved(
     await asyncio.wait_for(_launched(source, "one"), 5)
 
     await _end_unsaved(running, caplog, "done")
-    unsaved = telemetry.outcomes(STAGE_SPAN)
+    unsaved = telemetry.outcomes(SpanName.BATCH_STAGE)
     running.store.save_fails = None
     await running.sleeps.wake()
     await running.until(lambda batch: batch.repos[0].stage == 1)
     await running.close()
 
     assert unsaved == []
-    assert telemetry.outcomes(STAGE_SPAN)[0] == "done"
+    assert telemetry.outcomes(SpanName.BATCH_STAGE)[0] == "done"
 
 
 async def test_an_auto_ending_saved_before_a_later_one_fails_is_not_applied_again(
@@ -993,7 +995,7 @@ async def test_an_auto_ending_saved_before_a_later_one_fails_is_not_applied_agai
     await running.close()
 
     assert batch.repos[0].stage == 1
-    assert telemetry.outcomes(STAGE_SPAN) == ["done"]
+    assert telemetry.outcomes(SpanName.BATCH_STAGE) == ["done"]
 
 
 async def test_a_batch_deleted_while_its_kept_endings_are_saved_leaves_the_runner_running(
@@ -1072,7 +1074,7 @@ async def test_each_stage_run_is_recorded_in_a_span_with_its_outcome() -> None:
     await running.until(lambda batch: batch.state == "finished")
     await running.close()
 
-    spans = traced.spans(STAGE_SPAN)
+    spans = traced.spans(SpanName.BATCH_STAGE)
     assert [dict(span.attributes or {}) for span in spans] == [
         {
             "orbit.batch.name": "bug-sweep",
@@ -1094,7 +1096,7 @@ async def test_a_stage_span_left_running_ends_as_the_plane_closes() -> None:
     await running.until(lambda batch: batch.repos[0].state == "running")
     await running.close()
 
-    spans = traced.spans(STAGE_SPAN)
+    spans = traced.spans(SpanName.BATCH_STAGE)
     assert len(spans) == 1
     assert "orbit.batch.outcome" not in (spans[0].attributes or {})
 

@@ -120,8 +120,8 @@ event name, the JSON body text and the attributes to send. The body is `body` pr
 `prepare_body` says, under `log_field_kb`, as JSON. Serialising never raises: an attribute of a
 type the port doesn't allow is sized by its marker, so an odd payload can't fail the workflow
 being recorded. When the body's text and the attributes'
-JSON take over `LARGEST_RECORD` (1 MB) together, exactly 1 MB being sent whole, it returns an
-`OVERSIZE` (`orbit.log.oversize`) record instead: an empty body, `orbit.log.name` and
+JSON take over `LARGEST_RECORD` (1 MB) together, exactly 1 MB being sent whole, it returns a
+`RecordName.OVERSIZE` (`orbit.log.oversize`) record instead: an empty body, `orbit.log.name` and
 `orbit.log.size` (the original name and size in bytes), and of the original attributes only the
 ids: bools, numbers and strings of at most 256 bytes in UTF-8. Longer strings and sequences are
 left out, so the replacement stays small even when a large attribute made the record too large.

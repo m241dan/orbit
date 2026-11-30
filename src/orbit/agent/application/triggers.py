@@ -105,7 +105,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
-from orbit.tracing import current_span
+from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 Values = Callable[[], Awaitable[Mapping[str, str] | None]]
 """What gathers an event's template values, but the trigger's name, once a trigger may fire on
@@ -119,14 +119,6 @@ RunChecks = Callable[[str, str], None]
 """What runs the checks a trigger's ``checks`` names, by that name, as the trigger named second
 fired: the task checks, as the startup check, for ``"task-checks"``, or else the named set, in
 the background."""
-
-PATHS_FAILED_EVENT = "orbit.trigger.paths_failed"
-"""The event on the span current when git can't list the paths a landing changed, for each
-trigger with ``paths``, or that ``code-changed`` guards, that fires all the same."""
-
-BUNDLE_FAILED_EVENT = "orbit.trigger.bundle_failed"
-"""The event on the span current when git can't list the files a landing's commit tracks, for
-each trigger ``bundle-present`` guards, that fires all the same."""
 
 
 @dataclass(frozen=True)
@@ -406,7 +398,7 @@ class TriggerEngine:
         try:
             tracked = await tree.tracked_files(commit)
         except TreeFailed as exc:  # Git failed; the review fires rather than be skipped unseen.
-            note_triggers(BUNDLE_FAILED_EVENT, fired, _is_bundle_guarded, exc)
+            note_triggers(SpanEventName.TRIGGER_BUNDLE_FAILED, fired, _is_bundle_guarded, exc)
             return Sifted(list(fired), [])
         return sift_bundle(fired, tracked)
 
@@ -528,7 +520,7 @@ class TriggerEngine:
         try:
             changed = await self._changed_paths(event)
         except TreeFailed as exc:  # Git failed; reviews fire rather than be skipped unseen.
-            note_triggers(PATHS_FAILED_EVENT, found, reads_paths, exc)
+            note_triggers(SpanEventName.TRIGGER_PATHS_FAILED, found, reads_paths, exc)
             return Sifted(found, [])
         mapped = list_mapped_paths(self._desk.agents.skill_mappings)
         return sift_changes(found, changed, mapped)
@@ -692,7 +684,7 @@ def note_triggers(
     span = current_span()
     for name, trigger in fired:
         if selects(trigger):
-            span.event(event, {"orbit.trigger": name, "error": str(error)})
+            span.event(event, {AttributeKey.TRIGGER: name, "error": str(error)})
 
 
 def _is_bundle_guarded(trigger: Trigger) -> bool:

@@ -18,9 +18,8 @@ from orbit.protocol import (
     TasksChanged,
     TaskSpec,
 )
-from orbit.tracing import Telemetry
+from orbit.tracing import SpanName, Telemetry
 from orbit.tui import Opening, OrbitApp
-from orbit.tui.view.actions import ACTION_SPAN
 from orbit.tui.view.frontend import Frontend
 from orbit.tui.view.task_editor import SavedTask
 from orbit.tui.view.workspaces import CANCEL_INDEX
@@ -53,7 +52,7 @@ async def test_ctrl_r_sends_run_tasks_carrying_the_run_tasks_action_span() -> No
     async with app.run_test() as pilot:
         await pilot.press("ctrl+r")
         await pilot.pause()
-    [span] = traced.spans(ACTION_SPAN)
+    [span] = traced.spans(SpanName.TUI_ACTION)
     assert action_of(span) == "run_tasks"
     assert [(e.payload.type, e.traceparent) for e in session.envelopes] == [
         ("run_tasks", traceparent_of(span))
@@ -66,7 +65,7 @@ async def test_submitting_a_prompt_is_one_submit_prompt_span() -> None:
     async with app.run_test() as pilot:
         await pilot.press("i", *"hi", "enter")
         await pilot.pause()
-    [span] = traced.spans(ACTION_SPAN)
+    [span] = traced.spans(SpanName.TUI_ACTION)
     assert action_of(span) == "submit_prompt"
     assert carried(session.envelopes, span) == ["send_message"]
 
@@ -79,7 +78,7 @@ async def test_picking_a_session_is_one_pick_session_span_both_its_commands_carr
         await pilot.press("j", "k", "enter")
         await pilot.pause()
         assert changes(session) == SWITCH_TO_OLD
-    [span] = traced.spans(ACTION_SPAN)
+    [span] = traced.spans(SpanName.TUI_ACTION)
     assert action_of(span) == "pick_session"
     assert carried(session.envelopes, span) == ["attach", "activate_session"]
 
@@ -90,7 +89,7 @@ async def test_toggling_the_sidebar_starts_no_span() -> None:
     async with app.run_test() as pilot:
         await pilot.press("ctrl+b")
         await pilot.pause()
-    assert traced.spans(ACTION_SPAN) == []
+    assert traced.spans(SpanName.TUI_ACTION) == []
 
 
 async def test_the_hello_and_the_opening_attach_carry_no_trace_context() -> None:
@@ -102,7 +101,7 @@ async def test_the_hello_and_the_opening_attach_carry_no_trace_context() -> None
         ("hello", None),
         ("attach", None),
     ]
-    assert traced.spans(ACTION_SPAN) == []
+    assert traced.spans(SpanName.TUI_ACTION) == []
 
 
 async def test_without_telemetry_an_action_sends_its_command_with_no_trace_context() -> None:
@@ -406,7 +405,7 @@ async def test_an_action_is_one_span_named_for_it_that_only_its_commands_carry(
 ) -> None:
     traced = Traced()
     shell = await act(traced.telemetry)
-    [span] = traced.spans(ACTION_SPAN)
+    [span] = traced.spans(SpanName.TUI_ACTION)
     assert action_of(span) == name
     assert carried(shell.wire.sent, span) == sent
     assert {e.traceparent for e in shell.wire.sent} <= {None, traceparent_of(span)}
@@ -416,4 +415,4 @@ async def test_an_action_is_one_span_named_for_it_that_only_its_commands_carry(
 async def test_an_action_that_sends_nothing_starts_no_span(act: Act) -> None:
     traced = Traced()
     await act(traced.telemetry)
-    assert traced.spans(ACTION_SPAN) == []
+    assert traced.spans(SpanName.TUI_ACTION) == []

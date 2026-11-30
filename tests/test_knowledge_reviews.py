@@ -10,7 +10,6 @@ from typing import Any
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.application.review_lane import BUNDLE_UNREAD_EVENT
 from orbit.agent.application.task_trace import TASK_SPAN
 from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.triggers import Trigger
@@ -27,6 +26,7 @@ from orbit.protocol import (
     FireTrigger,
     TaskState,
 )
+from orbit.tracing import SpanEventName
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     FakeTree,
@@ -264,11 +264,11 @@ async def test_a_bundle_git_fails_to_read_queues_the_review_and_goes_on_the_span
         (event.name, dict(event.attributes or {}))
         for span in traced.spans(TASK_SPAN)
         for event in span.events
-        if event.name == BUNDLE_UNREAD_EVENT
+        if event.name == SpanEventName.TRIGGER_BUNDLE_UNREAD
     ]
     assert noted == [
         (
-            BUNDLE_UNREAD_EVENT,
+            SpanEventName.TRIGGER_BUNDLE_UNREAD,
             {"orbit.trigger": KNOWLEDGE, "error": "git cat-file failed: unknown switch `z'"},
         )
     ]
