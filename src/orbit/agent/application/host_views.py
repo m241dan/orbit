@@ -11,7 +11,7 @@ from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.outbox import Shown, Transcript
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.views import SessionParts
-from orbit.agent.domain.activity import Activity
+from orbit.agent.domain.activity import Activity, CheckPlace
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import agent_entries, mapped_skills, workspace_entry
 from orbit.agent.domain.role_spend import RoleSpend
@@ -55,10 +55,10 @@ class Work(Protocol):
 
 class CheckWait(Protocol):
     """The open session's seat at the check slots, as what's in progress reads where its
-    verification or ``run_check`` waits."""
+    tasks' verifications or ``run_check`` calls wait."""
 
     @property
-    def position(self) -> int | None: ...
+    def places(self) -> tuple[CheckPlace, ...]: ...
 
     @property
     def busy(self) -> int: ...
@@ -215,7 +215,7 @@ class SessionActivity:
         """What's in progress now: a task run, a review, the conversational roles answering, the
         startup check and the tasks running in the other lanes that start by themselves, with
         the tasks the run and the review are on, where the run waits for a coder, behind how
-        many busy, and where its checks wait for a slot, behind how many check runs."""
+        many busy, and where each task's checks wait for a slot, behind how many check runs."""
         parts = self._parts
         task_id, waiting, busy = self._work_activity()
         checks_waiting, checks_busy = self._read_checks_activity()
@@ -241,14 +241,14 @@ class SessionActivity:
         running = (runner.current for runner in parts.runners if runner.running)
         return tuple(task for task in (review, *running) if task is not None)
 
-    def _read_checks_activity(self) -> tuple[int | None, int | None]:
-        """Where the session's checks wait in line for a slot and how many check runs hold the
-        slots; neither while they don't wait."""
+    def _read_checks_activity(self) -> tuple[tuple[CheckPlace, ...], int | None]:
+        """Where the session's tasks' checks wait in line for a slot and how many check runs
+        hold the slots; neither while none wait."""
         checks = self._parts.checks
-        position = None if checks is None else checks.position
-        if checks is None or position is None:
-            return None, None
-        return position, checks.busy
+        places = () if checks is None else checks.places
+        if checks is None or not places:
+            return (), None
+        return places, checks.busy
 
     def _work_activity(self) -> tuple[str | None, int | None, int | None]:
         """The task the run is on, where it waits for a coder and behind how many busy; none

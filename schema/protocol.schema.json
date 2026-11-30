@@ -43,7 +43,7 @@
       "type": "object"
     },
     "Activity": {
-      "description": "Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs\nor the task whose work a review reviews, and none otherwise, such as for a super review;\n``position`` is where a task run ``waiting_for_coder`` or ``waiting_for_checks`` waits in\nline, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it\nwaits for; both are none otherwise.",
+      "description": "Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs,\nthe task whose checks are ``waiting_for_checks`` (the task verified, or the task of the agent\nwhose ``run_check`` waits), told once per waiting task, or the task whose work a review\nreviews, and none otherwise, such as for a super review;\n``position`` is where a task run ``waiting_for_coder`` or ``waiting_for_checks`` waits in\nline, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it\nwaits for; both are none otherwise.",
       "properties": {
         "busy": {
           "anyOf": [

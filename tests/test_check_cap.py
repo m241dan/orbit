@@ -6,6 +6,7 @@ import asyncio
 
 from orbit.agent import ControlPlane, HostParts, Verification, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.domain.activity import CheckPlace
 from orbit.protocol import (
     Activity,
     AddTask,
@@ -19,8 +20,6 @@ from tests.agent_fakes import STEP, Call, Script, Steps, agents_for, board_of, c
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import idle, payloads
 from tests.waiting import eventually
-
-WAITING_FIRST = Activity(kind="waiting_for_checks", position=1, busy=1)
 
 
 def checked_workspace(name: str, steps: Steps, *scripts: Script) -> WorkspaceHost:
@@ -78,6 +77,18 @@ async def checks_first(call: Call) -> TurnEndReason:
     return "completed"
 
 
+def waits_first(host: WorkspaceHost) -> bool:
+    """Whether ``host``'s session's checks wait first in line, for its first task."""
+    task_id = board_of(host).tasks[0].id
+    return host.activity.waiting_for_checks == (CheckPlace(task_id, 1),)
+
+
+def waiting_first(host: WorkspaceHost) -> Activity:
+    """The wait told while ``host``'s first task's checks wait first in line, behind one."""
+    task_id = board_of(host).tasks[0].id
+    return Activity(kind="waiting_for_checks", task_id=task_id, position=1, busy=1)
+
+
 async def verifying_in_a(plane: ControlPlane, a: WorkspaceHost) -> SessionConnection:
     """Run a task in ``a`` until its verification holds the only check run's slot."""
     in_a = await joined(plane, host=a)
@@ -96,14 +107,14 @@ async def test_one_workspaces_verification_waits_for_anothers_then_runs() -> Non
     in_b = await joined(plane, host=b)
     taken(in_b)
     await runs(in_b)
-    await eventually(lambda: b.activity.waiting_for_checks == 1)
+    await eventually(lambda: waits_first(b))
 
-    assert WAITING_FIRST in states(in_b, "b-1")[-1].activity
+    assert waiting_first(b) in states(in_b, "b-1")[-1].activity
     assert b_steps.runs == []
     gate.set()
     await asyncio.wait_for(idle(in_b), 5)
     assert b_steps.runs == [STEP.name]
-    assert WAITING_FIRST not in states(in_b, "b-1")[-1].activity
+    assert waiting_first(b) not in states(in_b, "b-1")[-1].activity
     assert [state.status for state in board_of(b).tasks] == ["completed"]
     await asyncio.wait_for(idle(in_a), 5)
     assert plane.checks_running == 0
@@ -119,7 +130,7 @@ async def test_an_agents_run_check_waits_behind_a_verification_then_runs() -> No
     in_a = await verifying_in_a(plane, a)
     in_b = await joined(plane, host=b)
     await runs(in_b)
-    await eventually(lambda: b.activity.waiting_for_checks == 1)
+    await eventually(lambda: waits_first(b))
 
     assert b_steps.runs == []
     gate.set()
@@ -141,12 +152,12 @@ async def test_cancelling_a_task_waiting_for_a_check_slot_frees_its_place_and_ru
     in_a = await verifying_in_a(plane, a)
     in_b = await joined(plane, host=b)
     await runs(in_b)
-    await eventually(lambda: b.activity.waiting_for_checks == 1)
+    await eventually(lambda: waits_first(b))
     await say(in_b, "cancel", CancelTurn())
     await asyncio.wait_for(idle(in_b), 5)
 
     assert b.check_slots.waiting == 0
-    assert b.activity.waiting_for_checks is None
+    assert b.activity.waiting_for_checks == ()
     gate.set()
     await asyncio.wait_for(idle(in_a), 5)
     assert b_steps.runs == []
@@ -180,7 +191,7 @@ async def test_removing_a_workspace_drops_its_place_in_line() -> None:
     in_a = await verifying_in_a(plane, a)
     in_b = await joined(plane, host=b)
     await runs(in_b)
-    await eventually(lambda: b.activity.waiting_for_checks == 1)
+    await eventually(lambda: waits_first(b))
     b.check_slots.drop("b")
 
     await asyncio.wait_for(idle(in_b), 5)

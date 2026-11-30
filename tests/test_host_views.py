@@ -18,7 +18,7 @@ from orbit.agent.application.lane_runner import Lanes
 from orbit.agent.application.outbox import Shown, Transcript
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.views import SessionParts
-from orbit.agent.domain.activity import Activity
+from orbit.agent.domain.activity import Activity, CheckPlace
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import NO_WORKSPACE_LABEL, agent_entries
 from orbit.agent.domain.role_spend import RoleSpend
@@ -89,7 +89,7 @@ class FakeWork:
 
 @dataclass
 class FakeCheckWait:
-    position: int | None = None
+    places: tuple[CheckPlace, ...] = ()
     busy: int = 0
 
 
@@ -283,9 +283,18 @@ def test_a_task_run_shows_its_task_and_where_it_waits_for_a_coder() -> None:
 
 def test_a_task_run_shows_where_its_checks_wait_for_a_slot() -> None:
     work = FakeWork(current="3")
-    checks = FakeCheckWait(position=1, busy=2)
+    places = (CheckPlace("3", 1),)
+    checks = FakeCheckWait(places=places, busy=2)
     activity = Held(turns=FakeTurns(running=True), work=work, checks=checks).activity()
-    assert activity == Activity(tasks=True, task_id="3", waiting_for_checks=1, checks_busy=2)
+    assert activity == Activity(tasks=True, task_id="3", waiting_for_checks=places, checks_busy=2)
+
+
+def test_the_checks_of_a_task_beside_the_work_lanes_show_waiting_for_that_task() -> None:
+    work = FakeWork(current="3")
+    places = (CheckPlace("5", 2),)
+    checks = FakeCheckWait(places=places, busy=1)
+    activity = Held(turns=FakeTurns(running=True), work=work, checks=checks).activity()
+    assert activity == Activity(tasks=True, task_id="3", waiting_for_checks=places, checks_busy=1)
 
 
 def test_checks_not_waiting_show_no_wait() -> None:

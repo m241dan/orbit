@@ -335,8 +335,10 @@ coder's slot across the workspaces served is taken, its verification or an agent
 
 
 class Activity(_Message):
-    """Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs
-    or the task whose work a review reviews, and none otherwise, such as for a super review;
+    """Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs,
+    the task whose checks are ``waiting_for_checks`` (the task verified, or the task of the agent
+    whose ``run_check`` waits), told once per waiting task, or the task whose work a review
+    reviews, and none otherwise, such as for a super review;
     ``position`` is where a task run ``waiting_for_coder`` or ``waiting_for_checks`` waits in
     line, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it
     waits for; both are none otherwise."""

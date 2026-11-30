@@ -6,6 +6,7 @@ import asyncio
 import pytest
 
 from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat, CheckSlots
+from orbit.agent.domain.activity import CheckPlace
 
 
 async def waiting(slots: CheckSlots, workspace: str, session: str = "s") -> asyncio.Task[bool]:
@@ -114,3 +115,32 @@ async def test_a_seat_whose_place_is_dropped_ends_cancelled_running_nothing() ->
 async def test_the_uncapped_seat_never_waits() -> None:
     async with UNCAPPED.hold(), UNCAPPED.hold():
         assert UNCAPPED.position is None
+
+
+async def test_a_seats_places_say_which_task_waits_in_each_in_line_order() -> None:
+    slots = CheckSlots(1)
+    seat = seat_of(slots, "b")
+    await slots.acquire("a", "s")
+    lane = asyncio.create_task(seat.acquire("t4"))
+    other = await waiting(slots, "c")
+    work = asyncio.create_task(seat.acquire("t1"))
+    await asyncio.sleep(0)
+
+    assert seat.places == (CheckPlace("t4", 1), CheckPlace("t1", 3))
+    seat.drop()
+    assert not await lane
+    assert not await work
+    slots.drop("c")
+    assert not await other
+
+
+async def test_a_place_no_task_asked_for_has_no_task() -> None:
+    slots = CheckSlots(1)
+    seat = seat_of(slots, "b")
+    await slots.acquire("a", "s")
+    held = asyncio.create_task(seat.acquire())
+    await asyncio.sleep(0)
+
+    assert seat.places == (CheckPlace(None, 1),)
+    seat.drop()
+    assert not await held

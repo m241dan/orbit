@@ -407,7 +407,7 @@ class TaskBoard:
         self.numbers: list[str] = []
         self.numbers_by_id: dict[str, str] = {}
         self.session_usage = Usage()
-        self.waiting: TaskWait | None = None  # The task waiting, and its note.
+        self.waiting: tuple[TaskWait, ...] = ()  # The tasks waiting, and their notes.
         self.lanes: dict[str, str] = {}  # Each role's lane, as the catalog lists them.
         self.usage_unknown: frozenset[str] = frozenset()  # Roles whose usage is unknown.
         self.role_skills: dict[str, tuple[str, ...]] = {}  # Each role's skills, as listed.
@@ -529,9 +529,9 @@ class TaskBoard:
         )
         self._view.show_title(title)
 
-    def show_waiting(self, waiting: TaskWait | None) -> None:
-        """Have the task ``waiting`` names say it waits, for a coder or for its checks' slot, as
-        it says, or none do."""
+    def show_waiting(self, waiting: tuple[TaskWait, ...]) -> None:
+        """Have the tasks ``waiting`` names say they wait, for a coder or for their checks'
+        slots, as it says, and no others."""
         if waiting == self.waiting:
             return
         self.waiting = waiting
@@ -558,10 +558,10 @@ class TaskBoard:
 
     def _notes(self, state: TaskState) -> RowNotes:
         """What ``state``'s row says beyond its task: the wait for a coder or for its checks'
-        slot, if it's the task waiting, its role's lane, whether its role's usage is unknown,
+        slot, if it's a task waiting, its role's lane, whether its role's usage is unknown,
         the wait to merge, if its work waits for the holds on merges, and its role's and the
         mapped skills."""
-        wait = self.waiting if self.waiting and self.waiting.task_id == state.id else None
+        wait = next((each for each in self.waiting if each.task_id == state.id), None)
         role = state.task.role
         merging = WAITING_TO_MERGE if state.id in self.waiting_to_merge else None
         return RowNotes(

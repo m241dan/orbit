@@ -588,7 +588,7 @@ def test_the_picker_of_another_workspace_views_it_unjoined() -> None:
 
 CHECKS_WAITING_FIRST = (
     Activity(kind="task_run", task_id="t1"),
-    Activity(kind="waiting_for_checks", position=1, busy=2),
+    Activity(kind="waiting_for_checks", task_id="t1", position=1, busy=2),
 )
 """A task run whose checks wait first in line for a slot."""
 

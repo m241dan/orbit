@@ -14,11 +14,12 @@ def _unwatched() -> None:
 @dataclass(eq=False)
 class _Place:
     """A place in line, of the ``workspace``'s ``session``, ``granted`` a slot (true) or dropped
-    (false)."""
+    (false), asked for by the task ``asker``, if a task asked."""
 
     workspace: str
     session: str
     granted: asyncio.Future[bool]
+    asker: str | None = None
 
     def at(self, workspace: str, session: str | None) -> bool:
         """Whether this is the ``workspace``'s ``session``'s place, or any of its sessions' if
@@ -63,14 +64,22 @@ class CoderSlots:
         places = enumerate(self._line, 1)
         return next((n for n, place in places if place.at(workspace, session)), None)
 
-    async def acquire(self, workspace: str, session: str) -> bool:
-        """Take a slot for the ``workspace``'s ``session``, waiting in line for one; returns
-        whether it took one, false if its place was dropped. Cancelled, it leaves the line, or
-        gives back the slot it was just granted."""
+    def find_askers(self, workspace: str, session: str) -> tuple[tuple[int, str | None], ...]:
+        """Where each of the ``workspace``'s ``session``'s places waits in line, 1 next, with
+        the task that asked for it, if a task did, in line's order."""
+        places = enumerate(self._line, 1)
+        return tuple((n, place.asker) for n, place in places if place.at(workspace, session))
+
+    async def acquire(self, workspace: str, session: str, asker: str | None = None) -> bool:
+        """Take a slot for the ``workspace``'s ``session``, asked for by the task ``asker``, if
+        a task asks, waiting in line for one; returns whether it took one, false if its place
+        was dropped. Cancelled, it leaves the line, or gives back the slot it was just
+        granted."""
         if self.open:
             self._taken += 1
             return True
-        place = _Place(workspace, session, asyncio.get_running_loop().create_future())
+        granted = asyncio.get_running_loop().create_future()
+        place = _Place(workspace, session, granted, asker)
         self._line.append(place)
         self.changed()
         try:

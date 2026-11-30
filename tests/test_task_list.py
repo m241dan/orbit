@@ -31,7 +31,7 @@ from orbit.tui.view.common import (
     WAITS_FOR_CHECKS,
     TaskWait,
     coder_wait_row,
-    find_wait_row,
+    find_wait_rows,
     spinner_frame,
 )
 from orbit.tui.view.tasks import RowNotes, task_label, task_numbers
@@ -852,11 +852,12 @@ def test_a_row_with_no_skills_anywhere_says_nothing_of_them() -> None:
     assert skills_of((), RowNotes()) == ""
 
 
-def checks_waiting(position: int | None) -> tuple[Activity, ...]:
-    """A task run whose task ``t1``'s checks wait at ``position`` in line for a slot."""
+def checks_waiting(position: int | None, task_id: str | None = "t1") -> tuple[Activity, ...]:
+    """A task run on ``t1`` while task ``task_id``'s checks wait at ``position`` in line for a
+    slot."""
     return (
         Activity(kind="task_run", task_id="t1"),
-        Activity(kind="waiting_for_checks", position=position, busy=2),
+        Activity(kind="waiting_for_checks", task_id=task_id, position=position, busy=2),
     )
 
 
@@ -869,16 +870,43 @@ def checks_waiting(position: int | None) -> tuple[Activity, ...]:
     ],
 )
 def test_the_task_whose_checks_wait_says_where_in_line(position: int | None, note: str) -> None:
-    assert find_wait_row(checks_waiting(position)) == TaskWait("t1", note, WAITS_FOR_CHECKS)
+    assert find_wait_rows(checks_waiting(position)) == (TaskWait("t1", note, WAITS_FOR_CHECKS),)
 
 
 def test_the_task_about_to_run_says_it_waits_for_a_coder_while_it_is_pending() -> None:
-    assert find_wait_row(waiting(3)) == TaskWait("t1", "⏳ waiting: 3 coders busy")
+    assert find_wait_rows(waiting(3)) == (TaskWait("t1", "⏳ waiting: 3 coders busy"),)
 
 
-def test_no_task_waits_for_checks_without_a_task_run_or_a_wait() -> None:
-    assert find_wait_row(checks_waiting(1)[1:]) is None
-    assert find_wait_row(checks_waiting(1)[:1]) is None
+def test_a_lane_tasks_waiting_checks_show_on_its_row_not_the_work_lane_tasks() -> None:
+    activity = (*checks_waiting(1, "t4"), Activity(kind="task_run", task_id="t4"))
+    note = "⏳ waiting for checks: next in line"
+    assert find_wait_rows(activity) == (TaskWait("t4", note, WAITS_FOR_CHECKS),)
+
+
+def test_a_review_tasks_waiting_checks_show_on_its_row_while_no_task_run_runs() -> None:
+    activity = (
+        Activity(kind="review", task_id="t2"),
+        Activity(kind="task_run", task_id="r1"),
+        Activity(kind="waiting_for_checks", task_id="r1", position=2, busy=2),
+    )
+    note = "⏳ waiting for checks: 2nd in line"
+    assert find_wait_rows(activity) == (TaskWait("r1", note, WAITS_FOR_CHECKS),)
+
+
+def test_every_task_whose_checks_wait_says_so_on_its_own_row() -> None:
+    activity = (
+        *checks_waiting(1),
+        Activity(kind="waiting_for_checks", task_id="t4", position=3, busy=2),
+    )
+    assert find_wait_rows(activity) == (
+        TaskWait("t1", "⏳ waiting for checks: next in line", WAITS_FOR_CHECKS),
+        TaskWait("t4", "⏳ waiting for checks: 3rd in line", WAITS_FOR_CHECKS),
+    )
+
+
+def test_no_task_waits_for_checks_without_a_wait_or_its_task() -> None:
+    assert find_wait_rows(checks_waiting(1)[:1]) == ()
+    assert find_wait_rows(checks_waiting(1, None)) == ()
 
 
 @pytest.mark.parametrize("status", ["running", "verifying"])

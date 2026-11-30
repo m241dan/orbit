@@ -112,8 +112,9 @@ class Verifier:
     verification is recorded on the current span, its result and each step's, and each step run
     for an agent's call is timed as a child of the call's span, with :attr:`telemetry`.
     :attr:`steps_changed` is told whenever the checks change. Each verification and each step
-    run on its own holds a slot at :attr:`seat` while it runs, waiting in line for one first;
-    the slots have no cap unless a seat is given."""
+    run on its own holds a slot at :attr:`seat` while it runs, waiting in line for one first
+    for the task it's for, the task verified or the asking agent's; the slots have no cap unless
+    a seat is given."""
 
     def __init__(
         self,
@@ -206,7 +207,7 @@ class Verifier:
             return None
         await self._tasks.change_task(task_id, lambda board: board.set_status(task_id, "verifying"))
         runner = self._runner(request)
-        async with self.seat.hold():
+        async with self.seat.hold(task_id):
             failure = await self._tidily(self._verify(task_id, picked.steps, root, runner))
         record_result(failure)
         return failure
@@ -223,11 +224,12 @@ class Verifier:
         return await changed_paths(root, *comparable)
 
     async def run_one(
-        self, step: VerificationStep, root: str, request: Span | None = None
+        self, step: VerificationStep, root: str, asker: str, request: Span | None = None
     ) -> tuple[bool, str]:
-        """Run ``step`` at ``root`` on its own, as an agent asked, in the call whose span is
-        ``request``, if any, holding a check run's slot; returns its result."""
-        async with self.seat.hold():
+        """Run ``step`` at ``root`` on its own, as the agent working on task ``asker`` asked, in
+        the call whose span is ``request``, if any, holding a check run's slot for that task;
+        returns its result."""
+        async with self.seat.hold(asker):
             return await self._tidily(self._runner(request)(step, root))
 
     def _runner(self, request: Span | None) -> StepRunner:

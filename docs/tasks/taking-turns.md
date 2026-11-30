@@ -51,8 +51,12 @@ own, first come, first served, across workspaces. A task keeps its coder's slot 
 wait for one. A local `orbit chat` has no cap.
 
 While a task's verification or an agent's `run_check` waits, the session's state says so
-(`waiting_for_checks`, with its place in line and how many check runs hold the slots), the task
-list shows `⏳ waiting for checks: 2nd in line` on the task (`next in line` at 1), the session
+(`waiting_for_checks` for the task whose checks wait, with its place in line and how many check
+runs hold the slots), the task list shows `⏳ waiting for checks: 2nd in line` (`next in line` at
+1) on that task's own row while it's running or verifying, and on no other: the task being
+verified, or the task of the agent whose `run_check` waits. So a custom role's lane task waiting
+shows on the lane task's row, not on the work lane's task's, and a reviewer's `run_check` on its
+review task's row, not on the tasks it reviews. Several tasks waiting each say so. The session
 picker `waiting for checks: 2nd in line` and the workspace picker `waiting: 2nd`. `ctrl+s`, or
 cancelling the task, takes it out of line, running no step; removing its workspace or switching
 its session drops its places. A startup check or a check-set run waiting shows as its agent, as it

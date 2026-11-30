@@ -418,7 +418,7 @@ class AgentRun:
     async def _run_one(self, step: VerificationStep, request: Span) -> tuple[bool, str]:
         assert self._verifier is not None  # Checks are refused without one.
         async with self._checking:
-            return await self._verifier.run_one(step, self._root, request)
+            return await self._verifier.run_one(step, self._root, self._task_id, request)
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:
         return await report_progress(self._publish, self.agent.id, self._task_id, arguments)
