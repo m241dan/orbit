@@ -1,40 +1,64 @@
 """The cap on check runs going at once across the workspaces a control plane serves: a task's
-verification and an agent's ``run_check`` wait their turn, say where, and leave the line when
-the run is cancelled."""
+verification, an agent's ``run_check``, the startup check and a named set's run wait their turn,
+a session's verification says where, and its place leaves the line when the run is cancelled or
+the session is switched away from."""
 
 import asyncio
+import itertools
+from typing import Any
 
 from orbit.agent import ControlPlane, HostParts, Verification, WorkspaceHost
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.domain.activity import CheckPlace
+from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import (
+    OVERVIEW,
     Activity,
     AddTask,
     CancelTurn,
+    FireTrigger,
+    NewSession,
     RunTasks,
     SessionStateChanged,
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import STEP, Call, Script, Steps, agents_for, board_of, claims_done
+from tests.agent_fakes import (
+    STEP,
+    TRIGGERS,
+    Call,
+    FakeTree,
+    Script,
+    Steps,
+    agents_for,
+    board_of,
+    claims_done,
+)
 from tests.connection_helpers import joined, say, taken
 from tests.plane_fakes import idle, payloads
 from tests.waiting import eventually
 
 
-def checked_workspace(name: str, steps: Steps, *scripts: Script) -> WorkspaceHost:
+def checked_workspace(
+    name: str, steps: Steps, *scripts: Script, check_at_startup: bool = False, **options: Any
+) -> WorkspaceHost:
     """The host of the workspace ``name``, whose tasks run through agents playing ``scripts``
-    and are verified by ``STEP``, played by ``steps``."""
+    and are verified by ``STEP``, played by ``steps``, its sessions ``<name>-1``, ``<name>-2``
+    and so on, checking at startup if ``check_at_startup``; ``options`` go to
+    :func:`agents_for`, such as ``tree`` or ``sets``."""
+    ids = itertools.count(1)
     agents, _ = agents_for(
-        *scripts, root=f"/src/{name}", tokens=f"{name}-token", task_checks=(STEP,)
+        *scripts, root=f"/src/{name}", tokens=f"{name}-token", task_checks=(STEP,), **options
     )
     return WorkspaceHost(
         HostParts(
             agents=agents,
             workspace=f"/src/{name}",
             workspace_id=name,
-            new_id=lambda: f"{name}-1",
+            new_id=lambda: f"{name}-{next(ids)}",
             verification=Verification(steps),
+            check_at_startup=check_at_startup,
         )
     )
 
@@ -196,6 +220,73 @@ async def test_removing_a_workspace_drops_its_place_in_line() -> None:
 
     await asyncio.wait_for(idle(in_b), 5)
     assert b_steps.runs == []
+    gate.set()
+    await asyncio.wait_for(idle(in_a), 5)
+    assert plane.checks_running == 0
+    await plane.close()
+
+
+SLOW = CheckSet("slow", (VerificationStep("Soak", ("soak",), "slow"),))
+"""A named set of one step, Soak."""
+
+RUN_SLOW = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
+"""A trigger running :data:`SLOW` as it's fired by hand, configured under a built-in trigger's
+name, ``overview``, as only those fire by hand."""
+
+
+async def test_a_startup_check_waits_behind_another_workspaces_verification_then_runs() -> None:
+    a_steps, gate = gated(True)
+    b_steps = Steps(True)
+    a = checked_workspace("a", a_steps, claims_done)
+    b = checked_workspace("b", b_steps, check_at_startup=True, tree=FakeTree())
+    plane = capped(1, a, b)
+    in_a = await verifying_in_a(plane, a)
+    await joined(plane, host=b)
+    await eventually(lambda: b.check_slots.waiting == 1)
+
+    assert b_steps.runs == []
+    gate.set()
+    await eventually(lambda: b_steps.runs == [STEP.name])
+    await asyncio.wait_for(idle(in_a), 5)
+    await eventually(lambda: plane.checks_running == 0)
+    await plane.close()
+
+
+async def test_a_sets_run_waits_behind_another_workspaces_verification_then_runs() -> None:
+    a_steps, gate = gated(True)
+    b_steps = Steps(True)
+    a = checked_workspace("a", a_steps, claims_done)
+    triggers = {**TRIGGERS, OVERVIEW: RUN_SLOW}
+    b = checked_workspace("b", b_steps, tree=FakeTree(), sets=(SLOW,), triggers=triggers)
+    plane = capped(1, a, b)
+    in_a = await verifying_in_a(plane, a)
+    in_b = await joined(plane, host=b)
+    await say(in_b, "fire", FireTrigger(trigger=OVERVIEW))
+    await eventually(lambda: b.check_slots.waiting == 1)
+
+    assert b_steps.runs == []
+    gate.set()
+    await eventually(lambda: b_steps.runs == ["Soak"])
+    await asyncio.wait_for(idle(in_a), 5)
+    await eventually(lambda: plane.checks_running == 0)
+    await plane.close()
+
+
+async def test_switching_sessions_drops_the_place_in_line_of_the_session_left() -> None:
+    a_steps, gate = gated(True)
+    a = checked_workspace("a", a_steps, claims_done)
+    b = checked_workspace("b", Steps())
+    plane = capped(1, a, b)
+    in_a = await verifying_in_a(plane, a)
+    in_b = await joined(plane, host=b)
+    # A switch is refused while a task runs, so the session's place is taken straight away.
+    left = asyncio.create_task(b.check_slots.acquire("b", b.saved_session.id, "t1"))
+    await eventually(lambda: b.check_slots.waiting == 1)
+    await say(in_b, "new", NewSession())
+
+    assert await asyncio.wait_for(left, 5) is False
+    assert b.check_slots.waiting == 0
+    assert b.activity.waiting_for_checks == ()
     gate.set()
     await asyncio.wait_for(idle(in_a), 5)
     assert plane.checks_running == 0
