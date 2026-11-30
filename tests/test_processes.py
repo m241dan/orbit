@@ -279,3 +279,40 @@ def test_a_start_failure_in_this_processs_directory_names_no_directory() -> None
     assert start_failure(("orbit-x",), None, FileNotFoundError(2, "No such file")) == (
         "Could not start 'orbit-x': no such program."
     )
+
+
+@pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
+async def test_run_process_marks_the_process_first_to_kill(tmp_path: Path) -> None:
+    returncode, output = await run_process(("cat", "/proc/self/oom_score_adj"), tmp_path)
+    assert (returncode, output.decode().strip()) == (0, "1000")
+
+
+@pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
+async def test_spawned_marks_the_process_first_to_kill(tmp_path: Path) -> None:
+    async with spawned(
+        (sys.executable, "-c", "import sys; sys.stdin.read()"),
+        stdin=asyncio.subprocess.PIPE,
+    ) as process:
+        score = Path(f"/proc/{process.pid}/oom_score_adj").read_text()
+        assert process.stdin is not None
+        process.stdin.close()
+        await process.wait()
+    assert score.strip() == "1000"
+
+
+@pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
+async def test_marking_leaves_orbits_own_score_alone(tmp_path: Path) -> None:
+    before = Path("/proc/self/oom_score_adj").read_text()
+    await run_process(("true",), tmp_path)
+    assert Path("/proc/self/oom_score_adj").read_text() == before
+
+
+async def test_marking_an_exited_process_does_nothing(tmp_path: Path) -> None:
+    process = await asyncio.create_subprocess_exec("true")
+    await process.wait()
+    processes.mark_first_to_kill(process.pid)
+
+
+def test_marking_without_proc_does_nothing(tmp_path: Path) -> None:
+    processes.mark_first_to_kill(os.getpid(), proc=tmp_path / "no-proc")
+    assert not (tmp_path / "no-proc").exists()

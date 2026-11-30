@@ -1,12 +1,13 @@
 ---
 type: concept
 title: The server settings
-description: The [server] table of your config.toml, which sets where orbit serve listens, its message limit, TLS, clones, the coder and check caps, the memory gate and browsing.
+description: The [server] table of your config.toml, which sets where orbit serve listens, its message limit, TLS, clones, the coder and check caps, the memory gate, the OOM killer and browsing.
 covers:
   - src/orbit/agent/domain/server.py
   - src/orbit/agent/external/user_config.py
   - src/orbit/agent/application/browsing.py
   - src/orbit/agent/external/directory_lister.py
+  - src/orbit/agent/external/processes.py
 ---
 
 # The server settings
@@ -44,6 +45,16 @@ The keys about TLS are described in [TLS](tls.md), [Client certificates](client-
 `run_check` calls, startup checks and check-set runs together, and `min_free_memory_gb`, unset
 unless set and never negative, below which free memory no coder or check run starts, in
 [Taking turns](../tasks/taking-turns.md).
+
+## Memory and the OOM killer
+
+On Linux, every process orbit starts (agents, git, MCP servers and verification steps) gets an
+`oom_score_adj` of 1000 as it starts, and what those start in turn, such as builds and test
+runners, inherits it, so when memory runs out the kernel kills a build or an agent rather than
+`orbit serve`. orbit's own score is left as it was, and where the score can't be set (not Linux,
+or the process has already exited) the process runs as before. With `max_checks` and
+`min_free_memory_gb` holding back check runs and coders, this keeps a server from running out of
+memory.
 
 ## Browsing
 

@@ -14,6 +14,12 @@ from orbit.execution.cancelling import shielded
 # How long a stopped program's process group has to exit after SIGTERM before it's SIGKILLed.
 STOP_GRACE = timedelta(seconds=2)
 
+# Where Linux shows each process, its OOM killer score adjustment among them.
+PROC = Path("/proc")
+
+# The highest score adjustment, making a process the OOM killer's first choice.
+FIRST_TO_KILL = 1000
+
 
 @contextlib.asynccontextmanager
 async def spawned(
@@ -49,11 +55,22 @@ async def _started(
         asyncio.create_subprocess_exec(*command, start_new_session=True, **options)
     )
     try:
-        return await shielded(start)
+        process = await shielded(start)
     except asyncio.CancelledError:
         if start.exception() is None:
             await _stop_group(start.result())
         raise
+    mark_first_to_kill(process.pid)
+    return process
+
+
+def mark_first_to_kill(pid: int, proc: Path = PROC) -> None:
+    """Make process ``pid`` the OOM killer's first choice, and so what it starts after this,
+    by writing its ``oom_score_adj`` under ``proc``. Does nothing where there's no such file
+    (not Linux) or it can't be written (the process has exited, say)."""
+    # A server running out of memory should lose a build or an agent, not orbit itself.
+    with contextlib.suppress(OSError):
+        (proc / str(pid) / "oom_score_adj").write_text(str(FIRST_TO_KILL))
 
 
 async def _stop_group(process: asyncio.subprocess.Process) -> None:
