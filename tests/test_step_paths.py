@@ -19,7 +19,15 @@ from orbit.agent.domain.verification import (
     VerificationStep,
     pick_steps_for_changes,
 )
-from orbit.protocol import Event, TaskSpec, TurnEndReason, VerificationSkipped
+from orbit.protocol import (
+    Event,
+    RunTasks,
+    SettingsChanged,
+    TaskSpec,
+    TurnEndReason,
+    VerificationChanged,
+    VerificationSkipped,
+)
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -28,8 +36,12 @@ from tests.agent_fakes import (
     Script,
     Steps,
     board,
+    board_of,
+    events_until,
+    idle,
     keeps_claiming,
     run,
+    send,
     session_for,
 )
 
@@ -333,6 +345,28 @@ async def test_a_fix_of_a_fix_diffs_from_the_start_of_the_users_task() -> None:
     first, fix, fix_of_fix = board(events)
     assert (fix.fixes, fix_of_fix.fixes) == (first.id, fix.id)
     assert fix_of_fix.status == "completed"
+
+
+async def test_a_fix_of_a_fix_the_session_never_recorded_runs_every_step() -> None:
+    steps = Steps(False, False, True, True, True)
+    changed = ChangesSinceStart()
+    session = path_session(steps, changed, keeps_claiming, claims_done)
+    # The session opens with the user's task done and a fix of it pending, so it never
+    # recorded where that fix's chain started.
+    first = board_of(session).add(TaskSpec(prompt="Add a flag."))
+    board_of(session).set_status(first, "completed")
+    fix = board_of(session).add(TaskSpec(prompt="Fix it."), fixes=first)
+    await send(session, RunTasks())
+    events = await asyncio.wait_for(
+        events_until(session, idle(), skip=(SettingsChanged, VerificationChanged)), 5
+    )
+
+    # The fix fails Lint twice, then the fix of it runs every step, its chain's start unknown,
+    # rather than diffing from where the failed fix started.
+    assert steps.runs == ["Lint", "Lint", "Lint", "Docs", "Other"]
+    assert changed.asked == []
+    _, _, fix_of_fix = board(events)
+    assert fix_of_fix.fixes == fix and fix_of_fix.status == "completed"
 
 
 async def test_a_plain_task_touching_only_code_runs_lint_and_not_docs() -> None:
