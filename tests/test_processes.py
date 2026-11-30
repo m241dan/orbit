@@ -281,13 +281,24 @@ def test_a_start_failure_in_this_processs_directory_names_no_directory() -> None
     )
 
 
-@pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
+LINUX_ONLY = pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
+
+
+@LINUX_ONLY
 async def test_run_process_marks_the_process_first_to_kill(tmp_path: Path) -> None:
     returncode, output = await run_process(("cat", "/proc/self/oom_score_adj"), tmp_path)
     assert (returncode, output.decode().strip()) == (0, "1000")
 
 
-@pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
+@LINUX_ONLY
+async def test_what_the_process_starts_at_once_is_first_to_kill(tmp_path: Path) -> None:
+    # The trailing command makes sh fork cat rather than exec it.
+    script = "cat /proc/self/oom_score_adj; true"
+    returncode, output = await run_process(("sh", "-c", script), tmp_path)
+    assert (returncode, output.decode().strip()) == (0, "1000")
+
+
+@LINUX_ONLY
 async def test_spawned_marks_the_process_first_to_kill(tmp_path: Path) -> None:
     async with spawned(
         (sys.executable, "-c", "import sys; sys.stdin.read()"),
@@ -300,19 +311,70 @@ async def test_spawned_marks_the_process_first_to_kill(tmp_path: Path) -> None:
     assert score.strip() == "1000"
 
 
-@pytest.mark.skipif(not Path("/proc/self/oom_score_adj").exists(), reason="Linux only")
+@LINUX_ONLY
 async def test_marking_leaves_orbits_own_score_alone(tmp_path: Path) -> None:
     before = Path("/proc/self/oom_score_adj").read_text()
     await run_process(("true",), tmp_path)
     assert Path("/proc/self/oom_score_adj").read_text() == before
 
 
-async def test_marking_an_exited_process_does_nothing(tmp_path: Path) -> None:
-    process = await asyncio.create_subprocess_exec("true")
-    await process.wait()
-    processes.mark_first_to_kill(process.pid)
-
-
-def test_marking_without_proc_does_nothing(tmp_path: Path) -> None:
-    processes.mark_first_to_kill(os.getpid(), proc=tmp_path / "no-proc")
+async def test_without_proc_the_program_still_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(processes, "PROC", tmp_path / "no-proc")
+    assert await run_process(("echo", "ran"), tmp_path) == (0, b"ran\n")
     assert not (tmp_path / "no-proc").exists()
+
+
+@LINUX_ONLY
+async def test_the_program_ignores_the_signals_a_plain_start_would(tmp_path: Path) -> None:
+    command = ("grep", "SigIgn", "/proc/self/status")
+    plain = subprocess.run(command, capture_output=True, check=True, start_new_session=True)
+    _, output = await run_process(command, tmp_path)
+    assert output == plain.stdout
+
+
+async def test_an_unset_lc_ctype_stays_unset_in_the_c_locale(tmp_path: Path) -> None:
+    env = {"PATH": os.environ["PATH"], "LANG": "C"}
+    _, output = await run_process(("env",), tmp_path, env=env)
+    assert sorted(output.decode().split()) == sorted(f"{k}={v}" for k, v in env.items())
+
+
+async def test_a_given_lc_ctype_reaches_the_program(tmp_path: Path) -> None:
+    env = {"PATH": os.environ["PATH"], "LC_CTYPE": "C"}
+    _, output = await run_process(("env",), tmp_path, env=env)
+    assert "LC_CTYPE=C" in output.decode().split()
+
+
+async def test_a_missing_program_is_told_as_today(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError) as raised:
+        await run_process(("orbit-no-such-command", "-v"), tmp_path)
+    assert raised.value.filename == "orbit-no-such-command"
+    assert start_failure(("orbit-no-such-command",), tmp_path, raised.value) == (
+        "Could not start 'orbit-no-such-command': no such program."
+    )
+
+
+async def test_spawning_a_missing_program_raises(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        async with spawned(("orbit-no-such-command",)):
+            pass
+
+
+async def test_a_missing_directory_is_told_as_today(tmp_path: Path) -> None:
+    missing = tmp_path / "missing"
+    with pytest.raises(FileNotFoundError) as raised:
+        await run_process(("true",), missing)
+    assert start_failure(("true",), missing, raised.value) == (
+        f"Could not start 'true': there's no directory {missing} to run it in."
+    )
+
+
+async def test_a_program_that_cant_be_run_raises_its_error(tmp_path: Path) -> None:
+    program = tmp_path / "not-executable"
+    program.write_text("echo hi\n")
+    with pytest.raises(PermissionError) as raised:
+        await run_process((str(program),), tmp_path)
+    assert start_failure((str(program),), tmp_path, raised.value) == (
+        f"Could not start {str(program)!r} in {tmp_path}: Permission denied."
+    )

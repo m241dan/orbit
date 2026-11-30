@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import os
 import signal
+import sys
 from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -19,6 +20,34 @@ PROC = Path("/proc")
 
 # The highest score adjustment, making a process the OOM killer's first choice.
 FIRST_TO_KILL = 1000
+
+# Run by the interpreter orbit runs on, in the child, in place of each program: it makes itself
+# the OOM killer's first choice, so nothing the program starts can escape the score, then execs
+# the program, reporting the errno to the report pipe if that fails. It undoes what starting
+# Python changed that would outlive the exec: the signals it ignores, and LC_CTYPE, which it
+# sets when coercing the C locale. Its arguments: the score file, the score, the report pipe's
+# descriptor, LC_CTYPE as given ("=" and its value, or "" for unset) and the command.
+_MARK_THEN_EXEC = """\
+import os, signal, sys
+score_file, score, report, lc_ctype = sys.argv[1:5]
+try:
+    with open(score_file, "w") as file:
+        file.write(score)
+except OSError:
+    pass
+for ignored in (signal.SIGPIPE, signal.SIGXFSZ):
+    signal.signal(ignored, signal.SIG_DFL)
+if lc_ctype:
+    os.environ["LC_CTYPE"] = lc_ctype[1:]
+else:
+    os.environ.pop("LC_CTYPE", None)
+os.set_inheritable(int(report), False)
+try:
+    os.execvp(sys.argv[5], sys.argv[5:])
+except OSError as error:
+    os.write(int(report), str(error.errno).encode())
+    os._exit(127)
+"""
 
 
 @contextlib.asynccontextmanager
@@ -51,26 +80,71 @@ async def _started(
     starting, the start is let finish and what it started is stopped before cancelling, even
     if cancelled again meanwhile."""
     # Cancelling the start itself would kill only the program, leaving what it started.
-    start = asyncio.ensure_future(
-        asyncio.create_subprocess_exec(*command, start_new_session=True, **options)
-    )
+    start = asyncio.ensure_future(_start_first_to_kill(command, options))
     try:
-        process = await shielded(start)
+        return await shielded(start)
     except asyncio.CancelledError:
         if start.exception() is None:
             await _stop_group(start.result())
         raise
-    mark_first_to_kill(process.pid)
-    return process
 
 
-def mark_first_to_kill(pid: int, proc: Path = PROC) -> None:
-    """Make process ``pid`` the OOM killer's first choice, and so what it starts after this,
-    by writing its ``oom_score_adj`` under ``proc``. Does nothing where there's no such file
-    (not Linux) or it can't be written (the process has exited, say)."""
-    # A server running out of memory should lose a build or an agent, not orbit itself.
-    with contextlib.suppress(OSError):
-        (proc / str(pid) / "oom_score_adj").write_text(str(FIRST_TO_KILL))
+async def _start_first_to_kill(
+    command: Sequence[str], options: Mapping[str, Any]
+) -> asyncio.subprocess.Process:
+    """``command`` started in a session of its own with ``options``, having made itself the OOM
+    killer's first choice before the program runs, where ``oom_score_adj`` can be written.
+
+    Raises ``OSError`` (such as ``FileNotFoundError``) when the program can't be started."""
+    # A server running out of memory should lose a build or an agent, not orbit itself. The
+    # score is set in the child, as the score is inherited at fork: set from orbit after the
+    # start, what the program had started meanwhile would escape it, and the pid might be reused.
+    # An interpreter start (about 9ms) is the price; preexec_fn isn't safe with threads.
+    read_end, write_end = os.pipe()
+    try:
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *_wrap_in_marking(command, write_end, options.get("env")),
+                start_new_session=True,
+                pass_fds=(write_end,),
+                **options,
+            )
+        finally:
+            os.close(write_end)
+        report = await asyncio.to_thread(_read_to_end, read_end)
+    finally:
+        os.close(read_end)
+    if not report:
+        return process
+    await process.wait()
+    errno = int(report)
+    raise OSError(errno, os.strerror(errno), command[0])
+
+
+def _wrap_in_marking(
+    command: Sequence[str], report: int, env: Mapping[str, str] | None
+) -> tuple[str, ...]:
+    """``command`` run through ``_MARK_THEN_EXEC``, reporting a failed exec to descriptor
+    ``report``, in ``env`` (this process's environment when ``None``)."""
+    lc_ctype = (os.environ if env is None else env).get("LC_CTYPE")
+    return (
+        sys.executable,
+        "-I",
+        "-S",
+        "-c",
+        _MARK_THEN_EXEC,
+        str(PROC / "self" / "oom_score_adj"),
+        str(FIRST_TO_KILL),
+        str(report),
+        "" if lc_ctype is None else f"={lc_ctype}",
+        *command,
+    )
+
+
+def _read_to_end(descriptor: int) -> bytes:
+    """What's written to pipe ``descriptor`` until every writer has closed it."""
+    chunks = iter(lambda: os.read(descriptor, 64), b"")
+    return b"".join(chunks)
 
 
 async def _stop_group(process: asyncio.subprocess.Process) -> None:

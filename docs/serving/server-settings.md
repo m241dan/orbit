@@ -49,12 +49,15 @@ unless set and never negative, below which free memory no coder or check run sta
 ## Memory and the OOM killer
 
 On Linux, every process orbit starts (agents, git, MCP servers and verification steps) gets an
-`oom_score_adj` of 1000 as it starts, and what those start in turn, such as builds and test
-runners, inherits it, so when memory runs out the kernel kills a build or an agent rather than
-`orbit serve`. orbit's own score is left as it was, and where the score can't be set (not Linux,
-or the process has already exited) the process runs as before. With `max_checks` and
-`min_free_memory_gb` holding back check runs and coders, this keeps a server from running out of
-memory.
+`oom_score_adj` of 1000 before its program runs, and what those start in turn, such as builds
+and test runners, inherits it, even what they start at once, so when memory runs out the kernel
+kills a build or an agent rather than `orbit serve`. Each program is started through a short
+script on orbit's own Python interpreter, which sets its own score and then execs the program in
+its place, with the same arguments, environment, directory and session; this costs about 9ms a
+process. A program that's missing or can't be run raises the same error as before. orbit's own
+score is left as it was, and where the score can't be set (not Linux) the program runs as
+before. With `max_checks` and `min_free_memory_gb` holding back check runs and coders, this
+keeps a server from running out of memory.
 
 ## Browsing
 
