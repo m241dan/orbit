@@ -43,7 +43,9 @@ Spans and log records are batched and sent in the background, and metrics every
 most 5 seconds for the spans, metrics and log records not yet sent, side by side, then logs one
 warning naming how many spans it dropped, such as `Telemetry dropped 3 spans it couldn't export.`,
 and one naming how many log records, such as `Telemetry dropped 2 log records it couldn't
-export.` A failing log export leaves spans and metrics as they'd be.
+export.`, each only when some were dropped. Both are counted the same way, by one `ExportCounts`
+each: produced, less successfully exported. A failing log export leaves spans and metrics as
+they'd be.
 
 ## Warnings
 

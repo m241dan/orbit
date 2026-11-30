@@ -1467,7 +1467,6 @@ nouns = [
     "expired_roles",
     "expires_at",
     "explorer_title",
-    "exported",
     "failed",
     "failed_to",
     "failure",

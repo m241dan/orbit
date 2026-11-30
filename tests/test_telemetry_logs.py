@@ -16,7 +16,7 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from orbit.telemetry.otel import LogPipeline, RecordCounts, _CountedLogs, otel_telemetry
+from orbit.telemetry.otel import ExportCounts, LogPipeline, _CountedLogs, otel_telemetry
 from orbit.tracing import NoSpan, NoTelemetry, Severity, use_span
 from tests.telemetry_helpers import Traced
 
@@ -297,4 +297,4 @@ def test_no_telemetry_hides_and_forgets_nothing() -> None:
 def test_flushing_the_counted_exporter_flushes_the_one_it_counts_for() -> None:
     exporter = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
 
-    assert _CountedLogs(exporter, RecordCounts()).force_flush(10)
+    assert _CountedLogs(exporter, ExportCounts()).force_flush(10)

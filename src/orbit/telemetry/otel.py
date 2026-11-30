@@ -112,7 +112,7 @@ class OtelTelemetry:
         self,
         provider: TracerProvider,
         meters: MeterProvider,
-        counts: SpanCounts,
+        counts: ExportCounts,
         flush_wait: timedelta = FLUSH_WAIT,
         logs: OtelLogs | None = None,
     ) -> None:
@@ -216,13 +216,13 @@ class OtelTelemetry:
 
     def _warn_of_drops(self) -> None:
         """Warn of the spans and log records that couldn't be exported, if any."""
-        dropped = self._counts.dropped
-        if dropped:
-            logger.warning("Telemetry dropped %d spans it couldn't export.", dropped)
-        if self._logs is not None and self._logs.dropped:
-            logger.warning(
-                "Telemetry dropped %d log records it couldn't export.", self._logs.dropped
-            )
+        signals = [
+            ("spans", self._counts),
+            *([("log records", self._logs.counts)] if self._logs is not None else []),
+        ]
+        for what, counts in signals:
+            if counts.dropped:
+                logger.warning("Telemetry dropped %d %s it couldn't export.", counts.dropped, what)
 
     def _flush_spans(self) -> None:
         self._provider.force_flush(convert_to_millis(self._flush_wait))
@@ -255,50 +255,53 @@ def _links(spans: Sequence[Span]) -> list[Link]:
     return [Link(span.otel.get_span_context()) for span in spans if isinstance(span, OtelSpan)]
 
 
-class SpanCounts:
-    """How many spans ended, and how many of them were exported."""
+class ExportCounts:
+    """How many spans or log records were produced, and how many of them were exported;
+    safe to count from several threads."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._ended = 0
+        self._produced = 0
         self._exported = 0
 
-    def ended(self) -> None:
+    def count_produced(self) -> None:
+        """Count one produced."""
         with self._lock:
-            self._ended += 1
+            self._produced += 1
 
-    def exported(self, count: int) -> None:
+    def count_exported(self, count: int) -> None:
+        """Count ``count`` exported."""
         with self._lock:
             self._exported += count
 
     @property
     def dropped(self) -> int:
-        """How many spans ended but weren't exported."""
+        """How many were produced but weren't exported."""
         with self._lock:
-            return self._ended - self._exported
+            return self._produced - self._exported
 
 
 class _Ending(SpanProcessor):
     """Counts the spans that end in ``counts``."""
 
-    def __init__(self, counts: SpanCounts) -> None:
+    def __init__(self, counts: ExportCounts) -> None:
         self._counts = counts
 
     def on_end(self, span: ReadableSpan) -> None:
-        self._counts.ended()
+        self._counts.count_produced()
 
 
 class _Counted(SpanExporter):
     """``exporter``, counting the spans it exports in ``counts``."""
 
-    def __init__(self, exporter: SpanExporter, counts: SpanCounts) -> None:
+    def __init__(self, exporter: SpanExporter, counts: ExportCounts) -> None:
         self._exporter = exporter
         self._counts = counts
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         result = self._exporter.export(spans)
         if result is SpanExportResult.SUCCESS:
-            self._counts.exported(len(spans))
+            self._counts.count_exported(len(spans))
         return result
 
     def shutdown(self) -> None:
@@ -324,7 +327,7 @@ class OtelLogs:
         self,
         provider: LoggerProvider,
         pipeline: LogPipeline,
-        counts: RecordCounts,
+        counts: ExportCounts,
         flush_wait: timedelta,
     ) -> None:
         self._provider = provider
@@ -334,9 +337,9 @@ class OtelLogs:
         self._flush_wait = flush_wait
 
     @property
-    def dropped(self) -> int:
-        """How many records were emitted but not exported."""
-        return self._counts.dropped
+    def counts(self) -> ExportCounts:
+        """How many records were emitted, and how many of them were exported."""
+        return self._counts
 
     def prepare(
         self, name: str, body: object, attributes: Attributes, hidden: Mapping[str, str]
@@ -350,7 +353,7 @@ class OtelLogs:
 
     def emit(self, record: PreparedRecord, severity: Severity, context: Context) -> None:
         """Emit ``record``, as :meth:`prepare` made it, at ``severity`` in ``context``."""
-        self._counts.count_emitted()
+        self._counts.count_produced()
         self._logger.emit(
             context=context,
             severity_number=SEVERITIES[severity],
@@ -366,35 +369,10 @@ class OtelLogs:
         self._provider.shutdown()
 
 
-class RecordCounts:
-    """How many log records were emitted, and how many of them were exported."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._emitted = 0
-        self._exported = 0
-
-    def count_emitted(self) -> None:
-        """Count one record emitted."""
-        with self._lock:
-            self._emitted += 1
-
-    def count_exported(self, count: int) -> None:
-        """Count ``count`` records exported."""
-        with self._lock:
-            self._exported += count
-
-    @property
-    def dropped(self) -> int:
-        """How many records were emitted but weren't exported."""
-        with self._lock:
-            return self._emitted - self._exported
-
-
 class _CountedLogs(LogRecordExporter):
     """``exporter``, counting the records it exports in ``counts``."""
 
-    def __init__(self, exporter: LogRecordExporter, counts: RecordCounts) -> None:
+    def __init__(self, exporter: LogRecordExporter, counts: ExportCounts) -> None:
         self._exporter = exporter
         self._counts = counts
 
@@ -415,7 +393,7 @@ class _CountedLogs(LogRecordExporter):
 def _start_logs(pipeline: LogPipeline, resource: Resource, flush_wait: timedelta) -> OtelLogs:
     """Log records describing ``resource``, batched to ``pipeline``'s exporter."""
     provider = LoggerProvider(resource=resource, shutdown_on_exit=False)
-    counts = RecordCounts()
+    counts = ExportCounts()
     provider.add_log_record_processor(
         BatchLogRecordProcessor(
             _CountedLogs(pipeline.exporter, counts),
@@ -444,7 +422,7 @@ def otel_telemetry(
         shutdown_on_exit=False,
     )
     provider = TracerProvider(sampler=ALWAYS_ON, resource=resource, shutdown_on_exit=False)
-    counts = SpanCounts()
+    counts = ExportCounts()
     provider.add_span_processor(_Ending(counts))
     provider.add_span_processor(MetricsFromSpans(meters.get_meter("orbit")))
     provider.add_span_processor(BatchSpanProcessor(_Counted(exporter, counts)))
