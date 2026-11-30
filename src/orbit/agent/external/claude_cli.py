@@ -19,7 +19,7 @@ import os
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, get_args
+from typing import Any, Self, get_args
 from urllib.parse import quote
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
@@ -38,6 +38,7 @@ from orbit.agent.external.cli_turns import (
     CliCommand,
     Conversations,
     Crashed,
+    RunnerWiring,
     crashed,
     followed,
     started,
@@ -440,6 +441,11 @@ class ClaudeCliRunner(Conversations):
         self._command = tuple(command)
         self._endpoint = endpoint
         self._protocol = protocol
+
+    @classmethod
+    def build(cls, wiring: RunnerWiring) -> Self:
+        """A runner whose agents send their telemetry to the collector ``wiring`` gives."""
+        return cls(endpoint=wiring.endpoint, protocol=wiring.protocol)
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         """Run the agent as a new Claude session connected to orbit, as ``launch`` says."""

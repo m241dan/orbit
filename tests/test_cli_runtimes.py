@@ -12,6 +12,7 @@ from orbit.agent import (
     ClaudeCliRunner,
     KiroAcpRunner,
     Role,
+    RunnerWiring,
     WorkspaceUnavailable,
 )
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, MinimumVersion
@@ -31,7 +32,7 @@ from orbit.protocol import (
 )
 from orbit.telemetry import AgentCollector
 from tests.agent_fakes import ROLES
-from tests.cli_fakes import FAKE_RUNTIME, FakeRuntimeLauncher
+from tests.cli_fakes import AGENT_LAUNCH, FAKE_RUNTIME, FakeRuntimeLauncher
 from tests.stand_ins import stand_in
 
 NOT_ON_PATH = (
@@ -60,6 +61,33 @@ def test_claude_is_claude_codes_cli_on_path() -> None:
     claude = RUNNERS[CLAUDE].description
     assert (claude.executable, claude.install) == ("claude", "Install Claude Code")
     assert isinstance(build_launcher(CLAUDE, AgentCollector()), ClaudeCliRunner)
+
+
+def test_a_claude_launcher_built_by_its_runner_sends_telemetry_to_the_collector() -> None:
+    launcher = build_launcher(CLAUDE, AgentCollector("http://collector:4317", "grpc"))
+    assert isinstance(launcher, ClaudeCliRunner)
+    env = launcher.env(AGENT_LAUNCH)
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://collector:4317"
+    assert env["OTEL_EXPORTER_OTLP_PROTOCOL"] == "grpc"
+
+
+def test_a_kiro_launcher_built_by_its_runner_sweeps_configs_stale_by_its_clock(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    now = datetime(2026, 10, 25, 12, tzinfo=UTC)
+    agents = tmp_path / ".kiro" / "agents"
+    agents.mkdir(parents=True)
+    stale, recent = agents / "orbit-agent-1.json", agents / "orbit-agent-2.json"
+    stale.write_text("{}")
+    recent.write_text("{}")
+    os.utime(stale, ((now - timedelta(days=2)).timestamp(),) * 2)
+    os.utime(recent, ((now - timedelta(hours=2)).timestamp(),) * 2)
+
+    launcher = RUNNERS[KIRO].build(RunnerWiring("http://collector:4317", clock=lambda: now))
+
+    assert isinstance(launcher, KiroAcpRunner)
+    assert sorted(agents.iterdir()) == [recent]
 
 
 def test_kiro_is_kiros_cli_on_path() -> None:

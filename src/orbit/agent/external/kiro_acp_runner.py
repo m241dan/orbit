@@ -25,7 +25,7 @@ import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, get_args
+from typing import Any, Self, get_args
 
 from orbit.agent.application.ports import AgentLaunch, ResumeFailed
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
@@ -43,6 +43,7 @@ from orbit.agent.external.cli_turns import (
     OTLP_HEADER_VARIABLES,
     CliCommand,
     Conversations,
+    RunnerWiring,
     crashed,
     started,
 )
@@ -154,6 +155,15 @@ class KiroAcpRunner(Conversations):
         super().__init__()
         self._effort_told: EffortTold = frozenset()
         self._kiro = _Kiro(tuple(command), files or KiroAgentFiles(), self._note_effort)
+
+    @classmethod
+    def build(cls, wiring: RunnerWiring) -> Self:
+        """A runner having swept away the configs crashed runs left behind, as of the time
+        ``wiring``'s clock tells, before any of its agents starts. Kiro's agents send no
+        telemetry of their own to a collector, so ``wiring``'s is let be."""
+        runner = cls()
+        runner.sweep(wiring.clock())
+        return runner
 
     def _note_effort(self, use: EffortUse) -> list[Event]:
         """The notice that ``use``'s model ignores its effort, if it's due, noting it told."""

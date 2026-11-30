@@ -24,13 +24,14 @@ from orbit.agent.external.user_config import read_user_models
 
 type Runner = type[ClaudeCliRunner] | type[KiroAcpRunner]
 """A runtime's launcher class, which declares what the runtime is, can do and how it tells a
-full model id."""
+full model id, and builds its launcher, start-up recovery included, from a
+:class:`~orbit.agent.external.cli_turns.RunnerWiring` with its ``build``."""
 
 RUNNERS: dict[str, Runner] = {CLAUDE: ClaudeCliRunner, KIRO: KiroAcpRunner}
 """The launcher class of each runtime this version of orbit knows, by name, in order, from which
-its description, capabilities and full-id rule follow. A runtime is added in two places: named in
-the domain's ``RUNTIME_NAMES``, which config and role validation read, and given its launcher
-here, in the same order; a test keeps the two in step."""
+its description, capabilities, full-id rule and the launcher the CLI builds follow. A runtime is
+added in two places: named in the domain's ``RUNTIME_NAMES``, which config and role validation
+read, and given its launcher here, in the same order; a test keeps the two in step."""
 
 
 def describe_runtimes() -> dict[str, RuntimeDescription]:

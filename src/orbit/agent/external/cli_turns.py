@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from orbit.agent.external.processes import spawned, start_failure
 from orbit.protocol import Event, TurnFinished
@@ -22,6 +23,22 @@ OTLP_HEADER_VARIABLES = (
     "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
     "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
 )
+
+
+def _read_utc_clock() -> datetime:
+    """The time now, in UTC."""
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class RunnerWiring:
+    """What every runner's :meth:`build` is given, each taking what it needs: the OTLP collector
+    at ``endpoint`` its agents send their telemetry to over ``protocol``, if given, and the
+    ``clock`` start-up recovery reads."""
+
+    endpoint: str | None = None
+    protocol: str = "http/protobuf"
+    clock: Callable[[], datetime] = _read_utc_clock
 
 
 class Conversations:

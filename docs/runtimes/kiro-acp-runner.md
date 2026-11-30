@@ -11,8 +11,10 @@ covers:
 `orbit.agent.external.kiro_acp_runner.KiroAcpRunner` runs Kiro's agents over the Agent Client
 Protocol (see the [ACP runtime](../plans/00057-feature-acp-runtime.md)), through the
 [ACP client](acp-client.md), translating what Kiro says with
-[Kiro's ACP updates](kiro-acp-updates.md). It is the launcher `runtime = "kiro"` builds, sweeping
-leftover configs as it's built (see [Running agents on Kiro](kiro.md)).
+[Kiro's ACP updates](kiro-acp-updates.md). It is the launcher `runtime = "kiro"` builds, with
+`KiroAcpRunner.build(wiring)`, which sweeps leftover configs as of the time the
+`RunnerWiring`'s clock tells before any agent starts, and ignores its collector, Kiro's agents
+sending no telemetry of their own (see [Running agents on Kiro](kiro.md)).
 
 ## A turn
 

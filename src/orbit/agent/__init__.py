@@ -114,6 +114,7 @@ from orbit.agent.external.certificates import (
 )
 from orbit.agent.external.checks import run_step
 from orbit.agent.external.claude_cli import ClaudeCliRunner
+from orbit.agent.external.cli_turns import RunnerWiring
 from orbit.agent.external.cloner import Cloner
 from orbit.agent.external.config_file import (
     read_checks,
@@ -272,6 +273,7 @@ __all__ = [
     "Role",
     "RolesResult",
     "RunFile",
+    "RunnerWiring",
     "RunningServer",
     "ScheduleClock",
     "ServeLock",

@@ -3,15 +3,14 @@ runtime an enabled role runs on, once its executable is found on PATH and recent
 
 import shutil
 from collections.abc import Mapping
-from datetime import UTC, datetime
 
 import typer
 
 from orbit.agent import (
     RUNNERS,
     AgentLauncher,
-    KiroAcpRunner,
     Role,
+    RunnerWiring,
     WorkspaceUnavailable,
     known_runtimes,
     knows_runtime,
@@ -26,20 +25,10 @@ _NO_COLLECTOR = AgentCollector()
 
 
 def build_launcher(name: str, collector: AgentCollector = _NO_COLLECTOR) -> AgentLauncher:
-    """The launcher of the runtime ``name``, built from its class in
-    :data:`~orbit.agent.RUNNERS`, whose agents send their own telemetry to ``collector``."""
-    runner = RUNNERS[name]
-    if issubclass(runner, KiroAcpRunner):
-        return _kiro(runner)
-    return runner(endpoint=collector.endpoint, protocol=collector.protocol)
-
-
-def _kiro(runner: type[KiroAcpRunner]) -> AgentLauncher:
-    """A Kiro launcher of class ``runner``, having swept away the agent configs crashed runs
-    left behind; Kiro's agents send no telemetry of their own to a collector."""
-    launcher = runner()
-    launcher.sweep(datetime.now(UTC))
-    return launcher
+    """The launcher of the runtime ``name``, built by its class in :data:`~orbit.agent.RUNNERS`,
+    whose agents send their own telemetry to ``collector`` if its runtime's do, having done the
+    start-up recovery its runtime needs."""
+    return RUNNERS[name].build(RunnerWiring(collector.endpoint, collector.protocol))
 
 
 def build_runtimes(
