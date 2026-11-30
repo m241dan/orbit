@@ -47,6 +47,7 @@ from orbit.agent.domain.tools import (
 )
 from orbit.agent.domain.triggers import trigger_tab
 from orbit.agent.domain.verification import (
+    FixTarget,
     VerificationStep,
     check_reply,
 )
@@ -102,12 +103,19 @@ class AgentRun:
 
     Its check runs, fixes asked and giving up are recorded on the span current as it's made,
     which the agent's calls, arriving from elsewhere, don't see as current. The agent's process
-    is traced under that span too, unless the run is told another."""
+    is traced under that span too, unless the run is told another. ``fixing``, for a fix task, is
+    what it fixes, if known, which picks the steps that verify it."""
 
     def __init__(
-        self, task_id: str, tasks: Tasks, verifier: Verifier | None, desk: AgentDesk
+        self,
+        task_id: str,
+        tasks: Tasks,
+        verifier: Verifier | None,
+        desk: AgentDesk,
+        fixing: FixTarget | None = None,
     ) -> None:
         self._task_id = task_id
+        self._fixing = fixing
         self._tasks = tasks
         self._board = tasks.board
         self._verifier = verifier
@@ -335,7 +343,9 @@ class AgentRun:
         if self._verifier is None or not self.role.verify:
             return None
         async with self._checking:
-            return await self._verifier.check(self._task_id, before, self._root, request)
+            return await self._verifier.check(
+                self._task_id, before, self._root, request, self._fixing
+            )
 
     async def _failed(self, failure: Failure) -> str:
         reply = self._work.failed(*failure, can_check=self.role.runs_checks)

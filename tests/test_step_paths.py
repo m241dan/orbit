@@ -1,6 +1,7 @@
 """Steps with ``paths``: which steps a task's changes pick, how the config refuses a glob no git
 path can match, and a task's verification running only the steps its changes call for."""
 
+import asyncio
 from collections.abc import Sequence
 from typing import Any
 
@@ -8,12 +9,29 @@ import pytest
 
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.config import load_config
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.verification import VerificationStep, pick_steps_for_changes
-from orbit.protocol import Event, TaskSpec, VerificationSkipped
-from tests.agent_fakes import ROLES, FakeWorkspace, Steps
+from orbit.agent.domain.verification import (
+    FixTarget,
+    VerificationStep,
+    pick_steps_for_changes,
+)
+from orbit.protocol import Event, TaskSpec, TurnEndReason, VerificationSkipped
+from tests.agent_fakes import (
+    ROLES,
+    Call,
+    Checking,
+    FakeWorkspace,
+    Script,
+    Steps,
+    board,
+    keeps_claiming,
+    run,
+    session_for,
+)
 
 A = VerificationStep("A", ("a",))
 B = VerificationStep("B", ("b",), paths=("docs/**",))
@@ -138,20 +156,28 @@ async def test_a_task_no_step_checks_is_skipped_saying_so() -> None:
     assert VerificationSkipped(task_id=task_id, reason="no_matching_steps") in lane.published
 
 
-async def test_a_fix_of_a_failed_step_c_that_changed_docs_runs_b_and_c() -> None:
-    steps = Steps(False, True, True)
-    changed = FakeChangedPaths(["src/y.py"])
-    lane = Lane((B, C), steps, changed, "t1", "t3")
-    failed = lane.add()
-    assert await lane.verifier.check(failed, "t0", ROOT) == (C, "1 test failed")
-    changed.paths = ["docs/x.md"]
-    fix = lane.add(fixes=failed)
+async def test_a_fix_runs_the_steps_the_changes_since_its_chain_started_call_for() -> None:
+    steps = Steps(True, True)
+    changed = FakeChangedPaths(["src/a.py", "docs/x.md"])
+    lane = Lane((C, B), steps, changed, "t3")
+    fix = lane.add(fixes=lane.add())
 
-    assert await lane.verifier.check(fix, "t2", ROOT) is None
-    assert steps.runs == ["C", "B", "C"]
+    assert await lane.verifier.check(fix, "t2", ROOT, fixing=FixTarget("C", "t0")) is None
+    assert steps.runs == ["C", "B"]
+    assert changed.asked == [(ROOT, "t0", "t3")]
 
 
-async def test_a_fix_of_a_task_whose_failed_step_is_unknown_runs_every_step() -> None:
+async def test_a_fix_runs_the_step_it_fixes_whatever_the_changes() -> None:
+    steps = Steps(True)
+    changed = FakeChangedPaths(["README.md"])
+    lane = Lane((B, C), steps, changed, "t3")
+    fix = lane.add(fixes=lane.add())
+
+    assert await lane.verifier.check(fix, "t2", ROOT, fixing=FixTarget("C", "t0")) is None
+    assert steps.runs == ["C"]
+
+
+async def test_a_fix_whose_target_is_unknown_runs_every_step() -> None:
     steps = Steps(True, True)
     changed = FakeChangedPaths(["README.md"])
     lane = Lane((B, C), steps, changed, "t1")
@@ -162,19 +188,26 @@ async def test_a_fix_of_a_task_whose_failed_step_is_unknown_runs_every_step() ->
     assert changed.asked == []
 
 
-async def test_a_task_that_passes_again_forgets_the_step_it_failed_at() -> None:
-    steps = Steps(False, True, True, True)
-    changed = FakeChangedPaths(["src/y.py"])
-    lane = Lane((B, C), steps, changed, "t1", "t2", "t3")
-    task_id = lane.add()
-    await lane.verifier.check(task_id, "t0", ROOT)
-    assert await lane.verifier.check(task_id, "t0", ROOT) is None
-    changed.paths = ["README.md"]
-    fix = lane.add(fixes=task_id)
+async def test_a_fix_whose_chain_start_is_unknown_runs_every_step() -> None:
+    steps = Steps(True, True)
+    changed = FakeChangedPaths(["README.md"])
+    lane = Lane((B, C), steps, changed, "t1")
+    fix = lane.add(fixes=lane.add())
 
-    # Its failed step forgotten, the fix runs every step.
-    assert await lane.verifier.check(fix, "t0", ROOT) is None
-    assert steps.runs == ["C", "C", "B", "C"]
+    assert await lane.verifier.check(fix, "t0", ROOT, fixing=FixTarget("C", None)) is None
+    assert steps.runs == ["B", "C"]
+    assert changed.asked == []
+
+
+async def test_a_task_that_is_no_fix_ignores_a_fix_target() -> None:
+    steps = Steps(True)
+    changed = FakeChangedPaths(["src/a.py"])
+    lane = Lane((B, C), steps, changed, "t1")
+    task_id = lane.add()
+
+    assert await lane.verifier.check(task_id, "t0", ROOT, fixing=FixTarget("B", "s")) is None
+    assert steps.runs == ["C"]
+    assert changed.asked == [(ROOT, "t0", "t1")]
 
 
 async def test_changes_that_cannot_be_told_run_every_step() -> None:
@@ -222,3 +255,90 @@ async def test_without_a_way_to_tell_the_changes_every_step_runs() -> None:
 
     assert await verifier.check(task_id, "before", ROOT) is None
     assert steps.runs == ["B", "C"]
+
+
+# A fix's steps, through a session
+
+LINT = VerificationStep("Lint", ("lint",), paths=("src/**",))
+DOCS = VerificationStep("Docs", ("docs",), paths=("docs/**",))
+OTHER = VerificationStep("Other", ("other",), paths=("other/**",))
+TASK_CHANGES = ["src/a.py", "docs/x.md"]
+"""What the user's task changed: code and docs."""
+
+
+class CountedTrees:
+    """A workspace whose tree is ``t0``, ``t1`` and so on, a new one each time it's told."""
+
+    def __init__(self) -> None:
+        self.told = 0
+
+    async def __call__(self, root: str) -> object:
+        tree = f"t{self.told}"
+        self.told += 1
+        return tree
+
+
+class ChangesSinceStart(FakeChangedPaths):
+    """Reports :data:`TASK_CHANGES` changed since ``t0``, where the user's task started, and
+    only ``src/a.py`` since any later tree, as a fix edits only the code."""
+
+    def __init__(self) -> None:
+        super().__init__(None)
+
+    async def __call__(self, root: str, before: str, after: str) -> list[str] | None:
+        self.asked.append((root, before, after))
+        return TASK_CHANGES if before == "t0" else ["src/a.py"]
+
+
+async def claims_done(call: Call) -> TurnEndReason:
+    """Fetches the task and claims it done once."""
+    await call("get_task")
+    await call("complete_task", summary="done")
+    return "completed"
+
+
+def path_session(steps: Steps, changed: FakeChangedPaths, *scripts: Script) -> WorkspaceHost:
+    """A session checking with :data:`LINT`, :data:`DOCS` and :data:`OTHER`, run by ``steps``,
+    telling what changed by ``changed``, whose agents play ``scripts``, each fixing a failure
+    once."""
+    verification = Verification(steps, CountedTrees(), changed_paths=changed)
+    session, _, _ = session_for(
+        *scripts,
+        verification=Checking((LINT, DOCS, OTHER), verification),
+        limits=Limits(max_attempts=1),
+    )
+    return session
+
+
+async def test_a_fix_touching_only_code_runs_the_docs_step_its_task_never_ran() -> None:
+    steps = Steps(False, False, True, True)
+    changed = ChangesSinceStart()
+    session = path_session(steps, changed, keeps_claiming, claims_done)
+    events = await asyncio.wait_for(run(session), 5)
+
+    # The task fails Lint twice, so Docs never runs, then its fix runs both, but not Other.
+    assert steps.runs == ["Lint", "Lint", "Lint", "Docs"]
+    assert {before for _, before, _ in changed.asked} == {"t0"}
+    assert [t.status for t in board(events)] == ["completed", "completed"]
+
+
+async def test_a_fix_of_a_fix_diffs_from_the_start_of_the_users_task() -> None:
+    steps = Steps(False, False, False, False, True, True)
+    changed = ChangesSinceStart()
+    session = path_session(steps, changed, keeps_claiming, keeps_claiming, claims_done)
+    events = await asyncio.wait_for(run(session), 5)
+
+    assert steps.runs == ["Lint"] * 5 + ["Docs"]
+    assert {before for _, before, _ in changed.asked} == {"t0"}
+    first, fix, fix_of_fix = board(events)
+    assert (fix.fixes, fix_of_fix.fixes) == (first.id, fix.id)
+    assert fix_of_fix.status == "completed"
+
+
+async def test_a_plain_task_touching_only_code_runs_lint_and_not_docs() -> None:
+    steps = Steps(True)
+    session = path_session(steps, FakeChangedPaths(["src/a.py"]), claims_done)
+    events = await asyncio.wait_for(run(session), 5)
+
+    assert steps.runs == ["Lint"]
+    assert [t.status for t in board(events)] == ["completed"]

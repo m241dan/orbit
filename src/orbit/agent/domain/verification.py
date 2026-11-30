@@ -210,24 +210,46 @@ def pick_steps_for_changes(
     )
 
 
+@dataclass(frozen=True)
+class FixTarget:
+    """What a fix task fixes: the ``step`` it was queued for, and ``start``, the tree the first
+    task in its chain of fixes, the user's own, started from, as the workspace fingerprints it;
+    ``None`` when that couldn't be told."""
+
+    step: str
+    start: object
+
+
 class FallbackFixes:
-    """The fixes queued for each step, per task, counted along each chain of fixes.
+    """The fixes queued for each step, per task, counted along each chain of fixes, and what
+    each fix fixes.
 
     Tasks the user queued have none. A fix inherits the counts of the task it fixes, plus
-    one for the step it fixes, so a chain's attempts at each step are counted separately.
+    one for the step it fixes, so a chain's attempts at each step are counted separately. It
+    inherits the start of that task's chain too, so a fix of a fix still starts where the
+    user's task did.
     """
 
     def __init__(self) -> None:
         self._made: dict[str, dict[str, int]] = {}
+        self._targets: dict[str, FixTarget] = {}
 
     def exhausted(self, task_id: str, step: str, limit: int) -> bool:
         """Whether the chain leading to task ``task_id`` has queued ``limit`` fixes for ``step``."""
         return self._made.get(task_id, {}).get(step, 0) >= limit
 
-    def record(self, fix_id: str, task_id: str, step: str) -> None:
-        """Task ``fix_id`` was queued to fix ``step`` after task ``task_id``."""
+    def record(self, fix_id: str, task_id: str, step: str, start: object) -> None:
+        """Task ``fix_id`` was queued to fix ``step`` after task ``task_id``, which started from
+        the tree ``start``: its chain starts where ``task_id``'s did, if that's a fix recorded
+        here, else at ``start``."""
         made = self._made.get(task_id, {})
         self._made[fix_id] = {**made, step: made.get(step, 0) + 1}
+        fixed = self._targets.get(task_id)
+        self._targets[fix_id] = FixTarget(step, start if fixed is None else fixed.start)
+
+    def find_target(self, task_id: str) -> FixTarget | None:
+        """What task ``task_id`` fixes, if it's a fix recorded here."""
+        return self._targets.get(task_id)
 
 
 def trim_output(output: str) -> str:

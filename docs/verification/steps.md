@@ -65,9 +65,13 @@ paths = ["src/**", "tests/**", "pyproject.toml"]
 ```
 
 The steps picked still run in the order listed, stopping at the first failure. When orbit can't
-tell what a task changed (outside a git work tree, or git failed), every step runs. A fix task
-runs the step it fixes, whatever its `paths`, besides those its changes call for; when orbit
-doesn't remember which step that is, as after a restart, every step runs. A glob no git path can
+tell what a task changed (outside a git work tree, or git failed), every step runs. A fix task's
+steps are picked by what changed since the user's task at the start of its chain of fixes began,
+not just by the fix's own edits, since passing the fix lands that task's work too: a step the
+task's changes called for but that never ran, because an earlier one failed, runs for the fix. A
+fix of a fix diffs from the same start. A fix also runs the step it fixes, whatever its `paths`.
+Orbit records both, the step and the start, as it queues the fix; when it doesn't know them, as
+after a restart or without a way to tell the tree's state, every step runs. A glob no git path can
 match, such as `src/` or `./src/**`, is refused at load, naming the step (`step 2 (Unit tests)
 paths: "src/" can never match a git path, …`). `paths` only narrows a task's verification: the
 startup check, a set's run and an agent's `run_check` run their steps whatever their `paths`.

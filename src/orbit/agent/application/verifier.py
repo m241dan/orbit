@@ -21,6 +21,7 @@ from orbit.agent.application.task_trace import (
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.verification import (
     MAX_FALLBACK_FIXES,
+    FixTarget,
     StepProgress,
     StepsPicked,
     VerificationStep,
@@ -99,8 +100,9 @@ class Verifier:
     """Runs the task ``checks``, as their owner tells them when a verification starts, on
     ``tasks`` as ``verification`` says, in the coder's ``tree`` if any, publishing their progress
     as it goes; a verification already going finishes with the checks it started with. Of the
-    checks, a task runs those its changes call for, and a fix task the step the task it fixes
-    failed at besides, remembered from that task's verification. A task's
+    checks, a task runs those its changes call for; a fix task, those the changes since the
+    start of its chain of fixes call for, and the step it fixes besides, as its caller tells
+    them. A task's
     verification is recorded on the current span, its result and each step's, and each step run
     for an agent's call is timed as a child of the call's span, with :attr:`telemetry`.
     :attr:`steps_changed` is told whenever the checks change."""
@@ -120,8 +122,6 @@ class Verifier:
         self._board = tasks.board
         self._publish = publish
         self._tree = tree
-        # The step each task's latest verification failed at, while it fails: what a fix fixes.
-        self._failed_steps: dict[str, str] = {}
         self.telemetry: Telemetry = _NO_TELEMETRY
         # Called once the steps changed, as a reloaded config sets them, and are reported.
         self.steps_changed: Callable[[], None] = _unwatched
@@ -160,18 +160,27 @@ class Verifier:
         return await self.fingerprint(root)
 
     async def check(
-        self, task_id: str, before: object, root: str, request: Span | None = None
+        self,
+        task_id: str,
+        before: object,
+        root: str,
+        request: Span | None = None,
+        fixing: FixTarget | None = None,
     ) -> Failure | None:
         """Verify task ``task_id`` at ``root``, unless there's nothing to verify; returns the
         first failure.
 
-        ``before`` is what :meth:`state_before` returned when the task started, and ``request``
-        the span of the agent's call it's verified for, if any.
+        ``before`` is what :meth:`state_before` returned when the task started, ``request``
+        the span of the agent's call it's verified for, if any, and ``fixing`` what the task
+        fixes, if it's a fix whose target is known: a fix without one runs every step, and a
+        task that's no fix ignores it.
         """
         state = self._board.get(task_id)
         configured = self._checks()
         after = None if before is None else await self.fingerprint(root)
-        steps = await self._pick_steps(configured, state.fixes, root, (before, after))
+        target = None if state.fixes is None else fixing
+        trees = _choose_trees(state.fixes, target, (before, after))
+        steps = await self._pick_steps(configured, root, trees, target)
         reason = skip_reason(
             state.task,
             before,
@@ -187,25 +196,20 @@ class Verifier:
             return None
         await self._tasks.change_task(task_id, lambda board: board.set_status(task_id, "verifying"))
         failure = await self._tidily(self._verify(task_id, steps, root, self._runner(request)))
-        self._note_failure(task_id, failure)
         record_result(failure)
         return failure
 
     async def _pick_steps(
         self,
         configured: tuple[VerificationStep, ...],
-        fixes: str | None,
         root: str,
         trees: tuple[object, object],
+        fixing: FixTarget | None,
     ) -> tuple[VerificationStep, ...]:
-        """Those of the ``configured`` checks that verify a task at ``root``, fixing the task
-        ``fixes``, if any, whose working tree was ``trees`` before and after: every one for a fix
-        of a task whose failed step isn't remembered."""
-        fixing = None if fixes is None else self._failed_steps.get(fixes)
-        if fixes is not None and fixing is None:
-            return configured
+        """Those of the ``configured`` checks that verify the changes at ``root`` between the
+        trees ``trees``, with the step ``fixing`` fixes, if any."""
         changed = await self._changed(configured, root, trees)
-        return pick_steps_for_changes(configured, changed, fixing)
+        return pick_steps_for_changes(configured, changed, None if fixing is None else fixing.step)
 
     async def _changed(
         self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[object, object]
@@ -219,15 +223,6 @@ class Verifier:
         if not isinstance(before, str) or not isinstance(after, str):
             return None
         return await changed_paths(root, before, after)
-
-    def _note_failure(self, task_id: str, failure: Failure | None) -> None:
-        """Remember the step task ``task_id`` failed at, for a fix of it, or forget it once
-        it passes."""
-        if failure is None:
-            self._failed_steps.pop(task_id, None)
-            return
-        step, _ = failure
-        self._failed_steps[task_id] = step.name
 
     async def run_one(
         self, step: VerificationStep, root: str, request: Span | None = None
@@ -305,6 +300,19 @@ class Verifier:
                 )
 
         return await first_failure(steps, run_step, root, on_step)
+
+
+def _choose_trees(
+    fixes: str | None, fixing: FixTarget | None, trees: tuple[object, object]
+) -> tuple[object, object]:
+    """The trees whose difference picks the steps of a task whose own trees were ``trees``
+    before and after: those, or for a fix of task ``fixes``, the start of its chain of fixes,
+    ``fixing``'s, and its own end, so the work it lands is checked whole. A fix whose start
+    isn't known has none, so every step runs."""
+    if fixes is None:
+        return trees
+    _, after = trees
+    return (None if fixing is None else fixing.start), after
 
 
 def _classify_picked(

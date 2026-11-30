@@ -570,10 +570,11 @@ class WorkLane:
         verifier = self._verifier
         before = await verifier.state_before(task, root)
         with self._tracing.run() as run:
-            agent = AgentRun(task_id, self._tasks, verifier, self._desk)
+            fixing = self._fallbacks.find_target(task_id)
+            agent = AgentRun(task_id, self._tasks, verifier, self._desk, fixing)
             outcome = await self._agent.run_alone(agent.run(before, root, run))
             self._heard_from(task.role, outcome)
-            return await self._settle(task_id, outcome, root)
+            return await self._settle(task_id, outcome, root, before)
 
     def _heard_from(self, role: str, outcome: Outcome) -> None:
         """Forget the outage of ``role``'s runtime, if the session has that role, once an agent
@@ -590,15 +591,15 @@ class WorkLane:
         or the session has no such role, whose task fails without an agent."""
         return runtime_stop(self._desk.agents, role, outcome)
 
-    async def _settle(self, task_id: str, outcome: Outcome, root: str) -> Outcome:
-        """What task ``task_id``'s run ending in ``outcome`` at ``root`` comes to: its completed
-        work lands, and a fallback queues a fix. The user's stop doesn't reach this, as it
-        cancels only the agent's run."""
+    async def _settle(self, task_id: str, outcome: Outcome, root: str, before: object) -> Outcome:
+        """What task ``task_id``'s run ending in ``outcome`` at ``root``, where the tree was
+        ``before`` as it started, comes to: its completed work lands, and a fallback queues a
+        fix. The user's stop doesn't reach this, as it cancels only the agent's run."""
         verifier = self._verifier
         if outcome.status == "completed":
             outcome = await self._land(task_id, outcome, root)
         if outcome.failure is not None and outcome.status == "unverified":
-            await self._queue_fix(verifier, task_id, outcome.failure)
+            await self._queue_fix(verifier, task_id, outcome.failure, before)
         return outcome
 
     async def _use_checks(self, checks: ConfiguredChecks, tree: CoderTree) -> None:
@@ -886,23 +887,30 @@ class WorkLane:
             return True
         return await tree.holds_work()
 
-    async def _queue_fix(self, verifier: Verifier, task_id: str, failure: Failure) -> None:
-        """Add a task fixing ``failure``'s step right after ``task_id``, unless its attempts
-        ran out."""
+    async def _queue_fix(
+        self, verifier: Verifier, task_id: str, failure: Failure, before: object
+    ) -> None:
+        """Add a task fixing ``failure``'s step right after ``task_id``, which started from the
+        tree ``before``, unless its attempts ran out. The fix's steps are picked by the changes
+        since its chain of fixes started: ``before``, unless ``task_id`` is a fix itself, whose
+        chain started earlier."""
         step, output = failure
         limit = verifier.verification.fallback_fixes
         if self._fallbacks.exhausted(task_id, step.name, limit):
             message = f"Verification step {step.name!r} still fails after {limit} fix attempts."
             await self._publish(ErrorOccurred(code=CHECKS_EXHAUSTED, message=message))
             return
-        failed = self._board.get(task_id).task
+        failed = self._board.get(task_id)
         fix = TaskSpec(
-            prompt=fix_prompt(step, output), settings=failed.settings, skills=failed.skills
+            prompt=fix_prompt(step, output),
+            settings=failed.task.settings,
+            skills=failed.task.skills,
         )
+        start = before if failed.fixes is None else None
 
         def add(board: TaskBoard) -> None:
             fix_id = board.add(fix, fixes=task_id)
-            self._fallbacks.record(fix_id, task_id, step.name)
+            self._fallbacks.record(fix_id, task_id, step.name, start)
             if self._review is not None:
                 self._review.joined(fix_id)
 
