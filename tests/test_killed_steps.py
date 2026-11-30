@@ -109,6 +109,28 @@ async def test_a_step_killed_every_time_fails_the_task_with_no_fix() -> None:
     assert replies[0].startswith(f"{UNIT_TESTS_KILLED}; the task is marked failed")
 
 
+async def test_a_recheck_killed_every_time_after_a_failure_queues_no_stale_fix() -> None:
+    steps = Steps(True, False, True, KILLED, KILLED, KILLED)
+    replies: list[str] = []
+
+    async def claims_twice(call: Call) -> TurnEndReason:
+        await call("get_task")
+        replies.append((await call("complete_task", summary="done")).text)
+        replies.append((await call("complete_task", summary="fixed")).text)
+        return "completed"
+
+    session, _, launcher = session_for(claims_twice, verification=checked(steps))
+
+    events = await asyncio.wait_for(run(session), 5)
+    await session.close()
+
+    assert steps.runs == ["Lint", "Unit tests", "Lint"] + ["Unit tests"] * 3
+    [task] = board(events)
+    assert (task.status, task.reason) == ("unverified", UNIT_TESTS_KILLED)
+    assert len(launcher.launches) == 1
+    assert replies[1].startswith(f"{UNIT_TESTS_KILLED}; the task is marked failed")
+
+
 def claims_done_noting(replies: list[str]) -> Script:
     """An agent that claims its task done, noting orbit's replies in ``replies``."""
 
