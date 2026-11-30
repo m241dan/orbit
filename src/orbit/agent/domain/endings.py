@@ -5,12 +5,31 @@ Work that timed out ends with an error code and message instead, saying whether 
 ran out.
 """
 
+from dataclasses import dataclass
+from typing import Literal
+
 from orbit.agent.domain.agent_task import Phase
 from orbit.agent.domain.verification import Killed, VerificationStep, failure_reason
 from orbit.protocol import AGENT_FAILED, TIMED_OUT, TaskStatus, extract_title
 
 Ending = tuple[str, str]
 """Why a task ended: the reason in a line, and its detail in full."""
+
+Recheck = Literal["first_run", "after_rebase"]
+"""Which run of the checks ended a task unverified: its agent's, or the recheck of its work
+after a rebase."""
+
+
+@dataclass(frozen=True)
+class UnverifiedEnding:
+    """Why a task ended unverified, in a line (``reason``) and in full (``detail``), and the
+    failure it ``carries`` for a fix: none for a step the system killed, as a fix can't mend the
+    machine."""
+
+    reason: str
+    detail: str
+    carries: tuple[VerificationStep, str] | None
+
 
 STOPPED_BY_YOU = "Stopped by you"
 """Why a task the user stopped, with ctrl+s or by cancelling its agent, is cancelled."""
@@ -110,11 +129,22 @@ def task_ending(
     return status, run_ending(status, phase, given_up, failed)
 
 
+def end_unverified(
+    failure: tuple[VerificationStep, str] | Killed, recheck: Recheck
+) -> UnverifiedEnding:
+    """Why a task ended unverified for ``failure`` in the ``recheck`` it came from: a killed step
+    ends it with its reason and nothing for a fix, a failed step with what failed, carried for a
+    fix."""
+    if isinstance(failure, Killed):
+        return UnverifiedEnding(failure.reason, "", None)
+    reason, detail = failure_reason(*failure, rebased=recheck == "after_rebase")
+    return UnverifiedEnding(reason, detail, failure)
+
+
 def _explain_failure(failure: tuple[VerificationStep, str] | Killed) -> Ending:
     """Why a task ended unverified for ``failure``: a step failed, or was killed."""
-    if isinstance(failure, Killed):
-        return failure.reason, ""
-    return failure_reason(*failure)
+    ending = end_unverified(failure, "first_run")
+    return ending.reason, ending.detail
 
 
 def _headed(heading: str, text: str) -> str:

@@ -5,7 +5,10 @@ import pytest
 from orbit.agent.domain.endings import (
     BUG,
     STATUSES,
+    Recheck,
+    UnverifiedEnding,
     bug,
+    end_unverified,
     error,
     gave_up,
     out_of_time,
@@ -13,7 +16,13 @@ from orbit.agent.domain.endings import (
     task_ending,
     timeout_ending,
 )
-from orbit.agent.domain.verification import VerificationStep, failure_reason
+from orbit.agent.domain.verification import (
+    Killed,
+    VerificationStep,
+    describe_kill,
+    failure_reason,
+    failure_report,
+)
 from orbit.protocol import AGENT_FAILED, TIMED_OUT
 
 
@@ -79,6 +88,36 @@ def test_a_fallback_after_a_failure_ends_unverified_for_that_step() -> None:
 
 def test_a_fallback_without_a_failure_ends_unverified_with_no_reason() -> None:
     assert task_ending("fallback", None, "", None) == ("unverified", ("", ""))
+
+
+LINT = VerificationStep("Lint", ("ruff", "check"))
+
+
+@pytest.mark.parametrize(
+    ("failure", "recheck", "expected"),
+    [
+        (Killed(LINT), "first_run", UnverifiedEnding(describe_kill(LINT), "", None)),
+        (Killed(LINT), "after_rebase", UnverifiedEnding(describe_kill(LINT), "", None)),
+        (
+            (LINT, "E501"),
+            "first_run",
+            UnverifiedEnding("Lint failed", failure_report(LINT, "E501"), (LINT, "E501")),
+        ),
+        (
+            (LINT, "E501"),
+            "after_rebase",
+            UnverifiedEnding(
+                "Lint failed after rebasing", failure_report(LINT, "E501"), (LINT, "E501")
+            ),
+        ),
+    ],
+)
+def test_an_unverified_ending_carries_a_failure_for_a_fix_but_not_a_kill(
+    failure: tuple[VerificationStep, str] | Killed,
+    recheck: Recheck,
+    expected: UnverifiedEnding,
+) -> None:
+    assert end_unverified(failure, recheck) == expected
 
 
 def test_other_phases_end_as_their_run_ended() -> None:

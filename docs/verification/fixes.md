@@ -22,7 +22,8 @@ A step the system killed, as the OOM killer does, isn't a failure of the code: i
 the agent, but runs again, up to twice, once no other check runs; killed every time, the task
 fails with `<step> was killed, likely out of memory` and no fix task is queued, nor does the
 startup check or a set's run raise its triggers for it (see
-[Verification steps](steps.md#steps-the-system-killed)).
+[Verification steps](steps.md#steps-the-system-killed)). The Domain's `end_unverified` decides
+that ending once, for an agent's checks and for the recheck after a rebase alike.
 
 ## Falling back
 

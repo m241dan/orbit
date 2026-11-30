@@ -60,6 +60,7 @@ from orbit.agent.domain.commits import commit_message
 from orbit.agent.domain.endings import (
     STOPPED_BY_YOU,
     WORK_GONE,
+    end_unverified,
     gave_up,
 )
 from orbit.agent.domain.merge_holds import holding_sets
@@ -70,7 +71,6 @@ from orbit.agent.domain.verification import (
     CheckSet,
     FallbackFixes,
     Killed,
-    failure_reason,
     fix_prompt,
 )
 from orbit.execution.cancelling import stop, waited_out
@@ -961,10 +961,8 @@ def _fail_rebased(failure: Failure | Killed) -> Outcome:
     """How a task whose work failed its recheck after a rebase, with ``failure``, ends: a
     step's failure falls back to a fix, while a step the system killed every time fails the
     task with no fix."""
-    if isinstance(failure, Killed):
-        return Outcome("unverified", reason=failure.reason)
-    reason, detail = failure_reason(*failure, rebased=True)
-    return Outcome("unverified", failure, reason=reason, detail=detail)
+    ending = end_unverified(failure, "after_rebase")
+    return Outcome("unverified", ending.carries, reason=ending.reason, detail=ending.detail)
 
 
 def _message(state: TaskState, outcome: Outcome) -> str:
