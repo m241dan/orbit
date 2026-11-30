@@ -107,7 +107,8 @@ files (but for a fix task, whose passing completes the task it fixes, so it's al
 for an agent that stopped without changing anything since its last failed check (that one falls
 back instead; see [Fixing failed checks](fixes.md)). Orbit compares the content of the files git
 sees (tracked, plus untracked ones that aren't ignored), not their sizes and modification times: it
-writes the working tree as a git tree through a temporary copy of the index, leaving the
+writes the working tree as a git tree through a temporary copy of the index, made with the
+index's timestamps so git rehashes the same entries it would for the index itself, leaving the
 repository's own index untouched, and compares the trees' ids. So a file rewritten with the same
 content is no change, while a changed byte, a changed mode, a new file or a deleted one is. Outside
 a git work tree, or when git fails, it can't tell, so it verifies. It's skipped too when task

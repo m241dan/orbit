@@ -67,10 +67,12 @@ async def list_changed_paths(root: Path | str, before: str, after: str) -> list[
 
 
 def _copy_index(source: Path, target: Path) -> bool:
-    """Copy the index ``source`` to ``target``, leaving ``target`` absent when there's no
-    index yet; returns whether it could be read."""
+    """Copy the index ``source`` to ``target`` with its timestamps, leaving ``target`` absent
+    when there's no index yet; returns whether it could be read."""
     try:
-        shutil.copyfile(source, target)
+        # Git trusts an entry's stat only when it's older than the index file, so the copy keeps
+        # the index's mtime for racily clean entries to be hashed again, as they would be.
+        shutil.copy2(source, target)
     except FileNotFoundError:
         return True
     except OSError:
