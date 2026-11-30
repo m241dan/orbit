@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent.application.agent_trace import PROCESS_SPAN, AgentProcess
+from orbit.agent.application.agent_trace import AgentProcess
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import AgentLaunch, Reply
 from orbit.agent.application.skill_delivery import SkillDelivery
@@ -31,6 +31,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -317,7 +318,7 @@ async def test_the_process_records_the_skills_delivered_and_each_file_read_once_
     await coder_launch(
         reads, skill_library=LIBRARY, skill_mappings=CODE, telemetry=traced.telemetry
     )
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.agent.skills"] == ("code-style", "security", "python")
     assert attributes(process)["orbit.agent.skill_files"] == (
         "code-style/testing.md",
@@ -345,7 +346,7 @@ async def test_the_process_of_a_task_naming_skills_records_those_delivered() -> 
     await coder_launch(
         task=CHOSEN, skill_library=LIBRARY, skill_mappings=MAPPED, telemetry=traced.telemetry
     )
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.agent.skills"] == (
         "code-style",
         "security",
@@ -358,7 +359,7 @@ async def test_the_process_of_a_task_naming_skills_records_those_delivered() -> 
 async def test_a_process_given_no_skills_and_reading_none_records_none() -> None:
     traced = Traced()
     await coder_launch(telemetry=traced.telemetry)
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.agent.skills"] == ()
     assert attributes(process)["orbit.agent.skill_files"] == ()
 
@@ -375,7 +376,7 @@ async def test_a_planner_turns_process_records_its_skills_and_the_files_it_read(
     launcher.planner_turns = [turn]
     await plan(session, "Plan.")
     await session.close()
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.agent.skills"] == ("code-style", "python")
     assert attributes(process)["orbit.agent.skill_files"] == ("python/testing.md",)
 
@@ -521,10 +522,10 @@ async def test_read_skill_reads_the_skills_the_role_has_at_the_call() -> None:
 
 async def test_reads_are_noted_on_the_agents_process_each_once_and_refusals_are_not() -> None:
     traced = Traced()
-    process = AgentProcess(traced.telemetry.start(PROCESS_SPAN), traced.telemetry, {})
+    process = AgentProcess(traced.telemetry.start(SpanName.AGENT_PROCESS), traced.telemetry, {})
     read_skill = delivering(process).tool(lambda: ROLES[CODER], "agent-1")
     for name, path in (("python", "testing.md"), ("python", "testing.md"), ("cpp", "SKILL.md")):
         await read_skill({"skill": name, "file": path})
     process.end()
-    [span] = traced.spans(PROCESS_SPAN)
+    [span] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(span)["orbit.agent.skill_files"] == ("python/testing.md",)

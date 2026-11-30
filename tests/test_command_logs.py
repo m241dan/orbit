@@ -13,7 +13,6 @@ from opentelemetry.trace import StatusCode
 from orbit.agent import ControlPlane, HostParts, PlaneParts, WorkspaceHost
 from orbit.agent.application.command_trace import (
     ACCEPTED,
-    COMMAND_SPAN,
     CommandOutcome,
     CommandScope,
     RefusedOutcome,
@@ -21,7 +20,6 @@ from orbit.agent.application.command_trace import (
     record_outcome,
 )
 from orbit.agent.application.content_trace import (
-    COMMAND_RECORD,
     decide_command_severity,
     describe_command,
     record_command,
@@ -37,6 +35,7 @@ from orbit.protocol import (
     RemoveTask,
     TaskSpec,
 )
+from orbit.tracing import RecordName, SpanName
 from tests.agent_fakes import (
     ATTACH_ID,
     COMMAND_ID,
@@ -76,7 +75,9 @@ def _attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
 def _record(traced: Traced, kind: str) -> ReadableLogRecord:
     """The one ``orbit.command`` record of a command of type ``kind``."""
     [record] = [
-        r for r in traced.records(COMMAND_RECORD) if _attributes(r)["orbit.command.type"] == kind
+        r
+        for r in traced.records(RecordName.COMMAND)
+        if _attributes(r)["orbit.command.type"] == kind
     ]
     return record
 
@@ -84,7 +85,9 @@ def _record(traced: Traced, kind: str) -> ReadableLogRecord:
 def _span(traced: Traced, kind: str) -> ReadableSpan:
     """The one command span of a command of type ``kind``."""
     [span] = [
-        s for s in traced.spans(COMMAND_SPAN) if (s.attributes or {})["orbit.command.type"] == kind
+        s
+        for s in traced.spans(SpanName.COMMAND)
+        if (s.attributes or {})["orbit.command.type"] == kind
     ]
     return span
 
@@ -135,7 +138,7 @@ def _trace_outcome(
     with command_span(traced.telemetry, ACCEPT, scope) as span:
         record_outcome(span, outcome, failure)
         record_command(traced.telemetry, ACCEPT, scope, outcome, span)
-    [record] = traced.records(COMMAND_RECORD)
+    [record] = traced.records(RecordName.COMMAND)
     return _span(traced, "accept_task"), _attributes(record)
 
 

@@ -58,7 +58,6 @@ from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
 from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
 from orbit.agent.application.review_trace import Queued, ReviewTally, ReviewTracing
 from orbit.agent.application.snapshots import snapshot_of
-from orbit.agent.application.task_trace import FINDINGS_FIXED, FINDINGS_GIVEN_UP
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
     ReviewRound,
@@ -165,11 +164,11 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
-from orbit.tracing import Span, SpanEventName, current_span
+from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
 _ENDED_FINDINGS: Mapping[TaskEnding, str] = {
-    "fixed": FINDINGS_FIXED,
-    "given_up": FINDINGS_GIVEN_UP,
+    "fixed": AttributeKey.FINDINGS_FIXED,
+    "given_up": AttributeKey.FINDINGS_GIVEN_UP,
 }
 """The attribute of a filed task's span counting its findings, by what its end made of them."""
 

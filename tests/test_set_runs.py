@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent.application.agent_trace import STEP_SPAN
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.ports import (
     StepFailed,
@@ -20,7 +19,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite, cancelled_note
-from orbit.agent.application.set_trace import SET_SPAN, SetTracing
+from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
@@ -41,6 +40,7 @@ from orbit.protocol import (
     StepStatus,
     VerificationChanged,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import FakeTree, Steps, settled
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -203,7 +203,7 @@ async def test_a_step_killed_every_time_raises_no_set_finished_for_a_listening_t
     assert runs.notices()[-1] == set_failed_note("slow", MUTATION.name, reason)
     assert runs.runs.failures == {"slow": (MUTATION, reason)}
     assert runs.runs.panel == shown("failed", "pending", output=reason)
-    [span] = traced.spans(SET_SPAN)
+    [span] = traced.spans(SpanName.CHECK_SET)
     assert attributes(span)["orbit.verify.result"] == "killed"
     assert attributes(span)["orbit.verify.failed_step"] == MUTATION.name
 
@@ -637,7 +637,7 @@ def children(traced: Traced, parent: ReadableSpan) -> list[str]:
     assert parent.context is not None
     steps = [
         span
-        for span in traced.spans(STEP_SPAN)
+        for span in traced.spans(SpanName.VERIFY_STEP)
         if span.parent is not None and span.parent.span_id == parent.context.span_id
     ]
     ordered = sorted(steps, key=lambda span: span.start_time or 0)
@@ -650,7 +650,7 @@ async def test_a_run_is_a_root_span_naming_its_set_with_each_step_a_child() -> N
     runs.runs.run("slow", "slow")
     await runs.ended()
 
-    [span] = traced.spans(SET_SPAN)
+    [span] = traced.spans(SpanName.CHECK_SET)
     assert span.parent is None
     assert attributes(span) == {
         "orbit.workspace.id": "ws",
@@ -669,7 +669,7 @@ async def test_a_run_cancelled_is_traced_as_cancelled() -> None:
     await eventually(lambda: steps.runs)
     await runs.runs.stop()
 
-    [span] = traced.spans(SET_SPAN)
+    [span] = traced.spans(SpanName.CHECK_SET)
     assert attributes(span)["orbit.verify.result"] == "cancelled"
     assert "orbit.verify.failed_step" not in attributes(span)
 

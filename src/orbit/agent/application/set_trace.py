@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.ports import StepRunner
-from orbit.agent.application.task_trace import VERIFY_RESULT
 from orbit.tracing import (
     AttributeKey,
     AttributeValue,
@@ -24,10 +23,6 @@ from orbit.tracing import (
     current_span,
     no_span,
 )
-
-SET_SPAN = SpanName.CHECK_SET
-
-VERIFY_SET = AttributeKey.VERIFY_SET
 
 
 @dataclass(frozen=True)
@@ -45,13 +40,13 @@ class SetTracing:
         is recorded on it."""
         attributes: dict[str, AttributeValue] = {
             AttributeKey.WORKSPACE_ID: self.workspace,
-            VERIFY_SET: name,
+            AttributeKey.VERIFY_SET: name,
         }
-        with no_span(), self.telemetry.span(SET_SPAN, attributes) as span:
+        with no_span(), self.telemetry.span(SpanName.CHECK_SET, attributes) as span:
             try:
                 yield span
             except asyncio.CancelledError:
-                span.set_attributes({VERIFY_RESULT: "cancelled"})
+                span.set_attributes({AttributeKey.VERIFY_RESULT: "cancelled"})
                 raise
 
     def steps(self, run_step: StepRunner) -> StepRunner:

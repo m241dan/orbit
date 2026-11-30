@@ -5,13 +5,12 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import CoderTree, Merge
-from orbit.agent.application.task_trace import MERGE_CONFLICT_EVENT, MERGE_RESULT
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.merge_holds import stacked_commits
 from orbit.agent.domain.verification import Killed
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import MergeResult, TaskMerged
-from orbit.tracing import current_span
+from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 # Times the work is rebased onto a base that keeps moving before orbit stops trying.
 MAX_REBASES = 3
@@ -189,6 +188,6 @@ class Lander:
 def _record_merge(merge: Merge) -> None:
     """Record what came of ``merge`` on the current span, and a conflict as an event."""
     span = current_span()
-    span.set_attributes({MERGE_RESULT: merge.result})
+    span.set_attributes({AttributeKey.MERGE_RESULT: merge.result})
     if merge.result == "conflict":
-        span.event(MERGE_CONFLICT_EVENT)
+        span.event(SpanEventName.MERGE_CONFLICT)

@@ -10,7 +10,6 @@ from typing import Any
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.application.task_trace import TASK_SPAN
 from orbit.agent.domain.reviews import KnowledgeCount, ReviewLimits, SuperReviewCount
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import (
@@ -26,7 +25,7 @@ from orbit.protocol import (
     FireTrigger,
     TaskState,
 )
-from orbit.tracing import SpanEventName
+from orbit.tracing import SpanEventName, SpanName
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     FakeTree,
@@ -262,7 +261,7 @@ async def test_a_bundle_git_fails_to_read_queues_the_review_and_goes_on_the_span
     assert review.task.prompt == "Knowledge review of the docs bundle at c1"
     noted = [
         (event.name, dict(event.attributes or {}))
-        for span in traced.spans(TASK_SPAN)
+        for span in traced.spans(SpanName.TASK)
         for event in span.events
         if event.name == SpanEventName.TRIGGER_BUNDLE_UNREAD
     ]

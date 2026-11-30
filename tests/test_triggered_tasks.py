@@ -10,8 +10,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.lanes import OPEN_GATE
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
-from orbit.agent.application.review_trace import REVIEW_SPAN
-from orbit.agent.application.task_trace import TASK_SPAN
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.reviews import (
@@ -23,7 +21,7 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import CODER, REVIEWER, AgentStarted, Event, TaskSpec, TaskState
-from orbit.tracing import NoSpan
+from orbit.tracing import NoSpan, SpanName
 from tests.agent_fakes import (
     TRIGGERS,
     FakeTree,
@@ -123,10 +121,10 @@ async def test_triggered_tasks_spans_name_their_triggers() -> None:
     await ran("Add a flag.", reviewers=3, triggers=triggers, telemetry=traced.telemetry)
     tasks = {
         named(span, "orbit.task.title"): named(span, "orbit.trigger")
-        for span in traced.spans(TASK_SPAN)
+        for span in traced.spans(SpanName.TASK)
     }
     assert tasks == {"Add a flag.": "manual", "Tidy up": "tidy"}
-    reviews = sorted(named(span, "orbit.trigger") for span in traced.spans(REVIEW_SPAN))
+    reviews = sorted(named(span, "orbit.trigger") for span in traced.spans(SpanName.REVIEW))
     assert reviews == ["look", "look", "review"]
 
 

@@ -14,7 +14,7 @@ from orbit.agent.application.consultations import note_held
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner_seat import SeatHooks
-from orbit.agent.application.planner_trace import TURN_SPAN, PlannerTracing
+from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import Reply, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.approvals import EXPIRY
@@ -39,6 +39,7 @@ from orbit.protocol import (
     TurnEndReason,
     TurnFinished,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -268,7 +269,9 @@ async def test_one_expired_links_its_reply_turn_to_the_asking_turn() -> None:
     await seats.stop_turns(final=True)
     await seats.close()
 
-    asking, *_, expired = sorted(traced.spans(TURN_SPAN), key=lambda span: span.start_time or 0)
+    asking, *_, expired = sorted(
+        traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0
+    )
     assert expired.parent is None and asking.context is not None
     assert [link.context.span_id for link in expired.links] == [asking.context.span_id]
 

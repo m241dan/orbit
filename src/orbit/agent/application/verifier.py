@@ -19,11 +19,6 @@ from orbit.agent.application.ports import (
     StepRunner,
     Workspace,
 )
-from orbit.agent.application.task_trace import (
-    VERIFY_FAILED_STEP,
-    VERIFY_RESULT,
-    VERIFY_STEP_EVENT,
-)
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
@@ -53,7 +48,15 @@ from orbit.protocol import (
     VerificationSkipped,
     VerificationStarted,
 )
-from orbit.tracing import Attributes, NoTelemetry, Span, Telemetry, current_span
+from orbit.tracing import (
+    AttributeKey,
+    Attributes,
+    NoTelemetry,
+    Span,
+    SpanEventName,
+    Telemetry,
+    current_span,
+)
 
 T = TypeVar("T")
 
@@ -270,7 +273,7 @@ class Verifier:
             self._progress = self._progress.skip()
             await self.publish_steps()
             await self._publish(VerificationSkipped(task_id=task_id, reason=reason))
-            current_span().set_attributes({VERIFY_RESULT: "skipped"})
+            current_span().set_attributes({AttributeKey.VERIFY_RESULT: "skipped"})
             return None
         await self._tasks.change_task(task_id, lambda board: board.set_status(task_id, "verifying"))
         runner = self._runner(request)
@@ -403,16 +406,18 @@ def _record_step(name: str, result: StepReport, started: float) -> None:
     ``result``."""
     duration_ms = (time.monotonic() - started) * 1000
     attributes: Attributes = {"name": name, "result": result, "duration_ms": duration_ms}
-    current_span().event(VERIFY_STEP_EVENT, attributes)
+    current_span().event(SpanEventName.VERIFY_STEP, attributes)
 
 
 def record_result(failure: Failure | Killed | None) -> None:
     """Record on the current span whether verification passed, or the step that failed or was
     killed."""
     if failure is None:
-        current_span().set_attributes({VERIFY_RESULT: "passed"})
+        current_span().set_attributes({AttributeKey.VERIFY_RESULT: "passed"})
         return
     step, result = (
         (failure.step, "killed") if isinstance(failure, Killed) else (failure[0], "failed")
     )
-    current_span().set_attributes({VERIFY_RESULT: result, VERIFY_FAILED_STEP: step.name})
+    current_span().set_attributes(
+        {AttributeKey.VERIFY_RESULT: result, AttributeKey.VERIFY_FAILED_STEP: step.name}
+    )

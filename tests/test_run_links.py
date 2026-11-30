@@ -11,8 +11,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent import ControlPlane, PlaneParts
 from orbit.agent.application.limit_pause import LimitPause
-from orbit.agent.application.review_trace import REVIEW_SPAN
-from orbit.agent.application.task_trace import TASK_SPAN
 from orbit.protocol import (
     AddTask,
     Notice,
@@ -21,6 +19,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     START,
     Call,
@@ -86,7 +85,7 @@ async def ran(plane: ControlPlane, *prompts: str) -> None:
 def task_spans(traced: Traced, task_id: str) -> list[ReadableSpan]:
     """The spans of task ``task_id``'s runs."""
     return [
-        span for span in traced.spans(TASK_SPAN) if attributes(span)["orbit.task.id"] == task_id
+        span for span in traced.spans(SpanName.TASK) if attributes(span)["orbit.task.id"] == task_id
     ]
 
 
@@ -117,7 +116,7 @@ async def test_each_task_of_a_run_links_to_its_run_tasks_command_from_its_own_tr
     await close(plane)
 
     run_tasks = traced.command("run_tasks")
-    tasks = traced.spans(TASK_SPAN)
+    tasks = traced.spans(SpanName.TASK)
     assert len(tasks) == 2
     for task in tasks:
         assert task.parent is None
@@ -134,7 +133,7 @@ async def test_tasks_run_after_a_usage_limit_pause_still_link_to_the_run_tasks_c
     await close(plane)
 
     run_tasks = traced.command("run_tasks")
-    tasks = traced.spans(TASK_SPAN)
+    tasks = traced.spans(SpanName.TASK)
     assert [attributes(task)["orbit.task.id"] for task in tasks] == ["1", "1", "2"]
     assert all(linked_to(task, run_tasks) for task in tasks)
 
@@ -168,7 +167,7 @@ async def test_tasks_run_after_an_outage_pause_still_link_to_the_run_tasks_comma
     await close(plane)
 
     run_tasks = traced.command("run_tasks")
-    tasks = traced.spans(TASK_SPAN)
+    tasks = traced.spans(SpanName.TASK)
     assert [attributes(task)["orbit.task.id"] for task in tasks] == ["1", "1", "2"]
     assert all(linked_to(task, run_tasks) for task in tasks)
 
@@ -208,7 +207,7 @@ async def test_a_run_of_the_work_a_review_queued_links_its_tasks_to_that_review(
     await asyncio.wait_for(settle(plane), 10)
     await close(plane)
 
-    first_review = min(traced.spans(REVIEW_SPAN), key=lambda span: span.start_time or 0)
+    first_review = min(traced.spans(SpanName.REVIEW), key=lambda span: span.start_time or 0)
     [suggestion] = task_spans(traced, "3")
     assert attributes(suggestion)["orbit.trigger"] == "review"
     assert linked_to(suggestion, first_review)

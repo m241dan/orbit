@@ -7,7 +7,7 @@ from opentelemetry.trace import StatusCode
 from opentelemetry.util.types import AttributeValue
 
 from orbit.agent import ControlPlane, HostParts, PlaneParts, WorkspaceHost
-from orbit.agent.application.command_trace import COMMAND_SPAN, name_targets
+from orbit.agent.application.command_trace import name_targets
 from orbit.protocol import (
     INTERNAL,
     INVALID,
@@ -34,6 +34,7 @@ from orbit.protocol import (
     TaskSpec,
     Welcome,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ATTACH_ID,
     COMMAND_ID,
@@ -66,7 +67,7 @@ def _plane(traced: Traced) -> ControlPlane:
 
 def _commands(traced: Traced, kind: str) -> list[ReadableSpan]:
     """The command spans of the commands of type ``kind``, in the order they ended."""
-    return [span for span in traced.spans(COMMAND_SPAN) if _attributes(span)[_TYPE] == kind]
+    return [span for span in traced.spans(SpanName.COMMAND) if _attributes(span)[_TYPE] == kind]
 
 
 def _command(traced: Traced, kind: str) -> ReadableSpan:

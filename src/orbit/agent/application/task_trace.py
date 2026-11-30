@@ -21,32 +21,13 @@ from orbit.tracing import (
     AttributeValue,
     NoTelemetry,
     Span,
-    SpanEventName,
     SpanName,
     Telemetry,
     current_span,
+    drop_unknown,
     no_span,
     span_block,
 )
-
-TASK_SPAN = SpanName.TASK
-WAIT_SPAN = SpanName.TASK_WAIT
-RUN_SPAN = SpanName.TASK_RUN
-
-FIX_ATTEMPTS = AttributeKey.FIX_ATTEMPTS
-CHECK_RUNS = AttributeKey.CHECK_RUNS
-VERIFY_RESULT = AttributeKey.VERIFY_RESULT
-VERIFY_FAILED_STEP = AttributeKey.VERIFY_FAILED_STEP
-MERGE_RESULT = AttributeKey.MERGE_RESULT
-FINDINGS_FIXED = AttributeKey.FINDINGS_FIXED
-FINDINGS_GIVEN_UP = AttributeKey.FINDINGS_GIVEN_UP
-CHECKS_CONFIG_CHANGED = AttributeKey.CHECKS_CONFIG_CHANGED
-CHECKS_RELOADED = AttributeKey.CHECKS_RELOADED
-CHECKS_TASK_CHECKS = AttributeKey.CHECKS_TASK_CHECKS
-
-VERIFY_STEP_EVENT = SpanEventName.VERIFY_STEP
-GAVE_UP_EVENT = SpanEventName.TASK_GAVE_UP
-MERGE_CONFLICT_EVENT = SpanEventName.MERGE_CONFLICT
 
 
 class TaskFailed(Exception):
@@ -81,7 +62,7 @@ class TaskTracing:
         task's usage, status and reason as the board has them, and ended."""
         attributes = self._identity(board.get(task_id), model)
         with no_span():  # So the span starts its own trace.
-            span = self.telemetry.start(TASK_SPAN, attributes, links)
+            span = self.telemetry.start(SpanName.TASK, attributes, links)
         with span_block(span):
             escaped = True
             try:
@@ -95,7 +76,7 @@ class TaskTracing:
     def run(self) -> Iterator[Span]:
         """Time the block as the current task's ``orbit.task.run``, whose span it yields, leaving
         the task's span current."""
-        span = self.telemetry.start(RUN_SPAN)
+        span = self.telemetry.start(SpanName.TASK_RUN)
         try:
             yield span
         finally:
@@ -113,7 +94,7 @@ class TaskTracing:
         }
         started = time.monotonic()
         try:
-            with self.telemetry.span(WAIT_SPAN, attributes):
+            with self.telemetry.span(SpanName.TASK_WAIT, attributes):
                 return await coders.acquire()
         finally:
             task.set_attributes({AttributeKey.TASK_WAIT_MS: (time.monotonic() - started) * 1000})
@@ -121,24 +102,24 @@ class TaskTracing:
     def _identity(self, state: TaskState, model: str | None) -> dict[str, AttributeValue]:
         """The attributes ``state``'s span starts with, on ``model`` and its role's runtime if
         known."""
-        attributes: dict[str, AttributeValue] = {
+        return {
             AttributeKey.WORKSPACE_ID: self.workspace,
             AttributeKey.SESSION_ID: self.session(),
             AttributeKey.TASK_ID: state.id,
             AttributeKey.TASK_TITLE: task_title(state.task),
             AttributeKey.ROLE: state.task.role,
             AttributeKey.TRIGGER: state.origin,
-            FIX_ATTEMPTS: 0,
+            AttributeKey.FIX_ATTEMPTS: 0,
             AttributeKey.TASK_WAIT_MS: 0.0,
-            CHECK_RUNS: 0,
+            AttributeKey.CHECK_RUNS: 0,
+            **drop_unknown(
+                {
+                    AttributeKey.RUNTIME: self.runtime(state.task.role),
+                    AttributeKey.GEN_AI_REQUEST_MODEL: model,
+                    AttributeKey.TASK_FIXES: state.fixes,
+                }
+            ),
         }
-        if (runtime := self.runtime(state.task.role)) is not None:
-            attributes[AttributeKey.RUNTIME] = runtime
-        if model is not None:
-            attributes[AttributeKey.GEN_AI_REQUEST_MODEL] = model
-        if state.fixes is not None:
-            attributes[AttributeKey.TASK_FIXES] = state.fixes
-        return attributes
 
 
 def _ended(span: Span, state: TaskState | None, *, failed: bool) -> None:

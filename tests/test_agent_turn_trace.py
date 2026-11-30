@@ -10,7 +10,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
-from orbit.agent.application.agent_trace import AGENT_TURN_SPAN, PROCESS_SPAN, AgentTracing
+from orbit.agent.application.agent_trace import AgentTracing
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import AgentLaunch, Reply, ResumeFailed
@@ -33,7 +33,7 @@ from orbit.protocol import (
     TurnStarted,
     Usage,
 )
-from orbit.tracing import NoSpan, NoTelemetry, Telemetry, current_span
+from orbit.tracing import NoSpan, NoTelemetry, SpanName, Telemetry, current_span
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -136,8 +136,8 @@ async def test_a_coders_turn_is_a_span_under_its_process_carried_by_its_events()
     sent = await run_enveloped(session)
     await close(session)
 
-    [process] = traced.spans(PROCESS_SPAN)
-    [turn] = traced.spans(AGENT_TURN_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
     assert child_of(turn, process)
     assert dict(attributes(turn)) == {
         "orbit.turn.id": "t1",
@@ -159,8 +159,8 @@ async def test_two_turns_are_sibling_spans_in_order() -> None:
     await run_enveloped(session)
     await close(session)
 
-    [process] = traced.spans(PROCESS_SPAN)
-    first, second = sorted(traced.spans(AGENT_TURN_SPAN), key=lambda s: s.start_time or 0)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
+    first, second = sorted(traced.spans(SpanName.AGENT_TURN), key=lambda s: s.start_time or 0)
     assert [attributes(first)["orbit.turn.id"], attributes(second)["orbit.turn.id"]] == [
         "t1",
         "t2",
@@ -178,7 +178,7 @@ def test_events_outside_a_turn_are_published_under_the_process() -> None:
         with process.trace_publishing(said) as span:
             assert span is process.span
 
-    assert traced.spans(AGENT_TURN_SPAN) == []
+    assert traced.spans(SpanName.AGENT_TURN) == []
 
 
 def test_a_turn_open_as_its_process_is_killed_ends_unfinished_before_it() -> None:
@@ -194,8 +194,8 @@ def test_a_turn_open_as_its_process_is_killed_ends_unfinished_before_it() -> Non
             pass
         raise asyncio.CancelledError
 
-    [process_span] = traced.spans(PROCESS_SPAN)
-    [turn] = traced.spans(AGENT_TURN_SPAN)
+    [process_span] = traced.spans(SpanName.AGENT_PROCESS)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
     assert attributes(process_span)["orbit.agent.exit_reason"] == "killed"
     assert attributes(turn)["orbit.turn.reason"] == "unfinished"
     assert "gen_ai.usage.input_tokens" not in attributes(turn)
@@ -214,7 +214,7 @@ def test_a_turn_finished_in_error_is_a_failed_span() -> None:
         ):
             pass
 
-    [turn] = traced.spans(AGENT_TURN_SPAN)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
     assert attributes(turn)["orbit.turn.reason"] == "error"
     assert "gen_ai.usage.input_tokens" not in attributes(turn)
     assert turn.status.status_code is StatusCode.ERROR
@@ -235,7 +235,7 @@ def test_a_turn_started_while_another_is_open_ends_that_one_unfinished() -> None
 
     reasons = {
         attributes(span)["orbit.turn.id"]: attributes(span)["orbit.turn.reason"]
-        for span in traced.spans(AGENT_TURN_SPAN)
+        for span in traced.spans(SpanName.AGENT_TURN)
     }
     assert reasons == {"t1": "unfinished", "t2": "completed"}
 
@@ -251,7 +251,7 @@ def test_a_turn_finished_for_another_turn_leaves_the_open_turn_open() -> None:
         with process.trace_publishing(stray) as span:
             assert span is not process.span
 
-    [turn] = traced.spans(AGENT_TURN_SPAN)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
     assert attributes(turn)["orbit.turn.reason"] == "unfinished"
 
 
@@ -260,7 +260,7 @@ def test_without_telemetry_the_current_span_in_a_turn_is_the_turns_no_op_span() 
 
     with tracing.process(AGENT, "claude", (), current_span()) as process:
         with process.trace_publishing(TurnStarted(turn_id="t1", agent_id=AGENT.id)) as started:
-            assert isinstance(started, NoSpan) and started.name == AGENT_TURN_SPAN
+            assert isinstance(started, NoSpan) and started.name == SpanName.AGENT_TURN
             assert started is not process.span
         finished = TurnFinished(turn_id="t1", agent_id=AGENT.id, reason="completed")
         with process.trace_publishing(finished) as ending:
@@ -289,8 +289,8 @@ async def test_a_planner_turns_agent_turn_nests_under_its_process() -> None:
     await events_until(plane, idle("planner"))
     await close(plane)
 
-    [process] = traced.spans(PROCESS_SPAN)
-    [turn] = traced.spans(AGENT_TURN_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
     assert child_of(turn, process)
     assert attributes(turn)["orbit.role"] == PLANNER
     assert attributes(turn)["orbit.turn.reason"] == "completed"
@@ -319,8 +319,8 @@ async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_tu
     chat.restore("saved-1")
     assert await chat.answer("Carry on.", Settings()) == "completed"
 
-    _, fresh = sorted(traced.spans(PROCESS_SPAN), key=lambda s: s.start_time or 0)
-    [turn] = [span for span in traced.spans(AGENT_TURN_SPAN) if child_of(span, fresh)]
+    _, fresh = sorted(traced.spans(SpanName.AGENT_PROCESS), key=lambda s: s.start_time or 0)
+    [turn] = [span for span in traced.spans(SpanName.AGENT_TURN) if child_of(span, fresh)]
     assert attributes(turn)["orbit.turn.reason"] == "completed"
     assert {k: attributes(turn)[k] for k in USAGE_ATTRIBUTES} == USAGE_ATTRIBUTES
     assert finishing == [traceparent_of(turn)]

@@ -50,12 +50,6 @@ from orbit.tracing import (
     use_span,
 )
 
-PROCESS_SPAN = SpanName.AGENT_PROCESS
-AGENT_TURN_SPAN = SpanName.AGENT_TURN
-TOOL_CALL_SPAN = SpanName.TOOL_CALL
-REQUEST_SPAN = SpanName.AGENT_REQUEST
-STEP_SPAN = SpanName.VERIFY_STEP
-
 type TurnSpanReason = TurnEndReason | Literal["unfinished"]
 """How a turn's span says the turn ended: as its TurnFinished said, or unfinished, when its
 process ended first."""
@@ -194,7 +188,7 @@ class AgentProcess:
             **describe_program(started),
         }
         with use_span(parent):
-            span = self._telemetry.start(TOOL_CALL_SPAN, attributes)
+            span = self._telemetry.start(SpanName.TOOL_CALL, attributes)
         self._calls[started.call_id] = _Call(started.turn_id, span)
 
     def _finish_call(self, finished: ToolCallFinished) -> None:
@@ -220,7 +214,7 @@ class AgentProcess:
         self._end_turn("unfinished")
         with use_span(self.span):
             span = self._telemetry.start(
-                AGENT_TURN_SPAN, {AttributeKey.TURN_ID: turn_id, **self._identity}
+                SpanName.AGENT_TURN, {AttributeKey.TURN_ID: turn_id, **self._identity}
             )
         self._turn = _Turn(turn_id, span)
 
@@ -291,7 +285,7 @@ class AgentTracing:
         }
         attributes = {**identity, AttributeKey.AGENT_SKILLS: list(skills)}
         with use_span(parent):
-            span = self.telemetry.start(PROCESS_SPAN, attributes)
+            span = self.telemetry.start(SpanName.AGENT_PROCESS, attributes)
         process = AgentProcess(span, self.telemetry, identity)
         try:
             yield process
@@ -310,7 +304,7 @@ class AgentTracing:
         """The span of an agent's call to ``tool``, a child of ``process``, its process's span,
         current for the block and ended on leaving it."""
         attributes = {AttributeKey.AGENT_TOOL: tool}
-        with use_span(process), self.telemetry.span(REQUEST_SPAN, attributes) as span:
+        with use_span(process), self.telemetry.span(SpanName.AGENT_REQUEST, attributes) as span:
             yield span
 
 
@@ -328,7 +322,7 @@ def traced_steps(telemetry: Telemetry, parent: Span, run_step: StepRunner) -> St
 
     async def run(step: VerificationStep, root: str) -> StepOutcome:
         attributes = {AttributeKey.VERIFY_STEP_NAME: step.name}
-        with use_span(parent), telemetry.span(STEP_SPAN, attributes) as span:
+        with use_span(parent), telemetry.span(SpanName.VERIFY_STEP, attributes) as span:
             outcome = await run_step(step, root)
             span.set_attributes({AttributeKey.VERIFY_STEP_RESULT: _STEP_RESULTS[type(outcome)]})
             return outcome

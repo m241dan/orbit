@@ -11,7 +11,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.planner_trace import CONSULTATION_SPAN, TURN_SPAN
 from orbit.agent.application.ports import Reply, StoreFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -45,6 +44,7 @@ from orbit.protocol import (
     Usage,
     extract_title,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -319,8 +319,10 @@ async def test_the_consulted_turns_span_starts_a_trace_linked_to_the_asking_turn
     await events_until(session, finished("agent-1", 2))
     await session.close()
 
-    [consultation] = traced.spans(CONSULTATION_SPAN)
-    first, consulted, _ = sorted(traced.spans(TURN_SPAN), key=lambda span: span.start_time or 0)
+    [consultation] = traced.spans(SpanName.CONSULTATION)
+    first, consulted, _ = sorted(
+        traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0
+    )
     assert consultation.parent is None
     assert linked_to(consultation, first)
     assert consulted.parent is not None and consultation.context is not None
@@ -354,8 +356,8 @@ async def traced_replies(*messages: str, busy: bool) -> tuple[ReadableSpan, list
         gate.set()
     await events_until(session, finished("agent-1", 2))
     await session.close()
-    turns = sorted(traced.spans(TURN_SPAN), key=lambda span: span.start_time or 0)
-    return turns[-1], list(traced.spans(CONSULTATION_SPAN))
+    turns = sorted(traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0)
+    return turns[-1], list(traced.spans(SpanName.CONSULTATION))
 
 
 async def test_an_idle_askers_reply_turn_starts_a_trace_linked_to_the_consultation() -> None:
@@ -388,7 +390,7 @@ async def test_a_denied_consultations_reply_turn_links_to_the_asking_turn() -> N
     await events_until(session, finished("agent-1", 1))
     await session.close()
 
-    turns = sorted(traced.spans(TURN_SPAN), key=lambda span: span.start_time or 0)
+    turns = sorted(traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0)
     assert turns[-1].parent is None
     assert links_to_all(turns[-1], [turns[0]])
 
@@ -402,7 +404,7 @@ async def test_a_reopened_sessions_interrupted_consultation_turn_is_unlinked() -
     await events_until(session, finished("agent-1", 1))
     await session.close()
 
-    [turn] = traced.spans(TURN_SPAN)
+    [turn] = traced.spans(SpanName.PLANNER_TURN)
     assert (turn.parent, turn.links) == (None, ())
 
 
@@ -590,8 +592,8 @@ async def traced_halt(*messages: str) -> tuple[ReadableSpan, list[ReadableSpan],
     await resume_storage(session)
     await events_until(session, finished("agent-1", 1))
     await session.close()
-    turns = sorted(traced.spans(TURN_SPAN), key=lambda span: span.start_time or 0)
-    return turns[-1], list(traced.spans(CONSULTATION_SPAN)), turns[0]
+    turns = sorted(traced.spans(SpanName.PLANNER_TURN), key=lambda span: span.start_time or 0)
+    return turns[-1], list(traced.spans(SpanName.CONSULTATION)), turns[0]
 
 
 async def test_a_consultation_cancelled_mid_turn_links_its_reply_turn_to_its_span() -> None:

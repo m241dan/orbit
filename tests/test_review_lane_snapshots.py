@@ -5,7 +5,6 @@ import asyncio
 
 from orbit.agent import ControlPlane, PlaneParts, WorkspaceHost
 from orbit.agent.application.ports import Reply, TreeFailed
-from orbit.agent.application.review_trace import REVIEW_SPAN
 from orbit.agent.domain.reviews import (
     DIFF_HELD,
     BatchSnapshot,
@@ -33,6 +32,7 @@ from orbit.protocol import (
     TaskStatus,
     TurnEndReason,
 )
+from orbit.tracing import SpanName
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     ONE_AT_A_TIME,
@@ -371,7 +371,7 @@ async def test_an_interrupted_reviews_queued_review_links_to_the_command_opening
     await asyncio.wait_for(settle(plane, until=last_review_completed), 10)
     await close(plane)
 
-    [review] = traced.spans(REVIEW_SPAN)
+    [review] = traced.spans(SpanName.REVIEW)
     assert linked_to(review, traced.command("activate_session"))
 
 

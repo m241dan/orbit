@@ -12,14 +12,8 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent import ControlPlane, PlaneParts, VerificationStep, WorkspaceHost
-from orbit.agent.application.agent_trace import (
-    PROCESS_SPAN,
-    REQUEST_SPAN,
-    STEP_SPAN,
-    tool_attributes,
-)
+from orbit.agent.application.agent_trace import tool_attributes
 from orbit.agent.application.desk import STOPPED_HANDLING, UNKNOWN_AGENT, AgentDesk
-from orbit.agent.application.planner_trace import TURN_SPAN
 from orbit.agent.application.ports import (
     CallHandler,
     Reply,
@@ -27,8 +21,6 @@ from orbit.agent.application.ports import (
     StepKilled,
     ToolLister,
 )
-from orbit.agent.application.review_trace import REVIEW_SPAN
-from orbit.agent.application.task_trace import RUN_SPAN
 from orbit.agent.external.mcp_host import list_every_tool
 from orbit.protocol import (
     CODER,
@@ -45,6 +37,7 @@ from orbit.protocol import (
     TurnEndReason,
     TurnStarted,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROLES,
     STEP,
@@ -112,7 +105,7 @@ def in_order(spans: Sequence[ReadableSpan]) -> list[ReadableSpan]:
 
 def requests(traced: Traced) -> list[ReadableSpan]:
     """The calls' spans, in the order the calls were made."""
-    return in_order(traced.spans(REQUEST_SPAN))
+    return in_order(traced.spans(SpanName.AGENT_REQUEST))
 
 
 def tools(spans: Sequence[ReadableSpan]) -> list[str]:
@@ -122,7 +115,7 @@ def tools(spans: Sequence[ReadableSpan]) -> list[str]:
 
 def steps_under(traced: Traced, request: ReadableSpan) -> list[Mapping[str, Any]]:
     """The attributes of the step spans that are children of ``request``, in order."""
-    steps = in_order(traced.spans(STEP_SPAN))
+    steps = in_order(traced.spans(SpanName.VERIFY_STEP))
     return [dict(attributes(step)) for step in steps if child_of(step, request)]
 
 
@@ -201,8 +194,8 @@ async def test_a_tasks_agent_is_a_process_under_its_run_with_its_tools_tallied()
     launcher.tool_calls = [("Edit", "Bash", "Bash", "Bash")]
     await asyncio.wait_for(run(session), 5)
 
-    [run_span] = traced.spans(RUN_SPAN)
-    [process] = traced.spans(PROCESS_SPAN)
+    [run_span] = traced.spans(SpanName.TASK_RUN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert child_of(process, run_span)
     assert dict(attributes(process)) == {
         "orbit.agent.id": "agent-1",
@@ -228,7 +221,7 @@ async def test_an_agents_process_runs_on_its_roles_runtime() -> None:
     )
     await asyncio.wait_for(run(session), 5)
 
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.runtime"] == "fake"
 
 
@@ -237,7 +230,7 @@ async def test_an_agents_calls_are_requests_under_its_process() -> None:
     session = traced_session(traced, claims_done)
     await asyncio.wait_for(run(session), 5)
 
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     get_task, complete_task = requests(traced)
     assert child_of(get_task, process) and child_of(complete_task, process)
     assert dict(attributes(get_task)) == {
@@ -314,7 +307,7 @@ async def test_an_agent_whose_turn_ends_in_error_crashed() -> None:
     session = traced_session(traced, ends_in_error)
     await asyncio.wait_for(run(session), 5)
 
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.agent.exit_reason"] == "crashed"
     assert process.status.status_code is StatusCode.UNSET
 
@@ -324,7 +317,7 @@ async def test_an_agent_whose_process_fails_crashed_with_the_error_status() -> N
     session = traced_session(traced, fails)
     await asyncio.wait_for(run(session), 5)
 
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.agent.exit_reason"] == "crashed"
     assert attributes(process)["orbit.agent.turns"] == 1
     assert process.status.status_code is StatusCode.ERROR
@@ -349,7 +342,7 @@ async def test_an_agent_the_user_stops_was_killed() -> None:
     await send(session, CancelTurn())
     await events_until(session, idle())
 
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.agent.exit_reason"] == "killed"
     assert process.status.status_code is StatusCode.UNSET
 
@@ -424,7 +417,7 @@ async def test_a_call_orbit_stops_handling_is_an_error_under_its_process() -> No
 
     *_, reply = [event for event in events if isinstance(event, AgentReply)]
     assert (reply.text, reply.is_error) == (STOPPED_HANDLING.text, True)
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     _, check = requests(traced)
     assert child_of(check, process)
     assert dict(attributes(check)) == {
@@ -451,7 +444,7 @@ async def test_a_step_the_runs_end_cuts_short_is_a_span_with_no_result() -> None
 
     assert ended == Reply("The run ended before the check finished.", is_error=True)
     _, check = requests(traced)
-    [step] = traced.spans(STEP_SPAN)
+    [step] = traced.spans(SpanName.VERIFY_STEP)
     assert child_of(step, check)
     assert dict(attributes(step)) == {"orbit.verify.step.name": "Unit tests"}
     assert step.status.status_code is StatusCode.UNSET
@@ -476,8 +469,8 @@ async def test_a_planner_turns_process_is_under_the_turn_with_its_calls_under_it
     await events_until(plane, idle("planner"))
     await close(plane)
 
-    [turn] = traced.spans(TURN_SPAN)
-    [process] = traced.spans(PROCESS_SPAN)
+    [turn] = traced.spans(SpanName.PLANNER_TURN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert child_of(process, turn)
     assert attributes(process)["orbit.role"] == PLANNER
     assert attributes(process)["orbit.agent.exit_reason"] == "finished"
@@ -492,7 +485,7 @@ async def test_a_coders_launch_carries_the_trace_context_of_its_process() -> Non
     session, _, launcher = session_for(claims_done, telemetry=traced.telemetry, host=ServerHost())
     await asyncio.wait_for(run(session), 5)
 
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     [launch] = launcher.launches
     assert launch.traceparent == traceparent_of(process)
 
@@ -505,7 +498,7 @@ async def test_a_planner_turns_launch_carries_the_trace_context_of_its_process()
     await events_until(plane, idle("planner"))
     await close(plane)
 
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     [launch] = launcher.launches
     assert launch.traceparent == traceparent_of(process)
 
@@ -527,7 +520,7 @@ async def test_a_planner_process_ending_its_turn_in_error_crashed() -> None:
     await events_until(plane, idle("planner"))
     await close(plane)
 
-    [process] = traced.spans(PROCESS_SPAN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert attributes(process)["orbit.agent.exit_reason"] == "crashed"
 
 
@@ -541,8 +534,8 @@ async def test_a_planner_process_whose_turn_the_user_cancels_was_killed() -> Non
     await events_until(plane, idle("planner"))
     await close(plane)
 
-    [turn] = traced.spans(TURN_SPAN)
-    [process] = traced.spans(PROCESS_SPAN)
+    [turn] = traced.spans(SpanName.PLANNER_TURN)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
     assert child_of(process, turn)
     assert attributes(process)["orbit.agent.exit_reason"] == "killed"
     assert attributes(process)["orbit.agent.turns"] == 1
@@ -558,8 +551,8 @@ async def test_a_planner_turn_that_cannot_resume_has_a_process_for_each_try_unde
     await plan(session, "Plan.")
     await session.close()
 
-    [turn] = traced.spans(TURN_SPAN)
-    lost, fresh = in_order(traced.spans(PROCESS_SPAN))
+    [turn] = traced.spans(SpanName.PLANNER_TURN)
+    lost, fresh = in_order(traced.spans(SpanName.AGENT_PROCESS))
     assert child_of(lost, turn) and child_of(fresh, turn)
     assert attributes(lost)["orbit.agent.exit_reason"] == "crashed"
     assert attributes(lost)["orbit.agent.turns"] == 1
@@ -580,9 +573,11 @@ async def test_a_reviewers_process_is_under_its_review() -> None:
     await asyncio.wait_for(settle(plane), 10)
     await close(plane)
 
-    [review] = traced.spans(REVIEW_SPAN)
+    [review] = traced.spans(SpanName.REVIEW)
     [process] = [
-        span for span in traced.spans(PROCESS_SPAN) if attributes(span)["orbit.role"] == REVIEWER
+        span
+        for span in traced.spans(SpanName.AGENT_PROCESS)
+        if attributes(span)["orbit.role"] == REVIEWER
     ]
     assert child_of(process, review)
 
@@ -605,7 +600,7 @@ async def test_a_call_from_an_agent_whose_process_isnt_traced_is_under_the_span_
         await desk.handle(agent.token, "report_progress", {})
 
     [outer] = traced.spans("outer")
-    [request] = traced.spans(REQUEST_SPAN)
+    [request] = traced.spans(SpanName.AGENT_REQUEST)
     assert child_of(request, outer)
 
 
@@ -624,5 +619,5 @@ async def test_a_call_with_a_token_orbit_doesnt_know_has_no_span() -> None:
         assert await desk.handle("token-unknown", "get_task", {}) == UNKNOWN_AGENT
         assert await desk.handle(expired.token, "get_task", {}) == UNKNOWN_AGENT
 
-    assert traced.spans(REQUEST_SPAN) == []
+    assert traced.spans(SpanName.AGENT_REQUEST) == []
     assert len(traced.spans("outer")) == 1

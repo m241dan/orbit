@@ -458,3 +458,44 @@ def test_a_task_removed_as_it_ends_has_no_ending() -> None:
     task = traced.task()
     assert "orbit.task.status" not in attributes(task)
     assert attributes(task)["orbit.workspace.id"] == "workspace"
+
+
+def started_task(runtime: str | None, model: str | None, *, fix: bool) -> Mapping[str, Any]:
+    """The attributes a task's span starts with, on ``runtime`` and ``model`` if known, of a
+    task that fixes another if ``fix``, as the task leaves the board before it ends."""
+    traced = Traced()
+    board = TaskBoard()
+    first = board.add(TaskSpec(prompt="Add a flag\n\nIn detail."))
+    task_id = board.add(TaskSpec(prompt="Add a flag"), fixes=first) if fix else first
+    tracing = TaskTracing(traced.telemetry, "workspace", lambda: "session", lambda _: runtime)
+
+    with tracing.task(board, task_id, model):
+        board.remove(task_id)
+
+    return attributes(traced.task())
+
+
+TASK_IDENTITY = {
+    "orbit.workspace.id": "workspace",
+    "orbit.session.id": "session",
+    "orbit.task.title": "Add a flag",
+    "orbit.role": CODER,
+    "orbit.trigger": "manual",
+    "orbit.task.fix_attempts": 0,
+    "orbit.task.wait_ms": 0.0,
+    "orbit.task.check_runs": 0,
+}
+
+
+def test_a_task_knowing_no_runtime_model_or_fixes_starts_with_its_identity_and_zeros() -> None:
+    assert started_task(None, None, fix=False) == {**TASK_IDENTITY, "orbit.task.id": "1"}
+
+
+def test_a_task_of_known_runtime_model_and_fixes_starts_with_them_too() -> None:
+    assert started_task("fake", "opus", fix=True) == {
+        **TASK_IDENTITY,
+        "orbit.task.id": "2",
+        "orbit.runtime": "fake",
+        "gen_ai.request.model": "opus",
+        "orbit.task.fixes": "1",
+    }

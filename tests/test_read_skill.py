@@ -8,12 +8,12 @@ from typing import Any
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent.application.agent_trace import REQUEST_SPAN
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.layers import PACKAGE
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.skills import Skill, SkillFile, SkillLibrary, SkillMapping
 from orbit.protocol import CODER, PLANNER, Event, SendMessage, TurnEndReason, TurnFinished
+from orbit.tracing import SpanName
 from tests.agent_fakes import ROLES, Call, Script, events_until, run, send, session_for
 from tests.telemetry_helpers import Traced
 
@@ -186,7 +186,7 @@ async def test_each_read_skill_request_records_the_skill_and_file_asked_even_whe
     await asyncio.wait_for(run(session), 5)
     await session.close()
 
-    spans = sorted(traced.spans(REQUEST_SPAN), key=lambda span: span.start_time or 0)
+    spans = sorted(traced.spans(SpanName.AGENT_REQUEST), key=lambda span: span.start_time or 0)
     reading = [dict(attributes(span)) for span in spans[1:3]]
     assert reading == [
         {

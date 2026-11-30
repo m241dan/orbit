@@ -11,9 +11,9 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent import ControlPlane, PlaneParts
-from orbit.agent.application.review_trace import REVIEW_SPAN, ReviewTracing
-from orbit.agent.application.task_trace import TASK_SPAN
+from orbit.agent.application.review_trace import Queued, ReviewTracing
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.reviews import ReviewJob
 from orbit.protocol import (
     REVIEWER,
     SUPER_LENS_REVIEWERS,
@@ -26,6 +26,7 @@ from orbit.protocol import (
     TurnEndReason,
     Usage,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     WORKSPACE,
     Call,
@@ -91,12 +92,12 @@ FLAG = TaskSpec(prompt="Add a flag.")
 
 def reviews(traced: Traced) -> list[ReadableSpan]:
     """The reviews' spans, in the order the reviews started."""
-    return sorted(traced.spans(REVIEW_SPAN), key=lambda span: span.start_time or 0)
+    return sorted(traced.spans(SpanName.REVIEW), key=lambda span: span.start_time or 0)
 
 
 def task_span(traced: Traced, task_id: str) -> ReadableSpan:
     """Task ``task_id``'s one span."""
-    tasks = traced.spans(TASK_SPAN)
+    tasks = traced.spans(SpanName.TASK)
     [span] = [span for span in tasks if attributes(span)["orbit.task.id"] == task_id]
     return span
 
@@ -287,7 +288,7 @@ async def test_a_super_review_asked_for_links_to_its_fire_trigger_command() -> N
     await asyncio.wait_for(settle(plane), 10)
     await close(plane)
 
-    lenses = traced.spans(REVIEW_SPAN)
+    lenses = traced.spans(SpanName.REVIEW)
     fire_trigger = traced.command("fire_trigger")
     assert sorted(attributes(review)["orbit.role"] for review in lenses) == sorted(
         SUPER_LENS_REVIEWERS
@@ -311,7 +312,7 @@ async def test_a_super_review_due_on_count_links_to_the_landing_that_reached_it(
     await reviewed(plane, FLAG)
     await close(plane)
 
-    spans = traced.spans(REVIEW_SPAN)
+    spans = traced.spans(SpanName.REVIEW)
     lenses = [span for span in spans if attributes(span)["orbit.role"] in SUPER_LENS_REVIEWERS]
     assert len(lenses) == len(SUPER_LENS_REVIEWERS)
     for whole in lenses:
@@ -325,7 +326,7 @@ async def test_a_review_the_user_queued_records_no_job_and_links_to_nothing() ->
     await reviewed(plane, TaskSpec(prompt="Review the parser", role=REVIEWER))
     await close(plane)
 
-    [review] = traced.spans(REVIEW_SPAN)
+    [review] = traced.spans(SpanName.REVIEW)
     assert review.links == ()
     assert not [name for name in attributes(review) if name.endswith(("commits", "round", "cap"))]
     assert "orbit.review.batch" not in attributes(review)
@@ -339,7 +340,7 @@ def test_a_review_that_ends_in_error_has_the_error_status() -> None:
     with tracing.review(board, task_id, None):
         board.finish(task_id, "error", "The reviewer failed.")
 
-    [review] = traced.spans(REVIEW_SPAN)
+    [review] = traced.spans(SpanName.REVIEW)
     assert review.status.status_code is StatusCode.ERROR
     assert review.status.description == "The reviewer failed."
     assert [event.name for event in review.events] == ["exception"]
@@ -353,7 +354,7 @@ def test_a_review_broken_by_a_bug_records_the_bug_once() -> None:
         board.finish(task_id, "error", "Orbit hit a bug.")
         raise RuntimeError("broken")
 
-    [review] = traced.spans(REVIEW_SPAN)
+    [review] = traced.spans(SpanName.REVIEW)
     assert review.status.status_code is StatusCode.ERROR
     [exception] = review.events
     assert (exception.attributes or {})["exception.message"] == "broken"
@@ -367,7 +368,7 @@ def test_a_review_removed_as_it_ends_records_its_suggestions_but_no_usage() -> N
         tally.count(refused=False)
         board.remove(task_id)
 
-    [review] = traced.spans(REVIEW_SPAN)
+    [review] = traced.spans(SpanName.REVIEW)
     assert attributes(review)["orbit.review.suggestions"] == 1
     assert "orbit.cost.usd" not in attributes(review)
 
@@ -379,7 +380,7 @@ def test_a_review_whose_task_names_a_model_records_it() -> None:
     with tracing.review(board, task_id, None):
         pass
 
-    [review] = traced.spans(REVIEW_SPAN)
+    [review] = traced.spans(SpanName.REVIEW)
     assert attributes(review)["gen_ai.request.model"] == "claude-opus-5-5"
 
 
@@ -390,7 +391,7 @@ def test_a_review_whose_task_names_no_model_records_none() -> None:
     with tracing.review(board, task_id, None):
         pass
 
-    [review] = traced.spans(REVIEW_SPAN)
+    [review] = traced.spans(SpanName.REVIEW)
     assert "gen_ai.request.model" not in attributes(review)
 
 
@@ -407,3 +408,54 @@ def test_a_review_whose_task_names_a_model_records_its_tokens_and_cost_on_it() -
         {**usage, "gen_ai.token.type": kind} for kind in kinds
     ]
     assert points(traced, "orbit.cost") == [usage]
+
+
+def started_review(settings: Settings | None, queued: Queued | None) -> Mapping[str, Any]:
+    """The attributes the span of a review with ``settings``, which orbit ``queued`` if it did,
+    starts with, leaving out what its end adds."""
+    traced = Traced()
+    tracing, board, task_id = unit_tracing(traced, settings)
+
+    with tracing.review(board, task_id, queued):
+        board.remove(task_id)
+
+    [review] = traced.spans(SpanName.REVIEW)
+    ended = ("orbit.review.suggestions", "orbit.review.refused", "orbit.review.findings")
+    return {name: value for name, value in attributes(review).items() if name not in ended}
+
+
+REVIEW_IDENTITY = {
+    "orbit.workspace.id": "workspace",
+    "orbit.session.id": "session",
+    "orbit.role": REVIEWER,
+    "orbit.trigger": "review",
+}
+JOB = ReviewJob(commits=("c1", "c2"), round=1, batch="batch-1")
+QUEUED_JOB = {
+    "orbit.review.commits": 2,
+    "orbit.review.round": 1,
+    "orbit.review.batch": "batch-1",
+    "orbit.review.cap": 3,
+}
+
+
+def test_a_review_the_user_queued_naming_no_model_starts_with_its_identity_alone() -> None:
+    assert started_review(None, None) == REVIEW_IDENTITY
+
+
+def test_a_queued_review_naming_a_model_starts_with_its_job_and_model() -> None:
+    assert started_review(OPUS, Queued(JOB, "batch-1", 3)) == {
+        **REVIEW_IDENTITY,
+        **QUEUED_JOB,
+        "gen_ai.request.model": "claude-opus-5-5",
+    }
+
+
+def test_a_lens_review_starts_with_its_lens() -> None:
+    queued = Queued(JOB, "batch-1", 3, lens="tests-reviewer")
+
+    assert started_review(None, queued) == {
+        **REVIEW_IDENTITY,
+        **QUEUED_JOB,
+        "orbit.lens": "tests-reviewer",
+    }

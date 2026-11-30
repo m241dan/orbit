@@ -9,10 +9,9 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent import Setup, VerificationStep, WorkspaceHost
-from orbit.agent.application.agent_trace import STEP_SPAN
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.startup_check import AddFix, CheckSite, StartupCheck
-from orbit.agent.application.startup_trace import STARTUP_SPAN, StartupTracing
+from orbit.agent.application.startup_trace import StartupTracing
 from orbit.protocol import (
     CODER,
     AgentExited,
@@ -23,6 +22,7 @@ from orbit.protocol import (
     StepState,
     VerificationChanged,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROLES,
     FakeTree,
@@ -45,7 +45,7 @@ def attributes(span: ReadableSpan) -> Mapping[str, Any]:
 
 def startup(traced: Traced) -> ReadableSpan:
     """The one startup check's span."""
-    [span] = traced.spans(STARTUP_SPAN)
+    [span] = traced.spans(SpanName.STARTUP_CHECK)
     return span
 
 
@@ -54,7 +54,7 @@ def steps_of(traced: Traced, parent: ReadableSpan) -> list[ReadableSpan]:
     assert parent.context is not None
     children = [
         span
-        for span in traced.spans(STEP_SPAN)
+        for span in traced.spans(SpanName.VERIFY_STEP)
         if span.parent is not None and span.parent.span_id == parent.context.span_id
     ]
     return sorted(children, key=lambda span: span.start_time or 0)

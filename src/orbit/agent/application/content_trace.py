@@ -42,10 +42,6 @@ from orbit.tracing import (
     drop_unknown,
 )
 
-EVENT_RECORD = RecordName.EVENT
-COMMAND_RECORD = RecordName.COMMAND
-LAUNCH_RECORD = RecordName.AGENT_LAUNCH
-
 
 @dataclass(frozen=True)
 class AgentFacts:
@@ -124,7 +120,7 @@ def record_event(telemetry: Telemetry, envelope: EventEnvelope, find_agent: Find
     agent_id = _find_text(event, "agent_id")
     agent = None if agent_id is None else find_agent(agent_id)
     telemetry.record(
-        EVENT_RECORD,
+        RecordName.EVENT,
         event.model_dump(mode="json"),
         describe_event(envelope, agent),
         decide_event_severity(event),
@@ -171,7 +167,7 @@ def record_command(
     if not telemetry.keeps_records:
         return
     telemetry.record(
-        COMMAND_RECORD,
+        RecordName.COMMAND,
         envelope.payload.model_dump(mode="json"),
         describe_command(envelope, scope, outcome),
         decide_command_severity(outcome),
@@ -221,7 +217,7 @@ def record_launch(
     if not telemetry.keeps_records:
         return
     telemetry.record(
-        LAUNCH_RECORD,
+        RecordName.AGENT_LAUNCH,
         compose_launch_body(launch, skills),
         describe_launch(launch, runtime),
         parent=span,

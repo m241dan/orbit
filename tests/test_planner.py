@@ -10,7 +10,6 @@ from opentelemetry.trace import StatusCode
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import RESUME_FAILED_NOTE, PlannerChat
-from orbit.agent.application.planner_trace import TURN_SPAN
 from orbit.agent.application.ports import Reply, ResumeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -50,6 +49,7 @@ from orbit.protocol import (
     TurnFinished,
     TurnStarted,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -786,9 +786,9 @@ async def test_a_turn_raising_as_claudes_api_fails_says_the_planner_couldnt_repl
 async def traced_turn(chat: PlannerChat) -> ReadableSpan:
     """The span of a turn ``chat`` answers while it's current."""
     traced = Traced()
-    with traced.telemetry.span(TURN_SPAN):
+    with traced.telemetry.span(SpanName.PLANNER_TURN):
         await chat.answer("Plan.", Settings())
-    [turn] = traced.spans(TURN_SPAN)
+    [turn] = traced.spans(SpanName.PLANNER_TURN)
     return turn
 
 

@@ -39,12 +39,7 @@ from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.role_workspace import workspace_for
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.startup_check import StartupCheck
-from orbit.agent.application.task_trace import (
-    CHECKS_CONFIG_CHANGED,
-    CHECKS_RELOADED,
-    CHECKS_TASK_CHECKS,
-    TaskTracing,
-)
+from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Changed, Tasks, unchanged
 from orbit.agent.application.triggers import TriggerEngine
 from orbit.agent.application.verifier import Failure, Verifier
@@ -87,7 +82,7 @@ from orbit.protocol import (
     TaskStarted,
     TaskState,
 )
-from orbit.tracing import NoSpan, Span, current_span
+from orbit.tracing import AttributeKey, NoSpan, Span, current_span
 
 RunEnd = Literal["finished", "cancelled", "limited", "api_unavailable", "fix_failed"]
 """Why a run ended: no task was left to run, one was cancelled, an agent hit its runtime's usage
@@ -701,7 +696,7 @@ class WorkLane:
             return
         changed = await self._config_changed(tree, before)
         span = current_span()
-        span.set_attributes({CHECKS_CONFIG_CHANGED: changed})
+        span.set_attributes({AttributeKey.CHECKS_CONFIG_CHANGED: changed})
         if not changed:
             return
         read = self._desk.agents.read_checks
@@ -709,7 +704,7 @@ class WorkLane:
         try:
             checks = await asyncio.to_thread(read, self._desk.agents.root)
         except ChecksUnreadable as exc:
-            span.set_attributes({CHECKS_RELOADED: False})
+            span.set_attributes({AttributeKey.CHECKS_RELOADED: False})
             await self._publish(ErrorOccurred(code=INVALID, message=word_unreadable(str(exc))))
             return
         # Waited out: the checks are used whole or not at all.
@@ -735,7 +730,10 @@ class WorkLane:
         in_use = self._desk.agents.checks
         reloaded = checks != in_use
         span.set_attributes(
-            {CHECKS_RELOADED: reloaded, CHECKS_TASK_CHECKS: len(checks.task_checks)}
+            {
+                AttributeKey.CHECKS_RELOADED: reloaded,
+                AttributeKey.CHECKS_TASK_CHECKS: len(checks.task_checks),
+            }
         )
         if not reloaded:
             return

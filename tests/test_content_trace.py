@@ -10,13 +10,7 @@ from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent import ControlPlane, PlaneParts
-from orbit.agent.application.agent_trace import AGENT_TURN_SPAN
-from orbit.agent.application.content_trace import (
-    EVENT_RECORD,
-    AgentFacts,
-    decide_event_severity,
-    describe_event,
-)
+from orbit.agent.application.content_trace import AgentFacts, decide_event_severity, describe_event
 from orbit.agent.application.control_plane import _ControlEvents
 from orbit.agent.application.outbox import Outbox, Seqs
 from orbit.agent.domain.usage import UsageFetch, UsageReport
@@ -37,6 +31,7 @@ from orbit.protocol import (
     UsageChanged,
     UsageLimit,
 )
+from orbit.tracing import RecordName, SpanName
 from tests.agent_fakes import (
     claims_done,
     close,
@@ -77,7 +72,9 @@ def attributes(record: ReadableLogRecord) -> Mapping[str, Any]:
 
 def of_type(traced: Traced, kind: str) -> list[ReadableLogRecord]:
     """The ``orbit.event`` records of events of type ``kind``."""
-    return [r for r in traced.records(EVENT_RECORD) if attributes(r)["orbit.event.type"] == kind]
+    return [
+        r for r in traced.records(RecordName.EVENT) if attributes(r)["orbit.event.type"] == kind
+    ]
 
 
 def ids(span: ReadableSpan) -> tuple[int, int]:
@@ -151,7 +148,7 @@ def test_a_published_event_is_a_record_of_its_whole_json_under_its_envelopes_spa
     with traced.telemetry.span("orbit.command"):
         envelope = stamped(outbox, ONE)
 
-    [record] = traced.records(EVENT_RECORD)
+    [record] = traced.records(RecordName.EVENT)
     [command] = traced.spans("orbit.command")
     assert json.loads(str(record.log_record.body)) == ONE.model_dump(mode="json")
     assert record.log_record.severity_text == "INFO"
@@ -168,7 +165,7 @@ def test_a_failed_tool_call_is_a_warning_with_its_calls_id() -> None:
     traced = Traced()
     stamped(traced_outbox(traced), FAILED)
 
-    [record] = traced.records(EVENT_RECORD)
+    [record] = traced.records(RecordName.EVENT)
     assert record.log_record.severity_text == "WARN"
     assert attributes(record)["gen_ai.tool.call.id"] == "call-1"
 
@@ -187,7 +184,7 @@ def test_an_error_is_an_error_record() -> None:
     traced = Traced()
     stamped(traced_outbox(traced), ErrorOccurred(agent_id="agent-1", code="internal", message="x"))
 
-    [record] = traced.records(EVENT_RECORD)
+    [record] = traced.records(RecordName.EVENT)
     assert record.log_record.severity_text == "ERROR"
 
 
@@ -205,14 +202,14 @@ def test_events_answering_one_connection_greetings_and_re_sends_for_a_viewer_are
     outbox.stamp(ONE, "b")
 
     assert len(answers) == 2
-    assert traced.records(EVENT_RECORD) == []
+    assert traced.records(RecordName.EVENT) == []
 
 
 def test_a_control_plane_event_is_a_record_without_a_workspace() -> None:
     traced = Traced()
     stamped(traced_outbox(traced), UsageChanged())
 
-    [record] = traced.records(EVENT_RECORD)
+    [record] = traced.records(RecordName.EVENT)
     assert "orbit.workspace.id" not in attributes(record)
     assert "orbit.session.id" not in attributes(record)
 
@@ -221,7 +218,7 @@ def test_an_event_of_an_agent_the_desk_no_longer_knows_carries_its_id_alone() ->
     traced = Traced()
     stamped(traced_outbox(traced, facts=None), TurnStarted(turn_id="turn-1", agent_id="agent-9"))
 
-    [record] = traced.records(EVENT_RECORD)
+    [record] = traced.records(RecordName.EVENT)
     assert attributes(record)["orbit.agent.id"] == "agent-9"
     assert not {"orbit.task.id", "orbit.role", "orbit.runtime"} & set(attributes(record))
 
@@ -242,7 +239,7 @@ async def test_a_coders_turn_is_a_record_under_its_turn_span_with_what_the_desk_
     [turn] = [e for e in events if isinstance(e, TurnStarted)]
     [announced] = of_type(traced, "agent_started")
     [record] = of_type(traced, "turn_started")
-    [agent_turn] = traced.spans(AGENT_TURN_SPAN)
+    [agent_turn] = traced.spans(SpanName.AGENT_TURN)
     assert dict(attributes(record)) == {
         "orbit.event.type": "turn_started",
         "orbit.seq": attributes(record)["orbit.seq"],
@@ -282,7 +279,7 @@ async def test_a_planners_event_is_a_record_under_its_turn_span_without_a_task()
     await close(plane)
 
     [record] = of_type(traced, "turn_started")
-    [agent_turn] = traced.spans(AGENT_TURN_SPAN)
+    [agent_turn] = traced.spans(SpanName.AGENT_TURN)
     assert attributes(record)["orbit.role"] == PLANNER
     assert "orbit.task.id" not in attributes(record)
     assert record_ids(record) == ids(agent_turn)
@@ -326,4 +323,4 @@ def test_the_control_planes_greetings_and_re_sends_for_a_viewer_are_no_records()
     events.stamp(ErrorOccurred(code="internal", message="no"), logged=False)
     events.stamp(ONE, "b")
 
-    assert traced.records(EVENT_RECORD) == []
+    assert traced.records(RecordName.EVENT) == []

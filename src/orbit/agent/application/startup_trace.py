@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.ports import StepRunner
-from orbit.agent.application.task_trace import VERIFY_RESULT
 from orbit.tracing import (
     AttributeKey,
     AttributeValue,
@@ -23,10 +22,6 @@ from orbit.tracing import (
     current_span,
     no_span,
 )
-
-STARTUP_SPAN = SpanName.STARTUP_CHECK
-
-FIX_ADDED = AttributeKey.STARTUP_FIX_ADDED
 
 
 @dataclass(frozen=True)
@@ -44,13 +39,13 @@ class StartupTracing:
         cancelled is a run cancelled, and an error escaping it is recorded on it."""
         attributes: dict[str, AttributeValue] = {
             AttributeKey.WORKSPACE_ID: self.workspace,
-            FIX_ADDED: False,
+            AttributeKey.STARTUP_FIX_ADDED: False,
         }
-        with no_span(), self.telemetry.span(STARTUP_SPAN, attributes) as span:
+        with no_span(), self.telemetry.span(SpanName.STARTUP_CHECK, attributes) as span:
             try:
                 yield span
             except asyncio.CancelledError:
-                span.set_attributes({VERIFY_RESULT: "cancelled"})
+                span.set_attributes({AttributeKey.VERIFY_RESULT: "cancelled"})
                 raise
 
     def steps(self, run_step: StepRunner) -> StepRunner:
@@ -61,4 +56,4 @@ class StartupTracing:
 def fix_added() -> None:
     """Record on the current span, a run's, that the triggers on the step that failed added a
     task to fix it."""
-    current_span().set_attributes({FIX_ADDED: True})
+    current_span().set_attributes({AttributeKey.STARTUP_FIX_ADDED: True})

@@ -18,8 +18,6 @@ from orbit.tracing import (
     no_span,
 )
 
-CONNECTION_SPAN = SpanName.CONNECTION
-
 
 def connection_span(telemetry: Telemetry, peer: tuple[str, int] | None) -> SpanHandle:
     """The span of a connection from ``peer``, its address and port, if known, starting its own
@@ -28,7 +26,7 @@ def connection_span(telemetry: Telemetry, peer: tuple[str, int] | None) -> SpanH
     if peer is not None:
         attributes = {"network.peer.address": peer[0], "network.peer.port": peer[1]}
     with no_span():
-        return telemetry.start(CONNECTION_SPAN, attributes)
+        return telemetry.start(SpanName.CONNECTION, attributes)
 
 
 def heard(span: Span, hello: Hello, last_seq: int) -> None:

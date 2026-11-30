@@ -31,8 +31,6 @@ from orbit.tracing import (
     use_span,
 )
 
-COMMAND_SPAN = SpanName.COMMAND
-
 
 @dataclass(frozen=True)
 class CommandScope:
@@ -79,7 +77,10 @@ def command_span(
         **name_targets(envelope.payload),
         **drop_unknown({AttributeKey.TASK_STATUS: task_status}),
     }
-    with use_span(telemetry.carried(envelope)), telemetry.span(COMMAND_SPAN, attributes) as span:
+    with (
+        use_span(telemetry.carried(envelope)),
+        telemetry.span(SpanName.COMMAND, attributes) as span,
+    ):
         yield span
 
 

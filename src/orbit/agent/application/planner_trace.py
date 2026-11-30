@@ -22,13 +22,11 @@ from orbit.tracing import (
     Span,
     SpanName,
     Telemetry,
+    drop_unknown,
     no_span,
     span_block,
     use_span,
 )
-
-TURN_SPAN = SpanName.PLANNER_TURN
-CONSULTATION_SPAN = SpanName.CONSULTATION
 
 
 def _no_session() -> str:
@@ -53,7 +51,7 @@ class PlannerTracing:
         ``root``, starting its own trace linked to each of ``links``, the spans whose work it
         hears. An error escaping the block is recorded on it."""
         with no_span() if root else use_span(parent):
-            span = self.telemetry.start(TURN_SPAN, self._identity(model), links)
+            span = self.telemetry.start(SpanName.PLANNER_TURN, self._identity(model), links)
         with span_block(span):
             yield span
 
@@ -71,19 +69,17 @@ class PlannerTracing:
             AttributeKey.CONSULTATION_WAIT_MS: wait_ms,
         }
         with no_span():  # So the span starts its own trace.
-            span = self.telemetry.start(CONSULTATION_SPAN, attributes, (cause,))
+            span = self.telemetry.start(SpanName.CONSULTATION, attributes, (cause,))
         with span_block(span):
             yield span
 
     def _identity(self, model: str | None) -> dict[str, AttributeValue]:
         """The attributes a turn's span on ``model``, if known, starts with."""
-        attributes: dict[str, AttributeValue] = {
+        return {
             AttributeKey.WORKSPACE_ID: self.workspace,
             AttributeKey.SESSION_ID: self.session(),
+            **drop_unknown({AttributeKey.GEN_AI_REQUEST_MODEL: model}),
         }
-        if model is not None:
-            attributes[AttributeKey.GEN_AI_REQUEST_MODEL] = model
-        return attributes
 
 
 def turn_ended(span: Span, reason: TurnEndReason, usage: Usage, drafts: int) -> None:

@@ -10,7 +10,6 @@ import pytest
 
 from orbit.agent import WorkspaceHost
 from orbit.agent.application.limit_pause import LimitPause
-from orbit.agent.application.review_trace import REVIEW_SPAN
 from orbit.agent.application.takeover import Takeover
 from orbit.agent.domain.activity import LANE_TASK_RUNNING, reported
 from orbit.agent.domain.endings import STOPPED_BY_YOU
@@ -45,6 +44,7 @@ from orbit.protocol import (
     TaskState,
     TurnEndReason,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     OWNER,
     ROLES,
@@ -493,7 +493,7 @@ async def test_stopping_another_roles_task_in_the_review_lane_stops_it_as_a_task
     stopped = state_of(session, "1")
     assert (stopped.status, stopped.reason) == ("cancelled", STOPPED_BY_YOU)
     await session.close()
-    assert traced.spans(REVIEW_SPAN) == []
+    assert traced.spans(SpanName.REVIEW) == []
 
 
 async def test_stopping_the_review_lane_ends_all_three_running_and_the_waiting_one_starts() -> None:

@@ -15,8 +15,6 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.ports import Reply
-from orbit.agent.application.review_trace import REVIEW_SPAN
-from orbit.agent.application.task_trace import TASK_SPAN
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.merge_pass import COUNTED_OUTCOMES
 from orbit.agent.domain.reviews import (
@@ -57,6 +55,7 @@ from orbit.protocol import (
     TaskStatus,
     TurnEndReason,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     LINT,
     ROLES,
@@ -863,7 +862,7 @@ async def test_spans_count_lens_findings_merge_outcomes_and_the_findings_fixed()
     await asyncio.wait_for(settle(session), 10)
     await session.close()
 
-    by_role = [span_attributes(span) for span in traced.spans(REVIEW_SPAN)]
+    by_role = [span_attributes(span) for span in traced.spans(SpanName.REVIEW)]
     lenses = [
         (a["orbit.role"], a.get("orbit.lens"), a.get("orbit.review.findings")) for a in by_role
     ]
@@ -878,7 +877,7 @@ async def test_spans_count_lens_findings_merge_outcomes_and_the_findings_fixed()
     assert [merged[f"orbit.findings.{name}"] for name in COUNTED_OUTCOMES] == [1, 1, 1, 0]
     assert "orbit.findings.filed" not in by_role[0]
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(TASK_SPAN)
+        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     assert tasks["5"]["orbit.findings.fixed"] == 2
     assert "orbit.findings.fixed" not in tasks["1"]
@@ -893,7 +892,7 @@ async def test_a_filed_task_giving_up_counts_its_findings_given_up_on_its_span()
     await session.close()
 
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(TASK_SPAN)
+        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     assert tasks["5"]["orbit.findings.given_up"] == 3
 
@@ -936,7 +935,7 @@ async def test_a_fix_of_a_filed_task_landing_fixes_the_findings_filed_in_it() ->
         ("F3", "fixed", "5", None),
     ]
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(TASK_SPAN)
+        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     assert tasks["7"]["orbit.findings.fixed"] == 2
     assert "orbit.findings.fixed" not in tasks["5"]
@@ -957,7 +956,7 @@ async def test_a_fix_of_a_filed_task_giving_up_gives_up_the_findings_filed_in_it
         ("F3", "given_up", "5", None),
     ]
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(TASK_SPAN)
+        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     assert tasks["7"]["orbit.findings.given_up"] == 2
 
@@ -995,7 +994,7 @@ async def test_a_filed_task_landing_stacked_after_a_hold_counts_nothing_on_the_l
         ("F3", "fixed", "5", None),
     ]
     tasks = {
-        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(TASK_SPAN)
+        span_attributes(s)["orbit.task.id"]: span_attributes(s) for s in traced.spans(SpanName.TASK)
     }
     fix = board_of(session).get("7")
     assert (fix.origin, fix.status) == ("nightly", "completed")
@@ -1012,7 +1011,7 @@ async def test_a_merge_pass_ending_unanswered_counts_them_on_its_span() -> None:
 
     [merged] = [
         span_attributes(s)
-        for s in traced.spans(REVIEW_SPAN)
+        for s in traced.spans(SpanName.REVIEW)
         if span_attributes(s)["orbit.role"] == REVIEWER
     ]
     assert [merged[f"orbit.findings.{name}"] for name in COUNTED_OUTCOMES] == [0, 0, 0, 3]
@@ -1074,7 +1073,7 @@ async def test_a_lens_running_in_the_work_lane_reports_into_its_review_untraced(
     await session.close()
 
     assert [reply.text for reply in replies] == ["Recorded as F1."]
-    assert [span_attributes(s)["orbit.role"] for s in traced.spans(REVIEW_SPAN)] == [BUGS]
+    assert [span_attributes(s)["orbit.role"] for s in traced.spans(SpanName.REVIEW)] == [BUGS]
 
 
 async def test_a_dismissal_is_refused_while_reviews_are_off() -> None:

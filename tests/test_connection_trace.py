@@ -12,7 +12,7 @@ from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
 from orbit.agent import ControlPlane, HostParts, PlaneParts, WorkspaceHost, WorkspaceSource
-from orbit.agent.application.connection_trace import CONNECTION_SPAN, connection_span
+from orbit.agent.application.connection_trace import connection_span
 from orbit.agent.external.control_plane import ControlPlaneServer, close_reason
 from orbit.protocol import (
     GOING_AWAY,
@@ -33,6 +33,7 @@ from orbit.protocol import (
     decode_event,
     encode,
 )
+from orbit.tracing import SpanName
 from tests.plane_fakes import FakeSource
 from tests.server_fakes import LOOPBACK, TOKEN, quiet, serving_plane, the_token
 from tests.telemetry_helpers import Traced, trace_id
@@ -107,7 +108,7 @@ async def attach(websocket: ClientConnection, catalog: Catalog, workspace: str) 
 
 
 def connections(traced: Traced) -> list[ReadableSpan]:
-    return traced.spans(CONNECTION_SPAN)
+    return traced.spans(SpanName.CONNECTION)
 
 
 def attributes(span: ReadableSpan) -> Mapping[str, Any]:

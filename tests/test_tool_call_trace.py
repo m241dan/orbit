@@ -11,13 +11,7 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
-from orbit.agent.application.agent_trace import (
-    AGENT_TURN_SPAN,
-    PROCESS_SPAN,
-    TOOL_CALL_SPAN,
-    AgentProcess,
-    AgentTracing,
-)
+from orbit.agent.application.agent_trace import AgentProcess, AgentTracing
 from orbit.agent.domain.agents import Agent
 from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation
 from orbit.protocol import (
@@ -29,7 +23,7 @@ from orbit.protocol import (
     TurnFinished,
     TurnStarted,
 )
-from orbit.tracing import NoSpan, NoTelemetry, current_span
+from orbit.tracing import NoSpan, NoTelemetry, SpanName, current_span
 from tests.telemetry_helpers import Traced, traceparent_of
 
 AGENT = Agent(id="agent-1", role=CODER, task_id="t", token="token-1")
@@ -94,8 +88,8 @@ def test_a_failed_tool_call_is_a_failed_span_under_its_turn_carried_by_its_event
             [TURN_STARTED, started("c1"), finished("c1", is_error=True), TURN_FINISHED],
         )
 
-    [turn] = traced.spans(AGENT_TURN_SPAN)
-    [call] = traced.spans(TOOL_CALL_SPAN)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    [call] = traced.spans(SpanName.TOOL_CALL)
     assert child_of(call, turn)
     assert dict(attributes(call)) == {
         "gen_ai.operation.name": "execute_tool",
@@ -122,7 +116,7 @@ def test_a_successful_tool_call_comes_out_ok_without_an_error() -> None:
     with tracing.process(AGENT, "claude", (), current_span()) as process:
         publish(traced, process, [TURN_STARTED, started("c1"), finished("c1"), TURN_FINISHED])
 
-    [call] = traced.spans(TOOL_CALL_SPAN)
+    [call] = traced.spans(SpanName.TOOL_CALL)
     assert attributes(call)["orbit.tool.outcome"] == "ok"
     assert "error.type" not in attributes(call)
     assert call.status.status_code is StatusCode.UNSET
@@ -135,8 +129,8 @@ def test_a_tool_call_open_when_its_turn_finishes_ends_unfinished_before_the_turn
     with tracing.process(AGENT, "claude", (), current_span()) as process:
         publish(traced, process, [TURN_STARTED, started("c1"), TURN_FINISHED])
 
-    [turn] = traced.spans(AGENT_TURN_SPAN)
-    [call] = traced.spans(TOOL_CALL_SPAN)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    [call] = traced.spans(SpanName.TOOL_CALL)
     assert attributes(call)["orbit.tool.outcome"] == "unfinished"
     assert (call.end_time or 0) <= (turn.end_time or 0)
 
@@ -152,8 +146,8 @@ def test_a_tool_call_open_when_its_process_is_killed_ends_unfinished() -> None:
         publish(traced, process, [started("c1", turn_id="t0")])
         raise asyncio.CancelledError
 
-    [process_span] = traced.spans(PROCESS_SPAN)
-    [call] = traced.spans(TOOL_CALL_SPAN)
+    [process_span] = traced.spans(SpanName.AGENT_PROCESS)
+    [call] = traced.spans(SpanName.TOOL_CALL)
     assert child_of(call, process_span)
     assert attributes(call)["orbit.tool.outcome"] == "unfinished"
     assert (call.end_time or 0) <= (process_span.end_time or 0)
@@ -208,7 +202,7 @@ def test_a_tool_call_finished_with_no_open_call_makes_no_span() -> None:
             assert span is not process.span
         publish(traced, process, [TURN_FINISHED])
 
-    assert traced.spans(TOOL_CALL_SPAN) == []
+    assert traced.spans(SpanName.TOOL_CALL) == []
 
 
 def test_two_tool_calls_in_flight_each_end_with_their_own_finish() -> None:
@@ -229,7 +223,9 @@ def test_two_tool_calls_in_flight_each_end_with_their_own_finish() -> None:
             ],
         )
 
-    calls = {attributes(span)["gen_ai.tool.call.id"]: span for span in traced.spans(TOOL_CALL_SPAN)}
+    calls = {
+        attributes(span)["gen_ai.tool.call.id"]: span for span in traced.spans(SpanName.TOOL_CALL)
+    }
     assert {k: attributes(v)["orbit.tool.outcome"] for k, v in calls.items()} == {
         "c1": "ok",
         "c2": "error",
@@ -250,7 +246,7 @@ def test_a_tool_call_keeps_its_arguments_and_output_off_the_span() -> None:
     with tracing.process(AGENT, "claude", (), current_span()) as process:
         publish(traced, process, [TURN_STARTED, started("c1"), finished("c1"), TURN_FINISHED])
 
-    [call] = traced.spans(TOOL_CALL_SPAN)
+    [call] = traced.spans(SpanName.TOOL_CALL)
     values = [str(value) for value in attributes(call).values()]
     assert not any("pytest" in value or "secret" in value for value in values)
 
@@ -261,7 +257,7 @@ def traced_call(event: ToolCallStarted) -> ReadableSpan:
     tracing = AgentTracing(traced.telemetry)
     with tracing.process(AGENT, "claude", (), current_span()) as process:
         publish(traced, process, [TURN_STARTED, event, finished(event.call_id), TURN_FINISHED])
-    [call] = traced.spans(TOOL_CALL_SPAN)
+    [call] = traced.spans(SpanName.TOOL_CALL)
     return call
 
 
@@ -312,7 +308,7 @@ def test_without_telemetry_a_tool_calls_events_are_published_under_its_no_op_spa
 
     with tracing.process(AGENT, "claude", (), current_span()) as process:
         with process.trace_publishing(started("c1", turn_id="t0")) as opening:
-            assert isinstance(opening, NoSpan) and opening.name == TOOL_CALL_SPAN
+            assert isinstance(opening, NoSpan) and opening.name == SpanName.TOOL_CALL
         with process.trace_publishing(finished("c1")) as closing:
             assert closing is opening
         with process.trace_publishing(finished("c1")) as after:
@@ -330,8 +326,8 @@ def test_a_repeated_tool_call_start_ends_the_earlier_call_unfinished() -> None:
             [TURN_STARTED, started("c1"), started("c1"), finished("c1"), TURN_FINISHED],
         )
 
-    [turn] = traced.spans(AGENT_TURN_SPAN)
-    first, second = traced.spans(TOOL_CALL_SPAN)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    first, second = traced.spans(SpanName.TOOL_CALL)
     assert attributes(first)["orbit.tool.outcome"] == "unfinished"
     assert attributes(second)["orbit.tool.outcome"] == "ok"
     assert all((call.end_time or 0) <= (turn.end_time or 0) for call in (first, second))
@@ -348,9 +344,9 @@ def test_a_tool_call_from_another_turn_is_under_the_process_and_outlives_the_tur
             [TURN_STARTED, started("c1", turn_id="t0"), TURN_FINISHED, finished("c1")],
         )
 
-    [process_span] = traced.spans(PROCESS_SPAN)
-    [turn] = traced.spans(AGENT_TURN_SPAN)
-    [call] = traced.spans(TOOL_CALL_SPAN)
+    [process_span] = traced.spans(SpanName.AGENT_PROCESS)
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    [call] = traced.spans(SpanName.TOOL_CALL)
     assert child_of(call, process_span)
     assert not child_of(call, turn)
     assert attributes(call)["orbit.tool.outcome"] == "ok"

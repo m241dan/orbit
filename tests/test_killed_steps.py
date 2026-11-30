@@ -10,7 +10,7 @@ from orbit.agent import Verification
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.ports import StepKilled, StepPassed
 from orbit.agent.application.startup_check import CheckSite, StartupCheck
-from orbit.agent.application.startup_trace import STARTUP_SPAN, StartupTracing
+from orbit.agent.application.startup_trace import StartupTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier, first_failure
 from orbit.agent.domain.board import TaskBoard
@@ -37,6 +37,7 @@ from orbit.protocol import (
     VerificationChanged,
     VerificationFinished,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     LINT,
     STEP,
@@ -287,7 +288,7 @@ async def test_a_startup_check_killed_every_time_adds_no_fix_and_is_traced_as_ki
 
     assert fixes == []
     assert StartupChecked(passed=False, step=STEP.name, output=UNIT_TESTS_KILLED) in events
-    [span] = traced.spans(STARTUP_SPAN)
+    [span] = traced.spans(SpanName.STARTUP_CHECK)
     assert dict(span.attributes or {}) == {
         "orbit.workspace.id": "w",
         "orbit.verify.result": "killed",

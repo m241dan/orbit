@@ -16,12 +16,7 @@ from orbit.agent import Verification
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import ChecksUnreadable, TreeFailed
-from orbit.agent.application.task_trace import (
-    CHECKS_CONFIG_CHANGED,
-    CHECKS_RELOADED,
-    CHECKS_TASK_CHECKS,
-    TaskTracing,
-)
+from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import Beside, WorkLane
@@ -46,6 +41,7 @@ from orbit.protocol import (
     TaskSpec,
     VerificationSkipped,
 )
+from orbit.tracing import AttributeKey
 from tests.agent_fakes import (
     LINT,
     ROLES,
@@ -300,9 +296,9 @@ async def test_a_landing_adding_task_checks_records_them_reloaded_on_its_tasks_s
     await lane.run()
 
     assert checks_attributes(traced, lane.first) == {
-        CHECKS_CONFIG_CHANGED: True,
-        CHECKS_RELOADED: True,
-        CHECKS_TASK_CHECKS: 2,
+        AttributeKey.CHECKS_CONFIG_CHANGED: True,
+        AttributeKey.CHECKS_RELOADED: True,
+        AttributeKey.CHECKS_TASK_CHECKS: 2,
     }
 
 
@@ -314,8 +310,8 @@ async def test_a_config_that_cannot_be_read_records_it_changed_but_not_reloaded(
     await lane.run()
 
     assert checks_attributes(traced, lane.first) == {
-        CHECKS_CONFIG_CHANGED: True,
-        CHECKS_RELOADED: False,
+        AttributeKey.CHECKS_CONFIG_CHANGED: True,
+        AttributeKey.CHECKS_RELOADED: False,
     }
 
 
@@ -327,9 +323,9 @@ async def test_a_config_changed_outside_the_checks_records_it_changed_but_not_re
     await lane.run()
 
     assert checks_attributes(traced, lane.first) == {
-        CHECKS_CONFIG_CHANGED: True,
-        CHECKS_RELOADED: False,
-        CHECKS_TASK_CHECKS: 1,
+        AttributeKey.CHECKS_CONFIG_CHANGED: True,
+        AttributeKey.CHECKS_RELOADED: False,
+        AttributeKey.CHECKS_TASK_CHECKS: 1,
     }
 
 
@@ -349,9 +345,9 @@ async def test_a_reload_identical_to_the_checks_in_use_records_it_and_changes_no
     await lane.run()
 
     assert checks_attributes(traced, lane.first) == {
-        CHECKS_CONFIG_CHANGED: True,
-        CHECKS_RELOADED: False,
-        CHECKS_TASK_CHECKS: 1,
+        AttributeKey.CHECKS_CONFIG_CHANGED: True,
+        AttributeKey.CHECKS_RELOADED: False,
+        AttributeKey.CHECKS_TASK_CHECKS: 1,
     }
     assert lane.desk.agents.checks is in_use
     assert tree.setup is None
@@ -368,8 +364,8 @@ async def test_a_landing_that_leaves_the_config_alone_records_only_that_it_did()
 
     await lane.run()
 
-    assert checks_attributes(traced, lane.first) == {CHECKS_CONFIG_CHANGED: False}
-    assert checks_attributes(traced, lane.second) == {CHECKS_CONFIG_CHANGED: False}
+    assert checks_attributes(traced, lane.first) == {AttributeKey.CHECKS_CONFIG_CHANGED: False}
+    assert checks_attributes(traced, lane.second) == {AttributeKey.CHECKS_CONFIG_CHANGED: False}
 
 
 async def test_when_git_cannot_tell_the_tasks_span_records_the_error_and_no_change() -> None:
@@ -385,7 +381,7 @@ async def test_when_git_cannot_tell_the_tasks_span_records_the_error_and_no_chan
     assert first.status.description == word_unchecked("git diff failed")
     [exception] = [event for event in first.events if event.name == "exception"]
     assert (exception.attributes or {})["exception.message"] == "git diff failed"
-    assert checks_attributes(traced, lane.first) == {CHECKS_CONFIG_CHANGED: False}
+    assert checks_attributes(traced, lane.first) == {AttributeKey.CHECKS_CONFIG_CHANGED: False}
 
 
 async def held(lane: Reloading) -> None:

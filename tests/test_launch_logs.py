@@ -10,12 +10,11 @@ from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent import ControlPlane, PlaneParts
-from orbit.agent.application.agent_trace import PROCESS_SPAN
-from orbit.agent.application.content_trace import LAUNCH_RECORD
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.layers import PACKAGE
 from orbit.agent.domain.skills import Skill, SkillFile, SkillLibrary
 from orbit.protocol import CODER, PLANNER, AgentStarted, SendMessage
+from orbit.tracing import RecordName, SpanName
 from tests.agent_fakes import (
     ROLES,
     FakeHost,
@@ -84,8 +83,8 @@ async def test_a_coders_run_is_one_launch_record_under_its_process() -> None:
 
     [started] = [e for e in events if isinstance(e, AgentStarted)]
     [launch] = launcher.launches
-    [process] = traced.spans(PROCESS_SPAN)
-    [record] = traced.records(LAUNCH_RECORD)
+    [process] = traced.spans(SpanName.AGENT_PROCESS)
+    [record] = traced.records(RecordName.AGENT_LAUNCH)
     assert body(record) == told(launch, ["code-style", "security"])
     assert f"You are {started.agent_id}" in body(record)["prompt"]
     assert "Be security." in body(record)["instructions"]
@@ -111,8 +110,8 @@ async def test_each_planner_turn_is_a_launch_record_with_its_prompt_and_no_task(
     await events_until(plane, idle("planner"))
     await close(plane)
 
-    first, second = traced.records(LAUNCH_RECORD)
-    processes = sorted(traced.spans(PROCESS_SPAN), key=lambda span: span.start_time or 0)
+    first, second = traced.records(RecordName.AGENT_LAUNCH)
+    processes = sorted(traced.spans(SpanName.AGENT_PROCESS), key=lambda span: span.start_time or 0)
     assert [body(first)["prompt"], body(second)["prompt"]] == [
         launch.prompt for launch in launcher.launches
     ]
@@ -134,6 +133,6 @@ async def test_a_kiro_roles_launch_record_names_its_runtime() -> None:
     await close(session)
 
     [launch] = kiro.launches
-    [record] = traced.records(LAUNCH_RECORD)
+    [record] = traced.records(RecordName.AGENT_LAUNCH)
     assert attributes(record)["orbit.runtime"] == "kiro"
     assert body(record)["prompt"] == launch.prompt

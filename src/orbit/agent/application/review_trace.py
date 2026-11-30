@@ -23,11 +23,10 @@ from orbit.tracing import (
     Span,
     SpanName,
     Telemetry,
+    drop_unknown,
     no_span,
     span_block,
 )
-
-REVIEW_SPAN = SpanName.REVIEW
 
 
 def _no_session() -> str:
@@ -90,7 +89,7 @@ class ReviewTracing:
         is given that tally and the review's usage as the board has it, and ended."""
         attributes = self._identity(board.get(task_id), queued)
         with no_span():  # So the span starts its own trace.
-            span = self.telemetry.start(REVIEW_SPAN, attributes, _links(queued))
+            span = self.telemetry.start(SpanName.REVIEW, attributes, _links(queued))
         tally = ReviewTally(findings=None if queued is None or queued.lens is None else 0)
         with span_block(span):
             escaped = True
@@ -106,24 +105,26 @@ class ReviewTracing:
         starts with: what queued it, the trigger by name or ``manual`` or ``planner``, as its
         origin says, and the model its own settings name, if they name one, as it's launched
         with that."""
-        attributes: dict[str, AttributeValue] = {
+        return {
             AttributeKey.WORKSPACE_ID: self.workspace,
             AttributeKey.SESSION_ID: self.session(),
             AttributeKey.ROLE: state.task.role,
             AttributeKey.TRIGGER: state.origin,
+            **drop_unknown({AttributeKey.GEN_AI_REQUEST_MODEL: state.task.settings.model}),
+            **({} if queued is None else _describe_queued(queued)),
         }
-        if state.task.settings.model is not None:
-            attributes[AttributeKey.GEN_AI_REQUEST_MODEL] = state.task.settings.model
-        if queued is not None:
-            attributes |= {
-                AttributeKey.REVIEW_COMMITS: len(queued.job.commits),
-                AttributeKey.REVIEW_ROUND: queued.job.round,
-                AttributeKey.REVIEW_BATCH: queued.batch,
-                AttributeKey.REVIEW_CAP: queued.cap,
-            }
-        if queued is not None and queued.lens is not None:
-            attributes[AttributeKey.LENS] = queued.lens
-        return attributes
+
+
+def _describe_queued(queued: Queued) -> dict[str, AttributeValue]:
+    """What a review's span starts with of what orbit ``queued`` it for: its job, its batch and
+    cap, and the lens reviewing, if one is."""
+    return {
+        AttributeKey.REVIEW_COMMITS: len(queued.job.commits),
+        AttributeKey.REVIEW_ROUND: queued.job.round,
+        AttributeKey.REVIEW_BATCH: queued.batch,
+        AttributeKey.REVIEW_CAP: queued.cap,
+        **drop_unknown({AttributeKey.LENS: queued.lens}),
+    }
 
 
 def _links(queued: Queued | None) -> tuple[Span, ...]:

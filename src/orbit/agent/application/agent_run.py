@@ -15,7 +15,6 @@ from typing import Any, Literal
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import Reply, StepKilled, StepOutcome, StepPassed, Tool
-from orbit.agent.application.task_trace import CHECK_RUNS, FIX_ATTEMPTS, GAVE_UP_EVENT
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.agent_task import (
@@ -66,7 +65,7 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
-from orbit.tracing import Span, current_span
+from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
 Wake = Literal["exited", "gave_up"]
 """Why the run loop wakes up, other than a claim that the task is done."""
@@ -357,7 +356,7 @@ class AgentRun:
         self._failure = failure
         if self._work.phase == "working":
             assert self._verifier is not None  # Only verification fails.
-            self._span.set_attributes({FIX_ATTEMPTS: self._work.attempt})
+            self._span.set_attributes({AttributeKey.FIX_ATTEMPTS: self._work.attempt})
             self._failed_state = await self._verifier.fingerprint(self._root)
             await self._tasks.change_task(self._task_id, self._retry)
         return reply
@@ -409,7 +408,7 @@ class AgentRun:
         if refusal is not None:
             return Reply(refusal, is_error=True)
         self._check_runs += 1
-        self._span.set_attributes({CHECK_RUNS: self._check_runs})
+        self._span.set_attributes({AttributeKey.CHECK_RUNS: self._check_runs})
         return await self._checked(step)
 
     async def _checked(self, step: VerificationStep) -> Reply:
@@ -467,7 +466,7 @@ class AgentRun:
         if self._work.phase != "gave_up":
             return Reply(reply, is_error=True)
         self._given_up = reason
-        self._span.event(GAVE_UP_EVENT)
+        self._span.event(SpanEventName.TASK_GAVE_UP)
         await self._publish(
             TaskGaveUp(agent_id=self.agent.id, task_id=self._task_id, reason=reason)
         )

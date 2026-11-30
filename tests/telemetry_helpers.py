@@ -17,8 +17,8 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from orbit.agent.application.command_trace import COMMAND_SPAN
 from orbit.telemetry.otel import KILOBYTE, LogPipeline, OtelTelemetry, otel_telemetry
+from orbit.tracing import SpanName
 
 GaugePoint = tuple[dict[str, object], float]
 """A gauge's or a counter's point: its attributes and its value."""
@@ -94,7 +94,7 @@ class Traced:
 
     def command(self, kind: str) -> ReadableSpan:
         """The one ``orbit.command`` span of a command of type ``kind``."""
-        commands = self.spans(COMMAND_SPAN)
+        commands = self.spans(SpanName.COMMAND)
         [span] = [
             span for span in commands if (span.attributes or {})["orbit.command.type"] == kind
         ]
