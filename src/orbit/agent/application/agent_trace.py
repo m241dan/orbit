@@ -98,7 +98,7 @@ class _Call:
     span: SpanHandle
 
 
-def name_program(started: ToolCallStarted) -> dict[str, AttributeValue]:
+def describe_program(started: ToolCallStarted) -> dict[str, AttributeValue]:
     """The attributes naming the program the shell command ``started`` runs, if it calls a shell
     tool with a command whose program is found; nothing else of its arguments."""
     program = find_tool_program(started.name, started.arguments)
@@ -191,7 +191,7 @@ class AgentProcess:
             "gen_ai.tool.name": started.name,
             "gen_ai.tool.call.id": started.call_id,
             **self._identity,
-            **name_program(started),
+            **describe_program(started),
         }
         with use_span(parent):
             span = self._telemetry.start(TOOL_CALL_SPAN, attributes)

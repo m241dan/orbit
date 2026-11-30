@@ -22,9 +22,9 @@ from orbit.agent.application.command_trace import (
 )
 from orbit.agent.application.content_trace import (
     COMMAND_RECORD,
+    decide_command_severity,
     describe_command,
     record_command,
-    tell_command_severity,
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import (
@@ -121,9 +121,9 @@ def test_a_refused_command_from_nowhere_has_its_type_id_outcome_and_code_alone()
 
 
 def test_an_accepted_command_informs_a_refused_one_warns_and_an_internal_failure_errs() -> None:
-    assert tell_command_severity(ACCEPTED) == "info"
-    assert tell_command_severity(RefusedOutcome(BUSY, "Busy.")) == "warn"
-    assert tell_command_severity(RefusedOutcome(INTERNAL, "Failed.")) == "error"
+    assert decide_command_severity(ACCEPTED) == "info"
+    assert decide_command_severity(RefusedOutcome(BUSY, "Busy.")) == "warn"
+    assert decide_command_severity(RefusedOutcome(INTERNAL, "Failed.")) == "error"
 
 
 def _trace_outcome(

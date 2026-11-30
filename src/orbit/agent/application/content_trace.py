@@ -66,7 +66,7 @@ def find_no_agent(agent_id: str) -> AgentFacts | None:
     return None
 
 
-def _text(event: Event, name: str) -> str | None:
+def _find_text(event: Event, name: str) -> str | None:
     """``event``'s text field ``name``, if it has one set."""
     value = getattr(event, name, None)
     return value if isinstance(value, str) else None
@@ -94,15 +94,15 @@ def describe_event(envelope: EventEnvelope, agent: AgentFacts | None) -> dict[st
         AttributeKey.SEQ: envelope.seq,
         AttributeKey.WORKSPACE_ID: envelope.workspace,
         AttributeKey.SESSION_ID: envelope.session,
-        AttributeKey.AGENT_ID: _text(event, "agent_id"),
-        AttributeKey.TURN_ID: _text(event, "turn_id"),
-        "gen_ai.tool.call.id": _text(event, "call_id"),
+        AttributeKey.AGENT_ID: _find_text(event, "agent_id"),
+        AttributeKey.TURN_ID: _find_text(event, "turn_id"),
+        "gen_ai.tool.call.id": _find_text(event, "call_id"),
         **_describe_agent(agent),
     }
     return drop_unknown(known)
 
 
-def tell_severity(event: Event) -> Severity:
+def decide_event_severity(event: Event) -> Severity:
     """How severe ``event``'s record is: a warning for a failed tool call, an error for an
     error, and information for the rest."""
     match event:
@@ -121,13 +121,13 @@ def record_event(telemetry: Telemetry, envelope: EventEnvelope, find_agent: Find
     event = envelope.payload
     if isinstance(event, CONNECTION_EVENTS):
         return
-    agent_id = _text(event, "agent_id")
+    agent_id = _find_text(event, "agent_id")
     agent = None if agent_id is None else find_agent(agent_id)
     telemetry.record(
         EVENT_RECORD,
         event.model_dump(mode="json"),
         describe_event(envelope, agent),
-        tell_severity(event),
+        decide_event_severity(event),
         telemetry.carried(envelope),
     )
 
@@ -145,7 +145,7 @@ def describe_command(
     }
 
 
-def tell_command_severity(outcome: CommandOutcome) -> Severity:
+def decide_command_severity(outcome: CommandOutcome) -> Severity:
     """How severe the record of a command come out as ``outcome`` says is: information when
     accepted, a warning when refused, and an error when refused as ``internal``, as orbit failed
     partway."""
@@ -171,12 +171,12 @@ def record_command(
         COMMAND_RECORD,
         envelope.payload.model_dump(mode="json"),
         describe_command(envelope, scope, outcome),
-        tell_command_severity(outcome),
+        decide_command_severity(outcome),
         span,
     )
 
 
-def describe_told(launch: AgentLaunch, skills: Sequence[str]) -> dict[str, object]:
+def compose_launch_body(launch: AgentLaunch, skills: Sequence[str]) -> dict[str, object]:
     """The body of ``launch``'s record: what its agent is told, its prompt and instructions, the
     settings it runs with, the ``skills`` delivered to it, by name, in order, and the orbit tools
     it may call."""
@@ -216,7 +216,7 @@ def record_launch(
     record of ``telemetry``'s under its agent's process ``span``."""
     telemetry.record(
         LAUNCH_RECORD,
-        describe_told(launch, skills),
+        compose_launch_body(launch, skills),
         describe_launch(launch, runtime),
         parent=span,
     )

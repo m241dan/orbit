@@ -96,11 +96,11 @@ class MetricsFromSpans(SpanProcessor):
             "orbit.decisions", unit="{decision}", description="Decisions accepted commands made."
         )
         self._recorders: dict[str, Callable[[ReadableSpan, Context], None]] = {
-            SpanName.TASK: self._task,
-            SpanName.VERIFY_STEP: self._step,
-            SpanName.AGENT_PROCESS: self._agent,
-            SpanName.PLANNER_TURN: self._turn,
-            SpanName.REVIEW: self._review,
+            SpanName.TASK: self._record_task,
+            SpanName.VERIFY_STEP: self._record_step,
+            SpanName.AGENT_PROCESS: self._record_agent,
+            SpanName.PLANNER_TURN: self._record_turn,
+            SpanName.REVIEW: self._record_review,
             SpanName.TOOL_CALL: self._record_tool_call,
             SpanName.COMMAND: self._record_decision,
         }
@@ -111,36 +111,36 @@ class MetricsFromSpans(SpanProcessor):
         if recorder is not None:
             recorder(span, _build_span_context(span))
 
-    def _task(self, span: ReadableSpan, context: Context) -> None:
+    def _record_task(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
         keys = (AttributeKey.TASK_STATUS, AttributeKey.ROLE, AttributeKey.WORKSPACE_ID)
-        self._tasks.add(1, _picked(attributes, keys), context)
-        self._usage(attributes, context)
+        self._tasks.add(1, _pick(attributes, keys), context)
+        self._record_usage(attributes, context)
 
-    def _step(self, span: ReadableSpan, context: Context) -> None:
+    def _record_step(self, span: ReadableSpan, context: Context) -> None:
         keys = (AttributeKey.VERIFY_STEP_NAME, AttributeKey.VERIFY_STEP_RESULT)
         _record_duration(self._steps, span, keys, context)
 
-    def _agent(self, span: ReadableSpan, context: Context) -> None:
+    def _record_agent(self, span: ReadableSpan, context: Context) -> None:
         _record_duration(self._agents, span, (AttributeKey.ROLE, AttributeKey.RUNTIME), context)
 
     def _record_tool_call(self, span: ReadableSpan, context: Context) -> None:
-        self._tool_calls.add(1, _picked(span.attributes or {}, TOOL_CALL_KEYS), context)
+        self._tool_calls.add(1, _pick(span.attributes or {}, TOOL_CALL_KEYS), context)
         _record_duration(self._tool_call_durations, span, TOOL_CALL_KEYS, context)
 
     def _record_decision(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
         accepted = attributes.get(AttributeKey.COMMAND_OUTCOME) == CommandOutcomeValue.ACCEPTED
         if accepted and AttributeKey.DECISION in attributes:
-            self._decisions.add(1, _picked(attributes, DECISION_KEYS), context)
+            self._decisions.add(1, _pick(attributes, DECISION_KEYS), context)
 
-    def _turn(self, span: ReadableSpan, context: Context) -> None:
-        self._usage(span.attributes or {}, context)
+    def _record_turn(self, span: ReadableSpan, context: Context) -> None:
+        self._record_usage(span.attributes or {}, context)
 
-    def _review(self, span: ReadableSpan, context: Context) -> None:
+    def _record_review(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
-        self._usage(attributes, context)
-        role = _picked(attributes, (AttributeKey.ROLE,))
+        self._record_usage(attributes, context)
+        role = _pick(attributes, (AttributeKey.ROLE,))
         for outcome, key in SUGGESTIONS:
             count = _amount(attributes, key)
             if count > 0:
@@ -148,10 +148,10 @@ class MetricsFromSpans(SpanProcessor):
                     count, {**role, AttributeKey.REVIEW_OUTCOME: outcome}, context
                 )
 
-    def _usage(self, attributes: Attributes, context: Context) -> None:
+    def _record_usage(self, attributes: Attributes, context: Context) -> None:
         """Record the tokens and cost ``attributes`` count, each kind of token apart, and
         dollars apart from credits, in ``context``."""
-        model = _picked(attributes, ("gen_ai.request.model", AttributeKey.ROLE))
+        model = _pick(attributes, ("gen_ai.request.model", AttributeKey.ROLE))
         for kind, key in TOKENS:
             count = _amount(attributes, key)
             if count > 0:
@@ -184,10 +184,10 @@ def _record_duration(
     if span.start_time is None or span.end_time is None:
         return
     seconds = (span.end_time - span.start_time) / 1e9
-    histogram.record(seconds, _picked(span.attributes or {}, keys), context)
+    histogram.record(seconds, _pick(span.attributes or {}, keys), context)
 
 
-def _picked(attributes: Attributes, keys: Sequence[str]) -> dict[str, AttributeValue]:
+def _pick(attributes: Attributes, keys: Sequence[str]) -> dict[str, AttributeValue]:
     """Those of ``attributes`` at ``keys``, leaving out the ones it lacks."""
     return {key: attributes[key] for key in keys if key in attributes}
 

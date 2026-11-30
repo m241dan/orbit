@@ -264,7 +264,7 @@ def carry_trace_context(launch: AgentLaunch) -> dict[str, str]:
     return drop_unknown(context)
 
 
-def agent_resource(launch: AgentLaunch) -> dict[str, str]:
+def describe_agent_resource(launch: AgentLaunch) -> dict[str, str]:
     """The attributes describing ``launch``'s agent in its telemetry: its task's id, unless it's
     the planner, which has none, its own id, its role and its workspace's id."""
     agent = launch.agent
@@ -484,7 +484,10 @@ class ClaudeCliRunner(Conversations):
     def env(self, launch: AgentLaunch) -> dict[str, str]:
         """The environment ``launch``'s agent runs in."""
         telemetry = agent_telemetry_env(
-            self._endpoint, self._protocol, agent_resource(launch), carry_trace_context(launch)
+            self._endpoint,
+            self._protocol,
+            describe_agent_resource(launch),
+            carry_trace_context(launch),
         )
         return agent_env(launch.agent, telemetry)
 

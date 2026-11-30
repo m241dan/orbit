@@ -14,8 +14,8 @@ from orbit.agent.application.agent_trace import AGENT_TURN_SPAN
 from orbit.agent.application.content_trace import (
     EVENT_RECORD,
     AgentFacts,
+    decide_event_severity,
     describe_event,
-    tell_severity,
 )
 from orbit.agent.application.control_plane import _ControlEvents
 from orbit.agent.application.outbox import Outbox, Seqs
@@ -139,10 +139,10 @@ def test_an_agent_whose_roles_runtime_is_unknown_has_no_runtime() -> None:
 def test_a_failed_tool_call_warns_an_error_is_an_error_and_the_rest_inform() -> None:
     finished = FAILED.model_copy(update={"is_error": False})
 
-    assert tell_severity(FAILED) == "warn"
-    assert tell_severity(ErrorOccurred(code="internal", message="no")) == "error"
-    assert tell_severity(finished) == "info"
-    assert tell_severity(ONE) == "info"
+    assert decide_event_severity(FAILED) == "warn"
+    assert decide_event_severity(ErrorOccurred(code="internal", message="no")) == "error"
+    assert decide_event_severity(finished) == "info"
+    assert decide_event_severity(ONE) == "info"
 
 
 def test_a_published_event_is_a_record_of_its_whole_json_under_its_envelopes_span() -> None:
