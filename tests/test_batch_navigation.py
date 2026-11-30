@@ -13,6 +13,7 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.tui.view.batches import BatchList
+from orbit.tui.view.navigation import Navigation
 from orbit.tui.view.opening import Opening
 from orbit.tui.view.workspace_picker import WorkspacePicker
 from tests.batch_view_fakes import batch, held, progress
@@ -243,6 +244,45 @@ async def test_a_batch_session_picked_at_startup_sends_the_opening_command_once(
     await again.choose(0)
     await modals.settle()
     assert changes(backend)[2:] == [Attach(workspace="W3", session="t3")]
+
+
+async def picked_plain_at_startup(navigation: Navigation, modals: Modals) -> None:
+    """Pick the workspace run in from the workspace picker opened again as at startup."""
+    navigation.workspaces.lost()
+    await modals.settle()
+    again = modals.workspaces
+    assert again is not None
+    await again.choose(0)
+    await modals.settle()
+
+
+async def test_a_batch_attach_at_startup_failing_to_send_holds_the_opening_command() -> None:
+    opening = Opening(command=RunTasks(), repository="/src/three")
+    navigation, modals, backend = navigating(opening, linked=True)
+    await fed(navigation, modals, backend, SERVED)
+    picker = modals.workspaces
+    assert picker is not None
+    backend.send_error = RuntimeError("the backend is gone")
+    (await batch_open(modals, picker)).choose(0)
+    await modals.settle()
+    assert changes(backend) == [Attach(workspace="W1", session="s1")]
+    backend.send_error = None
+    await picked_plain_at_startup(navigation, modals)
+    assert changes(backend)[1:] == [Attach(workspace="W3", session="t3"), RunTasks()]
+
+
+async def test_the_batch_session_viewed_picked_at_startup_holds_the_opening_command() -> None:
+    opening = Opening(command=RunTasks(), repository="/src/three")
+    navigation, modals, backend = navigating(opening, linked=True)
+    await fed(navigation, modals, backend, SERVED)
+    picker = modals.workspaces
+    assert picker is not None
+    navigation.place.workspace, navigation.place.attached = "W1", "s1"
+    (await batch_open(modals, picker)).choose(0)
+    await modals.settle()
+    assert changes(backend) == []
+    await picked_plain_at_startup(navigation, modals)
+    assert changes(backend) == [Attach(workspace="W3", session="t3"), RunTasks()]
 
 
 async def test_a_refused_batch_attach_at_startup_reopens_the_session_picker_at_startup() -> None:
