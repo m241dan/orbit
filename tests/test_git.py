@@ -57,6 +57,37 @@ def test_git_sync_gives_the_same_as_git(repo: Path) -> None:
     )
 
 
+def set_inherited_config(monkeypatch: pytest.MonkeyPatch, **variables: str) -> None:
+    """Give orbit's own environment a one-entry git config, ``orbit.layer``, with ``variables``."""
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "orbit.layer")
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+
+
+async def test_env_is_set_over_orbits_own_environment(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_inherited_config(monkeypatch)
+    result = await git(repo, "config", "--get", "orbit.layer", env={"GIT_CONFIG_VALUE_0": "passed"})
+    assert result == GitResult(0, b"passed\n")
+
+
+async def test_a_variable_in_env_wins_over_the_inherited_one(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_inherited_config(monkeypatch, GIT_CONFIG_VALUE_0="inherited")
+    result = await git(repo, "config", "--get", "orbit.layer", env={"GIT_CONFIG_VALUE_0": "passed"})
+    assert result == GitResult(0, b"passed\n")
+
+
+async def test_without_env_git_runs_with_orbits_own_environment(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_inherited_config(monkeypatch, GIT_CONFIG_VALUE_0="inherited")
+    assert await git(repo, "config", "--get", "orbit.layer") == GitResult(0, b"inherited\n")
+
+
 async def test_a_missing_directory_makes_git_unavailable(tmp_path: Path) -> None:
     missing = tmp_path / "missing"
     message = f"^Could not start 'git': there's no directory {missing} to run it in.$"
