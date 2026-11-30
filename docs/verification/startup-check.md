@@ -38,8 +38,11 @@ When it finishes, the conversation notes `✅ Startup check passed`, or on a fai
 failed (`setup` if the setup command did) and its output, with a 📝 draft task "Fix failing check:
 <step>" whose prompt holds that output, from the `startup-fix` trigger (its origin `startup-fix`;
 none while the `coder` is disabled), added to whichever session is active when it fails, and a
-reminder to work with the planner to change the steps if they're what's wrong. A failing startup
-check holds no merges.
+reminder to work with the planner to change the steps if they're what's wrong. A step the system
+killed every time fails the check with `<step> was killed, likely out of memory` as its output,
+but raises no `startup_check_failed`, so no draft is added: the machine failed, not the code (see
+[Verification steps](steps.md#steps-the-system-killed)). A failing startup check holds no
+merges.
 
 Having no task checks skips it, and `[triggers.startup-check] enabled = false` turns it off, as
 `[triggers.startup-fix] enabled = false` does the draft.

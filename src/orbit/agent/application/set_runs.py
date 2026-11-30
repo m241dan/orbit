@@ -14,7 +14,9 @@ until the set's next run starts or another set's run or a task's verification ta
 and keeps its failure. How a run of a set that holds merges came out, on which commit, is told
 to the site's ``heard``, which holds merges while it fails. Every run that ends, passed or
 failed, of whichever set, raises ``set_finished`` through the site's ``finished``, which says
-whether its triggers queued a task; a run cancelled, or one git couldn't start, raises nothing.
+whether its triggers queued a task; a run cancelled, one git couldn't start, or one that failed as
+the system killed a step every time, the machine's failure rather than the code's, raises
+nothing.
 A reporting set's failure that no trigger queued a task for adds a notice, quoting the output, as
 :func:`~orbit.agent.domain.verification.set_failed_note` words it, so the output stays at hand
 however the panel moves on; one a trigger queued a task for adds none, as the task carries the
@@ -44,8 +46,10 @@ from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
+    Killed,
     StepProgress,
     StepReport,
+    can_raise_triggers,
     set_failed_note,
     show_status,
     trim_output,
@@ -80,12 +84,19 @@ def cancelled_note(name: str) -> str:
 @dataclass(frozen=True)
 class SetResult:
     """How a run of ``check_set``, which the trigger named ``trigger`` fired, came out on
-    ``commit``, the base's latest as it started: its ``failure``, if it failed."""
+    ``commit``, the base's latest as it started: what it ``found``, its failure or the step the
+    system killed, if it failed."""
 
     check_set: CheckSet
     commit: str
     trigger: str
-    failure: Failure | None
+    found: Failure | Killed | None
+
+    @property
+    def failure(self) -> Failure | None:
+        """Its failure, with its output, if it failed: a step killed fails with the line saying
+        so."""
+        return convert_to_failure(self.found)
 
 
 async def _unheard(result: SetResult) -> None:
@@ -247,17 +258,18 @@ class SetRun:
         await self._report(SetResult(check_set, commit, trigger, failure))
         return "finished"
 
-    async def _in_snapshot(self, check_set: CheckSet) -> tuple[str, Failure | None]:
+    async def _in_snapshot(self, check_set: CheckSet) -> tuple[str, Failure | Killed | None]:
         """Run ``check_set``'s steps in a snapshot of the base's latest commit; returns that
-        commit and the first failure."""
+        commit and the first failure, or the step the system killed."""
         tree = self._site.tree
         commit = await tree.base_commit()
         async with snapshot_of(tree, commit, self._site.publish) as root:
             return commit, await self._verify(check_set, root)
 
-    async def _verify(self, check_set: CheckSet, root: str) -> Failure | None:
+    async def _verify(self, check_set: CheckSet, root: str) -> Failure | Killed | None:
         """Set up ``root`` with the tree's setup, if it has one, then run ``check_set``'s steps
-        there, holding a check run's slot throughout; returns the first failure."""
+        there, holding a check run's slot throughout; returns the first failure, or the step the
+        system killed."""
         seat = self._site.seat
         runner = retry_kills(
             self._tracing.steps(self._site.run_step), seat.alone, self._site.publish
@@ -265,20 +277,16 @@ class SetRun:
         setup = self._site.tree.setup
         async with seat.hold():
             if setup is not None:
-                failure = convert_to_failure(
-                    await first_failure((setup_step(setup),), runner, root)
-                )
+                failure = await first_failure((setup_step(setup),), runner, root)
                 if failure is not None:
                     return failure
-            return convert_to_failure(
-                await first_failure(check_set.steps, runner, root, self._set_step)
-            )
+            return await first_failure(check_set.steps, runner, root, self._set_step)
 
     async def _report(self, result: SetResult) -> None:
         """Keep how the run came out, as ``result`` says, and tell of it: a failure's output in
         the panel, a holding set's outcome to the site's ``heard``, the run's end as
-        ``set_finished``, and a reporting set's failure no trigger queued a task for in a
-        notice; then record it on the run's span."""
+        ``set_finished`` unless the system killed a step, and a reporting set's failure no
+        trigger queued a task for in a notice; then record it on the run's span."""
         failure = result.failure
         self.failure = failure
         if failure is not None:
@@ -288,11 +296,12 @@ class SetRun:
         holds = result.check_set.effect == "holds_merges"
         if holds:
             await self._site.heard(result)
-        listened = await self._site.finished(_outcome_of(result))
+        found = result.found
+        listened = can_raise_triggers(found) and await self._site.finished(_outcome_of(result))
         if not holds and not listened:
             await self._note_failure(failure)
         # Only once it's reported, so a run cancelled meanwhile names no failed step.
-        record_result(failure)
+        record_result(found)
 
     async def _note_failure(self, failure: Failure | None) -> None:
         """Add the notice of a reporting set's ``failure``, quoting its output, if it failed."""

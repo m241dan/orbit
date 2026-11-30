@@ -190,6 +190,38 @@ async def test_a_step_killed_every_time_fails_the_run_saying_so() -> None:
     assert Notice(message=describe_retry(MUTATION, 2)) in runs.events
 
 
+async def test_a_step_killed_every_time_raises_no_set_finished_for_a_listening_trigger() -> None:
+    killed = StepKilled("Killed")
+    traced = Traced()
+    runs = Runs(Steps(killed, killed, killed), traced=traced)
+    runs.listens = True
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    reason = "Mutation tests was killed, likely out of memory"
+    assert runs.finished == []
+    assert runs.notices()[-1] == set_failed_note("slow", MUTATION.name, reason)
+    assert runs.runs.failures == {"slow": (MUTATION, reason)}
+    assert runs.runs.panel == shown("failed", "pending", output=reason)
+    [span] = traced.spans(SET_SPAN)
+    assert attributes(span)["orbit.verify.result"] == "killed"
+    assert attributes(span)["orbit.verify.failed_step"] == MUTATION.name
+
+
+async def test_a_holding_set_killed_every_time_is_heard_failing_and_raises_nothing() -> None:
+    killed = StepKilled("Killed")
+    stress = CheckSet("stress", (MUTATION, SOAK), "holds_merges")
+    runs = Runs(Steps(killed, killed, killed), stress)
+    runs.listens = True
+    runs.runs.run("stress", "nightly")
+    await runs.ended()
+
+    reason = "Mutation tests was killed, likely out of memory"
+    [heard] = runs.heard
+    assert heard.failure == (MUTATION, reason)
+    assert runs.finished == []
+
+
 async def test_a_holding_sets_failing_run_shows_its_output_in_the_panel() -> None:
     stress = CheckSet("stress", (MUTATION, SOAK), "holds_merges")
     runs = Runs(Steps(False), stress)

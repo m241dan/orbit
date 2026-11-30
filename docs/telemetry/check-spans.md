@@ -21,8 +21,8 @@ trace context, and each step it runs, the tree's setup (`setup`) first if there 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
 | `orbit.workspace.id` | string | The workspace's id (`unregistered` for one no store registers). |
-| `orbit.verify.result` | string | How the check came out: `passed`, `failed`, or `cancelled`, as when the user cancels its agent or orbit closes meanwhile; absent when it couldn't run or broke on a bug. |
-| `orbit.verify.failed_step` | string | The step that failed, `setup` for the tree's setup; absent unless one did. |
+| `orbit.verify.result` | string | How the check came out: `passed`, `failed`, `killed` (the system killed a step every time it ran), or `cancelled`, as when the user cancels its agent or orbit closes meanwhile; absent when it couldn't run or broke on a bug. |
+| `orbit.verify.failed_step` | string | The step that failed or was killed, `setup` for the tree's setup; absent unless one did. |
 | `orbit.startup_check.fix_added` | boolean | Whether the `startup_check_failed` triggers, such as `startup-fix`, added a task to fix the step that failed. |
 
 The result, the failed step and the fix are recorded together once the check has published its
@@ -46,8 +46,8 @@ as for an agent's call.
 | --- | --- | --- |
 | `orbit.workspace.id` | string | The workspace's id (`unregistered` for one no store registers). |
 | `orbit.verify.set` | string | The set's name, such as `mutation`. |
-| `orbit.verify.result` | string | How the run came out: `passed`, `failed`, or `cancelled`, as when the user cancels its agent, a storage halt stops it or orbit closes meanwhile; absent when it couldn't run or broke on a bug. |
-| `orbit.verify.failed_step` | string | The step that failed, `setup` for the tree's setup; absent unless one did. |
+| `orbit.verify.result` | string | How the run came out: `passed`, `failed`, `killed` (the system killed a step every time it ran), or `cancelled`, as when the user cancels its agent, a storage halt stops it or orbit closes meanwhile; absent when it couldn't run or broke on a bug. |
+| `orbit.verify.failed_step` | string | The step that failed or was killed, `setup` for the tree's setup; absent unless one did. |
 
 The result and the failed step are recorded together once the run has added its notice of a
 failure, so a run cancelled before then is just `cancelled`, with no failed step. A run that

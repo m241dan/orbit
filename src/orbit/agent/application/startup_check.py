@@ -6,7 +6,9 @@ races with an agent in the coder's tree. It shows in the verification panel unti
 verification takes the panel over, and in the agents pane as an agent that can be cancelled. Each
 run is traced in an ``orbit.startup_check`` span, as :class:`StartupTracing` says. A trigger with
 ``checks = "task-checks"`` starts it, on ``session_started``, and the step that fails raises
-``startup_check_failed``, whose triggers may add a task to fix it. When a landing changes the task
+``startup_check_failed``, whose triggers may add a task to fix it; a step the system killed
+every time fails the check too, but raises nothing, as the machine failed rather than the code.
+When a landing changes the task
 checks, it's renewed over the new ones and runs again, against the new base.
 """
 
@@ -29,9 +31,11 @@ from orbit.agent.application.verifier import (
 )
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.verification import (
+    Killed,
     StepProgress,
     StepReport,
     VerificationStep,
+    can_raise_triggers,
     show_status,
     trim_output,
 )
@@ -74,8 +78,8 @@ class CheckSite:
 class StartupCheck:
     """Runs the task checks ``steps`` once at ``site``, through ``verification``'s step runner,
     in a snapshot set up with its tree's setup when it has a tree, publishing progress and the
-    result. A failure goes to ``add_fix``. Each run, its steps and its result are traced with
-    :attr:`tracing`."""
+    result. A failure goes to ``add_fix``, unless the system killed its step. Each run, its
+    steps and its result are traced with :attr:`tracing`."""
 
     def __init__(
         self,
@@ -174,7 +178,7 @@ class StartupCheck:
 
     async def _check(self) -> AgentExitReason:
         try:
-            failure = await self._in_snapshot()
+            found = await self._in_snapshot()
         except asyncio.CancelledError:
             await self._cancel_running()
             await self._publish(Notice(message=CANCELLED_NOTE))
@@ -184,32 +188,31 @@ class StartupCheck:
             current_span().error(message, exc)
             await self._publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return "crashed"
-        await self._report(failure)
+        await self._report(found)
         return "finished"
 
-    async def _in_snapshot(self) -> Failure | None:
+    async def _in_snapshot(self) -> Failure | Killed | None:
         if self._tree is None:
             return await self._verify(self._root)
         async with snapshot_of(self._tree, BASE, self._publish) as root:
             return await self._verify(root)
 
-    async def _verify(self, root: str) -> Failure | None:
+    async def _verify(self, root: str) -> Failure | Killed | None:
         """Set up ``root``, then run the steps there, holding a check run's slot throughout;
-        returns the first failure."""
+        returns the first failure, or the step the system killed."""
         async with self._seat.hold():
             failure = await self._set_up(root)
             if failure is not None:
                 return failure
-            return convert_to_failure(
-                await first_failure(self._steps, self._runner(), root, self._set)
-            )
+            return await first_failure(self._steps, self._runner(), root, self._set)
 
-    async def _set_up(self, root: str) -> Failure | None:
-        """Run the tree's setup at ``root``, if it has one; returns its failure."""
+    async def _set_up(self, root: str) -> Failure | Killed | None:
+        """Run the tree's setup at ``root``, if it has one; returns its failure, or that the
+        system killed it."""
         setup = self._tree.setup if self._tree else None
         if setup is None:
             return None
-        return convert_to_failure(await first_failure((setup_step(setup),), self._runner(), root))
+        return await first_failure((setup_step(setup),), self._runner(), root)
 
     def _runner(self) -> StepRunner:
         """What runs a step: timing it as a child of the run's span, and running it again if
@@ -217,20 +220,21 @@ class StartupCheck:
         traced = self.tracing.steps(self._verification.run_step)
         return retry_kills(traced, self._seat.alone, self._publish)
 
-    async def _report(self, failure: Failure | None) -> None:
-        """Publish how the check came out, having the step that failed first fixed, as
-        ``add_fix`` does, and then record it on the run's span."""
-        if failure is None:
+    async def _report(self, found: Failure | Killed | None) -> None:
+        """Publish how the check came out, as ``found`` says, having the step that failed first
+        fixed, as ``add_fix`` does, unless the system killed it, and then record it on the run's
+        span."""
+        if found is None:
             await self._publish(StartupChecked(passed=True))
             record_result(None)
             return
-        step, output = failure
-        added = await self._add_fix(step, output)
+        step, output = convert_to_failure(found)
+        added = await self._add_fix(step, output) if can_raise_triggers(found) else False
         await self._publish(
             StartupChecked(passed=False, step=step.name, output=trim_output(output))
         )
         # Only once it's reported, so a check cancelled or broken meanwhile names no failed step.
-        record_result(failure)
+        record_result(found)
         if added:
             fix_added()
 

@@ -395,6 +395,13 @@ class Killed:
         return describe_kill(self.step)
 
 
+def can_raise_triggers(found: tuple[VerificationStep, str] | Killed | None) -> bool:
+    """Whether a check run that came out as ``found`` raises its triggers, which may queue a
+    fix: a pass or a step's failure does, a step the system killed, the machine's failure rather
+    than the code's, doesn't."""
+    return not isinstance(found, Killed)
+
+
 def describe_kill(step: VerificationStep) -> str:
     """The line saying ``step`` was killed, likely out of memory."""
     return f"{step.name} was killed, likely out of memory"

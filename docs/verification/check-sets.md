@@ -66,7 +66,10 @@ a task's verification shows its output nowhere there, and doesn't take the panel
 Every run of a named set that ends, passed or failed, whether it reports or holds merges, raises
 `set_finished` (see [Events](../triggers/events.md)), so a trigger of yours can hand its output
 to a lens; a run that's cancelled, or that git couldn't start, raises nothing, nor does the startup
-check.
+check. Nor does a run that failed as the system killed a step every time, the machine's failure
+rather than the code's (see [Verification steps](steps.md#steps-the-system-killed)): it shows
+`<step> was killed, likely out of memory` as its output, a set that holds merges still holds them,
+and a reporting set adds its notice, as no trigger queued a task.
 
 A passing run of a set that only reports adds nothing to the conversation; a failing one that no
 trigger queues a task for, as none ships, adds a notice quoting the same last 10 lines of the

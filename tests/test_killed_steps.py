@@ -9,10 +9,19 @@ import pytest
 from orbit.agent import Verification
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.ports import StepKilled, StepPassed
+from orbit.agent.application.startup_check import CheckSite, StartupCheck
+from orbit.agent.application.startup_trace import STARTUP_SPAN, StartupTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verifier, first_failure
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.verification import KILL_RETRIES, Killed, describe_kill, describe_retry
+from orbit.agent.domain.verification import (
+    KILL_RETRIES,
+    Killed,
+    VerificationStep,
+    can_raise_triggers,
+    describe_kill,
+    describe_retry,
+)
 from orbit.protocol import Event, Notice, StartupChecked, TurnEndReason
 from tests.agent_fakes import (
     LINT,
@@ -22,12 +31,14 @@ from tests.agent_fakes import (
     Steps,
     agent_exited,
     board,
+    boards,
     checked,
     events_until,
     run,
     session_for,
     verified,
 )
+from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 KILLED = StepKilled("Killed")
@@ -45,6 +56,14 @@ def test_the_lines_name_the_step_and_count_the_retries() -> None:
         f"{UNIT_TESTS_KILLED}; it runs again once no other check runs (retry 1 of 2)."
     )
     assert KILL_RETRIES == 2
+
+
+def test_only_a_check_run_ended_by_a_kill_raises_no_triggers() -> None:
+    assert [can_raise_triggers(found) for found in (None, (STEP, "1 failed"), Killed(STEP))] == [
+        True,
+        True,
+        False,
+    ]
 
 
 async def test_first_failure_stops_at_a_killed_step_saying_so() -> None:
@@ -178,3 +197,34 @@ async def test_the_startup_check_reports_a_step_killed_every_time_as_its_failure
 
     assert steps.runs == ["Lint"] + ["Unit tests"] * 3
     assert StartupChecked(passed=False, step=STEP.name, output=UNIT_TESTS_KILLED) in events
+    assert boards(events) == []
+
+
+async def test_a_startup_check_killed_every_time_adds_no_fix_and_is_traced_as_killed() -> None:
+    traced = Traced()
+    events: list[Event] = []
+    fixes: list[VerificationStep] = []
+
+    async def publish(event: Event) -> None:
+        events.append(event)
+
+    async def add_fix(step: VerificationStep, output: str) -> bool:
+        fixes.append(step)
+        return True
+
+    killed = checked(Steps(True, KILLED, KILLED, KILLED))
+    site = CheckSite(None, ".")
+    check = StartupCheck(killed.verification, killed.task_checks, site, publish, add_fix)
+    check.tracing = StartupTracing(traced.telemetry, "w")
+    check.start()
+    await eventually(lambda: not check.running)
+
+    assert fixes == []
+    assert StartupChecked(passed=False, step=STEP.name, output=UNIT_TESTS_KILLED) in events
+    [span] = traced.spans(STARTUP_SPAN)
+    assert dict(span.attributes or {}) == {
+        "orbit.workspace.id": "w",
+        "orbit.verify.result": "killed",
+        "orbit.verify.failed_step": STEP.name,
+        "orbit.startup_check.fix_added": False,
+    }

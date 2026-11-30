@@ -4,7 +4,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import TypeVar, overload
 
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
@@ -112,6 +112,14 @@ def _classify_unpassed(
     if isinstance(outcome, StepKilled):
         return Killed(step)
     return step, outcome.output
+
+
+@overload
+def convert_to_failure(found: Failure | Killed) -> Failure: ...
+
+
+@overload
+def convert_to_failure(found: Failure | Killed | None) -> Failure | None: ...
 
 
 def convert_to_failure(found: Failure | Killed | None) -> Failure | None:
