@@ -19,6 +19,7 @@ from orbit.tracing import (
     Span,
     Telemetry,
     current_span,
+    drop_unknown,
     no_span,
     span_block,
     use_span,
@@ -185,3 +186,9 @@ async def test_a_cancelled_span_block_ends_its_span_without_an_error() -> None:
         await task
     assert span.ended
     assert span.errors == []
+
+
+def test_dropping_unknowns_drops_only_none_and_keeps_falsy_values() -> None:
+    known = {"none": None, "zero": 0, "empty": "", "false": False, "one": 1}
+
+    assert drop_unknown(known) == {"zero": 0, "empty": "", "false": False, "one": 1}

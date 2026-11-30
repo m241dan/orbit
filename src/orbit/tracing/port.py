@@ -114,3 +114,8 @@ class Gauges(Protocol):
         """Have the gauge ``name``, measured in ``unit`` and described by ``description``,
         report what ``read`` gives each time metrics are collected: a value for each set of
         attributes. ``read`` may be called from any thread, so it only reads, and quickly."""
+
+
+def drop_unknown[K, V](known: Mapping[K, V | None]) -> dict[K, V]:
+    """The entries of ``known`` whose values are known: all but those that are ``None``."""
+    return {name: value for name, value in known.items() if value is not None}

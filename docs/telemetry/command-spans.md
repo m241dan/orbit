@@ -39,6 +39,12 @@ makes, are Domain rules of the command alone, in `orbit.agent.domain.command_tar
 (`find_named_task`, `find_decision` and the `find_target_*` lookups); `command_trace` only maps
 them onto the attributes.
 
+How a command came out is one `CommandOutcome` value in `command_trace` (`ACCEPTED`, or a
+`RefusedOutcome` with its code and message). `record_outcome` sets it on the span, and the
+`orbit.command` record takes the same attributes from the shared `describe_outcome`; the span
+and the record likewise name the command and its workspace, session and client through one
+`describe_scope`, leaving off what isn't known.
+
 The span carries no message text or task prompt; the [content logs](content-logs.md) hold those.
 
 A command refused because handling it failed (`internal`) has the span's error status with the

@@ -57,7 +57,7 @@ from orbit.protocol import (
     Usage,
     WorkspaceLevel,
 )
-from orbit.tracing import AttributeKey
+from orbit.tracing import AttributeKey, drop_unknown
 
 STREAM_ARGS = ("-p", "--output-format", "stream-json", "--verbose")
 # What a full model id starts with, such as claude-sonnet-5-5; the aliases are the package's.
@@ -261,7 +261,7 @@ def carry_trace_context(launch: AgentLaunch) -> dict[str, str]:
     """The variables giving ``launch``'s agent the W3C trace context it carries, those of it
     it has."""
     context = {"TRACEPARENT": launch.traceparent, "TRACESTATE": launch.tracestate}
-    return {name: value for name, value in context.items() if value is not None}
+    return drop_unknown(context)
 
 
 def agent_resource(launch: AgentLaunch) -> dict[str, str]:

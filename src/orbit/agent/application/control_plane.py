@@ -12,10 +12,11 @@ from orbit.agent.application.clones import Clones
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSlots
 from orbit.agent.application.command_trace import (
+    ACCEPTED,
     CommandScope,
-    accepted,
+    RefusedOutcome,
     command_span,
-    refused,
+    record_outcome,
 )
 from orbit.agent.application.connection import (
     ConnectionParts,
@@ -26,8 +27,6 @@ from orbit.agent.application.connection import (
 )
 from orbit.agent.application.connection_trace import attached, detached, heard
 from orbit.agent.application.content_trace import (
-    ACCEPTED,
-    RefusedOutcome,
     find_no_agent,
     record_command,
     record_event,
@@ -592,10 +591,11 @@ class ControlPlane:
             taken = await self._take(envelope, connection)
         except Exception as exc:  # A bug in one handler mustn't leave its command unanswered.
             code, message = command_failure(command, exc)
-            refused(span, code, message, exc)
-            record_command(self._telemetry, envelope, scope, RefusedOutcome(code), span)
+            refused = RefusedOutcome(code, message)
+            record_outcome(span, refused, exc)
+            record_command(self._telemetry, envelope, scope, refused, span)
             return CommandRefused(command_id=command_id, code=code, message=message)
-        accepted(span)
+        record_outcome(span, ACCEPTED, None)
         record_command(self._telemetry, envelope, scope, ACCEPTED, span)
         if isinstance(command, Hello):
             return None

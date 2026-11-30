@@ -13,7 +13,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
-from orbit.agent.application.command_trace import CommandScope
+from orbit.agent.application.command_trace import (
+    AcceptedOutcome,
+    CommandOutcome,
+    CommandScope,
+    RefusedOutcome,
+    describe_outcome,
+    describe_scope,
+)
 from orbit.agent.application.ports import AgentLaunch
 from orbit.agent.domain.agents import attribute_task
 from orbit.protocol import (
@@ -28,11 +35,11 @@ from orbit.protocol import (
 from orbit.tracing import (
     AttributeKey,
     AttributeValue,
-    CommandOutcomeValue,
     RecordName,
     Severity,
     Span,
     Telemetry,
+    drop_unknown,
 )
 
 EVENT_RECORD = RecordName.EVENT
@@ -92,7 +99,7 @@ def describe_event(envelope: EventEnvelope, agent: AgentFacts | None) -> dict[st
         "gen_ai.tool.call.id": _text(event, "call_id"),
         **_describe_agent(agent),
     }
-    return {name: value for name, value in known.items() if value is not None}
+    return drop_unknown(known)
 
 
 def tell_severity(event: Event) -> Severity:
@@ -125,53 +132,17 @@ def record_event(telemetry: Telemetry, envelope: EventEnvelope, find_agent: Find
     )
 
 
-@dataclass(frozen=True)
-class AcceptedOutcome:
-    """That a command was accepted."""
-
-
-@dataclass(frozen=True)
-class RefusedOutcome:
-    """That a command was refused with ``code``."""
-
-    code: str
-
-
-type CommandOutcome = AcceptedOutcome | RefusedOutcome
-"""How a command came out."""
-
-ACCEPTED = AcceptedOutcome()
-
-
 def describe_command(
     envelope: CommandEnvelope, scope: CommandScope, outcome: CommandOutcome
 ) -> dict[str, AttributeValue]:
     """The attributes of the record of the command in ``envelope``, sent as ``scope`` says and
     come out as ``outcome`` says, each only when known: its type and id, its workspace, session
     and client, its outcome and, when refused, its code."""
-    known: dict[str, AttributeValue | None] = {
-        AttributeKey.COMMAND_TYPE: envelope.payload.type,
+    return {
+        **describe_scope(envelope, scope),
         AttributeKey.COMMAND_ID: envelope.command_id,
-        AttributeKey.WORKSPACE_ID: scope.workspace,
-        AttributeKey.SESSION_ID: scope.session,
-        AttributeKey.CLIENT: scope.client,
-        **_describe_outcome(outcome),
+        **describe_outcome(outcome),
     }
-    return {name: value for name, value in known.items() if value is not None}
-
-
-def _describe_outcome(outcome: CommandOutcome) -> dict[str, AttributeValue]:
-    """The attributes saying how a command came out as ``outcome`` says."""
-    match outcome:
-        case RefusedOutcome(code=code):
-            return {
-                AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.REFUSED,
-                AttributeKey.COMMAND_CODE: code,
-            }
-        case AcceptedOutcome():
-            return {AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.ACCEPTED}
-        case _:
-            assert_never(outcome)
 
 
 def tell_command_severity(outcome: CommandOutcome) -> Severity:
@@ -235,7 +206,7 @@ def describe_launch(launch: AgentLaunch, runtime: str) -> dict[str, AttributeVal
         AttributeKey.WORKSPACE_ID: launch.workspace_id,
         AttributeKey.SESSION_ID: launch.session_id,
     }
-    return {name: value for name, value in known.items() if value is not None}
+    return drop_unknown(known)
 
 
 def record_launch(

@@ -8,6 +8,7 @@ nests under it and the events it publishes, its outcome among them, carry its tr
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import assert_never
 
 from orbit.agent.domain.command_targets import (
     find_decision,
@@ -26,6 +27,7 @@ from orbit.tracing import (
     Span,
     SpanName,
     Telemetry,
+    drop_unknown,
     use_span,
 )
 
@@ -42,6 +44,25 @@ class CommandScope:
     session: str | None = None
 
 
+@dataclass(frozen=True)
+class AcceptedOutcome:
+    """That a command was accepted."""
+
+
+@dataclass(frozen=True)
+class RefusedOutcome:
+    """That a command was refused with ``code``, saying ``message``."""
+
+    code: str
+    message: str
+
+
+type CommandOutcome = AcceptedOutcome | RefusedOutcome
+"""How a command came out."""
+
+ACCEPTED = AcceptedOutcome()
+
+
 @contextmanager
 def command_span(
     telemetry: Telemetry,
@@ -53,40 +74,54 @@ def command_span(
     a child of the remote span ``envelope`` carries, if it carries one, else starting its own
     trace, naming what the command targets and decides and the ``task_status`` of the task it
     names before it's handled, if known. An error escaping the block is recorded on it."""
-    attributes = _identity(envelope, scope)
-    attributes.update(name_targets(envelope.payload))
-    if task_status is not None:
-        attributes[AttributeKey.TASK_STATUS] = task_status
+    attributes = {
+        **describe_scope(envelope, scope),
+        **name_targets(envelope.payload),
+        **drop_unknown({AttributeKey.TASK_STATUS: task_status}),
+    }
     with use_span(telemetry.carried(envelope)), telemetry.span(COMMAND_SPAN, attributes) as span:
         yield span
 
 
-def accepted(span: Span) -> None:
-    """Record on ``span`` that its command was accepted."""
-    span.set_attributes({AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.ACCEPTED})
+def record_outcome(span: Span, outcome: CommandOutcome, failure: Exception | None) -> None:
+    """Record on ``span`` that its command came out as ``outcome`` says, for ``failure`` if it
+    failed: a refusal for any failure but a :class:`Refused`, which is the command's doing, not
+    orbit's, is also an error with the outcome's message."""
+    span.set_attributes(describe_outcome(outcome))
+    if isinstance(outcome, RefusedOutcome) and not _is_refusal(failure):
+        span.error(outcome.message, failure)
 
 
-def refused(span: Span, code: str, message: str, failure: Exception) -> None:
-    """Record on ``span`` that its command was refused with ``code`` for ``failure``: as an error
-    with ``message`` unless it's a refusal, which is the command's doing, not orbit's."""
-    span.set_attributes(
-        {AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.REFUSED, AttributeKey.COMMAND_CODE: code}
+def _is_refusal(failure: Exception | None) -> bool:
+    """Whether ``failure`` is none or a :class:`Refused`, the command's own doing."""
+    return failure is None or isinstance(failure, Refused)
+
+
+def describe_outcome(outcome: CommandOutcome) -> dict[str, AttributeValue]:
+    """The attributes saying how a command came out as ``outcome`` says."""
+    match outcome:
+        case RefusedOutcome(code=code):
+            return {
+                AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.REFUSED,
+                AttributeKey.COMMAND_CODE: code,
+            }
+        case AcceptedOutcome():
+            return {AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.ACCEPTED}
+        case _:
+            assert_never(outcome)
+
+
+def describe_scope(envelope: CommandEnvelope, scope: CommandScope) -> dict[str, AttributeValue]:
+    """The attributes naming the command in ``envelope`` and where it's from, as ``scope``
+    says: its type, and its workspace, session and client, those that are known."""
+    return drop_unknown(
+        {
+            AttributeKey.COMMAND_TYPE: envelope.payload.type,
+            AttributeKey.WORKSPACE_ID: scope.workspace,
+            AttributeKey.SESSION_ID: scope.session,
+            AttributeKey.CLIENT: scope.client,
+        }
     )
-    if not isinstance(failure, Refused):
-        span.error(message, failure)
-
-
-def _identity(envelope: CommandEnvelope, scope: CommandScope) -> dict[str, AttributeValue]:
-    """The attributes the span of the command in ``envelope``, sent as ``scope`` says, starts
-    with: those of ``scope`` that are known."""
-    known = {
-        AttributeKey.WORKSPACE_ID: scope.workspace,
-        AttributeKey.SESSION_ID: scope.session,
-        AttributeKey.CLIENT: scope.client,
-    }
-    attributes: dict[str, AttributeValue] = {AttributeKey.COMMAND_TYPE: envelope.payload.type}
-    attributes.update({name: value for name, value in known.items() if value is not None})
-    return attributes
 
 
 def name_targets(command: Command) -> dict[str, AttributeValue]:
@@ -99,4 +134,4 @@ def name_targets(command: Command) -> dict[str, AttributeValue]:
         AttributeKey.TOOL_CALL_ID: find_target_tool_call(command),
         AttributeKey.DECISION: find_decision(command),
     }
-    return {name: value for name, value in found.items() if value is not None}
+    return drop_unknown(found)

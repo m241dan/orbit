@@ -5,7 +5,7 @@ It imports nothing of orbit's and only the standard library; ``NoTelemetry`` rec
 ``NoGauges`` reports nothing; ``SpanName``, ``RecordName``, ``SpanEventName``, ``AttributeKey``
 and ``CommandOutcomeValue`` spell telemetry's vocabulary once; ``redact_text``, ``cut_text`` and
 ``prepare_body`` make text safe and small enough to send, and ``prepare_record`` a whole log
-record.
+record; ``drop_unknown`` keeps the attributes that are known.
 """
 
 from orbit.tracing.context import NoSpan, current_span, no_span, span_block, use_span
@@ -27,6 +27,7 @@ from orbit.tracing.port import (
     Span,
     SpanHandle,
     Telemetry,
+    drop_unknown,
 )
 from orbit.tracing.redaction import (
     LARGEST_RECORD,
@@ -61,6 +62,7 @@ __all__ = [
     "Telemetry",
     "current_span",
     "cut_text",
+    "drop_unknown",
     "no_span",
     "prepare_body",
     "prepare_record",

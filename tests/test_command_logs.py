@@ -8,16 +8,25 @@ from typing import Any
 import pytest
 from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.trace import StatusCode
 
 from orbit.agent import ControlPlane, HostParts, PlaneParts, WorkspaceHost
-from orbit.agent.application.command_trace import COMMAND_SPAN, CommandScope
-from orbit.agent.application.content_trace import (
+from orbit.agent.application.command_trace import (
     ACCEPTED,
-    COMMAND_RECORD,
+    COMMAND_SPAN,
+    CommandOutcome,
+    CommandScope,
     RefusedOutcome,
+    command_span,
+    record_outcome,
+)
+from orbit.agent.application.content_trace import (
+    COMMAND_RECORD,
     describe_command,
+    record_command,
     tell_command_severity,
 )
+from orbit.agent.domain.refusals import Refused
 from orbit.protocol import (
     BUSY,
     INTERNAL,
@@ -103,7 +112,7 @@ def test_an_accepted_commands_attributes_name_it_its_place_its_client_and_its_ou
 
 
 def test_a_refused_command_from_nowhere_has_its_type_id_outcome_and_code_alone() -> None:
-    assert describe_command(ACCEPT, CommandScope(), RefusedOutcome(BUSY)) == {
+    assert describe_command(ACCEPT, CommandScope(), RefusedOutcome(BUSY, "Busy.")) == {
         "orbit.command.type": "accept_task",
         "orbit.command.id": "c9",
         "orbit.command.outcome": "refused",
@@ -113,8 +122,73 @@ def test_a_refused_command_from_nowhere_has_its_type_id_outcome_and_code_alone()
 
 def test_an_accepted_command_informs_a_refused_one_warns_and_an_internal_failure_errs() -> None:
     assert tell_command_severity(ACCEPTED) == "info"
-    assert tell_command_severity(RefusedOutcome(BUSY)) == "warn"
-    assert tell_command_severity(RefusedOutcome(INTERNAL)) == "error"
+    assert tell_command_severity(RefusedOutcome(BUSY, "Busy.")) == "warn"
+    assert tell_command_severity(RefusedOutcome(INTERNAL, "Failed.")) == "error"
+
+
+def _trace_outcome(
+    scope: CommandScope, outcome: CommandOutcome, failure: Exception | None
+) -> tuple[ReadableSpan, Mapping[str, Any]]:
+    """The command span and the record attributes of ``ACCEPT``, sent as ``scope`` says and
+    come out as ``outcome`` says, for ``failure``."""
+    traced = Traced()
+    with command_span(traced.telemetry, ACCEPT, scope) as span:
+        record_outcome(span, outcome, failure)
+        record_command(traced.telemetry, ACCEPT, scope, outcome, span)
+    [record] = traced.records(COMMAND_RECORD)
+    return _span(traced, "accept_task"), _attributes(record)
+
+
+def test_an_accepted_commands_span_and_record_both_say_accepted_with_no_code() -> None:
+    span, record = _trace_outcome(CommandScope(), ACCEPTED, None)
+
+    for attributes in (span.attributes or {}, record):
+        assert attributes["orbit.command.outcome"] == "accepted"
+        assert "orbit.command.code" not in attributes
+    assert span.status.status_code is StatusCode.UNSET
+
+
+def test_a_refused_commands_span_and_record_both_say_refused_with_its_code() -> None:
+    refused = Refused(BUSY, "Busy.")
+    span, record = _trace_outcome(CommandScope(), RefusedOutcome(BUSY, "Busy."), refused)
+
+    for attributes in (span.attributes or {}, record):
+        assert attributes["orbit.command.outcome"] == "refused"
+        assert attributes["orbit.command.code"] == BUSY
+
+
+def test_a_refusal_leaves_the_command_span_without_an_error() -> None:
+    refused = Refused(BUSY, "Busy.")
+    span, _ = _trace_outcome(CommandScope(), RefusedOutcome(BUSY, "Busy."), refused)
+
+    assert span.status.status_code is StatusCode.UNSET
+    assert not [event for event in span.events if event.name == "exception"]
+
+
+def test_any_other_failure_marks_the_command_span_an_error_with_its_message() -> None:
+    failure = RuntimeError("boom")
+    span, _ = _trace_outcome(CommandScope(), RefusedOutcome(INTERNAL, "Failed."), failure)
+
+    assert span.status.status_code is StatusCode.ERROR
+    assert span.status.description == "Failed."
+
+
+def test_an_unknown_workspace_session_and_client_are_left_off_the_span_and_record() -> None:
+    span, record = _trace_outcome(CommandScope(), ACCEPTED, None)
+
+    for attributes in (span.attributes or {}, record):
+        assert attributes["orbit.command.type"] == "accept_task"
+        assert not {"orbit.workspace.id", "orbit.session.id", "orbit.client"} & set(attributes)
+
+
+def test_a_known_workspace_session_and_client_are_on_both_the_span_and_record() -> None:
+    scope = CommandScope(client="orbit-tests", workspace="w1", session="a")
+    span, record = _trace_outcome(scope, ACCEPTED, None)
+
+    for attributes in (span.attributes or {}, record):
+        assert attributes["orbit.workspace.id"] == "w1"
+        assert attributes["orbit.session.id"] == "a"
+        assert attributes["orbit.client"] == "orbit-tests"
 
 
 async def test_an_accepted_command_is_a_record_of_its_whole_json_under_its_command_span() -> None:
