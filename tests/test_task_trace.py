@@ -12,7 +12,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import StatusCode
 
 from orbit.agent import VerificationStep, WorkspaceHost
-from orbit.agent.application.ports import Merge
+from orbit.agent.application.ports import Merge, StepKilled
 from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
@@ -372,6 +372,18 @@ async def test_verification_of_a_task_that_changed_nothing_is_skipped() -> None:
     await asyncio.wait_for(run(session), 5)
 
     assert attributes(traced.task())["orbit.verify.result"] == "skipped"
+
+
+async def test_a_task_whose_step_is_killed_every_time_is_traced_as_killed() -> None:
+    traced = Traced()
+    killed = Steps(*[StepKilled("Killed")] * 3)
+    session = traced_session(traced, claims_done, verification=verified(killed))
+    await asyncio.wait_for(run(session), 5)
+
+    task = traced.task()
+    assert attributes(task)["orbit.verify.result"] == "killed"
+    assert attributes(task)["orbit.verify.failed_step"] == STEP.name
+    assert [(e["name"], e["result"]) for e in step_events(task)] == [(STEP.name, "killed")]
 
 
 async def test_a_fix_task_is_its_own_trace_naming_the_task_it_fixes() -> None:

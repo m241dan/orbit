@@ -17,12 +17,26 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     Killed,
+    StepReport,
     VerificationStep,
     can_raise_triggers,
     describe_kill,
     describe_retry,
+    show_status,
 )
-from orbit.protocol import Event, Notice, StartupChecked, TurnEndReason
+from orbit.protocol import (
+    AddTask,
+    Event,
+    Notice,
+    RunTasks,
+    Settings,
+    StartupChecked,
+    StepState,
+    TaskSpec,
+    TurnEndReason,
+    VerificationChanged,
+    VerificationFinished,
+)
 from tests.agent_fakes import (
     LINT,
     STEP,
@@ -34,7 +48,9 @@ from tests.agent_fakes import (
     boards,
     checked,
     events_until,
+    idle,
     run,
+    send,
     session_for,
     verified,
 )
@@ -64,6 +80,24 @@ def test_only_a_check_run_ended_by_a_kill_raises_no_triggers() -> None:
         True,
         False,
     ]
+
+
+@pytest.mark.parametrize(
+    ("report", "shown"),
+    [
+        ("killed", "failed"),
+        ("pending", "pending"),
+        ("running", "running"),
+        ("passed", "passed"),
+        ("failed", "failed"),
+        ("cancelled", "cancelled"),
+        ("skipped", "skipped"),
+    ],
+)
+def test_the_panel_shows_a_killed_step_as_failed_and_every_other_report_as_it_is(
+    report: StepReport, shown: str
+) -> None:
+    assert show_status(report) == shown
 
 
 async def test_first_failure_stops_at_a_killed_step_saying_so() -> None:
@@ -96,12 +130,22 @@ async def test_a_step_killed_every_time_fails_the_task_with_no_fix() -> None:
     replies: list[str] = []
     session, _, launcher = session_for(claims_done_noting(replies), verification=checked(steps))
 
-    events = await asyncio.wait_for(run(session), 5)
+    await send(
+        session, AddTask(task=TaskSpec(prompt="Add a flag.", settings=Settings(model="opus")))
+    )
+    await send(session, RunTasks())
+    events = await events_until(session, idle())
     await session.close()
 
     assert steps.runs == ["Lint"] + ["Unit tests"] * 3
     [task] = board(events)
     assert (task.status, task.reason) == ("unverified", UNIT_TESTS_KILLED)
+    [*_, last] = [event for event in events if isinstance(event, VerificationChanged)]
+    assert last.steps == (
+        StepState(name="Lint", status="passed"),
+        StepState(name="Unit tests", status="failed"),
+    )
+    assert VerificationFinished(task_id=task.id, step=1, passed=False) in events
     assert len(launcher.launches) == 1
     assert [describe_retry(STEP, 1), describe_retry(STEP, 2)] == [
         note for note in notes(events) if "killed" in note

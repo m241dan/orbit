@@ -20,7 +20,13 @@ from orbit.agent.application.agent_trace import (
 )
 from orbit.agent.application.desk import STOPPED_HANDLING, UNKNOWN_AGENT, AgentDesk
 from orbit.agent.application.planner_trace import TURN_SPAN
-from orbit.agent.application.ports import CallHandler, Reply, ResumeFailed, ToolLister
+from orbit.agent.application.ports import (
+    CallHandler,
+    Reply,
+    ResumeFailed,
+    StepKilled,
+    ToolLister,
+)
 from orbit.agent.application.review_trace import REVIEW_SPAN
 from orbit.agent.application.task_trace import RUN_SPAN
 from orbit.agent.external.mcp_host import list_every_tool
@@ -269,6 +275,19 @@ async def test_a_step_that_fails_a_claim_is_a_span_with_its_result() -> None:
     [passed] = steps_under(traced, second)
     assert failed["orbit.verify.step.result"] == "failed"
     assert passed["orbit.verify.step.result"] == "passed"
+
+
+async def test_a_step_killed_under_an_agents_run_check_is_a_span_saying_so() -> None:
+    traced = Traced()
+    killed = Steps(*[StepKilled("Killed")] * 3, True)
+    session = traced_session(traced, checks_twice, verification=checking((STEP,), killed))
+    await asyncio.wait_for(run(session), 5)
+
+    _, check, _, _ = requests(traced)
+    assert (
+        steps_under(traced, check)
+        == [{"orbit.verify.step.name": "Unit tests", "orbit.verify.step.result": "killed"}] * 3
+    )
 
 
 async def test_a_step_an_agent_runs_itself_is_a_span_under_its_request() -> None:
