@@ -318,6 +318,64 @@ async def test_marking_leaves_orbits_own_score_alone(tmp_path: Path) -> None:
     assert Path("/proc/self/oom_score_adj").read_text() == before
 
 
+def open_descriptors() -> list[str]:
+    """The descriptors this process has open."""
+    return sorted(os.listdir("/proc/self/fd"))
+
+
+@LINUX_ONLY
+async def test_starting_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> None:
+    await run_process(("true",), tmp_path)  # Anything the loop opens once, on first use.
+    before = open_descriptors()
+    await run_process(("true",), tmp_path)
+    assert open_descriptors() == before
+
+
+@LINUX_ONLY
+async def test_a_failed_start_leaves_no_descriptor_open_in_orbit(tmp_path: Path) -> None:
+    await run_process(("true",), tmp_path)  # Anything the loop opens once, on first use.
+    before = open_descriptors()
+    with pytest.raises(FileNotFoundError):
+        await run_process(("orbit-no-such-command",), tmp_path)
+    assert open_descriptors() == before
+
+
+@LINUX_ONLY
+async def test_the_program_gets_the_descriptors_a_plain_start_would(tmp_path: Path) -> None:
+    command = ("ls", "/proc/self/fd")
+    plain = subprocess.run(
+        command,
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=True,
+        start_new_session=True,
+    )
+    _, output = await run_process(command, tmp_path)
+    assert output == plain.stdout
+
+
+@LINUX_ONLY
+async def test_spawned_yields_a_long_lived_program_at_once() -> None:
+    # cat runs until its input closes, which the finally does even if entering hangs.
+    input_end, feed_end = os.pipe()
+    entered = asyncio.Event()
+
+    async def enter_then_wait() -> None:
+        async with spawned(("cat",), stdin=input_end, stdout=asyncio.subprocess.DEVNULL) as process:
+            entered.set()
+            await process.wait()
+
+    waiting = asyncio.ensure_future(enter_then_wait())
+    try:
+        await eventually(entered.is_set)
+    finally:
+        os.close(feed_end)
+        await waiting
+        os.close(input_end)
+
+
 async def test_without_proc_the_program_still_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
