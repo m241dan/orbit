@@ -6,6 +6,7 @@ import asyncio
 import pytest
 
 from orbit.agent import ControlPlane
+from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.coder_slots import CoderSlots
 from orbit.agent.application.connection import SessionConnection
@@ -44,6 +45,7 @@ def _closing_parts(source: FakeSource, changing: asyncio.Lock) -> ServedParts:
         changing=changing,
         closing=lambda: True,
         coders=CoderSlots(),
+        checks=CheckSlots(),
         clones=Clones(_untold),
         browsing=None,
         serve=_unserved,

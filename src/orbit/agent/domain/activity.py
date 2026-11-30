@@ -68,8 +68,10 @@ class Activity:
     reviews no tasks. The startup check runs on the base commit rather than in a session, so it
     leaves the session idle. A task run waiting in line for a coder's slot waits at position
     ``waiting_for_coder``, 1 next, while ``coders_busy`` coders hold the slots, and both are
-    none otherwise. ``lane_tasks`` are the tasks running in lanes that start by themselves,
-    reviews aside."""
+    none otherwise; its verification or an agent's ``run_check`` waiting in line for a check
+    run's slot waits at position ``waiting_for_checks`` while ``checks_busy`` check runs hold
+    the slots, both none otherwise. ``lane_tasks`` are the tasks running in lanes that start by
+    themselves, reviews aside."""
 
     tasks: bool = False
     review: bool = False
@@ -79,6 +81,8 @@ class Activity:
     reviewing: tuple[str, ...] | None = None
     waiting_for_coder: int | None = None
     coders_busy: int | None = None
+    waiting_for_checks: int | None = None
+    checks_busy: int | None = None
     lane_tasks: tuple[str, ...] = ()
 
     @property
@@ -127,16 +131,22 @@ def _said(activity: Activity) -> tuple[str, str] | None:
 
 def reported(activity: Activity) -> tuple[Reported, ...]:
     """What's in progress in ``activity`` as connections are told it: a task run, its wait for
-    a coder, the tasks running in lanes of their own, each as a task run, a review, the
-    conversational roles' turns, told as one planner turn, and the startup check, in that order;
-    a task run or a review once its tasks are known. A review is told once per task it reviews,
-    in order, or once without a task if it reviews no particular one."""
+    a coder, its checks' wait for a slot, the tasks running in lanes of their own, each as a
+    task run, a review, the conversational roles' turns, told as one planner turn, and the
+    startup check, in that order; a task run or a review once its tasks are known. A review is
+    told once per task it reviews, in order, or once without a task if it reviews no particular
+    one."""
     task_run = activity.tasks and activity.task_id is not None
     position, busy = activity.waiting_for_coder, activity.coders_busy
     waiting = Reported(kind="waiting_for_coder", position=position, busy=busy)
+    checks_position = activity.waiting_for_checks
+    checks = Reported(
+        kind="waiting_for_checks", position=checks_position, busy=activity.checks_busy
+    )
     entries = (
         (task_run, (Reported(kind="task_run", task_id=activity.task_id),)),
         (position is not None, (waiting,)),
+        (checks_position is not None, (checks,)),
         (True, tuple(Reported(kind="task_run", task_id=task) for task in activity.lane_tasks)),
         (activity.review, _reviews(activity.reviewing)),
         (bool(activity.answering), (Reported(kind="planner"),)),

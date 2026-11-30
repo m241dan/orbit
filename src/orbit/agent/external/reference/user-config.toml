@@ -34,6 +34,8 @@
 # clone_dir: unset
 # How many coders run at once across the workspaces served; 0 for any number.
 # max_coders = 4
+# How many check runs go at once across the workspaces served; 0 for any number.
+# max_checks = 2
 # The absolute directory frontends may browse and add workspaces within.
 # browse_root: unset
 

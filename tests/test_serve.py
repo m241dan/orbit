@@ -1725,15 +1725,20 @@ async def test_a_store_failing_as_serve_opens_a_latest_session_exits_with_status
 
 
 class Capped(ControlPlane):
-    """A control plane noting each cap on its coders."""
+    """A control plane noting each cap on its coders, and on its check runs."""
 
     def __init__(self, hosts: list[WorkspaceHost]) -> None:
         super().__init__(hosts)
         self.caps: list[int] = []
+        self.check_caps: list[int] = []
 
     def cap_coders(self, limit: int) -> None:
         self.caps.append(limit)
         super().cap_coders(limit)
+
+    def cap_checks(self, limit: int) -> None:
+        self.check_caps.append(limit)
+        super().cap_checks(limit)
 
 
 async def test_serve_caps_the_coders_running_at_once_as_its_settings_say(tmp_path: Path) -> None:
@@ -1744,6 +1749,16 @@ async def test_serve_caps_the_coders_running_at_once_as_its_settings_say(tmp_pat
         await serve._served(parts, None)
 
     assert plane.caps == [2]
+
+
+async def test_serve_caps_the_check_runs_at_once_as_its_settings_say(tmp_path: Path) -> None:
+    plane = Capped([StoreGone(HostParts(workspace="/src/a", workspace_id="a"))])
+    parts = replace(serve_parts(plane, tmp_path), settings=ServerSettings(port=0, max_checks=1))
+
+    with pytest.raises(typer.Exit):
+        await serve._served(parts, None)
+
+    assert plane.check_caps == [1]
 
 
 def test_serve_traces_with_the_telemetry_configured_and_closes_it_before_stopping(

@@ -43,7 +43,7 @@
       "type": "object"
     },
     "Activity": {
-      "description": "Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs\nor the task whose work a review reviews, and none otherwise, such as for a super review;\n``position`` is where a task run ``waiting_for_coder`` waits in line, 1 next, and ``busy``\nhow many coders run meanwhile, taking the slots it waits for; both are none otherwise.",
+      "description": "Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs\nor the task whose work a review reviews, and none otherwise, such as for a super review;\n``position`` is where a task run ``waiting_for_coder`` or ``waiting_for_checks`` waits in\nline, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it\nwaits for; both are none otherwise.",
       "properties": {
         "busy": {
           "anyOf": [
@@ -62,6 +62,7 @@
           "enum": [
             "task_run",
             "waiting_for_coder",
+            "waiting_for_checks",
             "review",
             "planner",
             "startup_check"

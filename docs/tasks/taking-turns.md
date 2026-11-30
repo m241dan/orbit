@@ -1,9 +1,10 @@
 ---
 type: concept
 title: Taking turns
-description: The cap on coders running at once across the workspaces a server serves, the line tasks wait in, and how a waiting run shows.
+description: The caps on coders and on check runs going at once across the workspaces a server serves, the lines they wait in, and how a wait shows.
 covers:
   - src/orbit/agent/application/coder_slots.py
+  - src/orbit/agent/application/check_slots.py
   - src/orbit/agent/domain/server.py
   - src/orbit/tui/view/common.py
 ---
@@ -40,5 +41,23 @@ coder: 2nd in line`, `⏳ waiting: 4 coders busy`, `waiting: 2nd`). On the task 
 to run says so after its settings, with how many coders hold the slots: `⏳ waiting: 3 coders busy`,
 or `⏳ waiting for a coder` if that isn't known; it goes once the task gets a coder.
 
+## Check runs
+
+`max_checks` (2 unless set; 0 for no cap), in the same `[server]` table, caps how many check runs
+go at once across every workspace the server serves: a task's verification, an agent's
+`run_check` call, a startup check and a check-set run each count as one, from its setup step, if
+any, to its last step, and give the slot back however they end. Others wait in a line of their
+own, first come, first served, across workspaces. A task keeps its coder's slot while its checks
+wait for one. A local `orbit chat` has no cap.
+
+While a task's verification or an agent's `run_check` waits, the session's state says so
+(`waiting_for_checks`, with its place in line and how many check runs hold the slots), the task
+list shows `⏳ waiting for checks: 2nd in line` on the task (`next in line` at 1), the session
+picker `waiting for checks: 2nd in line` and the workspace picker `waiting: 2nd`. `ctrl+s`, or
+cancelling the task, takes it out of line, running no step; removing its workspace or switching
+its session drops its places. A startup check or a check-set run waiting shows as its agent, as it
+does while it runs.
+
 The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
-records the requirements.
+records the requirements, and the [batches plan](../plans/00059-feature-batches.md) those of
+the check cap.

@@ -87,6 +87,62 @@ def coder_wait(activity: Sequence[Activity]) -> Activity | None:
     return next((each for each in activity if each.kind == "waiting_for_coder"), None)
 
 
+CHECKS_WAIT = "waiting for checks"
+"""A wait for a check run's slot, in words, where nothing more is known about it."""
+
+
+def find_check_wait(activity: Sequence[Activity]) -> Activity | None:
+    """The wait for a check run's slot in ``activity``, if its task's checks wait for one."""
+    return next((each for each in activity if each.kind == "waiting_for_checks"), None)
+
+
+def find_wait(activity: Sequence[Activity]) -> Activity | None:
+    """The wait in ``activity``: its task run's for a coder, else its checks' for a slot; none
+    while neither waits."""
+    return coder_wait(activity) or find_check_wait(activity)
+
+
+def describe_wait(wait: Activity) -> str:
+    """``wait``, for a coder or for checks, at its position in line, in words: ``waiting for a
+    coder: 2nd in line``, ``waiting for checks: next in line`` at 1, and just ``waiting for
+    checks`` without a position."""
+    what = CODER_WAIT if wait.kind == "waiting_for_coder" else CHECKS_WAIT
+    place = coder_place(wait.position)
+    return what if place is None else f"{what}: {place} in line"
+
+
+WAITS_FOR_CODER: frozenset[TaskStatus] = frozenset({"pending"})
+"""The statuses a task stands at while it waits for a coder: it hasn't started."""
+
+WAITS_FOR_CHECKS: frozenset[TaskStatus] = frozenset({"running", "verifying"})
+"""The statuses a task stands at while its checks wait for a slot: an agent's ``run_check`` as
+it runs, or its verification."""
+
+
+@dataclass(frozen=True)
+class TaskWait:
+    """The task ``task_id`` waiting, and what its row says of it, ``note``, while the task
+    stands at one of ``statuses``, so a note that's out of date says nothing."""
+
+    task_id: str
+    note: str
+    statuses: frozenset[TaskStatus] = WAITS_FOR_CODER
+
+
+def find_wait_row(activity: Sequence[Activity]) -> TaskWait | None:
+    """The task waiting in ``activity`` and what its row says, as :func:`coder_wait_row` says
+    while it waits for a coder, or as its checks wait for a slot: ``⏳ waiting for checks: 2nd
+    in line``; none while nothing waits or its task isn't known."""
+    coder_row = coder_wait_row(activity)
+    if coder_row is not None:
+        return TaskWait(*coder_row)
+    wait = find_check_wait(activity)
+    task_id = next((each.task_id for each in activity if each.kind == "task_run"), None)
+    if wait is None or task_id is None:
+        return None
+    return TaskWait(task_id, f"⏳ {describe_wait(wait)}", WAITS_FOR_CHECKS)
+
+
 def coder_wait_row(activity: Sequence[Activity]) -> tuple[str, str] | None:
     """The task about to run while ``activity``'s task run waits for a coder, and what its row
     says: ``⏳ waiting: 3 coders busy``, or ``⏳ waiting for a coder`` while how many are busy

@@ -149,12 +149,15 @@ def test_everything_in_progress_is_reported_in_order_with_its_task() -> None:
         reviewing=("t2",),
         waiting_for_coder=2,
         coders_busy=3,
+        waiting_for_checks=1,
+        checks_busy=2,
         lane_tasks=("t4",),
     )
 
     assert reported(activity) == (
         Reported(kind="task_run", task_id="t1"),
         Reported(kind="waiting_for_coder", position=2, busy=3),
+        Reported(kind="waiting_for_checks", position=1, busy=2),
         Reported(kind="task_run", task_id="t4"),
         Reported(kind="review", task_id="t2"),
         Reported(kind="planner"),
@@ -202,4 +205,13 @@ def test_a_task_run_waiting_for_a_coder_is_reported_with_its_position() -> None:
     assert reported(activity) == (
         Reported(kind="task_run", task_id="t1"),
         Reported(kind="waiting_for_coder", position=1, busy=4),
+    )
+
+
+def test_a_task_run_whose_checks_wait_for_a_slot_is_reported_with_their_position() -> None:
+    activity = Activity(tasks=True, task_id="t1", waiting_for_checks=2, checks_busy=2)
+
+    assert reported(activity) == (
+        Reported(kind="task_run", task_id="t1"),
+        Reported(kind="waiting_for_checks", position=2, busy=2),
     )

@@ -26,6 +26,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import CoderTree, Publish, StepRunner, TreeFailed
@@ -100,8 +101,9 @@ def _outcome_of(result: SetResult) -> SetOutcome:
 class SetSite:
     """Where and how the sets run: in snapshots of ``tree``'s base, each step through
     ``run_step``, publishing with ``publish``, while ``halted`` says the session isn't; ``heard``
-    hears how each run of a set that holds merges came out, and ``finished`` raises
-    ``set_finished`` for each run that ended, returning whether a trigger queued a task for it."""
+    hears how each run of a set that holds merges came out, ``finished`` raises
+    ``set_finished`` for each run that ended, returning whether a trigger queued a task for it,
+    and each run holds a check run's slot at ``seat`` from its setup to its last step."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -109,6 +111,7 @@ class SetSite:
     halted: Callable[[], bool]
     heard: Callable[[SetResult], Awaitable[None]] = _unheard
     finished: Callable[[SetOutcome], Awaitable[bool]] = _unlistened
+    seat: CheckSeat = UNCAPPED
 
 
 class SetRun:
@@ -247,14 +250,15 @@ class SetRun:
 
     async def _verify(self, check_set: CheckSet, root: str) -> Failure | None:
         """Set up ``root`` with the tree's setup, if it has one, then run ``check_set``'s steps
-        there; returns the first failure."""
+        there, holding a check run's slot throughout; returns the first failure."""
         runner = self._tracing.steps(self._site.run_step)
         setup = self._site.tree.setup
-        if setup is not None:
-            failure = await first_failure((setup_step(setup),), runner, root)
-            if failure is not None:
-                return failure
-        return await first_failure(check_set.steps, runner, root, self._set_step)
+        async with self._site.seat.hold():
+            if setup is not None:
+                failure = await first_failure((setup_step(setup),), runner, root)
+                if failure is not None:
+                    return failure
+            return await first_failure(check_set.steps, runner, root, self._set_step)
 
     async def _report(self, result: SetResult) -> None:
         """Keep how the run came out, as ``result`` says, and tell of it: a failure's output in

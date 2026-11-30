@@ -9,6 +9,7 @@ from functools import partial
 from pathlib import PurePath
 
 from orbit.agent.application.browsing import Browsing
+from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.coder_slots import CoderSlots
 from orbit.agent.application.connection import SessionConnection
@@ -95,7 +96,8 @@ async def _flag_anyway(host: WorkspaceHost, workspaces: WorkspaceSource, *, serv
 class ServedParts:
     """What a :class:`ServedSet` changes and tells: the ``hosts`` served, by workspace id, the
     ``workspaces`` source, the ``changing`` lock one change at a time holds, ``closing``, which
-    says whether the control plane is closing, the ``coders``' slots, the ``clones`` under way,
+    says whether the control plane is closing, the ``coders``' slots, the check runs' slots
+    (``checks``), the ``clones`` under way,
     ``browsing``, if any, whose root confines the paths added, and the control plane's ``serve``,
     which wires a host in, ``begin``, which opens it and has it served, ``detach``, which has a
     connection attached to no workspace, ``changed``, which sends the catalog as what's served
@@ -106,6 +108,7 @@ class ServedParts:
     changing: asyncio.Lock
     closing: Callable[[], bool]
     coders: CoderSlots
+    checks: CheckSlots
     clones: Clones
     browsing: Browsing | None
     serve: Callable[[WorkspaceHost], None]
@@ -302,8 +305,9 @@ class ServedSet:
             await self._workspaces.close(host.workspace_id)
 
     async def _close_host(self, host: WorkspaceHost) -> None:
-        """Close ``host``, no longer served; its place in line for a coder, if any, goes at
-        once."""
+        """Close ``host``, no longer served; its places in line for a coder and for check runs,
+        if any, go at once."""
         self._hosts.pop(host.workspace_id, None)
         self._parts.coders.drop(host.workspace_id)
+        self._parts.checks.drop(host.workspace_id)
         await host.close()

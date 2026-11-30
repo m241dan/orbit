@@ -342,4 +342,4 @@ async def test_the_viewing_mark_says_the_active_session_waits_for_a_coder() -> N
         "viewing auth rework; today is waiting for a coder: 2nd in line"
         " (enter to switch when it's idle)"
     )
-    assert navigation.place.coder_wait is None  # Auth rework, the session viewed, doesn't wait.
+    assert navigation.place.task_wait is None  # Auth rework, the session viewed, doesn't wait.

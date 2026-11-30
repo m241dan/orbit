@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 from orbit.agent.application.batches import Batches, BatchRunner, RunnerParts
 from orbit.agent.application.browsing import Browsing
+from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.clones import Clones
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSlots
@@ -277,7 +278,10 @@ class ControlPlane:
     Tasks whose roles work in the worktree, such as coders', share the
     control plane's coder slots across every workspace served: as many run at once as
     :meth:`cap_coders` allows, any number until it's called, and the others wait in line, first
-    come, first served, each session's state saying where.
+    come, first served, each session's state saying where. Check runs share its check slots
+    likewise: a task's verification, an agent's ``run_check``, a startup check or a named set's
+    run each takes one for its whole run, as many at once as :meth:`cap_checks` allows, any
+    number until it's called.
 
     A connection welcomed, attached or not, chooses the optional streams it receives with
     ``Watch``: the control-plane stream tells it every agent running across the workspaces
@@ -324,6 +328,7 @@ class ControlPlane:
         self._usage = UsageMonitor(usage, self._events.put) if usage else None
         self._clones = Clones(self._events.announce)
         self._coders = CoderSlots(changed=self._check_states)
+        self._checks = CheckSlots(changed=self._check_states)
         self._stream = ControlStream(self._events, self._everywhere, parts.ledger, parts.clock)
         PlaneGauges(
             lambda: self.hosts, lambda: self._stream.agents, self._coders, self._lobby
@@ -366,6 +371,7 @@ class ControlPlane:
             changing=self._changing,
             closing=lambda: self._closing,
             coders=self._coders,
+            checks=self._checks,
             clones=self._clones,
             browsing=self._browsing,
             serve=self._serve,
@@ -388,6 +394,7 @@ class ControlPlane:
         host.catalog_changed = self._publish_catalog
         host.latest_usage = self._latest_usage
         host.coder_slots = self._coders
+        host.check_slots = self._checks
         host.usage_recorded = self._stream.totals_changed
 
     def _reserve(self, seq: int) -> None:
@@ -414,6 +421,16 @@ class ControlPlane:
         it's 0."""
         self._coders.cap(limit)
 
+    def cap_checks(self, limit: int) -> None:
+        """Run at most ``limit`` check runs at once across the workspaces served, or any number
+        if it's 0."""
+        self._checks.cap(limit)
+
+    @property
+    def checks_running(self) -> int:
+        """How many check runs' slots are taken across the workspaces served."""
+        return self._checks.taken
+
     @property
     def coders_running(self) -> int:
         """How many coders' slots are taken across the workspaces served."""
@@ -421,7 +438,7 @@ class ControlPlane:
 
     def _check_states(self) -> None:
         """Have every host publish its open session's state if that changed, as the line for
-        coders did."""
+        coders or for check runs did."""
         for host in self._hosts.values():
             host.check_state()
 

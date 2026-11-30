@@ -334,3 +334,11 @@ def test_relisting_without_the_last_workspace_highlighted_keeps_it_off_adding_a_
     shown = tuple(map(row_key, workspace_rows((A, B), None)))
     keys = tuple(map(row_key, workspace_rows((A,), None)))
     assert kept_highlight(shown, 1, keys) == 1
+
+
+def test_a_workspace_row_says_where_its_active_sessions_checks_wait() -> None:
+    wait = Activity(kind="waiting_for_checks", position=2)
+    waiting = TODAY.model_copy(update={"state": "running", "activity": (wait,)})
+    entry = A.model_copy(update={"sessions": (waiting,), "read_only": True})
+    label = "repoA · /src/repoA · today, running · 1 coder · waiting: 2nd · read-only"
+    assert workspace_label(entry, (agent("a", "coder"),)) == label

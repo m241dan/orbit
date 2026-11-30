@@ -21,11 +21,17 @@ def test_without_a_file_the_server_defaults_apply(tmp_path: Path) -> None:
     settings = read_server(tmp_path / "missing")
     assert settings == ServerSettings(host="127.0.0.1", port=7433, max_message_mb=64)
     assert settings.max_coders == 4
+    assert settings.max_checks == 2
 
 
 def test_the_files_coder_cap_is_read_and_0_means_none(tmp_path: Path) -> None:
     (tmp_path / "config.toml").write_text("[server]\nmax_coders = 0\n")
     assert read_server(tmp_path).max_coders == 0
+
+
+def test_the_files_check_cap_is_read_and_0_means_none(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text("[server]\nmax_checks = 0\n")
+    assert read_server(tmp_path).max_checks == 0
 
 
 def test_the_files_server_settings_are_read_and_the_rest_ignored(tmp_path: Path) -> None:
@@ -128,6 +134,7 @@ def test_the_message_limit_is_counted_in_mebibytes() -> None:
         ("[server]\nmax_message_mb = 0\n", "server.max_message_mb"),
         ("[server]\nmax_coders = -1\n", "server.max_coders"),
         ("[server]\nmax_coders = '2'\n", "server.max_coders"),
+        ("[server]\nmax_checks = -1\n", "server.max_checks"),
         ("[server]\ntls = 'on'\n", "server.tls"),
         ("[server]\ncert = 1\n", "server.cert"),
     ],

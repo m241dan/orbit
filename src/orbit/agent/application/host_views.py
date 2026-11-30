@@ -53,6 +53,17 @@ class Work(Protocol):
     def coders_busy(self) -> int | None: ...
 
 
+class CheckWait(Protocol):
+    """The open session's seat at the check slots, as what's in progress reads where its
+    verification or ``run_check`` waits."""
+
+    @property
+    def position(self) -> int | None: ...
+
+    @property
+    def busy(self) -> int: ...
+
+
 class Reviews(Protocol):
     """The review lane, as what's shown reads it."""
 
@@ -181,8 +192,9 @@ class Roster(Protocol):
 class ActivityParts:
     """What's in progress is read from: the work lane's ``turns`` and the ``work`` lane, the
     review ``lane``, the ``runners`` of the other lanes that start by themselves, the
-    conversational roles' ``seats`` and the ``startup`` check; the work and review lanes and the
-    startup check if there are any."""
+    conversational roles' ``seats``, the ``startup`` check and the open session's seat at the
+    ``checks``' slots; the work and review lanes, the startup check and the seat if there are
+    any."""
 
     turns: Turns
     work: Work | None
@@ -190,6 +202,7 @@ class ActivityParts:
     runners: Sequence[Runner]
     seats: Seats
     startup: Startup | None
+    checks: CheckWait | None = None
 
 
 class SessionActivity:
@@ -201,10 +214,11 @@ class SessionActivity:
     def now(self) -> Activity:
         """What's in progress now: a task run, a review, the conversational roles answering, the
         startup check and the tasks running in the other lanes that start by themselves, with
-        the tasks the run and the review are on, and where the run waits for a coder, behind how
-        many busy."""
+        the tasks the run and the review are on, where the run waits for a coder, behind how
+        many busy, and where its checks wait for a slot, behind how many check runs."""
         parts = self._parts
         task_id, waiting, busy = self._work_activity()
+        checks_waiting, checks_busy = self._read_checks_activity()
         return Activity(
             tasks=parts.turns.running,
             review=parts.lane is not None and parts.lane.running,
@@ -214,6 +228,8 @@ class SessionActivity:
             reviewing=parts.lane.reviewing if parts.lane else None,
             waiting_for_coder=waiting,
             coders_busy=busy,
+            waiting_for_checks=checks_waiting,
+            checks_busy=checks_busy,
             lane_tasks=self._lane_tasks(),
         )
 
@@ -224,6 +240,15 @@ class SessionActivity:
         review = parts.lane.task if parts.lane else None
         running = (runner.current for runner in parts.runners if runner.running)
         return tuple(task for task in (review, *running) if task is not None)
+
+    def _read_checks_activity(self) -> tuple[int | None, int | None]:
+        """Where the session's checks wait in line for a slot and how many check runs hold the
+        slots; neither while they don't wait."""
+        checks = self._parts.checks
+        position = None if checks is None else checks.position
+        if checks is None or position is None:
+            return None, None
+        return position, checks.busy
 
     def _work_activity(self) -> tuple[str | None, int | None, int | None]:
         """The task the run is on, where it waits for a coder and behind how many busy; none

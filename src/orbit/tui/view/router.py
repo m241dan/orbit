@@ -57,6 +57,7 @@ from orbit.tui.view.approvals import HeldDecision, HeldRequest
 from orbit.tui.view.auto_end import Toast, ToastSeverity, word_auto_ended
 from orbit.tui.view.batch_end import word_batch_finished
 from orbit.tui.view.commands import CommandDesk
+from orbit.tui.view.common import TaskWait
 from orbit.tui.view.events import (
     ANSWER_EVENTS,
     FEED_EVENTS,
@@ -149,7 +150,7 @@ class TaskListPane(Protocol):
     @property
     def merge_holds(self) -> tuple[MergeHold, ...]: ...
 
-    def show_waiting(self, waiting: tuple[str, str] | None) -> None: ...
+    def show_waiting(self, waiting: TaskWait | None) -> None: ...
 
     def show_merge_holds(self, holds: Sequence[MergeHold], waiting: Sequence[str]) -> None: ...
 
@@ -304,13 +305,14 @@ class EventRouter:
 
     def show_viewing(self) -> None:
         """Mark the prompt while the session viewed isn't the active one, or hide the mark, say
-        by it while the session viewed's run is paused, and have the task about to run say when
-        the session viewed waits for a coder, and follow the roles of the workspace this
-        frontend is on, and the skills its project maps, if it moved or they changed."""
+        by it while the session viewed's run is paused, and have the task waiting say when the
+        session viewed waits for a coder, or its checks for a slot, and follow the roles of the
+        workspace this frontend is on, and the skills its project maps, if it moved or they
+        changed."""
         place = self._handlers.navigation.place
         self._panes.viewing.show(place.mark)
         self._panes.paused.show(place.paused)
-        self._panes.task_list.show_waiting(place.coder_wait)
+        self._panes.task_list.show_waiting(place.task_wait)
         self._follow_roles()
         self._follow_mapped_skills()
 

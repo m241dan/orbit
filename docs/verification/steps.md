@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/verification.py
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/application/verifier.py
+  - src/orbit/agent/application/check_slots.py
   - src/orbit/agent/external/checks.py
   - src/orbit/agent/external/workspace.py
   - src/orbit/agent/domain/path_globs.py
@@ -23,6 +24,12 @@ the task shows 🔍, the conversation notes each step as it starts and ends, and
 task list shows each step's progress on the current task (⏳ pending, ◜ running (spinning) with its
 elapsed time, ✅ passed, ❌ failed, 🛑 cancelled, ⏩ skipped). Each step is a command that must exit
 successfully. A failure goes back to the agent to fix (see [Fixing failed checks](fixes.md)).
+
+A verification, like an agent's `run_check`, holds one of the server's check slots while it runs
+(`max_checks`, 2 unless set, across every workspace served). While every slot is taken, it waits
+in line first, and the task shows `⏳ waiting for checks: 2nd in line` (see
+[Taking turns](../tasks/taking-turns.md)); the steps, their order and stopping at the first
+failure are unchanged once it runs.
 
 ## The format
 

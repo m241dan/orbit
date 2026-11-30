@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
+from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import Connections, Place, SessionConnection
@@ -308,7 +309,10 @@ class WorkspaceHost:
     A task whose role works in the worktree, such as a coder's, takes one of
     :attr:`coder_slots` as it starts, waiting in line for one while every one is taken, and
     gives it back once it ends; the control plane serving the host shares its slots across its
-    workspaces.
+    workspaces. Each check run, a task's verification, an agent's ``run_check``, the startup
+    check or a named set's run, takes one of :attr:`check_slots` likewise for its whole run; the
+    open session's activity says where its verification or ``run_check`` waits in line, and a
+    switch of session drops its place.
 
     The one-off notices of a greeting are the workspace, no verification steps, the
     ``startup_notes`` and work left by earlier runs; like the rest of a greeting, they reach
@@ -374,6 +378,8 @@ class WorkspaceHost:
         self.usage_recorded: Callable[[], None] = lambda: None
         # The coders' slots its tasks take, shared by the control plane serving this host.
         self.coder_slots = CoderSlots()
+        # The check runs' slots, shared by the control plane serving this host likewise.
+        self.check_slots = CheckSlots()
         self._takeover = Takeover(
             parts.owner is not None,
             parts.lock,
@@ -439,6 +445,8 @@ class WorkspaceHost:
         self._coders = CoderSeat(
             lambda: self.coder_slots, parts.workspace_id, lambda: self._keeper.id
         )
+        self._checks = self._make_session_seat()
+        self._verifier.seat = self._checks
         self._record_moves = self._moves_kept_in(parts.store)
         self._startup = self._startup_check(parts.verification)
         self._holds, self._sets = self._check_sets(parts.verification)
@@ -608,7 +616,13 @@ class WorkspaceHost:
     def _session_activity(self) -> SessionActivity:
         """What reads what's in progress in the open session."""
         parts = ActivityParts(
-            self._turns, self._work, self._lane, self._runners, self._seats, self._startup
+            self._turns,
+            self._work,
+            self._lane,
+            self._runners,
+            self._seats,
+            self._startup,
+            self._checks,
         )
         return SessionActivity(parts)
 
@@ -697,6 +711,7 @@ class WorkspaceHost:
         self._turns.forget_wait()
         self._autopilot.drop()
         self._coders.drop()
+        self._checks.drop()
         dropped = self._commands.drop_queued()
         if dropped:
             self._events.put_nowait(Notice(message=queued_dropped_note(dropped)))
@@ -840,7 +855,7 @@ class WorkspaceHost:
         desk = self._desk
         if not self._opens or desk is None:
             return None
-        site = CheckSite(desk.agents.tree, desk.agents.root)
+        site = CheckSite(desk.agents.tree, desk.agents.root, self._make_background_seat())
         steps = desk.agents.checks.task_checks
         check = StartupCheck(verification, steps, site, self._events.put, self._startup_failed)
         check.tracing = StartupTracing(self.telemetry, self._workspace_id)
@@ -877,8 +892,19 @@ class WorkspaceHost:
             self._gate.halted,
             holds.heard,
             self._set_finished,
+            self._make_background_seat(),
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
+
+    def _make_session_seat(self) -> CheckSeat:
+        """The open session's seat at :attr:`check_slots`, where its verifications and agents'
+        ``run_check`` calls wait."""
+        return CheckSeat(lambda: self.check_slots, self._workspace_id, lambda: self._keeper.id)
+
+    def _make_background_seat(self) -> CheckSeat:
+        """The seat at :attr:`check_slots` of the check runs no session owns: the startup check
+        and the named sets' runs."""
+        return CheckSeat(lambda: self.check_slots, self._workspace_id, lambda: BACKGROUND)
 
     def _merge_holds(
         self, sets: tuple[CheckSet, ...], verification: Verification, tree: CoderTree

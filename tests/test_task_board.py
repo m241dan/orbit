@@ -6,7 +6,7 @@ work waiting for them."""
 from rich.cells import cell_len
 
 from orbit.protocol import MergeHold, TaskSpec, TaskState, TaskStatus, Usage
-from orbit.tui.view.common import spinner_frame
+from orbit.tui.view.common import TaskWait, spinner_frame
 from orbit.tui.view.tasks import TaskBoard, task_label
 from tests.view_fakes import TaskView
 
@@ -513,13 +513,13 @@ def test_a_new_session_clears_the_total() -> None:
 def test_the_next_task_shows_the_wait_for_a_coder_until_it_stops_waiting() -> None:
     tasks, view = started()
     tasks.show(tuple(TaskState(id=f"t{n}", task=TaskSpec(prompt=f"task {n}")) for n in (1, 2)))
-    tasks.show_waiting(("t1", "⏳ waiting: 2 coders busy"))
+    tasks.show_waiting(TaskWait("t1", "⏳ waiting: 2 coders busy"))
     assert view.rows[:2] == [
         "1. ⏳ task 1  coder\n      default · read + web · ⏳ waiting: 2 coders busy",
         "2. ⏳ task 2  coder\n      default · read + web",
     ]
     redraws = view.redraws
-    tasks.show_waiting(("t1", "⏳ waiting: 2 coders busy"))
+    tasks.show_waiting(TaskWait("t1", "⏳ waiting: 2 coders busy"))
     assert view.redraws == redraws
     tasks.show_waiting(None)
     assert view.rows[0] == "1. ⏳ task 1  coder\n      default · read + web"

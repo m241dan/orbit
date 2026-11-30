@@ -20,6 +20,9 @@ from orbit.protocol.transport import is_loopback as is_loopback
 DEFAULT_MAX_CODERS = 4
 """How many coders ``orbit serve`` runs at once across its workspaces unless told otherwise."""
 
+DEFAULT_MAX_CHECKS = 2
+"""How many check runs ``orbit serve`` runs at once across its workspaces unless told otherwise."""
+
 EXPIRY_WARNING = timedelta(days=14)
 """How long before a server certificate expires ``orbit serve`` warns of it."""
 
@@ -100,7 +103,8 @@ class ServerSettings(TlsSettings):
     frontends on this machine show it under mutual TLS, and the ``clone_dir`` the repositories
     it's asked to serve by URL are cloned into, ``workspaces`` in the state directory if
     ``None``, and ``max_coders``, how many coders run at once across the workspaces it serves,
-    any number if 0, and ``browse_root``, the absolute directory frontends may browse and add
+    any number if 0, ``max_checks``, how many check runs go at once across them, any number if 0,
+    and ``browse_root``, the absolute directory frontends may browse and add
     workspaces within, anywhere the server's account can read if ``None``."""
 
     host: str = Field(
@@ -138,6 +142,12 @@ class ServerSettings(TlsSettings):
         default=DEFAULT_MAX_CODERS,
         ge=0,
         description="How many coders run at once across the workspaces served; 0 for any number.",
+    )
+    max_checks: int = Field(
+        default=DEFAULT_MAX_CHECKS,
+        ge=0,
+        description="How many check runs go at once across the workspaces served; 0 for any"
+        " number.",
     )
     browse_root: str | None = Field(
         default=None,

@@ -22,13 +22,12 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.tui.view.common import (
-    CODER_WAIT,
     SPINNER_FRAMES,
     STATUS_ICONS,
     ListHints,
     active_session,
-    coder_place,
-    coder_wait,
+    describe_wait,
+    find_wait,
 )
 from orbit.tui.view.usage import usage_label
 from orbit.tui.view.workspaces import workspace_at
@@ -314,8 +313,8 @@ def state_notes(
     viewed by 2``."""
     notes = [ACTIVE_NOTE] if summary.active else []
     if summary.state == "running":
-        wait = coder_wait(summary.activity)
-        notes.append(RUNNING_NOTE if wait is None else waiting_words(wait.position))
+        wait = find_wait(summary.activity)
+        notes.append(RUNNING_NOTE if wait is None else describe_wait(wait))
     paused = paused_words(summary, zone)
     if paused is not None:
         notes.append(paused)
@@ -389,21 +388,21 @@ def activity_words(activity: Sequence[Activity]) -> str:
 
 def state_words(activity: Sequence[Activity]) -> str:
     """What a session running ``activity`` is doing, in words: ``running a task``, or
-    ``waiting for a coder: 2nd in line`` while its task run waits for one, after what else
-    runs: ``running the planner and waiting for a coder: 2nd in line``."""
-    wait = coder_wait(activity)
+    ``waiting for a coder: 2nd in line`` while its task run waits for one, or ``waiting for
+    checks: 2nd in line`` while its checks wait for a slot, after what else runs: ``running the
+    planner and waiting for a coder: 2nd in line``."""
+    wait = find_wait(activity)
     if wait is None:
         return f"running {activity_words(activity)}"
-    others = [each for each in activity if each.kind not in ("task_run", "waiting_for_coder")]
-    waiting = waiting_words(wait.position)
+    others = [each for each in activity if each.kind not in ("task_run", wait.kind)]
+    waiting = describe_wait(wait)
     return f"running {activity_words(others)} and {waiting}" if others else waiting
 
 
 def waiting_words(position: int | None) -> str:
     """A wait for a coder at ``position`` in line, in words: ``waiting for a coder: 2nd in
     line``, ``next in line`` at 1, and just ``waiting for a coder`` without a position."""
-    place = coder_place(position)
-    return CODER_WAIT if place is None else f"{CODER_WAIT}: {place} in line"
+    return describe_wait(Activity(kind="waiting_for_coder", position=position))
 
 
 def _activity_word(activity: Activity) -> str:

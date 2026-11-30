@@ -27,8 +27,8 @@ from orbit.tui.view.common import (
     ListHints,
     active_session,
     coder_place,
-    coder_wait,
     coder_wait_note,
+    find_wait,
 )
 from orbit.wording import counted, strip_controls
 
@@ -230,10 +230,10 @@ def agents_summary(roles: Sequence[str]) -> str:
 
 
 def wait_note(activity: Sequence[Activity]) -> str | None:
-    """Where a session running ``activity`` waits in line for a coder: ``waiting: 2nd``,
-    ``waiting: next`` at 1, and just ``waiting`` without a position; none while it doesn't
-    wait."""
-    wait = coder_wait(activity)
+    """Where a session running ``activity`` waits in line for a coder, or for a check run's
+    slot: ``waiting: 2nd``, ``waiting: next`` at 1, and just ``waiting`` without a position;
+    none while it doesn't wait."""
+    wait = find_wait(activity)
     if wait is None:
         return None
     place = coder_place(wait.position)

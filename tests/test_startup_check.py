@@ -8,6 +8,7 @@ import pytest
 
 from orbit.agent import HostParts, Setup, Verification, VerificationStep, WorkspaceHost
 from orbit.agent.application import triggers as triggers_module
+from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.application.startup_check import CANCELLED_NOTE, CheckSite, StartupCheck
 from orbit.agent.domain.verification import startup_fix_prompt
@@ -50,6 +51,7 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.connection_helpers import quiet
+from tests.waiting import eventually
 
 SNAPSHOT = "/work/review-HEAD"
 
@@ -356,3 +358,69 @@ async def test_a_crash_is_reported_and_closing_still_stops_the_host(
     assert AgentExited(agent_id="startup-check", reason="killed") in events
     await session.close()
     assert host.stops == 1
+
+
+class SlotWatch:
+    """A step runner playing ``steps`` that notes, as each step runs, how many check runs'
+    slots ``slots`` has taken."""
+
+    def __init__(self, steps: Steps, slots: CheckSlots) -> None:
+        self.steps = steps
+        self.slots = slots
+        self.taken: list[int] = []
+
+    async def __call__(self, step: VerificationStep, root: str) -> tuple[bool, str]:
+        self.taken.append(self.slots.taken)
+        return await self.steps(step, root)
+
+
+def seated_check(steps: Steps, slots: CheckSlots) -> tuple[StartupCheck, SlotWatch]:
+    """A startup check of ``LINT`` and ``STEP``, played by ``steps`` in a set-up tree, holding
+    a slot of ``slots`` as it runs, and what notes the slots taken as each step runs."""
+
+    async def add_fix(step: VerificationStep, output: str) -> bool:
+        return False
+
+    watch = SlotWatch(steps, slots)
+    tree = FakeTree()
+    tree.setup = Setup(command=("uv", "sync"))
+    site = CheckSite(tree, ".", CheckSeat(lambda: slots, "ws", lambda: BACKGROUND))
+    put = asyncio.Queue[Event]().put
+    return StartupCheck(Verification(watch), (LINT, STEP), site, put, add_fix), watch
+
+
+@pytest.mark.parametrize("results", [(True, True, True), (True, False)], ids=["pass", "fail"])
+async def test_it_holds_a_check_slot_from_its_setup_to_its_end(results: tuple[bool, ...]) -> None:
+    slots = CheckSlots(1)
+    check, watch = seated_check(Steps(*results), slots)
+    check.start()
+    await eventually(lambda: not check.running)
+
+    assert watch.taken == [1] * len(results)
+    assert slots.taken == 0
+
+
+async def test_it_waits_in_line_for_a_check_slot_running_nothing_until_then() -> None:
+    slots = CheckSlots(1)
+    check, watch = seated_check(Steps(True, True, True), slots)
+    await slots.acquire("other", "s")
+    check.start()
+    await eventually(lambda: slots.waiting == 1)
+
+    assert watch.taken == []
+    slots.release()
+    await eventually(lambda: not check.running)
+    assert watch.steps.runs == ["setup", "Lint", "Unit tests"]
+    assert slots.taken == 0
+
+
+async def test_cancelled_it_gives_its_check_slot_back() -> None:
+    steps = Steps(True)
+    steps.gate = asyncio.Event()
+    slots = CheckSlots(1)
+    check, _ = seated_check(steps, slots)
+    check.start()
+    await eventually(lambda: steps.runs == ["setup"])
+    await check.stop()
+
+    assert slots.taken == 0

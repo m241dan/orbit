@@ -14,6 +14,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import CoderTree, Publish, StepRunner, TreeFailed
 from orbit.agent.application.snapshots import snapshot_of
@@ -50,10 +51,12 @@ may add tasks to fix it; returns whether they added any."""
 @dataclass(frozen=True)
 class CheckSite:
     """Where the check runs: in a snapshot of ``tree``'s base, or without a tree in place, in
-    ``root``, the workspace's directory."""
+    ``root``, the workspace's directory, holding a check run's slot at ``seat`` from its setup
+    to its last step."""
 
     tree: CoderTree | None
     root: str
+    seat: CheckSeat = UNCAPPED
 
 
 class StartupCheck:
@@ -74,6 +77,7 @@ class StartupCheck:
         self._steps = steps
         self._tree = site.tree
         self._root = site.root
+        self._seat = site.seat
         self._publish = publish
         self._add_fix = add_fix
         self._progress = StepProgress.of(step.name for step in steps)
@@ -178,11 +182,13 @@ class StartupCheck:
             return await self._verify(root)
 
     async def _verify(self, root: str) -> Failure | None:
-        """Set up ``root``, then run the steps there; returns the first failure."""
-        failure = await self._set_up(root)
-        if failure is not None:
-            return failure
-        return await first_failure(self._steps, self._runner(), root, self._set)
+        """Set up ``root``, then run the steps there, holding a check run's slot throughout;
+        returns the first failure."""
+        async with self._seat.hold():
+            failure = await self._set_up(root)
+            if failure is not None:
+                return failure
+            return await first_failure(self._steps, self._runner(), root, self._set)
 
     async def _set_up(self, root: str) -> Failure | None:
         """Run the tree's setup at ``root``, if it has one; returns its failure."""

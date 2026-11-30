@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from orbit.agent.application.agent_trace import traced_steps
+from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
@@ -110,7 +111,9 @@ class Verifier:
     them. A task's
     verification is recorded on the current span, its result and each step's, and each step run
     for an agent's call is timed as a child of the call's span, with :attr:`telemetry`.
-    :attr:`steps_changed` is told whenever the checks change."""
+    :attr:`steps_changed` is told whenever the checks change. Each verification and each step
+    run on its own holds a slot at :attr:`seat` while it runs, waiting in line for one first;
+    the slots have no cap unless a seat is given."""
 
     def __init__(
         self,
@@ -128,6 +131,7 @@ class Verifier:
         self._publish = publish
         self._tree = tree
         self.telemetry: Telemetry = _NO_TELEMETRY
+        self.seat: CheckSeat = UNCAPPED
         # Called once the steps changed, as a reloaded config sets them, and are reported.
         self.steps_changed: Callable[[], None] = _unwatched
 
@@ -202,7 +206,8 @@ class Verifier:
             return None
         await self._tasks.change_task(task_id, lambda board: board.set_status(task_id, "verifying"))
         runner = self._runner(request)
-        failure = await self._tidily(self._verify(task_id, picked.steps, root, runner))
+        async with self.seat.hold():
+            failure = await self._tidily(self._verify(task_id, picked.steps, root, runner))
         record_result(failure)
         return failure
 
@@ -221,8 +226,9 @@ class Verifier:
         self, step: VerificationStep, root: str, request: Span | None = None
     ) -> tuple[bool, str]:
         """Run ``step`` at ``root`` on its own, as an agent asked, in the call whose span is
-        ``request``, if any; returns its result."""
-        return await self._tidily(self._runner(request)(step, root))
+        ``request``, if any, holding a check run's slot; returns its result."""
+        async with self.seat.hold():
+            return await self._tidily(self._runner(request)(step, root))
 
     def _runner(self, request: Span | None) -> StepRunner:
         """What runs a step: timing it as a child of ``request``, the span of the agent's call

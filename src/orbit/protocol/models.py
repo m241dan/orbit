@@ -325,17 +325,21 @@ SessionState = Literal["running", "idle"]
 none."""
 
 
-ActivityKind = Literal["task_run", "waiting_for_coder", "review", "planner", "startup_check"]
+ActivityKind = Literal[
+    "task_run", "waiting_for_coder", "waiting_for_checks", "review", "planner", "startup_check"
+]
 """What's in progress in a session: a ``task_run``, its task ``waiting_for_coder`` while every
-coder's slot across the workspaces served is taken, a ``review``, a ``planner`` turn or the
-``startup_check``."""
+coder's slot across the workspaces served is taken, its verification or an agent's
+``run_check`` ``waiting_for_checks`` while every check run's slot is, a ``review``, a
+``planner`` turn or the ``startup_check``."""
 
 
 class Activity(_Message):
     """Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs
     or the task whose work a review reviews, and none otherwise, such as for a super review;
-    ``position`` is where a task run ``waiting_for_coder`` waits in line, 1 next, and ``busy``
-    how many coders run meanwhile, taking the slots it waits for; both are none otherwise."""
+    ``position`` is where a task run ``waiting_for_coder`` or ``waiting_for_checks`` waits in
+    line, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it
+    waits for; both are none otherwise."""
 
     kind: ActivityKind
     task_id: str | None = None

@@ -45,6 +45,7 @@ from orbit.tui.view.sessions import (
     session_label,
     session_turned_idle,
     state_notes,
+    state_words,
     task_counts,
     unjoined_view,
     viewed_only,
@@ -583,3 +584,22 @@ def test_the_picker_of_another_workspace_views_it_unjoined() -> None:
     viewing, sessions = picker_viewing((IN_W, IN_V), "w", "old", (OLD,), "v")
     assert viewing == Viewing("v", "now", joined=False)
     assert sessions == (OTHER, IDLE_NOW)
+
+
+CHECKS_WAITING_FIRST = (
+    Activity(kind="task_run", task_id="t1"),
+    Activity(kind="waiting_for_checks", position=1, busy=2),
+)
+"""A task run whose checks wait first in line for a slot."""
+
+
+def test_a_session_whose_checks_wait_says_so_rather_than_running() -> None:
+    summary = SessionSummary(
+        id="s", name="today", active=True, state="running", activity=CHECKS_WAITING_FIRST
+    )
+    assert state_notes(summary) == ["active", "waiting for checks: next in line"]
+
+
+def test_a_session_whose_checks_wait_says_what_else_runs_first() -> None:
+    activity = (Activity(kind="planner"), *CHECKS_WAITING_FIRST)
+    assert state_words(activity) == "running the planner and waiting for checks: next in line"

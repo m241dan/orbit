@@ -7,9 +7,11 @@ import asyncio
 from collections.abc import Mapping
 from typing import Any
 
+import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.agent_trace import STEP_SPAN
+from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.ports import StepRunner, TreeFailed
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite, cancelled_note
 from orbit.agent.application.set_trace import SET_SPAN, SetTracing
@@ -42,7 +44,8 @@ SNAPSHOT = "/work/review-base"
 class Runs:
     """Runs of ``sets`` in ``tree``, their steps played by ``steps``, recording what they
     publish and the ``set_finished`` they raise, halted while :attr:`halted` says so, a trigger
-    listening while :attr:`listens` says so, traced by ``traced`` if given."""
+    listening while :attr:`listens` says so, traced by ``traced`` if given, each holding a slot
+    of ``slots``, without a cap unless given."""
 
     def __init__(
         self,
@@ -50,6 +53,7 @@ class Runs:
         *sets: CheckSet,
         tree: FakeTree | None = None,
         traced: Traced | None = None,
+        slots: CheckSlots | None = None,
     ) -> None:
         self.events: list[Event] = []
         self.heard: list[SetResult] = []
@@ -57,7 +61,11 @@ class Runs:
         self.halted = False
         self.listens = False
         self.tree = tree or FakeTree()
-        site = SetSite(self.tree, steps, self.publish, lambda: self.halted, self.hear, self.finish)
+        self.slots = slots or CheckSlots()
+        seat = CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND)
+        site = SetSite(
+            self.tree, steps, self.publish, lambda: self.halted, self.hear, self.finish, seat
+        )
         tracing = SetTracing() if traced is None else SetTracing(traced.telemetry, "ws")
         self.runs = SetRuns(sets or (SLOW,), site, tracing)
 
@@ -610,3 +618,62 @@ async def test_a_run_cancelled_is_traced_as_cancelled() -> None:
     [span] = traced.spans(SET_SPAN)
     assert attributes(span)["orbit.verify.result"] == "cancelled"
     assert "orbit.verify.failed_step" not in attributes(span)
+
+
+# Check slots
+
+
+class SlotWatch:
+    """A step runner playing ``steps`` that notes, as each step runs, how many check runs'
+    slots ``slots`` has taken."""
+
+    def __init__(self, steps: Steps, slots: CheckSlots) -> None:
+        self.steps = steps
+        self.slots = slots
+        self.taken: list[int] = []
+
+    async def __call__(self, step: VerificationStep, root: str) -> tuple[bool, str]:
+        self.taken.append(self.slots.taken)
+        return await self.steps(step, root)
+
+
+@pytest.mark.parametrize("results", [(True, True, True), (True, False)], ids=["pass", "fail"])
+async def test_a_run_holds_a_check_slot_from_its_setup_to_its_end(
+    results: tuple[bool, ...],
+) -> None:
+    slots = CheckSlots(1)
+    watch = SlotWatch(Steps(*results), slots)
+    tree = FakeTree()
+    tree.setup = Setup(command=("uv", "sync"))
+    runs = Runs(watch, tree=tree, slots=slots)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    assert watch.taken == [1] * len(results)
+    assert slots.taken == 0
+
+
+async def test_a_run_waits_in_line_for_a_check_slot_running_nothing_until_then() -> None:
+    slots = CheckSlots(1)
+    steps = Steps(True, True)
+    runs = Runs(steps, slots=slots)
+    await slots.acquire("other", "s")
+    runs.runs.run("slow", "slow")
+    await eventually(lambda: slots.waiting == 1)
+
+    assert steps.runs == []
+    slots.release()
+    await runs.ended()
+    assert steps.runs == [MUTATION.name, SOAK.name]
+    assert slots.taken == 0
+
+
+async def test_a_run_cancelled_gives_its_check_slot_back() -> None:
+    steps, _ = gated(True)
+    slots = CheckSlots(1)
+    runs = Runs(steps, slots=slots)
+    runs.runs.run("slow", "slow")
+    await eventually(lambda: steps.runs)
+    await runs.runs.stop()
+
+    assert slots.taken == 0

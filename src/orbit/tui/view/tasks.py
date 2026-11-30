@@ -14,13 +14,14 @@ from orbit.protocol import (
     AgentEntry,
     MergeHold,
     TaskState,
+    TaskStatus,
     Usage,
     extract_title,
     given_skills,
     replace_task,
 )
 from orbit.protocol import edit_refusal as shared_edit_refusal
-from orbit.tui.view.common import STATUS_ICONS, spinner_frame
+from orbit.tui.view.common import STATUS_ICONS, WAITS_FOR_CODER, TaskWait, spinner_frame
 from orbit.tui.view.detail_views import ERROR
 from orbit.tui.view.settings import settings_fields
 from orbit.tui.view.task_editor import skills_text
@@ -58,8 +59,9 @@ def task_numbers(tasks: Sequence[TaskState]) -> list[str]:
 
 @dataclass(frozen=True)
 class RowNotes:
-    """What a task's row says that its task doesn't: that it's ``waiting`` for a coder, as
-    this note says, the ``lane`` its role runs in, if known, whether what its role's agents
+    """What a task's row says that its task doesn't: that it's ``waiting``, for a coder or for
+    its checks' slot, as this note says, while it stands at one of ``waits_while``, the
+    ``lane`` its role runs in, if known, whether what its role's agents
     spend is unknown (``usage_unknown``), as their runtime doesn't report it, that its work
     waits for the holds on merges to lift (``merging``), as this note says, the skills its role
     gives its agents (``role_skills``), and those the project's ``[[skills]]`` entries map
@@ -71,6 +73,7 @@ class RowNotes:
     merging: str | None = None
     role_skills: tuple[str, ...] = ()
     mapped_skills: tuple[str, ...] = ()
+    waits_while: frozenset[TaskStatus] = WAITS_FOR_CODER
 
 
 NO_NOTES = RowNotes()
@@ -166,7 +169,7 @@ def _describe_details(state: TaskState, notes: RowNotes) -> str:
             " · ".join(settings_fields(state.task.settings)),
             _describe_fix(state),
             _describe_spent(state.usage, notes.usage_unknown),
-            _describe_waiting(state, notes.waiting),
+            _describe_waiting(state, notes),
             _describe_edited(state),
             _describe_skills(notes.role_skills, state.task.skills, notes.mapped_skills),
             _describe_merging(notes.merging),
@@ -180,10 +183,11 @@ def _describe_fix(state: TaskState) -> str:
     return f" · fix {state.attempt}/{state.max_attempts}" if state.attempt else ""
 
 
-def _describe_waiting(state: TaskState, note: str | None) -> str:
-    """What a row's details say while ``state`` is pending and waits for a coder, as ``note``
-    says; nothing otherwise."""
-    return f" · {note}" if note is not None and state.status == "pending" else ""
+def _describe_waiting(state: TaskState, notes: RowNotes) -> str:
+    """What a row's details say while ``state`` waits, for a coder or for its checks' slot, as
+    ``notes`` say, standing at a status the wait is for; nothing otherwise."""
+    note = notes.waiting
+    return f" · {note}" if note is not None and state.status in notes.waits_while else ""
 
 
 def _describe_edited(state: TaskState) -> str:
@@ -403,7 +407,7 @@ class TaskBoard:
         self.numbers: list[str] = []
         self.numbers_by_id: dict[str, str] = {}
         self.session_usage = Usage()
-        self.waiting: tuple[str, str] | None = None  # The task waiting for a coder, and its note.
+        self.waiting: TaskWait | None = None  # The task waiting, and its note.
         self.lanes: dict[str, str] = {}  # Each role's lane, as the catalog lists them.
         self.usage_unknown: frozenset[str] = frozenset()  # Roles whose usage is unknown.
         self.role_skills: dict[str, tuple[str, ...]] = {}  # Each role's skills, as listed.
@@ -525,8 +529,9 @@ class TaskBoard:
         )
         self._view.show_title(title)
 
-    def show_waiting(self, waiting: tuple[str, str] | None) -> None:
-        """Have the task ``waiting`` names say it waits for a coder as it says, or none do."""
+    def show_waiting(self, waiting: TaskWait | None) -> None:
+        """Have the task ``waiting`` names say it waits, for a coder or for its checks' slot, as
+        it says, or none do."""
         if waiting == self.waiting:
             return
         self.waiting = waiting
@@ -552,20 +557,21 @@ class TaskBoard:
         return key, task_label(state, number, frame, width=width, notes=notes)
 
     def _notes(self, state: TaskState) -> RowNotes:
-        """What ``state``'s row says beyond its task: the wait for a coder, if it's the task
-        waiting, its role's lane, whether its role's usage is unknown, the wait to merge, if
-        its work waits for the holds on merges, and its role's and the mapped skills."""
-        waiting_id, note = self.waiting or (None, None)
+        """What ``state``'s row says beyond its task: the wait for a coder or for its checks'
+        slot, if it's the task waiting, its role's lane, whether its role's usage is unknown,
+        the wait to merge, if its work waits for the holds on merges, and its role's and the
+        mapped skills."""
+        wait = self.waiting if self.waiting and self.waiting.task_id == state.id else None
         role = state.task.role
-        waiting = note if state.id == waiting_id else None
         merging = WAITING_TO_MERGE if state.id in self.waiting_to_merge else None
         return RowNotes(
-            waiting,
+            None if wait is None else wait.note,
             self.lanes.get(role),
             role in self.usage_unknown,
             merging,
             self.role_skills.get(role, ()),
             self.mapped_skills,
+            WAITS_FOR_CODER if wait is None else wait.statuses,
         )
 
     def follow(self) -> None:

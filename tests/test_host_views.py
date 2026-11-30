@@ -88,6 +88,12 @@ class FakeWork:
 
 
 @dataclass
+class FakeCheckWait:
+    position: int | None = None
+    busy: int = 0
+
+
+@dataclass
 class FakeReviews:
     running: bool = False
     reviewing: tuple[str, ...] | None = None
@@ -188,6 +194,7 @@ class Held:
     runners: tuple[FakeRunner, ...] = ()
     seats: FakeSeats = field(default_factory=FakeSeats)
     startup: FakeStartup | None = None
+    checks: FakeCheckWait | None = None
     verifier: FakeVerifier = field(default_factory=FakeVerifier)
     desk: FakeDesk | None = None
     switcher: FakeSwitcher = field(default_factory=FakeSwitcher)
@@ -206,7 +213,7 @@ class Held:
     def activity(self) -> Activity:
         """What's in progress now."""
         parts = ActivityParts(
-            self.turns, self.work, self.lane, self.runners, self.seats, self.startup
+            self.turns, self.work, self.lane, self.runners, self.seats, self.startup, self.checks
         )
         return SessionActivity(parts).now()
 
@@ -272,6 +279,20 @@ def test_a_task_run_shows_its_task_and_where_it_waits_for_a_coder() -> None:
     activity = Held(turns=FakeTurns(running=True), work=work).activity()
     assert activity == Activity(tasks=True, task_id="3", waiting_for_coder=2, coders_busy=4)
     assert activity.running
+
+
+def test_a_task_run_shows_where_its_checks_wait_for_a_slot() -> None:
+    work = FakeWork(current="3")
+    checks = FakeCheckWait(position=1, busy=2)
+    activity = Held(turns=FakeTurns(running=True), work=work, checks=checks).activity()
+    assert activity == Activity(tasks=True, task_id="3", waiting_for_checks=1, checks_busy=2)
+
+
+def test_checks_not_waiting_show_no_wait() -> None:
+    work = FakeWork(current="3")
+    checks = FakeCheckWait(busy=2)
+    activity = Held(turns=FakeTurns(running=True), work=work, checks=checks).activity()
+    assert activity == Activity(tasks=True, task_id="3")
 
 
 def test_a_review_shows_the_tasks_it_reviews() -> None:

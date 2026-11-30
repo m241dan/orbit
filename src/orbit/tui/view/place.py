@@ -16,7 +16,7 @@ from orbit.protocol import (
 )
 from orbit.tui.view.actions import action
 from orbit.tui.view.catalog import CatalogState
-from orbit.tui.view.common import coder_wait_row
+from orbit.tui.view.common import TaskWait, find_wait_row
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.session_picker import SessionChange, SessionChoice, SessionPicker, StartupPick
@@ -158,11 +158,12 @@ class Place:
         return running_words(self.sessions)
 
     @property
-    def coder_wait(self) -> tuple[str, str] | None:
-        """The task about to run in the session viewed while it waits for a coder, and what its
-        row says; none while it doesn't wait."""
+    def task_wait(self) -> TaskWait | None:
+        """The task waiting in the session viewed, about to run while it waits for a coder or
+        with its checks waiting for a slot, and what its row says; none while it doesn't
+        wait."""
         attached = self.attached_session
-        return None if attached is None else coder_wait_row(attached.activity)
+        return None if attached is None else find_wait_row(attached.activity)
 
     @property
     def paused(self) -> str | None:
