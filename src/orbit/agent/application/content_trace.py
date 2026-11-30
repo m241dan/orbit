@@ -117,9 +117,9 @@ def decide_event_severity(event: Event) -> Severity:
 def record_event(telemetry: Telemetry, envelope: EventEnvelope, find_agent: FindAgent) -> None:
     """Send ``envelope``'s event whole as a record of ``telemetry``'s, under the span its trace
     context names, with what ``find_agent`` knows of its agent; nothing for an event answering
-    one connection."""
+    one connection, or when ``telemetry`` keeps no records, without building one."""
     event = envelope.payload
-    if isinstance(event, CONNECTION_EVENTS):
+    if not telemetry.keeps_records or isinstance(event, CONNECTION_EVENTS):
         return
     agent_id = _find_text(event, "agent_id")
     agent = None if agent_id is None else find_agent(agent_id)
@@ -166,7 +166,10 @@ def record_command(
     span: Span,
 ) -> None:
     """Send the command in ``envelope``, sent as ``scope`` says, whole as a record of
-    ``telemetry``'s under its command ``span``, saying it came out as ``outcome`` says."""
+    ``telemetry``'s under its command ``span``, saying it came out as ``outcome`` says; nothing,
+    without building it, when ``telemetry`` keeps no records."""
+    if not telemetry.keeps_records:
+        return
     telemetry.record(
         COMMAND_RECORD,
         envelope.payload.model_dump(mode="json"),
@@ -213,7 +216,10 @@ def record_launch(
     telemetry: Telemetry, launch: AgentLaunch, runtime: str, skills: Sequence[str], span: Span
 ) -> None:
     """Send ``launch``, handed to its agent on ``runtime`` and delivering ``skills``, as a
-    record of ``telemetry``'s under its agent's process ``span``."""
+    record of ``telemetry``'s under its agent's process ``span``; nothing, without building it,
+    when ``telemetry`` keeps no records."""
+    if not telemetry.keeps_records:
+        return
     telemetry.record(
         LAUNCH_RECORD,
         compose_launch_body(launch, skills),

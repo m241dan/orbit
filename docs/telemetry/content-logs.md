@@ -160,7 +160,12 @@ refuse the whole push. Loki takes lines up to 1 MB (see
 
 `[telemetry] content_logs = false` turns these records off, leaving spans and metrics as they are
 (see [Turning telemetry on](turning-on.md)); they go to the `otlp` and `file` exporters, never
-`console`. With telemetry off nothing is recorded.
+`console`. With telemetry off nothing is recorded. Either way no record is built: the
+telemetry port's `keeps_records` is false for `NoTelemetry` and for `OtelTelemetry` without a log
+pipeline, and `record_event`, `record_command` and `record_launch` then return before dumping the
+event or command, composing the launch's body or looking up the agent, so publishing a
+`TasksChanged` costs the same whatever the board's size. `benchmarks/test_stamp_board.py` times
+stamping boards of 50 and 500 finished tasks with content logs on and off.
 
 ## Finding them in Loki
 

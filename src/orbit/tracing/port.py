@@ -86,6 +86,12 @@ class Telemetry(Protocol):
         """The remote span whose trace context ``envelope`` carries, to make current so the
         spans started under it are its children, or to link to."""
 
+    @property
+    def keeps_records(self) -> bool:
+        """Whether :meth:`record` keeps the log records it's given, so callers can skip building
+        a record's body when it would be thrown away."""
+        ...
+
     def record(
         self,
         name: str,

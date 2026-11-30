@@ -181,6 +181,11 @@ class OtelTelemetry:
         context = _PROPAGATOR.extract(trace_carrier(envelope))
         return OtelSpan(trace.get_current_span(context))
 
+    @property
+    def keeps_records(self) -> bool:
+        """Whether log records are kept: only with a log pipeline."""
+        return self._logs is not None
+
     def record(
         self,
         name: str,

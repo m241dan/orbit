@@ -32,6 +32,11 @@ class NoTelemetry:
         """A no-op span, whatever trace context ``envelope`` carries."""
         return NoSpan("carried")
 
+    @property
+    def keeps_records(self) -> bool:
+        """Whether log records are kept: never."""
+        return False
+
     def record(
         self,
         name: str,
