@@ -187,9 +187,9 @@ class AgentProcess:
         turn = self._turn
         parent = turn.span if turn is not None and turn.id == started.turn_id else self.span
         attributes = {
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": started.name,
-            "gen_ai.tool.call.id": started.call_id,
+            AttributeKey.GEN_AI_OPERATION_NAME: "execute_tool",
+            AttributeKey.GEN_AI_TOOL_NAME: started.name,
+            AttributeKey.GEN_AI_TOOL_CALL_ID: started.call_id,
             **self._identity,
             **describe_program(started),
         }
@@ -262,7 +262,9 @@ def _end_call(call: _Call, outcome: ToolOutcome) -> None:
     """End ``call``'s span, recording its ``outcome``, and marking it failed if it's an
     error."""
     if outcome == "error":
-        call.span.set_attributes({AttributeKey.TOOL_OUTCOME: outcome, "error.type": "tool_error"})
+        call.span.set_attributes(
+            {AttributeKey.TOOL_OUTCOME: outcome, AttributeKey.ERROR_TYPE: "tool_error"}
+        )
         call.span.error("The tool call failed.")
     else:
         call.span.set_attributes({AttributeKey.TOOL_OUTCOME: outcome})

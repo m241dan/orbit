@@ -1,5 +1,6 @@
 """Telemetry's vocabulary: the names of orbit's spans, log records and span events, the keys of
-their attributes and the values a command's outcome takes, each written once.
+their attributes, OpenTelemetry's ``gen_ai.`` keys and ``error.type`` among them, and the
+values a command's outcome takes, each written once.
 
 The backend writes them and the metrics read them back, so a rename here renames both sides;
 spelled as literals in each, a rename on one side would silently zero a metric. Dashboards and
@@ -166,6 +167,20 @@ class AttributeKey:
     # What work cost.
     COST_USD: Final = "orbit.cost.usd"
     COST_CREDITS: Final = "orbit.cost.credits"
+
+    # OpenTelemetry's GenAI conventions: the model, tool calls and tokens.
+    GEN_AI_REQUEST_MODEL: Final = "gen_ai.request.model"
+    GEN_AI_OPERATION_NAME: Final = "gen_ai.operation.name"
+    GEN_AI_TOOL_NAME: Final = "gen_ai.tool.name"
+    GEN_AI_TOOL_CALL_ID: Final = "gen_ai.tool.call.id"
+    GEN_AI_TOKEN_TYPE: Final = "gen_ai.token.type"
+    GEN_AI_INPUT_TOKENS: Final = "gen_ai.usage.input_tokens"
+    GEN_AI_OUTPUT_TOKENS: Final = "gen_ai.usage.output_tokens"
+    GEN_AI_CACHE_CREATION_TOKENS: Final = "gen_ai.usage.cache_creation.input_tokens"
+    GEN_AI_CACHE_READ_TOKENS: Final = "gen_ai.usage.cache_read.input_tokens"
+
+    # OpenTelemetry's general conventions.
+    ERROR_TYPE: Final = "error.type"
 
 
 class CommandOutcomeValue:

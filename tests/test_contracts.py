@@ -571,9 +571,9 @@ NOT_TELEMETRY_NAMES = frozenset(
     }
 )
 """The strings, by module, that start ``orbit.`` without naming anything of telemetry's."""
-TELEMETRY_NAME = re.compile(r"orbit\.[\w.]*")
-"""A string naming a span, record or event of orbit's, or an attribute's key, or the start of
-one."""
+TELEMETRY_NAME = re.compile(r"(?:orbit|gen_ai)\.[\w.]*|error\.type")
+"""A string naming a span, record or event of orbit's, or an attribute's key, OpenTelemetry's
+``gen_ai.`` keys and ``error.type`` included, or the start of one."""
 INSTRUMENT_FACTORIES = frozenset(
     {"create_counter", "create_histogram", "create_up_down_counter", "create_gauge", "register"}
 )
@@ -687,3 +687,12 @@ def test_telemetry_literals_are_found_however_they_are_written() -> None:
         'span.set_attributes({AttributeKey.TASK_ID: "orbit"})\n'
     )
     assert _telemetry_literals(source) == ["orbit.task.id", "orbit.role", "orbit.findings."]
+
+
+def test_gen_ai_and_error_type_literals_are_found_but_not_instrument_names() -> None:
+    source = (
+        'attributes["gen_ai.request.model"] = model\n'
+        'span.set_attributes({"error.type": "tool_error"})\n'
+        'meter.create_histogram("gen_ai.client.token.usage", unit="{token}")\n'
+    )
+    assert _telemetry_literals(source) == ["gen_ai.request.model", "error.type"]

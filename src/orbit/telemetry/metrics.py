@@ -18,10 +18,10 @@ TOKEN_BUCKETS = [4.0**power for power in range(14)]
 1, 4, 16 and so on to 4 to the 13th."""
 
 TOKENS = (
-    ("input", "gen_ai.usage.input_tokens"),
-    ("output", "gen_ai.usage.output_tokens"),
-    ("cache_creation", "gen_ai.usage.cache_creation.input_tokens"),
-    ("cache_read", "gen_ai.usage.cache_read.input_tokens"),
+    ("input", AttributeKey.GEN_AI_INPUT_TOKENS),
+    ("output", AttributeKey.GEN_AI_OUTPUT_TOKENS),
+    ("cache_creation", AttributeKey.GEN_AI_CACHE_CREATION_TOKENS),
+    ("cache_read", AttributeKey.GEN_AI_CACHE_READ_TOKENS),
 )
 """Each kind of token, as ``gen_ai.token.type`` names it, and the span attribute counting it."""
 
@@ -30,7 +30,7 @@ TOOL_CALL_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.
 ten-minute command."""
 
 TOOL_CALL_KEYS = (
-    "gen_ai.tool.name",
+    AttributeKey.GEN_AI_TOOL_NAME,
     AttributeKey.TOOL_OUTCOME,
     AttributeKey.ROLE,
     AttributeKey.RUNTIME,
@@ -151,11 +151,11 @@ class MetricsFromSpans(SpanProcessor):
     def _record_usage(self, attributes: Attributes, context: Context) -> None:
         """Record the tokens and cost ``attributes`` count, each kind of token apart, and
         dollars apart from credits, in ``context``."""
-        model = _pick(attributes, ("gen_ai.request.model", AttributeKey.ROLE))
+        model = _pick(attributes, (AttributeKey.GEN_AI_REQUEST_MODEL, AttributeKey.ROLE))
         for kind, key in TOKENS:
             count = _amount(attributes, key)
             if count > 0:
-                self._tokens.record(count, {**model, "gen_ai.token.type": kind}, context)
+                self._tokens.record(count, {**model, AttributeKey.GEN_AI_TOKEN_TYPE: kind}, context)
         for counter, key in (
             (self._cost, AttributeKey.COST_USD),
             (self._credits, AttributeKey.COST_CREDITS),

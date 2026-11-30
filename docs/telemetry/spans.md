@@ -15,18 +15,21 @@ reports, and what its agents send of their own, once telemetry is turned on (see
 `orbit.`; metric and attribute names follow OpenTelemetry's GenAI conventions where one fits
 (`gen_ai.*`) and start with `orbit.` otherwise.
 
-Orbit's span, log record and span event names, its attribute keys and the values of
-`orbit.command.outcome` are written once, in `orbit.tracing.names` (`SpanName`, `RecordName`,
-`SpanEventName`, `AttributeKey` and `CommandOutcomeValue`). Every module that writes them, from
-the trace modules, batches, triggers, the MCP proxy and the Kiro adapter to the TUI's actions and
-orbit's own log lines, and the metrics that read them back (see [Metrics](metrics.md)) take them
-from there, so a rename renames both sides rather than silently zeroing a metric. A contract in
-`tests/test_contracts.py` scans every module under `src/orbit` but `orbit.tracing.names` and fails
-on an `orbit.` name spelled as a literal, apart from metric instruments' names and a short,
-commented list of strings that start `orbit.` without naming telemetry (the SQLite store's
-`orbit.db`, the `orbit.telemetry` logger); another fails when `orbit.telemetry.metrics` compares
-with a bare `"accepted"` or `"refused"` rather than `CommandOutcomeValue`. Metric instruments'
-names, such as `orbit.tasks`, stay where each instrument is created.
+Orbit's span, log record and span event names, its attribute keys, the OpenTelemetry keys it writes
+or reads (`gen_ai.request.model`, `gen_ai.operation.name`, `gen_ai.tool.name`,
+`gen_ai.tool.call.id`, `gen_ai.token.type`, the `gen_ai.usage.*_tokens` counts and `error.type`) and
+the values of `orbit.command.outcome` are written once, in `orbit.tracing.names` (`SpanName`,
+`RecordName`, `SpanEventName`, `AttributeKey` and `CommandOutcomeValue`). Every module that writes
+them, from the trace modules, batches, triggers, the MCP proxy and the Kiro adapter to the TUI's
+actions and orbit's own log lines, and the metrics that read them back (see [Metrics](metrics.md))
+take them from there, so a rename renames both sides rather than silently zeroing a metric. A
+contract in `tests/test_contracts.py` scans every module under `src/orbit` but `orbit.tracing.names`
+and fails on an `orbit.` or `gen_ai.` name, or `error.type`, spelled as a literal, apart from metric
+instruments' names and a short, commented list of strings that start `orbit.` without naming
+telemetry (the SQLite store's `orbit.db`, the `orbit.telemetry` logger); another fails when
+`orbit.telemetry.metrics` compares with a bare `"accepted"` or `"refused"` rather than
+`CommandOutcomeValue`. Metric instruments' names, such as `orbit.tasks` and
+`gen_ai.client.token.usage`, stay where each instrument is created.
 
 Nothing a person or an agent wrote travels on a span beyond what is listed in these concepts: no
 prompt, agent message, tool arguments or replies, diff or check output. The one exception from a

@@ -135,7 +135,7 @@ class TaskTracing:
         if (runtime := self.runtime(state.task.role)) is not None:
             attributes[AttributeKey.RUNTIME] = runtime
         if model is not None:
-            attributes["gen_ai.request.model"] = model
+            attributes[AttributeKey.GEN_AI_REQUEST_MODEL] = model
         if state.fixes is not None:
             attributes[AttributeKey.TASK_FIXES] = state.fixes
         return attributes

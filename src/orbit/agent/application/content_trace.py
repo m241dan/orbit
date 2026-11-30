@@ -96,7 +96,7 @@ def describe_event(envelope: EventEnvelope, agent: AgentFacts | None) -> dict[st
         AttributeKey.SESSION_ID: envelope.session,
         AttributeKey.AGENT_ID: _find_text(event, "agent_id"),
         AttributeKey.TURN_ID: _find_text(event, "turn_id"),
-        "gen_ai.tool.call.id": _find_text(event, "call_id"),
+        AttributeKey.GEN_AI_TOOL_CALL_ID: _find_text(event, "call_id"),
         **_describe_agent(agent),
     }
     return drop_unknown(known)

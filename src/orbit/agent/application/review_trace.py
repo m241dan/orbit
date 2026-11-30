@@ -113,7 +113,7 @@ class ReviewTracing:
             AttributeKey.TRIGGER: state.origin,
         }
         if state.task.settings.model is not None:
-            attributes["gen_ai.request.model"] = state.task.settings.model
+            attributes[AttributeKey.GEN_AI_REQUEST_MODEL] = state.task.settings.model
         if queued is not None:
             attributes |= {
                 AttributeKey.REVIEW_COMMITS: len(queued.job.commits),

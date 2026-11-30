@@ -82,7 +82,7 @@ class PlannerTracing:
             AttributeKey.SESSION_ID: self.session(),
         }
         if model is not None:
-            attributes["gen_ai.request.model"] = model
+            attributes[AttributeKey.GEN_AI_REQUEST_MODEL] = model
         return attributes
 
 
