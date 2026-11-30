@@ -73,6 +73,7 @@ from orbit.agent.domain.verification import (
     fix_prompt,
 )
 from orbit.execution.cancelling import stop, waited_out
+from orbit.execution.racing import Interrupted, run_unless
 from orbit.protocol import (
     CHECKS_EXHAUSTED,
     GIT_FAILED,
@@ -387,17 +388,13 @@ class WorkLane:
         board, as its next task, among those not ``tried``, is no longer ``task_id``, or
         something outside the lane, which dropped it."""
         self._short_of_memory = task_id
-        waiting = asyncio.create_task(memory.wait(task_id))
-        moved = asyncio.create_task(self._leave_board(task_id, tried))
         try:
-            await asyncio.wait({waiting, moved}, return_when=asyncio.FIRST_COMPLETED)
+            raced = await run_unless(memory.wait(task_id), self._leave_board(task_id, tried))
         finally:
             self._short_of_memory = None
-            await stop(moved)
-            await stop(waiting)
-        if waiting.cancelled():
+        if isinstance(raced, Interrupted):
             return "unneeded"
-        return "seated" if waiting.result() else "dropped"
+        return "seated" if raced.result else "dropped"
 
     async def _leave_board(self, task_id: str, tried: set[str]) -> None:
         """Wait until the board's next task, among those not ``tried``, is no longer

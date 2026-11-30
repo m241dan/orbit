@@ -1,4 +1,5 @@
-"""Racing: the next item of an async iterator, unless a pending future settles first."""
+"""Racing: the next item of an async iterator, unless a pending future settles first, and work
+run unless other work ends first."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -6,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from orbit.execution.racing import read_next_before
+from orbit.execution.racing import Finished, Interrupted, read_next_before, run_unless
 
 
 class Items:
@@ -92,4 +93,77 @@ async def test_cancelling_the_caller_stops_the_read() -> None:
 
     with pytest.raises(asyncio.CancelledError):
         await reading
+    assert only_this_task_runs()
+
+
+class Racer:
+    """Work that waits until ``go`` is set, then returns ``result``; ``started`` is set once it
+    runs, and ``stopped`` once it is cancelled."""
+
+    def __init__(self, result: str) -> None:
+        self.result = result
+        self.go = asyncio.Event()
+        self.started = asyncio.Event()
+        self.stopped = False
+
+    async def __call__(self) -> str:
+        self.started.set()
+        try:
+            await self.go.wait()
+        except asyncio.CancelledError:
+            self.stopped = True
+            raise
+        return self.result
+
+
+async def test_work_ending_first_gives_its_result_and_stops_the_interrupt() -> None:
+    work, interrupt = Racer("work"), Racer("interrupt")
+    racing = asyncio.create_task(run_unless(work(), interrupt()))
+    await interrupt.started.wait()
+    work.go.set()
+
+    assert await racing == Finished("work")
+    assert interrupt.stopped
+    assert only_this_task_runs()
+
+
+async def test_the_interrupt_ending_first_stops_the_work() -> None:
+    work, interrupt = Racer("work"), Racer("interrupt")
+    racing = asyncio.create_task(run_unless(work(), interrupt()))
+    await work.started.wait()
+    interrupt.go.set()
+
+    assert await racing == Interrupted()
+    assert work.stopped
+    assert only_this_task_runs()
+
+
+async def test_work_and_interrupt_ending_together_give_the_work_s_result() -> None:
+    work, interrupt = Racer("work"), Racer("interrupt")
+    work.go.set()
+    interrupt.go.set()
+
+    assert await run_unless(work(), interrupt()) == Finished("work")
+
+
+async def test_cancelling_the_race_stops_both_and_is_cancelled() -> None:
+    work, interrupt = Racer("work"), Racer("interrupt")
+    racing = asyncio.create_task(run_unless(work(), interrupt()))
+    await work.started.wait()
+    await interrupt.started.wait()
+    racing.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await racing
+    assert work.stopped
+    assert interrupt.stopped
+    assert only_this_task_runs()
+
+
+async def test_an_error_from_the_work_goes_on_to_the_caller() -> None:
+    async def fail() -> str:
+        raise ValueError("broken")
+
+    with pytest.raises(ValueError, match="broken"):
+        await run_unless(fail(), Racer("interrupt")())
     assert only_this_task_runs()

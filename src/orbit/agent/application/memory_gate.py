@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from orbit.agent.application.ports import ReadAvailableMemory
 from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait, is_short_of_memory
-from orbit.execution.cancelling import stop
+from orbit.execution.racing import run_unless
 from orbit.execution.sleeping import Sleep, sleep_for
 
 
@@ -114,13 +114,7 @@ class MemoryGate:
     async def _sleep_unless_dropped(self, dropped: asyncio.Event) -> bool:
         """Sleep for :data:`MEMORY_RECHECK`; returns whether it slept it out, false once
         ``dropped`` is set first."""
-        sleeping = asyncio.create_task(self._sleep_out())
-        watching = asyncio.create_task(dropped.wait())
-        try:
-            await asyncio.wait({sleeping, watching}, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            await stop(sleeping)
-            await stop(watching)
+        await run_unless(self._sleep_out(), dropped.wait())
         return not dropped.is_set()
 
     async def _sleep_out(self) -> None:

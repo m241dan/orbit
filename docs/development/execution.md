@@ -35,7 +35,11 @@ backend's domain nor the protocol imports it (see [Code types](code-types.md)).
 - `racing`: `read_next_before(items, pending)`, the next item of an async iterator, or `None` once
   the items end or `pending` settles first, an item already queued by then still coming through;
   the read that loses is stopped, as the Kiro ACP runner reads notifications until a request's
-  response arrives.
+  response arrives. `run_unless(work, interrupt)` runs two coroutines as tasks of their own
+  and gives `Finished(result)` when `work` ends first, or in the same step, and `Interrupted()`
+  when `interrupt` does, stopping the other; cancelled, it stops both and is cancelled once they
+  have ended. The memory gate's recheck sleep races its drop this way, and the work lane's wait
+  for free memory races the board moving on.
 - `slots`: `Slots` hands out a capped number of slots (0 for no cap), first come, first served:
   one asked for while every slot is taken, or while others wait, waits in line, each place
   belonging to a group's member and naming who asked, if anyone. A place dropped ends its wait

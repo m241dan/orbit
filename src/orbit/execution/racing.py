@@ -1,8 +1,9 @@
-"""Racing: the next item of an async iterator, unless a pending future settles first, the read
-that loses stopped."""
+"""Racing: the next item of an async iterator, unless a pending future settles first, and work
+run unless other work ends first, the one that loses stopped."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Coroutine
+from dataclasses import dataclass
 from typing import Any
 
 from orbit.execution.cancelling import stop
@@ -26,3 +27,39 @@ async def read_next_before[T](items: AsyncIterator[T], pending: asyncio.Future[A
     finally:
         if not next_item.done():
             await stop(next_item)
+
+
+@dataclass(frozen=True)
+class Finished[T]:
+    """Work that ended first, with its ``result``."""
+
+    result: T
+
+
+@dataclass(frozen=True)
+class Interrupted:
+    """Work stopped because the work raced against it ended first."""
+
+
+type Raced[T] = Finished[T] | Interrupted
+"""How work raced against other work ended: first, or stopped by the other."""
+
+
+async def run_unless[T](
+    work: Coroutine[Any, Any, T], interrupt: Coroutine[Any, Any, Any]
+) -> Raced[T]:
+    """``work``'s result, unless ``interrupt`` ends first, each run as a task of its own; the one
+    still running once the other has ended is stopped, and when this is cancelled both are, the
+    cancellation going on once they have. Should both end in the same step, ``work`` wins. An
+    error either raises goes on to the caller."""
+    working = asyncio.create_task(work)
+    interrupting = asyncio.create_task(interrupt)
+    try:
+        await asyncio.wait({working, interrupting}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        try:
+            await stop(interrupting)
+        finally:
+            # Cancelled from outside, the first stop raises; the work is stopped all the same.
+            await stop(working)
+    return Interrupted() if working.cancelled() else Finished(working.result())
