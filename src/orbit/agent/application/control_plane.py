@@ -591,11 +591,11 @@ class ControlPlane:
             taken = await self._take(envelope, connection)
         except Exception as exc:  # A bug in one handler mustn't leave its command unanswered.
             code, message = command_failure(command, exc)
-            refused = RefusedOutcome(code, message)
-            record_outcome(span, refused, exc)
+            refused = RefusedOutcome(code, message, exc)
+            record_outcome(span, refused)
             record_command(self._telemetry, envelope, scope, refused, span)
             return CommandRefused(command_id=command_id, code=code, message=message)
-        record_outcome(span, ACCEPTED, None)
+        record_outcome(span, ACCEPTED)
         record_command(self._telemetry, envelope, scope, ACCEPTED, span)
         if isinstance(command, Hello):
             return None

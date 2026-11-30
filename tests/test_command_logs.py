@@ -114,8 +114,12 @@ def test_an_accepted_commands_attributes_name_it_its_place_its_client_and_its_ou
     }
 
 
+BUSY_REFUSAL = RefusedOutcome(BUSY, "Busy.", Refused(BUSY, "Busy."))
+INTERNAL_REFUSAL = RefusedOutcome(INTERNAL, "Failed.", RuntimeError("boom"))
+
+
 def test_a_refused_command_from_nowhere_has_its_type_id_outcome_and_code_alone() -> None:
-    assert describe_command(ACCEPT, CommandScope(), RefusedOutcome(BUSY, "Busy.")) == {
+    assert describe_command(ACCEPT, CommandScope(), BUSY_REFUSAL) == {
         "orbit.command.type": "accept_task",
         "orbit.command.id": "c9",
         "orbit.command.outcome": "refused",
@@ -123,61 +127,86 @@ def test_a_refused_command_from_nowhere_has_its_type_id_outcome_and_code_alone()
     }
 
 
+def test_refusals_with_the_same_code_and_message_are_equal_whatever_their_failures() -> None:
+    assert RefusedOutcome(BUSY, "Busy.", RuntimeError("one")) == BUSY_REFUSAL
+
+
 def test_an_accepted_command_informs_a_refused_one_warns_and_an_internal_failure_errs() -> None:
     assert decide_command_severity(ACCEPTED) == "info"
-    assert decide_command_severity(RefusedOutcome(BUSY, "Busy.")) == "warn"
-    assert decide_command_severity(RefusedOutcome(INTERNAL, "Failed.")) == "error"
+    assert decide_command_severity(BUSY_REFUSAL) == "warn"
+    assert decide_command_severity(INTERNAL_REFUSAL) == "error"
 
 
 def _trace_outcome(
-    scope: CommandScope, outcome: CommandOutcome, failure: Exception | None
+    scope: CommandScope, outcome: CommandOutcome
 ) -> tuple[ReadableSpan, Mapping[str, Any]]:
     """The command span and the record attributes of ``ACCEPT``, sent as ``scope`` says and
-    come out as ``outcome`` says, for ``failure``."""
+    come out as ``outcome`` says."""
     traced = Traced()
     with command_span(traced.telemetry, ACCEPT, scope) as span:
-        record_outcome(span, outcome, failure)
+        record_outcome(span, outcome)
         record_command(traced.telemetry, ACCEPT, scope, outcome, span)
     [record] = traced.records(RecordName.COMMAND)
     return _span(traced, "accept_task"), _attributes(record)
 
 
-def test_an_accepted_commands_span_and_record_both_say_accepted_with_no_code() -> None:
-    span, record = _trace_outcome(CommandScope(), ACCEPTED, None)
+def _exception_events(span: ReadableSpan) -> list[Mapping[str, Any]]:
+    """The attributes of the ``exception`` events on ``span``."""
+    return [event.attributes or {} for event in span.events if event.name == "exception"]
+
+
+def _outcome_attributes(attributes: Mapping[str, Any]) -> dict[str, Any]:
+    """The outcome and code among ``attributes``, those present."""
+    return {
+        key: value
+        for key, value in attributes.items()
+        if key in {"orbit.command.outcome", "orbit.command.code"}
+    }
+
+
+def test_an_accepted_commands_span_and_record_say_only_accepted_and_carry_no_error() -> None:
+    span, record = _trace_outcome(CommandScope(), ACCEPTED)
 
     for attributes in (span.attributes or {}, record):
-        assert attributes["orbit.command.outcome"] == "accepted"
-        assert "orbit.command.code" not in attributes
+        assert _outcome_attributes(attributes) == {"orbit.command.outcome": "accepted"}
     assert span.status.status_code is StatusCode.UNSET
+    assert not _exception_events(span)
 
 
 def test_a_refused_commands_span_and_record_both_say_refused_with_its_code() -> None:
-    refused = Refused(BUSY, "Busy.")
-    span, record = _trace_outcome(CommandScope(), RefusedOutcome(BUSY, "Busy."), refused)
+    span, record = _trace_outcome(CommandScope(), BUSY_REFUSAL)
 
     for attributes in (span.attributes or {}, record):
-        assert attributes["orbit.command.outcome"] == "refused"
-        assert attributes["orbit.command.code"] == BUSY
+        assert _outcome_attributes(attributes) == {
+            "orbit.command.outcome": "refused",
+            "orbit.command.code": BUSY,
+        }
 
 
-def test_a_refusal_leaves_the_command_span_without_an_error() -> None:
-    refused = Refused(BUSY, "Busy.")
-    span, _ = _trace_outcome(CommandScope(), RefusedOutcome(BUSY, "Busy."), refused)
+def test_a_refusal_for_a_refused_leaves_the_command_span_without_an_error() -> None:
+    span, _ = _trace_outcome(CommandScope(), BUSY_REFUSAL)
 
     assert span.status.status_code is StatusCode.UNSET
-    assert not [event for event in span.events if event.name == "exception"]
+    assert not _exception_events(span)
 
 
-def test_any_other_failure_marks_the_command_span_an_error_with_its_message() -> None:
-    failure = RuntimeError("boom")
-    span, _ = _trace_outcome(CommandScope(), RefusedOutcome(INTERNAL, "Failed."), failure)
+def test_a_refusal_for_any_other_failure_errs_with_its_message_and_that_exception() -> None:
+    span, record = _trace_outcome(CommandScope(), INTERNAL_REFUSAL)
 
+    assert _outcome_attributes(span.attributes or {}) == {
+        "orbit.command.outcome": "refused",
+        "orbit.command.code": INTERNAL,
+    }
+    assert _outcome_attributes(record) == _outcome_attributes(span.attributes or {})
     assert span.status.status_code is StatusCode.ERROR
     assert span.status.description == "Failed."
+    [event] = _exception_events(span)
+    assert event["exception.type"] == "RuntimeError"
+    assert event["exception.message"] == "boom"
 
 
 def test_an_unknown_workspace_session_and_client_are_left_off_the_span_and_record() -> None:
-    span, record = _trace_outcome(CommandScope(), ACCEPTED, None)
+    span, record = _trace_outcome(CommandScope(), ACCEPTED)
 
     for attributes in (span.attributes or {}, record):
         assert attributes["orbit.command.type"] == "accept_task"
@@ -186,7 +215,7 @@ def test_an_unknown_workspace_session_and_client_are_left_off_the_span_and_recor
 
 def test_a_known_workspace_session_and_client_are_on_both_the_span_and_record() -> None:
     scope = CommandScope(client="orbit-tests", workspace="w1", session="a")
-    span, record = _trace_outcome(scope, ACCEPTED, None)
+    span, record = _trace_outcome(scope, ACCEPTED)
 
     for attributes in (span.attributes or {}, record):
         assert attributes["orbit.workspace.id"] == "w1"

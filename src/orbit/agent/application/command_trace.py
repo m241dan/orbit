@@ -7,7 +7,7 @@ nests under it and the events it publishes, its outcome among them, carry its tr
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import assert_never
 
 from orbit.agent.domain.command_targets import (
@@ -49,10 +49,13 @@ class AcceptedOutcome:
 
 @dataclass(frozen=True)
 class RefusedOutcome:
-    """That a command was refused with ``code``, saying ``message``."""
+    """That a command was refused with ``code``, saying ``message``, for ``failure``, the
+    exception that refused it; two refusals with the same code and message are equal whatever
+    their failures."""
 
     code: str
     message: str
+    failure: Exception = field(compare=False)
 
 
 type CommandOutcome = AcceptedOutcome | RefusedOutcome
@@ -84,18 +87,19 @@ def command_span(
         yield span
 
 
-def record_outcome(span: Span, outcome: CommandOutcome, failure: Exception | None) -> None:
-    """Record on ``span`` that its command came out as ``outcome`` says, for ``failure`` if it
-    failed: a refusal for any failure but a :class:`Refused`, which is the command's doing, not
-    orbit's, is also an error with the outcome's message."""
+def record_outcome(span: Span, outcome: CommandOutcome) -> None:
+    """Record on ``span`` how its command came out, as ``outcome`` says, and, when it was
+    refused for a failure other than a :class:`Refused`, record that failure as an error with
+    the refusal's message."""
     span.set_attributes(describe_outcome(outcome))
-    if isinstance(outcome, RefusedOutcome) and not _is_refusal(failure):
-        span.error(outcome.message, failure)
+    if isinstance(outcome, RefusedOutcome) and _is_orbits_failure(outcome.failure):
+        span.error(outcome.message, outcome.failure)
 
 
-def _is_refusal(failure: Exception | None) -> bool:
-    """Whether ``failure`` is none or a :class:`Refused`, the command's own doing."""
-    return failure is None or isinstance(failure, Refused)
+def _is_orbits_failure(failure: Exception) -> bool:
+    """Whether ``failure`` is orbit's own, not a :class:`Refused`, which is the command's
+    doing."""
+    return not isinstance(failure, Refused)
 
 
 def describe_outcome(outcome: CommandOutcome) -> dict[str, AttributeValue]:
