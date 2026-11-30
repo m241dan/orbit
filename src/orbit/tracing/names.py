@@ -2,10 +2,11 @@
 their attributes, OpenTelemetry's ``gen_ai.`` keys and ``error.type`` among them, and the
 values a command's outcome takes, each written once.
 
-The backend writes them and the metrics read them back, so a rename here renames both sides;
-spelled as literals in each, a rename on one side would silently zero a metric. Dashboards and
-log queries name them too, so each stays as it is. Metric instruments' names, such as
-``orbit.tasks``, are not here: each is written once, where its instrument is created.
+Every module that records telemetry, in the backend, ``orbit.telemetry`` and the TUI, writes
+them and the metrics read them back, so a rename here renames both sides; spelled as literals in
+each, a rename on one side would silently zero a metric. Dashboards and log queries name them
+too, so each stays as it is. Metric instruments' names, such as ``orbit.tasks``, are not here:
+each is written once, where its instrument is created.
 """
 
 from typing import Final
