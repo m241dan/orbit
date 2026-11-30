@@ -326,12 +326,19 @@ none."""
 
 
 ActivityKind = Literal[
-    "task_run", "waiting_for_coder", "waiting_for_checks", "review", "planner", "startup_check"
+    "task_run",
+    "waiting_for_coder",
+    "waiting_for_checks",
+    "waiting_for_memory",
+    "review",
+    "planner",
+    "startup_check",
 ]
 """What's in progress in a session: a ``task_run``, its task ``waiting_for_coder`` while every
 coder's slot across the workspaces served is taken, its verification or an agent's
-``run_check`` ``waiting_for_checks`` while every check run's slot is, a ``review``, a
-``planner`` turn or the ``startup_check``."""
+``run_check`` ``waiting_for_checks`` while every check run's slot is, a task's agent or a check
+run ``waiting_for_memory`` while less memory is free than the server needs to start one, a
+``review``, a ``planner`` turn or the ``startup_check``."""
 
 
 class Activity(_Message):
@@ -341,12 +348,16 @@ class Activity(_Message):
     reviews, and none otherwise, such as for a super review;
     ``position`` is where a task run ``waiting_for_coder`` or ``waiting_for_checks`` waits in
     line, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it
-    waits for; both are none otherwise."""
+    waits for; both are none otherwise. A run ``waiting_for_memory``, the task's agent or its
+    checks, or a check run no task asked for without a ``task_id``, waits while ``free_bytes``
+    bytes of memory are free and it needs ``needed_bytes``; both are none otherwise."""
 
     kind: ActivityKind
     task_id: str | None = None
     position: int | None = Field(default=None, ge=1)
     busy: int | None = Field(default=None, ge=0)
+    free_bytes: int | None = Field(default=None, ge=0)
+    needed_bytes: int | None = Field(default=None, ge=0)
 
 
 class SessionSummary(_Message):

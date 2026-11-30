@@ -104,8 +104,9 @@ class ServerSettings(TlsSettings):
     it's asked to serve by URL are cloned into, ``workspaces`` in the state directory if
     ``None``, and ``max_coders``, how many coders run at once across the workspaces it serves,
     any number if 0, ``max_checks``, how many check runs go at once across them, any number if 0,
-    and ``browse_root``, the absolute directory frontends may browse and add
-    workspaces within, anywhere the server's account can read if ``None``."""
+    ``min_free_memory_gb``, the free memory below which no coder or check run starts across
+    them, no such gate if ``None``, and ``browse_root``, the absolute directory frontends may
+    browse and add workspaces within, anywhere the server's account can read if ``None``."""
 
     host: str = Field(
         default="127.0.0.1", min_length=1, description="The host orbit serve listens on."
@@ -148,6 +149,13 @@ class ServerSettings(TlsSettings):
         ge=0,
         description="How many check runs go at once across the workspaces served; 0 for any"
         " number.",
+    )
+    min_free_memory_gb: float | None = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+        description="The free memory, in GB, below which no coder or check run starts; no gate"
+        " if unset.",
     )
     browse_root: str | None = Field(
         default=None,

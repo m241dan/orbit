@@ -9,8 +9,8 @@ from typing import Literal
 
 from rich.cells import cell_len, set_cell_size
 
-from orbit.protocol import Activity, SessionSummary, Settings, StepStatus, TaskStatus
-from orbit.wording import counted
+from orbit.protocol import Activity, ActivityKind, SessionSummary, Settings, StepStatus, TaskStatus
+from orbit.wording import counted, word_memory_wait
 
 EntryKind = Literal[
     "user",
@@ -96,19 +96,43 @@ def find_check_waits(activity: Sequence[Activity]) -> tuple[Activity, ...]:
     return tuple(each for each in activity if each.kind == "waiting_for_checks")
 
 
+MEMORY_WAIT = "waiting for memory"
+"""A wait for free memory, in words, where nothing more is known about it."""
+
+WAIT_KINDS: frozenset[ActivityKind] = frozenset(
+    {"waiting_for_coder", "waiting_for_checks", "waiting_for_memory"}
+)
+"""The kinds of activity that are waits rather than work."""
+
+
+def find_memory_waits(activity: Sequence[Activity]) -> tuple[Activity, ...]:
+    """The waits for free memory in ``activity``, one per run that waits."""
+    return tuple(each for each in activity if each.kind == "waiting_for_memory")
+
+
 def find_wait(activity: Sequence[Activity]) -> Activity | None:
     """The wait in ``activity``: its task run's for a coder, else the first of its tasks'
-    checks' for a slot; none while neither waits."""
-    return coder_wait(activity) or next(iter(find_check_waits(activity)), None)
+    checks' for a slot, else the first run's for free memory; none while none waits."""
+    waits = (*find_check_waits(activity), *find_memory_waits(activity))
+    return coder_wait(activity) or next(iter(waits), None)
 
 
 def describe_wait(wait: Activity) -> str:
     """``wait``, for a coder or for checks, at its position in line, in words: ``waiting for a
     coder: 2nd in line``, ``waiting for checks: next in line`` at 1, and just ``waiting for
-    checks`` without a position."""
+    checks`` without a position; for free memory, how much is free and how much is needed:
+    ``waiting for memory: 1.2 GB free, needs 2 GB``."""
+    if wait.kind == "waiting_for_memory":
+        return _describe_memory_wait(wait)
     what = CODER_WAIT if wait.kind == "waiting_for_coder" else CHECKS_WAIT
     place = coder_place(wait.position)
     return what if place is None else f"{what}: {place} in line"
+
+
+def _describe_memory_wait(wait: Activity) -> str:
+    """``wait`` for free memory in words, with how much is free and needed if known."""
+    free, needed = wait.free_bytes, wait.needed_bytes
+    return MEMORY_WAIT if free is None or needed is None else word_memory_wait(free, needed)
 
 
 WAITS_FOR_CODER: frozenset[TaskStatus] = frozenset({"pending"})
@@ -117,6 +141,10 @@ WAITS_FOR_CODER: frozenset[TaskStatus] = frozenset({"pending"})
 WAITS_FOR_CHECKS: frozenset[TaskStatus] = frozenset({"running", "verifying"})
 """The statuses a task stands at while its checks wait for a slot: its agent's ``run_check`` as
 it runs, a reviewer's on its review task, or its verification."""
+
+WAITS_FOR_MEMORY = WAITS_FOR_CODER | WAITS_FOR_CHECKS
+"""The statuses a task stands at while a run of it waits for free memory: its agent, before it
+starts, or its checks."""
 
 
 @dataclass(frozen=True)
@@ -132,8 +160,9 @@ class TaskWait:
 def find_wait_rows(activity: Sequence[Activity]) -> tuple[TaskWait, ...]:
     """The tasks waiting in ``activity`` and what their rows say: the task about to run, as
     :func:`coder_wait_row` says while it waits for a coder, then each task whose checks wait
-    for a slot, on its own row: ``⏳ waiting for checks: 2nd in line``; a wait whose task isn't
-    known says nothing."""
+    for a slot, on its own row: ``⏳ waiting for checks: 2nd in line``, then each task one of
+    whose runs waits for free memory: ``⏳ waiting for memory: 1.2 GB free, needs 2 GB``; a wait
+    whose task isn't known says nothing."""
     coder_row = coder_wait_row(activity)
     coder = () if coder_row is None else (TaskWait(*coder_row),)
     checks = tuple(
@@ -141,7 +170,12 @@ def find_wait_rows(activity: Sequence[Activity]) -> tuple[TaskWait, ...]:
         for wait in find_check_waits(activity)
         if wait.task_id is not None
     )
-    return coder + checks
+    memory = tuple(
+        TaskWait(wait.task_id, f"⏳ {describe_wait(wait)}", WAITS_FOR_MEMORY)
+        for wait in find_memory_waits(activity)
+        if wait.task_id is not None
+    )
+    return coder + checks + memory
 
 
 def coder_wait_row(activity: Sequence[Activity]) -> tuple[str, str] | None:

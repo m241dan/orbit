@@ -36,10 +36,12 @@ from orbit.agent.application.control_stream import ControlStream
 from orbit.agent.application.failures import command_failure, log_unexpected, outcome
 from orbit.agent.application.handshake import HandshakeParts
 from orbit.agent.application.keeper import Clock, local_now
+from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.application.outbox import Seqs
 from orbit.agent.application.plane_gauges import PlaneGauges
 from orbit.agent.application.ports import (
     BatchStore,
+    ReadAvailableMemory,
     SeqMark,
     StoreFailed,
     UsageLedger,
@@ -54,6 +56,7 @@ from orbit.agent.domain.batches import LOCAL_BATCHES
 from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.listings import LOCAL_BROWSING
+from orbit.agent.domain.memory import convert_to_bytes
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
@@ -200,19 +203,26 @@ class _ServedHosts:
             await host.hold_auto(session)
 
 
+def _read_no_memory() -> int | None:
+    """Read no free memory: it isn't known."""
+    return None
+
+
 @dataclass(frozen=True, kw_only=True)
 class PlaneParts:
     """What a :class:`ControlPlane` records and reports with, each with a default, so a caller
     gives only those it has; :class:`ControlPlane` says what each does. They're the ``mark`` of
     the store every workspace's log shares, the ``ledger`` whose usage totals it adds up, the
-    ``clock`` telling today's midnight for them, the ``batches`` store it keeps batches in, and
-    the ``telemetry`` and ``gauges`` it traces and reports through."""
+    ``clock`` telling today's midnight for them, the ``batches`` store it keeps batches in, the
+    ``sleep`` it waits with, what reads the ``free_memory`` its memory gate needs, and the
+    ``telemetry`` and ``gauges`` it traces and reports through."""
 
     mark: SeqMark | None = None
     ledger: UsageLedger | None = None
     batches: BatchStore | None = None
     clock: Clock = local_now
     sleep: Sleep = sleep_for
+    free_memory: ReadAvailableMemory = _read_no_memory
     telemetry: Telemetry = _NO_TELEMETRY
     gauges: Gauges = _NO_GAUGES
 
@@ -281,7 +291,10 @@ class ControlPlane:
     come, first served, each session's state saying where. Check runs share its check slots
     likewise: a task's verification, an agent's ``run_check``, a startup check or a named set's
     run each takes one for its whole run, as many at once as :meth:`cap_checks` allows, any
-    number until it's called.
+    number until it's called. Holding its slot, a coder or a check run passes the memory gate:
+    while less memory is free, as ``free_memory`` reads it, than :meth:`gate_memory` asks,
+    none until it's called, it waits, reading it again every few seconds, and its session's
+    state says how much is free and how much is needed.
 
     A connection welcomed, attached or not, chooses the optional streams it receives with
     ``Watch``: the control-plane stream tells it every agent running across the workspaces
@@ -329,6 +342,7 @@ class ControlPlane:
         self._clones = Clones(self._events.announce)
         self._coders = CoderSlots(changed=self._check_states)
         self._checks = CheckSlots(changed=self._check_states)
+        self._memory = MemoryGate(parts.free_memory, parts.sleep, self._check_states)
         self._stream = ControlStream(self._events, self._everywhere, parts.ledger, parts.clock)
         PlaneGauges(
             lambda: self.hosts, lambda: self._stream.agents, self._coders, self._lobby
@@ -372,6 +386,7 @@ class ControlPlane:
             closing=lambda: self._closing,
             coders=self._coders,
             checks=self._checks,
+            memory=self._memory,
             clones=self._clones,
             browsing=self._browsing,
             serve=self._serve,
@@ -395,6 +410,7 @@ class ControlPlane:
         host.latest_usage = self._latest_usage
         host.coder_slots = self._coders
         host.check_slots = self._checks
+        host.memory_gate = self._memory
         host.usage_recorded = self._stream.totals_changed
 
     def _reserve(self, seq: int) -> None:
@@ -426,6 +442,11 @@ class ControlPlane:
         if it's 0."""
         self._checks.cap(limit)
 
+    def gate_memory(self, gigabytes: float | None) -> None:
+        """Start no coder or check run across the workspaces served while less than
+        ``gigabytes`` GB of memory is free, or start them whatever is free if it's none."""
+        self._memory.set_needed(convert_to_bytes(gigabytes))
+
     @property
     def checks_running(self) -> int:
         """How many check runs' slots are taken across the workspaces served."""
@@ -438,7 +459,7 @@ class ControlPlane:
 
     def _check_states(self) -> None:
         """Have every host publish its open session's state if that changed, as the line for
-        coders or for check runs did."""
+        coders or for check runs, or the waits for free memory, did."""
         for host in self._hosts.values():
             host.check_state()
 

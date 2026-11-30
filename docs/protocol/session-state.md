@@ -18,10 +18,14 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
 - `viewers`: how many welcomed connections view it: the open session's, and, for another
   session, those attached to it (see [Attaching](attaching.md)).
 - `activity`: what's in progress in the open session, in this order, each an
-  `Activity(kind, task_id, position, busy)`: a `task_run` of task `task_id`,
+  `Activity(kind, task_id, position, busy, free_bytes, needed_bytes)`: a `task_run` of task
+  `task_id`,
   `waiting_for_coder` while that task waits for a coder, `waiting_for_checks` of task `task_id`
   while that task's verification or the `run_check` of the agent working on it waits for a
-  check run's slot, one per waiting task in line's order, a `task_run` of each
+  check run's slot, one per waiting task in line's order, `waiting_for_memory` for each coder's
+  task or check run that holds its slot but waits for free memory, of its task `task_id`, null
+  for a check run no task asked for, with `free_bytes` and `needed_bytes`, the memory free and
+  the server's `min_free_memory_gb` in bytes, a `task_run` of each
   task running in a
   lane of its own (a lane other than the work lane whose tasks start by themselves, such as a
   custom role's), a `review` of task `task_id`, the task whose work it reviews, a `planner` turn
@@ -33,7 +37,8 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   at once; a task whose verification or `run_check` waits for one has `waiting_for_checks`, with
   its `task_id`, its first `position` and `busy`, how many check runs hold the slots; a
   reviewer's `run_check` is its review task's. `position` and `busy` are null
-  for every other kind. The session is `running` while it waits. A review of several tasks' work, such as
+  for every other kind, and `free_bytes` and `needed_bytes` for every kind but
+  `waiting_for_memory`. The session is `running` while it waits. A review of several tasks' work, such as
   a batch's, is one `review` per task, in task order; a super review reviews no particular task,
   so it's one `review` whose `task_id` is null. It's empty for any other session. The startup
   check shows here though it leaves the state `idle`.

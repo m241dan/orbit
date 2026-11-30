@@ -30,6 +30,7 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.landing import Lander, Landing, Stacked
 from orbit.agent.application.lane_runner import runtime_stop
 from orbit.agent.application.lanes import OPEN_GATE, Background, SessionGate, StoppableRun
+from orbit.agent.application.memory_gate import MemorySeat
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, ended, run_task_to_end
 from orbit.agent.application.ports import ChecksUnreadable, CoderTree, TreeFailed
@@ -114,8 +115,9 @@ class Beside:
     which hear how each task ended, and of its landing while there's no review lane to raise
     it; the named ``sets``' runs, if any, whose panel each task takes over too; the ``holds``
     on merges, if any, which keep a task's work waiting in the tree; ``save``, which saves
-    the session as the work waiting changes; and ``recheck``, which runs the startup check
-    again over the task checks a landing changed."""
+    the session as the work waiting changes; ``recheck``, which runs the startup check
+    again over the task checks a landing changed; and its place at the ``memory`` gate, if
+    any, which a task holding a coder's slot passes before it starts."""
 
     review: ReviewLane | None = None
     startup: StartupCheck | None = None
@@ -131,6 +133,7 @@ class Beside:
     holds: MergeHolds | None = None
     save: Changed = unchanged
     recheck: Callable[[], Awaitable[None]] = _not_rechecked
+    memory: MemorySeat | None = None
 
 
 @dataclass(frozen=True)
@@ -191,6 +194,7 @@ class WorkLane:
         self._holds = beside.holds
         self._save = beside.save
         self._recheck_startup = beside.recheck
+        self._memory = beside.memory
         self._waiting: list[_Waiting] = []  # The work waiting in the tree, in the order it lands.
         # The work that landed stacked beneath a task's, each with its last commit, if still
         # there, until told of.
@@ -263,6 +267,8 @@ class WorkLane:
         self._agent.stop()
         if self._coders is not None:
             self._coders.drop()
+        if self._memory is not None:
+            self._memory.drop()
         return True
 
     @property
@@ -362,14 +368,38 @@ class WorkLane:
     async def _seat(self, task_id: str, tried: set[str]) -> Seating:
         """Take a coder's slot for task ``task_id``, waiting in line for one as
         :meth:`_wait_in_line` does, if its role takes one and no slot is held already, or else
-        give back any held; returns whether it may run or, if not, why not."""
+        give back any held, then wait for free memory as :meth:`_wait_for_memory` does; returns
+        whether it may run or, if not, why not."""
         coders = self._coders
         if coders is None or not self._takes_slot(task_id):
             self._unseat()
             return "seated"
-        if self._seated:
-            return "seated"
-        return await self._wait_in_line(coders, tried)
+        seating: Seating = "seated" if self._seated else await self._wait_in_line(coders, tried)
+        if seating != "seated" or self._memory is None:
+            return seating
+        return await self._wait_for_memory(self._memory, task_id, tried)
+
+    async def _wait_for_memory(self, memory: MemorySeat, task_id: str, tried: set[str]) -> Seating:
+        """Wait at ``memory`` until enough is free for task ``task_id`` to start, keeping the
+        coder's slot meanwhile; returns whether it may, or, if not, who stopped the wait: the
+        board, as its next task, among those not ``tried``, is no longer ``task_id``, or
+        something outside the lane, which dropped it."""
+        waiting = asyncio.create_task(memory.wait(task_id))
+        moved = asyncio.create_task(self._leave_board(task_id, tried))
+        try:
+            await asyncio.wait({waiting, moved}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            await stop(moved)
+            await stop(waiting)
+        if waiting.cancelled():
+            return "unneeded"
+        return "seated" if waiting.result() else "dropped"
+
+    async def _leave_board(self, task_id: str, tried: set[str]) -> None:
+        """Wait until the board's next task, among those not ``tried``, is no longer
+        ``task_id``."""
+        while self.next_work(tried) == task_id:
+            await self._tasks.moved()
 
     async def _wait_in_line(self, coders: CoderSeat, tried: set[str]) -> Seating:
         """Take a slot at ``coders``, waiting in line for one; returns whether it took one or,

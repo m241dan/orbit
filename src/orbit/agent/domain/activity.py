@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 
+from orbit.agent.domain.memory import MemoryWait
 from orbit.protocol import PLANNER
 from orbit.protocol import Activity as Reported
 from orbit.wording import join_in_words
@@ -81,7 +82,9 @@ class Activity:
     none otherwise; a task's verification or an agent's ``run_check`` waiting in line for a
     check run's slot waits at one of the places ``waiting_for_checks``, in line's order, while
     ``checks_busy`` check runs hold the slots, none while nothing waits. ``lane_tasks`` are
-    the tasks running in lanes that start by themselves, reviews aside."""
+    the tasks running in lanes that start by themselves, reviews aside. A task's agent or a
+    check run holding its slot but waiting for free memory waits as one of
+    ``waiting_for_memory``, in the order they began."""
 
     tasks: bool = False
     review: bool = False
@@ -94,6 +97,7 @@ class Activity:
     waiting_for_checks: tuple[CheckPlace, ...] = ()
     checks_busy: int | None = None
     lane_tasks: tuple[str, ...] = ()
+    waiting_for_memory: tuple[MemoryWait, ...] = ()
 
     @property
     def running(self) -> bool:
@@ -141,11 +145,11 @@ def _said(activity: Activity) -> tuple[str, str] | None:
 
 def reported(activity: Activity) -> tuple[Reported, ...]:
     """What's in progress in ``activity`` as connections are told it: a task run, its wait for
-    a coder, each waiting task's checks' wait for a slot, at the task's first place, the tasks
-    running in lanes of their own, each as a task run, a review, the conversational roles'
-    turns, told as one planner turn, and the startup check, in that order; a task run or a
-    review once its tasks are known. A review is told once per task it reviews, in order, or
-    once without a task if it reviews no particular one."""
+    a coder, each waiting task's checks' wait for a slot, at the task's first place, each run's
+    wait for free memory, the tasks running in lanes of their own, each as a task run, a review,
+    the conversational roles' turns, told as one planner turn, and the startup check, in that
+    order; a task run or a review once its tasks are known. A review is told once per task it
+    reviews, in order, or once without a task if it reviews no particular one."""
     task_run = activity.tasks and activity.task_id is not None
     position, busy = activity.waiting_for_coder, activity.coders_busy
     waiting = Reported(kind="waiting_for_coder", position=position, busy=busy)
@@ -153,6 +157,7 @@ def reported(activity: Activity) -> tuple[Reported, ...]:
         (task_run, (Reported(kind="task_run", task_id=activity.task_id),)),
         (position is not None, (waiting,)),
         (True, _check_waits(activity.waiting_for_checks, activity.checks_busy)),
+        (True, _report_memory_waits(activity.waiting_for_memory)),
         (True, tuple(Reported(kind="task_run", task_id=task) for task in activity.lane_tasks)),
         (activity.review, _reviews(activity.reviewing)),
         (bool(activity.answering), (Reported(kind="planner"),)),
@@ -171,6 +176,19 @@ def _check_waits(places: tuple[CheckPlace, ...], busy: int | None) -> tuple[Repo
             kind="waiting_for_checks", task_id=place.task_id, position=place.position, busy=busy
         )
         for place in told
+    )
+
+
+def _report_memory_waits(waits: tuple[MemoryWait, ...]) -> tuple[Reported, ...]:
+    """The ``waits`` for free memory as connections are told them, in order."""
+    return tuple(
+        Reported(
+            kind="waiting_for_memory",
+            task_id=wait.task_id,
+            free_bytes=wait.free,
+            needed_bytes=wait.needed,
+        )
+        for wait in waits
     )
 
 

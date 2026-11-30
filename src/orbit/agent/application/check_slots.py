@@ -1,10 +1,15 @@
 """How many check runs go at once across the workspaces a control plane serves: a task's
 verification, an agent's ``run_check``, a startup check or a named set's run each takes a slot for
 its whole run, setup included, and gives it back however it ends, and while every slot is taken
-it waits in line, behind those that asked before it, as coders do for theirs."""
+it waits in line, behind those that asked before it, as coders do for theirs. Holding its slot,
+it passes the memory gate before it runs."""
 
+import asyncio
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+from orbit.agent.application.memory_gate import UNGATED, MemoryGate
 from orbit.agent.domain.activity import CheckPlace
 from orbit.execution.slots import Seat, Slots
 
@@ -18,12 +23,34 @@ CheckSlots = Slots
 are."""
 
 
+def _find_ungated() -> MemoryGate:
+    """The gate no run waits at."""
+    return UNGATED
+
+
 @dataclass(frozen=True)
 class CheckSeat(Seat):
     """A workspace's seat at the check slots ``slots`` gives, for the workspace ``group``'s
-    session ``member`` says, the open one or :data:`BACKGROUND`. A place dropped from the line
-    ends :meth:`hold`'s wait cancelled, running nothing, as a run whose wait for a coder was
-    dropped ends."""
+    session ``member`` says, the open one or :data:`BACKGROUND`, and at the ``memory`` gate,
+    none by default. A place dropped from the line, or a wait for memory dropped, ends
+    :meth:`hold`'s wait cancelled, running nothing, as a run whose wait for a coder was dropped
+    ends."""
+
+    memory: Callable[[], MemoryGate] = _find_ungated
+
+    @asynccontextmanager
+    async def hold(self, asker: str | None = None) -> AsyncIterator[None]:
+        """Hold a slot for the block, as :meth:`Seat.hold` does, then wait at the memory gate
+        for enough free memory before it runs, keeping the slot meanwhile."""
+        async with super().hold(asker):
+            if not await self.memory().wait(self.group, self.member(), asker):
+                raise asyncio.CancelledError
+            yield
+
+    def drop(self) -> None:
+        """Drop the member's places in line and its waits for memory."""
+        super().drop()
+        self.memory().drop(self.group, self.member())
 
     @property
     def places(self) -> tuple[CheckPlace, ...]:

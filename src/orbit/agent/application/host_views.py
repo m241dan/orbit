@@ -14,6 +14,7 @@ from orbit.agent.application.views import SessionParts
 from orbit.agent.domain.activity import Activity, CheckPlace
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import agent_entries, mapped_skills, workspace_entry
+from orbit.agent.domain.memory import MemoryWait
 from orbit.agent.domain.role_spend import RoleSpend
 from orbit.agent.domain.roles import Role, enabled_roles
 from orbit.agent.domain.skills import SkillMapping
@@ -62,6 +63,14 @@ class CheckWait(Protocol):
 
     @property
     def busy(self) -> int: ...
+
+
+class MemoryWaits(Protocol):
+    """The open session's place at the memory gate, as what's in progress reads how its runs
+    wait for free memory."""
+
+    @property
+    def waits(self) -> tuple[MemoryWait, ...]: ...
 
 
 class Reviews(Protocol):
@@ -192,9 +201,9 @@ class Roster(Protocol):
 class ActivityParts:
     """What's in progress is read from: the work lane's ``turns`` and the ``work`` lane, the
     review ``lane``, the ``runners`` of the other lanes that start by themselves, the
-    conversational roles' ``seats``, the ``startup`` check and the open session's seat at the
-    ``checks``' slots; the work and review lanes, the startup check and the seat if there are
-    any."""
+    conversational roles' ``seats``, the ``startup`` check, the open session's seat at the
+    ``checks``' slots and its place at the ``memory`` gate; the work and review lanes, the
+    startup check, the seat and the place if there are any."""
 
     turns: Turns
     work: Work | None
@@ -203,6 +212,7 @@ class ActivityParts:
     seats: Seats
     startup: Startup | None
     checks: CheckWait | None = None
+    memory: MemoryWaits | None = None
 
 
 class SessionActivity:
@@ -215,7 +225,8 @@ class SessionActivity:
         """What's in progress now: a task run, a review, the conversational roles answering, the
         startup check and the tasks running in the other lanes that start by themselves, with
         the tasks the run and the review are on, where the run waits for a coder, behind how
-        many busy, and where each task's checks wait for a slot, behind how many check runs."""
+        many busy, where each task's checks wait for a slot, behind how many check runs, and
+        the runs waiting for free memory."""
         parts = self._parts
         task_id, waiting, busy = self._work_activity()
         checks_waiting, checks_busy = self._read_checks_activity()
@@ -231,6 +242,7 @@ class SessionActivity:
             waiting_for_checks=checks_waiting,
             checks_busy=checks_busy,
             lane_tasks=self._lane_tasks(),
+            waiting_for_memory=() if parts.memory is None else parts.memory.waits,
         )
 
     def _lane_tasks(self) -> tuple[str, ...]:

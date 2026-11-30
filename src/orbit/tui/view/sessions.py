@@ -24,6 +24,7 @@ from orbit.protocol import (
 from orbit.tui.view.common import (
     SPINNER_FRAMES,
     STATUS_ICONS,
+    WAIT_KINDS,
     ListHints,
     active_session,
     describe_wait,
@@ -389,12 +390,13 @@ def activity_words(activity: Sequence[Activity]) -> str:
 def state_words(activity: Sequence[Activity]) -> str:
     """What a session running ``activity`` is doing, in words: ``running a task``, or
     ``waiting for a coder: 2nd in line`` while its task run waits for one, or ``waiting for
-    checks: 2nd in line`` while its checks wait for a slot, after what else runs: ``running the
+    checks: 2nd in line`` while its checks wait for a slot, or ``waiting for memory: 1.2 GB
+    free, needs 2 GB`` while a run waits for free memory, after what else runs: ``running the
     planner and waiting for a coder: 2nd in line``."""
     wait = find_wait(activity)
     if wait is None:
         return f"running {activity_words(activity)}"
-    others = [each for each in activity if each.kind not in ("task_run", wait.kind)]
+    others = [each for each in activity if each.kind != "task_run" and each.kind not in WAIT_KINDS]
     waiting = describe_wait(wait)
     return f"running {activity_words(others)} and {waiting}" if others else waiting
 

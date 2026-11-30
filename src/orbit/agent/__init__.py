@@ -148,6 +148,7 @@ from orbit.agent.external.mcp_connectors import TransportConnector
 from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.mcp_http import HttpConnector
 from orbit.agent.external.mcp_stdio import StdioConnector, find_mcp_folder
+from orbit.agent.external.meminfo import read_available_memory
 from orbit.agent.external.repository import (
     RepositoryUnreadable,
     git_top_level,
@@ -351,6 +352,7 @@ __all__ = [
     "orbit_dir",
     "purge",
     "purge_workspace",
+    "read_available_memory",
     "read_certificate",
     "read_checks",
     "read_config",

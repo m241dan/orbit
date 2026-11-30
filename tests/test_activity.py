@@ -15,6 +15,7 @@ from orbit.agent.domain.activity import (
     reported,
     switch_refusal,
 )
+from orbit.agent.domain.memory import MemoryWait
 from orbit.protocol import PLANNER
 from orbit.protocol import Activity as Reported
 
@@ -153,12 +154,14 @@ def test_everything_in_progress_is_reported_in_order_with_its_task() -> None:
         waiting_for_checks=(CheckPlace("t1", 1),),
         checks_busy=2,
         lane_tasks=("t4",),
+        waiting_for_memory=(MemoryWait("t1", 1, 2),),
     )
 
     assert reported(activity) == (
         Reported(kind="task_run", task_id="t1"),
         Reported(kind="waiting_for_coder", position=2, busy=3),
         Reported(kind="waiting_for_checks", task_id="t1", position=1, busy=2),
+        Reported(kind="waiting_for_memory", task_id="t1", free_bytes=1, needed_bytes=2),
         Reported(kind="task_run", task_id="t4"),
         Reported(kind="review", task_id="t2"),
         Reported(kind="planner"),
@@ -239,4 +242,15 @@ def test_each_waiting_task_is_reported_once_at_its_first_place_in_line_order() -
     assert reported(activity) == (
         Reported(kind="waiting_for_checks", task_id="t4", position=2, busy=1),
         Reported(kind="waiting_for_checks", task_id="t1", position=3, busy=1),
+    )
+
+
+def test_each_run_waiting_for_memory_is_reported_with_what_is_free_and_needed() -> None:
+    waits = (MemoryWait("t1", 1, 2), MemoryWait(None, 1, 2))
+    activity = Activity(tasks=True, task_id="t1", waiting_for_memory=waits)
+
+    assert reported(activity) == (
+        Reported(kind="task_run", task_id="t1"),
+        Reported(kind="waiting_for_memory", task_id="t1", free_bytes=1, needed_bytes=2),
+        Reported(kind="waiting_for_memory", free_bytes=1, needed_bytes=2),
     )

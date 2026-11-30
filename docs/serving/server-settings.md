@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The server settings
-description: The [server] table of your config.toml, which sets where orbit serve listens, its message limit, TLS, clones, the coder and check caps and browsing.
+description: The [server] table of your config.toml, which sets where orbit serve listens, its message limit, TLS, clones, the coder and check caps, the memory gate and browsing.
 covers:
   - src/orbit/agent/domain/server.py
   - src/orbit/agent/external/user_config.py
@@ -33,6 +33,7 @@ local_client_key = "/home/me/.config/orbit/tls/local-key.pem"   # its private ke
 clone_dir = "/srv/orbit/workspaces"  # where repositories added by URL are cloned
 max_coders = 4       # coders running at once across the workspaces; 0 for no cap
 max_checks = 2       # check runs going at once across the workspaces; 0 for no cap
+min_free_memory_gb = 2  # no coder or check run starts below this much free memory; unset: no gate
 browse_root = "/srv/repos"  # the one tree frontends may browse and add from; unset: anywhere
 ```
 
@@ -40,7 +41,8 @@ The keys about TLS are described in [TLS](tls.md), [Client certificates](client-
 [Revoking a client certificate](revoking.md) and [Finding the server](finding-the-server.md);
 `clone_dir` in [Cloning](cloning.md); and `max_coders`, 4 unless set and 0 for no cap, and
 `max_checks`, 2 unless set and 0 for no cap, which caps tasks' verifications, agents'
-`run_check` calls, startup checks and check-set runs together, in
+`run_check` calls, startup checks and check-set runs together, and `min_free_memory_gb`, unset
+unless set and never negative, below which free memory no coder or check run starts, in
 [Taking turns](../tasks/taking-turns.md).
 
 ## Browsing

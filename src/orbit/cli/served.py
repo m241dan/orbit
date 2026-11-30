@@ -22,6 +22,7 @@ from orbit.agent import (
     SqliteStore,
     WorkspaceHost,
     WorkspaceUnavailable,
+    read_available_memory,
 )
 from orbit.cli.backend import _Backend, _maker, _open, _usage_source, _user_config, _UserConfig
 from orbit.cli.errors import _exit_on
@@ -95,6 +96,7 @@ def _serving(
                 mark=store,
                 ledger=store,
                 batches=store,
+                free_memory=read_available_memory,
                 telemetry=flags.telemetry,
                 gauges=flags.gauges,
             )

@@ -14,6 +14,7 @@ from orbit.agent.application.clones import Clones
 from orbit.agent.application.coder_slots import CoderSlots
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.failures import log_unexpected
+from orbit.agent.application.memory_gate import MemoryGate
 from orbit.agent.application.purge import purge
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
@@ -97,7 +98,7 @@ class ServedParts:
     """What a :class:`ServedSet` changes and tells: the ``hosts`` served, by workspace id, the
     ``workspaces`` source, the ``changing`` lock one change at a time holds, ``closing``, which
     says whether the control plane is closing, the ``coders``' slots, the check runs' slots
-    (``checks``), the ``clones`` under way,
+    (``checks``), the ``memory`` gate they pass, the ``clones`` under way,
     ``browsing``, if any, whose root confines the paths added, and the control plane's ``serve``,
     which wires a host in, ``begin``, which opens it and has it served, ``detach``, which has a
     connection attached to no workspace, ``changed``, which sends the catalog as what's served
@@ -109,6 +110,7 @@ class ServedParts:
     closing: Callable[[], bool]
     coders: CoderSlots
     checks: CheckSlots
+    memory: MemoryGate
     clones: Clones
     browsing: Browsing | None
     serve: Callable[[WorkspaceHost], None]
@@ -306,8 +308,9 @@ class ServedSet:
 
     async def _close_host(self, host: WorkspaceHost) -> None:
         """Close ``host``, no longer served; its places in line for a coder and for check runs,
-        if any, go at once."""
+        and its waits for free memory, if any, go at once."""
         self._hosts.pop(host.workspace_id, None)
         self._parts.coders.drop(host.workspace_id)
         self._parts.checks.drop(host.workspace_id)
+        self._parts.memory.drop(host.workspace_id)
         await host.close()

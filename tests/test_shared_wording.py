@@ -1,7 +1,7 @@
 """The wording the backend and the frontends share: words joined as `a, b and c` or `a, b or c`,
 what releasing merge holds leaves undone, what is said when no verification steps are
-configured, text from outside cleaned of control characters, and a noun made plural unless its
-count is one, alone or after the count."""
+configured, text from outside cleaned of control characters, a noun made plural unless its
+count is one, alone or after the count, and a wait for free memory in GB."""
 
 import pytest
 
@@ -13,6 +13,8 @@ from orbit.wording import (
     join_in_words,
     noun,
     strip_controls,
+    word_gigabytes,
+    word_memory_wait,
     word_undone,
     word_unfixed,
     word_unpassed,
@@ -160,3 +162,24 @@ def test_counted_puts_the_count_before_a_noun_singular_only_for_one(count: int, 
 @pytest.mark.parametrize(("count", "text"), [(0, "0 stashes"), (1, "1 stash"), (2, "2 stashes")])
 def test_counted_takes_an_irregular_plural(count: int, text: str) -> None:
     assert counted(count, "stash", "stashes") == text
+
+
+@pytest.mark.parametrize(
+    ("count", "text"),
+    [
+        (1_200_000_000, "1.2 GB"),
+        (2_000_000_000, "2 GB"),
+        (1_960_000_000, "2 GB"),
+        (0, "0 GB"),
+        (12_340_000_000, "12.3 GB"),
+    ],
+)
+def test_memory_is_worded_in_gb_to_one_decimal_dropping_a_zero(count: int, text: str) -> None:
+    assert word_gigabytes(count) == text
+
+
+def test_a_wait_for_memory_says_how_much_is_free_and_needed() -> None:
+    assert (
+        word_memory_wait(1_200_000_000, 2_000_000_000)
+        == "waiting for memory: 1.2 GB free, needs 2 GB"
+    )

@@ -342,3 +342,11 @@ def test_a_workspace_row_says_where_its_active_sessions_checks_wait() -> None:
     entry = A.model_copy(update={"sessions": (waiting,), "read_only": True})
     label = "repoA · /src/repoA · today, running · 1 coder · waiting: 2nd · read-only"
     assert workspace_label(entry, (agent("a", "coder"),)) == label
+
+
+def test_a_workspace_row_says_its_active_session_waits_for_memory() -> None:
+    wait = Activity(kind="waiting_for_memory", free_bytes=1, needed_bytes=2)
+    waiting = TODAY.model_copy(update={"state": "running", "activity": (wait,)})
+    entry = A.model_copy(update={"sessions": (waiting,)})
+    label = "repoA · /src/repoA · today, running · 1 coder · waiting: memory"
+    assert workspace_label(entry, (agent("a", "coder"),)) == label

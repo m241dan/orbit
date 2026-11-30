@@ -411,6 +411,12 @@ EVENTS: tuple[EventEnvelope, ...] = (
                 Activity(kind="task_run", task_id="t1"),
                 Activity(kind="waiting_for_coder", position=2, busy=4),
                 Activity(kind="waiting_for_checks", task_id="t1", position=1, busy=2),
+                Activity(
+                    kind="waiting_for_memory",
+                    task_id="t1",
+                    free_bytes=1_200_000_000,
+                    needed_bytes=2_000_000_000,
+                ),
                 Activity(kind="review", task_id="t2"),
                 Activity(kind="planner"),
             ),

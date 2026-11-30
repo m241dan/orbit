@@ -603,3 +603,27 @@ def test_a_session_whose_checks_wait_says_so_rather_than_running() -> None:
 def test_a_session_whose_checks_wait_says_what_else_runs_first() -> None:
     activity = (Activity(kind="planner"), *CHECKS_WAITING_FIRST)
     assert state_words(activity) == "running the planner and waiting for checks: next in line"
+
+
+MEMORY_WAITING = (
+    Activity(kind="task_run", task_id="t1"),
+    Activity(
+        kind="waiting_for_memory",
+        task_id="t1",
+        free_bytes=1_200_000_000,
+        needed_bytes=2_000_000_000,
+    ),
+)
+"""A task run waiting for memory, 1.2 GB free of the 2 GB it needs."""
+
+
+def test_a_session_waiting_for_memory_says_how_much_is_free_and_needed() -> None:
+    summary = SessionSummary(
+        id="s", name="today", active=True, state="running", activity=MEMORY_WAITING
+    )
+    assert state_notes(summary) == ["active", "waiting for memory: 1.2 GB free, needs 2 GB"]
+
+
+def test_a_session_waiting_for_memory_and_checks_says_what_else_runs_first() -> None:
+    activity = (Activity(kind="planner"), *CHECKS_WAITING_FIRST, MEMORY_WAITING[1])
+    assert state_words(activity) == "running the planner and waiting for checks: next in line"

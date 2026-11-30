@@ -71,3 +71,20 @@ def strip_controls(text: str) -> str:
     """``text`` without its C0 and C1 control characters, so a terminal it's printed to takes no
     escape sequence from it: a tab or line break becomes a space, and the rest are dropped."""
     return text.translate(_CLEANING)
+
+
+GIGABYTE = 10**9
+"""The bytes in a GB, as memory is worded."""
+
+
+def word_gigabytes(count: int) -> str:
+    """``count`` bytes in GB, to one decimal, dropped when it's 0: ``1.2 GB``, ``2 GB``."""
+    tenths = round(count * 10 / GIGABYTE)
+    whole, tenth = divmod(tenths, 10)
+    return f"{whole} GB" if tenth == 0 else f"{whole}.{tenth} GB"
+
+
+def word_memory_wait(free: int, needed: int) -> str:
+    """A wait for memory while ``free`` bytes are free and ``needed`` are needed: ``waiting for
+    memory: 1.2 GB free, needs 2 GB``."""
+    return f"waiting for memory: {word_gigabytes(free)} free, needs {word_gigabytes(needed)}"

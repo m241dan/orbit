@@ -55,6 +55,9 @@ ReadChecks = Callable[[str], ConfiguredChecks]
 """Reads the checks the project's config in a directory sets now: its task checks, named sets,
 setup and triggers; raises :class:`ChecksUnreadable` when it can't be read or is invalid."""
 
+ReadAvailableMemory = Callable[[], int | None]
+"""Reads the bytes of memory free for new work now; none where that can't be read."""
+
 PlannerRoleReader = Callable[[], Role | ConfigError]
 """Reads the planner's role from the project's config again: the role, or why the config is
 invalid."""

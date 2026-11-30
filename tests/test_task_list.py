@@ -29,6 +29,7 @@ from orbit.tui.tasks import TaskList
 from orbit.tui.view.common import (
     SPINNER_FPS,
     WAITS_FOR_CHECKS,
+    WAITS_FOR_MEMORY,
     TaskWait,
     coder_wait_row,
     find_wait_rows,
@@ -922,3 +923,45 @@ def test_a_pending_task_does_not_say_its_checks_wait() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"))
     notes = RowNotes(waiting="⏳ waiting for checks", waits_while=WAITS_FOR_CHECKS)
     assert str(task_label(state, "2", "◠ ", notes=notes)).endswith("default · read + web")
+
+
+MEMORY_NOTE = "⏳ waiting for memory: 1.2 GB free, needs 2 GB"
+"""What the row of a task one of whose runs waits for memory says."""
+
+
+def memory_waiting(task_id: str | None = "t1") -> tuple[Activity, ...]:
+    """A task run on ``t1`` while a run of task ``task_id`` waits for memory, 1.2 GB free of
+    the 2 GB it needs."""
+    return (
+        Activity(kind="task_run", task_id="t1"),
+        Activity(
+            kind="waiting_for_memory",
+            task_id=task_id,
+            free_bytes=1_200_000_000,
+            needed_bytes=2_000_000_000,
+        ),
+    )
+
+
+def test_the_task_waiting_for_memory_says_how_much_is_free_and_needed() -> None:
+    assert find_wait_rows(memory_waiting()) == (TaskWait("t1", MEMORY_NOTE, WAITS_FOR_MEMORY),)
+
+
+def test_a_wait_for_memory_no_task_asked_for_shows_on_no_row() -> None:
+    assert find_wait_rows(memory_waiting(None)) == ()
+
+
+def test_a_wait_for_memory_without_its_numbers_says_just_that_it_waits() -> None:
+    activity = (Activity(kind="waiting_for_memory", task_id="t1"),)
+    expected = TaskWait("t1", "⏳ waiting for memory", WAITS_FOR_MEMORY)
+    assert find_wait_rows(activity) == (expected,)
+
+
+@pytest.mark.parametrize("status", ["pending", "running", "verifying"])
+def test_a_task_waiting_for_memory_says_so_before_it_starts_or_as_it_checks(
+    status: TaskStatus,
+) -> None:
+    state = TaskState(id="1", task=TaskSpec(prompt="go"), status=status)
+    notes = RowNotes(waiting=MEMORY_NOTE, waits_while=WAITS_FOR_MEMORY)
+    label = task_label(state, "2", "◠ ", notes=notes)
+    assert str(label).endswith(f"default · read + web · {MEMORY_NOTE}")

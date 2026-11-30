@@ -232,10 +232,12 @@ def agents_summary(roles: Sequence[str]) -> str:
 def wait_note(activity: Sequence[Activity]) -> str | None:
     """Where a session running ``activity`` waits in line for a coder, or for a check run's
     slot: ``waiting: 2nd``, ``waiting: next`` at 1, and just ``waiting`` without a position;
-    none while it doesn't wait."""
+    ``waiting: memory`` while a run waits for free memory; none while it doesn't wait."""
     wait = find_wait(activity)
     if wait is None:
         return None
+    if wait.kind == "waiting_for_memory":
+        return coder_wait_note("memory")
     place = coder_place(wait.position)
     return "waiting" if place is None else coder_wait_note(place)
 

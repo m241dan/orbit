@@ -1,10 +1,13 @@
 ---
 type: concept
 title: Taking turns
-description: The caps on coders and on check runs going at once across the workspaces a server serves, the lines they wait in, and how a wait shows.
+description: The caps on coders and on check runs going at once across the workspaces a server serves, the lines they wait in, the gate on free memory, and how a wait shows.
 covers:
   - src/orbit/agent/application/coder_slots.py
   - src/orbit/agent/application/check_slots.py
+  - src/orbit/agent/application/memory_gate.py
+  - src/orbit/agent/domain/memory.py
+  - src/orbit/agent/external/meminfo.py
   - src/orbit/agent/domain/server.py
   - src/orbit/tui/view/common.py
 ---
@@ -62,6 +65,23 @@ cancelling the task, takes it out of line, running no step; removing its workspa
 its session drops its places. A startup check or a check-set run waiting shows as its agent, as it
 does while it runs.
 
+## Free memory
+
+`min_free_memory_gb`, in the same `[server]` table, unset by default, gates coders and check runs
+on free memory: while the memory Linux says is available (`MemAvailable` in `/proc/meminfo`) is
+below it, no coder task's agent and no check run starts. Each takes its slot first, coder's or
+check run's, keeps it while it waits, and passes the gate before it starts, reading the free
+memory again every 5 seconds, with no timeout, until there's enough. Unset, or where the free
+memory can't be read, as off Linux, there's no gate. Planner turns and reviews don't pass it, as
+they take neither slot, nor does a local `orbit chat`.
+
+While a run waits, the session's state says so (`waiting_for_memory`, with its task, if a task
+asked for it, and the bytes free and needed), the task list shows `⏳ waiting for memory: 1.2 GB
+free, needs 2 GB` (one decimal, a GB being 10⁹ bytes) on that task's row while it's pending,
+running or verifying, the session picker `waiting for memory: 1.2 GB free, needs 2 GB` and the
+workspace picker `waiting: memory`. `ctrl+s`, cancelling the task, removing its workspace or
+switching its session ends the wait, starting nothing and giving back the slot it holds.
+
 The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
 records the requirements, and the [batches plan](../plans/00059-feature-batches.md) those of
-the check cap.
+the check cap and the memory gate.

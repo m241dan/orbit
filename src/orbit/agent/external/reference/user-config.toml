@@ -36,6 +36,8 @@
 # max_coders = 4
 # How many check runs go at once across the workspaces served; 0 for any number.
 # max_checks = 2
+# The free memory, in GB, below which no coder or check run starts; no gate if unset.
+# min_free_memory_gb: unset
 # The absolute directory frontends may browse and add workspaces within.
 # browse_root: unset
 

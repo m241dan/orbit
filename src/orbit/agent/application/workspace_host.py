@@ -41,6 +41,7 @@ from orbit.agent.application.lane_runner import LaneParts, LaneRunner, Lanes, Ru
 from orbit.agent.application.lanes import Background, SessionGate
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.log_writer import Overflow
+from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.outbox import EventSink, Outbox, Shown
 from orbit.agent.application.planner_seat import SeatHooks
@@ -312,7 +313,9 @@ class WorkspaceHost:
     workspaces. Each check run, a task's verification, an agent's ``run_check``, the startup
     check or a named set's run, takes one of :attr:`check_slots` likewise for its whole run; the
     open session's activity says where its verification or ``run_check`` waits in line, and a
-    switch of session drops its place.
+    switch of session drops its place. Holding its slot, a task's agent or a check run waits at
+    :attr:`memory_gate` until enough memory is free, the open session's activity saying how much
+    is and how much is needed, and a switch of session ends the wait.
 
     The one-off notices of a greeting are the workspace, no verification steps, the
     ``startup_notes`` and work left by earlier runs; like the rest of a greeting, they reach
@@ -378,8 +381,10 @@ class WorkspaceHost:
         self.usage_recorded: Callable[[], None] = lambda: None
         # The coders' slots its tasks take, shared by the control plane serving this host.
         self.coder_slots = CoderSlots()
-        # The check runs' slots, shared by the control plane serving this host likewise.
+        # The check runs' slots, and the gate on free memory its coders and check runs pass,
+        # shared by the control plane serving this host likewise.
         self.check_slots = CheckSlots()
+        self.memory_gate = MemoryGate()
         self._takeover = Takeover(
             parts.owner is not None,
             parts.lock,
@@ -442,9 +447,8 @@ class WorkspaceHost:
         self._lane = self._review_lane()
         self._runners = self._lane_runners()
         self._lanes = self._session_lanes()
-        self._coders = CoderSeat(
-            lambda: self.coder_slots, parts.workspace_id, lambda: self._keeper.id
-        )
+        self._coders = self._make_coder_seat()
+        self._memory = self._make_memory_seat()
         self._checks = self._make_session_seat()
         self._verifier.seat = self._checks
         self._record_moves = self._moves_kept_in(parts.store)
@@ -623,6 +627,7 @@ class WorkspaceHost:
             self._seats,
             self._startup,
             self._checks,
+            self._memory,
         )
         return SessionActivity(parts)
 
@@ -705,13 +710,14 @@ class WorkspaceHost:
     def _switching(self, kept: bool) -> None:
         """A switch is under way, with whether the session left stays ``kept``: its views
         follow, and its run, if the usage limit stopped one, no longer starts again, nor waits in
-        line for a coder, nor does the planner carry on a cut-off turn; the work queued while
-        read-only is dropped, with a note if any was."""
+        line for a coder, nor for free memory, nor does the planner carry on a cut-off turn; the
+        work queued while read-only is dropped, with a note if any was."""
         self._views.switching(kept)
         self._turns.forget_wait()
         self._autopilot.drop()
         self._coders.drop()
         self._checks.drop()
+        self._memory.drop()
         dropped = self._commands.drop_queued()
         if dropped:
             self._events.put_nowait(Notice(message=queued_dropped_note(dropped)))
@@ -844,6 +850,7 @@ class WorkspaceHost:
             self._holds,
             self._save,
             self._recheck_startup,
+            self._memory,
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 
@@ -899,12 +906,31 @@ class WorkspaceHost:
     def _make_session_seat(self) -> CheckSeat:
         """The open session's seat at :attr:`check_slots`, where its verifications and agents'
         ``run_check`` calls wait."""
-        return CheckSeat(lambda: self.check_slots, self._workspace_id, lambda: self._keeper.id)
+        return CheckSeat(
+            lambda: self.check_slots,
+            self._workspace_id,
+            lambda: self._keeper.id,
+            lambda: self.memory_gate,
+        )
+
+    def _make_coder_seat(self) -> CoderSeat:
+        """The open session's seat at :attr:`coder_slots`, where its coders' tasks wait."""
+        return CoderSeat(lambda: self.coder_slots, self._workspace_id, lambda: self._keeper.id)
+
+    def _make_memory_seat(self) -> MemorySeat:
+        """The open session's place at :attr:`memory_gate`, where its coders' tasks and check
+        runs wait for free memory."""
+        return MemorySeat(lambda: self.memory_gate, self._workspace_id, lambda: self._keeper.id)
 
     def _make_background_seat(self) -> CheckSeat:
         """The seat at :attr:`check_slots` of the check runs no session owns: the startup check
         and the named sets' runs."""
-        return CheckSeat(lambda: self.check_slots, self._workspace_id, lambda: BACKGROUND)
+        return CheckSeat(
+            lambda: self.check_slots,
+            self._workspace_id,
+            lambda: BACKGROUND,
+            lambda: self.memory_gate,
+        )
 
     def _merge_holds(
         self, sets: tuple[CheckSet, ...], verification: Verification, tree: CoderTree
