@@ -14,7 +14,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.external import workspace
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as run_git
-from orbit.agent.external.workspace import write_workspace_tree
+from orbit.agent.external.workspace import list_changed_paths, write_workspace_tree
 from orbit.protocol import Event, TaskSpec, VerificationSkipped
 from tests.agent_fakes import STEP, Steps
 from tests.git_repo import git, init_repo
@@ -174,3 +174,36 @@ async def test_a_task_that_rewrote_a_file_unchanged_skips_verification(staged: P
     assert await verifier.check(task_id, before, str(staged)) is None
     assert VerificationSkipped(task_id=task_id, reason="no_changes") in published
     assert steps.runs == []
+
+
+async def test_the_changed_paths_list_a_modified_an_added_and_a_deleted_file(
+    staged: Path,
+) -> None:
+    (staged / "gone.py").write_text("")
+    before = await write_workspace_tree(staged)
+    (staged / "tracked.py").write_text("x = 2\n")
+    (staged / "docs").mkdir()
+    (staged / "docs" / "new.md").write_text("new\n")
+    (staged / "gone.py").unlink()
+    after = await write_workspace_tree(staged)
+    assert before is not None and after is not None
+
+    changed = await list_changed_paths(staged, before, after)
+
+    assert changed is not None
+    assert sorted(changed) == ["docs/new.md", "gone.py", "tracked.py"]
+
+
+async def test_the_changed_paths_of_an_unknown_tree_are_unknown(staged: Path) -> None:
+    after = await write_workspace_tree(staged)
+    assert after is not None
+    assert await list_changed_paths(staged, "0" * 40, after) is None
+
+
+async def test_without_git_the_changed_paths_are_unknown(
+    staged: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = await write_workspace_tree(staged)
+    assert tree is not None
+    monkeypatch.setenv("PATH", "")
+    assert await list_changed_paths(staged, tree, tree) is None

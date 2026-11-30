@@ -20,6 +20,7 @@ SKIP_REASONS: dict[SkipReason, str] = {
     "no_changes": "no files changed",
     "unchanged": "unchanged since the last failed check",
     "no_steps": "no verification steps configured",
+    "no_matching_steps": "no step checks the files changed",
 }
 
 TaskProgress = (

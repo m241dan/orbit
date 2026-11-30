@@ -1,13 +1,14 @@
 ---
 type: concept
 title: Verification steps
-description: The task checks orbit runs when an agent claims its task is done, their format in .orbit/config.toml, the verification panel, and when verification is skipped.
+description: The task checks orbit runs when an agent claims its task is done, their format in .orbit/config.toml, the paths that narrow which run, the verification panel, and when verification is skipped.
 covers:
   - src/orbit/agent/domain/verification.py
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/application/verifier.py
   - src/orbit/agent/external/checks.py
   - src/orbit/agent/external/workspace.py
+  - src/orbit/agent/domain/path_globs.py
   - src/orbit/tui/panels.py
   - src/orbit/tui/view/panels.py
   - src/orbit/tui/view/progress.py
@@ -42,6 +43,34 @@ with `checks = "<name>"`; sets and their settings are in [Check sets](check-sets
 no `set` anywhere has only task checks. The planner is told the task checks' names with its turns
 (`Orbit note: orbit verifies each task with these checks, in order: …`, each name quoted in
 backticks), and how to set them up is in [Setting up verification](setting-up.md).
+
+## Steps for some paths
+
+A task check may set `paths`, globs of the repository-relative paths it checks, matched as a
+trigger's `paths` are (see [Path filters](../triggers/paths.md)): `*` within one directory, a part
+that's just `**` for any number of them. A task's verification then runs it only when the task
+changed a file one of them matches, between the tree it started with and the tree it ended with;
+a step without `paths` always runs, so a config with none behaves as it always has:
+
+```toml
+[[verification.steps]]
+name = "Docs (okflint)"
+command = ["uv", "run", "okflint", "validate"]
+paths = ["docs/**"]
+
+[[verification.steps]]
+name = "Unit tests"
+command = ["uv", "run", "pytest"]
+paths = ["src/**", "tests/**", "pyproject.toml"]
+```
+
+The steps picked still run in the order listed, stopping at the first failure. When orbit can't
+tell what a task changed (outside a git work tree, or git failed), every step runs. A fix task
+runs the step it fixes, whatever its `paths`, besides those its changes call for; when orbit
+doesn't remember which step that is, as after a restart, every step runs. A glob no git path can
+match, such as `src/` or `./src/**`, is refused at load, naming the step (`step 2 (Unit tests)
+paths: "src/" can never match a git path, …`). `paths` only narrows a task's verification: the
+startup check, a set's run and an agent's `run_check` run their steps whatever their `paths`.
 
 ## Orbit's own steps
 
@@ -81,8 +110,10 @@ sees (tracked, plus untracked ones that aren't ignored), not their sizes and mod
 writes the working tree as a git tree through a temporary copy of the index, leaving the
 repository's own index untouched, and compares the trees' ids. So a file rewritten with the same
 content is no change, while a changed byte, a changed mode, a new file or a deleted one is. Outside
-a git work tree, or when git fails, it can't tell, so it verifies. A skipped task still counts as done; the panel shows ⏩ for each step
-and the conversation says why.
+a git work tree, or when git fails, it can't tell, so it verifies. It's skipped too when task
+checks are configured but none is picked for the files the task changed, as their `paths` match
+none of them (`⏩ Verification skipped: no step checks the files changed`). A skipped task still
+counts as done; the panel shows ⏩ for each step and the conversation says why.
 
 The [step names in lists plan](../plans/00007-bugfix-step-names-in-lists.md) records why step names
 are quoted, and the

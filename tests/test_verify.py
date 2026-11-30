@@ -73,24 +73,37 @@ def test_tasks_are_verified_when_the_tree_cannot_be_read() -> None:
 
 
 def test_a_fix_that_leaves_the_tree_alone_is_still_verified() -> None:
-    assert skip_reason(task(), "tree", "tree", fixing=True) is None
+    assert skip_reason(task(), "tree", "tree", verified_as="fix") is None
 
 
 def test_a_fix_with_tools_off_skips_verification() -> None:
-    assert skip_reason(task("none"), None, None, fixing=True) == "tools_off"
+    assert skip_reason(task("none"), None, None, verified_as="fix") == "tools_off"
 
 
 def test_tasks_without_steps_skip_verification() -> None:
-    assert skip_reason(task(), "before", "after", has_steps=False) == "no_steps"
+    assert skip_reason(task(), "before", "after", picked="none_configured") == "no_steps"
 
 
 def test_a_fix_without_steps_skips_verification() -> None:
-    assert skip_reason(task(), "tree", "tree", fixing=True, has_steps=False) == "no_steps"
+    assert (
+        skip_reason(task(), "tree", "tree", verified_as="fix", picked="none_configured")
+        == "no_steps"
+    )
+
+
+def test_tasks_no_step_matches_skip_verification() -> None:
+    assert skip_reason(task(), "before", "after", picked="none_matched") == "no_matching_steps"
+
+
+def test_a_fix_no_step_matches_skips_verification() -> None:
+    assert skip_reason(task(), "tree", "tree", verified_as="fix", picked="none_matched") == (
+        "no_matching_steps"
+    )
 
 
 def test_other_skip_reasons_win_over_having_no_steps() -> None:
-    assert skip_reason(task("none"), None, None, has_steps=False) == "tools_off"
-    assert skip_reason(task(), "tree", "tree", has_steps=False) == "no_changes"
+    assert skip_reason(task("none"), None, None, picked="none_configured") == "tools_off"
+    assert skip_reason(task(), "tree", "tree", picked="none_configured") == "no_changes"
 
 
 def test_fallback_fixes_follow_the_chain_per_step() -> None:

@@ -52,6 +52,7 @@ from orbit.agent import (
     file_names,
     find_mcp_folder,
     in_git_work_tree,
+    list_changed_paths,
     list_runtime_names,
     open_workspace,
     read_checks,
@@ -323,8 +324,8 @@ def _open(state: Path) -> SqliteStore:
 
 def _verification(config: OrbitConfig) -> Verification:
     """What verifies tasks with the task checks the agents hold, run as processes, queuing as
-    many fixes as ``config`` sets."""
-    return Verification(run_step, write_workspace_tree, config.fallback_fixes)
+    many fixes as ``config`` sets, and telling which files a task changed through git."""
+    return Verification(run_step, write_workspace_tree, config.fallback_fixes, list_changed_paths)
 
 
 def _settings(

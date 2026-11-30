@@ -221,6 +221,10 @@ either way, so its coder can.
   (`on = "manual"`, `manual = true`, a `label`). A set no trigger runs never runs. Give a set `holds_merges` only for a check
   the project can't ship without, since its failure stops work landing until the set passes
   again.
+- **Paths**: a task check may take `paths`, globs of the files it checks
+  (`paths = ["docs/**"]` for a docs linter, `paths = ["src/**", "tests/**"]` for the tests), so a
+  task that changes none of them skips it. Leave `paths` off a step that must always run, such as
+  one whose result depends on more than the files it names.
 - **Reports**: a set's failures can go to a lens, such as mutation testing to `tests-reviewer`
   and benchmarks to `scaling-reviewer`, through a `set_finished` trigger with a prompt of its
   own. The set's command must exit non-zero on what it finds, as the Suggested checks' wrappers

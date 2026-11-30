@@ -204,9 +204,10 @@ class VerificationStarted(_Message):
     step: int
 
 
-SkipReason = Literal["tools_off", "no_changes", "unchanged", "no_steps"]
+SkipReason = Literal["tools_off", "no_changes", "unchanged", "no_steps", "no_matching_steps"]
 """Why a task wasn't verified: it ran with tools off, it changed no files, its agent stopped
-without changing anything since its last failed verification, or no steps are configured."""
+without changing anything since its last failed verification, no steps are configured, or no
+step's ``paths`` match the files it changed."""
 
 
 class VerificationSkipped(_Message):

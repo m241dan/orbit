@@ -171,7 +171,7 @@ memory, so many repositories can share one `orbit serve`.
 10. Start, stop and resume batches from the batch view.
 11. Tell changes by content: `workspace_tree` replaces `workspace_state`.
 12. Run only the steps whose `paths` a task changed: `VerificationStep.paths`,
-    `steps_for_changes`.
+    `pick_steps_for_changes`.
 13. Cap checks with `max_checks`: `CheckSlots`, `ServerSettings.max_checks`,
     `Activity(kind="waiting_for_checks")`.
 14. Hold coders and checks while memory is low: `ServerSettings.min_free_memory_gb`, `MemoryGate`,

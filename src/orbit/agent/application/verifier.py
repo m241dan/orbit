@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from orbit.agent.application.agent_trace import traced_steps
-from orbit.agent.application.ports import CoderTree, Publish, StepRunner, Workspace
+from orbit.agent.application.ports import (
+    ChangedPaths,
+    CoderTree,
+    Publish,
+    StepRunner,
+    Workspace,
+)
 from orbit.agent.application.task_trace import (
     VERIFY_FAILED_STEP,
     VERIFY_RESULT,
@@ -16,8 +22,10 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.verification import (
     MAX_FALLBACK_FIXES,
     StepProgress,
+    StepsPicked,
     VerificationStep,
     may_change_files,
+    pick_steps_for_changes,
     skip_reason,
 )
 from orbit.protocol import (
@@ -75,19 +83,24 @@ class Verification:
 
     The task checks, which the desk's agents own, run in order through ``run_step`` until one
     fails. ``workspace`` tells whether a task changed any files; without it, every task counts as
-    changing them. A task's chain of fixes may queue ``fallback_fixes`` fix tasks for each step;
-    the named sets run through ``run_step`` too, as triggers ask, rather than verifying tasks.
+    changing them. ``changed_paths`` tells which, from two of ``workspace``'s fingerprints, so a
+    step with ``paths`` runs only for a task that changed one they match; without it, every step
+    runs. A task's chain of fixes may queue ``fallback_fixes`` fix tasks for each step; the named
+    sets run through ``run_step`` too, as triggers ask, rather than verifying tasks.
     """
 
     run_step: StepRunner
     workspace: Workspace | None = None
     fallback_fixes: int = MAX_FALLBACK_FIXES
+    changed_paths: ChangedPaths | None = None
 
 
 class Verifier:
     """Runs the task ``checks``, as their owner tells them when a verification starts, on
     ``tasks`` as ``verification`` says, in the coder's ``tree`` if any, publishing their progress
-    as it goes; a verification already going finishes with the checks it started with. A task's
+    as it goes; a verification already going finishes with the checks it started with. Of the
+    checks, a task runs those its changes call for, and a fix task the step the task it fixes
+    failed at besides, remembered from that task's verification. A task's
     verification is recorded on the current span, its result and each step's, and each step run
     for an agent's call is timed as a child of the call's span, with :attr:`telemetry`.
     :attr:`steps_changed` is told whenever the checks change."""
@@ -107,6 +120,8 @@ class Verifier:
         self._board = tasks.board
         self._publish = publish
         self._tree = tree
+        # The step each task's latest verification failed at, while it fails: what a fix fixes.
+        self._failed_steps: dict[str, str] = {}
         self.telemetry: Telemetry = _NO_TELEMETRY
         # Called once the steps changed, as a reloaded config sets them, and are reported.
         self.steps_changed: Callable[[], None] = _unwatched
@@ -154,14 +169,15 @@ class Verifier:
         the span of the agent's call it's verified for, if any.
         """
         state = self._board.get(task_id)
-        steps = self._checks()
+        configured = self._checks()
         after = None if before is None else await self.fingerprint(root)
+        steps = await self._pick_steps(configured, state.fixes, root, (before, after))
         reason = skip_reason(
             state.task,
             before,
             after,
-            fixing=state.fixes is not None,
-            has_steps=bool(steps),
+            verified_as="task" if state.fixes is None else "fix",
+            picked=_classify_picked(configured, steps),
         )
         if reason is not None:
             self._progress = self._progress.skip()
@@ -171,8 +187,47 @@ class Verifier:
             return None
         await self._tasks.change_task(task_id, lambda board: board.set_status(task_id, "verifying"))
         failure = await self._tidily(self._verify(task_id, steps, root, self._runner(request)))
+        self._note_failure(task_id, failure)
         record_result(failure)
         return failure
+
+    async def _pick_steps(
+        self,
+        configured: tuple[VerificationStep, ...],
+        fixes: str | None,
+        root: str,
+        trees: tuple[object, object],
+    ) -> tuple[VerificationStep, ...]:
+        """Those of the ``configured`` checks that verify a task at ``root``, fixing the task
+        ``fixes``, if any, whose working tree was ``trees`` before and after: every one for a fix
+        of a task whose failed step isn't remembered."""
+        fixing = None if fixes is None else self._failed_steps.get(fixes)
+        if fixes is not None and fixing is None:
+            return configured
+        changed = await self._changed(configured, root, trees)
+        return pick_steps_for_changes(configured, changed, fixing)
+
+    async def _changed(
+        self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[object, object]
+    ) -> list[str] | None:
+        """The paths changed at ``root`` between the trees ``trees``; ``None`` when that can't
+        be told, or needn't be, as none of the ``configured`` checks has ``paths``."""
+        changed_paths = self.verification.changed_paths
+        before, after = trees
+        if changed_paths is None or not any(step.paths for step in configured):
+            return None
+        if not isinstance(before, str) or not isinstance(after, str):
+            return None
+        return await changed_paths(root, before, after)
+
+    def _note_failure(self, task_id: str, failure: Failure | None) -> None:
+        """Remember the step task ``task_id`` failed at, for a fix of it, or forget it once
+        it passes."""
+        if failure is None:
+            self._failed_steps.pop(task_id, None)
+            return
+        step, _ = failure
+        self._failed_steps[task_id] = step.name
 
     async def run_one(
         self, step: VerificationStep, root: str, request: Span | None = None
@@ -250,6 +305,15 @@ class Verifier:
                 )
 
         return await first_failure(steps, run_step, root, on_step)
+
+
+def _classify_picked(
+    configured: tuple[VerificationStep, ...], steps: tuple[VerificationStep, ...]
+) -> StepsPicked:
+    """Which of the ``configured`` checks verify a task, as ``steps`` are those picked."""
+    if steps:
+        return "some"
+    return "none_matched" if configured else "none_configured"
 
 
 def _pending(steps: Iterable[VerificationStep]) -> StepProgress:

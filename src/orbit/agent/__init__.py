@@ -14,6 +14,7 @@ from orbit.agent.application.credentials import LayeredCredentials
 from orbit.agent.application.desk import Agents
 from orbit.agent.application.ports import (
     AgentLauncher,
+    ChangedPaths,
     CloneFailed,
     SessionStore,
     StepRunner,
@@ -188,7 +189,7 @@ from orbit.agent.external.user_config import (
     read_storage,
     read_user_config,
 )
-from orbit.agent.external.workspace import write_workspace_tree
+from orbit.agent.external.workspace import list_changed_paths, write_workspace_tree
 from orbit.agent.external.workspace_lock import WorkspaceLock
 from orbit.agent.external.workspace_purge import StorePurging, forget_workspace, purge_workspace
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
@@ -213,6 +214,7 @@ __all__ = [
     "Browsing",
     "CertificateError",
     "CertsDir",
+    "ChangedPaths",
     "ClaudeCliRunner",
     "CloneFailed",
     "Cloner",
@@ -335,6 +337,7 @@ __all__ = [
     "key_pem",
     "known_runtimes",
     "knows_runtime",
+    "list_changed_paths",
     "list_named_paths",
     "list_runtime_names",
     "list_tracked_files",

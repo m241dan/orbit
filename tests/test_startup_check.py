@@ -94,6 +94,22 @@ async def test_the_steps_run_in_a_set_up_snapshot_of_the_base_and_pass() -> None
     await session.close()
 
 
+async def test_it_runs_every_task_check_whatever_their_paths() -> None:
+    steps = Steps(True, True)
+    narrowed = (
+        VerificationStep("Docs", ("okflint",), paths=("docs/**",)),
+        VerificationStep("Tests", ("pytest",), paths=("src/**",)),
+    )
+    session, _, _ = session_for(
+        verification=checking(narrowed, steps), tree=FakeTree(), check_at_startup=True
+    )
+
+    await until_checked(session)
+
+    assert steps.runs == ["Docs", "Tests"]
+    await session.close()
+
+
 async def test_a_failing_step_adds_a_draft_task_to_fix_it() -> None:
     steps = Steps(False)
     tree = FakeTree()

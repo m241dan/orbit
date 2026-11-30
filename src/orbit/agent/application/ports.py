@@ -66,6 +66,11 @@ Workspace = Callable[[str], Awaitable[object]]
 """A fingerprint of the working tree in a directory, equal before and after a task that
 changed no files; ``None`` when it can't be told."""
 
+ChangedPaths = Callable[[str, str, str], Awaitable[list[str] | None]]
+"""The repository-relative paths that differ between two fingerprints of the working tree in a
+directory, as :data:`Workspace` gives them: the directory, then the tree before and the tree
+after; ``None`` when that can't be told."""
+
 
 class TreeFailed(Exception):
     """Git, or the coder's tree, failed, as the message says."""

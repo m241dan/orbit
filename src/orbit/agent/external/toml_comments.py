@@ -69,8 +69,14 @@ def render_example_table(
     descriptions: Mapping[str, str] | None = None,
 ) -> list[str]:
     """The table under ``header`` that sets the fields ``example`` does, under ``description``,
-    each field under its line of ``descriptions``, by default its model's own."""
-    values = TypeAdapter(type(example)).dump_python(example, mode="json", exclude_unset=True)
+    each field under its line of ``descriptions``, by default its model's own. A dataclass
+    doesn't say which fields were set, so those it holds at their defaults are left out."""
+    values = TypeAdapter(type(example)).dump_python(
+        example,
+        mode="json",
+        exclude_unset=True,
+        exclude_defaults=not isinstance(example, BaseModel),
+    )
     return [
         f"# {description} {FOR_EXAMPLE}",
         f"# {header}",

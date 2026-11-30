@@ -1,4 +1,5 @@
-"""Whether a task changed any files: the working tree's content, as a git tree, to compare."""
+"""Whether a task changed any files, and which: the working tree's content, as a git tree, to
+compare."""
 
 import asyncio
 import shutil
@@ -40,6 +41,29 @@ async def _write_tree(root: Path | str) -> str | None:
             return None
         written = await git(root, "write-tree", stderr=False, env=env)
         return written.text if written.ok else None
+
+
+async def list_changed_paths(root: Path | str, before: str, after: str) -> list[str] | None:
+    """The repository-relative paths of the files that differ between the trees ``before`` and
+    ``after``, as :func:`write_workspace_tree` wrote them at ``root``: modified, added and
+    deleted ones. ``None`` when git can't be run or fails, so the caller can't tell which."""
+    try:
+        listed = await git(
+            root,
+            "diff-tree",
+            "-r",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            before,
+            after,
+            stderr=False,
+        )
+    except GitUnavailable:
+        return None
+    if not listed.ok:
+        return None
+    return [path for path in listed.output.decode(errors="replace").split("\0") if path]
 
 
 def _copy_index(source: Path, target: Path) -> bool:

@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, Field
 from pydantic_core import PydanticCustomError
 
+from orbit.agent.domain.path_globs import is_any_matched, sort_paths
 from orbit.agent.domain.roles import PLAIN_NAME
 from orbit.protocol import TASK_CHECKS, SkipReason, StepState, StepStatus, TaskSpec, output_tail
 
@@ -34,7 +35,8 @@ as in ``verification.sets.slow.holds_merges``."""
 @dataclass(frozen=True)
 class VerificationStep:
     """A command run in the working directory; the step passes when it exits with status 0. In
-    no ``set``, it's one of the task checks every task runs."""
+    no ``set``, it's one of the task checks every task runs; with ``paths``, globs of git paths,
+    a task's verification runs it only when the task changed a path one of them matches."""
 
     name: Annotated[str, Field(description="What the step is called; no two steps share a name.")]
     command: Annotated[
@@ -49,6 +51,15 @@ class VerificationStep:
             )
         ),
     ] = None
+    paths: Annotated[
+        tuple[str, ...],
+        Field(
+            description=(
+                "Globs of the paths a task must change for its verification to run the step;"
+                " left out, it always runs."
+            )
+        ),
+    ] = ()
 
 
 SetEffect = Literal["holds_merges", "reports"]
@@ -143,23 +154,60 @@ def may_change_files(task: TaskSpec) -> bool:
     return task.settings.workspace_level != "none"
 
 
+VerifiedAs = Literal["task", "fix"]
+"""Whether a task is verified as a task of its own, or as a ``fix`` of another, which passing
+completes."""
+
+StepsPicked = Literal["some", "none_configured", "none_matched"]
+"""Which steps verify a task: ``some``, none as none are configured, or none as no step's
+``paths`` match what the task changed."""
+
+
+_UNPICKED_REASONS: dict[StepsPicked, SkipReason] = {
+    "none_configured": "no_steps",
+    "none_matched": "no_matching_steps",
+}
+"""Why a task isn't verified when each of the ways no step is picked leaves it none."""
+
+
 def skip_reason(
-    task: TaskSpec, before: object, after: object, *, fixing: bool = False, has_steps: bool = True
+    task: TaskSpec,
+    before: object,
+    after: object,
+    *,
+    verified_as: VerifiedAs = "task",
+    picked: StepsPicked = "some",
 ) -> SkipReason | None:
     """Why ``task``, whose turn completed, needs no verification; ``None`` if it does.
 
     ``before`` and ``after`` fingerprint the working tree around the task. ``before`` is
     ``None`` when that couldn't be told, so the task counts as having changed files. A task
-    ``fixing`` another is verified even if it changed nothing, as passing completes that one.
-    Without ``has_steps`` there's nothing to verify with, unless another reason skips it first.
+    ``verified_as`` a fix is verified even if it changed nothing, as passing completes the one it
+    fixes. With no steps ``picked`` there's nothing to verify with, unless another reason skips it
+    first.
     """
     if not may_change_files(task):
         return "tools_off"
-    if before is not None and before == after and not fixing:
+    if before is not None and before == after and verified_as == "task":
         return "no_changes"
-    if not has_steps:
-        return "no_steps"
-    return None
+    return _UNPICKED_REASONS.get(picked)
+
+
+def pick_steps_for_changes(
+    steps: Iterable[VerificationStep], changed: Sequence[str] | None, fixing: str | None
+) -> tuple[VerificationStep, ...]:
+    """Those of ``steps``, in order, that verify a task that changed the paths ``changed``:
+    each without ``paths``, each with a glob one of them matches, and the step named
+    ``fixing``, the one a fix task fixes, if any. Every step when ``changed`` is ``None``, as
+    what the task changed couldn't be told."""
+    if changed is None:
+        return tuple(steps)
+    sorted_paths = sort_paths(changed)
+    return tuple(
+        step
+        for step in steps
+        if not step.paths or step.name == fixing or is_any_matched(step.paths, sorted_paths)
+    )
 
 
 class FallbackFixes:

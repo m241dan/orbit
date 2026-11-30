@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.machine import Machine, append_machine_line
+from orbit.agent.domain.path_globs import matchable, unmatchable_glob
 from orbit.agent.domain.triggers import (
     SET_FINISHED,
     Trigger,
@@ -99,7 +100,16 @@ class VerificationConfig(_Config):
             if step.name in numbers:
                 raise ValueError(f"step {number} has the same name as step {numbers[step.name]}")
             numbers[step.name] = number
+            _check_paths(number, step)
         return steps
+
+
+def _check_paths(number: int, step: VerificationStep) -> None:
+    """Raise ``ValueError`` naming ``step``, number ``number``, and the first of its ``paths``
+    no git path can match, if one is, as a trigger's ``paths`` are refused."""
+    unmatchable = [glob for glob in step.paths if not matchable(glob)]
+    if unmatchable:
+        raise ValueError(f"step {number} ({step.name}) paths: {unmatchable_glob(unmatchable[0])}")
 
 
 class Setup(_Config):

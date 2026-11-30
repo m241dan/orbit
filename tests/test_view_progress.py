@@ -86,6 +86,12 @@ def test_no_steps_skip_reason_reads_naturally() -> None:
     assert kind == "verify"
 
 
+def test_no_matching_steps_skip_reason_says_no_step_checks_the_files_changed() -> None:
+    text, kind = verification_skipped_entry("no_matching_steps")
+    assert text == "⏩ Verification skipped: no step checks the files changed"
+    assert kind == "verify"
+
+
 def test_unchanged_skip_reason_reads_naturally() -> None:
     text, kind = verification_skipped_entry("unchanged")
     assert "unchanged" in text and kind == "verify"
