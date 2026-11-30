@@ -167,3 +167,15 @@ async def test_an_error_from_the_work_goes_on_to_the_caller() -> None:
     with pytest.raises(ValueError, match="broken"):
         await run_unless(fail(), Racer("interrupt")())
     assert only_this_task_runs()
+
+
+async def test_an_error_from_the_interrupt_goes_on_to_the_caller() -> None:
+    work = Racer("work")
+
+    async def fail() -> None:
+        raise ValueError("broken")
+
+    with pytest.raises(ValueError, match="broken"):
+        await run_unless(work(), fail())
+    assert work.stopped
+    assert only_this_task_runs()
