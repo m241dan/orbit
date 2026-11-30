@@ -4,7 +4,7 @@ what a named set's failure says."""
 import shlex
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Annotated, Literal
+from typing import Annotated, Literal, assert_never
 
 from pydantic import AfterValidator, Field
 from pydantic_core import PydanticCustomError
@@ -193,6 +193,36 @@ def skip_reason(
     return _UNPICKED_REASONS.get(picked)
 
 
+@dataclass(frozen=True)
+class NotAFix:
+    """A task verified as one of its own, not as a fix of another."""
+
+
+@dataclass(frozen=True)
+class FixOfStep:
+    """A fix task of the step named ``step``, which it runs whatever that step's ``paths``."""
+
+    step: str
+
+
+@dataclass(frozen=True)
+class FixOfUnknownStep:
+    """A fix task whose fixed step isn't known, as after a restart."""
+
+
+FixState = NotAFix | FixOfStep | FixOfUnknownStep
+"""Whether a task is a fix, and if so, of which step."""
+
+
+@dataclass(frozen=True)
+class PickedSteps:
+    """The ``steps`` that verify a task, in order, and which of the ways of picking them that
+    leaves, ``picked``."""
+
+    steps: tuple[VerificationStep, ...]
+    picked: StepsPicked
+
+
 def pick_steps_for_changes(
     steps: Iterable[VerificationStep], changed: Sequence[str] | None, fixing: str | None
 ) -> tuple[VerificationStep, ...]:
@@ -208,6 +238,55 @@ def pick_steps_for_changes(
         for step in steps
         if not step.paths or step.name == fixing or is_any_matched(step.paths, sorted_paths)
     )
+
+
+def pick_steps(
+    steps: tuple[VerificationStep, ...], changed: Sequence[str] | None, fix: FixState
+) -> PickedSteps:
+    """Those of the configured ``steps``, in order, that verify a task that changed the paths
+    ``changed``, ``None`` when that couldn't be told, and is the fix ``fix`` says, with which of
+    them that leaves. A fix whose step isn't known runs every step."""
+    picked = _pick_for_fix(steps, changed, fix)
+    return PickedSteps(picked, _classify_picked(steps, picked))
+
+
+def _pick_for_fix(
+    steps: tuple[VerificationStep, ...], changed: Sequence[str] | None, fix: FixState
+) -> tuple[VerificationStep, ...]:
+    """Those of ``steps`` that verify a task that changed ``changed`` and is the fix ``fix``
+    says."""
+    match fix:
+        case FixOfUnknownStep():
+            return steps
+        case FixOfStep(step=step):
+            return pick_steps_for_changes(steps, changed, step)
+        case NotAFix():
+            return pick_steps_for_changes(steps, changed, None)
+        case _:
+            assert_never(fix)
+
+
+def _classify_picked(
+    configured: tuple[VerificationStep, ...], steps: tuple[VerificationStep, ...]
+) -> StepsPicked:
+    """Which of the ``configured`` checks verify a task, as ``steps`` are those picked."""
+    if steps:
+        return "some"
+    return "none_matched" if configured else "none_configured"
+
+
+def is_picking_by_changes(steps: Iterable[VerificationStep]) -> bool:
+    """Whether picking among the configured ``steps`` needs the paths a task changed: only when
+    one of them has ``paths``."""
+    return any(step.paths for step in steps)
+
+
+def find_comparable_trees(before: object, after: object) -> tuple[str, str] | None:
+    """The trees ``before`` and ``after``, as the workspace fingerprinted them, if both are tree
+    ids whose difference can be told; ``None`` otherwise, as what changed is unknown."""
+    if isinstance(before, str) and isinstance(after, str):
+        return before, after
+    return None
 
 
 @dataclass(frozen=True)

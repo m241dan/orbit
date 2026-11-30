@@ -21,12 +21,17 @@ from orbit.agent.application.task_trace import (
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.verification import (
     MAX_FALLBACK_FIXES,
+    FixOfStep,
+    FixOfUnknownStep,
+    FixState,
     FixTarget,
+    NotAFix,
     StepProgress,
-    StepsPicked,
     VerificationStep,
+    find_comparable_trees,
+    is_picking_by_changes,
     may_change_files,
-    pick_steps_for_changes,
+    pick_steps,
     skip_reason,
 )
 from orbit.protocol import (
@@ -180,13 +185,14 @@ class Verifier:
         after = None if before is None else await self.fingerprint(root)
         target = None if state.fixes is None else fixing
         trees = _choose_trees(state.fixes, target, (before, after))
-        steps = await self._pick_steps(configured, root, trees, target)
+        changed = await self._changed(configured, root, trees)
+        picked = pick_steps(configured, changed, _find_fix_state(state.fixes, target))
         reason = skip_reason(
             state.task,
             before,
             after,
             verified_as="task" if state.fixes is None else "fix",
-            picked=_classify_picked(configured, steps),
+            picked=picked.picked,
         )
         if reason is not None:
             self._progress = self._progress.skip()
@@ -195,34 +201,21 @@ class Verifier:
             current_span().set_attributes({VERIFY_RESULT: "skipped"})
             return None
         await self._tasks.change_task(task_id, lambda board: board.set_status(task_id, "verifying"))
-        failure = await self._tidily(self._verify(task_id, steps, root, self._runner(request)))
+        runner = self._runner(request)
+        failure = await self._tidily(self._verify(task_id, picked.steps, root, runner))
         record_result(failure)
         return failure
-
-    async def _pick_steps(
-        self,
-        configured: tuple[VerificationStep, ...],
-        root: str,
-        trees: tuple[object, object],
-        fixing: FixTarget | None,
-    ) -> tuple[VerificationStep, ...]:
-        """Those of the ``configured`` checks that verify the changes at ``root`` between the
-        trees ``trees``, with the step ``fixing`` fixes, if any."""
-        changed = await self._changed(configured, root, trees)
-        return pick_steps_for_changes(configured, changed, None if fixing is None else fixing.step)
 
     async def _changed(
         self, configured: tuple[VerificationStep, ...], root: str, trees: tuple[object, object]
     ) -> list[str] | None:
         """The paths changed at ``root`` between the trees ``trees``; ``None`` when that can't
-        be told, or needn't be, as none of the ``configured`` checks has ``paths``."""
+        be told, or needn't be, as the ``configured`` checks don't need it."""
         changed_paths = self.verification.changed_paths
-        before, after = trees
-        if changed_paths is None or not any(step.paths for step in configured):
+        comparable = find_comparable_trees(*trees)
+        if changed_paths is None or comparable is None or not is_picking_by_changes(configured):
             return None
-        if not isinstance(before, str) or not isinstance(after, str):
-            return None
-        return await changed_paths(root, before, after)
+        return await changed_paths(root, *comparable)
 
     async def run_one(
         self, step: VerificationStep, root: str, request: Span | None = None
@@ -315,13 +308,12 @@ def _choose_trees(
     return (None if fixing is None else fixing.start), after
 
 
-def _classify_picked(
-    configured: tuple[VerificationStep, ...], steps: tuple[VerificationStep, ...]
-) -> StepsPicked:
-    """Which of the ``configured`` checks verify a task, as ``steps`` are those picked."""
-    if steps:
-        return "some"
-    return "none_matched" if configured else "none_configured"
+def _find_fix_state(fixes: str | None, fixing: FixTarget | None) -> FixState:
+    """Whether a task that fixes task ``fixes``, if any, is a fix, and of which step, as its
+    target ``fixing`` says."""
+    if fixes is None:
+        return NotAFix()
+    return FixOfUnknownStep() if fixing is None else FixOfStep(fixing.step)
 
 
 def _pending(steps: Iterable[VerificationStep]) -> StepProgress:
