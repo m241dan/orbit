@@ -81,6 +81,9 @@ free, needs 2 GB` (one decimal, a GB being 10⁹ bytes) on that task's row while
 running or verifying, the session picker `waiting for memory: 1.2 GB free, needs 2 GB` and the
 workspace picker `waiting: memory`. `ctrl+s`, cancelling the task, removing its workspace or
 switching its session ends the wait, starting nothing and giving back the slot it holds.
+`ctrl+s` and cancelling a task end only the stopped task's own wait: the session's other check
+runs waiting for memory keep waiting, while removing the workspace or switching the session ends
+all of its waits.
 
 The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
 records the requirements, and the [batches plan](../plans/00059-feature-batches.md) those of

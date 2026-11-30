@@ -32,10 +32,10 @@ class _Waiter:
     asker: str | None
     dropped: asyncio.Event
 
-    def at(self, group: str, member: str | None) -> bool:
+    def at(self, group: str, member: str | None, asker: str | None = None) -> bool:
         """Whether this is a run of the ``group``'s ``member``, or of any of its members if none
-        is given."""
-        return self.group == group and member in (None, self.member)
+        is given, asked for by ``asker``, or by anyone if none is given."""
+        return self.group == group and member in (None, self.member) and asker in (None, self.asker)
 
 
 class MemoryGate:
@@ -91,11 +91,11 @@ class MemoryGate:
             del self._free[waiter]
             self.changed()
 
-    def drop(self, group: str, member: str | None = None) -> None:
+    def drop(self, group: str, member: str | None = None, asker: str | None = None) -> None:
         """End the waits of the runs of the ``group``'s ``member``, or of its every one if none
-        is given, so they don't start."""
+        is given, asked for by ``asker``, or by anyone if none is given, so they don't start."""
         for waiter in self._free:
-            if waiter.at(group, member):
+            if waiter.at(group, member, asker):
                 waiter.dropped.set()
 
     async def _wait_out(self, waiter: _Waiter) -> bool:
@@ -142,9 +142,10 @@ class MemorySeat:
         ``asker``, if anyone is named."""
         return await self.gate().wait(self.group, self.member(), asker)
 
-    def drop(self) -> None:
-        """End the session's runs' waits for memory."""
-        self.gate().drop(self.group, self.member())
+    def drop(self, asker: str | None = None) -> None:
+        """End the waits for memory of the session's runs asked for by ``asker``, or of its
+        every run if none is given."""
+        self.gate().drop(self.group, self.member(), asker)
 
     @property
     def waits(self) -> tuple[MemoryWait, ...]:

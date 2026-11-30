@@ -7,6 +7,7 @@ import asyncio
 from datetime import timedelta
 
 from orbit.agent import ControlPlane, HostParts, PlaneParts, Verification, WorkspaceHost
+from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.domain.memory import MemoryWait
 from orbit.protocol import (
@@ -170,6 +171,39 @@ async def test_stopping_a_run_waiting_for_memory_frees_its_slot_and_starts_nothi
     assert plane.coders_running == 0
     assert not host.activity.waiting_for_memory
     assert [state.status for state in board_of(host).tasks] == ["pending"]
+    assert started.count == 0
+    await plane.close()
+
+
+async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memory() -> None:
+    started, memory, clock = Started(), FakeMemory(LOW), MovedClock()
+    steps = Steps(True)
+    host = workspace(steps, started.play)
+    plane = gated(host, memory, clock)
+    connection = await joined(plane, host=host)
+    await runs(connection)
+    await eventually(lambda: clock.sleeping == 1)
+    # Another run of the session asks for a check through its seat, for a task of its own.
+    seat = CheckSeat(
+        lambda: host.check_slots, "a", lambda: host.saved_session.id, lambda: host.memory_gate
+    )
+
+    async def check() -> tuple[bool, str]:
+        async with seat.hold("review-1"):
+            return await steps(STEP, "/src/a")
+
+    reviewing = asyncio.create_task(check())
+    await eventually(lambda: clock.sleeping == 2)
+
+    await say(connection, "cancel", CancelTurn())
+
+    await asyncio.wait_for(idle(connection), 5)
+    assert plane.coders_running == 0
+    assert host.activity.waiting_for_memory == (MemoryWait("review-1", LOW, 2 * GB),)
+    memory.free = 3 * GB
+    clock.move(timedelta(seconds=5))
+    assert (await asyncio.wait_for(reviewing, 5))[0] is True
+    assert steps.runs == [STEP.name]
     assert started.count == 0
     await plane.close()
 

@@ -214,6 +214,7 @@ class WorkLane:
         # The agent's run of the current task, and whether the user stopped the run going now.
         self._agent = StoppableRun[Outcome]()
         self._current: str | None = None  # The task running, until the review lane hears of it.
+        self._short_of_memory: str | None = None  # The task waiting for free memory to start.
         # The task a run stopped at, which the next one runs first: a fix must run before
         # another task puts its work aside.
         self._resume: str | None = None
@@ -261,14 +262,15 @@ class WorkLane:
 
     def stopped_by_user(self) -> bool:
         """Stop the run going now, as the user asked: cancel the agent's run of its task, which
-        that task says, and run no other; returns whether a run was going."""
+        that task says, and run no other, ending its task's wait for memory but not the
+        session's other runs'; returns whether a run was going."""
         if not self._running:
             return False
         self._agent.stop()
         if self._coders is not None:
             self._coders.drop()
-        if self._memory is not None:
-            self._memory.drop()
+        if self._memory is not None and self._short_of_memory is not None:
+            self._memory.drop(self._short_of_memory)
         return True
 
     @property
@@ -384,11 +386,13 @@ class WorkLane:
         coder's slot meanwhile; returns whether it may, or, if not, who stopped the wait: the
         board, as its next task, among those not ``tried``, is no longer ``task_id``, or
         something outside the lane, which dropped it."""
+        self._short_of_memory = task_id
         waiting = asyncio.create_task(memory.wait(task_id))
         moved = asyncio.create_task(self._leave_board(task_id, tried))
         try:
             await asyncio.wait({waiting, moved}, return_when=asyncio.FIRST_COMPLETED)
         finally:
+            self._short_of_memory = None
             await stop(moved)
             await stop(waiting)
         if waiting.cancelled():
