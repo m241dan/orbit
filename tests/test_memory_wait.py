@@ -1,30 +1,39 @@
 """The memory gate across the workspaces a control plane serves: a coder's task, holding its slot,
 and a check run, holding its own, wait while too little memory is free, their session saying how
 much is free and needed, and start once enough is; ``ctrl+s``, removing the task or switching the
-session ends the wait, giving the slot back, and without a gate nothing waits."""
+session ends the wait, giving the slot back, and without a gate nothing waits. The startup check
+and a named set's run wait at the gate too, holding their slots, until enough is free or their
+workspace is removed."""
 
 import asyncio
+import itertools
 from datetime import timedelta
+from typing import Any
 
 from orbit.agent import ControlPlane, HostParts, PlaneParts, Verification, WorkspaceHost
-from orbit.agent.application.check_slots import CheckSeat
+from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.domain.memory import MemoryWait
+from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait
+from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.protocol import (
+    OVERVIEW,
     Activity,
     AddTask,
     CancelTurn,
+    FireTrigger,
     NewSession,
     RemoveTask,
+    RemoveWorkspace,
     RunTasks,
     SessionStateChanged,
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import STEP, Call, Script, Steps, agents_for, board_of
+from tests.agent_fakes import STEP, TRIGGERS, Call, FakeTree, Script, Steps, agents_for, board_of
 from tests.connection_helpers import joined, say, taken
 from tests.memory_fakes import GB, FakeMemory, MovedClock
-from tests.plane_fakes import idle, payloads
+from tests.plane_fakes import FakeSource, idle, payloads
 from tests.waiting import eventually
 
 LOW = 1_200_000_000
@@ -235,4 +244,106 @@ async def test_without_a_gate_a_task_starts_whatever_memory_is_free() -> None:
     started.gate.set()
     await asyncio.wait_for(idle(connection), 5)
     assert clock.slept == []
+    await plane.close()
+
+
+SLOW = CheckSet("slow", (VerificationStep("Soak", ("soak",), "slow"),))
+"""A named set of one step, Soak."""
+
+RUN_SLOW = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
+"""A trigger running :data:`SLOW` as it's fired by hand, configured under a built-in trigger's
+name, ``overview``, as only those fire by hand."""
+
+
+def background_workspace(
+    steps: Steps, *, check_at_startup: bool = False, **options: Any
+) -> WorkspaceHost:
+    """The host of the workspace ``a``, with no agents' runs scripted, working in a tree, whose
+    task checks are ``STEP``, played by ``steps``, as are its named sets' steps, checking at
+    startup if ``check_at_startup``; ``options`` go to :func:`agents_for`, such as ``sets``."""
+    agents, _ = agents_for(
+        root="/src/a", tokens="a-token", task_checks=(STEP,), tree=FakeTree(), **options
+    )
+    ids = itertools.count(1)
+    return WorkspaceHost(
+        HostParts(
+            agents=agents,
+            workspace="/src/a",
+            workspace_id="a",
+            new_id=lambda: f"a-{next(ids)}",
+            verification=Verification(steps),
+            check_at_startup=check_at_startup,
+        )
+    )
+
+
+def background_waits(host: WorkspaceHost) -> tuple[MemoryWait, ...]:
+    """The waits for memory of ``host``'s check runs no session owns."""
+    return host.memory_gate.find_waits(host.workspace_id, BACKGROUND)
+
+
+async def test_a_startup_check_waits_for_memory_holding_its_slot_then_runs() -> None:
+    memory, clock = FakeMemory(LOW), MovedClock()
+    steps = Steps(True)
+    host = background_workspace(steps, check_at_startup=True)
+    plane = gated(host, memory, clock)
+    await joined(plane, host=host)
+    await eventually(lambda: clock.sleeping == 1)
+
+    assert clock.slept == [MEMORY_RECHECK]
+    assert steps.runs == []
+    assert plane.checks_running == 1
+    assert background_waits(host) == (MemoryWait(None, LOW, 2 * GB),)
+    memory.free = 3 * GB
+    clock.move(MEMORY_RECHECK)
+    await eventually(lambda: steps.runs == [STEP.name])
+    await eventually(lambda: plane.checks_running == 0)
+    assert background_waits(host) == ()
+    await plane.close()
+
+
+async def test_a_sets_run_waits_for_memory_holding_its_slot_then_runs() -> None:
+    memory, clock = FakeMemory(LOW), MovedClock()
+    steps = Steps(True)
+    triggers = {**TRIGGERS, OVERVIEW: RUN_SLOW}
+    host = background_workspace(steps, sets=(SLOW,), triggers=triggers)
+    plane = gated(host, memory, clock)
+    connection = await joined(plane, host=host)
+    await say(connection, "fire", FireTrigger(trigger=OVERVIEW))
+    await eventually(lambda: clock.sleeping == 1)
+
+    assert clock.slept == [MEMORY_RECHECK]
+    assert steps.runs == []
+    assert plane.checks_running == 1
+    assert background_waits(host) == (MemoryWait(None, LOW, 2 * GB),)
+    memory.free = 3 * GB
+    clock.move(MEMORY_RECHECK)
+    await eventually(lambda: steps.runs == ["Soak"])
+    await eventually(lambda: plane.checks_running == 0)
+    assert background_waits(host) == ()
+    await plane.close()
+
+
+async def test_removing_a_workspace_ends_its_background_runs_wait_for_memory() -> None:
+    memory, clock = FakeMemory(LOW), MovedClock()
+    steps = Steps(True)
+    host = background_workspace(steps, check_at_startup=True)
+    plane = ControlPlane(
+        [host],
+        workspaces=FakeSource(),
+        parts=PlaneParts(free_memory=memory.read, sleep=clock.sleep),
+    )
+    plane.gate_memory(2)
+    connection = await joined(plane, host=host)
+    await eventually(lambda: clock.sleeping == 1)
+
+    await say(connection, "remove", RemoveWorkspace(workspace="a"))
+
+    await eventually(lambda: clock.sleeping == 0)
+    assert host.closing
+    assert background_waits(host) == ()
+    assert plane.checks_running == 0
+    memory.free = 3 * GB
+    clock.move(MEMORY_RECHECK)
+    assert steps.runs == []
     await plane.close()
