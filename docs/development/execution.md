@@ -36,6 +36,15 @@ backend's domain nor the protocol imports it (see [Code types](code-types.md)).
   the items end or `pending` settles first, an item already queued by then still coming through;
   the read that loses is stopped, as the Kiro ACP runner reads notifications until a request's
   response arrives.
+- `slots`: `Slots` hands out a capped number of slots (0 for no cap), first come, first served:
+  one asked for while every slot is taken, or while others wait, waits in line, each place
+  belonging to a group's member and naming who asked, if anyone. A place dropped ends its wait
+  without a slot, a wait cancelled leaves the line, and `changed` is called whenever the line
+  changes. A `Seat` takes slots for one member, the member asked afresh each call; its `hold`
+  holds a slot for a block, giving it back however the block ends, a dropped wait ending
+  cancelled and running nothing. The backend's `CoderSlots` and `CheckSlots` are `Slots` keyed by
+  workspace and session, `CoderSeat` is `Seat`, and `CheckSeat` adds the session's places in
+  line with the task waiting in each.
 - `sleeping`: `sleep_for` waits out a length of time, through a port tests replace with a clock
   of their own.
 - `threads`: `ThreadedSession` runs a session on its own thread and event loop, as the CLI runs
