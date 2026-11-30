@@ -14,11 +14,20 @@ from dataclasses import dataclass, field
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.ports import StepRunner
 from orbit.agent.application.task_trace import VERIFY_RESULT
-from orbit.tracing import AttributeValue, NoTelemetry, Span, Telemetry, current_span, no_span
+from orbit.tracing import (
+    AttributeKey,
+    AttributeValue,
+    NoTelemetry,
+    Span,
+    SpanName,
+    Telemetry,
+    current_span,
+    no_span,
+)
 
-SET_SPAN = "orbit.check_set"
+SET_SPAN = SpanName.CHECK_SET
 
-VERIFY_SET = "orbit.verify.set"
+VERIFY_SET = AttributeKey.VERIFY_SET
 
 
 @dataclass(frozen=True)
@@ -35,7 +44,7 @@ class SetTracing:
         and ended on leaving it; a block cancelled is a run cancelled, and an error escaping it
         is recorded on it."""
         attributes: dict[str, AttributeValue] = {
-            "orbit.workspace.id": self.workspace,
+            AttributeKey.WORKSPACE_ID: self.workspace,
             VERIFY_SET: name,
         }
         with no_span(), self.telemetry.span(SET_SPAN, attributes) as span:

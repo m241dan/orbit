@@ -13,11 +13,20 @@ from dataclasses import dataclass, field
 from orbit.agent.application.agent_trace import traced_steps
 from orbit.agent.application.ports import StepRunner
 from orbit.agent.application.task_trace import VERIFY_RESULT
-from orbit.tracing import AttributeValue, NoTelemetry, Span, Telemetry, current_span, no_span
+from orbit.tracing import (
+    AttributeKey,
+    AttributeValue,
+    NoTelemetry,
+    Span,
+    SpanName,
+    Telemetry,
+    current_span,
+    no_span,
+)
 
-STARTUP_SPAN = "orbit.startup_check"
+STARTUP_SPAN = SpanName.STARTUP_CHECK
 
-FIX_ADDED = "orbit.startup_check.fix_added"
+FIX_ADDED = AttributeKey.STARTUP_FIX_ADDED
 
 
 @dataclass(frozen=True)
@@ -34,7 +43,7 @@ class StartupTracing:
         ended on leaving it, with no fix added unless :func:`fix_added` says so; a block
         cancelled is a run cancelled, and an error escaping it is recorded on it."""
         attributes: dict[str, AttributeValue] = {
-            "orbit.workspace.id": self.workspace,
+            AttributeKey.WORKSPACE_ID: self.workspace,
             FIX_ADDED: False,
         }
         with no_span(), self.telemetry.span(STARTUP_SPAN, attributes) as span:

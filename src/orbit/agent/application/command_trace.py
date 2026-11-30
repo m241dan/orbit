@@ -19,20 +19,17 @@ from orbit.agent.domain.command_targets import (
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.protocol import Command, CommandEnvelope, TaskStatus
-from orbit.tracing import AttributeValue, Span, Telemetry, use_span
+from orbit.tracing import (
+    AttributeKey,
+    AttributeValue,
+    CommandOutcomeValue,
+    Span,
+    SpanName,
+    Telemetry,
+    use_span,
+)
 
-COMMAND_SPAN = "orbit.command"
-
-OUTCOME = "orbit.command.outcome"
-CODE = "orbit.command.code"
-
-TASK_ID = "orbit.task.id"
-TASK_STATUS = "orbit.task.status"
-AGENT_ID = "orbit.agent.id"
-TRIGGER = "orbit.trigger"
-CONSULTATION_ID = "orbit.consultation.id"
-TOOL_CALL_ID = "orbit.tool_call.id"
-DECISION = "orbit.decision"
+COMMAND_SPAN = SpanName.COMMAND
 
 
 @dataclass(frozen=True)
@@ -59,20 +56,22 @@ def command_span(
     attributes = _identity(envelope, scope)
     attributes.update(name_targets(envelope.payload))
     if task_status is not None:
-        attributes[TASK_STATUS] = task_status
+        attributes[AttributeKey.TASK_STATUS] = task_status
     with use_span(telemetry.carried(envelope)), telemetry.span(COMMAND_SPAN, attributes) as span:
         yield span
 
 
 def accepted(span: Span) -> None:
     """Record on ``span`` that its command was accepted."""
-    span.set_attributes({OUTCOME: "accepted"})
+    span.set_attributes({AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.ACCEPTED})
 
 
 def refused(span: Span, code: str, message: str, failure: Exception) -> None:
     """Record on ``span`` that its command was refused with ``code`` for ``failure``: as an error
     with ``message`` unless it's a refusal, which is the command's doing, not orbit's."""
-    span.set_attributes({OUTCOME: "refused", CODE: code})
+    span.set_attributes(
+        {AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.REFUSED, AttributeKey.COMMAND_CODE: code}
+    )
     if not isinstance(failure, Refused):
         span.error(message, failure)
 
@@ -81,11 +80,11 @@ def _identity(envelope: CommandEnvelope, scope: CommandScope) -> dict[str, Attri
     """The attributes the span of the command in ``envelope``, sent as ``scope`` says, starts
     with: those of ``scope`` that are known."""
     known = {
-        "orbit.workspace.id": scope.workspace,
-        "orbit.session.id": scope.session,
-        "orbit.client": scope.client,
+        AttributeKey.WORKSPACE_ID: scope.workspace,
+        AttributeKey.SESSION_ID: scope.session,
+        AttributeKey.CLIENT: scope.client,
     }
-    attributes: dict[str, AttributeValue] = {"orbit.command.type": envelope.payload.type}
+    attributes: dict[str, AttributeValue] = {AttributeKey.COMMAND_TYPE: envelope.payload.type}
     attributes.update({name: value for name, value in known.items() if value is not None})
     return attributes
 
@@ -93,11 +92,11 @@ def _identity(envelope: CommandEnvelope, scope: CommandScope) -> dict[str, Attri
 def name_targets(command: Command) -> dict[str, AttributeValue]:
     """The attributes naming what ``command`` targets and what it decides, those it has."""
     found: dict[str, AttributeValue | None] = {
-        TASK_ID: find_named_task(command),
-        AGENT_ID: find_target_agent(command),
-        TRIGGER: find_target_trigger(command),
-        CONSULTATION_ID: find_target_consultation(command),
-        TOOL_CALL_ID: find_target_tool_call(command),
-        DECISION: find_decision(command),
+        AttributeKey.TASK_ID: find_named_task(command),
+        AttributeKey.AGENT_ID: find_target_agent(command),
+        AttributeKey.TRIGGER: find_target_trigger(command),
+        AttributeKey.CONSULTATION_ID: find_target_consultation(command),
+        AttributeKey.TOOL_CALL_ID: find_target_tool_call(command),
+        AttributeKey.DECISION: find_decision(command),
     }
     return {name: value for name, value in found.items() if value is not None}

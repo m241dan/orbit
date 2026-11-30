@@ -16,17 +16,19 @@ from dataclasses import dataclass, field
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.protocol import TurnEndReason, Usage
 from orbit.tracing import (
+    AttributeKey,
     AttributeValue,
     NoTelemetry,
     Span,
+    SpanName,
     Telemetry,
     no_span,
     span_block,
     use_span,
 )
 
-TURN_SPAN = "orbit.planner.turn"
-CONSULTATION_SPAN = "orbit.consultation"
+TURN_SPAN = SpanName.PLANNER_TURN
+CONSULTATION_SPAN = SpanName.CONSULTATION
 
 
 def _no_session() -> str:
@@ -64,9 +66,9 @@ class PlannerTracing:
         starts its own trace, linked to ``cause``, the asking turn's span."""
         attributes: dict[str, AttributeValue] = {
             **self._identity(None),
-            "orbit.consultation.asker": asker,
-            "orbit.consultation.consultant": consultant,
-            "orbit.consultation.wait_ms": wait_ms,
+            AttributeKey.CONSULTATION_ASKER: asker,
+            AttributeKey.CONSULTATION_CONSULTANT: consultant,
+            AttributeKey.CONSULTATION_WAIT_MS: wait_ms,
         }
         with no_span():  # So the span starts its own trace.
             span = self.telemetry.start(CONSULTATION_SPAN, attributes, (cause,))
@@ -76,8 +78,8 @@ class PlannerTracing:
     def _identity(self, model: str | None) -> dict[str, AttributeValue]:
         """The attributes a turn's span on ``model``, if known, starts with."""
         attributes: dict[str, AttributeValue] = {
-            "orbit.workspace.id": self.workspace,
-            "orbit.session.id": self.session(),
+            AttributeKey.WORKSPACE_ID: self.workspace,
+            AttributeKey.SESSION_ID: self.session(),
         }
         if model is not None:
             attributes["gen_ai.request.model"] = model
@@ -90,7 +92,7 @@ def turn_ended(span: Span, reason: TurnEndReason, usage: Usage, drafts: int) -> 
     span.set_attributes(
         {
             **usage_attributes(usage),
-            "orbit.planner.drafts": drafts,
-            "orbit.planner.end_reason": reason,
+            AttributeKey.PLANNER_DRAFTS: drafts,
+            AttributeKey.PLANNER_END_REASON: reason,
         }
     )

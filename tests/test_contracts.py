@@ -557,3 +557,78 @@ def test_a_baseline_entry_no_longer_a_noun_named_function_is_stale() -> None:
     names = _chosen_function_names(EXAMPLE_FUNCTIONS)
     stale = _stale(names, EXAMPLE_VERBS, {"depth_labels", "find_changed_from", "depth_gone"})
     assert stale == ["depth_gone", "find_changed_from"]
+
+
+TELEMETRY_WRITERS = (
+    "agent/application/agent_trace.py",
+    "agent/application/command_trace.py",
+    "agent/application/connection_trace.py",
+    "agent/application/content_trace.py",
+    "agent/application/planner_trace.py",
+    "agent/application/plane_gauges.py",
+    "agent/application/review_trace.py",
+    "agent/application/set_trace.py",
+    "agent/application/span_usage.py",
+    "agent/application/startup_trace.py",
+    "agent/application/task_trace.py",
+    "agent/external/claude_cli.py",
+    "telemetry/metrics.py",
+)
+"""The modules that write telemetry's span names and attribute keys, or read them back, each
+of which takes them from ``orbit.tracing.names``."""
+TELEMETRY_NAME = re.compile(r"orbit\.[\w.]*")
+"""A string naming a span, record or event of orbit's, or an attribute's key, or the start of
+one."""
+INSTRUMENT_FACTORIES = frozenset(
+    {"create_counter", "create_histogram", "create_up_down_counter", "create_gauge", "register"}
+)
+"""The calls that create a metric instrument, whose name, their first argument, stays where the
+instrument is created rather than joining the vocabulary."""
+
+
+def _instrument_names(tree: ast.AST) -> set[int]:
+    """The ids of the string nodes in ``tree`` that name the metric instrument a call creates."""
+    return {
+        id(call.args[0])
+        for call in ast.walk(tree)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr in INSTRUMENT_FACTORIES
+        and call.args
+    }
+
+
+def _telemetry_literals(source: str) -> list[str]:
+    """The span names, attribute keys and their starts that the Python ``source`` spells as
+    string literals, f-strings' parts included, leaving out metric instruments' names."""
+    tree = ast.parse(source)
+    instruments = _instrument_names(tree)
+    return [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in instruments
+        and TELEMETRY_NAME.fullmatch(node.value)
+    ]
+
+
+def test_no_telemetry_writer_spells_a_span_name_or_attribute_key_as_a_literal() -> None:
+    literals = [
+        f"{module}: {literal}"
+        for module in TELEMETRY_WRITERS
+        for literal in _telemetry_literals((SOURCE / module).read_text())
+    ]
+    assert not literals, f"{'; '.join(literals)}; take them from orbit.tracing.names"
+
+
+def test_telemetry_literals_are_found_however_they_are_written() -> None:
+    source = (
+        '"""Tracing ``orbit.task`` spans."""\n'
+        'KEY = "orbit.task.id"\n'
+        'span.set_attributes({"orbit.role": role, f"orbit.findings.{name}": count})\n'
+        'meter.create_counter("orbit.tasks", unit="{task}")\n'
+        'gauges.register("orbit.queue.depth", "{task}", "Waiting.", read)\n'
+        'span.set_attributes({AttributeKey.TASK_ID: "orbit"})\n'
+    )
+    assert _telemetry_literals(source) == ["orbit.task.id", "orbit.role", "orbit.findings."]

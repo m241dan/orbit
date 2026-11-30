@@ -2,11 +2,20 @@
 values through, whatever exports them.
 
 It imports nothing of orbit's and only the standard library; ``NoTelemetry`` records nothing, and
-``NoGauges`` reports nothing; ``redact_text``, ``cut_text`` and ``prepare_body`` make text safe and
-small enough to send, and ``prepare_record`` a whole log record.
+``NoGauges`` reports nothing; ``SpanName``, ``RecordName``, ``SpanEventName``, ``AttributeKey``
+and ``CommandOutcomeValue`` spell telemetry's vocabulary once; ``redact_text``, ``cut_text`` and
+``prepare_body`` make text safe and small enough to send, and ``prepare_record`` a whole log
+record.
 """
 
 from orbit.tracing.context import NoSpan, current_span, no_span, span_block, use_span
+from orbit.tracing.names import (
+    AttributeKey,
+    CommandOutcomeValue,
+    RecordName,
+    SpanEventName,
+    SpanName,
+)
 from orbit.tracing.noop import NoGauges, NoTelemetry
 from orbit.tracing.port import (
     Attributes,
@@ -32,18 +41,23 @@ from orbit.tracing.redaction import (
 __all__ = [
     "LARGEST_RECORD",
     "OVERSIZE",
+    "AttributeKey",
     "AttributeValue",
     "Attributes",
     "Carrier",
+    "CommandOutcomeValue",
     "Gauges",
     "NoGauges",
     "NoSpan",
     "NoTelemetry",
     "PreparedRecord",
     "Reading",
+    "RecordName",
     "Severity",
     "Span",
+    "SpanEventName",
     "SpanHandle",
+    "SpanName",
     "Telemetry",
     "current_span",
     "cut_text",

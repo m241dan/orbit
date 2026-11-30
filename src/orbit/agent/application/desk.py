@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
-from orbit.agent.application.agent_trace import REQUEST_ERROR, AgentProcess, AgentTracing
+from orbit.agent.application.agent_trace import AgentProcess, AgentTracing
 from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
 from orbit.agent.application.limit_pause import LimitPause
@@ -68,7 +68,15 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
-from orbit.tracing import NoTelemetry, Span, Telemetry, current_span, no_span, use_span
+from orbit.tracing import (
+    AttributeKey,
+    NoTelemetry,
+    Span,
+    Telemetry,
+    current_span,
+    no_span,
+    use_span,
+)
 
 # The refusal of a call from an agent that isn't running.
 UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
@@ -561,7 +569,7 @@ class AgentDesk:
             reply = await self._request(agent, tool, arguments)
         finally:
             del self._requests[request_id]
-            request.set_attributes({REQUEST_ERROR: reply.is_error})
+            request.set_attributes({AttributeKey.REQUEST_ERROR: reply.is_error})
             # Publishing never suspends, so a cancelled call's reply doesn't swallow the cancel.
             await self.publish(
                 AgentReply(

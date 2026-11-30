@@ -25,11 +25,19 @@ from orbit.protocol import (
     EventEnvelope,
     ToolCallFinished,
 )
-from orbit.tracing import AttributeValue, Severity, Span, Telemetry
+from orbit.tracing import (
+    AttributeKey,
+    AttributeValue,
+    CommandOutcomeValue,
+    RecordName,
+    Severity,
+    Span,
+    Telemetry,
+)
 
-EVENT_RECORD = "orbit.event"
-COMMAND_RECORD = "orbit.command"
-LAUNCH_RECORD = "orbit.agent.launch"
+EVENT_RECORD = RecordName.EVENT
+COMMAND_RECORD = RecordName.COMMAND
+LAUNCH_RECORD = RecordName.AGENT_LAUNCH
 
 
 @dataclass(frozen=True)
@@ -63,9 +71,9 @@ def _describe_agent(agent: AgentFacts | None) -> dict[str, AttributeValue | None
     if agent is None:
         return {}
     return {
-        "orbit.task.id": attribute_task(agent.task_id),
-        "orbit.role": agent.role,
-        "orbit.runtime": agent.runtime,
+        AttributeKey.TASK_ID: attribute_task(agent.task_id),
+        AttributeKey.ROLE: agent.role,
+        AttributeKey.RUNTIME: agent.runtime,
     }
 
 
@@ -75,12 +83,12 @@ def describe_event(envelope: EventEnvelope, agent: AgentFacts | None) -> dict[st
     known of that ``agent``."""
     event = envelope.payload
     known: dict[str, AttributeValue | None] = {
-        "orbit.event.type": event.type,
-        "orbit.seq": envelope.seq,
-        "orbit.workspace.id": envelope.workspace,
-        "orbit.session.id": envelope.session,
-        "orbit.agent.id": _text(event, "agent_id"),
-        "orbit.turn.id": _text(event, "turn_id"),
+        AttributeKey.EVENT_TYPE: event.type,
+        AttributeKey.SEQ: envelope.seq,
+        AttributeKey.WORKSPACE_ID: envelope.workspace,
+        AttributeKey.SESSION_ID: envelope.session,
+        AttributeKey.AGENT_ID: _text(event, "agent_id"),
+        AttributeKey.TURN_ID: _text(event, "turn_id"),
         "gen_ai.tool.call.id": _text(event, "call_id"),
         **_describe_agent(agent),
     }
@@ -142,11 +150,11 @@ def describe_command(
     come out as ``outcome`` says, each only when known: its type and id, its workspace, session
     and client, its outcome and, when refused, its code."""
     known: dict[str, AttributeValue | None] = {
-        "orbit.command.type": envelope.payload.type,
-        "orbit.command.id": envelope.command_id,
-        "orbit.workspace.id": scope.workspace,
-        "orbit.session.id": scope.session,
-        "orbit.client": scope.client,
+        AttributeKey.COMMAND_TYPE: envelope.payload.type,
+        AttributeKey.COMMAND_ID: envelope.command_id,
+        AttributeKey.WORKSPACE_ID: scope.workspace,
+        AttributeKey.SESSION_ID: scope.session,
+        AttributeKey.CLIENT: scope.client,
         **_describe_outcome(outcome),
     }
     return {name: value for name, value in known.items() if value is not None}
@@ -156,9 +164,12 @@ def _describe_outcome(outcome: CommandOutcome) -> dict[str, AttributeValue]:
     """The attributes saying how a command came out as ``outcome`` says."""
     match outcome:
         case RefusedOutcome(code=code):
-            return {"orbit.command.outcome": "refused", "orbit.command.code": code}
+            return {
+                AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.REFUSED,
+                AttributeKey.COMMAND_CODE: code,
+            }
         case AcceptedOutcome():
-            return {"orbit.command.outcome": "accepted"}
+            return {AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.ACCEPTED}
         case _:
             assert_never(outcome)
 
@@ -217,12 +228,12 @@ def describe_launch(launch: AgentLaunch, runtime: str) -> dict[str, AttributeVal
     session."""
     agent = launch.agent
     known: dict[str, AttributeValue | None] = {
-        "orbit.agent.id": agent.id,
-        "orbit.task.id": attribute_task(agent.task_id),
-        "orbit.role": agent.role,
-        "orbit.runtime": runtime,
-        "orbit.workspace.id": launch.workspace_id,
-        "orbit.session.id": launch.session_id,
+        AttributeKey.AGENT_ID: agent.id,
+        AttributeKey.TASK_ID: attribute_task(agent.task_id),
+        AttributeKey.ROLE: agent.role,
+        AttributeKey.RUNTIME: runtime,
+        AttributeKey.WORKSPACE_ID: launch.workspace_id,
+        AttributeKey.SESSION_ID: launch.session_id,
     }
     return {name: value for name, value in known.items() if value is not None}
 

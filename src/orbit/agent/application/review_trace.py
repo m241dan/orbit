@@ -16,9 +16,18 @@ from orbit.agent.application.task_trace import TaskFailed
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.reviews import ReviewJob
 from orbit.protocol import TaskState
-from orbit.tracing import AttributeValue, NoTelemetry, Span, Telemetry, no_span, span_block
+from orbit.tracing import (
+    AttributeKey,
+    AttributeValue,
+    NoTelemetry,
+    Span,
+    SpanName,
+    Telemetry,
+    no_span,
+    span_block,
+)
 
-REVIEW_SPAN = "orbit.review"
+REVIEW_SPAN = SpanName.REVIEW
 
 
 def _no_session() -> str:
@@ -98,22 +107,22 @@ class ReviewTracing:
         origin says, and the model its own settings name, if they name one, as it's launched
         with that."""
         attributes: dict[str, AttributeValue] = {
-            "orbit.workspace.id": self.workspace,
-            "orbit.session.id": self.session(),
-            "orbit.role": state.task.role,
-            "orbit.trigger": state.origin,
+            AttributeKey.WORKSPACE_ID: self.workspace,
+            AttributeKey.SESSION_ID: self.session(),
+            AttributeKey.ROLE: state.task.role,
+            AttributeKey.TRIGGER: state.origin,
         }
         if state.task.settings.model is not None:
             attributes["gen_ai.request.model"] = state.task.settings.model
         if queued is not None:
             attributes |= {
-                "orbit.review.commits": len(queued.job.commits),
-                "orbit.review.round": queued.job.round,
-                "orbit.review.batch": queued.batch,
-                "orbit.review.cap": queued.cap,
+                AttributeKey.REVIEW_COMMITS: len(queued.job.commits),
+                AttributeKey.REVIEW_ROUND: queued.job.round,
+                AttributeKey.REVIEW_BATCH: queued.batch,
+                AttributeKey.REVIEW_CAP: queued.cap,
             }
         if queued is not None and queued.lens is not None:
-            attributes["orbit.lens"] = queued.lens
+            attributes[AttributeKey.LENS] = queued.lens
         return attributes
 
 
@@ -130,7 +139,7 @@ def _ended(span: Span, state: TaskState | None, tally: ReviewTally, *, failed: b
     and what the review, ``state`` on the board if it's still there, cost, recording an error
     if it ended in one, unless one escaping it already ``failed`` it."""
     span.set_attributes(
-        {"orbit.review.suggestions": tally.made, "orbit.review.refused": tally.refused}
+        {AttributeKey.REVIEW_SUGGESTIONS: tally.made, AttributeKey.REVIEW_REFUSED: tally.refused}
     )
     span.set_attributes(_finding_attributes(tally))
     if state is None:
@@ -144,7 +153,9 @@ def _finding_attributes(tally: ReviewTally) -> dict[str, AttributeValue]:
     """What ``tally`` counts of findings: those a lens reported, and the outcomes of its
     review's findings as a merge pass ended; none for another review."""
     reported: dict[str, AttributeValue] = (
-        {} if tally.findings is None else {"orbit.review.findings": tally.findings}
+        {} if tally.findings is None else {AttributeKey.REVIEW_FINDINGS: tally.findings}
     )
     outcomes = tally.outcomes or {}
-    return reported | {f"orbit.findings.{name}": count for name, count in outcomes.items()}
+    return reported | {
+        f"{AttributeKey.FINDINGS_PREFIX}{name}": count for name, count in outcomes.items()
+    }

@@ -21,6 +21,7 @@ from opentelemetry.util.types import Attributes, AttributeValue
 
 from orbit.telemetry.metrics import MetricsFromSpans
 from orbit.telemetry.otel import otel_telemetry
+from orbit.tracing import AttributeKey, CommandOutcomeValue, SpanName
 from tests.telemetry_helpers import Traced
 
 START = 1_000_000_000_000
@@ -192,6 +193,23 @@ def test_an_accepted_command_with_a_decision_counts_it_by_type_and_decision(
     assert recorded.points("orbit.decisions") == [
         ({"orbit.command.type": "decide_tool_call", "orbit.decision": "deny"}, 1)
     ]
+
+
+def test_spans_named_with_the_shared_vocabulary_count_tool_calls_decisions_and_agents(
+    recorded: Recorded,
+) -> None:
+    agent: dict[str, AttributeValue] = {AttributeKey.ROLE: "coder", AttributeKey.RUNTIME: "claude"}
+    call = {"gen_ai.tool.name": "Bash", AttributeKey.TOOL_OUTCOME: "ok", **agent}
+    decision = {AttributeKey.COMMAND_TYPE: "decide_tool_call", AttributeKey.DECISION: "allow"}
+    outcome = {AttributeKey.COMMAND_OUTCOME: CommandOutcomeValue.ACCEPTED}
+
+    recorded.end(SpanName.TOOL_CALL, call)
+    recorded.end(SpanName.COMMAND, {**decision, **outcome})
+    recorded.end(SpanName.AGENT_PROCESS, {AttributeKey.AGENT_ID: "agent-3", **agent})
+
+    assert recorded.points("orbit.tool.calls") == [(call, 1)]
+    assert recorded.points("orbit.decisions") == [(decision, 1)]
+    assert recorded.points("orbit.agent.duration") == [(agent, 1.0)]
 
 
 @pytest.mark.parametrize(

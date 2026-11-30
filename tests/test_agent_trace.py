@@ -14,7 +14,6 @@ from opentelemetry.trace import StatusCode
 from orbit.agent import ControlPlane, PlaneParts, VerificationStep, WorkspaceHost
 from orbit.agent.application.agent_trace import (
     PROCESS_SPAN,
-    REQUEST_ERROR,
     REQUEST_SPAN,
     STEP_SPAN,
     tool_attributes,
@@ -409,7 +408,10 @@ async def test_a_call_orbit_stops_handling_is_an_error_under_its_process() -> No
     [process] = traced.spans(PROCESS_SPAN)
     _, check = requests(traced)
     assert child_of(check, process)
-    assert dict(attributes(check)) == {"orbit.agent.tool": "run_check", REQUEST_ERROR: True}
+    assert dict(attributes(check)) == {
+        "orbit.agent.tool": "run_check",
+        "orbit.agent.request.error": True,
+    }
     assert check.status.status_code is StatusCode.UNSET
 
 

@@ -8,6 +8,8 @@ from opentelemetry.metrics import Histogram, Meter
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor
 from opentelemetry.util.types import AttributeValue
 
+from orbit.tracing import AttributeKey, CommandOutcomeValue, SpanName
+
 Attributes = Mapping[str, AttributeValue]
 """A span's or a measurement's attributes."""
 
@@ -27,15 +29,23 @@ TOOL_CALL_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.
 """The bucket boundaries of ``orbit.tool.call.duration``, in seconds: from a quick read to a
 ten-minute command."""
 
-TOOL_CALL_KEYS = ("gen_ai.tool.name", "orbit.tool.outcome", "orbit.role", "orbit.runtime")
+TOOL_CALL_KEYS = (
+    "gen_ai.tool.name",
+    AttributeKey.TOOL_OUTCOME,
+    AttributeKey.ROLE,
+    AttributeKey.RUNTIME,
+)
 """The attributes of a tool call's metrics, leaving out ``orbit.tool.program``, which is on
 spans only."""
 
-SUGGESTIONS = (("made", "orbit.review.suggestions"), ("refused", "orbit.review.refused"))
+SUGGESTIONS = (
+    ("made", AttributeKey.REVIEW_SUGGESTIONS),
+    ("refused", AttributeKey.REVIEW_REFUSED),
+)
 """Each ``orbit.review.outcome`` of a review's suggestions, and the span attribute counting
 them."""
 
-DECISION_KEYS = ("orbit.command.type", "orbit.decision")
+DECISION_KEYS = (AttributeKey.COMMAND_TYPE, AttributeKey.DECISION)
 """The attributes of ``orbit.decisions``."""
 
 
@@ -86,13 +96,13 @@ class MetricsFromSpans(SpanProcessor):
             "orbit.decisions", unit="{decision}", description="Decisions accepted commands made."
         )
         self._recorders: dict[str, Callable[[ReadableSpan, Context], None]] = {
-            "orbit.task": self._task,
-            "orbit.verify.step": self._step,
-            "orbit.agent.process": self._agent,
-            "orbit.planner.turn": self._turn,
-            "orbit.review": self._review,
-            "orbit.tool.call": self._record_tool_call,
-            "orbit.command": self._record_decision,
+            SpanName.TASK: self._task,
+            SpanName.VERIFY_STEP: self._step,
+            SpanName.AGENT_PROCESS: self._agent,
+            SpanName.PLANNER_TURN: self._turn,
+            SpanName.REVIEW: self._review,
+            SpanName.TOOL_CALL: self._record_tool_call,
+            SpanName.COMMAND: self._record_decision,
         }
 
     def on_end(self, span: ReadableSpan) -> None:
@@ -103,16 +113,16 @@ class MetricsFromSpans(SpanProcessor):
 
     def _task(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
-        keys = ("orbit.task.status", "orbit.role", "orbit.workspace.id")
+        keys = (AttributeKey.TASK_STATUS, AttributeKey.ROLE, AttributeKey.WORKSPACE_ID)
         self._tasks.add(1, _picked(attributes, keys), context)
         self._usage(attributes, context)
 
     def _step(self, span: ReadableSpan, context: Context) -> None:
-        keys = ("orbit.verify.step.name", "orbit.verify.step.result")
+        keys = (AttributeKey.VERIFY_STEP_NAME, AttributeKey.VERIFY_STEP_RESULT)
         _record_duration(self._steps, span, keys, context)
 
     def _agent(self, span: ReadableSpan, context: Context) -> None:
-        _record_duration(self._agents, span, ("orbit.role", "orbit.runtime"), context)
+        _record_duration(self._agents, span, (AttributeKey.ROLE, AttributeKey.RUNTIME), context)
 
     def _record_tool_call(self, span: ReadableSpan, context: Context) -> None:
         self._tool_calls.add(1, _picked(span.attributes or {}, TOOL_CALL_KEYS), context)
@@ -120,8 +130,8 @@ class MetricsFromSpans(SpanProcessor):
 
     def _record_decision(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
-        accepted = attributes.get("orbit.command.outcome") == "accepted"
-        if accepted and "orbit.decision" in attributes:
+        accepted = attributes.get(AttributeKey.COMMAND_OUTCOME) == CommandOutcomeValue.ACCEPTED
+        if accepted and AttributeKey.DECISION in attributes:
             self._decisions.add(1, _picked(attributes, DECISION_KEYS), context)
 
     def _turn(self, span: ReadableSpan, context: Context) -> None:
@@ -130,21 +140,26 @@ class MetricsFromSpans(SpanProcessor):
     def _review(self, span: ReadableSpan, context: Context) -> None:
         attributes = span.attributes or {}
         self._usage(attributes, context)
-        role = _picked(attributes, ("orbit.role",))
+        role = _picked(attributes, (AttributeKey.ROLE,))
         for outcome, key in SUGGESTIONS:
             count = _amount(attributes, key)
             if count > 0:
-                self._suggestions.add(count, {**role, "orbit.review.outcome": outcome}, context)
+                self._suggestions.add(
+                    count, {**role, AttributeKey.REVIEW_OUTCOME: outcome}, context
+                )
 
     def _usage(self, attributes: Attributes, context: Context) -> None:
         """Record the tokens and cost ``attributes`` count, each kind of token apart, and
         dollars apart from credits, in ``context``."""
-        model = _picked(attributes, ("gen_ai.request.model", "orbit.role"))
+        model = _picked(attributes, ("gen_ai.request.model", AttributeKey.ROLE))
         for kind, key in TOKENS:
             count = _amount(attributes, key)
             if count > 0:
                 self._tokens.record(count, {**model, "gen_ai.token.type": kind}, context)
-        for counter, key in ((self._cost, "orbit.cost.usd"), (self._credits, "orbit.cost.credits")):
+        for counter, key in (
+            (self._cost, AttributeKey.COST_USD),
+            (self._credits, AttributeKey.COST_CREDITS),
+        ):
             cost = _amount(attributes, key)
             if cost > 0:
                 counter.add(cost, model, context)

@@ -8,9 +8,17 @@ holds. The span is never current: the commands sent over the connection have spa
 """
 
 from orbit.protocol import Hello
-from orbit.tracing import AttributeValue, Span, SpanHandle, Telemetry, no_span
+from orbit.tracing import (
+    AttributeKey,
+    AttributeValue,
+    Span,
+    SpanHandle,
+    SpanName,
+    Telemetry,
+    no_span,
+)
 
-CONNECTION_SPAN = "orbit.connection"
+CONNECTION_SPAN = SpanName.CONNECTION
 
 
 def connection_span(telemetry: Telemetry, peer: tuple[str, int] | None) -> SpanHandle:
@@ -27,7 +35,7 @@ def heard(span: Span, hello: Hello, last_seq: int) -> None:
     """Record on ``span`` the frontend's ``hello``, received once ``last_seq`` was stamped, and,
     if it gives a ``since``, that it's reconnecting, with how many were stamped after that."""
     span.set_attributes(
-        {"orbit.client": hello.client, "orbit.protocol_version": hello.protocol_version}
+        {AttributeKey.CLIENT: hello.client, AttributeKey.PROTOCOL_VERSION: hello.protocol_version}
     )
     span.event("hello")
     if hello.since is not None:
@@ -37,7 +45,7 @@ def heard(span: Span, hello: Hello, last_seq: int) -> None:
 def attached(span: Span, workspace: str, session: str) -> None:
     """Record on ``span`` that its frontend attached to the session ``session`` of the workspace
     ``workspace``."""
-    span.event("attach", {"orbit.workspace.id": workspace, "orbit.session.id": session})
+    span.event("attach", {AttributeKey.WORKSPACE_ID: workspace, AttributeKey.SESSION_ID: session})
 
 
 def detached(span: Span) -> None:

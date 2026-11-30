@@ -39,21 +39,22 @@ from orbit.protocol import (
     Usage,
 )
 from orbit.tracing import (
+    AttributeKey,
     Attributes,
     AttributeValue,
     NoTelemetry,
     Span,
     SpanHandle,
+    SpanName,
     Telemetry,
     use_span,
 )
 
-PROCESS_SPAN = "orbit.agent.process"
-AGENT_TURN_SPAN = "orbit.agent.turn"
-TOOL_CALL_SPAN = "orbit.tool.call"
-TOOL_PROGRAM = "orbit.tool.program"
-REQUEST_SPAN = "orbit.agent.request"
-STEP_SPAN = "orbit.verify.step"
+PROCESS_SPAN = SpanName.AGENT_PROCESS
+AGENT_TURN_SPAN = SpanName.AGENT_TURN
+TOOL_CALL_SPAN = SpanName.TOOL_CALL
+REQUEST_SPAN = SpanName.AGENT_REQUEST
+STEP_SPAN = SpanName.VERIFY_STEP
 
 type TurnSpanReason = TurnEndReason | Literal["unfinished"]
 """How a turn's span says the turn ended: as its TurnFinished said, or unfinished, when its
@@ -63,15 +64,11 @@ type ToolOutcome = Literal["ok", "error", "unfinished"]
 """How a tool call's span says the call came out: as its ToolCallFinished said, or unfinished,
 when its turn or process ended first."""
 
-REQUEST_ERROR = "orbit.agent.request.error"
-SKILL_NAME = "orbit.skill.name"
-SKILL_FILE = "orbit.skill.file"
-
 
 def skill_attributes(skill: str, path: str) -> dict[str, AttributeValue]:
     """The attributes recording a ``read_skill`` call's ask: the skill ``skill`` and the file at
     ``path`` in it, as asked, whether or not it's refused."""
-    return {SKILL_NAME: skill, SKILL_FILE: path}
+    return {AttributeKey.SKILL_NAME: skill, AttributeKey.SKILL_FILE: path}
 
 
 def tool_attributes(counts: Mapping[str, int]) -> dict[str, AttributeValue]:
@@ -79,9 +76,9 @@ def tool_attributes(counts: Mapping[str, int]) -> dict[str, AttributeValue]:
     sorted, their counts in the same order, and the calls in all."""
     names = sorted(counts)
     return {
-        "orbit.agent.tool_names": names,
-        "orbit.agent.tool_counts": [counts[name] for name in names],
-        "orbit.agent.tool_calls_total": sum(counts.values()),
+        AttributeKey.AGENT_TOOL_NAMES: names,
+        AttributeKey.AGENT_TOOL_COUNTS: [counts[name] for name in names],
+        AttributeKey.AGENT_TOOL_CALLS_TOTAL: sum(counts.values()),
     }
 
 
@@ -105,7 +102,7 @@ def name_program(started: ToolCallStarted) -> dict[str, AttributeValue]:
     """The attributes naming the program the shell command ``started`` runs, if it calls a shell
     tool with a command whose program is found; nothing else of its arguments."""
     program = find_tool_program(started.name, started.arguments)
-    return {} if program is None else {TOOL_PROGRAM: program}
+    return {} if program is None else {AttributeKey.TOOL_PROGRAM: program}
 
 
 def _is_ending(turn: _Turn | None, finished: TurnFinished) -> bool:
@@ -223,7 +220,7 @@ class AgentProcess:
         self._end_turn("unfinished")
         with use_span(self.span):
             span = self._telemetry.start(
-                AGENT_TURN_SPAN, {"orbit.turn.id": turn_id, **self._identity}
+                AGENT_TURN_SPAN, {AttributeKey.TURN_ID: turn_id, **self._identity}
             )
         self._turn = _Turn(turn_id, span)
 
@@ -235,7 +232,7 @@ class AgentProcess:
             return
         self._end_calls(turn.id)
         spent = {} if usage is None else usage_attributes(usage)
-        turn.span.set_attributes({"orbit.turn.reason": reason, **spent})
+        turn.span.set_attributes({AttributeKey.TURN_REASON: reason, **spent})
         if reason == "error":
             turn.span.error("The turn ended in error.")
         turn.span.end()
@@ -252,10 +249,10 @@ class AgentProcess:
         self._end_calls()
         self.span.set_attributes(
             {
-                "orbit.agent.exit_reason": self.reason,
-                "orbit.agent.turns": self._turns,
+                AttributeKey.AGENT_EXIT_REASON: self.reason,
+                AttributeKey.AGENT_TURNS: self._turns,
                 **tool_attributes(self._tools),
-                "orbit.agent.skill_files": sorted(self._skill_files),
+                AttributeKey.AGENT_SKILL_FILES: sorted(self._skill_files),
             }
         )
         self.span.end()
@@ -265,10 +262,10 @@ def _end_call(call: _Call, outcome: ToolOutcome) -> None:
     """End ``call``'s span, recording its ``outcome``, and marking it failed if it's an
     error."""
     if outcome == "error":
-        call.span.set_attributes({"orbit.tool.outcome": outcome, "error.type": "tool_error"})
+        call.span.set_attributes({AttributeKey.TOOL_OUTCOME: outcome, "error.type": "tool_error"})
         call.span.error("The tool call failed.")
     else:
-        call.span.set_attributes({"orbit.tool.outcome": outcome})
+        call.span.set_attributes({AttributeKey.TOOL_OUTCOME: outcome})
     call.span.end()
 
 
@@ -285,8 +282,12 @@ class AgentTracing:
         """``agent``'s process on ``runtime``, delivered the ``skills``, by name, traced over the
         block in a span that's a child of ``parent`` and ended on leaving it: killed if the block
         is cancelled, and crashed if an error escapes it, which is recorded on it."""
-        identity = {"orbit.agent.id": agent.id, "orbit.role": agent.role, "orbit.runtime": runtime}
-        attributes = {**identity, "orbit.agent.skills": list(skills)}
+        identity = {
+            AttributeKey.AGENT_ID: agent.id,
+            AttributeKey.ROLE: agent.role,
+            AttributeKey.RUNTIME: runtime,
+        }
+        attributes = {**identity, AttributeKey.AGENT_SKILLS: list(skills)}
         with use_span(parent):
             span = self.telemetry.start(PROCESS_SPAN, attributes)
         process = AgentProcess(span, self.telemetry, identity)
@@ -306,7 +307,7 @@ class AgentTracing:
     def request(self, process: Span, tool: str) -> Iterator[Span]:
         """The span of an agent's call to ``tool``, a child of ``process``, its process's span,
         current for the block and ended on leaving it."""
-        attributes = {"orbit.agent.tool": tool}
+        attributes = {AttributeKey.AGENT_TOOL: tool}
         with use_span(process), self.telemetry.span(REQUEST_SPAN, attributes) as span:
             yield span
 
@@ -324,10 +325,10 @@ def traced_steps(telemetry: Telemetry, parent: Span, run_step: StepRunner) -> St
     out, a child of ``parent``, such as the span of the agent's call it runs for."""
 
     async def run(step: VerificationStep, root: str) -> StepOutcome:
-        attributes = {"orbit.verify.step.name": step.name}
+        attributes = {AttributeKey.VERIFY_STEP_NAME: step.name}
         with use_span(parent), telemetry.span(STEP_SPAN, attributes) as span:
             outcome = await run_step(step, root)
-            span.set_attributes({"orbit.verify.step.result": _STEP_RESULTS[type(outcome)]})
+            span.set_attributes({AttributeKey.VERIFY_STEP_RESULT: _STEP_RESULTS[type(outcome)]})
             return outcome
 
     return run

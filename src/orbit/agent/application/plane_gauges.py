@@ -10,10 +10,7 @@ from orbit.agent.application.connection import Connections
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.gauges import agents_by_role
 from orbit.protocol import AgentRef
-from orbit.tracing import Gauges, Reading
-
-ROLE = "orbit.role"
-WORKSPACE = "orbit.workspace.id"
+from orbit.tracing import AttributeKey, Gauges, Reading
 
 
 @dataclass(frozen=True)
@@ -66,7 +63,10 @@ class PlaneGauges:
         roles = {host.workspace_id: host.roles for host in self.hosts()}
         running = ((agent.workspace, agent.role) for agent in self.agents())
         counts = agents_by_role(roles, running).items()
-        return [(count, {ROLE: role, WORKSPACE: workspace}) for (workspace, role), count in counts]
+        return [
+            (count, {AttributeKey.ROLE: role, AttributeKey.WORKSPACE_ID: workspace})
+            for (workspace, role), count in counts
+        ]
 
     def queue_depth(self) -> list[Reading]:
         """How many tasks wait in line for a coder's slot, across the workspaces served."""
@@ -74,7 +74,10 @@ class PlaneGauges:
 
     def tasks_pending(self) -> list[Reading]:
         """How many tasks are pending in each workspace's open session."""
-        return [(host.pending_tasks, {WORKSPACE: host.workspace_id}) for host in self.hosts()]
+        return [
+            (host.pending_tasks, {AttributeKey.WORKSPACE_ID: host.workspace_id})
+            for host in self.hosts()
+        ]
 
     def frontends_connected(self) -> list[Reading]:
         """How many connections had a ``Hello`` welcomed, attached to a workspace or not."""
@@ -84,4 +87,6 @@ class PlaneGauges:
     def event_log_size(self) -> list[Reading]:
         """The bytes the logs of each workspace's sessions hold in the store, as it last knew
         them."""
-        return [(host.log_size, {WORKSPACE: host.workspace_id}) for host in self.hosts()]
+        return [
+            (host.log_size, {AttributeKey.WORKSPACE_ID: host.workspace_id}) for host in self.hosts()
+        ]

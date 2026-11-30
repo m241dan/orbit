@@ -17,33 +17,36 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.commits import task_title
 from orbit.protocol import TaskState
 from orbit.tracing import (
+    AttributeKey,
     AttributeValue,
     NoTelemetry,
     Span,
+    SpanEventName,
+    SpanName,
     Telemetry,
     current_span,
     no_span,
     span_block,
 )
 
-TASK_SPAN = "orbit.task"
-WAIT_SPAN = "orbit.task.wait"
-RUN_SPAN = "orbit.task.run"
+TASK_SPAN = SpanName.TASK
+WAIT_SPAN = SpanName.TASK_WAIT
+RUN_SPAN = SpanName.TASK_RUN
 
-FIX_ATTEMPTS = "orbit.task.fix_attempts"
-CHECK_RUNS = "orbit.task.check_runs"
-VERIFY_RESULT = "orbit.verify.result"
-VERIFY_FAILED_STEP = "orbit.verify.failed_step"
-MERGE_RESULT = "orbit.merge.result"
-FINDINGS_FIXED = "orbit.findings.fixed"
-FINDINGS_GIVEN_UP = "orbit.findings.given_up"
-CHECKS_CONFIG_CHANGED = "orbit.checks.config_changed"
-CHECKS_RELOADED = "orbit.checks.reloaded"
-CHECKS_TASK_CHECKS = "orbit.checks.task_checks"
+FIX_ATTEMPTS = AttributeKey.FIX_ATTEMPTS
+CHECK_RUNS = AttributeKey.CHECK_RUNS
+VERIFY_RESULT = AttributeKey.VERIFY_RESULT
+VERIFY_FAILED_STEP = AttributeKey.VERIFY_FAILED_STEP
+MERGE_RESULT = AttributeKey.MERGE_RESULT
+FINDINGS_FIXED = AttributeKey.FINDINGS_FIXED
+FINDINGS_GIVEN_UP = AttributeKey.FINDINGS_GIVEN_UP
+CHECKS_CONFIG_CHANGED = AttributeKey.CHECKS_CONFIG_CHANGED
+CHECKS_RELOADED = AttributeKey.CHECKS_RELOADED
+CHECKS_TASK_CHECKS = AttributeKey.CHECKS_TASK_CHECKS
 
-VERIFY_STEP_EVENT = "orbit.verify.step"
-GAVE_UP_EVENT = "orbit.task.gave_up"
-MERGE_CONFLICT_EVENT = "orbit.merge.conflict"
+VERIFY_STEP_EVENT = SpanEventName.VERIFY_STEP
+GAVE_UP_EVENT = SpanEventName.TASK_GAVE_UP
+MERGE_CONFLICT_EVENT = SpanEventName.MERGE_CONFLICT
 
 
 class TaskFailed(Exception):
@@ -105,36 +108,36 @@ class TaskTracing:
             return await coders.acquire()
         task = current_span()
         attributes = {
-            "orbit.wait.position": coders.waiting + 1,
-            "orbit.wait.slots_busy": coders.busy,
+            AttributeKey.WAIT_POSITION: coders.waiting + 1,
+            AttributeKey.WAIT_SLOTS_BUSY: coders.busy,
         }
         started = time.monotonic()
         try:
             with self.telemetry.span(WAIT_SPAN, attributes):
                 return await coders.acquire()
         finally:
-            task.set_attributes({"orbit.task.wait_ms": (time.monotonic() - started) * 1000})
+            task.set_attributes({AttributeKey.TASK_WAIT_MS: (time.monotonic() - started) * 1000})
 
     def _identity(self, state: TaskState, model: str | None) -> dict[str, AttributeValue]:
         """The attributes ``state``'s span starts with, on ``model`` and its role's runtime if
         known."""
         attributes: dict[str, AttributeValue] = {
-            "orbit.workspace.id": self.workspace,
-            "orbit.session.id": self.session(),
-            "orbit.task.id": state.id,
-            "orbit.task.title": task_title(state.task),
-            "orbit.role": state.task.role,
-            "orbit.trigger": state.origin,
+            AttributeKey.WORKSPACE_ID: self.workspace,
+            AttributeKey.SESSION_ID: self.session(),
+            AttributeKey.TASK_ID: state.id,
+            AttributeKey.TASK_TITLE: task_title(state.task),
+            AttributeKey.ROLE: state.task.role,
+            AttributeKey.TRIGGER: state.origin,
             FIX_ATTEMPTS: 0,
-            "orbit.task.wait_ms": 0.0,
+            AttributeKey.TASK_WAIT_MS: 0.0,
             CHECK_RUNS: 0,
         }
         if (runtime := self.runtime(state.task.role)) is not None:
-            attributes["orbit.runtime"] = runtime
+            attributes[AttributeKey.RUNTIME] = runtime
         if model is not None:
             attributes["gen_ai.request.model"] = model
         if state.fixes is not None:
-            attributes["orbit.task.fixes"] = state.fixes
+            attributes[AttributeKey.TASK_FIXES] = state.fixes
         return attributes
 
 
@@ -143,8 +146,8 @@ def _ended(span: Span, state: TaskState | None, *, failed: bool) -> None:
     ended, recording an error unless one escaping it already ``failed`` it."""
     if state is None:
         return
-    span.set_attributes({**usage_attributes(state.usage), "orbit.task.status": state.status})
+    span.set_attributes({**usage_attributes(state.usage), AttributeKey.TASK_STATUS: state.status})
     if state.reason:
-        span.set_attributes({"orbit.task.reason": state.reason})
+        span.set_attributes({AttributeKey.TASK_REASON: state.reason})
     if state.status == "error" and not failed:
         span.error(state.reason, TaskFailed(state.reason))

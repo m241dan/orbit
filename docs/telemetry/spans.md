@@ -15,6 +15,14 @@ reports, and what its agents send of their own, once telemetry is turned on (see
 `orbit.`; metric and attribute names follow OpenTelemetry's GenAI conventions where one fits
 (`gen_ai.*`) and start with `orbit.` otherwise.
 
+Orbit's span, log record and span event names, its attribute keys and the values of
+`orbit.command.outcome` are written once, in `orbit.tracing.names` (`SpanName`, `RecordName`,
+`SpanEventName`, `AttributeKey` and `CommandOutcomeValue`). The trace modules that write them and
+the metrics that read them back (see [Metrics](metrics.md)) both take them from there, so a rename
+renames both sides rather than silently zeroing a metric; a contract in `tests/test_contracts.py`
+fails on an `orbit.` name spelled as a literal in those modules. Metric instruments' names, such
+as `orbit.tasks`, stay where each instrument is created.
+
 Nothing a person or an agent wrote travels on a span beyond what is listed in these concepts: no
 prompt, agent message, tool arguments or replies, diff or check output. The one exception from a
 tool's arguments is a shell call's program, `orbit.tool.program`, the first word of its command

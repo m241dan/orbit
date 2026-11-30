@@ -57,6 +57,7 @@ from orbit.protocol import (
     Usage,
     WorkspaceLevel,
 )
+from orbit.tracing import AttributeKey
 
 STREAM_ARGS = ("-p", "--output-format", "stream-json", "--verbose")
 # What a full model id starts with, such as claude-sonnet-5-5; the aliases are the package's.
@@ -268,12 +269,12 @@ def agent_resource(launch: AgentLaunch) -> dict[str, str]:
     the planner, which has none, its own id, its role and its workspace's id."""
     agent = launch.agent
     task_id = attribute_task(agent.task_id)
-    task = {} if task_id is None else {"orbit.task.id": task_id}
+    task = {} if task_id is None else {AttributeKey.TASK_ID: task_id}
     return {
         **task,
-        "orbit.agent.id": agent.id,
-        "orbit.role": agent.role,
-        "orbit.workspace.id": launch.workspace_id,
+        AttributeKey.AGENT_ID: agent.id,
+        AttributeKey.ROLE: agent.role,
+        AttributeKey.WORKSPACE_ID: launch.workspace_id,
     }
 
 
