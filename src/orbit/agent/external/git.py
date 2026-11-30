@@ -3,7 +3,9 @@ can't be started at all (no git, or a directory to run it in that isn't there or
 entered)."""
 
 import asyncio
+import os
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,11 +44,16 @@ class GitResult:
 
 
 async def git(
-    cwd: Path | str, *args: str, stderr: bool = True, feed: bytes | None = None
+    cwd: Path | str,
+    *args: str,
+    stderr: bool = True,
+    feed: bytes | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> GitResult:
-    """Run ``git args`` in ``cwd``, writing ``feed``, if given, to its stdin; returns what it
-    exited with and printed, its stderr apart unless ``stderr`` is false, which drops it. If
-    cancelled, git is killed before this returns.
+    """Run ``git args`` in ``cwd``, writing ``feed``, if given, to its stdin, with the
+    variables in ``env`` set over orbit's own environment; returns what it exited with and
+    printed, its stderr apart unless ``stderr`` is false, which drops it. If cancelled, git is
+    killed before this returns.
 
     Raises :class:`GitUnavailable` when git can't be started.
     """
@@ -57,6 +64,7 @@ async def git(
             stdin=asyncio.subprocess.DEVNULL if feed is None else asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE if stderr else asyncio.subprocess.DEVNULL,
+            env=None if env is None else {**os.environ, **env},
         ) as process:
             output, errors = await process.communicate(feed)
     except OSError as error:

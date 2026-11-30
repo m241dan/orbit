@@ -1,11 +1,22 @@
+"""The working tree's content as a git tree, which tells whether a task changed any files."""
+
 import os
-import threading
+import shutil
+import tempfile
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from orbit.agent.external.workspace import workspace_state
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Verification, Verifier
+from orbit.agent.domain.board import TaskBoard
+from orbit.agent.external import workspace
+from orbit.agent.external.git import GitResult
+from orbit.agent.external.git import git as run_git
+from orbit.agent.external.workspace import write_workspace_tree
+from orbit.protocol import Event, TaskSpec, VerificationSkipped
+from tests.agent_fakes import STEP, Steps
 from tests.git_repo import git, init_repo
 
 
@@ -19,98 +30,147 @@ def staged(tmp_path: Path) -> Path:
     return root
 
 
-async def test_unchanged_tree_has_the_same_state(staged: Path) -> None:
-    assert await workspace_state(staged) == await workspace_state(staged)
+@pytest.fixture
+def scratch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An empty directory that temporary files are made in for the test."""
+    directory = tmp_path / "scratch"
+    directory.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(directory))
+    return directory
 
 
-async def test_editing_a_tracked_file_changes_the_state(staged: Path) -> None:
-    before = await workspace_state(staged)
-    (staged / "tracked.py").write_text("x = 2  # longer\n")
-    assert await workspace_state(staged) != before
+def index_of(root: Path) -> Path:
+    """The path of the index of the repository at ``root``."""
+    return root / git(root, "rev-parse", "--git-path", "index")
 
 
-async def test_touching_a_file_changes_the_state(staged: Path) -> None:
-    before = await workspace_state(staged)
+async def test_an_unchanged_tree_has_the_same_id(staged: Path) -> None:
+    first = await write_workspace_tree(staged)
+    assert first is not None
+    assert await write_workspace_tree(staged) == first
+
+
+async def test_touching_a_file_keeps_the_id(staged: Path) -> None:
+    before = await write_workspace_tree(staged)
     stat = (staged / "tracked.py").stat()
-    os.utime(staged / "tracked.py", ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
-    assert await workspace_state(staged) != before
+    os.utime(staged / "tracked.py", ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    assert await write_workspace_tree(staged) == before
 
 
-async def test_new_and_deleted_files_change_the_state(staged: Path) -> None:
-    before = await workspace_state(staged)
-    (staged / "new.py").write_text("")
-    with_new = await workspace_state(staged)
-    assert with_new != before
-
+async def test_rewriting_a_file_with_the_same_content_keeps_the_id(staged: Path) -> None:
+    before = await write_workspace_tree(staged)
     (staged / "tracked.py").unlink()
-    assert await workspace_state(staged) not in (before, with_new)
+    (staged / "tracked.py").write_text("x = 1\n")
+    assert await write_workspace_tree(staged) == before
+
+
+async def test_changing_a_byte_changes_the_id(staged: Path) -> None:
+    before = await write_workspace_tree(staged)
+    (staged / "tracked.py").write_text("x = 2\n")
+    assert await write_workspace_tree(staged) != before
+
+
+async def test_making_a_tracked_file_executable_changes_the_id(staged: Path) -> None:
+    before = await write_workspace_tree(staged)
+    (staged / "tracked.py").chmod(0o755)
+    assert await write_workspace_tree(staged) != before
+
+
+async def test_adding_an_untracked_file_changes_the_id(staged: Path) -> None:
+    before = await write_workspace_tree(staged)
+    (staged / "new.py").write_text("")
+    assert await write_workspace_tree(staged) != before
+
+
+async def test_deleting_a_tracked_file_changes_the_id(staged: Path) -> None:
+    before = await write_workspace_tree(staged)
+    (staged / "tracked.py").unlink()
+    assert await write_workspace_tree(staged) != before
 
 
 async def test_ignored_files_do_not_count(staged: Path) -> None:
-    before = await workspace_state(staged)
+    before = await write_workspace_tree(staged)
     (staged / "ignored").mkdir()
     (staged / "ignored" / "cache.bin").write_text("noise")
-    assert await workspace_state(staged) == before
+    assert await write_workspace_tree(staged) == before
 
 
-async def test_outside_a_git_work_tree_the_state_is_unknown(tmp_path: Path) -> None:
-    assert await workspace_state(tmp_path) is None
+async def test_the_real_index_is_left_as_it_was(staged: Path, scratch: Path) -> None:
+    (staged / "tracked.py").write_text("x = 2\n")
+    (staged / "new.py").write_text("")
+    index = index_of(staged)
+    content, mtime = index.read_bytes(), index.stat().st_mtime_ns
+    cached = git(staged, "diff", "--cached", "--name-status")
+
+    assert await write_workspace_tree(staged) is not None
+
+    assert (index.read_bytes(), index.stat().st_mtime_ns) == (content, mtime)
+    assert git(staged, "diff", "--cached", "--name-status") == cached
+    assert list(scratch.iterdir()) == []
 
 
-async def test_without_git_the_state_is_unknown(
-    staged: Path, monkeypatch: pytest.MonkeyPatch
+async def test_a_repository_without_an_index_is_told_and_keeps_none(
+    tmp_path: Path, scratch: Path
 ) -> None:
+    root = init_repo(tmp_path / "empty")
+    (root / "a.py").write_text("")
+    assert await write_workspace_tree(root) is not None
+    assert not index_of(root).exists()
+    assert list(scratch.iterdir()) == []
+
+
+@pytest.mark.parametrize("failing", ["add", "write-tree"])
+async def test_when_git_fails_the_id_is_unknown_and_nothing_is_left_behind(
+    failing: str, staged: Path, scratch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def failing_git(
+        cwd: Path | str, *args: str, stderr: bool = True, env: Mapping[str, str] | None = None
+    ) -> GitResult:
+        if args[0] == failing:
+            return GitResult(128, b"", b"fatal: broken")
+        return await run_git(cwd, *args, stderr=stderr, env=env)
+
+    monkeypatch.setattr(workspace, "git", failing_git)
+    assert await write_workspace_tree(staged) is None
+    assert list(scratch.iterdir()) == []
+
+
+async def test_an_unreadable_index_leaves_the_id_unknown(
+    staged: Path, scratch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(source: Path, target: Path) -> None:
+        raise PermissionError(source)
+
+    monkeypatch.setattr(shutil, "copyfile", refuse)
+    assert await write_workspace_tree(staged) is None
+    assert list(scratch.iterdir()) == []
+
+
+async def test_outside_a_git_work_tree_the_id_is_unknown(tmp_path: Path) -> None:
+    assert await write_workspace_tree(tmp_path) is None
+
+
+async def test_without_git_the_id_is_unknown(staged: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", "")
-    assert await workspace_state(staged) is None
+    assert await write_workspace_tree(staged) is None
 
 
-async def test_a_missing_tracked_file_has_no_size_or_time(staged: Path) -> None:
-    (staged / "tracked.py").unlink()
-    state = await workspace_state(staged)
-    assert state is not None
-    assert ("tracked.py", -1, -1) in state
+async def test_a_task_that_rewrote_a_file_unchanged_skips_verification(staged: Path) -> None:
+    published: list[Event] = []
 
+    async def publish(event: Event) -> None:
+        published.append(event)
 
-async def test_a_tracked_path_under_a_directory_now_a_file_reads_as_missing(
-    staged: Path,
-) -> None:
-    (staged / "pkg").mkdir()
-    (staged / "pkg" / "x.py").write_text("")
-    git(staged, "add", "pkg")
-    before = await workspace_state(staged)
-    (staged / "pkg" / "x.py").unlink()
-    (staged / "pkg").rmdir()
-    (staged / "pkg").write_text("")
-    state = await workspace_state(staged)
-    assert state is not None
-    assert state != before
-    assert ("pkg/x.py", -1, -1) in state
+    tasks = Tasks(TaskBoard(), publish)
+    task = TaskSpec(prompt="Tidy tracked.py.")
+    task_id = tasks.board.add(task)
+    steps = Steps()
+    verification = Verification(steps, write_workspace_tree)
+    verifier = Verifier(verification, lambda: (STEP,), tasks, publish)
 
+    before = await verifier.state_before(task, str(staged))
+    (staged / "tracked.py").write_text("x = 1\n")
 
-async def test_re_pointing_a_dangling_symlink_changes_the_state(staged: Path) -> None:
-    (staged / "link").symlink_to("missing")
-    git(staged, "add", "link")
-    before = await workspace_state(staged)
-    (staged / "link").unlink()
-    (staged / "link").symlink_to("also-missing-elsewhere")
-    state = await workspace_state(staged)
-    assert state is not None
-    assert state != before
-
-
-async def test_files_are_checked_off_the_event_loops_thread(
-    staged: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    threads: set[threading.Thread] = set()
-    real_stat = os.lstat
-
-    def recording_stat(path: Path, *args: Any, **kwargs: Any) -> os.stat_result:
-        threads.add(threading.current_thread())
-        return real_stat(path, *args, **kwargs)
-
-    monkeypatch.setattr(os, "lstat", recording_stat)
-    state = await workspace_state(staged)
-    assert state is not None
-    assert {path for path, _, _ in state} == {".gitignore", "tracked.py"}
-    assert threads
-    assert threading.current_thread() not in threads
+    assert await verifier.check(task_id, before, str(staged)) is None
+    assert VerificationSkipped(task_id=task_id, reason="no_changes") in published
+    assert steps.runs == []

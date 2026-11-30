@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/application/verifier.py
   - src/orbit/agent/external/checks.py
+  - src/orbit/agent/external/workspace.py
   - src/orbit/tui/panels.py
   - src/orbit/tui/view/panels.py
   - src/orbit/tui/view/progress.py
@@ -75,9 +76,12 @@ the same while no steps are reported (see [Setting up verification](setting-up.m
 Verification is skipped for tasks run at the workspace level `none`, for tasks that changed no
 files (but for a fix task, whose passing completes the task it fixes, so it's always verified), and
 for an agent that stopped without changing anything since its last failed check (that one falls
-back instead; see [Fixing failed checks](fixes.md)). Orbit compares the files git sees (tracked,
-plus untracked ones that aren't ignored, by size and modification time). Outside a git work tree it
-can't tell, so it verifies. A skipped task still counts as done; the panel shows ⏩ for each step
+back instead; see [Fixing failed checks](fixes.md)). Orbit compares the content of the files git
+sees (tracked, plus untracked ones that aren't ignored), not their sizes and modification times: it
+writes the working tree as a git tree through a temporary copy of the index, leaving the
+repository's own index untouched, and compares the trees' ids. So a file rewritten with the same
+content is no change, while a changed byte, a changed mode, a new file or a deleted one is. Outside
+a git work tree, or when git fails, it can't tell, so it verifies. A skipped task still counts as done; the panel shows ⏩ for each step
 and the conversation says why.
 
 The [step names in lists plan](../plans/00007-bugfix-step-names-in-lists.md) records why step names

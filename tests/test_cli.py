@@ -43,7 +43,7 @@ from orbit.agent import (
     file_names,
     read_planner_depths,
     run_step,
-    workspace_state,
+    write_workspace_tree,
 )
 from orbit.agent.application.ports import UsageSource
 from orbit.agent.domain.ownership import read_only_note
@@ -811,7 +811,7 @@ def test_chat_verifies_tasks_with_the_project_files_steps(
     [session] = launched
     # The checks run as processes; tasks that change no files in the working tree skip them.
     steps = (VerificationStep(name="Lint", command=("ruff", "check")),)
-    assert session.verification == Verification(run_step, workspace_state)
+    assert session.verification == Verification(run_step, write_workspace_tree)
     assert session.agents is not None
     assert session.agents.checks.task_checks == steps
 
@@ -836,7 +836,7 @@ def test_chat_verifies_tasks_with_only_the_task_checks(
     # triggers ask.
     steps = (VerificationStep("A", ("a",)), VerificationStep("B", ("b",)))
     slow = CheckSet("slow", (VerificationStep("C", ("c",), "slow"),))
-    assert session.verification == Verification(run_step, workspace_state)
+    assert session.verification == Verification(run_step, write_workspace_tree)
     assert session.agents is not None
     assert (session.agents.checks.task_checks, session.agents.checks.sets) == (steps, (slow,))
 
@@ -854,7 +854,7 @@ def test_chat_with_only_steps_in_sets_has_no_task_checks(
     assert result.exit_code == 0
     [session] = launched
     slow = CheckSet("slow", (VerificationStep("C", ("c",), "slow"),))
-    assert session.verification == Verification(run_step, workspace_state)
+    assert session.verification == Verification(run_step, write_workspace_tree)
     assert session.agents is not None
     assert (session.agents.checks.task_checks, session.agents.checks.sets) == ((), (slow,))
 
@@ -867,7 +867,7 @@ def test_chat_without_steps_verifies_nothing(
 
     assert result.exit_code == 0
     [session] = launched
-    assert session.verification == Verification(run_step, workspace_state)
+    assert session.verification == Verification(run_step, write_workspace_tree)
     assert session.agents is not None
     assert session.agents.checks.task_checks == ()
 

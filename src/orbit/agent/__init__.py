@@ -188,7 +188,7 @@ from orbit.agent.external.user_config import (
     read_storage,
     read_user_config,
 )
-from orbit.agent.external.workspace import workspace_state
+from orbit.agent.external.workspace import write_workspace_tree
 from orbit.agent.external.workspace_lock import WorkspaceLock
 from orbit.agent.external.workspace_purge import StorePurging, forget_workspace, purge_workspace
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
@@ -374,6 +374,6 @@ __all__ = [
     "top_level",
     "update_config",
     "update_user_config",
-    "workspace_state",
     "write_bundle",
+    "write_workspace_tree",
 ]

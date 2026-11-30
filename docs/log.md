@@ -1,5 +1,9 @@
 # Log
 
+## 2026-11-30
+
+- [Verification steps](verification/steps.md): orbit tells whether a task changed any files by their content rather than sizes and modification times. `write_workspace_tree` (replacing `workspace_state`) writes the working tree as a git tree through a temporary copy of the index, which it removes afterwards, and returns the tree's id; so a file rewritten unchanged or only touched skips verification with `no_changes`, while a changed mode, a new untracked file or a deleted one still counts. The repository's own index is never touched. The git adapter's `git` takes an `env` of variables set over orbit's environment.
+
 ## 2026-11-29
 
 - [The batch view](batches/batch-view.md): batch tests now drive the real `Place` at startup with a batch attach that isn't sent: one that fails to send, and one for the batch session already viewed, each holding the command orbit was started with until a plain workspace is picked, which sends it once. Behaviour is unchanged.

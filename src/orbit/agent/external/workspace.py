@@ -1,44 +1,54 @@
-"""Whether a task changed any files: a fingerprint of the working tree to compare."""
+"""Whether a task changed any files: the working tree's content, as a git tree, to compare."""
 
 import asyncio
-import os
+import shutil
+import tempfile
 from pathlib import Path
 
 from orbit.agent.external.git import GitUnavailable, git
 
-WorkspaceState = frozenset[tuple[str, int, int]]
 
+async def write_workspace_tree(root: Path | str) -> str | None:
+    """Write the files git sees under ``root`` (tracked, plus untracked ones not ignored) as a
+    git tree, through a temporary copy of the index, so the repository's own index is never
+    touched; returns the tree's id, the same for the same content, names and modes.
 
-async def workspace_state(root: Path | str) -> WorkspaceState | None:
-    """The files git sees under ``root`` (tracked, plus untracked ones not ignored), each
-    with its size and modification time; a tracked file that's missing or can't be read
-    has both as -1.
-
-    ``None`` when ``root`` isn't in a git work tree or git can't be run, so the caller
-    can't tell whether anything changed.
+    ``None`` when ``root`` isn't in a git work tree or git can't be run or fails, so the
+    caller can't tell whether anything changed.
     """
     try:
-        result = await git(
-            root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", stderr=False
-        )
+        return await _write_tree(root)
     except GitUnavailable:
         return None
-    if not result.ok:
+
+
+async def _write_tree(root: Path | str) -> str | None:
+    """The id of the tree of ``root``'s working tree, written through a temporary index in a
+    scratch directory removed afterwards; ``None`` when git fails or the index can't be
+    copied."""
+    located = await git(root, "rev-parse", "--git-path", "index", stderr=False)
+    if not located.ok:
         return None
-    paths = {p for p in result.output.decode(errors="surrogateescape").split("\0") if p}
-    return await asyncio.to_thread(_fingerprints, Path(root), paths)
+    with tempfile.TemporaryDirectory(prefix="orbit-index-") as scratch:
+        index = Path(scratch) / "index"
+        # A copy keeps the index's stat cache, so unchanged files aren't hashed again.
+        if not await asyncio.to_thread(_copy_index, Path(root) / located.text, index):
+            return None
+        env = {"GIT_INDEX_FILE": str(index)}
+        added = await git(root, "add", "-A", stderr=False, env=env)
+        if not added.ok:
+            return None
+        written = await git(root, "write-tree", stderr=False, env=env)
+        return written.text if written.ok else None
 
 
-def _fingerprints(root: Path, paths: set[str]) -> WorkspaceState:
-    """Each of ``paths`` under ``root`` with its size and modification time."""
-    return frozenset(_fingerprint(root, path) for path in paths)
-
-
-def _fingerprint(root: Path, path: str) -> tuple[str, int, int]:
-    """``path`` with its size and modification time, not following a symlink; -1 for both
-    when it can't be read, as when it's gone or a directory above it became a file."""
+def _copy_index(source: Path, target: Path) -> bool:
+    """Copy the index ``source`` to ``target``, leaving ``target`` absent when there's no
+    index yet; returns whether it could be read."""
     try:
-        stat = os.lstat(root / path)
+        shutil.copyfile(source, target)
+    except FileNotFoundError:
+        return True
     except OSError:
-        return path, -1, -1
-    return path, stat.st_size, stat.st_mtime_ns
+        return False
+    return True

@@ -61,7 +61,7 @@ from orbit.agent import (
     read_storage,
     run_step,
     top_level,
-    workspace_state,
+    write_workspace_tree,
 )
 from orbit.cli.errors import _configured, _exit_on
 from orbit.cli.runtimes import build_runtimes
@@ -324,7 +324,7 @@ def _open(state: Path) -> SqliteStore:
 def _verification(config: OrbitConfig) -> Verification:
     """What verifies tasks with the task checks the agents hold, run as processes, queuing as
     many fixes as ``config`` sets."""
-    return Verification(run_step, workspace_state, config.fallback_fixes)
+    return Verification(run_step, write_workspace_tree, config.fallback_fixes)
 
 
 def _settings(
