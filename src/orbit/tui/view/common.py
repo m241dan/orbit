@@ -139,8 +139,8 @@ WAITS_FOR_CODER: frozenset[TaskStatus] = frozenset({"pending"})
 """The statuses a task stands at while it waits for a coder: it hasn't started."""
 
 WAITS_FOR_CHECKS: frozenset[TaskStatus] = frozenset({"running", "verifying"})
-"""The statuses a task stands at while its checks wait for a slot: its agent's ``run_check`` as
-it runs, a reviewer's on its review task, or its verification."""
+"""The statuses a task stands at while its checks wait for a slot: its work-lane agent's
+``run_check`` as it runs, or its verification."""
 
 WAITS_FOR_MEMORY = WAITS_FOR_CODER | WAITS_FOR_CHECKS
 """The statuses a task stands at while a run of it waits for free memory: its agent, before it

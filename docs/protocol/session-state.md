@@ -34,9 +34,9 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
   [Taking turns](../tasks/taking-turns.md)); a task run whose next such task waits for one has
   `waiting_for_coder` with `position`, its place in line, 1 next, across every workspace, and
   `busy`, how many coders hold the slots meanwhile. Likewise, at most `max_checks` check runs go
-  at once; a task whose verification or `run_check` waits for one has `waiting_for_checks`, with
-  its `task_id`, its first `position` and `busy`, how many check runs hold the slots; a
-  reviewer's `run_check` is its review task's. `position` and `busy` are null
+  at once; a task whose verification or work-lane agent's `run_check` waits for one, the only
+  check runs of a session's tasks that do, has `waiting_for_checks`, with its `task_id`, its
+  first `position` and `busy`, how many check runs hold the slots. `position` and `busy` are null
   for every other kind, and `free_bytes` and `needed_bytes` for every kind but
   `waiting_for_memory`. The session is `running` while it waits. A review of several tasks' work, such as
   a batch's, is one `review` per task, in task order; a super review reviews no particular task,
