@@ -110,32 +110,45 @@ def test_other_skip_reasons_win_over_having_no_steps() -> None:
 def test_fallback_fixes_follow_the_chain_per_step() -> None:
     attempts = FallbackFixes()
     assert not attempts.exhausted("1", "lint", 1)
-    attempts.record("2", "1", "lint", "t0")
+    attempts.record("2", "1", "lint", "t0", None)
     # The fix carries its chain's count; the task the user queued keeps none.
     assert attempts.exhausted("2", "lint", 1)
     assert not attempts.exhausted("1", "lint", 1)
     # Other steps have their own counts.
     assert not attempts.exhausted("2", "types", 1)
-    attempts.record("3", "2", "types", None)
+    attempts.record("3", "2", "types", "t1", "1")
     assert attempts.exhausted("3", "lint", 1)
     assert attempts.exhausted("3", "types", 1)
     assert not attempts.exhausted("3", "lint", 2)
 
 
-def test_a_fix_targets_its_step_from_the_start_of_the_task_it_fixes() -> None:
-    fixes = FallbackFixes()
-    fixes.record("2", "1", "lint", "t0")
+@pytest.mark.parametrize(
+    ("before", "fixes", "start"),
+    [
+        # The user's own task: its chain starts where it did.
+        ("t0", None, "t0"),
+        (None, None, None),
+        # A fix not recorded here, as after a reset: its own start is mid-chain.
+        ("t1", "0", None),
+    ],
+)
+def test_a_fix_of_an_unrecorded_task_starts_from_its_before_only_if_the_user_queued_it(
+    before: object, fixes: str | None, start: object
+) -> None:
+    fallbacks = FallbackFixes()
+    fallbacks.record("2", "1", "lint", before, fixes)
 
-    assert fixes.find_target("2") == FixTarget("lint", "t0")
-    assert fixes.find_target("1") is None
+    assert fallbacks.find_target("2") == FixTarget("lint", start)
+    assert fallbacks.find_target("1") is None
 
 
-def test_a_fix_of_a_fix_keeps_the_start_of_its_chain() -> None:
-    fixes = FallbackFixes()
-    fixes.record("2", "1", "lint", "t0")
-    fixes.record("3", "2", "types", None)
+@pytest.mark.parametrize("before", ["t1", None])
+def test_a_fix_of_a_recorded_fix_keeps_the_start_of_its_chain(before: object) -> None:
+    fallbacks = FallbackFixes()
+    fallbacks.record("2", "1", "lint", "t0", None)
+    fallbacks.record("3", "2", "types", before, "1")
 
-    assert fixes.find_target("3") == FixTarget("types", "t0")
+    assert fallbacks.find_target("3") == FixTarget("types", "t0")
 
 
 def test_no_fixes_are_allowed_with_a_limit_of_zero() -> None:

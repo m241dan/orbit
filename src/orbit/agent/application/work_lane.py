@@ -906,11 +906,10 @@ class WorkLane:
             settings=failed.task.settings,
             skills=failed.task.skills,
         )
-        start = before if failed.fixes is None else None
 
         def add(board: TaskBoard) -> None:
             fix_id = board.add(fix, fixes=task_id)
-            self._fallbacks.record(fix_id, task_id, step.name, start)
+            self._fallbacks.record(fix_id, task_id, step.name, before, failed.fixes)
             if self._review is not None:
                 self._review.joined(fix_id)
 

@@ -317,14 +317,25 @@ class FallbackFixes:
         """Whether the chain leading to task ``task_id`` has queued ``limit`` fixes for ``step``."""
         return self._made.get(task_id, {}).get(step, 0) >= limit
 
-    def record(self, fix_id: str, task_id: str, step: str, start: object) -> None:
+    def record(
+        self, fix_id: str, task_id: str, step: str, before: object, fixes: str | None
+    ) -> None:
         """Task ``fix_id`` was queued to fix ``step`` after task ``task_id``, which started from
-        the tree ``start``: its chain starts where ``task_id``'s did, if that's a fix recorded
-        here, else at ``start``."""
+        the tree ``before`` and fixes the task ``fixes``, if it's a fix itself. The fix's chain
+        starts where ``task_id``'s did if that's a fix recorded here, at ``before`` if it's the
+        user's own task, and is unknown, ``None``, for a fix not recorded here, as after a
+        reset: its own ``before`` is the middle of its chain."""
         made = self._made.get(task_id, {})
         self._made[fix_id] = {**made, step: made.get(step, 0) + 1}
+        self._targets[fix_id] = FixTarget(step, self._find_start(task_id, before, fixes))
+
+    def _find_start(self, task_id: str, before: object, fixes: str | None) -> object:
+        """The tree the chain of task ``task_id``, which started from ``before`` and fixes
+        ``fixes``, started from; ``None`` when that can't be told."""
         fixed = self._targets.get(task_id)
-        self._targets[fix_id] = FixTarget(step, start if fixed is None else fixed.start)
+        if fixed is not None:
+            return fixed.start
+        return before if fixes is None else None
 
     def find_target(self, task_id: str) -> FixTarget | None:
         """What task ``task_id`` fixes, if it's a fix recorded here."""
