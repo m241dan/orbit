@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
-from orbit.agent.application.ports import Reply, Tool
+from orbit.agent.application.ports import Reply, StepKilled, StepOutcome, StepPassed, Tool
 from orbit.agent.application.task_trace import CHECK_RUNS, FIX_ATTEMPTS, GAVE_UP_EVENT
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Failure, Verifier
@@ -48,8 +48,10 @@ from orbit.agent.domain.tools import (
 from orbit.agent.domain.triggers import trigger_tab
 from orbit.agent.domain.verification import (
     FixTarget,
+    Killed,
     VerificationStep,
     check_reply,
+    describe_kill,
 )
 from orbit.execution.cancelling import cancelling, stop, stop_all
 from orbit.protocol import (
@@ -134,8 +136,9 @@ class AgentRun:
         self._stream_task: asyncio.Task[None] | None = None  # The agent's process, once launched.
         self._inbox: asyncio.Queue[_Claim | Wake] = asyncio.Queue()
         self._checking = asyncio.Lock()  # One verification step at a time.
-        self._checks: set[asyncio.Task[tuple[bool, str]]] = set()  # The agent's, in flight.
+        self._checks: set[asyncio.Task[StepOutcome]] = set()  # The agent's, in flight.
         self._failure: Failure | None = None
+        self._killed: Killed | None = None  # The step killed every time, which failed the task.
         self._failed_state: object = None  # The tree when verification last failed.
         self._agent: Agent | None = None
         self._root = desk.agents.root
@@ -186,7 +189,7 @@ class AgentRun:
             self._drain()
             await self._end_checks()
         status, (reason, detail) = task_ending(
-            self._work.phase, self._failure, self._given_up, self._error
+            self._work.phase, self._killed or self._failure, self._given_up, self._error
         )
         summaries = tuple(self._work.summaries)
         return Outcome(status, self._failure, summaries, reason, detail)
@@ -339,7 +342,7 @@ class AgentRun:
             raise
         _answer(claim, Reply(reply))
 
-    async def _check(self, before: object, request: Span | None) -> Failure | None:
+    async def _check(self, before: object, request: Span | None) -> Failure | Killed | None:
         if self._verifier is None or not self.role.verify:
             return None
         async with self._checking:
@@ -347,7 +350,9 @@ class AgentRun:
                 self._task_id, before, self._root, request, self._fixing
             )
 
-    async def _failed(self, failure: Failure) -> str:
+    async def _failed(self, failure: Failure | Killed) -> str:
+        if isinstance(failure, Killed):
+            return self._end_killed(failure)
         reply = self._work.failed(*failure, can_check=self.role.runs_checks)
         self._failure = failure
         if self._work.phase == "working":
@@ -356,6 +361,13 @@ class AgentRun:
             self._failed_state = await self._verifier.fingerprint(self._root)
             await self._tasks.change_task(self._task_id, self._retry)
         return reply
+
+    def _end_killed(self, killed: Killed) -> str:
+        """The task fails, as ``killed``'s step was killed every time it ran; no fix is asked
+        for, and none queued once it ends."""
+        self._killed = killed
+        self._failure = None
+        return self._work.fail_killed(killed.step)
 
     def _retry(self, board: TaskBoard) -> None:
         """Have the task running again on ``board``, on its next attempt."""
@@ -408,14 +420,16 @@ class AgentRun:
         # Kept until it has ended, not just the call, so the run's end waits for it.
         check.add_done_callback(self._checks.discard)
         try:
-            passed, output = await check
+            outcome = await check
         except asyncio.CancelledError:
             if cancelling():  # The call was cancelled, not the run ended.
                 raise
             return Reply("The run ended before the check finished.", is_error=True)
-        return Reply(check_reply(step, passed, output))
+        if isinstance(outcome, StepKilled):
+            return Reply(describe_kill(step))
+        return Reply(check_reply(step, isinstance(outcome, StepPassed), outcome.output))
 
-    async def _run_one(self, step: VerificationStep, request: Span) -> tuple[bool, str]:
+    async def _run_one(self, step: VerificationStep, request: Span) -> StepOutcome:
         assert self._verifier is not None  # Checks are refused without one.
         async with self._checking:
             return await self._verifier.run_one(step, self._root, self._task_id, request)

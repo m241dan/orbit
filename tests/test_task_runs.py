@@ -15,7 +15,7 @@ from orbit.agent import (
 )
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import StepOutcome, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.domain.agent_task import Limits
@@ -683,7 +683,7 @@ async def test_an_unexpected_error_in_the_work_lane_is_reported() -> None:
 class TimesOutFirst(Steps):
     """A step runner whose first run raises a TimeoutError of its own, then passes."""
 
-    async def __call__(self, step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
         if not self.runs:
             self.runs.append(step.name)
             raise TimeoutError("pipe timed out")

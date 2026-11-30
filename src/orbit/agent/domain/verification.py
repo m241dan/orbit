@@ -375,6 +375,49 @@ def check_reply(step: VerificationStep, passed: bool, output: str) -> str:
     return f"{step.name}: passed" + (f" ({last})" if last else "")
 
 
+KILL_RETRIES = 2
+"""Times a step the system killed runs again, alone, before orbit gives up on it."""
+
+StepReport = StepStatus | Literal["killed"]
+"""How a step stands as its run reports it: as :data:`StepStatus` says, or ``killed``, ended by
+SIGKILL, likely out of memory, which the panel shows as ``failed``."""
+
+
+@dataclass(frozen=True)
+class Killed:
+    """The system killed ``step`` each time it ran, retries included."""
+
+    step: VerificationStep
+
+    @property
+    def reason(self) -> str:
+        """Why the task it verified failed, in a line."""
+        return describe_kill(self.step)
+
+
+def describe_kill(step: VerificationStep) -> str:
+    """The line saying ``step`` was killed, likely out of memory."""
+    return f"{step.name} was killed, likely out of memory"
+
+
+def describe_retry(step: VerificationStep, retry: int) -> str:
+    """The note that ``step`` was killed and runs again, as retry ``retry`` of
+    :data:`KILL_RETRIES`, once no other check runs."""
+    return (
+        f"{describe_kill(step)}; it runs again once no other check runs"
+        f" (retry {retry} of {KILL_RETRIES})."
+    )
+
+
+def show_status(report: StepReport) -> StepStatus:
+    """The status the panel shows for a step reported as ``report``: a killed step failed."""
+    match report:
+        case "killed":
+            return "failed"
+        case _:
+            return report
+
+
 FIX_INSTRUCTIONS = (
     "Find and fix the cause so the command passes, leaving the check as strong as it was: the"
     " same thresholds, the same tests, the same code under coverage."

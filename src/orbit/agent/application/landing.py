@@ -8,6 +8,7 @@ from orbit.agent.application.ports import CoderTree, Merge
 from orbit.agent.application.task_trace import MERGE_CONFLICT_EVENT, MERGE_RESULT
 from orbit.agent.application.verifier import Failure, Verifier
 from orbit.agent.domain.merge_holds import stacked_commits
+from orbit.agent.domain.verification import Killed
 from orbit.execution.cancelling import waited_out
 from orbit.protocol import MergeResult, TaskMerged
 from orbit.tracing import current_span
@@ -22,7 +23,8 @@ PublishMerge = Callable[[TaskMerged], Awaitable[None]]
 @dataclass(frozen=True)
 class Landing:
     """What landing a task's work came to: the commit it made, if any, and the ``result`` of
-    merging it, or why the work failed verification after being rebased onto a moved base.
+    merging it, or why the work failed verification after being rebased onto a moved base: a
+    step's failure, or the step the system killed every time it ran.
     Only a ``merged`` commit is on the base. ``detail`` says why the work didn't merge, as the
     tree told. ``stacked`` is, for each piece of work stacked beneath it, in order, the last
     commit it landed with, if it merged, as its commits' subjects find it after any rebase: none
@@ -31,7 +33,7 @@ class Landing:
 
     commit: str | None = None
     result: MergeResult | None = None
-    failure: Failure | None = None
+    failure: Failure | Killed | None = None
     stacked: tuple[str | None, ...] = ()
     detail: str = ""
 
@@ -161,7 +163,7 @@ class Lander:
             return ()
         return stacked_commits(await self._tree.list_commits(stack.base, head), stack.pieces)
 
-    async def _integrate(self, task_id: str, root: str) -> Merge | Failure:
+    async def _integrate(self, task_id: str, root: str) -> Merge | Failure | Killed:
         """Merge the tree's work, rechecking it after each of at most MAX_REBASES rebases;
         the first recheck that fails is returned instead."""
         merge = await self._tree.integrate()
@@ -178,7 +180,7 @@ class Lander:
             )
         return merge
 
-    async def _recheck(self, task_id: str, root: str) -> Failure | None:
+    async def _recheck(self, task_id: str, root: str) -> Failure | Killed | None:
         if self._verifier is None:
             return None
         return await self._verifier.check(task_id, None, root)

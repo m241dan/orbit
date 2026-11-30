@@ -19,9 +19,22 @@ from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import CoderTree, Publish, StepRunner, TreeFailed
 from orbit.agent.application.snapshots import snapshot_of
 from orbit.agent.application.startup_trace import StartupTracing, fix_added
-from orbit.agent.application.verifier import Failure, Verification, first_failure, record_result
+from orbit.agent.application.verifier import (
+    Failure,
+    Verification,
+    convert_to_failure,
+    first_failure,
+    record_result,
+    retry_kills,
+)
 from orbit.agent.domain.checks import setup_step
-from orbit.agent.domain.verification import StepProgress, VerificationStep, trim_output
+from orbit.agent.domain.verification import (
+    StepProgress,
+    StepReport,
+    VerificationStep,
+    show_status,
+    trim_output,
+)
 from orbit.protocol import (
     GIT_FAILED,
     STARTUP_TASK,
@@ -32,7 +45,6 @@ from orbit.protocol import (
     Notice,
     RunningAgent,
     StartupChecked,
-    StepStatus,
     VerificationChanged,
 )
 from orbit.tracing import current_span
@@ -188,18 +200,22 @@ class StartupCheck:
             failure = await self._set_up(root)
             if failure is not None:
                 return failure
-            return await first_failure(self._steps, self._runner(), root, self._set)
+            return convert_to_failure(
+                await first_failure(self._steps, self._runner(), root, self._set)
+            )
 
     async def _set_up(self, root: str) -> Failure | None:
         """Run the tree's setup at ``root``, if it has one; returns its failure."""
         setup = self._tree.setup if self._tree else None
         if setup is None:
             return None
-        return await first_failure((setup_step(setup),), self._runner(), root)
+        return convert_to_failure(await first_failure((setup_step(setup),), self._runner(), root))
 
     def _runner(self) -> StepRunner:
-        """What runs a step: timing it as a child of the run's span."""
-        return self.tracing.steps(self._verification.run_step)
+        """What runs a step: timing it as a child of the run's span, and running it again if
+        the system killed it."""
+        traced = self.tracing.steps(self._verification.run_step)
+        return retry_kills(traced, self._seat.alone, self._publish)
 
     async def _report(self, failure: Failure | None) -> None:
         """Publish how the check came out, having the step that failed first fixed, as
@@ -225,8 +241,8 @@ class StartupCheck:
             self._progress = cancelled
             await self._show()
 
-    async def _set(self, number: int, status: StepStatus) -> None:
-        self._progress = self._progress.set(number, status)
+    async def _set(self, number: int, status: StepReport) -> None:
+        self._progress = self._progress.set(number, show_status(status))
         await self._show()
 
     async def _show(self) -> None:

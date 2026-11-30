@@ -12,12 +12,23 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.agent_trace import STEP_SPAN
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
-from orbit.agent.application.ports import StepRunner, TreeFailed
+from orbit.agent.application.ports import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepRunner,
+    TreeFailed,
+)
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite, cancelled_note
 from orbit.agent.application.set_trace import SET_SPAN, SetTracing
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.triggers import SetOutcome
-from orbit.agent.domain.verification import CheckSet, VerificationStep, set_failed_note
+from orbit.agent.domain.verification import (
+    CheckSet,
+    VerificationStep,
+    describe_retry,
+    set_failed_note,
+)
 from orbit.protocol import (
     GIT_FAILED,
     AgentExited,
@@ -152,8 +163,8 @@ async def test_a_failing_reporting_set_adds_its_notice_and_keeps_its_failure() -
 async def test_a_failing_run_shows_its_steps_trimmed_output_in_the_panel_before_its_notice() -> (
     None
 ):
-    async def survived(step: VerificationStep, root: str) -> tuple[bool, str]:
-        return False, "\n  3 mutants survived  \n"
+    async def survived(step: VerificationStep, root: str) -> StepOutcome:
+        return StepFailed("\n  3 mutants survived  \n")
 
     runs = Runs(survived)
     runs.runs.run("slow", "slow")
@@ -166,6 +177,17 @@ async def test_a_failing_run_shows_its_steps_trimmed_output_in_the_panel_before_
         AgentExited(agent_id="set-slow", reason="finished"),
     ]
     assert runs.runs.panel == failed
+
+
+async def test_a_step_killed_every_time_fails_the_run_saying_so() -> None:
+    killed = StepKilled("Killed")
+    runs = Runs(Steps(killed, killed, killed))
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    reason = "Mutation tests was killed, likely out of memory"
+    assert Notice(message=set_failed_note("slow", MUTATION.name, reason)) in runs.events
+    assert Notice(message=describe_retry(MUTATION, 2)) in runs.events
 
 
 async def test_a_holding_sets_failing_run_shows_its_output_in_the_panel() -> None:
@@ -541,8 +563,8 @@ async def test_a_released_run_publishes_no_more_progress_and_its_output_in_its_n
 
 
 async def test_a_run_failing_while_it_shows_keeps_its_output_in_its_notice_once_released() -> None:
-    async def survived(step: VerificationStep, root: str) -> tuple[bool, str]:
-        return False, "3 mutants survived"
+    async def survived(step: VerificationStep, root: str) -> StepOutcome:
+        return StepFailed("3 mutants survived")
 
     runs = Runs(survived)
     runs.runs.run("slow", "slow")
@@ -632,7 +654,7 @@ class SlotWatch:
         self.slots = slots
         self.taken: list[int] = []
 
-    async def __call__(self, step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
         self.taken.append(self.slots.taken)
         return await self.steps(step, root)
 

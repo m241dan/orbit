@@ -2,6 +2,7 @@
 
 import time
 from collections.abc import Awaitable, Callable, Iterable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import TypeVar
 
@@ -11,6 +12,10 @@ from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
     Publish,
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
     StepRunner,
     Workspace,
 )
@@ -21,23 +26,27 @@ from orbit.agent.application.task_trace import (
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.verification import (
+    KILL_RETRIES,
     MAX_FALLBACK_FIXES,
     FixOfStep,
     FixOfUnknownStep,
     FixState,
     FixTarget,
+    Killed,
     NotAFix,
     StepProgress,
+    StepReport,
     VerificationStep,
+    describe_retry,
     find_comparable_trees,
     is_picking_by_changes,
     may_change_files,
     pick_steps,
+    show_status,
     skip_reason,
 )
 from orbit.protocol import (
     Notice,
-    StepStatus,
     TaskSpec,
     VerificationChanged,
     VerificationFinished,
@@ -58,8 +67,12 @@ def _unwatched() -> None:
 Failure = tuple[VerificationStep, str]
 """The step that failed and its output."""
 
-OnStep = Callable[[int, StepStatus], Awaitable[None]]
-"""Told a step's number and its new status: ``running``, then ``passed`` or ``failed``."""
+OnStep = Callable[[int, StepReport], Awaitable[None]]
+"""Told a step's number and its new status: ``running``, then ``passed``, ``failed`` or
+``killed``."""
+
+Alone = Callable[[], AbstractAsyncContextManager[None]]
+"""Runs a block of a check run holding a slot once no other check run holds one."""
 
 TaskChecks = Callable[[], tuple[VerificationStep, ...]]
 """The task checks configured now, as their owner, the desk's agents, holds them."""
@@ -70,18 +83,63 @@ async def first_failure(
     run_step: StepRunner,
     root: str,
     on_step: OnStep | None = None,
-) -> Failure | None:
-    """Run ``steps`` in order at ``root`` through ``run_step`` until one fails; returns that
-    failure. ``on_step``, if given, hears of each step's progress."""
+) -> Failure | Killed | None:
+    """Run ``steps`` in order at ``root`` through ``run_step`` until one fails or is killed;
+    returns that failure, or that it was killed. ``on_step``, if given, hears of each step's
+    progress."""
     for number, step in enumerate(steps):
         if on_step is not None:
             await on_step(number, "running")
-        passed, output = await run_step(step, root)
+        outcome = await run_step(step, root)
         if on_step is not None:
-            await on_step(number, "passed" if passed else "failed")
-        if not passed:
-            return step, output
+            await on_step(number, _report(outcome))
+        if not isinstance(outcome, StepPassed):
+            return _classify_unpassed(step, outcome)
     return None
+
+
+def _report(outcome: StepOutcome) -> StepReport:
+    """How a step that came out as ``outcome`` stands."""
+    if isinstance(outcome, StepPassed):
+        return "passed"
+    return "killed" if isinstance(outcome, StepKilled) else "failed"
+
+
+def _classify_unpassed(
+    step: VerificationStep, outcome: StepFailed | StepKilled
+) -> Failure | Killed:
+    """``step``'s failure with its output, or that it was killed, as ``outcome`` says."""
+    if isinstance(outcome, StepKilled):
+        return Killed(step)
+    return step, outcome.output
+
+
+def convert_to_failure(found: Failure | Killed | None) -> Failure | None:
+    """``found`` as a failure: a step killed fails with the line saying so."""
+    if isinstance(found, Killed):
+        return found.step, found.reason
+    return found
+
+
+def retry_kills(run_step: StepRunner, alone: Alone, publish: Publish) -> StepRunner:
+    """``run_step``, running a step the system killed again, up to :data:`KILL_RETRIES` times,
+    each once no other check run holds a slot, as ``alone`` waits, noting each retry with
+    ``publish``; a step killed every time comes out killed."""
+
+    async def rerun(
+        step: VerificationStep, root: str, outcome: StepOutcome, retry: int
+    ) -> StepOutcome:
+        if not isinstance(outcome, StepKilled) or retry > KILL_RETRIES:
+            return outcome
+        await publish(Notice(message=describe_retry(step, retry)))
+        async with alone():
+            again = await run_step(step, root)
+        return await rerun(step, root, again, retry + 1)
+
+    async def run(step: VerificationStep, root: str) -> StepOutcome:
+        return await rerun(step, root, await run_step(step, root), 1)
+
+    return run
 
 
 @dataclass(frozen=True)
@@ -176,14 +234,15 @@ class Verifier:
         root: str,
         request: Span | None = None,
         fixing: FixTarget | None = None,
-    ) -> Failure | None:
+    ) -> Failure | Killed | None:
         """Verify task ``task_id`` at ``root``, unless there's nothing to verify; returns the
         first failure.
 
         ``before`` is what :meth:`state_before` returned when the task started, ``request``
         the span of the agent's call it's verified for, if any, and ``fixing`` what the task
         fixes, if it's a fix whose target is known: a fix without one runs every step, and a
-        task that's no fix ignores it.
+        task that's no fix ignores it. A step the system killed runs again, as
+        :func:`retry_kills` says; killed every time, it's returned as killed.
         """
         state = self._board.get(task_id)
         configured = self._checks()
@@ -225,18 +284,20 @@ class Verifier:
 
     async def run_one(
         self, step: VerificationStep, root: str, asker: str, request: Span | None = None
-    ) -> tuple[bool, str]:
+    ) -> StepOutcome:
         """Run ``step`` at ``root`` on its own, as the agent working on task ``asker`` asked, in
         the call whose span is ``request``, if any, holding a check run's slot for that task;
-        returns its result."""
+        returns how it came out, run again if the system killed it, as :func:`retry_kills`
+        says."""
         async with self.seat.hold(asker):
             return await self._tidily(self._runner(request)(step, root))
 
     def _runner(self, request: Span | None) -> StepRunner:
         """What runs a step: timing it as a child of ``request``, the span of the agent's call
-        it runs for, if there is one."""
+        it runs for, if there is one, and running it again if the system killed it."""
         run_step = self.verification.run_step
-        return run_step if request is None else traced_steps(self.telemetry, request, run_step)
+        traced = run_step if request is None else traced_steps(self.telemetry, request, run_step)
+        return retry_kills(traced, self.seat.alone, self._publish)
 
     async def _tidily(self, checks: Awaitable[T]) -> T:
         """Run ``checks`` in the coder's tree, then have git ignore files they created."""
@@ -278,16 +339,16 @@ class Verifier:
 
     async def _verify(
         self, task_id: str, steps: tuple[VerificationStep, ...], root: str, run_step: StepRunner
-    ) -> Failure | None:
+    ) -> Failure | Killed | None:
         """Run ``steps`` at ``root`` after task ``task_id`` through ``run_step``, reporting this
-        run's progress over them; returns the first failure."""
+        run's progress over them; returns the first failure, or the step killed."""
 
         started = time.monotonic()
         progress = _pending(steps)
 
-        async def on_step(number: int, status: StepStatus) -> None:
+        async def on_step(number: int, status: StepReport) -> None:
             nonlocal started, progress
-            progress = progress.set(number, status)
+            progress = progress.set(number, show_status(status))
             self._progress = progress
             await self.publish_steps()
             if status == "running":
@@ -329,7 +390,7 @@ def _pending(steps: Iterable[VerificationStep]) -> StepProgress:
     return StepProgress.of(step.name for step in steps)
 
 
-def _record_step(name: str, result: StepStatus, started: float) -> None:
+def _record_step(name: str, result: StepReport, started: float) -> None:
     """Record on the current span that the step ``name``, run since ``started``, ended as
     ``result``."""
     duration_ms = (time.monotonic() - started) * 1000
@@ -337,10 +398,13 @@ def _record_step(name: str, result: StepStatus, started: float) -> None:
     current_span().event(VERIFY_STEP_EVENT, attributes)
 
 
-def record_result(failure: Failure | None) -> None:
-    """Record on the current span whether verification passed, or the step that failed."""
+def record_result(failure: Failure | Killed | None) -> None:
+    """Record on the current span whether verification passed, or the step that failed or was
+    killed."""
     if failure is None:
         current_span().set_attributes({VERIFY_RESULT: "passed"})
         return
-    step, _ = failure
-    current_span().set_attributes({VERIFY_RESULT: "failed", VERIFY_FAILED_STEP: step.name})
+    step, result = (
+        (failure.step, "killed") if isinstance(failure, Killed) else (failure[0], "failed")
+    )
+    current_span().set_attributes({VERIFY_RESULT: result, VERIFY_FAILED_STEP: step.name})

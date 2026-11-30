@@ -44,8 +44,35 @@ from orbit.protocol.batches import BatchSummary
 Publish = Callable[[Event], Awaitable[None]]
 """Publishes an event to the frontend."""
 
-StepRunner = Callable[[VerificationStep, str], Awaitable[tuple[bool, str]]]
-"""Runs a verification step in a directory; returns whether it passed and its output."""
+
+@dataclass(frozen=True)
+class StepPassed:
+    """A verification step exited 0, printing ``output``."""
+
+    output: str
+
+
+@dataclass(frozen=True)
+class StepFailed:
+    """A verification step failed, printing ``output``, or a line saying why when it printed
+    nothing or couldn't start."""
+
+    output: str
+
+
+@dataclass(frozen=True)
+class StepKilled:
+    """A verification step was ended by SIGKILL, whoever sent it, likely the OOM killer, having
+    printed ``output``: the machine's failure, not the code's."""
+
+    output: str
+
+
+StepOutcome = StepPassed | StepFailed | StepKilled
+"""How a verification step's run came out."""
+
+StepRunner = Callable[[VerificationStep, str], Awaitable[StepOutcome]]
+"""Runs a verification step in a directory; returns how it came out."""
 
 FileNames = Callable[[str], Collection[str]]
 """The names of the files in a directory; none when it can't be read, such as when it doesn't

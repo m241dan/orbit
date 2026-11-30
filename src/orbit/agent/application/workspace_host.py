@@ -51,6 +51,8 @@ from orbit.agent.application.ports import (
     Fallback,
     RepositoryLock,
     SessionStore,
+    StepFailed,
+    StepOutcome,
     UsageLedger,
 )
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
@@ -176,9 +178,9 @@ NO_STEP_RUNNER = "This orbit was given no way to run verification steps."
 """The output of a step run by a host given no verification, which starts with no steps."""
 
 
-async def _run_no_step(step: VerificationStep, root: str) -> tuple[bool, str]:
+async def _run_no_step(step: VerificationStep, root: str) -> StepOutcome:
     """Fail ``step``, run at ``root``, as a host given no verification can run no step."""
-    return False, NO_STEP_RUNNER
+    return StepFailed(NO_STEP_RUNNER)
 
 
 _NO_VERIFICATION = Verification(_run_no_step)

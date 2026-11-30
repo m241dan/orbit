@@ -6,6 +6,7 @@ released."""
 import asyncio
 
 from orbit.agent import VerificationStep, WorkspaceHost
+from orbit.agent.application.ports import StepOutcome, StepPassed
 from orbit.agent.application.startup_check import CANCELLED_NOTE
 from orbit.agent.domain.checks import word_steps_changed
 from orbit.agent.domain.merge_holds import Hold
@@ -83,13 +84,13 @@ class HeldAtStartup(Steps):
         super().__init__()
         self.held = asyncio.Event()
 
-    async def __call__(self, step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
         first = root.startswith(SNAPSHOT) and not self.held.is_set()
         self.runs.append(step.name)
         if first:
             self.held.set()
             await asyncio.Event().wait()
-        return True, "all good"
+        return StepPassed("all good")
 
 
 async def test_a_startup_check_running_as_the_steps_change_runs_again_over_the_new_ones() -> None:

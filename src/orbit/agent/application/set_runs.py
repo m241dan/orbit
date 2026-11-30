@@ -33,13 +33,21 @@ from orbit.agent.application.ports import CoderTree, Publish, StepRunner, TreeFa
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.snapshots import snapshot_of
 from orbit.agent.application.startup_check import ROLE
-from orbit.agent.application.verifier import Failure, first_failure, record_result
+from orbit.agent.application.verifier import (
+    Failure,
+    convert_to_failure,
+    first_failure,
+    record_result,
+    retry_kills,
+)
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
     StepProgress,
+    StepReport,
     set_failed_note,
+    show_status,
     trim_output,
 )
 from orbit.protocol import (
@@ -51,7 +59,6 @@ from orbit.protocol import (
     ErrorOccurred,
     Notice,
     RunningAgent,
-    StepStatus,
     VerificationChanged,
 )
 from orbit.tracing import current_span
@@ -251,14 +258,21 @@ class SetRun:
     async def _verify(self, check_set: CheckSet, root: str) -> Failure | None:
         """Set up ``root`` with the tree's setup, if it has one, then run ``check_set``'s steps
         there, holding a check run's slot throughout; returns the first failure."""
-        runner = self._tracing.steps(self._site.run_step)
+        seat = self._site.seat
+        runner = retry_kills(
+            self._tracing.steps(self._site.run_step), seat.alone, self._site.publish
+        )
         setup = self._site.tree.setup
-        async with self._site.seat.hold():
+        async with seat.hold():
             if setup is not None:
-                failure = await first_failure((setup_step(setup),), runner, root)
+                failure = convert_to_failure(
+                    await first_failure((setup_step(setup),), runner, root)
+                )
                 if failure is not None:
                     return failure
-            return await first_failure(check_set.steps, runner, root, self._set_step)
+            return convert_to_failure(
+                await first_failure(check_set.steps, runner, root, self._set_step)
+            )
 
     async def _report(self, result: SetResult) -> None:
         """Keep how the run came out, as ``result`` says, and tell of it: a failure's output in
@@ -295,8 +309,8 @@ class SetRun:
             self._progress = cancelled
             await self._show()
 
-    async def _set_step(self, number: int, status: StepStatus) -> None:
-        self._progress = self._progress.set(number, status)
+    async def _set_step(self, number: int, status: StepReport) -> None:
+        self._progress = self._progress.set(number, show_status(status))
         await self._show()
 
     async def _show(self) -> None:

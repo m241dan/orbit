@@ -1,7 +1,9 @@
 """Verification steps as processes: how to run one."""
 
 import os
+import signal
 
+from orbit.agent.application.ports import StepFailed, StepKilled, StepOutcome, StepPassed
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.processes import run_process, start_failure
 
@@ -10,14 +12,16 @@ from orbit.agent.external.processes import run_process, start_failure
 STEP_ENV = {"NO_COLOR": "1"}
 
 
-async def run_step(step: VerificationStep, root: str) -> tuple[bool, str]:
-    """Run ``step`` in ``root``; returns whether it passed and its combined stdout and stderr,
-    or a line saying so when it failed without any."""
+async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+    """Run ``step`` in ``root``; returns how it came out with its combined stdout and stderr,
+    or a line saying so when it failed without any: killed when SIGKILL ended it, whoever sent
+    it."""
     try:
         returncode, output = await run_process(step.command, root, env={**os.environ, **STEP_ENV})
     except OSError as error:
-        return False, start_failure(step.command, root, error)
+        return StepFailed(start_failure(step.command, root, error))
     text = output.decode(errors="replace")
-    if returncode != 0 and not text.strip():
-        text = f"No output; exit status {returncode}."
-    return returncode == 0, text
+    if returncode == 0:
+        return StepPassed(text)
+    shown = text if text.strip() else f"No output; exit status {returncode}."
+    return StepKilled(shown) if returncode == -signal.SIGKILL else StepFailed(shown)

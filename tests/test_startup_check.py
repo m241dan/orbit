@@ -9,7 +9,7 @@ import pytest
 from orbit.agent import HostParts, Setup, Verification, VerificationStep, WorkspaceHost
 from orbit.agent.application import triggers as triggers_module
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import StepOutcome, StepPassed, TreeFailed
 from orbit.agent.application.startup_check import CANCELLED_NOTE, CheckSite, StartupCheck
 from orbit.agent.domain.verification import startup_fix_prompt
 from orbit.protocol import (
@@ -309,10 +309,10 @@ async def test_a_snapshot_git_cannot_make_is_reported() -> None:
 async def test_tasks_run_while_it_does_and_take_the_panel_over() -> None:
     gate = asyncio.Event()
 
-    async def runner(step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def runner(step: VerificationStep, root: str) -> StepOutcome:
         if root == SNAPSHOT:  # Only the startup check waits.
             await gate.wait()
-        return True, "ok"
+        return StepPassed("ok")
 
     tree = FakeTree()
     session, _, _ = session_for(
@@ -369,7 +369,7 @@ class SlotWatch:
         self.slots = slots
         self.taken: list[int] = []
 
-    async def __call__(self, step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
         self.taken.append(self.slots.taken)
         return await self.steps(step, root)
 

@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/domain/board.py
   - src/orbit/agent/domain/endings.py
   - src/orbit/agent/application/work_lane.py
+  - src/orbit/agent/application/agent_run.py
 ---
 
 # Fixing failed checks
@@ -16,6 +17,11 @@ Failures go back to the same agent, which keeps the context of what it just did:
 `complete_task` quotes the start and end of the failing step's output and asks it to fix the cause
 without weakening the check (see [How an agent runs a task](../tasks/agents.md)), and its row shows
 `fix 1/5`, `fix 2/5`, ….
+
+A step the system killed, as the OOM killer does, isn't a failure of the code: it isn't sent to
+the agent, but runs again, up to twice, once no other check runs; killed every time, the task
+fails with `<step> was killed, likely out of memory` and no fix task is queued (see
+[Verification steps](steps.md#steps-the-system-killed)).
 
 ## Falling back
 

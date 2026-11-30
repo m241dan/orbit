@@ -6,7 +6,7 @@ ran out.
 """
 
 from orbit.agent.domain.agent_task import Phase
-from orbit.agent.domain.verification import VerificationStep, failure_reason
+from orbit.agent.domain.verification import Killed, VerificationStep, failure_reason
 from orbit.protocol import AGENT_FAILED, TIMED_OUT, TaskStatus, extract_title
 
 Ending = tuple[str, str]
@@ -96,17 +96,25 @@ def run_ending(status: TaskStatus, phase: Phase, given_up: str, failed: str | No
 
 def task_ending(
     phase: Phase,
-    failure: tuple[VerificationStep, str] | None,
+    failure: tuple[VerificationStep, str] | Killed | None,
     given_up: str,
     failed: str | None,
 ) -> tuple[TaskStatus, Ending]:
     """The status a task ends as when its agent's run leaves its work in ``phase``, and why: the
-    step that last ``failure`` if it fell back for one, or else how the run ended, the agent
-    ``given_up`` for that reason or with the error message ``failed``."""
+    step that last ``failure`` if it fell back for one, or was killed every time it ran, or else
+    how the run ended, the agent ``given_up`` for that reason or with the error message
+    ``failed``."""
     status = STATUSES[phase]
     if status == "unverified" and failure is not None:
-        return status, failure_reason(*failure)
+        return status, _explain_failure(failure)
     return status, run_ending(status, phase, given_up, failed)
+
+
+def _explain_failure(failure: tuple[VerificationStep, str] | Killed) -> Ending:
+    """Why a task ended unverified for ``failure``: a step failed, or was killed."""
+    if isinstance(failure, Killed):
+        return failure.reason, ""
+    return failure_reason(*failure)
 
 
 def _headed(heading: str, text: str) -> str:

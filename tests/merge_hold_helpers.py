@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from orbit.agent import VerificationStep, WorkspaceHost
 from orbit.agent.application.merge_holds import MergeHolds
-from orbit.agent.application.ports import Merge
+from orbit.agent.application.ports import Merge, StepOutcome
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.domain.verification import CheckSet
 from orbit.protocol import REVIEWER, Event, Notice, TaskMerged, TaskState, TurnEndReason
@@ -22,6 +22,7 @@ from tests.agent_fakes import (
     greeting_only,
     holds_of,
     sets_of,
+    step_outcome,
 )
 
 STRESS = CheckSet(
@@ -46,14 +47,14 @@ class SetSteps:
             gate.set()
         self.runs: list[str] = []
 
-    async def __call__(self, step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
         if step.set is None:
             passed = self.task_results.pop(0) if self.task_results else True
-            return passed, "ok" if passed else "lint failed"
+            return step_outcome(passed, "ok" if passed else "lint failed")
         self.runs.append(step.set)
         await self.gates[step.set].wait()
         passed = self.results[step.set].pop(0)
-        return passed, "all good" if passed else FAILED
+        return step_outcome(passed, "all good" if passed else FAILED)
 
 
 class LandingTree(FakeTree):

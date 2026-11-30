@@ -13,6 +13,7 @@ from typing import Any
 from orbit.agent import ControlPlane, HostParts, PlaneParts, Verification, WorkspaceHost
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.ports import StepOutcome, StepPassed
 from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep
@@ -197,7 +198,7 @@ async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memo
         lambda: host.check_slots, "a", lambda: host.saved_session.id, lambda: host.memory_gate
     )
 
-    async def check() -> tuple[bool, str]:
+    async def check() -> StepOutcome:
         async with seat.hold("review-1"):
             return await steps(STEP, "/src/a")
 
@@ -211,7 +212,7 @@ async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memo
     assert host.activity.waiting_for_memory == (MemoryWait("review-1", LOW, 2 * GB),)
     memory.free = 3 * GB
     clock.move(timedelta(seconds=5))
-    assert (await asyncio.wait_for(reviewing, 5))[0] is True
+    assert isinstance(await asyncio.wait_for(reviewing, 5), StepPassed)
     assert steps.runs == [STEP.name]
     assert started.count == 0
     await plane.close()

@@ -69,6 +69,7 @@ from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop
 from orbit.agent.domain.verification import (
     CheckSet,
     FallbackFixes,
+    Killed,
     failure_reason,
     fix_prompt,
 )
@@ -669,8 +670,7 @@ class WorkLane:
             tree, lambda: self._merge(task_id, lander, message, root)
         )
         if landing.failure is not None:
-            reason, detail = failure_reason(*landing.failure, rebased=True)
-            return Outcome("unverified", landing.failure, reason=reason, detail=detail)
+            return _fail_rebased(landing.failure)
         self._landed_fix(state, landing)
         return outcome
 
@@ -954,8 +954,17 @@ def _unmerged(landing: Landing) -> tuple[MergeResult, str]:
     if landing.failure is None:
         assert landing.result is not None  # A landing that didn't fail its recheck merged.
         return landing.result, landing.detail
-    reason, _ = failure_reason(*landing.failure, rebased=True)
-    return "rebased", reason
+    return "rebased", _fail_rebased(landing.failure).reason
+
+
+def _fail_rebased(failure: Failure | Killed) -> Outcome:
+    """How a task whose work failed its recheck after a rebase, with ``failure``, ends: a
+    step's failure falls back to a fix, while a step the system killed every time fails the
+    task with no fix."""
+    if isinstance(failure, Killed):
+        return Outcome("unverified", reason=failure.reason)
+    reason, detail = failure_reason(*failure, rebased=True)
+    return Outcome("unverified", failure, reason=reason, detail=detail)
 
 
 def _message(state: TaskState, outcome: Outcome) -> str:

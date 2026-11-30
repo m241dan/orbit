@@ -11,6 +11,7 @@ from typing import Literal
 
 from orbit.agent.domain.verification import (
     VerificationStep,
+    describe_kill,
     fix_prompt,
     step_list,
 )
@@ -21,7 +22,8 @@ Phase = Literal["assigned", "working", "verifying", "done", "fallback", "gave_up
 
 ``assigned``: started, hasn't asked for the task yet. ``working``: has it. ``verifying``: claimed
 it's done, and the checks are running. ``done``: the checks passed. ``fallback``: they failed with
-no fixes left to ask of this agent, so another one takes over. ``gave_up``: the agent said it can't.
+no fixes left to ask of this agent, so another one takes over, or a step was killed every time it
+ran, which fails the task. ``gave_up``: the agent said it can't.
 """
 
 FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up"})
@@ -141,6 +143,12 @@ class AgentTask:
             f"{fix_prompt(step, output)}\n\n{then} call complete_task again."
             f" (Fix {self.attempt} of {self.limits.max_attempts}.)"
         )
+
+    def fail_killed(self, step: VerificationStep) -> str:
+        """The checks' ``step`` was killed every time it ran: the machine's failure, not the
+        work's, so no fix is asked for and the task fails."""
+        self.phase = "fallback"
+        return f"{describe_kill(step)}; the task is marked failed and your work is kept. {STOP}"
 
     def exited(self) -> bool:
         """The agent's process ended; returns whether its work should now be verified."""

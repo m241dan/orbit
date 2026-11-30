@@ -14,6 +14,7 @@ from orbit.agent import (
 )
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner import PlannerChat
+from orbit.agent.application.ports import StepFailed
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
@@ -280,7 +281,7 @@ async def test_a_host_given_no_verification_has_no_steps_and_fails_a_step_it_is_
     host = WorkspaceHost()
     snapshot = await anext(payloads(host))
     assert isinstance(snapshot, Snapshot) and snapshot.steps == ()
-    assert await host.verification.run_step(STEP, "/work") == (False, NO_STEP_RUNNER)
+    assert await host.verification.run_step(STEP, "/work") == StepFailed(NO_STEP_RUNNER)
 
 
 async def test_session_notes_its_workspace_at_startup() -> None:

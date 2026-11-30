@@ -31,6 +31,22 @@ in line first, and the task shows `⏳ waiting for checks: 2nd in line` (see
 [Taking turns](../tasks/taking-turns.md)); the steps, their order and stopping at the first
 failure are unchanged once it runs.
 
+## Steps the system killed
+
+A step ended by SIGKILL is the machine's failure, not the code's: most likely the OOM killer took
+it (see [The server settings](../serving/server-settings.md)), though orbit can't tell that from
+any other sender, so every SIGKILL counts, including one you send. Its output isn't sent to the
+agent and no fix is asked for. The conversation says `Unit tests was killed, likely out of
+memory; it runs again once no other check runs (retry 1 of 2).`, and the run, keeping its own
+slot, waits until no other check run holds one, letting none start meanwhile, then runs that step
+again; the steps before it aren't run again. A retry that passes or fails as usual carries on as
+any step does. After 2 retries that are also killed, a task's verification ends the task as
+failed (❗) with the reason `Unit tests was killed, likely out of memory`, keeping its work as a
+failed task's is, with no fix task (see [Fixing failed checks](fixes.md)); an agent's
+`run_check` gets that line as the step's result, and the startup check and a set's run report it
+as their failure. Cancelling the task while it waits to run again stops it, as other waits do.
+The panel shows a killed step ❌, and telemetry records `killed` as the step's result.
+
 ## The format
 
 The steps come from the project's `.orbit/config.toml`, one `[[verification.steps]]` table each, run

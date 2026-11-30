@@ -3,7 +3,7 @@ place in line belonging to a member of a group, and seats that take them for one
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
 
@@ -27,16 +27,26 @@ class _Place:
         return self.group == group and member in (None, self.member)
 
 
+def _refuse(places: list[_Place]) -> None:
+    """End the waits of ``places`` still waiting, without what they waited for."""
+    for place in places:
+        if not place.granted.done():
+            place.granted.set_result(False)
+
+
 class Slots:
     """``limit`` slots, or as many as asked for if it's 0, taken first come, first served: one
-    asked for while every slot is taken, or while others wait, waits in line behind them.
-    ``changed`` is called whenever the line changes, so positions in it may have."""
+    asked for while every slot is taken, or while others wait, waits in line behind them, as
+    it does while a holder waits to run alone or runs alone. ``changed`` is called whenever the
+    line changes, so positions in it may have."""
 
     def __init__(self, limit: int = 0, changed: Callable[[], None] = _unwatched) -> None:
         self._limit = limit
         self.changed = changed
         self._taken = 0
         self._line: list[_Place] = []
+        # The holders waiting to run alone, first the one running alone, if any.
+        self._alone: list[_Place] = []
 
     @property
     def taken(self) -> int:
@@ -90,22 +100,55 @@ class Slots:
     def release(self) -> None:
         """Give back a slot taken, granting it to the next in line, if any."""
         self._taken -= 1
+        self._settle_alone()
         self._grant()
+
+    @asynccontextmanager
+    async def alone(self, group: str, member: str) -> AsyncIterator[None]:
+        """Run the block, of a holder of a slot, the ``group``'s ``member``, once it's the only
+        one holding a slot, keeping its own: no slot is granted from the call until the block
+        ends, and holders waiting to run alone themselves go one at a time, in the order they
+        asked. A wait dropped, as :meth:`drop` drops it, ends cancelled, running nothing."""
+        place = _Place(group, member, asyncio.get_running_loop().create_future())
+        self._alone.append(place)
+        self._settle_alone()
+        try:
+            if not await place.granted:
+                raise asyncio.CancelledError
+            yield
+        finally:
+            self._alone.remove(place)
+            self._settle_alone()
+            self._grant()
 
     def drop(self, group: str, member: str | None = None) -> None:
         """Drop the places in line of the ``group``'s ``member``, or of its every one if none
-        is given, so they take no slot."""
+        is given, so they take no slot, and their waits to run alone."""
         dropped = [place for place in self._line if place.at(group, member)]
         for place in dropped:
             self._line.remove(place)
-            if not place.granted.done():
-                place.granted.set_result(False)
+        _refuse(dropped)
+        self._drop_alone(group, member)
         if dropped:
             self.changed()
 
+    def _drop_alone(self, group: str, member: str | None) -> None:
+        """Drop the waits to run alone of the ``group``'s ``member``, or of its every one if
+        none is given."""
+        _refuse([place for place in self._alone if place.at(group, member)])
+
     @property
     def _free(self) -> bool:
-        return self._limit == 0 or self._taken < self._limit
+        return not self._alone and (self._limit == 0 or self._taken < self._limit)
+
+    def _settle_alone(self) -> None:
+        """Let the first holder waiting to run alone run, once every slot taken is held by
+        those waiting to run alone."""
+        if not self._alone or self._taken > len(self._alone):
+            return
+        first = self._alone[0]
+        if not first.granted.done():
+            first.granted.set_result(True)
 
     def _grant(self) -> None:
         """Grant the free slots to those first in line, passing over those whose wait was
@@ -160,8 +203,12 @@ class Seat:
         finally:
             self.release()
 
+    def alone(self) -> AbstractAsyncContextManager[None]:
+        """Run a block, holding a slot, once no other holds one, as :meth:`Slots.alone` does."""
+        return self.slots().alone(self.group, self.member())
+
     def drop(self) -> None:
-        """Drop the member's places in line, if it waits in it."""
+        """Drop the member's places in line, and its waits to run alone, if it waits."""
         self.slots().drop(self.group, self.member())
 
     @property

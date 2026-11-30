@@ -134,3 +134,100 @@ async def test_a_hold_cancelled_in_line_leaves_it() -> None:
     with pytest.raises(asyncio.CancelledError):
         await held
     assert (slots.waiting, slots.taken) == (0, 1)
+
+
+async def running_alone(seat: Seat, ran: list[str]) -> asyncio.Task[None]:
+    """A task holding a slot at ``seat``, then running alone, noting it in ``ran``, waiting to
+    by now."""
+
+    async def run() -> None:
+        async with seat.hold(), seat.alone():
+            ran.append(seat.group)
+
+    task = asyncio.create_task(run())
+    await asyncio.sleep(0)
+    return task
+
+
+async def test_a_holder_runs_alone_once_the_others_give_their_slots_back() -> None:
+    slots = Slots(2)
+    await slots.acquire("a", "m")
+    ran: list[str] = []
+    alone = await running_alone(seat_of(slots, "b"), ran)
+    assert ran == []
+
+    slots.release()
+    await alone
+    assert ran == ["b"]
+    assert slots.taken == 0
+
+
+async def test_a_holder_alone_already_runs_at_once() -> None:
+    seat = seat_of(Slots(2), "b")
+    ran: list[str] = []
+    await (await running_alone(seat, ran))
+    assert ran == ["b"]
+
+
+async def test_no_slot_is_granted_while_a_holder_waits_to_run_alone() -> None:
+    slots = Slots(0)
+    await slots.acquire("a", "m")
+    ran: list[str] = []
+    alone = await running_alone(seat_of(slots, "b"), ran)
+    c = await waiting(slots, "c")
+
+    slots.release()
+    await alone
+    assert ran == ["b"]
+    assert await c
+
+
+async def test_holders_waiting_to_run_alone_take_turns_in_order() -> None:
+    slots = Slots(0)
+    ran: list[str] = []
+    gate = asyncio.Event()
+
+    async def first() -> None:
+        async with seat_of(slots, "a").hold(), seat_of(slots, "a").alone():
+            ran.append("a")
+            await gate.wait()
+
+    a = asyncio.create_task(first())
+    await asyncio.sleep(0)
+    b = await running_alone(seat_of(slots, "b"), ran)
+    assert ran == ["a"]
+
+    gate.set()
+    await asyncio.gather(a, b)
+    assert ran == ["a", "b"]
+
+
+async def test_a_wait_to_run_alone_dropped_ends_cancelled_running_nothing() -> None:
+    slots = Slots(0)
+    seat = seat_of(slots, "b")
+    await slots.acquire("a", "m")
+    ran: list[str] = []
+    alone = await running_alone(seat, ran)
+
+    slots.drop("c")
+    assert not alone.done()
+    seat.drop()
+    with pytest.raises(asyncio.CancelledError):
+        await alone
+    assert ran == []
+    assert slots.taken == 1
+    assert slots.open
+
+
+async def test_cancelling_a_wait_to_run_alone_lets_the_next_one_run() -> None:
+    slots = Slots(0)
+    await slots.acquire("a", "m")
+    ran: list[str] = []
+    cancelled = await running_alone(seat_of(slots, "b"), ran)
+    after = await running_alone(seat_of(slots, "c"), ran)
+
+    cancelled.cancel()
+    slots.release()
+    await after
+    assert ran == ["c"]
+    assert cancelled.cancelled()

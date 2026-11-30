@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import Merge
+from orbit.agent.application.ports import Merge, StepKilled
 from orbit.agent.application.startup_check import StartupCheck
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.domain.agent_task import Limits
@@ -135,6 +135,21 @@ async def test_rebased_work_that_fails_verification_says_it_failed_after_rebasin
     first = ended_unverified(events, "1")
     assert first.reason == "Unit tests failed after rebasing"
     assert first.reason_detail == failure_report(STEP, "1 test failed")
+
+
+async def test_rebased_work_whose_recheck_is_killed_every_time_fails_without_a_fix() -> None:
+    tree = FakeTree(Merge("rebased"))
+    killed = StepKilled("Killed")
+    steps = Steps(True, killed, killed, killed)
+    session, _, launcher = session_for(adds_the_flag, verification=verified(steps), tree=tree)
+    events = await asyncio.wait_for(run(session), 5)
+
+    [first] = board(events)
+    assert (first.status, first.reason) == (
+        "unverified",
+        "Unit tests was killed, likely out of memory",
+    )
+    assert len(launcher.launches) == 1
 
 
 async def test_work_that_cannot_be_merged_stays_completed_with_the_reason() -> None:

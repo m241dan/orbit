@@ -1,5 +1,6 @@
 import pytest
 
+from orbit.agent.application.ports import StepOutcome, StepPassed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier, first_failure
 from orbit.agent.domain.board import TaskBoard
@@ -11,6 +12,7 @@ from orbit.agent.domain.verification import (
     FallbackFixes,
     FixTarget,
     StepProgress,
+    StepReport,
     VerificationStep,
     check_reply,
     failure_reason,
@@ -32,7 +34,7 @@ from orbit.protocol import (
     VerificationChanged,
     WorkspaceLevel,
 )
-from tests.agent_fakes import python_step
+from tests.agent_fakes import python_step, step_outcome
 
 
 def task(level: WorkspaceLevel = "read") -> TaskSpec:
@@ -225,13 +227,13 @@ def test_startup_fix_prompt_is_titled_by_the_step_and_quotes_its_output() -> Non
 async def test_first_failure_runs_steps_in_order_until_one_fails() -> None:
     steps = (python_step("", "a"), python_step("", "b"), python_step("", "c"))
     ran: list[str] = []
-    progress: list[tuple[int, StepStatus]] = []
+    progress: list[tuple[int, StepReport]] = []
 
-    async def run_step(step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
         ran.append(f"{step.name}@{root}")
-        return step.name != "b", f"{step.name} output"
+        return step_outcome(step.name != "b", f"{step.name} output")
 
-    async def on_step(number: int, status: StepStatus) -> None:
+    async def on_step(number: int, status: StepReport) -> None:
         progress.append((number, status))
 
     assert await first_failure(steps, run_step, "here", on_step) == (steps[1], "b output")
@@ -240,8 +242,8 @@ async def test_first_failure_runs_steps_in_order_until_one_fails() -> None:
 
 
 async def test_first_failure_is_none_when_every_step_passes() -> None:
-    async def run_step(step: VerificationStep, root: str) -> tuple[bool, str]:
-        return True, ""
+    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+        return StepPassed("")
 
     assert await first_failure((python_step(""),), run_step, ".") is None
     assert await first_failure((), run_step, ".") is None
@@ -313,8 +315,8 @@ def test_skipping_marks_every_step_skipped() -> None:
 
 
 async def test_new_task_checks_replace_the_steps_and_their_progress_together() -> None:
-    async def run_step(step: VerificationStep, root: str) -> tuple[bool, str]:
-        return True, ""
+    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+        return StepPassed("")
 
     published: list[Event] = []
 
@@ -335,8 +337,8 @@ async def test_new_task_checks_replace_the_steps_and_their_progress_together() -
 
 
 async def test_new_task_checks_tell_whoever_watches_once_they_are_reported() -> None:
-    async def run_step(step: VerificationStep, root: str) -> tuple[bool, str]:
-        return True, ""
+    async def run_step(step: VerificationStep, root: str) -> StepOutcome:
+        return StepPassed("")
 
     published: list[Event] = []
     told: list[int] = []

@@ -37,6 +37,9 @@ from orbit.agent.application.ports import (
     ReadFailed,
     Reply,
     SessionStore,
+    StepFailed,
+    StepOutcome,
+    StepPassed,
     StepRunner,
     StoredSession,
     StoreFailed,
@@ -450,22 +453,30 @@ class ScriptedLauncher:
             await self.planner_afters.pop(0)()
 
 
-class Steps:
-    """A step runner whose step passes or fails by a script of results, recording runs."""
+def step_outcome(passed: bool, output: str) -> StepOutcome:
+    """A step's run that ``passed`` or failed, printing ``output``."""
+    return StepPassed(output) if passed else StepFailed(output)
 
-    def __init__(self, *results: bool) -> None:
+
+class Steps:
+    """A step runner whose step passes or fails by a script of results, or comes out as a
+    scripted outcome, such as killed, recording runs."""
+
+    def __init__(self, *results: bool | StepOutcome) -> None:
         self.results = list(results)
         self.runs: list[str] = []
         self.roots: list[str] = []
         self.gate: asyncio.Event | None = None
 
-    async def __call__(self, step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def __call__(self, step: VerificationStep, root: str) -> StepOutcome:
         self.runs.append(step.name)
         self.roots.append(root)
         if self.gate is not None:
             await self.gate.wait()
-        passed = self.results.pop(0)
-        return passed, "all good" if passed else "1 test failed"
+        result = self.results.pop(0)
+        if not isinstance(result, bool):
+            return result
+        return step_outcome(result, "all good" if result else "1 test failed")
 
 
 START = datetime(2026, 10, 17, 14, 30, tzinfo=UTC)

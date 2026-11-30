@@ -1,7 +1,10 @@
+"""Tests of running verification steps as processes."""
+
 import asyncio
 import sys
 from pathlib import Path
 
+from orbit.agent.application.ports import StepFailed, StepKilled, StepPassed
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.checks import run_step
 from tests.agent_fakes import python_step
@@ -10,43 +13,37 @@ from tests.waiting import eventually
 
 async def test_step_passes_on_zero_exit_and_captures_both_streams() -> None:
     step = python_step("import sys; print('out'); print('err', file=sys.stderr)")
-    passed, output = await run_step(step, ".")
-    assert passed
-    assert sorted(output.split()) == ["err", "out"]
+    outcome = await run_step(step, ".")
+    assert isinstance(outcome, StepPassed)
+    assert sorted(outcome.output.split()) == ["err", "out"]
 
 
 async def test_step_fails_on_nonzero_exit() -> None:
-    passed, output = await run_step(python_step("import sys; print('3 failed'); sys.exit(1)"), ".")
-    assert not passed
-    assert output.strip() == "3 failed"
+    outcome = await run_step(python_step("import sys; print('3 failed'); sys.exit(1)"), ".")
+    assert outcome == StepFailed("3 failed\n")
 
 
 async def test_a_failure_without_output_says_so_with_the_exit_status() -> None:
-    passed, output = await run_step(python_step("import sys; sys.exit(2)"), ".")
-    assert not passed
-    assert output == "No output; exit status 2."
+    outcome = await run_step(python_step("import sys; sys.exit(2)"), ".")
+    assert outcome == StepFailed("No output; exit status 2.")
 
 
 async def test_steps_run_with_colour_turned_off() -> None:
-    passed, output = await run_step(python_step("import os; print(os.environ['NO_COLOR'])"), ".")
-    assert passed
-    assert output.strip() == "1"
+    outcome = await run_step(python_step("import os; print(os.environ['NO_COLOR'])"), ".")
+    assert outcome == StepPassed("1\n")
 
 
 async def test_missing_command_fails_the_step() -> None:
     step = VerificationStep(name="check", command=("orbit-no-such-command",))
-    passed, output = await run_step(step, ".")
-    assert not passed
-    assert output == "Could not start 'orbit-no-such-command': no such program."
+    outcome = await run_step(step, ".")
+    assert outcome == StepFailed("Could not start 'orbit-no-such-command': no such program.")
 
 
 async def test_missing_root_fails_the_step_naming_the_root(tmp_path: Path) -> None:
     missing = tmp_path / "gone"
-    passed, output = await run_step(python_step("pass"), str(missing))
-    assert not passed
-    assert (
-        output
-        == f"Could not start {sys.executable!r}: there's no directory {missing} to run it in."
+    outcome = await run_step(python_step("pass"), str(missing))
+    assert outcome == StepFailed(
+        f"Could not start {sys.executable!r}: there's no directory {missing} to run it in."
     )
 
 
@@ -55,9 +52,8 @@ async def test_non_executable_command_fails_the_step(tmp_path: Path) -> None:
     script.write_text("#!/bin/sh\nexit 0\n")
     script.chmod(0o644)
     step = VerificationStep(name="check", command=(str(script),))
-    passed, output = await run_step(step, ".")
-    assert not passed
-    assert output == f"Could not start {str(script)!r} in .: Permission denied."
+    outcome = await run_step(step, ".")
+    assert outcome == StepFailed(f"Could not start {str(script)!r} in .: Permission denied.")
 
 
 async def test_cancelling_a_step_kills_its_process(tmp_path: Path) -> None:
@@ -71,6 +67,23 @@ async def test_cancelling_a_step_kills_its_process(tmp_path: Path) -> None:
 
 
 async def test_step_runs_in_the_directory_it_is_given(tmp_path: Path) -> None:
-    passed, output = await run_step(python_step("import os; print(os.getcwd())"), str(tmp_path))
-    assert passed
-    assert output.strip() == str(tmp_path)
+    outcome = await run_step(python_step("import os; print(os.getcwd())"), str(tmp_path))
+    assert outcome == StepPassed(f"{tmp_path}\n")
+
+
+async def test_a_step_that_sigkill_ends_is_killed() -> None:
+    killer = (
+        "import os, signal; print('building', flush=True); os.kill(os.getpid(), signal.SIGKILL)"
+    )
+    outcome = await run_step(python_step(killer), ".")
+    assert outcome == StepKilled("building\n")
+
+
+async def test_a_step_killed_without_output_says_so_with_the_exit_status() -> None:
+    outcome = await run_step(python_step("import os, signal; os.kill(os.getpid(), 9)"), ".")
+    assert outcome == StepKilled("No output; exit status -9.")
+
+
+async def test_false_fails_and_true_passes() -> None:
+    assert isinstance(await run_step(VerificationStep("f", ("false",)), "."), StepFailed)
+    assert await run_step(VerificationStep("t", ("true",)), ".") == StepPassed("")

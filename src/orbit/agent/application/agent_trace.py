@@ -17,7 +17,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
 
-from orbit.agent.application.ports import StepRunner
+from orbit.agent.application.ports import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    StepRunner,
+)
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.shell_commands import find_tool_program
@@ -305,15 +311,23 @@ class AgentTracing:
             yield span
 
 
+_STEP_RESULTS: dict[type[StepOutcome], str] = {
+    StepPassed: "passed",
+    StepFailed: "failed",
+    StepKilled: "killed",
+}
+"""What each way a step comes out is recorded as on its span."""
+
+
 def traced_steps(telemetry: Telemetry, parent: Span, run_step: StepRunner) -> StepRunner:
     """``run_step``, timing each step it runs as a span of ``telemetry``'s with how the step came
     out, a child of ``parent``, such as the span of the agent's call it runs for."""
 
-    async def run(step: VerificationStep, root: str) -> tuple[bool, str]:
+    async def run(step: VerificationStep, root: str) -> StepOutcome:
         attributes = {"orbit.verify.step.name": step.name}
         with use_span(parent), telemetry.span(STEP_SPAN, attributes) as span:
-            passed, output = await run_step(step, root)
-            span.set_attributes({"orbit.verify.step.result": "passed" if passed else "failed"})
-            return passed, output
+            outcome = await run_step(step, root)
+            span.set_attributes({"orbit.verify.step.result": _STEP_RESULTS[type(outcome)]})
+            return outcome
 
     return run
