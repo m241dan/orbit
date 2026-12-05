@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [Connecting the web app](web/connection.md): the Reconnecting section no longer says every command is refused while `Reconnecting to <url>…` shows: commands are refused with "Not connected" only while no socket is open, and once a retry's socket opens they go out to wait at the relay and are lost if it then closes, such as with `4502`. `LinkSession.send`'s and `NotConnected`'s docstrings say the same. Behaviour is unchanged.
 - [The web app's code](development/web-frontend.md): `generate.test.ts` asserts the exact text `generate` returns for a small schema with a `const`, a `$ref` with a `default` and a nested titled object, so dropping `additionalProperties: false` or flipping `singleQuote` fails it. `generate.js` and `generated.ts` are unchanged.
 - [Connecting the web app](web/connection.md): `LinkSession`'s reconnect rules moved into `web/src/link/rules.ts`, pure functions of one immutable `LinkSessionState` returning the next state and the effects to carry out, with unions in place of paired flags (the last `Attach`'s answer is `unanswered`, `accepted` or `settled`); `LinkSession` only owns the socket, the timer and the watchers. Behaviour is unchanged.
 - [Connecting the web app](web/connection.md): `decodeEvent` checks the fields the app acts on in `Welcome`, `Catalog`, `Snapshot`, `CommandAccepted` and `CommandRefused`, and the envelope's `workspace`, so a malformed one, such as a `Catalog` whose workspaces aren't a list, ends the link with `An event can't be read: …` instead of throwing in the reducer and blanking the tab.

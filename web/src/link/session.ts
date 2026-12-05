@@ -25,7 +25,10 @@ import type { OpenSocket, Socket } from "./socket";
 import type { LinkState } from "./state";
 import { encode } from "./wire";
 
-/** A command other than `Hello` or `Watch` sent while the connection is down. */
+/**
+ * A command other than `Hello` or `Watch` sent while no socket is open and greeted, though one
+ * sent once a socket is open goes out even before the link is reported connected.
+ */
 export class NotConnected extends Error {
   override readonly name = "NotConnected";
 
@@ -99,8 +102,10 @@ export class LinkSession {
   }
 
   /**
-   * Send `envelope`; throws `NotConnected` while the connection is down, unless it holds a
-   * `Hello` or a `Watch`, which is sent on connecting.
+   * Send `envelope`; throws `NotConnected` while no socket is open and greeted, unless it holds
+   * a `Hello` or a `Watch`, which is sent on connecting. Once a socket is open it goes out, the
+   * relay holding it, even while the link isn't yet reported connected, and is lost if the relay
+   * then closes the socket.
    */
   send(envelope: CommandEnvelope): void {
     this.#apply(commandSent(this.#rules, envelope));

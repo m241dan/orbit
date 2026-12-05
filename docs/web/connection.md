@@ -40,8 +40,10 @@ the waits over. Each new connection asks `/ws?linked=1` once the control plane h
 an earlier one, so the relay judges it as one that connected before. It sends `Hello` again with `since` the last `seq` received, then the last
 `Attach` again until a `Snapshot` answers it or it's refused, and after that one for the
 workspace and session the last `Snapshot` showed, then the last `Watch`, unless it watched
-nothing. Meanwhile `Reconnecting to <url>…` shows by the prompt area, and any other command is
-refused with "Not connected". The relay's `4502`, a control plane it can't reach, is retried the
+nothing. Meanwhile `Reconnecting to <url>…` shows by the prompt area. While no socket is open,
+any other command is refused with "Not connected"; once a retry's socket opens, commands go out
+on it to wait at the relay, though `Reconnecting to <url>…` still shows until the control plane
+speaks, and they're lost if the relay then closes it, such as with `4502`. The relay's `4502`, a control plane it can't reach, is retried the
 same way, and as the control plane never spoke, the link stays reconnecting from when it first
 went down.
 
