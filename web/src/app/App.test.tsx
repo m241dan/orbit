@@ -66,7 +66,24 @@ test("a lost link shows reconnecting, and after two minutes asks whether to keep
     screen.getByRole("alertdialog", { name: `Lost the control plane at ${URL}` }),
   ).toBeTruthy();
   happen(() => sockets.last.open());
+  happen(() => sockets.last.receive(WELCOME));
   expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("an unreachable control plane asks whether to keep trying after two minutes", () => {
+  const { sockets, clock } = opened();
+  const since = clock.time;
+
+  while (clock.time - since < 120_000) {
+    happen(() => sockets.last.open());
+    expect(screen.queryByText(`Connected to ${URL}`)).toBeNull();
+    happen(() => sockets.last.closeWith(4502, "control plane unreachable"));
+    happen(() => clock.runNext());
+  }
+
+  expect(
+    screen.getByRole("alertdialog", { name: `Lost the control plane at ${URL}` }),
+  ).toBeTruthy();
 });
 
 test("Keep trying closes the lost modal and the link keeps retrying", () => {
@@ -98,6 +115,7 @@ test("Disconnect shows the disconnected page, and Reconnect connects anew", () =
   expect(sockets.opened).toHaveLength(count);
   fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
   happen(() => sockets.last.open());
+  happen(() => sockets.last.receive(WELCOME));
 
   expect(sockets.opened).toHaveLength(count + 1);
   expect(sockets.last.url).toBe("ws://localhost/ws");
@@ -115,7 +133,23 @@ test("a control plane going away shows the stopped modal at once, Keep trying fo
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep trying" }));
   happen(() => clock.runNext());
   happen(() => sockets.last.open());
+  happen(() => sockets.last.receive(WELCOME));
   expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("the stopped modal stays while the next attempt opens and can't reach the control plane", () => {
+  const { sockets, clock } = opened();
+  happen(() => sockets.last.open());
+  happen(() => sockets.last.receive(WELCOME));
+  happen(() => sockets.last.closeWith(1001, "shutting down"));
+
+  happen(() => clock.runNext());
+  happen(() => sockets.last.open());
+  expect(screen.getByRole("alertdialog", { name: "The control plane stopped" })).toBeTruthy();
+  happen(() => sockets.last.closeWith(4502, "control plane unreachable"));
+
+  expect(screen.getByRole("alertdialog", { name: "The control plane stopped" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe(`Reconnecting to ${URL}…`);
 });
 
 test.each([

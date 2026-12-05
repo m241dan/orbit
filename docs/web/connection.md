@@ -4,6 +4,9 @@ title: Connecting the web app
 description: How the web app links to the control plane through orbit web, lists the served workspaces, reconnects when the link drops, and the modals it shows when the control plane is lost, stops or refuses it.
 covers:
   - web/src/link/*.ts
+  - web/src/state/*.ts
+  - web/src/ui/*.tsx
+  - web/src/app/*.ts
   - web/src/app/*.tsx
   - web/src/main.tsx
 ---
@@ -19,21 +22,26 @@ plane's `Welcome` arrives, the served workspaces from the `Catalog` replace `Con
 with its label, its path and a `read-only` mark if another orbit owns its repository; they
 aren't interactive yet. A `/config.json` that can't be read is shown in place of the app.
 
-The status line by the prompt area says `Connected to <url>` while the link is up, `<url>` being
-the control plane's, not the relay's.
+The app counts as connected only once the control plane speaks: on the first frame it receives
+on a connection, such as the `Welcome`, not when the relay's WebSocket opens, since the relay
+accepts the browser's socket before it reaches the control plane. Commands sent once the socket
+is open, `Hello` first, wait at the relay until the control plane is reached. The status line by
+the prompt area says `Connected to <url>` while the link is up, `<url>` being the control
+plane's, not the relay's.
 
 ## Reconnecting
 
 When the connection drops, the app reconnects on its own, as `orbit chat --connect` does (see
 [Connecting](../serving/connecting.md)): it waits half a second at first, doubling up to ten
 seconds, each wait cut by up to half at random, and a connection that received anything starts
-the waits over. Each new connection asks `/ws?linked=1`, so the relay judges it as one that
-connected before. It sends `Hello` again with `since` the last `seq` received, then the last
+the waits over. Each new connection asks `/ws?linked=1` once the control plane has spoken on
+an earlier one, so the relay judges it as one that connected before. It sends `Hello` again with `since` the last `seq` received, then the last
 `Attach` again until a `Snapshot` answers it or it's refused, and after that one for the
 workspace and session the last `Snapshot` showed, then the last `Watch`, unless it watched
 nothing. Meanwhile `Reconnecting to <url>…` shows by the prompt area, and any other command is
 refused with "Not connected". The relay's `4502`, a control plane it can't reach, is retried the
-same way.
+same way, and as the control plane never spoke, the link stays reconnecting from when it first
+went down.
 
 ## The modals
 

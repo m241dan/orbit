@@ -8,7 +8,9 @@
  * the last `seq` received, then, once an `Attach` was sent, that one again until a `Snapshot`
  * answers it or it's refused, and after that one for the workspace and session the last
  * `Snapshot` showed, and then the last `Watch`, unless it watched nothing, as a new connection
- * watches nothing already. How the link stands is reported to whoever watches it.
+ * watches nothing already. How the link stands is reported to whoever watches it: a connection
+ * counts as connected only once the control plane speaks on it, as the relay accepts the
+ * browser's socket before it reaches the control plane.
  */
 
 import type { Attach, CommandEnvelope, EventEnvelope, Hello, Watch } from "../protocol";
@@ -86,16 +88,18 @@ function isWatching(watch: WatchEnvelope): boolean {
 
 /**
  * The control plane at `controlPlaneUrl`, through the relay's WebSocket at `wsUrl`, reached as
- * `deps` says. It connects once it's first sent something. While the connection is down, or yet
- * to be greeted, `send` throws `NotConnected`, but for a `Hello` or a `Watch`, which is kept to
- * be sent on connecting.
+ * `deps` says. It connects once it's first sent something, and reports it connected on the
+ * first frame the control plane sends. While the socket is down, or yet to open and be greeted,
+ * `send` throws `NotConnected`, but for a `Hello` or a `Watch`, which is kept to be sent on
+ * connecting; once it's open, other commands go out on it, the relay holding them until the
+ * control plane is reached.
  */
 export class LinkSession {
   readonly #wsUrl: string;
   readonly #url: string;
   readonly #deps: LinkDeps;
   #socket: Socket | null = null; // The socket open or opening.
-  #live: Socket | null = null; // The socket once greeted.
+  #live: Socket | null = null; // The socket once open and greeted.
   #hello: HelloEnvelope | null = null; // The last Hello sent.
   #attach: AttachEnvelope | null = null; // The last Attach sent.
   #watch: WatchEnvelope | null = null; // The last Watch sent.
@@ -103,7 +107,7 @@ export class LinkSession {
   #accepted = false; // Whether the last Attach sent was accepted.
   #viewed: Attach | null = null; // The session the last Snapshot received showed.
   #seq: number | null = null; // The last seq received.
-  #everLinked = false; // Whether a connection ever opened.
+  #everLinked = false; // Whether the control plane ever spoke on a connection.
   #received = false; // Whether the socket open or opening received anything.
   #failures = 0; // Attempts in a row that received nothing.
   #retry: Timer | null = null;
@@ -111,7 +115,7 @@ export class LinkSession {
   #closed = false; // Closed, or ended in a way reconnecting would repeat.
   readonly #watchers: ((state: LinkState) => void)[] = [];
   readonly #listeners: ((envelope: EventEnvelope) => void)[] = [];
-  /** How the link stands; `null` until a connection first opens or closes. */
+  /** How the link stands; `null` until the control plane first speaks or a connection closes. */
   state: LinkState | null = null;
 
   constructor(wsUrl: string, controlPlaneUrl: string, deps: LinkDeps) {
@@ -182,7 +186,7 @@ export class LinkSession {
     this.#connect();
   }
 
-  /** Open a new socket, saying it connected before if any connection ever opened. */
+  /** Open a new socket, saying it connected before if the control plane ever spoke on one. */
   #connect(): void {
     this.#retry = null;
     this.#received = false;
@@ -197,14 +201,12 @@ export class LinkSession {
   }
 
   /**
-   * Greet the control plane on `socket` with the last `Hello`, if any, then send commands on it
-   * and report it connected.
+   * Greet the control plane on `socket` with the last `Hello`, if any, then send commands on it.
+   * It's reported connected only once the control plane speaks on it.
    */
   #opened(socket: Socket): void {
-    this.#everLinked = true;
     this.#greet(socket);
     this.#live = socket;
-    this.#report({ kind: "connected", url: this.#url });
   }
 
   /**
@@ -244,14 +246,21 @@ export class LinkSession {
     return { ...attach, payload: this.#viewed };
   }
 
-  /** Take the text frame `text`: an event to note and pass on, one to skip, or one ending it. */
+  /**
+   * Take the text frame `text`: an event to note and pass on, one to skip, or one ending it. The
+   * first frame on a connection reports it connected, but for one ending it.
+   */
   #take(text: string): void {
+    const first = !this.#received;
     this.#received = true;
     const envelope = readEvent(text);
     if (envelope instanceof EventUnreadable) {
       // The control plane would resend it on reconnecting, from the last seq received.
       this.#end(ended(this.#url, `An event can't be read: ${envelope.message}`));
       return;
+    }
+    if (first) {
+      this.#linked();
     }
     if (envelope !== null) {
       this.#seq = envelope.seq;
@@ -260,6 +269,12 @@ export class LinkSession {
         received(envelope);
       }
     }
+  }
+
+  /** Note that the control plane spoke on the connection, and report it connected. */
+  #linked(): void {
+    this.#everLinked = true;
+    this.#report({ kind: "connected", url: this.#url });
   }
 
   /**

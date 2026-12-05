@@ -39,15 +39,44 @@ function linked(chance = 0) {
 }
 
 test("the link connects on its first command and greets with the Hello", () => {
-  const { link, sockets, states } = linked();
+  const { link, sockets } = linked();
 
   link.send(HELLO);
   sockets.last.open();
 
   expect(sockets.last.url).toBe(WS_URL);
   expect(sockets.last.commands()).toEqual([HELLO]);
+});
+
+test("an opened connection is connected only once the control plane sends a frame", () => {
+  const { link, sockets, states } = linked();
+  link.send(HELLO);
+
+  sockets.last.open();
+  expect(states).toEqual([]);
+  expect(link.state).toBeNull();
+  sockets.last.receive(event(1, { type: "welcome", command_id: "h1", server_version: "1.0" }));
+  sockets.last.receive(event(2, { type: "notice", text: "hi" }));
+
   expect(states).toEqual([{ kind: "connected", url: URL }]);
   expect(link.state).toEqual({ kind: "connected", url: URL });
+});
+
+test("an unreachable control plane keeps the link reconnecting from when it first went down", () => {
+  const { link, sockets, clock, states } = linked();
+  link.send(HELLO);
+  const since = clock.time;
+
+  while (clock.time - since < 120_000) {
+    sockets.last.open();
+    sockets.last.closeWith(UNREACHABLE_CLOSE, "control plane unreachable");
+    clock.runNext();
+  }
+
+  expect(sockets.opened.length).toBeGreaterThan(10);
+  expect(sockets.last.url).toBe(WS_URL);
+  expect(states).toEqual([{ kind: "reconnecting", url: URL, since }]);
+  expect(link.state).toEqual({ kind: "reconnecting", url: URL, since });
 });
 
 test("a Hello sent while connected goes out at once", () => {
@@ -60,11 +89,12 @@ test("a Hello sent while connected goes out at once", () => {
   expect(sockets.last.commands()).toEqual([HELLO]);
 });
 
-test("a connection opened without a Hello sends nothing but is connected", () => {
+test("a connection opened without a Hello sends nothing, and is connected once spoken to", () => {
   const { link, sockets, states } = linked();
   link.send(UNWATCH);
 
   sockets.last.open();
+  sockets.last.receive({ seq: 1, payload: { type: "from_the_future" } });
 
   expect(sockets.last.sent).toEqual([]);
   expect(states).toEqual([{ kind: "connected", url: URL }]);
@@ -130,6 +160,8 @@ test("a lost connection reconnects saying it was linked, with since, the Attach 
     ATTACH,
     WATCH,
   ]);
+  expect(states.at(-1)).toEqual({ kind: "reconnecting", url: URL, since: clock.time - 500 });
+  sockets.last.receive(event(42, { type: "notice", text: "back" }));
   expect(states.at(-1)).toEqual({ kind: "connected", url: URL });
 });
 
@@ -325,7 +357,7 @@ test("a close going away reports stopped, then retries", () => {
 
   sockets.last.closeWith(1001, "shutting down");
 
-  expect(states.slice(1)).toEqual([
+  expect(states).toEqual([
     { kind: "stopped", url: URL },
     { kind: "reconnecting", url: URL, since: clock.time },
   ]);
