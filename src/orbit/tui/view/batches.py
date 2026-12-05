@@ -84,7 +84,7 @@ def word_repo(
 def find_batch_session(
     progress: RepoProgress, name: str, workspaces: Sequence[WorkspaceEntry]
 ) -> Attach | None:
-    """Attaching to the ``batch: <name>`` session of the batch ``name`` in ``progress``'s
+    """The attach to the ``batch: <name>`` session of the batch ``name`` in ``progress``'s
     repository, as ``workspaces`` list it; none until it's served and has one."""
     entry = _find_entry(workspaces, progress.workspace_id)
     sessions = () if entry is None else entry.sessions

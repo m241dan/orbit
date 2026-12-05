@@ -69,13 +69,13 @@ def word_checked(name: str, repos: int, stages: int) -> str:
 
 
 def word_started(name: str, repos: int) -> str:
-    """That the batch ``name`` started over ``repos`` repositories."""
+    """The line saying the batch ``name`` started over ``repos`` repositories."""
     return f"Started batch {strip_controls(name)}: {counted(repos, 'repository', 'repositories')}."
 
 
 def word_updated(name: str, added: int, dropped: int, kept: int) -> str:
-    """That the batch ``name`` was updated: ``added`` repositories appended, ``dropped`` ones
-    dropped, and ``kept`` ones kept though removed, as they had started."""
+    """The line saying the batch ``name`` was updated: ``added`` repositories appended,
+    ``dropped`` ones dropped, and ``kept`` ones kept though removed, as they had started."""
     return (
         f"Updated batch {strip_controls(name)}: {added} added, {dropped} dropped, {kept} kept"
         " though removed (already started)."
@@ -83,20 +83,20 @@ def word_updated(name: str, added: int, dropped: int, kept: int) -> str:
 
 
 def word_stopped(name: str, mode: BatchStopMode) -> str:
-    """That the batch ``name`` stopped, as ``mode`` says: its running phases finishing, or its
-    work cancelled ``now``."""
+    """The line saying the batch ``name`` stopped, as ``mode`` says: its running phases
+    finishing, or its work cancelled ``now``."""
     if mode == "now":
         return f"Stopped batch {strip_controls(name)}; its work was cancelled."
     return f"Stopped batch {strip_controls(name)}; running phases finish."
 
 
 def word_resumed(name: str) -> str:
-    """That the batch ``name`` was resumed."""
+    """The line saying the batch ``name`` was resumed."""
     return f"Resumed batch {strip_controls(name)}."
 
 
 def word_deleted(name: str) -> str:
-    """That the batch ``name`` was deleted, its sessions kept."""
+    """The line saying the batch ``name`` was deleted, its sessions kept."""
     return f"Deleted batch {strip_controls(name)}; its sessions are kept."
 
 
@@ -121,5 +121,5 @@ def word_finished(batch: BatchSummary) -> str:
 
 
 def word_unknown_batch(name: str) -> str:
-    """That there's no batch named ``name``."""
+    """The line saying there's no batch named ``name``."""
     return f"No batch named {strip_controls(name)}."

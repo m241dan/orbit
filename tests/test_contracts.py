@@ -2,6 +2,7 @@ import ast
 import pkgutil
 import re
 import tomllib
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -708,20 +709,35 @@ PLAIN_DOCSTRING_MODULES = (
     SOURCE / "headless" / "batch_progress.py",
     SOURCE / "tui" / "view" / "batches.py",
 )
-UNPLAIN_OPENING = re.compile(r"``|(What|Why|How|When|Where|Which|Who)\b")
+UNPLAIN_OPENING = re.compile(r"``|(What|Why|How|When|Where|Which|Who|That)\b")
+GERUND_OPENING = re.compile(r"[A-Z][a-z]*[aeiouy][a-z]*ing\b")
+"""A function docstring's opening gerund, a vowel before its "ing" so that "Bring" isn't one; a
+module's docstring may open with one, as it names a subject."""
 
 
 def _unplain_docstrings(source: str) -> list[int]:
-    """The lines of the docstrings in ``source`` that open with a backticked name or a question
-    word rather than "The …", "Whether …" or an imperative."""
+    """The lines of the docstrings in ``source`` that open with a backticked name, a question
+    word or "That", or in a function with a gerund, rather than "The …", "Whether …" or an
+    imperative."""
     documented = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-    bodies = (node.body for node in ast.walk(ast.parse(source)) if isinstance(node, documented))
-    return sorted(
+    nodes = [node for node in ast.walk(ast.parse(source)) if isinstance(node, documented)]
+    unplain = {
         statement.lineno
-        for body in bodies
-        for statement in body
+        for node in nodes
+        for statement in node.body
         if UNPLAIN_OPENING.match(_string_text(statement))
-    )
+    }
+    return sorted(unplain | _gerund_docstrings(nodes))
+
+
+def _gerund_docstrings(nodes: Sequence[ast.AST]) -> set[int]:
+    """The lines of the docstrings of the functions among ``nodes`` that open with a gerund."""
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+    return {
+        node.body[0].lineno
+        for node in nodes
+        if isinstance(node, functions) and GERUND_OPENING.match(_string_text(node.body[0]))
+    }
 
 
 def _string_text(statement: ast.stmt) -> str:
@@ -737,8 +753,8 @@ def test_the_batch_modules_open_every_docstring_in_plain_english() -> None:
         for line in _unplain_docstrings(path.read_text())
     ]
     assert not unplain, (
-        f"{', '.join(unplain)} open with a backticked name or a question word; open with "
-        '"The …", "Whether …" or an imperative'
+        f'{", ".join(unplain)} open with a backticked name, a question word, "That" or a '
+        'gerund; open with "The …", "Whether …" or an imperative'
     )
 
 
@@ -757,5 +773,15 @@ def test_unplain_docstrings_are_found_wherever_they_are() -> None:
         "    def word(self) -> str:\n"
         '        """Why it\'s kept."""\n'
         '        return "Whatever"\n'
+        "def started() -> str:\n"
+        '    """That it started."""\n'
+        "def attach() -> str:\n"
+        '    """Attaching to it."""\n'
+        "def bring() -> None:\n"
+        '    """Bring it here, as a string."""\n'
     )
-    assert _unplain_docstrings(source) == [1, 3, 5, 12]
+    assert _unplain_docstrings(source) == [1, 3, 5, 12, 15, 17]
+
+
+def test_a_module_docstring_may_open_with_a_gerund() -> None:
+    assert _unplain_docstrings('"""Handing results to the hub."""\n') == []
