@@ -123,8 +123,9 @@ test("an event that isn't JSON ends the link without retrying", () => {
 
   sockets.last.receive("{nope");
 
-  expect(states.at(-1)).toMatchObject({ kind: "ended", url: URL });
-  expect((states.at(-1) as { reason: string }).reason).toMatch(/^An event can't be read: Not JSON/);
+  expect(states).toEqual([
+    { kind: "ended", url: URL, reason: expect.stringMatching(/^An event can't be read: Not JSON/) },
+  ]);
   expect(sockets.last.closed).toBe(true);
   sockets.last.closeWith(1006);
   expect(clock.pendingDelays()).toEqual([]);
@@ -138,11 +139,9 @@ test("an event with no type ends the link", () => {
 
   sockets.last.receive({ seq: 1, payload: {} });
 
-  expect(states.at(-1)).toEqual({
-    kind: "ended",
-    url: URL,
-    reason: "An event can't be read: The payload has no type",
-  });
+  expect(states).toEqual([
+    { kind: "ended", url: URL, reason: "An event can't be read: The payload has no type" },
+  ]);
 });
 
 test("a catalog whose workspaces aren't a list ends the link", () => {
