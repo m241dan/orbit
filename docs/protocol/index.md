@@ -33,6 +33,13 @@
 - [Consultations](consultations.md): consulting another role, its replies, and approvals past the
   hourly limit.
 - [Held tool calls](held-tool-calls.md): MCP tool calls held for the user's approval.
+- [Turns and agent runs](turns-and-agent-runs.md): `TaskStarted`, `AgentStarted`, the turn and
+  tool-call events, `AgentRequest`, `AgentReply`, `ProgressNoted`, `TaskGaveUp`, `AgentExited`,
+  and the Snapshot's `OpenRequest`s.
+- [Verification events](verification-events.md): `VerificationStarted`, `VerificationFinished`,
+  `VerificationSkipped` and `StartupChecked`, beside `VerificationChanged`.
+- [Review status](review-status.md): `ReviewStatus`, whether review is paused and how many
+  batches are open.
 - [Reports](reports.md): listing, showing and deleting the workspace's reports.
 - [Paging through history](history.md): `History` and `HistoryPage`.
 - [Resuming storage](resuming-storage.md): `ResumeStorage` and `LogGap`.

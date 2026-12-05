@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-05
+
+- [Turns and agent runs](protocol/turns-and-agent-runs.md), [Verification events](protocol/verification-events.md) and [Review status](protocol/review-status.md): the protocol area describes the events a frontend reads through a run: `TaskStarted`, `AgentStarted`, `TurnStarted`, `ToolCallStarted`, `ToolCallFinished`, `TurnFinished`, `AgentRequest`, `AgentReply`, `ProgressNoted`, `TaskGaveUp` and `AgentExited`, with the Snapshot's `RunningAgent` and `OpenRequest`; `VerificationStarted`, `VerificationFinished`, `VerificationSkipped` and `StartupChecked`; and `ReviewStatus`, with what each carries and the order they come in. Behaviour is unchanged.
+
 ## 2026-11-30
 
 - [Command spans](telemetry/command-spans.md): a refusal carries the failure that refused it, as `RefusedOutcome.failure` (left out of equality and of every attribute), so `record_outcome(span, outcome)` takes the outcome alone and can no longer be handed an accepted command with a failure or a refusal without one; `_is_refusal` gives way to `_is_orbits_failure`, whether a failure is orbit's own rather than a `Refused`. Every attribute, error and record is unchanged.
