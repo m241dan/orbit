@@ -1,6 +1,6 @@
-"""What ``orbit batch`` makes of the control plane's events while it greets it and starts, stops,
-resumes or deletes a batch, reads the batches or follows one: the catalog it waits for, the
-answer to its command, the changes to the batch it follows, and why any failed, without the
+"""The rules for what ``orbit batch`` makes of the control plane's events while it greets it and
+starts, stops, resumes or deletes a batch, reads the batches or follows one: the catalog it waits
+for, the answer to its command, the changes to the batch it follows, and why any failed, without the
 control characters the server's text may hold."""
 
 from collections.abc import Callable
@@ -27,10 +27,10 @@ START_ID = "batch-start"
 ``StartBatch``, with."""
 
 CLOSED = "The connection to orbit closed."
-"""Why a command failed when the control plane's events ended before it was answered."""
+"""The reason a command failed when the control plane's events ended before it was answered."""
 
 type Item = EventEnvelope | LinkState | None
-"""What a command waits on: an event, its link moving, or the end of the events."""
+"""The things a command waits on: an event, its link moving, or the end of the events."""
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ class Finished:
 
 
 DETACHED = "Detached; the batch carries on."
-"""What ``orbit batch`` says when Ctrl+C stops it following a batch."""
+"""The line ``orbit batch`` says when Ctrl+C stops it following a batch."""
 
 
 @dataclass(frozen=True)
@@ -55,15 +55,15 @@ class Failed:
 
 
 def pick_item[T](item: Item, pick: Callable[[Event], T | Failed | None]) -> T | Failed | None:
-    """What ``pick`` makes of ``item``'s event, or why the link or the events ended; none while
-    ``item`` settles nothing."""
+    """The answer ``pick`` makes of ``item``'s event, or why the link or the events ended; none
+    while ``item`` settles nothing."""
     if item is None:
         return Failed(CLOSED)
     return pick(item.payload) if isinstance(item, EventEnvelope) else fail_link(item)
 
 
 def fail_link(link: LinkState) -> Failed | None:
-    """Why the link, now ``link``, failed for good; none while it's up or being retried."""
+    """The reason the link, now ``link``, failed for good; none while it's up or being retried."""
     failure = word_link_failure(link)
     return None if failure is None else Failed(failure)
 
@@ -91,7 +91,7 @@ def pick_start_answer(event: Event) -> Started | BatchUpdate | Failed | None:
 
 
 def pick_start(event: Event, name: str) -> Started | BatchUpdate | BatchSummary | Failed | None:
-    """What ``event`` answered to starting the batch ``name``, as :func:`pick_start_answer`
+    """The answer ``event`` gave to starting the batch ``name``, as :func:`pick_start_answer`
     says; or the batch ``name`` as the ``BatchChanged`` ``event`` is keeps it, told before the
     answer; none for any other event, or a ``BatchChanged`` of another batch."""
     if isinstance(event, BatchChanged):
@@ -107,7 +107,7 @@ def word_accepted(spec: BatchSpec, outcome: Started | BatchUpdate) -> str:
 
 
 def pick_refusal(event: Event, command_id: str) -> Failed | None:
-    """Why ``event`` refused the command sent as ``command_id``, if it did."""
+    """The reason ``event`` refused the command sent as ``command_id``, if it did."""
     if isinstance(event, CommandRefused) and event.command_id == command_id:
         return Failed(strip_controls(event.message))
     return None

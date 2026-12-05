@@ -47,7 +47,7 @@ from orbit.protocol.batches import BatchSummary
 
 @dataclass(frozen=True)
 class HubPlace:
-    """Where a batch's hub session is: the hub's ``workspace_id`` and the ``session``'s id."""
+    """The place of a batch's hub session: the hub's ``workspace_id`` and the ``session``'s id."""
 
     workspace_id: str
     session: str
@@ -62,15 +62,15 @@ class HubTask:
 
 
 type _Reached = Literal["opened", "held"]
-"""How far handing off got: the hub's batch session opened, or held back from it."""
+"""The point handing off reached: the hub's batch session opened, or held back from it."""
 
 type _Added = Literal["added", "refused", "none"]
-"""What came of adding a batch's next handoff: added, refused by the hub, or none to add."""
+"""The outcome of adding a batch's next handoff: added, refused by the hub, or none to add."""
 
 
 class KeptBatches(Protocol):
-    """What the hub asks of the batches kept: listing them, and keeping one as a change makes
-    it."""
+    """The questions the hub asks of the batches kept: listing them, and keeping one as a change
+    makes it."""
 
     async def list_batches(self) -> tuple[BatchSummary, ...]: ...
 
@@ -133,8 +133,8 @@ class Hub:
         self._unread: set[str] = set()  # Batches whose hub transcript couldn't be read.
 
     def hear(self, workspace_id: str, envelope: EventEnvelope) -> HubHeard | None:
-        """What ``envelope``, just published in the workspace ``workspace_id``, means for the
-        hubs: a task event in a hub session, or a change of state of one that's open, if it's
+        """The meaning ``envelope``, just published in the workspace ``workspace_id``, has for
+        the hubs: a task event in a hub session, or a change of state of one that's open, if it's
         one."""
         event = envelope.payload
         session = event.session if isinstance(event, SessionStateChanged) else envelope.session
@@ -304,7 +304,7 @@ class Hub:
             self._note_merge(workspace_id, merge)
 
     async def _open(self, driver: Driver, name: str, hub: str) -> HubPlace | None:
-        """Where the batch ``name``'s hub session is, once ``hub`` is served and it's opened
+        """The place of the batch ``name``'s hub session, once ``hub`` is served and it's opened
         and attached to, as :func:`choose_opening` says; none, the batch waiting for the hub,
         while its open session is busy or another orbit owns it, or the host refuses. Raises
         :class:`HubUnserved` if ``hub`` can't be served."""

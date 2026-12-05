@@ -105,6 +105,6 @@ The rules (`word_repo`, `find_batch_session`, `can_act`, `word_stop_now`, `word_
 `find_batched_workspaces`, `word_file_error`) in `orbit.tui.view.workspaces`, reading a batch
 file (`read_batch_file`, through `orbit.protocol.batches`' `read_batch`, as the CLI reads one)
 in `orbit.tui.batch_files`, and the screen, `BatchScreen`, in `orbit.tui.batches`. The words a
-batch's line and a repository's row share with `orbit batch status` (`word_batch_parts`, `word_stage`, `word_repo_state`, `find_batch` and the ` · `
-`SEPARATOR`) are written once, in `orbit.protocol.batches`; the view adds only the `Batch `
-prefix, the workspace's label and the `Text` wrapping.
+batch's line and a repository's row share with `orbit batch status` (`word_batch_parts`, `word_repo_parts`, built from
+`word_stage` and `word_repo_state`, `find_batch` and the ` · ` `SEPARATOR`) are written once, in `orbit.protocol.batches`; the view adds only the `Batch `
+prefix, the workspace's label or entry leading a repository's row, and the `Text` wrapping.

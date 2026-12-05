@@ -38,9 +38,9 @@ ROLE = "checker"
 
 @dataclass(frozen=True)
 class CheckRunSite:
-    """How a run runs its steps: each through the runner ``runner`` builds, afresh for each run
-    inside its span, running a step the system killed again; publishing with ``publish``; and
-    holding a check run's slot at ``seat`` from its setup to its last step."""
+    """The means by which a run runs its steps: each through the runner ``runner`` builds, afresh
+    for each run inside its span, running a step the system killed again; publishing with
+    ``publish``; and holding a check run's slot at ``seat`` from its setup to its last step."""
 
     runner: Callable[[], StepRunner]
     publish: Publish
@@ -49,7 +49,7 @@ class CheckRunSite:
 
 @dataclass(frozen=True)
 class CheckWording:
-    """How a run words its end: the ``cancelled`` notice, and the ``name`` its "couldn't run"
+    """The words a run ends with: the ``cancelled`` notice, and the ``name`` its "couldn't run"
     message gives it."""
 
     cancelled: str

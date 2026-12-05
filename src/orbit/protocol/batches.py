@@ -25,14 +25,14 @@ HANDOFF_PLACEHOLDERS = frozenset({"repo", "path", "summary"})
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 
 Severity = Literal["error", "warning"]
-"""How bad a problem with a batch is: an ``error`` refuses it, a ``warning`` doesn't."""
+"""The severity of a problem with a batch: an ``error`` refuses it, a ``warning`` doesn't."""
 
 EntryKind = Literal["clone_url", "other_scheme", "path"]
-"""What a repository-list entry is: a URL orbit can clone (``clone_url``), something else with a
+"""The kind of a repository-list entry: a URL orbit can clone (``clone_url``), something else with a
 scheme, which orbit refuses (``other_scheme``), or a path."""
 
 BatchFileErrorKind = Literal["unreadable", "not_toml", "invalid"]
-"""Why a batch file was refused: it can't be read, it isn't TOML, or it's TOML that isn't a
+"""The reason a batch file was refused: it can't be read, it isn't TOML, or it's TOML that isn't a
 valid batch, as when its repository list can't be read."""
 
 ExpandUser = Callable[[str], str]
@@ -77,12 +77,12 @@ class BatchProblem(WireTolerant):
 
 
 RepoState = Literal["queued", "waiting", "cloning", "running", "stuck", "done", "failed"]
-"""Where a repository of a batch stands: waiting in line (``queued``), waiting for another
+"""The state of a repository of a batch: waiting in line (``queued``), waiting for another
 session there to be idle (``waiting``), being cloned, running a stage, stopped short of a stage's
 goal (``stuck``), through its last stage (``done``), or unable to run (``failed``)."""
 
 BatchState = Literal["running", "stopped", "finished"]
-"""Where a batch stands: running, stopped by the user, or finished, every repository ``done``,
+"""The state of a batch: running, stopped by the user, or finished, every repository ``done``,
 ``stuck`` or ``failed``."""
 
 
@@ -92,14 +92,14 @@ _COUNTED: tuple[tuple[str, tuple[RepoState, ...]], ...] = (
     ("stuck", ("stuck",)),
     ("failed", ("failed",)),
 )
-"""What a batch's line counts besides those done, each with the states it counts, in order."""
+"""The counts a batch's line gives besides those done, each with the states it counts, in order."""
 
 _REASONED: frozenset[RepoState] = frozenset({"stuck", "failed", "waiting"})
 """The repository states a repository's line gives the reason for."""
 
 
 class RepoProgress(WireTolerant):
-    """How far a batch has got in one repository: its ``repo`` entry, the ``workspace_id`` it's
+    """The progress of a batch in one repository: its ``repo`` entry, the ``workspace_id`` it's
     served as once it is, the index of the ``stage`` it's at, from 0, its ``state`` and the
     ``reason`` for it, if any, the ``phase`` of the stage's run, and whether the batch's own
     ``AddWorkspace`` served the workspace (``added``), so deleting the batch stops serving it."""
@@ -114,7 +114,7 @@ class RepoProgress(WireTolerant):
 
 
 class HandoffCounts(WireTolerant):
-    """How a batch's handoffs to its hub stand: ``queued``, waiting to be added to the hub's
+    """The counts of a batch's handoffs to its hub: ``queued``, waiting to be added to the hub's
     batch session, and of those added, ``landed`` and ``failed``, which gave up, failed
     verification, failed or didn't land."""
 
@@ -140,7 +140,7 @@ class BatchSummary(WireTolerant):
 
 
 class BatchUpdate(WireTolerant):
-    """What starting a batch kept already did to it: ``added`` repositories appended,
+    """The changes starting a batch kept already made to it: ``added`` repositories appended,
     ``dropped`` ones dropped, and ``kept`` ones kept though the new list no longer names them,
     as they had started."""
 
@@ -150,7 +150,7 @@ class BatchUpdate(WireTolerant):
 
 
 class BatchFileError(WireTolerant):
-    """Why a batch file was refused (``kind``), and the ``problems`` that say so."""
+    """The reason a batch file was refused (``kind``), and the ``problems`` that say so."""
 
     kind: BatchFileErrorKind
     problems: tuple[BatchProblem, ...]
@@ -169,7 +169,7 @@ def read_repository_entries(repos_text: str) -> tuple[str, ...]:
 
 
 def classify_entry(entry: str) -> EntryKind:
-    """What the repository-list ``entry`` is: a URL orbit can clone, another entry starting with
+    """The kind of the repository-list ``entry``: a URL orbit can clone, another entry starting with
     a scheme, or a path."""
     if looks_like_url(entry):
         return "clone_url"
@@ -177,7 +177,7 @@ def classify_entry(entry: str) -> EntryKind:
 
 
 def anchor_path(path: str, base: str, expand_user: ExpandUser) -> str:
-    """``path``, with ``~`` expanded by ``expand_user``, made absolute from the absolute
+    """The path ``path``, with ``~`` expanded by ``expand_user``, made absolute from the absolute
     ``base`` if it's relative, without ``.`` parts or doubled and trailing slashes, as a path
     joined on its host reads; ``..`` parts stay, for the host to resolve."""
     joined = posixpath.join(base, expand_user(path))
@@ -187,10 +187,10 @@ def anchor_path(path: str, base: str, expand_user: ExpandUser) -> str:
 def anchor_spec_paths(
     spec: BatchSpec, batch_dir: str, list_dir: str, expand_user: ExpandUser
 ) -> BatchSpec:
-    """``spec`` with its relative path entries made absolute from the absolute ``list_dir``,
-    where its repository list is, and a relative hub from the absolute ``batch_dir``, where its
-    batch file is, ``~`` expanded in each by ``expand_user``; URLs, and entries with a scheme,
-    stay as they are."""
+    """The batch ``spec`` with its relative path entries made absolute from the absolute
+    ``list_dir``, where its repository list is, and a relative hub from the absolute ``batch_dir``,
+    where its batch file is, ``~`` expanded in each by ``expand_user``; URLs, and entries with a
+    scheme, stay as they are."""
     hub = None if spec.hub is None else anchor_path(spec.hub, batch_dir, expand_user)
     repos = tuple(
         anchor_path(entry, list_dir, expand_user) if classify_entry(entry) == "path" else entry
@@ -286,6 +286,15 @@ def word_batch_parts(batch: BatchSummary) -> tuple[str, ...]:
     )
 
 
+def word_repo_parts(progress: RepoProgress, stages: Sequence[StageSpec]) -> tuple[str, ...]:
+    """The parts of a repository's line after its name, as ``orbit batch status`` and the TUI
+    say them for a batch with ``stages``, as ``progress`` says: its stage, its state with its
+    reason, and its run's phase once it has one, such as ``stage 2/4 Find bugs``, ``running``,
+    ``phase 3``."""
+    phase = (f"phase {progress.phase}",) if progress.phase else ()
+    return (word_stage(progress.stage, stages), word_repo_state(progress), *phase)
+
+
 def word_stage(stage: int, stages: Sequence[StageSpec]) -> str:
     """The stage at index ``stage`` of ``stages``, counted from 1 with its title, such as
     ``stage 2/4 Find bugs``; the last for an index past them, as a repository done is."""
@@ -334,7 +343,7 @@ def parse_batch_file(text: str, repos_text: str) -> BatchSpec | BatchFileError:
 
 
 def find_spec_problems(spec: BatchSpec) -> tuple[BatchProblem, ...]:
-    """What's wrong with ``spec`` by itself, every one an error: no repositories or stages, a
+    """The problems with ``spec`` by itself, every one an error: no repositories or stages, a
     stage without ``done``, a ``handoff`` without a hub or with an unknown placeholder, the hub
     in the repository list, or an entry that looks like a URL but isn't one orbit can clone."""
     return (
@@ -435,8 +444,8 @@ def _describe_bad_url(entry: str) -> BatchProblem:
 
 
 def _normalise_absolute(path: str) -> str | None:
-    """``path`` without ``.`` and ``..`` parts or doubled and trailing slashes if it's absolute,
-    else none."""
+    """The path ``path`` without ``.`` and ``..`` parts or doubled and trailing slashes if it's
+    absolute, else none."""
     return posixpath.normpath(path) if posixpath.isabs(path) else None
 
 
@@ -451,7 +460,7 @@ def _parse_toml(text: str) -> dict[str, Any] | BatchFileError:
 
 
 def _describe_validation_error(error: Any) -> str:
-    """What's said of pydantic's validation ``error``: where it is, and its message."""
+    """The problem pydantic's validation ``error`` gives: where it is, and its message."""
     where = ".".join(str(part) for part in error["loc"])
     return f"{where}: {error['msg']}" if where else str(error["msg"])
 

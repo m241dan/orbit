@@ -1,13 +1,15 @@
 """The words ``orbit batch`` and the TUI share for a batch and its repositories: the parts of a
-batch's line, a repository's stage and state, and finding a batch by its name."""
+batch's line, a repository's stage, state and line, and finding a batch by its name."""
 
 import pytest
 
 from orbit.protocol.batches import (
     BatchSummary,
+    RepoProgress,
     RepoState,
     find_batch,
     word_batch_parts,
+    word_repo_parts,
     word_repo_state,
     word_stage,
 )
@@ -78,6 +80,23 @@ def test_a_state_gives_its_reason_only_when_stuck_failed_or_waiting_with_one(
     state: RepoState, reason: str, worded: str
 ) -> None:
     assert word_repo_state(progress("/a", state, reason)) == worded
+
+
+@pytest.mark.parametrize(
+    ("repo", "parts"),
+    [
+        (
+            progress("/a", "running", stage=1, phase=3),
+            ("stage 2/2 Find bugs", "running", "phase 3"),
+        ),
+        (progress("/a", "running", stage=1), ("stage 2/2 Find bugs", "running")),
+        (progress("/a", "stuck", "no tests"), ("stage 1/2 Analyse", "stuck: no tests")),
+    ],
+)
+def test_a_repositorys_parts_are_its_stage_its_state_and_its_phase_once_it_has_one(
+    repo: RepoProgress, parts: tuple[str, ...]
+) -> None:
+    assert word_repo_parts(repo, STAGES) == parts
 
 
 @pytest.mark.parametrize(("name", "found"), [("b", 1), ("c", None)])

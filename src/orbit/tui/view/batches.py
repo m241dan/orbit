@@ -16,8 +16,7 @@ from orbit.protocol.batches import (
     StageSpec,
     find_batch,
     name_batch_session,
-    word_repo_state,
-    word_stage,
+    word_repo_parts,
 )
 from orbit.tui.view.actions import ActionName, action
 from orbit.tui.view.common import kept_highlight
@@ -35,7 +34,7 @@ DELETE_TITLE = "Delete the batch"
 DELETE_YES = "delete"
 
 type BatchAction = Literal["stop", "stop_now", "resume", "delete"]
-"""What the batch view's keys do to its batch: stop it, stop it now, resume it or delete it."""
+"""The acts the batch view's keys do to its batch: stop it, stop it now, resume it or delete it."""
 
 _ACTIONABLE: Mapping[BatchAction, frozenset[BatchState]] = {
     "stop": frozenset({"running"}),
@@ -49,7 +48,7 @@ server to refuse saying why."""
 Closed = Callable[[Attach | None], Awaitable[None]]
 """Takes what the batch view closed with: attaching to a repository's batch session, or none."""
 BatchCommand = StopBatch | ResumeBatch | DeleteBatch
-"""What the batch view sends about its batch."""
+"""The commands the batch view sends about its batch."""
 SendBatchCommand = Callable[[BatchCommand, Awaited], Awaitable[object]]
 """Sends a command about a batch to the backend, awaiting its outcome as told; whatever it returns
 is ignored."""
@@ -61,13 +60,13 @@ def can_act(act: BatchAction, state: BatchState) -> bool:
 
 
 def word_stop_now(batch: BatchSummary) -> str:
-    """What stopping ``batch`` now asks: ``Cancel the running work in 3 repositories?``."""
+    """The question stopping ``batch`` now asks: ``Cancel the running work in 3 repositories?``."""
     running = sum(progress.state == "running" for progress in batch.repos)
     return f"Cancel the running work in {counted(running, 'repository', 'repositories')}?"
 
 
 def word_delete(name: str) -> str:
-    """What deleting the batch ``name`` asks."""
+    """The question deleting the batch ``name`` asks."""
     return f"Delete batch {strip_controls(name)}? Its sessions are kept."
 
 
@@ -75,14 +74,11 @@ def word_repo(
     progress: RepoProgress, stages: Sequence[StageSpec], workspaces: Sequence[WorkspaceEntry]
 ) -> Text:
     """The batch view's row for a repository of a batch with ``stages``, as ``progress`` says,
-    as plain text: its workspace's label among ``workspaces`` once served, else its entry, its
-    stage, its state, with the reason for one waiting, stuck or failed, and its run's phase,
-    once it has one, such as ``repoA · stage 2/4 Find bugs · running · phase 3``."""
+    as plain text: its workspace's label among ``workspaces`` once served, else its entry, then
+    :func:`word_repo_parts`, such as ``repoA · stage 2/4 Find bugs · running · phase 3``."""
     entry = _find_entry(workspaces, progress.workspace_id)
     name = progress.repo if entry is None else entry.label
-    phase = (f"phase {progress.phase}",) if progress.phase else ()
-    parts = (strip_controls(name), word_stage(progress.stage, stages), word_repo_state(progress))
-    return Text(SEPARATOR.join((*parts, *phase)))
+    return Text(SEPARATOR.join((strip_controls(name), *word_repo_parts(progress, stages))))
 
 
 def find_batch_session(
@@ -106,7 +102,7 @@ def _find_entry(
 
 
 class BatchListView(Protocol):
-    """What the batch view shows: the widgets, which keep the highlight as the user moves
+    """The widgets of the batch view: the widgets, which keep the highlight as the user moves
     it."""
 
     @property
@@ -181,7 +177,7 @@ class BatchList:
 
     @property
     def repos(self) -> tuple[RepoProgress, ...]:
-        """How far the batch has got in each of its repositories, in its list's order."""
+        """The batch's progress in each of its repositories, in its list's order."""
         return () if self.batch is None else self.batch.repos
 
     @property
@@ -196,7 +192,7 @@ class BatchList:
 
     @property
     def labels(self) -> tuple[Label, ...]:
-        """What the rows show, in order."""
+        """The rows' labels, in order."""
         stages = () if self.batch is None else self.batch.spec.stages
         return tuple(word_repo(progress, stages, self.workspaces) for progress in self.repos)
 

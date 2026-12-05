@@ -701,6 +701,12 @@ def test_gen_ai_and_error_type_literals_are_found_but_not_instrument_names() -> 
 PLAIN_DOCSTRING_MODULES = (
     SOURCE / "agent" / "domain" / "batches.py",
     SOURCE / "agent" / "application" / "batches.py",
+    SOURCE / "agent" / "application" / "batch_hub.py",
+    SOURCE / "agent" / "application" / "check_run.py",
+    SOURCE / "protocol" / "batches.py",
+    SOURCE / "headless" / "batch_status.py",
+    SOURCE / "headless" / "batch_progress.py",
+    SOURCE / "tui" / "view" / "batches.py",
 )
 UNPLAIN_OPENING = re.compile(r"``|(What|Why|How|When|Where|Which|Who)\b")
 

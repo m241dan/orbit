@@ -396,7 +396,7 @@ export interface BatchSummary {
   state: "running" | "stopped" | "finished";
 }
 /**
- * How a batch's handoffs to its hub stand: ``queued``, waiting to be added to the hub's
+ * The counts of a batch's handoffs to its hub: ``queued``, waiting to be added to the hub's
  * batch session, and of those added, ``landed`` and ``failed``, which gave up, failed
  * verification, failed or didn't land.
  */
@@ -406,7 +406,7 @@ export interface HandoffCounts {
   queued?: number;
 }
 /**
- * How far a batch has got in one repository: its ``repo`` entry, the ``workspace_id`` it's
+ * The progress of a batch in one repository: its ``repo`` entry, the ``workspace_id`` it's
  * served as once it is, the index of the ``stage`` it's at, from 0, its ``state`` and the
  * ``reason`` for it, if any, the ``phase`` of the stage's run, and whether the batch's own
  * ``AddWorkspace`` served the workspace (``added``), so deleting the batch stops serving it.
@@ -463,7 +463,7 @@ export interface BatchFinished {
   type: "batch_finished";
 }
 /**
- * What starting a batch kept already did to it: ``added`` repositories appended,
+ * The changes starting a batch kept already made to it: ``added`` repositories appended,
  * ``dropped`` ones dropped, and ``kept`` ones kept though the new list no longer names them,
  * as they had started.
  */

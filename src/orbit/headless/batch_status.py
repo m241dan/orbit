@@ -1,6 +1,6 @@
-"""What ``orbit batch`` says of the batches a server keeps: a line for each batch, a line for each
-repository of one, a line for each repository that changed while it follows one, the line saying
-it finished, and those saying it checked out, was started, updated, stopped, resumed or
+"""The lines ``orbit batch`` says of the batches a server keeps: a line for each batch, a line for
+each repository of one, a line for each repository that changed while it follows one, the line
+saying it finished, and those saying it checked out, was started, updated, stopped, resumed or
 deleted, without the control characters the server's text may hold."""
 
 from collections import Counter
@@ -14,8 +14,7 @@ from orbit.protocol.batches import (
     RepoProgress,
     StageSpec,
     word_batch_parts,
-    word_repo_state,
-    word_stage,
+    word_repo_parts,
 )
 from orbit.wording import counted, strip_controls
 
@@ -55,18 +54,9 @@ def word_handoffs(counts: HandoffCounts) -> str:
 
 def word_repo(progress: RepoProgress, stages: Sequence[StageSpec]) -> str:
     """The line saying how far a batch with ``stages`` has got in a repository, as
-    ``progress`` says: its entry, its stage, its state, with the reason for one stuck, failed or
-    waiting, and its run's phase, once it has one, such as
+    ``progress`` says: its entry, then :func:`word_repo_parts`, such as
     ``/code/one · stage 2/4 Find bugs · running · phase 3``."""
-    phase = (f"phase {progress.phase}",) if progress.phase else ()
-    return SEPARATOR.join(
-        (
-            strip_controls(progress.repo),
-            word_stage(progress.stage, stages),
-            word_repo_state(progress),
-            *phase,
-        )
-    )
+    return SEPARATOR.join((strip_controls(progress.repo), *word_repo_parts(progress, stages)))
 
 
 def word_checked(name: str, repos: int, stages: int) -> str:
