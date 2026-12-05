@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [Architecture](development/architecture.md) and [Code types](development/code-types.md): the new `orbit.web` package is the [web frontend](plans/00060-feature-web-frontend.md)'s relay: `serve_web` serves the built app, `/healthz` and `/config.json` to a loopback or allowed `Host`, and carries each `/ws` from the host's own `Origin` to an upstream WebSocket `open_upstream_for` opens through `orbit.client`, reading the token afresh each time, closing the browser with `orbit.web.closes`' 4401, 4403 or 4502 when the control plane can't be joined. Its rules are in `orbit.web.rules`; import contracts keep it to the client, the protocol and execution, and only the CLI imports it. No command uses it yet.
 - Recorded the [web frontend](plans/00060-feature-web-frontend.md)'s plan: a browser app with everything the TUI does, served by `orbit web`, a relay to `orbit serve`, in its own container.
 - [Transport](protocol/transport.md): the events answering one connection are no longer listed there, short of `ReportsListed` and `ReportShown`; it links `CONNECTION_EVENTS` in [Envelopes](protocol/envelopes.md), which lists all nine. Behaviour is unchanged.
 - [Running orbit serve](serving/orbit-serve.md) and [Connecting](serving/connecting.md): the backend flags list `--web`, which `orbit serve` takes and `--connect` refuses, linking [Workspace levels and web access](runtimes/workspace-levels.md). Behaviour is unchanged.

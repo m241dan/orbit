@@ -5,6 +5,7 @@ description: The packages orbit is made of, how the frontend and the backend mee
 covers:
   - src/orbit/protocol/*.py
   - src/orbit/client/*.py
+  - src/orbit/web/*.py
   - src/orbit/tracing/*.py
   - src/orbit/wording.py
   - src/orbit/headless/*.py
@@ -33,7 +34,19 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   `orbit.protocol`'s `Link`; `read_token` (in `token`) reads the token it shows, and `accepts`
   (in `probe`) asks a control plane whether it takes it; both open the WebSocket through
   `open_connection` (in `upgrade`), which raises `TokenRejected` on a 401. It imports no
-  orbit package but `orbit.protocol`, and only `orbit.cli` imports it.
+  orbit package but `orbit.protocol`, and only `orbit.cli` and `orbit.web` import it.
+- `orbit.web`: the relay carrying the web frontend's WebSocket to the control plane, which
+  meets the rest of orbit only through `orbit.cli`. `serve_web` (in `relay`) serves the built
+  app from a `WebConfig`'s assets directory, `/healthz` and `/config.json`, answering only a
+  `Host` naming loopback or an allowed name, and upgrading `/ws` only from that host's own
+  `Origin`; it carries each browser WebSocket to an upstream an `UpstreamOpener` opens, as
+  `open_upstream_for` builds over `orbit.client`'s `open_connection`, reading the token file
+  afresh for each, and copies text frames both ways untouched. An upstream that can't be opened
+  closes the browser with one of `orbit.web.closes`' codes: `TOKEN_REFUSED_CLOSE` (4401),
+  `HANDSHAKE_REFUSED_CLOSE` (4403) or `UNREACHABLE_CLOSE` (4502). `orbit.web.rules` holds its
+  pure rules: `is_host_accepted`, `is_origin_accepted`, `find_asset`, `pick_cache_control`,
+  `pick_content_type` and `cut_reason`. It uses `orbit.client`, `orbit.protocol`,
+  `orbit.execution` and websockets, and neither the backend nor the other frontends.
 - `orbit.tracing`: the tracing port, standard library only. `Telemetry` starts `Span`s, each a
   child of the current span, which a `ContextVar` keeps (`current_span`), so it follows the
   code across awaits and into the tasks started under it, and linked to any others it's given;

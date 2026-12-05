@@ -7,9 +7,9 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
 
 | Type | Where it lives |
 |---|---|
-| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.headless.batch_status` (what `orbit batch status` says of the batches); `orbit.headless.batch_progress` (what `orbit batch` makes of the control plane's answers); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut marker has the shape of `orbit.agent.domain.storage._cut_text`'s, and since the contracts stop either importing the other, the two are kept in step by hand); `orbit.protocol` (wire models) |
+| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.headless.batch_status` (what `orbit batch status` says of the batches); `orbit.headless.batch_progress` (what `orbit batch` makes of the control plane's answers); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut marker has the shape of `orbit.agent.domain.storage._cut_text`'s, and since the contracts stop either importing the other, the two are kept in step by hand); `orbit.web.rules` (which `Host` and `Origin` the web relay answers, the file a request path names and how it's sent, and cutting close reasons); `orbit.protocol` (wire models) |
 | Application | `orbit.agent.application`, with its ports and their exceptions in `application/ports.py`; the controllers in `orbit.tui.view`; the workflows in `orbit.headless`, with their `Connection` port |
-| External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; the Textual widgets in `orbit.tui` |
+| External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` and `orbit.web.closes` (the web relay's server, its upstream opener and its close codes); the Textual widgets in `orbit.tui` |
 | Execution | `orbit.execution`: cancelling and shielding, `Background`, `SideBySide`, `TurnSlot`, `ThreadedSession`, `Slots` and its `Seat` (a capped first-come, first-served line), racing (`read_next_before`: the next item of an async iterator before a pending future settles) and sleeping (`sleep_for`, through a port tests replace). It imports no orbit package; a new generic helper goes here. |
 | Entry | `orbit.cli` and `orbit.__main__` |
 | Ports and tools | `orbit.tracing` (the tracing port, standard library only, with the Domain rules of `orbit.tracing.redaction` beside it) and `orbit.profiling` (wired in by the CLI) |
@@ -30,9 +30,15 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   rich, typer).
 - `orbit.agent.external` is the only place that uses mcp, uvicorn, starlette or httpx.
 - The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, and only
-  the CLI uses `orbit.telemetry`, `orbit.profiling` and `orbit.client`.
+  the CLI uses `orbit.telemetry` and `orbit.profiling`; only the CLI and `orbit.web` use
+  `orbit.client`.
 - `orbit.execution` imports no orbit package, and neither the domain nor the protocol imports it.
 - `orbit.wording` imports no orbit package, so the domain and the view may both use it.
+- `orbit.web`, the relay carrying the web frontend's WebSocket to the control plane, may use
+  `orbit.client`, `orbit.protocol`, `orbit.execution`, the standard library and websockets, and
+  not `orbit.agent`, `orbit.tui`, `orbit.headless`, `orbit.cli`, telemetry, tracing, profiling,
+  textual, rich or typer; only `orbit.cli` imports it. Its rules, `orbit.web.rules`, import no
+  orbit package and do no I/O.
 
 A change that adds a package or an outside dependency adds its contract.
 

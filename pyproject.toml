@@ -134,11 +134,11 @@ forbidden_modules = ["orbit.agent", "orbit.tui", "orbit.protocol", "orbit.cli"]
 [[tool.importlinter.contracts]]
 name = "Only the CLI uses profiling"
 type = "forbidden"
-source_modules = ["orbit.agent", "orbit.tui", "orbit.protocol"]
+source_modules = ["orbit.agent", "orbit.tui", "orbit.protocol", "orbit.web"]
 forbidden_modules = ["orbit.profiling"]
 
 # The frontends' side of a control plane in another process speaks only the protocol, and only
-# the CLI, which builds it, knows it.
+# the CLI, which builds it, and the web relay, which opens its upstreams with it, know it.
 [[tool.importlinter.contracts]]
 name = "The client imports no orbit package but the protocol"
 type = "forbidden"
@@ -146,10 +146,74 @@ source_modules = ["orbit.client"]
 forbidden_modules = ["orbit.agent", "orbit.tui", "orbit.cli", "orbit.profiling", "textual", "rich", "typer"]
 
 [[tool.importlinter.contracts]]
-name = "Only the CLI uses the client"
+name = "Only the CLI and the web relay use the client"
 type = "forbidden"
 source_modules = ["orbit.agent", "orbit.tui", "orbit.protocol"]
 forbidden_modules = ["orbit.client"]
+
+# The web relay carries the web frontend's WebSocket to the control plane through the client;
+# it knows neither the backend nor the other frontends, and only the CLI, which wires it, knows
+# it.
+[[tool.importlinter.contracts]]
+name = "The web relay uses only the client, the protocol and execution"
+type = "forbidden"
+source_modules = ["orbit.web"]
+forbidden_modules = [
+    "orbit.agent",
+    "orbit.tui",
+    "orbit.headless",
+    "orbit.cli",
+    "orbit.profiling",
+    "orbit.telemetry",
+    "orbit.tracing",
+    "textual",
+    "rich",
+    "typer",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the CLI uses the web relay"
+type = "forbidden"
+source_modules = [
+    "orbit.agent",
+    "orbit.tui",
+    "orbit.headless",
+    "orbit.protocol",
+    "orbit.client",
+    "orbit.execution",
+    "orbit.tracing",
+    "orbit.telemetry",
+    "orbit.profiling",
+    "orbit.wording",
+]
+forbidden_modules = ["orbit.web"]
+
+# The relay's rules are Domain: they do no I/O and import no orbit package.
+[[tool.importlinter.contracts]]
+name = "Web rules import no orbit package"
+type = "forbidden"
+source_modules = ["orbit.web.rules"]
+forbidden_modules = [
+    "orbit.agent",
+    "orbit.tui",
+    "orbit.headless",
+    "orbit.protocol",
+    "orbit.cli",
+    "orbit.client",
+    "orbit.telemetry",
+    "orbit.profiling",
+    "orbit.tracing",
+    "orbit.execution",
+    "orbit.wording",
+    "orbit.web.relay",
+    "orbit.web.closes",
+    "websockets",
+    "asyncio",
+    "subprocess",
+    "os",
+    "pathlib",
+    "json",
+]
 
 # The tracing port knows nothing of what it traces, and stays off the wire contract and the
 # domain's pure rules.
@@ -168,6 +232,7 @@ forbidden_modules = [
     "orbit.telemetry",
     "orbit.execution",
     "orbit.wording",
+    "orbit.web",
     "orbit.__main__",
     "pydantic",
     # Cron expressions are read by the domain, with cronsim, and the docs bundle's front
@@ -197,7 +262,9 @@ forbidden_modules = [
     "orbit.client",
     "orbit.telemetry",
     "orbit.profiling",
-    "orbit.tracing",    "orbit.wording",
+    "orbit.tracing",
+    "orbit.wording",
+    "orbit.web",
 ]
 
 # The wording the backend and the frontends share is plain text on the standard library.
@@ -216,6 +283,7 @@ forbidden_modules = [
     "orbit.profiling",
     "orbit.tracing",
     "orbit.execution",
+    "orbit.web",
     "orbit.__main__",
     "pydantic",
 ]
@@ -242,6 +310,7 @@ source_modules = [
     "orbit.execution",
     "orbit.wording",
     "orbit.headless",
+    "orbit.web",
 ]
 forbidden_modules = ["orbit.telemetry"]
 # The user reference generator describes [telemetry] from its model; settings.py is plain
@@ -267,6 +336,7 @@ source_modules = [
     "orbit.execution",
     "orbit.wording",
     "orbit.headless",
+    "orbit.web",
     "orbit.cli",
 ]
 forbidden_modules = ["opentelemetry"]
