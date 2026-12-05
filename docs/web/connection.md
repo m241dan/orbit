@@ -17,7 +17,9 @@ Open the address [`orbit web`](../serving/orbit-web.md) serves, such as
 `http://localhost:8433/`. The page shows `orbit` and `Connecting…`, reads `/config.json` for the
 control plane's URL and orbit's version, and opens the relay's WebSocket at
 `ws://<page host>/ws` (`wss://` for a page served over HTTPS). Its first command is `Hello`, with
-`client` `orbit-web <version>` and the protocol version the app was built for. Once the control
+`client` `orbit-web <version>` and the protocol version the app was built for. Command ids are random UUIDs made
+from `crypto.getRandomValues`, not `crypto.randomUUID`, which browsers give only secure contexts,
+so the app works over the plain HTTP `orbit web` serves to a name given with `--allow-host`. Once the control
 plane's `Welcome` arrives, the served workspaces from the `Catalog` replace `Connecting…`, each
 with its label, its path and a `read-only` mark if another orbit owns its repository; they
 aren't interactive yet. A `/config.json` that can't be read is shown in place of the app.
@@ -78,7 +80,7 @@ saying it's disconnected, with a `Reconnect` button that starts a new link, as a
 `web/src/link/` holds the link: `LinkSession` (`session.ts`) keeps connected over the `Socket`
 port (`socket.ts`, with the adapter over the browser's `WebSocket`), as
 `orbit.client.session.WebSocketSession` does, reporting a `LinkState` (`state.ts`); `backoff.ts`
-computes the waits, `wire.ts` reads events and writes commands, `clock.ts` is the clock and timers
+computes the waits, `ids.ts` makes command ids, `wire.ts` reads events and writes commands, `clock.ts` is the clock and timers
 port, and `closes.ts` mirrors `orbit.web.closes`' codes, held equal by `tests/test_web_closes.py`.
 The app's state is a pure reducer of events in `web/src/state/`, and its wording too;
 `web/src/app/App.tsx` wires the link to the React components in `web/src/ui/`, and

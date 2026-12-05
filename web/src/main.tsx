@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { App } from "./app/App";
 import { startLink } from "./app/connect";
 import { browserClock } from "./link/clock";
+import { randomId } from "./link/ids";
 import type { LinkDeps } from "./link/session";
 import { openBrowserSocket } from "./link/socket";
 import { parseConfig, wsUrlFor } from "./state/config";
@@ -19,7 +20,7 @@ async function boot(root: Root): Promise<void> {
       random: Math.random,
     };
     const wsUrl = wsUrlFor(window.location);
-    const start = () => startLink(config, wsUrl, deps, () => crypto.randomUUID());
+    const start = () => startLink(config, wsUrl, deps, randomId);
     root.render(
       <StrictMode>
         <App startLink={start} clock={browserClock} />
