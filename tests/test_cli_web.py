@@ -15,7 +15,7 @@ from websockets.asyncio.client import connect
 from websockets.sync.server import ServerConnection, serve
 from websockets.typing import Origin
 
-from orbit.agent import RunFile
+from orbit.agent import LocalTls, RunFile
 from orbit.cli import app
 from orbit.cli.web import BUILT_ASSETS, NO_SERVE
 from orbit.client import HandshakeRefused, TokenRejected, messages
@@ -290,6 +290,19 @@ def test_an_unreadable_token_stops_web_looking_here(recording: Relay, assets: Pa
     result = runner.invoke(app, web(assets))
     assert result.exit_code == 2
     assert "The token file can't be read." in result.stderr
+
+
+def test_a_mutual_tls_serve_with_no_local_client_certificate_stops_web_naming_the_keys(
+    recording: Relay, assets: Path, plane: Plane, state: Path, config_dir: Path
+) -> None:
+    tls_url = "wss://127.0.0.1:4567/"
+    local = LocalTls(mutual=True, ca=str(state / "ca.pem"), hostname="localhost")
+    RunFile(state).write(tls_url, os.getpid(), local)
+    result = runner.invoke(app, web(assets))
+    assert result.exit_code == 2
+    path = config_dir / "config.toml"
+    assert messages.LOCAL_CLIENT_CERT_MISSING.format(url=tls_url, path=path) in result.stderr
+    assert recording.configs == []
 
 
 @pytest.mark.usefixtures("token_file")
