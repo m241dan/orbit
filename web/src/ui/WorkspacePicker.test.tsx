@@ -10,7 +10,7 @@ const WORKSPACES: Workspace[] = [
 ];
 
 function shown(onWorkspace = false, note: string | null = null) {
-  const onPick = vi.fn();
+  const calls = { onPick: vi.fn(), onHighlight: vi.fn() };
   render(
     <WorkspacePicker
       workspaces={WORKSPACES}
@@ -18,10 +18,10 @@ function shown(onWorkspace = false, note: string | null = null) {
       highlighted={1}
       note={note}
       onWorkspace={onWorkspace}
-      onPick={onPick}
+      {...calls}
     />,
   );
-  return onPick;
+  return calls;
 }
 
 test("each workspace is a row, the highlighted one marked", () => {
@@ -35,11 +35,20 @@ test("each workspace is a row, the highlighted one marked", () => {
 });
 
 test("a click picks its row", () => {
-  const onPick = shown();
+  const { onPick } = shown();
 
   fireEvent.click(screen.getByRole("button", { name: "two · read-only" }));
 
   expect(onPick).toHaveBeenCalledWith(1);
+});
+
+test("focus moving to a row highlights it", () => {
+  const { onHighlight, onPick } = shown();
+
+  fireEvent.focus(screen.getByRole("button", { name: "one · /src/one" }));
+
+  expect(onHighlight).toHaveBeenCalledWith(0);
+  expect(onPick).not.toHaveBeenCalled();
 });
 
 test("the hint says esc closes it only once the app is on a workspace", () => {

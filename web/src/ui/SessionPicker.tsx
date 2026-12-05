@@ -17,7 +17,8 @@ export interface SessionRow {
 /**
  * The session picker, a modal listing `rows`, then `New session`, the row `highlighted`,
  * `note` under the list and `hint` under that; while `naming` isn't null, the name box shows
- * it, focused. A click on a row picks it, calling `onPick` with its index; typing in the box
+ * it, focused. A click on a row picks it, calling `onPick` with its index, and focus moving to a
+ * row calls `onHighlight` with its index, so `enter` picks the row focused; typing in the box
  * calls `onName` with its text, and its button `onStart` with the name. The keys are the app's
  * bindings.
  */
@@ -28,6 +29,7 @@ export function SessionPicker({
   hint,
   naming,
   onPick,
+  onHighlight,
   onName,
   onStart,
 }: {
@@ -37,6 +39,7 @@ export function SessionPicker({
   readonly hint: string;
   readonly naming: string | null;
   readonly onPick: (index: number) => void;
+  readonly onHighlight: (index: number) => void;
   readonly onName: (text: string) => void;
   readonly onStart: (text: string) => void;
 }) {
@@ -55,6 +58,7 @@ export function SessionPicker({
                 aria-current={index === highlighted ? "true" : undefined}
                 aria-disabled={row.openable ? undefined : "true"}
                 onClick={() => onPick(index)}
+                onFocus={() => onHighlight(index)}
               >
                 {row.label}
               </button>

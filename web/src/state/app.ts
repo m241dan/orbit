@@ -102,6 +102,8 @@ export type AppEvent =
   | { readonly kind: "pickerOpened" }
   /** The user moved the picker's highlight by `by` rows. */
   | { readonly kind: "pickerMoved"; readonly by: number }
+  /** The user put the picker's highlight on row `index`, clicking or focusing it. */
+  | { readonly kind: "pickerHighlighted"; readonly index: number }
   /** The user closed the picker. */
   | { readonly kind: "pickerClosed" }
   /** The picker shows `note` under its list. */
@@ -112,6 +114,8 @@ export type AppEvent =
   | { readonly kind: "sessionsOpened"; readonly workspace: string }
   /** The user moved the session picker's highlight by `by` rows. */
   | { readonly kind: "sessionsMoved"; readonly by: number }
+  /** The user put the session picker's highlight on row `index`, clicking or focusing it. */
+  | { readonly kind: "sessionsHighlighted"; readonly index: number }
   /** The user went back: out of the name box, else to the workspace picker at startup, else out. */
   | { readonly kind: "sessionsBack" }
   /** The session picker closed, the user having picked. */
@@ -276,10 +280,16 @@ function openPicker(state: AppState): AppState {
 /** `state` with the picker's highlight moved `by` rows, kept within them. */
 function movePicker(state: AppState, by: number): AppState {
   const picker = state.picker;
+  return picker.kind === "closed" ? state : highlightPicker(state, picker.highlighted + by);
+}
+
+/** `state` with the picker's highlight on row `index`, kept within the rows. */
+function highlightPicker(state: AppState, index: number): AppState {
+  const picker = state.picker;
   if (picker.kind === "closed") {
     return state;
   }
-  const moved = { ...picker, highlighted: picker.highlighted + by };
+  const moved = { ...picker, highlighted: index };
   return { ...state, picker: keptWithin(moved, state.workspaces.length) };
 }
 
@@ -320,11 +330,17 @@ function sessionsAt(workspace: string, startup: boolean, note: string | null): S
 /** `state` with the session picker's highlight moved `by` rows, kept within them. */
 function moveSessions(state: AppState, by: number): AppState {
   const shown = state.sessions;
+  return shown.kind === "closed" ? state : highlightSessions(state, shown.highlighted + by);
+}
+
+/** `state` with the session picker's highlight on row `index`, kept within its rows. */
+function highlightSessions(state: AppState, index: number): AppState {
+  const shown = state.sessions;
   if (shown.kind === "closed") {
     return state;
   }
   const rows = sessionsOf(state.workspaces, shown.workspace).length + 1;
-  const moved = { ...shown, highlighted: shown.highlighted + by };
+  const moved = { ...shown, highlighted: index };
   return { ...state, sessions: keptWithin(moved, rows) };
 }
 
@@ -384,11 +400,13 @@ const HANDLERS: Handlers = {
   reconnected: (state) => ({ ...INITIAL_STATE, generation: state.generation + 1 }),
   pickerOpened: openPicker,
   pickerMoved: (state, { by }) => movePicker(state, by),
+  pickerHighlighted: (state, { index }) => highlightPicker(state, index),
   pickerClosed: closePicker,
   pickerNoted: (state, { note }) => notePicker(state, note),
   attachSent: (state, { attach }) => attachSent(state, attach),
   sessionsOpened: (state, { workspace }) => openSessions(state, workspace),
   sessionsMoved: (state, { by }) => moveSessions(state, by),
+  sessionsHighlighted: (state, { index }) => highlightSessions(state, index),
   sessionsBack,
   sessionsClosed: (state) => ({ ...state, sessions: SESSIONS_CLOSED }),
   namingStarted: (state) => nameSessions(state, ""),

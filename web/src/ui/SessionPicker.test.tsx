@@ -8,7 +8,7 @@ const ROWS = [
 ];
 
 function shown(naming: string | null = null, note: string | null = null) {
-  const calls = { onPick: vi.fn(), onName: vi.fn(), onStart: vi.fn() };
+  const calls = { onPick: vi.fn(), onHighlight: vi.fn(), onName: vi.fn(), onStart: vi.fn() };
   render(
     <SessionPicker
       rows={ROWS}
@@ -48,6 +48,15 @@ test("a click picks its row", () => {
   fireEvent.click(screen.getByRole("button", { name: "New session" }));
 
   expect(onPick).toHaveBeenCalledWith(2);
+});
+
+test("focus moving to a row highlights it", () => {
+  const { onHighlight, onPick } = shown();
+
+  fireEvent.focus(screen.getByRole("button", { name: "theirs · open in another orbit" }));
+
+  expect(onHighlight).toHaveBeenCalledWith(1);
+  expect(onPick).not.toHaveBeenCalled();
 });
 
 test("the note shows under the list", () => {

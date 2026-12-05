@@ -89,7 +89,8 @@ export function App({
 
 /**
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
- * and the workspace picker or the session picker while one is open, picking through `picking`.
+ * and the workspace picker or the session picker while one is open, picking through `picking`;
+ * a row clicked or focused takes the highlight, so `enter` picks the same row.
  */
 function Live({
   state,
@@ -115,7 +116,11 @@ function Live({
           highlighted={picker.highlighted}
           note={picker.note}
           onWorkspace={state.place.workspace !== null}
-          onPick={(index) => openWorkspace(state, index, picking.dispatch)}
+          onPick={(index) => {
+            picking.dispatch({ kind: "pickerHighlighted", index });
+            openWorkspace(state, index, picking.dispatch);
+          }}
+          onHighlight={(index) => picking.dispatch({ kind: "pickerHighlighted", index })}
         />
       )}
       {shown === null ? null : <Sessions shown={shown} picking={picking} />}
@@ -145,7 +150,11 @@ function Sessions({
       note={picker.note}
       hint={sessionsHint(picker.startup, picker.naming !== null)}
       naming={picker.naming}
-      onPick={(index) => pickSession(shown, index, picking)}
+      onPick={(index) => {
+        picking.dispatch({ kind: "sessionsHighlighted", index });
+        pickSession(shown, index, picking);
+      }}
+      onHighlight={(index) => picking.dispatch({ kind: "sessionsHighlighted", index })}
       onName={(text) => picking.dispatch({ kind: "nameTyped", text })}
       onStart={(text) => startSession(shown, text, picking)}
     />

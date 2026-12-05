@@ -415,6 +415,62 @@ test("enter on Resume attaches to the active session, its snapshot titling the w
   );
 });
 
+test("ArrowDown moves the picker's highlight down, and k moves it back up", () => {
+  served();
+
+  press({ key: "ArrowDown" });
+  expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("theirs");
+  press({ key: "k", code: "KeyK" });
+
+  expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("mine");
+});
+
+test("ArrowUp moves the picker's highlight back up after ArrowDown", () => {
+  served();
+
+  press({ key: "ArrowDown" });
+  press({ key: "ArrowUp" });
+
+  expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("mine");
+});
+
+test("enter on a workspace row focused by tab opens that workspace's session picker", () => {
+  served();
+  const theirs = screen.getByRole("button", { name: /^theirs/ });
+
+  act(() => theirs.focus());
+  expect(screen.getAllByRole("button", { current: true })[0]).toBe(theirs);
+  press({ key: "Enter" }, theirs);
+
+  expect(sessionNames()).toEqual([`Resume ${LONG_NAME}`, "old", "New session"]);
+});
+
+test("a click on a session row it can't open leaves the highlight on that row", () => {
+  picking(sessionsCatalog(2, {}, [{ id: "s4", name: "theirs", locked: true }]));
+  const locked = screen.getByRole("button", { name: "theirs · open in another orbit" });
+
+  fireEvent.click(locked);
+
+  expect(screen.getAllByRole("button", { current: true })[0]).toBe(locked);
+});
+
+test("enter on the row clicked, focused after its Attach is refused, attaches to it again", () => {
+  const { sockets } = served();
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: /^old/ }));
+  refuse(sockets, 5, lastOf(sockets, "attach")?.command_id, "No such session");
+
+  const old = screen.getByRole("button", { name: /^old/ });
+  act(() => old.focus());
+  press({ key: "Enter" }, old);
+
+  expect(sentOf(sockets, "attach")).toEqual([
+    { type: "attach", workspace: "w2", session: "s0" },
+    { type: "attach", workspace: "w2", session: "s0" },
+  ]);
+});
+
 test("a click on a workspace opens its session picker, and a click on a row picks it", () => {
   const { sockets } = served();
 

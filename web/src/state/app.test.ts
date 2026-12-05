@@ -153,6 +153,15 @@ test("the picker's highlight moves within its rows", () => {
   expect(reduce(down, { kind: "pickerMoved", by: -5 }).picker).toMatchObject({ highlighted: 0 });
 });
 
+test("highlighting a row of the picker puts the highlight on it, within its rows", () => {
+  const two = after(catalog("w1", "w2"), { kind: "pickerHighlighted", index: 1 });
+
+  expect(two.picker).toMatchObject({ highlighted: 1 });
+  expect(reduce(two, { kind: "pickerHighlighted", index: 5 }).picker).toMatchObject({
+    highlighted: 1,
+  });
+});
+
 test("a catalog with fewer workspaces keeps the highlight on a row", () => {
   const state = after(catalog("w1", "w2"), { kind: "pickerMoved", by: 1 }, catalog("w1"));
 
@@ -242,11 +251,21 @@ test("the session picker's highlight moves within its sessions and New session",
   });
 });
 
+test("highlighting a row of the session picker puts the highlight on it, within its rows", () => {
+  const state = after(...OPENED_W2, { kind: "sessionsHighlighted", index: 1 });
+
+  expect(state.sessions).toMatchObject({ highlighted: 1 });
+  expect(reduce(state, { kind: "sessionsHighlighted", index: -1 }).sessions).toMatchObject({
+    highlighted: 0,
+  });
+});
+
 test("the session picker's events change nothing while it's closed", () => {
   const closed = after(catalog("w1"));
 
   for (const event of [
     { kind: "sessionsMoved", by: 1 },
+    { kind: "sessionsHighlighted", index: 1 },
     { kind: "sessionsBack" },
     { kind: "namingStarted" },
     { kind: "nameTyped", text: "x" },
@@ -352,6 +371,7 @@ test("notes and moves change nothing while the picker is closed", () => {
 
   expect(reduce(on, { kind: "pickerNoted", note: "x" }).picker).toEqual({ kind: "closed" });
   expect(reduce(on, { kind: "pickerMoved", by: 1 }).picker).toEqual({ kind: "closed" });
+  expect(reduce(on, { kind: "pickerHighlighted", index: 1 }).picker).toEqual({ kind: "closed" });
   expect(reduce(on, { kind: "attachSent", attach: ATTACH }).picker).toEqual({ kind: "closed" });
 });
 

@@ -7,7 +7,8 @@ import { LIST_HINT, MUST_PICK_HINT, WORKSPACES_TITLE, workspaceLabel } from "../
  * The workspace picker, a modal listing `workspaces`, each with the `agents` running in it, the
  * row `highlighted`, `note` under the list, and the hint saying whether `esc` closes it, as it
  * does once the app is `onWorkspace`. A click on a row picks it, calling `onPick` with its
- * index; the keys are the app's bindings.
+ * index, and focus moving to a row calls `onHighlight` with its index, so `enter` picks the row
+ * focused; the keys are the app's bindings.
  */
 export function WorkspacePicker({
   workspaces,
@@ -16,6 +17,7 @@ export function WorkspacePicker({
   note,
   onWorkspace,
   onPick,
+  onHighlight,
 }: {
   readonly workspaces: readonly Workspace[];
   readonly agents: readonly AgentRef[];
@@ -23,6 +25,7 @@ export function WorkspacePicker({
   readonly note: string | null;
   readonly onWorkspace: boolean;
   readonly onPick: (index: number) => void;
+  readonly onHighlight: (index: number) => void;
 }) {
   const titleId = useId();
   return (
@@ -37,6 +40,7 @@ export function WorkspacePicker({
                 className={index === highlighted ? "row highlighted" : "row"}
                 aria-current={index === highlighted ? "true" : undefined}
                 onClick={() => onPick(index)}
+                onFocus={() => onHighlight(index)}
               >
                 {workspaceLabel(workspace, agents)}
               </button>

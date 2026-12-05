@@ -38,7 +38,8 @@ staying within them.
 ### Picking
 
 `j`/`k` or the arrow keys move the highlight, and `enter` or a click on a row picks it; every row
-is a button. Picking a workspace closes the workspace picker and opens that workspace's session
+is a button. A row clicked, or focused with `tab`, takes the highlight, so `enter` picks the row
+focused. Picking a workspace closes the workspace picker and opens that workspace's session
 picker, even when it has no session, where only `New session` is offered. A refusal nothing
 else shows, such as of a `Watch`, shows under the list.
 
@@ -75,7 +76,8 @@ each `Catalog` and `SessionStateChanged` while the picker is open.
 
 ### Picking
 
-`j`/`k` or the arrow keys move the highlight, and `enter` or a click on a row picks it. Picking a
+`j`/`k` or the arrow keys move the highlight, and `enter` or a click on a row picks it; a row
+clicked, or focused with `tab`, takes the highlight, as in the workspace picker. Picking a
 session closes the picker and sends what the TUI sends for it:
 
 - `Resume <name>` sends `Attach(workspace, active session)`.
