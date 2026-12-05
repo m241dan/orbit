@@ -286,11 +286,11 @@ def joined_client(url: str, joining: Joining) -> WebSocketSession:
     with _exit_on(TokenUnreadable, CaUnreadable, ClientCertUnusable, PlaintextRefused):
         if joining.token_file is not None:
             read_token(joining.token_file)  # The session reads it again for each connection.
-        context = _ssl_context(url, joining)
+        context = build_ssl_context(url, joining)
         return WebSocketSession(url, joining.token_file, ssl_context=context)
 
 
-def _ssl_context(url: str, joining: Joining) -> ssl.SSLContext | None:
+def build_ssl_context(url: str, joining: Joining) -> ssl.SSLContext | None:
     """What verifies the control plane at ``url``, trusting the CA ``joining`` gives if any,
     and shows the client certificate it gives, if any: none for a ``ws://`` URL, which has no
     TLS.

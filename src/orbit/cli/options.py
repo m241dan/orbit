@@ -286,3 +286,31 @@ ClientCaOption = Annotated[
         " your config.toml).",
     ),
 ]
+
+
+ListenOption = Annotated[
+    str,
+    typer.Option(
+        "--listen",
+        metavar="HOST:PORT",
+        help="The address orbit web serves the web app on, [::1]:8433 for IPv6; port 0 lets the"
+        " system choose one. It has no login, so beyond loopback anyone who reaches the port"
+        " drives orbit.",
+    ),
+]
+AllowHostOption = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--allow-host",
+        metavar="NAME",
+        help="A host name, besides loopback's, that browsers may reach orbit web by (repeatable).",
+    ),
+]
+AssetsOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--assets",
+        metavar="DIR",
+        help="The built web app to serve (default: the one built into orbit/web/assets).",
+    ),
+]

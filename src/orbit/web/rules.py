@@ -1,5 +1,5 @@
-"""The relay's rules: which ``Host`` and ``Origin`` it answers, which file a request path names
-and how that file is sent, and how long a close reason may be."""
+"""The relay's rules: the address ``--listen`` names, which ``Host`` and ``Origin`` it answers,
+which file a request path names and how that file is sent, and how long a close reason may be."""
 
 import mimetypes
 from urllib.parse import unquote
@@ -17,6 +17,41 @@ CLOSE_REASON_LIMIT = 123
 """The most bytes, in UTF-8, a WebSocket close frame's reason may hold."""
 
 _CUT_MARK = "…"
+
+_MAX_PORT = 65535
+
+
+def parse_listen(listen: str) -> tuple[str, int]:
+    """The host and port ``listen``, ``HOST:PORT`` or ``[IPV6]:PORT``, names, the host without
+    its brackets.
+
+    Raises :class:`ValueError` if it names no host, an IPv6 host without brackets, or no port
+    from 0 to 65535.
+    """
+    host, _, port = listen.rpartition(":")
+    return _parse_listen_host(host, listen), _parse_listen_port(port, listen)
+
+
+def _parse_listen_host(host: str, listen: str) -> str:
+    """The host ``host``, of ``listen``, names, without its brackets.
+
+    Raises :class:`ValueError` if it's empty, or an IPv6 address without brackets.
+    """
+    bracketed = host.startswith("[") and host.endswith("]")
+    hostname = host[1:-1] if bracketed else host
+    if not hostname or (":" in hostname and not bracketed):
+        raise ValueError(f"no host in {listen}")
+    return hostname
+
+
+def _parse_listen_port(port: str, listen: str) -> int:
+    """The port ``port``, of ``listen``, names.
+
+    Raises :class:`ValueError` if it isn't a number from 0 to 65535.
+    """
+    if not (port.isascii() and port.isdecimal()) or int(port) > _MAX_PORT:
+        raise ValueError(f"no port from 0 to {_MAX_PORT} in {listen}")
+    return int(port)
 
 
 def is_host_accepted(host_header: str | None, allowed: frozenset[str]) -> bool:

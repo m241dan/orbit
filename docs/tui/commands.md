@@ -34,6 +34,9 @@ uv run orbit chat --connect ws://127.0.0.1:7433/  # join the orbit serve running
 uv run orbit chat --connect wss://orbit.example.lan:7433/ --ca ca.pem  # over TLS
 uv run orbit chat --remote work                # connect to the control plane [remotes.work] names
 uv run orbit chat --local                      # run in-process even with orbit serve running
+uv run orbit web                               # serve the web app, relaying to the orbit serve here
+uv run orbit web --remote work --listen 127.0.0.1:8433  # to [remotes.work], on this address
+uv run orbit web --allow-host orbit.lan --assets web/dist  # another host name; other built assets
 uv run orbit status                            # what the orbit serve running here is doing
 uv run orbit status --remote work --json       # the same of another, as one JSON object
 uv run orbit init                              # start .orbit/config.toml from the reference config
@@ -71,7 +74,7 @@ uv run orbit version                           # show the installed version
 
 With orbit installed as a tool, drop the `uv run`.
 
-How `orbit serve`, `--connect`, `--remote`, `orbit status`, `orbit token` and `orbit certs` work is in
+How `orbit serve`, `--connect`, `--remote`, `orbit web`, `orbit status`, `orbit token` and `orbit certs` work is in
 [Serving](../serving/index.md); `orbit db` in [Backing up the store](../storage/backup.md) and
 [Forgetting a workspace](../storage/forgetting.md); `orbit init` and `orbit config show` in
 [The reference config](../configuration/reference-config.md) and

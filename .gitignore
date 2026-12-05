@@ -73,3 +73,6 @@ Desktop.ini
 deploy/orbit-config/
 deploy/telemetry-archive/
 deploy/grafana.env
+
+# the web app's build, which orbit web serves
+src/orbit/web/assets/

@@ -22,6 +22,8 @@
 - [Finding the server](finding-the-server.md): how a chat finds the `orbit serve` running here,
   and `--local`.
 - [Named remotes](remotes.md): `[remotes.<name>]` and `--remote`.
+- [Running orbit web](orbit-web.md): the web app's relay to an `orbit serve`, its flags, its
+  `Host` and `Origin` rules, its close codes, and the SSH tunnel to it.
 - [Checking on a server](status.md): `orbit status`, and the control-plane stream.
 - [Two machines](two-machines.md): a server and a laptop, end to end.
 - [Hosting in a container](container.md): `deploy/Containerfile`, `deploy/compose.yaml` and

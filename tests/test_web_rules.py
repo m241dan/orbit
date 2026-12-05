@@ -1,6 +1,8 @@
 """The web relay's rules: the ``Host`` and ``Origin`` it answers, the files request paths name and
 how they're sent, and cutting close reasons."""
 
+import re
+
 import pytest
 
 from orbit.web.rules import (
@@ -9,6 +11,7 @@ from orbit.web.rules import (
     find_asset,
     is_host_accepted,
     is_origin_accepted,
+    parse_listen,
     pick_cache_control,
     pick_content_type,
 )
@@ -128,3 +131,35 @@ def test_a_cut_reason_never_splits_a_character() -> None:
     reason = cut_reason("é" * 100)
     assert len(reason.encode()) <= CLOSE_REASON_LIMIT
     assert reason == "é" * 60 + "…"
+
+
+@pytest.mark.parametrize(
+    ("listen", "address"),
+    [
+        ("127.0.0.1:8433", ("127.0.0.1", 8433)),
+        ("0.0.0.0:0", ("0.0.0.0", 0)),
+        ("[::1]:8433", ("::1", 8433)),
+        ("localhost:65535", ("localhost", 65535)),
+    ],
+)
+def test_listen_names_a_host_and_port(listen: str, address: tuple[str, int]) -> None:
+    assert parse_listen(listen) == address
+
+
+@pytest.mark.parametrize(
+    "listen",
+    [
+        "127.0.0.1",
+        "127.0.0.1:",
+        "127.0.0.1:port",
+        "127.0.0.1:65536",
+        ":8433",
+        "[]:8433",
+        "::1:8433",
+        "h:-1",
+        "h:٣",
+    ],
+)
+def test_listen_without_a_host_and_port_is_refused(listen: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(listen)):
+        parse_listen(listen)
