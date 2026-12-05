@@ -11,16 +11,19 @@ from orbit.agent.application.batches import Batches
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import LOCAL_BATCHES, RESHAPED
+from orbit.headless.batch_progress import pick_catalog
 from orbit.protocol import (
     INTERNAL,
     INVALID,
     BatchChanged,
+    BatchDeleted,
     Catalog,
     CommandAccepted,
     Event,
     StartBatch,
 )
 from orbit.protocol.batches import BatchSummary, BatchUpdate, StageSpec
+from orbit.tui.view.catalog import CatalogState
 from tests.agent_fakes import HELLO
 from tests.batch_fakes import STAGES, FakeBatchStore, GatedBatchStore, progress, spec, summary
 from tests.connection_helpers import joined, say, taken
@@ -254,10 +257,51 @@ async def test_a_greeting_lists_no_batches_while_the_store_cant_list_them() -> N
     assert batches == ()
 
 
+async def test_a_change_after_a_greeting_without_batches_brings_every_batch_kept_in_order() -> None:
+    kept = summary("nightly", progress("/code/three", "running", stage=1, phase=2))
+    store = FakeBatchStore(kept, list_fails=True)
+    plane = serving(store)
+    connection = plane.connect()
+    await say(connection, "hello", HELLO)
+    store.list_fails = False
+
+    await say(connection, "start", StartBatch(spec=spec()))
+    told = payloads(taken(connection))
+    await plane.close()
+
+    state = CatalogState()
+    for event in told:
+        if isinstance(event, Catalog):
+            state.follow(event)
+        elif isinstance(event, BatchChanged | BatchDeleted):
+            state.follow_batches(event)
+    listed = [pick_catalog(event) for event in told if isinstance(event, Catalog)]
+    assert state.batches == (kept, QUEUED)
+    assert isinstance(listed[-1], Catalog)
+    assert listed[-1].batches == (kept, QUEUED)
+    assert told[-1] == CommandAccepted(command_id="start")
+
+
+async def test_a_change_after_a_greeting_with_its_batches_is_told_alone() -> None:
+    plane = serving(FakeBatchStore(summary("nightly", progress("/code/three"))))
+    connection = await welcomed(plane)
+
+    await say(connection, "start", StartBatch(spec=spec()))
+    await say(connection, "again", StartBatch(spec=spec("second", "/code/four")))
+    told = payloads(taken(connection))
+    await plane.close()
+
+    assert not any(isinstance(event, Catalog) for event in told)
+
+
 async def test_updating_a_batch_not_kept_or_leaving_it_unchanged_keeps_and_tells_nothing() -> None:
     store = FakeBatchStore(QUEUED)
     told: list[Event] = []
-    batches = Batches(store, FakeSource(), None, told.append)
+
+    async def tell(event: Event) -> None:
+        told.append(event)
+
+    batches = Batches(store, FakeSource(), None, tell)
 
     await batches.update("nightly", lambda batch: batch.model_copy(update={"state": "stopped"}))
     await batches.update("bug-sweep", lambda batch: batch)

@@ -119,7 +119,7 @@ class Batches:
         store: BatchStore,
         workspaces: WorkspaceSource,
         browsing: Browsing | None,
-        changed: Callable[[Event], None],
+        changed: Callable[[Event], Awaitable[None]],
     ) -> None:
         self._store = store
         self._workspaces = workspaces
@@ -199,7 +199,7 @@ class Batches:
             check_deletable(batch)
             await self._store.delete_batch(name)
             self._kept = drop_batch(await self.list_batches(), name)
-            self._changed(BatchDeleted(name=name))
+            await self._changed(BatchDeleted(name=name))
             return batch
 
     async def _keep(self, batch: BatchSummary) -> None:
@@ -208,10 +208,10 @@ class Batches:
         await self._store.save_batch(batch)
         before = await self.list_batches()
         self._kept = put_batch(before, batch)
-        self._changed(BatchChanged(batch=batch))
+        await self._changed(BatchChanged(batch=batch))
         finish = find_finish(before, batch)
         if finish is not None:
-            self._changed(finish)
+            await self._changed(finish)
 
     async def _read_facts(self, spec: BatchSpec) -> dict[str, PathFacts]:
         """The facts of each path ``spec`` names, by the path as it names it, each confined first,

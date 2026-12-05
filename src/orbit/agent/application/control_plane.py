@@ -4,6 +4,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from orbit.agent.application.batches import Batches, BatchRunner, RunnerParts
 from orbit.agent.application.browsing import Browsing
@@ -91,6 +92,11 @@ from orbit.tracing import Gauges, NoGauges, NoTelemetry, Span, Telemetry
 
 _NO_TELEMETRY = NoTelemetry()
 _NO_GAUGES = NoGauges()
+
+type _BatchBase = Literal["listed", "owed"]
+"""Whether every connection welcomed was sent the batches kept, ``listed``, or a ``Catalog`` went
+out without them, ``owed``, as the store couldn't read them, so the next batch change brings a
+``Catalog`` listing them all."""
 
 type _Taken = Disposition | BatchUpdate
 """What came of a command handled: its disposition, or what a ``StartBatch`` that updated the
@@ -269,7 +275,9 @@ class ControlPlane:
     Given the ``workspaces`` source and the ``batches`` store, ``StartBatch``, from any connection
     welcomed, attached or not, keeps the batch it starts in the store, or the one of its name
     updated, as :class:`Batches` does, followed by ``BatchChanged`` to every connection
-    welcomed; the ``Catalog`` lists the batches kept. ``StopBatch``, ``ResumeBatch`` and
+    welcomed; the ``Catalog`` lists the batches kept. When the store can't read them for a
+    ``Catalog``, it goes out without them, and the next change to them is followed by a
+    ``Catalog`` listing them all. ``StopBatch``, ``ResumeBatch`` and
     ``DeleteBatch`` stop, resume and delete the batch they name, as the :class:`BatchRunner`
     does. Without either, as for a local orbit,
     they're refused as ``invalid``. From :meth:`start` on, a :class:`BatchRunner` runs the
@@ -351,6 +359,7 @@ class ControlPlane:
         self._started = False
         self._closing = False
         self._served_set = None if workspaces is None else ServedSet(self._served_parts(workspaces))
+        self._batch_base: _BatchBase = "listed"
         self._batches = self._make_batches(workspaces, parts.batches)
         self._runner = self._make_runner(workspaces, parts)
 
@@ -362,7 +371,7 @@ class ControlPlane:
         a ``store``, as for a local orbit."""
         if workspaces is None or store is None:
             return None
-        return Batches(store, workspaces, self._browsing, self._events.announce)
+        return Batches(store, workspaces, self._browsing, self._tell_batches)
 
     def _make_runner(
         self, workspaces: WorkspaceSource | None, parts: PlaneParts
@@ -517,8 +526,18 @@ class ControlPlane:
         batches = await outcome(self._batches.list_batches())
         if isinstance(batches, StoreFailed):
             log_unexpected("Couldn't list the batches for the catalog", batches)
+            self._batch_base = "owed"
             return ()
         return batches
+
+    async def _tell_batches(self, changed: Event) -> None:
+        """Announce ``changed``, a change to the batches kept, then, if a ``Catalog`` went out
+        without them, a ``Catalog`` listing them all, so every connection's list is whole."""
+        self._events.announce(changed)
+        if self._batch_base == "listed":
+            return
+        self._batch_base = "listed"
+        self._events.announce(await self._catalog())
 
     @staticmethod
     async def _entry(host: WorkspaceHost, changed: WorkspaceEntry | None) -> WorkspaceEntry:

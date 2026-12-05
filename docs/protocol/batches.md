@@ -93,4 +93,8 @@ handoffs.
 The `Catalog` lists the batches kept in `batches`, so a connection greeted later sees them too;
 it's empty on a local orbit, and for a peer that doesn't send it. A batch the store can't read is left out, and
 when the store can't be read at all the list is empty, so a `Hello` is still welcomed; a
-`StartBatch` meanwhile is refused as `internal`.
+`StartBatch` meanwhile is refused as `internal`. As a frontend applies each `BatchChanged` and
+`BatchDeleted` to the list it was greeted with, the control plane remembers that a `Catalog` went
+out without its batches, and once a later change is kept, follows its `BatchChanged` or
+`BatchDeleted` with a fresh `Catalog` listing every batch, before the command's answer and any
+`BatchFinished`, so no frontend goes on listing only the batches changed since.
