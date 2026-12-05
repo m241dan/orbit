@@ -24,7 +24,6 @@ from orbit.headless.batch_progress import (
     word_accepted,
 )
 from orbit.headless.batch_status import (
-    find_batch,
     word_batch_detail,
     word_changes,
     word_finished,
@@ -44,7 +43,7 @@ from orbit.protocol import (
     StartBatch,
     StopBatch,
 )
-from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate
+from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate, find_batch
 
 
 async def start_batch(

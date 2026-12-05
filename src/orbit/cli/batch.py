@@ -35,7 +35,6 @@ from orbit.headless.batch_run import (
     start_batch,
 )
 from orbit.headless.batch_status import (
-    find_batch,
     word_batch_detail,
     word_batches,
     word_deleted,
@@ -49,6 +48,7 @@ from orbit.protocol.batches import (
     BatchFileError,
     BatchProblem,
     BatchSpec,
+    find_batch,
     parse_batch_file,
     read_repos_path,
     refuse_unreadable,

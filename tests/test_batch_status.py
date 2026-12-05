@@ -3,7 +3,6 @@ a line per repository with its stage, state, reason and phase, without control c
 
 from orbit.headless.batch_status import (
     NO_BATCHES,
-    find_batch,
     word_batch,
     word_batch_detail,
     word_batches,
@@ -104,12 +103,6 @@ def test_the_servers_text_is_said_without_control_characters() -> None:
     assert "\x1b" not in word_batch(batch)
     assert word_repo(sneaky, stages) == "/a[2J · stage 1/1 Analyse · stuck: nope"
     assert word_unknown_batch("x\x1by") == "No batch named xy."
-
-
-def test_a_batch_is_found_by_its_name() -> None:
-    first, second = summary("a", progress("/a")), summary("b", progress("/b"))
-    assert find_batch([first, second], "b") == second
-    assert find_batch([first, second], "c") is None
 
 
 def test_the_changes_said_are_the_repositories_not_as_they_were() -> None:

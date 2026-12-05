@@ -8,7 +8,8 @@ files and sends their contents, so a server on another host gets the entries the
 import posixpath
 import re
 import tomllib
-from collections.abc import Callable, Iterable
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
 from string import Formatter
 from typing import Any, Literal
 
@@ -16,8 +17,10 @@ from pydantic import Field, ValidationError
 
 from orbit.protocol.clones import looks_like_url
 from orbit.protocol.models import WireTolerant
+from orbit.wording import strip_controls
 
 DEFAULT_PARALLEL = 4
+SEPARATOR = " · "
 HANDOFF_PLACEHOLDERS = frozenset({"repo", "path", "summary"})
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 
@@ -76,6 +79,18 @@ goal (``stuck``), through its last stage (``done``), or unable to run (``failed`
 BatchState = Literal["running", "stopped", "finished"]
 """Where a batch stands: running, stopped by the user, or finished, every repository ``done``,
 ``stuck`` or ``failed``."""
+
+
+_COUNTED: tuple[tuple[str, tuple[RepoState, ...]], ...] = (
+    ("running", ("running", "cloning")),
+    ("waiting", ("waiting",)),
+    ("stuck", ("stuck",)),
+    ("failed", ("failed",)),
+)
+"""What a batch's line counts besides those done, each with the states it counts, in order."""
+
+_REASONED: frozenset[RepoState] = frozenset({"stuck", "failed", "waiting"})
+"""The repository states a repository's line gives the reason for."""
 
 
 class RepoProgress(WireTolerant):
@@ -193,6 +208,41 @@ def word_problem(problem: BatchProblem) -> str:
 def word_problems(problems: Iterable[BatchProblem]) -> str:
     """The lines saying ``problems``, in order, one per problem (:func:`word_problem`)."""
     return "\n".join(word_problem(problem) for problem in problems)
+
+
+def find_batch(batches: Sequence[BatchSummary], name: str) -> BatchSummary | None:
+    """The batch among ``batches`` named ``name``, if there is one."""
+    return next((batch for batch in batches if batch.name == name), None)
+
+
+def word_batch_parts(batch: BatchSummary) -> tuple[str, ...]:
+    """The parts of ``batch``'s line after its name, as ``orbit batch status`` and the TUI say
+    them: its state, how many of its repositories are done, then how many are running, waiting,
+    stuck and failed, each only if any are, such as ``running``, ``37/100 done``,
+    ``4 running``, ``2 stuck``."""
+    states = Counter(progress.state for progress in batch.repos)
+    counts = ((label, sum(states[state] for state in counted)) for label, counted in _COUNTED)
+    return (
+        batch.state,
+        f"{states['done']}/{len(batch.repos)} done",
+        *(f"{count} {label}" for label, count in counts if count),
+    )
+
+
+def word_stage(stage: int, stages: Sequence[StageSpec]) -> str:
+    """The stage at index ``stage`` of ``stages``, counted from 1 with its title, such as
+    ``stage 2/4 Find bugs``; the last for an index past them, as a repository done is."""
+    shown = min(stage, len(stages) - 1)
+    title = strip_controls(stages[shown].title) if stages else ""
+    return f"stage {shown + 1}/{len(stages)} {title}".rstrip()
+
+
+def word_repo_state(progress: RepoProgress) -> str:
+    """The state ``progress`` gives, with its reason for one stuck, failed or waiting, such as
+    ``stuck: no tests``."""
+    if progress.state in _REASONED and progress.reason:
+        return f"{progress.state}: {strip_controls(progress.reason)}"
+    return progress.state
 
 
 def read_repos_path(text: str) -> str | BatchFileError:

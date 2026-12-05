@@ -337,4 +337,6 @@ already, such as one whose every repository failed at start, prints the summary 
 status 130, the batch running on in `orbit serve`. A lost connection prints why, such as `The
 connection to orbit closed.`, and exits with status 1, as does a batch that's gone. `--follow`
 without a name is a usage error: `Name the batch to follow: orbit batch status NAME --follow.`,
-status 2. The lines come from `orbit.headless.batch_status`.
+status 2. The lines come from `orbit.headless.batch_status`, which takes the words it shares with
+the TUI's batch rows (a batch's state and counts, a repository's stage and its state with any
+reason, finding a batch by name, and the ` · ` separator) from `orbit.protocol.batches`.

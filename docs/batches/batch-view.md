@@ -102,4 +102,7 @@ The rules (`word_repo`, `find_batch_session`, `can_act`, `word_stop_now`, `word_
 `BatchList` controller live in `orbit.tui.view.batches`, the picker's batch rows (`word_batch`,
 `find_batched_workspaces`, `word_file_error`) in `orbit.tui.view.workspaces`, reading a batch
 file (`read_batch_file`) in `orbit.tui.batch_files`, and the screen, `BatchScreen`, in
-`orbit.tui.batches`.
+`orbit.tui.batches`. The words a batch's line and a repository's row share with `orbit batch
+status` (`word_batch_parts`, `word_stage`, `word_repo_state`, `find_batch` and the ` · `
+`SEPARATOR`) are written once, in `orbit.protocol.batches`; the view adds only the `Batch `
+prefix, the workspace's label and the `Text` wrapping.

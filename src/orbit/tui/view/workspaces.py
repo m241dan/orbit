@@ -1,7 +1,6 @@
 """The list of workspaces a control plane serves, to pick one from, add one or remove one."""
 
 import posixpath
-from collections import Counter
 from collections.abc import Sequence
 from pathlib import PurePosixPath
 from typing import Literal
@@ -22,7 +21,13 @@ from orbit.protocol import (
     looks_like_url,
     with_state,
 )
-from orbit.protocol.batches import BatchFileError, BatchSummary, RepoState, word_problems
+from orbit.protocol.batches import (
+    SEPARATOR,
+    BatchFileError,
+    BatchSummary,
+    word_batch_parts,
+    word_problems,
+)
 from orbit.tui.view.common import (
     ListHints,
     active_session,
@@ -33,7 +38,6 @@ from orbit.tui.view.common import (
 from orbit.wording import counted, strip_controls
 
 WORKSPACES_TITLE = "Workspaces"
-SEPARATOR = " · "
 BATCH_PREFIX = "Batch "
 ADD_PATH: Literal["add_path"] = "add_path"
 ADD_PATH_LABEL = "Add a path or URL…"
@@ -54,14 +58,6 @@ BATCH_FILE_HINT = "enter start · esc back"
 WORKSPACES_HINTS = ListHints(closing=LIST_HINT, quitting=STARTUP_HINT)
 ROLE_ORDER = (CODER, REVIEWER, PLANNER)
 """The order the agents summary counts the built-in roles in, before any others."""
-
-_COUNTED: tuple[tuple[str, tuple[RepoState, ...]], ...] = (
-    ("running", ("running", "cloning")),
-    ("waiting", ("waiting",)),
-    ("stuck", ("stuck",)),
-    ("failed", ("failed",)),
-)
-"""What a batch's row counts besides those done, each with the states it counts, in order."""
 
 WorkspaceRow = (
     WorkspaceEntry
@@ -109,24 +105,13 @@ def _find_hub_workspace(batch: BatchSummary, workspaces: Sequence[WorkspaceEntry
     return None if entry is None else entry.id
 
 
-def find_batch(batches: Sequence[BatchSummary], name: str) -> BatchSummary | None:
-    """The batch among ``batches`` named ``name``, if there is one."""
-    return next((batch for batch in batches if batch.name == name), None)
-
-
 def word_batch(batch: BatchSummary) -> Text:
     """The row saying ``batch``, as plain text: its name, its state, how many of its
     repositories are done, then how many are running, waiting, stuck and failed, each only if
     any are, such as ``Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck``."""
-    states = Counter(progress.state for progress in batch.repos)
-    counts = ((label, sum(states[state] for state in counted)) for label, counted in _COUNTED)
-    parts = (
-        BATCH_PREFIX + strip_controls(batch.name),
-        batch.state,
-        f"{states['done']}/{len(batch.repos)} done",
-        *(f"{count} {label}" for label, count in counts if count),
+    return Text(
+        SEPARATOR.join((BATCH_PREFIX + strip_controls(batch.name), *word_batch_parts(batch)))
     )
-    return Text(SEPARATOR.join(parts))
 
 
 def word_file_error(error: BatchFileError) -> str:

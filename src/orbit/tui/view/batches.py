@@ -9,18 +9,21 @@ from rich.text import Text
 
 from orbit.protocol import Attach, DeleteBatch, ResumeBatch, StopBatch, WorkspaceEntry
 from orbit.protocol.batches import (
+    SEPARATOR,
     BatchState,
     BatchSummary,
     RepoProgress,
-    RepoState,
     StageSpec,
+    find_batch,
     name_batch_session,
+    word_repo_state,
+    word_stage,
 )
 from orbit.tui.view.actions import ActionName, action
 from orbit.tui.view.common import kept_highlight
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.typing_list import Label
-from orbit.tui.view.workspaces import SEPARATOR, find_batch, word_batch
+from orbit.tui.view.workspaces import word_batch
 from orbit.wording import counted, strip_controls
 
 BATCH_TITLE = "Batch"
@@ -42,9 +45,6 @@ _ACTIONABLE: Mapping[BatchAction, frozenset[BatchState]] = {
 }
 """The states of a batch each action applies to; deleting a running batch is sent, for the
 server to refuse saying why."""
-
-_REASONED: frozenset[RepoState] = frozenset({"stuck", "failed", "waiting"})
-"""The repository states a row gives the reason for."""
 
 Closed = Callable[[Attach | None], Awaitable[None]]
 """Takes what the batch view closed with: attaching to a repository's batch session, or none."""
@@ -81,7 +81,7 @@ def word_repo(
     entry = _find_entry(workspaces, progress.workspace_id)
     name = progress.repo if entry is None else entry.label
     phase = (f"phase {progress.phase}",) if progress.phase else ()
-    parts = (strip_controls(name), _word_stage(progress.stage, stages), _word_state(progress))
+    parts = (strip_controls(name), word_stage(progress.stage, stages), word_repo_state(progress))
     return Text(SEPARATOR.join((*parts, *phase)))
 
 
@@ -103,21 +103,6 @@ def _find_entry(
 ) -> WorkspaceEntry | None:
     """The workspace among ``workspaces`` with the id ``workspace``, if it's listed."""
     return next((entry for entry in workspaces if entry.id == workspace), None)
-
-
-def _word_stage(stage: int, stages: Sequence[StageSpec]) -> str:
-    """The stage at index ``stage`` of ``stages``, counted from 1 with its title, such as
-    ``stage 2/4 Find bugs``; the last for an index past them, as a repository done is."""
-    shown = min(stage, len(stages) - 1)
-    title = strip_controls(stages[shown].title) if stages else ""
-    return f"stage {shown + 1}/{len(stages)} {title}".rstrip()
-
-
-def _word_state(progress: RepoProgress) -> str:
-    """The state ``progress`` gives, with its reason for one waiting, stuck or failed."""
-    if progress.state in _REASONED and progress.reason:
-        return f"{progress.state}: {strip_controls(progress.reason)}"
-    return progress.state
 
 
 class BatchListView(Protocol):

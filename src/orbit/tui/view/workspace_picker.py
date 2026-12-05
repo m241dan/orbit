@@ -16,7 +16,7 @@ from orbit.protocol import (
     WorkspaceCloning,
     WorkspaceEntry,
 )
-from orbit.protocol.batches import BatchFileError, BatchSpec, BatchSummary
+from orbit.protocol.batches import BatchFileError, BatchSpec, BatchSummary, find_batch
 from orbit.tui.view.actions import action
 from orbit.tui.view.batches import BatchChange, BatchList, Closed
 from orbit.tui.view.confirm import Question
@@ -35,7 +35,6 @@ from orbit.tui.view.workspaces import (
     WorkspaceRow,
     add_command,
     added_workspace,
-    find_batch,
     preselected,
     removal,
     remove_choices,

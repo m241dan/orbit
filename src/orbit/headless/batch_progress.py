@@ -6,7 +6,7 @@ control characters the server's text may hold."""
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from orbit.headless.batch_status import find_batch, word_started, word_unknown_batch, word_updated
+from orbit.headless.batch_status import word_started, word_unknown_batch, word_updated
 from orbit.headless.overview_progress import word_link_failure
 from orbit.protocol import (
     BatchesChanged,
@@ -17,7 +17,7 @@ from orbit.protocol import (
     EventEnvelope,
     LinkState,
 )
-from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate
+from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate, find_batch
 from orbit.wording import strip_controls
 
 HELLO_ID = "batch-hello"
