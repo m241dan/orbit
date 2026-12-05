@@ -156,7 +156,8 @@ def test_a_running_orbit_turning_the_token_away_stops_it_naming_the_token_file(
     joined.answer = None
     result = runner.invoke(app, ["overview"])
     assert result.exit_code == 2
-    assert result.stderr.strip() == messages.LOCAL_TOKEN_REFUSED.format(path=token_file)
+    assert result.stderr.strip() == messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=token_file)
+    assert "--local" not in result.stderr
     assert joined.urls == []
 
 

@@ -36,7 +36,7 @@ setting, file or URL:
 | The token file can't be read. | Check the path given to `--token-file`, or the remote's `token_file`, and that it holds the token `orbit serve` uses. |
 | The token file is empty. | Copy into it the token `orbit serve` uses, or name another with `--token-file`. |
 | The control plane refused the token. | Give it the token `orbit serve` uses: copy it to the file named, or name another with `--token-file`. |
-| The orbit serve running here refused the token. | Give it the token `orbit serve` uses, or pass `--local` to run one here. |
+| The orbit serve running here refused the token. | Give it the token `orbit serve` uses; `orbit chat` adds: or pass `--local` to run one here. |
 | The server requires a client certificate. | The server serves mTLS: pass `--cert` and `--key` with a certificate its client CA signed. |
 | The server rejected the client certificate. | Use a certificate signed by the CA the server has as `client_ca`. |
 | The server has revoked the client certificate. | Ask the server's operator for a new certificate, or to remove its fingerprint from `revoked`. |

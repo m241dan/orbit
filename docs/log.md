@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [Running orbit web](serving/orbit-web.md) and [TLS and connection errors](serving/connection-errors.md): `orbit web` and `orbit overview` no longer advise passing `--local`, which neither takes, when the orbit serve running here refuses the token; they name the token file and say to give it the token orbit serve uses. `orbit chat` still offers `--local`.
 - [Web frontend](plans/00060-feature-web-frontend.md) and [Running orbit web](serving/orbit-web.md): the 4401 and 4403 closes' reason is said to be the message cut to fit a close frame's 123 bytes, ending in `…`, not the full message; the plan's web app shows its own fixed advice beside it on those codes: check the token file `orbit web` reads, or the URL and TLS options given to `orbit web`. Behaviour is unchanged.
 - [Architecture](development/architecture.md): the web relay's decisions are in `orbit.web.rules`: `decide_request` says what each request gets, `choose_browser_close` how the browser closes after the upstream did, and `pick_content_type` reads a fixed suffix table instead of the machine's mime tables, so `.woff2`, `.map` and `.webmanifest` files get the same `Content-Type` on every host. Behaviour is otherwise unchanged.
 - [Running orbit web](serving/orbit-web.md): every HTTP answer of the relay carries `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`, so no other site can frame its pages to trick clicks that drive orbit.

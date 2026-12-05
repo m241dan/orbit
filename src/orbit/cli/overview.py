@@ -157,7 +157,7 @@ def _find_running_orbit(state: Path, config_dir: Path) -> Discovered | None:
     used, the control plane turns the token away, or refuses the handshake.
     """
     given = ClientFiles()
-    refused = messages.LOCAL_TOKEN_REFUSED.format(path=given.token_path(config_dir))
+    refused = messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=given.token_path(config_dir))
     with (
         _exit_on(TokenRejected, message=lambda _: refused),
         _exit_on(HandshakeRefused, *LOCAL_ERRORS),

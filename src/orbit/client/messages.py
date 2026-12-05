@@ -71,6 +71,13 @@ LOCAL_TOKEN_REFUSED = (
 """A token, read from the file at ``path``, the control plane found on this machine turned
 away."""
 
+LOCAL_TOKEN_REFUSED_JOIN_ONLY = (
+    "The orbit serve running here refused the token. It came from {path}: give it the token"
+    " orbit serve uses."
+)
+"""A token, read from the file at ``path``, the control plane found on this machine turned
+away, said by a frontend that only joins one and so offers no ``--local``."""
+
 CLIENT_CERT_REQUIRED = (
     "The server requires a client certificate. {url} refused the connection, as a server under"
     " mutual TLS does for a client showing none: pass --cert and --key with a certificate its"
@@ -132,6 +139,7 @@ ALL = (
     TOKEN_EMPTY,
     TOKEN_REFUSED,
     LOCAL_TOKEN_REFUSED,
+    LOCAL_TOKEN_REFUSED_JOIN_ONLY,
     CLIENT_CERT_REQUIRED,
     CLIENT_CERT_REJECTED,
     REVOKED,

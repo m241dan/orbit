@@ -271,7 +271,8 @@ def test_a_refused_token_stops_web_naming_the_token_file(
     plane.answer = None
     result = runner.invoke(app, web(assets))
     assert result.exit_code == 2
-    assert messages.LOCAL_TOKEN_REFUSED.format(path=token_file) in result.stderr
+    assert messages.LOCAL_TOKEN_REFUSED_JOIN_ONLY.format(path=token_file) in result.stderr
+    assert "--local" not in result.stderr
 
 
 @pytest.mark.usefixtures("token_file")

@@ -51,7 +51,8 @@ which closes every connection and exits with status 0.
 With neither `--connect` nor `--remote`, it looks for the `orbit serve` running on its state
 directory as `orbit chat` does ([Finding the server](finding-the-server.md)), with the same exits
 for a token that can't be read or is refused, a refused handshake and a missing local client
-certificate. With none found it exits with status 2: `No orbit serve is running here; start one,
+certificate, except that a refused token's message doesn't offer `--local`, which `orbit web`
+doesn't take. With none found it exits with status 2: `No orbit serve is running here; start one,
 or pass --connect or --remote.` That covers `--token-file`, `--ca`, `--cert` and `--key` given
 with nothing to join too.
 
