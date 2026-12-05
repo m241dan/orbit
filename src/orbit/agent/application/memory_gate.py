@@ -1,14 +1,20 @@
 """The gate on free memory a coder or a check run passes before it starts, across the workspaces
-a control plane serves: while less memory is free than the gate needs, it waits, reading the free
-memory again every :data:`~orbit.agent.domain.memory.MEMORY_RECHECK`, with no timeout, keeping
-the slot it took meanwhile."""
+a control plane serves: while less memory is free than the gate needs, it waits, with no timeout,
+keeping the slot it took meanwhile, while one loop reads the free memory again every
+:data:`~orbit.agent.domain.memory.MEMORY_RECHECK` for all the runs waiting."""
 
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import ReadAvailableMemory
-from orbit.agent.domain.memory import MEMORY_RECHECK, MemoryWait, is_short_of_memory
+from orbit.agent.domain.memory import (
+    MEMORY_RECHECK,
+    MemoryWait,
+    convert_to_shown_memory,
+    is_short_of_memory,
+)
+from orbit.execution.cancelling import stop
 from orbit.execution.racing import run_unless
 from orbit.execution.sleeping import Sleep, sleep_for
 
@@ -22,15 +28,22 @@ def _unwatched() -> None:
     """Note a change no one watches."""
 
 
+async def _await_end(polling: asyncio.Task[None]) -> None:
+    """Wait for ``polling`` to end, raising its error, without cancelling it when cancelled."""
+    await asyncio.shield(polling)
+
+
 @dataclass(frozen=True, eq=False)
 class _Waiter:
     """A run of the ``group``'s ``member`` waiting for memory, asked for by ``asker``, if
-    anyone is named, its wait ended early once ``dropped`` is set."""
+    anyone is named, its wait ended early once ``dropped`` is set, and let through once
+    ``passed`` is."""
 
     group: str
     member: str
     asker: str | None
     dropped: asyncio.Event
+    passed: asyncio.Event
 
     def at(self, group: str, member: str | None, asker: str | None = None) -> bool:
         """Whether this is a run of the ``group``'s ``member``, or of any of its members if none
@@ -41,10 +54,10 @@ class _Waiter:
 class MemoryGate:
     """A gate that lets a run start while the memory ``read`` says is free is at least what it
     needs, set by :meth:`set_needed`, none at first, so every run passes; and lets every run pass
-    where the free memory can't be read. A run that finds too little free waits, reading again
-    after each ``sleep`` of :data:`MEMORY_RECHECK`, until there's enough. ``changed`` is called
-    whenever a run starts or stops waiting, or the free memory a waiting run last read
-    changes."""
+    where the free memory can't be read. While runs find too little free, one loop reads again
+    after each ``sleep`` of :data:`MEMORY_RECHECK`, letting them all through once there's enough.
+    ``changed`` is called whenever a run starts or stops waiting, or the free memory the runs
+    waiting are shown, to a tenth of a GB, changes: at most once per reading."""
 
     def __init__(
         self,
@@ -56,7 +69,9 @@ class MemoryGate:
         self._sleep = sleep
         self.changed = changed
         self._needed: int | None = None
-        self._free: dict[_Waiter, int] = {}  # Each run waiting -> the free memory it last read.
+        # Each run waiting -> the free memory it's shown, to a tenth of a GB.
+        self._free: dict[_Waiter, int] = {}
+        self._polling: asyncio.Task[None] | None = None
 
     def set_needed(self, needed: int | None) -> None:
         """Have runs need ``needed`` bytes free to start from now on, or none if it's none."""
@@ -82,14 +97,14 @@ class MemoryGate:
         if not is_short_of_memory(free, self._needed):
             return True
         assert free is not None  # A run waits only on a free memory read.
-        waiter = _Waiter(group, member, asker, asyncio.Event())
-        self._free[waiter] = free
+        waiter = _Waiter(group, member, asker, asyncio.Event(), asyncio.Event())
+        self._free[waiter] = convert_to_shown_memory(free)
         self.changed()
         try:
-            return await self._wait_out(waiter)
+            await run_unless(waiter.passed.wait(), self._end_early(waiter, self._poll()))
+            return waiter.passed.is_set()
         finally:
-            del self._free[waiter]
-            self.changed()
+            await self._leave(waiter)
 
     def drop(self, group: str, member: str | None = None, asker: str | None = None) -> None:
         """End the waits of the runs of the ``group``'s ``member``, or of its every one if none
@@ -98,28 +113,55 @@ class MemoryGate:
             if waiter.at(group, member, asker):
                 waiter.dropped.set()
 
-    async def _wait_out(self, waiter: _Waiter) -> bool:
-        """Read the free memory after each sleep until enough is free for ``waiter``, true, or
-        its wait is dropped, false, noting each new reading."""
-        while await self._sleep_unless_dropped(waiter.dropped):
-            free = self._read()
-            if not is_short_of_memory(free, self._needed):
-                return True
+    async def _end_early(self, waiter: _Waiter, polling: asyncio.Task[None]) -> None:
+        """Wait until ``waiter``'s wait is dropped or ``polling`` ends, raising its error."""
+        await run_unless(waiter.dropped.wait(), _await_end(polling))
+
+    def _poll(self) -> asyncio.Task[None]:
+        """The loop reading the free memory for the runs waiting, started unless it runs."""
+        if self._polling is None or self._polling.done():
+            self._polling = asyncio.create_task(self._poll_while_waited())
+        return self._polling
+
+    async def _leave(self, waiter: _Waiter) -> None:
+        """Take ``waiter`` out of the runs waiting, unless it was let through, stopping the loop
+        once none is left."""
+        if waiter not in self._free:
+            return
+        del self._free[waiter]
+        self.changed()
+        polling = self._polling
+        if self._free or polling is None or polling.done():
+            return
+        self._polling = None
+        await stop(polling)
+
+    async def _poll_while_waited(self) -> None:
+        """Read the free memory after each sleep for as long as runs wait."""
+        while self._free:
+            await self._sleep(MEMORY_RECHECK)
+            self._recheck(self._read())
+
+    def _recheck(self, free: int | None) -> None:
+        """Let every run waiting but dropped through if ``free`` bytes are enough, or else show
+        them all ``free``, noting a change once."""
+        if is_short_of_memory(free, self._needed):
             assert free is not None  # Too little is free only when it's read.
-            if free != self._free[waiter]:
-                self._free[waiter] = free
-                self.changed()
-        return False
+            self._show(convert_to_shown_memory(free))
+            return
+        passing = [waiter for waiter in self._free if not waiter.dropped.is_set()]
+        for waiter in passing:
+            del self._free[waiter]
+            waiter.passed.set()
+        if passing:
+            self.changed()
 
-    async def _sleep_unless_dropped(self, dropped: asyncio.Event) -> bool:
-        """Sleep for :data:`MEMORY_RECHECK`; returns whether it slept it out, false once
-        ``dropped`` is set first."""
-        await run_unless(self._sleep_out(), dropped.wait())
-        return not dropped.is_set()
-
-    async def _sleep_out(self) -> None:
-        """Sleep for :data:`MEMORY_RECHECK`."""
-        await self._sleep(MEMORY_RECHECK)
+    def _show(self, shown: int) -> None:
+        """Show every run waiting ``shown`` bytes free, noting it if any was shown otherwise."""
+        if all(free == shown for free in self._free.values()):
+            return
+        self._free = dict.fromkeys(self._free, shown)
+        self.changed()
 
 
 @dataclass(frozen=True)

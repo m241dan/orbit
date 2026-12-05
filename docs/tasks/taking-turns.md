@@ -70,14 +70,16 @@ does while it runs.
 `min_free_memory_gb`, in the same `[server]` table, unset by default, gates coders and check runs
 on free memory: while the memory Linux says is available (`MemAvailable` in `/proc/meminfo`) is
 below it, no coder task's agent and no check run starts. Each takes its slot first, coder's or
-check run's, keeps it while it waits, and passes the gate before it starts, reading the free
-memory again every 5 seconds, with no timeout, until there's enough. Unset, or where the free
+check run's, keeps it while it waits, and passes the gate before it starts, waiting with no
+timeout until there's enough. One reading every 5 seconds serves every run waiting, letting them
+all through once it shows enough free. Unset, or where the free
 memory can't be read, as off Linux, there's no gate. Planner turns and reviews don't pass it, as
 they take neither slot, nor does a local `orbit chat`.
 
 While a run waits, the session's state says so (`waiting_for_memory`, with its task, if a task
 asked for it, and the bytes free and needed), the task list shows `⏳ waiting for memory: 1.2 GB
-free, needs 2 GB` (one decimal, a GB being 10⁹ bytes) on that task's row while it's pending,
+free, needs 2 GB` (one decimal, a GB being 10⁹ bytes; the state carries the free bytes rounded
+to that tenth of a GB, so a reading that moves less tells no one) on that task's row while it's pending,
 running or verifying, the session picker `waiting for memory: 1.2 GB free, needs 2 GB` and the
 workspace picker `waiting: memory`. `ctrl+s`, cancelling the task, removing its workspace or
 switching its session ends the wait, starting nothing and giving back the slot it holds.

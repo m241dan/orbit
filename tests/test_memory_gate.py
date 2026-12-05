@@ -110,14 +110,14 @@ async def test_dropping_a_workspace_ends_its_every_sessions_waits_alone() -> Non
     gate = gate_over(FakeMemory(GB), clock)
     in_a = asyncio.create_task(gate.wait("a", "a-1"))
     in_b = asyncio.create_task(gate.wait("b", "b-1"))
-    await eventually(lambda: clock.sleeping == 2)
+    await eventually(lambda: bool(gate.find_waits("b", "b-1")) and clock.sleeping == 1)
 
     gate.drop("a")
 
     assert not await asyncio.wait_for(in_a, 5)
     assert not in_b.done()
     gate.drop("b", "b-2")
-    await eventually(lambda: clock.sleeping == 1)
+    assert clock.sleeping == 1
     assert not in_b.done()
     in_b.cancel()
     await asyncio.gather(in_b, return_exceptions=True)
@@ -162,3 +162,139 @@ async def test_lifting_the_gate_hides_the_waits_and_lets_them_pass_at_the_next_r
     assert not gate.find_waits("a", "a-1")
     clock.move(FIVE_SECONDS)
     assert await asyncio.wait_for(passing, 5)
+
+
+async def waiting(gate: MemoryGate, count: int) -> list[asyncio.Task[bool]]:
+    """``count`` runs of workspace ``a``'s session waiting at ``gate``, asked for by ``t0`` on."""
+    runs = [asyncio.create_task(gate.wait("a", "a-1", f"t{index}")) for index in range(count)]
+    await eventually(lambda: len(gate.find_waits("a", "a-1")) == count)
+    return runs
+
+
+async def stopped(runs: list[asyncio.Task[bool]]) -> None:
+    """Cancel ``runs`` and wait for them to end."""
+    for run in runs:
+        run.cancel()
+    await asyncio.gather(*runs, return_exceptions=True)
+
+
+async def test_many_runs_waiting_share_one_reading_and_one_change_per_recheck() -> None:
+    memory, clock = FakeMemory(GB), MovedClock()
+    gate = gate_over(memory, clock)
+    runs = await waiting(gate, 20)
+    await slept(clock, 1)
+    changes: list[int] = []
+    gate.changed = lambda: changes.append(memory.reads)
+    reads = memory.reads
+
+    memory.free = int(1.5 * GB)
+    clock.move(FIVE_SECONDS)
+    await slept(clock, 2)
+
+    assert memory.reads == reads + 1
+    assert changes == [reads + 1]
+    assert {wait.free for wait in gate.find_waits("a", "a-1")} == {int(1.5 * GB)}
+    await stopped(runs)
+
+
+async def test_a_reading_that_moves_less_than_a_tenth_of_a_gb_notes_no_change() -> None:
+    memory, clock = FakeMemory(1_200_000_000), MovedClock()
+    gate = gate_over(memory, clock)
+    runs = await waiting(gate, 3)
+    changes: list[tuple[MemoryWait, ...]] = []
+    gate.changed = lambda: changes.append(gate.find_waits("a", "a-1"))
+    for sleeps, free in enumerate((1_234_567_890, 1_170_001_024, 1_249_000_000), start=1):
+        await slept(clock, sleeps)
+        memory.free = free
+        clock.move(FIVE_SECONDS)
+    await slept(clock, 4)
+
+    assert changes == []
+    assert {wait.free for wait in gate.find_waits("a", "a-1")} == {1_200_000_000}
+    await stopped(runs)
+
+
+async def test_a_reading_with_enough_free_lets_every_run_through_with_one_change() -> None:
+    memory, clock = FakeMemory(GB), MovedClock()
+    gate = gate_over(memory, clock)
+    runs = await waiting(gate, 3)
+    await slept(clock, 1)
+    changes: list[tuple[MemoryWait, ...]] = []
+    gate.changed = lambda: changes.append(gate.find_waits("a", "a-1"))
+
+    memory.free = 2 * GB
+    clock.move(FIVE_SECONDS)
+
+    assert await asyncio.wait_for(asyncio.gather(*runs), 5) == [True, True, True]
+    assert changes == [()]
+    assert clock.sleeping == 0
+
+
+async def test_an_unreadable_reading_lets_every_run_through() -> None:
+    memory, clock = FakeMemory(GB), MovedClock()
+    gate = gate_over(memory, clock)
+    runs = await waiting(gate, 2)
+    await slept(clock, 1)
+
+    memory.free = None
+    clock.move(FIVE_SECONDS)
+
+    assert await asyncio.wait_for(asyncio.gather(*runs), 5) == [True, True]
+
+
+async def test_a_run_dropped_before_a_reading_with_enough_free_doesnt_pass_with_the_rest() -> None:
+    memory, clock = FakeMemory(GB), MovedClock()
+    gate = gate_over(memory, clock)
+    first, second = await waiting(gate, 2)
+    await slept(clock, 1)
+
+    memory.free = 3 * GB
+    clock.move(FIVE_SECONDS)
+    gate.drop("a", "a-1", "t0")
+
+    assert not await asyncio.wait_for(first, 5)
+    assert await asyncio.wait_for(second, 5)
+
+
+async def test_the_reading_stops_once_the_last_run_waiting_leaves_and_starts_for_the_next() -> None:
+    memory, clock = FakeMemory(GB), MovedClock()
+    gate = gate_over(memory, clock)
+    runs = await waiting(gate, 2)
+    await slept(clock, 1)
+
+    await stopped(runs[:1])
+    assert clock.sleeping == 1
+    await stopped(runs[1:])
+    assert clock.sleeping == 0
+    reads = memory.reads
+    clock.move(FIVE_SECONDS)
+    assert memory.reads == reads
+
+    later = asyncio.create_task(gate.wait("a", "a-1"))
+    await slept(clock, 2)
+    memory.free = 2 * GB
+    clock.move(FIVE_SECONDS)
+    assert await asyncio.wait_for(later, 5)
+
+
+async def test_a_reading_that_fails_ends_every_wait_with_its_error() -> None:
+    clock = MovedClock()
+    readings = iter((GB, GB))
+
+    def read() -> int | None:
+        """``GB`` for each run's first reading, then failing."""
+        found = next(readings, None)
+        if found is None:
+            raise OSError("meminfo vanished")
+        return found
+
+    gate = MemoryGate(read, clock.sleep)
+    gate.set_needed(2 * GB)
+    runs = [asyncio.create_task(gate.wait("a", "a-1")) for _ in range(2)]
+    await slept(clock, 1)
+
+    clock.move(FIVE_SECONDS)
+    outcomes = await asyncio.wait_for(asyncio.gather(*runs, return_exceptions=True), 5)
+
+    assert [type(outcome) for outcome in outcomes] == [OSError, OSError]
+    assert not gate.find_waits("a", "a-1")

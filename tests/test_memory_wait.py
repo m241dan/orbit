@@ -203,7 +203,7 @@ async def test_stopping_the_work_lane_keeps_another_lanes_check_waiting_for_memo
             return await steps(STEP, "/src/a")
 
     reviewing = asyncio.create_task(check())
-    await eventually(lambda: clock.sleeping == 2)
+    await eventually(lambda: len(host.activity.waiting_for_memory) == 2)
 
     await say(connection, "cancel", CancelTurn())
 

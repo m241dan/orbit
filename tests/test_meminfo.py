@@ -5,8 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.memory import convert_to_bytes, is_short_of_memory, parse_available_memory
+from orbit.agent.domain.memory import (
+    convert_to_bytes,
+    convert_to_shown_memory,
+    is_short_of_memory,
+    parse_available_memory,
+)
 from orbit.agent.external.meminfo import read_available_memory
+from orbit.wording import word_gigabytes
 
 SAMPLE = """MemTotal:       16318412 kB
 MemFree:         1203348 kB
@@ -63,3 +69,19 @@ def test_a_run_waits_only_while_less_is_known_free_than_a_gate_needs(
 )
 def test_a_gate_in_gb_counts_in_bytes(gigabytes: float | None, count: int | None) -> None:
     assert convert_to_bytes(gigabytes) == count
+
+
+@pytest.mark.parametrize(
+    ("free", "shown"),
+    [
+        (0, 0),
+        (1_200_000_000, 1_200_000_000),
+        (1_234_567_890, 1_200_000_000),
+        (1_170_001_024, 1_200_000_000),
+        (1_260_000_000, 1_300_000_000),
+        (49_999_999, 0),
+    ],
+)
+def test_free_memory_is_rounded_to_the_tenth_of_a_gb_it_is_shown_to(free: int, shown: int) -> None:
+    assert convert_to_shown_memory(free) == shown
+    assert word_gigabytes(convert_to_shown_memory(free)) == word_gigabytes(free)

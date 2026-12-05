@@ -38,8 +38,8 @@ backend's domain nor the protocol imports it (see [Code types](code-types.md)).
   response arrives. `run_unless(work, interrupt)` runs two coroutines as tasks of their own
   and gives `Finished(result)` when `work` ends first, or in the same step, and `Interrupted()`
   when `interrupt` does, stopping the other; cancelled, it stops both and is cancelled once they
-  have ended. The memory gate's recheck sleep races its drop this way, and the work lane's wait
-  for free memory races the board moving on.
+  have ended. A run waiting at the memory gate races being let through against its drop this way,
+  and the work lane's wait for free memory races the board moving on.
 - `slots`: `Slots` hands out a capped number of slots (0 for no cap), first come, first served:
   one asked for while every slot is taken, or while others wait, waits in line, each place
   belonging to a group's member and naming who asked, if anyone. A place dropped ends its wait
