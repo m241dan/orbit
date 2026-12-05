@@ -1,0 +1,37 @@
+:root {
+  color-scheme: dark;
+  --background: #0f1115;
+  --foreground: #d8dee9;
+  --muted: #8a93a6;
+  --accent: #7aa2f7;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 1rem;
+  box-sizing: border-box;
+}
+
+.title {
+  color: var(--accent);
+  font-size: 1.25rem;
+}
+
+.status {
+  color: var(--muted);
+}

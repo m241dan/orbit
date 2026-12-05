@@ -34,6 +34,12 @@ command = ["uv", "run", "ruff", "check"]
 name = "Ruff format"
 command = ["uv", "run", "ruff", "format", "--check"]
 
+# The web app's lint and format, Biome's in CI mode, over web/.
+[[verification.steps]]
+name = "Web lint (Biome)"
+command = ["npm", "--prefix", "web", "run", "lint"]
+paths = ["web/**", "schema/**"]
+
 # The docs bundle: front matter on every doc and no broken links, as okf-base.yaml sets out.
 [[verification.steps]]
 name = "Docs (okflint)"
@@ -47,11 +53,27 @@ command = ["uv", "run", "mypy"]
 name = "Import contracts"
 command = ["uv", "run", "lint-imports"]
 
-# Every function, tests included: cyclomatic complexity at most 6 and at most 100 lines. The
-# limit of 5 parameters is held by a test, tests/test_parameter_limit.py, rather than Lizard.
+# The web app's strict TypeScript, type-checked without emitting.
+[[verification.steps]]
+name = "Web types (tsc)"
+command = ["npm", "--prefix", "web", "run", "typecheck"]
+paths = ["web/**", "schema/**"]
+
+# The web app's protocol types, web/src/protocol/generated.ts, as the schema generates them.
+[[verification.steps]]
+name = "Web protocol types"
+command = ["npm", "--prefix", "web", "run", "protocol:check"]
+paths = ["web/**", "schema/**"]
+
+# Every function, tests and the web app's included (but its generated protocol types): cyclomatic
+# complexity at most 6 and at most 100 lines. The limit of 5 parameters is held by a test,
+# tests/test_parameter_limit.py, rather than Lizard.
 [[verification.steps]]
 name = "Code quality (Lizard)"
-command = ["uv", "run", "lizard", "src", "tests", "-w", "-C", "6", "-L", "100"]
+command = [
+    "uv", "run", "lizard", "src", "tests", "web/src", "-x", "*/generated.ts",
+    "-w", "-C", "6", "-L", "100",
+]
 
 # The slowest check, but a task check like the rest, so every task runs it. A check to run
 # less often would join a named set, which a trigger runs:
@@ -59,6 +81,12 @@ command = ["uv", "run", "lizard", "src", "tests", "-w", "-C", "6", "-L", "100"]
 [[verification.steps]]
 name = "Unit tests with 100% coverage"
 command = ["uv", "run", "pytest", "--cov", "--cov-fail-under=100"]
+
+# The web app's Vitest tests, on at most 4 workers, with 100% coverage of web/src.
+[[verification.steps]]
+name = "Web tests with 100% coverage"
+command = ["npm", "--prefix", "web", "run", "test"]
+paths = ["web/**", "schema/**"]
 
 # The hot paths' benchmarks, in benchmarks/, against this machine's saved baseline, if it has one
 # (save it with --benchmark-autosave): failing on a mean more than 10% slower. Unspread, as
@@ -77,10 +105,11 @@ set = "bench"
 # holds_merges = true
 
 # How the coder's worktree is set up; with none, nothing is.
-# Bring the worktree's environment in line with the lock file whenever it changes.
+# Bring the worktree's environments, Python's and the web app's, in line with their lock files
+# whenever one changes.
 [setup]
-command = ["uv", "sync", "--frozen"]
-watch = ["uv.lock"]
+command = ["sh", "tools/setup-worktree.sh"]
+watch = ["uv.lock", "web/package-lock.json"]
 
 # The roles agents work in, by name: the built-in ones, and your own.
 
@@ -1266,6 +1295,10 @@ checks = "bench"
 [[skills]]
 paths = ["src", "tests"]
 use = ["application", "python", "layers", "orbit"]
+
+[[skills]]
+paths = ["web"]
+use = ["application"]
 
 # The MCP servers roles may use, by name, which orbit proxies through its own. For example:
 # [mcp.github]

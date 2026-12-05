@@ -1139,15 +1139,36 @@ def test_resolving_a_directory_raises_config_error_naming_it(tmp_path: Path) -> 
 ORBITS_OWN_STEPS = [
     ("Ruff lint", ("uv", "run", "ruff", "check")),
     ("Ruff format", ("uv", "run", "ruff", "format", "--check")),
+    ("Web lint (Biome)", ("npm", "--prefix", "web", "run", "lint")),
     ("Docs (okflint)", ("uv", "run", "okflint", "validate")),
     ("Type check (mypy)", ("uv", "run", "mypy")),
     ("Import contracts", ("uv", "run", "lint-imports")),
+    ("Web types (tsc)", ("npm", "--prefix", "web", "run", "typecheck")),
+    ("Web protocol types", ("npm", "--prefix", "web", "run", "protocol:check")),
     (
         "Code quality (Lizard)",
-        ("uv", "run", "lizard", "src", "tests", "-w", "-C", "6", "-L", "100"),
+        (
+            "uv",
+            "run",
+            "lizard",
+            "src",
+            "tests",
+            "web/src",
+            "-x",
+            "*/generated.ts",
+            "-w",
+            "-C",
+            "6",
+            "-L",
+            "100",
+        ),
     ),
     ("Unit tests with 100% coverage", ("uv", "run", "pytest", "--cov", "--cov-fail-under=100")),
+    ("Web tests with 100% coverage", ("npm", "--prefix", "web", "run", "test")),
 ]
+
+WEB_PATHS = ("web/**", "schema/**")
+"""The paths a task must change for orbit's web steps to verify it."""
 
 
 ORBITS_BENCHMARKS = (
@@ -1167,10 +1188,22 @@ ORBITS_BENCHMARKS = (
 )
 
 
-def test_orbit_verifies_itself_with_its_seven_steps_quick_ones_first(config_dir: Path) -> None:
+def test_orbit_verifies_itself_with_its_eleven_steps_quick_ones_first(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
     assert [(s.name, s.command) for s in steps if s.set is None] == ORBITS_OWN_STEPS
+
+
+def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    steps = read_config(str(root), config_dir).verification.steps
+    narrowed = {s.name: s.paths for s in steps if s.paths}
+    assert narrowed == {
+        "Web lint (Biome)": WEB_PATHS,
+        "Web types (tsc)": WEB_PATHS,
+        "Web protocol types": WEB_PATHS,
+        "Web tests with 100% coverage": WEB_PATHS,
+    }
 
 
 def test_orbit_runs_its_benchmarks_as_a_set_every_ten_landings(config_dir: Path) -> None:
@@ -1188,20 +1221,25 @@ def test_the_file_sets_up_the_worktree(tmp_path: Path) -> None:
     assert setup == Setup(command=("uv", "sync", "--frozen"), watch=("uv.lock",))
 
 
-def test_orbit_syncs_its_worktree_whenever_uv_lock_changes(config_dir: Path) -> None:
+def test_orbit_syncs_its_worktree_whenever_a_lock_file_changes(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     setup = read_config(str(root), config_dir).setup
-    assert setup == Setup(command=("uv", "sync", "--frozen"), watch=("uv.lock",))
+    assert setup == Setup(
+        command=("sh", "tools/setup-worktree.sh"), watch=("uv.lock", "web/package-lock.json")
+    )
 
 
 ORBITS_OWN_SKILLS = ("application", "python", "layers", "orbit")
 """The skills orbit's own code is mapped to, its own two after the shipped ones."""
 
 
-def test_orbit_maps_its_skills_to_its_code_and_tests(config_dir: Path) -> None:
+def test_orbit_maps_its_skills_to_its_code_tests_and_web_app(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     skills = read_config(str(root), config_dir).skills
-    assert skills == (SkillMapping(paths=("src", "tests"), use=ORBITS_OWN_SKILLS),)
+    assert skills == (
+        SkillMapping(paths=("src", "tests"), use=ORBITS_OWN_SKILLS),
+        SkillMapping(paths=("web",), use=("application",)),
+    )
 
 
 @pytest.mark.parametrize("name", ["layers", "orbit"])

@@ -30,7 +30,7 @@ uv run ruff format .    # format
 uv run okflint validate # the docs bundle: front matter and links
 uv run mypy             # type-check
 uv run lint-imports     # enforce frontend/backend separation
-uv run lizard src tests -w -C 6 -L 100   # code quality: complexity and length per function
+uv run lizard src tests web/src -x '*/generated.ts' -w -C 6 -L 100   # complexity and length
 ```
 
 The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
@@ -49,6 +49,9 @@ uv run pytest benchmarks -n 0 --benchmark-only
 `.orbit/config.toml` runs them as the `bench` set every 10 landings, failing when one's mean is more
 than 10% slower than the baseline this machine saved with `--benchmark-autosave`, and passing when
 it has none.
+
+The web app in `web/` has its own toolchain and checks (see
+[The web app's code](web-frontend.md)); install its packages with `npm --prefix web ci`.
 
 Orbit verifies its own agents' work with the same checks: `.orbit/config.toml` lists them as its
 verification steps, the quick ones first (see [Verification steps](../verification/steps.md)).

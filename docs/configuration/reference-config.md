@@ -20,8 +20,9 @@ generates. Each setting's explanation is the comment line above it, then the set
 out at its default. Its last sections, for a later version of orbit, are commented out and refused
 while uncommented (see [`.orbit/config.toml`](project-config.md)). Orbit's own
 [`.orbit/config.toml`](../../.orbit/config.toml) is the worked example: the reference with orbit's
-seven task checks, its Benchmarks step in the `bench` check set run by its trigger, and its setup
-filled in, under its own comments on why.
+eleven task checks, its Benchmarks step in the `bench` check set run by its trigger, and its setup
+(`sh tools/setup-worktree.sh`, syncing Python's and the web app's packages) filled in, under its
+own comments on why.
 
 ## `orbit init`
 

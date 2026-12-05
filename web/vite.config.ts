@@ -1,0 +1,45 @@
+import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+// An `orbit web` running on its default address, which the dev server proxies to.
+const relay = "http://127.0.0.1:8433";
+
+const webRoot = fileURLToPath(new URL(".", import.meta.url));
+
+// Vite's default denial, but with its `**/.git/**` anchored to this checkout: orbit's worktrees
+// live under the repository's `.git/`, where the unanchored pattern would deny every source file.
+const deniedFiles = [
+  ".env",
+  ".env.*",
+  "*.{crt,pem,key,p12,pfx,cer,der}",
+  ".npmrc",
+  ".yarnrc.yml",
+  `${webRoot}**/.git/**`,
+  fileURLToPath(new URL("../.git/**", import.meta.url)),
+];
+
+export default defineConfig({
+  plugins: [react()],
+  build: {
+    outDir: process.env.ORBIT_WEB_OUT ?? "../src/orbit/web/assets",
+    emptyOutDir: true,
+  },
+  server: {
+    fs: { deny: deniedFiles },
+    proxy: {
+      "/ws": { target: relay, ws: true },
+      "/config.json": { target: relay },
+    },
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/protocol/generated.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
+      thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 },
+    },
+  },
+});

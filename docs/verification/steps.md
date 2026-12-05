@@ -104,23 +104,31 @@ startup check, a set's run and an agent's `run_check` run their steps whatever t
 
 ## Orbit's own steps
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists eight. Seven run as every task's
-checks, quick ones first so a failure shows up in seconds:
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists twelve. Eleven run as every
+task's checks, quick ones first so a failure shows up in seconds; the four `Web` steps carry
+`paths = ["web/**", "schema/**"]`, so only a task changing the web app or the schema runs them
+(see [The web app's code](../development/web-frontend.md)):
 
 1. Ruff lint: `uv run ruff check`
 2. Ruff format: `uv run ruff format --check`
-3. Docs (okflint): `uv run okflint validate`, which checks this docs bundle.
-4. Type check (mypy): `uv run mypy`
-5. Import contracts: `uv run lint-imports`
-6. Code quality (Lizard): `uv run lizard src tests -w -C 6 -L 100`. Every function, tests
-   included, must have a cyclomatic complexity of at most 6 and at most 100 lines. The limit of
-   5 parameters is held by a test rather than Lizard: `tests/test_parameter_limit.py`, which the
-   unit tests run, parses every function in `src` and `tests`, leaving out a method's `self` or
-   `cls` and a bare `*`; a CLI command, in `orbit.cli` or `orbit.__main__`, may pass it with
-   `# #lizard forgives(parameter_count): <why>` on its signature.
-7. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
+3. Web lint (Biome): `npm --prefix web run lint`
+4. Docs (okflint): `uv run okflint validate`, which checks this docs bundle.
+5. Type check (mypy): `uv run mypy`
+6. Import contracts: `uv run lint-imports`
+7. Web types (tsc): `npm --prefix web run typecheck`
+8. Web protocol types: `npm --prefix web run protocol:check`, failing when
+   `web/src/protocol/generated.ts` differs from what the schema generates.
+9. Code quality (Lizard): `uv run lizard src tests web/src -x */generated.ts -w -C 6 -L 100`.
+   Every function, tests and the web app's included, must have a cyclomatic complexity of at
+   most 6 and at most 100 lines. The limit of 5 parameters is held by a test rather than Lizard:
+   `tests/test_parameter_limit.py`, which the unit tests run, parses every function in `src` and
+   `tests`, leaving out a method's `self` or `cls` and a bare `*`; a CLI command, in `orbit.cli`
+   or `orbit.__main__`, may pass it with `# #lizard forgives(parameter_count): <why>` on its
+   signature.
+10. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
+11. Web tests with 100% coverage: `npm --prefix web run test`
 
-The eighth, Benchmarks, runs the hot paths' benchmarks in `benchmarks/`. It belongs to the `bench`
+The twelfth, Benchmarks, runs the hot paths' benchmarks in `benchmarks/`. It belongs to the `bench`
 check set, so no task runs it; the `bench` trigger runs that set every 10 commits (see
 [Check sets](check-sets.md)).
 
