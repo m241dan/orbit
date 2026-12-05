@@ -74,7 +74,10 @@ export function encode(envelope: CommandEnvelope): string {
 
 /**
  * The event envelope `text` holds, or `null` for one of an event type this app doesn't know, to
- * be skipped; throws `EventUnreadable` if it holds neither.
+ * be skipped; throws `EventUnreadable` if it holds neither. The fields the app acts on are
+ * checked: the envelope's `seq` and `workspace`, and the payloads of `welcome`, `catalog`,
+ * `snapshot`, `command_accepted` and `command_refused`; the payloads of the other event types it
+ * knows aren't acted on yet, so they're passed on as they are.
  */
 export function decodeEvent(text: string): EventEnvelope | null {
   const envelope = readObject(parseJson(text), "Not a JSON object");
@@ -85,10 +88,76 @@ export function decodeEvent(text: string): EventEnvelope | null {
   if (!Object.hasOwn(EVENT_TYPES, kind)) {
     return null;
   }
+  checkEnvelope(envelope, kind as EventType);
+  return envelope as unknown as EventEnvelope;
+}
+
+/**
+ * Check `envelope`, holding a payload of the type `kind`, has the fields the app acts on; throws
+ * `EventUnreadable` if it doesn't.
+ */
+function checkEnvelope(envelope: Record<string, unknown>, kind: EventType): void {
   if (!Number.isInteger(envelope.seq)) {
     throw new EventUnreadable("The envelope has no whole-number seq");
   }
-  return envelope as unknown as EventEnvelope;
+  checkOptional(
+    envelope.workspace ?? undefined,
+    "string",
+    "The envelope's workspace isn't a string",
+  );
+  PAYLOAD_CHECKS[kind]?.(envelope.payload as Record<string, unknown>);
+}
+
+/** Checks a payload of one type holds the fields the app acts on, throwing if it doesn't. */
+type PayloadCheck = (payload: Record<string, unknown>) => void;
+
+// The payloads the app acts on, by type; the rest it passes on unchecked.
+const PAYLOAD_CHECKS: Readonly<Partial<Record<EventType, PayloadCheck>>> = {
+  welcome: (payload) => checkString(payload.server_version, "welcome", "server_version"),
+  catalog: checkCatalog,
+  snapshot: (payload) => {
+    const session = readObject(payload.session, "The snapshot has no session object");
+    checkString(session.id, "snapshot", "session.id");
+  },
+  command_accepted: (payload) => checkString(payload.command_id, "command_accepted", "command_id"),
+  command_refused: (payload) => checkString(payload.command_id, "command_refused", "command_id"),
+};
+
+/** Check the catalog `payload` lists its workspaces as the app reads them. */
+function checkCatalog(payload: Record<string, unknown>): void {
+  const workspaces = payload.workspaces;
+  if (!Array.isArray(workspaces)) {
+    throw new EventUnreadable("The catalog's workspaces aren't a list");
+  }
+  for (const workspace of workspaces) {
+    checkWorkspace(readObject(workspace, "A catalog workspace isn't an object"));
+  }
+}
+
+/** Check the catalog's `workspace` entry holds the fields the app lists. */
+function checkWorkspace(workspace: Record<string, unknown>): void {
+  checkString(workspace.id, "catalog workspace", "id");
+  checkString(workspace.label, "catalog workspace", "label");
+  checkOptional(workspace.path ?? undefined, "string", "A catalog workspace's path isn't a string");
+  checkOptional(workspace.read_only, "boolean", "A catalog workspace's read_only isn't a boolean");
+  checkOptional(workspace.managed, "boolean", "A catalog workspace's managed isn't a boolean");
+}
+
+/** Check `value`, the `field` of a `what`, is a string; throws `EventUnreadable` if it isn't. */
+function checkString(value: unknown, what: string, field: string): void {
+  if (typeof value !== "string") {
+    throw new EventUnreadable(`The ${what} has no string ${field}`);
+  }
+}
+
+/**
+ * Check `value` is absent or of the type `kind`; throws `EventUnreadable` with `message` if it
+ * isn't.
+ */
+function checkOptional(value: unknown, kind: "string" | "boolean", message: string): void {
+  if (value !== undefined && typeof value !== kind) {
+    throw new EventUnreadable(message);
+  }
 }
 
 /** The value the JSON `text` holds; throws `EventUnreadable` if it isn't JSON. */

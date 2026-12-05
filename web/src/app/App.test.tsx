@@ -198,6 +198,20 @@ test("a frame that isn't JSON ends the link with a Disconnected modal", () => {
   );
 });
 
+test("a malformed catalog ends the link with a Disconnected modal", () => {
+  const { sockets } = opened();
+  happen(() => sockets.last.open());
+  happen(() => sockets.last.receive(WELCOME));
+
+  happen(() =>
+    sockets.last.receive(event(2, { type: "catalog", workspaces: [{ id: "w1", label: 7 }] })),
+  );
+
+  expect(screen.getByRole("alertdialog", { name: "Disconnected" }).textContent).toContain(
+    "An event can't be read: The catalog workspace has no string label",
+  );
+});
+
 test("the app going closes its link", () => {
   const fakes = fakeDeps();
   const start = () =>

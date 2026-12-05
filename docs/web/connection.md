@@ -62,8 +62,12 @@ retry on its own:
   the token file `orbit web` reads, or the URL and the TLS options given to `orbit web`.
 - **Disconnected**, giving the reason, when the connection closes in a way reconnecting would
   only repeat: the stream ended (`1000`, as for a `Hello` refused as incompatible), a message
-  over the size limit (`1009`), or an event the app can't read, `An event can't be read: …`. An
-  event of a type the app doesn't know is skipped instead.
+  over the size limit (`1009`), or an event the app can't read, `An event can't be read: …`:
+  one that isn't a JSON envelope with a type and a whole-number `seq`, or whose fields the app
+  acts on are the wrong type, such as a `Catalog` whose workspaces aren't a list or lack a string
+  label. Only `Welcome`, `Catalog`, `Snapshot`, `CommandAccepted` and `CommandRefused` are
+  checked beyond the envelope, as the app acts on no others yet. An event of a type the app
+  doesn't know is skipped instead.
 
 Each modal's buttons work by mouse, by `enter` on the focused one, and by `esc`, which picks the
 first: `Keep trying`, or `Reconnect`.

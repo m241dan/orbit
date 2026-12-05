@@ -141,6 +141,21 @@ test("an event with no type ends the link", () => {
   });
 });
 
+test("a catalog whose workspaces aren't a list ends the link", () => {
+  const { link, sockets, states, events } = linked();
+  link.send(HELLO);
+  sockets.last.open();
+
+  sockets.last.receive({ seq: 2, payload: { type: "catalog", workspaces: null } });
+
+  expect(states.at(-1)).toEqual({
+    kind: "ended",
+    url: URL,
+    reason: "An event can't be read: The catalog's workspaces aren't a list",
+  });
+  expect(events).toEqual([]);
+});
+
 test("a lost connection reconnects saying it was linked, with since, the Attach and the Watch", () => {
   const { link, sockets, clock, states } = linked();
   link.send(HELLO);
