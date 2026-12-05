@@ -1,0 +1,222 @@
+/** What the session picker lists, what its rows say, and what picking one sends. */
+
+import type { SessionSummary } from "../protocol";
+import {
+  canOpen,
+  describeWait,
+  gigabytes,
+  isReadOnly,
+  localTime,
+  type PickerRow,
+  pausedWords,
+  pickedCommands,
+  pickerRows,
+  sessionLabel,
+  sessionsHint,
+  startingCommands,
+  taskCounts,
+  viewingOf,
+} from "./sessions";
+
+const UTC = "UTC";
+const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
+const OLD: SessionSummary = { id: "s2", name: "old" };
+const OLDER: SessionSummary = { id: "s3", name: "older" };
+const SESSIONS = [OLD, MAIN, OLDER];
+
+function row(summary: SessionSummary, extra: Partial<PickerRow> = {}): PickerRow {
+  return { summary, attached: false, resume: false, ...extra };
+}
+
+function label(summary: SessionSummary, extra: Partial<PickerRow> = {}): string {
+  return sessionLabel(row(summary, extra), UTC);
+}
+
+test("a workspace the app isn't on is viewed unjoined, its active session to resume", () => {
+  const place = { workspace: "w9", session: "s9" };
+
+  expect(viewingOf("w1", SESSIONS, place)).toEqual({
+    workspace: "w1",
+    attached: "s1",
+    joined: false,
+  });
+  expect(viewingOf("w1", [OLD], { workspace: null, session: null }).attached).toBeNull();
+});
+
+test("the workspace the app is on is viewed joined, at the session it views", () => {
+  expect(viewingOf("w1", SESSIONS, { workspace: "w1", session: "s2" })).toEqual({
+    workspace: "w1",
+    attached: "s2",
+    joined: true,
+  });
+});
+
+test("unjoined, the active session comes first to resume, then the others in order", () => {
+  const rows = pickerRows(
+    SESSIONS,
+    viewingOf("w1", SESSIONS, { workspace: null, session: null }),
+    true,
+  );
+
+  expect(rows.map((each) => label(each.summary, each))).toEqual([
+    "Resume main · active",
+    "old",
+    "older",
+  ]);
+});
+
+test("joined, the session viewed comes first, marked, not to resume", () => {
+  const viewing = { workspace: "w1", attached: "s3", joined: true };
+
+  const rows = pickerRows(SESSIONS, viewing, false);
+
+  expect(rows.map((each) => sessionLabel(each, UTC))).toEqual(["● older", "old", "main · active"]);
+});
+
+test("a row says when it was last active, its state, tasks and cost", () => {
+  const summary: SessionSummary = {
+    ...MAIN,
+    last_active: "2026-10-16T18:02:00Z",
+    state: "running",
+    viewers: 2,
+    counts: { pending: 2, completed: 3, draft: 1, running: 1 },
+    usage: { input_tokens: 1_200_000, cost_usd: 0.84 },
+  };
+
+  expect(label(summary)).toBe(
+    "main · Oct 16 18:02 · active · running · viewed by 2 · 3 ✅ 1 ◜ 2 ⏳ 1 📝 · 1.2M tok · $0.84",
+  );
+});
+
+test("a session running and waiting for a coder says where it waits", () => {
+  const waiting = (position: number) => ({
+    ...OLD,
+    state: "running" as const,
+    activity: [{ kind: "waiting_for_coder" as const, position }],
+  });
+
+  expect(label(waiting(2))).toBe("old · waiting for a coder: 2nd in line");
+  expect(label(waiting(1))).toBe("old · waiting for a coder: next in line");
+});
+
+test("the app viewing a session doesn't count itself among its viewers", () => {
+  expect(label({ ...OLD, viewers: 1 }, { attached: true })).toBe("● old");
+  expect(label({ ...OLD, viewers: 3 }, { attached: true })).toBe("● old · viewed by 2");
+});
+
+test("a locked session says it's open in another orbit, and can't be opened", () => {
+  const locked = { ...OLD, locked: true, last_active: "2026-10-16T18:02:00Z", active: true };
+
+  expect(label(locked)).toBe("old · Oct 16 18:02 · open in another orbit");
+  expect(canOpen(locked)).toBe(false);
+});
+
+test("an unreadable session says why, and can't be opened", () => {
+  const unreadable = { ...OLD, unreadable: "bad JSON" };
+
+  expect(label(unreadable)).toBe("old · unreadable: bad JSON");
+  expect(canOpen(unreadable)).toBe(false);
+  expect(canOpen(OLD)).toBe(true);
+});
+
+test("a paused run says why and when it starts again", () => {
+  const until = "2026-10-16T18:01:00Z";
+
+  expect(pausedWords({ ...OLD, paused_until: until, paused_for: "usage_limit" }, UTC)).toBe(
+    "run paused: usage limit on claude; starts again at 18:01",
+  );
+  expect(
+    pausedWords(
+      { ...OLD, paused_until: until, paused_for: "api_unavailable", paused_runtime: "kiro" },
+      UTC,
+    ),
+  ).toBe("run paused: kiro's API isn't answering; trying again at 18:01");
+  expect(pausedWords({ ...OLD, paused_until: until }, UTC)).toBe(
+    "run paused; starts again at 18:01",
+  );
+  expect(pausedWords(OLD)).toBeNull();
+  expect(label({ ...OLD, paused_until: until })).toBe("old · run paused; starts again at 18:01");
+});
+
+test("times are local by default", () => {
+  expect(localTime("2026-10-16T18:02:00Z")).toMatch(/^[A-Z][a-z]{2} \d{1,2} \d\d:\d\d$/);
+});
+
+test.each([
+  [{ kind: "waiting_for_checks" as const, position: 3 }, "waiting for checks: 3rd in line"],
+  [{ kind: "waiting_for_checks" as const }, "waiting for checks"],
+  [{ kind: "waiting_for_memory" as const }, "waiting for memory"],
+  [
+    { kind: "waiting_for_memory" as const, free_bytes: 1_200_000_000, needed_bytes: 2e9 },
+    "waiting for memory: 1.2 GB free, needs 2 GB",
+  ],
+])("the wait %j reads %s", (wait, text) => {
+  expect(describeWait(wait)).toBe(text);
+});
+
+test("gigabytes keep one decimal unless it's 0", () => {
+  expect(gigabytes(1_249_999_999)).toBe("1.2 GB");
+  expect(gigabytes(2_000_000_000)).toBe("2 GB");
+});
+
+test("task counts list finished work first, leaving out none", () => {
+  expect(taskCounts({ draft: 1, pending: 0, completed: 3, error: 1 })).toBe("3 ✅ 1 ❌ 1 📝");
+  expect(taskCounts({})).toBe("");
+});
+
+test("picking the session viewed sends nothing", () => {
+  expect(pickedCommands(OLD, SESSIONS, "s2", "w1")).toEqual([]);
+});
+
+test("picking a session while the active one is idle and unviewed activates it", () => {
+  expect(pickedCommands(OLD, SESSIONS, null, "w1")).toEqual([
+    { type: "attach", workspace: "w1", session: "s2" },
+    { type: "activate_session", session: "s2" },
+  ]);
+  expect(pickedCommands(OLD, [OLD], null, "w1")).toHaveLength(2);
+});
+
+test("viewing the active session alone doesn't keep a pick from activating", () => {
+  const viewed = [{ ...MAIN, viewers: 1 }, OLD];
+
+  expect(pickedCommands(OLD, viewed, "s1", "w1")).toHaveLength(2);
+  expect(pickedCommands(OLD, viewed, null, "w1")).toHaveLength(1);
+});
+
+test("picking the active session, or any while it runs, only views it", () => {
+  const running = [{ ...MAIN, state: "running" as const }, OLD];
+  const attach = { type: "attach", workspace: "w1", session: "s2" };
+
+  expect(pickedCommands(OLD, running, null, "w1")).toEqual([attach]);
+  expect(pickedCommands(MAIN, SESSIONS, null, "w1")).toEqual([
+    { type: "attach", workspace: "w1", session: "s1" },
+  ]);
+  expect(
+    pickedCommands(OLD, [{ id: "s1", name: "main", active: true }, OLD], null, "w1"),
+  ).toHaveLength(2);
+});
+
+test("starting a session unjoined attaches to the active one first", () => {
+  const unjoined = { workspace: "w1", attached: "s1", joined: false };
+
+  expect(startingCommands("auth", unjoined)).toEqual([
+    { type: "attach", workspace: "w1", session: "s1" },
+    { type: "new_session", name: "auth" },
+  ]);
+  expect(startingCommands(null, { ...unjoined, joined: true })).toEqual([
+    { type: "new_session", name: null },
+  ]);
+  expect(startingCommands(null, { ...unjoined, attached: null })).toHaveLength(1);
+});
+
+test("the hint names the name box's keys, or the list's, esc going back at startup", () => {
+  expect(sessionsHint(false, true)).toBe("enter start · esc back");
+  expect(sessionsHint(true, false)).toBe("j/k move · enter open · esc back");
+  expect(sessionsHint(false, false)).toBe("j/k move · enter open · esc close");
+});
+
+test("a session listed but not active is read-only", () => {
+  expect(isReadOnly(SESSIONS, "s2")).toBe(true);
+  expect(isReadOnly(SESSIONS, "s1")).toBe(false);
+  expect(isReadOnly(SESSIONS, "s9")).toBe(false);
+});

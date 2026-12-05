@@ -142,9 +142,16 @@ export function withState(summary: SessionSummary, changed: SessionStateChanged)
   return { ...summary, active, state, viewers, activity, paused_until, paused_for, paused_runtime };
 }
 
-/** The conversation window's title, with the session's `name`, cut to fit, at its end. */
-export function conversationTitle(name: string): string {
-  return name ? `${CONVERSATION_TITLE} — ${cutName(name)}` : CONVERSATION_TITLE;
+/**
+ * The conversation window's title, with the session's `name`, cut to fit, at its end, and
+ * `read-only` after it while the session is viewed `readOnly`.
+ */
+export function conversationTitle(name: string, readOnly = false): string {
+  if (!name) {
+    return CONVERSATION_TITLE;
+  }
+  const title = `${CONVERSATION_TITLE} — ${cutName(name)}`;
+  return readOnly ? `${title} · ${READ_ONLY_NOTE}` : title;
 }
 
 /** `name`, cut to `SESSION_NAME_WIDTH` characters, ending in `…` if it's cut. */
@@ -154,9 +161,4 @@ function cutName(name: string): string {
     return name;
   }
   return `${characters.slice(0, SESSION_NAME_WIDTH - 1).join("")}…`;
-}
-
-/** What picking `label`'s workspace says when it has no session to attach to. */
-export function noSessionNote(label: string): string {
-  return `${label} has no active session to open.`;
 }

@@ -42,6 +42,24 @@ export type Picker =
 const CLOSED: Picker = { kind: "closed" };
 const OPENED: Picker = { kind: "open", highlighted: 0, note: null };
 
+/**
+ * The session picker: closed, or open on the workspace `workspace`, as at `startup` while the
+ * app views no session yet, with the row `highlighted`, the `note` under its list, such as why
+ * a pick was refused, and the name typed in its name box, `naming`, while that's shown.
+ */
+export type SessionsPicker =
+  | { readonly kind: "closed" }
+  | {
+      readonly kind: "open";
+      readonly workspace: string;
+      readonly startup: boolean;
+      readonly highlighted: number;
+      readonly note: string | null;
+      readonly naming: string | null;
+    };
+
+const SESSIONS_CLOSED: SessionsPicker = { kind: "closed" };
+
 /** What the app asks of the user while the link is down: nothing, or whether to keep trying. */
 export type Asking = "nothing" | "lost" | "stopped";
 
@@ -60,6 +78,7 @@ export interface AppState {
   readonly agents: readonly AgentRef[];
   readonly place: Place;
   readonly picker: Picker;
+  readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
   readonly link: LinkState | null;
   readonly asking: Asking;
@@ -89,8 +108,28 @@ export type AppEvent =
   | { readonly kind: "pickerNoted"; readonly note: string }
   /** The app sent `attach`. */
   | { readonly kind: "attachSent"; readonly attach: Attach }
-  /** The `Attach` sent was refused, as `why` says. */
-  | { readonly kind: "attachRefused"; readonly why: string };
+  /** The user asked for the session picker of the workspace `workspace`. */
+  | { readonly kind: "sessionsOpened"; readonly workspace: string }
+  /** The user moved the session picker's highlight by `by` rows. */
+  | { readonly kind: "sessionsMoved"; readonly by: number }
+  /** The user went back: out of the name box, else to the workspace picker at startup, else out. */
+  | { readonly kind: "sessionsBack" }
+  /** The session picker closed, the user having picked. */
+  | { readonly kind: "sessionsClosed" }
+  /** The user asked to name a new session. */
+  | { readonly kind: "namingStarted" }
+  /** The user typed `text` in the name box. */
+  | { readonly kind: "nameTyped"; readonly text: string }
+  /**
+   * A pick in the session picker of the workspace `workspace`, opened as at `startup`, was
+   * refused, as `why` says.
+   */
+  | {
+      readonly kind: "pickRefused";
+      readonly workspace: string;
+      readonly startup: boolean;
+      readonly why: string;
+    };
 
 /** The app before any link started. */
 export const INITIAL_STATE: AppState = {
@@ -101,6 +140,7 @@ export const INITIAL_STATE: AppState = {
   agents: [],
   place: NOWHERE,
   picker: CLOSED,
+  sessions: SESSIONS_CLOSED,
   link: null,
   asking: "nothing",
 };
@@ -168,18 +208,47 @@ function withStates(
   }));
 }
 
+/** The sessions of the workspace `workspace` among `workspaces`; none if it isn't listed. */
+export function sessionsOf(
+  workspaces: readonly Workspace[],
+  workspace: string,
+): readonly SessionSummary[] {
+  return workspaces.find((entry) => entry.id === workspace)?.sessions ?? [];
+}
+
 /**
- * `state` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed, and
- * with the picker open while it's on none, its highlight kept within the rows.
+ * `state` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed,
+ * the session picker closed once its workspace isn't, and with the workspace picker open while
+ * it's on none and awaits nothing, each picker's highlight kept within its rows.
  */
 function served(state: AppState, workspaces: readonly Workspace[]): AppState {
   const place = placeServed(state.place, workspaces);
-  const picker = place.workspace === null && state.picker.kind === "closed" ? OPENED : state.picker;
-  return { ...state, workspaces, place, picker: keptWithin(picker, workspaces.length) };
+  const sessions = sessionsServed(state.sessions, workspaces);
+  const idle = place.attaching === null && sessions.kind === "closed";
+  const lost = place.workspace === null && idle && state.picker.kind === "closed";
+  const picker = lost ? OPENED : state.picker;
+  return {
+    ...state,
+    workspaces,
+    place,
+    picker: keptWithin(picker, workspaces.length),
+    sessions,
+  };
+}
+
+/** `picker` once the `Catalog` lists `workspaces`: closed if its workspace isn't, else kept. */
+function sessionsServed(picker: SessionsPicker, workspaces: readonly Workspace[]): SessionsPicker {
+  if (picker.kind === "closed") {
+    return picker;
+  }
+  if (!workspaces.some((entry) => entry.id === picker.workspace)) {
+    return SESSIONS_CLOSED;
+  }
+  return keptWithin(picker, sessionsOf(workspaces, picker.workspace).length + 1);
 }
 
 /** `picker` with its highlight on one of `rows` rows. */
-function keptWithin(picker: Picker, rows: number): Picker {
+function keptWithin<Shown extends Picker | SessionsPicker>(picker: Shown, rows: number): Shown {
   if (picker.kind === "closed") {
     return picker;
   }
@@ -188,17 +257,20 @@ function keptWithin(picker: Picker, rows: number): Picker {
 
 /**
  * `state` once `snapshot` comes, for `workspace` if its envelope names one: viewing its session,
- * with the picker closed once the snapshot answers the `Attach` it sent.
+ * with the pickers closed once the snapshot answers the `Attach` it sent.
  */
 function viewing(state: AppState, snapshot: Snapshot, workspace: string | null): AppState {
-  const answered = state.place.attaching !== null;
   const place = placeViewing(state.place, snapshot, workspace);
-  return { ...state, place, picker: answered ? CLOSED : state.picker };
+  if (state.place.attaching === null) {
+    return { ...state, place };
+  }
+  return { ...state, place, picker: CLOSED, sessions: SESSIONS_CLOSED };
 }
 
-/** `state` with the picker open, if it isn't. */
+/** `state` with the workspace picker open, if it isn't, in place of the session picker. */
 function openPicker(state: AppState): AppState {
-  return state.picker.kind === "closed" ? { ...state, picker: OPENED } : state;
+  const picker = state.picker.kind === "closed" ? OPENED : state.picker;
+  return { ...state, picker, sessions: SESSIONS_CLOSED };
 }
 
 /** `state` with the picker's highlight moved `by` rows, kept within them. */
@@ -227,6 +299,69 @@ function attachSent(state: AppState, attach: Attach): AppState {
   return { ...state, place: placeAttaching(state.place, attach), picker };
 }
 
+/**
+ * `state` with the session picker of the workspace `workspace` open, as at startup while the
+ * app views no session, in place of the workspace picker; kept as it is if it's open there.
+ */
+function openSessions(state: AppState, workspace: string): AppState {
+  const shown = state.sessions;
+  if (shown.kind === "open" && shown.workspace === workspace) {
+    return { ...state, picker: CLOSED };
+  }
+  const startup = state.place.session === null;
+  return { ...state, picker: CLOSED, sessions: sessionsAt(workspace, startup, null) };
+}
+
+/** The session picker open on `workspace`, as at `startup`, with `note` under its list. */
+function sessionsAt(workspace: string, startup: boolean, note: string | null): SessionsPicker {
+  return { kind: "open", workspace, startup, highlighted: 0, note, naming: null };
+}
+
+/** `state` with the session picker's highlight moved `by` rows, kept within them. */
+function moveSessions(state: AppState, by: number): AppState {
+  const shown = state.sessions;
+  if (shown.kind === "closed") {
+    return state;
+  }
+  const rows = sessionsOf(state.workspaces, shown.workspace).length + 1;
+  const moved = { ...shown, highlighted: shown.highlighted + by };
+  return { ...state, sessions: keptWithin(moved, rows) };
+}
+
+/**
+ * `state` once the user goes back in the session picker: out of the name box, else to the
+ * workspace picker at startup, where there's no session to keep, else out of it.
+ */
+function sessionsBack(state: AppState): AppState {
+  const shown = state.sessions;
+  if (shown.kind === "closed") {
+    return state;
+  }
+  if (shown.naming !== null) {
+    return { ...state, sessions: { ...shown, naming: null } };
+  }
+  return shown.startup ? openPicker(state) : { ...state, sessions: SESSIONS_CLOSED };
+}
+
+/** `state` with the name box showing `text`, if the session picker is open. */
+function nameSessions(state: AppState, text: string): AppState {
+  const shown = state.sessions;
+  return shown.kind === "open" ? { ...state, sessions: { ...shown, naming: text } } : state;
+}
+
+/**
+ * `state` once a pick in the session picker of `workspace`, opened as at `startup`, is refused
+ * as `why` says: the picker open there again, saying why under its list.
+ */
+function pickRefused(state: AppState, workspace: string, startup: boolean, why: string): AppState {
+  const shown = state.sessions;
+  const kept = shown.kind === "open" && shown.workspace === workspace;
+  const sessions = kept
+    ? { ...shown, note: why, naming: null }
+    : sessionsAt(workspace, startup, why);
+  return { ...state, place: placeRefused(state.place), picker: CLOSED, sessions };
+}
+
 /** `state` once it's due to ask whether to keep trying, unless it's asking or the link is up. */
 function askLost(state: AppState): AppState {
   const down = state.link?.kind === "reconnecting";
@@ -252,8 +387,13 @@ const HANDLERS: Handlers = {
   pickerClosed: closePicker,
   pickerNoted: (state, { note }) => notePicker(state, note),
   attachSent: (state, { attach }) => attachSent(state, attach),
-  attachRefused: (state, { why }) =>
-    notePicker({ ...state, place: placeRefused(state.place) }, why),
+  sessionsOpened: (state, { workspace }) => openSessions(state, workspace),
+  sessionsMoved: (state, { by }) => moveSessions(state, by),
+  sessionsBack,
+  sessionsClosed: (state) => ({ ...state, sessions: SESSIONS_CLOSED }),
+  namingStarted: (state) => nameSessions(state, ""),
+  nameTyped: (state, { text }) => nameSessions(state, text),
+  pickRefused: (state, { workspace, startup, why }) => pickRefused(state, workspace, startup, why),
 };
 
 /** The app's state once `event` happened to it in `state`. */

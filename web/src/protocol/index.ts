@@ -1,4 +1,5 @@
 export type {
+  ActivateSession,
   Activity,
   AgentRef,
   AgentsChanged,
@@ -9,9 +10,11 @@ export type {
   CommandRefused,
   EventEnvelope,
   Hello,
+  NewSession,
   SessionStateChanged,
   SessionSummary,
   Snapshot,
+  Usage,
   Watch,
   Welcome,
   WorkspaceEntry,

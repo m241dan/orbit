@@ -2,7 +2,7 @@
 
 import type { LinkState } from "../link/state";
 import type { EventEnvelope } from "../protocol";
-import { type AppEvent, type AppState, INITIAL_STATE, lostSince, reduce } from "./app";
+import { type AppEvent, type AppState, INITIAL_STATE, lostSince, reduce, sessionsOf } from "./app";
 
 const URL = "wss://cp/";
 const CONNECTED: LinkState = { kind: "connected", url: URL };
@@ -192,18 +192,159 @@ test("opening the picker shown already keeps its highlight", () => {
   expect(state.picker).toMatchObject({ highlighted: 1 });
 });
 
-test("a refused Attach shows why under the list, which sending again clears", () => {
-  const refused = after(
-    catalog("w1"),
-    { kind: "attachSent", attach: ATTACH },
-    { kind: "attachRefused", why: "No such session" },
-  );
+test("sending an Attach clears the note under the workspace picker's list", () => {
+  const noted = after(catalog("w1"), { kind: "pickerNoted", note: "No stream" });
 
-  expect(refused.picker).toMatchObject({ note: "No such session" });
-  expect(refused.place.attaching).toBeNull();
-  expect(reduce(refused, { kind: "attachSent", attach: ATTACH }).picker).toMatchObject({
+  expect(noted.picker).toMatchObject({ note: "No stream" });
+  expect(reduce(noted, { kind: "attachSent", attach: ATTACH }).picker).toMatchObject({
     note: null,
   });
+});
+
+const OPENED_W2 = [catalog("w1", "w2"), { kind: "sessionsOpened", workspace: "w2" }] as const;
+
+test("opening a workspace's session picker closes the workspace picker, at startup", () => {
+  const state = after(...OPENED_W2);
+
+  expect(state.picker).toEqual({ kind: "closed" });
+  expect(state.sessions).toEqual({
+    kind: "open",
+    workspace: "w2",
+    startup: true,
+    highlighted: 0,
+    note: null,
+    naming: null,
+  });
+});
+
+test("the session picker opened once the app views a session isn't at startup", () => {
+  expect(after(...ON_W2, { kind: "sessionsOpened", workspace: "w2" }).sessions).toMatchObject({
+    startup: false,
+  });
+});
+
+test("opening the session picker shown already keeps its highlight", () => {
+  const state = after(
+    ...OPENED_W2,
+    { kind: "sessionsMoved", by: 1 },
+    { kind: "sessionsOpened", workspace: "w2" },
+  );
+
+  expect(state.sessions).toMatchObject({ highlighted: 1 });
+});
+
+test("the session picker's highlight moves within its sessions and New session", () => {
+  const down = after(...OPENED_W2, ...Array(3).fill({ kind: "sessionsMoved", by: 1 }));
+
+  expect(down.sessions).toMatchObject({ highlighted: 1 });
+  expect(reduce(down, { kind: "sessionsMoved", by: -5 }).sessions).toMatchObject({
+    highlighted: 0,
+  });
+});
+
+test("the session picker's events change nothing while it's closed", () => {
+  const closed = after(catalog("w1"));
+
+  for (const event of [
+    { kind: "sessionsMoved", by: 1 },
+    { kind: "sessionsBack" },
+    { kind: "namingStarted" },
+    { kind: "nameTyped", text: "x" },
+  ] as const) {
+    expect(reduce(closed, event)).toEqual(closed);
+  }
+});
+
+test("naming a session shows the name typed, and going back leaves the name box", () => {
+  const typed = after(...OPENED_W2, { kind: "namingStarted" }, { kind: "nameTyped", text: "auth" });
+
+  expect(typed.sessions).toMatchObject({ naming: "auth" });
+  expect(reduce(typed, { kind: "sessionsBack" }).sessions).toMatchObject({
+    kind: "open",
+    naming: null,
+  });
+});
+
+test("going back at startup returns to the workspace picker", () => {
+  const state = after(...OPENED_W2, { kind: "sessionsBack" });
+
+  expect(state.sessions).toEqual({ kind: "closed" });
+  expect(state.picker.kind).toBe("open");
+});
+
+test("going back once the app views a session closes the session picker", () => {
+  const state = after(
+    ...ON_W2,
+    { kind: "sessionsOpened", workspace: "w2" },
+    { kind: "sessionsBack" },
+  );
+
+  expect(state.sessions).toEqual({ kind: "closed" });
+  expect(state.picker).toEqual({ kind: "closed" });
+});
+
+test("a refused pick opens the session picker again, saying why", () => {
+  const refused = after(
+    ...OPENED_W2,
+    { kind: "sessionsClosed" },
+    { kind: "attachSent", attach: ATTACH },
+    { kind: "pickRefused", workspace: "w2", startup: true, why: "No such session" },
+  );
+
+  expect(refused.sessions).toMatchObject({
+    workspace: "w2",
+    startup: true,
+    note: "No such session",
+  });
+  expect(refused.place.attaching).toBeNull();
+});
+
+test("a refusal while the session picker is open there keeps its highlight", () => {
+  const state = after(
+    ...OPENED_W2,
+    { kind: "sessionsMoved", by: 1 },
+    { kind: "namingStarted" },
+    { kind: "pickRefused", workspace: "w2", startup: true, why: "busy" },
+  );
+
+  expect(state.sessions).toMatchObject({ highlighted: 1, note: "busy", naming: null });
+});
+
+test("the snapshot answering the Attach sent closes the session picker", () => {
+  const state = after(...OPENED_W2, { kind: "attachSent", attach: ATTACH }, snapshot("s2"));
+
+  expect(state.sessions).toEqual({ kind: "closed" });
+});
+
+test("a catalog without the session picker's workspace closes it, opening the workspace picker", () => {
+  const state = after(...OPENED_W2, catalog("w1"));
+
+  expect(state.sessions).toEqual({ kind: "closed" });
+  expect(state.picker.kind).toBe("open");
+});
+
+test("a catalog keeps the session picker's highlight within its rows", () => {
+  const state = after(...OPENED_W2, { kind: "sessionsMoved", by: 1 }, catalog("w2"));
+
+  expect(state.sessions).toMatchObject({ highlighted: 1 });
+});
+
+test("a catalog while an Attach is awaited leaves the workspace picker closed", () => {
+  const state = after(
+    ...OPENED_W2,
+    { kind: "sessionsClosed" },
+    { kind: "attachSent", attach: ATTACH },
+    catalog("w1", "w2"),
+  );
+
+  expect(state.picker).toEqual({ kind: "closed" });
+});
+
+test("opening the workspace picker closes the session picker", () => {
+  const state = after(...OPENED_W2, { kind: "pickerOpened" });
+
+  expect(state.sessions).toEqual({ kind: "closed" });
+  expect(state.picker.kind).toBe("open");
 });
 
 test("notes and moves change nothing while the picker is closed", () => {
@@ -241,4 +382,9 @@ test("AgentsChanged gives the agents running, and SessionStateChanged a session'
 
 test("a catalog still listing the workspace the app is on leaves the picker closed", () => {
   expect(after(...ON_W2, catalog("w1", "w2")).picker).toEqual({ kind: "closed" });
+});
+
+test("a workspace not listed has no sessions", () => {
+  expect(sessionsOf(after(catalog("w1")).workspaces, "w9")).toEqual([]);
+  expect(sessionsOf(after(catalog("w1")).workspaces, "w1")).toHaveLength(1);
 });

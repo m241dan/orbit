@@ -5,7 +5,6 @@ import {
   agentsSummary,
   conversationTitle,
   type Listed,
-  noSessionNote,
   ordinal,
   waitNote,
   withState,
@@ -113,6 +112,7 @@ test("the conversation's title ends in the session's name, cut to 30 characters"
   expect(conversationTitle("")).toBe("Conversation");
 });
 
-test("a workspace with no active session says so", () => {
-  expect(noSessionNote("orbit")).toBe("orbit has no active session to open.");
+test("a session viewed read-only says so after its name", () => {
+  expect(conversationTitle("old", true)).toBe("Conversation — old · read-only");
+  expect(conversationTitle("", true)).toBe("Conversation");
 });

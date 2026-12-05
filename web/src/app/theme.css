@@ -113,8 +113,27 @@ button:focus {
   color: var(--accent);
 }
 
+.row.dim {
+  color: var(--muted);
+}
+
 .note {
   color: var(--accent);
+}
+
+.name-box {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+.name-box input {
+  flex: 1;
+  font: inherit;
+  color: var(--foreground);
+  background: transparent;
+  border: 1px solid var(--accent);
+  padding: 0.25rem 0.5rem;
 }
 
 .hint {

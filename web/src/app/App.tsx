@@ -9,19 +9,35 @@ import {
 } from "react";
 import { CommandDesk, type Spot } from "../control/desk";
 import type { Clock } from "../link/clock";
-import { type AppEvent, type AppState, INITIAL_STATE, lostSince, reduce } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  INITIAL_STATE,
+  lostSince,
+  reduce,
+  sessionsOf,
+} from "../state/app";
 import { DISCONNECT, KEEP_TRYING, linkNotice, lostDelay, type Notice } from "../state/link";
-import { attachActive, viewedName } from "../state/place";
+import { viewedName } from "../state/place";
 import { Conversation } from "../ui/Conversation";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { Frame } from "../ui/Frame";
 import { Modal } from "../ui/Modal";
+import { SessionPicker } from "../ui/SessionPicker";
 import { StatusLine } from "../ui/StatusLine";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
-import { noSessionNote } from "../view/workspaces";
+import { canOpen, isReadOnly, sessionLabel, sessionsHint } from "../view/sessions";
 import type { Link } from "./connect";
 import { type Binding, pressKey } from "./keys";
+import {
+  type Picking,
+  pickSession,
+  type SessionsShown,
+  sessionKeys,
+  showSessions,
+  startSession,
+} from "./sessions";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 
@@ -43,12 +59,13 @@ export function App({
 }) {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
   const link = useRef<Link | null>(null);
-  const desk = useDesk(link, newId, state, dispatch);
+  const picking = useDesk(link, newId, state, dispatch);
+  const desk = picking.desk;
   useLink(startLink, state.generation, { link, desk, dispatch });
   useLostTimer(lostSince(state), clock, dispatch);
-  useWatch(state.picker.kind === "open", desk);
+  useWatch(state.picker.kind === "open" || state.sessions.kind === "open", desk);
   const notice = linkNotice(state.link, state.asking);
-  useKeys(state.page === "live" && notice === null ? layersFor(state, desk, dispatch) : []);
+  useKeys(state.page === "live" && notice === null ? layersFor(state, picking) : []);
   const reconnect = () => dispatch({ kind: "reconnected" });
   if (state.page === "disconnected") {
     return (
@@ -67,32 +84,26 @@ export function App({
       reconnect();
     }
   };
-  return (
-    <Live
-      state={state}
-      notice={notice}
-      onChoose={choose}
-      onPick={(index) => pick(state, index, { desk, dispatch })}
-    />
-  );
+  return <Live state={state} notice={notice} onChoose={choose} picking={picking} />;
 }
 
 /**
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
- * and the workspace picker while it's open, whose rows picked go to `onPick`.
+ * and the workspace picker or the session picker while one is open, picking through `picking`.
  */
 function Live({
   state,
   notice,
   onChoose,
-  onPick,
+  picking,
 }: {
   readonly state: AppState;
   readonly notice: Notice | null;
   readonly onChoose: (choice: string) => void;
-  readonly onPick: (index: number) => void;
+  readonly picking: Picking;
 }) {
   const picker = state.picker;
+  const shown = showSessions(state);
   return (
     <Frame>
       <Window state={state} />
@@ -104,11 +115,40 @@ function Live({
           highlighted={picker.highlighted}
           note={picker.note}
           onWorkspace={state.place.workspace !== null}
-          onPick={onPick}
+          onPick={(index) => openWorkspace(state, index, picking.dispatch)}
         />
       )}
+      {shown === null ? null : <Sessions shown={shown} picking={picking} />}
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
+  );
+}
+
+/** The session picker `shown`, its rows picked and its sessions started through `picking`. */
+function Sessions({
+  shown,
+  picking,
+}: {
+  readonly shown: SessionsShown;
+  readonly picking: Picking;
+}) {
+  const { picker, rows } = shown;
+  const listed = rows.map((row) => ({
+    key: row.summary.id,
+    label: sessionLabel(row),
+    openable: canOpen(row.summary),
+  }));
+  return (
+    <SessionPicker
+      rows={listed}
+      highlighted={picker.highlighted}
+      note={picker.note}
+      hint={sessionsHint(picker.startup, picker.naming !== null)}
+      naming={picker.naming}
+      onPick={(index) => pickSession(shown, index, picking)}
+      onName={(text) => picking.dispatch({ kind: "nameTyped", text })}
+      onStart={(text) => startSession(shown, text, picking)}
+    />
   );
 }
 
@@ -120,39 +160,44 @@ function Window({ state }: { readonly state: AppState }) {
   if (state.serverVersion === null) {
     return <p className="status">Connecting…</p>;
   }
-  if (state.place.workspace === null) {
-    return <WorkspaceList workspaces={state.workspaces} />;
+  const { place, workspaces } = state;
+  if (place.workspace === null) {
+    return <WorkspaceList workspaces={workspaces} />;
   }
-  return <Conversation name={viewedName(state.place, state.workspaces)} />;
+  const readOnly = isReadOnly(sessionsOf(workspaces, place.workspace), place.session);
+  return <Conversation name={viewedName(place, workspaces)} readOnly={readOnly} />;
 }
 
-/** What picking a workspace reaches: the desk to send through, and the app's state to tell. */
-interface Picking {
-  readonly desk: CommandDesk;
-  readonly dispatch: Dispatch;
-}
-
-/**
- * Attach to the active session of the workspace at `index` of those `state` lists, the picker
- * showing why if it's refused, or that it has none; nothing for a row there's none of.
- */
-function pick(state: AppState, index: number, { desk, dispatch }: Picking): void {
+/** Open the session picker of the workspace at `index` of those `state` lists, if there's one. */
+function openWorkspace(state: AppState, index: number, dispatch: Dispatch): void {
   const workspace = state.workspaces[index];
-  if (workspace === undefined) {
-    return;
+  if (workspace !== undefined) {
+    dispatch({ kind: "sessionsOpened", workspace: workspace.id });
   }
-  const attach = attachActive(workspace);
-  if (attach === null) {
-    dispatch({ kind: "pickerNoted", note: noSessionNote(workspace.label) });
-    return;
-  }
-  dispatch({ kind: "attachSent", attach });
-  desk.send(attach, { why: (why) => dispatch({ kind: "attachRefused", why }), supersedes: true });
 }
 
-/** The keys bound in `state`: the picker's while it's open, then the app's. */
-function layersFor(state: AppState, desk: CommandDesk, dispatch: Dispatch): Layers {
-  const app: Binding[] = [{ key: "alt+w", run: () => dispatch({ kind: "pickerOpened" }) }];
+/** The app's own keys in `state`: the workspace picker, and the session picker once on one. */
+function appKeys(state: AppState, dispatch: Dispatch): Binding[] {
+  const { workspace, session } = state.place;
+  const sessions = () => {
+    if (workspace !== null && session !== null) {
+      dispatch({ kind: "sessionsOpened", workspace });
+    }
+  };
+  return [
+    { key: "alt+w", run: () => dispatch({ kind: "pickerOpened" }) },
+    { key: "ctrl+p", run: sessions },
+  ];
+}
+
+/** The keys bound in `state`: the open picker's, then the app's. */
+function layersFor(state: AppState, picking: Picking): Layers {
+  const dispatch = picking.dispatch;
+  const app = appKeys(state, dispatch);
+  const shown = showSessions(state);
+  if (shown !== null) {
+    return [sessionKeys(shown, picking), app];
+  }
   const picker = state.picker;
   if (picker.kind === "closed") {
     return [app];
@@ -163,22 +208,23 @@ function layersFor(state: AppState, desk: CommandDesk, dispatch: Dispatch): Laye
     { key: "down", run: move(1) },
     { key: "k", run: move(-1) },
     { key: "up", run: move(-1) },
-    { key: "enter", run: () => pick(state, picker.highlighted, { desk, dispatch }) },
+    { key: "enter", run: () => openWorkspace(state, picker.highlighted, dispatch) },
     { key: "esc", run: () => dispatch({ kind: "pickerClosed" }) },
   ];
   return [pickerKeys, app];
 }
 
 /**
- * The desk sending the app's commands through `link`, under ids `newId` makes, naming where
- * `state` is; a refusal nothing awaits shows under the picker's list.
+ * What picking reaches: the desk sending the app's commands through `link`, under ids `newId`
+ * makes, naming where `state` is, or where it's aimed until the next render; a refusal nothing
+ * awaits shows under the picker's list.
  */
 function useDesk(
   link: RefObject<Link | null>,
   newId: () => string,
   state: AppState,
   dispatch: Dispatch,
-): CommandDesk {
+): Picking {
   const spot = useRef<Spot>(state.place);
   spot.current = state.place;
   const [desk] = useState(
@@ -190,7 +236,10 @@ function useDesk(
         show: (refused) => dispatch({ kind: "pickerNoted", note: refused.message }),
       }),
   );
-  return desk;
+  const aim = (aimed: Spot) => {
+    spot.current = aimed;
+  };
+  return { desk, dispatch, aim };
 }
 
 /** Where a link's events go: the ref holding it, the desk following outcomes, and the state. */

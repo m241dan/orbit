@@ -267,12 +267,17 @@ function served() {
   return fakes;
 }
 
-/** The text of the picker's rows. */
-function rows(): string[] {
-  const dialog = screen.getByRole("dialog", { name: "Workspaces" });
+/** The text of the rows of the picker titled `title`. */
+function rows(title = "Workspaces"): string[] {
+  const dialog = screen.getByRole("dialog", { name: title });
   return within(dialog)
     .getAllByRole("button")
     .map((row) => row.textContent ?? "");
+}
+
+/** The names the session picker's rows open with, before what's known of each. */
+function sessionNames(): string[] {
+  return rows("Sessions").map((row) => row.split(" · ")[0] ?? "");
 }
 
 /** Press the key `init` describes on `target`, by default the page. */
@@ -280,12 +285,47 @@ function press(init: object, target: Element = document.body): void {
   fireEvent.keyDown(target, init);
 }
 
+type Sockets = ReturnType<typeof fakeDeps>["sockets"];
+
 /** The payloads of the commands of `type` sent on the socket opened last. */
-function sentOf(sockets: ReturnType<typeof fakeDeps>["sockets"], type: string) {
+function sentOf(sockets: Sockets, type: string) {
   return sockets.last
     .commands()
     .filter((command) => command.payload.type === type)
     .map((command) => command.payload);
+}
+
+/** The command of `type` sent last on the socket opened last. */
+function lastOf(sockets: Sockets, type: string) {
+  return sockets.last
+    .commands()
+    .filter((command) => command.payload.type === type)
+    .at(-1);
+}
+
+/** Have the socket opened last receive, at `seq`, the refusal of `commandId` saying `message`. */
+function refuse(sockets: Sockets, seq: number, commandId: string | undefined, message: string) {
+  happen(() =>
+    sockets.last.receive(
+      event(seq, { type: "command_refused", command_id: commandId, code: "busy", message }),
+    ),
+  );
+}
+
+/** Have the socket opened last receive the snapshot of `session`, named `name`, on `workspace`. */
+function snapshotOf(sockets: Sockets, session: string, name: string, workspace: string) {
+  happen(() =>
+    sockets.last.receive(event(5, { type: "snapshot", session: { id: session, name } }, workspace)),
+  );
+}
+
+/** The app on w1's session s1, having opened w1's session picker and resumed it. */
+function onToday() {
+  const fakes = served();
+  press({ key: "Enter" });
+  press({ key: "Enter" });
+  snapshotOf(fakes.sockets, "s1", "today", "w1");
+  return fakes;
 }
 
 test("the picker lists the workspaces with their active sessions, agents, waits and read-only", () => {
@@ -328,17 +368,15 @@ test("the picker lists the workspaces with their active sessions, agents, waits 
   );
 });
 
-test("the picker watches the control-plane stream while it's open, and stops once closed", () => {
+test("the pickers watch the control-plane stream while one is open, and stop once closed", () => {
   const { sockets } = served();
   expect(sentOf(sockets, "watch")).toEqual([{ type: "watch", streams: ["control_plane"] }]);
   expect(sockets.last.commands().at(-1)).toMatchObject({ workspace: null, session: null });
 
   press({ key: "Enter" });
-  happen(() =>
-    sockets.last.receive(
-      event(5, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1"),
-    ),
-  );
+  expect(sentOf(sockets, "watch")).toHaveLength(1);
+  press({ key: "Enter" });
+  snapshotOf(sockets, "s1", "today", "w1");
 
   expect(sentOf(sockets, "watch")).toEqual([
     { type: "watch", streams: ["control_plane"] },
@@ -346,19 +384,30 @@ test("the picker watches the control-plane stream while it's open, and stops onc
   ]);
 });
 
-test("j then enter attaches to the second workspace's active session, its snapshot titling the window", () => {
-  const { sockets } = served();
+test("enter on a workspace opens its session picker, Resume first and highlighted", () => {
+  served();
 
   press({ key: "j", code: "KeyJ" });
   press({ key: "Enter" });
 
-  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w2", session: "s2" }]);
-  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
-  happen(() =>
-    sockets.last.receive(
-      event(5, { type: "snapshot", session: { id: "s2", name: LONG_NAME } }, "w2"),
-    ),
+  expect(screen.queryByRole("dialog", { name: "Workspaces" })).toBeNull();
+  expect(sessionNames()).toEqual([`Resume ${LONG_NAME}`, "old", "New session"]);
+  expect(screen.getByRole("button", { current: true }).textContent).toBe(
+    `Resume ${LONG_NAME} · active`,
   );
+  expect(screen.getByText("j/k move · enter open · esc back")).toBeTruthy();
+});
+
+test("enter on Resume attaches to the active session, its snapshot titling the window", () => {
+  const { sockets } = served();
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "Enter" });
+
+  press({ key: "Enter" });
+
+  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w2", session: "s2" }]);
+  expect(sentOf(sockets, "activate_session")).toEqual([]);
+  snapshotOf(sockets, "s2", LONG_NAME, "w2");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByRole("list", { name: "Workspaces" })).toBeNull();
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
@@ -366,32 +415,25 @@ test("j then enter attaches to the second workspace's active session, its snapsh
   );
 });
 
-test("a click on a row attaches to its workspace's active session", () => {
+test("a click on a workspace opens its session picker, and a click on a row picks it", () => {
   const { sockets } = served();
 
   fireEvent.click(screen.getByRole("button", { name: "mine · /src/mine · today, running" }));
+  fireEvent.click(screen.getByRole("button", { name: "Resume today · active · running" }));
 
   expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s1" }]);
 });
 
-test("a refused Attach shows why under the list and keeps the picker open", () => {
+test("a refused Attach opens the session picker again, saying why", () => {
   const { sockets } = served();
   press({ key: "Enter" });
-  const attach = sockets.last.commands().find((command) => command.payload.type === "attach");
+  press({ key: "Enter" });
 
-  happen(() =>
-    sockets.last.receive(
-      event(5, {
-        type: "command_refused",
-        command_id: attach?.command_id,
-        code: "unknown",
-        message: "No such session",
-      }),
-    ),
-  );
+  refuse(sockets, 5, lastOf(sockets, "attach")?.command_id, "No such session");
 
   expect(screen.getByRole("alert").textContent).toBe("No such session");
-  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  expect(sessionNames()[0]).toBe("Resume today");
+  expect(screen.queryByRole("heading", { name: /Conversation/ })).toBeNull();
 });
 
 test("a refusal nothing awaits shows under the list too", () => {
@@ -418,21 +460,23 @@ test("picking while the link is down is refused saying Not connected", () => {
   happen(() => sockets.last.closeWith(1006));
 
   press({ key: "Enter" });
+  press({ key: "Enter" });
 
   expect(screen.getByRole("alert").textContent).toBe("Not connected");
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
 });
 
-test("esc does nothing before a workspace is picked, and closes the picker after", () => {
-  const { sockets } = served();
+test("esc does nothing in the workspace picker before a workspace is picked", () => {
+  served();
 
   press({ key: "Escape" });
+
   expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
-  press({ key: "Enter" });
-  happen(() =>
-    sockets.last.receive(
-      event(5, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1"),
-    ),
-  );
+});
+
+test("esc closes the workspace picker once the app views a session", () => {
+  onToday();
+
   press({ key: "∑", code: "KeyW", altKey: true });
   expect(screen.getByText("j/k move · enter open · esc close")).toBeTruthy();
   press({ key: "Escape" });
@@ -440,14 +484,18 @@ test("esc does nothing before a workspace is picked, and closes the picker after
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("alt+w opens the picker again, but not while typing in an input", () => {
-  const { sockets } = served();
+test("esc in the session picker at startup goes back to the workspace picker", () => {
+  served();
   press({ key: "Enter" });
-  happen(() =>
-    sockets.last.receive(
-      event(5, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1"),
-    ),
-  );
+
+  press({ key: "Escape" });
+
+  expect(screen.queryByRole("dialog", { name: "Sessions" })).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+});
+
+test("alt+w opens the picker again, but not while typing in an input", () => {
+  onToday();
   const input = document.body.appendChild(document.createElement("input"));
 
   press({ key: "∑", code: "KeyW", altKey: true }, input);
@@ -459,13 +507,7 @@ test("alt+w opens the picker again, but not while typing in an input", () => {
 });
 
 test("a catalog without the workspace the app is on reopens the picker, where esc does nothing", () => {
-  const { sockets } = served();
-  press({ key: "Enter" });
-  happen(() =>
-    sockets.last.receive(
-      event(5, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1"),
-    ),
-  );
+  const { sockets } = onToday();
 
   happen(() =>
     sockets.last.receive(
@@ -477,10 +519,10 @@ test("a catalog without the workspace the app is on reopens the picker, where es
   expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
   expect(screen.getByText("No workspaces are served.")).toBeTruthy();
   press({ key: "Enter" });
-  expect(sentOf(sockets, "attach")).toHaveLength(1);
+  expect(screen.queryByRole("dialog", { name: "Sessions" })).toBeNull();
 });
 
-test("picking a workspace with no active session says so", () => {
+test("a workspace with no session offers only New session", () => {
   const { sockets } = served();
   happen(() =>
     sockets.last.receive(
@@ -496,8 +538,7 @@ test("picking a workspace with no active session says so", () => {
 
   press({ key: "Enter" });
 
-  expect(screen.getByRole("alert").textContent).toBe("bare has no active session to open.");
-  expect(sentOf(sockets, "attach")).toEqual([]);
+  expect(sessionNames()).toEqual(["New session"]);
 });
 
 test("the picker's keys do nothing while a modal asks about the link", () => {
@@ -507,4 +548,237 @@ test("the picker's keys do nothing while a modal asks about the link", () => {
   press({ key: "j", code: "KeyJ" }, screen.getByRole("alertdialog"));
 
   expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("mine");
+});
+
+/** A catalog of w1, whose active session is `main`, as `extra` says, then `old` and `older`. */
+function sessionsCatalog(seq: number, extra: object = {}, others: object[] = []) {
+  return event(seq, {
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    workspaces: [
+      {
+        id: "w1",
+        label: "mine",
+        sessions: [
+          { id: "s1", name: "main", active: true, state: "idle", ...extra },
+          { id: "s2", name: "old" },
+          { id: "s3", name: "older" },
+          ...others,
+        ],
+      },
+    ],
+  });
+}
+
+/** The app welcomed, served `catalog`, with w1's session picker open. */
+function picking(catalog: object = sessionsCatalog(2)) {
+  const fakes = opened();
+  happen(() => fakes.sockets.last.open());
+  happen(() => fakes.sockets.last.receive(WELCOME));
+  happen(() => fakes.sockets.last.receive(catalog));
+  press({ key: "Enter" });
+  return fakes;
+}
+
+test("the session picker lists Resume main, the other sessions, then New session", () => {
+  picking();
+
+  expect(sessionNames()).toEqual(["Resume main", "old", "older", "New session"]);
+  expect(screen.getByRole("button", { current: true }).textContent).toBe("Resume main · active");
+});
+
+test("each row says what's known of its session, live", () => {
+  const { sockets } = picking(
+    sessionsCatalog(2, { state: "running", viewers: 2, counts: { completed: 3, pending: 2 } }, [
+      { id: "s4", name: "theirs", locked: true },
+    ]),
+  );
+  expect(rows("Sessions")[0]).toBe("Resume main · active · running · viewed by 2 · 3 ✅ 2 ⏳");
+  expect(rows("Sessions")[3]).toBe("theirs · open in another orbit");
+
+  happen(() =>
+    sockets.last.receive(
+      event(3, {
+        type: "session_state_changed",
+        session: "s1",
+        active: true,
+        state: "running",
+        viewers: 0,
+        activity: [{ kind: "waiting_for_coder", position: 2 }],
+      }),
+    ),
+  );
+
+  expect(rows("Sessions")[0]).toBe(
+    "Resume main · active · waiting for a coder: 2nd in line · 3 ✅ 2 ⏳",
+  );
+});
+
+test("a session open in another orbit is dimmed, and picking it sends nothing", () => {
+  const { sockets } = picking(sessionsCatalog(2, {}, [{ id: "s4", name: "theirs", locked: true }]));
+  const locked = screen.getByRole("button", { name: "theirs · open in another orbit" });
+
+  expect(locked.getAttribute("aria-disabled")).toBe("true");
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "Enter" });
+  fireEvent.click(locked);
+
+  expect(sentOf(sockets, "attach")).toEqual([]);
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
+});
+
+test("picking another session while the active one is idle and unviewed activates it", () => {
+  const { sockets } = picking();
+
+  press({ key: "down" });
+  press({ key: "Enter" });
+
+  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
+  expect(sentOf(sockets, "activate_session")).toEqual([
+    { type: "activate_session", session: "s2" },
+  ]);
+  expect(lastOf(sockets, "activate_session")).toMatchObject({ workspace: "w1", session: "s1" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("picking another session while the active one runs views it read-only", () => {
+  const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
+
+  press({ key: "ArrowDown" });
+  press({ key: "Enter" });
+  snapshotOf(sockets, "s2", "old", "w1");
+
+  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
+  expect(sentOf(sockets, "activate_session")).toEqual([]);
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+    "Conversation — old · read-only",
+  );
+});
+
+test("a refused ActivateSession opens the picker again with the refusal under the list", () => {
+  const { sockets } = picking();
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "Enter" });
+  snapshotOf(sockets, "s2", "old", "w1");
+  const why = "Can't switch: the architect is answering. Press ctrl+x to stop it.";
+
+  refuse(sockets, 6, lastOf(sockets, "activate_session")?.command_id, why);
+
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe(why);
+  expect(screen.getByText("j/k move · enter open · esc back")).toBeTruthy();
+});
+
+/** The name box of the session picker, once `New session` is picked. */
+function nameBox(): HTMLInputElement {
+  for (const _ of [1, 2, 3]) {
+    press({ key: "j", code: "KeyJ" });
+  }
+  press({ key: "Enter" });
+  return screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
+}
+
+test("New session asks for a name, focused, and enter starts a session so named", () => {
+  const { sockets } = picking(sessionsCatalog(2, { active: false }));
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "Enter" });
+  const box = screen.getByRole("textbox", { name: "Session name" });
+  expect(document.activeElement).toBe(box);
+  expect(screen.getByText("enter start · esc back")).toBeTruthy();
+
+  fireEvent.change(box, { target: { value: "  auth " } });
+  press({ key: "j", code: "KeyJ" }, box);
+  press({ key: "Enter" }, box);
+
+  expect(sentOf(sockets, "new_session")).toEqual([{ type: "new_session", name: "auth" }]);
+  expect(sentOf(sockets, "attach")).toEqual([]);
+  expect(lastOf(sockets, "new_session")).toMatchObject({ workspace: "w1" });
+});
+
+test("an empty name leaves it to the control plane, after resuming the active session", () => {
+  const { sockets } = picking();
+  const box = nameBox();
+
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
+
+  expect(box.value).toBe("");
+  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s1" }]);
+  expect(sentOf(sockets, "new_session")).toEqual([{ type: "new_session", name: null }]);
+});
+
+test("esc in the name box goes back to the list", () => {
+  const { sockets } = picking();
+  const box = nameBox();
+
+  press({ key: "Escape" }, box);
+
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(sessionNames()).toEqual(["Resume main", "old", "older", "New session"]);
+  expect(sentOf(sockets, "new_session")).toEqual([]);
+});
+
+test("ctrl+p opens the session picker with the session viewed first, and esc closes it", () => {
+  const { sockets } = picking();
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "Enter" });
+  snapshotOf(sockets, "s3", "older", "w1");
+
+  press({ key: "p", code: "KeyP", ctrlKey: true });
+
+  expect(sessionNames()).toEqual(["● older", "main", "old", "New session"]);
+  expect(screen.getByText("j/k move · enter open · esc close")).toBeTruthy();
+  press({ key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+    "Conversation — older · read-only",
+  );
+});
+
+test("picking the session viewed closes the picker and sends nothing", () => {
+  const { sockets } = onToday();
+  const count = sockets.last.commands().length;
+
+  press({ key: "p", code: "KeyP", ctrlKey: true });
+  press({ key: "Enter" });
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(sentOf(sockets, "attach")).toHaveLength(1);
+  expect(
+    sockets.last
+      .commands()
+      .slice(count)
+      .map((command) => command.payload.type),
+  ).toEqual(["watch", "watch"]);
+});
+
+test("ctrl+p does nothing before the app views a session", () => {
+  served();
+
+  press({ key: "p", code: "KeyP", ctrlKey: true });
+
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  expect(screen.queryByRole("dialog", { name: "Sessions" })).toBeNull();
+});
+
+test("ctrl+p does nothing while typing in an input", () => {
+  onToday();
+  const input = document.body.appendChild(document.createElement("input"));
+
+  press({ key: "p", code: "KeyP", ctrlKey: true }, input);
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  input.remove();
+});
+
+test("the title says nothing of read-only while the session viewed is the active one", () => {
+  onToday();
+
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Conversation — today");
 });

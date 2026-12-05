@@ -1,0 +1,71 @@
+/** The session picker's rows, note, hint and name box. */
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { SessionPicker } from "./SessionPicker";
+
+const ROWS = [
+  { key: "s1", label: "Resume main · active", openable: true },
+  { key: "s2", label: "theirs · open in another orbit", openable: false },
+];
+
+function shown(naming: string | null = null, note: string | null = null) {
+  const calls = { onPick: vi.fn(), onName: vi.fn(), onStart: vi.fn() };
+  render(
+    <SessionPicker
+      rows={ROWS}
+      highlighted={0}
+      note={note}
+      hint="j/k move"
+      naming={naming}
+      {...calls}
+    />,
+  );
+  return calls;
+}
+
+test("each session is a row, then New session, the highlighted one marked and others dim", () => {
+  shown();
+  const dialog = screen.getByRole("dialog", { name: "Sessions" });
+  const rows = within(dialog).getAllByRole("button");
+
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "Resume main · active",
+    "theirs · open in another orbit",
+    "New session",
+  ]);
+  expect(rows[0]?.getAttribute("aria-current")).toBe("true");
+  expect(rows[0]?.className).toBe("row highlighted");
+  expect(rows[1]?.className).toBe("row dim");
+  expect(rows[1]?.getAttribute("aria-disabled")).toBe("true");
+  expect(rows[2]?.getAttribute("aria-disabled")).toBeNull();
+  expect(screen.getByText("j/k move")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+test("a click picks its row", () => {
+  const { onPick } = shown();
+
+  fireEvent.click(screen.getByRole("button", { name: "New session" }));
+
+  expect(onPick).toHaveBeenCalledWith(2);
+});
+
+test("the note shows under the list", () => {
+  shown(null, "Can't switch");
+
+  expect(screen.getByRole("alert").textContent).toBe("Can't switch");
+});
+
+test("the name box shows the name typed, focused, and takes typing and the mouse", () => {
+  const { onName, onStart } = shown("au");
+  const box = screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
+
+  expect(box.value).toBe("au");
+  expect(box.placeholder).toBe("Name (empty: the date and time)");
+  expect(document.activeElement).toBe(box);
+  fireEvent.change(box, { target: { value: "auth" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
+
+  expect(onName).toHaveBeenCalledWith("auth");
+  expect(onStart).toHaveBeenCalledWith("au");
+});

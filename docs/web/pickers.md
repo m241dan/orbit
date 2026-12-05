@@ -1,72 +1,141 @@
 ---
 type: concept
-title: The web app's workspace picker
-description: The web app's workspace picker, what it lists and leaves out for now, picking a workspace to attach to its active session, and where the app is.
+title: The web app's pickers
+description: The web app's workspace and session pickers, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, and where the app is.
 covers:
   - web/src/ui/WorkspacePicker.tsx
+  - web/src/ui/SessionPicker.tsx
   - web/src/ui/Conversation.tsx
   - web/src/state/place.ts
+  - web/src/app/sessions.ts
   - web/src/view/workspaces.ts
+  - web/src/view/sessions.ts
+  - web/src/view/usage.ts
 ---
 
-# The web app's workspace picker
+# The web app's pickers
 
 Once the control plane's `Welcome` and `Catalog` arrive, the web app opens the workspace picker,
 a modal over the page, while the app is on no workspace; `alt+w` opens it again later (the TUI's
 `ctrl+w`, which browsers keep; see [The web app's keys](keys.md)), though not while typing in an
-input.
+input. Picking a workspace opens its session picker, and picking a session there puts the app on
+it.
 
-## What it lists
+## The workspace picker
+
+### What it lists
 
 The workspaces served, as the TUI's [workspace picker](../workspaces/workspace-picker.md) lists
 them, one row each: its label, its path, its active session's name and whether that one is
 `running` or `idle`, the agents running in it by role (`2 coders · 1 reviewer`), where its active
 session waits in line for a coder (`waiting: 2nd`, `waiting: next`), and `read-only` while
 another orbit owns its repository, such as `orbit · /src/orbit · today, running · 2 coders ·
-waiting: 2nd`. The first row is highlighted. The picker sends `Watch(["control_plane"])` while
-it's open, so `AgentsChanged` keeps the agents current, and `Watch([])` once it closes; each
-`Catalog` and `SessionStateChanged` keeps the rows current, the highlight staying within them.
+waiting: 2nd`. The first row is highlighted. The app sends `Watch(["control_plane"])` while
+either picker is open, so `AgentsChanged` keeps the agents current, and `Watch([])` once both
+are closed; each `Catalog` and `SessionStateChanged` keeps the rows current, the highlight
+staying within them.
 
-## Picking
+### Picking
 
 `j`/`k` or the arrow keys move the highlight, and `enter` or a click on a row picks it; every row
-is a button. Until the session picker comes, picking a workspace attaches to its active session:
-the app sends `Attach(workspace, active session)`, and the `Snapshot` answering it puts the app
-on that workspace and session, closes the picker, and replaces the list of workspaces with the
-conversation window's frame, titled `Conversation — <session name>`, the name cut to 30
-characters (empty below it for now). A refused `Attach`, or one sent while the link is down
-(`Not connected`), shows why under the list and keeps the picker open; so does a workspace with
-no active session, and any other refusal nothing else shows.
+is a button. Picking a workspace closes the workspace picker and opens that workspace's session
+picker, even when it has no session, where only `New session` is offered. A refusal nothing
+else shows, such as of a `Watch`, shows under the list.
 
 `esc` closes the picker once the app is on a workspace, and does nothing before. When a `Catalog`
 no longer lists the workspace the app is on, the app is on none again and the picker opens, where
 `esc` does nothing until a workspace is picked.
 
-## Left out for now
+### Left out for now
 
 `Add <path>` is never offered, as the web app runs in no repository. The clone rows, the batch
 rows, `Start a batch from a file…`, `Add a path or URL…` and `x` to remove a workspace come in a
 later phase.
 
+## The session picker
+
+### What it lists
+
+As the TUI's [session picker](../sessions/session-picker.md) lists them: from the workspace
+picker, `Resume <name>` first and highlighted, the workspace's active session; then the other
+saved sessions, in the `Catalog`'s order, the most recently active first; then `New session`.
+`ctrl+p` opens it later for the workspace the app is on, with the session the app views first,
+marked `●`, in place of `Resume`.
+
+Each row shows the session's name, when it was last active (local time, `Dec 5 10:02`), `active`
+on the workspace's active session, `running` while it runs work, or the wait it's in instead
+(`waiting for a coder: 2nd in line`, `next in line` when it's next, `waiting for checks`,
+`waiting for memory: 1.2 GB free, needs 2 GB`), `run paused: usage limit on claude; starts again
+at 18:01` while its run waits to start again, `viewed by N` when N other frontends view it, how
+many of its tasks stand at each status by the task list's icons (`3 ✅ 2 ⏳ 1 📝`), and what they
+cost (`1.2M tok · $0.84`, or `0.62 credits`). A session open in another orbit shows only when it
+was last active and `open in another orbit`, and one that can't be read `unreadable:` and the
+reason; both rows are dimmed and can't be opened, so picking one does nothing. The rows follow
+each `Catalog` and `SessionStateChanged` while the picker is open.
+
+### Picking
+
+`j`/`k` or the arrow keys move the highlight, and `enter` or a click on a row picks it. Picking a
+session closes the picker and sends what the TUI sends for it:
+
+- `Resume <name>` sends `Attach(workspace, active session)`.
+- Picking the session the app views sends nothing, keeping it.
+- Another session sends `Attach(workspace, session)` and then, while the workspace's active
+  session is idle and no other frontend views it, `ActivateSession(session)`, switching what
+  runs to it. While the active session runs work or another frontend views it, only the
+  `Attach` goes, a read-only view (see [Read-only views](../protocol/read-only-views.md)).
+
+The `Snapshot` answering an `Attach` puts the app on that workspace and session, closing the
+pickers, and replaces the list of workspaces with the conversation window's frame, titled
+`Conversation — <session name>`, the name cut to 30 characters, with `· read-only` after it while
+the session viewed isn't the workspace's active one (empty below the title for now).
+
+`New session` shows a box for its name, focused, with a `Start` button: `enter` or `Start`
+starts the session with `NewSession(name)`, named for the date and time when the box is empty
+(`NewSession(name=None)`), first attaching to the workspace's active session if the app isn't on
+that workspace; `esc` in the box goes back to the list.
+
+A refused pick, or one sent while the link is down (`Not connected`), opens the picker again,
+with the refusal under the list, such as `Can't switch: the architect is answering. Press ctrl+x
+to stop it.`, and nothing goes to the conversation. The commands of a pick stop at the first one
+that can't be sent.
+
+`esc` on the list closes the picker and keeps the session viewed, as picking it does; at startup,
+before the app views any session, `esc` goes back to the workspace picker instead, as the web app
+has no quit.
+
+### Left out for now
+
+`r` to rename the highlighted session and `x` to delete it come in a later phase; they do nothing
+for now, and the hint leaves them out. The TUI's offer to make a session viewed read-only the
+active one isn't made yet.
+
 ## Differences from the TUI
 
-`alt+w` opens the picker, where the TUI uses `ctrl+w`. `enter` attaches to the workspace's active
-session rather than opening its session picker, until that lands. Where the TUI quits on `esc`
-before a workspace is picked, the web app does nothing, so its hint leaves `esc` out:
-`j/k move · enter open`, then `j/k move · enter open · esc close`.
+`alt+w` opens the workspace picker, where the TUI uses `ctrl+w`. Where the TUI quits on `esc`
+before a workspace or session is picked, the web app does nothing in the workspace picker and goes
+back to it from the session picker, so their hints read `j/k move · enter open` and
+`j/k move · enter open · esc back`, then `j/k move · enter open · esc close` once the app views a
+session.
 
 ## The code
 
 The row wording, the conversation window's title and the waits are pure functions in
-`web/src/view/workspaces.ts`, ported from `orbit.tui.view.workspaces`. Where the app is, the
-workspace it's on, the session it views and the `Attach` it awaits, is a `Place` in
+`web/src/view/workspaces.ts`, ported from `orbit.tui.view.workspaces`; the session picker's rows,
+their wording and what a pick or a new session sends are pure functions in
+`web/src/view/sessions.ts`, ported from `orbit.tui.view.sessions`, with tokens and cost worded by
+`web/src/view/usage.ts`, as `orbit.tui.view.usage` words them. Where the app is, the workspace
+it's on, the session it views and the `Attach` it awaits, is a `Place` in
 `web/src/state/place.ts`, ported from `orbit.tui.view.place`'s rules for a connected frontend:
-pure functions of the `Catalog` and each `Snapshot`. The picker's state, open with its highlight
-and note or closed, is part of the app's reducer in `web/src/state/app.ts`, and
-`web/src/ui/WorkspacePicker.tsx` lays it out. Commands go through the `CommandDesk`
-(`web/src/control/desk.ts`), as in `orbit.tui.view.commands`: it stamps each with a fresh
-`command_id` and the envelope's `workspace` and `session` (none for a control-plane command such
-as `Watch`, those it names for an `Attach`, else the place's), and matches `CommandAccepted` and
+pure functions of the `Catalog` and each `Snapshot`. Both pickers' state, each open with its
+highlight and note or closed, and the session picker's workspace, whether it opened at startup
+and the name typed, is part of the app's reducer in `web/src/state/app.ts`;
+`web/src/app/sessions.ts` derives what the session picker shows and sends a pick's commands, and
+`web/src/ui/WorkspacePicker.tsx` and `web/src/ui/SessionPicker.tsx` lay them out. Commands go
+through the `CommandDesk` (`web/src/control/desk.ts`), as in `orbit.tui.view.commands`: it stamps
+each with a fresh `command_id` and the envelope's `workspace` and `session` (none for a
+control-plane command such as `Watch`, those it names for an `Attach`, else the place's, or the
+picked workspace's for the commands of a pick), and matches `CommandAccepted` and
 `CommandRefused` to what awaits them by id, a newer `Attach` superseding the older's follow-up.
 What awaits each outcome is kept by `web/src/view/outcomes.ts`, ported from
 `orbit.tui.view.outcomes`.

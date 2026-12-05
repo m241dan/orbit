@@ -1,0 +1,335 @@
+/**
+ * The session picker's rules, ported from `orbit.tui.view.sessions`: which rows it lists, what
+ * each says, and what picking one or starting a new session sends.
+ */
+
+import type { ActivateSession, Activity, Attach, NewSession, SessionSummary } from "../protocol";
+import { isSpent, usageLabel } from "./usage";
+import { activeSession, coderPlace, findWait } from "./workspaces";
+
+export const SESSIONS_TITLE = "Sessions";
+export const NEW_SESSION_LABEL = "New session";
+export const RESUME_PREFIX = "Resume ";
+export const NAME_PLACEHOLDER = "Name (empty: the date and time)";
+export const NAME_LABEL = "Session name";
+export const START_LABEL = "Start";
+export const CURRENT_MARK = "● ";
+export const LOCKED_NOTE = "open in another orbit";
+export const ACTIVE_NOTE = "active";
+export const RUNNING_NOTE = "running";
+export const PAUSED_PREFIX = "run paused";
+/** The picker's hint while `esc` closes it, keeping the session viewed. */
+export const LIST_HINT = "j/k move · enter open · esc close";
+/** The picker's hint at startup, where `esc` goes back to the workspace picker. */
+export const STARTUP_HINT = "j/k move · enter open · esc back";
+/** The name box's hint. */
+export const NAME_HINT = "enter start · esc back";
+/** The runtime a paused run is on when it doesn't say, the protocol's default. */
+export const DEFAULT_RUNTIME = "claude";
+
+/** What a paused run says of why it's paused, by reason, before the time it starts again. */
+const PAUSED_REASONS: Readonly<Record<string, (runtime: string) => string>> = {
+  api_unavailable: (runtime) => `: ${runtime}'s API isn't answering; trying again at`,
+  usage_limit: (runtime) => `: usage limit on ${runtime}; starts again at`,
+};
+const PAUSED_UNKNOWN = "; starts again at";
+
+/** The order a session's task counts are shown in: finished work first, then what's to do. */
+const COUNT_ORDER: readonly string[] = [
+  "completed",
+  "unverified",
+  "gave_up",
+  "cancelled",
+  "error",
+  "verifying",
+  "running",
+  "pending",
+  "draft",
+];
+
+/** The task list's icons by status; a running task shows the spinner's first frame. */
+const COUNT_ICONS: Readonly<Record<string, string>> = {
+  pending: "⏳",
+  verifying: "🔍",
+  completed: "✅",
+  unverified: "❗",
+  cancelled: "🛑",
+  error: "❌",
+  gave_up: "🏳",
+  draft: "📝",
+  running: "◜",
+};
+
+/** The bytes in a GB, as memory is worded. */
+const GIGABYTE = 10 ** 9;
+
+/**
+ * Which session, `attached`, of the workspace `workspace` the app views; unless it has
+ * `joined` the workspace, it views none there yet, and `attached` is the active session it
+ * would resume.
+ */
+export interface Viewing {
+  readonly workspace: string;
+  readonly attached: string | null;
+  readonly joined: boolean;
+}
+
+/**
+ * What the picker of the workspace `workspace`, with `sessions`, views: the session `session`
+ * if the app is `on` that workspace viewing one, else its active session to resume, unjoined.
+ */
+export function viewingOf(
+  workspace: string,
+  sessions: readonly SessionSummary[],
+  place: { readonly workspace: string | null; readonly session: string | null },
+): Viewing {
+  if (place.workspace === workspace && place.session !== null) {
+    return { workspace, attached: place.session, joined: true };
+  }
+  return { workspace, attached: activeSession(sessions)?.id ?? null, joined: false };
+}
+
+/**
+ * A row of the picker: the session `summary`, marked if it's the one the app views,
+ * `attached`, and saying `Resume` if it's to be `resume`d.
+ */
+export interface PickerRow {
+  readonly summary: SessionSummary;
+  readonly attached: boolean;
+  readonly resume: boolean;
+}
+
+/**
+ * The rows the picker lists of `sessions` from `viewing`: the session attached first, marked
+ * once the app has joined the workspace, and to resume at `startup` or before it has joined,
+ * then the others as `sessions` has them, the most recently active first.
+ */
+export function pickerRows(
+  sessions: readonly SessionSummary[],
+  viewing: Viewing,
+  startup: boolean,
+): PickerRow[] {
+  const attached = viewing.attached;
+  const resuming = startup || !viewing.joined;
+  const first = sessions.filter((summary) => summary.id === attached);
+  const others = sessions.filter((summary) => summary.id !== attached);
+  return [...first, ...others].map((summary) => ({
+    summary,
+    attached: viewing.joined && summary.id === attached,
+    resume: resuming && summary.id === attached,
+  }));
+}
+
+/**
+ * What `row` says: the mark of the session attached, then `Resume` if it's to be resumed, the
+ * name and what's known of the session, times in `timeZone`, the local one by default.
+ */
+export function sessionLabel(row: PickerRow, timeZone?: string): string {
+  const { summary, attached, resume } = row;
+  const mark = attached ? CURRENT_MARK : "";
+  const name = resume ? RESUME_PREFIX + summary.name : summary.name;
+  return mark + [name, ...details(summary, attached, timeZone)].join(" · ");
+}
+
+/** Whether `summary`'s session can be opened: it's readable and no other orbit has it. */
+export function canOpen(summary: SessionSummary): boolean {
+  return summary.locked !== true && (summary.unreadable ?? null) === null;
+}
+
+/** What the row says after the name, of a session the app views if `attached`. */
+function details(summary: SessionSummary, attached: boolean, timeZone?: string): string[] {
+  if ((summary.unreadable ?? null) !== null) {
+    return [`unreadable: ${summary.unreadable}`];
+  }
+  const when = summary.last_active ? [localTime(summary.last_active, timeZone)] : [];
+  if (summary.locked === true) {
+    return [...when, LOCKED_NOTE];
+  }
+  return [...when, ...stateNotes(summary, attached, timeZone), ...workNotes(summary)];
+}
+
+/** How many of `summary`'s tasks stand at each status, and what they cost, while there are some. */
+function workNotes(summary: SessionSummary): string[] {
+  const usage = summary.usage ?? {};
+  const cost = isSpent(usage) ? usageLabel(usage) : "";
+  return [taskCounts(summary.counts ?? {}), cost].filter(Boolean);
+}
+
+/**
+ * Whether `summary`'s session is the active one, whether it runs work or waits, whether its run
+ * is paused, until a time in `timeZone`, and how many other frontends view it, besides this one
+ * if `attached`: `active · running · viewed by 2`.
+ */
+export function stateNotes(
+  summary: SessionSummary,
+  attached: boolean,
+  timeZone?: string,
+): string[] {
+  return [
+    summary.active === true ? ACTIVE_NOTE : "",
+    runningNote(summary),
+    pausedWords(summary, timeZone) ?? "",
+    viewedNote(summary, attached),
+  ].filter(Boolean);
+}
+
+/** How many other frontends view `summary`'s session, `viewed by 2`, if any do. */
+function viewedNote(summary: SessionSummary, attached: boolean): string {
+  const others = otherViewers(summary, attached);
+  return others > 0 ? `viewed by ${others}` : "";
+}
+
+/** What `summary`'s session says while it runs: `running`, or the wait it waits in. */
+function runningNote(summary: SessionSummary): string {
+  if (summary.state !== "running") {
+    return "";
+  }
+  const wait = findWait(summary.activity ?? []);
+  return wait === null ? RUNNING_NOTE : describeWait(wait);
+}
+
+/** How many frontends view `summary`'s session besides this one, which views it if `attached`. */
+function otherViewers(summary: SessionSummary, attached: boolean): number {
+  return Math.max((summary.viewers ?? 0) - (attached ? 1 : 0), 0);
+}
+
+/**
+ * `wait`, for a coder or for checks, at its position in line, in words: `waiting for a coder:
+ * 2nd in line`, `waiting for checks: next in line` at 1, and just `waiting for checks` without
+ * a position; for free memory, how much is free and how much is needed: `waiting for memory:
+ * 1.2 GB free, needs 2 GB`.
+ */
+export function describeWait(wait: Activity): string {
+  if (wait.kind === "waiting_for_memory") {
+    return memoryWait(wait);
+  }
+  const what = wait.kind === "waiting_for_coder" ? "waiting for a coder" : "waiting for checks";
+  const place = coderPlace(wait.position ?? null);
+  return place === null ? what : `${what}: ${place} in line`;
+}
+
+/** `wait` for free memory in words, with how much is free and needed if known. */
+function memoryWait(wait: Activity): string {
+  const { free_bytes: free = null, needed_bytes: needed = null } = wait;
+  if (free === null || needed === null) {
+    return "waiting for memory";
+  }
+  return `waiting for memory: ${gigabytes(free)} free, needs ${gigabytes(needed)}`;
+}
+
+/** `count` bytes in GB, to one decimal, dropped when it's 0: `1.2 GB`, `2 GB`. */
+export function gigabytes(count: number): string {
+  const tenths = Math.round((count * 10) / GIGABYTE);
+  const whole = Math.floor(tenths / 10);
+  return tenths % 10 === 0 ? `${whole} GB` : `${whole}.${tenths % 10} GB`;
+}
+
+/**
+ * What `summary`'s session says of its run while it's paused, until a time in `timeZone`:
+ * `run paused: usage limit on claude; starts again at 18:01`; none while it isn't paused.
+ */
+export function pausedWords(summary: SessionSummary, timeZone?: string): string | null {
+  const until = summary.paused_until ?? null;
+  if (until === null) {
+    return null;
+  }
+  return `${PAUSED_PREFIX}${pausedReason(summary)} ${clockTime(until, timeZone)}`;
+}
+
+/** Why `summary`'s run is paused, on its runtime, the default one if it names none. */
+function pausedReason(summary: SessionSummary): string {
+  const reason = PAUSED_REASONS[summary.paused_for ?? ""];
+  return reason === undefined ? PAUSED_UNKNOWN : reason(summary.paused_runtime || DEFAULT_RUNTIME);
+}
+
+/** The parts of the time `when` in `timeZone`, the local one by default, by type. */
+function timeParts(when: string, timeZone?: string): Readonly<Record<string, string>> {
+  const format = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  });
+  const parts = format.formatToParts(new Date(when));
+  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
+}
+
+/** `when` in `timeZone`, the local one by default, such as `Oct 16 18:02`. */
+export function localTime(when: string, timeZone?: string): string {
+  const parts = timeParts(when, timeZone);
+  return `${parts.month} ${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+/** The time of day of `when` in `timeZone`, the local one by default, such as `18:02`. */
+export function clockTime(when: string, timeZone?: string): string {
+  const parts = timeParts(when, timeZone);
+  return `${parts.hour}:${parts.minute}`;
+}
+
+/** How many tasks stand at each status, by the task list's icons, leaving out none: `3 ✅ 2 ⏳`. */
+export function taskCounts(counts: Readonly<Record<string, number>>): string {
+  return COUNT_ORDER.filter((status) => (counts[status] ?? 0) > 0)
+    .map((status) => `${counts[status]} ${COUNT_ICONS[status]}`)
+    .join(" ");
+}
+
+/**
+ * What picking `picked` among `sessions` of the workspace `workspace` sends: nothing for the
+ * session `attached`; else `Attach`, then `ActivateSession` too unless `picked` is the active
+ * session already or the active one runs or is viewed by another frontend.
+ */
+export function pickedCommands(
+  picked: SessionSummary,
+  sessions: readonly SessionSummary[],
+  attached: string | null,
+  workspace: string,
+): (Attach | ActivateSession)[] {
+  if (picked.id === attached) {
+    return [];
+  }
+  const attach: Attach = { type: "attach", workspace, session: picked.id };
+  if (picked.active === true || !isFree(sessions, attached)) {
+    return [attach];
+  }
+  return [attach, { type: "activate_session", session: picked.id }];
+}
+
+/**
+ * Whether the active session among `sessions`, if any, is idle with no frontend viewing it but
+ * this one, which views the session `attached`.
+ */
+function isFree(sessions: readonly SessionSummary[], attached: string | null): boolean {
+  const active = activeSession(sessions);
+  if (active === null) {
+    return true;
+  }
+  return (active.state ?? "idle") === "idle" && otherViewers(active, active.id === attached) === 0;
+}
+
+/**
+ * What starting a new session called `name` (the date and time if none) sends from `viewing`:
+ * `NewSession`, after attaching to the workspace's active session if the app hasn't joined it.
+ */
+export function startingCommands(name: string | null, viewing: Viewing): (Attach | NewSession)[] {
+  const start: NewSession = { type: "new_session", name };
+  if (viewing.joined || viewing.attached === null) {
+    return [start];
+  }
+  return [{ type: "attach", workspace: viewing.workspace, session: viewing.attached }, start];
+}
+
+/** The keys the picker shows: the name box's while `naming`, else the list's, as at `startup`. */
+export function sessionsHint(startup: boolean, naming: boolean): string {
+  if (naming) {
+    return NAME_HINT;
+  }
+  return startup ? STARTUP_HINT : LIST_HINT;
+}
+
+/** Whether the session `session` among `sessions` is listed and isn't the active one. */
+export function isReadOnly(sessions: readonly SessionSummary[], session: string | null): boolean {
+  const summary = sessions.find((each) => each.id === session);
+  return summary !== undefined && summary.active !== true;
+}
