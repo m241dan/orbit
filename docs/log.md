@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [Transport](protocol/transport.md): the events answering one connection are no longer listed there, short of `ReportsListed` and `ReportShown`; it links `CONNECTION_EVENTS` in [Envelopes](protocol/envelopes.md), which lists all nine. Behaviour is unchanged.
 - [Running orbit serve](serving/orbit-serve.md) and [Connecting](serving/connecting.md): the backend flags list `--web`, which `orbit serve` takes and `--connect` refuses, linking [Workspace levels and web access](runtimes/workspace-levels.md). Behaviour is unchanged.
 - [The conversation's tabs](tasks/tabs.md): the shipped triggers' tabs are listed in full, adding **knowledge-review**, shared by the knowledge review's and the knowledge sweep's agents, and **overview**, shared by the overview's agents. Behaviour is unchanged.
 - [Keys](tui/keys.md) and [What a role's agents may use](runtimes/role-tools.md): the keys list `tab`/`shift+tab`, the next and previous tab, and the depth picker's `auto`; the `overview-writer` is named among the roles with `shell`. Behaviour is unchanged.

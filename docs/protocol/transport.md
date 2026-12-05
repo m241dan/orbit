@@ -15,9 +15,8 @@ file (`ws://127.0.0.1:7433/` by default). Each WebSocket is a connection of its 
 its own handshake and stream: it starts with `Hello` like any other, and what it's sent follows
 the rules of this area's concepts, so every connection gets every event of the session it views
 and of none, outcomes of other connections' commands included, but for the events answering one
-connection (`CONNECTION_EVENTS`: `Welcome`, `Catalog`, `Snapshot`, `HistoryPage`,
-`AgentsChanged`, `UsageTotals` and `DirectoryListing`), which reach only it, or the connections
-watching a stream (see [Envelopes](envelopes.md)).
+connection (`CONNECTION_EVENTS`, listed in [Envelopes](envelopes.md)), which reach only it, or
+the connections watching a stream.
 
 - **TLS**: with `tls = "off"` (the default) the server speaks plaintext `ws://` and listens on
   loopback alone. With `tls = "tls"` (`--tls tls`) it terminates TLS itself with the server
