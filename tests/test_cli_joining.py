@@ -31,6 +31,14 @@ def test_plaintext_beyond_loopback_stops_chat_and_web_alike(tmp_path: Path) -> N
     assert chat == web == (2, f"{refused}\n")
 
 
+def test_plaintext_beyond_loopback_is_refused_before_the_token_is_read(tmp_path: Path) -> None:
+    url = "ws://example.com:7433/"
+    refused = messages.PLAINTEXT_NOT_LOOPBACK.format(url=url, host="example.com")
+    missing = tmp_path / "missing"
+    chat, web = chat_and_web_stderr(tmp_path, "--connect", url, "--token-file", str(missing))
+    assert chat == web == (2, f"{refused}\n")
+
+
 def test_an_unreadable_token_stops_chat_and_web_alike(tmp_path: Path) -> None:
     missing = tmp_path / "missing"
     chat, web = chat_and_web_stderr(tmp_path, "--connect", URL, "--token-file", str(missing))
