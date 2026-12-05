@@ -22,7 +22,8 @@ Every setting a project can change, with its default and what it does, is in orb
 config, which `orbit init` writes to `.orbit/config.toml`, every setting commented out at its
 default for you to uncomment what you change (see [The reference config](reference-config.md)).
 Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) is the worked example: the reference
-with orbit's seven verification steps and its setup filled in, under its own comments on why.
+with orbit's seven task checks, its Benchmarks step in the `bench` check set run by its trigger,
+and its setup filled in, under its own comments on why.
 
 Some settings belong to your machine rather than the project: your own `config.toml` sets the
 model, effort and runtime of orbit's roles (see

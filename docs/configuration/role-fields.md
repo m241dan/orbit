@@ -41,7 +41,7 @@ may report blocking findings, how hard its agents think and what they run on:
   [How deep the planner asks](../planning/depth.md)); left out, `behaviour`, and your own
   `config.toml`'s `[roles.planner] depth` wins over it. Only `[roles.planner]` may set it: on any
   other role, built in or your own, it's refused (`roles: the role 'coder' can't set depth: depth
-  applies only to the planner`), and any other value is refused, listing those four.
+  applies only to the planner`), and any other value is refused, listing those five.
 - `runtime`: the runtime its agents run on (see [A role's runtime](runtime.md)).
 - `consults`: the other conversational roles a conversational role may consult, by name; none by
   default, but the built-in `planner` consults the `experimenter` (see

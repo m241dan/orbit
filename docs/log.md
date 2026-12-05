@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [Verification steps](verification/steps.md), [`.orbit/config.toml`](configuration/project-config.md), [The reference config](configuration/reference-config.md) and [A role's fields](configuration/role-fields.md): orbit's own `.orbit/config.toml` is described as seven task checks plus the Benchmarks step in the `bench` check set, which its trigger runs every 10 commits, and an unknown planner `depth` is refused listing the five allowed values. Behaviour is unchanged.
 - [Turns and agent runs](protocol/turns-and-agent-runs.md), [Verification events](protocol/verification-events.md) and [Review status](protocol/review-status.md): the protocol area describes the events a frontend reads through a run: `TaskStarted`, `AgentStarted`, `TurnStarted`, `ToolCallStarted`, `ToolCallFinished`, `TurnFinished`, `AgentRequest`, `AgentReply`, `ProgressNoted`, `TaskGaveUp` and `AgentExited`, with the Snapshot's `RunningAgent` and `OpenRequest`; `VerificationStarted`, `VerificationFinished`, `VerificationSkipped` and `StartupChecked`; and `ReviewStatus`, with what each carries and the order they come in. Behaviour is unchanged.
 
 ## 2026-11-30

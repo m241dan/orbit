@@ -104,8 +104,8 @@ startup check, a set's run and an agent's `run_check` run their steps whatever t
 
 ## Orbit's own steps
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists seven, quick ones first so a
-failure shows up in seconds:
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists eight. Seven run as every task's
+checks, quick ones first so a failure shows up in seconds:
 
 1. Ruff lint: `uv run ruff check`
 2. Ruff format: `uv run ruff format --check`
@@ -119,6 +119,10 @@ failure shows up in seconds:
    `cls` and a bare `*`; a CLI command, in `orbit.cli` or `orbit.__main__`, may pass it with
    `# #lizard forgives(parameter_count): <why>` on its signature.
 7. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
+
+The eighth, Benchmarks, runs the hot paths' benchmarks in `benchmarks/`. It belongs to the `bench`
+check set, so no task runs it; the `bench` trigger runs that set every 10 commits (see
+[Check sets](check-sets.md)).
 
 ## Without task checks
 
