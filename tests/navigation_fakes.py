@@ -25,7 +25,7 @@ from orbit.protocol import (
     WorkspaceEntry,
 )
 from orbit.protocol.batches import BatchFileError, BatchProblem, BatchSpec, BatchSummary
-from orbit.tui.view.batches import BatchChange, BatchList, Closed
+from orbit.tui.view.batches import BatchCommand, BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.explorer import Explorer
 from orbit.tui.view.navigation import Navigation, Send, Views
@@ -179,7 +179,7 @@ class ModalBatchView(BatchView):
         self.is_attached = False
         self._modals.close_batch(result)
 
-    async def change(self, command: BatchChange, awaited: Awaited) -> object:
+    async def change(self, command: BatchCommand, awaited: Awaited) -> object:
         await super().change(command, awaited)
         return await self._modals.send(command, awaited)
 

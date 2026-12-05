@@ -14,7 +14,7 @@ from orbit.protocol.batches import (
     RepoState,
     StageSpec,
 )
-from orbit.tui.view.batches import BatchChange
+from orbit.tui.view.batches import BatchCommand
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.typing_list import Label
 
@@ -68,7 +68,7 @@ class BatchView:
         self.rows: list[str] = []
         self.note: str | None = None
         self.dismissed: list[Attach | None] = []
-        self.sent: list[tuple[BatchChange, Awaited]] = []
+        self.sent: list[tuple[BatchCommand, Awaited]] = []
         self.confirms: list[tuple[str, str, str, Then]] = []
 
     def show_title(self, title: Text) -> None:
@@ -86,7 +86,7 @@ class BatchView:
     def dismiss(self, result: Attach | None) -> None:
         self.dismissed.append(result)
 
-    async def change(self, command: BatchChange, awaited: Awaited) -> object:
+    async def change(self, command: BatchCommand, awaited: Awaited) -> object:
         self.sent.append((command, awaited))
         return None
 

@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- The TUI's batch view names the commands it sends `BatchCommand` (`StopBatch | ResumeBatch | DeleteBatch`) and the callable that sends them `SendBatchCommand`, in `orbit.tui.view.batches`, so they no longer share names with `orbit.tui.view.events.BatchChange` and the protocol's `BatchChanged` event. Behaviour is unchanged.
 - [Batches on the wire](protocol/batches.md): when the store couldn't read the batches for a `Catalog`, the next batch change is followed by a fresh `Catalog` listing them all, so a frontend greeted meanwhile no longer lists only the batches changed since. `Batches` tells its changes through an awaited callback; the control plane's `_tell_batches` announces each and, while one is owed, the `Catalog`. The protocol is unchanged.
 
 - [Running batches](batches/running-batches.md): every docstring in `orbit.agent.domain.batches` and `orbit.agent.application.batches` opens in plain English, "The …", "Whether …" or an imperative, in a sentence or two, with the rule details in a paragraph below it; `tests/test_contracts.py` fails on one in those modules that opens with a backticked name or a question word. Behaviour is unchanged.

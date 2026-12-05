@@ -13,7 +13,7 @@ from textual.widgets import OptionList, Static
 
 from orbit.protocol import Attach, WorkspaceEntry
 from orbit.protocol.batches import BatchSummary
-from orbit.tui.view.batches import BATCH_TITLE, BatchChange, BatchChanged, BatchList
+from orbit.tui.view.batches import BATCH_TITLE, BatchCommand, BatchList, SendBatchCommand
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.widgets import ListScreen, confirm
 
@@ -54,7 +54,7 @@ class BatchScreen(ListScreen[Attach | None]):
         name: str,
         batches: Sequence[BatchSummary],
         workspaces: Sequence[WorkspaceEntry],
-        change: BatchChanged,
+        change: SendBatchCommand,
     ) -> None:
         super().__init__()
         self.batch_list = BatchList(self, name, batches, workspaces)
@@ -74,7 +74,7 @@ class BatchScreen(ListScreen[Attach | None]):
     def show_note(self, note: str | None) -> None:
         self._show_note(note)
 
-    async def change(self, command: BatchChange, awaited: Awaited) -> object:
+    async def change(self, command: BatchCommand, awaited: Awaited) -> object:
         return await self._change(command, awaited)
 
     def confirm(

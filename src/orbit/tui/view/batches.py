@@ -48,10 +48,10 @@ server to refuse saying why."""
 
 Closed = Callable[[Attach | None], Awaitable[None]]
 """Takes what the batch view closed with: attaching to a repository's batch session, or none."""
-BatchChange = StopBatch | ResumeBatch | DeleteBatch
+BatchCommand = StopBatch | ResumeBatch | DeleteBatch
 """What the batch view sends about its batch."""
-BatchChanged = Callable[[BatchChange, Awaited], Awaitable[object]]
-"""Sends a change to a batch to the backend, awaiting its outcome as told; whatever it returns
+SendBatchCommand = Callable[[BatchCommand, Awaited], Awaitable[object]]
+"""Sends a command about a batch to the backend, awaiting its outcome as told; whatever it returns
 is ignored."""
 
 
@@ -142,7 +142,7 @@ class BatchListView(Protocol):
         """Close the view with ``result``."""
         ...
 
-    async def change(self, command: BatchChange, awaited: Awaited) -> object:
+    async def change(self, command: BatchCommand, awaited: Awaited) -> object:
         """Send ``command`` to the backend, awaiting its outcome as told."""
         ...
 
@@ -265,7 +265,7 @@ class BatchList:
         """Whether ``act`` applies to the batch as it stands; nothing does once it's gone."""
         return self.batch is not None and can_act(act, self.batch.state)
 
-    async def _change(self, name: ActionName, command: BatchChange) -> None:
+    async def _change(self, name: ActionName, command: BatchCommand) -> None:
         """Send ``command`` as the user's action ``name``, showing why it's refused under the
         list, in place of any note shown."""
         self._view.show_note(None)

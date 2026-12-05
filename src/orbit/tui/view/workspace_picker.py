@@ -18,7 +18,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.batches import BatchFileError, BatchSpec, BatchSummary, find_batch
 from orbit.tui.view.actions import action
-from orbit.tui.view.batches import BatchChange, BatchList, Closed
+from orbit.tui.view.batches import BatchCommand, BatchList, Closed
 from orbit.tui.view.confirm import Question
 from orbit.tui.view.outcomes import Awaited
 from orbit.tui.view.typing_list import Label, TypingList, TypingListView
@@ -45,7 +45,7 @@ from orbit.tui.view.workspaces import (
     workspace_rows,
 )
 
-WorkspaceChange = AddWorkspace | RemoveWorkspace | Watch | ListDirectory | StartBatch | BatchChange
+WorkspaceChange = AddWorkspace | RemoveWorkspace | Watch | ListDirectory | StartBatch | BatchCommand
 """What the workspace picker and the screens it opens send: adding or removing a workspace, the
 streams to watch, listing a directory, starting a batch, or changing one."""
 Change = Callable[[WorkspaceChange, Awaited], Awaitable[object]]
