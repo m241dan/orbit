@@ -20,6 +20,7 @@ from orbit.agent.domain.batch_file import PathFacts, list_named_paths
 from orbit.agent.domain.batches import (
     Carry,
     Hold,
+    RepoKey,
     can_free_waiting,
     check_batch_path,
     check_deletable,
@@ -104,9 +105,6 @@ from orbit.tracing import AttributeKey, Attributes, SpanHandle, SpanName, Teleme
 RETRY_WAIT = timedelta(seconds=10)
 """How long the batch runner waits, after the store fails to save a change, before it tries
 again what that left undone."""
-
-type _Key = tuple[str, str]
-"""A repository of a batch: the batch's name and the repository's entry."""
 
 
 class Batches:
@@ -298,9 +296,9 @@ type _Sent = Literal["sent", "stopped", "stuck"]
 """How far sending a repository's batch session its commands got: every one sent, or held
 back as its batch stopped, or stopped at one refused."""
 
-type _Place = Literal["freed", "held"]
-"""Whether starting a repository may have freed its place, or left it held: still queued, so
-starting it again at once would only fail again."""
+type _Freeing = Literal["freed", "held"]
+"""What starting a repository did with its place: ``"freed"``, as it may have, or ``"held"``,
+still queued, so starting it again at once would only fail again."""
 
 
 class BatchHosts(Protocol):
@@ -377,13 +375,13 @@ class BatchRunner:
         self._telemetry = parts.telemetry
         self._heard: asyncio.Queue[_Heard] = asyncio.Queue()
         self._loop: asyncio.Task[None] | None = None
-        self._jobs: KeyedJobs[_Key, _Place] = KeyedJobs(self._end_job)
-        self._sessions: dict[_Key, str] = {}  # Each repository's batch session, once opened.
-        self._spans: dict[_Key, SpanHandle] = {}  # The stage each repository runs.
-        self._endings: dict[_Key, tuple[AutoEnded, ...]] = {}  # Heard, not yet saved.
-        self._freed: frozenset[_Key] = frozenset()  # Freed while in flight, maybe left waiting.
-        self._carrying: dict[_Key, Carry] = {}  # Running, to carry on once next launched.
-        self._unfreed: dict[_Key, str] = {}  # Failed, by why, but not saved as failed yet.
+        self._jobs: KeyedJobs[RepoKey, _Freeing] = KeyedJobs(self._end_job)
+        self._sessions: dict[RepoKey, str] = {}  # Each repository's batch session, once opened.
+        self._spans: dict[RepoKey, SpanHandle] = {}  # The stage each repository runs.
+        self._endings: dict[RepoKey, tuple[AutoEnded, ...]] = {}  # Heard, not yet saved.
+        self._freed: frozenset[RepoKey] = frozenset()  # Freed while in flight, maybe left waiting.
+        self._carrying: dict[RepoKey, Carry] = {}  # Running, to carry on once next launched.
+        self._unfreed: dict[RepoKey, str] = {}  # Failed, by why, but not saved as failed yet.
         self._owed: tuple[_Owed, ...] = ()  # Heard, not yet handled, oldest first.
         self._recovery: _Recovery = "owed"
         self._retrying = Background(self._report_retry)
@@ -416,9 +414,7 @@ class BatchRunner:
 
     def list_starting(self, name: str) -> frozenset[str]:
         """The entries of the repositories of the batch ``name`` being started now."""
-        return frozenset(
-            entry for batch_name, entry in self._jobs.running_keys if batch_name == name
-        )
+        return frozenset(key.entry for key in self._jobs.running_keys if key.batch == name)
 
     async def stop(self, name: str, mode: BatchStopMode) -> None:
         """Stop the batch ``name``, as :func:`stop_batch` says, then disarm the auto wake-up of
@@ -473,7 +469,9 @@ class BatchRunner:
     def _list_sessions(self, batch: BatchSummary) -> list[tuple[str, str]]:
         """The workspace and the batch session of each of ``batch``'s running repositories
         whose batch session is known."""
-        keys = ((progress, (batch.name, progress.repo)) for progress in batch.repos)
+        keys = (
+            (progress, RepoKey(batch=batch.name, entry=progress.repo)) for progress in batch.repos
+        )
         return [
             (progress.workspace_id, self._sessions[key])
             for progress, key in keys
@@ -642,7 +640,7 @@ class BatchRunner:
         drive the hubs that need it, as :meth:`Hub.fill` says."""
         batches = await self._batches.list_batches()
         for batch in batches:
-            starting = {entry for name, entry in self._jobs.running_keys if name == batch.name}
+            starting = {key.entry for key in self._jobs.running_keys if key.batch == batch.name}
             for progress in pick_starts(batch, starting):
                 self._launch(batch, progress)
         self._hub.fill(batches)
@@ -654,9 +652,10 @@ class BatchRunner:
         for batch in await self._batches.list_batches():
             for progress in pick_waiting(batch, workspace_id):
                 self._launch(batch, progress)
-            starting = {entry for name, entry in self._jobs.running_keys if name == batch.name}
+            starting = {key.entry for key in self._jobs.running_keys if key.batch == batch.name}
             self._freed |= {
-                (batch.name, entry) for entry in pick_freed(batch, starting, workspace_id)
+                RepoKey(batch=batch.name, entry=entry)
+                for entry in pick_freed(batch, starting, workspace_id)
             }
 
     async def _retry_freed(self) -> None:
@@ -687,7 +686,7 @@ class BatchRunner:
             if await self._end_kept(key):
                 await self._start_next_stage(key)
 
-    async def _end_kept(self, key: _Key) -> bool:
+    async def _end_kept(self, key: RepoKey) -> bool:
         """Move on the repository ``key`` by each ending noted of it, oldest first, each
         forgotten once it's saved: whether they all were, rather than forgotten with its batch,
         deleted meanwhile."""
@@ -698,11 +697,13 @@ class BatchRunner:
             self._endings[key] = self._endings[key][1:]
         return self._endings.pop(key, None) is not None
 
-    async def _end_stage(self, key: _Key, event: AutoEnded) -> None:
+    async def _end_stage(self, key: RepoKey, event: AutoEnded) -> None:
         """Move on the repository ``key``, if it's still kept, as auto ending with ``event``
         says, its stage's handoff queued for the hub, as :func:`end_handing_off` says, then end
         its stage's span."""
-        await self._batches.update(key[0], partial(self._end_batch, entry=key[1], event=event))
+        await self._batches.update(
+            key.batch, partial(self._end_batch, entry=key.entry, event=event)
+        )
         self._end_span(key, event.outcome)
 
     def _end_batch(self, batch: BatchSummary, entry: str, event: AutoEnded) -> BatchSummary:
@@ -714,24 +715,24 @@ class BatchRunner:
         path = None if workspace_id is None else self._hosts.find_path(workspace_id)
         return end_handing_off(batch, entry, event, path or entry)
 
-    async def _start_next_stage(self, key: _Key) -> None:
+    async def _start_next_stage(self, key: RepoKey) -> None:
         """Start the next stage of the repository ``key``, if it's kept and an auto ending moved
         it on to one, as :func:`is_relaunched` says."""
         batch, progress = await self._find(key)
         if batch is not None and progress is not None and is_relaunched(progress):
             self._launch(batch, progress)
 
-    async def _find(self, key: _Key) -> tuple[BatchSummary | None, RepoProgress | None]:
+    async def _find(self, key: RepoKey) -> tuple[BatchSummary | None, RepoProgress | None]:
         """The batch of the repository ``key`` and how far it has got in it, each if kept."""
         batches = await self._batches.list_batches()
-        batch = next((each for each in batches if each.name == key[0]), None)
-        return batch, None if batch is None else find_repo(batch, key[1])
+        batch = next((each for each in batches if each.name == key.batch), None)
+        return batch, None if batch is None else find_repo(batch, key.entry)
 
     def _carry_on(self, batch: BatchSummary, progress: RepoProgress, carry: Carry) -> None:
         """Have the batch session of the running repository ``progress`` is of, in ``batch``,
         carry on as ``carry`` says, as :meth:`_carry_repo` does; nothing while one starts it
         already, which gives its planner its stage."""
-        key = (batch.name, progress.repo)
+        key = RepoKey(batch=batch.name, entry=progress.repo)
         if self._jobs.is_running(key):
             return
         self._carrying[key] = carry
@@ -741,7 +742,7 @@ class BatchRunner:
         """Start the repository ``progress`` is of, in ``batch``, at the stage it's at, or have
         its batch session carry on, if it's noted to, in a task of its own, noted till it ends;
         nothing while one starts it already."""
-        key = (batch.name, progress.repo)
+        key = RepoKey(batch=batch.name, entry=progress.repo)
         if self._jobs.is_running(key):
             return
         carry = self._carrying.pop(key, None)
@@ -754,14 +755,15 @@ class BatchRunner:
         )
         self._jobs.start(key, partial(self._guarded, key, start))
 
-    def _end_job(self, key: _Key, place: _Place) -> None:
+    def _end_job(self, key: RepoKey, freeing: _Freeing) -> None:
         """Once the job that started the repository ``key`` has ended, unstopped, with its
-        ``place``, fill the places free if it may have freed it."""
-        if place == "freed":
+        ``freeing``, fill the places free if it's ``"freed"``."""
+        if freeing == "freed":
             self.wake()
 
-    async def _guarded(self, key: _Key, work: Callable[[], Awaitable[None]]) -> _Place:
-        """Run ``work``, starting the repository ``key``: whether its place may be free after.
+    async def _guarded(self, key: RepoKey, work: Callable[[], Awaitable[None]]) -> _Freeing:
+        """Run ``work``, starting the repository ``key``: ``"freed"`` if its place may be free
+        after, or ``"held"`` as :meth:`_free` says.
         A failure that escapes it is logged instead, as nothing else awaits it, and the
         repository's place freed; a failed save is tried again later, as :meth:`_retry_later`
         says."""
@@ -774,11 +776,11 @@ class BatchRunner:
             return await self._free(key, str(exc))
         return "freed"
 
-    async def _free(self, key: _Key, reason: str) -> _Place:
+    async def _free(self, key: RepoKey, reason: str) -> _Freeing:
         """End the span of the stage the repository ``key`` runs, if any, and, if
         :func:`free_start` frees its place, move it as :func:`fail_start` says, for ``reason``:
-        whether that freed its place; held, logged, noted and tried again later, as
-        :meth:`_retry_later` says, if that can't be saved."""
+        ``"freed"`` if that freed its place, else ``"held"``; held too, logged, noted and tried
+        again later, as :meth:`_retry_later` says, if that can't be saved."""
         self._end_span(key, "failed")
         try:
             _, progress = await self._find(key)
@@ -792,7 +794,7 @@ class BatchRunner:
             return "held"
         return "freed"
 
-    async def _start_repo(self, key: _Key, progress: RepoProgress, stage: StageSpec) -> None:
+    async def _start_repo(self, key: RepoKey, progress: RepoProgress, stage: StageSpec) -> None:
         """Start the repository ``key``, as ``progress`` says it is, at its ``stage``: serve its
         workspace, if it isn't yet, then open its batch session and give the planner the
         stage; queued again, as :func:`hold_stopped` says, once served, or once its batch
@@ -806,7 +808,7 @@ class BatchRunner:
                 return
             await self._open(driver, key, workspace_id, (progress.stage, stage))
 
-    async def _carry_repo(self, key: _Key, progress: RepoProgress, carry: Carry) -> None:
+    async def _carry_repo(self, key: RepoKey, progress: RepoProgress, carry: Carry) -> None:
         """Have the batch session of the running repository ``key``, as ``progress`` says it
         is, carry on as ``carry`` says: serve its workspace, if it isn't, reopen its batch
         session, then send what :func:`choose_carry` chooses; or have it wait, noted to carry
@@ -825,7 +827,9 @@ class BatchRunner:
                 self._begin_span(key, workspace_id, progress.stage)
             await self._send_or_stick(driver, key, choose_carry(carry, driver.tasks))
 
-    async def _serve_carried(self, driver: Driver, key: _Key, progress: RepoProgress) -> str | None:
+    async def _serve_carried(
+        self, driver: Driver, key: RepoKey, progress: RepoProgress
+    ) -> str | None:
         """The workspace the running repository ``key``, as ``progress`` says it is, is served
         as, serving it if it isn't, to carry on in while its batch is running; none if it can't
         be served, or its batch isn't running any more, queued again then, as
@@ -837,32 +841,32 @@ class BatchRunner:
             await self._move(key, hold_stopped)
         return None
 
-    async def _note_carry(self, key: _Key, carry: Carry) -> None:
+    async def _note_carry(self, key: RepoKey, carry: Carry) -> None:
         """Note that the repository ``key`` carries on as ``carry`` says once it's started
         again, if opening its batch session left it waiting."""
         _, progress = await self._find(key)
         if progress is not None and progress.state == "waiting":
             self._carrying[key] = carry
 
-    async def _is_running(self, key: _Key) -> bool:
+    async def _is_running(self, key: RepoKey) -> bool:
         """Whether the batch of the repository ``key`` is kept and running."""
         batch, _ = await self._find(key)
         return batch is not None and batch.state == "running"
 
-    async def _serve(self, driver: Driver, key: _Key) -> str | None:
+    async def _serve(self, driver: Driver, key: RepoKey) -> str | None:
         """The workspace the repository ``key`` is served as, cloned for a URL; none, having it
         fail, if it can't be."""
-        if classify_entry(key[1]) == "clone_url":
+        if classify_entry(key.entry) == "clone_url":
             return await self._clone(driver, key)
         return await self._add(driver, key)
 
-    async def _clone(self, driver: Driver, key: _Key) -> str | None:
+    async def _clone(self, driver: Driver, key: RepoKey) -> str | None:
         """The workspace the clone of the repository ``key``'s URL is served as, cloning it
         meanwhile; none, having it fail with the reason, if the clone is refused or fails."""
         await self._move(key, mark_cloning)
-        answer = await driver.ask(AddWorkspace(url=key[1]))
+        answer = await driver.ask(AddWorkspace(url=key.entry))
         cloned = (
-            answer if isinstance(answer, CommandRefused) else await driver.wait_for_clone(key[1])
+            answer if isinstance(answer, CommandRefused) else await driver.wait_for_clone(key.entry)
         )
         if isinstance(cloned, CommandRefused | ErrorOccurred):
             await self._move(key, partial(mark_failed, reason=cloned.message))
@@ -870,13 +874,13 @@ class BatchRunner:
         await self._move(key, partial(mark_served, workspace_id=cloned, added=True))
         return cloned
 
-    async def _add(self, driver: Driver, key: _Key) -> str | None:
+    async def _add(self, driver: Driver, key: RepoKey) -> str | None:
         """The workspace the repository ``key``'s path is served as, added unless it's served
         already; none, having it fail with the reason, if adding it is refused, or it isn't a git
         repository."""
-        facts = await self._workspaces.read_path_facts(key[1])
+        facts = await self._workspaces.read_path_facts(key.entry)
         served = find_served(driver.catalog.workspaces, facts.resolved)
-        answer = await driver.ask(AddWorkspace(path=key[1]))
+        answer = await driver.ask(AddWorkspace(path=key.entry))
         workspace_id = find_served(driver.catalog.workspaces, facts.resolved)
         failure = find_add_failure(answer, workspace_id, facts)
         if workspace_id is not None:
@@ -889,19 +893,19 @@ class BatchRunner:
         return workspace_id
 
     async def _open(
-        self, driver: Driver, key: _Key, workspace_id: str, stage: tuple[int, StageSpec]
+        self, driver: Driver, key: RepoKey, workspace_id: str, stage: tuple[int, StageSpec]
     ) -> None:
         """Open the batch session of the repository ``key``, served as ``workspace_id``, as
         :meth:`_attach_session` does, and give its planner the ``stage``, by its index."""
         if await self._attach_session(driver, key, workspace_id):
             await self._run_stage(driver, key, workspace_id, stage)
 
-    async def _attach_session(self, driver: Driver, key: _Key, workspace_id: str) -> bool:
+    async def _attach_session(self, driver: Driver, key: RepoKey, workspace_id: str) -> bool:
         """Whether the batch session of the repository ``key``, served as ``workspace_id``, is
         open and attached to, as :func:`choose_opening` says, noting it; else the repository
         waits, or is stuck, as that says, or as the host's refusal does."""
         workspace = find_workspace(driver.catalog.workspaces, workspace_id)
-        opening = choose_opening(workspace, key[0])
+        opening = choose_opening(workspace, key.batch)
         if isinstance(opening, Hold):
             await self._move(key, partial(hold_repo, hold=opening))
             return False
@@ -918,7 +922,7 @@ class BatchRunner:
         return True
 
     async def _run_stage(
-        self, driver: Driver, key: _Key, workspace_id: str, stage: tuple[int, StageSpec]
+        self, driver: Driver, key: RepoKey, workspace_id: str, stage: tuple[int, StageSpec]
     ) -> None:
         """Give the planner of the repository ``key``'s batch session, open in the workspace
         ``workspace_id``, the ``stage``, by its index, at the ``auto`` depth, the repository
@@ -937,7 +941,7 @@ class BatchRunner:
             await self._move(key, hold_stopped)
 
     async def _send_or_stick(
-        self, driver: Driver, key: _Key, *commands: SetPlannerDepth | SendMessage | RunTasks
+        self, driver: Driver, key: RepoKey, *commands: SetPlannerDepth | SendMessage | RunTasks
     ) -> _Sent:
         """Send each of ``commands`` in turn to the batch session of the repository ``key``,
         each once the one before is accepted, while its batch is running: how far that got.
@@ -956,22 +960,22 @@ class BatchRunner:
                 return "stuck"
         return "sent"
 
-    async def _move(self, key: _Key, change: Callable[[RepoProgress], RepoProgress]) -> None:
+    async def _move(self, key: RepoKey, change: Callable[[RepoProgress], RepoProgress]) -> None:
         """Have the repository ``key`` as ``change`` makes it, kept and told; nothing if its
         batch, or it, is no longer kept."""
-        await self._batches.update(key[0], partial(move_repo, entry=key[1], change=change))
+        await self._batches.update(key.batch, partial(move_repo, entry=key.entry, change=change))
 
-    def _begin_span(self, key: _Key, workspace_id: str, stage: int) -> None:
+    def _begin_span(self, key: RepoKey, workspace_id: str, stage: int) -> None:
         """Start the span of the stage ``stage`` the repository ``key``, served as
         ``workspace_id``, runs."""
         attributes: Attributes = {
-            AttributeKey.BATCH_NAME: key[0],
+            AttributeKey.BATCH_NAME: key.batch,
             AttributeKey.WORKSPACE_ID: workspace_id,
             AttributeKey.BATCH_STAGE: stage,
         }
         self._spans[key] = self._telemetry.start(SpanName.BATCH_STAGE, attributes)
 
-    def _end_span(self, key: _Key, outcome: str) -> None:
+    def _end_span(self, key: RepoKey, outcome: str) -> None:
         """End the span of the stage the repository ``key`` runs, if any, with its
         ``outcome``."""
         span = self._spans.pop(key, None)
@@ -989,9 +993,9 @@ def _note_owed(owed: tuple[_Owed, ...], heard: _Heard) -> tuple[_Owed, ...]:
     return (*owed, heard)
 
 
-def _list_keys(noted: Mapping[_Key, object], name: str) -> list[_Key]:
+def _list_keys(noted: Mapping[RepoKey, object], name: str) -> list[RepoKey]:
     """The repositories of the batch ``name`` among those ``noted``."""
-    return [key for key in noted if key[0] == name]
+    return [key for key in noted if key.batch == name]
 
 
 def _hear_of(workspace_id: str, envelope: EventEnvelope) -> _Heard | None:

@@ -11,6 +11,7 @@ from orbit.agent.domain.batches import (
     SWITCHED,
     WORKSPACE_REMOVED,
     Carry,
+    RepoKey,
     check_deletable,
     choose_carry,
     end_repo,
@@ -207,7 +208,7 @@ def test_a_noted_repositorys_batch_session_is_found_by_its_name_in_its_workspace
     )
     workspaces = (entry("w1", "today", "batch: nightly", "batch: bug-sweep"), entry("w2", "today"))
     assert find_batch_sessions(kept, workspaces) == {
-        ("bug-sweep", "/code/one"): "w1/batch: bug-sweep"
+        RepoKey(batch="bug-sweep", entry="/code/one"): "w1/batch: bug-sweep"
     }
 
 
@@ -293,23 +294,29 @@ def test_a_running_repository_whose_workspace_is_gone_or_switched_is_lost() -> N
         served("/code/seven", workspace_id="w3"),
     )
     sessions = {
-        ("bug-sweep", "/code/one"): "s1",
-        ("bug-sweep", "/code/two"): "s2",
-        ("bug-sweep", "/code/three"): "s3",
-        ("bug-sweep", "/code/four"): "s4",
-        ("bug-sweep", "/code/six"): "s6",
+        RepoKey(batch="bug-sweep", entry="/code/one"): "s1",
+        RepoKey(batch="bug-sweep", entry="/code/two"): "s2",
+        RepoKey(batch="bug-sweep", entry="/code/three"): "s3",
+        RepoKey(batch="bug-sweep", entry="/code/four"): "s4",
+        RepoKey(batch="bug-sweep", entry="/code/six"): "s6",
     }
     open_sessions = {"w1": "s1", "w3": "other"}
-    starting = {("bug-sweep", "/code/six"), ("bug-sweep", "/code/one")}
+    starting = {
+        RepoKey(batch="bug-sweep", entry="/code/six"),
+        RepoKey(batch="bug-sweep", entry="/code/one"),
+    }
     assert pick_lost((kept,), sessions, open_sessions, starting) == (
-        (("bug-sweep", "/code/two"), WORKSPACE_REMOVED),
-        (("bug-sweep", "/code/three"), SWITCHED),
+        (RepoKey(batch="bug-sweep", entry="/code/two"), WORKSPACE_REMOVED),
+        (RepoKey(batch="bug-sweep", entry="/code/three"), SWITCHED),
     )
 
 
 def test_a_running_repository_whose_batch_session_is_open_is_not_lost() -> None:
     kept = batch(served("/code/one"))
-    assert pick_lost((kept,), {("bug-sweep", "/code/one"): "s1"}, {"w1": "s1"}, ()) == ()
+    assert (
+        pick_lost((kept,), {RepoKey(batch="bug-sweep", entry="/code/one"): "s1"}, {"w1": "s1"}, ())
+        == ()
+    )
 
 
 def test_a_stage_ended_done_while_running_moves_on_to_the_next() -> None:

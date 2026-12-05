@@ -108,6 +108,14 @@ _OUTCOMES: Mapping[AutoOutcome, str] = {
 
 
 @dataclass(frozen=True)
+class RepoKey:
+    """A repository of a batch: the ``batch``'s name and the repository's ``entry``."""
+
+    batch: str
+    entry: str
+
+
+@dataclass(frozen=True)
 class StartedBatch:
     """The ``batch`` a start keeps and, if it updated the batch of its name, the ``update``
     counting what that did."""
@@ -489,19 +497,19 @@ def end_stage(
 
 def pick_ended(
     batches: Sequence[BatchSummary],
-    sessions: Mapping[tuple[str, str], str],
+    sessions: Mapping[RepoKey, str],
     workspace_id: str,
     session: str,
-) -> tuple[tuple[str, str], ...]:
+) -> tuple[RepoKey, ...]:
     """The repositories among ``batches``, each as its batch's name and its entry, that auto
     ending the goal of the session ``session`` of the workspace ``workspace_id`` moves on: those
     served there whose batch session, by ``sessions``, is that one."""
     return tuple(
-        (batch.name, progress.repo)
+        RepoKey(batch=batch.name, entry=progress.repo)
         for batch in batches
         for progress in batch.repos
         if progress.workspace_id == workspace_id
-        and sessions.get((batch.name, progress.repo)) == session
+        and sessions.get(RepoKey(batch=batch.name, entry=progress.repo)) == session
     )
 
 
@@ -775,12 +783,15 @@ def pick_noted(batch: BatchSummary) -> tuple[RepoProgress, ...]:
 
 def find_batch_sessions(
     batches: Sequence[BatchSummary], workspaces: Sequence[WorkspaceEntry]
-) -> dict[tuple[str, str], str]:
+) -> dict[RepoKey, str]:
     """The batch session, by its id, of each repository among ``batches`` that
     :func:`pick_noted` picks, by its batch's name and its entry, whose workspace among
     ``workspaces`` keeps a session of its batch session's name."""
     found = (
-        ((batch.name, progress.repo), _find_session_named(workspaces, progress, batch.name))
+        (
+            RepoKey(batch=batch.name, entry=progress.repo),
+            _find_session_named(workspaces, progress, batch.name),
+        )
         for batch in batches
         for progress in pick_noted(batch)
     )
@@ -844,22 +855,30 @@ def mark_depth_changed(progress: RepoProgress) -> RepoProgress:
 
 def pick_lost(
     batches: Sequence[BatchSummary],
-    sessions: Mapping[tuple[str, str], str],
+    sessions: Mapping[RepoKey, str],
     open_sessions: Mapping[str, str],
-    starting: Collection[tuple[str, str]],
-) -> tuple[tuple[tuple[str, str], str], ...]:
+    starting: Collection[RepoKey],
+) -> tuple[tuple[RepoKey, str], ...]:
     """The running repositories among ``batches``, each as its batch's name and its entry,
     whose batch session, by ``sessions``, is no longer the open one of their workspace, with
     the reason they're stuck: their workspace no longer among those ``open_sessions`` lists the
     open session of, or another session open there. Those not served yet, whose batch session
     isn't known, or ``starting``, which open it themselves, aren't."""
     return tuple(
-        ((batch.name, progress.repo), reason)
+        (key, reason)
+        for progress, key in _list_keyed_repos(batches)
+        if progress.state == "running" and key not in starting
+        for reason in _find_loss(progress, sessions.get(key), open_sessions)
+    )
+
+
+def _list_keyed_repos(batches: Sequence[BatchSummary]) -> list[tuple[RepoProgress, RepoKey]]:
+    """Each repository among ``batches``, by how far it has got, with its key."""
+    return [
+        (progress, RepoKey(batch=batch.name, entry=progress.repo))
         for batch in batches
         for progress in batch.repos
-        if progress.state == "running" and (batch.name, progress.repo) not in starting
-        for reason in _find_loss(progress, sessions.get((batch.name, progress.repo)), open_sessions)
-    )
+    ]
 
 
 def _find_loss(

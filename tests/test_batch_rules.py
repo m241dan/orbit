@@ -13,6 +13,7 @@ from orbit.agent.domain.batches import (
     START_FAILED,
     Hold,
     Open,
+    RepoKey,
     can_free_waiting,
     choose_opening,
     end_stage,
@@ -370,14 +371,14 @@ def test_adding_a_path_fails_when_refused_not_served_or_not_a_repository(
 @pytest.mark.parametrize(
     ("workspace_id", "session", "ended"),
     [
-        ("one", "batch", [("bug-sweep", "/a")]),
+        ("one", "batch", [RepoKey(batch="bug-sweep", entry="/a")]),
         ("one", "today", []),
-        ("two", "batch", [("bug-sweep", "/c")]),
+        ("two", "batch", [RepoKey(batch="bug-sweep", entry="/c")]),
         ("three", "batch", []),
     ],
 )
 def test_an_ending_moves_the_repositories_whose_batch_session_it_is_of(
-    workspace_id: str, session: str, ended: list[tuple[str, str]]
+    workspace_id: str, session: str, ended: list[RepoKey]
 ) -> None:
     repos = (
         _served(progress("/a", "running"), "one"),
@@ -385,7 +386,10 @@ def test_an_ending_moves_the_repositories_whose_batch_session_it_is_of(
         _served(progress("/c", "running"), "two"),
         progress("/d"),
     )
-    sessions = {("bug-sweep", "/a"): "batch", ("bug-sweep", "/c"): "batch"}
+    sessions = {
+        RepoKey(batch="bug-sweep", entry="/a"): "batch",
+        RepoKey(batch="bug-sweep", entry="/c"): "batch",
+    }
     assert list(pick_ended((batch(*repos),), sessions, workspace_id, session)) == ended
 
 
