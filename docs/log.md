@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [Keys](tui/keys.md) and [What a role's agents may use](runtimes/role-tools.md): the keys list `tab`/`shift+tab`, the next and previous tab, and the depth picker's `auto`; the `overview-writer` is named among the roles with `shell`. Behaviour is unchanged.
 - [The command line](tui/commands.md): `orbit overview`, with `-C`, `--no-commit`, `--no-bundle` and `--convert-docs`, and `orbit batch`'s `init`, `check`, `start`, `status`, `stop`, `resume` and `delete` are listed, linking [orbit overview](tasks/overview-command.md), [Batch files](batches/batch-files.md) and [Running batches](batches/running-batches.md). Behaviour is unchanged.
 - [Storage failures](storage/storage-failures.md): the halting writes are listed in full, adding the turns' usage and the merge holds, and the status line by the prompt is said to name only the event log, the session record and the review count, saying "Session stopped: storage failed; see the transcript" for any other write. Behaviour is unchanged.
 - [What a task's row shows](tasks/task-rows.md), [What tasks spend](tasks/spending.md) and [Drafts](planning/drafts.md): the details line's order is described once, as it is: settings, fix, spent, waiting for a coder, edited by a role, skills, then waiting to merge; spend and `edited by` no longer claim to end the row. Behaviour is unchanged.
