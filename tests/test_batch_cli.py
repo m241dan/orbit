@@ -76,7 +76,24 @@ def test_check_accepts_the_template_listing_a_repository(tmp_path: Path) -> None
     result = _batch("check", str(tmp_path / "batch.toml"))
 
     assert result.exit_code == 0, result.output
-    assert "Batch bug-sweep: 1 repositories, 1 stages." in result.output
+    assert "Batch bug-sweep: 1 repository, 1 stage." in result.output
+
+
+def test_check_counts_more_repositories_and_stages_in_the_plural(tmp_path: Path) -> None:
+    _batch("init", str(tmp_path / "batch.toml"))
+    _without_hub(tmp_path / "batch.toml")
+    batch = tmp_path / "batch.toml"
+    batch.write_text(
+        f'{batch.read_text()}\n[[stages]]\ntitle = "Fix"\ngoal = "Fix it."\ndone = "Fixed."\n'
+    )
+    _repository(tmp_path / "one")
+    _repository(tmp_path / "two")
+    (tmp_path / "repos.txt").write_text("one\ntwo\n")
+
+    result = _batch("check", str(batch))
+
+    assert result.exit_code == 0, result.output
+    assert "Batch bug-sweep: 2 repositories, 2 stages." in result.output
 
 
 def test_check_warns_of_a_missing_path_and_still_exits_0(tmp_path: Path) -> None:

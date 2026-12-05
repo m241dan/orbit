@@ -1,7 +1,7 @@
 """What ``orbit batch`` says of the batches a server keeps: a line for each batch, a line for each
 repository of one, a line for each repository that changed while it follows one, the line saying
-it finished, and those saying it was started, updated, stopped, resumed or deleted, without the
-control characters the server's text may hold."""
+it finished, and those saying it checked out, was started, updated, stopped, resumed or
+deleted, without the control characters the server's text may hold."""
 
 from collections import Counter
 from collections.abc import Sequence
@@ -17,7 +17,7 @@ from orbit.protocol.batches import (
     word_repo_state,
     word_stage,
 )
-from orbit.wording import strip_controls
+from orbit.wording import counted, strip_controls
 
 NO_BATCHES = "No batches."
 
@@ -69,9 +69,18 @@ def word_repo(progress: RepoProgress, stages: Sequence[StageSpec]) -> str:
     )
 
 
+def word_checked(name: str, repos: int, stages: int) -> str:
+    """The line saying the batch ``name`` checked out, with its ``repos`` repositories and
+    ``stages`` stages, such as ``Batch bug-sweep: 1 repository, 2 stages.``"""
+    return (
+        f"Batch {strip_controls(name)}: {counted(repos, 'repository', 'repositories')},"
+        f" {counted(stages, 'stage')}."
+    )
+
+
 def word_started(name: str, repos: int) -> str:
     """That the batch ``name`` started over ``repos`` repositories."""
-    return f"Started batch {strip_controls(name)}: {repos} repositories."
+    return f"Started batch {strip_controls(name)}: {counted(repos, 'repository', 'repositories')}."
 
 
 def word_updated(name: str, added: int, dropped: int, kept: int) -> str:

@@ -35,6 +35,7 @@ from orbit.headless.batch_run import (
 from orbit.headless.batch_status import (
     word_batch_detail,
     word_batches,
+    word_checked,
     word_deleted,
     word_resumed,
     word_stopped,
@@ -91,10 +92,11 @@ BatchFileArgument = Annotated[
 
 
 def init(file: BatchFileArgument) -> None:
-    """Write a commented batch file template to FILE, and, if it's missing, a repos.txt beside
-    it holding only commented example lines.
+    """Write a commented batch file template to FILE.
 
-    An existing batch file is left as it is, exiting with status 1.
+    If there's no repos.txt beside it, write one too, holding only commented example lines.
+
+    Exits with status 0 once written, and 1, leaving the file as it is, if FILE exists.
     """
     if file.exists():
         typer.echo(BATCH_EXISTS.format(path=file), err=True)
@@ -109,7 +111,9 @@ def init(file: BatchFileArgument) -> None:
 
 BatchNameArgument = Annotated[
     str | None,
-    typer.Argument(metavar="NAME", help="The batch to say each repository of.", show_default=False),
+    typer.Argument(
+        metavar="NAME", help="The batch to show, with a line per repository.", show_default=False
+    ),
 ]
 
 
@@ -139,14 +143,17 @@ class _Joined(Connection, Link, Protocol):
 
 
 def check(file: BatchFileArgument) -> None:
-    """Check the batch file FILE and its repository list on this machine, without contacting a
-    server, printing each problem on its own line.
+    """Check the batch file FILE and its repository list on this machine.
 
-    Exits with status 0 if there are no errors (warnings are allowed), 1 if there are, or the
-    repository list can't be read, and 2 if the batch file can't be read or isn't TOML.
+    No server is contacted. Each problem is printed on its own line, then the batch's name and
+    how many repositories and stages it has.
+
+    Exits with status 0 if there are no errors (warnings are allowed). Exits with 1 if there
+    are errors or the repository list can't be read, and 2 if the batch file can't be read or
+    isn't TOML.
     """
     spec, _ = _read_checked_spec(file)
-    typer.echo(f"Batch {spec.name}: {len(spec.repos)} repositories, {len(spec.stages)} stages.")
+    typer.echo(word_checked(spec.name, len(spec.repos), len(spec.stages)))
 
 
 def start(
@@ -156,17 +163,18 @@ def start(
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
 ) -> None:
-    """Start the batch the batch file FILE describes on the orbit serve running here, sending
-    its repository list's entries, checked first on this machine as orbit batch check does,
-    without those the check warns repeat one before them, and return once it's accepted; a
-    batch of its name kept already is updated, saying how many repositories were added,
-    dropped, and kept though removed as they had started; with --follow, stay, printing a line
-    for each repository that changes, until it finishes.
+    """Start the batch in FILE on the orbit serve running here.
 
-    Exits with status 0 once the batch is accepted, or with --follow once it finishes, 1 if the
-    check finds errors, no orbit serve is running, it refuses the batch or, following, the
-    connection is lost, 2 if the batch file can't be read or isn't TOML, and 130 when Ctrl+C
-    stops it following, the batch carrying on.
+    The batch file is first checked on this machine, as orbit batch check does, and entries
+    that repeat an earlier one are left out. If the server already keeps a batch of that name,
+    that batch is updated instead, and the command says how many repositories were added,
+    dropped, and kept though removed because they had started. With --follow, it stays,
+    printing a line for each repository that changes, until the batch finishes.
+
+    Exits with status 0 once the batch is accepted, or, with --follow, once it finishes. Exits
+    with 1 if the check finds errors, no orbit serve is running, the server refuses the batch,
+    or the connection is lost while following. Exits with 2 if the batch file can't be read or
+    isn't TOML, and 130 when Ctrl+C stops following; the batch carries on.
     """
     spec = drop_repeats(*_read_checked_spec(file))
     client = _join(ctx, state, config_dir)
@@ -185,14 +193,16 @@ def status(
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
 ) -> None:
-    """Say how the batches the orbit serve running here keeps stand, a line each; with NAME,
-    that batch's line, then a line for each of its repositories, and with --follow, stay,
-    printing a line for each repository that changes, until it finishes.
+    """Show the batches the orbit serve running here keeps.
 
-    Exits with status 0 once said, or with --follow once the batch finishes, 1 if no orbit serve
-    is running, it can't be asked, it keeps no batch named NAME or, following, the connection is
-    lost, 2 for --follow without NAME, and 130 when Ctrl+C stops it following, the batch carrying
-    on.
+    Each batch gets a line. With NAME, show that batch's line, then a line for each of its
+    repositories. With --follow, stay, printing a line for each repository that changes, until
+    the batch finishes.
+
+    Exits with status 0 once shown, or, with --follow, once the batch finishes. Exits with 1 if
+    no orbit serve is running, it can't be asked, it keeps no batch named NAME, or the
+    connection is lost while following. Exits with 2 for --follow without NAME, and 130 when
+    Ctrl+C stops following; the batch carries on.
     """
     if follow:
         _follow_status(ctx, name, state, config_dir)
@@ -218,12 +228,14 @@ def stop(
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
 ) -> None:
-    """Stop the batch NAME on the orbit serve running here: no repository starts and no stage
-    is sent, and its running phases finish without waking their planners again; with --now,
-    their work is cancelled too. A stopped batch carries on with orbit batch resume.
+    """Stop the batch NAME on the orbit serve running here.
 
-    Exits with status 0 once it's stopped, and 1 if no orbit serve is running or it refuses, as
-    when it keeps no batch named NAME.
+    No more repositories start and no more stages are sent. Running phases finish, but their
+    planners aren't woken again. With --now, their work is cancelled too. A stopped batch
+    carries on with orbit batch resume.
+
+    Exits with status 0 once it's stopped. Exits with 1 if no orbit serve is running or it
+    refuses, as when it keeps no batch named NAME.
     """
     mode: BatchStopMode = "now" if now else "finish"
     _change(ctx, state, config_dir, StopBatch(name=name, mode=mode))
@@ -236,11 +248,13 @@ def resume(
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
 ) -> None:
-    """Resume the batch NAME on the orbit serve running here: its failed repositories are tried
-    again, its running ones' planners carry on, and its line fills up to parallel again.
+    """Resume the batch NAME on the orbit serve running here.
 
-    Exits with status 0 once it's resumed, and 1 if no orbit serve is running or it refuses, as
-    when it keeps no batch named NAME.
+    Its failed repositories are tried again, its running ones' planners carry on, and up to
+    parallel repositories run at once again.
+
+    Exits with status 0 once it's resumed. Exits with 1 if no orbit serve is running or it
+    refuses, as when it keeps no batch named NAME.
     """
     _change(ctx, state, config_dir, ResumeBatch(name=name))
     typer.echo(word_resumed(name))
@@ -252,11 +266,13 @@ def delete(
     state: StateDirOption = None,
     config_dir: ConfigDirOption = None,
 ) -> None:
-    """Delete the stopped or finished batch NAME on the orbit serve running here, keeping its
-    sessions; the workspaces it added stop being served, but for those busy or viewed.
+    """Delete the stopped or finished batch NAME on the orbit serve running here.
 
-    Exits with status 0 once it's deleted, and 1 if no orbit serve is running or it refuses, as
-    when the batch is running or it keeps no batch named NAME.
+    Its sessions are kept. The workspaces it added stop being served, unless they're busy or
+    being viewed.
+
+    Exits with status 0 once it's deleted. Exits with 1 if no orbit serve is running or it
+    refuses, as when the batch is running or it keeps no batch named NAME.
     """
     _change(ctx, state, config_dir, DeleteBatch(name=name))
     typer.echo(word_deleted(name))

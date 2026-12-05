@@ -7,6 +7,7 @@ from orbit.headless.batch_status import (
     word_batch_detail,
     word_batches,
     word_changes,
+    word_checked,
     word_finished,
     word_handoffs,
     word_repo,
@@ -131,3 +132,15 @@ def test_a_finished_batch_counts_done_stuck_and_failed() -> None:
 
 def test_a_batch_started_is_said_with_its_repositories() -> None:
     assert word_started("bug-sweep", 3) == "Started batch bug-sweep: 3 repositories."
+
+
+def test_a_batch_started_over_one_repository_says_it_in_the_singular() -> None:
+    assert word_started("bug-sweep", 1) == "Started batch bug-sweep: 1 repository."
+
+
+def test_a_batch_checked_is_said_with_its_repositories_and_stages() -> None:
+    assert word_checked("bug-sweep", 2, 3) == "Batch bug-sweep: 2 repositories, 3 stages."
+
+
+def test_a_batch_checked_with_one_of_each_says_them_in_the_singular() -> None:
+    assert word_checked("bug-sweep", 1, 1) == "Batch bug-sweep: 1 repository, 1 stage."
