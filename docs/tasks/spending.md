@@ -13,8 +13,9 @@ covers:
 
 ## On the task list
 
-Once a task has spent anything, its row ends with the tokens and dollars it spent
-(`1.2M tok · $0.84`), or `usage unknown` when its role runs on a runtime that doesn't report what
+Once a task has spent anything, its row's details line shows the tokens and dollars it spent
+(`1.2M tok · $0.84`), after its settings and the fix it's on (see
+[What a task's row shows](task-rows.md#the-details-line)), or `usage unknown` when its role runs on a runtime that doesn't report what
 its agents spend (see
 [A role's runtime](../configuration/runtime.md)), and the task list's
 subtitle shows the open session's total (`session: 1.2M tok · $0.84`). A runtime that charges in

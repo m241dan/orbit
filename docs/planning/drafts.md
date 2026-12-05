@@ -31,7 +31,7 @@ the user accepted or edited it.`).
 
 `edit_draft(task_id, title, prompt)` replaces one's title and prompt, keeping it a draft in its
 place (`Edited draft task 5.`; a blank title is refused with `A task needs a title.`), and its
-row's details then end with ` · edited by <role>` until you accept or edit it;
+row's details then show ` · edited by <role>` until you accept or edit it;
 `remove_draft(task_id)` withdraws one (`Removed draft task 5.`), and `move_draft(task_id, before)`
 puts one right before `before`, another of its drafts, or at the end of the list without `before`
 (`Moved draft task 5 before 3.`, `Moved draft task 5 to the end.`), leaving it as it was

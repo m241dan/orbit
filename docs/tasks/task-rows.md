@@ -22,8 +22,8 @@ failed. A task that failed, gave up or stopped shows why on a line under it (`�
 failed`), cut to the list's width; `f` shows it in full (see [Why a task ended](why-a-task-ended.md)).
 While its agent fixes a failed check, the row shows `fix 1/5`, `fix 2/5`, … (see
 [How an agent runs a task](agents.md)). A fix task is indented and numbered under the task it fixes
-(`1.1`, `1.2`, …; see [Fixing failed checks](../verification/fixes.md)). What a task has spent ends
-its row (see [What tasks spend](spending.md)).
+(`1.1`, `1.2`, …; see [Fixing failed checks](../verification/fixes.md)). What a task has spent
+shows on its details line (see [The details line](#the-details-line)).
 
 ## Role and lane
 
@@ -38,19 +38,26 @@ held. Opening a session shows the whole list again.
 
 ## The details line
 
-Under a task's title, its row's dim details line shows its model and workspace level, followed by
-` + web` with web access, then what else applies, and ends with every skill the task's agent gets,
-as it's given them at launch: its role's before a `+`, then the task's own and those the project's
-`[[skills]]` entries map, each once (`read · skills: code-style, review-bugs + python, application,
-layers, orbit`). With no role skills there's no `+` (`opus · shell + web · skills: python,
-application`), and with no skills at all the row says nothing of them. Drafts and pending tasks show
-them too. The skills follow the current configuration: a running or finished task shows what an
-agent started now would get, and a task whose role is gone shows just its own and the mapped ones.
+Under a task's title, its row's dim details line says what applies to the task, in this order,
+each part after the first joined with ` · `, and leaves out any that doesn't apply:
 
-While a set holds merges, a task whose verified work waits to merge ends its details line with
-` · waiting to merge` (see [Merge holds](../verification/merge-holds.md)). While the session's run
-waits for a coder, the task about to run says so after its settings (see
-[Taking turns](taking-turns.md)).
+1. Its settings: its model and workspace level, followed by ` + web` with web access.
+2. The fix its agent is on (`fix 1/5`; see [Fixing failed checks](../verification/fixes.md)).
+3. What it has spent (`1.2M tok · $0.84`), or `usage unknown` (see
+   [What tasks spend](spending.md)).
+4. That it's waiting for a coder, on the task about to run while the session's run waits for one
+   (see [Taking turns](taking-turns.md)).
+5. `edited by <role>`, on a draft the role that proposed it edited (see
+   [Drafts](../planning/drafts.md)).
+6. Every skill the task's agent gets, as it's given them at launch: its role's before a `+`, then
+   the task's own and those the project's `[[skills]]` entries map, each once (`read · skills:
+   code-style, review-bugs + python, application, layers, orbit`). With no role skills there's no
+   `+` (`opus · shell + web · skills: python, application`), and with no skills at all the row
+   says nothing of them. Drafts and pending tasks show them too. The skills follow the current
+   configuration: a running or finished task shows what an agent started now would get, and a
+   task whose role is gone shows just its own and the mapped ones.
+7. `waiting to merge`, while a set holds merges and the task's verified work waits to merge (see
+   [Merge holds](../verification/merge-holds.md)).
 
 ## Keys
 
