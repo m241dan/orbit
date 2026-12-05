@@ -68,6 +68,16 @@ test("a link down long enough asks whether it's lost, unless something's asked",
   ).toBe("stopped");
 });
 
+test("a stop while asking whether the link's lost keeps asking that", () => {
+  const state = after(
+    { kind: "linkChanged", state: RECONNECTING },
+    { kind: "lostDue" },
+    { kind: "linkChanged", state: STOPPED },
+  );
+
+  expect(state.asking).toBe("lost");
+});
+
 test("being due to ask changes nothing once connected", () => {
   expect(after({ kind: "linkChanged", state: CONNECTED }, { kind: "lostDue" }).asking).toBe(
     "nothing",

@@ -17,6 +17,10 @@ const ATTACH: CommandEnvelope = {
   command_id: "a1",
   payload: { type: "attach", workspace: "w", session: "s1" },
 };
+const ATTACH_S2: CommandEnvelope = {
+  command_id: "a2",
+  payload: { type: "attach", workspace: "w", session: "s2" },
+};
 const WATCH: CommandEnvelope = {
   command_id: "x1",
   payload: { type: "watch", streams: ["control_plane"] },
@@ -271,6 +275,56 @@ test("a refused Attach is sent again as it was", () => {
   sockets.last.open();
 
   expect(sockets.last.commands()[1]).toEqual(ATTACH);
+});
+
+/** A link that viewed s1 through the accepted Attach a1, then sent Attach a2 for s2. */
+function attachedThenAttaching() {
+  const linkedFakes = linked();
+  const { link, sockets } = linkedFakes;
+  link.send(HELLO);
+  sockets.last.open();
+  link.send(ATTACH);
+  sockets.last.receive(event(1, { type: "command_accepted", command_id: "a1" }));
+  sockets.last.receive(event(2, { type: "snapshot", session: { id: "s1" } }, "w"));
+  link.send(ATTACH_S2);
+  return linkedFakes;
+}
+
+test("a refused Attach after a Snapshot reattaches to the session the Snapshot showed", () => {
+  const { sockets, clock } = attachedThenAttaching();
+  sockets.last.receive(
+    event(3, { type: "command_refused", command_id: "a2", code: "unknown", message: "no" }),
+  );
+
+  sockets.last.closeWith(1006);
+  clock.runNext();
+  sockets.last.open();
+
+  expect(sockets.last.commands()[1]).toEqual({
+    command_id: "a2",
+    payload: { type: "attach", workspace: "w", session: "s1" },
+  });
+});
+
+test("an unanswered Attach after a Snapshot is sent again as it was", () => {
+  const { sockets, clock } = attachedThenAttaching();
+
+  sockets.last.closeWith(1006);
+  clock.runNext();
+  sockets.last.open();
+
+  expect(sockets.last.commands()[1]).toEqual(ATTACH_S2);
+});
+
+test("an accepted Attach not yet shown after a Snapshot is sent again as it was", () => {
+  const { sockets, clock } = attachedThenAttaching();
+  sockets.last.receive(event(3, { type: "command_accepted", command_id: "a2" }));
+
+  sockets.last.closeWith(1006);
+  clock.runNext();
+  sockets.last.open();
+
+  expect(sockets.last.commands()[1]).toEqual(ATTACH_S2);
 });
 
 test("answers and Snapshots before any Attach change nothing", () => {
