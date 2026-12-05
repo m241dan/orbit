@@ -29,6 +29,7 @@ from orbit.client import (
     messages,
     read_token,
 )
+from orbit.client.tls import refuse_plaintext
 from orbit.protocol import NewSession
 
 
@@ -283,11 +284,23 @@ def joined_client(url: str, joining: Joining) -> WebSocketSession:
     Exits with status 2 if ``url`` is a ws:// one beyond loopback, or the token, the CA or the
     client certificate can't be read.
     """
+    context = check_joining(url, joining)
+    return WebSocketSession(url, joining.token_file, ssl_context=context)
+
+
+def check_joining(url: str, joining: Joining) -> ssl.SSLContext | None:
+    """What verifies the control plane at ``url``, as :func:`build_ssl_context` says, once the
+    joining is checked usable before a frontend starts: ``url`` loopback unless TLS, and the
+    token, the CA and the client certificate ``joining`` gives readable.
+
+    Exits with status 2 if ``url`` is a ws:// one beyond loopback, or the token, the CA or the
+    client certificate can't be read.
+    """
     with _exit_on(TokenUnreadable, CaUnreadable, ClientCertUnusable, PlaintextRefused):
+        refuse_plaintext(url)
         if joining.token_file is not None:
-            read_token(joining.token_file)  # The session reads it again for each connection.
-        context = build_ssl_context(url, joining)
-        return WebSocketSession(url, joining.token_file, ssl_context=context)
+            read_token(joining.token_file)  # The frontend reads it again for each connection.
+        return build_ssl_context(url, joining)
 
 
 def build_ssl_context(url: str, joining: Joining) -> ssl.SSLContext | None:

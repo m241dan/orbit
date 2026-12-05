@@ -16,7 +16,7 @@ from orbit.cli.joining import (
     ClientFiles,
     Discovered,
     Joining,
-    build_ssl_context,
+    check_joining,
     discover_control_plane,
     joining_for,
     named_target,
@@ -36,16 +36,10 @@ from orbit.cli.options import (
     TokenFileOption,
 )
 from orbit.client import (
-    CaUnreadable,
-    ClientCertUnusable,
     HandshakeRefused,
-    PlaintextRefused,
     TokenRejected,
-    TokenUnreadable,
     messages,
-    read_token,
 )
-from orbit.client.tls import refuse_plaintext
 from orbit.web.relay import UpstreamOpener, WebConfig, open_upstream_for, serve_web
 from orbit.web.rules import parse_listen
 
@@ -143,11 +137,7 @@ def _build_opener(url: str, joining: Joining) -> UpstreamOpener:
     Exits with status 2 if ``url`` is a ws:// one beyond loopback, or the token, the CA or the
     client certificate can't be read.
     """
-    with _exit_on(TokenUnreadable, CaUnreadable, ClientCertUnusable, PlaintextRefused):
-        refuse_plaintext(url)
-        if joining.token_file is not None:
-            read_token(joining.token_file)  # The relay reads it again for each connection.
-        return open_upstream_for(url, joining.token_file, build_ssl_context(url, joining))
+    return open_upstream_for(url, joining.token_file, check_joining(url, joining))
 
 
 def _serve(config: WebConfig, opener: UpstreamOpener, listen: str) -> None:
