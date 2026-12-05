@@ -1,18 +1,27 @@
 /** The app linked to a fake control plane: opening, the status line, and the link's modals. */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { event, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
 import { startLink } from "./connect";
 
 const URL = "wss://cp/";
 
+/** Makes the command ids `c1`, `c2` and on. */
+function counter(): () => string {
+  let count = 0;
+  return () => {
+    count += 1;
+    return `c${count}`;
+  };
+}
+
 /** The app over fake sockets and a fake clock. */
 function opened() {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: URL, version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} />);
+  render(<App startLink={start} clock={fakes.clock} newId={counter()} />);
   return fakes;
 }
 
@@ -216,9 +225,286 @@ test("the app going closes its link", () => {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: URL, version: "1" }, "ws://localhost/ws", fakes.deps, () => "h");
-  const { unmount } = render(<App startLink={start} clock={fakes.clock} />);
+  const { unmount } = render(<App startLink={start} clock={fakes.clock} newId={counter()} />);
 
   unmount();
 
   expect(fakes.sockets.last.closed).toBe(true);
+});
+
+const LONG_NAME = "a session named at quite some length!!!";
+const SERVED = event(2, {
+  type: "catalog",
+  agents: [],
+  lanes: [],
+  triggers: [],
+  workspaces: [
+    {
+      id: "w1",
+      label: "mine",
+      path: "/src/mine",
+      sessions: [{ id: "s1", name: "today", active: true, state: "running" }],
+    },
+    {
+      id: "w2",
+      label: "theirs",
+      path: "/src/theirs",
+      read_only: true,
+      sessions: [
+        { id: "s0", name: "old" },
+        { id: "s2", name: LONG_NAME, active: true, state: "idle" },
+      ],
+    },
+  ],
+});
+
+/** The app welcomed and served two workspaces, w1 running and w2 read-only and idle. */
+function served() {
+  const fakes = opened();
+  happen(() => fakes.sockets.last.open());
+  happen(() => fakes.sockets.last.receive(WELCOME));
+  happen(() => fakes.sockets.last.receive(SERVED));
+  return fakes;
+}
+
+/** The text of the picker's rows. */
+function rows(): string[] {
+  const dialog = screen.getByRole("dialog", { name: "Workspaces" });
+  return within(dialog)
+    .getAllByRole("button")
+    .map((row) => row.textContent ?? "");
+}
+
+/** Press the key `init` describes on `target`, by default the page. */
+function press(init: object, target: Element = document.body): void {
+  fireEvent.keyDown(target, init);
+}
+
+/** The payloads of the commands of `type` sent on the socket opened last. */
+function sentOf(sockets: ReturnType<typeof fakeDeps>["sockets"], type: string) {
+  return sockets.last
+    .commands()
+    .filter((command) => command.payload.type === type)
+    .map((command) => command.payload);
+}
+
+test("the picker lists the workspaces with their active sessions, agents, waits and read-only", () => {
+  const { sockets } = served();
+
+  expect(rows()).toEqual([
+    "mine · /src/mine · today, running",
+    `theirs · /src/theirs · ${LONG_NAME}, idle · read-only`,
+  ]);
+  const agent = (role: string) => ({
+    agent_id: role,
+    role,
+    session: "s1",
+    task_id: "t",
+    workspace: "w1",
+  });
+  happen(() =>
+    sockets.last.receive(
+      event(3, {
+        type: "agents_changed",
+        agents: [agent("coder"), agent("reviewer"), agent("coder")],
+      }),
+    ),
+  );
+  happen(() =>
+    sockets.last.receive(
+      event(4, {
+        type: "session_state_changed",
+        session: "s1",
+        active: true,
+        state: "running",
+        viewers: 0,
+        activity: [{ kind: "waiting_for_coder", position: 2 }],
+      }),
+    ),
+  );
+
+  expect(rows()[0]).toBe(
+    "mine · /src/mine · today, running · 2 coders · 1 reviewer · waiting: 2nd",
+  );
+});
+
+test("the picker watches the control-plane stream while it's open, and stops once closed", () => {
+  const { sockets } = served();
+  expect(sentOf(sockets, "watch")).toEqual([{ type: "watch", streams: ["control_plane"] }]);
+  expect(sockets.last.commands().at(-1)).toMatchObject({ workspace: null, session: null });
+
+  press({ key: "Enter" });
+  happen(() =>
+    sockets.last.receive(
+      event(5, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1"),
+    ),
+  );
+
+  expect(sentOf(sockets, "watch")).toEqual([
+    { type: "watch", streams: ["control_plane"] },
+    { type: "watch", streams: [] },
+  ]);
+});
+
+test("j then enter attaches to the second workspace's active session, its snapshot titling the window", () => {
+  const { sockets } = served();
+
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "Enter" });
+
+  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w2", session: "s2" }]);
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  happen(() =>
+    sockets.last.receive(
+      event(5, { type: "snapshot", session: { id: "s2", name: LONG_NAME } }, "w2"),
+    ),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("list", { name: "Workspaces" })).toBeNull();
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+    `Conversation — ${LONG_NAME.slice(0, 29)}…`,
+  );
+});
+
+test("a click on a row attaches to its workspace's active session", () => {
+  const { sockets } = served();
+
+  fireEvent.click(screen.getByRole("button", { name: "mine · /src/mine · today, running" }));
+
+  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s1" }]);
+});
+
+test("a refused Attach shows why under the list and keeps the picker open", () => {
+  const { sockets } = served();
+  press({ key: "Enter" });
+  const attach = sockets.last.commands().find((command) => command.payload.type === "attach");
+
+  happen(() =>
+    sockets.last.receive(
+      event(5, {
+        type: "command_refused",
+        command_id: attach?.command_id,
+        code: "unknown",
+        message: "No such session",
+      }),
+    ),
+  );
+
+  expect(screen.getByRole("alert").textContent).toBe("No such session");
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+});
+
+test("a refusal nothing awaits shows under the list too", () => {
+  const { sockets } = served();
+  const watch = sockets.last.commands().find((command) => command.payload.type === "watch");
+
+  happen(() =>
+    sockets.last.receive(
+      event(3, {
+        type: "command_refused",
+        command_id: watch?.command_id,
+        code: "unknown",
+        message: "No stream",
+      }),
+    ),
+  );
+  happen(() => sockets.last.receive(event(4, { type: "command_accepted", command_id: "c9" })));
+
+  expect(screen.getByRole("alert").textContent).toBe("No stream");
+});
+
+test("picking while the link is down is refused saying Not connected", () => {
+  const { sockets } = served();
+  happen(() => sockets.last.closeWith(1006));
+
+  press({ key: "Enter" });
+
+  expect(screen.getByRole("alert").textContent).toBe("Not connected");
+});
+
+test("esc does nothing before a workspace is picked, and closes the picker after", () => {
+  const { sockets } = served();
+
+  press({ key: "Escape" });
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  press({ key: "Enter" });
+  happen(() =>
+    sockets.last.receive(
+      event(5, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1"),
+    ),
+  );
+  press({ key: "∑", code: "KeyW", altKey: true });
+  expect(screen.getByText("j/k move · enter open · esc close")).toBeTruthy();
+  press({ key: "Escape" });
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("alt+w opens the picker again, but not while typing in an input", () => {
+  const { sockets } = served();
+  press({ key: "Enter" });
+  happen(() =>
+    sockets.last.receive(
+      event(5, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1"),
+    ),
+  );
+  const input = document.body.appendChild(document.createElement("input"));
+
+  press({ key: "∑", code: "KeyW", altKey: true }, input);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  press({ key: "∑", code: "KeyW", altKey: true });
+
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  input.remove();
+});
+
+test("a catalog without the workspace the app is on reopens the picker, where esc does nothing", () => {
+  const { sockets } = served();
+  press({ key: "Enter" });
+  happen(() =>
+    sockets.last.receive(
+      event(5, { type: "snapshot", session: { id: "s1", name: "today" } }, "w1"),
+    ),
+  );
+
+  happen(() =>
+    sockets.last.receive(
+      event(6, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces: [] }),
+    ),
+  );
+  press({ key: "Escape" });
+
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  expect(screen.getByText("No workspaces are served.")).toBeTruthy();
+  press({ key: "Enter" });
+  expect(sentOf(sockets, "attach")).toHaveLength(1);
+});
+
+test("picking a workspace with no active session says so", () => {
+  const { sockets } = served();
+  happen(() =>
+    sockets.last.receive(
+      event(3, {
+        type: "catalog",
+        agents: [],
+        lanes: [],
+        triggers: [],
+        workspaces: [{ id: "w3", label: "bare", sessions: [] }],
+      }),
+    ),
+  );
+
+  press({ key: "Enter" });
+
+  expect(screen.getByRole("alert").textContent).toBe("bare has no active session to open.");
+  expect(sentOf(sockets, "attach")).toEqual([]);
+});
+
+test("the picker's keys do nothing while a modal asks about the link", () => {
+  const { sockets } = served();
+  happen(() => sockets.last.closeWith(1001, "shutting down"));
+
+  press({ key: "j", code: "KeyJ" }, screen.getByRole("alertdialog"));
+
+  expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("mine");
 });

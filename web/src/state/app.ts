@@ -1,5 +1,22 @@
 import type { LinkState } from "../link/state";
-import type { EventEnvelope, WorkspaceEntry } from "../protocol";
+import type {
+  AgentRef,
+  Attach,
+  EventEnvelope,
+  SessionStateChanged,
+  SessionSummary,
+  Snapshot,
+  WorkspaceEntry,
+} from "../protocol";
+import { withState } from "../view/workspaces";
+import {
+  NOWHERE,
+  type Place,
+  placeAttaching,
+  placeRefused,
+  placeServed,
+  placeViewing,
+} from "./place";
 
 /** A workspace the control plane serves, as the app lists it. */
 export interface Workspace {
@@ -11,7 +28,19 @@ export interface Workspace {
   readonly readOnly: boolean;
   /** Whether it's a clone orbit made, which purging it deletes. */
   readonly managed: boolean;
+  readonly sessions: readonly SessionSummary[];
 }
+
+/**
+ * The workspace picker: closed, or open with the row `highlighted`, and the `note` under its
+ * list, such as why picking was refused.
+ */
+export type Picker =
+  | { readonly kind: "closed" }
+  | { readonly kind: "open"; readonly highlighted: number; readonly note: string | null };
+
+const CLOSED: Picker = { kind: "closed" };
+const OPENED: Picker = { kind: "open", highlighted: 0, note: null };
 
 /** What the app asks of the user while the link is down: nothing, or whether to keep trying. */
 export type Asking = "nothing" | "lost" | "stopped";
@@ -27,6 +56,10 @@ export interface AppState {
   /** The control plane's version, once it welcomed the app. */
   readonly serverVersion: string | null;
   readonly workspaces: readonly Workspace[];
+  /** The agents running, as `AgentsChanged` last listed them. */
+  readonly agents: readonly AgentRef[];
+  readonly place: Place;
+  readonly picker: Picker;
   /** How the link stands; `null` until it's first reported. */
   readonly link: LinkState | null;
   readonly asking: Asking;
@@ -45,7 +78,19 @@ export type AppEvent =
   /** The user disconnected. */
   | { readonly kind: "disconnected" }
   /** The user asked to connect anew. */
-  | { readonly kind: "reconnected" };
+  | { readonly kind: "reconnected" }
+  /** The user asked for the workspace picker. */
+  | { readonly kind: "pickerOpened" }
+  /** The user moved the picker's highlight by `by` rows. */
+  | { readonly kind: "pickerMoved"; readonly by: number }
+  /** The user closed the picker. */
+  | { readonly kind: "pickerClosed" }
+  /** The picker shows `note` under its list. */
+  | { readonly kind: "pickerNoted"; readonly note: string }
+  /** The app sent `attach`. */
+  | { readonly kind: "attachSent"; readonly attach: Attach }
+  /** The `Attach` sent was refused, as `why` says. */
+  | { readonly kind: "attachRefused"; readonly why: string };
 
 /** The app before any link started. */
 export const INITIAL_STATE: AppState = {
@@ -53,14 +98,17 @@ export const INITIAL_STATE: AppState = {
   page: "live",
   serverVersion: null,
   workspaces: [],
+  agents: [],
+  place: NOWHERE,
+  picker: CLOSED,
   link: null,
   asking: "nothing",
 };
 
 /** `entry`, from a `Catalog`, as the app lists it. */
 export function toWorkspace(entry: WorkspaceEntry): Workspace {
-  const { id, label, path = null, read_only: readOnly = false, managed = false } = entry;
-  return { id, label, path, readOnly, managed };
+  const { id, label, path = null, read_only: readOnly = false, managed = false, sessions } = entry;
+  return { id, label, path, readOnly, managed, sessions };
 }
 
 /**
@@ -79,17 +127,104 @@ function askAfter(state: AppState, link: LinkState): Asking {
   }
 }
 
+type Payload = EventEnvelope["payload"];
+
+type Receivers = {
+  readonly [Type in Payload["type"]]?: (
+    state: AppState,
+    payload: Extract<Payload, { type: Type }>,
+    envelope: EventEnvelope,
+  ) => AppState;
+};
+
+// What each event the app acts on makes of its state; it ignores the others.
+const RECEIVERS: Receivers = {
+  welcome: (state, { server_version }) => ({ ...state, serverVersion: server_version }),
+  catalog: (state, { workspaces }) => served(state, workspaces.map(toWorkspace)),
+  agents_changed: (state, { agents }) => ({ ...state, agents }),
+  session_state_changed: (state, changed) => ({
+    ...state,
+    workspaces: withStates(state.workspaces, changed),
+  }),
+  snapshot: (state, snapshot, envelope) => viewing(state, snapshot, envelope.workspace ?? null),
+};
+
 /** `state` once the control plane sent `envelope`. */
 function receive(state: AppState, envelope: EventEnvelope): AppState {
-  const payload = envelope.payload;
-  switch (payload.type) {
-    case "welcome":
-      return { ...state, serverVersion: payload.server_version };
-    case "catalog":
-      return { ...state, workspaces: payload.workspaces.map(toWorkspace) };
-    default:
-      return state;
+  const take = RECEIVERS[envelope.payload.type] as
+    | ((state: AppState, payload: Payload, envelope: EventEnvelope) => AppState)
+    | undefined;
+  return take === undefined ? state : take(state, envelope.payload, envelope);
+}
+
+/** `workspaces`, their sessions as `changed` says. */
+function withStates(
+  workspaces: readonly Workspace[],
+  changed: SessionStateChanged,
+): readonly Workspace[] {
+  return workspaces.map((workspace) => ({
+    ...workspace,
+    sessions: workspace.sessions.map((summary) => withState(summary, changed)),
+  }));
+}
+
+/**
+ * `state` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed, and
+ * with the picker open while it's on none, its highlight kept within the rows.
+ */
+function served(state: AppState, workspaces: readonly Workspace[]): AppState {
+  const place = placeServed(state.place, workspaces);
+  const picker = place.workspace === null && state.picker.kind === "closed" ? OPENED : state.picker;
+  return { ...state, workspaces, place, picker: keptWithin(picker, workspaces.length) };
+}
+
+/** `picker` with its highlight on one of `rows` rows. */
+function keptWithin(picker: Picker, rows: number): Picker {
+  if (picker.kind === "closed") {
+    return picker;
   }
+  return { ...picker, highlighted: Math.max(0, Math.min(picker.highlighted, rows - 1)) };
+}
+
+/**
+ * `state` once `snapshot` comes, for `workspace` if its envelope names one: viewing its session,
+ * with the picker closed once the snapshot answers the `Attach` it sent.
+ */
+function viewing(state: AppState, snapshot: Snapshot, workspace: string | null): AppState {
+  const answered = state.place.attaching !== null;
+  const place = placeViewing(state.place, snapshot, workspace);
+  return { ...state, place, picker: answered ? CLOSED : state.picker };
+}
+
+/** `state` with the picker open, if it isn't. */
+function openPicker(state: AppState): AppState {
+  return state.picker.kind === "closed" ? { ...state, picker: OPENED } : state;
+}
+
+/** `state` with the picker's highlight moved `by` rows, kept within them. */
+function movePicker(state: AppState, by: number): AppState {
+  const picker = state.picker;
+  if (picker.kind === "closed") {
+    return state;
+  }
+  const moved = { ...picker, highlighted: picker.highlighted + by };
+  return { ...state, picker: keptWithin(moved, state.workspaces.length) };
+}
+
+/** `state` with the picker closed, unless the app is on no workspace to go back to. */
+function closePicker(state: AppState): AppState {
+  return state.place.workspace === null ? state : { ...state, picker: CLOSED };
+}
+
+/** `state` with `note` under the picker's list, if it's open. */
+function notePicker(state: AppState, note: string): AppState {
+  return state.picker.kind === "open" ? { ...state, picker: { ...state.picker, note } } : state;
+}
+
+/** `state` once `attach` is sent: awaiting its answer, with the picker's note cleared. */
+function attachSent(state: AppState, attach: Attach): AppState {
+  const picker = state.picker.kind === "open" ? { ...state.picker, note: null } : state.picker;
+  return { ...state, place: placeAttaching(state.place, attach), picker };
 }
 
 /** `state` once it's due to ask whether to keep trying, unless it's asking or the link is up. */
@@ -112,6 +247,13 @@ const HANDLERS: Handlers = {
   keptTrying: (state) => ({ ...state, asking: "nothing" }),
   disconnected: (state) => ({ ...state, page: "disconnected", asking: "nothing" }),
   reconnected: (state) => ({ ...INITIAL_STATE, generation: state.generation + 1 }),
+  pickerOpened: openPicker,
+  pickerMoved: (state, { by }) => movePicker(state, by),
+  pickerClosed: closePicker,
+  pickerNoted: (state, { note }) => notePicker(state, note),
+  attachSent: (state, { attach }) => attachSent(state, attach),
+  attachRefused: (state, { why }) =>
+    notePicker({ ...state, place: placeRefused(state.place) }, why),
 };
 
 /** The app's state once `event` happened to it in `state`. */

@@ -21,8 +21,8 @@ control plane's URL and orbit's version, and opens the relay's WebSocket at
 from `crypto.getRandomValues`, not `crypto.randomUUID`, which browsers give only secure contexts,
 so the app works over the plain HTTP `orbit web` serves to a name given with `--allow-host`. Once the control
 plane's `Welcome` arrives, the served workspaces from the `Catalog` replace `Connecting…`, each
-with its label, its path and a `read-only` mark if another orbit owns its repository; they
-aren't interactive yet. A `/config.json` that can't be read is shown in place of the app.
+with its label, its path and a `read-only` mark if another orbit owns its repository, and the
+[workspace picker](pickers.md) opens over them. A `/config.json` that can't be read is shown in place of the app.
 
 The app counts as connected only once the control plane speaks: on the first frame it receives
 on a connection, such as the `Welcome`, not when the relay's WebSocket opens, since the relay
@@ -67,8 +67,9 @@ retry on its own:
   over the size limit (`1009`), or an event the app can't read, `An event can't be read: …`:
   one that isn't a JSON envelope with a type and a whole-number `seq`, or whose fields the app
   acts on are the wrong type, such as a `Catalog` whose workspaces aren't a list or lack a string
-  label. Only `Welcome`, `Catalog`, `Snapshot`, `CommandAccepted` and `CommandRefused` are
-  checked beyond the envelope, as the app acts on no others yet. An event of a type the app
+  label, or whose sessions lack a string id and name. Only `Welcome`, `Catalog`, `Snapshot`,
+  `AgentsChanged`, `SessionStateChanged`, `CommandAccepted` and `CommandRefused` are checked
+  beyond the envelope, as the app acts on no others yet. An event of a type the app
   doesn't know is skipped instead.
 
 Each modal's buttons work by mouse, by `enter` on the focused one, and by `esc`, which picks the

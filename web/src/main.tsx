@@ -23,7 +23,7 @@ async function boot(root: Root): Promise<void> {
     const start = () => startLink(config, wsUrl, deps, randomId);
     root.render(
       <StrictMode>
-        <App startLink={start} clock={browserClock} />
+        <App startLink={start} clock={browserClock} newId={randomId} />
       </StrictMode>,
     );
   } catch (error) {

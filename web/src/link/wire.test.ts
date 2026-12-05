@@ -25,6 +25,12 @@ test.each([
 });
 
 const WORKSPACE = { id: "w1", label: "mine", path: "/src/mine", sessions: [] };
+const SESSION = { id: "s1", name: "today", active: true, state: "idle", activity: [] };
+
+/** A catalog listing one workspace holding `session`. */
+function catalogOf(session: unknown): object {
+  return { type: "catalog", workspaces: [{ ...WORKSPACE, sessions: [session] }] };
+}
 
 /** The text frame of an envelope holding `payload`, with seq 2 and anything `extra` adds. */
 function frame(payload: object, extra: object = {}): string {
@@ -38,10 +44,21 @@ test.each([
     workspaces: [
       WORKSPACE,
       { id: "w2", label: "theirs", path: null, read_only: true, managed: false, sessions: [] },
-      { id: "w3", label: "elsewhere", sessions: [] },
+      { id: "w3", label: "elsewhere", sessions: [SESSION] },
     ],
   },
-  { type: "snapshot", session: { id: "s1" } },
+  { type: "snapshot", session: { id: "s1", name: "s1" } },
+  { type: "agents_changed", agents: [{ agent_id: "a1", role: "coder", workspace: "w1" }] },
+  { type: "session_state_changed", session: "s1", state: "idle", active: true, viewers: 1 },
+  {
+    type: "session_state_changed",
+    session: "s1",
+    state: "running",
+    activity: [
+      { kind: "waiting_for_coder", position: 2 },
+      { kind: "task_run", position: null },
+    ],
+  },
   { type: "command_accepted", command_id: "c1" },
   { type: "command_refused", command_id: "c1", code: "unknown", message: "no" },
 ])("a well-formed $type payload is read", (payload) => {
@@ -82,6 +99,48 @@ test.each([
   ],
   [{ type: "snapshot" }, {}, "The snapshot has no session object"],
   [{ type: "snapshot", session: {} }, {}, "The snapshot has no string session.id"],
+  [{ type: "snapshot", session: { id: "s1" } }, {}, "The snapshot has no string session.name"],
+  [
+    { type: "catalog", workspaces: [{ id: "w1", label: "x" }] },
+    {},
+    "A catalog workspace's sessions aren't a list",
+  ],
+  [catalogOf(4), {}, "A catalog session isn't an object"],
+  [catalogOf({ id: "s1" }), {}, "The catalog session has no string name"],
+  [catalogOf({ name: "x" }), {}, "The catalog session has no string id"],
+  [catalogOf({ ...SESSION, active: 1 }), {}, "A catalog session's active isn't a boolean"],
+  [catalogOf({ ...SESSION, state: 1 }), {}, "A catalog session's state isn't a string"],
+  [catalogOf({ ...SESSION, activity: {} }), {}, "An activity isn't a list"],
+  [catalogOf({ ...SESSION, activity: [1] }), {}, "An activity entry isn't an object"],
+  [catalogOf({ ...SESSION, activity: [{}] }), {}, "The activity entry has no string kind"],
+  [
+    catalogOf({ ...SESSION, activity: [{ kind: "task_run", position: "2" }] }),
+    {},
+    "An activity's position isn't a number",
+  ],
+  [{ type: "agents_changed" }, {}, "The agents_changed's agents aren't a list"],
+  [{ type: "agents_changed", agents: [null] }, {}, "An agent isn't an object"],
+  [{ type: "agents_changed", agents: [{ workspace: "w" }] }, {}, "The agent has no string role"],
+  [
+    { type: "agents_changed", agents: [{ role: "coder" }] },
+    {},
+    "The agent has no string workspace",
+  ],
+  [
+    { type: "session_state_changed", state: "idle" },
+    {},
+    "The session_state_changed has no string session",
+  ],
+  [
+    { type: "session_state_changed", session: "s" },
+    {},
+    "The session_state_changed has no string state",
+  ],
+  [
+    { type: "session_state_changed", session: "s", state: "idle", active: "no" },
+    {},
+    "A session_state_changed's active isn't a boolean",
+  ],
   [{ type: "command_accepted" }, {}, "The command_accepted has no string command_id"],
   [
     { type: "command_refused", code: "x", message: "no" },

@@ -90,7 +90,9 @@ const REFUSED_A2: Happening = received(
 
 /** A received `Snapshot` of session `session`, in `workspace` if given. */
 function snapshot(session: string, workspace?: string): Happening {
-  return received(event(2, { type: "snapshot", session: { id: session } }, workspace));
+  return received(
+    event(2, { type: "snapshot", session: { id: session, name: session } }, workspace),
+  );
 }
 
 /** `ATTACH` for session `session` of workspace `w`, with `ATTACH`'s id. */

@@ -77,7 +77,8 @@ export function encode(envelope: CommandEnvelope): string {
  * The event envelope `text` holds, or `null` for one of an event type this app doesn't know, to
  * be skipped; throws `EventUnreadable` if it holds neither. The fields the app acts on are
  * checked: the envelope's `seq` and `workspace`, and the payloads of `welcome`, `catalog`,
- * `snapshot`, `command_accepted` and `command_refused`; the payloads of the other event types it
+ * `snapshot`, `agents_changed`, `session_state_changed`, `command_accepted` and
+ * `command_refused`; the payloads of the other event types it
  * knows aren't acted on yet, so they're passed on as they are.
  */
 export function decodeEvent(text: string): EventEnvelope | null {
@@ -119,6 +120,20 @@ const PAYLOAD_CHECKS: Readonly<Partial<Record<EventType, PayloadCheck>>> = {
   snapshot: (payload) => {
     const session = readObject(payload.session, "The snapshot has no session object");
     checkString(session.id, "snapshot", "session.id");
+    checkString(session.name, "snapshot", "session.name");
+  },
+  agents_changed: (payload) => {
+    for (const agent of readList(payload.agents, "The agents_changed's agents aren't a list")) {
+      const ref = readObject(agent, "An agent isn't an object");
+      checkString(ref.role, "agent", "role");
+      checkString(ref.workspace, "agent", "workspace");
+    }
+  },
+  session_state_changed: (payload) => {
+    checkString(payload.session, "session_state_changed", "session");
+    checkString(payload.state, "session_state_changed", "state");
+    checkOptional(payload.active, "boolean", "A session_state_changed's active isn't a boolean");
+    checkActivity(payload.activity);
   },
   command_accepted: (payload) => checkString(payload.command_id, "command_accepted", "command_id"),
   command_refused: (payload) => checkString(payload.command_id, "command_refused", "command_id"),
@@ -126,11 +141,7 @@ const PAYLOAD_CHECKS: Readonly<Partial<Record<EventType, PayloadCheck>>> = {
 
 /** Check the catalog `payload` lists its workspaces as the app reads them. */
 function checkCatalog(payload: Record<string, unknown>): void {
-  const workspaces = payload.workspaces;
-  if (!Array.isArray(workspaces)) {
-    throw new EventUnreadable("The catalog's workspaces aren't a list");
-  }
-  for (const workspace of workspaces) {
+  for (const workspace of readList(payload.workspaces, "The catalog's workspaces aren't a list")) {
     checkWorkspace(readObject(workspace, "A catalog workspace isn't an object"));
   }
 }
@@ -142,6 +153,41 @@ function checkWorkspace(workspace: Record<string, unknown>): void {
   checkOptional(workspace.path ?? undefined, "string", "A catalog workspace's path isn't a string");
   checkOptional(workspace.read_only, "boolean", "A catalog workspace's read_only isn't a boolean");
   checkOptional(workspace.managed, "boolean", "A catalog workspace's managed isn't a boolean");
+  for (const session of readList(
+    workspace.sessions,
+    "A catalog workspace's sessions aren't a list",
+  )) {
+    checkSession(readObject(session, "A catalog session isn't an object"));
+  }
+}
+
+/** Check the catalog's `session` summary holds the fields the app shows. */
+function checkSession(session: Record<string, unknown>): void {
+  checkString(session.id, "catalog session", "id");
+  checkString(session.name, "catalog session", "name");
+  checkOptional(session.active, "boolean", "A catalog session's active isn't a boolean");
+  checkOptional(session.state, "string", "A catalog session's state isn't a string");
+  checkActivity(session.activity);
+}
+
+/** Check `activity`, if given, lists what's in progress as the app reads it. */
+function checkActivity(activity: unknown): void {
+  if (activity === undefined) {
+    return;
+  }
+  for (const each of readList(activity, "An activity isn't a list")) {
+    const entry = readObject(each, "An activity entry isn't an object");
+    checkString(entry.kind, "activity entry", "kind");
+    checkOptional(entry.position ?? undefined, "number", "An activity's position isn't a number");
+  }
+}
+
+/** `value` as a list; throws `EventUnreadable` with `message` if it isn't one. */
+function readList(value: unknown, message: string): unknown[] {
+  if (!Array.isArray(value)) {
+    throw new EventUnreadable(message);
+  }
+  return value;
 }
 
 /** Check `value`, the `field` of a `what`, is a string; throws `EventUnreadable` if it isn't. */
@@ -155,7 +201,11 @@ function checkString(value: unknown, what: string, field: string): void {
  * Check `value` is absent or of the type `kind`; throws `EventUnreadable` with `message` if it
  * isn't.
  */
-function checkOptional(value: unknown, kind: "string" | "boolean", message: string): void {
+function checkOptional(
+  value: unknown,
+  kind: "string" | "boolean" | "number",
+  message: string,
+): void {
   if (value !== undefined && typeof value !== kind) {
     throw new EventUnreadable(message);
   }

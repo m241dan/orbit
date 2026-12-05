@@ -18,16 +18,19 @@ lives in `web/`, with its own `package.json` and `package-lock.json`. It is Type
 mode (`noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` too), React 19 bundled by Vite,
 tested by Vitest with Testing Library under jsdom, and linted and formatted by Biome (2-space
 indent, lines of at most 100, cognitive complexity at most 6). Every dependency is pinned exactly.
-For now it connects to the control plane and lists the served workspaces (see
-[Connecting the web app](../web/connection.md)).
+For now it connects to the control plane, lists the served workspaces, and attaches to one picked
+in the workspace picker (see [Connecting the web app](../web/connection.md) and
+[The web app's workspace picker](../web/pickers.md)).
 
 ## Where the code types live
 
 The code types are those of the `application` skill (see [Code types](code-types.md)), in
 `web/src`:
 
-- **Domain**: `src/state/` and other pure modules, such as the protocol types in `src/protocol/`.
-- **Application**: the link to the control plane in `src/link/`, and the controllers.
+- **Domain**: `src/state/`, `src/view/`, which holds the presentation rules ported from
+  `orbit.tui.view`, and other pure modules, such as the protocol types in `src/protocol/`.
+- **Application**: the link to the control plane in `src/link/`, and the controllers in
+  `src/control/`, such as the `CommandDesk` every command goes through.
 - **External**: the React components in `src/ui/` (with the page frame in `src/app/`), and the
   browser's WebSocket.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.

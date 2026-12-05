@@ -1,0 +1,71 @@
+/** Where the app is: the workspace it's on and the session it views. */
+
+import type { Snapshot } from "../protocol";
+import {
+  attachActive,
+  NOWHERE,
+  placeAttaching,
+  placeRefused,
+  placeServed,
+  placeViewing,
+  viewedName,
+} from "./place";
+
+const ATTACH = { type: "attach" as const, workspace: "w2", session: "s2" };
+
+function snapshotOf(id: string, name: string): Snapshot {
+  return { session: { id, name } } as Snapshot;
+}
+
+const SERVED = [
+  { id: "w1", sessions: [{ id: "s1", name: "one" }] },
+  { id: "w2", sessions: [{ id: "s2", name: "renamed" }] },
+];
+
+test("a snapshot answering the Attach sent puts the app on its workspace and session", () => {
+  const place = placeViewing(placeAttaching(NOWHERE, ATTACH), snapshotOf("s2", "two"), null);
+
+  expect(place).toEqual({ workspace: "w2", session: "s2", sessionName: "two", attaching: null });
+});
+
+test("a snapshot's envelope's workspace comes before the Attach's", () => {
+  const place = placeViewing(placeAttaching(NOWHERE, ATTACH), snapshotOf("s2", "two"), "w9");
+
+  expect(place.workspace).toBe("w9");
+});
+
+test("a snapshot with nothing sent keeps the workspace the app is on", () => {
+  const on = { ...NOWHERE, workspace: "w1", session: "s1" };
+
+  expect(placeViewing(on, snapshotOf("s3", "three"), null).workspace).toBe("w1");
+});
+
+test("a refused Attach leaves the app where it was", () => {
+  expect(placeRefused(placeAttaching(NOWHERE, ATTACH))).toEqual(NOWHERE);
+});
+
+test("the app leaves the workspace it's on once the catalog doesn't list it", () => {
+  const on = { workspace: "w3", session: "s3", sessionName: "three", attaching: ATTACH };
+
+  expect(placeServed(on, SERVED)).toEqual({ ...NOWHERE, attaching: ATTACH });
+  expect(placeServed({ ...on, workspace: "w1" }, SERVED).workspace).toBe("w1");
+  expect(placeServed(NOWHERE, SERVED)).toBe(NOWHERE);
+});
+
+test("the session viewed is named as the catalog names it, else as its snapshot did", () => {
+  const on = { ...NOWHERE, workspace: "w2", session: "s2", sessionName: "two" };
+
+  expect(viewedName(on, SERVED)).toBe("renamed");
+  expect(viewedName(on, [])).toBe("two");
+});
+
+test("attaching to a workspace's active session names it; none without one", () => {
+  const sessions = [{ id: "s1" }, { id: "s2", active: true }];
+
+  expect(attachActive({ id: "w1", sessions })).toEqual({
+    type: "attach",
+    workspace: "w1",
+    session: "s2",
+  });
+  expect(attachActive({ id: "w1", sessions: [{ id: "s1", active: false }] })).toBeNull();
+});

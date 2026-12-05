@@ -95,3 +95,38 @@ button:focus {
   border-color: var(--accent);
   outline: none;
 }
+
+.rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.row {
+  width: 100%;
+  text-align: left;
+  border-color: transparent;
+}
+
+.row.highlighted {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.note {
+  color: var(--accent);
+}
+
+.hint {
+  color: var(--muted);
+}
+
+.conversation {
+  flex: 1;
+  border: 1px solid var(--muted);
+  padding: 0 1rem;
+}
+
+.conversation h2 {
+  font-size: 1rem;
+}

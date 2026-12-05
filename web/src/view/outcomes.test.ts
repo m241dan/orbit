@@ -1,0 +1,39 @@
+/** What awaits the outcomes of the commands sent. */
+
+import { awaiting, NO_OUTCOMES, settled } from "./outcomes";
+
+test("settling a command gives what awaited it, once", () => {
+  const awaited = { supersedes: false };
+  const outcomes = awaiting(NO_OUTCOMES, "c1", "attach", awaited);
+
+  const [rest, found] = settled(outcomes, "c1");
+
+  expect(found).toBe(awaited);
+  expect(settled(rest, "c1")[1]).toBeNull();
+});
+
+test("a superseding command takes the place of the earlier one of its kind", () => {
+  const outcomes = awaiting(
+    awaiting(NO_OUTCOMES, "c1", "attach", { supersedes: true }),
+    "c2",
+    "attach",
+    { supersedes: true },
+  );
+
+  expect([...outcomes.keys()]).toEqual(["c2"]);
+});
+
+test.each([
+  ["of another kind", "watch", true, true],
+  ["not superseding", "attach", true, false],
+  ["after one not superseding", "attach", false, true],
+])("a command %s keeps the earlier one awaited", (_, kind, first, second) => {
+  const outcomes = awaiting(
+    awaiting(NO_OUTCOMES, "c1", "attach", { supersedes: first }),
+    "c2",
+    kind,
+    { supersedes: second },
+  );
+
+  expect([...outcomes.keys()]).toEqual(["c1", "c2"]);
+});

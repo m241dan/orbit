@@ -1,4 +1,7 @@
 export type {
+  Activity,
+  AgentRef,
+  AgentsChanged,
   Attach,
   Catalog,
   CommandAccepted,
@@ -6,6 +9,8 @@ export type {
   CommandRefused,
   EventEnvelope,
   Hello,
+  SessionStateChanged,
+  SessionSummary,
   Snapshot,
   Watch,
   Welcome,

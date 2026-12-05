@@ -214,7 +214,7 @@ test("after a Snapshot of another session, reconnecting attaches to the one it s
   sockets.last.open();
   link.send(ATTACH);
   sockets.last.receive(event(5, { type: "command_accepted", command_id: "a1" }));
-  sockets.last.receive(event(6, { type: "snapshot", session: { id: "s2" } }, "w"));
+  sockets.last.receive(event(6, { type: "snapshot", session: { id: "s2", name: "two" } }, "w"));
 
   sockets.last.closeWith(1006);
   clock.runNext();
@@ -231,9 +231,9 @@ test("a Snapshot naming no workspace is taken as the attached one's", () => {
   link.send(HELLO);
   sockets.last.open();
   link.send(ATTACH);
-  sockets.last.receive(event(6, { type: "snapshot", session: { id: "s1" } }));
+  sockets.last.receive(event(6, { type: "snapshot", session: { id: "s1", name: "one" } }));
   sockets.last.receive(event(7, { type: "command_accepted", command_id: "a1" }));
-  sockets.last.receive(event(8, { type: "snapshot", session: { id: "s3" } }));
+  sockets.last.receive(event(8, { type: "snapshot", session: { id: "s3", name: "s3" } }));
 
   sockets.last.closeWith(1006);
   clock.runNext();
@@ -250,7 +250,7 @@ test("a Snapshot before the Attach is answered and of another session keeps it p
   link.send(HELLO);
   sockets.last.open();
   link.send(ATTACH);
-  sockets.last.receive(event(6, { type: "snapshot", session: { id: "s9" } }, "w"));
+  sockets.last.receive(event(6, { type: "snapshot", session: { id: "s9", name: "s9" } }, "w"));
 
   sockets.last.closeWith(1006);
   clock.runNext();
@@ -284,7 +284,7 @@ function attachedThenAttaching() {
   sockets.last.open();
   link.send(ATTACH);
   sockets.last.receive(event(1, { type: "command_accepted", command_id: "a1" }));
-  sockets.last.receive(event(2, { type: "snapshot", session: { id: "s1" } }, "w"));
+  sockets.last.receive(event(2, { type: "snapshot", session: { id: "s1", name: "one" } }, "w"));
   link.send(ATTACH_S2);
   return linkedFakes;
 }
@@ -331,7 +331,7 @@ test("answers and Snapshots before any Attach change nothing", () => {
   link.send(HELLO);
   sockets.last.open();
   sockets.last.receive(event(1, { type: "command_accepted", command_id: "h1" }));
-  sockets.last.receive(event(2, { type: "snapshot", session: { id: "s1" } }, "w"));
+  sockets.last.receive(event(2, { type: "snapshot", session: { id: "s1", name: "one" } }, "w"));
   link.send(ATTACH);
 
   sockets.last.closeWith(1006);
