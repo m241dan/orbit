@@ -42,7 +42,8 @@ sessions, and if the store fails to record that it's removed, it stays served. A
 serve` later serves those added, not those removed. A local `orbit
 chat` works on its own repository alone and refuses both.
 
-It takes the backend flags `chat` has (`--model`, `--tools`, `--runtime`,
+It takes the backend flags `chat` has (`--model`, `--tools`, `--web` (see [Workspace levels and web
+access](../runtimes/workspace-levels.md)), `--runtime`,
 `--worktree`, `--review`, `--usage`, `--profile`, which writes `serve.prof` and
 `serve-blocked.log`), which apply to every workspace it serves, each reading its own
 `.orbit/config.toml`, `--state-dir` and `--config-dir`, and:

@@ -27,7 +27,8 @@ no way to turn either check off. A CA file that can't be read stops it with stat
 the token in `token` in the config directory, or in the file `--token-file <path>` names; a token
 file that can't be read stops it with status 2. To a server serving mTLS it shows the client
 certificate `--cert <path>` and `--key <path>` give instead (see [Client certificates](client-certificates.md)). The backend flags
-(`--model`, `--tools`, `--runtime`, `--worktree`, `--review`, `--usage`, `--profile`)
+(`--model`, `--tools`, `--web` (see [Workspace levels and web access](../runtimes/workspace-levels.md)),
+`--runtime`, `--worktree`, `--review`, `--usage`, `--profile`)
 configure the control plane, so with `--connect` they stop it with status 2: give them to
 `orbit serve`.
 So does `--state-dir`, which says where a control plane run here keeps its state, and so finds
