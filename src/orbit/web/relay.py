@@ -29,6 +29,9 @@ from orbit.web.closes import (
     UNREACHABLE_REASON,
 )
 from orbit.web.rules import (
+    CONTENT_SECURITY_POLICY,
+    CONTENT_TYPE_OPTIONS,
+    FRAME_OPTIONS,
     cut_reason,
     find_asset,
     is_host_accepted,
@@ -212,11 +215,20 @@ def _answer_status(status: HTTPStatus) -> Response:
 
 
 def _build_response(status: HTTPStatus, body: bytes, headers: list[tuple[str, str]]) -> Response:
-    """An answer with ``status``, ``body`` and ``headers``, and the body's length."""
+    """An answer with ``status``, ``body`` and ``headers``, the body's length, and the headers
+    that keep other pages from framing it."""
     return Response(
         status.value,
         status.phrase,
-        Headers([*headers, ("Content-Length", str(len(body)))]),
+        Headers(
+            [
+                *headers,
+                ("Content-Length", str(len(body))),
+                ("X-Frame-Options", FRAME_OPTIONS),
+                ("Content-Security-Policy", CONTENT_SECURITY_POLICY),
+                ("X-Content-Type-Options", CONTENT_TYPE_OPTIONS),
+            ]
+        ),
         body,
     )
 

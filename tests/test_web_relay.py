@@ -307,6 +307,34 @@ async def test_the_config_names_the_control_plane_and_the_version() -> None:
     assert answer.headers["content-type"] == "application/json"
 
 
+FRAMING_HEADERS = {
+    "x-frame-options": "DENY",
+    "content-security-policy": "frame-ancestors 'none'",
+    "x-content-type-options": "nosniff",
+}
+
+
+def framing_headers_of(answer: Answer) -> dict[str, str]:
+    """The headers of ``answer`` that keep other pages from framing it."""
+    return {name: answer.headers[name] for name in FRAMING_HEADERS if name in answer.headers}
+
+
+@pytest.mark.parametrize(
+    "path", ["/", "/assets/app-abc.js", "/healthz", "/config.json", "/missing.js"]
+)
+async def test_every_answer_refuses_framing_and_sniffing(tmp_path: Path, path: str) -> None:
+    async with relay(unreachable, write_assets(tmp_path)) as url:
+        answer = await get(url, path)
+    assert framing_headers_of(answer) == FRAMING_HEADERS
+
+
+async def test_a_forbidden_host_is_answered_refusing_framing(tmp_path: Path) -> None:
+    async with relay(unreachable, write_assets(tmp_path)) as url:
+        answer = await get(url, "/", "evil.example:8433")
+    assert answer.status == 403
+    assert framing_headers_of(answer) == FRAMING_HEADERS
+
+
 # Listening.
 
 

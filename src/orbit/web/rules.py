@@ -13,6 +13,17 @@ IMMUTABLE_CACHE = "max-age=31536000, immutable"
 NO_CACHE = "no-cache"
 """How a browser keeps every other file: asking again before each use."""
 
+FRAME_OPTIONS = "DENY"
+"""The ``X-Frame-Options`` on every answer: no page may frame the relay's, so none can overlay
+it to trick clicks that drive orbit."""
+
+CONTENT_SECURITY_POLICY = "frame-ancestors 'none'"
+"""The ``Content-Security-Policy`` on every answer: the same refusal of framing, for browsers
+that read it in place of ``X-Frame-Options``."""
+
+CONTENT_TYPE_OPTIONS = "nosniff"
+"""The ``X-Content-Type-Options`` on every answer: browsers take each ``Content-Type`` as given."""
+
 CLOSE_REASON_LIMIT = 123
 """The most bytes, in UTF-8, a WebSocket close frame's reason may hold."""
 

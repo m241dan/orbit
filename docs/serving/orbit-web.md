@@ -66,6 +66,11 @@ port) or a name given with `--allow-host`; any other gets HTTP 403. A WebSocket 
 carry an `Origin` of exactly its `Host`'s host and port, over HTTP or HTTPS, else HTTP 403, so no
 other web page the browser opens can drive orbit through it, DNS rebinding included.
 
+Every HTTP answer, a 403 or 404 too, carries `X-Frame-Options: DENY` and
+`Content-Security-Policy: frame-ancestors 'none'`, so no other page can frame the app and overlay
+it to trick clicks that drive orbit, and `X-Content-Type-Options: nosniff`, so browsers take each
+`Content-Type` as given.
+
 ## No login
 
 The web app has no login. `--listen` may name any address, but beyond loopback anyone who can
