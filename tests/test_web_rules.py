@@ -1,23 +1,34 @@
 """The web relay's rules: the ``Host`` and ``Origin`` it answers, the files request paths name and
-how they're sent, what each request gets, and closing the browser."""
+how they're sent, what each request gets, and closing the browser after
+the upstream closed or when none could be opened."""
 
 import re
 
 import pytest
 
-from orbit.web.closes import UNREACHABLE_CLOSE, UNREACHABLE_REASON
+from orbit.web.closes import (
+    HANDSHAKE_REFUSED_CLOSE,
+    TOKEN_REFUSED_CLOSE,
+    UNREACHABLE_CLOSE,
+    UNREACHABLE_REASON,
+)
 from orbit.web.rules import (
     CLOSE_REASON_LIMIT,
     Asset,
     Config,
     Forbidden,
+    HandshakeRefusal,
     Health,
     MethodNotAllowed,
     NotFound,
+    Refusal,
     RequestDecision,
     RequestHeaders,
+    TokenRefusal,
+    Unreachable,
     Upgrade,
     choose_browser_close,
+    choose_refusal_close,
     cut_reason,
     decide_request,
     find_asset,
@@ -253,5 +264,31 @@ def test_the_browser_closes_as_the_upstream_did_or_as_unreachable(
 
 def test_a_long_upstream_reason_is_cut_to_the_close_frames_limit() -> None:
     _, reason = choose_browser_close((4001, "x" * 300))
+
+    assert len(reason.encode()) == CLOSE_REASON_LIMIT
+
+
+_LONG_REASON = "x" * 300
+_CUT_LONG_REASON = "x" * (CLOSE_REASON_LIMIT - len("…".encode())) + "…"
+
+
+@pytest.mark.parametrize(
+    ("refusal", "close"),
+    [
+        (TokenRefusal("token rejected"), (TOKEN_REFUSED_CLOSE, "token rejected")),
+        (TokenRefusal(_LONG_REASON), (TOKEN_REFUSED_CLOSE, _CUT_LONG_REASON)),
+        (HandshakeRefusal("tls refused"), (HANDSHAKE_REFUSED_CLOSE, "tls refused")),
+        (HandshakeRefusal(_LONG_REASON), (HANDSHAKE_REFUSED_CLOSE, _CUT_LONG_REASON)),
+        (Unreachable(), _UNREACHABLE),
+    ],
+)
+def test_a_refused_upstream_closes_the_browser_with_its_code_and_cut_message(
+    refusal: Refusal, close: tuple[int, str]
+) -> None:
+    assert choose_refusal_close(refusal) == close
+
+
+def test_a_cut_refusal_reason_fills_the_close_frames_limit() -> None:
+    _, reason = choose_refusal_close(TokenRefusal(_LONG_REASON))
 
     assert len(reason.encode()) == CLOSE_REASON_LIMIT

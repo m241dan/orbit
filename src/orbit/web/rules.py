@@ -1,11 +1,17 @@
 """The relay's rules: the address ``--listen`` names, which ``Host`` and ``Origin`` it answers,
 what each request gets, which file a request path names and how that file is sent, and how the
-browser's WebSocket is closed."""
+browser's WebSocket is closed, after the upstream closed or when none could be opened."""
 
 from dataclasses import dataclass
+from typing import assert_never
 from urllib.parse import unquote
 
-from orbit.web.closes import UNREACHABLE_CLOSE, UNREACHABLE_REASON
+from orbit.web.closes import (
+    HANDSHAKE_REFUSED_CLOSE,
+    TOKEN_REFUSED_CLOSE,
+    UNREACHABLE_CLOSE,
+    UNREACHABLE_REASON,
+)
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 """The host names the relay always answers, whatever the port."""
@@ -248,3 +254,41 @@ def choose_browser_close(received: tuple[int, str] | None) -> tuple[int, str]:
         return UNREACHABLE_CLOSE, UNREACHABLE_REASON
     code, reason = received
     return code, cut_reason(reason)
+
+
+@dataclass(frozen=True)
+class TokenRefusal:
+    """The control plane turned the token away, or the token file can't be read, as
+    ``message`` says."""
+
+    message: str
+
+
+@dataclass(frozen=True)
+class HandshakeRefusal:
+    """The connection can't be made safely as asked, as ``message`` says, with the fix."""
+
+    message: str
+
+
+@dataclass(frozen=True)
+class Unreachable:
+    """The control plane couldn't be reached."""
+
+
+Refusal = TokenRefusal | HandshakeRefusal | Unreachable
+"""Why no upstream could be opened for a browser."""
+
+
+def choose_refusal_close(refusal: Refusal) -> tuple[int, str]:
+    """The code and reason to close the browser with when no upstream could be opened, for
+    ``refusal``: its message cut to fit, or the fixed unreachable reason."""
+    match refusal:
+        case TokenRefusal(message):
+            return TOKEN_REFUSED_CLOSE, cut_reason(message)
+        case HandshakeRefusal(message):
+            return HANDSHAKE_REFUSED_CLOSE, cut_reason(message)
+        case Unreachable():
+            return UNREACHABLE_CLOSE, UNREACHABLE_REASON
+        case _:
+            assert_never(refusal)

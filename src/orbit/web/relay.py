@@ -23,12 +23,6 @@ from orbit.client import HandshakeRefused, TokenRejected, TokenUnreadable, messa
 from orbit.client.session import PING_INTERVAL
 from orbit.client.upgrade import open_connection
 from orbit.execution.cancelling import stop_all
-from orbit.web.closes import (
-    HANDSHAKE_REFUSED_CLOSE,
-    TOKEN_REFUSED_CLOSE,
-    UNREACHABLE_CLOSE,
-    UNREACHABLE_REASON,
-)
 from orbit.web.rules import (
     CONTENT_SECURITY_POLICY,
     CONTENT_TYPE_OPTIONS,
@@ -36,14 +30,17 @@ from orbit.web.rules import (
     Asset,
     Config,
     Forbidden,
+    HandshakeRefusal,
     Health,
     MethodNotAllowed,
     NotFound,
     RequestDecision,
     RequestHeaders,
+    TokenRefusal,
+    Unreachable,
     Upgrade,
     choose_browser_close,
-    cut_reason,
+    choose_refusal_close,
     decide_request,
     pick_cache_control,
     pick_content_type,
@@ -277,10 +274,10 @@ async def _open_upstream(
     try:
         upstream = await open_upstream(linked)
     except (TokenRejected, TokenUnreadable) as error:
-        return TOKEN_REFUSED_CLOSE, cut_reason(str(error))
+        return choose_refusal_close(TokenRefusal(str(error)))
     except HandshakeRefused as error:
-        return HANDSHAKE_REFUSED_CLOSE, cut_reason(str(error))
-    return (UNREACHABLE_CLOSE, UNREACHABLE_REASON) if upstream is None else upstream
+        return choose_refusal_close(HandshakeRefusal(str(error)))
+    return choose_refusal_close(Unreachable()) if upstream is None else upstream
 
 
 async def _carry_frames(browser: ServerConnection, upstream: ClientConnection) -> None:

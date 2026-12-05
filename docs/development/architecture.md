@@ -49,7 +49,9 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   which `relay` turns into its answer), `is_host_accepted`, `is_origin_accepted`, `find_asset`,
   `pick_cache_control`, `pick_content_type` (from a fixed table of the suffixes a Vite build
   holds, never the machine's mime tables), `choose_browser_close` (the upstream's close code and
-  cut reason, or 4502 when it sent no close frame it can pass on) and `cut_reason`; it imports
+  cut reason, or 4502 when it sent no close frame it can pass on), `choose_refusal_close` (the
+  code and cut reason for a `Refusal` — `TokenRefusal`, `HandshakeRefusal` or `Unreachable` —
+  that `relay` makes of `orbit.client`'s errors when no upstream opens) and `cut_reason`; it imports
   only `orbit.web.closes`, which imports nothing. It uses `orbit.client`, `orbit.protocol`,
   `orbit.execution` and websockets, and neither the backend nor the other frontends.
 - `orbit.tracing`: the tracing port, standard library only. `Telemetry` starts `Span`s, each a
