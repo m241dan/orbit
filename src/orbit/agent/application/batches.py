@@ -251,6 +251,14 @@ class Batches:
 
 
 @dataclass(frozen=True)
+class _SessionPlace:
+    """The place of a repository's batch session: its ``workspace_id`` and the ``session``'s id."""
+
+    workspace_id: str
+    session: str
+
+
+@dataclass(frozen=True)
 class _Ended:
     """Auto ended the goal of the session ``session`` of the workspace ``workspace_id``, as
     ``event`` says."""
@@ -435,10 +443,10 @@ class BatchRunner:
         :class:`StoreFailed` when the store can't keep it.
         """
         _, batch = await self._batches.change(name, stop_batch)
-        for workspace_id, session in self._list_sessions(batch):
-            await self._hosts.hold_auto(workspace_id, session)
+        for place in self._list_sessions(batch):
+            await self._hosts.hold_auto(place.workspace_id, place.session)
             if mode == "now":
-                await self._cancel(workspace_id, session)
+                await self._cancel(place.workspace_id, place.session)
         if mode == "now":
             await self._hub.cancel(name)
 
@@ -479,14 +487,14 @@ class BatchRunner:
             for workspace_id in added:
                 await driver.ask(RemoveWorkspace(workspace=workspace_id))
 
-    def _list_sessions(self, batch: BatchSummary) -> list[tuple[str, str]]:
+    def _list_sessions(self, batch: BatchSummary) -> list[_SessionPlace]:
         """The workspace and the batch session of each of ``batch``'s running repositories
         whose batch session is known."""
         keys = (
             (progress, RepoKey(batch=batch.name, entry=progress.repo)) for progress in batch.repos
         )
         return [
-            (progress.workspace_id, self._sessions[key])
+            _SessionPlace(workspace_id=progress.workspace_id, session=self._sessions[key])
             for progress, key in keys
             if progress.state == "running"
             and progress.workspace_id is not None

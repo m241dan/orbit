@@ -174,7 +174,7 @@ def _start_new(
 
 
 def _queue_new(
-    entries: Sequence[str], taken: Sequence[tuple[str, str]], facts: Mapping[str, PathFacts]
+    entries: Sequence[str], taken: Sequence[RepoKey], facts: Mapping[str, PathFacts]
 ) -> tuple[RepoProgress, ...]:
     """The repositories ``entries`` as they join a batch: each queued at its first stage, or failed
     if one of the ``taken`` entries already has it, as :func:`_find_holder` tells."""
@@ -214,7 +214,10 @@ def update_batch(
     _check_stages(batch, spec.stages)
     updated = drop_repeats(spec, facts)
     held = _hold_repos(batch, updated, starting)
-    taken = (*_list_taken_repos(others), *((repo.repo, batch.name) for repo in held))
+    taken = (
+        *_list_taken_repos(others),
+        *(RepoKey(batch=batch.name, entry=repo.repo) for repo in held),
+    )
     lacking = tuple(entry for entry in updated.repos if find_repo(batch, entry) is None)
     repos = (*held, *_queue_new(lacking, taken, facts))
     entries = tuple(repo.repo for repo in repos)
@@ -322,7 +325,9 @@ def list_held_paths(kept: Sequence[BatchSummary]) -> tuple[str, ...]:
     :func:`start_batch` needs to tell a repository they hold reached by another path."""
     return tuple(
         dict.fromkeys(
-            entry for entry, _ in _list_taken_repos(kept) if classify_entry(entry) == "path"
+            taken.entry
+            for taken in _list_taken_repos(kept)
+            if classify_entry(taken.entry) == "path"
         )
     )
 
@@ -689,11 +694,11 @@ def _check_spec(spec: BatchSpec, facts: Mapping[str, PathFacts]) -> None:
         raise Refused(INVALID, errors[0].message)
 
 
-def _list_taken_repos(kept: Sequence[BatchSummary]) -> tuple[tuple[str, str], ...]:
-    """The repository entries of the unfinished batches among ``kept``, each with the name of the
-    batch that lists it, in the order they're kept."""
+def _list_taken_repos(kept: Sequence[BatchSummary]) -> tuple[RepoKey, ...]:
+    """The repositories of the unfinished batches among ``kept``, each keyed by its entry and the
+    name of the batch that lists it, in the order they're kept."""
     return tuple(
-        (progress.repo, batch.name)
+        RepoKey(batch=batch.name, entry=progress.repo)
         for batch in kept
         if batch.state != "finished"
         for progress in batch.repos
@@ -701,11 +706,11 @@ def _list_taken_repos(kept: Sequence[BatchSummary]) -> tuple[tuple[str, str], ..
 
 
 def _find_holder(
-    entry: str, taken: Sequence[tuple[str, str]], facts: Mapping[str, PathFacts]
+    entry: str, taken: Sequence[RepoKey], facts: Mapping[str, PathFacts]
 ) -> str | None:
-    """The name of the first batch among the ``taken`` entries that has ``entry``, as
+    """The name of the first batch among the ``taken`` repositories that has ``entry``, as
     :func:`is_same_entry` tells, if any."""
-    return next((name for other, name in taken if is_same_entry(entry, other, facts)), None)
+    return next((other.batch for other in taken if is_same_entry(entry, other.entry, facts)), None)
 
 
 def _queue(entry: str, other: str | None) -> RepoProgress:

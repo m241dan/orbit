@@ -53,6 +53,14 @@ class HubPlace:
     session: str
 
 
+@dataclass(frozen=True)
+class HubTask:
+    """A task in a hub: the hub's ``workspace_id`` and the task's ``task_id``."""
+
+    workspace_id: str
+    task_id: str
+
+
 type _Reached = Literal["opened", "held"]
 """How far handing off got: the hub's batch session opened, or held back from it."""
 
@@ -120,7 +128,7 @@ class Hub:
         self._waiting: dict[str, str] = {}  # Batches waiting for their hub, by its workspace.
         self._jobs: KeyedJobs[str, _Reached] = KeyedJobs(self._end_job)
         self._freed: set[str] = set()  # Freed while their job was in flight, maybe left waiting.
-        self._unmerged: set[tuple[str, str]] = set()  # Hub tasks whose work isn't on the base.
+        self._unmerged: set[HubTask] = set()  # Hub tasks whose work isn't on the base.
         self._held: dict[HubPlace, frozenset[str]] = {}  # Hub tasks whose work waits to merge.
         self._unread: set[str] = set()  # Batches whose hub transcript couldn't be read.
 
@@ -165,7 +173,7 @@ class Hub:
         if not released:
             return
         workspace_id = place.workspace_id
-        unmerged = {task_id for each, task_id in self._unmerged if each == workspace_id}
+        unmerged = {each.task_id for each in self._unmerged if each.workspace_id == workspace_id}
         for name in self._list_at(place):
             change = partial(settle_released, released=released, unlanded=unmerged)
             await self._batches.update(name, change)
@@ -176,12 +184,12 @@ class Hub:
         on the base."""
         self._forget_merges(workspace_id, (merge.task_id,))
         if is_unmerged(merge):
-            self._unmerged.add((workspace_id, merge.task_id))
+            self._unmerged.add(HubTask(workspace_id=workspace_id, task_id=merge.task_id))
 
     def _forget_merges(self, workspace_id: str, task_ids: Collection[str]) -> None:
         """Forget the merges noted of the tasks ``task_ids`` in the hub served as
         ``workspace_id``."""
-        forgotten = {(workspace_id, task_id) for task_id in task_ids}
+        forgotten = {HubTask(workspace_id=workspace_id, task_id=task_id) for task_id in task_ids}
         self._unmerged -= forgotten
 
     def free(self, workspace_id: str) -> None:
@@ -359,7 +367,7 @@ class Hub:
         unlanded = (
             None
             if name in self._unread
-            else {task_id for each, task_id in self._unmerged if each == workspace_id}
+            else {each.task_id for each in self._unmerged if each.workspace_id == workspace_id}
         )
         waiting = self._held.get(place, frozenset())
         change = partial(settle_handoffs, tasks=tasks, unlanded=unlanded, waiting=waiting)
