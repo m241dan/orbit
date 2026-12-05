@@ -13,8 +13,8 @@ covers:
 # Storage failures
 
 When a write to the store fails, whether the event log, the session record (taking its lock on
-the first save included), the super review count, the record moves or the schedules' last-fired
-times, orbit halts the session instead of carrying on with work it can't record: the running
+the first save included), the super review count, the turns' usage, the record moves, the merge
+holds or the schedules' last-fired times, orbit halts the session instead of carrying on with work it can't record: the running
 agents, the planner's turn, the reviews, the startup check and the sets' runs are cancelled, and
 every command but quitting and "Try again" is refused with `storage_failed` and the same
 explanation. Nothing more is written to `orbit.db` until storage is resumed (see
@@ -43,7 +43,9 @@ explanation: `enter` is "Try again", which stays open until the halt lifts, then
 the explanation again if a write still fails; `j`/`k` (or the arrow keys) scroll it and `esc`
 closes it. While the session is halted, a line in red above the prompt says "Session stopped:
 event log failed; see the transcript" (or "session record failed" or "review count failed",
-whichever write failed), until the halt lifts.
+whichever write failed), until the halt lifts. The line names only those three writes; when
+another write failed, such as the turns' usage or the merge holds, it says "Session stopped:
+storage failed; see the transcript".
 
 Closed, the modal opens again, with the refusal's explanation, whenever a command is refused with
 `storage_failed`, such as `ctrl+r`; a session opened while halted opens it too. Quitting while the
