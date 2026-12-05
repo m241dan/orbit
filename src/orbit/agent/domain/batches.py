@@ -116,6 +116,14 @@ class RepoKey:
 
 
 @dataclass(frozen=True)
+class SessionPlace:
+    """The place of a session: its workspace's ``workspace_id`` and the ``session``'s id."""
+
+    workspace_id: str
+    session: str
+
+
+@dataclass(frozen=True)
 class StartedBatch:
     """The ``batch`` a start keeps and, if it updated the batch of its name, the ``update``
     counting what that did."""

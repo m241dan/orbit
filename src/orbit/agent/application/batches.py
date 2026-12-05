@@ -21,6 +21,7 @@ from orbit.agent.domain.batches import (
     Carry,
     Hold,
     RepoKey,
+    SessionPlace,
     can_free_waiting,
     check_batch_path,
     check_deletable,
@@ -248,14 +249,6 @@ class Batches:
         if there is one, with its symlinks followed."""
         if self._browsing is not None:
             await self._browsing.confined(path)
-
-
-@dataclass(frozen=True)
-class _SessionPlace:
-    """The place of a repository's batch session: its ``workspace_id`` and the ``session``'s id."""
-
-    workspace_id: str
-    session: str
 
 
 @dataclass(frozen=True)
@@ -487,14 +480,14 @@ class BatchRunner:
             for workspace_id in added:
                 await driver.ask(RemoveWorkspace(workspace=workspace_id))
 
-    def _list_sessions(self, batch: BatchSummary) -> list[_SessionPlace]:
+    def _list_sessions(self, batch: BatchSummary) -> list[SessionPlace]:
         """The workspace and the batch session of each of ``batch``'s running repositories
         whose batch session is known."""
         keys = (
             (progress, RepoKey(batch=batch.name, entry=progress.repo)) for progress in batch.repos
         )
         return [
-            _SessionPlace(workspace_id=progress.workspace_id, session=self._sessions[key])
+            SessionPlace(workspace_id=progress.workspace_id, session=self._sessions[key])
             for progress, key in keys
             if progress.state == "running"
             and progress.workspace_id is not None
