@@ -26,8 +26,10 @@ a role whose agents start only from triggers with a `tab` (see
 [A trigger's fields](../triggers/fields.md)), which with the shipped triggers leaves out **reviewer**, as
 only `merge-pass` and `super-merge-pass` queue its tasks; then one for each tab the triggers name,
 labelled by it, with the shipped ones **review**, which the lens reviews, their merge passes and
-the fix reviews share, and **super-review**, which the super review's lenses and its merge pass
-share; then one for each other conversational role the workspace you're on configures (see
+the fix reviews share, **super-review**, which the super review's lenses and its merge pass
+share, **knowledge-review**, which the knowledge review's and the knowledge sweep's
+`knowledge-reviewer` agents share, and **overview**, which the overview's `overview-writer` agents
+share (see [The project overview](project-overview.md)); then one for each other conversational role the workspace you're on configures (see
 [Conversational roles](../configuration/conversational-roles.md)),
 such as **architect**, pinned again as you move to another workspace; the task list tags each task
 with the lane its role runs in there.

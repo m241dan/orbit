@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [The conversation's tabs](tasks/tabs.md): the shipped triggers' tabs are listed in full, adding **knowledge-review**, shared by the knowledge review's and the knowledge sweep's agents, and **overview**, shared by the overview's agents. Behaviour is unchanged.
 - [Keys](tui/keys.md) and [What a role's agents may use](runtimes/role-tools.md): the keys list `tab`/`shift+tab`, the next and previous tab, and the depth picker's `auto`; the `overview-writer` is named among the roles with `shell`. Behaviour is unchanged.
 - [The command line](tui/commands.md): `orbit overview`, with `-C`, `--no-commit`, `--no-bundle` and `--convert-docs`, and `orbit batch`'s `init`, `check`, `start`, `status`, `stop`, `resume` and `delete` are listed, linking [orbit overview](tasks/overview-command.md), [Batch files](batches/batch-files.md) and [Running batches](batches/running-batches.md). Behaviour is unchanged.
 - [Storage failures](storage/storage-failures.md): the halting writes are listed in full, adding the turns' usage and the merge holds, and the status line by the prompt is said to name only the event log, the session record and the review count, saying "Session stopped: storage failed; see the transcript" for any other write. Behaviour is unchanged.
