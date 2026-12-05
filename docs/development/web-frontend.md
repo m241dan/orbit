@@ -47,7 +47,9 @@ every message the schema defines (`Hello`, `Welcome`, `Catalog`, `Snapshot`, `Co
 `EventEnvelope` and the rest) and `PROTOCOL_VERSION`, read from the schema's `x-protocol-version`,
 so neither can drift from the models; `exports.test.ts` holds that every `$defs` key of the schema
 is exported as an interface or a type, and that nothing else is but `ProtocolMessages` and
-`PROTOCOL_VERSION`. `src/protocol/index.ts` re-exports what the app uses. After
+`PROTOCOL_VERSION`. A test in `generate.test.ts` pins the whole text `generate` makes for a small
+schema, so the options it passes json-schema-to-typescript (no index signatures, double quotes)
+can't change unnoticed. `src/protocol/index.ts` re-exports what the app uses. After
 changing the protocol's models, regenerate the schema, then the types:
 
 ```sh

@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [The web app's code](development/web-frontend.md): `generate.test.ts` asserts the exact text `generate` returns for a small schema with a `const`, a `$ref` with a `default` and a nested titled object, so dropping `additionalProperties: false` or flipping `singleQuote` fails it. `generate.js` and `generated.ts` are unchanged.
 - [Connecting the web app](web/connection.md): `LinkSession`'s reconnect rules moved into `web/src/link/rules.ts`, pure functions of one immutable `LinkSessionState` returning the next state and the effects to carry out, with unions in place of paired flags (the last `Attach`'s answer is `unanswered`, `accepted` or `settled`); `LinkSession` only owns the socket, the timer and the watchers. Behaviour is unchanged.
 - [Connecting the web app](web/connection.md): `decodeEvent` checks the fields the app acts on in `Welcome`, `Catalog`, `Snapshot`, `CommandAccepted` and `CommandRefused`, and the envelope's `workspace`, so a malformed one, such as a `Catalog` whose workspaces aren't a list, ends the link with `An event can't be read: …` instead of throwing in the reducer and blanking the tab.
 - [Connecting the web app](web/connection.md): command ids are made from `crypto.getRandomValues` by `web/src/link/ids.ts` in place of `crypto.randomUUID`, which browsers leave undefined outside secure contexts, so a page opened over plain HTTP through `orbit web --allow-host` no longer goes blank.
