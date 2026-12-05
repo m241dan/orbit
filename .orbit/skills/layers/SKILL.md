@@ -7,9 +7,9 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
 
 | Type | Where it lives |
 |---|---|
-| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.headless.batch_status` (what `orbit batch status` says of the batches); `orbit.headless.batch_progress` (what `orbit batch` makes of the control plane's answers); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut marker has the shape of `orbit.agent.domain.storage._cut_text`'s, and since the contracts stop either importing the other, the two are kept in step by hand); `orbit.web.rules` (what each request to the web relay gets, from its `Host`, route, `Origin` and method, the file a request path names and how it's sent, and the code and reason a browser's WebSocket closes with); `orbit.protocol` (wire models) |
+| Domain | `orbit.agent.domain`; the plain functions in `orbit.tui.view` (presentation rules); `orbit.headless.overview_progress` (what `orbit overview` makes of events); `orbit.headless.overview_policy` (what `orbit overview` may do with its options); `orbit.headless.bundle_progress` (how `orbit overview` bootstraps the docs bundle); `orbit.headless.task_landing` (when a task `orbit overview` follows has settled); `orbit.headless.batch_status` (what `orbit batch status` says of the batches); `orbit.headless.batch_progress` (what `orbit batch` makes of the control plane's answers); `orbit.tracing.redaction` (what telemetry text may carry: redaction and cutting; its head-and-tail cut marker has the shape of `orbit.agent.domain.storage._cut_text`'s, and since the contracts stop either importing the other, the two are kept in step by hand); `orbit.web.rules` (what each request to the web relay gets, from its `Host`, route, `Origin` and method, the file a request path names and how it's sent, and the code and reason a browser's WebSocket closes with); `orbit.web.closes` (the web relay's close codes, a contract shared with the web app's `web/src/link/closes.ts`); `orbit.protocol` (wire models) |
 | Application | `orbit.agent.application`, with its ports and their exceptions in `application/ports.py`; the controllers in `orbit.tui.view`; the workflows in `orbit.headless`, with their `Connection` port |
-| External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` and `orbit.web.closes` (the web relay's server, its upstream opener and its close codes); the Textual widgets in `orbit.tui` |
+| External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` (the web relay's server and its upstream opener); the Textual widgets in `orbit.tui` |
 | Execution | `orbit.execution`: cancelling and shielding, `Background`, `SideBySide`, `TurnSlot`, `ThreadedSession`, `Slots` and its `Seat` (a capped first-come, first-served line), racing (`read_next_before`: the next item of an async iterator before a pending future settles) and sleeping (`sleep_for`, through a port tests replace). It imports no orbit package; a new generic helper goes here. |
 | Entry | `orbit.cli` and `orbit.__main__` |
 | Ports and tools | `orbit.tracing` (the tracing port, standard library only, with the Domain rules of `orbit.tracing.redaction` beside it) and `orbit.profiling` (wired in by the CLI) |
@@ -38,8 +38,9 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   `orbit.client`, `orbit.protocol`, `orbit.execution`, the standard library and websockets, and
   not `orbit.agent`, `orbit.tui`, `orbit.headless`, `orbit.cli`, telemetry, tracing, profiling,
   textual, rich or typer; only `orbit.cli` imports it. Its rules, `orbit.web.rules`, import no
-  orbit package but `orbit.web.closes`, which imports nothing, and do no I/O (no `os`,
-  `pathlib`, `json` or `mimetypes`).
+  orbit package but `orbit.web.closes`, and do no I/O (no `os`, `pathlib`, `json` or
+  `mimetypes`); `orbit.web.closes` has its own contract holding it to no orbit package and none
+  of those modules.
 
 A change that adds a package or an outside dependency adds its contract.
 

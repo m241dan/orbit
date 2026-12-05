@@ -189,7 +189,7 @@ source_modules = [
 forbidden_modules = ["orbit.web"]
 
 # The relay's rules are Domain: they do no I/O and import no orbit package but the close codes,
-# which, held here indirectly, stay as free of imports as the rules.
+# which have their own contract below.
 [[tool.importlinter.contracts]]
 name = "Web rules import no orbit package"
 type = "forbidden"
@@ -207,6 +207,35 @@ forbidden_modules = [
     "orbit.execution",
     "orbit.wording",
     "orbit.web.relay",
+    "websockets",
+    "asyncio",
+    "subprocess",
+    "os",
+    "pathlib",
+    "json",
+    "mimetypes",
+]
+
+# The relay's close codes are Domain, a wire contract shared with the web app's
+# web/src/link/closes.ts: plain constants that import no orbit package and do no I/O.
+[[tool.importlinter.contracts]]
+name = "Web close codes import no orbit package"
+type = "forbidden"
+source_modules = ["orbit.web.closes"]
+forbidden_modules = [
+    "orbit.agent",
+    "orbit.tui",
+    "orbit.headless",
+    "orbit.protocol",
+    "orbit.cli",
+    "orbit.client",
+    "orbit.telemetry",
+    "orbit.profiling",
+    "orbit.tracing",
+    "orbit.execution",
+    "orbit.wording",
+    "orbit.web.relay",
+    "orbit.web.rules",
     "websockets",
     "asyncio",
     "subprocess",

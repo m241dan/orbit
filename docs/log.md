@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [Code types](development/code-types.md): `orbit.web.closes`, the web relay's close codes shared with the web app, is filed under Domain rather than External, since Domain `orbit.web.rules` imports it, and has its own import contract holding it to no orbit package and no I/O. Behaviour is unchanged.
 - [Architecture](development/architecture.md): the web relay asks `orbit.web.rules`' `choose_refusal_close` for the close when no upstream opens, turning `orbit.client`'s errors into a `TokenRefusal`, `HandshakeRefusal` or `Unreachable` first. Behaviour is unchanged.
 - [Running orbit web](serving/orbit-web.md): `orbit chat` and `orbit web` check a joining before starting through one helper, `check_joining` in `orbit.cli.joining`, so both refuse plaintext beyond loopback, an unreadable token, CA or client certificate with the same message and status 2; `orbit chat` now refuses plaintext beyond loopback before reading the token, as `orbit web` did.
 - [Running orbit web](serving/orbit-web.md) and [TLS and connection errors](serving/connection-errors.md): `orbit web` and `orbit overview` no longer advise passing `--local`, which neither takes, when the orbit serve running here refuses the token; they name the token file and say to give it the token orbit serve uses. `orbit chat` still offers `--local`.
