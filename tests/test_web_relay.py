@@ -24,7 +24,7 @@ from orbit.web.closes import (
     UNREACHABLE_REASON,
 )
 from orbit.web.relay import UpstreamOpener, WebConfig, open_upstream_for, serve_web
-from orbit.web.rules import CLOSE_REASON_LIMIT
+from orbit.web.rules import CLOSE_REASON_LIMIT, cut_reason
 from tests.waiting import eventually
 
 TOKEN = "s3cret-token"
@@ -496,6 +496,24 @@ async def test_a_refused_token_closes_the_browser_naming_the_token_file(
     assert reason is not None
     assert "It came from token:" in reason
     assert messages.TOKEN_REFUSED.format(path=token_file).startswith(reason.removesuffix("…"))
+
+
+async def test_a_refused_tokens_reason_is_its_message_cut_to_a_close_frame(
+    tmp_path: Path,
+) -> None:
+    token_file = token_file_in(tmp_path)
+    async with (
+        plane(status=UNAUTHORIZED) as stand_in,
+        relay(open_upstream_for(stand_in.url, token_file, None)) as url,
+        browser(url) as websocket,
+    ):
+        code, reason = await closing_of(websocket)
+    message = messages.TOKEN_REFUSED.format(path=token_file)
+    assert code == TOKEN_REFUSED_CLOSE
+    assert reason is not None
+    assert reason == cut_reason(message)
+    assert len(reason.encode()) <= CLOSE_REASON_LIMIT
+    assert reason.startswith(message.split(". ")[0])
 
 
 async def test_an_unreadable_token_file_closes_the_browser_as_refused(tmp_path: Path) -> None:

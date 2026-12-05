@@ -75,11 +75,15 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
 10. Upstream failures close the browser's WebSocket with the relay's own codes, written once in
     `orbit.web.closes` and mirrored in `web/src/link/closes.ts`, held equal by a test:
     `TOKEN_REFUSED_CLOSE = 4401` (the control plane turned the token away, or it can't be read;
-    the reason is the message `orbit chat` shows), `HANDSHAKE_REFUSED_CLOSE = 4403` (the
-    connection can't be made safely; the reason is the message from `orbit.client`), and
+    the reason is the message `orbit chat` shows, cut to fit a close frame), `HANDSHAKE_REFUSED_CLOSE
+    = 4403` (the connection can't be made safely; the reason is the message from `orbit.client`,
+    cut to fit a close frame), and
     `UNREACHABLE_CLOSE = 4502` (the control plane couldn't be reached, or the upstream closed with
     no close frame; reason `control plane unreachable`). An upstream close frame is passed to the
-    browser with its code and reason as they were.
+    browser with its code and reason as they were. A close frame's reason holds at most 123
+    bytes, and most token and handshake messages are longer once their path or URL is filled in,
+    so every reason is cut to fit, ending in `…`: the browser gets the opening sentence and often
+    loses the fix (over the full message, which a close frame can't carry).
 11. The browser says it has connected before with `/ws?linked=1`, which the relay passes to
     `orbit.client`'s `open_connection(linked=...)`, so a server closing before answering is taken
     as a TLS problem only before the first connection, as `orbit chat` takes it.
@@ -110,7 +114,10 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
     watched nothing; "Reconnecting to <url>…" by the prompt; commands refused with "Not
     connected" meanwhile; after two minutes the modal "Lost the control plane at <url>" with "Keep
     trying" and "Disconnect"; on 1001 "The control plane stopped" at once, "Keep trying"
-    preselected; on 4401, 4403, 1000 or 1009 no retry, a modal with the reason. "Disconnect"
+    preselected; on 4401, 4403, 1000 or 1009 no retry, a modal with the reason. Since the
+    reason of 4401 and 4403 is cut (decision 10), the modal shows the app's own fixed advice
+    beside it: for 4401, check the token file `orbit web` reads; for 4403, check the URL and the
+    TLS options given to `orbit web`. "Disconnect"
     closes the link and shows a page with a "Reconnect" button, in place of the TUI's "Quit".
 18. Each browser tab is a connection of its own, as each chat is.
 19. Built assets go to `src/orbit/web/assets/` (git-ignored); `orbit web` with no built assets
