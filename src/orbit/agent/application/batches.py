@@ -25,7 +25,6 @@ from orbit.agent.domain.batches import (
     check_deletable,
     choose_carry,
     choose_opening,
-    drop_batch,
     end_handing_off,
     fail_start,
     find_add_failure,
@@ -57,7 +56,6 @@ from orbit.agent.domain.batches import (
     pick_noted,
     pick_starts,
     pick_waiting,
-    put_batch,
     refuse_opening,
     restart_batch,
     resume_batch,
@@ -77,7 +75,8 @@ from orbit.protocol import (
     AddWorkspace,
     Attach,
     AutoEnded,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     BatchStopMode,
     CancelTurn,
     CommandRefused,
@@ -97,6 +96,8 @@ from orbit.protocol.batches import (
     RepoProgress,
     StageSpec,
     classify_entry,
+    drop_batch,
+    put_batch,
 )
 from orbit.tracing import AttributeKey, Attributes, SpanHandle, SpanName, Telemetry, no_span
 
@@ -110,10 +111,10 @@ type _Key = tuple[str, str]
 
 class Batches:
     """The batches kept in ``store``, read from it once first asked for, each change told with
-    ``changed`` as a ``BatchesChanged`` holding them all, followed by a ``BatchFinished`` each
-    time a change makes a batch ``finished``; the paths a batch names are confined
-    by ``browsing``, if given, and read by ``workspaces``. One is started at a time, as each
-    reads the others across the store's awaits."""
+    ``changed`` as a ``BatchChanged`` holding the batch changed alone, or a ``BatchDeleted``,
+    followed by a ``BatchFinished`` each time a change makes a batch ``finished``; the paths a
+    batch names are confined by ``browsing``, if given, and read by ``workspaces``. One is
+    started at a time, as each reads the others across the store's awaits."""
 
     def __init__(
         self,
@@ -143,7 +144,7 @@ class Batches:
     ) -> BatchUpdate | None:
         """Keep the batch ``spec`` starts, or the one of its name updated, its repositories
         whose entries ``starting`` gives for its name taken as started, as :func:`start_batch`
-        says, given what's at the paths it names, then tell every batch: what the update did,
+        says, given what's at the paths it names, then tell the batch kept: what the update did,
         as :func:`start_batch` counts it, or none for a batch started anew. ``starting`` is
         asked last, once the batch kept can't change, as a repository may be started meanwhile.
 
@@ -161,7 +162,7 @@ class Batches:
             return started.update
 
     async def update(self, name: str, change: Callable[[BatchSummary], BatchSummary]) -> None:
-        """Keep the batch ``name`` as ``change`` makes it of the one kept, and tell every batch,
+        """Keep the batch ``name`` as ``change`` makes it of the one kept, and tell it,
         unless it's unchanged; nothing if there's no batch ``name``. Raises
         :class:`StoreFailed` when the store can't read or keep it, keeping it unchanged."""
         async with self._changing:
@@ -186,7 +187,7 @@ class Batches:
             return batch, changed
 
     async def delete(self, name: str) -> BatchSummary:
-        """Forget the batch ``name``, and tell every batch left: the batch it was. Raises
+        """Forget the batch ``name``, and tell that it's gone: the batch it was. Raises
         :class:`Refused`, coded ``unknown`` if there's no batch ``name`` and ``busy`` while it's
         running, as :func:`check_deletable` says, and :class:`StoreFailed` when the store can't
         read or delete it, keeping it."""
@@ -194,19 +195,17 @@ class Batches:
             batch = find_batch_named(await self.list_batches(), name)
             check_deletable(batch)
             await self._store.delete_batch(name)
-            kept = drop_batch(await self.list_batches(), name)
-            self._kept = kept
-            self._changed(BatchesChanged(batches=kept))
+            self._kept = drop_batch(await self.list_batches(), name)
+            self._changed(BatchDeleted(name=name))
             return batch
 
     async def _keep(self, batch: BatchSummary) -> None:
-        """Save ``batch``, in place of the one of its name if any, and tell every batch, and
-        then that ``batch`` finished, if keeping it finished it, as :func:`find_finish` says."""
+        """Save ``batch``, in place of the one of its name if any, and tell it, and then that
+        ``batch`` finished, if keeping it finished it, as :func:`find_finish` says."""
         await self._store.save_batch(batch)
         before = await self.list_batches()
-        kept = put_batch(before, batch)
-        self._kept = kept
-        self._changed(BatchesChanged(batches=kept))
+        self._kept = put_batch(before, batch)
+        self._changed(BatchChanged(batch=batch))
         finish = find_finish(before, batch)
         if finish is not None:
             self._changed(finish)

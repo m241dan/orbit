@@ -5,6 +5,8 @@ from textual.app import App
 from orbit.protocol import (
     AgentEntry,
     Attach,
+    BatchChanged,
+    BatchDeleted,
     Catalog,
     SessionStateChanged,
     SessionSummary,
@@ -17,6 +19,7 @@ from orbit.tui.view.place import Place
 from orbit.tui.view.session_picker import SessionChange, SessionChoice
 from orbit.tui.view.workspace_list import Served, WorkspaceList
 from orbit.tui.workspaces import WorkspacesHost
+from tests.batch_fakes import progress, summary
 
 NOW = SessionSummary(id="now", name="today", current=True, active=True, viewers=1)
 OLD = SessionSummary(id="old", name="auth rework")
@@ -38,6 +41,9 @@ TWO = Catalog(
     triggers=(),
     lanes=(),
 )
+FIRST = summary("first", progress("/code/one"))
+SECOND = summary("second", progress("/code/two"))
+KEEPING = TWO.model_copy(update={"batches": (FIRST, SECOND)})
 
 
 def test_it_lists_nothing_before_a_catalog() -> None:
@@ -119,3 +125,33 @@ def test_both_hosts_report_the_state_the_one_holder_notes() -> None:
     assert workspaces.workspaces[0].sessions[0].state == "running"
     assert workspaces.workspaces is state.workspaces
     assert sessions.sessions == state.sessions("w1")
+
+
+def test_a_catalog_lists_every_batch_it_carries_in_its_order() -> None:
+    state = CatalogState()
+    state.follow(KEEPING)
+    assert state.batches == (FIRST, SECOND)
+
+
+def test_a_new_batch_changed_goes_after_those_kept() -> None:
+    state = CatalogState()
+    state.follow(KEEPING)
+    third = summary("third", progress("/code/three"))
+    state.follow_batches(BatchChanged(batch=third))
+    assert state.batches == (FIRST, SECOND, third)
+
+
+def test_a_batch_changed_replaces_the_one_of_its_name_in_place() -> None:
+    state = CatalogState()
+    state.follow(KEEPING)
+    stopped = FIRST.model_copy(update={"state": "stopped"})
+    state.follow_batches(BatchChanged(batch=stopped))
+    assert state.batches == (stopped, SECOND)
+
+
+def test_a_batch_deleted_goes_and_the_others_keep_their_order() -> None:
+    state = CatalogState()
+    third = summary("third", progress("/code/three"))
+    state.follow(TWO.model_copy(update={"batches": (FIRST, SECOND, third)}))
+    state.follow_batches(BatchDeleted(name="second"))
+    assert state.batches == (FIRST, third)

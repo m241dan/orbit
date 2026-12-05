@@ -38,3 +38,7 @@ the next major `PROTOCOL_VERSION`. There are none: version 2 removed `OpenSessio
 `ListSessions` and `SessionsListed`, which version 1 deprecated, along with the `"default"`
 workspace id; `Attach` and `ActivateSession` replace `OpenSession`, and the `Catalog` and
 `SessionStateChanged` say what `SessionsListed` did.
+
+Version 4 removed `BatchesChanged`, which carried every batch kept whenever one changed; one
+`BatchChanged` per change, carrying that batch alone, and `BatchDeleted` replace it (see
+[Batches on the wire](batches.md)).

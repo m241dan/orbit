@@ -23,7 +23,8 @@ from orbit.headless.batch_run import (
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     CommandAccepted,
     CommandRefused,
     Event,
@@ -151,8 +152,8 @@ async def test_an_event_that_cant_be_read_ends_the_reading() -> None:
     assert await read_batches(Garbled(), None, CLIENT) == Failed(CLOSED)
 
 
-def changed(*batches: BatchSummary) -> BatchesChanged:
-    return BatchesChanged(batches=batches)
+def changed(batch: BatchSummary) -> BatchChanged:
+    return BatchChanged(batch=batch)
 
 
 RUNNING = summary("bug-sweep", progress("/code/one", "running"))
@@ -277,7 +278,7 @@ async def test_a_batch_finished_already_is_said_finished_at_once() -> None:
 
 async def test_a_batch_unknown_or_gone_cant_be_followed() -> None:
     def greet_then_gone(command_id: str) -> Sequence[Event]:
-        return (*greeting_with_batches(command_id), changed())
+        return (*greeting_with_batches(command_id), BatchDeleted(name="bug-sweep"))
 
     connection = FakeConnection({Hello: greet_then_gone})
     gone = await read_and_follow(connection, None, CLIENT, "bug-sweep", list[str]().append)
@@ -307,7 +308,8 @@ async def test_a_batch_finished_as_it_starts_and_followed_is_said_finished_at_on
 
     def change_then_accept(command_id: str) -> Sequence[Event]:
         return (
-            changed(other, RUNNING),
+            changed(other),
+            changed(RUNNING),
             changed(finished_at_start),
             changed(other),
             CommandAccepted(command_id=command_id),

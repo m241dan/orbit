@@ -15,7 +15,8 @@ from orbit.protocol import (
     ApprovalDecided,
     ApprovalRequested,
     AutoEnded,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     BatchFinished,
     BusyChanged,
     BusyLane,
@@ -66,6 +67,7 @@ from orbit.tui.view.events import (
     STATE_EVENTS,
     AnswerEvent,
     ApprovalEvent,
+    BatchChange,
     OwnershipEvent,
     ProgressEvent,
     ReportEvent,
@@ -477,7 +479,8 @@ class EventRouter:
             case (
                 AgentsChanged()
                 | UsageTotals()
-                | BatchesChanged()
+                | BatchChanged()
+                | BatchDeleted()
                 | BatchFinished()
                 | DirectoryListing()
                 | ReportsListed()
@@ -518,7 +521,7 @@ class EventRouter:
         their list, and the consultations and the agents' calls held for approval in their
         modal, and tell the user a batch finished, with a toast and the bell, whatever session
         is viewed; nothing shows what turns cost across them."""
-        if isinstance(event, AgentsChanged | DirectoryListing | BatchesChanged):
+        if isinstance(event, AgentsChanged | DirectoryListing | BatchChange):
             self._follow_control_plane(event)
         elif isinstance(event, ReportsListed | ReportShown):
             self._handlers.reports.follow(event)
@@ -527,9 +530,7 @@ class EventRouter:
         elif isinstance(event, BatchFinished):
             self._announce(word_batch_finished(event))
 
-    def _follow_control_plane(
-        self, event: AgentsChanged | DirectoryListing | BatchesChanged
-    ) -> None:
+    def _follow_control_plane(self, event: AgentsChanged | DirectoryListing | BatchChange) -> None:
         """Show the agents running or the batches kept in the workspace picker, or the server's
         directories in its explorer."""
         navigation = self._handlers.navigation

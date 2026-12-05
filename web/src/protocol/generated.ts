@@ -4,7 +4,7 @@
  */
 
 /** The protocol version these types describe. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export interface ProtocolMessages {
   AcceptTask?: AcceptTask;
@@ -24,11 +24,12 @@ export interface ProtocolMessages {
   AssistantMessage?: AssistantMessage;
   Attach?: Attach;
   AutoEnded?: AutoEnded;
+  BatchChanged?: BatchChanged;
+  BatchDeleted?: BatchDeleted;
   BatchFinished?: BatchFinished;
   BatchSpec?: BatchSpec;
   BatchSummary?: BatchSummary;
   BatchUpdate?: BatchUpdate;
-  BatchesChanged?: BatchesChanged;
   BusyChanged?: BusyChanged;
   CancelAgent?: CancelAgent;
   CancelTurn?: CancelTurn;
@@ -370,38 +371,13 @@ export interface AutoEnded {
   type: "auto_ended";
 }
 /**
- * The batch ``name`` became ``finished``, with ``done``, ``stuck`` and ``failed``
- * repositories; sent once each time it does, so a batch that runs again and finishes again
- * is told again. A control-plane event, sent to every connection welcomed and never logged.
+ * The batch ``batch``, as the server now keeps it, started anew or changed; one in place
+ * of the batch of its name, where that one is listed, or after them all if there's none. A
+ * control-plane event, sent to every connection welcomed and never logged.
  */
-export interface BatchFinished {
-  done: number;
-  failed: number;
-  name: string;
-  stuck: number;
-  type: "batch_finished";
-}
-/**
- * A batch as its file says it: its ``name``, the entries of its repository list (absolute
- * paths on the server's host or URLs), how many repositories run at once (``parallel``), the
- * hub's absolute path if any, and its ordered ``stages``.
- */
-export interface BatchSpec {
-  hub?: string | null;
-  name: string;
-  parallel?: number;
-  repos?: string[];
-  stages?: StageSpec[];
-}
-/**
- * One stage of a batch: its ``title``, the ``goal`` each repository's planner is given, the
- * ``done`` that says when it's met, and the optional ``handoff`` text for the hub, which may
- * use ``{repo}``, ``{path}`` and ``{summary}``.
- */
-export interface StageSpec {
-  done?: string;
-  goal: string;
-  handoff?: string | null;
+export interface BatchChanged {
+  batch: BatchSummary;
+  type: "batch_changed";
 }
 /**
  * A batch the server keeps: its ``name``, the ``spec`` it was started with, its ``state``,
@@ -445,6 +421,48 @@ export interface RepoProgress {
   workspace_id: string | null;
 }
 /**
+ * A batch as its file says it: its ``name``, the entries of its repository list (absolute
+ * paths on the server's host or URLs), how many repositories run at once (``parallel``), the
+ * hub's absolute path if any, and its ordered ``stages``.
+ */
+export interface BatchSpec {
+  hub?: string | null;
+  name: string;
+  parallel?: number;
+  repos?: string[];
+  stages?: StageSpec[];
+}
+/**
+ * One stage of a batch: its ``title``, the ``goal`` each repository's planner is given, the
+ * ``done`` that says when it's met, and the optional ``handoff`` text for the hub, which may
+ * use ``{repo}``, ``{path}`` and ``{summary}``.
+ */
+export interface StageSpec {
+  done?: string;
+  goal: string;
+  handoff?: string | null;
+}
+/**
+ * The batch ``name`` is no longer kept; the others stay in their order. A control-plane
+ * event, sent to every connection welcomed and never logged.
+ */
+export interface BatchDeleted {
+  name: string;
+  type: "batch_deleted";
+}
+/**
+ * The batch ``name`` became ``finished``, with ``done``, ``stuck`` and ``failed``
+ * repositories; sent once each time it does, so a batch that runs again and finishes again
+ * is told again. A control-plane event, sent to every connection welcomed and never logged.
+ */
+export interface BatchFinished {
+  done: number;
+  failed: number;
+  name: string;
+  stuck: number;
+  type: "batch_finished";
+}
+/**
  * What starting a batch kept already did to it: ``added`` repositories appended,
  * ``dropped`` ones dropped, and ``kept`` ones kept though the new list no longer names them,
  * as they had started.
@@ -453,14 +471,6 @@ export interface BatchUpdate {
   added: number;
   dropped: number;
   kept: number;
-}
-/**
- * Every batch the server keeps, in the order they were started; sent whole whenever one
- * changes. A control-plane event, sent to every connection welcomed and never logged.
- */
-export interface BatchesChanged {
-  batches: BatchSummary[];
-  type: "batches_changed";
 }
 /**
  * Whether ``lane`` has work in progress; new work for that lane is rejected while busy.
@@ -852,7 +862,7 @@ export interface ListDirectory {
  * Refused with ``invalid``, giving the first error's message, for a spec that breaks a batch
  * file's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``
  * at its first stage but for one in another batch not finished, ``failed`` ``in batch
- * <name>``, and ``BatchesChanged`` follows. For a name a batch has already, that batch is
+ * <name>``, and ``BatchChanged`` follows. For a name a batch has already, that batch is
  * updated instead: entries it lacks are appended, those the spec lacks dropped while still
  * queued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has
  * passed a stage, stages may only be added at the end, else it's refused with ``invalid``.
@@ -872,7 +882,7 @@ export interface StartBatch {
  *
  * Refused with ``unknown`` for a name no batch has; a batch stopped already is accepted, its
  * record unchanged, its running repositories' wake-ups disarmed and, ``now``, their work
- * cancelled again. ``BatchesChanged`` follows a change.
+ * cancelled again. ``BatchChanged`` follows a change.
  */
 export interface StopBatch {
   mode?: "finish" | "now";
@@ -888,7 +898,7 @@ export interface StopBatch {
  * with ``invalid``.
  *
  * Refused with ``unknown`` for a name no batch has; a running batch is accepted, changing
- * nothing. ``BatchesChanged`` follows a change.
+ * nothing. ``BatchChanged`` follows a change.
  */
 export interface ResumeBatch {
   name: string;
@@ -900,7 +910,7 @@ export interface ResumeBatch {
  * command, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.
  *
  * Refused with ``unknown`` for a name no batch has, and with ``busy`` for a running batch:
- * ``Stop the batch first.`` ``BatchesChanged`` follows.
+ * ``Stop the batch first.`` ``BatchDeleted`` follows.
  */
 export interface DeleteBatch {
   name: string;
@@ -1066,7 +1076,8 @@ export interface EventEnvelope {
     | HistoryPage
     | Catalog
     | WorkspaceCloning
-    | BatchesChanged
+    | BatchChanged
+    | BatchDeleted
     | BatchFinished
     | AgentsChanged
     | UsageTotals

@@ -5,7 +5,7 @@ from textual.widgets import OptionList, Static
 
 from orbit.protocol import (
     Attach,
-    BatchesChanged,
+    BatchChanged,
     Catalog,
     SessionSummary,
     WorkspaceEntry,
@@ -76,7 +76,7 @@ async def test_the_view_follows_the_batches_and_escape_goes_back() -> None:
         await pilot.press("j", "enter")
         failed = held("/src/two", "failed", "not a git repository")
         await feed_events(
-            session, pilot, BatchesChanged(batches=(batch((RUNNING, failed), name="[b]sweep"),))
+            session, pilot, BatchChanged(batch=batch((RUNNING, failed), name="[b]sweep"))
         )
         screen = batch_screen(app)
         assert rows(screen)[1] == "/src/two · stage 1/2 Map · failed: not a git repository"
@@ -112,9 +112,7 @@ async def test_a_pick_of_a_repository_gone_since_does_nothing() -> None:
         await pilot.press("j", "enter")
         options = batch_screen(app).query_one(OptionList)
         gone = options.get_option_at_index(1)
-        await feed_events(
-            session, pilot, BatchesChanged(batches=(batch((RUNNING,), name="[b]sweep"),))
-        )
+        await feed_events(session, pilot, BatchChanged(batch=batch((RUNNING,), name="[b]sweep")))
         options.post_message(OptionList.OptionSelected(options, gone, 1))
         await pilot.pause()
         assert batch_screen(app).note is None

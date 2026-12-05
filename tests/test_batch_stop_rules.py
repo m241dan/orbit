@@ -13,7 +13,6 @@ from orbit.agent.domain.batches import (
     Carry,
     check_deletable,
     choose_carry,
-    drop_batch,
     end_repo,
     find_batch_named,
     find_batch_sessions,
@@ -259,11 +258,6 @@ def test_the_workspaces_a_batch_added_are_listed_once_each() -> None:
         progress("/code/four").model_copy(update={"added": True}),
     )
     assert list_added(kept) == ("w1",)
-
-
-def test_a_batch_deleted_is_dropped_and_the_others_keep_their_order() -> None:
-    kept = tuple(summary(name, progress(f"/code/{name}")) for name in "abc")
-    assert drop_batch(kept, "b") == (kept[0], kept[2])
 
 
 @pytest.mark.parametrize(

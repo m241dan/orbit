@@ -20,7 +20,7 @@ from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
     CODER,
     AutoEnded,
-    BatchesChanged,
+    BatchChanged,
     BatchFinished,
     Catalog,
     Command,
@@ -370,15 +370,13 @@ class Running:
 
     def _note(self, event: Event, name: str) -> BatchSummary | None:
         """The batch ``name`` as ``event`` changes it, noted in ``seen``, if it's a
-        ``BatchesChanged`` listing it; a ``BatchFinished`` is noted in ``finished``."""
+        ``BatchChanged`` holding it; a ``BatchFinished`` is noted in ``finished``."""
         if isinstance(event, BatchFinished):
             self.finished.append(event)
-        if not isinstance(event, BatchesChanged):
+        if not isinstance(event, BatchChanged) or event.batch.name != name:
             return None
-        batch = next((each for each in event.batches if each.name == name), None)
-        if batch is not None:
-            self.seen.append(batch)
-        return batch
+        self.seen.append(event.batch)
+        return event.batch
 
     def hear_finished(self) -> list[BatchFinished]:
         """Every batch finishing the watcher has heard of: those :meth:`until` read, then those

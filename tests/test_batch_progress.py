@@ -21,7 +21,8 @@ from orbit.headless.batch_progress import (
 from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     CommandAccepted,
     CommandRefused,
     Connected,
@@ -103,11 +104,20 @@ def test_a_link_moving_is_what_its_failure_makes_of_it() -> None:
     assert pick_item(Reconnecting(url="wss://orbit", since=0.0), pick_answer) is None
 
 
-def test_a_change_is_picked_only_from_the_batches_changing() -> None:
+def test_a_change_is_picked_only_from_the_batch_followed_changing() -> None:
     kept = summary("bug-sweep", progress("/code/one"))
-    assert pick_change(BatchesChanged(batches=(kept,)), "bug-sweep") == kept
-    assert pick_change(BatchesChanged(batches=(kept,)), "nope") == Failed("No batch named nope.")
+    assert pick_change(BatchChanged(batch=kept), "bug-sweep") == kept
+    assert pick_change(BatchChanged(batch=kept), "nope") is None
     assert pick_change(catalog(), "bug-sweep") is None
+
+
+def test_the_batch_followed_deleted_fails_the_follow() -> None:
+    deleted = BatchDeleted(name="bug-sweep")
+    assert pick_change(deleted, "bug-sweep") == Failed("No batch named bug-sweep.")
+
+
+def test_another_batch_deleted_leaves_the_follow_going() -> None:
+    assert pick_change(BatchDeleted(name="other"), "bug-sweep") is None
 
 
 def test_the_start_picks_its_answer_and_the_batch_as_each_change_before_it_lists_it() -> None:
@@ -117,8 +127,9 @@ def test_the_start_picks_its_answer_and_the_batch_as_each_change_before_it_lists
         (CommandAccepted(command_id=START_ID), Started()),
         (CommandAccepted(command_id=START_ID, batch_update=COUNTS), COUNTS),
         (refused(START_ID, "Busy."), Failed("Busy.")),
-        (BatchesChanged(batches=(other, kept)), kept),
-        (BatchesChanged(batches=(other,)), None),
+        (BatchChanged(batch=kept), kept),
+        (BatchChanged(batch=other), None),
+        (BatchDeleted(name="bug-sweep"), None),
         (CommandAccepted(command_id="other"), None),
         (catalog(), None),
     )

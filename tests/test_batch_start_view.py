@@ -3,7 +3,7 @@ showing its problems and sending nothing, or sending StartBatch and opening the 
 it's accepted and listed."""
 
 from orbit.protocol import (
-    BatchesChanged,
+    BatchChanged,
     Catalog,
     CommandAccepted,
     CommandRefused,
@@ -87,7 +87,7 @@ async def test_a_valid_file_sends_one_start_batch_and_opens_its_view_once_listed
     assert changes(backend) == [StartBatch(spec=SPEC)]
     await fed(navigation, modals, backend, accepted(backend))
     assert modals.batch is None
-    await fed(navigation, modals, backend, BatchesChanged(batches=(STARTED,)))
+    await fed(navigation, modals, backend, BatchChanged(batch=STARTED))
     shown = modals.batch
     assert shown is not None
     assert shown.name == "bug-sweep"
@@ -96,7 +96,7 @@ async def test_a_valid_file_sends_one_start_batch_and_opens_its_view_once_listed
 
 async def test_a_batch_listed_already_opens_once_accepted() -> None:
     navigation, modals, backend, picker, _ = await picker_open()
-    await fed(navigation, modals, backend, BatchesChanged(batches=(STARTED,)))
+    await fed(navigation, modals, backend, BatchChanged(batch=STARTED))
     await typed(picker, "/b/good.toml")
     await fed(navigation, modals, backend, accepted(backend))
     assert modals.batch is not None
@@ -107,7 +107,7 @@ async def test_a_batch_started_while_another_screen_is_over_the_picker_opens_onc
     await typed(picker, "/b/good.toml")
     view.is_active = False
     await fed(navigation, modals, backend, accepted(backend))
-    await fed(navigation, modals, backend, BatchesChanged(batches=(STARTED,)))
+    await fed(navigation, modals, backend, BatchChanged(batch=STARTED))
     assert modals.batch is None
     view.is_active = True
     picker.show((W3,), (), (STARTED,))
@@ -143,7 +143,7 @@ async def test_a_refusal_shows_under_the_list_and_opens_nothing() -> None:
     navigation, modals, backend, picker, view = await picker_open()
     await typed(picker, "/b/good.toml")
     refused = CommandRefused(command_id=last_id(backend), code="invalid", message="No serve.")
-    await fed(navigation, modals, backend, refused, BatchesChanged(batches=(STARTED,)))
+    await fed(navigation, modals, backend, refused, BatchChanged(batch=STARTED))
     assert view.note == "No serve."
     assert modals.batch is None
 

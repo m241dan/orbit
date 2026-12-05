@@ -12,7 +12,8 @@ from orbit.protocol import (
     ApprovalRequested,
     AssistantMessage,
     AutoEnded,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     BatchFinished,
     BusyChanged,
     Catalog,
@@ -64,7 +65,10 @@ ProgressEvent = (
 """Snapshots of progress: the verification steps', whether review is paused, usage limits, a
 session's state and a clone's progress."""
 
-StreamEvent = AgentsChanged | UsageTotals | DirectoryListing | BatchesChanged | BatchFinished
+BatchChange = BatchChanged | BatchDeleted
+"""A change to the batches the server keeps: one batch kept anew or changed, or one deleted."""
+
+StreamEvent = AgentsChanged | UsageTotals | DirectoryListing | BatchChange | BatchFinished
 """The control plane's own events: snapshots of the control-plane stream, the agents running
 and the usage totals across the workspaces, which the TUI doesn't watch; a listing of the
 server's directories, which the workspace picker's explorer asks for; the batches the server

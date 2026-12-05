@@ -268,7 +268,7 @@ class ControlPlane:
 
     Given the ``workspaces`` source and the ``batches`` store, ``StartBatch``, from any connection
     welcomed, attached or not, keeps the batch it starts in the store, or the one of its name
-    updated, as :class:`Batches` does, followed by ``BatchesChanged`` to every connection
+    updated, as :class:`Batches` does, followed by ``BatchChanged`` to every connection
     welcomed; the ``Catalog`` lists the batches kept. ``StopBatch``, ``ResumeBatch`` and
     ``DeleteBatch`` stop, resume and delete the batch they name, as the :class:`BatchRunner`
     does. Without either, as for a local orbit,

@@ -802,12 +802,21 @@ class Catalog(_Message):
     batches: tuple[BatchSummary, ...] = ()
 
 
-class BatchesChanged(_Message):
-    """Every batch the server keeps, in the order they were started; sent whole whenever one
-    changes. A control-plane event, sent to every connection welcomed and never logged."""
+class BatchChanged(_Message):
+    """The batch ``batch``, as the server now keeps it, started anew or changed; one in place
+    of the batch of its name, where that one is listed, or after them all if there's none. A
+    control-plane event, sent to every connection welcomed and never logged."""
 
-    type: Literal["batches_changed"] = "batches_changed"
-    batches: tuple[BatchSummary, ...]
+    type: Literal["batch_changed"] = "batch_changed"
+    batch: BatchSummary
+
+
+class BatchDeleted(_Message):
+    """The batch ``name`` is no longer kept; the others stay in their order. A control-plane
+    event, sent to every connection welcomed and never logged."""
+
+    type: Literal["batch_deleted"] = "batch_deleted"
+    name: str
 
 
 class BatchFinished(_Message):
@@ -972,7 +981,8 @@ Event = Annotated[
     | HistoryPage
     | Catalog
     | WorkspaceCloning
-    | BatchesChanged
+    | BatchChanged
+    | BatchDeleted
     | BatchFinished
     | AgentsChanged
     | UsageTotals

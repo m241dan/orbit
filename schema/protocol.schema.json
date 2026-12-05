@@ -673,6 +673,47 @@
       "title": "AutoEnded",
       "type": "object"
     },
+    "BatchChanged": {
+      "description": "The batch ``batch``, as the server now keeps it, started anew or changed; one in place\nof the batch of its name, where that one is listed, or after them all if there's none. A\ncontrol-plane event, sent to every connection welcomed and never logged.",
+      "properties": {
+        "batch": {
+          "$ref": "#/$defs/BatchSummary"
+        },
+        "type": {
+          "const": "batch_changed",
+          "default": "batch_changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "batch",
+        "type"
+      ],
+      "title": "BatchChanged",
+      "type": "object"
+    },
+    "BatchDeleted": {
+      "description": "The batch ``name`` is no longer kept; the others stay in their order. A control-plane\nevent, sent to every connection welcomed and never logged.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "const": "batch_deleted",
+          "default": "batch_deleted",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "BatchDeleted",
+      "type": "object"
+    },
     "BatchFinished": {
       "description": "The batch ``name`` became ``finished``, with ``done``, ``stuck`` and ``failed``\nrepositories; sent once each time it does, so a batch that runs again and finishes again\nis told again. A control-plane event, sent to every connection welcomed and never logged.",
       "properties": {
@@ -846,30 +887,6 @@
         "kept"
       ],
       "title": "BatchUpdate",
-      "type": "object"
-    },
-    "BatchesChanged": {
-      "description": "Every batch the server keeps, in the order they were started; sent whole whenever one\nchanges. A control-plane event, sent to every connection welcomed and never logged.",
-      "properties": {
-        "batches": {
-          "items": {
-            "$ref": "#/$defs/BatchSummary"
-          },
-          "title": "Batches",
-          "type": "array"
-        },
-        "type": {
-          "const": "batches_changed",
-          "default": "batches_changed",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "batches",
-        "type"
-      ],
-      "title": "BatchesChanged",
       "type": "object"
     },
     "BusyChanged": {
@@ -1458,7 +1475,7 @@
       "type": "object"
     },
     "DeleteBatch": {
-      "description": "Delete the batch ``name``: its record goes, every session it ran in is kept, and each\nworkspace the batch added stops being served, but for those busy or viewed. A control-plane\ncommand, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.\n\nRefused with ``unknown`` for a name no batch has, and with ``busy`` for a running batch:\n``Stop the batch first.`` ``BatchesChanged`` follows.",
+      "description": "Delete the batch ``name``: its record goes, every session it ran in is kept, and each\nworkspace the batch added stops being served, but for those busy or viewed. A control-plane\ncommand, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.\n\nRefused with ``unknown`` for a name no batch has, and with ``busy`` for a running batch:\n``Stop the batch first.`` ``BatchDeleted`` follows.",
       "properties": {
         "name": {
           "minLength": 1,
@@ -1725,8 +1742,9 @@
               "approval_requested": "#/$defs/ApprovalRequested",
               "assistant_message": "#/$defs/AssistantMessage",
               "auto_ended": "#/$defs/AutoEnded",
+              "batch_changed": "#/$defs/BatchChanged",
+              "batch_deleted": "#/$defs/BatchDeleted",
               "batch_finished": "#/$defs/BatchFinished",
-              "batches_changed": "#/$defs/BatchesChanged",
               "busy_changed": "#/$defs/BusyChanged",
               "catalog": "#/$defs/Catalog",
               "command_accepted": "#/$defs/CommandAccepted",
@@ -1915,7 +1933,10 @@
               "$ref": "#/$defs/WorkspaceCloning"
             },
             {
-              "$ref": "#/$defs/BatchesChanged"
+              "$ref": "#/$defs/BatchChanged"
+            },
+            {
+              "$ref": "#/$defs/BatchDeleted"
             },
             {
               "$ref": "#/$defs/BatchFinished"
@@ -2828,7 +2849,7 @@
       "type": "object"
     },
     "ResumeBatch": {
-      "description": "Resume the batch ``name``: it's ``running`` again, its ``failed`` repositories are\nqueued again at their stages, those stuck as their workspace was removed are added again,\nand those stuck as another session was activated reopen their batch session once the open\nsession is idle; each running repository's planner is told to carry on, and the line fills\nup to ``parallel``. A control-plane command, as ``StartBatch`` is; a local orbit refuses it\nwith ``invalid``.\n\nRefused with ``unknown`` for a name no batch has; a running batch is accepted, changing\nnothing. ``BatchesChanged`` follows a change.",
+      "description": "Resume the batch ``name``: it's ``running`` again, its ``failed`` repositories are\nqueued again at their stages, those stuck as their workspace was removed are added again,\nand those stuck as another session was activated reopen their batch session once the open\nsession is idle; each running repository's planner is told to carry on, and the line fills\nup to ``parallel``. A control-plane command, as ``StartBatch`` is; a local orbit refuses it\nwith ``invalid``.\n\nRefused with ``unknown`` for a name no batch has; a running batch is accepted, changing\nnothing. ``BatchChanged`` follows a change.",
       "properties": {
         "name": {
           "minLength": 1,
@@ -3738,7 +3759,7 @@
       "type": "object"
     },
     "StartBatch": {
-      "description": "Start the batch ``spec`` describes, its repository list's entries paths on the server's\nhost or URLs. A control-plane command: its envelope's ``workspace`` is ``null``, and it may\ncome before ``Attach``; a local orbit refuses it with ``invalid``.\n\nRefused with ``invalid``, giving the first error's message, for a spec that breaks a batch\nfile's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``\nat its first stage but for one in another batch not finished, ``failed`` ``in batch\n<name>``, and ``BatchesChanged`` follows. For a name a batch has already, that batch is\nupdated instead: entries it lacks are appended, those the spec lacks dropped while still\nqueued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has\npassed a stage, stages may only be added at the end, else it's refused with ``invalid``.\nIts ``CommandAccepted`` then counts, in ``batch_update``, the entries appended, those\ndropped, and those kept though the spec lacks them, as they had started.",
+      "description": "Start the batch ``spec`` describes, its repository list's entries paths on the server's\nhost or URLs. A control-plane command: its envelope's ``workspace`` is ``null``, and it may\ncome before ``Attach``; a local orbit refuses it with ``invalid``.\n\nRefused with ``invalid``, giving the first error's message, for a spec that breaks a batch\nfile's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``\nat its first stage but for one in another batch not finished, ``failed`` ``in batch\n<name>``, and ``BatchChanged`` follows. For a name a batch has already, that batch is\nupdated instead: entries it lacks are appended, those the spec lacks dropped while still\nqueued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has\npassed a stage, stages may only be added at the end, else it's refused with ``invalid``.\nIts ``CommandAccepted`` then counts, in ``batch_update``, the entries appended, those\ndropped, and those kept though the spec lacks them, as they had started.",
       "properties": {
         "spec": {
           "$ref": "#/$defs/BatchSpec"
@@ -3816,7 +3837,7 @@
       "type": "object"
     },
     "StopBatch": {
-      "description": "Stop the batch ``name``: it's kept in state ``stopped``, no queued repository starts and\nno next stage is sent, and each running repository's auto wake-up is disarmed, so its\ncurrent phase finishes and its planner isn't woken again; with ``mode`` ``now``, the task\nrun and any planner turn in those sessions are cancelled too, as ``CancelTurn`` does. A\ncontrol-plane command, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.\n\nRefused with ``unknown`` for a name no batch has; a batch stopped already is accepted, its\nrecord unchanged, its running repositories' wake-ups disarmed and, ``now``, their work\ncancelled again. ``BatchesChanged`` follows a change.",
+      "description": "Stop the batch ``name``: it's kept in state ``stopped``, no queued repository starts and\nno next stage is sent, and each running repository's auto wake-up is disarmed, so its\ncurrent phase finishes and its planner isn't woken again; with ``mode`` ``now``, the task\nrun and any planner turn in those sessions are cancelled too, as ``CancelTurn`` does. A\ncontrol-plane command, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.\n\nRefused with ``unknown`` for a name no batch has; a batch stopped already is accepted, its\nrecord unchanged, its running repositories' wake-ups disarmed and, ``now``, their work\ncancelled again. ``BatchChanged`` follows a change.",
       "properties": {
         "mode": {
           "default": "finish",
@@ -5052,5 +5073,5 @@
     }
   ],
   "title": "Orbit protocol",
-  "x-protocol-version": 3
+  "x-protocol-version": 4
 }

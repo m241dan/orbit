@@ -8,7 +8,8 @@ from orbit.protocol import (
     AddWorkspace,
     AgentsChanged,
     Attach,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     Catalog,
     Command,
     CommandAccepted,
@@ -405,7 +406,8 @@ _FOLLOWERS: dict[type[Event], Callable[[Navigation, Any], None]] = {
     ErrorOccurred: Navigation.follow_error,
     DirectoryListing: Navigation.follow_listing,
     AgentsChanged: Navigation.follow_agents,
-    BatchesChanged: Navigation.follow_batches,
+    BatchChanged: Navigation.follow_batches,
+    BatchDeleted: Navigation.follow_batches,
 }
 """How ``navigation`` follows each kind of event the router hands it."""
 

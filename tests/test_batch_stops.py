@@ -35,7 +35,7 @@ from orbit.protocol import (
     AddWorkspace,
     Attach,
     AutoEnded,
-    BatchesChanged,
+    BatchDeleted,
     Catalog,
     Command,
     CommandAccepted,
@@ -1009,7 +1009,7 @@ async def test_deleting_a_stopped_batch_forgets_it_and_stops_serving_what_it_add
     assert workspaces == ["three", "two"]
 
 
-async def test_deleting_a_batch_tells_every_connection_the_batches_left_before_accepting() -> None:
+async def test_deleting_a_batch_tells_every_connection_it_is_gone_before_accepting() -> None:
     store = FakeBatchStore(kept(repo("/src/one", "failed", reason="gone"), state="finished"))
     running = Running(AgentSource(), store)
     await running.begin()
@@ -1019,12 +1019,12 @@ async def test_deleting_a_batch_tells_every_connection_the_batches_left_before_a
     told = [
         event
         for event in payloads(taken(connection))
-        if isinstance(event, BatchesChanged | CommandAccepted)
+        if isinstance(event, BatchDeleted | CommandAccepted)
     ]
     await connection.close()
     await running.close()
 
-    assert told == [BatchesChanged(batches=()), ACCEPTED]
+    assert told == [BatchDeleted(name="bug-sweep"), ACCEPTED]
 
 
 async def test_deleting_a_stopped_batch_ends_its_running_repositorys_stage_as_deleted() -> None:

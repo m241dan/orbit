@@ -13,7 +13,8 @@ from orbit.protocol import (
     ApprovalDecided,
     ApprovalRequested,
     AutoEnded,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     BatchFinished,
     Catalog,
     CommandRefused,
@@ -41,6 +42,7 @@ from orbit.protocol import (
     VerificationChanged,
 )
 from orbit.tui.view.router import AppHooks, EventRouter, Handlers, Panes
+from tests.batch_fakes import progress, summary
 from tests.tui_fakes import SNAPSHOT
 
 # What every event reaches first, and what an event outside the conversation reaches last.
@@ -218,8 +220,13 @@ def test_the_streams_agents_and_listings_reach_the_navigation_and_its_totals_not
     assert routed(totals) == TRACKED
 
 
-def test_the_batches_reach_the_navigation() -> None:
-    assert routed(BatchesChanged(batches=())) == [*TRACKED, "navigation.follow_batches"]
+def test_a_batch_changed_reaches_the_navigation() -> None:
+    batch = summary("nightly", progress("/code/one"))
+    assert routed(BatchChanged(batch=batch)) == [*TRACKED, "navigation.follow_batches"]
+
+
+def test_a_batch_deleted_reaches_the_navigation() -> None:
+    assert routed(BatchDeleted(name="nightly")) == [*TRACKED, "navigation.follow_batches"]
 
 
 def test_the_planners_depth_reaches_nothing_but_what_every_event_does() -> None:

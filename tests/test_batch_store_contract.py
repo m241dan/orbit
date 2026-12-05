@@ -8,9 +8,8 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import BatchStore, ReadFailed
-from orbit.agent.domain.batches import put_batch
 from orbit.agent.external.sqlite_store import SqliteStore
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchSummary, put_batch
 from tests.batch_fakes import FakeBatchStore, progress, summary
 
 

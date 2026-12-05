@@ -28,7 +28,7 @@ from orbit.protocol import (
     ActivateSession,
     AddWorkspace,
     Attach,
-    BatchesChanged,
+    BatchChanged,
     BatchFinished,
     CommandAccepted,
     DeleteBatch,
@@ -498,13 +498,14 @@ async def test_the_last_repository_settling_tells_every_connection_once_the_batc
 
 
 def _find_finished_change(events: list[Event]) -> int:
-    """The index among ``events`` of the first ``BatchesChanged`` with ``bug-sweep``
+    """The index among ``events`` of the first ``BatchChanged`` with ``bug-sweep``
     ``finished``."""
     return next(
         index
         for index, event in enumerate(events)
-        if isinstance(event, BatchesChanged)
-        and any(each.name == "bug-sweep" and each.state == "finished" for each in event.batches)
+        if isinstance(event, BatchChanged)
+        and event.batch.name == "bug-sweep"
+        and event.batch.state == "finished"
     )
 
 

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches on the wire
-description: StartBatch, StopBatch, ResumeBatch, DeleteBatch, BatchesChanged, BatchFinished and the Catalog's batches, the messages a frontend starts, stops, resumes and deletes a batch and follows the server's batches with.
+description: StartBatch, StopBatch, ResumeBatch, DeleteBatch, BatchChanged, BatchDeleted, BatchFinished and the Catalog's batches, the messages a frontend starts, stops, resumes and deletes a batch and follows the server's batches with.
 covers:
   - src/orbit/protocol/batches.py
   - src/orbit/agent/application/batches.py
@@ -41,17 +41,21 @@ Accepted, the batch is kept in the store as a `BatchSummary(name, spec, state, r
 `state` `running` and each repository a `RepoProgress(repo, workspace_id, stage, state, reason,
 phase, added)`: `queued` at stage 0, phase 0, but for one a batch not `finished` lists already,
 which is `failed` with the reason `in batch <name>`: the same entry, or a path to the same
-repository, by top level or fingerprint. Then `BatchesChanged(batches)`, every batch
-kept in the order they were started, reaches every connection welcomed, attached or not, and the
-`CommandAccepted` follows. For a start that updated a batch kept, that `CommandAccepted` carries
+repository, by top level or fingerprint. Then `BatchChanged(batch)`, the batch as it's now
+kept, and that one alone, reaches every connection welcomed, attached or not, and the
+`CommandAccepted` follows. Every later change to a batch, such as a repository moving on, is told
+the same way, one `BatchChanged` per change carrying only the batch changed, and a batch deleted
+as `BatchDeleted(name)`; only the `Catalog` carries every batch kept. For a start that updated a batch kept, that `CommandAccepted` carries
 `batch_update`, a `BatchUpdate(added, dropped, kept)` counting the entries appended, the
 repositories dropped, and those kept though the spec no longer names them, as they had started;
 it's `null` for a batch started anew, and a peer that doesn't know it drops it. The server keeps
-the list it tells in step with the store by one rule,
-`put_batch`: a batch kept again stays in its place, and a new one goes last.
+its list in step with the store, and every frontend its list in step with the server's, by the
+rules in `orbit.protocol.batches`: `put_batch`, by which a batch changed stays in its place and a
+new one goes last, and `drop_batch`, by which a batch deleted goes and the others keep their
+order.
 
 Each time a change makes a batch `finished`, every repository `done`, `stuck` or `failed`,
-`BatchFinished(name, done, stuck, failed)` follows that change's `BatchesChanged` to every
+`BatchFinished(name, done, stuck, failed)` follows that change's `BatchChanged` to every
 connection welcomed, attached or not, counting the batch's repositories in each state. It's a
 control-plane event, its envelope's `workspace` and `session` `null`, never logged, and sent once
 each time the batch becomes `finished`: a batch that runs again and finishes again is told
@@ -64,7 +68,7 @@ again, and one finished already, or carried on finished after a restart, isn't.
 `StopBatch(name, mode)`, `ResumeBatch(name)` and `DeleteBatch(name)` act on the batch kept as
 `name`; each is a control-plane command too, refused `unknown` for a name the server keeps no
 batch under (`No batch named nope.`) and `invalid` by a local orbit, and each change is followed
-by `BatchesChanged` before the `CommandAccepted`. `StopBatch` makes a running batch `stopped`,
+by `BatchChanged`, or for `DeleteBatch` `BatchDeleted`, before the `CommandAccepted`. `StopBatch` makes a running batch `stopped`,
 its `mode` `finish` (the default) letting its running phases finish and `now` cancelling their
 work too; `ResumeBatch` makes a batch not running `running` again. Stopping a stopped batch, or
 resuming a running one, is accepted and changes nothing. `DeleteBatch` is refused `busy` for a

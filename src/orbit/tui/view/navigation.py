@@ -9,7 +9,8 @@ from typing import Protocol
 from orbit.protocol import (
     AgentsChanged,
     Attach,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     Catalog,
     Command,
     DirectoryListing,
@@ -110,9 +111,9 @@ class Navigation:
         """Show the agents running in the workspace picker, if it's shown."""
         self.workspaces.follow_agents(changed)
 
-    def follow_batches(self, changed: BatchesChanged) -> None:
-        """Keep the batches ``changed`` lists, showing them in the workspace picker, if it's
-        shown."""
+    def follow_batches(self, changed: BatchChanged | BatchDeleted) -> None:
+        """Keep the batches as ``changed`` changes them, showing them in the workspace picker,
+        if it's shown."""
         self.catalog.follow_batches(changed)
         self.workspaces.follow()
 

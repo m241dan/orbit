@@ -81,7 +81,7 @@ entry it `concerns`, and its `message`. `parse_batch_file(text, repos_text)` ret
 `BatchSpec`, or a `BatchFileError` whose `kind` is `not_toml` or `invalid`, with its problems; `read_batch`
 adds `unreadable`, for a batch file it can't read. `orbit batch check` and `start` exit with
 status 2 for `unreadable` and `not_toml`, and 1 for `invalid`.
-`StartBatch` carries a `BatchSpec`, and `BatchesChanged` and `Catalog.batches` carry it in each
+`StartBatch` carries a `BatchSpec`, and `BatchChanged` and `Catalog.batches` carry it in each
 `BatchSummary`; see [Batches on the wire](../protocol/batches.md).
 
 ## The rules

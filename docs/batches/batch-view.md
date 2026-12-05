@@ -13,8 +13,10 @@ covers:
 A TUI connected to an `orbit serve` that keeps batches (see
 [Running batches](running-batches.md)) shows them in its
 [workspace picker](../workspaces/workspace-picker.md), and each one's repositories in the batch
-view. Both follow the batches live, from `Catalog.batches` and the control-plane event
-`BatchesChanged`.
+view. Both follow the batches live, from `Catalog.batches` and the control-plane events
+`BatchChanged` and `BatchDeleted`, each about one batch, which the TUI applies to the list it
+keeps: a batch changed replaces the one of its name in place, a new one goes last, and a batch
+deleted goes, the others keeping their order.
 
 ## In the workspace picker
 
@@ -66,7 +68,7 @@ three · stage 2/4 Find bugs · stuck: the planner planned nothing more
 Each row has the repository's workspace's label once it's served, else its list entry, its stage
 counted from 1 with its title (a repository `done` shows the last), its state, with the reason
 for one `waiting`, `stuck` or `failed`, and its run's phase once it has one. Rows change in place as
-`BatchesChanged` comes, the highlight staying on its repository; the view goes back to the picker
+`BatchChanged` comes, the highlight staying on its repository; the view goes back to the picker
 if the batch is deleted while it's open.
 
 `j`/`k` and the arrows move, and `esc` goes back to the workspace picker; the keys are listed
@@ -95,7 +97,7 @@ The batch view's keys act on its batch, as the `orbit batch` commands do:
 
 In the other states a key does nothing. `n` or `esc` answers a question no, sending nothing. A
 refusal, such as deleting a running batch (`Stop the batch first.`), shows under the list until
-the next change is sent; a deleted batch's view goes back to the picker as `BatchesChanged`
+the next change is sent; a deleted batch's view goes back to the picker as `BatchDeleted`
 drops it.
 
 The rules (`word_repo`, `find_batch_session`, `can_act`, `word_stop_now`, `word_delete`) and the

@@ -319,14 +319,6 @@ def list_held_paths(kept: Sequence[BatchSummary]) -> tuple[str, ...]:
     )
 
 
-def put_batch(kept: Sequence[BatchSummary], batch: BatchSummary) -> tuple[BatchSummary, ...]:
-    """The batches ``kept`` once ``batch`` is kept too: in place of the batch of its name, where
-    that one is, or after them all if there's none, as the store keeps them."""
-    if not any(other.name == batch.name for other in kept):
-        return (*kept, batch)
-    return tuple(batch if other.name == batch.name else other for other in kept)
-
-
 def find_finish(kept: Sequence[BatchSummary], batch: BatchSummary) -> BatchFinished | None:
     """The news that ``batch`` finished, counting its repositories ``done``, ``stuck`` and
     ``failed``, if keeping it in place of the batch of its name among ``kept``, if any, makes it
@@ -835,11 +827,6 @@ def list_added(batch: BatchSummary) -> tuple[str, ...]:
             if progress.added and progress.workspace_id is not None
         )
     )
-
-
-def drop_batch(kept: Sequence[BatchSummary], name: str) -> tuple[BatchSummary, ...]:
-    """The batches ``kept`` once the batch ``name`` is deleted, the others in their order."""
-    return tuple(batch for batch in kept if batch.name != name)
 
 
 def is_depth_lost(event: Event) -> bool:

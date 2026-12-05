@@ -82,7 +82,7 @@ hands it to). The file is checked as for a new batch, and then:
   `finished`.
 
 The batch's spec lists the repositories it holds afterwards, those kept though removed included.
-The store keeps the updated record and `BatchesChanged` follows, as for a new batch. In place of
+The store keeps the updated record and `BatchChanged` follows, as for a new batch. In place of
 `Started batch …`, `orbit batch start` prints `Updated batch bug-sweep: 1 added, 0 dropped, 1 kept
 though removed (already started).`, wording the counts the server sent with its `CommandAccepted`
 (`batch_update`): `update_batch` counts the entries appended, the repositories dropped, and those
@@ -167,7 +167,7 @@ and its sessions are kept. A finished batch whose stuck repository is picked up 
 
 **Telling every TUI.** Each time a batch becomes `finished`, the server tells every connection
 welcomed, attached to a workspace or not and whatever session it views, a `BatchFinished(name,
-done, stuck, failed)` counting its repositories, once, after the `BatchesChanged` that shows it
+done, stuck, failed)` counting its repositories, once, after the `BatchChanged` that shows it
 finished (see [Batches on the wire](../protocol/batches.md)). Nothing is sent while any
 repository is in flight or queued; a batch that runs again, as when a stuck repository is picked
 up or an update gives it more to do, and finishes again is told again. `Batches` sends it as it
@@ -207,7 +207,8 @@ repository `stuck`, a freed workspace still starts the repositories `waiting` th
 batch session is still checked for. So a batch finishes once the store saves again, even when
 nothing more happens in it.
 
-Every change is saved in the store and told to every frontend with `BatchesChanged`. Each stage
+Every change is saved in the store and told to every frontend with a `BatchChanged` carrying
+that batch alone, so what a change costs on the wire doesn't grow with the other batches kept. Each stage
 a repository runs is recorded in an `orbit.batch.stage` span, with the batch's name
 (`orbit.batch.name`), the workspace id (`orbit.workspace.id`), the stage's index
 (`orbit.batch.stage`) and how it ended (`orbit.batch.outcome`: the auto ending once it's saved,
@@ -322,7 +323,7 @@ Text from the server is printed without its control characters, as `orbit overvi
 
 `orbit batch start <file> --follow` and `orbit batch status <name> --follow` stay once they've
 said their lines, printing a repository's line, as `status <name>` does, each time it changes,
-from each `BatchesChanged`, until the batch is `finished`; then a summary line, and exit with
+from each `BatchChanged` of that batch, until the batch is `finished`; then a summary line, and exit with
 status 0:
 
 ```
@@ -335,7 +336,7 @@ Batch bug-sweep finished: 90 done, 7 stuck, 3 failed.
 server accepted the start, or every repository at the first change if none was. A batch finished
 already, such as one whose every repository failed at start, prints the summary at once. Ctrl+C prints `Detached; the batch carries on.` and exits with
 status 130, the batch running on in `orbit serve`. A lost connection prints why, such as `The
-connection to orbit closed.`, and exits with status 1, as does a batch that's gone. `--follow`
+connection to orbit closed.`, and exits with status 1, as does a batch that's gone, as `BatchDeleted` tells. `--follow`
 without a name is a usage error: `Name the batch to follow: orbit batch status NAME --follow.`,
 status 2. The lines come from `orbit.headless.batch_status`, which takes the words it shares with
 the TUI's batch rows (a batch's state and counts, a repository's stage and its state with any

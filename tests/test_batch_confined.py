@@ -9,7 +9,7 @@ from pathlib import Path
 from orbit.agent import Browsing, ControlPlane, DirectoryLister
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.domain.batch_file import PathFacts
-from orbit.protocol import INVALID, BatchesChanged, CommandAccepted, Event, StartBatch
+from orbit.protocol import INVALID, BatchChanged, CommandAccepted, Event, StartBatch
 from orbit.protocol.batches import BatchSpec
 from tests.batch_fakes import STAGES, FakeBatchStore
 from tests.connection_helpers import say, taken
@@ -140,7 +140,7 @@ async def test_a_batch_inside_the_root_with_a_repository_hub_is_accepted(tmp_pat
     told = await started(confined(root, store), spec)
 
     assert told == [
-        BatchesChanged(batches=(store.kept["bug-sweep"],)),
+        BatchChanged(batch=store.kept["bug-sweep"]),
         CommandAccepted(command_id="start"),
     ]
     assert store.kept["bug-sweep"].spec == spec
@@ -188,7 +188,7 @@ async def test_a_file_url_inside_the_root_and_a_remote_url_are_accepted(tmp_path
     told = await started(confined(root, store), spec)
 
     assert told == [
-        BatchesChanged(batches=(store.kept["bug-sweep"],)),
+        BatchChanged(batch=store.kept["bug-sweep"]),
         CommandAccepted(command_id="start"),
     ]
     assert store.kept["bug-sweep"].spec == spec

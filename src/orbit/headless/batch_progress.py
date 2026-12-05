@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from orbit.headless.batch_status import word_started, word_unknown_batch, word_updated
 from orbit.headless.overview_progress import word_link_failure
 from orbit.protocol import (
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     Catalog,
     CommandAccepted,
     CommandRefused,
@@ -17,7 +18,7 @@ from orbit.protocol import (
     EventEnvelope,
     LinkState,
 )
-from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate, find_batch
+from orbit.protocol.batches import BatchSpec, BatchSummary, BatchUpdate
 from orbit.wording import strip_controls
 
 HELLO_ID = "batch-hello"
@@ -91,10 +92,10 @@ def pick_start_answer(event: Event) -> Started | BatchUpdate | Failed | None:
 
 def pick_start(event: Event, name: str) -> Started | BatchUpdate | BatchSummary | Failed | None:
     """What ``event`` answered to starting the batch ``name``, as :func:`pick_start_answer`
-    says; or the batch as the ``BatchesChanged`` ``event`` is lists it, told before the answer;
-    none for any other event, or a ``BatchesChanged`` that lists no batch ``name``."""
-    if isinstance(event, BatchesChanged):
-        return find_batch(event.batches, name)
+    says; or the batch ``name`` as the ``BatchChanged`` ``event`` is keeps it, told before the
+    answer; none for any other event, or a ``BatchChanged`` of another batch."""
+    if isinstance(event, BatchChanged):
+        return event.batch if event.batch.name == name else None
     return pick_start_answer(event)
 
 
@@ -113,9 +114,13 @@ def pick_refusal(event: Event, command_id: str) -> Failed | None:
 
 
 def pick_change(event: Event, name: str) -> BatchSummary | Failed | None:
-    """The batch ``name`` as the ``BatchesChanged`` ``event`` is lists it, or why it can't be
-    followed further, as it lists no batch ``name``; none for any other event."""
-    if not isinstance(event, BatchesChanged):
-        return None
-    batch = find_batch(event.batches, name)
-    return Failed(word_unknown_batch(name)) if batch is None else batch
+    """The batch ``name`` as the ``BatchChanged`` ``event`` is keeps it, or why it can't be
+    followed further, as the ``BatchDeleted`` ``event`` is deletes it; none for any other event,
+    or one about another batch."""
+    match event:
+        case BatchChanged(batch=batch) if batch.name == name:
+            return batch
+        case BatchDeleted() if event.name == name:
+            return Failed(word_unknown_batch(name))
+        case _:
+            return None

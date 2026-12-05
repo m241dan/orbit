@@ -27,7 +27,8 @@ from orbit.protocol import (
     AssistantMessage,
     Attach,
     AutoEnded,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     BatchFinished,
     BusyChanged,
     CancelAgent,
@@ -507,7 +508,8 @@ EVENTS: tuple[EventEnvelope, ...] = (
             batches=(BATCH,),
         )
     ),
-    event(BatchesChanged(batches=(BATCH,))),
+    event(BatchChanged(batch=BATCH)),
+    event(BatchDeleted(name="bug-sweep")),
     event(BatchFinished(name="bug-sweep", done=90, stuck=7, failed=3)),
     event(
         WorkspaceCloning(

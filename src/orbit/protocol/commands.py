@@ -320,7 +320,7 @@ class StartBatch(_Message):
     Refused with ``invalid``, giving the first error's message, for a spec that breaks a batch
     file's rules. Accepted, the batch is kept in state ``running``, each repository ``queued``
     at its first stage but for one in another batch not finished, ``failed`` ``in batch
-    <name>``, and ``BatchesChanged`` follows. For a name a batch has already, that batch is
+    <name>``, and ``BatchChanged`` follows. For a name a batch has already, that batch is
     updated instead: entries it lacks are appended, those the spec lacks dropped while still
     queued, and it takes the spec's ``parallel``, ``hub`` and stages; once a repository has
     passed a stage, stages may only be added at the end, else it's refused with ``invalid``.
@@ -345,7 +345,7 @@ class StopBatch(_Message):
 
     Refused with ``unknown`` for a name no batch has; a batch stopped already is accepted, its
     record unchanged, its running repositories' wake-ups disarmed and, ``now``, their work
-    cancelled again. ``BatchesChanged`` follows a change."""
+    cancelled again. ``BatchChanged`` follows a change."""
 
     type: Literal["stop_batch"] = "stop_batch"
     name: str = Field(min_length=1)
@@ -361,7 +361,7 @@ class ResumeBatch(_Message):
     with ``invalid``.
 
     Refused with ``unknown`` for a name no batch has; a running batch is accepted, changing
-    nothing. ``BatchesChanged`` follows a change."""
+    nothing. ``BatchChanged`` follows a change."""
 
     type: Literal["resume_batch"] = "resume_batch"
     name: str = Field(min_length=1)
@@ -373,7 +373,7 @@ class DeleteBatch(_Message):
     command, as ``StartBatch`` is; a local orbit refuses it with ``invalid``.
 
     Refused with ``unknown`` for a name no batch has, and with ``busy`` for a running batch:
-    ``Stop the batch first.`` ``BatchesChanged`` follows."""
+    ``Stop the batch first.`` ``BatchDeleted`` follows."""
 
     type: Literal["delete_batch"] = "delete_batch"
     name: str = Field(min_length=1)

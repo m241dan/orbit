@@ -14,7 +14,7 @@ from orbit.agent.domain.batches import LOCAL_BATCHES, RESHAPED
 from orbit.protocol import (
     INTERNAL,
     INVALID,
-    BatchesChanged,
+    BatchChanged,
     Catalog,
     CommandAccepted,
     Event,
@@ -58,13 +58,13 @@ async def test_a_batch_started_is_kept_and_told_to_every_connection() -> None:
     told_attached = payloads(taken(attached))
     await plane.close()
 
-    changed = BatchesChanged(batches=(QUEUED,))
+    changed = BatchChanged(batch=QUEUED)
     assert told == [changed, CommandAccepted(command_id="start")]
     assert told_attached == [changed]
     assert store.kept == {"bug-sweep": QUEUED}
 
 
-async def test_a_batch_started_beside_one_kept_is_told_after_it() -> None:
+async def test_a_batch_started_beside_one_kept_is_told_alone() -> None:
     kept = summary("nightly", progress("/code/three", "running", stage=1, phase=2))
     plane = serving(FakeBatchStore(kept))
     starter = await welcomed(plane)
@@ -73,7 +73,7 @@ async def test_a_batch_started_beside_one_kept_is_told_after_it() -> None:
     told = payloads(taken(starter))
     await plane.close()
 
-    assert told[0] == BatchesChanged(batches=(kept, QUEUED))
+    assert told[0] == BatchChanged(batch=QUEUED)
 
 
 async def test_a_connection_greeted_later_finds_the_batch_queued_in_its_catalog() -> None:
@@ -140,7 +140,7 @@ async def test_a_name_kept_already_updates_that_batch_and_tells_it() -> None:
     updated = summary("bug-sweep", progress("/code/one"), progress("/code/three"))
     counts = BatchUpdate(added=1, dropped=1, kept=0)
     accepted = CommandAccepted(command_id="start", batch_update=counts)
-    assert outcome == [BatchesChanged(batches=(updated,)), accepted]
+    assert outcome == [BatchChanged(batch=updated), accepted]
     assert store.kept == {"bug-sweep": updated}
 
 

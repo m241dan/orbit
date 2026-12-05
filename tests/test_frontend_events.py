@@ -44,7 +44,7 @@ async def test_the_frontend_opens_with_a_hello_from_the_tui() -> None:
     first, second = shell.wire.sent
     assert isinstance(first.payload, Hello)
     assert first.payload.client.startswith("orbit-tui ")
-    assert first.payload.protocol_version == PROTOCOL_VERSION == 3
+    assert first.payload.protocol_version == PROTOCOL_VERSION == 4
     assert first.payload.since is None
     assert second.payload == SendMessage(agent=PLANNER, text="hi")
 

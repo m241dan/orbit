@@ -22,7 +22,7 @@ from orbit.protocol import (
     BUSY,
     INCOMPATIBLE,
     UNKNOWN,
-    BatchesChanged,
+    BatchChanged,
     Command,
     CommandAccepted,
     DeleteBatch,
@@ -170,7 +170,7 @@ def test_start_of_a_batch_kept_says_what_its_update_added_dropped_and_kept(
         progress("/code/three"),
     )
     joined.connection.answers[StartBatch] = lambda command_id: (
-        BatchesChanged(batches=(updated, KEPT[1])),
+        BatchChanged(batch=updated),
         CommandAccepted(
             command_id=command_id, batch_update=BatchUpdate(added=1, dropped=0, kept=1)
         ),
@@ -244,7 +244,7 @@ def test_start_following_says_each_change_and_the_summary_then_exits_0(
     joined.connection.answers[Hello] = greeting_without_the_batch
     joined.connection.answers[StartBatch] = lambda command_id: (
         CommandAccepted(command_id=command_id),
-        BatchesChanged(batches=(FINISHED,)),
+        BatchChanged(batch=FINISHED),
     )
     result = _batch("start", str(batch_file), "--follow")
     assert result.exit_code == 0, result.output
@@ -260,7 +260,8 @@ def test_start_following_says_each_change_and_the_summary_then_exits_0(
 def test_status_following_a_batch_says_it_then_its_changes(joined: Joined) -> None:
     joined.connection.answers[Hello] = lambda command_id: (
         *greeting(command_id),
-        BatchesChanged(batches=(FINISHED, KEPT[1])),
+        BatchChanged(batch=KEPT[1]),
+        BatchChanged(batch=FINISHED),
     )
     result = _batch("status", "bug-sweep", "--follow")
     assert result.exit_code == 0, result.output

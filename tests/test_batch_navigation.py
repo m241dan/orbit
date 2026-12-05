@@ -4,7 +4,8 @@ batch view it opens following the batches, and moving to a repository's batch se
 from orbit.protocol import (
     ActivateSession,
     Attach,
-    BatchesChanged,
+    BatchChanged,
+    BatchDeleted,
     Catalog,
     CommandRefused,
     RunTasks,
@@ -78,7 +79,7 @@ async def test_the_picker_lists_a_row_per_batch_hiding_its_workspaces() -> None:
 
 async def test_deleting_the_batch_brings_its_workspaces_back() -> None:
     navigation, modals, backend = navigating(Opening(repository="/src/three"), linked=True)
-    await fed(navigation, modals, backend, SERVED, BatchesChanged(batches=()))
+    await fed(navigation, modals, backend, SERVED, BatchDeleted(name="bug-sweep"))
     assert rows(modals)[:3] == [
         "one · /src/one · today, idle",
         "two · /src/two",
@@ -112,7 +113,7 @@ async def test_the_batch_view_follows_the_batches_changing() -> None:
     shown = await batch_open(modals, picker)
     stuck = held("/src/two", "stuck", "the planner planned nothing more", "W2")
     changed = batch((SWEEP.repos[0], stuck))
-    await fed(navigation, modals, backend, BatchesChanged(batches=(changed,)))
+    await fed(navigation, modals, backend, BatchChanged(batch=changed))
     assert batch_view(shown).rows == [
         ONE_ROW,
         "two · stage 1/2 Map · stuck: the planner planned nothing more",
@@ -126,8 +127,8 @@ async def test_the_batch_view_goes_back_once_the_batch_is_deleted() -> None:
     picker = modals.workspaces
     assert picker is not None
     await batch_open(modals, picker)
-    await fed(navigation, modals, backend, BatchesChanged(batches=()))
-    await fed(navigation, modals, backend, BatchesChanged(batches=()))
+    await fed(navigation, modals, backend, BatchDeleted(name="bug-sweep"))
+    await fed(navigation, modals, backend, BatchDeleted(name="bug-sweep"))
     assert modals.batch is None
     assert modals.workspaces is picker
 

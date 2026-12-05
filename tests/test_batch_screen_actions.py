@@ -8,7 +8,7 @@ from textual.widgets import Input, OptionList
 
 from orbit.protocol import (
     BUSY,
-    BatchesChanged,
+    BatchChanged,
     Catalog,
     CommandAccepted,
     CommandRefused,
@@ -93,7 +93,7 @@ async def test_a_valid_file_sends_start_batch_and_opens_its_view_once_accepted(
             session,
             pilot,
             CommandAccepted(command_id=last_id(session)),
-            BatchesChanged(batches=(started,)),
+            BatchChanged(batch=started),
         )
         assert isinstance(app.screen, BatchScreen)
 
