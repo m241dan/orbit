@@ -37,7 +37,7 @@ export default defineConfig({
     globals: true,
     coverage: {
       provider: "v8",
-      include: ["src/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx,js}"],
       exclude: [
         "src/protocol/generated.ts",
         "src/testing/**",

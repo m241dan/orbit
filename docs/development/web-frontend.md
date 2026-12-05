@@ -5,6 +5,8 @@ description: The web app's toolchain in web/, where its code types live, its gen
 covers:
   - web/**/*.ts
   - web/**/*.tsx
+  - web/src/**/*.js
+  - web/scripts/*.mjs
   - web/package.json
   - tools/setup-worktree.sh
 ---
@@ -35,11 +37,17 @@ the ports in `src/testing/`, which coverage leaves out.
 
 ## The protocol's types
 
-`src/protocol/generated.ts` is generated from `schema/protocol.schema.json` by
-`scripts/protocol.mjs`, with json-schema-to-typescript, and committed. It exports a type named for
+`src/protocol/generated.ts` is generated from `schema/protocol.schema.json` with
+json-schema-to-typescript, and committed. The generating is `src/protocol/generate.js`, a pure
+module that takes the schema as a value and returns the file's text; it is JavaScript typed with
+JSDoc, which tsc checks (`allowJs` and `checkJs`), so plain `node` runs it, and its table tests in
+`generate.test.ts` hold it to the 100% coverage. `scripts/protocol.mjs` is only the shell that
+reads the schema, calls it, and writes or checks the file. `generated.ts` exports a type named for
 every message the schema defines (`Hello`, `Welcome`, `Catalog`, `Snapshot`, `CommandEnvelope`,
 `EventEnvelope` and the rest) and `PROTOCOL_VERSION`, read from the schema's `x-protocol-version`,
-so neither can drift from the models. `src/protocol/index.ts` re-exports what the app uses. After
+so neither can drift from the models; `exports.test.ts` holds that every `$defs` key of the schema
+is exported as an interface or a type, and that nothing else is but `ProtocolMessages` and
+`PROTOCOL_VERSION`. `src/protocol/index.ts` re-exports what the app uses. After
 changing the protocol's models, regenerate the schema, then the types:
 
 ```sh
@@ -61,7 +69,8 @@ Run each with `npm --prefix web run <script>`:
 - `protocol`: regenerates `src/protocol/generated.ts`; `protocol:check` fails, saying to run
   `protocol`, when the file differs from what the schema generates.
 - `test`: Vitest on at most 4 workers, failing below 100% of lines, branches, functions and
-  statements in `src`, leaving out `generated.ts`, `src/testing/` and the tests.
+  statements in `src` (its `.ts`, `.tsx` and `.js` files), leaving out `generated.ts`,
+  `src/testing/` and the tests.
 
 ## Setup and checks
 

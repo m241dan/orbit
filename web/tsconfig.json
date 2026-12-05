@@ -12,6 +12,8 @@
     "noImplicitOverride": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
