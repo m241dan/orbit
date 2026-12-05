@@ -1,0 +1,78 @@
+---
+type: concept
+title: Connecting the web app
+description: How the web app links to the control plane through orbit web, lists the served workspaces, reconnects when the link drops, and the modals it shows when the control plane is lost, stops or refuses it.
+covers:
+  - web/src/link/*.ts
+  - web/src/app/*.tsx
+  - web/src/main.tsx
+---
+
+# Connecting the web app
+
+Open the address [`orbit web`](../serving/orbit-web.md) serves, such as
+`http://localhost:8433/`. The page shows `orbit` and `Connecting…`, reads `/config.json` for the
+control plane's URL and orbit's version, and opens the relay's WebSocket at
+`ws://<page host>/ws` (`wss://` for a page served over HTTPS). Its first command is `Hello`, with
+`client` `orbit-web <version>` and the protocol version the app was built for. Once the control
+plane's `Welcome` arrives, the served workspaces from the `Catalog` replace `Connecting…`, each
+with its label, its path and a `read-only` mark if another orbit owns its repository; they
+aren't interactive yet. A `/config.json` that can't be read is shown in place of the app.
+
+The status line by the prompt area says `Connected to <url>` while the link is up, `<url>` being
+the control plane's, not the relay's.
+
+## Reconnecting
+
+When the connection drops, the app reconnects on its own, as `orbit chat --connect` does (see
+[Connecting](../serving/connecting.md)): it waits half a second at first, doubling up to ten
+seconds, each wait cut by up to half at random, and a connection that received anything starts
+the waits over. Each new connection asks `/ws?linked=1`, so the relay judges it as one that
+connected before. It sends `Hello` again with `since` the last `seq` received, then the last
+`Attach` again until a `Snapshot` answers it or it's refused, and after that one for the
+workspace and session the last `Snapshot` showed, then the last `Watch`, unless it watched
+nothing. Meanwhile `Reconnecting to <url>…` shows by the prompt area, and any other command is
+refused with "Not connected". The relay's `4502`, a control plane it can't reach, is retried the
+same way.
+
+## The modals
+
+- **Lost the control plane at <url>**, after two minutes of reconnecting, offers `Keep trying`
+  and `Disconnect`.
+- **The control plane stopped** opens at once when the control plane says it's shutting down
+  (close `1001`), with `Keep trying` preselected and reconnecting going on behind it.
+
+Either closes on its own once the app is connected again; `Keep trying` closes it and goes on
+retrying. A link that won't be retried shows a modal with only `Reconnect`, and the app doesn't
+retry on its own:
+
+- **Can't connect**, when the relay closes with `4401` (the control plane turned the token away,
+  or the relay can't read the token file) or `4403` (the connection can't be made safely as
+  asked). The relay's reason is cut to fit a close frame, so the app adds its own advice: check
+  the token file `orbit web` reads, or the URL and the TLS options given to `orbit web`.
+- **Disconnected**, giving the reason, when the connection closes in a way reconnecting would
+  only repeat: the stream ended (`1000`, as for a `Hello` refused as incompatible), a message
+  over the size limit (`1009`), or an event the app can't read, `An event can't be read: …`. An
+  event of a type the app doesn't know is skipped instead.
+
+Each modal's buttons work by mouse, by `enter` on the focused one, and by `esc`, which picks the
+first: `Keep trying`, or `Reconnect`.
+
+## Differences from the TUI
+
+Where the TUI offers `Quit`, the web app offers `Disconnect`: it closes the link and shows a page
+saying it's disconnected, with a `Reconnect` button that starts a new link, as a reload does.
+`Reconnect` on a modal does the same. Each browser tab is a connection of its own, as each
+`orbit chat` is: closing a tab disconnects it and leaves the control plane running.
+
+## The code
+
+`web/src/link/` holds the link: `LinkSession` (`session.ts`) keeps connected over the `Socket`
+port (`socket.ts`, with the adapter over the browser's `WebSocket`), as
+`orbit.client.session.WebSocketSession` does, reporting a `LinkState` (`state.ts`); `backoff.ts`
+computes the waits, `wire.ts` reads events and writes commands, `clock.ts` is the clock and timers
+port, and `closes.ts` mirrors `orbit.web.closes`' codes, held equal by `tests/test_web_closes.py`.
+The app's state is a pure reducer of events in `web/src/state/`, and its wording too;
+`web/src/app/App.tsx` wires the link to the React components in `web/src/ui/`, and
+`web/src/main.tsx` builds the real adapters. Tests drive the link with the fakes in
+`web/src/testing/`: sockets, a clock and timers moved by hand.

@@ -35,3 +35,63 @@ body {
 .status {
   color: var(--muted);
 }
+
+.prompt-area {
+  margin-top: auto;
+  padding-bottom: 0.5rem;
+}
+
+.workspaces {
+  list-style: none;
+  padding: 0;
+}
+
+.workspaces li {
+  display: flex;
+  gap: 1rem;
+}
+
+.path,
+.mark {
+  color: var(--muted);
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 60%);
+}
+
+.modal {
+  max-width: 40rem;
+  padding: 1rem 1.5rem;
+  border: 1px solid var(--accent);
+  background: var(--background);
+}
+
+.modal h2 {
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+.choices {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+}
+
+button {
+  font: inherit;
+  color: var(--foreground);
+  background: transparent;
+  border: 1px solid var(--muted);
+  padding: 0.25rem 1rem;
+}
+
+button:focus {
+  border-color: var(--accent);
+  outline: none;
+}

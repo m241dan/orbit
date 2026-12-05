@@ -16,8 +16,8 @@ lives in `web/`, with its own `package.json` and `package-lock.json`. It is Type
 mode (`noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` too), React 19 bundled by Vite,
 tested by Vitest with Testing Library under jsdom, and linted and formatted by Biome (2-space
 indent, lines of at most 100, cognitive complexity at most 6). Every dependency is pinned exactly.
-For now it is a placeholder: the page frame in the dark theme, with the heading `orbit` and
-`Connecting…`.
+For now it connects to the control plane and lists the served workspaces (see
+[Connecting the web app](../web/connection.md)).
 
 ## Where the code types live
 
@@ -30,7 +30,8 @@ The code types are those of the `application` skill (see [Code types](code-types
   browser's WebSocket.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
 
-Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`.
+Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`, with hand-written fakes of
+the ports in `src/testing/`, which coverage leaves out.
 
 ## The protocol's types
 
@@ -60,7 +61,7 @@ Run each with `npm --prefix web run <script>`:
 - `protocol`: regenerates `src/protocol/generated.ts`; `protocol:check` fails, saying to run
   `protocol`, when the file differs from what the schema generates.
 - `test`: Vitest on at most 4 workers, failing below 100% of lines, branches, functions and
-  statements in `src`, leaving out `generated.ts` and the tests.
+  statements in `src`, leaving out `generated.ts`, `src/testing/` and the tests.
 
 ## Setup and checks
 

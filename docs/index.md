@@ -39,6 +39,8 @@ day by day.
   forgetting a workspace, and storage failures.
 - [The TUI](tui/index.md): the conversation window, the task list, the prompt, the sidebar, the
   keys and the command line.
+- [The web app](web/index.md): the browser app `orbit web` serves, connecting it to the control
+  plane, reconnecting and its modals.
 - [The orbit protocol](protocol/index.md): how a frontend talks to orbit's backend by sending
   commands and reading events: envelopes, the handshake, sessions and workspaces, every command
   and event, the wire format, the transport and the codes.
