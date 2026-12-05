@@ -1,8 +1,11 @@
 """The relay's rules: the address ``--listen`` names, which ``Host`` and ``Origin`` it answers,
-which file a request path names and how that file is sent, and how long a close reason may be."""
+what each request gets, which file a request path names and how that file is sent, and how the
+browser's WebSocket is closed."""
 
-import mimetypes
+from dataclasses import dataclass
 from urllib.parse import unquote
+
+from orbit.web.closes import UNREACHABLE_CLOSE, UNREACHABLE_REASON
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 """The host names the relay always answers, whatever the port."""
@@ -28,6 +31,30 @@ CLOSE_REASON_LIMIT = 123
 """The most bytes, in UTF-8, a WebSocket close frame's reason may hold."""
 
 _CUT_MARK = "…"
+
+_UNSENDABLE_CLOSES = frozenset({1005, 1006, 1015})
+"""Close codes that name no close frame, so the relay can't pass them on."""
+
+_CONTENT_TYPES = {
+    "html": "text/html; charset=utf-8",
+    "js": "text/javascript",
+    "css": "text/css",
+    "svg": "image/svg+xml",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "gif": "image/gif",
+    "webp": "image/webp",
+    "ico": "image/vnd.microsoft.icon",
+    "woff": "font/woff",
+    "woff2": "font/woff2",
+    "json": "application/json",
+    "map": "application/json",
+    "webmanifest": "application/manifest+json",
+    "txt": "text/plain",
+}
+"""The ``Content-Type`` of each file suffix a Vite build holds."""
+
+_UNKNOWN_CONTENT_TYPE = "application/octet-stream"
 
 _MAX_PORT = 65535
 
@@ -90,11 +117,100 @@ def is_origin_accepted(host_header: str | None, origin_header: str | None) -> bo
     return origin_header in {f"http://{host_header}", f"https://{host_header}"}
 
 
-def find_asset(request_path: str) -> str | None:
-    """The file, relative to the assets directory, that ``request_path`` asks for: ``index.html``
-    for ``/``, else the path without its leading slashes or query; none when it, percent-decoded,
-    climbs with ``..``, holds a NUL or a backslash, or is empty."""
-    path = unquote(request_path.partition("?")[0])
+@dataclass(frozen=True)
+class Forbidden:
+    """The request is refused: its ``Host`` isn't answered, or ``/ws`` came from another
+    ``Origin``."""
+
+
+@dataclass(frozen=True)
+class Health:
+    """The request asks whether the relay is up."""
+
+
+@dataclass(frozen=True)
+class Config:
+    """The request asks for ``/config.json``."""
+
+
+@dataclass(frozen=True)
+class MethodNotAllowed:
+    """The request asks for a file with a method other than ``GET``."""
+
+
+@dataclass(frozen=True)
+class Asset:
+    """The request asks for the file at ``relative`` under the assets directory."""
+
+    relative: str
+
+
+@dataclass(frozen=True)
+class NotFound:
+    """The request names no file the relay may send."""
+
+
+@dataclass(frozen=True)
+class Upgrade:
+    """The request may upgrade to a WebSocket; ``linked`` says whether the browser connected
+    before."""
+
+    linked: bool
+
+
+RequestDecision = Forbidden | Health | Config | MethodNotAllowed | Asset | NotFound | Upgrade
+"""What the relay does with a request."""
+
+
+@dataclass(frozen=True)
+class RequestHeaders:
+    """The request's ``host`` and ``origin`` headers, each none when missing or repeated."""
+
+    host: str | None
+    origin: str | None
+
+
+def decide_request(
+    method: str, request_path: str, headers: RequestHeaders, allowed: frozenset[str]
+) -> RequestDecision:
+    """What a ``method`` request for ``request_path`` with ``headers`` gets from a relay
+    answering loopback and ``allowed``: refused for another ``Host``, then ``/ws`` upgraded only
+    from the host's own ``Origin``, ``/healthz`` and ``/config.json`` answered whatever the
+    method, and a file only to ``GET``."""
+    route, _, query = request_path.partition("?")
+    if not is_host_accepted(headers.host, allowed):
+        return Forbidden()
+    match route:
+        case "/ws":
+            return _decide_upgrade(headers, query)
+        case "/healthz":
+            return Health()
+        case "/config.json":
+            return Config()
+    return _decide_asset(method, route)
+
+
+def _decide_asset(method: str, route: str) -> MethodNotAllowed | Asset | NotFound:
+    """What a ``method`` request for the file ``route`` names gets."""
+    if method != "GET":
+        return MethodNotAllowed()
+    relative = find_asset(route)
+    return NotFound() if relative is None else Asset(relative)
+
+
+def _decide_upgrade(headers: RequestHeaders, query: str) -> Upgrade | Forbidden:
+    """What a ``/ws`` request with ``headers`` and ``query`` gets: an upgrade, linked when the
+    query holds ``linked=1``, from the host's own ``Origin``, else refused."""
+    if not is_origin_accepted(headers.host, headers.origin):
+        return Forbidden()
+    return Upgrade(linked="linked=1" in query.split("&"))
+
+
+def find_asset(route: str) -> str | None:
+    """The file, relative to the assets directory, that ``route``, a request path without its
+    query, asks for: ``index.html`` for ``/``, else the path without its leading slashes; none
+    when it, percent-decoded, climbs with ``..``, holds a NUL or a backslash, or is empty."""
+    path = unquote(route)
     if path == "/":
         return "index.html"
     relative = path.lstrip("/")
@@ -111,11 +227,8 @@ def pick_cache_control(relative: str) -> str:
 
 def pick_content_type(relative: str) -> str:
     """The ``Content-Type`` the file at ``relative`` is sent with."""
-    if relative.endswith(".html"):
-        return "text/html; charset=utf-8"
-    if relative.endswith(".js"):
-        return "text/javascript"
-    return mimetypes.guess_type(relative)[0] or "application/octet-stream"
+    _, dot, suffix = relative.rpartition("/")[2].rpartition(".")
+    return _CONTENT_TYPES.get(suffix.lower() if dot else "", _UNKNOWN_CONTENT_TYPE)
 
 
 def cut_reason(reason: str) -> str:
@@ -125,3 +238,13 @@ def cut_reason(reason: str) -> str:
         return reason
     room = CLOSE_REASON_LIMIT - len(_CUT_MARK.encode())
     return encoded[:room].decode(errors="ignore") + _CUT_MARK
+
+
+def choose_browser_close(received: tuple[int, str] | None) -> tuple[int, str]:
+    """The code and reason to close the browser with after the upstream closed with
+    ``received``, its close frame's code and reason: the same, the reason cut to fit, or
+    unreachable when there was none the relay can pass on."""
+    if received is None or received[0] in _UNSENDABLE_CLOSES:
+        return UNREACHABLE_CLOSE, UNREACHABLE_REASON
+    code, reason = received
+    return code, cut_reason(reason)

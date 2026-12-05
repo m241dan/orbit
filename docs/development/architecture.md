@@ -44,8 +44,13 @@ orbit.tui  ──Command──▶  orbit.protocol.Session  ──▶  orbit.agen
   afresh for each, and copies text frames both ways untouched. An upstream that can't be opened
   closes the browser with one of `orbit.web.closes`' codes: `TOKEN_REFUSED_CLOSE` (4401),
   `HANDSHAKE_REFUSED_CLOSE` (4403) or `UNREACHABLE_CLOSE` (4502). `orbit.web.rules` holds its
-  pure rules: `is_host_accepted`, `is_origin_accepted`, `find_asset`, `pick_cache_control`,
-  `pick_content_type` and `cut_reason`. It uses `orbit.client`, `orbit.protocol`,
+  pure rules: `decide_request`, which parses the request path once and says what a request
+  gets (`Forbidden`, `Health`, `Config`, `MethodNotAllowed`, `Asset`, `NotFound` or `Upgrade`,
+  which `relay` turns into its answer), `is_host_accepted`, `is_origin_accepted`, `find_asset`,
+  `pick_cache_control`, `pick_content_type` (from a fixed table of the suffixes a Vite build
+  holds, never the machine's mime tables), `choose_browser_close` (the upstream's close code and
+  cut reason, or 4502 when it sent no close frame it can pass on) and `cut_reason`; it imports
+  only `orbit.web.closes`, which imports nothing. It uses `orbit.client`, `orbit.protocol`,
   `orbit.execution` and websockets, and neither the backend nor the other frontends.
 - `orbit.tracing`: the tracing port, standard library only. `Telemetry` starts `Span`s, each a
   child of the current span, which a `ContextVar` keeps (`current_span`), so it follows the

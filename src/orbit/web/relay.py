@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from enum import Enum
 from http import HTTPStatus
 from pathlib import Path
+from typing import assert_never
 
 from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.server import ServerConnection, serve
@@ -32,16 +33,21 @@ from orbit.web.rules import (
     CONTENT_SECURITY_POLICY,
     CONTENT_TYPE_OPTIONS,
     FRAME_OPTIONS,
+    Asset,
+    Config,
+    Forbidden,
+    Health,
+    MethodNotAllowed,
+    NotFound,
+    RequestDecision,
+    RequestHeaders,
+    Upgrade,
+    choose_browser_close,
     cut_reason,
-    find_asset,
-    is_host_accepted,
-    is_origin_accepted,
+    decide_request,
     pick_cache_control,
     pick_content_type,
 )
-
-_UNSENDABLE_CLOSES = frozenset({1005, 1006, 1015})
-"""Close codes that name no close frame, so the relay can't pass them on."""
 
 
 @dataclass(frozen=True)
@@ -114,7 +120,7 @@ async def serve_web(
         assert task is not None
         pairs.add(task)
         try:
-            await _carry_browser(browser, open_upstream)
+            await _carry_browser(browser, config, open_upstream)
         finally:
             pairs.discard(task)
 
@@ -140,31 +146,41 @@ def _build_served_url(host: str, port: int) -> str:
 
 async def _answer(config: WebConfig, request: Request) -> Response | None:
     """The answer to ``request``, or none to let its WebSocket upgrade through."""
-    host = _read_single_header(request.headers, "Host")
-    if not is_host_accepted(host, config.allowed_hosts):
-        return _answer_status(HTTPStatus.FORBIDDEN)
-    if _route(request.path) != "/ws":
-        return await _answer_http(config, request)
-    if is_origin_accepted(host, _read_single_header(request.headers, "Origin")):
-        return None
-    return _answer_status(HTTPStatus.FORBIDDEN)
+    match _decide(config, request):
+        case Upgrade():
+            return None
+        case Asset(relative):
+            return await _serve_asset(config.assets, relative)
+        case NotFound():
+            return _answer_status(HTTPStatus.NOT_FOUND)
+        case plain:
+            return _answer_plain(config, plain)
 
 
-async def _answer_http(config: WebConfig, request: Request) -> Response:
-    """The answer to ``request``, a plain HTTP one."""
-    route = _route(request.path)
-    if route == "/healthz":
-        return _answer_json({"status": "pass"})
-    if route == "/config.json":
-        return _answer_json({"url": config.url, "version": config.version})
-    if request.method != "GET":
-        return _answer_status(HTTPStatus.METHOD_NOT_ALLOWED)
-    return await _serve_asset(config.assets, request.path)
+def _answer_plain(
+    config: WebConfig, decision: Forbidden | Health | Config | MethodNotAllowed
+) -> Response:
+    """The answer, sent without reading a file, that ``decision`` names."""
+    match decision:
+        case Forbidden():
+            return _answer_status(HTTPStatus.FORBIDDEN)
+        case Health():
+            return _answer_json({"status": "pass"})
+        case Config():
+            return _answer_json({"url": config.url, "version": config.version})
+        case MethodNotAllowed():
+            return _answer_status(HTTPStatus.METHOD_NOT_ALLOWED)
+        case _:
+            assert_never(decision)
 
 
-def _route(request_path: str) -> str:
-    """``request_path`` without its query."""
-    return request_path.partition("?")[0]
+def _decide(config: WebConfig, request: Request) -> RequestDecision:
+    """What ``request`` gets from the relay ``config`` describes."""
+    headers = RequestHeaders(
+        host=_read_single_header(request.headers, "Host"),
+        origin=_read_single_header(request.headers, "Origin"),
+    )
+    return decide_request(request.method, request.path, headers, config.allowed_hosts)
 
 
 def _read_single_header(headers: Headers, name: str) -> str | None:
@@ -173,11 +189,10 @@ def _read_single_header(headers: Headers, name: str) -> str | None:
     return values[0] if len(values) == 1 else None
 
 
-async def _serve_asset(assets: Path, request_path: str) -> Response:
-    """The file under ``assets`` that ``request_path`` names, or 404."""
-    relative = find_asset(request_path)
-    body = None if relative is None else await asyncio.to_thread(_read_asset, assets, relative)
-    if relative is None or body is None:
+async def _serve_asset(assets: Path, relative: str) -> Response:
+    """The file at ``relative`` under ``assets``, or 404."""
+    body = await asyncio.to_thread(_read_asset, assets, relative)
+    if body is None:
         return _answer_status(HTTPStatus.NOT_FOUND)
     return _build_response(
         HTTPStatus.OK,
@@ -233,13 +248,18 @@ def _build_response(status: HTTPStatus, body: bytes, headers: list[tuple[str, st
     )
 
 
-async def _carry_browser(browser: ServerConnection, open_upstream: UpstreamOpener) -> None:
-    """Carry ``browser``'s WebSocket to one ``open_upstream`` opens, until either closes, or
-    close it saying why none could be opened; cancelled, close the browser as going away."""
+async def _carry_browser(
+    browser: ServerConnection, config: WebConfig, open_upstream: UpstreamOpener
+) -> None:
+    """Carry ``browser``'s WebSocket, upgraded by the relay ``config`` describes, to one
+    ``open_upstream`` opens, until either closes, or close it saying why none could be opened;
+    cancelled, close the browser as going away."""
     request = browser.request
     assert request is not None
+    decision = _decide(config, request)
+    linked = isinstance(decision, Upgrade) and decision.linked
     try:
-        opened = await _open_upstream(_is_linked(request.path), open_upstream)
+        opened = await _open_upstream(linked, open_upstream)
         if isinstance(opened, ClientConnection):
             await _carry_frames(browser, opened)
         else:
@@ -247,11 +267,6 @@ async def _carry_browser(browser: ServerConnection, open_upstream: UpstreamOpene
     except asyncio.CancelledError:
         await browser.close(CloseCode.GOING_AWAY)
         raise
-
-
-def _is_linked(request_path: str) -> bool:
-    """Whether ``request_path``'s query says the browser connected before."""
-    return "linked=1" in request_path.partition("?")[2].split("&")
 
 
 async def _open_upstream(
@@ -278,7 +293,7 @@ async def _carry_frames(browser: ServerConnection, upstream: ClientConnection) -
             await browser.close(CloseCode.UNSUPPORTED_DATA)
             await upstream.close(CloseCode.UNSUPPORTED_DATA)
         elif ended is _Ended.UPSTREAM:
-            await browser.close(*_choose_browser_close(upstream))
+            await browser.close(*choose_browser_close(_read_close(upstream)))
         else:
             await upstream.close(CloseCode.NORMAL_CLOSURE)
     finally:
@@ -322,10 +337,7 @@ async def _copy_to_browser(upstream: ClientConnection, browser: ServerConnection
         pass
 
 
-def _choose_browser_close(upstream: ClientConnection) -> tuple[int, str]:
-    """The code and reason to close the browser with after ``upstream`` closed: its close
-    frame's, or unreachable when it sent none the relay can pass on."""
+def _read_close(upstream: ClientConnection) -> tuple[int, str] | None:
+    """The code and reason of the close frame ``upstream`` received; none when it got none."""
     received = upstream.protocol.close_rcvd
-    if received is None or received.code in _UNSENDABLE_CLOSES:
-        return UNREACHABLE_CLOSE, UNREACHABLE_REASON
-    return received.code, cut_reason(received.reason)
+    return None if received is None else (received.code, received.reason)
