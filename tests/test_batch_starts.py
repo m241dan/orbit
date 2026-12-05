@@ -19,6 +19,7 @@ from orbit.protocol import (
     BatchDeleted,
     Catalog,
     CommandAccepted,
+    DeleteBatch,
     Event,
     StartBatch,
 )
@@ -292,6 +293,83 @@ async def test_a_change_after_a_greeting_with_its_batches_is_told_alone() -> Non
     await plane.close()
 
     assert not any(isinstance(event, Catalog) for event in told)
+
+
+def types(told: list[Event]) -> list[str]:
+    """The type of each event ``told``, in order."""
+    return [event.type for event in told]
+
+
+async def test_only_the_first_change_after_a_greeting_without_batches_brings_a_catalog() -> None:
+    store = FakeBatchStore(list_fails=True)
+    plane = serving(store)
+    connection = await welcomed(plane)
+    store.list_fails = False
+
+    await say(connection, "start", StartBatch(spec=spec()))
+    await say(connection, "again", StartBatch(spec=spec("second", "/code/four")))
+    told = payloads(taken(connection))
+    await plane.close()
+
+    assert types(told) == [
+        "batch_changed",
+        "catalog",
+        "command_accepted",
+        "batch_changed",
+        "command_accepted",
+    ]
+
+
+async def test_a_deletion_after_a_greeting_without_batches_brings_a_catalog_without_it() -> None:
+    nightly = summary("nightly", progress("/code/three"))
+    old = summary("old", progress("/code/two", "done")).model_copy(update={"state": "finished"})
+    store = FakeBatchStore(nightly, old, list_fails=True)
+    plane = serving(store)
+    connection = await welcomed(plane)
+    store.list_fails = False
+
+    await say(connection, "delete", DeleteBatch(name="old"))
+    told = payloads(taken(connection))
+    await plane.close()
+
+    assert types(told) == ["batch_deleted", "catalog", "command_accepted"]
+    catalog = told[1]
+    assert isinstance(catalog, Catalog)
+    assert catalog.batches == (nightly,)
+
+
+async def test_a_finishing_change_after_a_greeting_without_batches_lists_before_finishing() -> None:
+    store = FakeBatchStore(summary("nightly", progress("/code/three")), list_fails=True)
+    plane = serving(store)
+    connection = await welcomed(plane)
+    store.list_fails = False
+
+    await say(connection, "start", StartBatch(spec=spec("second", "/code/three")))
+    told = payloads(taken(connection))
+    await plane.close()
+
+    assert types(told) == ["batch_changed", "catalog", "batch_finished", "command_accepted"]
+
+
+async def test_a_catalog_whose_own_read_fails_is_owed_again_to_the_next_change() -> None:
+    store = FakeBatchStore(QUEUED, list_fails=True)
+    plane = serving(store)
+    connection = await welcomed(plane)
+
+    # No change reaches the plane while the store can't list, as each reads the batches first.
+    await plane._tell_batches(BatchChanged(batch=QUEUED))
+    unread = payloads(taken(connection))
+    store.list_fails = False
+    await say(connection, "start", StartBatch(spec=spec("second", "/code/four")))
+    told = payloads(taken(connection))
+    await plane.close()
+
+    second = summary("second", progress("/code/four"))
+    assert types(unread) == ["batch_changed", "catalog"]
+    assert types(told) == ["batch_changed", "catalog", "command_accepted"]
+    catalog = told[1]
+    assert isinstance(catalog, Catalog)
+    assert catalog.batches == (QUEUED, second)
 
 
 async def test_updating_a_batch_not_kept_or_leaving_it_unchanged_keeps_and_tells_nothing() -> None:
