@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- [The command line](tui/commands.md): `orbit overview`, with `-C`, `--no-commit`, `--no-bundle` and `--convert-docs`, and `orbit batch`'s `init`, `check`, `start`, `status`, `stop`, `resume` and `delete` are listed, linking [orbit overview](tasks/overview-command.md), [Batch files](batches/batch-files.md) and [Running batches](batches/running-batches.md). Behaviour is unchanged.
 - [Storage failures](storage/storage-failures.md): the halting writes are listed in full, adding the turns' usage and the merge holds, and the status line by the prompt is said to name only the event log, the session record and the review count, saying "Session stopped: storage failed; see the transcript" for any other write. Behaviour is unchanged.
 - [What a task's row shows](tasks/task-rows.md), [What tasks spend](tasks/spending.md) and [Drafts](planning/drafts.md): the details line's order is described once, as it is: settings, fix, spent, waiting for a coder, edited by a role, skills, then waiting to merge; spend and `edited by` no longer claim to end the row. Behaviour is unchanged.
 - [Verification steps](verification/steps.md), [`.orbit/config.toml`](configuration/project-config.md), [The reference config](configuration/reference-config.md) and [A role's fields](configuration/role-fields.md): orbit's own `.orbit/config.toml` is described as seven task checks plus the Benchmarks step in the `bench` check set, which its trigger runs every 10 commits, and an unknown planner `depth` is refused listing the five allowed values. Behaviour is unchanged.

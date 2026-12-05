@@ -1,10 +1,12 @@
 ---
 type: concept
 title: The command line
-description: Every orbit command, with the flags orbit chat and orbit serve take most often.
+description: Every orbit command, from orbit chat and orbit serve to orbit overview and orbit batch's seven subcommands, with the flags they take most often.
 covers:
   - src/orbit/cli/__init__.py
   - src/orbit/cli/options.py
+  - src/orbit/cli/overview.py
+  - src/orbit/cli/batch.py
 ---
 
 # The command line
@@ -50,6 +52,20 @@ uv run orbit certs server orbit.example.lan    # renew the server certificate
 uv run orbit certs client laptop               # issue a client certificate for mutual TLS
 uv run orbit certs client desktop --bundle desktop.tar  # the same, bundled to copy to the desktop
 uv run orbit certs list                        # each certificate's expiry and fingerprint
+uv run orbit overview                          # write or update docs/overview.html, and wait
+uv run orbit overview -C ~/code/other          # the same for another project
+uv run orbit overview --no-commit              # write it into the working tree, uncommitted
+uv run orbit overview --no-bundle              # without a docs bundle, write it from the code
+uv run orbit overview --convert-docs           # bootstrap the bundle converting the existing docs
+uv run orbit batch init batch.toml             # write a batch file template, and a repos.txt
+uv run orbit batch check batch.toml            # check a batch file here, without a server
+uv run orbit batch start batch.toml            # start (or update) the batch on orbit serve
+uv run orbit batch start batch.toml --follow   # and stay, a line per repository, until it finishes
+uv run orbit batch status                      # a line for each batch orbit serve keeps
+uv run orbit batch status bug-sweep --follow   # one batch's repositories, followed to the end
+uv run orbit batch stop bug-sweep              # stop it, letting running phases finish (--now cancels)
+uv run orbit batch resume bug-sweep            # carry on, retrying its failed repositories
+uv run orbit batch delete bug-sweep            # delete a stopped or finished batch, keeping sessions
 uv run orbit version                           # show the installed version
 ```
 
@@ -59,5 +75,8 @@ How `orbit serve`, `--connect`, `--remote`, `orbit status`, `orbit token` and `o
 [Serving](../serving/index.md); `orbit db` in [Backing up the store](../storage/backup.md) and
 [Forgetting a workspace](../storage/forgetting.md); `orbit init` and `orbit config show` in
 [The reference config](../configuration/reference-config.md) and
-[Seeing the configuration in effect](../configuration/config-show.md); and `--profile` in
+[Seeing the configuration in effect](../configuration/config-show.md); `orbit overview` in
+[orbit overview](../tasks/overview-command.md); `orbit batch` in
+[Batch files](../batches/batch-files.md) and [Running batches](../batches/running-batches.md);
+and `--profile` in
 [Profiling](../development/profiling.md).
