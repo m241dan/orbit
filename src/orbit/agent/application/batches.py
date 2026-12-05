@@ -103,8 +103,8 @@ from orbit.protocol.batches import (
 from orbit.tracing import AttributeKey, Attributes, SpanHandle, SpanName, Telemetry, no_span
 
 RETRY_WAIT = timedelta(seconds=10)
-"""How long the batch runner waits, after the store fails to save a change, before it tries
-again what that left undone."""
+"""The wait, after the store fails to save a change, before the batch runner tries again what that
+left undone."""
 
 
 class Batches:
@@ -130,8 +130,10 @@ class Batches:
         self._changing = asyncio.Lock()
 
     async def list_batches(self) -> tuple[BatchSummary, ...]:
-        """Every batch kept, in the order they were started; raises :class:`ReadFailed` when
-        the store can't read them."""
+        """The batches kept, in the order they were started.
+
+        Raises :class:`ReadFailed` when the store can't read them.
+        """
         async with self._reading:  # Read once, so a start meanwhile isn't read over.
             if self._kept is None:
                 self._kept = tuple(await self._store.list_batches())
@@ -140,16 +142,17 @@ class Batches:
     async def start(
         self, spec: BatchSpec, starting: Callable[[str], Collection[str]]
     ) -> BatchUpdate | None:
-        """Keep the batch ``spec`` starts, or the one of its name updated, its repositories
-        whose entries ``starting`` gives for its name taken as started, as :func:`start_batch`
-        says, given what's at the paths it names, then tell the batch kept: what the update did,
-        as :func:`start_batch` counts it, or none for a batch started anew. ``starting`` is
-        asked last, once the batch kept can't change, as a repository may be started meanwhile.
+        """Keep the batch ``spec`` starts, or the batch of its name updated, as :func:`start_batch`
+        says, and return what the update did; none for a batch started anew.
+
+        The repositories whose entries ``starting`` gives for its name are taken as started.
+        ``starting`` is asked last, once the batch kept can't change, as a repository may be started
+        meanwhile.
 
         Raises :class:`Refused` as :func:`start_batch` does, and as ``invalid`` for a path that
-        isn't absolute or, with its symlinks followed, or its repository's top level, is
-        outside the browsable root, or for a ``file://`` entry whose path is; and
-        :class:`StoreFailed` when the store can't read or keep them.
+        isn't absolute or, with its symlinks followed, or its repository's top level, is outside the
+        browsable root, or for a ``file://`` entry whose path is; and :class:`StoreFailed` when the
+        store can't read or keep them.
         """
         facts = await self._read_facts(spec)
         async with self._changing:
@@ -173,10 +176,12 @@ class Batches:
     async def change(
         self, name: str, change: Callable[[BatchSummary], BatchSummary]
     ) -> tuple[BatchSummary, BatchSummary]:
-        """The batch ``name`` as it was kept, and as ``change`` makes it, which is kept and told
-        unless it's unchanged. Raises :class:`Refused`, coded ``unknown``, if there's no batch
-        ``name``, and :class:`StoreFailed` when the store can't read or keep it, keeping it
-        unchanged."""
+        """The batch ``name`` as it was kept and as ``change`` makes it, keeping and telling the
+        changed one unless it's unchanged.
+
+        Raises :class:`Refused`, coded ``unknown``, if there's no batch ``name``, and
+        :class:`StoreFailed` when the store can't read or keep it, keeping it unchanged.
+        """
         async with self._changing:
             batch = find_batch_named(await self.list_batches(), name)
             changed = change(batch)
@@ -209,7 +214,7 @@ class Batches:
             self._changed(finish)
 
     async def _read_facts(self, spec: BatchSpec) -> dict[str, PathFacts]:
-        """What's at each path ``spec`` names, by the path as it names it, each confined first,
+        """The facts of each path ``spec`` names, by the path as it names it, each confined first,
         as :meth:`start` says."""
         paths = list_named_paths(spec)
         for path in paths:
@@ -225,9 +230,8 @@ class Batches:
     async def _read_held_facts(
         self, kept: tuple[BatchSummary, ...], name: str, facts: dict[str, PathFacts]
     ) -> dict[str, PathFacts]:
-        """What's at each path the unfinished batches among ``kept`` hold, and the batch of
-        ``name`` among them, by the path as they name it, but for those ``facts`` has
-        already."""
+        """The facts of each path held by the unfinished batches among ``kept`` and by the batch
+        ``name`` among them, by the path as they name it, but those ``facts`` has already."""
         paths = [path for path in list_known_paths(kept, name) if path not in facts]
         return {path: await self._workspaces.read_path_facts(path) for path in paths}
 
@@ -283,29 +287,31 @@ class _Wake:
 
 
 type _Owed = _Ended | _Ready | _DepthLost | _Check | HubHeard
-"""What the runner hears that it handles, kept until it's handled."""
+"""The things the runner hears and handles, kept until they're handled."""
 
 type _Heard = _Owed | _Wake
-"""What the runner hears, one at a time."""
+"""The things the runner hears, one at a time."""
 
 type _Recovery = Literal["owed", "done"]
 """Whether carrying the batches on as the runner starts is still owed, as saving it failed, or
 done."""
 
 type _Sent = Literal["sent", "stopped", "stuck"]
-"""How far sending a repository's batch session its commands got: every one sent, or held
-back as its batch stopped, or stopped at one refused."""
+"""The point sending a repository's batch session its commands reached: every one ``sent``, held
+back as its batch ``stopped``, or ``stuck`` at one refused."""
 
 type _Freeing = Literal["freed", "held"]
-"""What starting a repository did with its place: ``"freed"``, as it may have, or ``"held"``,
+"""The effect starting a repository had on its place: ``"freed"``, as it may have, or ``"held"``,
 still queued, so starting it again at once would only fail again."""
 
 
 class BatchHosts(Protocol):
-    """What the batch runner asks of the workspace hosts directly, outside any connection: the
-    open session of each workspace served, the path of one, and disarming a session's auto
-    wake-up as ``ctrl+s`` does, until its planner hears a message, leaving its work running,
-    which no command does."""
+    """The workspace hosts as the batch runner asks of them directly, outside any connection.
+
+    They give the open session of each workspace served and the path of one, and disarm a session's
+    auto wake-up as ``ctrl+s`` does, until its planner hears a message, leaving its work running,
+    which no command does.
+    """
 
     def list_open_sessions(self) -> dict[str, str]: ...
 
@@ -316,8 +322,8 @@ class BatchHosts(Protocol):
 
 @dataclass(frozen=True, kw_only=True)
 class RunnerParts:
-    """What a :class:`BatchRunner` traces and waits with: the ``telemetry`` each stage's span is
-    recorded in, and the ``sleep`` it waits :data:`RETRY_WAIT` with before trying a failed save
+    """The tools a :class:`BatchRunner` traces and waits with: the ``telemetry`` each stage's span
+    is recorded in, and the ``sleep`` it waits :data:`RETRY_WAIT` with before trying a failed save
     again."""
 
     telemetry: Telemetry
@@ -417,13 +423,17 @@ class BatchRunner:
         return frozenset(key.entry for key in self._jobs.running_keys if key.batch == name)
 
     async def stop(self, name: str, mode: BatchStopMode) -> None:
-        """Stop the batch ``name``, as :func:`stop_batch` says, then disarm the auto wake-up of
-        the batch session of each of its running repositories until its planner hears a message,
-        as the resume's, leaving its phase to finish, and, with ``mode`` ``now``, cancel the task
-        run and the planner's turn there too, as ``CancelTurn`` does, and the run of its hub's
-        batch session; no more handoffs are added to the hub meanwhile. Raises
-        :class:`Refused`, coded ``unknown``, if there's no batch ``name``, and
-        :class:`StoreFailed` when the store can't keep it."""
+        """Stop the batch ``name``, as :func:`stop_batch` says, and disarm the auto wake-up of its
+        running repositories' batch sessions; with ``mode`` ``now``, cancel their work too.
+
+        Each wake-up stays disarmed until the planner hears a message, as the resume's, leaving its
+        phase to finish. With ``now``, the task run and the planner's turn are cancelled too, as
+        ``CancelTurn`` does, and so is the run of the hub's batch session; no more handoffs are
+        added to the hub meanwhile.
+
+        Raises :class:`Refused`, coded ``unknown``, if there's no batch ``name``, and
+        :class:`StoreFailed` when the store can't keep it.
+        """
         _, batch = await self._batches.change(name, stop_batch)
         for workspace_id, session in self._list_sessions(batch):
             await self._hosts.hold_auto(workspace_id, session)
@@ -433,12 +443,15 @@ class BatchRunner:
             await self._hub.cancel(name)
 
     async def resume(self, name: str) -> None:
-        """Resume the batch ``name``, as :func:`resume_batch` says, then have the batch session
-        of each of its running repositories carry on, its planner told the batch was resumed,
-        and fill its places, its queued handoffs added to its hub; nothing more for a batch
-        running already. A repository being started still is left to its start. Raises
-        :class:`Refused`, coded ``unknown``, if there's no batch ``name``, and
-        :class:`StoreFailed` when the store can't keep it."""
+        """Resume the batch ``name``, as :func:`resume_batch` says, have its running repositories'
+        batch sessions carry on, and fill its places; nothing more for a batch running already.
+
+        Each running repository's planner is told the batch was resumed, and the batch's queued
+        handoffs are added to its hub. A repository being started still is left to its start.
+
+        Raises :class:`Refused`, coded ``unknown``, if there's no batch ``name``, and
+        :class:`StoreFailed` when the store can't keep it.
+        """
         before, batch = await self._batches.change(name, partial(self._resume_kept, name))
         if before == batch:
             return
@@ -529,10 +542,13 @@ class BatchRunner:
                 self._retry_later()
 
     async def _recover_owed(self) -> _Recovery:
-        """Carry on the batches, as :meth:`_recover` does, unless that's done already: whether
-        it's still owed, as the store failed to save it, logged and tried again later, as
-        :meth:`_retry_later` says. A control plane that doesn't answer is logged too, but then
-        it's done, as what was saved is carried on."""
+        """Carry on the batches, as :meth:`_recover` does, unless that's done already, and return
+        whether it's still owed.
+
+        It's still owed when the store fails to save it, which is logged and tried again later, as
+        :meth:`_retry_later` says. A control plane that doesn't answer is logged too, but then it's
+        done, as what was saved is carried on.
+        """
         if self._recovery == "done":
             return "done"
         try:
@@ -687,9 +703,11 @@ class BatchRunner:
                 await self._start_next_stage(key)
 
     async def _end_kept(self, key: RepoKey) -> bool:
-        """Move on the repository ``key`` by each ending noted of it, oldest first, each
-        forgotten once it's saved: whether they all were, rather than forgotten with its batch,
-        deleted meanwhile."""
+        """Move on the repository ``key`` by each ending noted of it, oldest first, and return
+        whether every one was saved, rather than forgotten with its batch, deleted meanwhile.
+
+        Each ending is forgotten once it's saved.
+        """
         for event in self._endings.get(key, ()):
             await self._end_stage(key, event)
             if key not in self._endings:
@@ -707,9 +725,12 @@ class BatchRunner:
         self._end_span(key, event.outcome)
 
     def _end_batch(self, batch: BatchSummary, entry: str, event: AutoEnded) -> BatchSummary:
-        """``batch`` once auto ended the stage of its repository ``entry`` as ``event`` says, as
-        :func:`end_handing_off` says, the repository's path that of the workspace it's served
-        as, or its entry while that isn't known."""
+        """The ``batch`` once auto ended the stage of its repository ``entry`` as ``event`` says, as
+        :func:`end_handing_off` says.
+
+        The repository's path is that of the workspace it's served as, or its entry while that isn't
+        known.
+        """
         progress = find_repo(batch, entry)
         workspace_id = None if progress is None else progress.workspace_id
         path = None if workspace_id is None else self._hosts.find_path(workspace_id)
@@ -729,9 +750,13 @@ class BatchRunner:
         return batch, None if batch is None else find_repo(batch, key.entry)
 
     def _carry_on(self, batch: BatchSummary, progress: RepoProgress, carry: Carry) -> None:
-        """Have the batch session of the running repository ``progress`` is of, in ``batch``,
-        carry on as ``carry`` says, as :meth:`_carry_repo` does; nothing while one starts it
-        already, which gives its planner its stage."""
+        """Have the batch session of the running repository of ``progress``, in ``batch``, carry on
+        as ``carry`` says; nothing while a start of it is under way, which gives its planner its
+        stage.
+
+        The repository is noted to carry on, then launched, so :meth:`_launch` runs
+        :meth:`_carry_repo` for it rather than starting a stage.
+        """
         key = RepoKey(batch=batch.name, entry=progress.repo)
         if self._jobs.is_running(key):
             return
@@ -739,9 +764,11 @@ class BatchRunner:
         self._launch(batch, progress)
 
     def _launch(self, batch: BatchSummary, progress: RepoProgress) -> None:
-        """Start the repository ``progress`` is of, in ``batch``, at the stage it's at, or have
-        its batch session carry on, if it's noted to, in a task of its own, noted till it ends;
-        nothing while one starts it already."""
+        """Start the repository of ``progress``, in ``batch``, in a task of its own, noted until it
+        ends; nothing while a start of it is under way already.
+
+        It starts at the stage it's at, or has its batch session carry on, if it's noted to.
+        """
         key = RepoKey(batch=batch.name, entry=progress.repo)
         if self._jobs.is_running(key):
             return
@@ -756,8 +783,8 @@ class BatchRunner:
         self._jobs.start(key, partial(self._guarded, key, start))
 
     def _end_job(self, key: RepoKey, freeing: _Freeing) -> None:
-        """Once the job that started the repository ``key`` has ended, unstopped, with its
-        ``freeing``, fill the places free if it's ``"freed"``."""
+        """Fill the places free if the job that started the repository ``key``, having ended
+        unstopped, says it ``"freed"`` its place, as ``freeing``."""
         if freeing == "freed":
             self.wake()
 
@@ -943,12 +970,15 @@ class BatchRunner:
     async def _send_or_stick(
         self, driver: Driver, key: RepoKey, *commands: SetPlannerDepth | SendMessage | RunTasks
     ) -> _Sent:
-        """Send each of ``commands`` in turn to the batch session of the repository ``key``,
-        each once the one before is accepted, while its batch is running: how far that got.
-        The repository is stuck, with the refusal's message, if one is refused; its stage's
-        span is ended then, or if its batch stops first. Each command is checked for just
-        before it's sent, with nothing between that a stop could land in, so one that stops
-        the batch as a session is attached to holds back what's sent there."""
+        """Send each of ``commands`` in turn to the batch session of the repository ``key`` while
+        its batch is running, and return how far that got.
+
+        Each command is sent once the one before is accepted. The repository is stuck, with the
+        refusal's message, if one is refused; its stage's span is ended then, or if its batch stops
+        first. Each command is checked for just before it's sent, with nothing between that a stop
+        could land in, so one that stops the batch as a session is attached to holds back what's
+        sent there.
+        """
         for command in commands:
             if not await self._is_running(key):
                 self._end_span(key, "stopped")
@@ -985,9 +1015,13 @@ class BatchRunner:
 
 
 def _note_owed(owed: tuple[_Owed, ...], heard: _Heard) -> tuple[_Owed, ...]:
-    """What's heard and owed once ``heard`` is heard after ``owed``: it last, but a wake, which
-    only fills the places free, as every pass does, or what's owed already and handled alike
-    each time, as an auto ending isn't, as each moves its repository on once more."""
+    """The things heard and owed once ``heard`` is heard after ``owed``: ``owed`` with ``heard``
+    last.
+
+    A wake isn't kept, as every pass fills the places free anyway; nor is something owed already
+    that is handled alike each time. An auto ending is always kept, as each moves its repository on
+    once more.
+    """
     if isinstance(heard, _Wake) or (heard in owed and not isinstance(heard, _Ended)):
         return owed
     return (*owed, heard)
@@ -999,8 +1033,8 @@ def _list_keys(noted: Mapping[RepoKey, object], name: str) -> list[RepoKey]:
 
 
 def _hear_of(workspace_id: str, envelope: EventEnvelope) -> _Heard | None:
-    """What the runner hears of ``envelope``, just published in the workspace
-    ``workspace_id``, if anything, as :meth:`BatchRunner.observe` says."""
+    """The thing the runner hears of ``envelope``, just published in the workspace ``workspace_id``,
+    if anything, as :meth:`BatchRunner.observe` says."""
     event = envelope.payload
     session = envelope.session
     heard = None if session is None else _hear_in_session(workspace_id, session, event)
@@ -1008,7 +1042,7 @@ def _hear_of(workspace_id: str, envelope: EventEnvelope) -> _Heard | None:
 
 
 def _hear_in_session(workspace_id: str, session: str, event: Event) -> _Heard | None:
-    """What the runner hears of ``event``, published in the session ``session`` of the
+    """The thing the runner hears of ``event``, published in the session ``session`` of the
     workspace ``workspace_id``: auto ending its goal, or its leaving the ``auto`` depth."""
     if isinstance(event, AutoEnded):
         return _Ended(workspace_id, session, event)
@@ -1016,7 +1050,7 @@ def _hear_in_session(workspace_id: str, session: str, event: Event) -> _Heard | 
 
 
 def _hear_in_workspace(workspace_id: str, event: Event) -> _Heard | None:
-    """What the runner hears of ``event``, published in the workspace ``workspace_id``: what
+    """The thing the runner hears of ``event``, published in the workspace ``workspace_id``: what
     may free a repository waiting there, or another session opened there."""
     if can_free_waiting(event):
         return _Ready(workspace_id)

@@ -696,3 +696,60 @@ def test_gen_ai_and_error_type_literals_are_found_but_not_instrument_names() -> 
         'meter.create_histogram("gen_ai.client.token.usage", unit="{token}")\n'
     )
     assert _telemetry_literals(source) == ["gen_ai.request.model", "error.type"]
+
+
+PLAIN_DOCSTRING_MODULES = (
+    SOURCE / "agent" / "domain" / "batches.py",
+    SOURCE / "agent" / "application" / "batches.py",
+)
+UNPLAIN_OPENING = re.compile(r"``|(What|Why|How|When|Where|Which|Who)\b")
+
+
+def _unplain_docstrings(source: str) -> list[int]:
+    """The lines of the docstrings in ``source`` that open with a backticked name or a question
+    word rather than "The …", "Whether …" or an imperative."""
+    documented = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    bodies = (node.body for node in ast.walk(ast.parse(source)) if isinstance(node, documented))
+    return sorted(
+        statement.lineno
+        for body in bodies
+        for statement in body
+        if UNPLAIN_OPENING.match(_string_text(statement))
+    )
+
+
+def _string_text(statement: ast.stmt) -> str:
+    """The text of ``statement`` if it's a bare string, as a docstring is, else nothing."""
+    value = statement.value if isinstance(statement, ast.Expr) else None
+    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else ""
+
+
+def test_the_batch_modules_open_every_docstring_in_plain_english() -> None:
+    unplain = [
+        f"{path.name}:{line}"
+        for path in PLAIN_DOCSTRING_MODULES
+        for line in _unplain_docstrings(path.read_text())
+    ]
+    assert not unplain, (
+        f"{', '.join(unplain)} open with a backticked name or a question word; open with "
+        '"The …", "Whether …" or an imperative'
+    )
+
+
+def test_unplain_docstrings_are_found_wherever_they_are() -> None:
+    source = (
+        '"""What this module holds."""\n'
+        "LIMIT = 3\n"
+        '"""How many there may be."""\n'
+        "def mark(progress: int) -> int:\n"
+        '    """``progress`` once marked."""\n'
+        "class Kept:\n"
+        '    """The kept things."""\n'
+        "    def is_kept(self) -> bool:\n"
+        '        """Whether it\'s kept, with ``self``."""\n'
+        "        return True\n"
+        "    def word(self) -> str:\n"
+        '        """Why it\'s kept."""\n'
+        '        return "Whatever"\n'
+    )
+    assert _unplain_docstrings(source) == [1, 3, 5, 12]
