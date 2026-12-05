@@ -4,6 +4,7 @@ title: Check sets
 description: Named sets of verification steps that triggers run in the background, their settings, and what a run shows and reports.
 covers:
   - src/orbit/agent/application/set_runs.py
+  - src/orbit/agent/application/check_run.py
   - src/orbit/agent/application/set_trace.py
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/verification.py

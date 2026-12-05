@@ -24,48 +24,30 @@ output.
 Each run is traced in an ``orbit.check_set`` span, as :class:`SetTracing` says.
 """
 
-import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.closing import close_all
 from orbit.agent.application.lanes import Background
-from orbit.agent.application.ports import CoderTree, Publish, StepRunner, TreeFailed
+from orbit.agent.application.ports import CoderTree, Publish, StepRunner
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.snapshots import snapshot_of
-from orbit.agent.application.startup_check import ROLE
 from orbit.agent.application.verifier import (
     Failure,
     convert_to_failure,
-    first_failure,
     record_result,
-    retry_kills,
 )
-from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
     Killed,
-    StepProgress,
-    StepReport,
     can_raise_triggers,
     set_failed_note,
-    show_status,
     trim_output,
 )
-from orbit.protocol import (
-    GIT_FAILED,
-    STARTUP_TASK,
-    AgentExited,
-    AgentExitReason,
-    AgentStarted,
-    ErrorOccurred,
-    Notice,
-    RunningAgent,
-    VerificationChanged,
-)
-from orbit.tracing import current_span
+from orbit.protocol import Notice, RunningAgent, VerificationChanged
 
 AGENT_PREFIX = "set-"
 """What the id of the agent a set's run shows as starts with, before the set's name."""
@@ -150,9 +132,8 @@ class SetRun:
         self._site = site
         self._tracing = tracing
         self._shown = shown
-        self._progress = StepProgress.of(step.name for step in check_set.steps)
+        self._check_run = self._new_run(check_set)
         self._due = False  # Whether a run waits for the one running, or a halt, to end.
-        self._announced = False  # Whether its start is published and its exit isn't.
         self._showing = False  # Whether the run going still shows in the panel.
         self._background = Background(f"{check_set.name} set", site.publish)
         self._background.ended = self.start_due
@@ -172,16 +153,14 @@ class SetRun:
     @property
     def agent(self) -> RunningAgent | None:
         """The run as a running agent, between publishing its start and its exit."""
-        if not self._announced:
-            return None
-        return RunningAgent(agent_id=self.agent_id, role=ROLE, task_id=STARTUP_TASK)
+        return self._check_run.agent
 
     @property
     def panel(self) -> VerificationChanged:
         """What it shows in the verification panel: its steps' progress, under its name, with
         the failing step's output once a run failed."""
         return VerificationChanged(
-            steps=self._progress.steps, title=self._set.name, output=self._output
+            steps=self._check_run.progress.steps, title=self._set.name, output=self._output
         )
 
     def use(self, check_set: CheckSet) -> None:
@@ -227,60 +206,34 @@ class SetRun:
     async def _run(self, trigger: str) -> None:
         check_set = self._set
         with self._tracing.run(check_set.name):
-            await self._site.publish(
-                AgentStarted(agent_id=self.agent_id, role=ROLE, task_id=STARTUP_TASK)
-            )
-            self._announced, self._showing = True, True
-            self._progress = StepProgress.of(step.name for step in check_set.steps)
+            self._check_run = self._new_run(check_set)
+            self._showing = True
             self._output = ""
-            await self._show()
-            reason: AgentExitReason = "killed"
-            try:
-                reason = await self._check(check_set, trigger)
-            finally:
-                self._announced = False
-                await self._site.publish(AgentExited(agent_id=self.agent_id, reason=reason))
 
-    async def _check(self, check_set: CheckSet, trigger: str) -> AgentExitReason:
-        """Run ``check_set``'s steps in a snapshot and report how they came out, the run fired
-        by the trigger named ``trigger``; returns how the run's agent exits."""
-        try:
-            commit, failure = await self._in_snapshot(check_set)
-        except asyncio.CancelledError:
-            await self._cancel_running()
-            await self._site.publish(Notice(message=cancelled_note(self._set.name)))
-            raise
-        except TreeFailed as exc:  # Git couldn't find the base or make the snapshot.
-            message = f"{self._set.name} couldn't run: {exc}"
-            current_span().error(message, exc)
-            await self._site.publish(ErrorOccurred(code=GIT_FAILED, message=message))
-            return "crashed"
-        await self._report(SetResult(check_set, commit, trigger, failure))
-        return "finished"
+            async def check() -> SetResult:
+                commit, found = await self._in_snapshot(check_set)
+                return SetResult(check_set, commit, trigger, found)
+
+            wording = CheckWording(cancelled_note(check_set.name), check_set.name)
+            await self._check_run.run(check, self._report, wording)
 
     async def _in_snapshot(self, check_set: CheckSet) -> tuple[str, Failure | Killed | None]:
-        """Run ``check_set``'s steps in a snapshot of the base's latest commit; returns that
-        commit and the first failure, or the step the system killed."""
+        """Run ``check_set``'s steps in a snapshot of the base's latest commit, set up with the
+        tree's setup, if it has one; returns that commit and the first failure, or the step the
+        system killed."""
         tree = self._site.tree
         commit = await tree.base_commit()
         async with snapshot_of(tree, commit, self._site.publish) as root:
-            return commit, await self._verify(check_set, root)
+            return commit, await self._check_run.verify(root, tree.setup)
 
-    async def _verify(self, check_set: CheckSet, root: str) -> Failure | Killed | None:
-        """Set up ``root`` with the tree's setup, if it has one, then run ``check_set``'s steps
-        there, holding a check run's slot throughout; returns the first failure, or the step the
-        system killed."""
-        seat = self._site.seat
-        runner = retry_kills(
-            self._tracing.steps(self._site.run_step), seat.alone, self._site.publish
-        )
-        setup = self._site.tree.setup
-        async with seat.hold():
-            if setup is not None:
-                failure = await first_failure((setup_step(setup),), runner, root)
-                if failure is not None:
-                    return failure
-            return await first_failure(check_set.steps, runner, root, self._set_step)
+    def _runner(self) -> StepRunner:
+        """What runs a step: timing it as a child of the run's span, the current one."""
+        return self._tracing.steps(self._site.run_step)
+
+    def _new_run(self, check_set: CheckSet) -> CheckRun:
+        """A run of ``check_set``'s steps."""
+        site = CheckRunSite(self._runner, self._site.publish, self._site.seat)
+        return CheckRun(self.agent_id, check_set.steps, site, self._show)
 
     async def _report(self, result: SetResult) -> None:
         """Keep how the run came out, as ``result`` says, and tell of it: a failure's output in
@@ -310,17 +263,6 @@ class SetRun:
         step, output = failure
         note = set_failed_note(self._set.name, step.name, output)
         await self._site.publish(Notice(message=note))
-
-    async def _cancel_running(self) -> None:
-        """Mark the step running, if any, cancelled."""
-        cancelled = self._progress.cancel_running()
-        if cancelled != self._progress:
-            self._progress = cancelled
-            await self._show()
-
-    async def _set_step(self, number: int, status: StepReport) -> None:
-        self._progress = self._progress.set(number, show_status(status))
-        await self._show()
 
     async def _show(self) -> None:
         if not self._showing:

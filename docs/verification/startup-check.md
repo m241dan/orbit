@@ -4,6 +4,7 @@ title: The startup check
 description: The task checks run once in the background as a workspace opens, and again when a landing changes them, and the draft fix a failure adds.
 covers:
   - src/orbit/agent/application/startup_check.py
+  - src/orbit/agent/application/check_run.py
   - src/orbit/agent/application/startup_trace.py
   - src/orbit/agent/external/triggers/startup-fix.md
 ---

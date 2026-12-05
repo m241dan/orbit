@@ -12,52 +12,35 @@ When a landing changes the task
 checks, it's renewed over the new ones and runs again, against the new base.
 """
 
-import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from orbit.agent.application.check_run import ROLE as ROLE
+from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.lanes import Background
-from orbit.agent.application.ports import CoderTree, Publish, StepRunner, TreeFailed
+from orbit.agent.application.ports import CoderTree, Publish, StepRunner
 from orbit.agent.application.snapshots import snapshot_of
 from orbit.agent.application.startup_trace import StartupTracing, fix_added
 from orbit.agent.application.verifier import (
     Failure,
     Verification,
     convert_to_failure,
-    first_failure,
     record_result,
-    retry_kills,
 )
-from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.verification import (
     Killed,
-    StepProgress,
-    StepReport,
     VerificationStep,
     can_raise_triggers,
-    show_status,
     trim_output,
 )
-from orbit.protocol import (
-    GIT_FAILED,
-    STARTUP_TASK,
-    AgentExited,
-    AgentExitReason,
-    AgentStarted,
-    ErrorOccurred,
-    Notice,
-    RunningAgent,
-    StartupChecked,
-    VerificationChanged,
-)
-from orbit.tracing import current_span
+from orbit.protocol import RunningAgent, StartupChecked, VerificationChanged
 
 AGENT_ID = "startup-check"
-ROLE = "checker"
 TITLE = "Startup check"
 BASE = "HEAD"  # The main checkout's commit: the base, as orbit starts.
 CANCELLED_NOTE = "Startup check cancelled."
+_WORDING = CheckWording(CANCELLED_NOTE, "The startup check")
 
 AddFix = Callable[[VerificationStep, str], Awaitable[bool]]
 """Raises ``startup_check_failed`` for the step that failed, given its output, whose triggers
@@ -96,10 +79,9 @@ class StartupCheck:
         self._seat = site.seat
         self._publish = publish
         self._add_fix = add_fix
-        self._progress = StepProgress.of(step.name for step in steps)
         self._shown = True  # Whether it still has the verification panel.
         self._started = False
-        self._announced = False  # Whether its start is published and its exit isn't.
+        self._check_run = self._new_run(steps)
         self._background = Background("startup check", publish)
         self.tracing = StartupTracing()
 
@@ -122,7 +104,7 @@ class StartupCheck:
         not started, each step pending, and shown in the verification panel once it starts."""
         await self._background.stop()
         self._steps = steps
-        self._progress = StepProgress.of(step.name for step in steps)
+        self._check_run = self._new_run(steps)
         self._shown = True
         self._started = False
 
@@ -141,9 +123,7 @@ class StartupCheck:
     @property
     def agent(self) -> RunningAgent | None:
         """The check as a running agent, between publishing its start and its exit."""
-        if not self._announced:
-            return None
-        return RunningAgent(agent_id=AGENT_ID, role=ROLE, task_id=STARTUP_TASK)
+        return self._check_run.agent
 
     @property
     def panel(self) -> VerificationChanged | None:
@@ -166,59 +146,24 @@ class StartupCheck:
 
     async def _run(self) -> None:
         with self.tracing.run():
-            await self._publish(AgentStarted(agent_id=AGENT_ID, role=ROLE, task_id=STARTUP_TASK))
-            self._announced = True
-            await self._show()
-            reason: AgentExitReason = "killed"
-            try:
-                reason = await self._check()
-            finally:
-                self._announced = False
-                await self._publish(AgentExited(agent_id=AGENT_ID, reason=reason))
-
-    async def _check(self) -> AgentExitReason:
-        try:
-            found = await self._in_snapshot()
-        except asyncio.CancelledError:
-            await self._cancel_running()
-            await self._publish(Notice(message=CANCELLED_NOTE))
-            raise
-        except TreeFailed as exc:  # Git couldn't make the snapshot.
-            message = f"The startup check couldn't run: {exc}"
-            current_span().error(message, exc)
-            await self._publish(ErrorOccurred(code=GIT_FAILED, message=message))
-            return "crashed"
-        await self._report(found)
-        return "finished"
+            await self._check_run.run(self._in_snapshot, self._report, _WORDING)
 
     async def _in_snapshot(self) -> Failure | Killed | None:
+        """Run the steps in a snapshot of the tree's base set up with its setup, or in the
+        root without a tree; returns the first failure, or the step the system killed."""
         if self._tree is None:
-            return await self._verify(self._root)
+            return await self._check_run.verify(self._root, None)
         async with snapshot_of(self._tree, BASE, self._publish) as root:
-            return await self._verify(root)
-
-    async def _verify(self, root: str) -> Failure | Killed | None:
-        """Set up ``root``, then run the steps there, holding a check run's slot throughout;
-        returns the first failure, or the step the system killed."""
-        async with self._seat.hold():
-            failure = await self._set_up(root)
-            if failure is not None:
-                return failure
-            return await first_failure(self._steps, self._runner(), root, self._set)
-
-    async def _set_up(self, root: str) -> Failure | Killed | None:
-        """Run the tree's setup at ``root``, if it has one; returns its failure, or that the
-        system killed it."""
-        setup = self._tree.setup if self._tree else None
-        if setup is None:
-            return None
-        return await first_failure((setup_step(setup),), self._runner(), root)
+            return await self._check_run.verify(root, self._tree.setup)
 
     def _runner(self) -> StepRunner:
-        """What runs a step: timing it as a child of the run's span, and running it again if
-        the system killed it."""
-        traced = self.tracing.steps(self._verification.run_step)
-        return retry_kills(traced, self._seat.alone, self._publish)
+        """What runs a step: timing it as a child of the run's span, the current one."""
+        return self.tracing.steps(self._verification.run_step)
+
+    def _new_run(self, steps: tuple[VerificationStep, ...]) -> CheckRun:
+        """A run of ``steps``."""
+        site = CheckRunSite(self._runner, self._publish, self._seat)
+        return CheckRun(AGENT_ID, steps, site, self._show)
 
     async def _report(self, found: Failure | Killed | None) -> None:
         """Publish how the check came out, as ``found`` says, having the step that failed first
@@ -238,20 +183,9 @@ class StartupCheck:
         if added:
             fix_added()
 
-    async def _cancel_running(self) -> None:
-        """Mark the step running, if any, cancelled."""
-        cancelled = self._progress.cancel_running()
-        if cancelled != self._progress:
-            self._progress = cancelled
-            await self._show()
-
-    async def _set(self, number: int, status: StepReport) -> None:
-        self._progress = self._progress.set(number, show_status(status))
-        await self._show()
-
     async def _show(self) -> None:
         if self._shown:
             await self._publish(self._panel())
 
     def _panel(self) -> VerificationChanged:
-        return VerificationChanged(steps=self._progress.steps, title=TITLE)
+        return VerificationChanged(steps=self._check_run.progress.steps, title=TITLE)

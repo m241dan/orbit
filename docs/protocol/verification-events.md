@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/application/agent_run.py
   - src/orbit/agent/application/startup_check.py
   - src/orbit/agent/application/set_runs.py
+  - src/orbit/agent/application/check_run.py
 ---
 
 # Verification events
