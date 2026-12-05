@@ -16,8 +16,6 @@ from orbit.agent import (
     check_batch,
     drop_repeats,
     list_named_paths,
-    make_path_absolute,
-    make_paths_absolute,
     read_path_facts,
     resolve_config_dir,
     resolve_state_dir,
@@ -49,9 +47,7 @@ from orbit.protocol.batches import (
     BatchProblem,
     BatchSpec,
     find_batch,
-    parse_batch_file,
-    read_repos_path,
-    refuse_unreadable,
+    read_batch,
     word_problem,
 )
 
@@ -284,13 +280,7 @@ def _read_checked_spec(file: Path) -> tuple[BatchSpec, Mapping[str, PathFacts]]:
     """The batch the batch file ``file`` describes, checked with its repository list on this
     machine, each problem printed on its own line, and the facts of the paths it names. Exits as
     :func:`check` says if it can't be read or has errors."""
-    with _exit_on(
-        OSError,
-        UnicodeDecodeError,
-        message=lambda exc: f"Can't read the batch file {file}: {exc}",
-    ):
-        text = file.read_text()
-    spec = _read_spec(file, text)
+    spec = _read_spec(file)
     facts = {path: read_path_facts(path) for path in list_named_paths(spec)}
     problems = check_batch(spec, facts)
     _say(problems)
@@ -354,27 +344,25 @@ def _fail(message: str) -> NoReturn:
     raise typer.Exit(1)
 
 
-def _read_spec(file: Path, text: str) -> BatchSpec:
-    """The batch the batch file ``file``, holding ``text``, describes, with its paths made
-    absolute. Exits as :func:`check` says if it's refused."""
-    repos_path = read_repos_path(text)
-    if isinstance(repos_path, BatchFileError):
-        _refuse(repos_path)
-    list_file = make_path_absolute(repos_path, file.parent)
-    try:
-        repos_text = list_file.read_text()
-    except (OSError, UnicodeDecodeError) as exc:
-        _refuse(refuse_unreadable("repository list", str(list_file), str(exc)))
-    spec = parse_batch_file(text, repos_text)
+def _read_spec(file: Path) -> BatchSpec:
+    """The batch the batch file ``file`` describes, with its paths made absolute from the
+    working directory. Exits as :func:`check` says if it's refused."""
+    spec = read_batch(str(file), os.getcwd(), _read_text, os.path.expanduser)
     if isinstance(spec, BatchFileError):
         _refuse(spec)
-    return make_paths_absolute(spec, file.parent, list_file.parent)
+    return spec
+
+
+def _read_text(file: str) -> str:
+    """The text of the file at ``file``."""
+    return Path(file).read_text()
 
 
 def _refuse(error: BatchFileError) -> NoReturn:
-    """Say ``error``'s problems, and exit with status 2 if the batch file isn't TOML, else 1."""
+    """Say ``error``'s problems, and exit with status 2 if the batch file can't be read or isn't
+    TOML, else 1."""
     _say(error.problems)
-    raise typer.Exit(2 if error.kind == "not_toml" else 1)
+    raise typer.Exit(1 if error.kind == "invalid" else 2)
 
 
 def _say(problems: tuple[BatchProblem, ...]) -> None:

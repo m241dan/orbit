@@ -59,13 +59,16 @@ with a scheme such as `ftp://` (refused), and `path` for the rest, including an 
 `dir/x://y`, whose scheme isn't at its start.
 
 The CLI reads the list and makes its paths and the hub absolute, so the batch it sends a server
-holds the entries themselves, each an absolute path on the server's host or a URL. The list's file is anchored at
-the batch file's directory, and its path entries at the list's directory, both by the pure rules
-`anchor_path` and `anchor_spec_paths` in `orbit.protocol.batches`, which the CLI
-(`orbit.agent.external.batch_paths`) and the TUI (`orbit.tui.batch_files`) both use: each side
-makes its base directories absolute and passes in how `~` is expanded, as only it knows the home
-directory. A list that can't be read is refused as `refuse_unreadable` words it, such as `Can't
-read the repository list /code/repos.txt: …`, and each problem is said on its own line, its
+holds the entries themselves, each an absolute path on the server's host or a URL. Both the CLI
+and the TUI (`orbit.tui.batch_files`) read a batch file through one pure function,
+`read_batch(path, base, read_text, expand_user)` in `orbit.protocol.batches`: the batch file is
+anchored at `base`, the working directory, the list's file at the batch file's directory, and
+its path entries at the list's directory, by `anchor_path` and `anchor_spec_paths`; each side
+passes in how a file's text is read and how `~` is expanded, as only it knows the disk and the
+home directory. A batch file that can't be read, or isn't text, is refused with the kind
+`unreadable`, and a list that can't be read makes the batch `invalid`, as
+`refuse_unreadable` words it, such as `Can't read the repository list /code/repos.txt: …`, and
+each problem is said on its own line, its
 severity first, by `word_problem` and `word_problems`, as `orbit batch check` prints them and the
 TUI shows them.
 
@@ -75,7 +78,9 @@ TUI shows them.
 the list's entries, `parallel`, `hub` and `stages`), `StageSpec` (`title`, `goal`, `done` and
 `handoff`), and `BatchProblem`, a problem's `severity` (`error` or `warning`), the stage title or
 entry it `concerns`, and its `message`. `parse_batch_file(text, repos_text)` returns a
-`BatchSpec`, or a `BatchFileError` whose `kind` is `not_toml` or `invalid`, with its problems.
+`BatchSpec`, or a `BatchFileError` whose `kind` is `not_toml` or `invalid`, with its problems; `read_batch`
+adds `unreadable`, for a batch file it can't read. `orbit batch check` and `start` exit with
+status 2 for `unreadable` and `not_toml`, and 1 for `invalid`.
 `StartBatch` carries a `BatchSpec`, and `BatchesChanged` and `Catalog.batches` carry it in each
 `BatchSummary`; see [Batches on the wire](../protocol/batches.md).
 

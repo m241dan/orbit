@@ -2,17 +2,13 @@
 
 from pathlib import Path
 
-from pytest import MonkeyPatch
 from typer.testing import CliRunner, Result
 
 from orbit.agent.external.batch_paths import (
-    make_path_absolute,
-    make_paths_absolute,
     read_path_facts,
 )
 from orbit.cli import app
 from orbit.cli.batch import BATCH_TEMPLATE
-from orbit.protocol.batches import BatchSpec
 from tests.git_repo import commit_file, git, init_repo
 
 runner = CliRunner()
@@ -219,53 +215,3 @@ def test_path_facts_tell_missing_paths_and_plain_files_and_directories(tmp_path:
     kinds = [read_path_facts(str(tmp_path / name)).kind for name in ("gone", "file", "plain")]
 
     assert kinds == ["missing", "not_repository", "not_repository"]
-
-
-def test_anchor_paths_makes_entries_and_hub_absolute_leaving_urls(tmp_path: Path) -> None:
-    spec = BatchSpec(
-        name="sweep",
-        repos=("one", "/abs", "https://example.com/a.git", "http://example.com/b"),
-        hub="hub",
-    )
-
-    anchored = make_paths_absolute(spec, tmp_path / "batch", tmp_path / "lists")
-
-    assert anchored.repos == (
-        str(tmp_path / "lists" / "one"),
-        "/abs",
-        "https://example.com/a.git",
-        "http://example.com/b",
-    )
-    assert anchored.hub == str(tmp_path / "batch" / "hub")
-
-
-def test_anchor_paths_anchors_relative_bases_at_the_working_directory(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    spec = BatchSpec(name="sweep", repos=("one",), hub="hub")
-
-    anchored = make_paths_absolute(spec, Path("batch"), Path("lists"))
-
-    assert anchored.repos == (str(Path.cwd() / "lists" / "one"),)
-    assert anchored.hub == str(Path.cwd() / "batch" / "hub")
-
-
-def test_anchor_path_anchors_a_relative_base_at_the_working_directory(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
-
-    assert make_path_absolute("repos.txt", Path("batch")) == Path.cwd() / "batch" / "repos.txt"
-
-
-def test_anchor_paths_expands_a_tilde_in_an_entry(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
-
-    anchored = make_paths_absolute(BatchSpec(name="sweep", repos=("~/x",)), tmp_path, tmp_path)
-
-    assert anchored.repos == (str(tmp_path / "x"),)
-
-
-def test_anchor_paths_leaves_a_batch_without_a_hub_without_one(tmp_path: Path) -> None:
-    assert make_paths_absolute(BatchSpec(name="sweep"), tmp_path, tmp_path).hub is None

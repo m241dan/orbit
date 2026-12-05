@@ -31,12 +31,17 @@ EntryKind = Literal["clone_url", "other_scheme", "path"]
 """What a repository-list entry is: a URL orbit can clone (``clone_url``), something else with a
 scheme, which orbit refuses (``other_scheme``), or a path."""
 
-BatchFileErrorKind = Literal["not_toml", "invalid"]
-"""Why a batch file was refused: it isn't TOML, or it's TOML that isn't a valid batch."""
+BatchFileErrorKind = Literal["unreadable", "not_toml", "invalid"]
+"""Why a batch file was refused: it can't be read, it isn't TOML, or it's TOML that isn't a
+valid batch, as when its repository list can't be read."""
 
 ExpandUser = Callable[[str], str]
 """Expands a leading ``~`` in a path to a home directory, which only the side reading the
 batch file knows, so it's given to the rules here rather than read by them."""
+
+ReadText = Callable[[str], str]
+"""Reads the text of the file at an absolute path, raising ``OSError`` if it can't be read and
+``UnicodeDecodeError`` if it isn't text; given by the side reading the batch file."""
 
 
 class StageSpec(WireTolerant):
@@ -192,6 +197,44 @@ def anchor_spec_paths(
         for entry in spec.repos
     )
     return spec.model_copy(update={"repos": repos, "hub": hub})
+
+
+def read_batch(
+    path: str, base: str, read_text: ReadText, expand_user: ExpandUser
+) -> BatchSpec | BatchFileError:
+    """The batch the batch file at ``path``, anchored at the absolute ``base``, describes, with
+    its repository list's entries, each file read by ``read_text``, or why it's refused: the
+    batch file can't be read (``unreadable``), isn't TOML, or the list can't be read or the
+    batch is invalid. The list is anchored at the batch file's directory, relative entries at
+    the list's and a relative hub at the batch file's, ``~`` expanded in each by
+    ``expand_user``."""
+    file = anchor_path(path, base, expand_user)
+    text = _read_file(read_text, file, "batch file", "unreadable")
+    if isinstance(text, BatchFileError):
+        return text
+    repos_path = read_repos_path(text)
+    if isinstance(repos_path, BatchFileError):
+        return repos_path
+    batch_dir = posixpath.dirname(file)
+    list_file = anchor_path(repos_path, batch_dir, expand_user)
+    repos_text = _read_file(read_text, list_file, "repository list", "invalid")
+    if isinstance(repos_text, BatchFileError):
+        return repos_text
+    spec = parse_batch_file(text, repos_text)
+    if isinstance(spec, BatchFileError):
+        return spec
+    return anchor_spec_paths(spec, batch_dir, posixpath.dirname(list_file), expand_user)
+
+
+def _read_file(
+    read_text: ReadText, file: str, what: str, kind: BatchFileErrorKind
+) -> str | BatchFileError:
+    """The text ``read_text`` reads of ``file``, or the error of ``kind`` saying the ``what``
+    there can't be read."""
+    try:
+        return read_text(file)
+    except (OSError, UnicodeDecodeError) as exc:
+        return refuse_unreadable(what, file, str(exc)).model_copy(update={"kind": kind})
 
 
 def refuse_unreadable(what: str, file: str, reason: str) -> BatchFileError:
