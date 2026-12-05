@@ -539,6 +539,36 @@ async def test_nothing_listening_closes_the_browser_as_unreachable(tmp_path: Pat
         assert await closing_of(websocket) == (UNREACHABLE_CLOSE, UNREACHABLE_REASON)
 
 
+@asynccontextmanager
+async def closing_unanswered() -> AsyncIterator[str]:
+    """The URL of a server on loopback that reads each upgrade and closes the connection without
+    answering it, as one serving TLS, or shutting down, does."""
+
+    async def close(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.close()
+        await writer.wait_closed()
+
+    server = await asyncio.start_server(close, "127.0.0.1", 0)
+    async with server:
+        port = server.sockets[0].getsockname()[1]
+        yield f"ws://127.0.0.1:{port}/"
+
+
+async def test_a_server_closing_unanswered_is_refused_unless_the_browser_linked_before(
+    tmp_path: Path,
+) -> None:
+    async with closing_unanswered() as upstream:
+        opener = open_upstream_for(upstream, token_file_in(tmp_path), None)
+        async with relay(opener) as url:
+            async with browser(url) as websocket:
+                code, _ = await closing_of(websocket)
+            async with browser(url, "/ws?linked=1") as websocket:
+                linked_closing = await closing_of(websocket)
+    assert code == HANDSHAKE_REFUSED_CLOSE
+    assert linked_closing == (UNREACHABLE_CLOSE, UNREACHABLE_REASON)
+
+
 async def test_the_browser_saying_it_linked_before_reaches_the_opener() -> None:
     linked_seen: list[bool] = []
 
