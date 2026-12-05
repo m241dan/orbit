@@ -5,10 +5,10 @@ from dataclasses import replace
 from typing import Any
 
 from orbit.agent import HostParts, Verification, VerificationStep, WorkspaceHost
+from orbit.agent.application.check_run import ROLE as STARTUP_ROLE
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.startup_check import AGENT_ID as STARTUP_AGENT
-from orbit.agent.application.startup_check import ROLE as STARTUP_ROLE
 from orbit.agent.application.startup_check import TITLE as STARTUP_TITLE
 from orbit.agent.application.startup_check import CheckSite, StartupCheck
 from orbit.agent.domain.runtimes import CLAUDE

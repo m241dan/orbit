@@ -15,7 +15,6 @@ checks, it's renewed over the new ones and runs again, against the new base.
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from orbit.agent.application.check_run import ROLE as ROLE
 from orbit.agent.application.check_run import CheckRun, CheckRunSite, CheckWording
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
 from orbit.agent.application.lanes import Background
