@@ -83,7 +83,13 @@ saying it's disconnected, with a `Reconnect` button that starts a new link, as a
 
 `web/src/link/` holds the link: `LinkSession` (`session.ts`) keeps connected over the `Socket`
 port (`socket.ts`, with the adapter over the browser's `WebSocket`), as
-`orbit.client.session.WebSocketSession` does, reporting a `LinkState` (`state.ts`); `backoff.ts`
+`orbit.client.session.WebSocketSession` does, reporting a `LinkState` (`state.ts`). Its
+reconnect rules are pure functions in `rules.ts` of one immutable `LinkSessionState` and what
+happened (a command sent, a socket opened, a frame received, a close, a retry due, the user
+closing), each returning the next state and the effects to carry out: commands to send, a retry
+after a wait, a `LinkState` to report, events to pass on, a socket to open or close; the wording
+`An event can't be read: …` is there too. `LinkSession` only owns the socket, the retry timer
+and the watchers, and carries out what those functions return. `backoff.ts`
 computes the waits, `ids.ts` makes command ids, `wire.ts` reads events and writes commands, `clock.ts` is the clock and timers
 port, and `closes.ts` mirrors `orbit.web.closes`' codes, held equal by `tests/test_web_closes.py`.
 The app's state is a pure reducer of events in `web/src/state/`, and its wording too;
