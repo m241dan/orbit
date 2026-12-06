@@ -104,7 +104,7 @@ startup check, a set's run and an agent's `run_check` run their steps whatever t
 
 ## Orbit's own steps
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists thirteen. Twelve run as every
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists fifteen. Twelve run as every
 task's checks, quick ones first so a failure shows up in seconds; the five `Web` steps carry
 `paths = ["web/**", "schema/**"]`, so only a task changing the web app or the schema runs them
 (see [The web app's code](../development/web-frontend.md)):
