@@ -1155,6 +1155,7 @@ ORBITS_OWN_STEPS = [
             "tests",
             "web/src",
             "web/e2e",
+            "web/e2e-stack",
             "-x",
             "*/generated.ts",
             "-w",
@@ -1212,13 +1213,20 @@ ORBITS_BROWSER_TESTS = (
     ("npm", "--prefix", "web", "run", "e2e"),
     "browser",
 )
+ORBITS_STACK_TEST = (
+    "Web full-stack test (Playwright)",
+    ("npm", "--prefix", "web", "run", "e2e:stack"),
+    "stack",
+)
 
 
-def test_orbit_runs_its_benchmarks_and_browser_tests_as_sets(config_dir: Path) -> None:
+def test_orbit_runs_its_benchmarks_browser_tests_and_full_stack_test_as_sets(
+    config_dir: Path,
+) -> None:
     root = Path(__file__).parent.parent
     config = read_config(str(root), config_dir)
     in_sets = [(s.name, s.command, s.set) for s in config.verification.steps if s.set is not None]
-    assert in_sets == [ORBITS_BENCHMARKS, ORBITS_BROWSER_TESTS]
+    assert in_sets == [ORBITS_BENCHMARKS, ORBITS_BROWSER_TESTS, ORBITS_STACK_TEST]
 
 
 def test_orbit_runs_its_benchmarks_every_ten_landings(config_dir: Path) -> None:
@@ -1247,6 +1255,31 @@ def test_orbits_browser_tests_failing_are_reported_to_the_tests_reviewer(
     trigger = read_config(str(root), config_dir).triggers["browser-report"]
     assert (trigger.on, trigger.role) == ("set_finished", "tests-reviewer")
     assert trigger.when == {"set": "browser", "status": "failed"}
+    assert trigger.prompt is not None
+    assert "{commit}" in trigger.prompt
+    assert "{output}" in trigger.prompt
+
+
+def test_orbit_runs_its_full_stack_test_every_ten_landings_and_by_hand(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    trigger = read_config(str(root), config_dir).triggers["stack"]
+    assert (trigger.on, trigger.every, trigger.checks) == ("commits", 10, "stack")
+    assert (trigger.manual, trigger.label) == (True, "Full-stack test")
+
+
+def test_orbits_full_stack_test_failing_holds_no_merges(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    sets = read_config(str(root), config_dir).verification.sets
+    assert sets["stack"].holds_merges is False
+
+
+def test_orbits_full_stack_test_failing_is_reported_to_the_tests_reviewer(
+    config_dir: Path,
+) -> None:
+    root = Path(__file__).parent.parent
+    trigger = read_config(str(root), config_dir).triggers["stack-report"]
+    assert (trigger.on, trigger.role) == ("set_finished", "tests-reviewer")
+    assert trigger.when == {"set": "stack", "status": "failed"}
     assert trigger.prompt is not None
     assert "{commit}" in trigger.prompt
     assert "{output}" in trigger.prompt

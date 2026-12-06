@@ -140,7 +140,10 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
     named set `browser`, run every 5 landings and by hand, their failures reported to the
     `tests-reviewer` as findings, and not holding merges (over a task check: Chromium's system
     libraries aren't on every machine that checks). It may become a task check once they are.
-    Each later task brings browser journeys for what it builds.
+    Each later task brings browser journeys for what it builds. A full-stack test, `npm --prefix
+    web run e2e:stack` (`web/e2e-stack/`), runs the app against a real `orbit web` and `orbit
+    serve` with `tests/fake_claude.py` as the agent, in a set `stack` of its own, run every 10
+    landings and by hand, its failures reported to the `tests-reviewer`, and not holding merges.
 
 ## Container
 

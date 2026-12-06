@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's code
-description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests, and building it for orbit web.
+description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests and full-stack test, and building it for orbit web.
 covers:
   - web/**/*.ts
   - web/**/*.tsx
@@ -9,6 +9,7 @@ covers:
   - web/scripts/*.mjs
   - web/package.json
   - web/playwright.config.ts
+  - web/playwright.stack.config.ts
   - tools/setup-worktree.sh
 ---
 
@@ -93,6 +94,8 @@ Run each with `npm --prefix web run <script>`:
 - `e2e`: the browser tests, `playwright test` (see [Browser tests](#browser-tests)).
 - `e2e:browser`: fetches the headless Chromium they run in, `playwright install --only-shell
   chromium`, into `~/.cache/ms-playwright`.
+- `e2e:stack`: the full-stack test, `playwright test -c playwright.stack.config.ts` (see
+  [The full-stack test](#the-full-stack-test)).
 
 ## Setup and checks
 
@@ -102,10 +105,10 @@ then that, then `npm --prefix web run e2e:browser`, whenever `uv.lock` or `web/p
 changes; Chromium is cached in `~/.cache/ms-playwright`, so only the first worktree downloads it. Orbit verifies the app with
 four task checks, run when a task changes `web/` or `schema/`: `Web lint (Biome)`,
 `Web types (tsc)`, `Web protocol types` and `Web tests with 100% coverage`; Biome and tsc cover
-`e2e/` and `playwright.config.ts` too, and the Lizard step also holds `web/src`, but
-`generated.ts`, and `web/e2e` to its limits (see
+`e2e/`, `e2e-stack/` and both Playwright configs too, and the Lizard step also holds `web/src`,
+but `generated.ts`, `web/e2e` and `web/e2e-stack` to its limits (see
 [Verification steps](../verification/steps.md#orbits-own-steps)). The browser tests are no task
-check but the `browser` set (see below). A `[[skills]]` entry gives agents working in `web` the
+check but the `browser` set, and the full-stack test the `stack` set (see below). A `[[skills]]` entry gives agents working in `web` the
 `application` skill.
 
 ## Browser tests
@@ -168,3 +171,52 @@ As not every machine that checks has those libraries, orbit runs the journeys as
 failure doesn't hold merges; the `browser-report` trigger asks the `tests-reviewer` to report the
 failing journeys that matter as findings (see [Check sets](../verification/check-sets.md)). It
 may become a task check once every checking machine has the libraries.
+
+## The full-stack test
+
+The browser journeys stand in for orbit; the full-stack test, in `web/e2e-stack/`, runs the app
+against the real thing. `web/playwright.stack.config.ts` runs it in headless Chromium on one
+worker, with no retries and `test.only` refused, keeping a trace and a screenshot of a failure
+under `web/test-results/stack/`. Vitest leaves `e2e-stack/` out.
+
+Its global setup (`e2e-stack/support/stack.ts`, through `globalSetup.ts`) starts the stack in a
+new temp dir, `orbit-e2e-stack-*`:
+
+- a throwaway git repository, `project`, with one commit, and a state and a config directory,
+  with a commit identity in `GIT_AUTHOR_*` and `GIT_COMMITTER_*`;
+- a `claude` first on `PATH` that runs `tests/fake_claude.py` with a scenario whose every turn
+  replies `Hello from the stand-in planner.` in `claude`'s stream-json shapes;
+- a build of the app in its own assets dir (`vite build` with `ORBIT_WEB_OUT`);
+- `uv run orbit serve --no-usage --add <repo> --port 0` with `--state-dir` and `--config-dir`
+  (and `ORBIT_STATE_DIR` and `ORBIT_CONFIG_DIR`), its URL read from its `Serving at` line, then
+  waited on until `/readyz` passes;
+- `uv run orbit web --connect <that URL> --token-file <config>/token --listen 127.0.0.1:0 --assets
+  <dir>`, the URL the journey opens read from its `orbit web serving` line.
+
+Each server runs in its own process group with its output in a log in the temp dir, and each
+wait is bounded (90 seconds to be ready). Its global teardown (`globalTeardown.ts`) stops `orbit
+web`, then `orbit serve`, with SIGINT, kills a group still running after 15 seconds, and removes
+the temp dir, pass or fail. A setup that fails stops what it started and removes the temp dir
+too, failing with both servers' output; a journey that fails gets that output attached to its
+report.
+
+The journey, `e2e-stack/stack.spec.ts`, picks the workspace, starts a `New session` named `e2e`,
+sends `hi` to the planner, sees `❯ hi` and the stand-in's reply, then reloads the page and picks
+the session again to see the conversation come back from its Snapshot.
+
+### Running it
+
+```sh
+npm --prefix web run e2e:browser   # once: the headless Chromium
+npm --prefix web run e2e:stack
+```
+
+It needs uv and orbit's Python environment (`uv sync`), as well as Chromium's system libraries
+(see [Running them](#running-them)), and takes a few seconds once those are in place.
+
+### The `stack` set
+
+Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `stack`, for the
+same libraries: the `stack` trigger runs it every 10 landings, and you can fire it by hand
+(`Full-stack test`). Its failure doesn't hold merges; the `stack-report` trigger asks the
+`tests-reviewer` to report what in the stack broke as findings.

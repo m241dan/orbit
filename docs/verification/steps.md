@@ -119,7 +119,7 @@ task's checks, quick ones first so a failure shows up in seconds; the four `Web`
 8. Web protocol types: `npm --prefix web run protocol:check`, failing when
    `web/src/protocol/generated.ts` differs from what the schema generates.
 9. Code quality (Lizard):
-   `uv run lizard src tests web/src web/e2e -x */generated.ts -w -C 6 -L 100`. Every function, tests and the web app's included, its browser journeys too, must have a cyclomatic complexity of at
+   `uv run lizard src tests web/src web/e2e web/e2e-stack -x */generated.ts -w -C 6 -L 100`. Every function, tests and the web app's included, its browser journeys and full-stack test too, must have a cyclomatic complexity of at
    most 6 and at most 100 lines. The limit of 5 parameters is held by a test rather than Lizard:
    `tests/test_parameter_limit.py`, which the unit tests run, parses every function in `src` and
    `tests`, leaving out a method's `self` or `cls` and a bare `*`; a CLI command, in `orbit.cli`
@@ -128,7 +128,7 @@ task's checks, quick ones first so a failure shows up in seconds; the four `Web`
 10. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
 11. Web tests with 100% coverage: `npm --prefix web run test`
 
-Two more belong to named check sets, so no task runs them (see [Check sets](check-sets.md)):
+Three more belong to named check sets, so no task runs them (see [Check sets](check-sets.md)):
 
 - Benchmarks runs the hot paths' benchmarks in `benchmarks/`, in the `bench` check set, which the
   `bench` trigger runs every 10 commits.
@@ -139,6 +139,11 @@ Two more belong to named check sets, so no task runs them (see [Check sets](chec
   matter as findings. It's a set rather than a task check because Chromium's system libraries
   aren't on every machine that checks (see
   [The web app's code](../development/web-frontend.md#browser-tests)).
+- Web full-stack test (Playwright), `npm --prefix web run e2e:stack`, runs the web app against a
+  real `orbit web` and `orbit serve`, in the `stack` check set, which the `stack` trigger runs
+  every 10 commits and you can fire by hand (`Full-stack test`). It doesn't hold merges either:
+  when it fails, the `stack-report` trigger asks the `tests-reviewer` to report what broke as
+  findings (see [The full-stack test](../development/web-frontend.md#the-full-stack-test)).
 
 ## Without task checks
 

@@ -19,5 +19,13 @@
     "noEmit": true,
     "types": ["node", "vitest/globals"]
   },
-  "include": ["src", "scripts", "e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "scripts",
+    "e2e",
+    "e2e-stack",
+    "vite.config.ts",
+    "playwright.config.ts",
+    "playwright.stack.config.ts"
+  ]
 }

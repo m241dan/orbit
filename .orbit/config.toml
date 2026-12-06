@@ -65,13 +65,13 @@ name = "Web protocol types"
 command = ["npm", "--prefix", "web", "run", "protocol:check"]
 paths = ["web/**", "schema/**"]
 
-# Every function, tests and the web app's included, its browser journeys too (but its generated
-# protocol types): cyclomatic complexity at most 6 and at most 100 lines. The limit of 5
+# Every function, tests and the web app's included, its browser journeys and full-stack test too
+# (but its generated protocol types): cyclomatic complexity at most 6 and at most 100 lines. The limit of 5
 # parameters is held by a test, tests/test_parameter_limit.py, rather than Lizard.
 [[verification.steps]]
 name = "Code quality (Lizard)"
 command = [
-    "uv", "run", "lizard", "src", "tests", "web/src", "web/e2e", "-x", "*/generated.ts",
+    "uv", "run", "lizard", "src", "tests", "web/src", "web/e2e", "web/e2e-stack", "-x", "*/generated.ts",
     "-w", "-C", "6", "-L", "100",
 ]
 
@@ -107,6 +107,14 @@ name = "Web browser tests (Playwright)"
 command = ["npm", "--prefix", "web", "run", "e2e"]
 set = "browser"
 
+# The web app's full-stack test, in web/e2e-stack/: the app served by a real orbit web, relaying to
+# a real orbit serve on a throwaway repository, its agents played by tests/fake_claude.py. A named
+# set, like the browser journeys, for the same system libraries.
+[[verification.steps]]
+name = "Web full-stack test (Playwright)"
+command = ["npm", "--prefix", "web", "run", "e2e:stack"]
+set = "stack"
+
 # The named sets steps are in, by name; a trigger runs one with checks = "<name>". For example:
 # [verification.sets.mutation]
 # Whether its failure holds merges until a fix lands; otherwise it only reports.
@@ -115,6 +123,10 @@ set = "browser"
 # The browser journeys only report their failures, to the tests-reviewer, rather than holding
 # merges.
 [verification.sets.browser]
+holds_merges = false
+
+# The full-stack test only reports its failures too.
+[verification.sets.stack]
 holds_merges = false
 
 # How the coder's worktree is set up; with none, nothing is.
@@ -839,6 +851,25 @@ role = "tests-reviewer"
 when = { set = "browser", status = "failed" }
 prompt = """
 The web app's browser tests failed at {commit}: report the failing journeys that matter as findings.
+
+{output}
+"""
+
+# The full-stack test every 10 landings, and whenever you fire it.
+[triggers.stack]
+on = "commits"
+every = 10
+checks = "stack"
+manual = true
+label = "Full-stack test"
+
+# A failed run of the full-stack test, reported as findings.
+[triggers.stack-report]
+on = "set_finished"
+role = "tests-reviewer"
+when = { set = "stack", status = "failed" }
+prompt = """
+The web app's full-stack test failed at {commit}: report what in the stack broke as findings.
 
 {output}
 """

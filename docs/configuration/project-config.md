@@ -23,8 +23,7 @@ config, which `orbit init` writes to `.orbit/config.toml`, every setting comment
 default for you to uncomment what you change (see [The reference config](reference-config.md)).
 Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) is the worked example: the reference
 with orbit's eleven task checks, its Benchmarks step in the `bench` check set and its web browser
-tests in the `browser` set, each run by its trigger, the `browser-report` trigger reporting a
-failed browser run to the `tests-reviewer`, and its setup (`sh tools/setup-worktree.sh`, syncing
+tests in the `browser` set and its full-stack test in the `stack` set, each run by its trigger, the `browser-report` and `stack-report` triggers reporting a failed run to the `tests-reviewer`, and its setup (`sh tools/setup-worktree.sh`, syncing
 Python's and the web app's packages and fetching headless Chromium) filled in, under its own
 comments on why.
 

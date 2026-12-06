@@ -35,8 +35,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    // The browser journeys in e2e/ are Playwright's, run by `npm run e2e`.
-    exclude: [...configDefaults.exclude, "e2e/**"],
+    // The browser journeys in e2e/ and e2e-stack/ are Playwright's, run by `npm run e2e` and
+    // `npm run e2e:stack`.
+    exclude: [...configDefaults.exclude, "e2e/**", "e2e-stack/**"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx,js}"],
