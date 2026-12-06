@@ -1,15 +1,29 @@
 import { useCallback, useId, useLayoutEffect, useRef } from "react";
+import type { PaneScroller } from "../control/detail-keys";
 import type { Row } from "../view/detail";
 
 /** The label of the pane's close button. */
 export const CLOSE_LABEL = "Close the detail pane";
 
+/** How far a line scrolls the pane when its line height isn't known, in pixels. */
+const FALLBACK_LINE = 16;
+
+/** What scrolls `pane` a line at a time, by its line height, or 16px when that's unknown. */
+function scrollerOf(pane: HTMLElement): PaneScroller {
+  return {
+    scrollBy: (lines) => {
+      const line = Number.parseFloat(getComputedStyle(pane).lineHeight) || FALLBACK_LINE;
+      pane.scrollTop += lines * line;
+    },
+  };
+}
+
 /**
  * The conversation's detail pane, titled `title`, saying `note` beside it if there is one, and
  * showing `rows`: rules, and lines of text in pieces, each drawn in its tone. It's outlined while
  * it's `selected`, more so while it's `active`, and starts at the top for each call it `shows`,
- * by id, keeping its place as the same call updates. Its scrolling element goes to `onPane`,
- * a click on it to `onSelect`, and its close button to `onClose`.
+ * by id, keeping its place as the same call updates. What scrolls it goes to `onPane`, and
+ * `null` once it's gone, a click on it to `onSelect`, and its close button to `onClose`.
  */
 export function DetailPane({
   title,
@@ -28,7 +42,7 @@ export function DetailPane({
   readonly shows: string | null;
   readonly selected: boolean;
   readonly active: boolean;
-  readonly onPane: (pane: HTMLElement | null) => void;
+  readonly onPane: (scroller: PaneScroller | null) => void;
   readonly onSelect: () => void;
   readonly onClose: () => void;
 }) {
@@ -37,7 +51,7 @@ export function DetailPane({
   const attached = useCallback(
     (pane: HTMLDivElement | null) => {
       body.current = pane;
-      onPane(pane);
+      onPane(pane === null ? null : scrollerOf(pane));
     },
     [onPane],
   );

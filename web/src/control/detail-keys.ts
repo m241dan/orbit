@@ -6,14 +6,17 @@
 import type { Clipboard } from "../link/clipboard";
 import type { Clock, Timer } from "../link/clock";
 import { type AppEvent, type AppState, detailCall, isPicking } from "../state/app";
-import { copiedNote, detailCopy } from "../view/detail";
+import { copiedNote, copyFailedNote, detailCopy } from "../view/detail";
 import type { Binding } from "./bindings";
 
 /** How long the pane says it copied, or why it couldn't, in milliseconds. */
 export const COPY_NOTE_DELAY = 2000;
 
-/** How far a key scrolls the pane when its line height isn't known, in pixels. */
-const FALLBACK_LINE = 16;
+/** What scrolls the pane, which its widget hands over while it's shown. */
+export interface PaneScroller {
+  /** Scroll the pane `lines`, a line down for 1 and up for -1. */
+  scrollBy(lines: 1 | -1): void;
+}
 
 /** What the detail pane reaches: the app's state, the clipboard, and the clock its notes wait on. */
 export interface DetailDeps {
@@ -24,20 +27,20 @@ export interface DetailDeps {
 
 /**
  * The detail pane through `deps`: its keys, from the conversation and on the pane, scrolling the
- * pane element it's attached to, and copying its call to the clipboard.
+ * pane through the scroller it's attached to, and copying its call to the clipboard.
  */
 export class DetailPaneControl {
   readonly #deps: DetailDeps;
-  #pane: HTMLElement | null = null;
+  #scroller: PaneScroller | null = null;
   #timer: Timer | null = null;
 
   constructor(deps: DetailDeps) {
     this.#deps = deps;
   }
 
-  /** Scroll `pane`, the pane's element, from now on; none for `null`, as a ref callback is told. */
-  readonly attach = (pane: HTMLElement | null): void => {
-    this.#pane = pane;
+  /** Scroll the pane through `scroller` from now on; none for `null`, once the pane's gone. */
+  readonly attach = (scroller: PaneScroller | null): void => {
+    this.#scroller = scroller;
   };
 
   /** Select the pane, as a click on it does. */
@@ -52,11 +55,7 @@ export class DetailPaneControl {
 
   /** Scroll the pane `by` lines, down for 1 and up for -1, if it's shown. */
   scroll(by: 1 | -1): void {
-    const pane = this.#pane;
-    if (pane !== null) {
-      const line = Number.parseFloat(getComputedStyle(pane).lineHeight) || FALLBACK_LINE;
-      pane.scrollTop += by * line;
-    }
+    this.#scroller?.scrollBy(by);
   }
 
   /**
@@ -70,7 +69,7 @@ export class DetailPaneControl {
     }
     this.#deps.clipboard.writeText(text).then(
       () => this.#note(copiedNote(text)),
-      (error: unknown) => this.#note(`Couldn't copy: ${String(error)}`),
+      (error: unknown) => this.#note(copyFailedNote(error)),
     );
   }
 

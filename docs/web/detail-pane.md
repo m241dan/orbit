@@ -64,7 +64,9 @@ entries, and starts at the top for each call it shows, keeping its place as the 
   selected again.
 
 `web/src/control/detail-keys.ts` binds these keys, ahead of the conversation's and the tabs', and
-scrolls the pane's element a line of its own height at a time.
+scrolls the pane through the `PaneScroller` port it declares, asking it for a line down or up. The
+widget, `web/src/ui/DetailPane.tsx`, implements it over the pane's element, scrolling a line of
+the element's own height at a time, or 16px when that height isn't known.
 
 ## Copying
 
@@ -77,7 +79,8 @@ Copying goes through the browser's clipboard, `navigator.clipboard.writeText`
 (`web/src/link/clipboard.ts`), rather than the terminal's OSC 52. Once the browser has written it,
 the pane's title says `Copied N lines` for two seconds; when the browser refuses, as it does on a
 page served over plain HTTP from another host than `localhost`, or without permission, it says
-`Couldn't copy: ` and the browser's error instead, for as long. A page the browser offers no
+`Couldn't copy: ` and the browser's error instead, for as long (`copiedNote` and `copyFailedNote`
+in `web/src/view/detail.ts`). A page the browser offers no
 clipboard at all, outside a secure context, is refused the same way, with `the browser offers no
 clipboard on this page`.
 

@@ -84,6 +84,11 @@ export function copiedNote(text: string): string {
   return `Copied ${counted(textLines(text).length, "line")}`;
 }
 
+/** The note that copying failed, saying the browser's `error`. */
+export function copyFailedNote(error: unknown): string {
+  return `Couldn't copy: ${String(error)}`;
+}
+
 /**
  * `output` drawn by `render`; with more than `limit` lines, just its first and last halves of
  * that, each drawn on its own, with a dim line between them counting the lines left out and

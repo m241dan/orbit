@@ -37,7 +37,8 @@ The code types are those of the `application` skill (see [Code types](code-types
   (`src/control/sessions.ts`), the conversation's `ConversationBrowsing`
   (`src/control/conversation-keys.ts`) and its detail pane's `DetailPaneControl`
   (`src/control/detail-keys.ts`, which copies through the `Clipboard` port of
-  `src/link/clipboard.ts`), which take the desk or the ports they need and a dispatch and
+  `src/link/clipboard.ts` and scrolls through the `PaneScroller` port the pane's widget
+  implements), which take the desk or the ports they need and a dispatch and
   return the `Binding`s (`src/control/bindings.ts`) they bind, and the app's own keys and when it
   watches the control-plane stream (`appKeys` and `isWatching` in `src/control/app-keys.ts`),
   apart from either picker; the page frame only wires them, and their scenario tests run against

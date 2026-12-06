@@ -3,6 +3,7 @@
 import {
   capped,
   copiedNote,
+  copyFailedNote,
   detailBody,
   detailCopy,
   detailTitle,
@@ -310,4 +311,11 @@ test.each([
   ["a\fb", "Copied 1 line"],
 ])("copying %j notes %s", (text, note) => {
   expect(copiedNote(text)).toBe(note);
+});
+
+test.each([
+  [new Error("denied"), "Couldn't copy: Error: denied"],
+  ["refused", "Couldn't copy: refused"],
+])("a copy refused with %j notes %s", (error, note) => {
+  expect(copyFailedNote(error)).toBe(note);
 });
