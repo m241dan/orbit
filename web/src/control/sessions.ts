@@ -76,10 +76,20 @@ export class SessionPicking {
     this.#send(shown, pickedCommands(row.summary, sessions, attached, viewing.workspace));
   }
 
+  /** Highlight row `index` of the session picker, as a row clicked or focused does. */
+  highlight(index: number): void {
+    this.#deps.dispatch({ kind: "sessionsHighlighted", index });
+  }
+
   /** Highlight row `index` of the session picker `shown`, as a click does, and pick it. */
   click(shown: SessionsShown, index: number): void {
-    this.#deps.dispatch({ kind: "sessionsHighlighted", index });
+    this.highlight(index);
     this.pick(shown, index);
+  }
+
+  /** Type `text` into the session picker's name box. */
+  name(text: string): void {
+    this.#deps.dispatch({ kind: "nameTyped", text });
   }
 
   /**

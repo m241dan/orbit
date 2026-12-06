@@ -94,7 +94,6 @@ export function App({
       state={state}
       notice={notice}
       onChoose={choose}
-      dispatch={dispatch}
       workspaces={workspaces}
       sessions={sessions}
     />
@@ -104,22 +103,19 @@ export function App({
 /**
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
  * and the workspace picker or the session picker while one is open, picking workspaces through
- * `workspaces` and sessions through `sessions`, and telling `dispatch` what else the user does
- * there; a row clicked or focused takes the highlight, so
+ * `workspaces` and sessions through `sessions`; a row clicked or focused takes the highlight, so
  * `enter` picks the same row.
  */
 function Live({
   state,
   notice,
   onChoose,
-  dispatch,
   workspaces,
   sessions,
 }: {
   readonly state: AppState;
   readonly notice: Notice | null;
   readonly onChoose: (choice: string) => void;
-  readonly dispatch: Dispatch;
   readonly workspaces: WorkspacePicking;
   readonly sessions: SessionPicking;
 }) {
@@ -140,24 +136,22 @@ function Live({
           onHighlight={(index) => workspaces.highlight(index)}
         />
       )}
-      {shown === null ? null : <Sessions shown={shown} sessions={sessions} dispatch={dispatch} />}
+      {shown === null ? null : <Sessions shown={shown} sessions={sessions} />}
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
   );
 }
 
 /**
- * The session picker `shown`, its rows picked and its sessions started through `sessions`, and
- * what's highlighted or typed told to `dispatch`.
+ * The session picker `shown`, its rows highlighted and picked, its name typed and its sessions
+ * started through `sessions`.
  */
 function Sessions({
   shown,
   sessions,
-  dispatch,
 }: {
   readonly shown: SessionsShown;
   readonly sessions: SessionPicking;
-  readonly dispatch: Dispatch;
 }) {
   const picker = shown.picker;
   return (
@@ -168,8 +162,8 @@ function Sessions({
       hint={sessionsHint(picker.startup, picker.naming !== null)}
       naming={picker.naming}
       onPick={(index) => sessions.click(shown, index)}
-      onHighlight={(index) => dispatch({ kind: "sessionsHighlighted", index })}
-      onName={(text) => dispatch({ kind: "nameTyped", text })}
+      onHighlight={(index) => sessions.highlight(index)}
+      onName={(text) => sessions.name(text)}
       onStart={(text) => sessions.start(shown, text)}
     />
   );

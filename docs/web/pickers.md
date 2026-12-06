@@ -146,7 +146,7 @@ and the name typed, is part of the app's reducer in `web/src/state/app.ts`, whos
 `sessionRows` derives the session picker's rows once, for the reducer keeping the highlight on
 its session and the controller picking the highlighted row, so both index the same order;
 the session picker's controller, `SessionPicking` in `web/src/control/sessions.ts`, as
-`orbit.tui.view.session_picker`, derives what the session picker shows, sends a pick's or a new
+`orbit.tui.view.session_picker`, derives what the session picker shows, highlights a row clicked or focused, takes what's typed in the name box, sends a pick's or a new
 session's commands until one fails to send, and binds the picker's keys; the workspace picker's
 controller, `WorkspacePicking` in `web/src/control/picker.ts`, as
 `orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a workspace and highlighting a row clicked or focused do, the keys

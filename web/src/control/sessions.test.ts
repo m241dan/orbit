@@ -122,6 +122,24 @@ test.each([
   expect(sent).toEqual([]);
 });
 
+test("a focused row takes the highlight and nothing else", () => {
+  const { sessions, events, sent } = pickerOver();
+
+  sessions.highlight(1);
+
+  expect(events).toEqual([{ kind: "sessionsHighlighted", index: 1 }]);
+  expect(sent).toEqual([]);
+});
+
+test("typing in the name box names the session and nothing else", () => {
+  const { sessions, events, sent } = pickerOver();
+
+  sessions.name("x");
+
+  expect(events).toEqual([{ kind: "nameTyped", text: "x" }]);
+  expect(sent).toEqual([]);
+});
+
 test("a click highlights its row and picks it", () => {
   const { sessions, events } = pickerOver();
 
