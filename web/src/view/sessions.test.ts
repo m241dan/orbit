@@ -5,7 +5,10 @@ import {
   activityWords,
   canOpen,
   clockTime,
+  confirmDelete,
   describeWait,
+  findDeleteRefusal,
+  findRenameRefusal,
   findViewing,
   gigabytes,
   isReadOnly,
@@ -247,9 +250,65 @@ test("starting a session unjoined attaches to the active one first", () => {
 });
 
 test("the hint names the name box's keys, or the list's, esc going back at startup", () => {
-  expect(sessionsHint(false, true)).toBe("enter start · esc back");
-  expect(sessionsHint(true, false)).toBe("j/k move · enter open · esc back");
-  expect(sessionsHint(false, false)).toBe("j/k move · enter open · esc close");
+  expect(sessionsHint(false, "naming")).toBe("enter start · esc back");
+  expect(sessionsHint(true, "renaming")).toBe("enter rename · esc back");
+  expect(sessionsHint(true, "list")).toBe("j/k move · enter open · r rename · x delete · esc back");
+  expect(sessionsHint(false, "list")).toBe(
+    "j/k move · enter open · r rename · x delete · esc close",
+  );
+});
+
+test.each<[string, SessionSummary, string | null]>([
+  ["a saved session", OLD, null],
+  ["the open session", MAIN, null],
+  [
+    "one open in another orbit",
+    { ...OLD, locked: true },
+    `Can't rename "old": it's open in another orbit.`,
+  ],
+  [
+    "an unreadable one",
+    { ...OLD, unreadable: "bad JSON" },
+    "Can't rename the session s2: bad JSON.",
+  ],
+])("renaming %s is refused as the backend refuses it", (_case, summary, why) => {
+  expect(findRenameRefusal(summary)).toBe(why);
+});
+
+test.each<[string, SessionSummary, boolean, string | null]>([
+  ["a saved session", OLD, false, null],
+  ["an unreadable one", { ...OLD, unreadable: "bad JSON" }, false, null],
+  ["the session this frontend alone views", { ...OLD, viewers: 1 }, true, null],
+  ["the open session", MAIN, true, "Can't delete the open session."],
+  [
+    "one open in another orbit",
+    { ...OLD, locked: true },
+    false,
+    `Can't delete "old": it's open in another orbit.`,
+  ],
+  [
+    "one another frontend views",
+    { ...OLD, viewers: 1 },
+    false,
+    `Can't delete "old": 1 other frontend views it.`,
+  ],
+  [
+    "one others view",
+    { ...OLD, viewers: 3 },
+    true,
+    `Can't delete "old": 2 other frontends view it.`,
+  ],
+])("deleting %s is refused as the backend refuses it", (_case, summary, attached, why) => {
+  expect(findDeleteRefusal(summary, attached)).toBe(why);
+});
+
+test("deleting asks first, cancelling by default", () => {
+  expect(confirmDelete("old")).toEqual({
+    title: "Delete session",
+    message:
+      'Delete "old"? Its tasks and review state are gone for good. (y delete · n/esc cancel)',
+    choices: ["cancel", "delete"],
+  });
 });
 
 test("a session listed but not active is read-only", () => {

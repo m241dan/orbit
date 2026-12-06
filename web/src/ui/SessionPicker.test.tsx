@@ -1,15 +1,37 @@
-/** The session picker's rows, note, hint and name box. */
+/** The session picker's rows, their buttons, note, hint and name box. */
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { SessionPicker } from "./SessionPicker";
+import { SessionPicker, type SessionRow } from "./SessionPicker";
 
-const ROWS = [
-  { key: "s1", label: "Resume main · active", openable: true },
-  { key: "s2", label: "theirs · open in another orbit", openable: false },
-  { key: "", label: "New session", openable: true },
+const ROWS: SessionRow[] = [
+  {
+    key: "s1",
+    label: "Resume main · active",
+    openable: true,
+    changes: { renamable: true, deletable: false },
+  },
+  {
+    key: "s2",
+    label: "theirs · open in another orbit",
+    openable: false,
+    changes: { renamable: false, deletable: false },
+  },
+  { key: "", label: "New session", openable: true, changes: null },
 ];
 
+/** The picker's callbacks, each a mock. */
+function makeActions() {
+  return {
+    onPick: vi.fn(),
+    onHighlight: vi.fn(),
+    onRename: vi.fn(),
+    onRemove: vi.fn(),
+    onName: vi.fn(),
+    onStart: vi.fn(),
+  };
+}
+
 function shown(naming: string | null = null, note: string | null = null) {
-  const calls = { onPick: vi.fn(), onHighlight: vi.fn(), onName: vi.fn(), onStart: vi.fn() };
+  const actions = makeActions();
   render(
     <SessionPicker
       rows={ROWS}
@@ -17,18 +39,27 @@ function shown(naming: string | null = null, note: string | null = null) {
       note={note}
       hint="j/k move"
       naming={naming}
-      {...calls}
+      actions={actions}
     />,
   );
-  return calls;
+  return actions;
+}
+
+/** The buttons of the row `index` of the picker shown. */
+function listRowButtons(index: number): HTMLButtonElement[] {
+  const dialog = screen.getByRole("dialog", { name: "Sessions" });
+  const item = within(dialog).getAllByRole("listitem")[index];
+  if (item === undefined) {
+    throw new Error(`No row ${index}.`);
+  }
+  return within(item).getAllByRole("button") as HTMLButtonElement[];
 }
 
 test("each row is listed, the highlighted one marked and others dim", () => {
   shown();
-  const dialog = screen.getByRole("dialog", { name: "Sessions" });
-  const rows = within(dialog).getAllByRole("button");
+  const rows = [0, 1, 2].map((index) => listRowButtons(index)[0]);
 
-  expect(rows.map((row) => row.textContent)).toEqual([
+  expect(rows.map((row) => row?.textContent)).toEqual([
     "Resume main · active",
     "theirs · open in another orbit",
     "New session",
@@ -41,6 +72,47 @@ test("each row is listed, the highlighted one marked and others dim", () => {
   expect(screen.getByText("j/k move")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+test("a saved session's row has rename and delete buttons, disabled where they'd be refused", () => {
+  shown();
+
+  expect(listRowButtons(0).map((button) => [button.textContent, button.disabled])).toEqual([
+    ["Resume main · active", false],
+    ["Rename", false],
+    ["Delete", true],
+  ]);
+  expect(
+    listRowButtons(1)
+      .slice(1)
+      .map((button) => button.disabled),
+  ).toEqual([true, true]);
+  expect(listRowButtons(2)).toHaveLength(1);
+});
+
+test("a row's rename and delete buttons call back with its index", () => {
+  const actions = makeActions();
+  const rows = ROWS.map((row) => ({
+    ...row,
+    changes: row.changes && { renamable: true, deletable: true },
+  }));
+  render(
+    <SessionPicker
+      rows={rows}
+      highlighted={0}
+      note={null}
+      hint=""
+      naming={null}
+      actions={actions}
+    />,
+  );
+
+  fireEvent.click(listRowButtons(1)[1] as HTMLButtonElement);
+  fireEvent.click(listRowButtons(1)[2] as HTMLButtonElement);
+
+  expect(actions.onRename).toHaveBeenCalledWith(1);
+  expect(actions.onRemove).toHaveBeenCalledWith(1);
+  expect(actions.onPick).not.toHaveBeenCalled();
 });
 
 test("a click picks its row", () => {
@@ -66,6 +138,14 @@ test("the note shows under the list", () => {
   expect(screen.getByRole("alert").textContent).toBe("Can't switch");
 });
 
+test("while the name box shows, the note shows in place of the hint", () => {
+  shown("old", "Can't rename");
+
+  expect(screen.getByRole("alert").textContent).toBe("Can't rename");
+  expect(screen.getByRole("alert").className).toBe("hint note");
+  expect(screen.queryByText("j/k move")).toBeNull();
+});
+
 test("the name box shows the name typed, focused, and takes typing and the mouse", () => {
   const { onName, onStart } = shown("au");
   const box = screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
@@ -81,8 +161,7 @@ test("the name box shows the name typed, focused, and takes typing and the mouse
 });
 
 test("the name box keeps focus when the highlight moves", () => {
-  const calls = { onPick: vi.fn(), onHighlight: vi.fn(), onName: vi.fn(), onStart: vi.fn() };
-  const props = { rows: ROWS, note: null, hint: "", naming: "au", ...calls };
+  const props = { rows: ROWS, note: null, hint: "", naming: "au", actions: makeActions() };
   const { rerender } = render(<SessionPicker highlighted={2} {...props} />);
   const box = screen.getByRole("textbox", { name: "Session name" });
 

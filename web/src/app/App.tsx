@@ -20,7 +20,12 @@ import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
-import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
+import {
+  findSessionsBox,
+  findShownSessions,
+  SessionPicking,
+  type SessionsShown,
+} from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
 import { SpendingControl } from "../control/spending-keys";
 import { TaskEditing } from "../control/task-editor";
@@ -83,6 +88,10 @@ import { listMergeHoldLines, reviewLine } from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   canOpen,
+  confirmDelete,
+  DELETE_YES,
+  findDeleteRefusal,
+  findRenameRefusal,
   NEW_SESSION_LABEL,
   type PickerRow,
   sessionLabel,
@@ -317,8 +326,9 @@ function EditorBox({
 }
 
 /**
- * The session picker `shown`, its rows highlighted and picked, its name typed and its sessions
- * started through `sessions`.
+ * The session picker `shown`, its rows highlighted, picked, renamed and deleted, its name typed
+ * and its sessions started through `sessions`, with the modal asking before a delete while it
+ * asks.
  */
 function Sessions({
   shown,
@@ -328,27 +338,54 @@ function Sessions({
   readonly sessions: SessionPicking;
 }) {
   const picker = shown.picker;
+  const asking = picker.asking;
+  const actions = {
+    onPick: (index: number) => sessions.click(shown, index),
+    onHighlight: (index: number) => sessions.highlight(index),
+    onRename: (index: number) => sessions.clickRename(shown, index),
+    onRemove: (index: number) => sessions.clickRemove(shown, index),
+    onName: (text: string) => sessions.name(text),
+    onStart: (text: string) => sessions.start(shown, text),
+  };
   return (
-    <SessionPicker
-      rows={shown.rows.map(listedRow)}
-      highlighted={picker.highlighted}
-      note={picker.note}
-      hint={sessionsHint(picker.startup, picker.naming !== null)}
-      naming={picker.naming}
-      onPick={(index) => sessions.click(shown, index)}
-      onHighlight={(index) => sessions.highlight(index)}
-      onName={(text) => sessions.name(text)}
-      onStart={(text) => sessions.start(shown, text)}
-    />
+    <>
+      <SessionPicker
+        rows={shown.rows.map(listedRow)}
+        highlighted={picker.highlighted}
+        note={picker.note}
+        hint={sessionsHint(picker.startup, findSessionsBox(picker))}
+        naming={picker.naming}
+        actions={actions}
+      />
+      {asking.kind === "deleting" ? (
+        <Modal
+          key={asking.session}
+          notice={confirmDelete(asking.name)}
+          onChoose={(choice) => sessions.answer(shown, choice === DELETE_YES)}
+        />
+      ) : null}
+    </>
   );
 }
 
-/** What the session picker's `row` lists: its key, what it says, and whether it can be opened. */
+/**
+ * What the session picker's `row` lists: its key, what it says, whether it can be opened, and
+ * whether a saved session's can be renamed and deleted.
+ */
 function listedRow(row: PickerRow): SessionRow {
   if (row.kind === "new") {
-    return { key: "", label: NEW_SESSION_LABEL, openable: true };
+    return { key: "", label: NEW_SESSION_LABEL, openable: true, changes: null };
   }
-  return { key: row.summary.id, label: sessionLabel(row), openable: canOpen(row.summary) };
+  const { summary, attached } = row;
+  return {
+    key: summary.id,
+    label: sessionLabel(row),
+    openable: canOpen(summary),
+    changes: {
+      renamable: findRenameRefusal(summary) === null,
+      deletable: findDeleteRefusal(summary, attached) === null,
+    },
+  };
 }
 
 /**

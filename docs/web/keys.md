@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers', the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers' (renaming and deleting sessions included), the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -97,15 +97,17 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `enter` | workspace picker | Open the highlighted workspace's session picker |
 | `esc` | workspace picker | Close it, once the app is on a workspace |
 | `enter` | session picker | Pick the highlighted session, or name a new one on `New session` |
+| `r` | session picker | Rename the highlighted session, in the name box (see [Renaming and deleting](pickers.md#renaming-and-deleting)) |
+| `x` | session picker | Delete the highlighted session, after you confirm |
 | `esc` | session picker | Close it, keeping the session viewed; at startup, go back to the workspace picker |
-| `enter` | session picker's name box | Start the new session |
+| `enter` | session picker's name box | Start the new session, or save the session's new name |
 | `esc` | session picker's name box | Go back to the list |
+| `y` | session picker's delete confirmation | Delete the session |
+| `n`, `esc` | session picker's delete confirmation | Cancel |
 
 A picker's row clicked, or focused with `tab`, takes the highlight, and while a row has focus,
 focus follows the highlight as `j`/`k` or the arrows move it, so `enter` and `space` (the focused
 button's own click) pick the same row.
-
-`r` and `x`, which rename and delete a session in the TUI's session picker, do nothing yet.
 
 The modals about the link take `enter` and `esc` themselves (see
 [Connecting the web app](connection.md)), and while one shows, no other key is bound. While the modal saying why a task ended shows, only its own keys are, and so while a confirm

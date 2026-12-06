@@ -122,6 +122,26 @@ button:focus {
   color: var(--muted);
 }
 
+.rows li {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+
+.row-action {
+  padding: 0.25rem 0.5rem;
+}
+
+.row-action:disabled {
+  color: var(--muted);
+  border-color: transparent;
+}
+
 .note {
   color: var(--accent);
 }

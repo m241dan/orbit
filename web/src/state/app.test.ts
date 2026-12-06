@@ -302,6 +302,7 @@ test("opening a workspace's session picker closes the workspace picker, at start
     highlighted: 0,
     note: null,
     naming: null,
+    asking: { kind: "nothing" },
   });
 });
 
@@ -361,6 +362,10 @@ test("the session picker's events change nothing while it's closed", () => {
     { kind: "sessionsBack" },
     { kind: "namingStarted" },
     { kind: "nameTyped", text: "x" },
+    { kind: "renameStarted", session: "s2", name: "old" },
+    { kind: "deleteAsked", session: "s2", name: "old" },
+    { kind: "deleteAnswered" },
+    { kind: "changeRefused", workspace: "w2", why: "busy" },
   ] as const) {
     expect(reduce(closed, event)).toEqual(closed);
   }
@@ -374,6 +379,48 @@ test("naming a session shows the name typed, and going back leaves the name box"
     kind: "open",
     naming: null,
   });
+});
+
+test("renaming a session shows the name box from its name, clearing the note, and back leaves it", () => {
+  const renaming = after(
+    ...OPENED_W2,
+    { kind: "changeRefused", workspace: "w2", why: "busy" },
+    { kind: "renameStarted", session: "s2", name: "drafts" },
+  );
+
+  expect(renaming.sessions).toMatchObject({
+    naming: "drafts",
+    note: null,
+    asking: { kind: "renaming", session: "s2" },
+  });
+  expect(reduce(renaming, { kind: "sessionsBack" }).sessions).toMatchObject({
+    naming: null,
+    asking: { kind: "nothing" },
+  });
+});
+
+test("deleting a session asks first, clearing the note, until it's answered", () => {
+  const asking = after(
+    ...OPENED_W2,
+    { kind: "changeRefused", workspace: "w2", why: "busy" },
+    { kind: "deleteAsked", session: "s2", name: "drafts" },
+  );
+
+  expect(asking.sessions).toMatchObject({
+    note: null,
+    asking: { kind: "deleting", session: "s2", name: "drafts" },
+  });
+  expect(reduce(asking, { kind: "deleteAnswered" }).sessions).toMatchObject({
+    asking: { kind: "nothing" },
+  });
+});
+
+test("a rename or delete refused shows under the list of the session picker it was sent from", () => {
+  const refused = after(...OPENED_W2, { kind: "changeRefused", workspace: "w2", why: "busy" });
+  const elsewhere = after(...OPENED_W2, { kind: "changeRefused", workspace: "w1", why: "busy" });
+
+  expect(refused.sessions).toMatchObject({ note: "busy" });
+  expect(elsewhere.sessions).toMatchObject({ note: null });
 });
 
 test("going back at startup returns to the workspace picker", () => {

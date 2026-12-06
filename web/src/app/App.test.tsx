@@ -271,8 +271,8 @@ function serveApp() {
 function rows(title = "Workspaces"): string[] {
   const dialog = screen.getByRole("dialog", { name: title });
   return within(dialog)
-    .getAllByRole("button")
-    .map((row) => row.textContent ?? "");
+    .getAllByRole("listitem")
+    .map((item) => within(item).getAllByRole("button")[0]?.textContent ?? "");
 }
 
 /** The names the session picker's rows open with, before what's known of each. */
@@ -395,7 +395,7 @@ test("enter on a workspace opens its session picker, Resume first and highlighte
   expect(screen.getByRole("button", { current: true }).textContent).toBe(
     `Resume ${LONG_NAME} · active`,
   );
-  expect(screen.getByText("j/k move · enter open · esc back")).toBeTruthy();
+  expect(screen.getByText("j/k move · enter open · r rename · x delete · esc back")).toBeTruthy();
 });
 
 test("enter on Resume attaches to the active session, its snapshot titling the window", () => {
@@ -786,7 +786,7 @@ test("a refused ActivateSession opens the picker again with the refusal under th
 
   expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toBe(why);
-  expect(screen.getByText("j/k move · enter open · esc back")).toBeTruthy();
+  expect(screen.getByText("j/k move · enter open · r rename · x delete · esc back")).toBeTruthy();
 });
 
 /** The name box of the session picker, once `New session` is picked. */
@@ -940,7 +940,7 @@ test("ctrl+p opens the session picker with the session viewed first, and esc clo
   press({ key: "p", code: "KeyP", ctrlKey: true });
 
   expect(sessionNames()).toEqual(["● older", "main", "old", "New session"]);
-  expect(screen.getByText("j/k move · enter open · esc close")).toBeTruthy();
+  expect(screen.getByText("j/k move · enter open · r rename · x delete · esc close")).toBeTruthy();
   press({ key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("heading", { level: 2, name: /^Conversation/ }).textContent).toBe(

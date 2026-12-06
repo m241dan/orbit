@@ -4,7 +4,7 @@
  */
 
 import type { ActivateSession, Activity, Attach, NewSession, SessionSummary } from "../protocol";
-import { joinInWords } from "./confirm";
+import { CONFIRM_NO, type ConfirmNotice, confirmHint, joinInWords } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
 import { activeSession, coderPlace, findWait } from "./workspaces";
 
@@ -19,12 +19,21 @@ export const LOCKED_NOTE = "open in another orbit";
 export const ACTIVE_NOTE = "active";
 export const RUNNING_NOTE = "running";
 export const PAUSED_PREFIX = "run paused";
+export const RENAME_LABEL = "Rename";
+export const DELETE_LABEL = "Delete";
+export const DELETE_TITLE = "Delete session";
+/** What `y` does in the delete's confirmation. */
+export const DELETE_YES = "delete";
+/** Why the open session can't be deleted, as the backend says. */
+export const OPEN_UNDELETABLE = "Can't delete the open session.";
 /** The picker's hint while `esc` closes it, keeping the session viewed. */
-export const LIST_HINT = "j/k move · enter open · esc close";
+export const LIST_HINT = "j/k move · enter open · r rename · x delete · esc close";
 /** The picker's hint at startup, where `esc` goes back to the workspace picker. */
-export const STARTUP_HINT = "j/k move · enter open · esc back";
-/** The name box's hint. */
+export const STARTUP_HINT = "j/k move · enter open · r rename · x delete · esc back";
+/** The name box's hint, naming a new session. */
 export const NAME_HINT = "enter start · esc back";
+/** The name box's hint, renaming a session. */
+export const RENAME_HINT = "enter rename · esc back";
 /** The runtime a paused run is on when it doesn't say, the protocol's default. */
 export const DEFAULT_RUNTIME = "claude";
 
@@ -193,6 +202,56 @@ export function sessionLabel(row: SessionRow, timeZone?: string): string {
 /** Whether `summary`'s session can be opened: it's readable and no other orbit has it. */
 export function canOpen(summary: SessionSummary): boolean {
   return summary.locked !== true && (summary.unreadable ?? null) === null;
+}
+
+/**
+ * Why `summary`'s session can't be renamed, as the backend says, if it can't: it's unreadable,
+ * or open in another orbit.
+ */
+export function findRenameRefusal(summary: SessionSummary): string | null {
+  const unreadable = summary.unreadable ?? null;
+  if (unreadable !== null) {
+    return `Can't rename the session ${summary.id}: ${unreadable}.`;
+  }
+  return summary.locked === true ? wordLocked(summary.name, "rename") : null;
+}
+
+/**
+ * Why `summary`'s session can't be deleted, as the backend says, if it can't: it's the open
+ * session, it's open in another orbit, or another frontend views it, besides this one if
+ * `attached`. An unreadable one can be deleted.
+ */
+export function findDeleteRefusal(summary: SessionSummary, attached: boolean): string | null {
+  if (summary.active === true) {
+    return OPEN_UNDELETABLE;
+  }
+  if (summary.locked === true) {
+    return wordLocked(summary.name, "delete");
+  }
+  const others = otherViewers(summary, attached);
+  if (others === 0) {
+    return null;
+  }
+  const frontends = others === 1 ? "1 other frontend views" : `${others} other frontends view`;
+  return `Can't delete "${summary.name}": ${frontends} it.`;
+}
+
+/** Why the user can't `action` the session `name` while another orbit has it open. */
+function wordLocked(name: string, action: string): string {
+  return `Can't ${action} "${name}": it's open in another orbit.`;
+}
+
+/**
+ * The modal asking before deleting the session `name`, with the keys it takes, cancelling first,
+ * so `esc` and a stray `enter` cancel.
+ */
+export function confirmDelete(name: string): ConfirmNotice {
+  const message = `Delete "${name}"? Its tasks and review state are gone for good.`;
+  return {
+    title: DELETE_TITLE,
+    message: `${message} (${confirmHint(DELETE_YES)})`,
+    choices: [CONFIRM_NO, DELETE_YES],
+  };
 }
 
 /** What the row says after the name, of a session the app views if `attached`. */
@@ -392,10 +451,16 @@ export function startingCommands(name: string | null, viewing: Viewing): (Attach
   return [{ type: "attach", workspace: viewing.workspace, session: viewing.attached }, start];
 }
 
-/** The keys the picker shows: the name box's while `naming`, else the list's, as at `startup`. */
-export function sessionsHint(startup: boolean, naming: boolean): string {
-  if (naming) {
+/** What the session picker shows: its list, or its name box naming a new session or renaming one. */
+export type SessionsBox = "list" | "naming" | "renaming";
+
+/** The keys the picker shows in `box`: the name box's while it's shown, else the list's, as at `startup`. */
+export function sessionsHint(startup: boolean, box: SessionsBox): string {
+  if (box === "naming") {
     return NAME_HINT;
+  }
+  if (box === "renaming") {
+    return RENAME_HINT;
   }
   return startup ? STARTUP_HINT : LIST_HINT;
 }

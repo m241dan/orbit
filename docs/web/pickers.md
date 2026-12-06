@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's pickers
-description: The web app's workspace and session pickers, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, and where the app is.
+description: The web app's workspace and session pickers, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, renaming and deleting sessions, and where the app is.
 covers:
   - web/src/ui/WorkspacePicker.tsx
   - web/src/ui/SessionPicker.tsx
@@ -120,37 +120,64 @@ that can't be sent.
 before the app views any session, `esc` goes back to the workspace picker instead, as the web app
 has no quit.
 
+### Renaming and deleting
+
+As in the TUI (see [Renaming and deleting](../sessions/session-picker.md#renaming-and-deleting)),
+`r` in the list renames the highlighted session, the open one included: the name box shows,
+focused, starting from the old name, its hint `enter rename · esc back`; `enter` saves it with
+`RenameSession(session, name)`, the name trimmed, and an empty name keeps the old one, sending
+nothing; `esc` goes back to the list. `x` deletes the highlighted session after a `y`/`n` confirm,
+`Delete "old"? Its tasks and review state are gone for good.`, where `esc` is no and `y` sends
+`DeleteSession(session)`. Both go to the picker's workspace, at the session the app views there,
+or else its active session. Each saved session's row also has `Rename` and `Delete` buttons for
+the mouse, which highlight the row and do what `r` and `x` do. On `New session`, `r` and `x` do
+nothing, and it has no buttons.
+
+The rules of the TUI's picker hold, and the app refuses what the backend would refuse before
+sending anything, with the backend's words: the open session can't be deleted (`Can't delete the
+open session.`), nor one another frontend views (`Can't delete "old": 1 other frontend views
+it.`); a session open in another orbit can be neither renamed nor deleted (`Can't rename "old":
+it's open in another orbit.`); an unreadable one can be deleted, but not renamed (`Can't rename
+the session s2: <reason>.`). A row's buttons are disabled where its key would be refused so. A
+refusal, the app's own or the control plane's, shows under the list, or in place of the name
+box's hint while the box shows, until the next rename or delete; nothing goes to the
+conversation. The list follows the `Catalog` that follows either, as it follows every `Catalog`,
+and so does the conversation window's title when the session viewed is renamed.
+
 ### Left out for now
 
-`r` to rename the highlighted session and `x` to delete it come in a later phase; they do nothing
-for now, and the hint leaves them out. The TUI's offer to make a session viewed read-only the
-active one isn't made yet.
+The TUI's offer to make a session viewed read-only the active one isn't made yet.
 
 ## Differences from the TUI
 
 `alt+w` opens the workspace picker, where the TUI uses `ctrl+w`. Where the TUI quits on `esc`
 before a workspace or session is picked, the web app does nothing in the workspace picker and goes
 back to it from the session picker, so their hints read `j/k move · enter open` and
-`j/k move · enter open · esc back`, then `j/k move · enter open · esc close` once the app views a
-session.
+`j/k move · enter open · r rename · x delete · esc back`, then `j/k move · enter open · r rename ·
+x delete · esc close` once the app views a session. The web app refuses a rename or delete the
+backend would refuse before sending it, where the TUI sends it for the backend to refuse; both say
+the same.
 
 ## The code
 
 The row wording, the conversation window's title and the waits are pure functions in
 `web/src/view/workspaces.ts`, ported from `orbit.tui.view.workspaces`; the session picker's rows,
-their wording and what a pick or a new session sends are pure functions in
-`web/src/view/sessions.ts`, ported from `orbit.tui.view.sessions`, with tokens and cost worded by
+their wording and what a pick or a new session sends, and why a rename or delete is refused, are pure
+functions in `web/src/view/sessions.ts`, ported from `orbit.tui.view.sessions`, with tokens and cost worded by
 `web/src/view/usage.ts`, as `orbit.tui.view.usage` words them. Where the app is, the workspace
 it's on, the session it views and the `Attach` or `NewSession` it awaits, is a `Place` in
 `web/src/state/place.ts`, ported from `orbit.tui.view.place`'s rules for a connected frontend:
 pure functions of the `Catalog` and each `Snapshot`. Both pickers' state, each open with its
-highlight and note or closed, and the session picker's workspace, whether it opened at startup
-and the name typed, is part of the app's reducer in `web/src/state/app.ts`, whose
+highlight and note or closed, and the session picker's workspace, whether it opened at startup,
+the name typed and what it asks of a saved session (`asking`: nothing, its new name, or whether
+to delete it), is part of the app's reducer in `web/src/state/app.ts`, whose
 `listSessionRows` derives the session picker's rows once, for the reducer keeping the highlight on
 its session and the controller picking the highlighted row, so both index the same order;
 the session picker's controller, `SessionPicking` in `web/src/control/sessions.ts`, as
 `orbit.tui.view.session_picker`, derives what the session picker shows, highlights a row clicked or focused, takes what's typed in the name box, sends a pick's or a new
-session's commands until one fails to send, and binds the picker's keys; the workspace picker's
+session's commands until one fails to send, renames and deletes saved sessions, refusing locally
+what the backend would refuse, and binds the picker's keys, the delete confirmation's while it
+asks; the workspace picker's
 controller, `WorkspacePicking` in `web/src/control/picker.ts`, as
 `orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a workspace and highlighting a row clicked or focused do, the keys
 the picker binds, and watching the control-plane stream; `web/src/control/app-keys.ts` holds the

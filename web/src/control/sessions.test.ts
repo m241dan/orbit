@@ -2,15 +2,23 @@
 
 import { NotConnected } from "../link/session";
 import type { CommandEnvelope, SessionSummary } from "../protocol";
-import { type AppEvent, type AppState, INITIAL_STATE, type Workspace } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  ASKING_NOTHING,
+  INITIAL_STATE,
+  type SessionsAsk,
+  type Workspace,
+} from "../state/app";
 import { NOWHERE } from "../state/place";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
-import { findShownSessions, SessionPicking, type SessionsShown } from "./sessions";
+import { findSessionsBox, findShownSessions, SessionPicking, type SessionsShown } from "./sessions";
 
 const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
 const OLD: SessionSummary = { id: "s2", name: "old" };
 const LOCKED: SessionSummary = { id: "s3", name: "theirs", locked: true };
+const UNREADABLE: SessionSummary = { id: "s4", name: "s4", unreadable: "bad JSON" };
 
 function workspace(id: string, sessions: readonly SessionSummary[]): Workspace {
   return {
@@ -25,13 +33,29 @@ function workspace(id: string, sessions: readonly SessionSummary[]): Workspace {
   };
 }
 
-/** The app, elsewhere, with w1's session picker open at startup, highlighting row `highlighted`. */
-function picking(highlighted = 0, naming: string | null = null): AppState {
+/**
+ * The app, elsewhere, with w1's session picker open at startup, highlighting row `highlighted`,
+ * the name box showing `naming` and asking `asking`; w1 holds `sessions`.
+ */
+function picking(
+  highlighted = 0,
+  naming: string | null = null,
+  asking: SessionsAsk = ASKING_NOTHING,
+  sessions: readonly SessionSummary[] = [MAIN, OLD, LOCKED],
+): AppState {
   return {
     ...INITIAL_STATE,
-    workspaces: [workspace("w1", [MAIN, OLD, LOCKED])],
+    workspaces: [workspace("w1", sessions)],
     place: { ...NOWHERE, workspace: "w9", session: "s9" },
-    sessions: { kind: "open", workspace: "w1", startup: true, highlighted, note: null, naming },
+    sessions: {
+      kind: "open",
+      workspace: "w1",
+      startup: true,
+      highlighted,
+      note: null,
+      naming,
+      asking,
+    },
   };
 }
 
@@ -226,4 +250,170 @@ test("while naming, enter starts the session named and esc goes back, even while
   expect(keys.every((binding) => binding.whileTyping === true)).toBe(true);
   expect(sent.at(-1)?.payload).toEqual({ type: "new_session", name: "fresh" });
   expect(events.at(-1)).toEqual({ kind: "sessionsBack" });
+});
+
+test("r on a session renames it, starting from its name", () => {
+  const { sessions, events } = pickerOver();
+
+  press(sessions.keys(readShown(picking(1))), "r");
+
+  expect(events).toEqual([{ kind: "renameStarted", session: "s2", name: "old" }]);
+});
+
+test("r on the open session renames it too", () => {
+  const { sessions, events } = pickerOver();
+
+  sessions.rename(readShown(picking()), 0);
+
+  expect(events).toEqual([{ kind: "renameStarted", session: "s1", name: "main" }]);
+});
+
+test.each([
+  ["New session", 3],
+  ["a row past the list", 4],
+])("r and x on %s do nothing", (_case, index) => {
+  const { sessions, events, sent } = pickerOver();
+  const keys = sessions.keys(readShown(picking(index)));
+
+  press(keys, "r");
+  press(keys, "x");
+
+  expect(events).toEqual([]);
+  expect(sent).toEqual([]);
+});
+
+test("saving a new name sends RenameSession at the session viewed, trimmed, going back", () => {
+  const { sessions, sent, events } = pickerOver();
+  const renaming = { kind: "renaming", session: "s2" } as const;
+
+  press(sessions.keys(readShown(picking(1, " older ", renaming))), "enter");
+
+  expect(events).toEqual([{ kind: "sessionsBack" }]);
+  expect(sent).toEqual([
+    {
+      command_id: "c1",
+      workspace: "w1",
+      session: "s1",
+      payload: { type: "rename_session", session_id: "s2", name: "older" },
+    },
+  ]);
+});
+
+test("saving an emptied name keeps the old one, sending nothing", () => {
+  const { sessions, sent, events } = pickerOver();
+  const renaming = { kind: "renaming", session: "s2" } as const;
+
+  sessions.save(readShown(picking(1, "  ", renaming)), "  ");
+
+  expect(events).toEqual([{ kind: "sessionsBack" }]);
+  expect(sent).toEqual([]);
+});
+
+test("x on a session asks first, and y deletes it at the session viewed", () => {
+  const { sessions, sent, events } = pickerOver();
+
+  press(sessions.keys(readShown(picking(1))), "x");
+  const deleting = { kind: "deleting", session: "s2", name: "old" } as const;
+  press(sessions.keys(readShown(picking(1, null, deleting))), "y");
+
+  expect(events).toEqual([
+    { kind: "deleteAsked", session: "s2", name: "old" },
+    { kind: "deleteAnswered" },
+  ]);
+  expect(sent).toEqual([
+    {
+      command_id: "c1",
+      workspace: "w1",
+      session: "s1",
+      payload: { type: "delete_session", session_id: "s2" },
+    },
+  ]);
+});
+
+test.each(["n", "esc"])("%s in the delete's confirmation deletes nothing", (key) => {
+  const { sessions, sent, events } = pickerOver();
+  const deleting = { kind: "deleting", session: "s2", name: "old" } as const;
+
+  press(sessions.keys(readShown(picking(1, null, deleting))), key);
+
+  expect(events).toEqual([{ kind: "deleteAnswered" }]);
+  expect(sent).toEqual([]);
+});
+
+test("x on the open session is refused here, as the backend would", () => {
+  const { sessions, sent, events } = pickerOver();
+
+  press(sessions.keys(readShown(picking(0))), "x");
+
+  expect(events).toEqual([
+    { kind: "changeRefused", workspace: "w1", why: "Can't delete the open session." },
+  ]);
+  expect(sent).toEqual([]);
+});
+
+test("r and x on a session open in another orbit are refused here", () => {
+  const { sessions, sent, events } = pickerOver();
+  const keys = sessions.keys(readShown(picking(2)));
+
+  press(keys, "r");
+  press(keys, "x");
+
+  expect(events).toEqual([
+    {
+      kind: "changeRefused",
+      workspace: "w1",
+      why: `Can't rename "theirs": it's open in another orbit.`,
+    },
+    {
+      kind: "changeRefused",
+      workspace: "w1",
+      why: `Can't delete "theirs": it's open in another orbit.`,
+    },
+  ]);
+  expect(sent).toEqual([]);
+});
+
+test("an unreadable session can be deleted but not renamed", () => {
+  const { sessions, events } = pickerOver();
+  const keys = sessions.keys(readShown(picking(1, null, ASKING_NOTHING, [MAIN, UNREADABLE])));
+
+  press(keys, "r");
+  press(keys, "x");
+
+  expect(events).toEqual([
+    { kind: "changeRefused", workspace: "w1", why: "Can't rename the session s4: bad JSON." },
+    { kind: "deleteAsked", session: "s4", name: "s4" },
+  ]);
+});
+
+test("a rename or delete refused, or sent while the link is down, says why under the list", () => {
+  const { sessions, events } = pickerOver(0);
+  const renaming = { kind: "renaming", session: "s2" } as const;
+
+  sessions.save(readShown(picking(1, "older", renaming)), "older");
+
+  expect(events.at(-1)).toEqual({ kind: "changeRefused", workspace: "w1", why: "Not connected" });
+});
+
+test("a click on a row's buttons highlights it and renames or deletes its session", () => {
+  const { sessions, events } = pickerOver();
+  const shown = readShown(picking());
+
+  sessions.clickRename(shown, 1);
+  sessions.clickRemove(shown, 1);
+
+  expect(events).toEqual([
+    { kind: "sessionsHighlighted", index: 1 },
+    { kind: "renameStarted", session: "s2", name: "old" },
+    { kind: "sessionsHighlighted", index: 1 },
+    { kind: "deleteAsked", session: "s2", name: "old" },
+  ]);
+});
+
+test.each<[string, string | null, SessionsAsk, string]>([
+  ["the list", null, ASKING_NOTHING, "list"],
+  ["a new session's name box", "", ASKING_NOTHING, "naming"],
+  ["a rename's name box", "old", { kind: "renaming", session: "s2" }, "renaming"],
+])("the picker shows %s", (_case, naming, asking, box) => {
+  expect(findSessionsBox(readShown(picking(0, naming, asking)).picker)).toBe(box);
 });

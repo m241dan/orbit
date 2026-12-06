@@ -2,8 +2,9 @@
  * A scripted control plane, standing in for `orbit web` and the orbit behind it: it serves the
  * page's `/config.json` and answers its WebSocket as the protocol says, recording every command
  * the page sends, so a journey can push events, refuse commands and drop the connection. It
- * accepts the commands that change the task list, leaving the journey to push the tasks, and
- * confirms a change of settings or depth with the event the backend sends.
+ * accepts the commands that change the task list, leaving the journey to push the tasks,
+ * confirms a change of settings or depth with the event the backend sends, and renames and
+ * deletes saved sessions, listing them again in a `Catalog`.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
@@ -95,15 +96,20 @@ export class ControlPlane {
     fire_trigger: (envelope) => this.#accepted(envelope),
     update_settings: (envelope) => this.#settled(commandOf(envelope, "update_settings")),
     set_planner_depth: (envelope) => this.#deepened(commandOf(envelope, "set_planner_depth")),
+    rename_session: (envelope) => this.#renamed(commandOf(envelope, "rename_session")),
+    delete_session: (envelope) => this.#deleted(commandOf(envelope, "delete_session")),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
   #watching = false;
   #viewed: Where = NOWHERE;
   #made = 0;
+  /** The workspaces served now, as renames and deletes leave them. */
+  #workspaces: readonly WorkspaceEntry[];
 
   private constructor(served: Served) {
     this.#served = served;
+    this.#workspaces = served.workspaces;
   }
 
   /** A control plane serving `served` to `page`, answering its `/config.json` and `/ws`. */
@@ -216,13 +222,18 @@ export class ControlPlane {
       { type: "welcome", command_id: envelope.command_id, server_version: VERSION },
       NOWHERE,
     );
+    this.#list();
+  }
+
+  /** List what's served now, in a `Catalog`. */
+  #list(): void {
     this.push(
       {
         type: "catalog",
         agents: [],
         lanes: [],
         triggers: [...(this.#served.triggers ?? [])],
-        workspaces: [...this.#served.workspaces],
+        workspaces: [...this.#workspaces],
       },
       NOWHERE,
     );
@@ -230,8 +241,38 @@ export class ControlPlane {
 
   /** The session `session` of the workspace `workspace`, if it's served. */
   #session(workspace: string | null, session: string): SessionSummary | undefined {
-    const served = this.#served.workspaces.find((each) => each.id === workspace);
+    const served = this.#workspaces.find((each) => each.id === workspace);
     return served?.sessions.find((each) => each.id === session);
+  }
+
+  /**
+   * Change the sessions of the workspace `envelope` names by `change`, list them again, then
+   * accept `envelope`.
+   */
+  #changeSessions(
+    envelope: CommandEnvelope,
+    change: (sessions: readonly SessionSummary[]) => SessionSummary[],
+  ): void {
+    const workspace = whereOf(envelope).workspace;
+    this.#workspaces = this.#workspaces.map((each) =>
+      each.id === workspace ? { ...each, sessions: change(each.sessions) } : each,
+    );
+    this.#list();
+    this.#accepted(envelope);
+  }
+
+  /** Rename the session a `RenameSession` names. */
+  #renamed(envelope: CommandOf<"rename_session">): void {
+    const { session_id: id, name } = envelope.payload;
+    this.#changeSessions(envelope, (sessions) =>
+      sessions.map((each) => (each.id === id ? { ...each, name } : each)),
+    );
+  }
+
+  /** Delete the session a `DeleteSession` names. */
+  #deleted(envelope: CommandOf<"delete_session">): void {
+    const id = envelope.payload.session_id;
+    this.#changeSessions(envelope, (sessions) => sessions.filter((each) => each.id !== id));
   }
 
   /** Show `session` of `workspace`, then accept `envelope`; refuse it if there's no such session. */

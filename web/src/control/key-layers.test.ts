@@ -25,6 +25,7 @@ const PICKING_SESSIONS: AppState = {
     highlighted: 0,
     note: null,
     naming: null,
+    asking: { kind: "nothing" },
   },
 };
 

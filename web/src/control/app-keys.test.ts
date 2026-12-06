@@ -57,6 +57,7 @@ test("the stream is watched while either picker is open, and not while both are 
     highlighted: 0,
     note: null,
     naming: null,
+    asking: { kind: "nothing" },
   };
 
   expect(isWatching(OPEN)).toBe(true);

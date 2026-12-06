@@ -1,10 +1,16 @@
 /**
  * The session picker's workflow, as `orbit.tui.view.session_picker` and `orbit.tui.view.place`
- * run it: what it shows of the app's state, what picking a row or starting a session sends, and
- * the keys it binds.
+ * run it: what it shows of the app's state, what picking a row, starting a session, renaming or
+ * deleting one sends, and the keys it binds.
  */
 
-import type { ActivateSession, Attach, NewSession } from "../protocol";
+import type {
+  ActivateSession,
+  Attach,
+  DeleteSession,
+  NewSession,
+  RenameSession,
+} from "../protocol";
 import {
   type AppEvent,
   type AppState,
@@ -12,7 +18,15 @@ import {
   type OpenSessionsPicker,
   type SessionRows,
 } from "../state/app";
-import { canOpen, pickedCommands, startingCommands } from "../view/sessions";
+import {
+  canOpen,
+  findDeleteRefusal,
+  findRenameRefusal,
+  pickedCommands,
+  type SessionRow,
+  type SessionsBox,
+  startingCommands,
+} from "../view/sessions";
 import type { Binding } from "./bindings";
 import type { CommandDesk, Spot } from "./desk";
 import { bindMoves } from "./moves";
@@ -31,6 +45,14 @@ export function findShownSessions(state: AppState): SessionsShown | null {
   return { picker, ...listSessionRows(state, picker) };
 }
 
+/** What the session picker `picker` shows: its name box renaming a session or naming a new one, else its list. */
+export function findSessionsBox(picker: OpenSessionsPicker): SessionsBox {
+  if (picker.asking.kind === "renaming") {
+    return "renaming";
+  }
+  return picker.naming === null ? "list" : "naming";
+}
+
 /** What the session picker reaches: the desk to send through, and the app's state to tell. */
 export interface SessionPickingDeps {
   readonly desk: CommandDesk;
@@ -40,6 +62,9 @@ export interface SessionPickingDeps {
 /** A command a pick sends. */
 type PickCommand = Attach | ActivateSession | NewSession;
 
+/** A change to a saved session, made while the picker stays open. */
+type SessionChange = RenameSession | DeleteSession;
+
 /** Where a pick's commands go: the picker's workspace, and the session it views there. */
 interface PickSpot extends Spot {
   readonly workspace: string;
@@ -48,6 +73,8 @@ interface PickSpot extends Spot {
 /**
  * Picks sessions through `deps`: picking a session's row sends what opening it sends, at the
  * picker's workspace, until one fails to send; `New session` names a new session to start.
+ * Renaming asks for a saved session's new name, and deleting deletes one once the user confirms;
+ * either is refused here where the backend would refuse it, and a refusal shows under the list.
  */
 export class SessionPicking {
   readonly #deps: SessionPickingDeps;
@@ -102,22 +129,142 @@ export class SessionPicking {
     this.#send(shown, startingCommands(name || null, shown.viewing));
   }
 
-  /** The keys the session picker `shown` binds: the name box's while it's shown, else the list's. */
-  keys(shown: SessionsShown): Binding[] {
-    const dispatch = this.#deps.dispatch;
-    const back = () => dispatch({ kind: "sessionsBack" });
-    const naming = shown.picker.naming;
-    if (naming !== null) {
-      return [
-        { key: "enter", run: () => this.start(shown, naming), whileTyping: true },
-        { key: "esc", run: back, whileTyping: true },
-      ];
+  /**
+   * Ask for the new name of the session on row `index` of the session picker `shown`, starting
+   * from its name, unless it's `New session` or can't be renamed, which says why.
+   */
+  rename(shown: SessionsShown, index: number): void {
+    const row = this.#sessionRow(shown, index);
+    if (row === null) {
+      return;
     }
+    const { id, name } = row.summary;
+    const why = findRenameRefusal(row.summary);
+    this.#deps.dispatch(
+      why === null
+        ? { kind: "renameStarted", session: id, name }
+        : { kind: "changeRefused", workspace: shown.picker.workspace, why },
+    );
+  }
+
+  /**
+   * Save the name `text`, trimmed, of the session the session picker `shown` renames, going back
+   * to the list; an empty name keeps the old one, sending nothing.
+   */
+  save(shown: SessionsShown, text: string): void {
+    const asking = shown.picker.asking;
+    this.#deps.dispatch({ kind: "sessionsBack" });
+    const name = text.trim();
+    if (asking.kind === "renaming" && name) {
+      this.#change(shown, { type: "rename_session", session_id: asking.session, name });
+    }
+  }
+
+  /**
+   * Ask whether to delete the session on row `index` of the session picker `shown`, unless it's
+   * `New session` or can't be deleted, which says why.
+   */
+  remove(shown: SessionsShown, index: number): void {
+    const row = this.#sessionRow(shown, index);
+    if (row === null) {
+      return;
+    }
+    const { id, name } = row.summary;
+    const why = findDeleteRefusal(row.summary, row.attached);
+    this.#deps.dispatch(
+      why === null
+        ? { kind: "deleteAsked", session: id, name }
+        : { kind: "changeRefused", workspace: shown.picker.workspace, why },
+    );
+  }
+
+  /** Answer whether to delete the session the session picker `shown` asks of: delete it if `confirmed`. */
+  answer(shown: SessionsShown, confirmed: boolean): void {
+    const asking = shown.picker.asking;
+    this.#deps.dispatch({ kind: "deleteAnswered" });
+    if (confirmed && asking.kind === "deleting") {
+      this.#change(shown, { type: "delete_session", session_id: asking.session });
+    }
+  }
+
+  /** Highlight row `index` of the session picker `shown`, as a click does, and rename its session. */
+  clickRename(shown: SessionsShown, index: number): void {
+    this.highlight(index);
+    this.rename(shown, index);
+  }
+
+  /** Highlight row `index` of the session picker `shown`, as a click does, and delete its session. */
+  clickRemove(shown: SessionsShown, index: number): void {
+    this.highlight(index);
+    this.remove(shown, index);
+  }
+
+  /**
+   * The keys the session picker `shown` binds: the delete confirmation's while it asks, the name
+   * box's while it's shown, else the list's.
+   */
+  keys(shown: SessionsShown): Binding[] {
+    const { naming, asking } = shown.picker;
+    if (asking.kind === "deleting") {
+      return this.#confirmKeys(shown);
+    }
+    if (naming !== null) {
+      return this.#nameKeys(shown, naming);
+    }
+    return this.#listKeys(shown);
+  }
+
+  /** The delete confirmation's keys in the session picker `shown`: `y` deletes, `n` and `esc` don't. */
+  #confirmKeys(shown: SessionsShown): Binding[] {
+    const no = () => this.answer(shown, false);
+    return [
+      { key: "y", run: () => this.answer(shown, true), description: "Confirm" },
+      { key: "n", run: no, description: "Cancel" },
+      { key: "esc", run: no },
+    ];
+  }
+
+  /**
+   * The name box's keys in the session picker `shown`, showing `naming`: `enter` saves the new
+   * name, or starts the new session, and `esc` goes back, even while typing.
+   */
+  #nameKeys(shown: SessionsShown, naming: string): Binding[] {
+    const renaming = shown.picker.asking.kind === "renaming";
+    const submit = () => (renaming ? this.save(shown, naming) : this.start(shown, naming));
+    return [
+      { key: "enter", run: submit, whileTyping: true },
+      { key: "esc", run: () => this.#deps.dispatch({ kind: "sessionsBack" }), whileTyping: true },
+    ];
+  }
+
+  /** The list's keys in the session picker `shown`: moving, `enter`, `r`, `x` and `esc`. */
+  #listKeys(shown: SessionsShown): Binding[] {
+    const dispatch = this.#deps.dispatch;
+    const highlighted = shown.picker.highlighted;
     return [
       ...bindMoves((by) => dispatch({ kind: "sessionsMoved", by })),
-      { key: "enter", run: () => this.pick(shown, shown.picker.highlighted) },
-      { key: "esc", run: back },
+      { key: "enter", run: () => this.pick(shown, highlighted) },
+      { key: "r", run: () => this.rename(shown, highlighted) },
+      { key: "x", run: () => this.remove(shown, highlighted) },
+      { key: "esc", run: () => dispatch({ kind: "sessionsBack" }) },
     ];
+  }
+
+  /** The session's row at `index` of the session picker `shown`; none on `New session` or past it. */
+  #sessionRow(shown: SessionsShown, index: number): SessionRow | null {
+    const row = shown.rows[index];
+    return row?.kind === "session" ? row : null;
+  }
+
+  /**
+   * Send `change` to a saved session of the session picker `shown`'s workspace, at the session it
+   * views there; a refusal shows under its list.
+   */
+  #change(shown: SessionsShown, change: SessionChange): void {
+    const { workspace, attached } = shown.viewing;
+    const why = (message: string) =>
+      this.#deps.dispatch({ kind: "changeRefused", workspace, why: message });
+    this.#deps.desk.send(change, { why, spot: { workspace, session: attached } });
   }
 
   /**

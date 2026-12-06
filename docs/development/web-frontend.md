@@ -170,6 +170,8 @@ triggers and session transcripts `served` names. It answers as the protocol says
 - `SendMessage` with `MessageSent`, then `CommandAccepted`;
 - `Watch` with `AgentsChanged` and `UsageTotals` as it starts watching the control-plane stream,
   then `CommandAccepted`, and `History` with an empty last `HistoryPage`, then `CommandAccepted`.
+- `RenameSession` and `DeleteSession` by renaming or deleting the session in the workspaces it
+  serves from then on, listing them again in a `Catalog`, then `CommandAccepted`.
 
 It records every command the page sent (`commands`, `sent(type)`, and `next(type)` to wait for
 one) and the URL of each connection (`urls`), and lets a journey `push` any event, `hold` a type
@@ -188,7 +190,8 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 and a tool call finishing, switch tabs and hide thinking, open the detail pane and copy from it,
 send and refuse prompts, reconnect and stop on a refused token, open the pickers by key while
 leaving `ctrl+w` and `ctrl+t` to the browser, and move through the task list, read why a task
-failed and hide the sidebar with `ctrl+b`, which the browser is kept from acting on. Each later task brings journeys for what it builds.
+failed and hide the sidebar with `ctrl+b`, which the browser is kept from acting on, and rename
+and delete sessions in the session picker. Each later task brings journeys for what it builds.
 
 ### Running them
 

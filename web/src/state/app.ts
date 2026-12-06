@@ -198,9 +198,22 @@ const CLOSED: Picker = { kind: "closed" };
 const OPENED: Picker = { kind: "open", highlighted: 0, note: null };
 
 /**
+ * What the session picker asks of a saved session: nothing, the new name of the session
+ * `session`, typed in the name box, or whether to delete the session `session`, called `name`.
+ */
+export type SessionsAsk =
+  | { readonly kind: "nothing" }
+  | { readonly kind: "renaming"; readonly session: string }
+  | { readonly kind: "deleting"; readonly session: string; readonly name: string };
+
+/** The session picker asking nothing of a saved session. */
+export const ASKING_NOTHING: SessionsAsk = { kind: "nothing" };
+
+/**
  * The session picker: closed, or open on the workspace `workspace`, as at `startup` while the
  * app views no session yet, with the row `highlighted`, the `note` under its list, such as why
- * a pick was refused, and the name typed in its name box, `naming`, while that's shown.
+ * a pick was refused, the name typed in its name box, `naming`, while that's shown, and what
+ * it's `asking` of a saved session.
  */
 export type SessionsPicker =
   | { readonly kind: "closed" }
@@ -211,6 +224,7 @@ export type SessionsPicker =
       readonly highlighted: number;
       readonly note: string | null;
       readonly naming: string | null;
+      readonly asking: SessionsAsk;
     };
 
 /** The session picker while it's open. */
@@ -442,6 +456,17 @@ export type AppEvent =
   | { readonly kind: "refusalShown"; readonly message: string }
   /** The user asked to name a new session. */
   | { readonly kind: "namingStarted" }
+  /** The user asked to rename the session `session`, now called `name`. */
+  | { readonly kind: "renameStarted"; readonly session: string; readonly name: string }
+  /** The user asked to delete the session `session`, called `name`, which asks first. */
+  | { readonly kind: "deleteAsked"; readonly session: string; readonly name: string }
+  /** The user answered whether to delete a session. */
+  | { readonly kind: "deleteAnswered" }
+  /**
+   * A rename or delete in the session picker of the workspace `workspace` was refused, as `why`
+   * says, which shows under its list.
+   */
+  | { readonly kind: "changeRefused"; readonly workspace: string; readonly why: string }
   /** The user typed `text` in the name box. */
   | { readonly kind: "nameTyped"; readonly text: string }
   /**
@@ -1279,7 +1304,15 @@ function openSessions(state: AppState, workspace: string): AppState {
 
 /** The session picker open on `workspace`, as at `startup`, with `note` under its list. */
 function sessionsAt(workspace: string, startup: boolean, note: string | null): SessionsPicker {
-  return { kind: "open", workspace, startup, highlighted: 0, note, naming: null };
+  return {
+    kind: "open",
+    workspace,
+    startup,
+    highlighted: 0,
+    note,
+    naming: null,
+    asking: ASKING_NOTHING,
+  };
 }
 
 /** `state` with the session picker's highlight moved `by` rows, kept within them. */
@@ -1309,7 +1342,7 @@ function sessionsBack(state: AppState): AppState {
     return state;
   }
   if (shown.naming !== null) {
-    return { ...state, sessions: { ...shown, naming: null } };
+    return { ...state, sessions: { ...shown, naming: null, asking: ASKING_NOTHING } };
   }
   return shown.startup ? openPicker(state) : { ...state, sessions: SESSIONS_CLOSED };
 }
@@ -1321,6 +1354,27 @@ function nameSessions(state: AppState, text: string): AppState {
 }
 
 /**
+ * `state` with the session picker, if it's open, asking `asking` of a saved session, the name
+ * box showing `naming`, and the note of an earlier rename or delete cleared.
+ */
+function askSessions(state: AppState, asking: SessionsAsk, naming: string | null): AppState {
+  const shown = state.sessions;
+  if (shown.kind === "closed") {
+    return state;
+  }
+  return { ...state, sessions: { ...shown, asking, naming, note: null } };
+}
+
+/** `state` with the session picker of `workspace`, if it's open there, saying `why` under its list. */
+function refuseChange(state: AppState, workspace: string, why: string): AppState {
+  const shown = state.sessions;
+  if (shown.kind === "closed" || shown.workspace !== workspace) {
+    return state;
+  }
+  return { ...state, sessions: { ...shown, note: why } };
+}
+
+/**
  * `state` once a pick in the session picker of `workspace`, opened as at `startup`, is refused
  * as `why` says: the picker open there again, saying why under its list.
  */
@@ -1328,7 +1382,7 @@ function refusePick(state: AppState, workspace: string, startup: boolean, why: s
   const shown = state.sessions;
   const kept = shown.kind === "open" && shown.workspace === workspace;
   const sessions = kept
-    ? { ...shown, note: why, naming: null }
+    ? { ...shown, note: why, naming: null, asking: ASKING_NOTHING }
     : sessionsAt(workspace, startup, why);
   return { ...state, place: refusePlace(state.place), picker: CLOSED, sessions };
 }
@@ -1618,6 +1672,12 @@ const HANDLERS: Handlers = {
     conversation: showRefusal(state.conversation, message),
   }),
   namingStarted: (state) => nameSessions(state, ""),
+  renameStarted: (state, { session, name }) =>
+    askSessions(state, { kind: "renaming", session }, name),
+  deleteAsked: (state, { session, name }) =>
+    askSessions(state, { kind: "deleting", session, name }, null),
+  deleteAnswered: (state) => askSessions(state, ASKING_NOTHING, null),
+  changeRefused: (state, { workspace, why }) => refuseChange(state, workspace, why),
   nameTyped: (state, { text }) => nameSessions(state, text),
   pickRefused: (state, { workspace, startup, why }) => refusePick(state, workspace, startup, why),
 };
