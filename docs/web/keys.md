@@ -90,4 +90,5 @@ Each key pressed is named as the TUI names it: `j`, `J`, `enter`, `esc`, `tab`, 
 keyboard, not what it types, so `alt+w` is `alt+w` on a Mac too, where it types `∑`. The focused
 window's bindings come first, then the app's; a key pressed while typing in an input, a text area
 or editable text runs only a binding that says it works there. A key a binding takes isn't left to
-the browser.
+the browser. A key an input method is composing with, such as the `enter` that confirms a
+Japanese, Chinese or Korean conversion, runs no binding and is left to the input method.

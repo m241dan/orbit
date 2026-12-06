@@ -28,7 +28,8 @@ marked `busy` while that role's lane is busy, from the Snapshot's busy lanes and
 ## Typing
 
 The box wraps long text and grows a line at a time up to 8 lines, then scrolls. Newlines can't be
-typed: `enter` sends, and `shift+enter` does nothing. Pasted text keeps its newlines, and is sent
+typed: `enter` sends, and `shift+enter` does nothing. An `enter` that confirms an input method's
+conversion, as typing Japanese, Chinese or Korean does, only confirms it. Pasted text keeps its newlines, and is sent
 with them.
 
 ## Sending

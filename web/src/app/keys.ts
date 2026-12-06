@@ -91,11 +91,20 @@ export function findBinding(
 }
 
 /**
+ * Whether `event` is a key an input method is composing with, such as the `enter` confirming a
+ * Japanese conversion; some browsers say so only by its key code, 229.
+ */
+function isComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+/**
  * Run the binding among `layers` the key `event` is of, if any and nothing handled the key
- * already, keeping the browser from acting on it too; whether one ran.
+ * already and no input method is composing with it, keeping the browser from acting on it too;
+ * whether one ran.
  */
 export function pressKey(event: KeyboardEvent, layers: readonly (readonly Binding[])[]): boolean {
-  if (event.defaultPrevented) {
+  if (event.defaultPrevented || isComposing(event)) {
     return false;
   }
   const binding = findBinding(layers, keyName(event), isTyping(event.target));

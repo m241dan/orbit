@@ -331,6 +331,19 @@ test("shift+enter neither sends nor types a newline", () => {
   expect(messages(socket)).toEqual([]);
 });
 
+test("enter confirming an IME conversion sends nothing, and a plain enter then sends", () => {
+  const socket = viewing();
+  showTab("planner");
+  type("こんにちは");
+
+  press("Enter", { isComposing: true }, box());
+  const composing = [messages(socket), box().value];
+  send();
+
+  expect(composing).toEqual([[], "こんにちは"]);
+  expect(messages(socket)).toEqual([["planner", "こんにちは"]]);
+});
+
 test("while viewing a session read-only, enter sends nothing", () => {
   const socket = viewing();
   receive(socket, catalog({ active: false }), null);

@@ -79,3 +79,16 @@ test("a key not bound, or handled already, runs nothing and is left to the brows
   expect(run).not.toHaveBeenCalled();
   expect(unbound.defaultPrevented).toBe(false);
 });
+
+test.each<[string, KeyboardEventInit]>([
+  ["isComposing", { key: "Enter", isComposing: true }],
+  ["keyCode 229", { key: "Enter", keyCode: 229 }],
+])("an enter confirming an IME conversion (%s) runs nothing and is left to the IME", (_, init) => {
+  const run = vi.fn();
+  const event = key(init);
+
+  expect(pressKey(event, [[{ key: "enter", run, whileTyping: true }]])).toBe(false);
+
+  expect(run).not.toHaveBeenCalled();
+  expect(event.defaultPrevented).toBe(false);
+});
