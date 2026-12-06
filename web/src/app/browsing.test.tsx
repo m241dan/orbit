@@ -348,6 +348,35 @@ test("the next page asks from the oldest event shown, and the last asks no more"
   expect(marked()).toBe("📌 first");
 });
 
+test("a last page saying earlier events were trimmed says so, until a new snapshot", () => {
+  const socket = viewing(notice("one"));
+  press("Enter");
+  press("k");
+  receive(socket, {
+    type: "history_page",
+    session: "s1",
+    more: false,
+    trimmed: true,
+    events: envelopes(51, [notice("earlier")]),
+  });
+
+  expect(note()).toBe("Older events were removed (session_log_mb)");
+  press("k");
+  press("k");
+  expect(histories(socket)).toHaveLength(1);
+
+  receive(socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [],
+    busy: {},
+    tasks: [],
+    steps: [],
+    transcript: envelopes(101, [notice("one")]),
+  });
+  expect(note()).toBeNull();
+});
+
 test("a page not asked for is ignored", () => {
   const socket = viewing(notice("one"));
 

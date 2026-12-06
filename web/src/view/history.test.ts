@@ -11,6 +11,7 @@ import {
   pagingNote,
   pagingOf,
   pagingRefused,
+  TRIMMED_EARLIER,
 } from "./history";
 
 /** A Snapshot of s1 whose transcript's events have the seqs `seqs`. */
@@ -34,13 +35,19 @@ function snapshot(...seqs: number[]): Snapshot {
   } as unknown as Snapshot;
 }
 
-/** The page of `session` whose events have the seqs `seqs`, with `more` before them. */
-function page(more: boolean, seqs: number[], session = "s1"): HistoryPage {
+/**
+ * The page of `session` whose events have the seqs `seqs`, with `more` before them, saying
+ * whether earlier events were `trimmed`.
+ */
+function page(more: boolean, seqs: number[], session = "s1", trimmed = false): HistoryPage {
   const events = seqs.map((seq) => ({ seq, session, payload: { type: "notice", text: "hi" } }));
-  return { type: "history_page", session, more, events } as HistoryPage;
+  return { type: "history_page", session, more, trimmed, events } as HistoryPage;
 }
 
 const more: Paging = { kind: "more", session: "s1", oldest: 7 };
+
+/** Paging once the last page, saying earlier events were trimmed, has come. */
+const trimmed = pageArrived(pagingAsked(more), page(false, [3], "s1", true)) as Paging;
 
 test("a snapshot's transcript pages back from its oldest event, and an empty one doesn't", () => {
   expect(pagingOf(snapshot(7, 8))).toEqual(more);
@@ -92,4 +99,28 @@ test("the note says a page loads, or why it was refused, and nothing otherwise",
   expect(pagingNote(pagingAsked(more))).toBe(LOADING_EARLIER);
   expect(pagingNote(pagingRefused(pagingAsked(more), "locked"))).toBe("locked");
   expect(pagingNote(more)).toBeNull();
+});
+
+test("a last page saying earlier events were trimmed says so at the top", () => {
+  expect(pagingNote(trimmed)).toBe(TRIMMED_EARLIER);
+  expect(TRIMMED_EARLIER).toBe("Older events were removed (session_log_mb)");
+});
+
+test("a page saying trimmed while more remain keeps paging back", () => {
+  expect(pageArrived(pagingAsked(more), page(true, [3], "s1", true))).toEqual({
+    ...more,
+    oldest: 3,
+  });
+});
+
+test("an untrimmed last page ends the paging with no note", () => {
+  const ended = pageArrived(pagingAsked(more), page(false, [3])) as Paging;
+
+  expect(pagingNote(ended)).toBeNull();
+});
+
+test("nothing earlier is asked for once paging reaches trimmed events", () => {
+  expect(earlierRequest(trimmed, "key")).toBeNull();
+  expect(earlierRequest(trimmed, "scroll")).toBeNull();
+  expect(pagingAsked(trimmed)).toBe(trimmed);
 });

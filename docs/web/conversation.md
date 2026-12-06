@@ -178,12 +178,15 @@ under ids not yet taken, their calls still open showing `⊘ no result`, since t
 shown already; every mark stays on its entry. The next page asks from the oldest event of that
 page, and once a page says no more remain, or holds none, `k` on the first entry asks no more. A
 refused `History`, or one sent while the link is down, shows its reason at the top in place of
-`Loading earlier messages…`, and `k` asks again. Only one page is asked for at a time.
+`Loading earlier messages…`, and `k` asks again. Only one page is asked for at a time. When the
+last page says earlier events were trimmed from the log, past `session_log_mb`, `Older events were
+removed (session_log_mb)` shows at the top instead, so the oldest event kept isn't taken for the
+session's start, and nothing earlier is asked for, by key or by scrolling.
 
 Scrolling the timeline to its top with the mouse asks for the page too, once per page: not while
 one loads, nor after a refusal, which only `k` asks again; the timeline's own scrolling, such as
 bringing a mark on the first entry into view, doesn't ask. Each Snapshot starts the paging afresh
-from its transcript, forgetting a page still loading.
+from its transcript, forgetting a page still loading and the line saying events were trimmed.
 
 ## Following the latest output
 
@@ -208,7 +211,6 @@ when it is replaced, as when its turn ends and it brightens, or its label row ch
 - `h`/`j`/`k`/`l` between windows come later; for now only `j` and `k` move between the
   conversation and its open detail pane (see [The web app's detail pane](detail-pane.md)).
 - Tool output whose call isn't shown starts expanded, where the TUI starts it collapsed.
-- Paging back doesn't yet say when it reaches events trimmed from the log.
 - The working row's latest call is cut to fit with an ellipsis by the browser, rather than clipped
   to a count of terminal cells, and the row shows every running agent, whichever tab is shown.
 - Refused commands show where the app shows them now, under the picker's list, rather than in the

@@ -8,16 +8,21 @@ import type { EventEnvelope, History, HistoryPage, Snapshot } from "../protocol"
 /** Shown at the top of the conversation while a page of earlier events loads. */
 export const LOADING_EARLIER = "Loading earlier messages…";
 
+/** Shown at the top of the conversation once paging reaches events trimmed from the log. */
+export const TRIMMED_EARLIER = "Older events were removed (session_log_mb)";
+
 /** How many earlier events a page asks for. */
 export const PAGE_LIMIT = 200;
 
 /**
- * How far back the conversation shows its session: nothing earlier to ask for, or the events
- * before the one `oldest`, by its seq, of the session `session`, which may be asked for, are
- * `loading`, or were refused as `why` says, and may be asked for again.
+ * How far back the conversation shows its session: nothing earlier to ask for, nothing earlier
+ * kept, the log having trimmed it, or the events before the one `oldest`, by its seq, of the
+ * session `session`, which may be asked for, are `loading`, or were refused as `why` says, and
+ * may be asked for again.
  */
 export type Paging =
   | { readonly kind: "none" }
+  | { readonly kind: "trimmed" }
   | { readonly kind: "more"; readonly session: string; readonly oldest: number }
   | { readonly kind: "loading"; readonly session: string; readonly oldest: number }
   | {
@@ -29,6 +34,9 @@ export type Paging =
 
 /** Nothing earlier to ask for. */
 export const NO_PAGING: Paging = { kind: "none" };
+
+/** Nothing earlier to ask for, earlier events having been trimmed from the log. */
+const TRIMMED_PAGING: Paging = { kind: "trimmed" };
 
 /** How far back `envelopes`, the oldest of the session `session`, go: earlier ones may remain. */
 function pagingFrom(session: string, envelopes: readonly EventEnvelope[]): Paging {
@@ -79,22 +87,31 @@ export function pagingRefused(paging: Paging, why: string): Paging {
 
 /**
  * How far back the conversation goes once `page` is shown above it; `null` when `page` isn't
- * one `paging` waits for. An empty page ends the paging, as it moves nothing back.
+ * one `paging` waits for. An empty page ends the paging, as it moves nothing back, and the last
+ * page says whether earlier events were trimmed.
  */
 export function pageArrived(paging: Paging, page: HistoryPage): Paging | null {
   if (paging.kind !== "loading" || page.session !== paging.session) {
     return null;
   }
-  return page.more ? pagingFrom(paging.session, page.events) : NO_PAGING;
+  if (page.more) {
+    return pagingFrom(paging.session, page.events);
+  }
+  return page.trimmed ? TRIMMED_PAGING : NO_PAGING;
 }
 
-/** What shows at the top of the conversation in `paging`: that a page loads, or why it was refused. */
+/**
+ * What shows at the top of the conversation in `paging`: that a page loads, why it was refused,
+ * or that earlier events were trimmed from the log.
+ */
 export function pagingNote(paging: Paging): string | null {
   switch (paging.kind) {
     case "loading":
       return LOADING_EARLIER;
     case "refused":
       return paging.why;
+    case "trimmed":
+      return TRIMMED_EARLIER;
     default:
       return null;
   }
