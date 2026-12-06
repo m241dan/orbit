@@ -365,6 +365,20 @@ test("a catalog after the link dropped while a NewSession was awaited opens the 
   expect(state.picker).toMatchObject({ kind: "open" });
 });
 
+test("an Attach awaited across a reconnect is still awaited, its catalog opening no picker", () => {
+  const state = after(
+    ...OPENED_W2,
+    { kind: "sessionsClosed" },
+    { kind: "attachSent", attach: ATTACH },
+    { kind: "linkChanged", state: RECONNECTING },
+    { kind: "linkChanged", state: CONNECTED },
+    catalog("w1", "w2"),
+  );
+
+  expect(state.place.attaching).toEqual(ATTACH);
+  expect(state.picker).toEqual({ kind: "closed" });
+});
+
 test("a refused NewSession opens the session picker again and awaits nothing", () => {
   const state = after(...STARTING_W2, {
     kind: "pickRefused",

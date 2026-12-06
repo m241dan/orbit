@@ -839,6 +839,26 @@ test("a refused NewSession opens the session picker again, saying why", () => {
   expect(screen.queryByRole("dialog", { name: "Workspaces" })).toBeNull();
 });
 
+test("New session on a socket the relay greeted while reconnecting is refused saying Not connected", () => {
+  const { sockets, clock } = picking(sessionsCatalog(2, { active: false }));
+  happen(() => sockets.last.closeWith(1006));
+  happen(() => clock.advance(1_000));
+  happen(() => sockets.last.open());
+  const box = nameBox();
+  fireEvent.change(box, { target: { value: "auth" } });
+
+  press({ key: "Enter" }, box);
+  expect(screen.getByRole("alert").textContent).toBe("Not connected");
+  happen(() => sockets.last.closeWith(4502, "control plane unreachable"));
+  happen(() => clock.advance(1_000));
+  happen(() => sockets.last.open());
+  happen(() => sockets.last.receive(sessionsCatalog(3, { active: false })));
+
+  expect(sentOf(sockets, "new_session")).toEqual([]);
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe(`Connected to ${URL}`);
+});
+
 test("an empty name leaves it to the control plane, after resuming the active session", () => {
   const { sockets } = picking();
   const box = nameBox();

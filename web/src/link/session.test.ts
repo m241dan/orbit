@@ -355,6 +355,26 @@ test("other commands go out while connected and throw Not connected while down",
   expect(() => link.send(SEND)).toThrow("Not connected");
 });
 
+test("a NewSession on a socket the relay greeted while the link is reconnecting is refused", () => {
+  const { link, sockets, clock, states } = linked();
+  const start: CommandEnvelope = { command_id: "n1", payload: { type: "new_session" } };
+  link.send(HELLO);
+  sockets.last.open();
+  sockets.last.receive(event(1, { type: "catalog", workspaces: [] }));
+  sockets.last.closeWith(1006);
+  clock.runNext();
+  sockets.last.open();
+
+  expect(() => link.send(start)).toThrow(NotConnected);
+  sockets.last.closeWith(UNREACHABLE_CLOSE, "control plane unreachable");
+  clock.runNext();
+  sockets.last.open();
+  sockets.last.receive(event(2, { type: "catalog", workspaces: [] }));
+
+  expect(states.map((state) => state.kind)).toEqual(["connected", "reconnecting", "connected"]);
+  expect(sockets.opened.flatMap((socket) => socket.commands())).not.toContainEqual(start);
+});
+
 test("the backoff doubles up to ten seconds while no connection receives anything", () => {
   const { link, sockets, clock } = linked();
   link.send(HELLO);

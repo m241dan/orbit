@@ -26,8 +26,9 @@ import type { LinkState } from "./state";
 import { encode } from "./wire";
 
 /**
- * A command other than `Hello` or `Watch` sent while no socket is open and greeted, though one
- * sent once a socket is open goes out even before the link is reported connected.
+ * A command other than `Hello` or `Watch` sent while no socket is open and greeted, or, but for
+ * an `Attach`, while the link is reported down and the control plane is yet to speak on the
+ * socket; one sent once a socket is open before the link was ever reported goes out at once.
  */
 export class NotConnected extends Error {
   override readonly name = "NotConnected";
@@ -57,7 +58,8 @@ type Carriers = {
  * first frame the control plane sends. While the socket is down, or yet to open and be greeted,
  * `send` throws `NotConnected`, but for a `Hello` or a `Watch`, which is kept to be sent on
  * connecting; once it's open, other commands go out on it, the relay holding them until the
- * control plane is reached.
+ * control plane is reached, but for those other than an `Attach` while the link is reported down
+ * and the control plane is yet to speak on the new socket.
  */
 export class LinkSession {
   readonly #deps: LinkDeps;
@@ -103,9 +105,10 @@ export class LinkSession {
 
   /**
    * Send `envelope`; throws `NotConnected` while no socket is open and greeted, unless it holds
-   * a `Hello` or a `Watch`, which is sent on connecting. Once a socket is open it goes out, the
-   * relay holding it, even while the link isn't yet reported connected, and is lost if the relay
-   * then closes the socket.
+   * a `Hello` or a `Watch`, which is sent on connecting, and, but for an `Attach`, which is sent
+   * again on reconnecting, while the link is reported down. Otherwise it goes out once a socket
+   * is open, the relay holding it, even before the link is first reported connected, and is lost
+   * if the relay then closes the socket, which reports the link reconnecting.
    */
   send(envelope: CommandEnvelope): void {
     this.#apply(commandSent(this.#rules, envelope));

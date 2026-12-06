@@ -216,6 +216,16 @@ test("commands other than Hello and Watch are refused while down and sent while 
   ]);
 });
 
+test("while reported down, commands but an Attach are refused until the control plane speaks", () => {
+  const down = after(...CONNECTED, lost(), RETRY_DUE, OPENED);
+
+  expect(commandSent(down, SEND).effects).toEqual([{ kind: "notConnected" }]);
+  expect(commandSent(down, ATTACH).effects).toEqual([{ kind: "send", envelope: ATTACH }]);
+  expect(
+    commandSent(step(down, received(event(1, { type: "notice", text: "hi" }))).state, SEND).effects,
+  ).toEqual([{ kind: "send", envelope: SEND }]);
+});
+
 test("a Hello sent while open goes out asking since the last seq", () => {
   const state = after(...CONNECTED, received(event(9, { type: "notice", text: "hi" })));
 

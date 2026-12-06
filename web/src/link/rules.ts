@@ -10,7 +10,8 @@
  * answers it or it's refused, and after that one for the workspace and session the last
  * `Snapshot` showed, and then the last `Watch`, unless it watched nothing, as a new connection
  * watches nothing already. A connection counts as connected only once the control plane speaks
- * on it, as the relay accepts the browser's socket before it reaches the control plane.
+ * on it, as the relay accepts the browser's socket before it reaches the control plane; while
+ * the link is reported down, commands but a `Hello`, `Watch` or `Attach` are refused until then.
  */
 
 import type { Attach, CommandEnvelope, EventEnvelope, Hello, Watch } from "../protocol";
@@ -201,9 +202,20 @@ function keepWatch(state: LinkSessionState, watch: WatchEnvelope): LinkStep {
   return { state: { ...state, watch }, effects: sendIfOpen(state, watch) };
 }
 
+/**
+ * Whether `state` sends `envelope`, any command but a `Hello` or `Watch`: an `Attach`, which is
+ * sent again on reconnecting, once a socket is open, and anything else only while the link isn't
+ * reported down, as the relay closing the socket before the control plane speaks on it would
+ * lose it without a report to say so.
+ */
+function isSendable(state: LinkSessionState, envelope: CommandEnvelope): boolean {
+  const down = state.reported !== null && state.reported.kind !== "connected";
+  return isOpen(state) && (isAttach(envelope) || !down);
+}
+
 /** `state` sending `envelope`, any command but a `Hello` or `Watch`, or refusing it if down. */
 function sendOther(state: LinkSessionState, envelope: CommandEnvelope): LinkStep {
-  if (!isOpen(state)) {
+  if (!isSendable(state, envelope)) {
     return { state, effects: [{ kind: "notConnected" }] };
   }
   const attaching: Attaching | null = isAttach(envelope)
@@ -214,7 +226,7 @@ function sendOther(state: LinkSessionState, envelope: CommandEnvelope): LinkStep
 
 /**
  * The link once `envelope` is sent: started, then a `Hello` or a `Watch` kept to send on
- * connecting and sent now if open, and anything else sent if open, else refused.
+ * connecting and sent now if open, and anything else sent if `isSendable`, else refused.
  */
 export function commandSent(state: LinkSessionState, envelope: CommandEnvelope): LinkStep {
   const started = start(state);

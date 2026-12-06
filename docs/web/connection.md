@@ -41,9 +41,12 @@ an earlier one, so the relay judges it as one that connected before. It sends `H
 `Attach` again until a `Snapshot` answers it or it's refused, and after that one for the
 workspace and session the last `Snapshot` showed, then the last `Watch`, unless it watched
 nothing. Meanwhile `Reconnecting to <url>…` shows by the prompt area. While no socket is open,
-any other command is refused with "Not connected"; once a retry's socket opens, commands go out
-on it to wait at the relay, though `Reconnecting to <url>…` still shows until the control plane
-speaks, and they're lost if the relay then closes it, such as with `4502`. The relay's `4502`, a control plane it can't reach, is retried the
+any other command is refused with "Not connected". Once a retry's socket opens, an `Attach`
+goes out on it to wait at the relay, sent again if the relay closes it, such as with `4502`, but
+any other command is still refused with "Not connected" until the control plane speaks and
+`Reconnecting to <url>…` gives way to `Connected to <url>`, as the relay closing the socket would
+lose it with nothing reported. Only on the first connection, before the link was ever reported,
+do commands go out on an open socket before the control plane speaks. The relay's `4502`, a control plane it can't reach, is retried the
 same way, and as the control plane never spoke, the link stays reconnecting from when it first
 went down.
 
