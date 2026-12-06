@@ -51,6 +51,7 @@ from orbit.protocol.batches import (
     RepoState,
     StageSpec,
     classify_entry,
+    drop_batch,
     find_batch,
     find_spec_problems,
     name_batch_session,
@@ -163,11 +164,10 @@ def start_batch(
     batch as :func:`update_batch` refuses.
     """
     _check_spec(spec, facts)
-    batch = next((each for each in kept if each.name == spec.name), None)
+    batch = find_batch(kept, spec.name)
     if batch is None:
         return StartedBatch(_start_new(spec, kept, facts))
-    others = tuple(each for each in kept if each.name != spec.name)
-    return update_batch(batch, spec, others, facts, starting)
+    return update_batch(batch, spec, drop_batch(kept, spec.name), facts, starting)
 
 
 def _start_new(
@@ -319,13 +319,9 @@ def list_known_paths(kept: Sequence[BatchSummary], name: str) -> tuple[str, ...]
     """The paths beside a spec's own that :func:`start_batch` needs facts of to start the batch
     ``name`` beside ``kept``: those :func:`list_held_paths` lists, then the path entries of the
     batch ``name`` among ``kept``, if any, which it may update, each once."""
-    own = (
-        progress.repo
-        for batch in kept
-        if batch.name == name
-        for progress in batch.repos
-        if classify_entry(progress.repo) == "path"
-    )
+    batch = find_batch(kept, name)
+    repos = () if batch is None else batch.repos
+    own = (progress.repo for progress in repos if classify_entry(progress.repo) == "path")
     return tuple(dict.fromkeys((*list_held_paths(kept), *own)))
 
 
@@ -360,7 +356,8 @@ def find_finish(kept: Sequence[BatchSummary], batch: BatchSummary) -> BatchFinis
 
 def _is_finished(kept: Sequence[BatchSummary], name: str) -> bool:
     """Whether the batch ``name`` among ``kept`` is ``finished``; not if there's none."""
-    return any(other.name == name and other.state == "finished" for other in kept)
+    batch = find_batch(kept, name)
+    return batch is not None and batch.state == "finished"
 
 
 def word_stage_message(stage: StageSpec) -> str:

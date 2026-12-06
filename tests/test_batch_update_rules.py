@@ -283,3 +283,9 @@ def test_the_known_paths_add_the_path_entries_of_the_batch_named() -> None:
 
     assert list_known_paths((running, finished), "old") == ("/code/one", "/code/two")
     assert list_known_paths((running, finished), "first") == ("/code/one",)
+
+
+def test_the_known_paths_are_the_held_paths_when_no_batch_has_that_name() -> None:
+    running = summary("first", progress("/code/one"))
+
+    assert list_known_paths((running,), "new") == ("/code/one",)

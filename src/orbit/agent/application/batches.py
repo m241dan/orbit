@@ -748,7 +748,7 @@ class BatchRunner:
     async def _find(self, key: RepoKey) -> tuple[BatchSummary | None, RepoProgress | None]:
         """The batch of the repository ``key`` and how far it has got in it, each if kept."""
         batches = await self._batches.list_batches()
-        batch = next((each for each in batches if each.name == key.batch), None)
+        batch = find_batch(batches, key.batch)
         return batch, None if batch is None else find_repo(batch, key.entry)
 
     def _carry_on(self, batch: BatchSummary, progress: RepoProgress, carry: Carry) -> None:
