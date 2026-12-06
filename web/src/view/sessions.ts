@@ -90,19 +90,32 @@ export function viewingOf(
 }
 
 /**
- * A row of the picker: the session `summary`, marked if it's the one the app views,
+ * A session's row of the picker: the session `summary`, marked if it's the one the app views,
  * `attached`, and saying `Resume` if it's to be `resume`d.
  */
-export interface PickerRow {
+export interface SessionRow {
+  readonly kind: "session";
   readonly summary: SessionSummary;
   readonly attached: boolean;
   readonly resume: boolean;
 }
 
+/** The picker's last row, `New session`, which names a new session. */
+export interface NewSessionRow {
+  readonly kind: "new";
+}
+
+/** A row of the picker: a session's, or `New session`. */
+export type PickerRow = SessionRow | NewSessionRow;
+
+/** The `New session` row. */
+export const NEW_SESSION_ROW: NewSessionRow = { kind: "new" };
+
 /**
  * The rows the picker lists of `sessions` from `viewing`: the session attached first, marked
  * once the app has joined the workspace, and to resume at `startup` or before it has joined,
- * then the others as `sessions` has them, the most recently active first.
+ * then the others as `sessions` has them, the most recently active first, and `New session`
+ * last.
  */
 export function pickerRows(
   sessions: readonly SessionSummary[],
@@ -113,11 +126,15 @@ export function pickerRows(
   const resuming = startup || !viewing.joined;
   const first = sessions.filter((summary) => summary.id === attached);
   const others = sessions.filter((summary) => summary.id !== attached);
-  return [...first, ...others].map((summary) => ({
-    summary,
-    attached: viewing.joined && summary.id === attached,
-    resume: resuming && summary.id === attached,
-  }));
+  const rows = [...first, ...others].map(
+    (summary): SessionRow => ({
+      kind: "session",
+      summary,
+      attached: viewing.joined && summary.id === attached,
+      resume: resuming && summary.id === attached,
+    }),
+  );
+  return [...rows, NEW_SESSION_ROW];
 }
 
 /**
@@ -144,7 +161,7 @@ export function keptHighlight(
  * What `row` says: the mark of the session attached, then `Resume` if it's to be resumed, the
  * name and what's known of the session, times in `timeZone`, the local one by default.
  */
-export function sessionLabel(row: PickerRow, timeZone?: string): string {
+export function sessionLabel(row: SessionRow, timeZone?: string): string {
   const { summary, attached, resume } = row;
   const mark = attached ? CURRENT_MARK : "";
   const name = resume ? RESUME_PREFIX + summary.name : summary.name;

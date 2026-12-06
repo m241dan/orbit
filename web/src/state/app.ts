@@ -231,7 +231,9 @@ function relisted(before: AppState, after: AppState): AppState {
 function rowKeys(state: AppState, picker: Extract<SessionsPicker, { kind: "open" }>): string[] {
   const sessions = sessionsOf(state.workspaces, picker.workspace);
   const viewing = viewingOf(picker.workspace, sessions, state.place);
-  return pickerRows(sessions, viewing, picker.startup).map((row) => row.summary.id);
+  return pickerRows(sessions, viewing, picker.startup).flatMap((row) =>
+    row.kind === "session" ? [row.summary.id] : [],
+  );
 }
 
 /** `workspaces`, their sessions as `changed` says. */

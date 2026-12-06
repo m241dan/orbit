@@ -60,6 +60,21 @@ test("an Attach names the workspace and session it views", () => {
   expect(sent[0]).toMatchObject({ workspace: "w2", session: "s2" });
 });
 
+test("a command sent at a spot names that spot, not where the app is", () => {
+  const { desk, sent } = deskOver();
+  const why = vi.fn();
+
+  desk.send({ type: "cancel_turn" }, { spot: { workspace: "w2", session: "s2" }, why });
+  desk.send({ type: "cancel_turn" });
+  desk.answer(refusal("c1"));
+
+  expect(sent.map(({ workspace, session }) => ({ workspace, session }))).toEqual([
+    { workspace: "w2", session: "s2" },
+    { workspace: "w1", session: "s1" },
+  ]);
+  expect(why).toHaveBeenCalledWith("No such session");
+});
+
 test("a refusal reaches what awaits its command, with its message", () => {
   const { desk, shown } = deskOver();
   const why = vi.fn();

@@ -24,6 +24,12 @@ export interface Spot {
   readonly session: string | null;
 }
 
+/** How a command is sent: what awaits its outcome, and where it goes if not where the app is. */
+export interface Sending extends Awaited {
+  /** Where the command goes, in place of where the app is as it stands now. */
+  readonly spot?: Spot;
+}
+
 /** What the desk reaches outside through. */
 export interface DeskDeps {
   /** Sends an envelope through the link; throws `NotConnected` while it's down. */
@@ -80,14 +86,16 @@ export class CommandDesk {
   }
 
   /**
-   * Whether `command` was sent, under a fresh id, with `awaited` awaiting its outcome; one sent
-   * while the link is down is refused with "Not connected" at once.
+   * Whether `command` was sent, under a fresh id, at `sending`'s spot or else where the app is,
+   * with `sending` awaiting its outcome; one sent while the link is down is refused with "Not
+   * connected" at once.
    */
-  send(command: Command, awaited: Awaited = {}): boolean {
+  send(command: Command, sending: Sending = {}): boolean {
+    const { spot, ...awaited } = sending;
     const commandId = this.#deps.newId();
     this.#outcomes = awaiting(this.#outcomes, commandId, command.type, awaited);
     try {
-      this.#deps.send(envelopeFor(command, commandId, this.#deps.spot()));
+      this.#deps.send(envelopeFor(command, commandId, spot ?? this.#deps.spot()));
     } catch (error) {
       if (!(error instanceof NotConnected)) {
         throw error;

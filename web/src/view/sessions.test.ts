@@ -8,10 +8,12 @@ import {
   isReadOnly,
   keptHighlight,
   localTime,
+  NEW_SESSION_ROW,
   type PickerRow,
   pausedWords,
   pickedCommands,
   pickerRows,
+  type SessionRow,
   sessionLabel,
   sessionsHint,
   startingCommands,
@@ -25,11 +27,16 @@ const OLD: SessionSummary = { id: "s2", name: "old" };
 const OLDER: SessionSummary = { id: "s3", name: "older" };
 const SESSIONS = [OLD, MAIN, OLDER];
 
-function row(summary: SessionSummary, extra: Partial<PickerRow> = {}): PickerRow {
-  return { summary, attached: false, resume: false, ...extra };
+function row(summary: SessionSummary, extra: Partial<SessionRow> = {}): SessionRow {
+  return { kind: "session", summary, attached: false, resume: false, ...extra };
 }
 
-function label(summary: SessionSummary, extra: Partial<PickerRow> = {}): string {
+/** What `rows` say: each session's label, and `New session` for its row. */
+function labels(rows: readonly PickerRow[]): string[] {
+  return rows.map((each) => (each.kind === "session" ? sessionLabel(each, UTC) : "New session"));
+}
+
+function label(summary: SessionSummary, extra: Partial<SessionRow> = {}): string {
   return sessionLabel(row(summary, extra), UTC);
 }
 
@@ -59,11 +66,13 @@ test("unjoined, the active session comes first to resume, then the others in ord
     true,
   );
 
-  expect(rows.map((each) => label(each.summary, each))).toEqual([
-    "Resume main · active",
-    "old",
-    "older",
-  ]);
+  expect(labels(rows)).toEqual(["Resume main · active", "old", "older", "New session"]);
+});
+
+test("with no sessions, New session is the only row", () => {
+  const viewing = { workspace: "w1", attached: null, joined: false };
+
+  expect(pickerRows([], viewing, true)).toEqual([NEW_SESSION_ROW]);
 });
 
 test("joined, the session viewed comes first, marked, not to resume", () => {
@@ -71,7 +80,7 @@ test("joined, the session viewed comes first, marked, not to resume", () => {
 
   const rows = pickerRows(SESSIONS, viewing, false);
 
-  expect(rows.map((each) => sessionLabel(each, UTC))).toEqual(["● older", "old", "main · active"]);
+  expect(labels(rows)).toEqual(["● older", "old", "main · active", "New session"]);
 });
 
 test.each([

@@ -5,6 +5,7 @@ import { SessionPicker } from "./SessionPicker";
 const ROWS = [
   { key: "s1", label: "Resume main · active", openable: true },
   { key: "s2", label: "theirs · open in another orbit", openable: false },
+  { key: "", label: "New session", openable: true },
 ];
 
 function shown(naming: string | null = null, note: string | null = null) {
@@ -22,7 +23,7 @@ function shown(naming: string | null = null, note: string | null = null) {
   return calls;
 }
 
-test("each session is a row, then New session, the highlighted one marked and others dim", () => {
+test("each row is listed, the highlighted one marked and others dim", () => {
   shown();
   const dialog = screen.getByRole("dialog", { name: "Sessions" });
   const rows = within(dialog).getAllByRole("button");

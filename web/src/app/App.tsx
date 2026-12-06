@@ -8,8 +8,9 @@ import {
   useState,
 } from "react";
 import type { Binding } from "../control/bindings";
-import { CommandDesk, type Spot } from "../control/desk";
+import { CommandDesk } from "../control/desk";
 import { isWatching, noteRefused, WorkspacePicking } from "../control/picker";
+import { SessionPicking, type SessionsShown, showSessions } from "../control/sessions";
 import type { Clock } from "../link/clock";
 import {
   type AppEvent,
@@ -25,21 +26,20 @@ import { Conversation } from "../ui/Conversation";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { Frame } from "../ui/Frame";
 import { Modal } from "../ui/Modal";
-import { SessionPicker } from "../ui/SessionPicker";
+import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { StatusLine } from "../ui/StatusLine";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
-import { canOpen, isReadOnly, sessionLabel, sessionsHint } from "../view/sessions";
+import {
+  canOpen,
+  isReadOnly,
+  NEW_SESSION_LABEL,
+  type PickerRow,
+  sessionLabel,
+  sessionsHint,
+} from "../view/sessions";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
-import {
-  type Picking,
-  pickSession,
-  type SessionsShown,
-  sessionKeys,
-  showSessions,
-  startSession,
-} from "./sessions";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 
@@ -61,15 +61,15 @@ export function App({
 }) {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
   const link = useRef<Link | null>(null);
-  const picking = useDesk(link, newId, state, dispatch);
-  const desk = picking.desk;
+  const desk = useDesk(link, newId, state, dispatch);
   const [workspaces] = useState(() => new WorkspacePicking({ desk, dispatch }));
+  const [sessions] = useState(() => new SessionPicking({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch });
   useLostTimer(lostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = linkNotice(state.link, state.asking);
   const live = state.page === "live" && notice === null;
-  useKeys(live ? layersFor(state, picking, workspaces) : []);
+  useKeys(live ? layersFor(state, workspaces, sessions) : []);
   const reconnect = () => dispatch({ kind: "reconnected" });
   if (state.page === "disconnected") {
     return (
@@ -93,8 +93,9 @@ export function App({
       state={state}
       notice={notice}
       onChoose={choose}
-      picking={picking}
+      dispatch={dispatch}
       workspaces={workspaces}
+      sessions={sessions}
     />
   );
 }
@@ -102,21 +103,24 @@ export function App({
 /**
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
  * and the workspace picker or the session picker while one is open, picking workspaces through
- * `workspaces` and sessions through `picking`; a row clicked or focused takes the highlight, so
+ * `workspaces` and sessions through `sessions`, and telling `dispatch` what else the user does
+ * there; a row clicked or focused takes the highlight, so
  * `enter` picks the same row.
  */
 function Live({
   state,
   notice,
   onChoose,
-  picking,
+  dispatch,
   workspaces,
+  sessions,
 }: {
   readonly state: AppState;
   readonly notice: Notice | null;
   readonly onChoose: (choice: string) => void;
-  readonly picking: Picking;
+  readonly dispatch: Dispatch;
   readonly workspaces: WorkspacePicking;
+  readonly sessions: SessionPicking;
 }) {
   const picker = state.picker;
   const shown = showSessions(state);
@@ -132,45 +136,50 @@ function Live({
           note={picker.note}
           onWorkspace={state.place.workspace !== null}
           onPick={(index) => workspaces.click(state, index)}
-          onHighlight={(index) => picking.dispatch({ kind: "pickerHighlighted", index })}
+          onHighlight={(index) => dispatch({ kind: "pickerHighlighted", index })}
         />
       )}
-      {shown === null ? null : <Sessions shown={shown} picking={picking} />}
+      {shown === null ? null : <Sessions shown={shown} sessions={sessions} dispatch={dispatch} />}
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
   );
 }
 
-/** The session picker `shown`, its rows picked and its sessions started through `picking`. */
+/**
+ * The session picker `shown`, its rows picked and its sessions started through `sessions`, and
+ * what's highlighted or typed told to `dispatch`.
+ */
 function Sessions({
   shown,
-  picking,
+  sessions,
+  dispatch,
 }: {
   readonly shown: SessionsShown;
-  readonly picking: Picking;
+  readonly sessions: SessionPicking;
+  readonly dispatch: Dispatch;
 }) {
-  const { picker, rows } = shown;
-  const listed = rows.map((row) => ({
-    key: row.summary.id,
-    label: sessionLabel(row),
-    openable: canOpen(row.summary),
-  }));
+  const picker = shown.picker;
   return (
     <SessionPicker
-      rows={listed}
+      rows={shown.rows.map(listedRow)}
       highlighted={picker.highlighted}
       note={picker.note}
       hint={sessionsHint(picker.startup, picker.naming !== null)}
       naming={picker.naming}
-      onPick={(index) => {
-        picking.dispatch({ kind: "sessionsHighlighted", index });
-        pickSession(shown, index, picking);
-      }}
-      onHighlight={(index) => picking.dispatch({ kind: "sessionsHighlighted", index })}
-      onName={(text) => picking.dispatch({ kind: "nameTyped", text })}
-      onStart={(text) => startSession(shown, text, picking)}
+      onPick={(index) => sessions.click(shown, index)}
+      onHighlight={(index) => dispatch({ kind: "sessionsHighlighted", index })}
+      onName={(text) => dispatch({ kind: "nameTyped", text })}
+      onStart={(text) => sessions.start(shown, text)}
     />
   );
+}
+
+/** What the session picker's `row` lists: its key, what it says, and whether it can be opened. */
+function listedRow(row: PickerRow): SessionRow {
+  if (row.kind === "new") {
+    return { key: "", label: NEW_SESSION_LABEL, openable: true };
+  }
+  return { key: row.summary.id, label: sessionLabel(row), openable: canOpen(row.summary) };
 }
 
 /**
@@ -190,41 +199,42 @@ function Window({ state }: { readonly state: AppState }) {
 }
 
 /** The keys bound in `state`: the open picker's, then the app's. */
-function layersFor(state: AppState, picking: Picking, workspaces: WorkspacePicking): Layers {
+function layersFor(
+  state: AppState,
+  workspaces: WorkspacePicking,
+  sessions: SessionPicking,
+): Layers {
   const app = workspaces.appKeys(state);
   const shown = showSessions(state);
   if (shown !== null) {
-    return [sessionKeys(shown, picking), app];
+    return [sessions.keys(shown), app];
   }
   return [workspaces.keys(state), app];
 }
 
 /**
- * What picking reaches: the desk sending the app's commands through `link`, under ids `newId`
- * makes, naming where `state` is, or where it's aimed until the next render; a refusal nothing
- * awaits shows under the picker's list.
+ * The desk sending the app's commands through `link`, under ids `newId` makes, naming where
+ * `state` is unless a command says where it goes; a refusal nothing awaits shows under the
+ * picker's list.
  */
 function useDesk(
   link: RefObject<Link | null>,
   newId: () => string,
   state: AppState,
   dispatch: Dispatch,
-): Picking {
-  const spot = useRef<Spot>(state.place);
-  spot.current = state.place;
+): CommandDesk {
+  const place = useRef(state.place);
+  place.current = state.place;
   const [desk] = useState(
     () =>
       new CommandDesk({
         send: (envelope) => link.current?.send(envelope),
         newId,
-        spot: () => spot.current,
+        spot: () => place.current,
         show: (refused) => dispatch(noteRefused(refused)),
       }),
   );
-  const aim = (aimed: Spot) => {
-    spot.current = aimed;
-  };
-  return { desk, dispatch, aim };
+  return desk;
 }
 
 /** Where a link's events go: the ref holding it, the desk following outcomes, and the state. */
