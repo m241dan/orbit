@@ -7,6 +7,7 @@
 
 import type { AgentEntry, RunningAgent, TaskState, TriggerEntry } from "../protocol";
 import { PLANNER } from "./transcript";
+import { without } from "./turns";
 
 /** The fixed first tab, showing every conversation. */
 export const ALL_TAB_LABEL = "All";
@@ -242,14 +243,6 @@ export function seatingOf(
     routes: { ...earlier.routes, ...routesOf(agents, pinned) },
     names: { ...earlier.names, ...speakerNames(agents, pinned) },
   };
-}
-
-/** `record` without `key`. */
-function without<Value>(
-  record: Readonly<Record<string, Value>>,
-  key: string,
-): Record<string, Value> {
-  return Object.fromEntries(Object.entries(record).filter(([other]) => other !== key));
 }
 
 /**

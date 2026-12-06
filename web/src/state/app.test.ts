@@ -294,16 +294,17 @@ test("opening a workspace's session picker closes the workspace picker, at start
   });
 });
 
-test("no picker is open once the app views a session", () => {
-  expect(isPicking(after(...ON_W2))).toBe(false);
-});
+const VIEWING_W2 = after(...ON_W2);
+const WORKSPACE_PICKER = after(...ON_W2, { kind: "pickerOpened" }).picker;
+const SESSION_PICKER = after(...OPENED_W2).sessions;
 
-test("the workspace picker open is picking", () => {
-  expect(isPicking(after(...ON_W2, { kind: "pickerOpened" }))).toBe(true);
-});
-
-test("a session picker open is picking", () => {
-  expect(isPicking(after(...OPENED_W2))).toBe(true);
+test.each<[string, AppState, boolean]>([
+  ["neither picker", VIEWING_W2, false],
+  ["the workspace picker", { ...VIEWING_W2, picker: WORKSPACE_PICKER }, true],
+  ["a session picker", { ...VIEWING_W2, sessions: SESSION_PICKER }, true],
+  ["both pickers", { ...VIEWING_W2, picker: WORKSPACE_PICKER, sessions: SESSION_PICKER }, true],
+])("with %s open, picking is %s", (_open, state, picking) => {
+  expect(isPicking(state)).toBe(picking);
 });
 
 test("the session picker opened once the app views a session isn't at startup", () => {
