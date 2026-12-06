@@ -370,6 +370,17 @@ test("a new entry shown starts the pane at the top", () => {
   expect(paneLines()[0]).toBe("$ ls");
 });
 
+test("the pane keeps its place as the call it shows finishes", () => {
+  const { socket } = viewing([calling("Bash", { command: "ls" })]);
+  openOnLatest();
+  press("J");
+
+  receive(socket, output("a"));
+
+  expect(paneLines()).toEqual(["$ ls", "—", "a"]);
+  expect(paneBody().scrollTop).toBe(16);
+});
+
 test("a click on a call opens the pane, a click on the pane selects it, and its close button closes it", () => {
   viewing([calling("Bash", { command: "ls" }), output("a"), notice]);
   const call = screen.getByText("agent-3: → Bash ls ✓");
