@@ -17,21 +17,21 @@ import {
   chooseMarked,
   escapeFrom,
   type Focus,
+  findMark,
   leave,
   markEntry,
-  markOf,
   marksShown,
   moveMark,
   NO_BROWSING,
   toggleEntry,
 } from "../view/browsing";
 import {
+  askEarlier,
   NO_PAGING,
   type Paging,
-  pageArrived,
-  pagingAsked,
-  pagingOf,
-  pagingRefused,
+  readPaging,
+  receivePage,
+  refusePaging,
 } from "../view/history";
 import { labelOf, type Seat, type Submission, seatOf, submissionOf } from "../view/prompt";
 import {
@@ -44,11 +44,11 @@ import {
 } from "../view/sessions";
 import {
   conversationLanes,
+  filterTabEntries,
+  findShownTab,
   type Layout,
-  shownTab,
-  stripOf,
+  layOutStrip,
   type Tab,
-  tabEntries,
 } from "../view/tabs";
 import type { ToolCall } from "../view/toolCalls";
 import type { WindowName } from "../view/windows";
@@ -63,14 +63,14 @@ import {
 } from "./conversation";
 import {
   isAwaiting,
+  losePlace,
   NOWHERE,
   type Place,
   placeAttaching,
-  placeLost,
-  placeRefused,
-  placeServed,
   placeStarting,
-  placeViewing,
+  refusePlace,
+  servePlace,
+  viewPlace,
 } from "./place";
 import { answeringAfter, NO_PROMPT, type PromptState, promptAccepted } from "./prompt";
 import {
@@ -307,7 +307,7 @@ export function toWorkspace(entry: WorkspaceEntry): Workspace {
  * connected, so the next `Catalog` opens the workspace picker again.
  */
 function linked(state: AppState, link: LinkState): AppState {
-  const place = link.kind === "connected" ? state.place : placeLost(state.place);
+  const place = link.kind === "connected" ? state.place : losePlace(state.place);
   return { ...state, link, asking: askAfter(state, link), place };
 }
 
@@ -382,9 +382,9 @@ export type StripState = Pick<
 >;
 
 /** The tabs of the conversation's strip in `state`, All first. */
-export function tabsOf(state: StripState): Tab[] {
+export function listTabs(state: StripState): Tab[] {
   const { seating, busy } = state.conversation;
-  return stripOf(layoutOf(state), seating, busy, state.tabs.unread);
+  return layOutStrip(layoutOf(state), seating, busy, state.tabs.unread);
 }
 
 /** Whether `state` shows a picker, the workspace picker or a session picker, over the rest. */
@@ -393,13 +393,13 @@ export function isPicking(state: AppState): boolean {
 }
 
 /** The key of the conversation's tab shown in `state`, `null` for All. */
-export function shownKey(state: AppState): string | null {
-  return shownTab(tabsOf(state), state.tabs.active).key;
+export function findShownKey(state: AppState): string | null {
+  return findShownTab(listTabs(state), state.tabs.active).key;
 }
 
 /** The entries the conversation's tab shown in `state` shows, as thinking shows or not. */
-export function shownEntries(state: AppState): readonly Entry[] {
-  return tabEntries(state.conversation.entries, shownKey(state), state.tabs.thinking);
+export function listShownEntries(state: AppState): readonly Entry[] {
+  return filterTabEntries(state.conversation.entries, findShownKey(state), state.tabs.thinking);
 }
 
 /**
@@ -407,7 +407,7 @@ export function shownEntries(state: AppState): readonly Entry[] {
  * the page the paging waits for, the marks staying on their entries.
  */
 function pageShown(state: AppState, page: HistoryPage, at: number): AppState {
-  const paging = pageArrived(state.paging, page);
+  const paging = receivePage(state.paging, page);
   if (paging === null) {
     return state;
   }
@@ -422,7 +422,7 @@ function pageShown(state: AppState, page: HistoryPage, at: number): AppState {
 
 /** The seat the prompt talks to in `state`: the shown tab's conversational role's, else the planner's. */
 export function promptSeat(state: AppState): Seat {
-  return seatOf(layoutOf(state).agents, shownKey(state));
+  return seatOf(layoutOf(state).agents, findShownKey(state));
 }
 
 /**
@@ -459,13 +459,13 @@ export function isWorkspaceReadOnly(state: AppState): boolean {
 /** Whether `state` views a session read-only: one listed that isn't the active one. */
 export function isViewedReadOnly(state: AppState): boolean {
   const { workspace, session } = state.place;
-  return workspace !== null && isReadOnly(sessionsOf(state.workspaces, workspace), session);
+  return workspace !== null && isReadOnly(listSessions(state.workspaces, workspace), session);
 }
 
 /** The entry the conversation's tab shown in `state` marks, if it shows it. */
 export function markedEntry(state: AppState): Entry | null {
-  const mark = markOf(state.browsing, shownKey(state));
-  return shownEntries(state).find((entry) => entry.id === mark) ?? null;
+  const mark = findMark(state.browsing, findShownKey(state));
+  return listShownEntries(state).find((entry) => entry.id === mark) ?? null;
 }
 
 /** The call the detail pane shows in `state`: the marked entry's, if it's a call's. */
@@ -563,7 +563,7 @@ function escapeConversation(state: AppState): AppState {
 /** `state` with the entry `id` marked, as a click does, opening the detail pane on a call. */
 function markClicked(state: AppState, id: number): AppState {
   const marked = selectWindow(
-    { ...state, browsing: markEntry(state.browsing, shownKey(state), id) },
+    { ...state, browsing: markEntry(state.browsing, findShownKey(state), id) },
     "conversation",
   );
   const entry = state.conversation.entries.find((each) => each.id === id);
@@ -575,7 +575,10 @@ function browsed(
   state: AppState,
   browse: (browsing: Browsing, key: string | null, shown: readonly Entry[]) => Browsing,
 ): AppState {
-  return { ...state, browsing: browse(state.browsing, shownKey(state), shownEntries(state)) };
+  return {
+    ...state,
+    browsing: browse(state.browsing, findShownKey(state), listShownEntries(state)),
+  };
 }
 
 /** `state` with the entry `id`, if there's one, collapsed or expanded. */
@@ -656,7 +659,7 @@ function relisted(before: AppState, after: AppState): AppState {
 
 /** The ids of the sessions the session picker `picker` lists in `state`, in their rows' order. */
 function rowKeys(state: AppState, picker: OpenSessionsPicker): string[] {
-  return sessionRows(state, picker).rows.flatMap((row) =>
+  return listSessionRows(state, picker).rows.flatMap((row) =>
     row.kind === "session" ? [row.summary.id] : [],
   );
 }
@@ -675,8 +678,8 @@ export interface SessionRows {
  * What the session picker `picker` lists in `state`: the one derivation of its rows, so the
  * highlight the reducer keeps and the row a pick takes index the same order.
  */
-export function sessionRows(state: AppState, picker: OpenSessionsPicker): SessionRows {
-  const sessions = sessionsOf(state.workspaces, picker.workspace);
+export function listSessionRows(state: AppState, picker: OpenSessionsPicker): SessionRows {
+  const sessions = listSessions(state.workspaces, picker.workspace);
   const viewing = viewingOf(picker.workspace, sessions, state.place);
   return { sessions, viewing, rows: pickerRows(sessions, viewing, picker.startup) };
 }
@@ -693,7 +696,7 @@ function withStates(
 }
 
 /** The sessions of the workspace `workspace` among `workspaces`; none if it isn't listed. */
-export function sessionsOf(
+export function listSessions(
   workspaces: readonly Workspace[],
   workspace: string,
 ): readonly SessionSummary[] {
@@ -706,7 +709,7 @@ export function sessionsOf(
  * it's on none and awaits nothing, the workspace picker's highlight kept within its rows.
  */
 function served(state: AppState, workspaces: readonly Workspace[]): AppState {
-  const place = placeServed(state.place, workspaces);
+  const place = servePlace(state.place, workspaces);
   const sessions = sessionsServed(state.sessions, workspaces);
   const idle = !isAwaiting(place) && sessions.kind === "closed";
   const lost = place.workspace === null && idle && state.picker.kind === "closed";
@@ -751,7 +754,7 @@ function viewing(
   workspace: string | null,
   at: number,
 ): AppState {
-  const place = placeViewing(state.place, snapshot, workspace);
+  const place = viewPlace(state.place, snapshot, workspace);
   const layout = layoutOf({ ...state, place });
   const conversation = conversationOf(snapshot, at, state.conversation, layout);
   const tabs = { ...state.tabs, unread: [] };
@@ -760,7 +763,7 @@ function viewing(
     conversation,
     tabs,
     browsing: NO_BROWSING,
-    paging: pagingOf(snapshot),
+    paging: readPaging(snapshot),
     detail: DETAIL_CLOSED,
     selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },
@@ -839,7 +842,7 @@ function highlightSessions(state: AppState, index: number): AppState {
   if (shown.kind === "closed") {
     return state;
   }
-  const rows = sessionsOf(state.workspaces, shown.workspace).length + 1;
+  const rows = listSessions(state.workspaces, shown.workspace).length + 1;
   const moved = { ...shown, highlighted: index };
   return { ...state, sessions: keptWithin(moved, rows) };
 }
@@ -875,7 +878,7 @@ function pickRefused(state: AppState, workspace: string, startup: boolean, why: 
   const sessions = kept
     ? { ...shown, note: why, naming: null }
     : sessionsAt(workspace, startup, why);
-  return { ...state, place: placeRefused(state.place), picker: CLOSED, sessions };
+  return { ...state, place: refusePlace(state.place), picker: CLOSED, sessions };
 }
 
 /** `state` once it's due to ask whether to keep trying, unless it's asking or the link is up. */
@@ -914,8 +917,8 @@ const HANDLERS: Handlers = {
   sessionsBack,
   sessionsClosed: (state) => ({ ...state, sessions: SESSIONS_CLOSED }),
   tabShown: (state, { key }) => tabsShown(state, showTab(state.tabs, key)),
-  tabCycled: (state, { by }) => tabsShown(state, cycleTab(state.tabs, tabsOf(state), by)),
-  conversationsCycled: (state) => tabsShown(state, cycleConversations(state.tabs, tabsOf(state))),
+  tabCycled: (state, { by }) => tabsShown(state, cycleTab(state.tabs, listTabs(state), by)),
+  conversationsCycled: (state) => tabsShown(state, cycleConversations(state.tabs, listTabs(state))),
   thinkingToggled,
   windowSelected: (state, { window }) => selectWindow(state, window),
   detailActivated: activateDetail,
@@ -931,8 +934,8 @@ const HANDLERS: Handlers = {
     browsed(state, (browsing, key, shown) => moveMark(browsing, key, shown, by)),
   entryMarked: (state, { id }) => markClicked(state, id),
   entryToggled: (state, { id }) => toggled(state, id),
-  earlierAsked: (state) => ({ ...state, paging: pagingAsked(state.paging) }),
-  earlierRefused: (state, { why }) => ({ ...state, paging: pagingRefused(state.paging, why) }),
+  earlierAsked: (state) => ({ ...state, paging: askEarlier(state.paging) }),
+  earlierRefused: (state, { why }) => ({ ...state, paging: refusePaging(state.paging, why) }),
   namingStarted: (state) => nameSessions(state, ""),
   nameTyped: (state, { text }) => nameSessions(state, text),
   pickRefused: (state, { workspace, startup, why }) => pickRefused(state, workspace, startup, why),
@@ -945,7 +948,7 @@ export function reduce(state: AppState, event: AppEvent): AppState {
 }
 
 /** When the link in `state` went down, while it's down and the app is live; else `null`. */
-export function lostSince(state: AppState): number | null {
+export function findLostSince(state: AppState): number | null {
   const link = state.link;
   return state.page === "live" && link?.kind === "reconnecting" ? link.since : null;
 }

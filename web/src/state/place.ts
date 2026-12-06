@@ -45,7 +45,7 @@ export function placeStarting(place: Place, workspace: string): Place {
 }
 
 /** `place` once the `Attach` or `NewSession` it sent is refused: where it was. */
-export function placeRefused(place: Place): Place {
+export function refusePlace(place: Place): Place {
   return { ...place, attaching: null, starting: null };
 }
 
@@ -54,7 +54,7 @@ export function placeRefused(place: Place): Place {
  * link doesn't send again on reconnecting, unlike the `Attach` it holds, so nothing would answer
  * it.
  */
-export function placeLost(place: Place): Place {
+export function losePlace(place: Place): Place {
   return { ...place, starting: null };
 }
 
@@ -63,7 +63,7 @@ export function placeLost(place: Place): Place {
  * the `Attach` sent, else of the `NewSession` sent, else the one the app is on: on that
  * workspace, viewing its session, awaiting nothing.
  */
-export function placeViewing(place: Place, snapshot: Snapshot, workspace: string | null): Place {
+export function viewPlace(place: Place, snapshot: Snapshot, workspace: string | null): Place {
   return {
     workspace: workspace ?? awaitedWorkspace(place) ?? place.workspace,
     session: snapshot.session.id,
@@ -77,7 +77,7 @@ export function placeViewing(place: Place, snapshot: Snapshot, workspace: string
  * `place` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed,
  * still awaiting what it awaited.
  */
-export function placeServed(place: Place, workspaces: readonly Served[]): Place {
+export function servePlace(place: Place, workspaces: readonly Served[]): Place {
   const listed = workspaces.some((entry) => entry.id === place.workspace);
   if (place.workspace === null || listed) {
     return place;

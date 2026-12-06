@@ -1,9 +1,9 @@
 import { memo, type RefObject, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { browserClock, type Clock } from "../link/clock";
 import type { Entry } from "../state/conversation";
-import { type Browsing, collapseOf, markOf, NO_BROWSING } from "../view/browsing";
+import { type Browsing, findCollapse, findMark, NO_BROWSING } from "../view/browsing";
 import { isAtBottom, isAtTop, revealedTop } from "../view/following";
-import { shownTab, type Tab, type Thinking, tabEntries } from "../view/tabs";
+import { filterTabEntries, findShownTab, type Tab, type Thinking } from "../view/tabs";
 import { speakerLabels } from "../view/transcript";
 import { type Working, workingLineCount } from "../view/working";
 import { conversationTitle } from "../view/workspaces";
@@ -76,7 +76,7 @@ function ConversationWindow({
   readonly clock?: Clock;
 } & ConversationActions) {
   const titleId = useId();
-  const tab = shownTab(tabs, active);
+  const tab = findShownTab(tabs, active);
   const key = tab.key;
   const { onTab, onSelect, ...told } = { ...NO_ACTIONS, ...actions };
   const label = key === null ? null : tab.name;
@@ -138,19 +138,19 @@ function Timeline({
   readonly actions: Required<Pick<ConversationActions, "onMark" | "onToggle" | "onTop">>;
 }) {
   const list = useRef<HTMLOListElement>(null);
-  const shownEntries = useMemo(
-    () => tabEntries(entries, tabKey, thinking),
+  const visibleEntries = useMemo(
+    () => filterTabEntries(entries, tabKey, thinking),
     [entries, tabKey, thinking],
   );
-  const mark = markOf(browsing, tabKey);
+  const mark = findMark(browsing, tabKey);
   const scrolled = useScrolling(list, {
     key: tabKey,
     mark,
-    shownEntries,
+    visibleEntries,
     workingLines,
     onTop: actions.onTop,
   });
-  const headings = useMemo(() => speakerLabels(shownEntries), [shownEntries]);
+  const headings = useMemo(() => speakerLabels(visibleEntries), [visibleEntries]);
   const clicked = (event: { readonly target: EventTarget }) => {
     const item = (event.target as Element).closest("[data-entry]");
     if (item !== null) {
@@ -160,13 +160,13 @@ function Timeline({
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: entries are marked by key with j/k.
     <ol className="entries" ref={list} onScroll={scrolled} onClick={clicked}>
-      {shownEntries.map((entry, index) => (
+      {visibleEntries.map((entry, index) => (
         <EntryView
           key={entry.id}
           entry={entry}
           heading={headings[index] ?? null}
           marked={entry.id === mark}
-          collapse={collapseOf(browsing, entry)}
+          collapse={findCollapse(browsing, entry)}
           onToggle={actions.onToggle}
         />
       ))}
@@ -178,7 +178,7 @@ function Timeline({
 interface Scrolled {
   readonly key: string | null;
   readonly mark: number | null;
-  readonly shownEntries: readonly Entry[];
+  readonly visibleEntries: readonly Entry[];
   readonly workingLines: number;
   readonly onTop: () => void;
 }
@@ -199,7 +199,7 @@ function useScrolling(
   list: RefObject<HTMLOListElement | null>,
   scrolled: Scrolled,
 ): (event: { readonly currentTarget: HTMLOListElement }) => void {
-  const { key, mark, shownEntries, workingLines, onTop } = scrolled;
+  const { key, mark, visibleEntries, workingLines, onTop } = scrolled;
   const places = useRef(new Map<string | null, Place>());
   const held = useRef<Held | null>(null);
   // The offset the timeline last scrolled itself to, so that scrolling isn't taken as the user's.
@@ -216,7 +216,7 @@ function useScrolling(
     } else if (moved) {
       ours.current = reveal(shown, mark);
     }
-  }, [shownEntries, workingLines, key, mark]);
+  }, [visibleEntries, workingLines, key, mark]);
   return (event) => {
     const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
     const theirs = scrollTop !== ours.current;

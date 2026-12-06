@@ -26,14 +26,14 @@ import {
   type AppEvent,
   type AppState,
   detailCall,
+  findLostSince,
   INITIAL_STATE,
   isSeatBusy,
   isViewedReadOnly,
   isWorkspaceReadOnly,
-  lostSince,
+  listTabs,
   promptSeat,
   reduce,
-  tabsOf,
 } from "../state/app";
 import { workingIn } from "../state/conversation";
 import { chooseEvent, linkNotice, lostDelay, type Notice } from "../state/link";
@@ -91,7 +91,7 @@ export function App({
   const [detail] = useState(() => new DetailPaneControl({ dispatch, clipboard, clock }));
   const [prompt] = useState(() => new PromptControl({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
-  useLostTimer(lostSince(state), clock, dispatch);
+  useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = linkNotice(state.link, state.asking);
   const controllers = { workspaces, sessions, browsing, detail, prompt };
@@ -273,7 +273,7 @@ function ConversationBox({
 }) {
   const { workspaces, place, triggers, conversation, tabs } = state;
   const strip = useMemo(
-    () => tabsOf({ workspaces, place, triggers, conversation, tabs }),
+    () => listTabs({ workspaces, place, triggers, conversation, tabs }),
     [workspaces, place, triggers, conversation, tabs],
   );
   const working = useMemo(() => workingIn(conversation), [conversation]);

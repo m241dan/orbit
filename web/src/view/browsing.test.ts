@@ -5,12 +5,12 @@ import {
   type Browsed,
   type Browsing,
   chooseMarked,
-  collapseOf,
   escapeFrom,
+  findCollapse,
+  findMark,
   isAtFirst,
   leave,
   markEntry,
-  markOf,
   marksShown,
   moveMark,
   NO_BROWSING,
@@ -33,18 +33,18 @@ test("activating marks the latest entry", () => {
   const active = activate(NO_BROWSING, null, shown);
 
   expect(active.focus).toBe("active");
-  expect(markOf(active, null)).toBe(3);
+  expect(findMark(active, null)).toBe(3);
 });
 
 test("activating keeps the mark the tab holds, and marks nothing in an empty tab", () => {
-  expect(markOf(activate(leave(marking(1)), null, shown), null)).toBe(1);
-  expect(markOf(activate(NO_BROWSING, null, []), null)).toBeNull();
+  expect(findMark(activate(leave(marking(1)), null, shown), null)).toBe(1);
+  expect(findMark(activate(NO_BROWSING, null, []), null)).toBeNull();
 });
 
 test("moving the mark stays within the entries shown", () => {
-  expect(markOf(moveMark(marking(2), null, shown, -1), null)).toBe(1);
-  expect(markOf(moveMark(marking(1), null, shown, -1), null)).toBe(1);
-  expect(markOf(moveMark(marking(3), null, shown, 1), null)).toBe(3);
+  expect(findMark(moveMark(marking(2), null, shown, -1), null)).toBe(1);
+  expect(findMark(moveMark(marking(1), null, shown, -1), null)).toBe(1);
+  expect(findMark(moveMark(marking(3), null, shown, 1), null)).toBe(3);
 });
 
 test("moving a mark on no entry shown leaves it be", () => {
@@ -62,17 +62,17 @@ test("only a mark on the first entry is at the first", () => {
 test("esc leaves, holding the mark, and esc again lets go of it", () => {
   const left = escapeFrom(marking(2), null);
   expect(left.focus).toBe("left");
-  expect(markOf(left, null)).toBe(2);
+  expect(findMark(left, null)).toBe(2);
 
-  expect(markOf(escapeFrom(left, null), null)).toBeNull();
+  expect(findMark(escapeFrom(left, null), null)).toBeNull();
 });
 
 test("each tab holds its own mark", () => {
   const both = markEntry(marking(1), "coder", 2);
 
-  expect(markOf(both, null)).toBe(1);
-  expect(markOf(both, "coder")).toBe(2);
-  expect(markOf(escapeFrom(leave(both), "coder"), null)).toBe(1);
+  expect(findMark(both, null)).toBe(1);
+  expect(findMark(both, "coder")).toBe(2);
+  expect(findMark(escapeFrom(leave(both), "coder"), null)).toBe(1);
 });
 
 test("leaving what's left already is the very same browsing", () => {
@@ -89,15 +89,15 @@ test.each([
     "collapsed",
   ],
 ])("an entry of %s starts %s", (_case, entry, collapse) => {
-  expect(collapseOf(NO_BROWSING, entry)).toBe(collapse);
+  expect(findCollapse(NO_BROWSING, entry)).toBe(collapse);
 });
 
 test("toggling collapses an expanded entry, and expands it again", () => {
   const entry = browsed(1, "one\ntwo");
   const collapsed = toggleEntry(NO_BROWSING, entry);
 
-  expect(collapseOf(collapsed, entry)).toBe("collapsed");
-  expect(collapseOf(toggleEntry(collapsed, entry), entry)).toBe("expanded");
+  expect(findCollapse(collapsed, entry)).toBe("collapsed");
+  expect(findCollapse(toggleEntry(collapsed, entry), entry)).toBe("expanded");
 });
 
 test("toggling an entry that can't collapse leaves the browsing be", () => {
@@ -107,7 +107,7 @@ test("toggling an entry that can't collapse leaves the browsing be", () => {
 test("choosing the marked entry toggles it, and choosing with no mark shown does nothing", () => {
   const entries = [browsed(1, "one\ntwo")];
 
-  expect(collapseOf(chooseMarked(marking(1), null, entries), browsed(1, "one\ntwo"))).toBe(
+  expect(findCollapse(chooseMarked(marking(1), null, entries), browsed(1, "one\ntwo"))).toBe(
     "collapsed",
   );
   expect(chooseMarked(NO_BROWSING, null, entries)).toBe(NO_BROWSING);
@@ -116,13 +116,13 @@ test("choosing the marked entry toggles it, and choosing with no mark shown does
 test("hiding thinking moves a hidden mark to the entry before it", () => {
   const entries = [browsed(1), browsed(2, "hmm", { turn: "t1" }), browsed(3)];
 
-  expect(markOf(marksShown(marking(2), entries, "hidden"), null)).toBe(1);
+  expect(findMark(marksShown(marking(2), entries, "hidden"), null)).toBe(1);
 });
 
 test("hiding thinking moves a hidden mark on the first entry to the first shown", () => {
   const entries = [browsed(1, "hmm", { turn: "t1" }), browsed(2)];
 
-  expect(markOf(marksShown(marking(1), entries, "hidden"), null)).toBe(2);
+  expect(findMark(marksShown(marking(1), entries, "hidden"), null)).toBe(2);
 });
 
 test("hiding thinking keeps a mark on an entry still shown, and drops one with none shown", () => {
@@ -131,6 +131,6 @@ test("hiding thinking keeps a mark on an entry still shown, and drops one with n
 
   const hidden = marksShown(both, entries, "hidden");
 
-  expect(markOf(hidden, null)).toBe(1);
-  expect(markOf(hidden, "coder")).toBeNull();
+  expect(findMark(hidden, null)).toBe(1);
+  expect(findMark(hidden, "coder")).toBeNull();
 });

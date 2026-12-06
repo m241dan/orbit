@@ -8,9 +8,9 @@ import type { ActivateSession, Attach, NewSession } from "../protocol";
 import {
   type AppEvent,
   type AppState,
+  listSessionRows,
   type OpenSessionsPicker,
   type SessionRows,
-  sessionRows,
 } from "../state/app";
 import { canOpen, pickedCommands, startingCommands } from "../view/sessions";
 import type { Binding } from "./bindings";
@@ -27,7 +27,7 @@ export function showSessions(state: AppState): SessionsShown | null {
   if (picker.kind === "closed") {
     return null;
   }
-  return { picker, ...sessionRows(state, picker) };
+  return { picker, ...listSessionRows(state, picker) };
 }
 
 /** What the session picker reaches: the desk to send through, and the app's state to tell. */

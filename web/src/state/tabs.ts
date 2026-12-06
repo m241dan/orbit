@@ -6,10 +6,10 @@
 
 import type { EventEnvelope } from "../protocol";
 import {
-  cycledConversation,
-  cycledTab,
-  markedUnread,
-  shownTab,
+  findShownTab,
+  markUnread,
+  stepConversation,
+  stepTab,
   type Tab,
   type Thinking,
 } from "../view/tabs";
@@ -37,7 +37,7 @@ export function showTab(view: TabView, key: string | null): TabView {
 
 /** `view` showing the tab `step` along from the one shown among `tabs`, wrapping round. */
 export function cycleTab(view: TabView, tabs: readonly Tab[], step: 1 | -1): TabView {
-  return showTab(view, cycledTab(tabs, shownTab(tabs, view.active).key, step));
+  return showTab(view, stepTab(tabs, findShownTab(tabs, view.active).key, step));
 }
 
 /**
@@ -45,7 +45,11 @@ export function cycleTab(view: TabView, tabs: readonly Tab[], step: 1 | -1): Tab
  * the last, the tab shown before.
  */
 export function cycleConversations(view: TabView, tabs: readonly Tab[]): TabView {
-  const { active, before } = cycledConversation(tabs, shownTab(tabs, view.active).key, view.before);
+  const { active, before } = stepConversation(
+    tabs,
+    findShownTab(tabs, view.active).key,
+    view.before,
+  );
   return { ...showTab(view, active), before };
 }
 
@@ -75,6 +79,6 @@ export function markOutput(
     return view;
   }
   const changed = after.filter((entry, index) => entry !== before[index]).map((entry) => entry.tab);
-  const unread = markedUnread(view.unread, changed, view.active);
+  const unread = markUnread(view.unread, changed, view.active);
   return unread === view.unread ? view : { ...view, unread };
 }

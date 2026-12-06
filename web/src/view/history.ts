@@ -45,7 +45,7 @@ function pagingFrom(session: string, envelopes: readonly EventEnvelope[]): Pagin
 }
 
 /** How far back `snapshot`'s transcript goes; with any, earlier events may remain. */
-export function pagingOf(snapshot: Snapshot): Paging {
+export function readPaging(snapshot: Snapshot): Paging {
   return pagingFrom(snapshot.session.id, snapshot.transcript ?? []);
 }
 
@@ -59,7 +59,7 @@ export type AskedBy = "key" | "scroll";
  * The `History` asking for the page before the oldest event shown in `paging`, as the user asks
  * `by`; none while one loads, when no earlier events remain, or by scrolling after a refusal.
  */
-export function earlierRequest(paging: Paging, by: AskedBy): History | null {
+export function requestEarlier(paging: Paging, by: AskedBy): History | null {
   const askable = paging.kind === "more" || (paging.kind === "refused" && by === "key");
   if (!askable) {
     return null;
@@ -73,7 +73,7 @@ export function earlierRequest(paging: Paging, by: AskedBy): History | null {
 }
 
 /** `paging` once its earlier page is asked for: loading, if it could be asked for. */
-export function pagingAsked(paging: Paging): Paging {
+export function askEarlier(paging: Paging): Paging {
   if (paging.kind !== "more" && paging.kind !== "refused") {
     return paging;
   }
@@ -81,7 +81,7 @@ export function pagingAsked(paging: Paging): Paging {
 }
 
 /** `paging` once the page it loads is refused as `why` says, so it can be asked for again. */
-export function pagingRefused(paging: Paging, why: string): Paging {
+export function refusePaging(paging: Paging, why: string): Paging {
   return paging.kind === "loading" ? { ...paging, kind: "refused", why } : paging;
 }
 
@@ -90,7 +90,7 @@ export function pagingRefused(paging: Paging, why: string): Paging {
  * one `paging` waits for. An empty page ends the paging, as it moves nothing back, and the last
  * page says whether earlier events were trimmed.
  */
-export function pageArrived(paging: Paging, page: HistoryPage): Paging | null {
+export function receivePage(paging: Paging, page: HistoryPage): Paging | null {
   if (paging.kind !== "loading" || page.session !== paging.session) {
     return null;
   }

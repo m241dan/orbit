@@ -5,16 +5,16 @@ import { event } from "../testing/fakes";
 import { HANDSHAKE_REFUSED_CLOSE, TOKEN_REFUSED_CLOSE, UNREACHABLE_CLOSE } from "./closes";
 import {
   type Connection,
-  closed,
-  commandSent,
+  closeLink,
   connectUrl,
-  frameReceived,
   initialLinkState,
   type LinkSessionState,
   type LinkStep,
-  opened,
+  loseSocket,
+  openLink,
+  receiveFrame,
   retryDue,
-  socketClosed,
+  sendCommand,
 } from "./rules";
 
 const WS_URL = "ws://relay/ws";
@@ -50,16 +50,16 @@ type Happening = (state: LinkSessionState) => LinkStep;
 const sent =
   (envelope: CommandEnvelope): Happening =>
   (state) =>
-    commandSent(state, envelope);
-const OPENED: Happening = opened;
+    sendCommand(state, envelope);
+const OPENED: Happening = openLink;
 const received =
   (frame: object | string): Happening =>
   (state) =>
-    frameReceived(state, typeof frame === "string" ? frame : JSON.stringify(frame));
+    receiveFrame(state, typeof frame === "string" ? frame : JSON.stringify(frame));
 const lost =
   (code = 1006, reason = ""): Happening =>
   (state) =>
-    socketClosed(state, { code, reason }, NOW, 0);
+    loseSocket(state, { code, reason }, NOW, 0);
 const RETRY_DUE: Happening = retryDue;
 
 /** The step `happening` takes the link in `state` to. */
@@ -152,12 +152,7 @@ test.each([
 test("the backoff passed in sets the waits", () => {
   const state = initialLinkState(WS_URL, URL, { firstMs: 100, mostMs: 100, jitter: 0 });
 
-  const { effects } = socketClosed(
-    commandSent(state, HELLO).state,
-    { code: 1006, reason: "" },
-    0,
-    0,
-  );
+  const { effects } = loseSocket(sendCommand(state, HELLO).state, { code: 1006, reason: "" }, 0, 0);
 
   expect(effects.at(-1)).toEqual({ kind: "retry", delayMs: 100 });
 });
@@ -177,7 +172,7 @@ test.each([
 test("the first command connects, and a retry due connects again saying it was linked", () => {
   const spoken = after(...CONNECTED, received(event(1, { type: "notice", text: "hi" })), lost());
 
-  expect(commandSent(INITIAL, WATCH).effects).toEqual([{ kind: "connect", url: WS_URL }]);
+  expect(sendCommand(INITIAL, WATCH).effects).toEqual([{ kind: "connect", url: WS_URL }]);
   expect(retryDue(spoken).effects).toEqual([{ kind: "connect", url: `${WS_URL}?linked=1` }]);
 });
 
@@ -206,12 +201,12 @@ test("an event that can't be read ends the link with the wording", () => {
 });
 
 test("commands other than Hello and Watch are refused while down and sent while open", () => {
-  expect(commandSent(after(sent(HELLO)), SEND).effects).toEqual([{ kind: "notConnected" }]);
-  expect(commandSent(INITIAL, SEND).effects).toEqual([
+  expect(sendCommand(after(sent(HELLO)), SEND).effects).toEqual([{ kind: "notConnected" }]);
+  expect(sendCommand(INITIAL, SEND).effects).toEqual([
     { kind: "connect", url: WS_URL },
     { kind: "notConnected" },
   ]);
-  expect(commandSent(after(...CONNECTED), SEND).effects).toEqual([
+  expect(sendCommand(after(...CONNECTED), SEND).effects).toEqual([
     { kind: "send", envelope: SEND },
   ]);
 });
@@ -219,17 +214,17 @@ test("commands other than Hello and Watch are refused while down and sent while 
 test("while reported down, commands but an Attach are refused until the control plane speaks", () => {
   const down = after(...CONNECTED, lost(), RETRY_DUE, OPENED);
 
-  expect(commandSent(down, SEND).effects).toEqual([{ kind: "notConnected" }]);
-  expect(commandSent(down, ATTACH).effects).toEqual([{ kind: "send", envelope: ATTACH }]);
+  expect(sendCommand(down, SEND).effects).toEqual([{ kind: "notConnected" }]);
+  expect(sendCommand(down, ATTACH).effects).toEqual([{ kind: "send", envelope: ATTACH }]);
   expect(
-    commandSent(step(down, received(event(1, { type: "notice", text: "hi" }))).state, SEND).effects,
+    sendCommand(step(down, received(event(1, { type: "notice", text: "hi" }))).state, SEND).effects,
   ).toEqual([{ kind: "send", envelope: SEND }]);
 });
 
 test("a Hello sent while open goes out asking since the last seq", () => {
   const state = after(...CONNECTED, received(event(9, { type: "notice", text: "hi" })));
 
-  expect(commandSent(state, HELLO).effects).toEqual([
+  expect(sendCommand(state, HELLO).effects).toEqual([
     { kind: "send", envelope: { ...HELLO, payload: { ...HELLO.payload, since: 9 } } },
   ]);
 });
@@ -304,10 +299,10 @@ function withoutSince(envelope: CommandEnvelope): CommandEnvelope {
 }
 
 test("closing the link cancels the retry, closes the socket and stops connecting", () => {
-  const { state, effects } = closed(after(sent(HELLO), lost()));
+  const { state, effects } = closeLink(after(sent(HELLO), lost()));
 
   expect(effects).toEqual([{ kind: "cancelRetry" }, { kind: "closeSocket" }]);
-  expect(commandSent(state, HELLO).effects).toEqual([]);
+  expect(sendCommand(state, HELLO).effects).toEqual([]);
   expect(retryDue(state).effects).toEqual([]);
 });
 
@@ -318,13 +313,13 @@ test.each<[string, Connection]>([
 ])("a link %s takes no socket's opening, frame or close", (_, connection) => {
   const state: LinkSessionState = { ...INITIAL, connection };
 
-  expect(opened(state)).toEqual({ state, effects: [] });
-  expect(frameReceived(state, "{}")).toEqual({ state, effects: [] });
-  expect(socketClosed(state, { code: 1006, reason: "" }, NOW, 0)).toEqual({ state, effects: [] });
+  expect(openLink(state)).toEqual({ state, effects: [] });
+  expect(receiveFrame(state, "{}")).toEqual({ state, effects: [] });
+  expect(loseSocket(state, { code: 1006, reason: "" }, NOW, 0)).toEqual({ state, effects: [] });
 });
 
 test("a link already open takes no second opening", () => {
   const state = after(...CONNECTED);
 
-  expect(opened(state)).toEqual({ state, effects: [] });
+  expect(openLink(state)).toEqual({ state, effects: [] });
 });

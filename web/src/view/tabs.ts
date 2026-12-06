@@ -113,7 +113,7 @@ export function conversationLanes(agents: readonly AgentEntry[]): Record<string,
  * agents start only from tabbed triggers unless they're conversational; then the triggers' tabs;
  * then the other conversational roles'.
  */
-export function pinnedTabs(layout: Layout): PinnedTab[] {
+export function listPinnedTabs(layout: Layout): PinnedTab[] {
   const lanes = conversationLanes(layout.agents);
   const dropped = tabbedRoles(layout.triggers);
   const builtIn = PINNED_ROLES.map((role) => ({ key: role, role, lane: lanes[role] ?? null }));
@@ -134,7 +134,7 @@ export function pinnedTabs(layout: Layout): PinnedTab[] {
 
 /** The keys of the pinned tabs `layout` gives. */
 export function pinnedKeys(layout: Layout): ReadonlySet<string> {
-  return new Set(pinnedTabs(layout).map((tab) => tab.key));
+  return new Set(listPinnedTabs(layout).map((tab) => tab.key));
 }
 
 /**
@@ -233,7 +233,7 @@ function routesOf(agents: readonly Seated[], pinned: ReadonlySet<string>): Recor
  * The seating with the `agents` running, among the `pinned` tabs, keeping the routes and names
  * of those `earlier` has.
  */
-export function seatingOf(
+export function seatAgents(
   agents: readonly Seated[],
   pinned: ReadonlySet<string>,
   earlier: Seating,
@@ -249,7 +249,7 @@ export function seatingOf(
  * `seating` once `agent` starts, among the `pinned` tabs: at work after the others, writing into
  * its pinned tab, if any, and named afresh if that's a trigger's tab.
  */
-export function seatStarted(seating: Seating, agent: Seated, pinned: ReadonlySet<string>): Seating {
+export function seatAgent(seating: Seating, agent: Seated, pinned: ReadonlySet<string>): Seating {
   const id = agent.agent_id;
   const agents = [...seating.agents.filter((each) => each.agent_id !== id), agent];
   const key = pinnedKey(agent.role, agent.tab, pinned);
@@ -265,7 +265,7 @@ export function seatStarted(seating: Seating, agent: Seated, pinned: ReadonlySet
  * `seating` once the agent `id` exits, among the `pinned` tabs: no longer at work, keeping its
  * name, the others in a trigger's tab named afresh.
  */
-export function seatExited(seating: Seating, id: string, pinned: ReadonlySet<string>): Seating {
+export function unseatAgent(seating: Seating, id: string, pinned: ReadonlySet<string>): Seating {
   const agents = seating.agents.filter((each) => each.agent_id !== id);
   return { ...seating, agents, names: { ...seating.names, ...speakerNames(agents, pinned) } };
 }
@@ -295,13 +295,13 @@ function marked(name: string, tab: Unnamed, unread: ReadonlySet<string>): string
  * tab for each agent writing into none, labelled by role and numbered (`checker 2`), each marked
  * while it's among the `unread`.
  */
-export function stripOf(
+export function layOutStrip(
   layout: Layout,
   seating: Seating,
   busy: Readonly<Record<string, boolean>>,
   unread: readonly string[],
 ): Tab[] {
-  const pinned = pinnedTabs(layout);
+  const pinned = listPinnedTabs(layout);
   const keys = new Set(pinned.map((tab) => tab.key));
   const writing = seating.agents.map((agent) => pinnedKey(agent.role, agent.tab, keys));
   const counted = pinned.map((tab) => ({
@@ -322,16 +322,12 @@ export function stripOf(
 }
 
 /** The tab of `tabs` keyed `active`, or All once there's none. */
-export function shownTab(tabs: readonly Tab[], active: string | null): Tab {
+export function findShownTab(tabs: readonly Tab[], active: string | null): Tab {
   return tabs.find((tab) => tab.key === active) ?? ALL_TAB;
 }
 
 /** The key of the tab `step` along from the one shown, `active`, among `tabs`, wrapping round. */
-export function cycledTab(
-  tabs: readonly Tab[],
-  active: string | null,
-  step: 1 | -1,
-): string | null {
+export function stepTab(tabs: readonly Tab[], active: string | null, step: 1 | -1): string | null {
   const at = Math.max(
     0,
     tabs.findIndex((tab) => tab.key === active),
@@ -344,7 +340,7 @@ export function cycledTab(
  * first conversational role's (the planner's), from there each next one, and from the last, the
  * tab shown before the first, `before`, or All once it's gone; with the `before` to go back to.
  */
-export function cycledConversation(
+export function stepConversation(
   tabs: readonly Tab[],
   active: string | null,
   before: string | null,
@@ -358,11 +354,11 @@ export function cycledConversation(
   if (next !== undefined) {
     return { active: next, before };
   }
-  return { active: shownTab(tabs, before).key, before };
+  return { active: findShownTab(tabs, before).key, before };
 }
 
 /** `unread` with the `keys` added, but All's (`null`) and the one shown, `active`. */
-export function markedUnread(
+export function markUnread(
   unread: readonly string[],
   keys: readonly (string | null)[],
   active: string | null,
@@ -387,7 +383,7 @@ export interface Filed {
  * still thinking out loud while `thinking` is hidden; `entries` themselves when it leaves none
  * out.
  */
-export function tabEntries<Entry extends Filed>(
+export function filterTabEntries<Entry extends Filed>(
   entries: readonly Entry[],
   key: string | null,
   thinking: Thinking,

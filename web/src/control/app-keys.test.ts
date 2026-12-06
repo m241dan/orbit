@@ -2,7 +2,7 @@
 
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { appKeys, isWatching } from "./app-keys";
+import { bindAppKeys, isWatching } from "./app-keys";
 import type { Binding } from "./bindings";
 
 const OPEN: AppState = {
@@ -18,7 +18,7 @@ const VIEWING: AppState = {
 /** The events dispatched by pressing `key` among the app's keys in `state`. */
 function press(state: AppState, key: string): AppEvent[] {
   const events: AppEvent[] = [];
-  const bindings: readonly Binding[] = appKeys(state, (event) => events.push(event));
+  const bindings: readonly Binding[] = bindAppKeys(state, (event) => events.push(event));
   const binding = bindings.find((each) => each.key === key);
   if (binding === undefined) {
     throw new Error(`Nothing binds ${key}.`);

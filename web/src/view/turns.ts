@@ -99,7 +99,7 @@ export function turnsRunning(turns: Turns, agents: readonly string[], now: numbe
 }
 
 /** `turns` with `agent` started at `now`. */
-export function agentStarted(turns: Turns, agent: string, now: number): Turns {
+export function startAgent(turns: Turns, agent: string, now: number): Turns {
   return { ...turns, agentSince: { ...turns.agentSince, [agent]: now } };
 }
 
@@ -108,7 +108,7 @@ export function agentStarted(turns: Turns, agent: string, now: number): Turns {
  * longer ends the agent's run, and its only running one, since a cancelled or failed turn sends
  * no `TurnFinished`.
  */
-export function turnStarted(turns: Turns, agent: string | null, turn: string, now: number): Turns {
+export function startTurn(turns: Turns, agent: string | null, turn: string, now: number): Turns {
   const started = { ...notOf(turns.started, agent), [turnKey(agent, turn)]: now };
   if (agent === null) {
     return { ...turns, started };
@@ -129,7 +129,7 @@ export function turnOutput(
 }
 
 /** `turns` without `event`'s turn, which drew its rule at `now`, and what it draws. */
-export function turnFinished(
+export function finishTurn(
   turns: Turns,
   event: TurnFinished,
   now: number,
@@ -153,7 +153,7 @@ export function turnFinished(
  * `turns` without `event`'s agent, which exited at `now`, and what its exit draws: a stopped or
  * crashed agent sends no `TurnFinished` for the turns it left open.
  */
-export function agentExited(
+export function exitAgent(
   turns: Turns,
   event: AgentExited,
   now: number,

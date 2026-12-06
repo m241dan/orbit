@@ -43,9 +43,9 @@ The code types are those of the `application` skill (see [Code types](code-types
   implements), which take the desk or the ports they need and a dispatch and
   return the `Binding`s (`src/control/bindings.ts`, beside the pure rules naming a key pressed,
   `keyName`, telling whether focus takes typing, `isTyping`, and finding the binding a key runs,
-  `findBinding`) they bind; the conversation's tab keys (`tabKeys` in `src/control/tab-keys.ts`),
-  moving between windows (`windowKeys` in `src/control/window-keys.ts`), and the app's own keys
-  and when it watches the control-plane stream (`appKeys` and `isWatching` in
+  `findBinding`) they bind; the conversation's tab keys (`bindTabKeys` in
+  `src/control/tab-keys.ts`), moving between windows (`windowKeys` in `src/control/window-keys.ts`), and the app's own keys
+  and when it watches the control-plane stream (`bindAppKeys` and `isWatching` in
   `src/control/app-keys.ts`), apart from either picker; which of those layers are live and in
   what order (`keyLayers` in `src/control/key-layers.ts`); and where each event received goes,
   the desk first for a command's outcome, then the state (`receiveEnvelope` in
@@ -60,6 +60,18 @@ The code types are those of the `application` skill (see [Code types](code-types
 Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`, with hand-written fakes of
 the ports in `src/testing/`, which coverage leaves out. The browser tests live apart, in `e2e/`
 (see [Browser tests](#browser-tests)), which Vitest leaves out.
+
+## Names
+
+The TypeScript follows the `code-style` skill's names. A function is a verb saying what it
+returns or does: a state transition says what it does to the state it takes (`stepTab`,
+`seatAgent`, `askEarlier`, `openLink`, `losePlace`), and a function deriving a value says how it
+gets it (`listTabs`, `findShownKey`, `readPaging`, `bindAppKeys`, `computeDelay`), never a noun
+(`…Of`) or the event it handles in the past tense (`…Started`). A predicate is a question,
+`is…` (`isPicking`, `isWatching`). A React component is CapWords (`Conversation`, `TabStrip`).
+Variables, fields and props are nouns. The `kind` and `type` strings of the protocol's events and
+the reducer's actions (`tabCycled`, `earlierAsked`) name events, not functions, and stay as they
+are.
 
 ## The protocol's types
 

@@ -10,16 +10,16 @@ import type { CommandEnvelope, EventEnvelope } from "../protocol";
 import type { Backoff } from "./backoff";
 import type { Clock, Timer } from "./clock";
 import {
-  closed,
-  commandSent,
-  frameReceived,
+  closeLink,
   initialLinkState,
   type LinkEffect,
   type LinkSessionState,
   type LinkStep,
-  opened,
+  loseSocket,
+  openLink,
+  receiveFrame,
   retryDue,
-  socketClosed,
+  sendCommand,
 } from "./rules";
 import type { OpenSocket, Socket } from "./socket";
 import type { LinkState } from "./state";
@@ -111,12 +111,12 @@ export class LinkSession {
    * if the relay then closes the socket, which reports the link reconnecting.
    */
   send(envelope: CommandEnvelope): void {
-    this.#apply(commandSent(this.#rules, envelope));
+    this.#apply(sendCommand(this.#rules, envelope));
   }
 
   /** Close the WebSocket and stop reconnecting. */
   close(): void {
-    this.#apply(closed(this.#rules));
+    this.#apply(closeLink(this.#rules));
   }
 
   /** Move to the state `step` gives, then carry out its effects in order. */
@@ -136,8 +136,8 @@ export class LinkSession {
   #connect(url: string): void {
     // Each handler acts only while its socket is the link's, not after it's dropped.
     const socket: Socket = this.#deps.openSocket(url, {
-      opened: () => socket === this.#socket && this.#apply(opened(this.#rules)),
-      received: (text) => socket === this.#socket && this.#apply(frameReceived(this.#rules, text)),
+      opened: () => socket === this.#socket && this.#apply(openLink(this.#rules)),
+      received: (text) => socket === this.#socket && this.#apply(receiveFrame(this.#rules, text)),
       closed: (code, reason) => socket === this.#socket && this.#lost(code, reason),
     });
     this.#socket = socket;
@@ -147,7 +147,7 @@ export class LinkSession {
   #lost(code: number, reason: string): void {
     this.#socket = null;
     const now = this.#deps.clock.now();
-    this.#apply(socketClosed(this.#rules, { code, reason }, now, this.#deps.random()));
+    this.#apply(loseSocket(this.#rules, { code, reason }, now, this.#deps.random()));
   }
 
   /** Connect again, the wait being over. */

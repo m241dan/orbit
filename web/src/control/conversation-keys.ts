@@ -3,9 +3,15 @@
  * binds while it's selected, what clicking it does, and asking for earlier entries.
  */
 
-import { type AppEvent, type AppState, isPicking, shownEntries, shownKey } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  findShownKey,
+  isPicking,
+  listShownEntries,
+} from "../state/app";
 import { isAtFirst } from "../view/browsing";
-import { type AskedBy, earlierRequest } from "../view/history";
+import { type AskedBy, requestEarlier } from "../view/history";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
@@ -46,7 +52,7 @@ export class ConversationBrowsing {
    * loads or none remain; a refusal shows why at the top of the conversation.
    */
   earlier(state: AppState, by: AskedBy): void {
-    const request = earlierRequest(state.paging, by);
+    const request = requestEarlier(state.paging, by);
     if (request === null) {
       return;
     }
@@ -89,7 +95,7 @@ export class ConversationBrowsing {
 
   /** Move the mark up in `state`, or from the first entry, ask for earlier ones. */
   #up(state: AppState): void {
-    if (isAtFirst(state.browsing, shownKey(state), shownEntries(state))) {
+    if (isAtFirst(state.browsing, findShownKey(state), listShownEntries(state))) {
       this.earlier(state, "key");
     } else {
       this.#deps.dispatch({ kind: "markMoved", by: -1 });

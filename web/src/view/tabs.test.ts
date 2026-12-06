@@ -4,30 +4,30 @@ import type { TaskState } from "../protocol";
 import { role, SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import {
   ALL_TAB,
-  cycledConversation,
-  cycledTab,
+  filterTabEntries,
+  findShownTab,
   isTriggerTab,
   type Layout,
-  markedUnread,
+  layOutStrip,
+  listPinnedTabs,
+  markUnread,
   NO_LAYOUT,
   NO_SEATING,
   numberByRole,
   pinnedKey,
   pinnedKeys,
-  pinnedTabs,
   type Seated,
   type Seating,
-  seatExited,
-  seatingOf,
-  seatStarted,
-  shownTab,
-  stripOf,
+  seatAgent,
+  seatAgents,
+  stepConversation,
+  stepTab,
   tabbedRoles,
-  tabEntries,
   tabKey,
   taskTabKey,
   triggerTabKey,
   triggerTabs,
+  unseatAgent,
 } from "./tabs";
 
 const SHIPPED: Layout = { triggers: SHIPPED_TRIGGERS, agents: WORKSPACE_ROLES };
@@ -40,7 +40,7 @@ function agent(id: string, agentRole: string, tab: string | null = null): Seated
 /** The seating once each of `agents` started, in order, with `layout`'s tabs pinned. */
 function started(layout: Layout, ...agents: Seated[]): Seating {
   const pinned = pinnedKeys(layout);
-  return agents.reduce((seating, each) => seatStarted(seating, each, pinned), NO_SEATING);
+  return agents.reduce((seating, each) => seatAgent(seating, each, pinned), NO_SEATING);
 }
 
 /** The labels of the strip `layout` and `seating` give, with `busy` lanes and `unread` tabs. */
@@ -50,7 +50,7 @@ function labels(
   busy: Record<string, boolean> = {},
   unread: string[] = [],
 ): string[] {
-  return stripOf(layout, seating, busy, unread).map((tab) => tab.label);
+  return layOutStrip(layout, seating, busy, unread).map((tab) => tab.label);
 }
 
 test("the strip starts with All and a tab per built-in role", () => {
@@ -167,7 +167,7 @@ test("once the first lens exits, the next takes the bare role and the first keep
     agent("agent-2", "bugs-reviewer", "review"),
   );
 
-  const exited = seatExited(both, "agent-1", pinned);
+  const exited = unseatAgent(both, "agent-1", pinned);
 
   expect(exited.names).toEqual({ "agent-1": "bugs-reviewer", "agent-2": "bugs-reviewer" });
   expect(exited.agents.map((each) => each.agent_id)).toEqual(["agent-2"]);
@@ -189,7 +189,7 @@ test("the seating of the agents running keeps the routes and names of earlier on
   const pinned = pinnedKeys(SHIPPED);
   const earlier = started(SHIPPED, agent("agent-1", "bugs-reviewer", "review"));
 
-  const seating = seatingOf(
+  const seating = seatAgents(
     [agent("agent-2", "coder"), agent("agent-3", "checker")],
     pinned,
     earlier,
@@ -208,7 +208,7 @@ test("agents of other roles open tabs of their own, numbered by role, closing as
   );
 
   expect(labels(SHIPPED, seating).slice(-3)).toEqual(["architect", "checker", "checker 2"]);
-  const exited = seatExited(seating, "agent-2", pinnedKeys(SHIPPED));
+  const exited = unseatAgent(seating, "agent-2", pinnedKeys(SHIPPED));
   expect(labels(SHIPPED, exited).slice(-2)).toEqual(["architect", "checker"]);
 });
 
@@ -237,11 +237,11 @@ test("a tab with output not yet seen ends in a star", () => {
   expect(strip).toContain("review *");
 });
 
-const STRIP = stripOf(SHIPPED, NO_SEATING, {}, []);
+const STRIP = layOutStrip(SHIPPED, NO_SEATING, {}, []);
 
 test("the tab shown is the active one, or All once it's gone", () => {
-  expect(shownTab(STRIP, "coder").name).toBe("coder");
-  expect(shownTab(STRIP, "agent-9")).toBe(ALL_TAB);
+  expect(findShownTab(STRIP, "coder").name).toBe("coder");
+  expect(findShownTab(STRIP, "agent-9")).toBe(ALL_TAB);
 });
 
 test.each([
@@ -252,31 +252,31 @@ test.each([
   ["planner", -1, null],
   ["agent-9", 1, "planner"],
 ] as const)("from %s, cycling %i shows %s", (active, step, shown) => {
-  expect(cycledTab(STRIP, active, step)).toBe(shown);
+  expect(stepTab(STRIP, active, step)).toBe(shown);
 });
 
 test("jumping between conversations goes to the planner, the architect, then back", () => {
-  const first = cycledConversation(STRIP, "coder", null);
-  const second = cycledConversation(STRIP, first.active, first.before);
-  const third = cycledConversation(STRIP, second.active, second.before);
+  const first = stepConversation(STRIP, "coder", null);
+  const second = stepConversation(STRIP, first.active, first.before);
+  const third = stepConversation(STRIP, second.active, second.before);
 
   expect([first.active, second.active, third.active]).toEqual(["planner", "architect", "coder"]);
 });
 
 test("jumping back from the conversations shows All once the tab before has closed", () => {
-  expect(cycledConversation(STRIP, "architect", "agent-9").active).toBeNull();
+  expect(stepConversation(STRIP, "architect", "agent-9").active).toBeNull();
 });
 
 test("with the planner alone, jumping goes to it and back", () => {
-  const strip = stripOf(NO_LAYOUT, NO_SEATING, {}, []);
-  const first = cycledConversation(strip, null, null);
+  const strip = layOutStrip(NO_LAYOUT, NO_SEATING, {}, []);
+  const first = stepConversation(strip, null, null);
 
   expect(first).toEqual({ active: "planner", before: null });
-  expect(cycledConversation(strip, first.active, first.before).active).toBeNull();
+  expect(stepConversation(strip, first.active, first.before).active).toBeNull();
 });
 
 test("with no conversational role's tab, jumping stays on the tab shown", () => {
-  expect(cycledConversation([ALL_TAB], null, null)).toEqual({ active: null, before: null });
+  expect(stepConversation([ALL_TAB], null, null)).toEqual({ active: null, before: null });
 });
 
 test("a trigger listing no roles queues none, and a conversational role with no lane works", () => {
@@ -286,16 +286,16 @@ test("a trigger listing no roles queues none, and a conversational role with no 
   };
 
   expect(tabbedRoles(layout.triggers).size).toBe(0);
-  expect(pinnedTabs(layout).at(-1)).toEqual({ key: "scout", role: "scout", lane: "work" });
+  expect(listPinnedTabs(layout).at(-1)).toEqual({ key: "scout", role: "scout", lane: "work" });
 });
 
 test("unread tabs gain those of new output but All's, the one shown and those already in", () => {
   const unread = ["coder"];
 
   expect(
-    markedUnread(unread, ["coder", null, "planner", "tab:review", "tab:review"], "planner"),
+    markUnread(unread, ["coder", null, "planner", "tab:review", "tab:review"], "planner"),
   ).toEqual(["coder", "tab:review"]);
-  expect(markedUnread(unread, [null, "coder"], null)).toBe(unread);
+  expect(markUnread(unread, [null, "coder"], null)).toBe(unread);
 });
 
 /** An entry under `tab`, thinking in `turn` if given. */
@@ -306,8 +306,11 @@ function filed(tab: string | null, turn: string | null = null) {
 test("a tab shows its own entries, All every one, leaving out thinking while it's hidden", () => {
   const entries = [filed("coder"), filed("planner"), filed("coder", "t1"), filed(null)];
 
-  expect(tabEntries(entries, null, "shown")).toBe(entries);
-  expect(tabEntries(entries, "coder", "shown")).toEqual([filed("coder"), filed("coder", "t1")]);
-  expect(tabEntries(entries, "coder", "hidden")).toEqual([filed("coder")]);
-  expect(tabEntries(entries, null, "hidden")).toHaveLength(3);
+  expect(filterTabEntries(entries, null, "shown")).toBe(entries);
+  expect(filterTabEntries(entries, "coder", "shown")).toEqual([
+    filed("coder"),
+    filed("coder", "t1"),
+  ]);
+  expect(filterTabEntries(entries, "coder", "hidden")).toEqual([filed("coder")]);
+  expect(filterTabEntries(entries, null, "hidden")).toHaveLength(3);
 });

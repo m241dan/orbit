@@ -10,7 +10,7 @@ import type { Binding } from "./bindings";
  * The app's own keys in `state`, told to `dispatch`: `alt+w` opens the workspace picker, and
  * `ctrl+p` the session picker of the session viewed, once there's one.
  */
-export function appKeys(state: AppState, dispatch: (event: AppEvent) => void): Binding[] {
+export function bindAppKeys(state: AppState, dispatch: (event: AppEvent) => void): Binding[] {
   const { workspace, session } = state.place;
   const sessions = () => {
     if (workspace !== null && session !== null) {

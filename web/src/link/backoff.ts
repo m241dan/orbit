@@ -18,7 +18,7 @@ const MOST_DOUBLINGS = 64;
  * The wait, in milliseconds, after `failures` attempts in a row failed, `chance` a random number
  * from 0 up to 1.
  */
-export function delay(failures: number, chance: number, backoff: Backoff = BACKOFF): number {
+export function computeDelay(failures: number, chance: number, backoff: Backoff = BACKOFF): number {
   const doubled = backoff.firstMs * 2 ** Math.min(failures, MOST_DOUBLINGS);
   return Math.min(backoff.mostMs, doubled) * (1 - backoff.jitter * chance);
 }

@@ -15,7 +15,7 @@
  */
 
 import type { Attach, CommandEnvelope, EventEnvelope, Hello, Watch } from "../protocol";
-import { BACKOFF, type Backoff, delay } from "./backoff";
+import { BACKOFF, type Backoff, computeDelay } from "./backoff";
 import { HANDSHAKE_REFUSED_CLOSE, TOKEN_REFUSED_CLOSE } from "./closes";
 import type { LinkState } from "./state";
 import { decodeEvent, EventUnreadable } from "./wire";
@@ -228,7 +228,7 @@ function sendOther(state: LinkSessionState, envelope: CommandEnvelope): LinkStep
  * The link once `envelope` is sent: started, then a `Hello` or a `Watch` kept to send on
  * connecting and sent now if open, and anything else sent if `isSendable`, else refused.
  */
-export function commandSent(state: LinkSessionState, envelope: CommandEnvelope): LinkStep {
+export function sendCommand(state: LinkSessionState, envelope: CommandEnvelope): LinkStep {
   const started = start(state);
   const sent = isHello(envelope)
     ? keepHello(started.state, envelope)
@@ -277,7 +277,7 @@ function greet(state: LinkSessionState): CommandEnvelope[] {
 }
 
 /** The link once its opening socket opened: greeting the control plane, then open. */
-export function opened(state: LinkSessionState): LinkStep {
+export function openLink(state: LinkSessionState): LinkStep {
   const connection = state.connection;
   if (connection.kind !== "opening") {
     return stay(state);
@@ -315,7 +315,7 @@ function readEvent(text: string): EventEnvelope | null | EventUnreadable {
  * skip, or one ending it. The first frame on a connection reports it connected, but for one
  * ending it.
  */
-export function frameReceived(state: LinkSessionState, text: string): LinkStep {
+export function receiveFrame(state: LinkSessionState, text: string): LinkStep {
   const connection = state.connection;
   if (connection.kind !== "opening" && connection.kind !== "open") {
     return stay(state);
@@ -395,7 +395,7 @@ function noteShown(attaching: Attaching, viewed: Attach): Attaching {
  * control plane shutting down if it said so, and retrying. Only a connection that received
  * something resets the backoff, so one dropped as soon as it opens counts as a failure.
  */
-export function socketClosed(
+export function loseSocket(
   state: LinkSessionState,
   close: { readonly code: number; readonly reason: string },
   now: number,
@@ -424,7 +424,7 @@ function retryLater(state: LinkSessionState, now: number, chance: number): LinkS
     state.reported?.kind === "reconnecting"
       ? stay(state)
       : report(state, { kind: "reconnecting", url: state.config.url, since: now });
-  const wait = delay(state.failures, chance, state.config.backoff);
+  const wait = computeDelay(state.failures, chance, state.config.backoff);
   return {
     state: { ...down.state, connection: { kind: "waiting" }, failures: state.failures + 1 },
     effects: [...down.effects, { kind: "retry", delayMs: wait }],
@@ -437,7 +437,7 @@ export function retryDue(state: LinkSessionState): LinkStep {
 }
 
 /** The link closed by its user: its socket closed, no retry to come, never to connect again. */
-export function closed(state: LinkSessionState): LinkStep {
+export function closeLink(state: LinkSessionState): LinkStep {
   return {
     state: { ...state, connection: { kind: "closed" } },
     effects: [{ kind: "cancelRetry" }, { kind: "closeSocket" }],

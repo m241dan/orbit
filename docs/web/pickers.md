@@ -146,7 +146,7 @@ it's on, the session it views and the `Attach` or `NewSession` it awaits, is a `
 pure functions of the `Catalog` and each `Snapshot`. Both pickers' state, each open with its
 highlight and note or closed, and the session picker's workspace, whether it opened at startup
 and the name typed, is part of the app's reducer in `web/src/state/app.ts`, whose
-`sessionRows` derives the session picker's rows once, for the reducer keeping the highlight on
+`listSessionRows` derives the session picker's rows once, for the reducer keeping the highlight on
 its session and the controller picking the highlighted row, so both index the same order;
 the session picker's controller, `SessionPicking` in `web/src/control/sessions.ts`, as
 `orbit.tui.view.session_picker`, derives what the session picker shows, highlights a row clicked or focused, takes what's typed in the name box, sends a pick's or a new

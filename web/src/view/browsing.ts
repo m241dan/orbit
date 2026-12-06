@@ -3,7 +3,7 @@
  * each tab marks, and which entries are collapsed.
  */
 
-import { type Filed, type Thinking, tabEntries } from "./tabs";
+import { type Filed, filterTabEntries, type Thinking } from "./tabs";
 import { type EntryAction, type EntryKind, isCollapsible, startsCollapsed } from "./transcript";
 
 /** An entry as moving through the conversation sees it: its id, and what choosing it does. */
@@ -35,7 +35,7 @@ export interface Browsing {
 export const NO_BROWSING: Browsing = { focus: "left", marks: new Map(), collapses: new Map() };
 
 /** The id of the entry the tab keyed `key` marks in `browsing`; `null` when it marks none. */
-export function markOf(browsing: Browsing, key: string | null): number | null {
+export function findMark(browsing: Browsing, key: string | null): number | null {
   return browsing.marks.get(key) ?? null;
 }
 
@@ -55,7 +55,7 @@ export function activate(
   key: string | null,
   shown: readonly Browsed[],
 ): Browsing {
-  const mark = markOf(browsing, key) ?? shown.at(-1)?.id ?? null;
+  const mark = findMark(browsing, key) ?? shown.at(-1)?.id ?? null;
   return { ...withMark(browsing, key, mark), focus: "active" };
 }
 
@@ -66,7 +66,7 @@ export function markEntry(browsing: Browsing, key: string | null, id: number): B
 
 /** Where the entry the tab keyed `key` marks is among `shown`; `-1` when it marks none of them. */
 function markedPlace(browsing: Browsing, key: string | null, shown: readonly Browsed[]): number {
-  const mark = markOf(browsing, key);
+  const mark = findMark(browsing, key);
   return shown.findIndex((entry) => entry.id === mark);
 }
 
@@ -117,7 +117,7 @@ export function leave(browsing: Browsing): Browsing {
  * Whether `entry` is collapsed or expanded in `browsing`; `null` when it can't be, being of one
  * line, or a tool call or request.
  */
-export function collapseOf(browsing: Browsing, entry: Browsed): Collapse | null {
+export function findCollapse(browsing: Browsing, entry: Browsed): Collapse | null {
   if (!isCollapsible(entry.action, entry.text)) {
     return null;
   }
@@ -127,7 +127,7 @@ export function collapseOf(browsing: Browsing, entry: Browsed): Collapse | null 
 
 /** `browsing` with `entry` collapsed if it was expanded, and the other way round, if it can be. */
 export function toggleEntry(browsing: Browsing, entry: Browsed): Browsing {
-  const collapse = collapseOf(browsing, entry);
+  const collapse = findCollapse(browsing, entry);
   if (collapse === null) {
     return browsing;
   }
@@ -176,8 +176,8 @@ export function marksShown(
 ): Browsing {
   const marks = [...browsing.marks].flatMap(([key, id]) => {
     const nearest = nearestShown(
-      tabEntries(entries, key, "shown"),
-      tabEntries(entries, key, thinking),
+      filterTabEntries(entries, key, "shown"),
+      filterTabEntries(entries, key, thinking),
       id,
     );
     return nearest === null ? [] : [[key, nearest] as const];

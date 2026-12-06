@@ -2,10 +2,10 @@
 
 import type { AppEvent, AppState } from "../state/app";
 import { linkNotice } from "../state/link";
-import { appKeys } from "./app-keys";
+import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
 import { type SessionsShown, showSessions } from "./sessions";
-import { tabKeys } from "./tab-keys";
+import { bindTabKeys } from "./tab-keys";
 import { windowKeys } from "./window-keys";
 
 /** A controller binding keys in the app's state. */
@@ -36,7 +36,7 @@ export function keyLayers(
   if (state.page !== "live" || linkNotice(state.link, state.asking) !== null) {
     return [];
   }
-  const app = appKeys(state, dispatch);
+  const app = bindAppKeys(state, dispatch);
   const shown = showSessions(state);
   if (shown !== null) {
     return [controllers.sessions.keys(shown), app];
@@ -46,7 +46,7 @@ export function keyLayers(
     controllers.detail.keys(state),
     controllers.browsing.keys(state),
     controllers.prompt.keys(state),
-    tabKeys(state, dispatch),
+    bindTabKeys(state, dispatch),
     windowKeys(state, dispatch),
     app,
   ];

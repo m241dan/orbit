@@ -7,13 +7,13 @@ import { pickerRows } from "../view/sessions";
 import {
   type AppEvent,
   type AppState,
+  findLostSince,
   INITIAL_STATE,
   isPicking,
-  lostSince,
+  listSessionRows,
+  listSessions,
+  listTabs,
   reduce,
-  sessionRows,
-  sessionsOf,
-  tabsOf,
 } from "./app";
 
 const URL = "wss://cp/";
@@ -149,9 +149,9 @@ test("disconnecting shows the disconnected page, and reconnecting starts afresh"
 test("the link counts as lost since it went down only while the app is live", () => {
   const down = after({ kind: "linkChanged", state: RECONNECTING });
 
-  expect(lostSince(down)).toBe(7);
-  expect(lostSince(reduce(down, { kind: "disconnected" }))).toBeNull();
-  expect(lostSince(after({ kind: "linkChanged", state: CONNECTED }))).toBeNull();
+  expect(findLostSince(down)).toBe(7);
+  expect(findLostSince(reduce(down, { kind: "disconnected" }))).toBeNull();
+  expect(findLostSince(after({ kind: "linkChanged", state: CONNECTED }))).toBeNull();
 });
 
 const ATTACH = { type: "attach" as const, workspace: "w2", session: "s2" };
@@ -226,7 +226,7 @@ test("the snapshot answering the Attach sent closes the picker, on its workspace
 
 test("the strip follows the state's triggers and its workspace's roles, with no step between", () => {
   const state = after(...ON_W2);
-  const labels = (shown: AppState) => tabsOf(shown).map((tab) => tab.label);
+  const labels = (shown: AppState) => listTabs(shown).map((tab) => tab.label);
   const triggered = { ...state, triggers: SHIPPED_TRIGGERS };
   const designer = [role("designer", true, "d")];
   const workspaces = state.workspaces.map((each) =>
@@ -239,7 +239,7 @@ test("the strip follows the state's triggers and its workspace's roles, with no 
 });
 
 test("the strip on no workspace pins the built-in roles", () => {
-  expect(tabsOf(INITIAL_STATE).map((tab) => tab.label)).toEqual([
+  expect(listTabs(INITIAL_STATE).map((tab) => tab.label)).toEqual([
     "All",
     "planner",
     "experimenter",
@@ -524,7 +524,7 @@ test("the session picker's rows list its active session first, then the others, 
     throw new Error("the session picker is closed");
   }
 
-  const { sessions, viewing, rows } = sessionRows(state, picker);
+  const { sessions, viewing, rows } = listSessionRows(state, picker);
 
   expect(sessions.map((summary) => summary.id)).toEqual(["s1", "s2", "s3"]);
   expect(viewing).toEqual({ workspace: "w1", attached: "s1", joined: false });
@@ -627,8 +627,8 @@ test("a catalog still listing the workspace the app is on leaves the picker clos
 });
 
 test("a workspace not listed has no sessions", () => {
-  expect(sessionsOf(after(catalog("w1")).workspaces, "w9")).toEqual([]);
-  expect(sessionsOf(after(catalog("w1")).workspaces, "w1")).toHaveLength(1);
+  expect(listSessions(after(catalog("w1")).workspaces, "w9")).toEqual([]);
+  expect(listSessions(after(catalog("w1")).workspaces, "w1")).toHaveLength(1);
 });
 
 test("collapsing an entry the conversation doesn't hold changes nothing", () => {

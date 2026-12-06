@@ -29,11 +29,11 @@ import {
   NO_SEATING,
   pinnedKeys,
   type Seating,
-  seatExited,
-  seatingOf,
-  seatStarted,
+  seatAgent,
+  seatAgents,
   tabKey,
   taskTabKey,
+  unseatAgent,
 } from "../view/tabs";
 import {
   type CallLine,
@@ -59,10 +59,10 @@ import {
   NO_TURNS,
   type Turns,
   turnOutput,
-  agentExited as turnsAfterExit,
-  turnFinished as turnsAfterFinish,
-  agentStarted as turnsAfterStart,
-  turnStarted as turnsAfterTurnStart,
+  exitAgent as turnsAfterExit,
+  finishTurn as turnsAfterFinish,
+  startAgent as turnsAfterStart,
+  startTurn as turnsAfterTurnStart,
   turnsRunning,
   without,
 } from "../view/turns";
@@ -310,7 +310,7 @@ function promote(conversation: Conversation, answer: readonly number[]): Convers
  * `conversation` once `agent`'s turn `turn` starts at `now`: the tool calls its turns left open
  * ended, and its last turn's rule no longer ending its run.
  */
-function turnStarted(
+function startTurn(
   conversation: Conversation,
   agent: string | null,
   turn: string,
@@ -324,7 +324,7 @@ function turnStarted(
  * `conversation` once `event`'s turn ends at `now`, however it ends: its calls ended, its final
  * answer brightened, and its rule drawn, timed from its start.
  */
-function turnFinished(conversation: Conversation, event: TurnFinished, now: number): Conversation {
+function finishTurn(conversation: Conversation, event: TurnFinished, now: number): Conversation {
   const agent = event.agent_id ?? null;
   const [turns, finished] = turnsAfterFinish(conversation.turns, event, now);
   const ended = promote(endCalls(conversation, agent, false), finished.answer);
@@ -337,7 +337,7 @@ function turnFinished(conversation: Conversation, event: TurnFinished, now: numb
  * requests ended, the final answers of the turns it left open brightened, and its run ended in
  * one rule.
  */
-function agentExited(
+function exitAgent(
   conversation: Conversation,
   event: AgentExited,
   now: number,
@@ -346,7 +346,7 @@ function agentExited(
   const agent = event.agent_id;
   const [turns, exited] = turnsAfterExit(conversation.turns, event, now);
   const ended = endCalls(conversation, agent, true);
-  const seating = seatExited(ended.seating, agent, pinnedKeys(layout));
+  const seating = unseatAgent(ended.seating, agent, pinnedKeys(layout));
   const promoted = exited.answers.reduce((shown, [, answer]) => promote(shown, answer), {
     ...ended,
     turns,
@@ -379,7 +379,7 @@ function replaceRule(conversation: Conversation, agent: string, shown: Shown): C
  * `conversation` once `event`'s agent starts at `now`, its tabs following `layout`: the calls and
  * requests of any earlier run under its id ended, its role and tab known, and its start noted.
  */
-function agentStarted(
+function startAgent(
   conversation: Conversation,
   event: AgentStarted,
   now: number,
@@ -388,7 +388,7 @@ function agentStarted(
   const ended = endCalls(conversation, event.agent_id, true);
   const roles = { ...ended.roles, [event.agent_id]: event.role };
   const turns = turnsAfterStart(ended.turns, event.agent_id, now);
-  const seating = seatStarted(ended.seating, event, pinnedKeys(layout));
+  const seating = seatAgent(ended.seating, event, pinnedKeys(layout));
   return append({ ...ended, roles, turns, seating }, activityEntry(event), event.agent_id);
 }
 
@@ -431,14 +431,14 @@ const SHOWS: Shows = {
   tool_call_started: callStarted,
   tool_call_finished: (conversation, event) => finishCall(conversation, event, outputEntry(event)),
   turn_started: (conversation, event, now) =>
-    turnStarted(conversation, event.agent_id ?? null, event.turn_id, now),
-  turn_finished: turnFinished,
+    startTurn(conversation, event.agent_id ?? null, event.turn_id, now),
+  turn_finished: finishTurn,
   error_occurred: (conversation, event) =>
     append(conversation, errorEntry(event), event.agent_id ?? null),
-  agent_started: agentStarted,
+  agent_started: startAgent,
   agent_request: addCall,
   agent_reply: (conversation, event) => finishCall(conversation, event, activityEntry(event)),
-  agent_exited: agentExited,
+  agent_exited: exitAgent,
   progress_noted: (conversation, event) =>
     append(conversation, activityEntry(event), event.agent_id),
   task_gave_up: (conversation, event) => append(conversation, activityEntry(event), event.agent_id),
@@ -547,7 +547,7 @@ export function conversationOf(
     roles: rolesOf(agents),
     tasks: listed(snapshot.tasks),
     steps: listed(snapshot.steps),
-    seating: seatingOf(agents, pinned, NO_SEATING),
+    seating: seatAgents(agents, pinned, NO_SEATING),
     busy: snapshot.busy ?? {},
   };
   const shown = listed(snapshot.transcript).reduce(
@@ -559,7 +559,7 @@ export function conversationOf(
   return {
     ...stopped,
     turns: turnsRunning(stopped.turns, midTurnAgents(snapshot), now),
-    seating: seatingOf(agents, pinned, stopped.seating),
+    seating: seatAgents(agents, pinned, stopped.seating),
   };
 }
 

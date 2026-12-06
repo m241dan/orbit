@@ -3,7 +3,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
-import { collapseOf } from "../view/browsing";
+import { findCollapse } from "../view/browsing";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -11,7 +11,7 @@ import { startLink } from "./connect";
 // conversation's timeline lays out.
 vi.mock("../view/browsing", async (importActual) => {
   const actual = await importActual<typeof import("../view/browsing")>();
-  return { ...actual, collapseOf: vi.fn(actual.collapseOf) };
+  return { ...actual, findCollapse: vi.fn(actual.findCollapse) };
 });
 
 type Socket = () => FakeSocket;
@@ -203,13 +203,13 @@ test("on the architect's tab the prompt talks to the architect", () => {
 test("typing in the prompt leaves the conversation's timeline as it was", () => {
   const socket = viewing({}, {}, said("one"), said("two"));
   type("h");
-  vi.mocked(collapseOf).mockClear();
+  vi.mocked(findCollapse).mockClear();
 
   type("hello");
 
-  expect(collapseOf).not.toHaveBeenCalled();
+  expect(findCollapse).not.toHaveBeenCalled();
   receive(socket, said("three"));
-  expect(collapseOf).toHaveBeenCalledTimes(3);
+  expect(findCollapse).toHaveBeenCalledTimes(3);
 });
 
 test("on All the prompt talks to the planner", () => {

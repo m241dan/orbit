@@ -8,7 +8,7 @@ import type { Binding } from "./bindings";
  * `tab` and `shift+tab` show the next tab and the one before, `alt+t` the next conversational
  * role's, and `t` hides agents' thinking, or shows it again.
  */
-export function tabKeys(state: AppState, dispatch: (event: AppEvent) => void): Binding[] {
+export function bindTabKeys(state: AppState, dispatch: (event: AppEvent) => void): Binding[] {
   if (isPicking(state) || state.place.workspace === null) {
     return [];
   }

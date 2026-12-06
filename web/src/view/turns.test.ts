@@ -2,14 +2,14 @@
 
 import type { AgentExited, TurnFinished } from "../protocol";
 import {
-  agentExited,
-  agentStarted,
+  exitAgent,
+  finishTurn,
   NO_TURNS,
+  startAgent,
+  startTurn,
   type Turns,
-  turnFinished,
   turnKey,
   turnOutput,
-  turnStarted,
 } from "./turns";
 
 function ended(agent: string | null, turn = "t"): TurnFinished {
@@ -19,23 +19,23 @@ function ended(agent: string | null, turn = "t"): TurnFinished {
 const exited: AgentExited = { type: "agent_exited", agent_id: "a", reason: "killed" };
 
 test("a turn ending on a message after a tool call has it as its final answer", () => {
-  const started = turnStarted(NO_TURNS, "a", "t", 1000);
+  const started = startTurn(NO_TURNS, "a", "t", 1000);
   const turns = ([4, "tool", 6] as const).reduce<Turns>(
     (shown, step) => turnOutput(shown, "a", "t", step),
     started,
   );
 
-  expect(turnFinished(turns, ended("a"), 4000)[1]).toEqual({ answer: [6], elapsed: 3 });
+  expect(finishTurn(turns, ended("a"), 4000)[1]).toEqual({ answer: [6], elapsed: 3 });
 });
 
 test("a turn not seen starting has no elapsed time", () => {
-  expect(turnFinished(NO_TURNS, ended("a"), 4000)[1]).toEqual({ answer: [], elapsed: null });
+  expect(finishTurn(NO_TURNS, ended("a"), 4000)[1]).toEqual({ answer: [], elapsed: null });
 });
 
 test("a finished turn is forgotten, and its rule drawn for its agent", () => {
-  const turns = turnOutput(turnStarted(NO_TURNS, "a", "t", 1000), "a", "t", 1);
+  const turns = turnOutput(startTurn(NO_TURNS, "a", "t", 1000), "a", "t", 1);
 
-  expect(turnFinished(turns, ended("a"), 3000)[0]).toEqual({
+  expect(finishTurn(turns, ended("a"), 3000)[0]).toEqual({
     steps: {},
     started: {},
     agentSince: { a: 1000 },
@@ -44,33 +44,33 @@ test("a finished turn is forgotten, and its rule drawn for its agent", () => {
 });
 
 test("the planner's finished turn draws no rule to replace", () => {
-  const turns = turnStarted(NO_TURNS, null, "t", 1000);
+  const turns = startTurn(NO_TURNS, null, "t", 1000);
 
-  expect(turnFinished(turns, ended(null), 3000)).toEqual([NO_TURNS, { answer: [], elapsed: 2 }]);
+  expect(finishTurn(turns, ended(null), 3000)).toEqual([NO_TURNS, { answer: [], elapsed: 2 }]);
 });
 
 test("an agent starting a turn clears its drawn rule", () => {
-  const [finished] = turnFinished(turnStarted(NO_TURNS, "a", "t", 1000), ended("a"), 2000);
-  const turns = turnStarted(finished, "a", "u", 5000);
+  const [finished] = finishTurn(startTurn(NO_TURNS, "a", "t", 1000), ended("a"), 2000);
+  const turns = startTurn(finished, "a", "u", 5000);
 
   expect(turns.drawn).toEqual({});
   expect(turns.agentSince).toEqual({ a: 5000 });
 });
 
 test("an exit after a turn ended replaces that turn's rule, and leaves nothing of its agent", () => {
-  const [turns] = turnFinished(turnStarted(NO_TURNS, "a", "t", 1000), ended("a"), 3000);
+  const [turns] = finishTurn(startTurn(NO_TURNS, "a", "t", 1000), ended("a"), 3000);
 
-  expect(agentExited(turns, exited, 10_000)).toEqual([
+  expect(exitAgent(turns, exited, 10_000)).toEqual([
     NO_TURNS,
     { answers: [], drawn: { turn: ended("a"), elapsed: 2 }, elapsed: 9 },
   ]);
 });
 
 test("an exit with no drawn rule is timed from the agent's start, or not at all", () => {
-  const turns = agentStarted(NO_TURNS, "a", 2000);
+  const turns = startAgent(NO_TURNS, "a", 2000);
 
-  expect(agentExited(turns, exited, 7000)[1]).toEqual({ answers: [], drawn: null, elapsed: 5 });
-  expect(agentExited(NO_TURNS, exited, 7000)[1].elapsed).toBeNull();
+  expect(exitAgent(turns, exited, 7000)[1]).toEqual({ answers: [], drawn: null, elapsed: 5 });
+  expect(exitAgent(NO_TURNS, exited, 7000)[1].elapsed).toBeNull();
 });
 
 test("an exit mid-turn gives the final answers of only its agent's open turns", () => {
@@ -82,9 +82,9 @@ test("an exit mid-turn gives the final answers of only its agent's open turns", 
   ] as const;
   const turns = outputs.reduce<Turns>(
     (shown, [agent, turn, step]) => turnOutput(shown, agent, turn, step),
-    turnStarted(NO_TURNS, "b", "t", 2000),
+    startTurn(NO_TURNS, "b", "t", 2000),
   );
-  const [after, exit] = agentExited(turns, exited, 7000);
+  const [after, exit] = exitAgent(turns, exited, 7000);
 
   expect(exit.answers).toEqual([
     ["t", [1]],
