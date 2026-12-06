@@ -190,10 +190,7 @@ test.each<[string, AppState]>([
   ],
   ["off the live page", { ...VIEWING, page: "disconnected" }],
   ["while the why modal shows", { ...VIEWING, why: { id: "1", task: { prompt: "go" } } }],
-  [
-    "while the task editor is open",
-    { ...VIEWING, editor: openTaskEditor(1, null, null, undefined) },
-  ],
+  ["while the task editor is open", { ...VIEWING, editor: openTaskEditor(1, null, null, null) }],
   ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
 ])("nothing is bound or offered %s", (_, state) => {
   const { run } = control();

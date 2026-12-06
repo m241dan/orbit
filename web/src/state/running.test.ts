@@ -79,10 +79,7 @@ test.each<[string, AppState]>([
   ["while asking whether to keep trying", { ...VIEWING, asking: "lost" }],
   ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
   ["while the why modal shows", { ...VIEWING, why: { id: "1", task: { prompt: "go" } } }],
-  [
-    "while the task editor is open",
-    { ...VIEWING, editor: openTaskEditor(1, null, null, undefined) },
-  ],
+  ["while the task editor is open", { ...VIEWING, editor: openTaskEditor(1, null, null, null) }],
 ])("no action is bound or offered %s", (_, state) => {
   expect(findBoundActions(state).size).toBe(0);
   expect(findOfferedActions(state).size).toBe(0);

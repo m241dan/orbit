@@ -103,7 +103,7 @@ test("while a settings picker is open, only its keys are bound", () => {
 });
 
 test("while the task editor is open, only its keys are bound", () => {
-  const editor = openTaskEditor(1, null, null, undefined);
+  const editor = openTaskEditor(1, null, null, null);
   expect(keysIn({ ...VIEWING, editor })).toEqual([["editor"]]);
 });
 

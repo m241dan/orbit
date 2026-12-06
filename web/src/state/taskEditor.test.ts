@@ -153,7 +153,7 @@ test("a running task or a review orbit queued isn't edited, the list saying why"
 });
 
 test("a task with no role, settings or skills edits as the coder's defaults", () => {
-  const editor = openTaskEditor(3, "1", { prompt: "Go" }, undefined);
+  const editor = openTaskEditor(3, "1", { prompt: "Go" }, null);
   expect(editor).toMatchObject({ role: "coder", skills: "", title: "Go", body: "" });
   expect(editor.settings).toEqual({
     model: null,
@@ -337,6 +337,6 @@ test("saving a task that started running meanwhile is refused as edits.py refuse
 });
 
 test("saving a task that left the list sends it, for the backend to refuse", () => {
-  const editor = openTaskEditor(1, "99", { prompt: "Gone" }, undefined);
+  const editor = openTaskEditor(1, "99", { prompt: "Gone" }, null);
   expect(decideSave(editor, []).kind).toBe("send");
 });

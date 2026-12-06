@@ -71,10 +71,10 @@ export function openTaskEditor(
   opening: number,
   taskId: string | null,
   task: TaskSpec | null,
-  settings: Settings | undefined,
+  settings: Settings | null,
 ): TaskEditor {
   if (task === null) {
-    return startEditor(opening, taskId, { prompt: "" }, startNewSettings(settings));
+    return startEditor(opening, taskId, { prompt: "" }, startNewSettings(settings ?? undefined));
   }
   return startEditor(opening, taskId, task, readSettings(task.settings));
 }

@@ -1422,14 +1422,6 @@ function openWhy(state: AppState): AppState {
 }
 
 /**
- * The settings a new task in `state` starts from: those of the conversational role the prompt
- * talks to, else the planner's, if any were reported.
- */
-function findNewTaskSettings(state: AppState): Settings | undefined {
-  return state.roleSettings[findPromptSeat(state).name] ?? state.roleSettings[PLANNER];
-}
-
-/**
  * `state` with the task editor open on the task `taskId`, or a new one for `null`, its note under
  * the task list cleared; or the task list saying why the task can't be edited, as the backend
  * would refuse it; the very same for a task not listed.
@@ -1455,7 +1447,8 @@ function openEditor(state: AppState, taskId: string | null): AppState {
  */
 function showEditor(state: AppState, taskId: string | null, task: TaskSpec | null): AppState {
   const openings = state.openings + 1;
-  const editor = openTaskEditor(openings, taskId, task, findNewTaskSettings(state));
+  const settings = findRoleSettings(state, findPromptSeat(state).name);
+  const editor = openTaskEditor(openings, taskId, task, settings);
   return { ...state, editor, openings, taskList: noteTaskList(state.taskList, null) };
 }
 

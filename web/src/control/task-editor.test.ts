@@ -22,7 +22,7 @@ function control(): { editing: TaskEditing; events: AppEvent[]; sent: Sent[] } {
 
 /** The app with a new task's editor open, its title holding `title`. */
 function editing(title: string): AppState {
-  return { ...INITIAL_STATE, editor: { ...openTaskEditor(4, null, null, undefined), title } };
+  return { ...INITIAL_STATE, editor: { ...openTaskEditor(4, null, null, null), title } };
 }
 
 test("typing and picking tell the state", () => {

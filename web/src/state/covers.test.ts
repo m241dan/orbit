@@ -18,7 +18,7 @@ test.each<[string, AppState, Cover]>([
   ["while the why modal shows", { ...LIVE, why: { id: "1", task: { prompt: "go" } } }, "why"],
   [
     "while the task editor is open",
-    { ...LIVE, editor: openTaskEditor(1, null, null, undefined) },
+    { ...LIVE, editor: openTaskEditor(1, null, null, null) },
     "editor",
   ],
 ])("the page is covered %s", (_, state, cover) => {
@@ -47,7 +47,7 @@ test.each<[string, AppState, Cover]>([
     {
       ...LIVE,
       why: { id: "1", task: { prompt: "go" } },
-      editor: openTaskEditor(1, null, null, undefined),
+      editor: openTaskEditor(1, null, null, null),
     },
     "why",
   ],
