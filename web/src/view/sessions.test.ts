@@ -1,6 +1,6 @@
 /** What the session picker lists, what its rows say, and what picking one sends. */
 
-import type { SessionSummary } from "../protocol";
+import type { Activity, SessionSummary } from "../protocol";
 import {
   activityWords,
   canOpen,
@@ -297,6 +297,22 @@ test("a session waiting for a coder says its place in line, after what else runs
     "running the planner and waiting for a coder: 2nd in line",
   );
   expect(stateWords([planner, task])).toBe("running the planner and a task");
+});
+
+test.each<[string, Activity]>([
+  [
+    "running the planner and waiting for checks: next in line",
+    { kind: "waiting_for_checks", position: 1 },
+  ],
+  [
+    "running the planner and waiting for memory: 1.2 GB free, needs 2 GB",
+    { kind: "waiting_for_memory", free_bytes: 1_200_000_000, needed_bytes: 2e9 },
+  ],
+])("a session says %j while its task run waits, after what else runs", (words, wait) => {
+  const planner = { kind: "planner" as const };
+  const task = { kind: "task_run" as const, task_id: "t1" };
+
+  expect(stateWords([planner, task, wait])).toBe(words);
 });
 
 test("each kind of work is named, tasks unnumbered, and none is work", () => {
