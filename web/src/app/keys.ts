@@ -4,6 +4,7 @@
  */
 
 import type { Binding } from "../control/bindings";
+import { worksWhileTyping } from "../view/footer";
 
 /** The TUI's names of the keys whose `KeyboardEvent.key` names them otherwise. */
 const KEY_NAMES: Readonly<Record<string, string>> = {
@@ -85,8 +86,7 @@ export function findBinding(
   name: string,
   typing: boolean,
 ): Binding | null {
-  const usable = (binding: Binding) =>
-    binding.key === name && (!typing || binding.whileTyping === true);
+  const usable = (binding: Binding) => binding.key === name && worksWhileTyping(binding, typing);
   return layers.flat().find(usable) ?? null;
 }
 

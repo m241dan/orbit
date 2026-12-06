@@ -1,6 +1,6 @@
 /** The footer's keys, picked from the bindings in force. */
 
-import { footerKeys } from "./footer";
+import { footerKeys, worksWhileTyping } from "./footer";
 
 const run = () => undefined;
 
@@ -61,4 +61,15 @@ test("while typing, a key the window binds only outside an input leaves the app'
   const app = [{ key: "esc", run, whileTyping: true, description: "Stop typing" }];
 
   expect(footerKeys([window, app], true)).toEqual([{ key: "esc", description: "Stop typing" }]);
+});
+
+test.each([
+  ["no whileTyping", {}, false, true],
+  ["whileTyping false", { whileTyping: false }, false, true],
+  ["whileTyping true", { whileTyping: true }, false, true],
+  ["no whileTyping", {}, true, false],
+  ["whileTyping false", { whileTyping: false }, true, false],
+  ["whileTyping true", { whileTyping: true }, true, true],
+])("a binding with %s, while typing is %s, runs: %s", (_case, extra, typing, works) => {
+  expect(worksWhileTyping({ key: "enter", ...extra }, typing)).toBe(works);
 });

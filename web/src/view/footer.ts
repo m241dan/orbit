@@ -16,13 +16,18 @@ export interface BoundKey {
   readonly whileTyping?: boolean;
 }
 
+/** Whether `binding` runs: any binding does, but while `typing`, only one that works in an input. */
+export function worksWhileTyping(binding: BoundKey, typing: boolean): boolean {
+  return !typing || binding.whileTyping === true;
+}
+
 /**
  * The keys the footer shows of `layers`, the selected window's first, then the app's: the
  * described bindings among those that run, the first of each key, and the first of each
  * description, in order; while `typing`, only those that work in an input run.
  */
 export function footerKeys(layers: readonly (readonly BoundKey[])[], typing: boolean): FooterKey[] {
-  const bindings = layers.flat().filter((binding) => !typing || binding.whileTyping === true);
+  const bindings = layers.flat().filter((binding) => worksWhileTyping(binding, typing));
   const running = firsts(bindings, (binding) => binding.key);
   const described = running.flatMap(({ key, description }) =>
     description === undefined ? [] : [{ key, description }],

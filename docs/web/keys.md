@@ -92,6 +92,7 @@ Each key pressed is named as the TUI names it: `j`, `J`, `enter`, `esc`, `tab`, 
 `up`, `ctrl+p`, `alt+w`. A key held with `ctrl`, `alt` or `meta` is named by where it is on the
 keyboard, not what it types, so `alt+w` is `alt+w` on a Mac too, where it types `∑`. The focused
 window's bindings come first, then the app's; a key pressed while typing in an input, a text area
-or editable text runs only a binding that says it works there. A key a binding takes isn't left to
+or editable text runs only a binding that says it works there, by the same rule the footer
+lists keys by (`worksWhileTyping` in `web/src/view/footer.ts`). A key a binding takes isn't left to
 the browser. A key an input method is composing with, such as the `enter` that confirms a
 Japanese, Chinese or Korean conversion, runs no binding and is left to the input method.
