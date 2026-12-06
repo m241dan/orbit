@@ -56,7 +56,7 @@ export const TaskList = memo(function TaskList({
   const titleId = useId();
   const list = useRef<HTMLOListElement>(null);
   const [menu, setMenu] = useState<string | null>(null);
-  const shown = active ? highlighted : null;
+  const marked = active ? highlighted : null;
   useKeptInView(
     list,
     rows,
@@ -91,13 +91,13 @@ export const TaskList = memo(function TaskList({
           <TaskRowView
             key={row.id}
             {...row}
-            highlighted={row.id === shown}
+            highlighted={row.id === marked}
             menu={menu === row.id}
             onMenu={setMenu}
             actions={actions}
           />
         ))}
-        <NewTaskRow highlighted={NEW_TASK_ROW === shown} />
+        <NewTaskRow highlighted={NEW_TASK_ROW === marked} />
       </ol>
       {note === null ? null : (
         <p className="task-note" role="status">
@@ -170,18 +170,18 @@ function useKeptInView(
   const moved = on === "rows" ? rows : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows changing scroll only a list that follows.
   useLayoutEffect(() => {
-    const shown = list.current as HTMLOListElement;
+    const element = list.current as HTMLOListElement;
     const current = latest.current;
     const index =
       target === NEW_TASK_ROW ? current.length : current.findIndex((row) => row.id === target);
     if (index === -1) {
       return;
     }
-    const items = [...shown.children] as HTMLElement[];
+    const items = [...element.children] as HTMLElement[];
     const lines = items.map((item) => [item.offsetTop, item.offsetHeight] as const);
-    const top = followTop(lines, index, shown.scrollTop, shown.clientHeight);
+    const top = followTop(lines, index, element.scrollTop, element.clientHeight);
     if (top !== null) {
-      shown.scrollTop = top;
+      element.scrollTop = top;
     }
   }, [list, target, on, moved]);
 }

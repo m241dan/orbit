@@ -12,6 +12,9 @@ import { countNoun } from "./workspaces";
 /** Where a task stands, as its `TaskState` has it, pending when it says nothing. */
 export type TaskStatus = NonNullable<TaskState["status"]>;
 
+/** Whether the task list keeps the active task in view by itself, or stays where the user put it. */
+export type Following = "following" | "held";
+
 /** The icon of each status but running, whose row shows the spinner. */
 export const STATUS_ICONS: Readonly<Record<TaskStatus, string>> = {
   draft: "📝",
@@ -350,13 +353,12 @@ export function findActiveTask(tasks: readonly TaskState[]): number | null {
 }
 
 /**
- * The task list's title, which says whether it's `held` from following and the `lane` it's
+ * The task list's title, which says whether it's held from `following` and the `lane` it's
  * narrowed to, if any: `Task list · held · review`.
  */
-export function titleTaskList(held: boolean, lane: string | null): string {
-  return [TASK_LIST_TITLE, ...(held ? [HELD_NOTE] : []), ...(lane === null ? [] : [lane])].join(
-    " · ",
-  );
+export function titleTaskList(following: Following, lane: string | null): string {
+  const notes = [...(following === "held" ? [HELD_NOTE] : []), ...(lane === null ? [] : [lane])];
+  return [TASK_LIST_TITLE, ...notes].join(" · ");
 }
 
 /**

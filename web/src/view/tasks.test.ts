@@ -294,10 +294,10 @@ test("the active task is the topmost running or verifying one", () => {
 });
 
 test("the title says when the list is held and the lane it's narrowed to", () => {
-  expect(titleTaskList(false, null)).toBe("Task list");
-  expect(titleTaskList(true, null)).toBe("Task list · held");
-  expect(titleTaskList(false, "review")).toBe("Task list · review");
-  expect(titleTaskList(true, "review")).toBe("Task list · held · review");
+  expect(titleTaskList("following", null)).toBe("Task list");
+  expect(titleTaskList("held", null)).toBe("Task list · held");
+  expect(titleTaskList("following", "review")).toBe("Task list · review");
+  expect(titleTaskList("held", "review")).toBe("Task list · held · review");
 });
 
 test("the subtitle is empty for a session that has spent nothing", () => {
