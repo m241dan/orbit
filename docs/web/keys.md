@@ -4,6 +4,8 @@ title: The web app's keys
 description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's and the prompt's included, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
+  - web/src/control/bindings.ts
+  - web/src/control/key-layers.ts
   - web/src/control/tab-keys.ts
   - web/src/control/conversation-keys.ts
   - web/src/control/detail-keys.ts
@@ -96,3 +98,11 @@ or editable text runs only a binding that says it works there, by the same rule 
 lists keys by (`worksWhileTyping` in `web/src/view/footer.ts`). A key a binding takes isn't left to
 the browser. A key an input method is composing with, such as the `enter` that confirms a
 Japanese, Chinese or Korean conversion, runs no binding and is left to the input method.
+
+Which keys are live, and in what order, is `keyLayers` in `web/src/control/key-layers.ts`: none
+off the live page or while a modal asks about the link; with the session picker open, only its
+keys, then the app's; otherwise the workspace picker's, the detail pane's, the conversation's, the
+prompt's, the tabs', moving between windows, then the app's. Naming a key (`keyName`), whether
+focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
+`web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them
+on the page's `keydown`.

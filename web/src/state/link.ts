@@ -1,5 +1,5 @@
 import type { LinkState } from "../link/state";
-import type { Asking } from "./app";
+import type { AppEvent, Asking } from "./app";
 
 /** How long the link is down before the user is asked whether to keep trying, in ms. */
 export const LOST_AFTER_MS = 120_000;
@@ -86,4 +86,25 @@ export function linkNotice(link: LinkState | null, asking: Asking): Notice | nul
     return finalNotice(link);
   }
   return asking === "lost" ? lostNotice(link.url) : stoppedNotice(link.url);
+}
+
+/** What the user picking a notice's choice does: keep trying, disconnect, or reconnect. */
+export type ChoiceEvent = Extract<
+  AppEvent,
+  { kind: "keptTrying" | "disconnected" | "reconnected" }
+>;
+
+/**
+ * What the user picking `choice` in a link's notice does: `Keep trying` keeps trying,
+ * `Disconnect` disconnects, and any other choice reconnects.
+ */
+export function chooseEvent(choice: string): ChoiceEvent {
+  switch (choice) {
+    case KEEP_TRYING:
+      return { kind: "keptTrying" };
+    case DISCONNECT:
+      return { kind: "disconnected" };
+    default:
+      return { kind: "reconnected" };
+  }
 }

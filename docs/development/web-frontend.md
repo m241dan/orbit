@@ -41,10 +41,18 @@ The code types are those of the `application` skill (see [Code types](code-types
   (`src/control/detail-keys.ts`, which copies through the `Clipboard` port of
   `src/link/clipboard.ts` and scrolls through the `PaneScroller` port the pane's widget
   implements), which take the desk or the ports they need and a dispatch and
-  return the `Binding`s (`src/control/bindings.ts`) they bind, and the app's own keys and when it
-  watches the control-plane stream (`appKeys` and `isWatching` in `src/control/app-keys.ts`),
-  apart from either picker; the page frame only wires them, and their scenario tests run against
-  a fake link and dispatch without rendering React.
+  return the `Binding`s (`src/control/bindings.ts`, beside the pure rules naming a key pressed,
+  `keyName`, telling whether focus takes typing, `isTyping`, and finding the binding a key runs,
+  `findBinding`) they bind; the conversation's tab keys (`tabKeys` in `src/control/tab-keys.ts`),
+  moving between windows (`windowKeys` in `src/control/window-keys.ts`), and the app's own keys
+  and when it watches the control-plane stream (`appKeys` and `isWatching` in
+  `src/control/app-keys.ts`), apart from either picker; which of those layers are live and in
+  what order (`keyLayers` in `src/control/key-layers.ts`); and where each event received goes,
+  the desk first for a command's outcome, then the state (`receiveEnvelope` in
+  `src/control/received.ts`). What picking a link modal's choice does is the pure `chooseEvent`
+  in `src/state/link.ts`. The page frame only wires them, running the bindings on the page's keys
+  (`pressKey` in `src/app/keys.ts`) and carrying out each choice, and their scenario and table
+  tests run against a fake link and dispatch without rendering React.
 - **External**: the React components in `src/ui/` (with the page frame in `src/app/`), and the
   browser's WebSocket.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.

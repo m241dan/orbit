@@ -10,16 +10,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { appKeys, isWatching } from "../control/app-keys";
-import type { Binding } from "../control/bindings";
+import { isWatching } from "../control/app-keys";
+import { isTyping, type Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
 import { DetailPaneControl } from "../control/detail-keys";
+import { keyLayers } from "../control/key-layers";
 import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
+import { receiveEnvelope } from "../control/received";
 import { SessionPicking, type SessionsShown, showSessions } from "../control/sessions";
-import { tabKeys } from "../control/tab-keys";
-import { windowKeys } from "../control/window-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
 import {
@@ -36,7 +36,7 @@ import {
   tabsOf,
 } from "../state/app";
 import { workingIn } from "../state/conversation";
-import { DISCONNECT, KEEP_TRYING, linkNotice, lostDelay, type Notice } from "../state/link";
+import { chooseEvent, linkNotice, lostDelay, type Notice } from "../state/link";
 import { viewedName } from "../state/place";
 import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
@@ -62,12 +62,9 @@ import {
 } from "../view/sessions";
 import type { ToolCall } from "../view/toolCalls";
 import type { Link } from "./connect";
-import { isTyping, pressKey } from "./keys";
+import { pressKey } from "./keys";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
-
-/** The keys the app binds, the focused window's first; none while a modal asks about the link. */
-type Layers = readonly (readonly Binding[])[];
 
 /**
  * The app, linked to the control plane by a link `startLink` starts, anew on each reconnect,
@@ -97,28 +94,23 @@ export function App({
   useLostTimer(lostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = linkNotice(state.link, state.asking);
-  const live = state.page === "live" && notice === null;
   const controllers = { workspaces, sessions, browsing, detail, prompt };
-  const layers = live ? layersFor(state, dispatch, controllers) : [];
+  const layers = keyLayers(state, dispatch, controllers);
   useKeys(layers);
   const typing = useTyping();
-  const reconnect = () => dispatch({ kind: "reconnected" });
   if (state.page === "disconnected") {
     return (
       <Frame>
-        <DisconnectedPage onReconnect={reconnect} />
+        <DisconnectedPage onReconnect={() => dispatch({ kind: "reconnected" })} />
       </Frame>
     );
   }
   const choose = (choice: string) => {
-    if (choice === KEEP_TRYING) {
-      dispatch({ kind: "keptTrying" });
-    } else if (choice === DISCONNECT) {
+    const event = chooseEvent(choice);
+    if (event.kind === "disconnected") {
       link.current?.close();
-      dispatch({ kind: "disconnected" });
-    } else {
-      reconnect();
     }
+    dispatch(event);
   };
   return (
     <Live
@@ -402,35 +394,13 @@ function OpenDetail({
   );
 }
 
-/** The controllers whose keys the app binds. */
+/** The controllers the app binds keys and works through. */
 interface Controllers {
   readonly workspaces: WorkspacePicking;
   readonly sessions: SessionPicking;
   readonly browsing: ConversationBrowsing;
   readonly detail: DetailPaneControl;
   readonly prompt: PromptControl;
-}
-
-/**
- * The keys bound in `state`: the open picker's, through `controllers`, or else the detail
- * pane's, the conversation's, the prompt's, the tabs', moving between windows, then the app's,
- * told to `dispatch`.
- */
-function layersFor(state: AppState, dispatch: Dispatch, controllers: Controllers): Layers {
-  const app = appKeys(state, dispatch);
-  const shown = showSessions(state);
-  if (shown !== null) {
-    return [controllers.sessions.keys(shown), app];
-  }
-  return [
-    controllers.workspaces.keys(state),
-    controllers.detail.keys(state),
-    controllers.browsing.keys(state),
-    controllers.prompt.keys(state),
-    tabKeys(state, dispatch),
-    windowKeys(state, dispatch),
-    app,
-  ];
 }
 
 /**
@@ -475,19 +445,13 @@ interface Linked {
  * generation passes or the app goes.
  */
 function useLink(startLink: () => Link, generation: number, linked: Linked): void {
-  const { link: current, desk, dispatch, clock } = linked;
+  const { link: current, dispatch } = linked;
   // biome-ignore lint/correctness/useExhaustiveDependencies: each generation starts a new link.
   useEffect(() => {
     const link = startLink();
     current.current = link;
     link.watch((state) => dispatch({ kind: "linkChanged", state }));
-    link.listen((envelope) => {
-      const payload = envelope.payload;
-      if (payload.type === "command_accepted" || payload.type === "command_refused") {
-        desk.answer(payload);
-      }
-      dispatch({ kind: "received", envelope, at: clock.now() });
-    });
+    link.listen((envelope) => receiveEnvelope(linked, envelope));
     return () => link.close();
   }, [startLink, generation]);
 }

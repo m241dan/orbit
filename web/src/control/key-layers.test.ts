@@ -1,0 +1,74 @@
+/** The key layers live in each state, and their order. */
+
+import type { LinkState } from "../link/state";
+import { type AppState, INITIAL_STATE } from "../state/app";
+import { NOWHERE } from "../state/place";
+import type { Binding } from "./bindings";
+import { type KeyControllers, keyLayers } from "./key-layers";
+import { windowKeys } from "./window-keys";
+
+const URL = "wss://cp/";
+
+const VIEWING: AppState = {
+  ...INITIAL_STATE,
+  link: { kind: "connected", url: URL },
+  place: { ...NOWHERE, workspace: "w1", session: "s1" },
+};
+
+const PICKING_SESSIONS: AppState = {
+  ...VIEWING,
+  sessions: {
+    kind: "open",
+    workspace: "w1",
+    startup: false,
+    highlighted: 0,
+    note: null,
+    naming: null,
+  },
+};
+
+/** A controller binding one key, named for it. */
+function marker(name: string) {
+  return { keys: (): readonly Binding[] => [{ key: name, run: () => {} }] };
+}
+
+const CONTROLLERS: KeyControllers = {
+  workspaces: marker("workspaces"),
+  sessions: marker("sessions"),
+  browsing: marker("browsing"),
+  detail: marker("detail"),
+  prompt: marker("prompt"),
+};
+
+/** The keys each layer live in `state` binds, in order. */
+function keysIn(state: AppState): string[][] {
+  return keyLayers(state, () => {}, CONTROLLERS).map((layer) => layer.map(({ key }) => key));
+}
+
+test("without the session picker, the workspaces' keys come first and the app's last", () => {
+  expect(keysIn(VIEWING)).toEqual([
+    ["workspaces"],
+    ["detail"],
+    ["browsing"],
+    ["prompt"],
+    ["tab", "shift+tab", "alt+t", "t"],
+    windowKeys(VIEWING, () => {}).map(({ key }) => key),
+    ["alt+w", "ctrl+p"],
+  ]);
+});
+
+test("with the session picker open, only its keys and the app's are bound", () => {
+  expect(keysIn(PICKING_SESSIONS)).toEqual([["sessions"], ["alt+w", "ctrl+p"]]);
+});
+
+test.each<[string, AppState]>([
+  ["off the live page", { ...VIEWING, page: "disconnected" }],
+  ["while asking whether to keep trying", { ...VIEWING, asking: "lost" }],
+  [
+    "while a link that ended says so",
+    { ...VIEWING, link: { kind: "ended", url: URL, reason: "" } satisfies LinkState },
+  ],
+  ["with the session picker open off the live page", { ...PICKING_SESSIONS, page: "disconnected" }],
+])("no keys are bound %s", (_, state) => {
+  expect(keysIn(state)).toEqual([]);
+});

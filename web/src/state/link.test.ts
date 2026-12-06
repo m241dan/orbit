@@ -2,6 +2,8 @@
 
 import type { LinkState } from "../link/state";
 import {
+  type ChoiceEvent,
+  chooseEvent,
   DISCONNECT,
   KEEP_TRYING,
   LOST_AFTER_MS,
@@ -76,4 +78,13 @@ test("a link up, retrying unasked, or yet to be reported shows no modal", () => 
   expect(linkNotice({ kind: "connected", url: URL }, "nothing")).toBeNull();
   expect(linkNotice({ kind: "reconnecting", url: URL, since: 0 }, "nothing")).toBeNull();
   expect(linkNotice(null, "lost")).toBeNull();
+});
+
+test.each<[string, ChoiceEvent]>([
+  [KEEP_TRYING, { kind: "keptTrying" }],
+  [DISCONNECT, { kind: "disconnected" }],
+  [RECONNECT, { kind: "reconnected" }],
+  ["anything else", { kind: "reconnected" }],
+])("picking %j in a notice is %j", (choice, event) => {
+  expect(chooseEvent(choice)).toEqual(event);
 });

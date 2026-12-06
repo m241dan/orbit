@@ -1,0 +1,53 @@
+/** Which controllers' keys are live, and which comes first when two bind the same key. */
+
+import type { AppEvent, AppState } from "../state/app";
+import { linkNotice } from "../state/link";
+import { appKeys } from "./app-keys";
+import type { Binding, Layers } from "./bindings";
+import { type SessionsShown, showSessions } from "./sessions";
+import { tabKeys } from "./tab-keys";
+import { windowKeys } from "./window-keys";
+
+/** A controller binding keys in the app's state. */
+interface StateKeys {
+  keys(state: AppState): readonly Binding[];
+}
+
+/** The controllers whose keys the app binds. */
+export interface KeyControllers {
+  readonly workspaces: StateKeys;
+  readonly sessions: { keys(shown: SessionsShown): readonly Binding[] };
+  readonly browsing: StateKeys;
+  readonly detail: StateKeys;
+  readonly prompt: StateKeys;
+}
+
+/**
+ * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
+ * about the link; else the open session picker's, through `controllers`, and the app's; else the
+ * workspace picker's, the detail pane's, the conversation's, the prompt's, the tabs', moving
+ * between windows, then the app's.
+ */
+export function keyLayers(
+  state: AppState,
+  dispatch: (event: AppEvent) => void,
+  controllers: KeyControllers,
+): Layers {
+  if (state.page !== "live" || linkNotice(state.link, state.asking) !== null) {
+    return [];
+  }
+  const app = appKeys(state, dispatch);
+  const shown = showSessions(state);
+  if (shown !== null) {
+    return [controllers.sessions.keys(shown), app];
+  }
+  return [
+    controllers.workspaces.keys(state),
+    controllers.detail.keys(state),
+    controllers.browsing.keys(state),
+    controllers.prompt.keys(state),
+    tabKeys(state, dispatch),
+    windowKeys(state, dispatch),
+    app,
+  ];
+}

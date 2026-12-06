@@ -8,6 +8,7 @@ covers:
   - web/src/ui/*.tsx
   - web/src/app/*.ts
   - web/src/app/*.tsx
+  - web/src/control/received.ts
   - web/src/main.tsx
 ---
 
@@ -98,7 +99,11 @@ after a wait, a `LinkState` to report, events to pass on, a socket to open or cl
 and the watchers, and carries out what those functions return. `backoff.ts`
 computes the waits, `ids.ts` makes command ids, `wire.ts` reads events and writes commands, `clock.ts` is the clock and timers
 port, and `closes.ts` mirrors `orbit.web.closes`' codes, held equal by `tests/test_web_closes.py`.
-The app's state is a pure reducer of events in `web/src/state/`, and its wording too;
-`web/src/app/App.tsx` wires the link to the React components in `web/src/ui/`, and
+The app's state is a pure reducer of events in `web/src/state/`, and its wording too, with what
+picking each modal choice does in `chooseEvent` (`web/src/state/link.ts`): `Keep trying` keeps
+trying, `Disconnect` disconnects, closing the link, and any other choice reconnects. Each event
+received goes through `receiveEnvelope` (`web/src/control/received.ts`), which tells the
+`CommandDesk` the outcome a `CommandAccepted` or `CommandRefused` carries before the reducer sees
+the envelope. `web/src/app/App.tsx` wires the link to the React components in `web/src/ui/`, and
 `web/src/main.tsx` builds the real adapters. Tests drive the link with the fakes in
 `web/src/testing/`: sockets, a clock and timers moved by hand.
