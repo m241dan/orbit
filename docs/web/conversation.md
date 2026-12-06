@@ -123,6 +123,10 @@ the Snapshots that replaced it (its `generation`), and the window is keyed by th
 Snapshot follows the latest output again and shows its long prompts collapsed, whatever was
 scrolled or expanded before. Live events keep both.
 
+A live event re-renders only the entries it changed: entries keep their identity as the
+conversation grows, and an entry is drawn again, its markdown parsed and highlighted again, only
+when it is replaced, as when its turn ends and it brightens, or its label row changes.
+
 ## Where it differs from the TUI
 
 - Links are real links, opening in a new tab, rather than `text (url)`.

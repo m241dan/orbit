@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import { browserClock, type Clock } from "../link/clock";
 import type { Entry } from "../state/conversation";
 import { isAtBottom } from "../view/following";
@@ -43,7 +43,7 @@ export function Conversation({
     const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
     following.current = isAtBottom(scrollTop, clientHeight, scrollHeight);
   };
-  const headings = speakerLabels(entries);
+  const headings = useMemo(() => speakerLabels(entries), [entries]);
   return (
     <section className="conversation" aria-labelledby={titleId}>
       <h2 id={titleId}>{conversationTitle(name, readOnly)}</h2>

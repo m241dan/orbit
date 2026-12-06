@@ -45,6 +45,10 @@ function Image({ alt }: ComponentProps<"img">) {
 
 const COMPONENTS: Components = { a: Link, img: Image };
 
+// Module constants, so each render hands react-markdown the same plugins.
+const REMARK_PLUGINS = [remarkGfm, remarkHtmlAsText];
+const REHYPE_PLUGINS = [rehypeHighlight];
+
 /**
  * `text` rendered as markdown: GitHub's tables and the like, highlighted code, safe links, and
  * images as their alt text.
@@ -53,8 +57,8 @@ export function Markdown({ text }: { readonly text: string }) {
   return (
     <div className="markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkHtmlAsText]}
-        rehypePlugins={[rehypeHighlight]}
+        remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={REHYPE_PLUGINS}
         components={COMPONENTS}
       >
         {text}

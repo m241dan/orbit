@@ -4,6 +4,18 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { Entry } from "../state/conversation";
 import type { EntryKind } from "../view/transcript";
 import { Conversation } from "./Conversation";
+import { Markdown } from "./Markdown";
+
+// Markdown as it is, wrapped in a spy so tests can count which texts each render parsed.
+vi.mock("./Markdown", async (importActual) => {
+  const actual = await importActual<typeof import("./Markdown")>();
+  return { Markdown: vi.fn(actual.Markdown) };
+});
+
+/** The texts `Markdown` rendered since the spy was last cleared, in order. */
+function markdownRendered(): string[] {
+  return vi.mocked(Markdown).mock.calls.map(([props]) => props.text);
+}
 
 /** An entry of `kind` showing `text`, under `id`, with `fields` set. */
 function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry> = {}): Entry {
@@ -167,4 +179,33 @@ test("it follows the latest output unless scrolled up, and again once back at th
   sized(list, 100, 1200);
   more(entry(2, "assistant", "two"), entry(3, "assistant", "three"), entry(4, "assistant", "four"));
   expect(list.scrollTop).toBe(1200);
+});
+
+test("appending an entry renders only the new entry, not those already shown", () => {
+  const first = entry(1, "assistant", "one");
+  const second = entry(2, "assistant", "two");
+  const view = shown(first, second);
+  vi.mocked(Markdown).mockClear();
+
+  view.rerender(
+    <Conversation name="today" entries={[first, second, entry(3, "assistant", "three")]} />,
+  );
+
+  expect(markdownRendered()).toEqual(["three"]);
+  expect(items()).toHaveLength(3);
+});
+
+test("an entry replaced when its turn ends renders again, bright", () => {
+  const first = entry(1, "assistant", "one");
+  const thinking = entry(2, "assistant", "hmm", { turn: "t1" });
+  const view = shown(first, thinking);
+  vi.mocked(Markdown).mockClear();
+
+  view.rerender(<Conversation name="today" entries={[first, { ...thinking, turn: null }]} />);
+
+  expect(markdownRendered()).toEqual(["hmm"]);
+  expect(items().map((item) => item.className)).toEqual([
+    "entry entry-assistant",
+    "entry entry-assistant",
+  ]);
 });

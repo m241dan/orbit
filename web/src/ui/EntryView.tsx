@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { Entry } from "../state/conversation";
 import { collapsedLabel, entryBody, PROMPT_MARKER, startsCollapsed } from "../view/transcript";
 import { Markdown } from "./Markdown";
@@ -6,9 +6,10 @@ import { Spinner } from "./Spinner";
 
 /**
  * `entry`, headed by the label row `heading` if it has one, coloured by its kind and dim while
- * its agent thinks out loud.
+ * its agent thinks out loud. It renders again only when `entry` is a new object or `heading`
+ * changes, so a live event re-renders only the entries it changed.
  */
-export function EntryView({
+export const EntryView = memo(function EntryView({
   entry,
   heading,
 }: {
@@ -22,7 +23,7 @@ export function EntryView({
       <Body entry={entry} />
     </li>
   );
-}
+});
 
 /** What `entry` draws below its label row: a prompt, markdown, a rule, or its plain text. */
 function Body({ entry }: { readonly entry: Entry }) {
