@@ -25,6 +25,7 @@ import { SettingsControl } from "../control/settings-keys";
 import { SpendingControl } from "../control/spending-keys";
 import { TaskEditing } from "../control/task-editor";
 import { TaskListControl } from "../control/task-keys";
+import { TriggerControl } from "../control/trigger-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
 import {
@@ -54,6 +55,7 @@ import { workingIn } from "../state/conversation";
 import { chooseEvent, computeLostDelay, findLinkNotice, type Notice } from "../state/link";
 import { viewedName } from "../state/place";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
+import { isFiring, listManualTriggers } from "../state/triggers";
 import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
@@ -69,6 +71,7 @@ import { StatusLine } from "../ui/StatusLine";
 import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
 import { Toolbar } from "../ui/Toolbar";
+import { TriggerMenu } from "../ui/TriggerMenu";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
@@ -121,6 +124,7 @@ export function App({
   const [run] = useState(() => new RunControl({ desk, dispatch }));
   const [spending] = useState(() => new SpendingControl({ dispatch }));
   const [settings] = useState(() => new SettingsControl({ desk, dispatch }));
+  const [triggers] = useState(() => new TriggerControl({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
@@ -136,6 +140,7 @@ export function App({
     run,
     spending,
     settings,
+    triggers,
   };
   const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
@@ -393,8 +398,8 @@ function Window({
 }
 
 /**
- * The sidebar on the right, holding the toolbar running and stopping through `controllers`, the
- * task list of the session viewed in `state`, then its panels, a running step timed by `clock`.
+ * The sidebar on the right, holding the toolbar running, stopping and firing triggers through
+ * `controllers`, the task list of the session viewed in `state`, then its panels, a running step timed by `clock`.
  */
 function Sidebar({
   state,
@@ -405,14 +410,20 @@ function Sidebar({
   readonly clock: Clock;
   readonly controllers: Controllers;
 }) {
-  const { run, tasks } = controllers;
+  const { run, tasks, triggers } = controllers;
   return (
     <aside className="sidebar" aria-label="Sidebar">
       <Toolbar
         actions={TOOLBAR_KEYS}
         offered={run.offers(state)}
         onAct={(action) => run.act(state, action)}
-      />
+      >
+        <TriggerMenu
+          triggers={listManualTriggers(state)}
+          enabled={isFiring(state)}
+          onFire={(trigger) => triggers.fire(state, trigger)}
+        />
+      </Toolbar>
       <TaskListBox state={state} tasks={tasks} />
       <PanelsBox state={state} clock={clock} spending={controllers.spending} />
     </aside>
@@ -676,6 +687,7 @@ interface Controllers {
   readonly run: RunControl;
   readonly spending: SpendingControl;
   readonly settings: SettingsControl;
+  readonly triggers: TriggerControl;
 }
 
 /**

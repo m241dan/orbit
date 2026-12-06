@@ -44,6 +44,7 @@ const CONTROLLERS: KeyControllers = {
   run: { ...marker("run"), confirmKeys: () => [{ key: "confirm", run: () => {} }] },
   spending: { ...marker("spending"), openKeys: () => [{ key: "breakdown", run: () => {} }] },
   settings: { ...marker("settings"), openKeys: () => [{ key: "picker", run: () => {} }] },
+  triggers: marker("triggers"),
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -62,6 +63,7 @@ test("without the session picker, the workspaces' keys come first and the app's 
     ["spending"],
     bindWindowKeys(VIEWING, () => {}).map(({ key }) => key),
     ["run"],
+    ["triggers"],
     ["settings"],
     ["alt+w", "ctrl+p", "ctrl+b"],
   ]);

@@ -61,7 +61,15 @@ export async function openApp(page: Page, served: Served): Promise<ControlPlane>
  * from the workspace picker and the session picker.
  */
 export async function viewSession(page: Page, ...transcript: Payload[]): Promise<ControlPlane> {
-  const plane = await openApp(page, servedWith(...transcript));
+  return viewServed(page, servedWith(...transcript));
+}
+
+/**
+ * The page on the session `auth rework` of `orbit`, the control plane serving `served`, picked by
+ * keys from the workspace picker and the session picker.
+ */
+export async function viewServed(page: Page, served: Served): Promise<ControlPlane> {
+  const plane = await openApp(page, served);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Sessions" })).toBeVisible();
   await page.keyboard.press("Enter");

@@ -28,7 +28,8 @@
   the merge holds with the work waiting to merge.
 - [Running, stopping and resetting from the web app](running.md): `ctrl+r`, `ctrl+s`, `ctrl+x`,
   `alt+n` and `ctrl+f`, the toolbar above the sidebar, the `y`/`n` confirms before resetting a
-  role and releasing the merge hold, and where a refusal shows.
+  role and releasing the merge hold, firing triggers with `ctrl+g`, `ctrl+d`, `ctrl+u`, `ctrl+a`
+  or the toolbar's Triggers menu, and where a refusal shows.
 - [The web app's settings](settings.md): the settings line under the prompt, and the model, tool
   access, effort and depth pickers `ctrl+o`, `ctrl+l`, `ctrl+y`, `ctrl+e` or a click on the line
   open, sending `UpdateSettings` or `SetPlannerDepth`.

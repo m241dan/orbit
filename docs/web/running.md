@@ -1,12 +1,15 @@
 ---
 type: concept
 title: Running, stopping and resetting from the web app
-description: The web app's ctrl+r, ctrl+s, ctrl+x, alt+n and ctrl+f, and the toolbar above the sidebar, running the tasks, stopping the run or a role's turn, resetting a conversational role and releasing the merge hold, the y/n confirms before the last two, and where a refusal shows.
+description: The web app's ctrl+r, ctrl+s, ctrl+x, alt+n and ctrl+f, and the toolbar above the sidebar, running the tasks, stopping the run or a role's turn, resetting a conversational role and releasing the merge hold, the y/n confirms before the last two, firing triggers with ctrl+g, ctrl+d, ctrl+u, ctrl+a or the Triggers menu, and where a refusal shows.
 covers:
   - web/src/control/run-keys.ts
+  - web/src/control/trigger-keys.ts
   - web/src/state/running.ts
+  - web/src/state/triggers.ts
   - web/src/view/confirm.ts
   - web/src/ui/Toolbar.tsx
+  - web/src/ui/TriggerMenu.tsx
 ---
 
 # Running, stopping and resetting from the web app
@@ -49,8 +52,42 @@ fixed, as `stress hasn't passed.` `y` goes ahead; `n` and `esc` cancel, and so d
 the `cancel` button the modal focuses. While a confirm shows, only its keys are bound. The merge
 holds come from the session's `Snapshot` and each `SessionStateChanged` of it.
 
+## Firing triggers
+
+The web app fires triggers by hand as the TUI does (see
+[Firing a trigger by hand](../triggers/commits.md#firing-a-trigger-by-hand)), each key sending
+`FireTrigger` with its trigger's name, while it views a session with no picker, modal or editor
+over it (`web/src/control/trigger-keys.ts`):
+
+| Key | Fires | Does |
+|---|---|---|
+| `ctrl+g` | `super-review` | Ask for a [super review](../reviews/super-reviews.md) of the whole codebase now |
+| `ctrl+d` | `knowledge-review` | Ask for a [knowledge review](../reviews/knowledge-reviews.md) of the docs bundle now |
+| `ctrl+u` | `knowledge-sweep` | Ask for a [knowledge sweep](../reviews/knowledge-sweeps.md) of every concept and plan now |
+| `ctrl+a` | `overview` | Ask for [the project overview](../tasks/project-overview.md) to be updated now, queuing an `overview-writer` task |
+
+Each works while tasks run. A key is bound only while the Catalog lists its trigger (see
+[Trigger tabs](../protocol/trigger-tabs.md)), so it's hidden, and does nothing, while its trigger
+or its roles are disabled; the footer shows each bound key by its trigger's label, as the TUI's
+does (`ctrl+a Update overview`). The page takes these keys, so the browser doesn't find
+(`ctrl+g`), bookmark (`ctrl+d`), view the source (`ctrl+u`) or select the whole page (`ctrl+a`).
+While you're typing in the prompt, `ctrl+g` still fires, but `ctrl+d`, `ctrl+u` and `ctrl+a` are
+left to the box, for their editing meaning.
+
+The toolbar's `Triggers` button opens a menu of every trigger the Catalog lists as `manual`, by its
+label, in the Catalog's order: the four above, and any other the user can fire by hand there.
+Choosing one fires it with `FireTrigger` and closes the menu. The button is disabled while a picker,
+modal or the task editor covers the page, the menu closing with it, and left out while the
+Catalog lists no manual trigger. Which keys bind, and which triggers the menu offers, is decided in
+`web/src/state/triggers.ts` (`findTriggerKeys`, `listManualTriggers`, and `isFiring`, which
+follows the same cover as the run actions).
+
+An accepted `FireTrigger` shows nothing of its own: what it queues or starts shows as its events
+come, as in the TUI.
+
 ## Refusals
 
-A refusal of any of these commands, such as `RunTasks` while nothing is left to run or
-`ResetConversation` while the role answers, shows in the conversation as an error line that's no
+A refusal of any of these commands, such as `RunTasks` while nothing is left to run,
+`ResetConversation` while the role answers, or `FireTrigger` for the overview while the
+`overview-writer` is disabled, shows in the conversation as an error line that's no
 agent's, as the TUI shows it; so does "Not connected" while the link is down.

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers', the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers', the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -13,6 +13,7 @@ covers:
   - web/src/control/task-editor.ts
   - web/src/control/window-keys.ts
   - web/src/control/run-keys.ts
+  - web/src/control/trigger-keys.ts
   - web/src/control/spending-keys.ts
   - web/src/control/settings-keys.ts
   - web/src/view/windows.ts
@@ -37,6 +38,10 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `ctrl+x` | viewing a session, no picker open, not while typing | Stop the turn of the conversational role whose tab is shown, else the planner's |
 | `alt+n` | viewing a session, no picker open, even while typing | Reset that role, after you confirm |
 | `ctrl+f` | viewing a session, merges held, no picker open, even while typing | Release the merge hold, after you confirm |
+| `ctrl+g` | viewing a session, no picker open, even while typing; hidden while the `super-review` trigger or all its roles are disabled | Ask for a super review now (see [Firing triggers](running.md#firing-triggers)) |
+| `ctrl+d` | viewing a session, no picker open, not while typing, where it's left to the prompt; hidden while the `knowledge-review` trigger or the `knowledge-reviewer` is disabled | Ask for a knowledge review now |
+| `ctrl+u` | viewing a session, no picker open, not while typing, where it's left to the prompt; hidden while the `knowledge-sweep` trigger or the `knowledge-reviewer` is disabled | Ask for a knowledge sweep now |
+| `ctrl+a` | viewing a session, no picker open, not while typing, where it's left to the prompt; hidden while the `overview` trigger or the `overview-writer` is disabled | Ask for the project overview to be updated now |
 | `ctrl+o` | viewing a session, no picker open, even while typing | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (see [The web app's settings](settings.md)) |
 | `ctrl+l` | viewing a session, no picker open, even while typing | Pick the workspace level new tasks start with, keeping their web access, kept with that role |
 | `ctrl+y` | viewing a session, no picker open, not while typing | Pick that role's effort; while typing, it's left to the prompt |
@@ -153,8 +158,8 @@ Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/k
 off the live page or while a modal asks about the link; with the session picker open, only its keys, then the app's; while a confirm shows, only its
 keys; while the modal saying why a task ended shows, only its keys, while the
 task editor is open, only its keys, while the usage breakdown shows, only its keys, and while a settings picker is open, only its keys; otherwise the workspace picker's,
-the detail pane's, the conversation's, the task list's, the prompt's, the tabs', `u`, moving between windows, running and stopping, the settings pickers', then the app's. What covers the page, and which cover wins, is
-`findCover` in `web/src/state/app.ts`, which the run actions also follow. Naming a key (`nameKey`), whether
+the detail pane's, the conversation's, the task list's, the prompt's, the tabs', `u`, moving between windows, running and stopping, firing triggers, the settings pickers', then the app's. What covers the page, and which cover wins, is
+`findCover` in `web/src/state/app.ts`, which the run actions and the triggers also follow. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them
 on the page's `keydown`.

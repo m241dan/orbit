@@ -24,6 +24,7 @@ export interface KeyControllers {
   readonly run: StateKeys & { confirmKeys(state: AppState): readonly Binding[] };
   readonly spending: StateKeys & { openKeys(): readonly Binding[] };
   readonly settings: StateKeys & { openKeys(state: AppState): readonly Binding[] };
+  readonly triggers: StateKeys;
 }
 
 /**
@@ -33,7 +34,7 @@ export interface KeyControllers {
  * a settings picker's while one is open; else the open session picker's, through `controllers`,
  * and the app's; else the workspace picker's, the detail pane's, the conversation's, the task
  * list's, the prompt's, the tabs', the breakdown's, moving between windows, running and stopping,
- * the settings pickers', then the app's.
+ * firing triggers, the settings pickers', then the app's.
  */
 export function listKeyLayers(
   state: AppState,
@@ -59,6 +60,7 @@ export function listKeyLayers(
     controllers.spending.keys(state),
     bindWindowKeys(state, dispatch),
     controllers.run.keys(state),
+    controllers.triggers.keys(state),
     controllers.settings.keys(state),
     app,
   ];

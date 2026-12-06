@@ -7,22 +7,27 @@ function trigger(name: string, roles: string[], tab: string | null = null): Trig
   return { name, label: name, manual: false, roles, tab };
 }
 
+/** The built-in trigger `name`, labelled `label`, which the user fires by hand, as `trigger` says. */
+function manual(name: string, label: string, roles: string[], tab: string): TriggerEntry {
+  return { ...trigger(name, roles, tab), label, manual: true };
+}
+
 const SUPER_LENSES = ["style-reviewer", "drift-reviewer", "scaling-reviewer"];
 
-/** The shipped triggers, in their order. */
+/** The shipped triggers, in their order, the four the user fires by hand labelled as the Catalog labels them. */
 export const SHIPPED_TRIGGERS: readonly TriggerEntry[] = [
   ...["fit", "bugs", "tests", "logic", "security", "performance"].map((lens) =>
     trigger(`${lens}-review`, [`${lens}-reviewer`], "review"),
   ),
   trigger("merge-pass", ["reviewer"], "review"),
   trigger("super-merge-pass", ["reviewer"], "super-review"),
-  trigger("super-review", SUPER_LENSES, "super-review"),
-  trigger("knowledge-review", ["knowledge-reviewer"], "knowledge-review"),
-  trigger("knowledge-sweep", ["knowledge-reviewer"], "knowledge-review"),
+  manual("super-review", "Super review", SUPER_LENSES, "super-review"),
+  manual("knowledge-review", "Knowledge review", ["knowledge-reviewer"], "knowledge-review"),
+  manual("knowledge-sweep", "Knowledge sweep", ["knowledge-reviewer"], "knowledge-review"),
   trigger("super-fix-review", SUPER_LENSES, "review"),
   trigger("startup-check", []),
   trigger("startup-fix", ["coder"]),
-  trigger("overview", ["overview-writer"], "overview"),
+  manual("overview", "Update overview", ["overview-writer"], "overview"),
 ];
 
 /** A role `name` of a workspace, answering in `lane` if it's `conversational`. */

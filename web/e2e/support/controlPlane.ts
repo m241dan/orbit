@@ -92,6 +92,7 @@ export class ControlPlane {
     edit_task: (envelope) => this.#accepted(envelope),
     accept_task: (envelope) => this.#accepted(envelope),
     remove_task: (envelope) => this.#accepted(envelope),
+    fire_trigger: (envelope) => this.#accepted(envelope),
     update_settings: (envelope) => this.#settled(commandOf(envelope, "update_settings")),
     set_planner_depth: (envelope) => this.#deepened(commandOf(envelope, "set_planner_depth")),
   };
