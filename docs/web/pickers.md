@@ -144,7 +144,7 @@ the session picker's controller, `SessionPicking` in `web/src/control/sessions.t
 `orbit.tui.view.session_picker`, derives what the session picker shows, sends a pick's or a new
 session's commands until one fails to send, and binds the picker's keys; the workspace picker's
 controller, `WorkspacePicking` in `web/src/control/picker.ts`, as
-`orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a workspace does, the keys
+`orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a workspace and highlighting a row clicked or focused do, the keys
 the picker and the app bind, and when to watch the control-plane stream, so the page frame
 (`web/src/app/App.tsx`) only wires the two; and `web/src/ui/WorkspacePicker.tsx` and `web/src/ui/SessionPicker.tsx` lay them out. Commands go
 through the `CommandDesk` (`web/src/control/desk.ts`), as in `orbit.tui.view.commands`: it stamps

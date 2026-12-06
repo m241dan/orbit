@@ -44,9 +44,14 @@ export class WorkspacePicking {
     }
   }
 
+  /** Highlight row `index`, as a click or focus does. */
+  highlight(index: number): void {
+    this.#deps.dispatch({ kind: "pickerHighlighted", index });
+  }
+
   /** Highlight row `index`, as a click or focus does, and pick it. */
   click(state: AppState, index: number): void {
-    this.#deps.dispatch({ kind: "pickerHighlighted", index });
+    this.highlight(index);
     this.pick(state, index);
   }
 

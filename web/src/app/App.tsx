@@ -136,7 +136,7 @@ function Live({
           note={picker.note}
           onWorkspace={state.place.workspace !== null}
           onPick={(index) => workspaces.click(state, index)}
-          onHighlight={(index) => dispatch({ kind: "pickerHighlighted", index })}
+          onHighlight={(index) => workspaces.highlight(index)}
         />
       )}
       {shown === null ? null : <Sessions shown={shown} sessions={sessions} dispatch={dispatch} />}

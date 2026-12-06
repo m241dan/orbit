@@ -63,6 +63,15 @@ test("picking a row past the list does nothing", () => {
   expect(sent).toEqual([]);
 });
 
+test("a focused row takes the highlight and nothing else", () => {
+  const { picking, events, sent } = pickerOver();
+
+  picking.highlight(1);
+
+  expect(events).toEqual([{ kind: "pickerHighlighted", index: 1 }]);
+  expect(sent).toEqual([]);
+});
+
 test("a clicked row takes the highlight and is picked", () => {
   const { picking, events } = pickerOver();
 
