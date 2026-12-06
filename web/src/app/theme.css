@@ -6,6 +6,7 @@
   --accent: #7aa2f7;
   --warning: #e0af68;
   --error: #f7768e;
+  --added: #9ece6a;
   --band: rgb(216 222 233 / 5%);
   --code-background: #1a1b26;
 }
@@ -432,4 +433,78 @@ button:focus {
 .tab[aria-selected="true"] {
   border-bottom-color: var(--accent);
   color: var(--foreground);
+}
+
+/* The detail pane, below the conversation, taking 40% of its height as the TUI's does. */
+.detail {
+  flex: 0 0 40%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--muted);
+  border-top: none;
+  padding: 0 1rem;
+}
+
+/* The pane selected is outlined in the accent colour, and active, more heavily. */
+.detail.selected {
+  border-color: var(--accent);
+}
+
+.detail.active {
+  border: 2px solid var(--accent);
+}
+
+.detail-head {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.detail-head h2 {
+  flex: 1;
+  font-size: 1rem;
+}
+
+.detail-note {
+  color: var(--muted);
+}
+
+.detail-close {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  line-height: 1.4;
+}
+
+.detail-rule {
+  border: none;
+  border-top: 1px solid var(--muted);
+  margin: 0.25rem 0;
+}
+
+.tone-header {
+  font-weight: bold;
+}
+
+.tone-dim {
+  color: var(--muted);
+}
+
+.tone-error,
+.tone-removed {
+  color: var(--error);
+}
+
+.tone-added {
+  color: var(--added);
 }

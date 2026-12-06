@@ -556,6 +556,16 @@ test("a call runs behind its spinner, and its result turns that same entry", () 
   expect(shown.entries[0]?.spinner).toBeNull();
 });
 
+test("a call's entry keeps its call as it stands, for the detail pane; others keep none", () => {
+  const started = live(NO_CONVERSATION, calling("Read", { file_path: "src/x.py" }));
+
+  const shown = live(started, output("one"), said("done"));
+
+  expect(started.entries[0]?.call).toMatchObject({ status: "running", output: "" });
+  expect(shown.entries[0]?.call).toMatchObject({ name: "Read", status: "passed", output: "one" });
+  expect(shown.entries[1]?.call).toBeNull();
+});
+
 test("an agent's call turns its spinner after the agent's label", () => {
   const shown = live(NO_CONVERSATION, calling("Read", { file_path: "a.py" }, "agent-3"));
 

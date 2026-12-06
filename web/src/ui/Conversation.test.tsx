@@ -30,6 +30,7 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
     speaker: null,
     spinner: null,
     action: "toggle",
+    call: null,
     tab: null,
     ...fields,
   };

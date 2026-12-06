@@ -1,6 +1,6 @@
 /** An editing tool's call counts the lines its diff adds and removes, as the TUI counts them. */
 
-import { diffChange, lineChange } from "./diffs";
+import { diffChange, EDIT_SEPARATOR, fileDiff, lineChange, lineDiff } from "./diffs";
 
 test.each([
   ["a\nb\nc", "a\nB\nc\nd", [2, 1]],
@@ -55,4 +55,73 @@ test.each([
   ["Write", { content: ["a"] }],
 ])("%s with %j has no change", (name, args) => {
   expect(diffChange(name, args)).toBeNull();
+});
+
+test("unchanged lines are kept around the removed then added ones", () => {
+  expect(lineDiff("a\nb\nc", "a\nB\nc\nd")).toEqual([" a", "-b", "+B", " c", "+d"]);
+});
+
+test("removing everything marks each line removed", () => {
+  expect(lineDiff("a\nb", "")).toEqual(["-a", "-b"]);
+});
+
+test("lines matched as difflib matches them are unchanged in the diff", () => {
+  expect(lineDiff("x\na\ny\na", "a\nx\na")).toEqual(["+a", " x", " a", "-y", "-a"]);
+});
+
+test("an edit diffs its old string against its new one", () => {
+  const args = { file_path: "a.py", old_string: "x = 1", new_string: "x = 2" };
+
+  expect(fileDiff("Edit", args)).toEqual({ path: "a.py", lines: ["-x = 1", "+x = 2"] });
+});
+
+test("replace_all doesn't change an edit's diff", () => {
+  const args = { file_path: "a.py", old_string: "x", new_string: "y" };
+
+  expect(fileDiff("Edit", { ...args, replace_all: true })).toEqual(fileDiff("Edit", args));
+});
+
+test("a multi-edit separates the diffs of its edits", () => {
+  const edits = [
+    { old_string: "a", new_string: "b" },
+    { old_string: "c", new_string: "c" },
+  ];
+
+  expect(fileDiff("MultiEdit", { file_path: "a.py", edits })).toEqual({
+    path: "a.py",
+    lines: ["-a", "+b", EDIT_SEPARATOR, " c"],
+  });
+});
+
+test("a write adds every line of its content", () => {
+  expect(fileDiff("Write", { file_path: "a.py", content: "one\n\ntwo\n" })).toEqual({
+    path: "a.py",
+    lines: ["+one", "+", "+two"],
+  });
+});
+
+test("a write adds a line holding a form feed as one line", () => {
+  expect(fileDiff("Write", { file_path: "a.py", content: "a\fb\nc\n" })?.lines).toEqual([
+    "+a\fb",
+    "+c",
+  ]);
+});
+
+test("an edit diffs a line holding a form feed as one line", () => {
+  const args = { file_path: "a.py", old_string: "a", new_string: "b\fc" };
+
+  expect(fileDiff("Edit", args)?.lines).toEqual(["-a", "+b\fc"]);
+});
+
+test.each([
+  ["Read", { file_path: "a.py" }],
+  ["Edit", { old_string: "a", new_string: "b" }],
+  ["Edit", { file_path: "a.py", old_string: "a" }],
+  ["Edit", { file_path: "a.py", old_string: 1, new_string: "b" }],
+  ["MultiEdit", { file_path: "a.py", edits: "a" }],
+  ["MultiEdit", { file_path: "a.py", edits: ["a"] }],
+  ["MultiEdit", { file_path: "a.py", edits: [{ old_string: "a", new_string: 2 }] }],
+  ["Write", { file_path: "a.py" }],
+])("%s with %j has no diff", (name, args) => {
+  expect(fileDiff(name, args)).toBeNull();
 });

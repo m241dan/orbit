@@ -73,8 +73,9 @@ import { midTurnAgents, type StartedCall, type Working, workingOf } from "../vie
  * `agent` it's by, if any, and who it's spoken by, `speaker`. An agent's message thinking out
  * loud keeps the `turn` it's from, and is drawn dim, until it's found to be the turn's final
  * answer. A call's line turns its spinner at `spinner`, its place in the text, while it runs,
- * and is inspected when chosen, as its `action` says, where any other entry collapses or expands.
- * It goes under the tab keyed `tab`, and All; under All alone when that's `null`.
+ * and is inspected when chosen, as its `action` says, where any other entry collapses or expands;
+ * it keeps its `call`, as it stands, for the detail pane. It goes under the tab keyed `tab`, and
+ * All; under All alone when that's `null`.
  */
 export interface Entry {
   readonly id: number;
@@ -85,6 +86,7 @@ export interface Entry {
   readonly speaker: string | null;
   readonly spinner: number | null;
   readonly action: EntryAction;
+  readonly call: ToolCall | null;
   readonly tab: string | null;
 }
 
@@ -178,6 +180,7 @@ function append(
     speaker,
     spinner: null,
     action: "toggle",
+    call: null,
     tab,
   };
   return {
@@ -189,14 +192,14 @@ function append(
 
 /**
  * The text, kind and spinner of the entry showing `line`, the spinner turning while `call` runs,
- * and inspected when chosen.
+ * inspected when chosen, and keeping `call`.
  */
 function callShown(
   call: ToolCall,
   line: CallLine,
-): Pick<Entry, "text" | "kind" | "spinner" | "action"> {
+): Pick<Entry, "text" | "kind" | "spinner" | "action" | "call"> {
   const spinner = call.status === "running" ? line.lead.length : null;
-  return { text: `${line.lead}${line.text}`, kind: line.kind, spinner, action: "inspect" };
+  return { text: `${line.lead}${line.text}`, kind: line.kind, spinner, action: "inspect", call };
 }
 
 /** `conversation` with `event`'s message added dim, as thinking out loud until its turn ends. */

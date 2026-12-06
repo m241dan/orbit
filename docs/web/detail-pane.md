@@ -1,0 +1,87 @@
+---
+type: concept
+title: The web app's detail pane
+description: The pane under the web app's conversation that shows a tool call's or request's full content and an edit's diff coloured by line, scrolling it, moving between it and the conversation, and copying its call through the browser's clipboard.
+covers:
+  - web/src/view/detail.ts
+  - web/src/view/diffNumbers.ts
+  - web/src/control/detail-keys.ts
+  - web/src/link/clipboard.ts
+  - web/src/ui/DetailPane.tsx
+---
+
+# The web app's detail pane
+
+The web app's conversation (see [The web app's conversation](conversation.md)) opens a detail pane
+as the TUI's does (see [The detail pane](../tui/detail-pane.md)): `enter` on a marked tool call or
+request to orbit, with the conversation active, or a click on one, opens it below the conversation,
+taking 40% of the page's height for the two of them. It's titled with the entry's line and a hint
+(`Detail · Read src/x.py · y copy`), with a `×` button that closes it, and shows a header in the
+form that suits the call's tool, a rule, then the output or orbit's reply.
+
+## What it shows
+
+What it shows is ported from the TUI's `detail` and `detail_views` to `web/src/view/detail.ts`, as
+rows of text whose pieces each have a tone, which `web/src/ui/DetailPane.tsx` draws:
+
+- Read: the file's path, bold, with `offset` and `limit` dim if given, then its lines after their
+  line numbers in a dim column.
+- Bash: `$ ` and the whole command, then the output, its terminal colour escapes left out.
+- Grep and Glob: the pattern (and `in` the path, if given), then the matches.
+- Edit, MultiEdit and Write: the file's path, a rule, then the change as a diff, built as the TUI's
+  `diffs` builds it (`fileDiff` in `web/src/view/diffs.ts`): removed lines `-` in red, added lines
+  `+` in green and unchanged ones dim, after a space. A MultiEdit shows each edit's diff, a dim `⋯`
+  between them, a Write all its content as added, and a change with no lines a dim `no lines
+  changed`. Line numbers are found as the TUI's `diff_numbers` finds them
+  (`web/src/view/diffNumbers.ts`), right-aligned in a dim column: a Write's from 1, an edit's where
+  its new text fits, in just one place, in the snippet of the file its result shows; removed lines,
+  edits it can't place and failed calls have none. Then the output, dim, or red if the call failed.
+- Every other tool: the arguments as JSON, then the output, indented if it's a JSON object or array.
+- A request to orbit: the arguments as JSON, then `orbit: ` and the reply, red if it's an error.
+
+A call whose arguments don't fit its tool's view shows them as JSON instead, and a call without
+arguments begins with the rule. A call still running shows a dim `waiting for output…` until its
+result arrives, and the pane follows it as it updates. Output, or an edit's diff, of more than 200
+lines shows its first 100, a dim `… N lines omitted · y copies all …`, and its last 100.
+
+## Moving in it
+
+The pane's state is the app's (`detail` in `web/src/state/app.ts`): closed, or open, active or not,
+with the note copying left. It always shows the call of the entry the conversation's tab shown
+marks, so it follows the mark as `j`/`k` move it, showing a dim `No details for this entry` on other
+entries, and starts at the top for each call it shows, keeping its place as the same call updates.
+
+- From the conversation, `J`/`K` scroll the open pane a line at a time, and `tab` selects and
+  activates it, in place of showing the next tab; `j` selects it while the conversation isn't
+  active.
+- On the active pane, `j`/`k` scroll it, and `esc` leaves it, still selected and open, still
+  following the conversation's mark.
+- On the pane selected but not active, `enter` activates it again, `k` goes back to the
+  conversation, and `esc` closes it. A click on the pane selects it.
+- `esc` on the active conversation closes the open pane, staying active; `esc` on the conversation
+  with nothing active lets go of its mark, which closes the pane too.
+- Switching tabs closes it, and so does a new Snapshot. Whenever it closes, the conversation is
+  selected again.
+
+`web/src/control/detail-keys.ts` binds these keys, ahead of the conversation's and the tabs', and
+scrolls the pane's element a line of its own height at a time.
+
+## Copying
+
+`y`, from the conversation or the pane while the pane is open, copies the whole of its call, as the
+TUI's does: all of the output or orbit's reply, lines omitted from the pane included, or the
+arguments as JSON while the call still runs or when it has no output; for an Edit, MultiEdit or
+Write, the whole diff instead, unless it has no lines. On an entry without details it does nothing.
+
+Copying goes through the browser's clipboard, `navigator.clipboard.writeText`
+(`web/src/link/clipboard.ts`), rather than the terminal's OSC 52. Once the browser has written it,
+the pane's title says `Copied N lines` for two seconds; when the browser refuses, as it does on a
+page served over plain HTTP from another host than `localhost`, or without permission, it says
+`Couldn't copy: ` and the browser's error instead, for as long.
+
+## Where it differs from the TUI
+
+- Read's lines, JSON and a command's output aren't highlighted or coloured yet; Read keeps its line
+  numbers in a dim column, and a command's colour escapes are left out.
+- The pane doesn't yet cover the whole conversation when the page is short; it keeps its 40%.
+- `j` from the pane to the prompt and `l` to the task list come with those windows.

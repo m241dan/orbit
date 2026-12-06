@@ -1,7 +1,7 @@
 /**
- * How many lines an editing tool's call adds and removes, ported from
- * `orbit.tui.view.diffs.diff_change`: lines matched as Python's `difflib.SequenceMatcher` matches
- * them, with no junk, are unchanged, and the rest of the old and new lines removed and added.
+ * The diff an editing tool's call makes, and how many lines it adds and removes, ported from
+ * `orbit.tui.view.diffs`: lines matched as Python's `difflib.SequenceMatcher` matches them, with
+ * no junk, are unchanged, and the rest of the old and new lines removed and added.
  */
 
 import { textLines } from "./transcript";
@@ -63,28 +63,59 @@ function longestMatch(
   return found.best;
 }
 
-/** How many lines of `old` and `new` match within `ranges`, as `get_matching_blocks` matches. */
-function matched(
+/** The runs of equal lines of `old` and `new` within `ranges`, in order, as `get_matching_blocks`. */
+function matchingBlocks(
   old: readonly string[],
   places: ReadonlyMap<string, readonly number[]>,
   ranges: Ranges,
-): number {
-  const [oldAt, newAt, size] = longestMatch(old, places, ranges);
+): Block[] {
+  const block = longestMatch(old, places, ranges);
+  const [oldAt, newAt, size] = block;
   if (size === 0) {
-    return 0;
+    return [];
   }
   const before = { ...ranges, oldEnd: oldAt, newEnd: newAt };
   const after = { ...ranges, oldStart: oldAt + size, newStart: newAt + size };
-  return size + matched(old, places, before) + matched(old, places, after);
+  return [...matchingBlocks(old, places, before), block, ...matchingBlocks(old, places, after)];
+}
+
+/** The runs of equal lines of `oldLines` and `newLines`, in order. */
+function blocksOf(oldLines: readonly string[], newLines: readonly string[]): Block[] {
+  const ranges = { oldStart: 0, oldEnd: oldLines.length, newStart: 0, newEnd: newLines.length };
+  return matchingBlocks(oldLines, placesOf(newLines), ranges);
 }
 
 /** How many lines turning `old` into `new` adds and removes, leaving out unchanged ones. */
 export function lineChange(old: string, next: string): Change {
   const oldLines = textLines(old);
   const newLines = textLines(next);
-  const ranges = { oldStart: 0, oldEnd: oldLines.length, newStart: 0, newEnd: newLines.length };
-  const same = matched(oldLines, placesOf(newLines), ranges);
+  const same = blocksOf(oldLines, newLines).reduce((sum, [, , size]) => sum + size, 0);
   return [newLines.length - same, oldLines.length - same];
+}
+
+/**
+ * The lines of `old` and `next` marked as removed, added or unchanged, in order, as
+ * `orbit.tui.view.diffs.line_diff` marks them: before each run of equal lines, the old lines
+ * since the last run removed, then the new ones added.
+ */
+export function lineDiff(old: string, next: string): string[] {
+  const oldLines = textLines(old);
+  const newLines = textLines(next);
+  const ends: Block[] = [[oldLines.length, newLines.length, 0]];
+  const runs = [...blocksOf(oldLines, newLines), ...ends];
+  return runs.flatMap(([oldAt, newAt, size], index) => {
+    const [oldFrom, newFrom] = index === 0 ? [0, 0] : blockEnd(runs[index - 1] as Block);
+    return [
+      ...oldLines.slice(oldFrom, oldAt).map((line) => `-${line}`),
+      ...newLines.slice(newFrom, newAt).map((line) => `+${line}`),
+      ...oldLines.slice(oldAt, oldAt + size).map((line) => ` ${line}`),
+    ];
+  });
+}
+
+/** Where the old and new lines after `block` start. */
+function blockEnd([oldAt, newAt, size]: Block): readonly [number, number] {
+  return [oldAt + size, newAt + size];
 }
 
 /** The change `edit` makes, or `null` unless it has both strings. */
@@ -129,4 +160,66 @@ export function diffChange(name: string, args: Arguments): Change | null {
     default:
       return null;
   }
+}
+
+/** The line between the diffs of a MultiEdit's edits. */
+export const EDIT_SEPARATOR = "⋯";
+
+/**
+ * The `lines` of the diff an edit makes to the file at `path`, each starting with `-` if removed,
+ * `+` if added or a space if unchanged.
+ */
+export interface FileDiff {
+  readonly path: string;
+  readonly lines: readonly string[];
+}
+
+/** The diff of `edit`, or `null` unless it has both strings. */
+function editDiff(edit: unknown): string[] | null {
+  if (typeof edit !== "object" || edit === null) {
+    return null;
+  }
+  const { old_string: old, new_string: next } = edit as Arguments;
+  return typeof old === "string" && typeof next === "string" ? lineDiff(old, next) : null;
+}
+
+/** The diffs of each of a MultiEdit's `edits`, a separator line between them. */
+function multiEditDiff(edits: unknown): string[] | null {
+  if (!Array.isArray(edits)) {
+    return null;
+  }
+  const diffs = edits.map(editDiff);
+  if (diffs.some((diff) => diff === null)) {
+    return null;
+  }
+  return (diffs as string[][]).flatMap((diff, index) => (index ? [EDIT_SEPARATOR, ...diff] : diff));
+}
+
+/** Every line of the `content` written, as added; `null` unless it's text. */
+function writeDiff(content: unknown): string[] | null {
+  return typeof content === "string" ? textLines(content).map((line) => `+${line}`) : null;
+}
+
+/** The lines of the diff a call to the tool `name` with `args` makes, if it edits a file. */
+function diffLines(name: string, args: Arguments): string[] | null {
+  switch (name) {
+    case "Edit":
+      return editDiff(args);
+    case "MultiEdit":
+      return multiEditDiff(args.edits);
+    case "Write":
+      return writeDiff(args.content);
+    default:
+      return null;
+  }
+}
+
+/**
+ * The diff a call to the tool `name` with `args` makes; `null` unless it's an Edit, MultiEdit or
+ * Write with the arguments it needs.
+ */
+export function fileDiff(name: string, args: Arguments): FileDiff | null {
+  const path = args.file_path;
+  const lines = typeof path === "string" ? diffLines(name, args) : null;
+  return lines === null ? null : { path: path as string, lines };
 }

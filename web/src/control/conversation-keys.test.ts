@@ -11,7 +11,7 @@ import { CommandDesk } from "./desk";
 
 /** An entry `id` saying `text`. */
 function entry(id: number, text: string): Entry {
-  const fields = { agent: null, turn: null, speaker: null, spinner: null, tab: null };
+  const fields = { agent: null, turn: null, speaker: null, spinner: null, call: null, tab: null };
   return { id, text, kind: "agent", action: "toggle", ...fields };
 }
 

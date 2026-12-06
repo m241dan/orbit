@@ -139,9 +139,9 @@ several lines, it collapses and expands as below.
 ## Moving through it
 
 The conversation is a window the app can select, outlined in the accent colour while it is, as
-the TUI outlines the window selected; clicking it selects it. It's the only window so far, and
-starts selected; the detail pane, the prompt and the sidebar's windows, and `h`/`j`/`k`/`l`
-between them, join it later. Its keys work while it's selected and no picker is open, as the TUI's
+the TUI outlines the window selected; clicking it selects it. It starts selected, and its
+[detail pane](detail-pane.md) is a window of its own while it's open; the prompt and the sidebar's
+windows, and `h`/`j`/`k`/`l` between them, join them later. Its keys work while it's selected and no picker is open, as the TUI's
 (see [The conversation](../tui/conversation.md#collapsing-and-moving-through-it)), kept in
 `web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`:
 
@@ -150,11 +150,12 @@ between them, join it later. Its keys work while it's selected and no picker is 
 - `enter` on the marked entry collapses or expands it. An entry of more than one line collapses
   to its first line, plain, and a count of the rest (`▸ first line (+4 lines)`), and is marked
   `▾` while expanded; a one-line entry has no marker. A tool call or request isn't expanded:
-  `enter` on one does nothing until the detail pane lands.
-- `esc` leaves and holds the marked entry: the mark stays, and the conversation stops following
+  `enter` on one opens the [detail pane](detail-pane.md) on it.
+- `esc` closes the detail pane if it's open, staying active; else it leaves and holds the marked
+  entry: the mark stays, and the conversation stops following
   new output, which neither scrolls it nor moves the mark; `enter` picks up there again. `esc`
-  again, with nothing active, lets go of the mark, and the conversation follows the latest output
-  again.
+  again, with nothing active, lets go of the mark, closing the detail pane, and the conversation
+  follows the latest output again.
 - Each tab holds its own mark, kept while you switch tabs; switching leaves the conversation,
   so `enter` picks up in the tab switched to.
 - Clicking an entry marks it, activating the conversation, and clicking its `▸` or `▾` collapses
@@ -201,8 +202,8 @@ when it is replaced, as when its turn ends and it brightens, or its label row ch
 ## Where it differs from the TUI
 
 - Links are real links, opening in a new tab, rather than `text (url)`.
-- The detail pane comes later, and with it `h`/`j`/`k`/`l` between windows; `enter` on a tool
-  call or request does nothing yet.
+- `h`/`j`/`k`/`l` between windows come later; for now only `j` and `k` move between the
+  conversation and its open detail pane (see [The web app's detail pane](detail-pane.md)).
 - Tool output whose call isn't shown starts expanded, where the TUI starts it collapsed.
 - Paging back doesn't yet say when it reaches events trimmed from the log.
 - The working row's latest call is cut to fit with an ellipsis by the browser, rather than clipped

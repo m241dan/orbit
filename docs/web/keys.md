@@ -1,11 +1,12 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers' and the conversation's included, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers', the conversation's and its detail pane's included, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/tab-keys.ts
   - web/src/control/conversation-keys.ts
+  - web/src/control/detail-keys.ts
 ---
 
 # The web app's keys
@@ -22,10 +23,19 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `tab` / `shift+tab` | conversation, no picker open, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
 | `alt+t` | conversation, no picker open, not while typing | Show the planner's tab; again, each other conversational role's in turn, then back to the tab you were on |
 | `t` | conversation, no picker open, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
-| `enter` | conversation selected, no picker open | Activate it, marking the latest entry `▌` unless the tab holds a mark; again, collapse or expand the marked entry (a tool call or request: nothing yet) (see [Moving through it](conversation.md#moving-through-it)) |
+| `enter` | conversation selected, no picker open | Activate it, marking the latest entry `▌` unless the tab holds a mark; again, collapse or expand the marked entry, or open the [detail pane](detail-pane.md) on a tool call or request (see [Moving through it](conversation.md#moving-through-it)) |
 | `j`, `down` | conversation, active | Move the mark down |
 | `k`, `up` | conversation, active | Move the mark up; on the first entry, load earlier ones (see [Paging back through history](conversation.md#paging-back-through-history)) |
-| `esc` | conversation selected, no picker open | Leave, holding the marked entry, so the conversation stops following new output; with nothing active, let go of it and follow the latest output again |
+| `esc` | conversation selected, no picker open | Close the detail pane if it's open; else leave, holding the marked entry, so the conversation stops following new output; with nothing active, let go of it, closing the detail pane, and follow the latest output again |
+| `J` / `K` | conversation selected, detail pane open | Scroll the [detail pane](detail-pane.md) a line down or up |
+| `y` | conversation or detail pane selected, detail pane open | Copy the whole of the pane's call to the clipboard |
+| `tab` | conversation selected, detail pane open | Select and activate the detail pane, in place of showing the next tab |
+| `j` | conversation selected but not active, detail pane open | Select the detail pane |
+| `j` / `k` | detail pane, active | Scroll it a line down or up |
+| `esc` | detail pane, active | Leave it, selected and still open |
+| `enter` | detail pane selected | Activate it again |
+| `k` | detail pane selected | Go back to the conversation |
+| `esc` | detail pane selected, not active | Close it, selecting the conversation |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
 | `enter` | workspace picker | Open the highlighted workspace's session picker |

@@ -16,8 +16,10 @@ import {
   type Browsing,
   chooseMarked,
   escapeFrom,
+  type Focus,
   leave,
   markEntry,
+  markOf,
   marksShown,
   moveMark,
   NO_BROWSING,
@@ -39,6 +41,7 @@ import {
   viewingOf,
 } from "../view/sessions";
 import { type Layout, shownTab, stripOf, type Tab, tabEntries } from "../view/tabs";
+import type { ToolCall } from "../view/toolCalls";
 import { withState } from "../view/workspaces";
 import {
   type Conversation,
@@ -123,10 +126,21 @@ export type Asking = "nothing" | "lost" | "stopped";
 export type Page = "live" | "disconnected";
 
 /**
- * A window the user can select, whose keys then work: the conversation, for now; the detail
- * pane, the prompt and the sidebar's windows join it as they come.
+ * A window the user can select, whose keys then work: the conversation, or its detail pane while
+ * it's open; the prompt and the sidebar's windows join them as they come.
  */
-export type WindowName = "conversation";
+export type WindowName = "conversation" | "detail";
+
+/**
+ * The conversation's detail pane: closed, or open on the entry the conversation marks, with its
+ * `focus`, active while `j`/`k` scroll it, and the `note` copying left, if any.
+ */
+export type DetailPane =
+  | { readonly kind: "closed" }
+  | { readonly kind: "open"; readonly focus: Focus; readonly note: string | null };
+
+const DETAIL_CLOSED: DetailPane = { kind: "closed" };
+const DETAIL_OPENED: DetailPane = { kind: "open", focus: "left", note: null };
 
 /** What the app shows, made only of the events it's been told. */
 export interface AppState {
@@ -151,6 +165,8 @@ export interface AppState {
   readonly paging: Paging;
   /** The window selected, whose keys work. */
   readonly selected: WindowName;
+  /** The conversation's detail pane, showing the call of the entry it marks. */
+  readonly detail: DetailPane;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -204,8 +220,16 @@ export type AppEvent =
   | { readonly kind: "conversationsCycled" }
   /** The user asked to hide agents' thinking, or show it again. */
   | { readonly kind: "thinkingToggled" }
-  /** The user selected the window `window`, clicking it. */
+  /** The user selected the window `window`, clicking it or moving to it by key. */
   | { readonly kind: "windowSelected"; readonly window: WindowName }
+  /** The user activated the open detail pane, so `j`/`k` scroll it. */
+  | { readonly kind: "detailActivated" }
+  /** The user pressed `esc` on the detail pane. */
+  | { readonly kind: "detailEscaped" }
+  /** The user closed the detail pane, clicking its close button. */
+  | { readonly kind: "detailClosed" }
+  /** The detail pane says `note`, such as that its call was copied; nothing for `null`. */
+  | { readonly kind: "detailNoted"; readonly note: string | null }
   /** The user pressed `enter` on the conversation. */
   | { readonly kind: "conversationEntered" }
   /** The user pressed `esc` on the conversation. */
@@ -249,6 +273,7 @@ export const INITIAL_STATE: AppState = {
   browsing: NO_BROWSING,
   paging: NO_PAGING,
   selected: "conversation",
+  detail: DETAIL_CLOSED,
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -368,6 +393,105 @@ function pageShown(state: AppState, page: HistoryPage, at: number): AppState {
   return { ...state, conversation, paging };
 }
 
+/** The entry the conversation's tab shown in `state` marks, if it shows it. */
+export function markedEntry(state: AppState): Entry | null {
+  const mark = markOf(state.browsing, shownKey(state));
+  return shownEntries(state).find((entry) => entry.id === mark) ?? null;
+}
+
+/** The call the detail pane shows in `state`: the marked entry's, if it's a call's. */
+export function detailCall(state: AppState): ToolCall | null {
+  return markedEntry(state)?.call ?? null;
+}
+
+/** `state` with the detail pane open, as it is if it's open already. */
+function openDetail(state: AppState): AppState {
+  return state.detail.kind === "open" ? state : { ...state, detail: DETAIL_OPENED };
+}
+
+/** `state` with the detail pane closed, and the conversation selected again. */
+function closeDetail(state: AppState): AppState {
+  return { ...state, detail: DETAIL_CLOSED, selected: "conversation" };
+}
+
+/** `detail` with its `focus`, if it's open. */
+function focusDetail(detail: DetailPane, focus: Focus): DetailPane {
+  return detail.kind === "open" ? { ...detail, focus } : detail;
+}
+
+/**
+ * `state` with `window` selected: the conversation, the detail pane left; or the detail pane, if
+ * it's open, the conversation left, holding its mark.
+ */
+function selectWindow(state: AppState, window: WindowName): AppState {
+  if (window === "conversation") {
+    return { ...state, selected: window, detail: focusDetail(state.detail, "left") };
+  }
+  if (state.detail.kind === "closed") {
+    return state;
+  }
+  return { ...state, selected: window, browsing: leave(state.browsing) };
+}
+
+/** `state` with the detail pane selected and active, if it's open. */
+function activateDetail(state: AppState): AppState {
+  const selected = selectWindow(state, "detail");
+  return { ...selected, detail: focusDetail(selected.detail, "active") };
+}
+
+/** `state` once the user presses `esc` on the detail pane: left if it was active, else closed. */
+function escapeDetail(state: AppState): AppState {
+  const detail = state.detail;
+  if (detail.kind === "open" && detail.focus === "active") {
+    return { ...state, detail: { ...detail, focus: "left" } };
+  }
+  return closeDetail(state);
+}
+
+/** `state` with the detail pane saying `note`, if it's open. */
+function noteDetail(state: AppState, note: string | null): AppState {
+  return state.detail.kind === "open" ? { ...state, detail: { ...state.detail, note } } : state;
+}
+
+/**
+ * `state` once the user presses `enter` on the conversation: the detail pane opened on a marked
+ * tool call or request while it's active; else the marked entry collapsed or expanded, or the
+ * conversation activated.
+ */
+function enterConversation(state: AppState): AppState {
+  const active = state.browsing.focus === "active";
+  if (active && markedEntry(state)?.action === "inspect") {
+    return openDetail(state);
+  }
+  return browsed(state, (browsing, key, shown) =>
+    active ? chooseMarked(browsing, key, shown) : activate(browsing, key, shown),
+  );
+}
+
+/**
+ * `state` once the user presses `esc` on the conversation: the detail pane closed if it's open
+ * while the conversation is active; else the conversation left, or its mark let go of, which
+ * closes the pane.
+ */
+function escapeConversation(state: AppState): AppState {
+  const active = state.browsing.focus === "active";
+  if (active && state.detail.kind === "open") {
+    return closeDetail(state);
+  }
+  const escaped = browsed(state, (browsing, key) => escapeFrom(browsing, key));
+  return active ? escaped : closeDetail(escaped);
+}
+
+/** `state` with the entry `id` marked, as a click does, opening the detail pane on a call. */
+function markClicked(state: AppState, id: number): AppState {
+  const marked = selectWindow(
+    { ...state, browsing: markEntry(state.browsing, shownKey(state), id) },
+    "conversation",
+  );
+  const entry = state.conversation.entries.find((each) => each.id === id);
+  return entry?.action === "inspect" ? openDetail(marked) : marked;
+}
+
 /** `state` with `browse` making its browsing, given the tab shown and the entries it shows. */
 function browsed(
   state: AppState,
@@ -382,9 +506,12 @@ function toggled(state: AppState, id: number): AppState {
   return entry === undefined ? state : { ...state, browsing: toggleEntry(state.browsing, entry) };
 }
 
-/** `state` with `tabs` showing, the conversation left, each tab holding its mark. */
+/**
+ * `state` with `tabs` showing, the conversation left, each tab holding its mark, and the detail
+ * pane closed.
+ */
 function tabsShown(state: AppState, tabs: TabView): AppState {
-  return { ...state, tabs, browsing: leave(state.browsing) };
+  return { ...closeDetail(state), tabs, browsing: leave(state.browsing) };
 }
 
 /** `state` with agents' thinking hidden or shown again, each mark on the nearest entry shown. */
@@ -533,7 +660,15 @@ function viewing(
   const layout = layoutOf({ ...state, place });
   const conversation = conversationOf(snapshot, at, state.conversation, layout);
   const tabs = { ...state.tabs, unread: [] };
-  const shown = { place, conversation, tabs, browsing: NO_BROWSING, paging: pagingOf(snapshot) };
+  const shown = {
+    place,
+    conversation,
+    tabs,
+    browsing: NO_BROWSING,
+    paging: pagingOf(snapshot),
+    detail: DETAIL_CLOSED,
+    selected: "conversation" as const,
+  };
   if (!isAwaiting(state.place)) {
     return { ...state, ...shown };
   }
@@ -686,21 +821,16 @@ const HANDLERS: Handlers = {
   tabCycled: (state, { by }) => tabsShown(state, cycleTab(state.tabs, tabsOf(state), by)),
   conversationsCycled: (state) => tabsShown(state, cycleConversations(state.tabs, tabsOf(state))),
   thinkingToggled,
-  windowSelected: (state, { window }) => ({ ...state, selected: window }),
-  conversationEntered: (state) =>
-    browsed(state, (browsing, key, shown) =>
-      browsing.focus === "active"
-        ? chooseMarked(browsing, key, shown)
-        : activate(browsing, key, shown),
-    ),
-  conversationEscaped: (state) => browsed(state, (browsing, key) => escapeFrom(browsing, key)),
+  windowSelected: (state, { window }) => selectWindow(state, window),
+  detailActivated: activateDetail,
+  detailEscaped: escapeDetail,
+  detailClosed: closeDetail,
+  detailNoted: (state, { note }) => noteDetail(state, note),
+  conversationEntered: enterConversation,
+  conversationEscaped: escapeConversation,
   markMoved: (state, { by }) =>
     browsed(state, (browsing, key, shown) => moveMark(browsing, key, shown, by)),
-  entryMarked: (state, { id }) => ({
-    ...state,
-    selected: "conversation",
-    browsing: markEntry(state.browsing, shownKey(state), id),
-  }),
+  entryMarked: (state, { id }) => markClicked(state, id),
   entryToggled: (state, { id }) => toggled(state, id),
   earlierAsked: (state) => ({ ...state, paging: pagingAsked(state.paging) }),
   earlierRefused: (state, { why }) => ({ ...state, paging: pagingRefused(state.paging, why) }),
