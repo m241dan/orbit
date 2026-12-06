@@ -35,9 +35,20 @@ function Link({ href, children }: ComponentProps<"a">) {
   );
 }
 
-const COMPONENTS: Components = { a: Link };
+/**
+ * An image as a message shows it: its alt text alone, never loaded, so an agent's message can't
+ * make the browser fetch a URL that carries data away.
+ */
+function Image({ alt }: ComponentProps<"img">) {
+  return <span>{alt}</span>;
+}
 
-/** `text` rendered as markdown: GitHub's tables and the like, highlighted code, safe links. */
+const COMPONENTS: Components = { a: Link, img: Image };
+
+/**
+ * `text` rendered as markdown: GitHub's tables and the like, highlighted code, safe links, and
+ * images as their alt text.
+ */
 export function Markdown({ text }: { readonly text: string }) {
   return (
     <div className="markdown">

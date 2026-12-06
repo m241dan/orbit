@@ -26,9 +26,10 @@ FRAME_OPTIONS = "DENY"
 """The ``X-Frame-Options`` on every answer: no page may frame the relay's, so none can overlay
 it to trick clicks that drive orbit."""
 
-CONTENT_SECURITY_POLICY = "frame-ancestors 'none'"
+CONTENT_SECURITY_POLICY = "frame-ancestors 'none'; img-src 'self' data:"
 """The ``Content-Security-Policy`` on every answer: the same refusal of framing, for browsers
-that read it in place of ``X-Frame-Options``."""
+that read it in place of ``X-Frame-Options``, and images only from the relay itself or inline,
+so nothing an agent writes can make the page fetch a remote URL."""
 
 CONTENT_TYPE_OPTIONS = "nosniff"
 """The ``X-Content-Type-Options`` on every answer: browsers take each ``Content-Type`` as given."""

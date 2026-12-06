@@ -55,7 +55,9 @@ and task headers bold in the accent colour.
 
 Agents' messages and your prompts render as markdown: headings left-aligned and bold, an h1 also
 underlined, highlighted code, tables and lists. Raw HTML shows as the text it is, and a link whose
-URL is unsafe, such as a `javascript:` one, shows as its text alone. Malformed markdown and empty
+URL is unsafe, such as a `javascript:` one, shows as its text alone. An image shows as its alt
+text and is never loaded, so a message can't make the browser fetch a URL that carries data away;
+the relay's `Content-Security-Policy` also lets the page load images only from itself. Malformed markdown and empty
 messages render without error, and wide tables and long code lines scroll inside their entry.
 
 An agent's label (such as `agent-3`) is a muted row above its message, shown only when the speaker

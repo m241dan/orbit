@@ -58,6 +58,19 @@ test("a javascript: link isn't a live link, and raw HTML shows as text", () => {
   expect(items()[0]?.textContent).toContain("<div>block</div>");
 });
 
+test("an image shows as its alt text and is never loaded", () => {
+  shown(
+    entry(
+      1,
+      "assistant",
+      "Look: ![x](https://example.com/a.png) and ![](https://example.com/b.png)",
+    ),
+  );
+
+  expect(document.querySelector("img")).toBeNull();
+  expect(items()[0]?.textContent).toBe("Look: x and ");
+});
+
 test("an empty message and malformed markdown render without error", () => {
   shown(entry(1, "assistant", ""), entry(2, "assistant", "**open [link( ```"));
 

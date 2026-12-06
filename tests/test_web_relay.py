@@ -309,7 +309,7 @@ async def test_the_config_names_the_control_plane_and_the_version() -> None:
 
 FRAMING_HEADERS = {
     "x-frame-options": "DENY",
-    "content-security-policy": "frame-ancestors 'none'",
+    "content-security-policy": "frame-ancestors 'none'; img-src 'self' data:",
     "x-content-type-options": "nosniff",
 }
 
