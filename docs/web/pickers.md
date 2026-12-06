@@ -8,6 +8,7 @@ covers:
   - web/src/ui/Conversation.tsx
   - web/src/state/place.ts
   - web/src/app/sessions.ts
+  - web/src/control/picker.ts
   - web/src/view/workspaces.ts
   - web/src/view/sessions.ts
   - web/src/view/usage.ts
@@ -132,8 +133,11 @@ it's on, the session it views and the `Attach` it awaits, is a `Place` in
 pure functions of the `Catalog` and each `Snapshot`. Both pickers' state, each open with its
 highlight and note or closed, and the session picker's workspace, whether it opened at startup
 and the name typed, is part of the app's reducer in `web/src/state/app.ts`;
-`web/src/app/sessions.ts` derives what the session picker shows and sends a pick's commands, and
-`web/src/ui/WorkspacePicker.tsx` and `web/src/ui/SessionPicker.tsx` lay them out. Commands go
+`web/src/app/sessions.ts` derives what the session picker shows and sends a pick's commands;
+the workspace picker's controller, `WorkspacePicking` in `web/src/control/picker.ts`, as
+`orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a workspace does, the keys
+the picker and the app bind, and when to watch the control-plane stream, so the page frame
+(`web/src/app/App.tsx`) only wires it; and `web/src/ui/WorkspacePicker.tsx` and `web/src/ui/SessionPicker.tsx` lay them out. Commands go
 through the `CommandDesk` (`web/src/control/desk.ts`), as in `orbit.tui.view.commands`: it stamps
 each with a fresh `command_id` and the envelope's `workspace` and `session` (none for a
 control-plane command such as `Watch`, those it names for an `Attach`, else the place's, or the

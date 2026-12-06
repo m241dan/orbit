@@ -3,6 +3,8 @@
  * focused window's before the app's.
  */
 
+import type { Binding } from "../control/bindings";
+
 /** The TUI's names of the keys whose `KeyboardEvent.key` names them otherwise. */
 const KEY_NAMES: Readonly<Record<string, string>> = {
   Enter: "enter",
@@ -72,13 +74,6 @@ export function isTyping(target: EventTarget | null): boolean {
     return false;
   }
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
-
-/** A key, named as `keyName` names it, and what it does; `whileTyping` if it works in an input. */
-export interface Binding {
-  readonly key: string;
-  readonly run: () => void;
-  readonly whileTyping?: boolean;
 }
 
 /**

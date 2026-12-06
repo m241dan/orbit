@@ -1,6 +1,7 @@
 /** Keys named as the TUI names them, and the bindings they run. */
 
-import { type Binding, findBinding, isTyping, keyName, pressKey } from "./keys";
+import type { Binding } from "../control/bindings";
+import { findBinding, isTyping, keyName, pressKey } from "./keys";
 
 function key(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent("keydown", { cancelable: true, ...init });

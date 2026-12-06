@@ -7,7 +7,9 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Binding } from "../control/bindings";
 import { CommandDesk, type Spot } from "../control/desk";
+import { isWatching, noteRefused, WorkspacePicking } from "../control/picker";
 import type { Clock } from "../link/clock";
 import {
   type AppEvent,
@@ -29,7 +31,7 @@ import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { canOpen, isReadOnly, sessionLabel, sessionsHint } from "../view/sessions";
 import type { Link } from "./connect";
-import { type Binding, pressKey } from "./keys";
+import { pressKey } from "./keys";
 import {
   type Picking,
   pickSession,
@@ -61,11 +63,13 @@ export function App({
   const link = useRef<Link | null>(null);
   const picking = useDesk(link, newId, state, dispatch);
   const desk = picking.desk;
+  const [workspaces] = useState(() => new WorkspacePicking({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch });
   useLostTimer(lostSince(state), clock, dispatch);
-  useWatch(state.picker.kind === "open" || state.sessions.kind === "open", desk);
+  useWatch(isWatching(state), workspaces);
   const notice = linkNotice(state.link, state.asking);
-  useKeys(state.page === "live" && notice === null ? layersFor(state, picking) : []);
+  const live = state.page === "live" && notice === null;
+  useKeys(live ? layersFor(state, picking, workspaces) : []);
   const reconnect = () => dispatch({ kind: "reconnected" });
   if (state.page === "disconnected") {
     return (
@@ -84,24 +88,35 @@ export function App({
       reconnect();
     }
   };
-  return <Live state={state} notice={notice} onChoose={choose} picking={picking} />;
+  return (
+    <Live
+      state={state}
+      notice={notice}
+      onChoose={choose}
+      picking={picking}
+      workspaces={workspaces}
+    />
+  );
 }
 
 /**
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
- * and the workspace picker or the session picker while one is open, picking through `picking`;
- * a row clicked or focused takes the highlight, so `enter` picks the same row.
+ * and the workspace picker or the session picker while one is open, picking workspaces through
+ * `workspaces` and sessions through `picking`; a row clicked or focused takes the highlight, so
+ * `enter` picks the same row.
  */
 function Live({
   state,
   notice,
   onChoose,
   picking,
+  workspaces,
 }: {
   readonly state: AppState;
   readonly notice: Notice | null;
   readonly onChoose: (choice: string) => void;
   readonly picking: Picking;
+  readonly workspaces: WorkspacePicking;
 }) {
   const picker = state.picker;
   const shown = showSessions(state);
@@ -116,10 +131,7 @@ function Live({
           highlighted={picker.highlighted}
           note={picker.note}
           onWorkspace={state.place.workspace !== null}
-          onPick={(index) => {
-            picking.dispatch({ kind: "pickerHighlighted", index });
-            openWorkspace(state, index, picking.dispatch);
-          }}
+          onPick={(index) => workspaces.click(state, index)}
           onHighlight={(index) => picking.dispatch({ kind: "pickerHighlighted", index })}
         />
       )}
@@ -177,50 +189,14 @@ function Window({ state }: { readonly state: AppState }) {
   return <Conversation name={viewedName(place, workspaces)} readOnly={readOnly} />;
 }
 
-/** Open the session picker of the workspace at `index` of those `state` lists, if there's one. */
-function openWorkspace(state: AppState, index: number, dispatch: Dispatch): void {
-  const workspace = state.workspaces[index];
-  if (workspace !== undefined) {
-    dispatch({ kind: "sessionsOpened", workspace: workspace.id });
-  }
-}
-
-/** The app's own keys in `state`: the workspace picker, and the session picker once on one. */
-function appKeys(state: AppState, dispatch: Dispatch): Binding[] {
-  const { workspace, session } = state.place;
-  const sessions = () => {
-    if (workspace !== null && session !== null) {
-      dispatch({ kind: "sessionsOpened", workspace });
-    }
-  };
-  return [
-    { key: "alt+w", run: () => dispatch({ kind: "pickerOpened" }) },
-    { key: "ctrl+p", run: sessions },
-  ];
-}
-
 /** The keys bound in `state`: the open picker's, then the app's. */
-function layersFor(state: AppState, picking: Picking): Layers {
-  const dispatch = picking.dispatch;
-  const app = appKeys(state, dispatch);
+function layersFor(state: AppState, picking: Picking, workspaces: WorkspacePicking): Layers {
+  const app = workspaces.appKeys(state);
   const shown = showSessions(state);
   if (shown !== null) {
     return [sessionKeys(shown, picking), app];
   }
-  const picker = state.picker;
-  if (picker.kind === "closed") {
-    return [app];
-  }
-  const move = (by: number) => () => dispatch({ kind: "pickerMoved", by });
-  const pickerKeys: Binding[] = [
-    { key: "j", run: move(1) },
-    { key: "down", run: move(1) },
-    { key: "k", run: move(-1) },
-    { key: "up", run: move(-1) },
-    { key: "enter", run: () => openWorkspace(state, picker.highlighted, dispatch) },
-    { key: "esc", run: () => dispatch({ kind: "pickerClosed" }) },
-  ];
-  return [pickerKeys, app];
+  return [workspaces.keys(state), app];
 }
 
 /**
@@ -242,7 +218,7 @@ function useDesk(
         send: (envelope) => link.current?.send(envelope),
         newId,
         spot: () => spot.current,
-        show: (refused) => dispatch({ kind: "pickerNoted", note: refused.message }),
+        show: (refused) => dispatch(noteRefused(refused)),
       }),
   );
   const aim = (aimed: Spot) => {
@@ -292,17 +268,9 @@ function useLostTimer(since: number | null, clock: Clock, dispatch: Dispatch): v
   }, [since, clock, dispatch]);
 }
 
-/** Watch the control-plane stream through `desk` while the picker is `open`, and stop after. */
-function useWatch(open: boolean, desk: CommandDesk): void {
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    desk.send({ type: "watch", streams: ["control_plane"] });
-    return () => {
-      desk.send({ type: "watch", streams: [] });
-    };
-  }, [open, desk]);
+/** Watch the control-plane stream through `workspaces` while `watching`, and stop after. */
+function useWatch(watching: boolean, workspaces: WorkspacePicking): void {
+  useEffect(() => (watching ? workspaces.watch() : undefined), [watching, workspaces]);
 }
 
 /** Run the bindings among `layers` on the keys pressed anywhere on the page. */

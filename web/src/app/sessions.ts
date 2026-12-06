@@ -4,6 +4,7 @@
  * the keys it binds.
  */
 
+import type { Binding } from "../control/bindings";
 import type { CommandDesk, Spot } from "../control/desk";
 import type { ActivateSession, Attach, NewSession, SessionSummary } from "../protocol";
 import { type AppEvent, type AppState, type SessionsPicker, sessionsOf } from "../state/app";
@@ -16,7 +17,6 @@ import {
   type Viewing,
   viewingOf,
 } from "../view/sessions";
-import type { Binding } from "./keys";
 
 /** What the session picker shows: the picker open, its workspace's sessions, and its rows. */
 export interface SessionsShown {

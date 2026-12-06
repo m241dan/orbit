@@ -30,7 +30,10 @@ The code types are those of the `application` skill (see [Code types](code-types
 - **Domain**: `src/state/`, `src/view/`, which holds the presentation rules ported from
   `orbit.tui.view`, and other pure modules, such as the protocol types in `src/protocol/`.
 - **Application**: the link to the control plane in `src/link/`, and the controllers in
-  `src/control/`, such as the `CommandDesk` every command goes through.
+  `src/control/`, such as the `CommandDesk` every command goes through and the workspace
+  picker's `WorkspacePicking` (`src/control/picker.ts`), which take the desk and a dispatch and
+  return the `Binding`s (`src/control/bindings.ts`) they bind; the page frame only wires them, and
+  their scenario tests run against a fake link and dispatch without rendering React.
 - **External**: the React components in `src/ui/` (with the page frame in `src/app/`), and the
   browser's WebSocket.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
