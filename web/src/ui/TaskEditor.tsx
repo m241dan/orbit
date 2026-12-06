@@ -128,7 +128,7 @@ export function TaskEditor({
           <button
             ref={last}
             type="button"
-            disabled={editor.stage === "saving"}
+            aria-disabled={editor.stage === "saving"}
             onClick={actions.onSave}
           >
             {SAVE_LABEL}

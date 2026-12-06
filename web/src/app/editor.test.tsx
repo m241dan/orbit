@@ -266,8 +266,8 @@ test("saving sends AddTask with the fields, and the editor closes once it's acce
   press("Enter", false, field("Prompt"));
   expect(listSent(socket, "add_task")).toEqual([]);
   press("Enter", false, field("Skills"));
-  const save = within(box).getByRole("button", { name: "Save" }) as HTMLButtonElement;
-  expect(save.disabled).toBe(true);
+  const save = within(box).getByRole("button", { name: "Save" });
+  expect(save.getAttribute("aria-disabled")).toBe("true");
   press("Enter", false, field("Skills"));
   press("s", true);
   act(() => {
@@ -320,7 +320,7 @@ test("a refused save keeps the editor open with the reason, and saving again cle
     "Task skills names pyton, which isn't a skill.",
   );
   const save = within(editor() as HTMLElement).getByRole("button", { name: "Save" });
-  expect((save as HTMLButtonElement).disabled).toBe(false);
+  expect(save.getAttribute("aria-disabled")).toBe("false");
   act(() => {
     fireEvent.click(save);
   });
@@ -410,6 +410,33 @@ test("tab on Save wraps round to the title, and shift+tab on the title to Save",
   press("Enter", false, save);
   press("x", false, field("Title"));
   expect(editor()).not.toBeNull();
+});
+
+test("while a save is pending, Save keeps focus and shift+tab on the title still wraps to it", () => {
+  const socket = viewing();
+  highlight("+");
+  press("Enter");
+  act(() => {
+    fireEvent.change(field("Title"), { target: { value: "Go" } });
+  });
+  const save = within(editor() as HTMLElement).getByRole("button", { name: "Save" });
+  act(() => {
+    save.focus();
+    fireEvent.click(save);
+  });
+  expect(save.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(save);
+  act(() => {
+    fireEvent.click(save);
+  });
+  press("Enter", false, save);
+  expect(listSent(socket, "add_task")).toHaveLength(1);
+  expect(document.activeElement).toBe(save);
+  act(() => {
+    field("Title").focus();
+    fireEvent.keyDown(field("Title"), { key: "Tab", shiftKey: true });
+  });
+  expect(document.activeElement).toBe(save);
 });
 
 test("an enter an input method composes with doesn't save", () => {

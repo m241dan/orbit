@@ -817,3 +817,7 @@ button:focus {
 .task-editor .choices {
   align-items: baseline;
 }
+
+.task-editor [aria-disabled="true"] {
+  color: var(--muted);
+}

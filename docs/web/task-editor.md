@@ -67,9 +67,10 @@ Otherwise saving sends `AddTask`, or `EditTask` for the task edited (see
 [Tasks](../protocol/tasks.md)), and the editor stays open until the control plane answers: it
 closes once the command is accepted, and on a refusal stays open with the reason under its
 fields, such as a model the role's runtime doesn't take or a skill that isn't one, to fix and save
-again, the fields picked still counting as picked. While it waits, its `Save` button is disabled
-and `enter` and `ctrl+s` send nothing, so a second save on a slow link doesn't add the task twice;
-a refusal lets it save again. The task list changes when the control plane
+again, the fields picked still counting as picked. While it waits, its `Save` button is shown as
+unavailable (`aria-disabled`, kept focusable so focus stays in the editor and `tab` still wraps
+round to it), and pressing it, `enter` and `ctrl+s` send nothing, so a second save on a slow link
+doesn't add the task twice; a refusal lets it save again. The task list changes when the control plane
 sends the new list. A new `Snapshot` closes the editor. A refusal that comes after its editor has
 closed, by `esc`, `Cancel` or a `Snapshot`, shows under the task list instead, as the TUI shows it
 as a notification, and a newer editor open by then keeps its own note (`noteOpening` in
