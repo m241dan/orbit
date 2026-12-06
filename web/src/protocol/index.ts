@@ -56,6 +56,8 @@ export type {
   TriggerEntry,
   TurnFinished,
   Usage,
+  UsageChanged,
+  UsageLimit,
   VerificationFinished,
   VerificationSkipped,
   VerificationStarted,

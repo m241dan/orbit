@@ -22,15 +22,16 @@ export interface KeyControllers {
   readonly tasks: StateKeys;
   readonly editor: StateKeys;
   readonly run: StateKeys & { confirmKeys(state: AppState): readonly Binding[] };
+  readonly spending: StateKeys & { openKeys(): readonly Binding[] };
 }
 
 /**
  * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
  * about the link; only the confirmation's while it shows, the "why it ended" modal's while it
- * shows, or the task editor's while it's open; else the open session picker's,
- * through `controllers`, and the app's; else the workspace picker's, the detail pane's, the
- * conversation's, the task list's, the prompt's, the tabs', moving between windows, running and
- * stopping, then the app's.
+ * shows, the task editor's while it's open, or the breakdown of usage by role's while it shows;
+ * else the open session picker's, through `controllers`, and the app's; else the workspace
+ * picker's, the detail pane's, the conversation's, the task list's, the prompt's, the tabs', the
+ * breakdown's, moving between windows, running and stopping, then the app's.
  */
 export function listKeyLayers(
   state: AppState,
@@ -53,6 +54,7 @@ export function listKeyLayers(
     controllers.tasks.keys(state),
     controllers.prompt.keys(state),
     bindTabKeys(state, dispatch),
+    controllers.spending.keys(state),
     bindWindowKeys(state, dispatch),
     controllers.run.keys(state),
     app,
@@ -67,4 +69,5 @@ const COVER_LAYERS: Readonly<
   confirm: (state, controllers) => [controllers.run.confirmKeys(state)],
   why: (state, controllers) => [controllers.tasks.keys(state)],
   editor: (state, controllers) => [controllers.editor.keys(state)],
+  spending: (_state, controllers) => [controllers.spending.openKeys()],
 };

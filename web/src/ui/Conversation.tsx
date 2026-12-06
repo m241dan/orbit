@@ -41,7 +41,8 @@ export interface ConversationActions {
  * shown does, leaving out thinking while `thinking` is hidden, each marked and collapsed as
  * `browsing` says, and follows the latest output unless the user has scrolled up from the bottom
  * or the tab holds a mark, each tab keeping its own place; below it the `working` row, naming
- * agents by their `roles` and timed by `clock`. What the user does goes to `actions`. It renders
+ * agents by their `roles` and timed by `clock`, and the `corner` saying what the tab shown spent,
+ * if it says anything. What the user does goes to `actions`. It renders
  * again only when its props change, so typing in the prompt doesn't lay out its timeline again.
  */
 export const Conversation = memo(ConversationWindow);
@@ -60,6 +61,7 @@ function ConversationWindow({
   working = [],
   roles = {},
   clock = browserClock,
+  corner = "",
   ...actions
 }: {
   readonly name: string;
@@ -74,6 +76,7 @@ function ConversationWindow({
   readonly working?: Working;
   readonly roles?: Readonly<Record<string, string>>;
   readonly clock?: Clock;
+  readonly corner?: string;
 } & ConversationActions) {
   const titleId = useId();
   const tab = findShownTab(tabs, active);
@@ -103,6 +106,7 @@ function ConversationWindow({
         actions={told}
       />
       <WorkingRow working={working} roles={roles} clock={clock} />
+      {corner === "" ? null : <p className="corner">{corner}</p>}
     </section>
   );
 }

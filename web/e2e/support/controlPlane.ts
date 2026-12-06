@@ -10,7 +10,9 @@ import type {
   CommandEnvelope,
   EventEnvelope,
   SessionSummary,
+  Snapshot,
   TriggerEntry,
+  UsageChanged,
   WorkspaceEntry,
 } from "../../src/protocol";
 
@@ -47,6 +49,10 @@ export interface Served {
   readonly triggers?: readonly TriggerEntry[];
   /** The events each session's Snapshot holds, by the session's id, oldest first. */
   readonly transcripts?: Readonly<Record<string, readonly Payload[]>>;
+  /** What else each session's Snapshot says, such as what it spent, by the session's id. */
+  readonly snapshots?: Readonly<Record<string, Partial<Snapshot>>>;
+  /** The latest usage limits, sent after each Snapshot as the handshake sends them. */
+  readonly usage?: UsageChanged;
 }
 
 /** How the control plane answers a command it isn't told to hold. */
@@ -235,7 +241,10 @@ export class ControlPlane {
     this.#accepted(envelope);
   }
 
-  /** Send the Snapshot of `summary`, the session of `where`, with its transcript. */
+  /**
+   * Send the Snapshot of `summary`, the session of `where`, with its transcript and what else it
+   * says, then the latest usage limits, if any.
+   */
   #snapshot(where: Where, summary: SessionSummary): void {
     const transcript = (this.#served.transcripts?.[summary.id] ?? []).map((payload) => {
       this.#seq += 1;
@@ -253,7 +262,11 @@ export class ControlPlane {
       steps: [],
       tasks: [],
       transcript,
+      ...this.#served.snapshots?.[summary.id],
     });
+    if (this.#served.usage !== undefined) {
+      this.push(this.#served.usage, NOWHERE);
+    }
   }
 
   /** Show the session an `Attach` names. */

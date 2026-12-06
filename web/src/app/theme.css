@@ -886,3 +886,59 @@ button:focus {
   overflow-x: auto;
   font: inherit;
 }
+
+/* The usage panel: each limit's header over a bar, green, yellow from 75% and red from 90%, dimmed while stale. */
+.usage-header {
+  margin: 0;
+  white-space: pre;
+}
+
+.usage-limit.stale .usage-header,
+.usage-status {
+  color: var(--muted);
+}
+
+.usage-bar {
+  height: 0.5rem;
+  margin: 0.125rem 0 0.25rem;
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+}
+
+.usage-bar > span {
+  display: block;
+  height: 100%;
+}
+
+.usage-bar.green > span {
+  background: var(--added);
+}
+
+.usage-bar.yellow > span {
+  background: var(--warning);
+}
+
+.usage-bar.red > span {
+  background: var(--error);
+}
+
+.usage-bar.stale > span {
+  background: var(--muted);
+}
+
+.usage .tool {
+  align-self: flex-start;
+  margin: 0.25rem 0 0;
+}
+
+/* What the tab shown spent, in the conversation's lower right corner, as the TUI's border subtitle. */
+.corner {
+  margin: 0;
+  text-align: right;
+  color: var(--muted);
+}
+
+/* The line by the prompt saying the run is paused, and when it starts again. */
+.paused-line {
+  margin: 0 0 0.25rem;
+  color: var(--warning);
+}

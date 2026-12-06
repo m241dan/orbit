@@ -16,6 +16,7 @@ import type {
   TaskSpec,
   TaskState,
   TriggerEntry,
+  Usage,
   WorkspaceEntry,
 } from "../protocol";
 import {
@@ -42,21 +43,31 @@ import {
   receivePage,
   refusePaging,
 } from "../view/history";
+import { followUsage, type UsageReports } from "../view/limits";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
 import {
   findViewing,
   isReadOnly,
   keptHighlight,
   type PickerRow,
+  pausedWords,
   pickerRows,
   type Viewing,
 } from "../view/sessions";
+import {
+  type CausedSpent,
+  describeRoleCorner,
+  describeSessionCorner,
+  describeSpending,
+  type RoleSpent,
+} from "../view/spend";
 import {
   conversationLanes,
   filterTabEntries,
   findShownTab,
   type Layout,
   layOutStrip,
+  pinnedKeys,
   type Tab,
 } from "../view/tabs";
 import {
@@ -73,6 +84,7 @@ import {
 } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
 import { PLANNER } from "../view/transcript";
+import { costText } from "../view/usage";
 import type { Sidebar, WindowName } from "../view/windows";
 import { withState } from "../view/workspaces";
 import {
@@ -181,6 +193,9 @@ export type OpenSessionsPicker = Extract<SessionsPicker, { kind: "open" }>;
 
 const SESSIONS_CLOSED: SessionsPicker = { kind: "closed" };
 
+/** Whether the breakdown of usage by role shows. */
+export type Spending = "open" | "closed";
+
 /** What the app asks of the user while the link is down: nothing, or whether to keep trying. */
 export type Asking = "nothing" | "lost" | "stopped";
 
@@ -239,6 +254,14 @@ export interface AppState {
   readonly mergeHolds: readonly MergeHold[];
   /** Whether the session viewed's review is paused, and its open batches; none without a review. */
   readonly review: ReviewStatus | null;
+  /** The latest usage limits each runtime reported, by runtime. */
+  readonly usage: UsageReports;
+  /** What each role of the session viewed spent itself, as its Snapshot and state changes say. */
+  readonly roleSpent: RoleSpent;
+  /** What each role of the session viewed caused each consultant to spend. */
+  readonly causedSpent: CausedSpent;
+  /** Whether the breakdown of usage by role shows. */
+  readonly spending: Spending;
   /** The confirmation asked before a key's action, while it shows. */
   readonly confirm: Confirm | null;
   /** The task editor, while it's open. */
@@ -374,6 +397,10 @@ export type AppEvent =
   | { readonly kind: "confirmOpened"; readonly confirm: Confirm }
   /** The user answered the confirmation, or cancelled it. */
   | { readonly kind: "confirmClosed" }
+  /** The user asked for the breakdown of usage by role. */
+  | { readonly kind: "spendingOpened" }
+  /** The user closed the breakdown of usage by role. */
+  | { readonly kind: "spendingClosed" }
   /** A command the user sent was refused, as `message` says, which the conversation shows. */
   | { readonly kind: "refusalShown"; readonly message: string }
   /** The user asked to name a new session. */
@@ -413,6 +440,10 @@ export const INITIAL_STATE: AppState = {
   waitingToMerge: [],
   mergeHolds: [],
   review: null,
+  usage: {},
+  roleSpent: {},
+  causedSpent: {},
+  spending: "closed",
   confirm: null,
   editor: null,
   openings: 0,
@@ -478,7 +509,9 @@ const RECEIVERS: Receivers = {
     ...state,
     workspaces: withStates(state.workspaces, changed),
     ...followHolds(state, changed),
+    ...followSpent(state, changed),
   }),
+  usage_changed: (state, report) => ({ ...state, usage: followUsage(state.usage, report) }),
   review_status: (state, review, envelope) =>
     isOurs(state, envelope) ? { ...state, review } : state,
   settings_changed: (state, changed, envelope) =>
@@ -496,6 +529,11 @@ function readHolds(snapshot: Snapshot): Pick<AppState, "waitingToMerge" | "merge
   };
 }
 
+/** What the session `snapshot` gives spent by role, and caused its consultants to spend. */
+function readSpent(snapshot: Snapshot): Pick<AppState, "roleSpent" | "causedSpent"> {
+  return { roleSpent: snapshot.role_spent ?? {}, causedSpent: snapshot.caused_spent ?? {} };
+}
+
 /**
  * The work waiting to merge and the holds on merges in `state` once `changed` comes: its own for
  * the session viewed, else those `state` has.
@@ -508,6 +546,23 @@ function followHolds(
     return { waitingToMerge: state.waitingToMerge, mergeHolds: state.mergeHolds };
   }
   return { waitingToMerge: changed.waiting_to_merge ?? [], mergeHolds: changed.merge_holds ?? [] };
+}
+
+/**
+ * What the session viewed in `state` spent by role once `changed` comes: its own for the session
+ * viewed, each kept as `state` has it where `changed` doesn't say, else those `state` has.
+ */
+function followSpent(
+  state: AppState,
+  changed: SessionStateChanged,
+): Pick<AppState, "roleSpent" | "causedSpent"> {
+  if (changed.session !== state.place.session) {
+    return { roleSpent: state.roleSpent, causedSpent: state.causedSpent };
+  }
+  return {
+    roleSpent: changed.role_spent ?? state.roleSpent,
+    causedSpent: changed.caused_spent ?? state.causedSpent,
+  };
 }
 
 /**
@@ -551,9 +606,10 @@ export function isPicking(state: AppState): boolean {
 
 /**
  * What covers the whole page, the keys under it giving way: `link` off the live page or while a
- * modal asks about the link, else the confirmation, the "why it ended" modal, or the task editor.
+ * modal asks about the link, else the confirmation, the "why it ended" modal, the task editor, or
+ * the breakdown of usage by role.
  */
-export type Cover = "link" | "confirm" | "why" | "editor";
+export type Cover = "link" | "confirm" | "why" | "editor" | "spending";
 
 /** Each cover and whether it covers the page in a state, the first that does winning. */
 const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
@@ -561,6 +617,7 @@ const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["confirm", (state) => state.confirm !== null],
   ["why", (state) => state.why !== null],
   ["editor", (state) => state.editor !== null],
+  ["spending", (state) => state.spending === "open"],
 ];
 
 /** What covers the page in `state`, the first of `COVERS` that does; none while nothing does. */
@@ -576,6 +633,63 @@ export function isCovered(state: AppState): boolean {
 /** The key of the conversation's tab shown in `state`, `null` for All. */
 export function findShownKey(state: AppState): string | null {
   return findShownTab(listTabs(state), state.tabs.active).key;
+}
+
+/** Whether the tab shown in `state` is a conversational role's, where `u` opens the breakdown. */
+export function isConversationalShown(state: AppState): boolean {
+  return findShownTab(listTabs(state), state.tabs.active).lane !== null;
+}
+
+/**
+ * What the conversation's corner says of the tab shown in `state`: on All, what the session
+ * spent; on a conversational role's tab, its own and caused spend; on another pinned role's, its
+ * own; on an agent's, its task's cost, if its task is listed.
+ */
+export function findCorner(state: AppState): string {
+  const tab = findShownTab(listTabs(state), state.tabs.active);
+  const key = tab.key;
+  if (key === null) {
+    return describeSessionCorner(state.conversation.spent);
+  }
+  return tab.lane === null
+    ? findTabCost(state, key)
+    : describeRoleCorner(key, state.roleSpent, state.causedSpent);
+}
+
+/**
+ * What the tab keyed `key` in `state`, not a conversational role's, spent: a pinned role's own
+ * total, or an agent's task's cost, if its task is listed.
+ */
+function findTabCost(state: AppState, key: string): string {
+  if (pinnedKeys(computeLayout(state)).has(key)) {
+    return costText(state.roleSpent[key] ?? {});
+  }
+  const usage = findAgentUsage(state, key);
+  return usage === null ? "" : costText(usage);
+}
+
+/** What the task of the agent `agent` has cost, if it runs one the session viewed lists. */
+function findAgentUsage(state: AppState, agent: string): Usage | null {
+  const ref = state.agents.find((each) => each.agent_id === agent);
+  const task = state.conversation.tasks.find((each) => each.id === ref?.task_id);
+  return task === undefined ? null : (task.usage ?? {});
+}
+
+/** The breakdown by role of what the session viewed in `state` spent. */
+export function findSpending(state: AppState): string {
+  return describeSpending(state.roleSpent, state.causedSpent);
+}
+
+/**
+ * What the line by the prompt says while the run of the session viewed in `state` is paused,
+ * times in `timeZone`, the local one by default; none while it isn't, or no session is viewed.
+ */
+export function findPaused(state: AppState, timeZone?: string): string | null {
+  const { workspace, session } = state.place;
+  const summary = listSessions(state.workspaces, workspace ?? "").find(
+    (each) => each.id === session,
+  );
+  return summary === undefined ? null : pausedWords(summary, timeZone);
 }
 
 /** The entries the conversation's tab shown in `state` shows, as thinking shows or not. */
@@ -989,6 +1103,7 @@ function viewing(
     why: null,
     ...readHolds(snapshot),
     review: snapshot.review ?? null,
+    ...readSpent(snapshot),
     editor: null,
     roleSettings: { ...snapshot.role_settings, [PLANNER]: snapshot.settings },
     modelChoices: snapshot.model_choices,
@@ -1379,6 +1494,8 @@ const HANDLERS: Handlers = {
   earlierRefused: (state, { why }) => ({ ...state, paging: refusePaging(state.paging, why) }),
   confirmOpened: (state, { confirm }) => ({ ...state, confirm }),
   confirmClosed: (state) => ({ ...state, confirm: null }),
+  spendingOpened: (state) => ({ ...state, spending: "open" }),
+  spendingClosed: (state) => ({ ...state, spending: "closed" }),
   refusalShown: (state, { message }) => ({
     ...state,
     conversation: showRefusal(state.conversation, message),

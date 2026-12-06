@@ -21,6 +21,7 @@ import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
 import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
+import { SpendingControl } from "../control/spending-keys";
 import { TaskEditing } from "../control/task-editor";
 import { TaskListControl } from "../control/task-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
@@ -28,10 +29,13 @@ import type { Clock } from "../link/clock";
 import {
   type AppEvent,
   type AppState,
+  findCorner,
   findDetailCall,
   findFollowedTask,
   findLostSince,
+  findPaused,
   findPromptSeat,
+  findSpending,
   INITIAL_STATE,
   isSeatBusy,
   isViewedReadOnly,
@@ -52,9 +56,10 @@ import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { Frame } from "../ui/Frame";
 import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
-import { MergeHoldsPanel, ReviewPanel, VerificationPanel } from "../ui/Panels";
+import { MergeHoldsPanel, ReviewPanel, UsagePanel, VerificationPanel } from "../ui/Panels";
 import { Prompt } from "../ui/Prompt";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
+import { SpendingModal } from "../ui/SpendingModal";
 import { StatusLine } from "../ui/StatusLine";
 import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
@@ -109,11 +114,22 @@ export function App({
   const [tasks] = useState(() => new TaskListControl({ desk, dispatch }));
   const [editor] = useState(() => new TaskEditing({ desk, dispatch }));
   const [run] = useState(() => new RunControl({ desk, dispatch }));
+  const [spending] = useState(() => new SpendingControl({ dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = findLinkNotice(state.link, state.asking);
-  const controllers = { workspaces, sessions, browsing, detail, prompt, tasks, editor, run };
+  const controllers = {
+    workspaces,
+    sessions,
+    browsing,
+    detail,
+    prompt,
+    tasks,
+    editor,
+    run,
+    spending,
+  };
   const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
   const typing = useTyping();
@@ -205,6 +221,7 @@ function Live({
           onClose={() => dispatch({ kind: "whyClosed" })}
         />
       )}
+      <Spending state={state} spending={controllers.spending} />
       {state.confirm === null ? null : (
         <Modal
           key={state.confirm.title}
@@ -214,6 +231,22 @@ function Live({
       )}
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
+  );
+}
+
+/** The breakdown of usage by role in `state`, while it shows, scrolled and closed by `spending`. */
+function Spending({
+  state,
+  spending,
+}: {
+  readonly state: AppState;
+  readonly spending: SpendingControl;
+}) {
+  if (state.spending === "closed") {
+    return null;
+  }
+  return (
+    <SpendingModal text={findSpending(state)} onPane={spending.attach} onClose={spending.close} />
   );
 }
 
@@ -350,17 +383,26 @@ function Sidebar({
         onAct={(action) => run.act(state, action)}
       />
       <TaskListBox state={state} tasks={tasks} />
-      <PanelsBox state={state} clock={clock} />
+      <PanelsBox state={state} clock={clock} spending={controllers.spending} />
     </aside>
   );
 }
 
 /**
  * The panels of the session viewed in `state`, in the TUI's order: its verification steps, a
- * running one timed by `clock`, whether its review is paused, and the holds on its merges with
- * the work waiting for them.
+ * running one timed by `clock`, the usage limits, whose button opens the breakdown by role through
+ * `spending`, whether its review is paused, and the holds on its merges with the work waiting for
+ * them.
  */
-function PanelsBox({ state, clock }: { readonly state: AppState; readonly clock: Clock }) {
+function PanelsBox({
+  state,
+  clock,
+  spending,
+}: {
+  readonly state: AppState;
+  readonly clock: Clock;
+  readonly spending: SpendingControl;
+}) {
   const { mergeHolds, waitingToMerge } = state;
   const holds = useMemo(
     () => listMergeHoldLines(mergeHolds, waitingToMerge),
@@ -369,6 +411,12 @@ function PanelsBox({ state, clock }: { readonly state: AppState; readonly clock:
   return (
     <>
       <VerificationPanel verification={state.conversation.verification} clock={clock} />
+      <UsagePanel
+        reports={state.usage}
+        agents={listWorkspaceAgents(state)}
+        clock={clock}
+        onSpending={spending.open}
+      />
       <ReviewPanel line={reviewLine(state.review)} />
       <MergeHoldsPanel lines={holds} />
     </>
@@ -486,6 +534,7 @@ function ConversationBox({
       working={working}
       roles={conversation.roles}
       clock={clock}
+      corner={findCorner(state)}
     />
   );
 }
@@ -506,6 +555,7 @@ function PromptBox({
   const seat = findPromptSeat(state);
   return (
     <Prompt
+      paused={findPaused(state)}
       title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
       placeholder={promptPlaceholder(seat.label, readOnly)}
       text={state.prompt.text}
@@ -586,6 +636,7 @@ interface Controllers {
   readonly tasks: TaskListControl;
   readonly editor: TaskEditing;
   readonly run: RunControl;
+  readonly spending: SpendingControl;
 }
 
 /**

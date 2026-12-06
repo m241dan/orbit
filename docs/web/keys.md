@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, running, stopping and resetting, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -13,6 +13,7 @@ covers:
   - web/src/control/task-editor.ts
   - web/src/control/window-keys.ts
   - web/src/control/run-keys.ts
+  - web/src/control/spending-keys.ts
   - web/src/view/windows.ts
   - web/src/view/footer.ts
   - web/src/ui/KeyFooter.tsx
@@ -40,6 +41,9 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `tab` / `shift+tab` | conversation, no picker open, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
 | `alt+t` | conversation, no picker open, not while typing | Show the planner's tab; again, each other conversational role's in turn, then back to the tab you were on |
 | `t` | conversation, no picker open, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
+| `u` | a conversational role's tab shown, viewing a session, no picker open, not while typing | Open the usage breakdown by role: each role's own spend and what it caused each consultant to spend (see [Usage](panels.md#usage)); on any other tab, nothing |
+| `j` / `k` | usage breakdown | Scroll it |
+| `esc` | usage breakdown | Close it |
 | `enter` | conversation selected, no picker open | Activate it, marking the latest entry `▌` unless the tab holds a mark; again, collapse or expand the marked entry, or open the [detail pane](detail-pane.md) on a tool call or request (see [Moving through it](conversation.md#moving-through-it)) |
 | `j`, `down` | conversation, active | Move the mark down |
 | `k`, `up` | conversation, active | Move the mark up; on the first entry, load earlier ones (see [Paging back through history](conversation.md#paging-back-through-history)) |
@@ -91,7 +95,7 @@ button's own click) pick the same row.
 
 The modals about the link take `enter` and `esc` themselves (see
 [Connecting the web app](connection.md)), and while one shows, no other key is bound. While the modal saying why a task ended shows, only its own keys are, and so while a confirm
-shows (see [The confirms](running.md#the-confirms)).
+shows (see [The confirms](running.md#the-confirms)), and while the usage breakdown by role shows.
 
 While the task editor is open, only its keys are bound; `tab`, the arrows and `enter` work
 through the browser's own focus and radio buttons, and the editor's own handler (see
@@ -138,9 +142,9 @@ Japanese, Chinese or Korean conversion, runs no binding and is left to the input
 
 Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
 off the live page or while a modal asks about the link; with the session picker open, only its keys, then the app's; while a confirm shows, only its
-keys; while the modal saying why a task ended shows, only its keys, and while the
-task editor is open, only its keys; otherwise the workspace picker's,
-the detail pane's, the conversation's, the task list's, the prompt's, the tabs', moving between windows, running and stopping, then the app's. What covers the page, and which cover wins, is
+keys; while the modal saying why a task ended shows, only its keys, while the
+task editor is open, only its keys, and while the usage breakdown shows, only its keys; otherwise the workspace picker's,
+the detail pane's, the conversation's, the task list's, the prompt's, the tabs', `u`, moving between windows, running and stopping, then the app's. What covers the page, and which cover wins, is
 `findCover` in `web/src/state/app.ts`, which the run actions also follow. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them

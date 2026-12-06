@@ -1,5 +1,14 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Clock } from "../link/clock";
+import type { AgentEntry } from "../protocol";
+import {
+  type LimitRow,
+  listRuntimeUsage,
+  NOT_FETCHED_NOTE,
+  type RuntimeUsage,
+  USAGE_TITLE,
+  type UsageReports,
+} from "../view/limits";
 import {
   listStepLines,
   MERGE_HOLDS_TITLE,
@@ -10,10 +19,14 @@ import {
   VERIFICATION_TITLE,
   type Verification,
 } from "../view/panels";
+import { OPEN_SPENDING_LABEL } from "../view/spend";
 import { Spinner } from "./Spinner";
 
 /** How often a running step's clock moves on. */
 const TICK_MS = 1000;
+
+/** How often the usage panel's reset times are read again, as the day may change. */
+const USAGE_TICK_MS = 60_000;
 
 /**
  * The verification panel: the steps of `verification` with their icons, under its title if it
@@ -28,7 +41,7 @@ export function VerificationPanel({
   readonly verification: Verification;
   readonly clock: Clock;
 }) {
-  useTicking(clock, verification.running !== null);
+  useTicking(clock, verification.running !== null, TICK_MS);
   const lines = listStepLines(verification, clock.now());
   const output = outputTail(verification.output);
   const { title } = verification;
@@ -43,17 +56,77 @@ export function VerificationPanel({
   );
 }
 
-/** Render again each second, as `clock` tells, while `running`. */
-function useTicking(clock: Clock, running: boolean): void {
+/** Render again every `periodMs`, as `clock` tells, while `running`. */
+function useTicking(clock: Clock, running: boolean, periodMs: number): void {
   const [tick, setTick] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each tick arms the next.
   useEffect(() => {
     if (!running) {
       return;
     }
-    const timer = clock.after(TICK_MS, () => setTick((count) => count + 1));
+    const timer = clock.after(periodMs, () => setTick((count) => count + 1));
     return () => timer.cancel();
-  }, [clock, running, tick]);
+  }, [clock, running, periodMs, tick]);
+}
+
+/**
+ * The usage panel: each runtime's limits in `reports`, under its name, each limit's header over a
+ * bar coloured by how much is used and dimmed while stale, then the line on its status; then the
+ * runtimes of `agents` whose usage isn't known, as unknown; while there's none of that, that
+ * usage hasn't been fetched yet. Reset times read by `clock`, each minute while there are
+ * reports. Its button opens the breakdown by role, as `onSpending` hears.
+ */
+export function UsagePanel({
+  reports,
+  agents,
+  clock,
+  onSpending,
+}: {
+  readonly reports: UsageReports;
+  readonly agents: readonly AgentEntry[];
+  readonly clock: Clock;
+  readonly onSpending: () => void;
+}) {
+  useTicking(clock, Object.keys(reports).length > 0, USAGE_TICK_MS);
+  const usage = listRuntimeUsage(reports, agents, clock.now());
+  return (
+    <Panel title={USAGE_TITLE} className="usage">
+      {usage.length === 0 ? <p className="panel-note">{NOT_FETCHED_NOTE}</p> : null}
+      {usage.map((each) => (
+        <RuntimeLimits key={each.runtime} usage={each} />
+      ))}
+      <button type="button" className="tool" onClick={onSpending}>
+        {OPEN_SPENDING_LABEL}
+      </button>
+    </Panel>
+  );
+}
+
+/** A runtime's `usage`: its name, its limits' rows, and its status line, if any. */
+function RuntimeLimits({ usage }: { readonly usage: RuntimeUsage }) {
+  const { runtime, rows, status } = usage;
+  return (
+    <section className="runtime-usage" aria-label={runtime}>
+      <p className="panel-heading">{runtime}</p>
+      {rows.map((row) => (
+        <Limit key={row.header} row={row} />
+      ))}
+      {status === "" ? null : <p className="panel-note usage-status">{status}</p>}
+    </section>
+  );
+}
+
+/** A limit's `row`: its header over its bar, both dimmed while stale. */
+function Limit({ row }: { readonly row: LimitRow }) {
+  const tone = row.stale ? "stale" : row.colour;
+  return (
+    <div className={`usage-limit${row.stale ? " stale" : ""}`}>
+      <p className="usage-header">{row.header}</p>
+      <div className={`usage-bar ${tone}`} aria-hidden="true">
+        <span style={{ width: `${row.percent}%` }} />
+      </div>
+    </div>
+  );
 }
 
 /** The steps' `lines`, a running one after the spinner; nothing for none. */

@@ -14,13 +14,15 @@ function bindFocus(box: HTMLTextAreaElement): PromptFocus {
 }
 
 /**
- * The prompt box at the bottom, titled `title`, holding `text`, saying `placeholder` while it's
+ * The prompt box at the bottom, under the line saying the run is `paused`, while it is, titled
+ * `title`, holding `text`, saying `placeholder` while it's
  * empty and `note` by it if there is one, outlined while it's `selected`. It wraps its text and
  * grows a line at a time up to eight, then scrolls. Typing or pasting calls `onType` with the
  * text, focusing it `onSelect`, and what focuses it goes to `onBox`, and `null` once it's gone.
  * Its keys are the app's bindings, so `enter` sends rather than typing a newline.
  */
 export function Prompt({
+  paused = null,
   title,
   placeholder,
   text,
@@ -30,6 +32,7 @@ export function Prompt({
   onType,
   onSelect,
 }: {
+  readonly paused?: string | null;
   readonly title: string;
   readonly placeholder: string;
   readonly text: string;
@@ -46,6 +49,7 @@ export function Prompt({
   );
   return (
     <section className={`prompt${selected ? " selected" : ""}`}>
+      {paused === null ? null : <p className="paused-line">{paused}</p>}
       <label htmlFor={boxId}>{title}</label>
       <textarea
         id={boxId}
