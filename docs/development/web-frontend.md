@@ -103,12 +103,13 @@ A fresh clone or worktree installs the packages with `npm --prefix web ci`.
 `tools/setup-worktree.sh`, orbit's `[setup]` for its coders' worktrees, runs `uv sync --frozen`,
 then that, then `npm --prefix web run e2e:browser`, whenever `uv.lock` or `web/package-lock.json`
 changes; Chromium is cached in `~/.cache/ms-playwright`, so only the first worktree downloads it. Orbit verifies the app with
-four task checks, run when a task changes `web/` or `schema/`: `Web lint (Biome)`,
-`Web types (tsc)`, `Web protocol types` and `Web tests with 100% coverage`; Biome and tsc cover
+five task checks, run when a task changes `web/` or `schema/`: `Web lint (Biome)`,
+`Web types (tsc)`, `Web protocol types`, `Web tests with 100% coverage` and
+`Web browser tests (Playwright)`; Biome and tsc cover
 `e2e/`, `e2e-stack/` and both Playwright configs too, and the Lizard step also holds `web/src`,
 but `generated.ts`, `web/e2e` and `web/e2e-stack` to its limits (see
-[Verification steps](../verification/steps.md#orbits-own-steps)). The browser tests are no task
-check but the `browser` set, and the full-stack test the `stack` set (see below). A `[[skills]]` entry gives agents working in `web` the
+[Verification steps](../verification/steps.md#orbits-own-steps)). The full-stack test is no task
+check but the `stack` set (see below). A `[[skills]]` entry gives agents working in `web` the
 `application` skill.
 
 ## Browser tests
@@ -165,14 +166,12 @@ them, the browser doesn't launch and every journey fails saying so. The containe
 `toolchain` stage installs them (see [Hosting in a container](../serving/container.md)), and a
 developer image of your own needs them too (see [Orbit on your own image](../serving/own-image.md)).
 
-### The `browser` set
+### As a task check
 
-As not every machine that checks has those libraries, orbit runs the journeys as the step
-`Web browser tests (Playwright)` in the named set `browser` rather than as a task check: the
-`browser` trigger runs it every 5 landings, and you can fire it by hand (`Browser tests`). Its
-failure doesn't hold merges; the `browser-report` trigger asks the `tests-reviewer` to report the
-failing journeys that matter as findings (see [Check sets](../verification/check-sets.md)). It
-may become a task check once every checking machine has the libraries.
+Orbit runs the journeys as the task check `Web browser tests (Playwright)`, after
+`Web tests with 100% coverage`, for every task that changes `web/` or `schema/`, so a broken
+journey fails the task that broke it. A machine that checks orbit's tasks needs Chromium's
+system libraries, as above.
 
 ## The full-stack test
 
@@ -218,7 +217,6 @@ It needs uv and orbit's Python environment (`uv sync`), as well as Chromium's sy
 
 ### The `stack` set
 
-Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `stack`, for the
-same libraries: the `stack` trigger runs it every 10 landings, and you can fire it by hand
+Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `stack`: the `stack` trigger runs it every 10 landings, and you can fire it by hand
 (`Full-stack test`). Its failure doesn't hold merges; the `stack-report` trigger asks the
 `tests-reviewer` to report what in the stack broke as findings.

@@ -88,6 +88,13 @@ name = "Web tests with 100% coverage"
 command = ["npm", "--prefix", "web", "run", "test"]
 paths = ["web/**", "schema/**"]
 
+# The web app's browser journeys, in web/e2e/, in headless Chromium against a scripted control
+# plane; Chromium's system libraries must be on the machine that checks.
+[[verification.steps]]
+name = "Web browser tests (Playwright)"
+command = ["npm", "--prefix", "web", "run", "e2e"]
+paths = ["web/**", "schema/**"]
+
 # The hot paths' benchmarks, in benchmarks/, against this machine's saved baseline, if it has one
 # (save it with --benchmark-autosave): failing on a mean more than 10% slower. Unspread, as
 # pytest-benchmark doesn't time under xdist.
@@ -99,17 +106,9 @@ command = [
 ]
 set = "bench"
 
-# The web app's browser journeys, in web/e2e/, in headless Chromium against a scripted control
-# plane. A named set rather than a task check, as Chromium's system libraries aren't on every
-# machine that checks; install them with `sudo npx --prefix web playwright install-deps chromium`.
-[[verification.steps]]
-name = "Web browser tests (Playwright)"
-command = ["npm", "--prefix", "web", "run", "e2e"]
-set = "browser"
-
 # The web app's full-stack test, in web/e2e-stack/: the app served by a real orbit web, relaying to
 # a real orbit serve on a throwaway repository, its agents played by tests/fake_claude.py. A named
-# set, like the browser journeys, for the same system libraries.
+# set, which its trigger runs.
 [[verification.steps]]
 name = "Web full-stack test (Playwright)"
 command = ["npm", "--prefix", "web", "run", "e2e:stack"]
@@ -120,12 +119,7 @@ set = "stack"
 # Whether its failure holds merges until a fix lands; otherwise it only reports.
 # holds_merges = true
 
-# The browser journeys only report their failures, to the tests-reviewer, rather than holding
-# merges.
-[verification.sets.browser]
-holds_merges = false
-
-# The full-stack test only reports its failures too.
+# The full-stack test only reports its failures, to the tests-reviewer, rather than holding merges.
 [verification.sets.stack]
 holds_merges = false
 
@@ -835,25 +829,6 @@ watch = ["uv.lock", "web/package-lock.json"]
 on = "commits"
 every = 10
 checks = "bench"
-
-# The browser journeys every 5 landings, and whenever you fire them.
-[triggers.browser]
-on = "commits"
-every = 5
-checks = "browser"
-manual = true
-label = "Browser tests"
-
-# A failed run of the browser journeys, reported as findings.
-[triggers.browser-report]
-on = "set_finished"
-role = "tests-reviewer"
-when = { set = "browser", status = "failed" }
-prompt = """
-The web app's browser tests failed at {commit}: report the failing journeys that matter as findings.
-
-{output}
-"""
 
 # The full-stack test every 10 landings, and whenever you fire it.
 [triggers.stack]

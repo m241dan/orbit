@@ -1167,6 +1167,7 @@ ORBITS_OWN_STEPS = [
     ),
     ("Unit tests with 100% coverage", ("uv", "run", "pytest", "--cov", "--cov-fail-under=100")),
     ("Web tests with 100% coverage", ("npm", "--prefix", "web", "run", "test")),
+    ("Web browser tests (Playwright)", ("npm", "--prefix", "web", "run", "e2e")),
 ]
 
 WEB_PATHS = ("web/**", "schema/**")
@@ -1190,7 +1191,7 @@ ORBITS_BENCHMARKS = (
 )
 
 
-def test_orbit_verifies_itself_with_its_eleven_steps_quick_ones_first(config_dir: Path) -> None:
+def test_orbit_verifies_itself_with_its_twelve_steps_quick_ones_first(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     steps = read_config(str(root), config_dir).verification.steps
     assert [(s.name, s.command) for s in steps if s.set is None] == ORBITS_OWN_STEPS
@@ -1205,14 +1206,10 @@ def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Pat
         "Web types (tsc)": WEB_PATHS,
         "Web protocol types": WEB_PATHS,
         "Web tests with 100% coverage": WEB_PATHS,
+        "Web browser tests (Playwright)": WEB_PATHS,
     }
 
 
-ORBITS_BROWSER_TESTS = (
-    "Web browser tests (Playwright)",
-    ("npm", "--prefix", "web", "run", "e2e"),
-    "browser",
-)
 ORBITS_STACK_TEST = (
     "Web full-stack test (Playwright)",
     ("npm", "--prefix", "web", "run", "e2e:stack"),
@@ -1220,13 +1217,13 @@ ORBITS_STACK_TEST = (
 )
 
 
-def test_orbit_runs_its_benchmarks_browser_tests_and_full_stack_test_as_sets(
+def test_orbit_runs_its_benchmarks_and_full_stack_test_as_sets(
     config_dir: Path,
 ) -> None:
     root = Path(__file__).parent.parent
     config = read_config(str(root), config_dir)
     in_sets = [(s.name, s.command, s.set) for s in config.verification.steps if s.set is not None]
-    assert in_sets == [ORBITS_BENCHMARKS, ORBITS_BROWSER_TESTS, ORBITS_STACK_TEST]
+    assert in_sets == [ORBITS_BENCHMARKS, ORBITS_STACK_TEST]
 
 
 def test_orbit_runs_its_benchmarks_every_ten_landings(config_dir: Path) -> None:
@@ -1235,29 +1232,11 @@ def test_orbit_runs_its_benchmarks_every_ten_landings(config_dir: Path) -> None:
     assert (trigger.on, trigger.every, trigger.checks) == ("commits", 10, "bench")
 
 
-def test_orbit_runs_its_browser_tests_every_five_landings_and_by_hand(config_dir: Path) -> None:
+def test_orbit_has_no_browser_set_or_triggers(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
-    trigger = read_config(str(root), config_dir).triggers["browser"]
-    assert (trigger.on, trigger.every, trigger.checks) == ("commits", 5, "browser")
-    assert (trigger.manual, trigger.label) == (True, "Browser tests")
-
-
-def test_orbits_browser_tests_failing_hold_no_merges(config_dir: Path) -> None:
-    root = Path(__file__).parent.parent
-    sets = read_config(str(root), config_dir).verification.sets
-    assert sets["browser"].holds_merges is False
-
-
-def test_orbits_browser_tests_failing_are_reported_to_the_tests_reviewer(
-    config_dir: Path,
-) -> None:
-    root = Path(__file__).parent.parent
-    trigger = read_config(str(root), config_dir).triggers["browser-report"]
-    assert (trigger.on, trigger.role) == ("set_finished", "tests-reviewer")
-    assert trigger.when == {"set": "browser", "status": "failed"}
-    assert trigger.prompt is not None
-    assert "{commit}" in trigger.prompt
-    assert "{output}" in trigger.prompt
+    config = read_config(str(root), config_dir)
+    assert "browser" not in config.verification.sets
+    assert not {"browser", "browser-report"} & set(config.triggers)
 
 
 def test_orbit_runs_its_full_stack_test_every_ten_landings_and_by_hand(config_dir: Path) -> None:

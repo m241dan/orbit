@@ -136,10 +136,10 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
     types`, and `Web tests with 100% coverage` (Vitest, at most 4 workers); the Lizard step also
     covers `web/src` (Lizard 1.24 parses `.ts` and `.tsx`).
 21. A `[[skills]]` entry maps `web` to `application`.
-22. The browser tests, `Web browser tests (Playwright)` (`npm --prefix web run e2e`), are the
-    named set `browser`, run every 5 landings and by hand, their failures reported to the
-    `tests-reviewer` as findings, and not holding merges (over a task check: Chromium's system
-    libraries aren't on every machine that checks). It may become a task check once they are.
+22. The browser tests, `Web browser tests (Playwright)` (`npm --prefix web run e2e`), are a task
+    check for changes under `web/` or `schema/`, now that Chromium's libraries are on the checking
+    machine (over keeping them in a set run every 5 commits: a broken journey would land and be
+    found later).
     Each later task brings browser journeys for what it builds. A full-stack test, `npm --prefix
     web run e2e:stack` (`web/e2e-stack/`), runs the app against a real `orbit web` and `orbit
     serve` with `tests/fake_claude.py` as the agent, in a set `stack` of its own, run every 10

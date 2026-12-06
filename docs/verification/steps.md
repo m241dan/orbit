@@ -104,8 +104,8 @@ startup check, a set's run and an agent's `run_check` run their steps whatever t
 
 ## Orbit's own steps
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists thirteen. Eleven run as every
-task's checks, quick ones first so a failure shows up in seconds; the four `Web` steps carry
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists thirteen. Twelve run as every
+task's checks, quick ones first so a failure shows up in seconds; the five `Web` steps carry
 `paths = ["web/**", "schema/**"]`, so only a task changing the web app or the schema runs them
 (see [The web app's code](../development/web-frontend.md)):
 
@@ -127,21 +127,17 @@ task's checks, quick ones first so a failure shows up in seconds; the four `Web`
    signature.
 10. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
 11. Web tests with 100% coverage: `npm --prefix web run test`
+12. Web browser tests (Playwright): `npm --prefix web run e2e`, the web app's browser journeys in
+    headless Chromium, which needs Chromium's system libraries on the checking machine (see
+    [The web app's code](../development/web-frontend.md#browser-tests)).
 
-Three more belong to named check sets, so no task runs them (see [Check sets](check-sets.md)):
+Two more belong to named check sets, so no task runs them (see [Check sets](check-sets.md)):
 
 - Benchmarks runs the hot paths' benchmarks in `benchmarks/`, in the `bench` check set, which the
   `bench` trigger runs every 10 commits.
-- Web browser tests (Playwright), `npm --prefix web run e2e`, runs the web app's browser journeys
-  in headless Chromium, in the `browser` check set, which the `browser` trigger runs every 5
-  commits and you can fire by hand (`Browser tests`). The set doesn't hold merges: when it fails,
-  the `browser-report` trigger asks the `tests-reviewer` to report the failing journeys that
-  matter as findings. It's a set rather than a task check because Chromium's system libraries
-  aren't on every machine that checks (see
-  [The web app's code](../development/web-frontend.md#browser-tests)).
 - Web full-stack test (Playwright), `npm --prefix web run e2e:stack`, runs the web app against a
   real `orbit web` and `orbit serve`, in the `stack` check set, which the `stack` trigger runs
-  every 10 commits and you can fire by hand (`Full-stack test`). It doesn't hold merges either:
+  every 10 commits and you can fire by hand (`Full-stack test`). It doesn't hold merges:
   when it fails, the `stack-report` trigger asks the `tests-reviewer` to report what broke as
   findings (see [The full-stack test](../development/web-frontend.md#the-full-stack-test)).
 
