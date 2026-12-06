@@ -858,3 +858,56 @@ test("an agent starting a turn leaves another agent's open turn running", () => 
 
   expect(workingIn(shown).map((running) => running.agent)).toEqual(["agent-4", "agent-3"]);
 });
+
+test("an agent's next turn ends the tool calls its turn left open, as unfinished", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    opened("agent-3", "t1"),
+    called("Bash"),
+    opened("agent-3", "t2"),
+  );
+
+  expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 2000, calls: [] }]);
+  expect(texts(shown)).toEqual(["tool: agent-3: → Bash ⊘ no result"]);
+  expect(shown.entries.map((entry) => entry.spinner)).toEqual([null]);
+});
+
+test("a call an agent's next turn makes is its only running call", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    opened("agent-3", "t1"),
+    called("Bash"),
+    opened("agent-3", "t2"),
+    called("Read", "agent-3", "k2", "t2"),
+  );
+
+  expect(workingIn(shown)[0]?.calls).toEqual([{ callId: "k2", summary: "Read {}", since: 3000 }]);
+});
+
+test("a turn left open without an agent has its tool calls ended by its next turn", () => {
+  const shown = live(NO_CONVERSATION, opened(null, "t1"), called("Bash", null), opened(null, "t2"));
+
+  expect(workingIn(shown)).toEqual([{ agent: null, since: 2000, calls: [] }]);
+  expect(texts(shown)).toEqual(["tool: → Bash ⊘ no result"]);
+});
+
+test("an agent starting a turn leaves another agent's running call and its own requests", () => {
+  const request = {
+    type: "agent_request",
+    agent_id: "agent-3",
+    request_id: "r1",
+    tool: "complete_task",
+    arguments: {},
+  };
+
+  const shown = live(
+    NO_CONVERSATION,
+    opened("agent-4", "t1"),
+    called("Bash", "agent-4"),
+    request,
+    opened("agent-3", "t1"),
+  );
+
+  expect(workingIn(shown)[0]?.calls).toEqual([{ callId: "k1", summary: "Bash {}", since: 1000 }]);
+  expect(Object.keys(shown.calls)).toHaveLength(2);
+});

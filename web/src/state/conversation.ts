@@ -298,8 +298,8 @@ function promote(
 }
 
 /**
- * `conversation` once `agent`'s turn `turn` starts at `now`: its last turn's rule no longer ends
- * its run.
+ * `conversation` once `agent`'s turn `turn` starts at `now`: the tool calls its turns left open
+ * ended, and its last turn's rule no longer ending its run.
  */
 function turnStarted(
   conversation: Conversation,
@@ -307,7 +307,8 @@ function turnStarted(
   turn: string,
   now: number,
 ): Conversation {
-  return { ...conversation, turns: turnsAfterTurnStart(conversation.turns, agent, turn, now) };
+  const ended = endCalls(conversation, agent, false);
+  return { ...ended, turns: turnsAfterTurnStart(conversation.turns, agent, turn, now) };
 }
 
 /**
