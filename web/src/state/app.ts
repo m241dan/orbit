@@ -1,5 +1,6 @@
 import type { LinkState } from "../link/state";
 import type {
+  AcceptTask,
   AgentEntry,
   AgentRef,
   Attach,
@@ -60,6 +61,7 @@ import {
   filterLane,
   findActiveTask,
   findWaitRows,
+  isAcceptable,
   listLanesPresent,
   mapRoleLanes,
   type RowContext,
@@ -1230,6 +1232,12 @@ export function decideEditorSave(state: AppState): Saving | null {
     return null;
   }
   return decideSave(editor, state.conversation.tasks);
+}
+
+/** The command accepting the task `id` of those `state` lists; nothing unless it's a listed draft. */
+export function decideAccept(state: AppState, id: string): AcceptTask | null {
+  const task = listShownTasks(state).find((each) => each.id === id);
+  return task !== undefined && isAcceptable(task) ? { type: "accept_task", task_id: id } : null;
 }
 
 type Handlers = {

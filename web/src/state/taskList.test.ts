@@ -4,6 +4,7 @@ import type { TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import type { AppEvent, AppState } from "./app";
 import {
+  decideAccept,
   findFollowedTask,
   findRowContext,
   INITIAL_STATE,
@@ -278,4 +279,17 @@ test("off any workspace, the rows read no roles, waits or skills", () => {
     waitingToMerge: [],
     mappedSkills: [],
   });
+});
+
+test("accepting a listed draft is an accept_task command", () => {
+  const state = viewing([...TASKS, task("50", "draft")]);
+  expect(decideAccept(state, "50")).toEqual({ type: "accept_task", task_id: "50" });
+});
+
+test("accepting a task that isn't a draft decides nothing", () => {
+  expect(decideAccept(viewing(), "12")).toBeNull();
+});
+
+test("accepting an unlisted task decides nothing", () => {
+  expect(decideAccept(viewing(), "99")).toBeNull();
 });

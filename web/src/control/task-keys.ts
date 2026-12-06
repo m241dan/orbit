@@ -5,9 +5,14 @@
  */
 
 import type { AcceptTask, RemoveTask } from "../protocol";
-import { type AppEvent, type AppState, isPicking, listShownTasks } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  decideAccept,
+  isPicking,
+  listShownTasks,
+} from "../state/app";
 import { NEW_TASK_ROW } from "../state/taskList";
-import { findStatus } from "../view/tasks";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import type { PaneScroller } from "./detail-keys";
@@ -58,11 +63,11 @@ export class TaskListControl {
     this.#dispatch({ kind: "editorOpened", taskId: id === NEW_TASK_ROW ? null : id });
   };
 
-  /** Ask to accept the task `id` of those `state` lists, if it's a draft. */
+  /** Ask to accept the task `id` of those `state` lists, as `decideAccept` decides. */
   accept(state: AppState, id: string): void {
-    const task = listShownTasks(state).find((each) => each.id === id);
-    if (task !== undefined && findStatus(task) === "draft") {
-      this.#send({ type: "accept_task", task_id: id });
+    const command = decideAccept(state, id);
+    if (command !== null) {
+      this.#send(command);
     }
   }
 

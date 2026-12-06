@@ -122,6 +122,11 @@ export function findStatus(state: TaskState): TaskStatus {
   return state.status ?? "pending";
 }
 
+/** Whether `state`'s task can be accepted: only while it's a draft. */
+export function isAcceptable(state: TaskState): boolean {
+  return findStatus(state) === "draft";
+}
+
 /** The role `state`'s task takes: the coder when it says nothing. */
 function findRole(state: TaskState): string {
   return state.task.role ?? DEFAULT_ROLE;
@@ -153,7 +158,7 @@ export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): Task
   const fix = (state.fixes ?? null) !== null;
   return {
     id: state.id,
-    acceptable: status === "draft",
+    acceptable: isAcceptable(state),
     fix,
     head: fix ? state.id : `${state.id}.`,
     running: status === "running",

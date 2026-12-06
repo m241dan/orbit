@@ -87,7 +87,8 @@ follows again, with all the lanes shown (`web/src/state/taskList.ts`).
   says why under the list, as the backend would refuse it (`Task '12' can't be edited while it
   runs.`).
 - `a` accepts the highlighted task, sending `AcceptTask`, if it's a draft, and does nothing
-  otherwise.
+  otherwise. The rule is written once, `isAcceptable` in `web/src/view/tasks.ts`: the row menu's
+  `Accept` is enabled by it, and `a` sends what `decideAccept` in `web/src/state/app.ts` returns.
 - `x` removes the highlighted task, sending `RemoveTask`; the TUI asks no confirmation, and
   neither does the web app.
 

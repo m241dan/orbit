@@ -12,12 +12,15 @@ import {
   findRowNotes,
   findWaitRows,
   followTop,
+  isAcceptable,
   listLanesPresent,
   mapRoleLanes,
   NO_NOTES,
   type RowNotes,
+  STATUS_ICONS,
   stepLane,
   subtitleTaskList,
+  type TaskStatus,
   tagRole,
   titleReason,
   titleTaskList,
@@ -50,6 +53,13 @@ test("a task's row is headed by its id, its status icon, title and role", () => 
 
 test("only a draft's row can be accepted", () => {
   expect(buildTaskRow(task("12", "go", { status: "draft" })).acceptable).toBe(true);
+});
+
+test("a draft is acceptable and every other status isn't", () => {
+  const statuses = Object.keys(STATUS_ICONS).filter((status) => status !== "draft") as TaskStatus[];
+  expect(isAcceptable(task("1", "go", { status: "draft" }))).toBe(true);
+  expect(statuses.filter((status) => isAcceptable(task("1", "go", { status })))).toEqual([]);
+  expect(isAcceptable(task("1"))).toBe(false);
 });
 
 test("a fix task shows its own bare id, indented under the task it fixes", () => {
