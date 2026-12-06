@@ -62,3 +62,11 @@ disabled, with them enabled). With all its roles disabled, a review's trigger is
 refused as unknown too, but the overview, though left out, is refused coded `not_configured`,
 naming the roles: `The overview-writer role is disabled in this project's config.` A frontend
 fires one with `FireTrigger` (see [Trigger tabs](../protocol/trigger-tabs.md)).
+
+A project's own trigger with `manual = true`, which needs `on = "manual"` and a `label`, can be
+fired by hand too: the Catalog lists it as `manual` under its label, after the built-in ones, and
+`FireTrigger` with its name raises `manual` for it alone, as the overview does, queuing its tasks
+or running its set. It's offered and refused as the overview is: left out and refused as unknown
+while it's disabled, and refused coded `not_configured`, naming the roles, while all its roles are
+disabled. A project's trigger without `manual = true` is never fired by hand: `FireTrigger` with
+its name is refused as unknown.

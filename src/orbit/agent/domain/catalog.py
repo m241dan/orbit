@@ -68,6 +68,9 @@ TRIGGERS = (
 TRIGGER_NAMES = tuple(trigger.name for trigger in TRIGGERS)
 """The built-in triggers' names."""
 
+BUILT_INS = {trigger.name: trigger for trigger in TRIGGERS}
+"""The built-in triggers' entries, by name."""
+
 BUILT_IN_LABELS = {trigger.name: trigger.label for trigger in TRIGGERS}
 """The built-in triggers' labels, by name."""
 
@@ -149,12 +152,14 @@ def workspace_entry(
 
 
 def trigger_names(triggers: Mapping[str, Trigger], roles: Mapping[str, Role]) -> tuple[str, ...]:
-    """The names of the built-in triggers the user can fire: those among a workspace's
-    ``triggers``, by name, that fire by hand with the enabled roles among ``roles``."""
+    """The names of the triggers the user can fire: the built-in ones, then each of a
+    workspace's ``triggers``, by name, in order, with ``manual = true``, among them that fire by
+    hand with the enabled roles among ``roles``."""
     enabled = enabled_roles(roles)
+    own = (name for name, trigger in triggers.items() if trigger.manual)
     return tuple(
         name
-        for name in TRIGGER_NAMES
+        for name in dict.fromkeys((*TRIGGER_NAMES, *own))
         if name in triggers and fires_by_hand(triggers[name], enabled)
     )
 
@@ -162,18 +167,19 @@ def trigger_names(triggers: Mapping[str, Trigger], roles: Mapping[str, Role]) ->
 def check_trigger_roles(
     triggers: Mapping[str, Trigger], roles: Mapping[str, Role], name: str
 ) -> None:
-    """Refuse firing the built-in trigger ``name`` by hand if it's one that raises ``manual``,
-    not a review's, as :func:`~orbit.agent.domain.triggers.is_review_trigger` says, enabled among
-    a workspace's ``triggers``, whose roles are all disabled among ``roles``; any other is left
-    to be refused as unknown.
+    """Refuse firing the trigger ``name`` by hand if it's a built-in one or one with
+    ``manual = true`` that raises ``manual``, not a review's, as
+    :func:`~orbit.agent.domain.triggers.is_review_trigger` says, enabled among a workspace's
+    ``triggers``, whose roles are all disabled among ``roles``; any other is left to be refused
+    as unknown.
 
     Raises :class:`Refused`, coded ``not_configured``, naming the roles.
     """
     trigger = triggers.get(name)
     if (
-        name not in TRIGGER_NAMES
+        trigger is None
+        or not (name in TRIGGER_NAMES or trigger.manual)
         or is_review_trigger(name)
-        or trigger is None
         or not _has_only_disabled_roles(trigger, roles)
     ):
         return
@@ -200,13 +206,13 @@ def trigger_entries(
 ) -> tuple[TriggerEntry, ...]:
     """The catalog's entries for a workspace's ``triggers``, by name, with its agents' ``roles``:
     each trigger that's enabled and queues a task for a role that isn't disabled, in order, with
-    its tab and roles, then each built-in trigger that can be fired there but isn't among them,
-    such as one running a named set. An entry is ``manual`` if it's a built-in trigger that its
-    trigger lets fire by hand there, and labelled as
-    the built-in one is, else as its trigger is, else by its name."""
+    its tab and roles, then each trigger the user can fire there but isn't among them, such as
+    one running a named set. An entry is ``manual`` if it's a built-in trigger, or one with
+    ``manual = true``, that its trigger lets fire by hand there, as :func:`trigger_names` says,
+    and labelled as the built-in one is, else as its trigger is, else by its name."""
     fireable = trigger_names(triggers, roles)
     listed = _listed_triggers(triggers, disabled_roles(roles))
-    rest = (entry for entry in TRIGGERS if entry.name in fireable and entry.name not in listed)
+    rest = (_find_unlisted_entry(name, triggers[name]) for name in fireable if name not in listed)
     return (
         *(_trigger_entry(name, trigger, name in fireable) for name, trigger in listed.items()),
         *rest,
@@ -223,6 +229,12 @@ def _listed_triggers(
         for name, trigger in triggers.items()
         if trigger.enabled and any(role not in disabled for role in trigger.roles)
     }
+
+
+def _find_unlisted_entry(name: str, trigger: Trigger) -> TriggerEntry:
+    """The catalog's entry for ``trigger``, named ``name``, which the user can fire but which
+    queues no task for an enabled role: the built-in one's, else its own, ``manual``."""
+    return BUILT_INS.get(name) or _trigger_entry(name, trigger, True)
 
 
 def _trigger_entry(name: str, trigger: Trigger, manual: bool) -> TriggerEntry:

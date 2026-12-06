@@ -31,6 +31,11 @@ from tests.agent_fakes import ROLES, SHIPPED_TRIGGERS
 TIDY = Trigger(on="task_finished", role="coder", prompt="Tidy up", tab="tidying")
 """A project's trigger whose agents share the ``tidying`` tab."""
 
+BROWSER = Trigger(
+    on="manual", role="coder", prompt="Run the browser tests", manual=True, label="Browser tests"
+)
+"""A project's trigger the user fires by hand, as ``Browser tests``."""
+
 ARCH = "arch-reviewer"
 """A project's own reviewer, which a project may give the super review instead of its lenses."""
 
@@ -196,6 +201,7 @@ def test_the_overview_moved_off_manual_with_its_writer_disabled_is_refused_as_no
             SUPER_LENS_REVIEWERS,
         ),
         ("tidy", {"tidy": TIDY.model_copy(update={"on": "manual"})}, ("coder",)),
+        ("browser", {"browser": BROWSER}, ()),
     ],
     ids=[
         "writer enabled",
@@ -204,10 +210,49 @@ def test_the_overview_moved_off_manual_with_its_writer_disabled_is_refused_as_no
         "no roles",
         "a review's",
         "a review's on manual",
-        "not built in",
+        "not manual",
+        "manual with its role enabled",
     ],
 )
 def test_a_trigger_is_left_to_be_refused_as_unknown_unless_its_manual_roles_are_disabled(
     name: str, triggers: dict[str, Trigger], disabled: tuple[str, ...]
 ) -> None:
     check_trigger_roles(triggers, roles_with(*disabled), name)
+
+
+def test_a_projects_manual_trigger_is_offered_as_manual_under_its_label() -> None:
+    assert trigger_names({**SHIPPED_TRIGGERS, "browser": BROWSER}, ROLES)[-1] == "browser"
+    assert trigger_entries({"browser": BROWSER}, ROLES) == (
+        TriggerEntry(name="browser", label="Browser tests", manual=True, roles=("coder",)),
+    )
+
+
+def test_a_projects_trigger_without_manual_is_listed_but_not_manual() -> None:
+    plain = BROWSER.model_copy(update={"manual": False})
+    assert trigger_names({"browser": plain}, ROLES) == ()
+    assert trigger_entries({"browser": plain}, ROLES)[0].manual is False
+
+
+def test_a_projects_disabled_manual_trigger_is_not_offered() -> None:
+    off = BROWSER.model_copy(update={"enabled": False})
+    assert trigger_names({"browser": off}, ROLES) == ()
+    assert trigger_entries({"browser": off}, ROLES) == ()
+
+
+def test_a_projects_manual_trigger_with_its_roles_disabled_is_not_offered() -> None:
+    assert trigger_names({"browser": BROWSER}, roles_with("coder")) == ()
+    assert trigger_entries({"browser": BROWSER}, roles_with("coder")) == ()
+
+
+def test_a_projects_manual_trigger_running_a_set_is_offered_as_manual() -> None:
+    slow = Trigger(on="manual", checks="slow", manual=True, label="Slow checks")
+    assert trigger_entries({"slow": slow}, ROLES) == (
+        TriggerEntry(name="slow", label="Slow checks", manual=True),
+    )
+
+
+def test_a_projects_manual_trigger_with_its_roles_disabled_is_refused_as_not_configured() -> None:
+    with pytest.raises(Refused) as refused:
+        check_trigger_roles({"browser": BROWSER}, roles_with("coder"), "browser")
+    assert refused.value.code == NOT_CONFIGURED
+    assert str(refused.value) == "The coder role is disabled in this project's config."

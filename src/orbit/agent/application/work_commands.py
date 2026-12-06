@@ -501,11 +501,11 @@ class WorkCommands:
             await self._parts.events.put(self._parts.settings.depth_changed())
 
     async def _fire_trigger(self, command: FireTrigger) -> None:
-        """Run the built-in trigger ``command`` names, by its name, whatever its configured
-        event: the super review, or a knowledge review, such as the knowledge sweep, through the
-        review lane, or any other, such as the overview, raising ``manual`` for it and running
-        the tasks it queued; refused for any other name, one that wouldn't fire by hand, or any
-        input, since they take none."""
+        """Run the trigger ``command`` names, built in or with ``manual = true``, by its name,
+        whatever its configured event: the super review, or a knowledge review, such as the
+        knowledge sweep, through the review lane, or any other, such as the overview or a
+        project's own, raising ``manual`` for it and running the tasks it queued; refused for any
+        other name, one that wouldn't fire by hand, or any input, since they take none."""
         self._check_trigger(command)
         if not is_review_trigger(command.trigger):
             await self._raise_manual(command.trigger)
@@ -525,10 +525,11 @@ class WorkCommands:
         engine.run(await engine.fire_by_hand(name))
 
     def _check_trigger(self, command: FireTrigger) -> None:
-        """Refuse a trigger that isn't built in, or whose configured trigger wouldn't fire by
-        hand, being disabled or its roles, as configured, disabled, as there's none of it, but
-        one raising ``manual``, not a review's, whose roles are disabled, which is refused as not
-        configured; one given input; or a review's that couldn't run here."""
+        """Refuse a trigger that isn't built in or set ``manual = true``, or whose configured
+        trigger wouldn't fire by hand, being disabled or its roles, as configured, disabled, as
+        there's none of it, but one raising ``manual``, not a review's, whose roles are disabled,
+        which is refused as not configured; one given input; or a review's that couldn't run
+        here."""
         triggers = self._triggers()
         names = trigger_names(triggers, self._roles())
         if command.trigger not in names:

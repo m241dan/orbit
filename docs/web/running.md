@@ -75,7 +75,9 @@ While you're typing in the prompt, `ctrl+g` still fires, but `ctrl+d`, `ctrl+u` 
 left to the box, for their editing meaning.
 
 The toolbar's `Triggers` button opens a menu of every trigger the Catalog lists as `manual`, by its
-label, in the Catalog's order: the four above, and any other the user can fire by hand there.
+label, in the Catalog's order: the four above, then each trigger the project sets `manual = true`
+with a `label`, which the backend lists as `manual` (see
+[Firing a trigger by hand](../triggers/commits.md#firing-a-trigger-by-hand)).
 Choosing one fires it with `FireTrigger` and closes the menu. The button is disabled while a picker,
 modal or the task editor covers the page, the menu closing with it, and left out while the
 Catalog lists no manual trigger. Which keys bind, and which triggers the menu offers, is decided in

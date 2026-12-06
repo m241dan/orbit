@@ -1254,7 +1254,7 @@ def find_hand_event(name: str) -> str | None:
     """The event the built-in trigger ``name`` fires with by hand, whatever its configured
     event: ``commits`` for a review's, as :func:`is_review_trigger` says, whose variables the
     review lane gives it, and ``manual`` for the overview; none for any other trigger, which
-    isn't fired by hand."""
+    either isn't fired by hand or, set ``manual = true``, fires on ``manual`` already."""
     if is_review_trigger(name):
         return COMMITS
     return MANUAL if name == OVERVIEW else None
