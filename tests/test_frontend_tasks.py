@@ -45,13 +45,13 @@ async def test_the_list_shows_the_board_the_backend_reports() -> None:
     await shell.feed(TasksChanged(tasks=(one, fix, two)))
     assert shell.task_view.rows == [
         "1. ✅ one  coder\n      default · read + web",
-        "   1.1 ⏳ fix one  coder\n          default · read + web",
+        "   3 ⏳ fix one  coder\n        default · read + web",
         "2. ✅ two  coder\n      default · read + web",
         "+ new task",
     ]
 
 
-async def test_a_changed_task_replaces_its_row_and_leaves_the_others_and_their_numbers() -> None:
+async def test_a_changed_task_replaces_its_row_and_leaves_the_others() -> None:
     shell = Shell()
     one, two = board("one", "two", status="completed").tasks
     fix = TaskState(id="3", task=TaskSpec(prompt="fix one"), fixes="1")
@@ -59,14 +59,14 @@ async def test_a_changed_task_replaces_its_row_and_leaves_the_others_and_their_n
     running = fix.model_copy(update={"status": "running", "attempt": 1, "max_attempts": 5})
     await shell.feed(TaskChanged(task=running))
     assert shell.task_view.rows[0] == "1. ✅ one  coder\n      default · read + web"
-    assert shell.task_view.rows[1].startswith("   1.1 ")
+    assert shell.task_view.rows[1].startswith("   3 ")
     assert "fix one" in shell.task_view.rows[1] and "⏳" not in shell.task_view.rows[1]
     assert shell.task_view.rows[2:] == [
         "2. ✅ two  coder\n      default · read + web",
         "+ new task",
     ]
     await shell.feed(TaskStarted(task_id="3"))
-    assert shell.entries() == [("Task 1.1: fix one", "user")]
+    assert shell.entries() == [("Task 3: fix one", "user")]
 
 
 async def test_a_change_to_a_task_not_on_the_list_leaves_the_list_as_it_is() -> None:
@@ -78,14 +78,14 @@ async def test_a_change_to_a_task_not_on_the_list_leaves_the_list_as_it_is() -> 
     assert shell.task_view.rows == rows
 
 
-async def test_a_started_task_is_announced_by_its_number_in_the_list() -> None:
+async def test_a_started_task_is_announced_by_its_id() -> None:
     shell = Shell()
     one, two = board("one", "two").tasks
     fix = TaskState(id="3", task=TaskSpec(prompt="fix one"), fixes="1")
     await shell.feed(
         TasksChanged(tasks=(one, fix, two)), TaskStarted(task_id="2"), TaskStarted(task_id="3")
     )
-    assert shell.entries() == [("Task 2: two", "user"), ("Task 1.1: fix one", "user")]
+    assert shell.entries() == [("Task 2: two", "user"), ("Task 3: fix one", "user")]
 
 
 async def test_running_tasks_is_asked_for_unless_the_work_lane_is_busy() -> None:
@@ -185,9 +185,9 @@ def waiting_state(*activity: Activity) -> SessionStateChanged:
 async def test_the_next_task_shows_the_wait_for_a_coder_until_it_starts() -> None:
     shell = Shell()
     tasks = TasksChanged(
-        tasks=tuple(TaskState(id=f"t{n}", task=TaskSpec(prompt=f"task {n}")) for n in (1, 2))
+        tasks=tuple(TaskState(id=f"{n}", task=TaskSpec(prompt=f"task {n}")) for n in (1, 2))
     )
-    run = Activity(kind="task_run", task_id="t1")
+    run = Activity(kind="task_run", task_id="1")
     wait = Activity(kind="waiting_for_coder", position=1, busy=2)
     await shell.feed(CATALOG, tasks, waiting_state(run, wait))
     assert shell.task_view.rows[:2] == [

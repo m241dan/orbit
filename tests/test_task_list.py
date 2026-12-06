@@ -35,7 +35,7 @@ from orbit.tui.view.common import (
     find_wait_rows,
     spinner_frame,
 )
-from orbit.tui.view.tasks import RowNotes, task_label, task_numbers
+from orbit.tui.view.tasks import RowNotes, task_label
 from orbit.tui.view.usage import usage_label
 from orbit.tui.widgets import ChatPrompt
 from tests.agent_fakes import frontend
@@ -64,19 +64,19 @@ def test_label_shows_status_title_and_settings() -> None:
         state = TaskState(id="1", task=task, status=status)  # type: ignore[arg-type]
         # Long prompts (like fix tasks) are titled by their first line; settings line up
         # under the title.
-        label = task_label(state, "1", "◠ ")
+        label = task_label(state, "◠ ")
         assert str(label) == f"1. {icon} Fix it  coder\n      opus · read + web"
-    assert str(task_label(TaskState(id="1", task=TaskSpec(prompt="x")), "12", "◠ ")) == (
+    assert str(task_label(TaskState(id="12", task=TaskSpec(prompt="x")), "◠ ")) == (
         "12. ⏳ x  coder\n       default · read + web"
     )
 
 
 def test_running_tasks_show_the_spinner_frame() -> None:
     running = TaskState(id="1", task=TaskSpec(prompt="go"), status="running")
-    assert str(task_label(running, "1", "◠ ")) == "1. ◠  go  coder\n      default · read + web"
+    assert str(task_label(running, "◠ ")) == "1. ◠  go  coder\n      default · read + web"
     # Verifying shows the magnifying glass without a spinner; the verification panel spins.
     verifying = running.model_copy(update={"status": "verifying"})
-    assert str(task_label(verifying, "1", "◠ ")) == "1. 🔍 go  coder\n      default · read + web"
+    assert str(task_label(verifying, "◠ ")) == "1. 🔍 go  coder\n      default · read + web"
 
 
 def test_usage_reads_as_tokens_and_cost() -> None:
@@ -94,7 +94,7 @@ def test_usage_reads_as_tokens_and_cost() -> None:
 def test_label_shows_what_a_task_spent_once_it_spent_anything() -> None:
     usage = Usage(cache_read_input_tokens=1_200_000, cost_usd=0.84)
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status="completed", usage=usage)
-    assert str(task_label(state, "1", "◠ ")) == (
+    assert str(task_label(state, "◠ ")) == (
         "1. ✅ go  coder\n      default · read + web · 1.2M tok · $0.84"
     )
 
@@ -102,24 +102,21 @@ def test_label_shows_what_a_task_spent_once_it_spent_anything() -> None:
 def test_label_shows_what_a_task_spent_in_credits() -> None:
     usage = Usage(credits=0.62, turns=1)
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status="completed", usage=usage)
-    assert str(task_label(state, "1", "◠ ")) == (
+    assert str(task_label(state, "◠ ")) == (
         "1. ✅ go  coder\n      default · read + web · 0.62 credits"
     )
 
 
-def test_fix_tasks_are_indented_under_their_task() -> None:
-    fix = TaskState(id="2", task=TaskSpec(prompt="Fix it"), fixes="1")
-    assert (
-        str(task_label(fix, "1.1", "◠ "))
-        == "   1.1 ⏳ Fix it  coder\n          default · read + web"
-    )
+def test_fix_tasks_are_indented_under_their_task_with_their_own_id() -> None:
+    fix = TaskState(id="41", task=TaskSpec(prompt="Fix it"), fixes="40")
+    assert str(task_label(fix, "◠ ")) == "   41 ⏳ Fix it  coder\n         default · read + web"
 
 
 def test_a_task_with_a_reason_shows_it_on_a_dim_red_line_under_the_details() -> None:
     state = TaskState(
         id="1", task=TaskSpec(prompt="go"), status="unverified", reason="Unit tests failed"
     )
-    label = task_label(state, "1", "◠ ", width=80)
+    label = task_label(state, "◠ ", width=80)
     assert str(label) == "1. ❗ go  coder\n      default · read + web\n      ↳ Unit tests failed"
     reason_start = str(label).index("↳")
     assert any(
@@ -129,47 +126,45 @@ def test_a_task_with_a_reason_shows_it_on_a_dim_red_line_under_the_details() -> 
 
 def test_a_task_without_a_reason_keeps_its_two_lines() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status="completed")
-    assert (
-        str(task_label(state, "1", "◠ ", width=80)) == "1. ✅ go  coder\n      default · read + web"
-    )
+    assert str(task_label(state, "◠ ", width=80)) == "1. ✅ go  coder\n      default · read + web"
 
 
 def test_a_fix_tasks_reason_lines_up_under_its_details() -> None:
     fix = TaskState(
         id="2", task=TaskSpec(prompt="Fix it"), fixes="1", status="error", reason="boom"
     )
-    assert str(task_label(fix, "1.1", "◠ ", width=80)) == (
-        "   1.1 ❌ Fix it  coder\n          default · read + web\n          ↳ boom"
+    assert str(task_label(fix, "◠ ", width=80)) == (
+        "   2 ❌ Fix it  coder\n        default · read + web\n        ↳ boom"
     )
 
 
 def test_a_reason_is_shown_whole_without_a_width() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status="unverified", reason="word " * 20)
-    assert str(task_label(state, "1", "◠ ")).split("\n")[2] == f"      ↳ {'word ' * 20}"
+    assert str(task_label(state, "◠ ")).split("\n")[2] == f"      ↳ {'word ' * 20}"
 
 
 def test_a_long_reason_is_cut_to_the_width_with_an_ellipsis() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status="unverified", reason="word " * 20)
-    reason_line = str(task_label(state, "1", "◠ ", width=20)).split("\n")[2]
+    reason_line = str(task_label(state, "◠ ", width=20)).split("\n")[2]
     assert reason_line == "      ↳ word word w…"
     assert cell_len(reason_line) == 20
 
 
 def test_a_pending_task_waiting_for_a_coder_says_so_after_its_settings() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"))
-    label = task_label(state, "2", "◠ ", notes=RowNotes(waiting="⏳ waiting: 3 coders busy"))
-    assert str(label) == "2. ⏳ go  coder\n      default · read + web · ⏳ waiting: 3 coders busy"
+    label = task_label(state, "◠ ", notes=RowNotes(waiting="⏳ waiting: 3 coders busy"))
+    assert str(label) == "1. ⏳ go  coder\n      default · read + web · ⏳ waiting: 3 coders busy"
 
 
 def test_a_task_that_started_no_longer_says_it_waits() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status="running")
-    label = task_label(state, "2", "◠ ", notes=RowNotes(waiting="⏳ waiting: 3 coders busy"))
-    assert str(label) == "2. ◠  go  coder\n      default · read + web"
+    label = task_label(state, "◠ ", notes=RowNotes(waiting="⏳ waiting: 3 coders busy"))
+    assert str(label) == "1. ◠  go  coder\n      default · read + web"
 
 
 def test_a_task_in_a_lane_other_than_work_shows_its_role_and_lane_as_a_dim_tag() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="Review it", role="reviewer"))
-    label = task_label(state, "1", "◠ ", notes=RowNotes(lane="review"))
+    label = task_label(state, "◠ ", notes=RowNotes(lane="review"))
     assert str(label) == "1. ⏳ Review it  reviewer · review\n      default · read + web"
     tag_start = str(label).index("reviewer · review\n")
     assert any(span.style == "dim" and span.start <= tag_start < span.end for span in label.spans)
@@ -178,17 +173,17 @@ def test_a_task_in_a_lane_other_than_work_shows_its_role_and_lane_as_a_dim_tag()
 def test_a_task_in_the_work_lane_or_an_unknown_one_shows_just_its_role() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"))
     for lane in ("work", None):
-        label = task_label(state, "1", "◠ ", notes=RowNotes(lane=lane))
+        label = task_label(state, "◠ ", notes=RowNotes(lane=lane))
         assert str(label) == "1. ⏳ go  coder\n      default · read + web"
 
 
 def test_a_task_whose_roles_usage_is_unknown_says_so_in_place_of_what_it_spent() -> None:
     usage = Usage(input_tokens=1_500, cost_usd=0.2)
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status="completed", usage=usage)
-    label = task_label(state, "1", "◠ ", notes=RowNotes(usage_unknown=True))
+    label = task_label(state, "◠ ", notes=RowNotes(usage_unknown=True))
     assert str(label) == "1. ✅ go  coder\n      default · read + web · usage unknown"
     pending = TaskState(id="1", task=TaskSpec(prompt="go"))
-    label = task_label(pending, "1", "◠ ", notes=RowNotes(usage_unknown=True))
+    label = task_label(pending, "◠ ", notes=RowNotes(usage_unknown=True))
     assert str(label) == "1. ⏳ go  coder\n      default · read + web · usage unknown"
 
 
@@ -214,20 +209,13 @@ def test_no_task_waits_without_a_wait_or_a_task_run() -> None:
     assert coder_wait_row(waiting(3)[1:]) is None
 
 
-def test_tasks_are_numbered_and_every_fix_in_a_chain_under_the_first_task() -> None:
+def test_rows_are_headed_by_their_tasks_ids_in_list_order_with_fixes_indented() -> None:
     def state(task_id: str, fixes: str | None = None) -> TaskState:
-        return TaskState(id=task_id, task=TaskSpec(prompt=task_id), fixes=fixes)
+        return TaskState(id=task_id, task=TaskSpec(prompt="go"), fixes=fixes)
 
-    tasks = [
-        state("a"),
-        state("b"),
-        state("b-fix", fixes="b"),
-        state("b-fix-fix", fixes="b-fix"),
-        state("c"),
-        state("c-fix", fixes="c"),
-    ]
-    assert task_numbers(tasks) == ["1", "2", "2.1", "2.2", "3", "3.1"]
-    assert task_numbers([]) == []
+    tasks = [state("7"), state("12"), state("40"), state("41", "40"), state("42", "41")]
+    heads = [str(task_label(each, "")).partition(" ⏳")[0] for each in tasks]
+    assert heads == ["7.", "12.", "40.", "   41", "   42"]
 
 
 class TaskListApp(App[None]):
@@ -323,9 +311,7 @@ def test_tasks_being_fixed_show_which_fix_they_are_on() -> None:
     state = TaskState(
         id="1", task=TaskSpec(prompt="go"), status="running", attempt=2, max_attempts=5
     )
-    assert (
-        str(task_label(state, "1", "◠ ")) == "1. ◠  go  coder\n      default · read + web · fix 2/5"
-    )
+    assert str(task_label(state, "◠ ")) == "1. ◠  go  coder\n      default · read + web · fix 2/5"
 
 
 async def test_a_accepts_the_highlighted_draft_and_x_removes_a_task() -> None:
@@ -394,7 +380,7 @@ async def test_spinning_and_relabelling_redraw_only_their_rows() -> None:
         done = three.model_copy(update={"status": "completed"})
         task_list.show((one, running, done))
         assert cached_rows(task_list) == before - {2}
-        assert shown_rows(task_list)[2] == str(task_label(done, "3", spinner_frame(0.25)))
+        assert shown_rows(task_list)[2] == str(task_label(done, spinner_frame(0.25)))
 
 
 async def test_a_changed_task_redraws_only_its_row_and_keeps_the_numbering() -> None:
@@ -412,8 +398,7 @@ async def test_a_changed_task_redraws_only_its_row_and_keeps_the_numbering() -> 
         assert cached_rows(task_list) == before - {2}
         frame = spinner_frame(0.0)
         assert shown_rows(task_list)[:4] == [
-            str(task_label(state, number, frame))
-            for state, number in zip((one, fix, spent, three), ("1", "1.1", "2", "3"), strict=True)
+            str(task_label(state, frame)) for state in (one, fix, spent, three)
         ]
 
 
@@ -778,15 +763,15 @@ async def test_opening_another_session_shows_its_tasks_unfiltered() -> None:
 def test_a_draft_a_role_edited_ends_its_details_with_who_edited_it() -> None:
     draft = TaskState(id="5", task=TaskSpec(prompt="x"), status="draft", proposed_by="planner")
     edited = draft.model_copy(update={"edited": True})
-    assert str(task_label(edited, "5", "◠ ")).endswith("default · read + web · edited by planner")
-    assert str(task_label(draft, "5", "◠ ")).endswith("default · read + web")
+    assert str(task_label(edited, "◠ ")).endswith("default · read + web · edited by planner")
+    assert str(task_label(draft, "◠ ")).endswith("default · read + web")
     accepted = edited.model_copy(update={"status": "pending"})
-    assert "edited" not in str(task_label(accepted, "5", "◠ "))
+    assert "edited" not in str(task_label(accepted, "◠ "))
 
 
 def test_a_task_with_skills_ends_its_details_with_them_in_order() -> None:
     task = TaskSpec(prompt="x", skills=("python", "application"))
-    row = str(task_label(TaskState(id="1", task=task), "1", "◠ "))
+    row = str(task_label(TaskState(id="1", task=task), "◠ "))
     assert row == "1. ⏳ x  coder\n      default · read + web · skills: python, application"
 
 
@@ -800,19 +785,19 @@ def test_a_tasks_skills_come_after_the_rest_of_its_details() -> None:
         edited=True,
         usage=Usage(input_tokens=1_000, cost_usd=0.5),
     )
-    assert str(task_label(draft, "5", "◠ ")).endswith(
+    assert str(task_label(draft, "◠ ")).endswith(
         "default · read + web · 1k tok · $0.50 · edited by planner · skills: python"
     )
 
 
 def test_a_task_without_skills_says_nothing_of_them() -> None:
-    assert "skills" not in str(task_label(TaskState(id="1", task=TaskSpec(prompt="x")), "1", ""))
+    assert "skills" not in str(task_label(TaskState(id="1", task=TaskSpec(prompt="x")), ""))
 
 
 def skills_of(task_skills: tuple[str, ...], notes: RowNotes) -> str:
     """What the details line of a task naming ``task_skills`` says of skills, with ``notes``."""
     task = TaskState(id="1", task=TaskSpec(prompt="x", skills=task_skills))
-    return str(task_label(task, "1", "", notes=notes)).partition("default · read + web")[2]
+    return str(task_label(task, "", notes=notes)).partition("default · read + web")[2]
 
 
 def test_a_rows_skills_are_its_roles_then_its_tasks_then_the_mapped_ones() -> None:
@@ -915,14 +900,14 @@ def test_a_task_whose_checks_wait_says_so_after_its_settings(status: TaskStatus)
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status=status)
     note = "⏳ waiting for checks: 2nd in line"
     notes = RowNotes(waiting=note, waits_while=WAITS_FOR_CHECKS)
-    label = task_label(state, "2", "◠ ", notes=notes)
+    label = task_label(state, "◠ ", notes=notes)
     assert str(label).endswith(f"default · read + web · {note}")
 
 
 def test_a_pending_task_does_not_say_its_checks_wait() -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"))
     notes = RowNotes(waiting="⏳ waiting for checks", waits_while=WAITS_FOR_CHECKS)
-    assert str(task_label(state, "2", "◠ ", notes=notes)).endswith("default · read + web")
+    assert str(task_label(state, "◠ ", notes=notes)).endswith("default · read + web")
 
 
 MEMORY_NOTE = "⏳ waiting for memory: 1.2 GB free, needs 2 GB"
@@ -963,5 +948,5 @@ def test_a_task_waiting_for_memory_says_so_before_it_starts_or_as_it_checks(
 ) -> None:
     state = TaskState(id="1", task=TaskSpec(prompt="go"), status=status)
     notes = RowNotes(waiting=MEMORY_NOTE, waits_while=WAITS_FOR_MEMORY)
-    label = task_label(state, "2", "◠ ", notes=notes)
+    label = task_label(state, "◠ ", notes=notes)
     assert str(label).endswith(f"default · read + web · {MEMORY_NOTE}")

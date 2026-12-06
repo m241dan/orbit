@@ -273,12 +273,11 @@ class Tabs:
 
 
 class Tasks:
-    """The task list, as the feed sees it: the ``tasks`` listed, numbered from 1, and what the
-    turns it was told of cost."""
+    """The task list, as the feed sees it: the ``tasks`` listed, and what the turns it was told
+    of cost."""
 
     def __init__(self, *tasks: TaskState) -> None:
         self.tasks = tasks
-        self.numbers_by_id = {task.id: str(n) for n, task in enumerate(tasks, 1)}
         self.counted: list[Usage] = []
 
     def find(self, task_id: str) -> TaskState | None:

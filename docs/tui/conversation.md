@@ -29,7 +29,7 @@ Assistant messages, the planner's and every agent's, and your own prompts render
 headings, emphasis, lists, tables, highlighted code and links shown as `text (url)`. Headings are
 left-aligned and bold, an h1 also underlined, never centred or boxed, and code blocks are
 highlighted with Rich's default theme, background included. Tool output, orbit's replies, notices
-and task headers stay plain; task headers (`Task 3: …`) stay bold in the accent colour. Malformed
+and task headers stay plain; task headers (`Task 128: …`, by the task's id) stay bold in the accent colour. Malformed
 markdown, empty messages, wide tables and long code lines render without error and stay within the
 gutter.
 

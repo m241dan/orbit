@@ -39,7 +39,6 @@ from orbit.tui.view.tasks import (
     session_usage_subtitle,
     task_label,
     task_list_title,
-    task_numbers,
     ticking,
     usage_unknown_roles,
 )
@@ -105,12 +104,6 @@ def test_only_newlines_delimit_body_lines() -> None:
     # str.splitlines would also split on these; the editor must hand the body back unchanged.
     for prompt in ("Title\n\na\u2028b", "Title\n\na\x0cb", "Title\n\na\r\nb"):
         assert join_prompt(*split_prompt(prompt)) == prompt
-
-
-def test_task_numbers_number_a_fix_whose_task_is_missing_as_a_top_level_task() -> None:
-    orphan = TaskState(id="2", task=TaskSpec(prompt="fix"), fixes="gone")
-    fix = TaskState(id="3", task=TaskSpec(prompt="fix"), fixes="2")
-    assert task_numbers([orphan, fix]) == ["1", "1.1"]
 
 
 def test_task_list_and_turn_rule_read_the_same_count_alike() -> None:
@@ -437,12 +430,12 @@ SPENT = Usage(input_tokens=1_000, cost_usd=0.5)
 
 def details_of(state: TaskState, notes: RowNotes) -> str:
     """The details line of ``state``'s row, with ``notes``."""
-    return str(task_label(state, "1", "", notes=notes)).partition("\n")[2].strip()
+    return str(task_label(state, "", notes=notes)).partition("\n")[2].strip()
 
 
 def test_a_task_row_titles_a_prompt_starting_with_a_blank_line_by_its_stripped_title() -> None:
     state = detailed(task=TaskSpec(prompt="\n  Fix the parser\nbody"))
-    assert str(task_label(state, "1", "")).partition("\n")[0] == "1. ⏳ Fix the parser  coder"
+    assert str(task_label(state, "")).partition("\n")[0] == "1. ⏳ Fix the parser  coder"
 
 
 def detailed(status: TaskStatus = "pending", **fields: object) -> TaskState:

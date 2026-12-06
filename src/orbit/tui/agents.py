@@ -1,6 +1,6 @@
 """The agents pane: the agents running now, what each is doing, and whether review is paused."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import ClassVar
 
 from textual.binding import Binding, BindingType
@@ -55,10 +55,6 @@ class AgentsPane(ListPane):
     def track(self, event: Event) -> None:
         """Follow the agents through ``event``, as the list takes it."""
         self.agents.track(event)
-
-    def number_tasks(self, numbers: Mapping[str, str]) -> None:
-        """Show agents' tasks by their ``numbers`` in the task list, as the list takes them."""
-        self.agents.number_tasks(numbers)
 
     def list_agents(self, rows: Sequence[tuple[str, str]]) -> None:
         self.show_rows(rows, None if rows else Option(NO_AGENTS_LABEL, disabled=True))

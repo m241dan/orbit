@@ -134,9 +134,6 @@ class StatusPane(Protocol):
 class TaskListPane(Protocol):
     """The task list, as the router shows the tasks in it."""
 
-    @property
-    def numbers_by_id(self) -> Mapping[str, str]: ...
-
     def show(self, tasks: Sequence[TaskState]) -> None: ...
 
     def show_task(self, task: TaskState) -> None: ...
@@ -179,8 +176,6 @@ class AgentsPane(Protocol):
     """The agents running, as the router shows them."""
 
     def track(self, event: Event) -> None: ...
-
-    def number_tasks(self, numbers: Mapping[str, str]) -> None: ...
 
     def show_review(self, status: ReviewStatus | None) -> None: ...
 
@@ -568,9 +563,7 @@ class EventRouter:
         self.show_viewing()
 
     def _show_tasks(self, tasks: tuple[TaskState, ...]) -> None:
-        task_list = self._panes.task_list
-        task_list.show(tasks)
-        self._panes.agents.number_tasks(task_list.numbers_by_id)
+        self._panes.task_list.show(tasks)
 
     def _show_board(self, event: TasksChanged | TaskChanged) -> None:
         """Show the tasks ``event`` publishes: the whole list, or one task in place of the task
@@ -578,9 +571,7 @@ class EventRouter:
         if isinstance(event, TasksChanged):
             self._show_tasks(event.tasks)
             return
-        task_list = self._panes.task_list
-        task_list.show_task(event.task)
-        self._panes.agents.number_tasks(task_list.numbers_by_id)
+        self._panes.task_list.show_task(event.task)
 
     def _show_progress(self, event: ProgressEvent) -> None:
         """Show the verification steps' progress, whether review is paused, usage limits, a

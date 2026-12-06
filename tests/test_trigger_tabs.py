@@ -411,7 +411,7 @@ async def test_a_merge_pass_tasks_notes_go_under_the_review_tab_marking_it() -> 
     assert shell.tab_strip == [*STRIP[:4], "review *", *STRIP[5:]]
     entries = shell.window.conversation.entries(REVIEW)
     assert [entry.text for entry in entries] == [
-        "Task 1: do 5",
+        "Task 5: do 5",
         "⏩ Verification skipped: no files changed",
     ]
 

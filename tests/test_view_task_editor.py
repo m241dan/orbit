@@ -266,7 +266,7 @@ def test_a_task_without_a_title_is_not_saved() -> None:
 def test_the_editor_shows_a_tasks_model_and_tools_as_its_row_does() -> None:
     task = TaskSpec(prompt="Add a widget", settings=Settings(model="opus", tool_access="full"))
     editor, _, _ = editing(task)
-    row_details = str(task_label(TaskState(id="1", task=task), "1", "")).split("\n")[1].strip()
+    row_details = str(task_label(TaskState(id="1", task=task), "")).split("\n")[1].strip()
     assert row_details == "opus · shell + web"
     assert " · ".join(editor.settings_shown[:2]) == row_details
 

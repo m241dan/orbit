@@ -419,7 +419,7 @@ class OrbitApp(App[None], inherit_bindings=False):
 
     @on(TaskList.ShowReason)
     def _show_reason(self, message: TaskList.ShowReason) -> None:
-        self.push_screen(ReasonScreen(message.state, message.number))
+        self.push_screen(ReasonScreen(message.state))
 
     async def action_super_review(self) -> None:
         await self._frontend.super_review()

@@ -128,7 +128,7 @@ async def test_a_running_task_ticking_while_the_sidebar_is_hidden_shows_its_spin
         await pilot.pause()
         frame = spinner_frame(1 / SPINNER_FPS)
         assert frame != spinner_frame(0.0)
-        assert tasks.render_line(0).text.strip().startswith(f"1. {frame} ")
+        assert tasks.render_line(0).text.strip().startswith(f"t1. {frame} ")
 
 
 def reason_line(option: Option) -> str:

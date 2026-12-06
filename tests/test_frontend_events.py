@@ -134,7 +134,6 @@ def visible_state(shell: Shell) -> object:
         shell.entries(),
         shell.tab_strip,
         shell.tasks.tasks,
-        shell.tasks.numbers,
         shell.agents.rows,
         shell.steps.steps,
     )

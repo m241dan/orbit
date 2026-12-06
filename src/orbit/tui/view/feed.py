@@ -1,6 +1,6 @@
 """Turns backend events into the conversation's entries."""
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Protocol, assert_never, get_args
 
@@ -163,11 +163,6 @@ class Tabs(Protocol):
 class Tasks(Protocol):
     """The task list, as the feed notes tasks' progress and counts what turns cost."""
 
-    @property
-    def numbers_by_id(self) -> Mapping[str, str]:
-        """The number each task is listed under, by its id."""
-        ...
-
     def find(self, task_id: str) -> TaskState | None:
         """The task with ``task_id``, if it's listed."""
         ...
@@ -310,8 +305,7 @@ class ConversationFeed:
         its trigger's or its role's, and All, marking that tab unread when it isn't being shown,
         unless it was logged before."""
         state = self.task_list.find(event.task_id)
-        number = self.task_list.numbers_by_id.get(event.task_id)
-        text, kind = progress_entry(event, state, number, self.verification.steps)
+        text, kind = progress_entry(event, state, self.verification.steps)
         key = self.tabs.task_key(state)
         if not self._replaying:
             self.tabs.mark_unread(key)

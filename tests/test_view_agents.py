@@ -66,25 +66,22 @@ def test_an_agent_waits_until_every_open_request_is_answered() -> None:
         AgentReply(agent_id="agent-1", request_id="b", text="ok"),
     ):
         rows = track_agents(rows, event)
-    assert agent_line(rows[0], "1") == "agent-1 coder · task 1 · waiting on complete_task"
+    assert agent_line(rows[0]) == "agent-1 coder · task 1 · waiting on complete_task"
     rows = track_agents(rows, AgentReply(agent_id="agent-1", request_id="a", text="ok"))
-    assert agent_line(rows[0], "1") == "agent-1 coder · task 1 · working"
+    assert agent_line(rows[0]) == "agent-1 coder · task 1 · working"
 
 
 def test_an_agent_line_names_its_earliest_open_request() -> None:
     row = AgentRow("agent-1", "coder", "1", open_requests=(("a", "complete_task"), ("b", "x")))
-    assert agent_line(row, "1") == "agent-1 coder · task 1 · waiting on complete_task"
+    assert agent_line(row) == "agent-1 coder · task 1 · waiting on complete_task"
 
 
 def test_agent_lines_say_what_each_is_doing() -> None:
-    assert agent_line(AgentRow("agent-1", "coder", "4"), "2") == "agent-1 coder · task 2 · working"
+    assert agent_line(AgentRow("agent-1", "coder", "4")) == "agent-1 coder · task 4 · working"
     waiting = AgentRow("agent-3", "reviewer", "5", open_requests=(("r", "complete_task"),))
-    assert agent_line(waiting, "3") == "agent-3 reviewer · task 3 · waiting on complete_task"
+    assert agent_line(waiting) == "agent-3 reviewer · task 5 · waiting on complete_task"
     planner = AgentRow("agent-4", "planner", "plan")
-    assert agent_line(planner, None) == "agent-4 planner · planning · working"
-    # A task that has left the list is named by its id, not taken for planning.
-    gone = AgentRow("agent-5", "coder", "7")
-    assert agent_line(gone, None) == "agent-5 coder · task 7 · working"
+    assert agent_line(planner) == "agent-4 planner · planning · working"
 
 
 def test_the_review_line_says_whether_review_is_paused() -> None:
@@ -124,12 +121,12 @@ def test_a_snapshot_keeps_each_agents_cost_and_later_turns_add_to_it() -> None:
         ),
     )
     rows = track_agents((), snapshot)
-    assert agent_line(rows[0], "1") == "agent-3 coder · task 1 · working · $0.40"
+    assert agent_line(rows[0]) == "agent-3 coder · task 1 · working · $0.40"
     turn = TurnFinished(
         turn_id="t", reason="completed", agent_id="agent-3", usage=Usage(cost_usd=0.2)
     )
     rows = track_agents(rows, turn)
-    assert agent_line(rows[0], "1") == "agent-3 coder · task 1 · working · $0.60"
+    assert agent_line(rows[0]) == "agent-3 coder · task 1 · working · $0.60"
 
 
 def test_a_running_agent_without_a_cost_parses_as_having_cost_nothing() -> None:

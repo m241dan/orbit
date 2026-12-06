@@ -16,24 +16,25 @@ let go, is in [The task list follows the running task](../tui/task-list.md).
 
 ## Status
 
-Each row of the task list shows its status: 📝 a draft the planner proposed, ⏳ pending, ◜ running
-(spinning), 🔍 verifying, ✅ done, ❗ failed verification, 🏳 the agent gave up, 🛑 cancelled, ❌
-failed. A task that failed, gave up or stopped shows why on a line under it (`↳ Unit tests
-failed`), cut to the list's width; `f` shows it in full (see [Why a task ended](why-a-task-ended.md)).
-While its agent fixes a failed check, the row shows `fix 1/5`, `fix 2/5`, … (see
-[How an agent runs a task](agents.md)). A fix task is indented and numbered under the task it fixes
-(`1.1`, `1.2`, …; see [Fixing failed checks](../verification/fixes.md)). What a task has spent
-shows on its details line (see [The details line](#the-details-line)).
+Each row of the task list starts with its task's id, the number the planner's tools and orbit's
+messages use for it (`128. ⏳ Add a flag  coder`), then its status: 📝 a draft the planner
+proposed, ⏳ pending, ◜ running (spinning), 🔍 verifying, ✅ done, ❗ failed verification, 🏳 the
+agent gave up, 🛑 cancelled, ❌ failed. A task that failed, gave up or stopped shows why on a line
+under it (`↳ Unit tests failed`), cut to the list's width; `f` shows it in full (see
+[Why a task ended](why-a-task-ended.md)). While its agent fixes a failed check, the row shows
+`fix 1/5`, `fix 2/5`, … (see [How an agent runs a task](agents.md)). A fix task is indented under
+the task it fixes, showing its own id (`   131 ⏳ Fix failing check: Unit tests`; see
+[Fixing failed checks](../verification/fixes.md)). What a task has spent shows on its details line
+(see [The details line](#the-details-line)).
 
 ## Role and lane
 
 Each task shows its role as a dim tag after its title, then the lane the role runs in when that
-isn't `work` (`2. ⏳ Review the change  bugs-reviewer · review`); a coder task shows `coder`, and a
+isn't `work` (`128. ⏳ Review the change  bugs-reviewer · review`); a coder task shows `coder`, and a
 task whose role is no longer in the workspace shows just the role's name (see
 [Lanes](../configuration/lanes.md)). With the list active,
 `L` narrows it to one lane: all tasks, then each lane its tasks run in, in the order the roles are
-listed, then all again. While narrowed, only that lane's tasks show, still numbered as on the whole
-list, and the title names the lane: `Task list · review`, or `Task list · held · review` while
+listed, then all again. While narrowed, only that lane's tasks show, by the same ids, and the title names the lane: `Task list · review`, or `Task list · held · review` while
 held. Opening a session shows the whole list again.
 
 ## The details line

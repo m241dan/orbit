@@ -123,7 +123,6 @@ def test_a_snapshot_shows_its_tasks_before_its_transcript_and_its_usage_after() 
         "tabs.set_busy",
         "prompt.show_busy",
         "task_list.show",
-        "agents.number_tasks",
         "task_list.show_merge_holds",
         "refresh_keys",
         "verification.show",

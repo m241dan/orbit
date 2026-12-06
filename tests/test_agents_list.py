@@ -34,10 +34,9 @@ def test_with_no_agents_the_list_shows_the_empty_row() -> None:
     assert view.listings == [[]]
 
 
-def test_the_list_shows_running_agents_by_their_tasks_numbers_and_the_review_status() -> None:
+def test_the_list_shows_running_agents_by_their_tasks_ids_and_the_review_status() -> None:
     view = AgentsView()
     agents = AgentsList(view)
-    agents.number_tasks({"7": "1", "8": "2"})
     agents.track(CODER)
     agents.track(REVIEWER)
     agents.track(
@@ -45,14 +44,14 @@ def test_the_list_shows_running_agents_by_their_tasks_numbers_and_the_review_sta
     )
     agents.show_review(ReviewStatus(paused=False, open_batches=1))
     assert view.listings[-1] == [
-        "agent-1 coder · task 1 · working",
-        "agent-2 reviewer · task 2 · waiting on complete_task",
+        "agent-1 coder · task 7 · working",
+        "agent-2 reviewer · task 8 · waiting on complete_task",
     ]
     assert view.keys == ["agent-1", "agent-2"]
     assert view.review == "review: active · 1 open"
     agents.track(AgentReply(agent_id="agent-2", request_id="r", text="ok"))
     agents.track(AgentExited(agent_id="agent-1", reason="finished"))
-    assert view.listings[-1] == ["agent-2 reviewer · task 2 · working"]
+    assert view.listings[-1] == ["agent-2 reviewer · task 8 · working"]
 
 
 def test_an_event_that_leaves_the_agents_as_they_are_shows_nothing_again() -> None:
@@ -100,19 +99,6 @@ def test_the_startup_check_is_listed_against_the_base_commit_and_can_be_cancelle
     view.highlighted = 0
     agents.cancel()
     assert view.cancels == ["startup-check"]
-
-
-def test_the_agents_are_shown_again_only_when_their_numbers_change() -> None:
-    agents, view = listed(AgentStarted(agent_id="agent-1", role="coder", task_id="2"))
-    agents.number_tasks({"1": "1", "2": "2"})
-    assert view.listings[-1] == ["agent-1 coder · task 2 · working"]
-    shown = len(view.listings)
-    # A task added after agent-1's leaves its number alone.
-    agents.number_tasks({"1": "1", "2": "2", "3": "3"})
-    assert len(view.listings) == shown
-    # One added before it renumbers it.
-    agents.number_tasks({"3": "1", "1": "2", "2": "3"})
-    assert view.listings[-1] == ["agent-1 coder · task 3 · working"]
 
 
 def test_no_review_shows_no_review_line() -> None:

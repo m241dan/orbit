@@ -5,11 +5,11 @@ from orbit.protocol import TaskState
 REASON_HINT = "j/k scroll · y copy · esc close"
 
 
-def reason_title(state: TaskState, number: str) -> str:
-    """The reason modal's title for task ``number``: why it stopped, if cancelled, else why it
-    failed."""
+def reason_title(state: TaskState) -> str:
+    """The reason modal's title for ``state``, named by its id: why it stopped, if cancelled,
+    else why it failed."""
     ending = "stopped" if state.status == "cancelled" else "failed"
-    return f"Why task {number} {ending}"
+    return f"Why task {state.id} {ending}"
 
 
 def reason_text(state: TaskState) -> str:

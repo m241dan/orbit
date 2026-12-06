@@ -52,8 +52,8 @@ async def test_the_pane_lists_running_agents_and_the_review_status() -> None:
             ReviewStatus(paused=False, open_batches=1),
         )
         assert rows(pane) == [
-            "agent-1 coder · task 1 · working",
-            "agent-2 reviewer · task 2 · waiting on complete_task",
+            "agent-1 coder · task 7 · working",
+            "agent-2 reviewer · task 8 · waiting on complete_task",
         ]
         assert pane.border_subtitle == "review: active · 1 open"
         await feed_events(
@@ -62,7 +62,7 @@ async def test_the_pane_lists_running_agents_and_the_review_status() -> None:
             AgentReply(agent_id="agent-2", request_id="r", text="ok"),
             AgentExited(agent_id="agent-1", reason="finished"),
         )
-        assert rows(pane) == ["agent-2 reviewer · task 2 · working"]
+        assert rows(pane) == ["agent-2 reviewer · task 8 · working"]
 
 
 async def test_c_on_the_pane_cancels_the_highlighted_agent() -> None:
@@ -150,12 +150,6 @@ async def follow(pilot: Pilot[None], pane: AgentsPane, *events: Event) -> None:
     """Have ``pane`` follow ``events``, and let it redraw."""
     for event in events:
         pane.track(event)
-    await pilot.pause()
-
-
-async def number(pilot: Pilot[None], pane: AgentsPane, numbers: dict[str, str]) -> None:
-    """Have ``pane`` show its agents' tasks by ``numbers``, and let it redraw."""
-    pane.number_tasks(numbers)
     await pilot.pause()
 
 
@@ -249,22 +243,6 @@ async def test_c_with_no_agents_cancels_nothing() -> None:
         assert app.cancels == []
 
 
-async def test_the_pane_is_redrawn_only_when_its_agents_numbers_change() -> None:
-    app = PaneApp()
-    async with app.run_test() as pilot:
-        pane = app.pane
-        await follow(pilot, pane, AgentStarted(agent_id="agent-1", role="coder", task_id="2"))
-        await number(pilot, pane, {"1": "1", "2": "2"})
-        assert rows(pane) == ["agent-1 coder · task 2 · working"]
-        before = pane.get_option_at_index(0)
-        # A task added after agent-1's leaves its number alone.
-        await number(pilot, pane, {"1": "1", "2": "2", "3": "3"})
-        assert pane.get_option_at_index(0) is before
-        # One added before it renumbers it.
-        await number(pilot, pane, {"3": "1", "1": "2", "2": "3"})
-        assert rows(pane) == ["agent-1 coder · task 3 · working"]
-
-
 async def test_an_agent_starting_to_wait_relabels_only_its_row(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -293,28 +271,6 @@ async def test_an_agent_starting_to_wait_relabels_only_its_row(
             "agent-2 reviewer · task 8 · working",
         ]
         assert (clears, relabelled) == ([], [1, 1])
-
-
-async def test_renumbering_an_agents_task_relabels_its_row(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    app = PaneApp()
-    async with app.run_test() as pilot:
-        pane = app.pane
-        await follow(
-            pilot,
-            pane,
-            AgentStarted(agent_id="agent-1", role="coder", task_id="1"),
-            AgentStarted(agent_id="agent-2", role="coder", task_id="2"),
-        )
-        await number(pilot, pane, {"1": "1", "2": "2"})
-        clears, relabelled = spy_rebuilds(pane, monkeypatch), spy_relabels(pane, monkeypatch)
-        await number(pilot, pane, {"1": "1", "3": "2", "2": "3"})
-        assert rows(pane) == [
-            "agent-1 coder · task 1 · working",
-            "agent-2 coder · task 3 · working",
-        ]
-        assert (clears, relabelled) == ([], [1])
 
 
 async def test_agents_coming_and_going_rebuild_the_rows(

@@ -1,6 +1,6 @@
 """The agents pane."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
@@ -100,12 +100,10 @@ def _open(row: AgentRow, event: AgentRequest) -> AgentRow:
     return replace(row, open_requests=opened)
 
 
-def agent_line(row: AgentRow, number: str | None) -> str:
-    """``row`` as a line, ending with what its agent has cost so far once it has; ``number`` is
-    its task's number in the list, if it has one there."""
-    if number is not None:
-        task = f"task {number}"
-    elif row.task_id == STARTUP_TASK:
+def agent_line(row: AgentRow) -> str:
+    """``row`` as a line, naming its task by its id, ending with what its agent has cost so far
+    once it has."""
+    if row.task_id == STARTUP_TASK:
         task = "base commit"
     elif row.task_id == PLAN_TASK:
         task = "planning"
@@ -149,20 +147,15 @@ class AgentsView(Protocol):
 
 class AgentsList:
     """The agents running, shown in ``view`` a row each by what each is doing, its task by its
-    number in the task list, and whether review is paused; cancelling asks to cancel the
-    highlighted agent's work."""
+    id, and whether review is paused; cancelling asks to cancel the highlighted agent's work."""
 
     def __init__(self, view: AgentsView) -> None:
         self._view = view
         self.rows: tuple[AgentRow, ...] = ()
-        self._numbers: Mapping[str, str] = {}
 
     def show(self) -> None:
         """Show the rows, the empty row when no agents are running."""
-        numbers = self._numbers
-        self._view.list_agents(
-            [(row.agent_id, agent_line(row, numbers.get(row.task_id))) for row in self.rows]
-        )
+        self._view.list_agents([(row.agent_id, agent_line(row)) for row in self.rows])
 
     def track(self, event: Event) -> None:
         """Follow the agents through ``event``, showing them again if they changed."""
@@ -170,17 +163,6 @@ class AgentsList:
         if rows != self.rows:
             self.rows = rows
             self.show()
-
-    def number_tasks(self, numbers: Mapping[str, str]) -> None:
-        """Task ids' numbers in the task list, to show agents' tasks by; shows the agents again
-        only if one of their numbers changed."""
-        changed = self._shown_numbers(numbers) != self._shown_numbers(self._numbers)
-        self._numbers = numbers
-        if changed:
-            self.show()
-
-    def _shown_numbers(self, numbers: Mapping[str, str]) -> list[str | None]:
-        return [numbers.get(row.task_id) for row in self.rows]
 
     def show_review(self, status: ReviewStatus | None) -> None:
         """Show whether review is paused, as ``status`` says."""

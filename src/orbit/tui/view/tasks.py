@@ -1,6 +1,5 @@
 """The task list."""
 
-from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -33,30 +32,6 @@ USAGE_UNKNOWN = "usage unknown"
 WAITING_TO_MERGE = "waiting to merge"
 
 
-def task_numbers(tasks: Sequence[TaskState]) -> list[str]:
-    """Outline numbers: "1", "2", … for tasks, and "2.1", "2.2", … for the fixes under task 2.
-
-    Every fix in a chain (a fix of a fix, too) is numbered under the task that started it. A
-    fix whose task isn't on the list is numbered as a task.
-    """
-    numbers: list[str] = []
-    top_number: dict[str, str] = {}  # top-level task id -> its number
-    top_of: dict[str, str] = {}  # task id -> id of the top-level task it belongs to
-    fixes_so_far: Counter[str] = Counter()
-    for state in tasks:
-        # A fix comes after the task it fixes, so that one is already placed if present.
-        if state.fixes is None or state.fixes not in top_of:
-            top = state.id
-            top_number[top] = str(len(top_number) + 1)
-            numbers.append(top_number[top])
-        else:
-            top = top_of[state.fixes]
-            fixes_so_far[top] += 1
-            numbers.append(f"{top_number[top]}.{fixes_so_far[top]}")
-        top_of[state.id] = top
-    return numbers
-
-
 @dataclass(frozen=True)
 class RowNotes:
     """What a task's row says that its task doesn't: that it's ``waiting``, for a coder or for
@@ -82,21 +57,20 @@ EMPTY_USAGE = Usage()  # Built once: rows compare their usage with it on every r
 
 def task_label(
     state: TaskState,
-    number: str,
     frame: str,
     *,
     width: int | None = None,
     notes: RowNotes = NO_NOTES,
 ) -> Text:
-    """A row: number, status, title and its role's tag, with the settings lined up under the
-    title, and under them why the task ended, if it has a reason.
+    """A row: the task's id, status, title and its role's tag, with the settings lined up under
+    the title, and under them why the task ended, if it has a reason.
 
-    Fix tasks are indented under the task they belong to. A running task shows the
-    spinner ``frame``. A pending task about to run says it's waiting for a coder, if
+    Fix tasks are indented under the task they belong to, with their own ids. A running task
+    shows the spinner ``frame``. A pending task about to run says it's waiting for a coder, if
     ``notes`` say so, and they give its role's lane and whether its usage is unknown. The
     reason's line is cut to ``width`` cells with an ellipsis, if given.
     """
-    head = f"{number}. " if state.fixes is None else f"   {number} "
+    head = f"{state.id}. " if state.fixes is None else f"   {state.id} "
     icon = frame if state.status == "running" else STATUS_ICONS[state.status]
     # Long prompts (like fix tasks) are titled by their first line.
     title = extract_title(state.task.prompt)
@@ -306,7 +280,7 @@ def follow_top(
     return context if bottom - context <= view_height else top
 
 
-_LabelKey = tuple[TaskState, str, int, RowNotes]
+_LabelKey = tuple[TaskState, int, RowNotes]
 
 
 def _same(last: _LabelKey, key: _LabelKey) -> bool:
@@ -381,8 +355,8 @@ class TaskBoardView(Protocol):
         """Ask for task ``task_id`` to be removed."""
         ...
 
-    def show_why(self, state: TaskState, number: str) -> None:
-        """Show why ``state``, task ``number`` on the list, ended."""
+    def show_why(self, state: TaskState) -> None:
+        """Show why ``state`` ended."""
         ...
 
 
@@ -390,11 +364,11 @@ class TaskBoard:
     """The backend's task list as ``view`` shows it, a trailing row to add a task after its
     tasks, telling the time for its spinners with ``clock``.
 
-    It numbers the tasks and labels their rows at the view's width, the task about to run
-    saying when it waits for a coder and each task its role's lane, and whether its role's
+    It labels the tasks' rows, each headed by its task's id, at the view's width, the task about
+    to run saying when it waits for a coder and each task its role's lane, and whether its role's
     usage is unknown, and redraws as the tasks change and while any runs. While sets hold merges,
     its title names them, and the tasks whose work waits for them say so. Narrowed to a lane, it
-    shows just that lane's tasks, numbered as on the whole list, until widened. It totals what
+    shows just that lane's tasks, until widened. It totals what
     the session's turns cost. While following, it scrolls to keep the active task
     (``active_task``) in view; held, it stays where it is, until let go.
     """
@@ -404,8 +378,6 @@ class TaskBoard:
         self._clock = clock
         self.tasks: tuple[TaskState, ...] = ()
         self.shown: tuple[TaskState, ...] = ()  # The tasks in the lane shown, all for none.
-        self.numbers: list[str] = []
-        self.numbers_by_id: dict[str, str] = {}
         self.session_usage = Usage()
         self.waiting: tuple[TaskWait, ...] = ()  # The tasks waiting, and their notes.
         self.lanes: dict[str, str] = {}  # Each role's lane, as the catalog lists them.
@@ -429,8 +401,7 @@ class TaskBoard:
         tasks = tuple(tasks)
         if tasks == self.tasks:
             return
-        self.tasks, self.numbers = tasks, task_numbers(tasks)
-        self.numbers_by_id = dict(zip((t.id for t in tasks), self.numbers, strict=True))
+        self.tasks = tasks
         self._narrow()
         self._view.keep_ticking(ticking(tasks))
 
@@ -548,13 +519,12 @@ class TaskBoard:
 
     def _label(self, state: TaskState, frame: str, width: int) -> tuple[_LabelKey, Text]:
         """``state``'s row label and what it was made from: the last one, unless the task, its
-        number, notes or the ``width`` changed, or it runs, so its spinner shows ``frame``."""
-        key = (state, self.numbers_by_id[state.id], width, self._notes(state))
+        notes or the ``width`` changed, or it runs, so its spinner shows ``frame``."""
+        key = (state, width, self._notes(state))
         last = self._labels.get(state.id)
         if last is not None and state.status != "running" and _same(last[0], key):
             return last
-        number, _, notes = key[1:]
-        return key, task_label(state, number, frame, width=width, notes=notes)
+        return key, task_label(state, frame, width=width, notes=key[2])
 
     def _notes(self, state: TaskState) -> RowNotes:
         """What ``state``'s row says beyond its task: the wait for a coder or for its checks'
@@ -635,7 +605,7 @@ class TaskBoard:
         """Show why the task highlighted ended, if it has a reason."""
         state = self.highlighted_task
         if state is not None and state.reason:
-            self._view.show_why(state, self.numbers_by_id[state.id])
+            self._view.show_why(state)
 
     def count(self, usage: Usage) -> None:
         """Add what a turn cost, ``usage``, to the session's total."""

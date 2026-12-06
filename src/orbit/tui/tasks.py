@@ -49,12 +49,11 @@ class TaskList(ListPane):
             self.task_id = task_id
 
     class ShowReason(Message):
-        """The user asked why ``state``, task ``number`` on the list, ended."""
+        """The user asked why ``state`` ended."""
 
-        def __init__(self, state: TaskState, number: str) -> None:
+        def __init__(self, state: TaskState) -> None:
             super().__init__()
             self.state = state
-            self.number = number
 
     DEFAULT_CSS = """
     TaskList {
@@ -187,5 +186,5 @@ class TaskList(ListPane):
     def remove_task(self, task_id: str) -> None:
         self.post_message(self.Remove(task_id))
 
-    def show_why(self, state: TaskState, number: str) -> None:
-        self.post_message(self.ShowReason(state, number))
+    def show_why(self, state: TaskState) -> None:
+        self.post_message(self.ShowReason(state))

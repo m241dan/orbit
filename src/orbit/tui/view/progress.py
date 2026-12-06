@@ -32,17 +32,15 @@ TaskProgress = (
 def progress_entry(
     event: TaskProgress,
     state: TaskState | None,
-    number: str | None,
     steps: tuple[StepState, ...],
 ) -> tuple[str, EntryKind]:
     """``event`` as a transcript entry.
 
-    ``state`` is the event's task and ``number`` the number the list shows for it, both None
-    when the task isn't on the list (removed meanwhile, or the startup check's): it's then
-    headed by its id. ``steps`` are the verification steps the event's step indexes.
+    ``state`` is the event's task, None when it isn't on the list (removed meanwhile, or the
+    startup check's). ``steps`` are the verification steps the event's step indexes.
     """
     if isinstance(event, TaskStarted):
-        return task_started_entry(event.task_id if number is None else number, state)
+        return task_started_entry(event.task_id, state)
     if isinstance(event, TaskMerged):
         return note_entry(event)
     return verification_entry(event, steps)
@@ -73,12 +71,12 @@ def step_name(steps: tuple[StepState, ...], step: int) -> str:
     return f"step {step + 1}"
 
 
-def task_started_entry(number: str, state: TaskState | None) -> tuple[str, EntryKind]:
-    """A task's header: its ``number`` and prompt; a task that isn't on the list (``state``
-    None) is headed by ``number`` alone, which is then its id."""
+def task_started_entry(task_id: str, state: TaskState | None) -> tuple[str, EntryKind]:
+    """A task's header: its ``task_id`` and prompt; a task that isn't on the list (``state``
+    None) is headed by its id alone."""
     if state is None:
-        return f"Task {number}", "user"
-    return f"Task {number}: {state.task.prompt}", "user"
+        return f"Task {task_id}", "user"
+    return f"Task {task_id}: {state.task.prompt}", "user"
 
 
 def verification_started_entry(name: str) -> tuple[str, EntryKind]:

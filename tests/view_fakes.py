@@ -40,7 +40,7 @@ class TaskView:
         self.edits: list[TaskState | None] = []
         self.accepted: list[str] = []
         self.removed: list[str] = []
-        self.whys: list[tuple[TaskState, str]] = []
+        self.whys: list[TaskState] = []
 
     @property
     def rows(self) -> list[str]:
@@ -88,8 +88,8 @@ class TaskView:
     def remove_task(self, task_id: str) -> None:
         self.removed.append(task_id)
 
-    def show_why(self, state: TaskState, number: str) -> None:
-        self.whys.append((state, number))
+    def show_why(self, state: TaskState) -> None:
+        self.whys.append(state)
 
 
 class AgentsView:

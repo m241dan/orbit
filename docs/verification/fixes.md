@@ -29,7 +29,7 @@ that ending once, for an agent's checks and for the recheck after a rebase alike
 
 After `fix_attempts` in-session fixes (default 5, set in `.orbit/config.toml`), or if the agent has
 exited, the task **falls back**: it is marked ❗ and a fix task is inserted right after it, indented
-and numbered under it (`1.1`, `1.2`, …), with the same model, workspace level and web access, for a
+under it with its own id (task 131 under task 128), with the same model, workspace level and web access, for a
 fresh agent. An agent that stops after being asked for a fix without changing anything isn't
 verified again; its task falls back straight away.
 

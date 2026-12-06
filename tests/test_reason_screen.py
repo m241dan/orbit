@@ -61,11 +61,11 @@ async def opened(session: FakeSession, pilot: Pilot[None], *tasks: TaskState) ->
 
 @pytest.mark.parametrize("status", ["unverified", "gave_up", "error"])
 def test_a_task_that_ended_badly_is_titled_failed(status: TaskStatus) -> None:
-    assert reason_title(task(status=status), "3") == "Why task 3 failed"
+    assert reason_title(task("40", status=status)) == "Why task 40 failed"
 
 
 def test_a_cancelled_task_is_titled_stopped() -> None:
-    assert reason_title(task(status="cancelled"), "1.2") == "Why task 1.2 stopped"
+    assert reason_title(task("41", status="cancelled")) == "Why task 41 stopped"
 
 
 def test_reason_text_puts_the_detail_after_a_blank_line() -> None:
@@ -88,7 +88,7 @@ async def test_f_on_a_failed_task_opens_its_reason() -> None:
         )
 
 
-async def test_f_on_a_cancelled_fix_says_it_stopped_with_its_number() -> None:
+async def test_f_on_a_cancelled_fix_says_it_stopped_with_its_id() -> None:
     session = FakeSession()
     app = OrbitApp(session)
     async with app.run_test() as pilot:
@@ -96,7 +96,7 @@ async def test_f_on_a_cancelled_fix_says_it_stopped_with_its_number() -> None:
         await feed_events(session, pilot, TasksChanged(tasks=(task("1"), stopped)))
         await open_task_list(pilot)
         await pilot.press("j", "f")
-        assert shown(app)[0] == "Why task 1.1 stopped"
+        assert shown(app)[0] == "Why task 2 stopped"
 
 
 async def test_f_does_nothing_on_a_task_without_a_reason_or_the_new_task_row() -> None:
@@ -127,7 +127,7 @@ class ReasonApp(App[None]):
         self.state = state
 
     def on_mount(self) -> None:
-        self.push_screen(ReasonScreen(self.state, "1"))
+        self.push_screen(ReasonScreen(self.state))
 
 
 async def test_y_copies_the_reason_and_detail(monkeypatch: pytest.MonkeyPatch) -> None:

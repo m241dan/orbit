@@ -51,7 +51,7 @@ are headed more often. The planner's messages are never headed. Agents in any ot
 the startup check (`checker`), a lens reviewer from a trigger with no `tab`, or a custom role from
 `.orbit/config.toml`, get a temporary tab of their own after the pinned ones, labelled by role
 (`checker`, `checker 2`, …), which closes when the agent exits; their entries stay under All. A
-role's tab also shows its tasks' headers (`Task 2: …`), verification results and merge notes, so a
+role's tab also shows its tasks' headers (`Task 128: …`, by the task's id), verification results and merge notes, so a
 coder task's whole run reads under **coder**; those of a task in a role without a pinned tab, and
 the startup check's, show only under All, as do notices.
 

@@ -1,4 +1,4 @@
-"""The task list's board without the widget showing it: its rows and numbers, its spinners,
+"""The task list's board without the widget showing it: its rows headed by ids, its spinners,
 following the active task, holding and letting go, the tasks the user picks, the session's
 total, the wait for a coder, the lanes, as tags and a filter, and the holds on merges with the
 work waiting for them."""
@@ -78,28 +78,31 @@ def test_starting_shows_only_the_new_task_row_under_its_title() -> None:
     assert not view.usage  # Nothing spent yet.
 
 
-def test_the_board_shows_each_task_numbered_with_fixes_under_their_task() -> None:
+def test_the_board_heads_each_task_by_its_id_with_fixes_under_their_task() -> None:
     tasks, view = started()
     one, two = board("one", "two", status="completed")
     fix = TaskState(id="3", task=TaskSpec(prompt="fix one"), fixes="1")
     tasks.show((one, fix, two))
     assert view.rows == [
         "1. ✅ one  coder\n      default · read + web",
-        "   1.1 ⏳ fix one  coder\n          default · read + web",
+        "   3 ⏳ fix one  coder\n        default · read + web",
         "2. ✅ two  coder\n      default · read + web",
         "+ new task",
     ]
     assert view.keys == ["1", "3", "2", None]
 
 
-def test_the_board_numbers_its_tasks_by_id() -> None:
-    tasks, _ = started()
-    one, two = board("one", "two")
-    fix = TaskState(id="3", task=TaskSpec(prompt="fix one"), fixes="1")
-    tasks.show((one, fix, two))
-    assert tasks.numbers_by_id == {"1": "1", "3": "1.1", "2": "2"}
-    assert tasks.numbers == ["1", "1.1", "2"]
-    assert tasks.tasks == (one, fix, two)
+def test_the_board_heads_its_rows_by_the_tasks_ids_whatever_their_positions() -> None:
+    tasks, view = started()
+    seven, twelve, forty = (
+        TaskState(id=task_id, task=TaskSpec(prompt="go")) for task_id in ("7", "12", "40")
+    )
+    fix = TaskState(id="41", task=TaskSpec(prompt="fix"), fixes="40")
+    fix_of_fix = TaskState(id="42", task=TaskSpec(prompt="fix"), fixes="41")
+    tasks.show((seven, twelve, forty, fix, fix_of_fix))
+    heads = [row.partition(" ⏳")[0] for row in view.rows[:-1]]
+    assert heads == ["7.", "12.", "40.", "   41", "   42"]
+    assert tasks.tasks == (seven, twelve, forty, fix, fix_of_fix)
 
 
 def test_running_tasks_spin_in_place_and_nothing_spins_once_nothing_runs() -> None:
@@ -198,7 +201,7 @@ def test_a_accepts_the_highlighted_draft_and_x_removes_a_task() -> None:
     assert (view.accepted, view.removed) == (["1"], ["2"])
 
 
-def test_why_a_task_ended_shows_for_a_task_with_a_reason_by_its_number() -> None:
+def test_why_a_task_ended_shows_for_a_task_with_a_reason() -> None:
     tasks, view = started()
     one, two = board("one", "two")
     failed = two.model_copy(update={"status": "error", "reason": "boom"})
@@ -207,7 +210,7 @@ def test_why_a_task_ended_shows_for_a_task_with_a_reason_by_its_number() -> None
     for row in range(4):
         view.highlighted = row
         tasks.explain()
-    assert view.whys == [(fix, "1.1"), (failed, "2")]
+    assert view.whys == [fix, failed]
 
 
 def test_nothing_highlighted_picks_no_task() -> None:
@@ -237,8 +240,8 @@ def test_a_changed_task_relabels_its_row_in_place() -> None:
     done = one.model_copy(update={"status": "completed"})
     tasks.show((done, two))
     assert view.keys == keys  # The same rows, one with a new label.
-    assert view.rows[0] == str(task_label(done, "1", spinner_frame(0.0)))
-    assert view.rows[1] == str(task_label(two, "2", spinner_frame(0.0)))
+    assert view.rows[0] == str(task_label(done, spinner_frame(0.0)))
+    assert view.rows[1] == str(task_label(two, spinner_frame(0.0)))
 
 
 def test_tasks_coming_or_going_change_the_rows_keys() -> None:
@@ -264,7 +267,7 @@ def test_only_a_running_task_relabels_as_the_spinners_turn() -> None:
     spun = view.rows
     tasks.show((one, running, done))
     assert [i for i, row in enumerate(view.rows) if row != spun[i]] == [2]
-    assert view.rows[2] == str(task_label(done, "3", spinner_frame(0.25)))
+    assert view.rows[2] == str(task_label(done, spinner_frame(0.25)))
 
 
 def test_the_spinners_turn_only_while_a_task_runs() -> None:
@@ -512,14 +515,14 @@ def test_a_new_session_clears_the_total() -> None:
 
 def test_the_next_task_shows_the_wait_for_a_coder_until_it_stops_waiting() -> None:
     tasks, view = started()
-    tasks.show(tuple(TaskState(id=f"t{n}", task=TaskSpec(prompt=f"task {n}")) for n in (1, 2)))
-    tasks.show_waiting((TaskWait("t1", "⏳ waiting: 2 coders busy"),))
+    tasks.show(tuple(TaskState(id=f"{n}", task=TaskSpec(prompt=f"task {n}")) for n in (1, 2)))
+    tasks.show_waiting((TaskWait("1", "⏳ waiting: 2 coders busy"),))
     assert view.rows[:2] == [
         "1. ⏳ task 1  coder\n      default · read + web · ⏳ waiting: 2 coders busy",
         "2. ⏳ task 2  coder\n      default · read + web",
     ]
     redraws = view.redraws
-    tasks.show_waiting((TaskWait("t1", "⏳ waiting: 2 coders busy"),))
+    tasks.show_waiting((TaskWait("1", "⏳ waiting: 2 coders busy"),))
     assert view.redraws == redraws
     tasks.show_waiting(())
     assert view.rows[0] == "1. ⏳ task 1  coder\n      default · read + web"
@@ -680,14 +683,19 @@ def test_a_narrowed_list_held_says_both() -> None:
     assert view.title == "Task list · review"
 
 
-def test_a_narrowed_list_keeps_the_numbers_of_the_whole_list() -> None:
-    tasks, view = narrowed("coder", "reviewer", lanes=2)
+def test_a_narrowed_list_heads_its_rows_by_the_same_ids() -> None:
+    tasks, view = started()
+    tasks.show_lanes(LANES)
+    coder = TaskState(id="7", task=TaskSpec(prompt="coder", role="coder"))
+    review = TaskState(id="12", task=TaskSpec(prompt="reviewer", role="reviewer"))
+    tasks.show((coder, review))
+    tasks.cycle_lane()
+    tasks.cycle_lane()
     assert view.rows == [
-        "2. ⏳ reviewer  reviewer · review\n      default · read + web",
+        "12. ⏳ reviewer  reviewer · review\n       default · read + web",
         "+ new task",
     ]
-    assert tasks.numbers_by_id == {"1": "1", "2": "2"}
-    assert tasks.find("1") is not None
+    assert tasks.find("7") is not None
 
 
 def test_a_narrowed_list_picks_tasks_among_the_rows_it_shows() -> None:
@@ -711,7 +719,7 @@ def test_a_narrowed_list_explains_a_task_by_its_number_on_the_whole_list() -> No
     tasks.cycle_lane()
     view.highlighted = 0
     tasks.explain()
-    assert view.whys == [(failed, "2")]
+    assert view.whys == [failed]
 
 
 def test_a_narrowed_list_follows_and_highlights_the_active_task_among_its_rows() -> None:
