@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- [The web app's task list](web/task-list.md): `web/src/app/tasks.test.tsx` pins that a following list scrolls again when its rows change under the same followed task: a row added above the running task 51 brings it back into view, so the test fails if `useKeptInView` stops rerunning on a following list's rows. Behaviour is unchanged.
 - [The web app's task list](web/task-list.md): the subtitle's session total is the session's, as the TUI's is: it starts from the usage the `Snapshot`'s session saved and adds each live `TurnFinished` with a usage (`spent` and `addSpent` in `web/src/state/conversation.ts`), so the planner's turns count and removing a task that has spent no longer lowers it. `subtitleTaskList` words a `Usage`. The planner gap is gone from "Where it differs from the TUI".
 - [The web app's task list](web/task-list.md): the rule that only a draft can be accepted is written once, `isAcceptable` in `web/src/view/tasks.ts`; a row's `acceptable` comes from it, and `a` sends what the new `decideAccept` in `web/src/state/app.ts` returns, an `AcceptTask` for a listed draft or nothing. Behaviour is unchanged.
 - [The web app's task editor](web/task-editor.md) and [the web app's task list](web/task-list.md): a refusal of `AddTask` or `EditTask` that arrives after its editor has closed (by `esc`, `Cancel` or a new `Snapshot`) shows under the task list, where it was dropped before; while its editor is open it still shows in the editor, and a newer editor keeps its own note (`noteOpening` in `web/src/state/app.ts`).

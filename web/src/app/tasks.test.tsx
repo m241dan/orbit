@@ -296,6 +296,28 @@ test("a held, active list scrolled away from its highlight stays put as the task
   expect(list.scrollTop).toBe(200);
 });
 
+/** `MANY`, with 12 done and 51 the task running. */
+const LAST_RUNS = MANY.map((each) =>
+  each.id === "12"
+    ? task("12", "Fix the parser", "completed")
+    : each.id === "51"
+      ? task("51", "Last", "running")
+      : each,
+);
+
+test("a following list scrolls again when a row is added above the task it follows", () => {
+  const socket = viewing(LAST_RUNS);
+  const list = laidOut();
+  list.scrollTop = 0;
+
+  const added = [...LAST_RUNS.slice(0, 4), task("45", "Between", "pending"), ...LAST_RUNS.slice(4)];
+  receive(socket, { type: "tasks_changed", tasks: added });
+  expect(list.scrollTop).toBe(200);
+
+  receive(socket, { type: "task_changed", task: task("7", "Add a flag", "error") });
+  expect(list.scrollTop).toBe(200);
+});
+
 test("a transcript event that changes no task builds no rows and lays none out", () => {
   const socket = viewing(MANY);
   laidOut();
