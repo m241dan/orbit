@@ -49,7 +49,8 @@ these change: a transcript event that leaves the tasks alone builds no rows.
 
 ## Following and holding
 
-The list follows the active task, the topmost running or verifying one: it scrolls as little as
+The list follows the active task, the topmost running or verifying one of those it shows
+(`findFollowedTask` in `web/src/state/app.ts`, which names none while the list is held): it scrolls as little as
 brings that task's row into view, with the row above it where there's room, and only when it's out
 of view. With the list selected, `enter` activates and holds it, the highlight on the active task,
 or where it was, or on the first row; `j`/`k` (or the arrows) move the highlight, and `esc` leaves

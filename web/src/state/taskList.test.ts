@@ -3,7 +3,14 @@
 import type { TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import type { AppEvent, AppState } from "./app";
-import { findRowContext, INITIAL_STATE, listShownTasks, listTaskRows, reduce } from "./app";
+import {
+  findFollowedTask,
+  findRowContext,
+  INITIAL_STATE,
+  listShownTasks,
+  listTaskRows,
+  reduce,
+} from "./app";
 import { NEW_TASK_ROW } from "./taskList";
 
 const AGENTS = [
@@ -234,6 +241,34 @@ test("a new Snapshot follows again, all lanes shown, nothing held or explained",
     note: null,
   });
   expect([again.why, again.conversation.tasks, again.waitingToMerge]).toEqual([null, [], []]);
+});
+
+test.each<[string, AppState, string | null]>([
+  ["no tasks", viewing([]), null],
+  ["no active task", viewing([task("1", "completed"), task("2")]), null],
+  ["one running task", viewing([task("1", "completed"), task("2", "running")]), "2"],
+  [
+    "a verifying task below a running one",
+    viewing([task("1", "completed"), task("2", "running"), task("3", "verifying")]),
+    "2",
+  ],
+  [
+    "a verifying task above a running one",
+    viewing([task("1", "verifying"), task("2", "running")]),
+    "1",
+  ],
+  [
+    "a lane without the active task",
+    after(
+      viewing([task("1", "running"), task("2", "completed", "reviewer")]),
+      "laneCycled",
+      "laneCycled",
+    ),
+    null,
+  ],
+  ["a held list", after(viewing(), "taskListHeld"), null],
+])("the list follows, with %s, the topmost active task shown", (_, state, followed) => {
+  expect(findFollowedTask(state)).toBe(followed);
 });
 
 test("off any workspace, the rows read no roles, waits or skills", () => {

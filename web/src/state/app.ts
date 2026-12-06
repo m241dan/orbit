@@ -58,6 +58,7 @@ import {
 import {
   buildTaskRows,
   filterLane,
+  findActiveTask,
   findWaitRows,
   listLanesPresent,
   mapRoleLanes,
@@ -1064,6 +1065,19 @@ function findRoleLanes(state: TaskRowsState): ReadonlyMap<string, string> {
 /** The tasks the task list shows in `state`: those in the lane it's narrowed to, else all. */
 export function listShownTasks(state: TaskRowsState): readonly TaskState[] {
   return filterLane(state.conversation.tasks, findRoleLanes(state), state.taskList.lane);
+}
+
+/**
+ * The id of the task the task list follows in `state`: the topmost running or verifying of the
+ * tasks it shows; `null` if none is, or while it's held.
+ */
+export function findFollowedTask(state: TaskRowsState): string | null {
+  if (state.taskList.following === "held") {
+    return null;
+  }
+  const shown = listShownTasks(state);
+  const index = findActiveTask(shown);
+  return index === null ? null : (shown[index] as TaskState).id;
 }
 
 /**

@@ -28,13 +28,13 @@ import {
   type AppEvent,
   type AppState,
   findDetailCall,
+  findFollowedTask,
   findLostSince,
   findPromptSeat,
   INITIAL_STATE,
   isSeatBusy,
   isViewedReadOnly,
   isWorkspaceReadOnly,
-  listShownTasks,
   listTabs,
   listTaskRows,
   listWorkspaceAgents,
@@ -70,7 +70,7 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
-import { describeReason, findActiveTask, titleReason, titleTaskList } from "../view/tasks";
+import { describeReason, titleReason, titleTaskList } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
@@ -349,10 +349,7 @@ function TaskListBox({
     [workspaces, place, triggers, listed, taskList, waitingToMerge],
   );
   const rows = useMemo(() => listTaskRows(shown), [shown]);
-  const follows = useMemo(() => {
-    const listed = listShownTasks(shown);
-    return listed[findActiveTask(listed) ?? listed.length]?.id ?? null;
-  }, [shown]);
+  const follows = useMemo(() => findFollowedTask(shown), [shown]);
   const latest = useRef(state);
   latest.current = state;
   const actions = useMemo<TaskListActions>(
@@ -373,7 +370,7 @@ function TaskListBox({
       rows={rows}
       note={taskList.note}
       highlighted={taskList.highlighted}
-      follows={held ? null : follows}
+      follows={follows}
       selected={state.selected === "tasks"}
       active={state.selected === "tasks" && taskList.focus === "active"}
       actions={actions}
