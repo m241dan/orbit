@@ -13,7 +13,8 @@ const HEADER = `/**
 
 /**
  * ``node`` with every title dropped but those naming a definition, so only they get types, and
- * every reference stripped of its siblings (defaults), so it names its definition's type.
+ * every reference stripped of its siblings (defaults), so it names its definition's type; a
+ * property named ``title`` is a property, kept like any other.
  * ``keepTitles`` keeps ``node``'s own title, as for a definition.
  * @param {Json} node
  * @param {boolean} keepTitles
@@ -32,10 +33,40 @@ export function simplify(node, keepTitles) {
   return Object.fromEntries(
     Object.entries(node)
       .filter(([key]) => keepTitles || key !== "title")
-      .map(([key, value]) => [
-        key,
-        key === "$defs" ? simplifyDefinitions(value) : simplify(value, false),
-      ]),
+      .map(([key, value]) => [key, simplifyValue(key, value)]),
+  );
+}
+
+/**
+ * ``value``, a schema's ``key``, simplified: its ``$defs`` and ``properties`` by name, none
+ * dropped for its name, anything else as a schema.
+ * @param {string} key
+ * @param {Json} value
+ * @returns {Json}
+ */
+function simplifyValue(key, value) {
+  switch (key) {
+    case "$defs":
+      return simplifyDefinitions(value);
+    case "properties":
+      return simplifyProperties(value);
+    default:
+      return simplify(value, false);
+  }
+}
+
+/**
+ * ``properties``, a map of a schema's properties by name, with each simplified, a property
+ * named ``title`` kept.
+ * @param {Json} properties
+ * @returns {Json}
+ */
+function simplifyProperties(properties) {
+  if (properties === null || typeof properties !== "object" || Array.isArray(properties)) {
+    return simplify(properties, false);
+  }
+  return Object.fromEntries(
+    Object.entries(properties).map(([name, value]) => [name, simplify(value, false)]),
   );
 }
 

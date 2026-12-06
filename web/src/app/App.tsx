@@ -52,6 +52,7 @@ import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { Frame } from "../ui/Frame";
 import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
+import { MergeHoldsPanel, ReviewPanel, VerificationPanel } from "../ui/Panels";
 import { Prompt } from "../ui/Prompt";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { StatusLine } from "../ui/StatusLine";
@@ -65,6 +66,7 @@ import { noticeConfirm } from "../view/confirm";
 import { detailBody, detailTitle } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
+import { listMergeHoldLines, reviewLine } from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   canOpen,
@@ -319,20 +321,24 @@ function Window({
         <Detail state={state} detail={detail} />
         <PromptBox state={state} prompt={prompt} readOnly={readOnly} />
       </div>
-      {state.sidebar === "shown" ? <Sidebar state={state} controllers={controllers} /> : null}
+      {state.sidebar === "shown" ? (
+        <Sidebar state={state} clock={clock} controllers={controllers} />
+      ) : null}
     </div>
   );
 }
 
 /**
- * The sidebar on the right, holding the toolbar running and stopping through `controllers`, and
- * the task list of the session viewed in `state`.
+ * The sidebar on the right, holding the toolbar running and stopping through `controllers`, the
+ * task list of the session viewed in `state`, then its panels, a running step timed by `clock`.
  */
 function Sidebar({
   state,
+  clock,
   controllers,
 }: {
   readonly state: AppState;
+  readonly clock: Clock;
   readonly controllers: Controllers;
 }) {
   const { run, tasks } = controllers;
@@ -344,7 +350,28 @@ function Sidebar({
         onAct={(action) => run.act(state, action)}
       />
       <TaskListBox state={state} tasks={tasks} />
+      <PanelsBox state={state} clock={clock} />
     </aside>
+  );
+}
+
+/**
+ * The panels of the session viewed in `state`, in the TUI's order: its verification steps, a
+ * running one timed by `clock`, whether its review is paused, and the holds on its merges with
+ * the work waiting for them.
+ */
+function PanelsBox({ state, clock }: { readonly state: AppState; readonly clock: Clock }) {
+  const { mergeHolds, waitingToMerge } = state;
+  const holds = useMemo(
+    () => listMergeHoldLines(mergeHolds, waitingToMerge),
+    [mergeHolds, waitingToMerge],
+  );
+  return (
+    <>
+      <VerificationPanel verification={state.conversation.verification} clock={clock} />
+      <ReviewPanel line={reviewLine(state.review)} />
+      <MergeHoldsPanel lines={holds} />
+    </>
   );
 }
 

@@ -80,7 +80,9 @@ The browser tests' helpers, in `e2e/` and `e2e-stack/`, stay out of it.
 
 `src/protocol/generated.ts` is generated from `schema/protocol.schema.json` with
 json-schema-to-typescript, and committed. The generating is `src/protocol/generate.js`, a pure
-module that takes the schema as a value and returns the file's text; it is JavaScript typed with
+module that takes the schema as a value and returns the file's text, dropping every schema's
+`title` but a definition's, so only definitions get types, while keeping a property named `title`,
+such as `VerificationChanged`'s; it is JavaScript typed with
 JSDoc, which tsc checks (`allowJs` and `checkJs`), so plain `node` runs it, and its table tests in
 `generate.test.ts` hold it to the 100% coverage. `scripts/protocol.mjs` is only the shell that
 reads the schema, calls it, and writes or checks the file. `generated.ts` exports a type named for

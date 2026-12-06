@@ -31,6 +31,18 @@ test.each<[string, Json, boolean, Json]>([
   ],
   ["titles in an array's items are dropped", [{ title: "X" }, 1], true, [{}, 1]],
   [
+    "a property named title is kept, its own title dropped",
+    { properties: { title: { title: "Title", type: "string" } } },
+    false,
+    { properties: { title: { type: "string" } } },
+  ],
+  [
+    "a properties that isn't a map is simplified as it is",
+    { properties: [{ title: "X" }] },
+    false,
+    { properties: [{}] },
+  ],
+  [
     "a $defs that isn't a map is simplified as it is",
     { $defs: [{ title: "X" }] },
     false,

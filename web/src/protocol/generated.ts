@@ -337,6 +337,7 @@ export interface ApprovalRequested {
   asker: string;
   consultant: string;
   consultation: number;
+  title: string;
   type: "approval_requested";
 }
 export interface AssistantMessage {
@@ -441,6 +442,7 @@ export interface StageSpec {
   done?: string;
   goal: string;
   handoff?: string | null;
+  title: string;
 }
 /**
  * The batch ``name`` is no longer kept; the others stay in their order. A control-plane
@@ -962,6 +964,7 @@ export interface ConsultationAnswered {
   consultation: number;
   interrupted?: string | null;
   reply: string;
+  title: string;
   type: "consultation_answered";
 }
 /**
@@ -974,6 +977,7 @@ export interface ConsultationAsked {
   consultant: string;
   consultation: number;
   position: number;
+  title: string;
   type: "consultation_asked";
 }
 /**
@@ -1240,6 +1244,7 @@ export interface TaskStarted {
 export interface VerificationChanged {
   output?: string;
   steps: StepState[];
+  title?: string;
   type: "verification_changed";
 }
 /**
@@ -1631,6 +1636,7 @@ export interface ReportSummary {
   author: string;
   id: number;
   time: string;
+  title: string;
 }
 /**
  * The report ``id`` that ``ShowReport`` asked for: its ``title``, its Markdown ``body``,
@@ -1642,6 +1648,7 @@ export interface ReportShown {
   body: string;
   id: number;
   time: string;
+  title: string;
   type: "report_shown";
 }
 /**

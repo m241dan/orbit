@@ -7,6 +7,7 @@ import type {
   EventEnvelope,
   HistoryPage,
   MergeHold,
+  ReviewStatus,
   SessionStateChanged,
   SessionSummary,
   Settings,
@@ -235,6 +236,8 @@ export interface AppState {
   readonly waitingToMerge: readonly string[];
   /** The holds on merges in the session viewed, by sets that haven't passed and findings not fixed. */
   readonly mergeHolds: readonly MergeHold[];
+  /** Whether the session viewed's review is paused, and its open batches; none without a review. */
+  readonly review: ReviewStatus | null;
   /** The confirmation asked before a key's action, while it shows. */
   readonly confirm: Confirm | null;
   /** The task editor, while it's open. */
@@ -408,6 +411,7 @@ export const INITIAL_STATE: AppState = {
   why: null,
   waitingToMerge: [],
   mergeHolds: [],
+  review: null,
   confirm: null,
   editor: null,
   openings: 0,
@@ -474,6 +478,8 @@ const RECEIVERS: Receivers = {
     workspaces: withStates(state.workspaces, changed),
     ...followHolds(state, changed),
   }),
+  review_status: (state, review, envelope) =>
+    isOurs(state, envelope) ? { ...state, review } : state,
   settings_changed: (state, changed, envelope) =>
     isOurs(state, envelope) ? followSettings(state, changed) : state,
   snapshot: (state, snapshot, envelope, at) =>
@@ -957,6 +963,7 @@ function viewing(
     taskList: NO_TASK_LIST,
     why: null,
     ...readHolds(snapshot),
+    review: snapshot.review ?? null,
     editor: null,
     roleSettings: { ...snapshot.role_settings, [PLANNER]: snapshot.settings },
     modelChoices: snapshot.model_choices,

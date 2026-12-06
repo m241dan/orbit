@@ -16,13 +16,18 @@ import type {
   EventEnvelope,
   RunningAgent,
   Snapshot,
-  StepState,
   TaskState,
   ToolCallFinished,
   ToolCallStarted,
   TurnFinished,
   Usage,
 } from "../protocol";
+import {
+  followVerification,
+  NO_VERIFICATION,
+  type StepsReport,
+  type Verification,
+} from "../view/panels";
 import { progressEntry } from "../view/progress";
 import { exitRule, resetEntry, turnRuleEntry } from "../view/rules";
 import {
@@ -104,7 +109,7 @@ interface RunningCall extends StartedCall {
  * The conversation: its `entries`, in order, the id the next one takes, its running `turns`,
  * the calls still running, which together say who runs right now, the entries of the consultations
  * asked and not yet answered, by number, the role of each agent, and the task list and
- * verification steps that tasks' notes name. Its `generation` counts the Snapshots that replaced
+ * verification that tasks' notes name its steps from and the verification panel shows. Its `generation` counts the Snapshots that replaced
  * it whole, so a view of it starts afresh with each, its entry ids restarting at 1. Its tabs
  * follow the layout the app gives, the agents running and where they write, its `seating`, and
  * which lanes are `busy`. What the session has `spent`, everything its agents' turns cost, starts
@@ -119,7 +124,7 @@ export interface Conversation {
   readonly asked: Readonly<Record<number, number>>;
   readonly roles: Readonly<Record<string, string>>;
   readonly tasks: readonly TaskState[];
-  readonly steps: readonly StepState[];
+  readonly verification: Verification;
   readonly seating: Seating;
   readonly busy: Readonly<Record<string, boolean>>;
   readonly spent: Usage;
@@ -135,7 +140,7 @@ export const NO_CONVERSATION: Conversation = {
   asked: {},
   roles: {},
   tasks: [],
-  steps: [],
+  verification: NO_VERIFICATION,
   seating: NO_SEATING,
   busy: {},
   spent: {},
@@ -461,12 +466,12 @@ function noteProgress(
   _now: number,
   layout: Layout,
 ): Conversation {
-  const { tasks, steps } = conversation;
+  const { tasks, verification } = conversation;
   const tab = taskTabKey(
     tasks.find((each) => each.id === event.task_id),
     layout,
   );
-  return append(conversation, progressEntry(event, tasks, steps), null, null, tab);
+  return append(conversation, progressEntry(event, tasks, verification.steps), null, null, tab);
 }
 
 // What each event about the state tasks' notes read makes of it, live; the log's leave it be.
@@ -476,7 +481,10 @@ const FOLLOWS: Shows = {
     ...conversation,
     tasks: conversation.tasks.map((each) => (each.id === task.id ? task : each)),
   }),
-  verification_changed: (conversation, event) => ({ ...conversation, steps: event.steps }),
+  verification_changed: (conversation, event, now) => ({
+    ...conversation,
+    verification: followVerification(conversation.verification, event, now),
+  }),
   busy_changed: (conversation, event) => ({
     ...conversation,
     busy: { ...conversation.busy, [event.lane ?? "work"]: event.busy },
@@ -518,6 +526,12 @@ function logEvent(
   return made(SHOWS, conversation, payload, now, layout) ?? conversation;
 }
 
+/** The verification steps `snapshot` reports, under its title and with its output. */
+function readSteps(snapshot: Snapshot): StepsReport {
+  const { steps_title: title, steps_output: output } = snapshot;
+  return { steps: listed(snapshot.steps), title, output };
+}
+
 /** `items`, or none where a peer left them out. */
 function listed<Item>(items: readonly Item[] | undefined): readonly Item[] {
   return items ?? [];
@@ -544,7 +558,7 @@ export function buildConversation(
     generation: replacing.generation + 1,
     roles: mapRoles(agents),
     tasks: listed(snapshot.tasks),
-    steps: listed(snapshot.steps),
+    verification: followVerification(NO_VERIFICATION, readSteps(snapshot), now),
     seating: seatAgents(agents, pinned, NO_SEATING),
     busy: snapshot.busy ?? {},
     spent: snapshot.session.usage ?? {},

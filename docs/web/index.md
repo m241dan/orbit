@@ -23,6 +23,9 @@
 - [The web app's task editor](task-editor.md): the modal adding and editing a task, its seven
   fields, the defaults a new task and a picked role bring, its keys, and saving it with `AddTask`
   or `EditTask`, refused here as the backend would refuse it or by the control plane.
+- [The web app's panels](panels.md): the sidebar's panels under the task list, the verification
+  steps with a set's or the startup check's title and a failed set's output, the review status, and
+  the merge holds with the work waiting to merge.
 - [Running, stopping and resetting from the web app](running.md): `ctrl+r`, `ctrl+s`, `ctrl+x`,
   `alt+n` and `ctrl+f`, the toolbar above the sidebar, the `y`/`n` confirms before resetting a
   role and releasing the merge hold, and where a refusal shows.

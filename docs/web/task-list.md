@@ -16,8 +16,8 @@ covers:
 
 The web app shows the task list of the session it views in a sidebar on the right of the
 conversation, its detail pane and the prompt, as the TUI lays them out (see
-[The task list follows the running task](../tui/task-list.md)). The sidebar's agents pane and
-panels come later.
+[The task list follows the running task](../tui/task-list.md)). Under it are the sidebar's
+[panels](panels.md); its agents pane comes later.
 
 ## Rows
 

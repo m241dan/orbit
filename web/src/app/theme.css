@@ -838,3 +838,51 @@ button:focus {
   color: var(--muted);
   border-style: dashed;
 }
+
+/* The sidebar's panels under the task list, as the TUI's side panels: verification, review and merge holds. */
+.panel {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 40%;
+  margin-top: 0.5rem;
+  border: 1px solid var(--muted);
+  padding: 0 1rem;
+}
+
+.panel h2 {
+  font-size: 1rem;
+  margin-bottom: 0.25rem;
+}
+
+/* A long failing output scrolls within its panel. */
+.panel-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 0.5rem;
+}
+
+.panel-heading {
+  margin: 0 0 0.25rem;
+  font-weight: bold;
+}
+
+.panel-note {
+  margin: 0;
+}
+
+.panel-lines {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel-output {
+  margin: 0.25rem 0 0;
+  color: var(--error);
+  white-space: pre;
+  overflow-x: auto;
+  font: inherit;
+}

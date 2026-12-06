@@ -63,7 +63,7 @@ export function confirmRelease(holds: readonly MergeHold[]): Confirm {
 }
 
 /** Whether `hold` is a blocking finding's, not a set's. */
-function hasFinding(hold: MergeHold): boolean {
+export function hasFinding(hold: MergeHold): boolean {
   return hold.finding !== null && hold.finding !== undefined;
 }
 

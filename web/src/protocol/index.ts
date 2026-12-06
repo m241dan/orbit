@@ -34,6 +34,7 @@ export type {
   ReleaseHold,
   RemoveTask,
   ResetConversation,
+  ReviewStatus,
   RunningAgent,
   RunTasks,
   SessionStateChanged,
