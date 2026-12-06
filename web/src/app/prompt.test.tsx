@@ -229,6 +229,51 @@ test("the busy warning names the role answering in the lane", () => {
   expect(note()).toBe("planner is busy");
 });
 
+/** The app viewing s1 with a helper sharing the planner's lane, labelled Helper. */
+function viewingHelper(): Socket {
+  const helper = { ...role("helper", true, "planner"), label: "Helper" };
+  return viewing({ roles: [...WORKSPACE_ROLES, helper] });
+}
+
+/** Send `hello` to the helper, from its tab. */
+function sendToHelper(): void {
+  fireEvent.click(screen.getByRole("tab", { name: /helper$/ }));
+  type("hello");
+  send();
+}
+
+test("a new Snapshot forgets who was answering in the lane", () => {
+  const socket = viewingHelper();
+  receive(socket, { type: "message_sent", agent: "planner", command_id: "x", text: "go" });
+  snapshot(socket, { planner: true });
+
+  sendToHelper();
+
+  expect(note()).toBe("Helper is busy");
+});
+
+test("a message sent on another session leaves who answers in the lane alone", () => {
+  const socket = viewingHelper();
+  receive(socket, { type: "message_sent", agent: "planner", command_id: "x", text: "go" }, "s2");
+  receive(socket, { type: "busy_changed", lane: "planner", busy: true });
+
+  sendToHelper();
+
+  expect(note()).toBe("Helper is busy");
+});
+
+test("a message sent on another workspace leaves who answers in the lane alone", () => {
+  const socket = viewingHelper();
+  seq += 1;
+  const payload = { type: "message_sent", agent: "planner", command_id: "x", text: "go" };
+  act(() => socket().receive({ seq, session: "s1", workspace: "w2", payload }));
+  receive(socket, { type: "busy_changed", lane: "planner", busy: true });
+
+  sendToHelper();
+
+  expect(note()).toBe("Helper is busy");
+});
+
 test("the prompt names a labelled role by label, and sends and titles it by name", () => {
   const roles = [
     { ...role("planner", true, "planner"), label: "Planner" },
