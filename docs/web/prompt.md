@@ -45,7 +45,7 @@ out.
 - A refused prompt keeps its text and shows the refusal by the prompt; one sent while the link is
   down is refused with `Not connected` the same way.
 - The box clears once the prompt is accepted, and only if its text, trimmed, is still the text
-  sent, so text edited meanwhile stays (`promptAccepted` in `web/src/state/prompt.ts`). Sending
+  sent, so text edited meanwhile stays (`acceptPrompt` in `web/src/state/prompt.ts`). Sending
   again clears the note.
 
 An accepted prompt shows in the conversation as your prompt, once its `MessageSent` comes (see

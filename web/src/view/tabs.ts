@@ -284,7 +284,7 @@ interface Unnamed {
 }
 
 /** `name` with the running and unread markers `tab` and `unread` call for. */
-function marked(name: string, tab: Unnamed, unread: ReadonlySet<string>): string {
+function markName(name: string, tab: Unnamed, unread: ReadonlySet<string>): string {
   const running = tab.running ? `${RUNNING_MARK} ${name}` : name;
   return unread.has(tab.key) ? `${running} ${UNREAD_MARK}` : running;
 }
@@ -316,7 +316,7 @@ export function layOutStrip(
   const seen = new Set(unread);
   const named = tabs.map((tab, index) => {
     const name = nameAmong(roles, index, tab.role);
-    return { key: tab.key, name, label: marked(name, tab, seen), lane: tab.lane };
+    return { key: tab.key, name, label: markName(name, tab, seen), lane: tab.lane };
   });
   return [ALL_TAB, ...named];
 }

@@ -3,14 +3,14 @@
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import {
   callLine,
-  clipped,
+  clipText,
+  endToolCall,
   finishToolCall,
   lineCount,
   startToolCall,
   type ToolCall,
   toolCallSummary,
   toolCallTitle,
-  toolCallUnfinished,
   toolResultSummary,
 } from "./toolCalls";
 
@@ -80,7 +80,7 @@ test("a summary keeps 120 characters and cuts 121 with an ellipsis", () => {
 
   expect(toolCallSummary("Read", { file_path: kept })).toBe(`Read ${kept}`);
   expect(toolCallSummary("Read", { file_path: cut })).toBe(`Read ${cut.slice(0, 114)}…`);
-  expect(clipped("日本語", 2)).toBe("日…");
+  expect(clipText("日本語", 2)).toBe("日…");
 });
 
 test("a call without arguments is titled by the tool alone", () => {
@@ -146,8 +146,8 @@ test("a running call ends with no result, and a finished one keeps its result", 
   const running = startToolCall(started);
   const finished: ToolCall = { ...running, status: "passed" };
 
-  expect(toolCallUnfinished(running).status).toBe("no_result");
-  expect(toolCallUnfinished(finished)).toBe(finished);
+  expect(endToolCall(running).status).toBe("no_result");
+  expect(endToolCall(finished)).toBe(finished);
 });
 
 test.each([

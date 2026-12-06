@@ -248,7 +248,7 @@ Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `s
 ## Benchmarks
 
 `web/bench/` holds Vitest's benchmarks of the app's hot paths, as `*.bench.ts`.
-`conversation.bench.ts` times the work `followed` in `src/state/app.ts` does on every live event
+`conversation.bench.ts` times the work `followEvent` in `src/state/app.ts` does on every live event
 of the session viewed, `applyToConversation` and then `markOutput`, on a conversation of 5,000
 entries, for a tool call starting and then finishing, a turn ending with 5 calls open, and a new
 text entry. Each is a test that takes `bench` from its context; Vitest runs them only under

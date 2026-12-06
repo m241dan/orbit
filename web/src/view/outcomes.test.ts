@@ -1,15 +1,15 @@
 /** What awaits the outcomes of the commands sent. */
 
-import { awaiting, NO_OUTCOMES, settled } from "./outcomes";
+import { awaiting, NO_OUTCOMES, settleOutcome } from "./outcomes";
 
 test("settling a command gives what awaited it, once", () => {
   const awaited = { supersedes: false };
   const outcomes = awaiting(NO_OUTCOMES, "c1", "attach", awaited);
 
-  const [rest, found] = settled(outcomes, "c1");
+  const [rest, found] = settleOutcome(outcomes, "c1");
 
   expect(found).toBe(awaited);
-  expect(settled(rest, "c1")[1]).toBeNull();
+  expect(settleOutcome(rest, "c1")[1]).toBeNull();
 });
 
 test("a superseding command takes the place of the earlier one of its kind", () => {

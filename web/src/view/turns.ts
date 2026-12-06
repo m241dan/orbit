@@ -79,7 +79,7 @@ function secondsSince(since: number | undefined, now: number): number | null {
 }
 
 /** `started` without `agent`'s seeded turn. */
-function unseeded(
+function dropSeededTurn(
   started: Readonly<Record<string, number>>,
   agent: string | null,
 ): Readonly<Record<string, number>> {
@@ -140,7 +140,7 @@ export function finishTurn(
     answer: finalAnswer(turns.steps[key] ?? []),
     elapsed: secondsSince(turns.started[key], now),
   };
-  const started = without(unseeded(turns.started, agent), key);
+  const started = without(dropSeededTurn(turns.started, agent), key);
   const left = { ...turns, steps: without(turns.steps, key), started };
   if (agent === null) {
     return [left, finished];

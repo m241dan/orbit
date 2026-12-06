@@ -17,7 +17,7 @@ import type {
   TaskMerged,
   ToolCallFinished,
 } from "../protocol";
-import { counted, ordinal } from "./workspaces";
+import { countNoun, ordinal } from "./workspaces";
 
 /** How an entry is styled, as the TUI's `EntryKind`. */
 export type EntryKind =
@@ -87,7 +87,7 @@ export function isCollapsible(action: EntryAction, text: string): boolean {
 /** `text` collapsed to its first line and how many lines follow: `▸ first (+3 lines)`. */
 export function collapsedLabel(text: string): string {
   const [first = "", ...rest] = text.split("\n");
-  return `▸ ${first} (+${counted(rest.length, "line")})`;
+  return `▸ ${first} (+${countNoun(rest.length, "line")})`;
 }
 
 /**
@@ -117,7 +117,7 @@ export function speakerLabel(
 }
 
 /** `shown` with its text prefixed by `agent`'s id, so agents can be told apart; else as it is. */
-export function agentLabelled(shown: Shown, agent: string | null): Shown {
+export function labelAgent(shown: Shown, agent: string | null): Shown {
   const [text, kind] = shown;
   return agent === null ? shown : [`${agent}: ${text}`, kind];
 }
@@ -125,12 +125,12 @@ export function agentLabelled(shown: Shown, agent: string | null): Shown {
 /** The output of a tool call whose start wasn't shown, labelled with its agent. */
 export function outputEntry(event: ToolCallFinished): Shown {
   const kind = event.is_error === true ? "error" : "tool";
-  return agentLabelled([event.output, kind], event.agent_id ?? null);
+  return labelAgent([event.output, kind], event.agent_id ?? null);
 }
 
 /** `event`'s error message, labelled with its agent. */
 export function errorEntry(event: ErrorOccurred): Shown {
-  return agentLabelled([event.message, "error"], event.agent_id ?? null);
+  return labelAgent([event.message, "error"], event.agent_id ?? null);
 }
 
 /** Lines of a failed startup check's output the conversation quotes. */
@@ -227,7 +227,7 @@ export function answeredEntry(event: ConsultationAnswered): Shown {
     return [`↩ ${who}'s consultation '${title}' was interrupted: ${interrupted}`, "agent"];
   }
   const lines = textLines(event.reply);
-  const header = `↩ ${who}'s reply to '${title}' · ${counted(lines.length, "line")}`;
+  const header = `↩ ${who}'s reply to '${title}' · ${countNoun(lines.length, "line")}`;
   return [[header, ...lines.slice(0, REPLY_LINES_SHOWN)].join("\n"), "agent"];
 }
 

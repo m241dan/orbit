@@ -104,7 +104,7 @@ function items(): HTMLElement[] {
 }
 
 /** The text of the entry marked, if any. */
-function marked(): string | null {
+function findMarked(): string | null {
   const item = items().find((each) => each.getAttribute("aria-current") === "true");
   return item?.textContent?.replace("▌", "") ?? null;
 }
@@ -124,15 +124,15 @@ function note(): string | null {
 
 test("enter marks the last entry, and k moves the mark up", () => {
   viewing(notice("one"), notice("two"), notice("three"));
-  expect(marked()).toBeNull();
+  expect(findMarked()).toBeNull();
 
   press("Enter");
-  expect(marked()).toBe("📌 three");
+  expect(findMarked()).toBe("📌 three");
 
   press("k");
-  expect(marked()).toBe("📌 two");
+  expect(findMarked()).toBe("📌 two");
   press("j");
-  expect(marked()).toBe("📌 three");
+  expect(findMarked()).toBe("📌 three");
 });
 
 test("enter on a message of five lines collapses it to its first line, and expands it again", () => {
@@ -161,7 +161,7 @@ test("a one-line entry has no collapse marker, and enter on it changes nothing",
   press("Enter");
 
   expect(within(items()[0] as HTMLElement).queryByRole("button")).toBeNull();
-  expect(marked()).toBe("📌 alone");
+  expect(findMarked()).toBe("📌 alone");
 });
 
 test("enter on a tool call does nothing until the detail pane lands", () => {
@@ -201,10 +201,10 @@ test("esc holds the mark: new output moves neither the view nor the mark, and en
   receive(socket, notice("three"));
 
   expect(list.scrollTop).toBe(300);
-  expect(marked()).toBe("📌 one");
+  expect(findMarked()).toBe("📌 one");
   press("Enter");
   press("j");
-  expect(marked()).toBe("📌 two");
+  expect(findMarked()).toBe("📌 two");
 });
 
 test("esc again lets go of the mark, and the view follows new output", () => {
@@ -214,7 +214,7 @@ test("esc again lets go of the mark, and the view follows new output", () => {
   press("Escape");
 
   press("Escape");
-  expect(marked()).toBeNull();
+  expect(findMarked()).toBeNull();
   sized(1200);
   receive(socket, notice("three"));
 
@@ -228,24 +228,24 @@ test("j and k do nothing while the conversation isn't active", () => {
 
   press("k");
 
-  expect(marked()).toBe("📌 two");
+  expect(findMarked()).toBe("📌 two");
 });
 
 test("each tab keeps its own mark across switches", () => {
   viewing(started, said("coding"), finished, notice("all"));
   press("Enter");
-  expect(marked()).toBe("📌 all");
+  expect(findMarked()).toBe("📌 all");
 
   fireEvent.click(screen.getByRole("tab", { name: "coder" }));
   press("Enter");
   press("k");
-  expect(marked()).toBe("coding");
+  expect(findMarked()).toBe("coding");
   press("Escape");
 
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
-  expect(marked()).toBe("📌 all");
+  expect(findMarked()).toBe("📌 all");
   fireEvent.click(screen.getByRole("tab", { name: "coder" }));
-  expect(marked()).toBe("coding");
+  expect(findMarked()).toBe("coding");
 });
 
 test("switching tabs leaves the conversation, so j and k wait for enter", () => {
@@ -256,16 +256,16 @@ test("switching tabs leaves the conversation, so j and k wait for enter", () => 
   press("Tab", { shiftKey: true });
   press("k");
 
-  expect(marked()).toBe("📌 two");
+  expect(findMarked()).toBe("📌 two");
 });
 
 test("clicking an entry marks it, and clicking its marker collapses it", () => {
   viewing(notice("one"), started, said("first\nsecond"), finished);
 
   fireEvent.click(within(items()[0] as HTMLElement).getByText("📌 one"));
-  expect(marked()).toBe("📌 one");
+  expect(findMarked()).toBe("📌 one");
   press("j");
-  expect(marked()).toBe("▶ agent-3 (coder) started");
+  expect(findMarked()).toBe("▶ agent-3 (coder) started");
 
   fireEvent.click(within(items()[2] as HTMLElement).getByRole("button", { expanded: true }));
   expect(within(items()[2] as HTMLElement).getByRole("button").textContent).toBe(
@@ -315,9 +315,9 @@ test("the page shows above the entries as the feed made them, the mark staying o
     "▾hello\nthere",
     "▌📌 one",
   ]);
-  expect(marked()).toBe("📌 one");
+  expect(findMarked()).toBe("📌 one");
   press("k");
-  expect(marked()).toBe("▾hello\nthere");
+  expect(findMarked()).toBe("▾hello\nthere");
 });
 
 test("the next page asks from the oldest event shown, and the last asks no more", () => {
@@ -345,7 +345,7 @@ test("the next page asks from the oldest event shown, and the last asks no more"
   expect(histories(socket).map((sent) => (sent as { before_seq: number }).before_seq)).toEqual([
     101, 51,
   ]);
-  expect(marked()).toBe("📌 first");
+  expect(findMarked()).toBe("📌 first");
 });
 
 test("a last page saying earlier events were trimmed says so, until a new snapshot", () => {
@@ -427,11 +427,11 @@ test("scrolling to the top with the mouse asks for the history once per page", (
 test("hiding thinking with the mark on a dim message moves it to the entry before", () => {
   viewing(notice("before"), started, said("pondering"));
   press("Enter");
-  expect(marked()).toContain("pondering");
+  expect(findMarked()).toContain("pondering");
 
   press("t");
 
-  expect(marked()).toBe("▶ agent-3 (coder) started");
+  expect(findMarked()).toBe("▶ agent-3 (coder) started");
 });
 
 test("a new snapshot lets go of the marks", () => {
@@ -448,5 +448,5 @@ test("a new snapshot lets go of the marks", () => {
     transcript: envelopes(101, [notice("one")]),
   });
 
-  expect(marked()).toBeNull();
+  expect(findMarked()).toBeNull();
 });

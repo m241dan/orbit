@@ -72,7 +72,7 @@ import {
   servePlace,
   viewPlace,
 } from "./place";
-import { NO_PROMPT, type PromptState, promptAccepted, stepAnswering } from "./prompt";
+import { acceptPrompt, NO_PROMPT, type PromptState, stepAnswering } from "./prompt";
 import {
   cycleConversations,
   cycleTab,
@@ -306,7 +306,7 @@ export function toWorkspace(entry: WorkspaceEntry): Workspace {
  * `state` once the link moves to `link`: no longer awaiting a `NewSession` once it isn't
  * connected, so the next `Catalog` opens the workspace picker again.
  */
-function linked(state: AppState, link: LinkState): AppState {
+function moveLink(state: AppState, link: LinkState): AppState {
   const place = link.kind === "connected" ? state.place : losePlace(state.place);
   return { ...state, link, asking: decideAsking(state, link), place };
 }
@@ -342,7 +342,7 @@ type Receivers = {
 const RECEIVERS: Receivers = {
   welcome: (state, { server_version }) => ({ ...state, serverVersion: server_version }),
   catalog: (state, { workspaces, triggers }) =>
-    served({ ...state, triggers }, workspaces.map(toWorkspace)),
+    serveWorkspaces({ ...state, triggers }, workspaces.map(toWorkspace)),
   agents_changed: (state, { agents }) => ({ ...state, agents }),
   session_state_changed: (state, changed) => ({
     ...state,
@@ -350,7 +350,7 @@ const RECEIVERS: Receivers = {
   }),
   snapshot: (state, snapshot, envelope, at) =>
     viewing(state, snapshot, envelope.workspace ?? null, at),
-  history_page: (state, page, _envelope, at) => pageShown(state, page, at),
+  history_page: (state, page, _envelope, at) => showPage(state, page, at),
 };
 
 /**
@@ -363,8 +363,8 @@ function receive(state: AppState, envelope: EventEnvelope, at: number): AppState
     | ((state: AppState, payload: Payload, envelope: EventEnvelope, at: number) => AppState)
     | undefined;
   return take === undefined
-    ? followed(state, envelope, at)
-    : relisted(state, take(state, envelope.payload, envelope, at));
+    ? followEvent(state, envelope, at)
+    : relistSessions(state, take(state, envelope.payload, envelope, at));
 }
 
 /** What the conversation's pinned tabs follow in `state`: the triggers, and its workspace's roles. */
@@ -406,7 +406,7 @@ export function listShownEntries(state: AppState): readonly Entry[] {
  * `state` once `page`, received `at`, comes: its events shown above the conversation's, if it's
  * the page the paging waits for, the marks staying on their entries.
  */
-function pageShown(state: AppState, page: HistoryPage, at: number): AppState {
+function showPage(state: AppState, page: HistoryPage, at: number): AppState {
   const paging = receivePage(state.paging, page);
   if (paging === null) {
     return state;
@@ -541,7 +541,7 @@ function enterConversation(state: AppState): AppState {
   if (active && markedEntry(state)?.action === "inspect") {
     return openDetail(state);
   }
-  return browsed(state, (browsing, key, shown) =>
+  return browseShown(state, (browsing, key, shown) =>
     active ? chooseMarked(browsing, key, shown) : activate(browsing, key, shown),
   );
 }
@@ -556,12 +556,12 @@ function escapeConversation(state: AppState): AppState {
   if (active && state.detail.kind === "open") {
     return closeDetail(state);
   }
-  const escaped = browsed(state, (browsing, key) => escapeFrom(browsing, key));
+  const escaped = browseShown(state, (browsing, key) => escapeFrom(browsing, key));
   return active ? escaped : closeDetail(escaped);
 }
 
 /** `state` with the entry `id` marked, as a click does, opening the detail pane on a call. */
-function markClicked(state: AppState, id: number): AppState {
+function clickEntry(state: AppState, id: number): AppState {
   const marked = selectWindow(
     { ...state, browsing: markEntry(state.browsing, findShownKey(state), id) },
     "conversation",
@@ -571,7 +571,7 @@ function markClicked(state: AppState, id: number): AppState {
 }
 
 /** `state` with `browse` making its browsing, given the tab shown and the entries it shows. */
-function browsed(
+function browseShown(
   state: AppState,
   browse: (browsing: Browsing, key: string | null, shown: readonly Entry[]) => Browsing,
 ): AppState {
@@ -582,7 +582,7 @@ function browsed(
 }
 
 /** `state` with the entry `id`, if there's one, collapsed or expanded. */
-function toggled(state: AppState, id: number): AppState {
+function toggleEntryById(state: AppState, id: number): AppState {
   const entry = state.conversation.entries.find((each) => each.id === id);
   return entry === undefined ? state : { ...state, browsing: toggleEntry(state.browsing, entry) };
 }
@@ -591,12 +591,12 @@ function toggled(state: AppState, id: number): AppState {
  * `state` with `tabs` showing, the conversation left, each tab holding its mark, and the detail
  * pane closed.
  */
-function tabsShown(state: AppState, tabs: TabView): AppState {
+function showTabs(state: AppState, tabs: TabView): AppState {
   return { ...closeDetail(state), tabs, browsing: leave(state.browsing) };
 }
 
 /** `state` with agents' thinking hidden or shown again, each mark on the nearest entry shown. */
-function thinkingToggled(state: AppState): AppState {
+function toggleThinkingShown(state: AppState): AppState {
   const tabs = toggleThinking(state.tabs);
   const browsing = marksShown(state.browsing, state.conversation.entries, tabs.thinking);
   return { ...state, tabs, browsing };
@@ -607,17 +607,17 @@ function thinkingToggled(state: AppState): AppState {
  * `at`, if it's an event of the session viewed, on the workspace the app is on; the very same
  * otherwise, or when neither changes.
  */
-function followed(state: AppState, envelope: EventEnvelope, at: number): AppState {
+function followEvent(state: AppState, envelope: EventEnvelope, at: number): AppState {
   const { workspace, session } = state.place;
   const ours = session !== null && envelope.session === session;
   if (!ours || envelope.workspace !== workspace) {
     return state;
   }
-  return answered(conversationFollowed(state, envelope, at), envelope.payload);
+  return followAnswering(followInConversation(state, envelope, at), envelope.payload);
 }
 
 /** `state` with who answers in each of its conversational roles' lanes following `payload`. */
-function answered(state: AppState, payload: Payload): AppState {
+function followAnswering(state: AppState, payload: Payload): AppState {
   const lanes = conversationLanes(computeLayout(state).agents);
   const answering = stepAnswering(state.prompt.answering, payload, lanes);
   return answering === state.prompt.answering
@@ -629,7 +629,7 @@ function answered(state: AppState, payload: Payload): AppState {
  * `state` with its conversation following `envelope`, received `at`, an event of the session
  * viewed; the very same when the conversation doesn't show it.
  */
-function conversationFollowed(state: AppState, envelope: EventEnvelope, at: number): AppState {
+function followInConversation(state: AppState, envelope: EventEnvelope, at: number): AppState {
   const conversation = applyToConversation(
     state.conversation,
     envelope.payload,
@@ -648,7 +648,7 @@ function conversationFollowed(state: AppState, envelope: EventEnvelope, at: numb
  * `after`, with the session picker's highlight where `keptHighlight` puts it once the rows it
  * listed in `before` change to those of `after`, while it's open on the same workspace in both.
  */
-function relisted(before: AppState, after: AppState): AppState {
+function relistSessions(before: AppState, after: AppState): AppState {
   const shown = before.sessions;
   const next = after.sessions;
   if (shown.kind === "closed" || next.kind === "closed" || shown.workspace !== next.workspace) {
@@ -713,9 +713,9 @@ export function listSessions(
  * the session picker closed once its workspace isn't, and with the workspace picker open while
  * it's on none and awaits nothing, the workspace picker's highlight kept within its rows.
  */
-function served(state: AppState, workspaces: readonly Workspace[]): AppState {
+function serveWorkspaces(state: AppState, workspaces: readonly Workspace[]): AppState {
   const place = servePlace(state.place, workspaces);
-  const sessions = sessionsServed(state.sessions, workspaces);
+  const sessions = serveSessions(state.sessions, workspaces);
   const idle = !isAwaiting(place) && sessions.kind === "closed";
   const lost = place.workspace === null && idle && state.picker.kind === "closed";
   const picker = lost ? OPENED : state.picker;
@@ -730,9 +730,9 @@ function served(state: AppState, workspaces: readonly Workspace[]): AppState {
 
 /**
  * `picker` once the `Catalog` lists `workspaces`: closed if its workspace isn't, else kept, its
- * highlight left for `relisted` to keep on its session.
+ * highlight left for `relistSessions` to keep on its session.
  */
-function sessionsServed(picker: SessionsPicker, workspaces: readonly Workspace[]): SessionsPicker {
+function serveSessions(picker: SessionsPicker, workspaces: readonly Workspace[]): SessionsPicker {
   if (picker.kind === "closed" || workspaces.some((entry) => entry.id === picker.workspace)) {
     return picker;
   }
@@ -877,7 +877,7 @@ function nameSessions(state: AppState, text: string): AppState {
  * `state` once a pick in the session picker of `workspace`, opened as at `startup`, is refused
  * as `why` says: the picker open there again, saying why under its list.
  */
-function pickRefused(state: AppState, workspace: string, startup: boolean, why: string): AppState {
+function refusePick(state: AppState, workspace: string, startup: boolean, why: string): AppState {
   const shown = state.sessions;
   const kept = shown.kind === "open" && shown.workspace === workspace;
   const sessions = kept
@@ -887,7 +887,7 @@ function pickRefused(state: AppState, workspace: string, startup: boolean, why: 
 }
 
 /** `state` once it's due to ask whether to keep trying, unless it's asking or the link is up. */
-function askLost(state: AppState): AppState {
+function startAskingLost(state: AppState): AppState {
   const down = state.link?.kind === "reconnecting";
   return down && state.asking === "nothing" ? { ...state, asking: "lost" } : state;
 }
@@ -900,9 +900,9 @@ type Handlers = {
 };
 
 const HANDLERS: Handlers = {
-  linkChanged: (state, { state: link }) => linked(state, link),
+  linkChanged: (state, { state: link }) => moveLink(state, link),
   received: (state, { envelope, at }) => receive(state, envelope, at),
-  lostDue: askLost,
+  lostDue: startAskingLost,
   keptTrying: (state) => ({ ...state, asking: "nothing" }),
   disconnected: (state) => ({ ...state, page: "disconnected", asking: "nothing" }),
   reconnected: (state) => ({ ...INITIAL_STATE, generation: state.generation + 1 }),
@@ -921,10 +921,10 @@ const HANDLERS: Handlers = {
   sessionsHighlighted: (state, { index }) => highlightSessions(state, index),
   sessionsBack,
   sessionsClosed: (state) => ({ ...state, sessions: SESSIONS_CLOSED }),
-  tabShown: (state, { key }) => tabsShown(state, showTab(state.tabs, key)),
-  tabCycled: (state, { by }) => tabsShown(state, cycleTab(state.tabs, listTabs(state), by)),
-  conversationsCycled: (state) => tabsShown(state, cycleConversations(state.tabs, listTabs(state))),
-  thinkingToggled,
+  tabShown: (state, { key }) => showTabs(state, showTab(state.tabs, key)),
+  tabCycled: (state, { by }) => showTabs(state, cycleTab(state.tabs, listTabs(state), by)),
+  conversationsCycled: (state) => showTabs(state, cycleConversations(state.tabs, listTabs(state))),
+  thinkingToggled: toggleThinkingShown,
   windowSelected: (state, { window }) => selectWindow(state, window),
   detailActivated: activateDetail,
   detailEscaped: escapeDetail,
@@ -932,18 +932,18 @@ const HANDLERS: Handlers = {
   detailNoted: (state, { note }) => noteDetail(state, note),
   promptTyped: (state, { text }) => ({ ...state, prompt: { ...state.prompt, text } }),
   promptNoted: (state, { note }) => ({ ...state, prompt: { ...state.prompt, note } }),
-  promptAccepted: (state, { text }) => ({ ...state, prompt: promptAccepted(state.prompt, text) }),
+  promptAccepted: (state, { text }) => ({ ...state, prompt: acceptPrompt(state.prompt, text) }),
   conversationEntered: enterConversation,
   conversationEscaped: escapeConversation,
   markMoved: (state, { by }) =>
-    browsed(state, (browsing, key, shown) => moveMark(browsing, key, shown, by)),
-  entryMarked: (state, { id }) => markClicked(state, id),
-  entryToggled: (state, { id }) => toggled(state, id),
+    browseShown(state, (browsing, key, shown) => moveMark(browsing, key, shown, by)),
+  entryMarked: (state, { id }) => clickEntry(state, id),
+  entryToggled: (state, { id }) => toggleEntryById(state, id),
   earlierAsked: (state) => ({ ...state, paging: askEarlier(state.paging) }),
   earlierRefused: (state, { why }) => ({ ...state, paging: refusePaging(state.paging, why) }),
   namingStarted: (state) => nameSessions(state, ""),
   nameTyped: (state, { text }) => nameSessions(state, text),
-  pickRefused: (state, { workspace, startup, why }) => pickRefused(state, workspace, startup, why),
+  pickRefused: (state, { workspace, startup, why }) => refusePick(state, workspace, startup, why),
 };
 
 /** The app's state once `event` happened to it in `state`. */

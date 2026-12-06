@@ -71,12 +71,14 @@ export function agentsSummary(roles: readonly string[]): string {
   };
   const named = [...new Set(roles)].sort((one, other) => rank(one) - rank(other));
   return named
-    .map((role) => counted(roles.filter((each) => each === role).length, role.replaceAll("-", " ")))
+    .map((role) =>
+      countNoun(roles.filter((each) => each === role).length, role.replaceAll("-", " ")),
+    )
     .join(" · ");
 }
 
 /** `count` and its noun, `singular` and an s unless it's one: `1 coder`, `2 coders`. */
-export function counted(count: number, singular: string): string {
+export function countNoun(count: number, singular: string): string {
   const noun = count === 1 ? singular : `${singular}s`;
   return `${count} ${noun}`;
 }

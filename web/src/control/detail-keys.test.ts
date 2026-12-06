@@ -18,7 +18,7 @@ function scrolling(): { control: DetailPaneControl; scrolled: number[] } {
 }
 
 /** A session's state with the pane open and `selected`, the pane `active` or not. */
-function opened(selected: WindowName, active: boolean): AppState {
+function openPane(selected: WindowName, active: boolean): AppState {
   return {
     ...INITIAL_STATE,
     place: { ...NOWHERE, workspace: "w1", session: "s1" },
@@ -57,7 +57,7 @@ test("scrolling the pane once it's let go does nothing", () => {
 
 test("J and K from the conversation ask the scroller to scroll down and up a line", () => {
   const { control, scrolled } = scrolling();
-  const state = opened("conversation", false);
+  const state = openPane("conversation", false);
 
   press(control, state, "J");
   press(control, state, "K");
@@ -67,7 +67,7 @@ test("J and K from the conversation ask the scroller to scroll down and up a lin
 
 test("j and k on the active pane ask the scroller to scroll down and up a line", () => {
   const { control, scrolled } = scrolling();
-  const state = opened("detail", true);
+  const state = openPane("detail", true);
 
   press(control, state, "j");
   press(control, state, "k");

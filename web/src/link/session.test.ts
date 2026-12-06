@@ -32,7 +32,7 @@ const SEND: CommandEnvelope = {
 };
 
 /** A link over fake deps, its states recorded, and its events. */
-function linked(chance = 0) {
+function makeLink(chance = 0) {
   const fakes = fakeDeps(chance);
   const link = new LinkSession(WS_URL, URL, fakes.deps);
   const states: LinkState[] = [];
@@ -43,7 +43,7 @@ function linked(chance = 0) {
 }
 
 test("the link connects on its first command and greets with the Hello", () => {
-  const { link, sockets } = linked();
+  const { link, sockets } = makeLink();
 
   link.send(HELLO);
   sockets.last.open();
@@ -53,7 +53,7 @@ test("the link connects on its first command and greets with the Hello", () => {
 });
 
 test("an opened connection is connected only once the control plane sends a frame", () => {
-  const { link, sockets, states } = linked();
+  const { link, sockets, states } = makeLink();
   link.send(HELLO);
 
   sockets.last.open();
@@ -67,7 +67,7 @@ test("an opened connection is connected only once the control plane sends a fram
 });
 
 test("an unreachable control plane keeps the link reconnecting from when it first went down", () => {
-  const { link, sockets, clock, states } = linked();
+  const { link, sockets, clock, states } = makeLink();
   link.send(HELLO);
   const since = clock.time;
 
@@ -84,7 +84,7 @@ test("an unreachable control plane keeps the link reconnecting from when it firs
 });
 
 test("a Hello sent while connected goes out at once", () => {
-  const { link, sockets } = linked();
+  const { link, sockets } = makeLink();
   link.send(WATCH);
   sockets.last.open();
 
@@ -94,7 +94,7 @@ test("a Hello sent while connected goes out at once", () => {
 });
 
 test("a connection opened without a Hello sends nothing, and is connected once spoken to", () => {
-  const { link, sockets, states } = linked();
+  const { link, sockets, states } = makeLink();
   link.send(UNWATCH);
 
   sockets.last.open();
@@ -105,7 +105,7 @@ test("a connection opened without a Hello sends nothing, and is connected once s
 });
 
 test("events are passed on, and an event of an unknown type is skipped", () => {
-  const { link, sockets, events } = linked();
+  const { link, sockets, events } = makeLink();
   link.send(HELLO);
   sockets.last.open();
   const welcome = event(1, { type: "welcome", command_id: "h1", server_version: "1.0" });
@@ -117,7 +117,7 @@ test("events are passed on, and an event of an unknown type is skipped", () => {
 });
 
 test("an event that isn't JSON ends the link without retrying", () => {
-  const { link, sockets, clock, states } = linked();
+  const { link, sockets, clock, states } = makeLink();
   link.send(HELLO);
   sockets.last.open();
 
@@ -133,7 +133,7 @@ test("an event that isn't JSON ends the link without retrying", () => {
 });
 
 test("an event with no type ends the link", () => {
-  const { link, sockets, states } = linked();
+  const { link, sockets, states } = makeLink();
   link.send(HELLO);
   sockets.last.open();
 
@@ -145,7 +145,7 @@ test("an event with no type ends the link", () => {
 });
 
 test("a catalog whose workspaces aren't a list ends the link", () => {
-  const { link, sockets, states, events } = linked();
+  const { link, sockets, states, events } = makeLink();
   link.send(HELLO);
   sockets.last.open();
 
@@ -160,7 +160,7 @@ test("a catalog whose workspaces aren't a list ends the link", () => {
 });
 
 test("a lost connection reconnects saying it was linked, with since, the Attach and the Watch", () => {
-  const { link, sockets, clock, states } = linked();
+  const { link, sockets, clock, states } = makeLink();
   link.send(HELLO);
   sockets.last.open();
   link.send(ATTACH);
@@ -184,7 +184,7 @@ test("a lost connection reconnects saying it was linked, with since, the Attach 
 });
 
 test("a Watch naming no stream isn't sent again on reconnecting", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.open();
   link.send(UNWATCH);
@@ -197,7 +197,7 @@ test("a Watch naming no stream isn't sent again on reconnecting", () => {
 });
 
 test("a Watch giving no streams isn't sent again on reconnecting", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   link.send({ command_id: "x3", payload: { type: "watch" } });
 
@@ -209,7 +209,7 @@ test("a Watch giving no streams isn't sent again on reconnecting", () => {
 });
 
 test("after a Snapshot of another session, reconnecting attaches to the one it showed", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.open();
   link.send(ATTACH);
@@ -227,7 +227,7 @@ test("after a Snapshot of another session, reconnecting attaches to the one it s
 });
 
 test("a Snapshot naming no workspace is taken as the attached one's", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.open();
   link.send(ATTACH);
@@ -246,7 +246,7 @@ test("a Snapshot naming no workspace is taken as the attached one's", () => {
 });
 
 test("a Snapshot before the Attach is answered and of another session keeps it pending", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.open();
   link.send(ATTACH);
@@ -260,7 +260,7 @@ test("a Snapshot before the Attach is answered and of another session keeps it p
 });
 
 test("a refused Attach is sent again as it was", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.open();
   link.send(ATTACH);
@@ -278,7 +278,7 @@ test("a refused Attach is sent again as it was", () => {
 
 /** A link that viewed s1 through the accepted Attach a1, then sent Attach a2 for s2. */
 function attachedThenAttaching() {
-  const linkedFakes = linked();
+  const linkedFakes = makeLink();
   const { link, sockets } = linkedFakes;
   link.send(HELLO);
   sockets.last.open();
@@ -327,7 +327,7 @@ test("an accepted Attach not yet shown after a Snapshot is sent again as it was"
 });
 
 test("answers and Snapshots before any Attach change nothing", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.open();
   sockets.last.receive(event(1, { type: "command_accepted", command_id: "h1" }));
@@ -342,7 +342,7 @@ test("answers and Snapshots before any Attach change nothing", () => {
 });
 
 test("other commands go out while connected and throw Not connected while down", () => {
-  const { link, sockets } = linked();
+  const { link, sockets } = makeLink();
   link.send(HELLO);
   expect(() => link.send(SEND)).toThrow(NotConnected);
   expect(() => link.send(ATTACH)).toThrow("Not connected");
@@ -356,7 +356,7 @@ test("other commands go out while connected and throw Not connected while down",
 });
 
 test("a NewSession on a socket the relay greeted while the link is reconnecting is refused", () => {
-  const { link, sockets, clock, states } = linked();
+  const { link, sockets, clock, states } = makeLink();
   const start: CommandEnvelope = { command_id: "n1", payload: { type: "new_session" } };
   link.send(HELLO);
   sockets.last.open();
@@ -376,7 +376,7 @@ test("a NewSession on a socket the relay greeted while the link is reconnecting 
 });
 
 test("the backoff doubles up to ten seconds while no connection receives anything", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
 
   const delays = Array.from({ length: 7 }, () => {
@@ -390,7 +390,7 @@ test("the backoff doubles up to ten seconds while no connection receives anythin
 });
 
 test("the backoff is halved with chance 1", () => {
-  const { link, sockets, clock } = linked(1);
+  const { link, sockets, clock } = makeLink(1);
   link.send(HELLO);
 
   sockets.last.closeWith(1006);
@@ -399,7 +399,7 @@ test("the backoff is halved with chance 1", () => {
 });
 
 test("a connection that received an event resets the backoff", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.closeWith(1006);
   clock.runNext();
@@ -414,7 +414,7 @@ test("a connection that received an event resets the backoff", () => {
 });
 
 test("a connection opened but receiving nothing counts as a failure", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.closeWith(1006);
   clock.runNext();
@@ -426,7 +426,7 @@ test("a connection opened but receiving nothing counts as a failure", () => {
 });
 
 test("reconnecting is reported once while the link stays down", () => {
-  const { link, sockets, clock, states } = linked();
+  const { link, sockets, clock, states } = makeLink();
   link.send(HELLO);
   sockets.last.closeWith(1006);
   const since = clock.time;
@@ -439,7 +439,7 @@ test("reconnecting is reported once while the link stays down", () => {
 });
 
 test("a close going away reports stopped, then retries", () => {
-  const { link, sockets, clock, states } = linked();
+  const { link, sockets, clock, states } = makeLink();
   link.send(HELLO);
   sockets.last.open();
 
@@ -462,7 +462,7 @@ test.each([
   ],
   [HANDSHAKE_REFUSED_CLOSE, "TLS …", { kind: "handshakeFailed", url: URL, message: "TLS …" }],
 ])("a close with %i ends the link without retrying", (code, reason, state) => {
-  const { link, sockets, clock, states } = linked();
+  const { link, sockets, clock, states } = makeLink();
   link.send(HELLO);
   sockets.last.open();
 
@@ -475,7 +475,7 @@ test.each([
 });
 
 test("closing the link closes its socket, stops retrying and ignores what follows", () => {
-  const { link, sockets, clock, states, events } = linked();
+  const { link, sockets, clock, states, events } = makeLink();
   link.send(HELLO);
   sockets.last.closeWith(1006);
   clock.runNext();
@@ -495,7 +495,7 @@ test("closing the link closes its socket, stops retrying and ignores what follow
 });
 
 test("closing a link waiting to retry cancels the retry", () => {
-  const { link, sockets, clock } = linked();
+  const { link, sockets, clock } = makeLink();
   link.send(HELLO);
   sockets.last.closeWith(1006);
 
@@ -505,7 +505,7 @@ test("closing a link waiting to retry cancels the retry", () => {
 });
 
 test("a link closed before it's used never connects", () => {
-  const { link, sockets } = linked();
+  const { link, sockets } = makeLink();
 
   link.close();
   link.send(HELLO);

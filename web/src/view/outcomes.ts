@@ -54,7 +54,7 @@ export function awaiting(
 }
 
 /** `outcomes` no longer awaiting `commandId`'s outcome, and what awaited it, if anything did. */
-export function settled(outcomes: Outcomes, commandId: string): [Outcomes, Awaited | null] {
+export function settleOutcome(outcomes: Outcomes, commandId: string): [Outcomes, Awaited | null] {
   const entry = outcomes.get(commandId);
   if (entry === undefined) {
     return [outcomes, null];

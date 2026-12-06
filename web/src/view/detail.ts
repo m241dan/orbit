@@ -9,7 +9,7 @@ import { diffNumbers, NUMBERED_LINE, numberedDiff } from "./diffNumbers";
 import { type Arguments, type FileDiff, fileDiff } from "./diffs";
 import type { ToolCall } from "./toolCalls";
 import { textLines } from "./transcript";
-import { counted } from "./workspaces";
+import { countNoun } from "./workspaces";
 
 /** The most lines of output the detail pane shows; longer output keeps its two ends. */
 export const DETAIL_LINE_LIMIT = 200;
@@ -54,7 +54,7 @@ export function detailTitle(call: ToolCall | null): string {
 }
 
 /** `value` as JSON indented by two, as Python's `json.dumps(indent=2)` writes it. */
-function dumped(value: unknown): string {
+function dumpJson(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
@@ -76,12 +76,12 @@ function diffCopy(call: ToolCall): string | null {
 /** `call`'s whole output, or its arguments as JSON while it runs or when it has none. */
 function outputCopy(call: ToolCall): string {
   const waiting = call.status === "running" || call.status === "no_result";
-  return waiting || call.output === "" ? dumped(call.args) : call.output;
+  return waiting || call.output === "" ? dumpJson(call.args) : call.output;
 }
 
 /** The note that `text` was copied, counting its lines. */
 export function copiedNote(text: string): string {
-  return `Copied ${counted(textLines(text).length, "line")}`;
+  return `Copied ${countNoun(textLines(text).length, "line")}`;
 }
 
 /** The note that copying failed, saying the browser's `error`. */
@@ -94,13 +94,13 @@ export function copyFailedNote(error: unknown): string {
  * that, each drawn on its own, with a dim line between them counting the lines left out and
  * saying `y` copies them all.
  */
-export function capped(output: string, render: Render, limit = DETAIL_LINE_LIMIT): Row[] {
+export function capOutput(output: string, render: Render, limit = DETAIL_LINE_LIMIT): Row[] {
   const lines = textLines(output);
   if (lines.length <= limit) {
     return render(output);
   }
   const kept = Math.floor(limit / 2);
-  const omitted = counted(lines.length - 2 * kept, "line");
+  const omitted = countNoun(lines.length - 2 * kept, "line");
   return [
     ...render(lines.slice(0, kept).join("\n")),
     line(span(`… ${omitted} omitted · ${COPY_ALL_HINT} …`, "dim")),
@@ -119,7 +119,7 @@ function inTone(tone: Tone): Render {
  */
 function shown(header: Row[] | null, call: ToolCall, render: Render): Row[] {
   const output =
-    call.status === "running" ? [line(span(WAITING, "dim"))] : capped(call.output, render);
+    call.status === "running" ? [line(span(WAITING, "dim"))] : capOutput(call.output, render);
   return [...(header ?? []), RULE, ...output];
 }
 
@@ -202,7 +202,7 @@ function diffRows(call: ToolCall, diff: FileDiff): Row[] {
       ? diff.lines.map(() => null)
       : diffNumbers(call.name, diff.lines, call.output);
   const [numbered, gutter] = numberedDiff(diff.lines, numbers);
-  return capped(numbered.join("\n"), (text) => diffText(text, gutter));
+  return capOutput(numbered.join("\n"), (text) => diffText(text, gutter));
 }
 
 /** How a diff's removed and added lines are drawn; the rest are dim. */
@@ -224,7 +224,7 @@ export function diffText(diff: string, gutter = 0): Row[] {
 export function prettyJson(text: string): string | null {
   try {
     const value: unknown = JSON.parse(text);
-    return typeof value === "object" && value !== null ? dumped(value) : null;
+    return typeof value === "object" && value !== null ? dumpJson(value) : null;
   } catch {
     return null;
   }
@@ -232,7 +232,7 @@ export function prettyJson(text: string): string | null {
 
 /** `call`'s arguments as JSON; `null` when it has none, so its body begins with the rule. */
 function argumentRows(call: ToolCall): Row[] | null {
-  return Object.keys(call.args).length === 0 ? null : inTone("plain")(dumped(call.args));
+  return Object.keys(call.args).length === 0 ? null : inTone("plain")(dumpJson(call.args));
 }
 
 /** `call`'s arguments as JSON, if it has any, then its output, indented if it's JSON. */

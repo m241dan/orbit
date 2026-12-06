@@ -24,7 +24,7 @@ class StandInWebSocket {
   }
 }
 
-function opened() {
+function openStandIn() {
   const handlers = { opened: vi.fn(), received: vi.fn(), closed: vi.fn() };
   const socket = openBrowserSocket("ws://localhost/ws", handlers);
   const websocket = StandInWebSocket.last;
@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 test("the socket opens a WebSocket to the URL and passes on what becomes of it", () => {
-  const { handlers, websocket } = opened();
+  const { handlers, websocket } = openStandIn();
 
   websocket.onopen?.();
   websocket.onmessage?.({ data: "frame" });
@@ -56,7 +56,7 @@ test("the socket opens a WebSocket to the URL and passes on what becomes of it",
 });
 
 test("a binary frame isn't passed on", () => {
-  const { handlers, websocket } = opened();
+  const { handlers, websocket } = openStandIn();
 
   websocket.onmessage?.({ data: new ArrayBuffer(2) });
 
@@ -64,7 +64,7 @@ test("a binary frame isn't passed on", () => {
 });
 
 test("the socket sends on and closes its WebSocket", () => {
-  const { socket, websocket } = opened();
+  const { socket, websocket } = openStandIn();
 
   socket.send("hello");
   socket.close();

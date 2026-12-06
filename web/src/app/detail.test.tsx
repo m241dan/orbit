@@ -153,7 +153,7 @@ function openOnLatest(): void {
 }
 
 /** Let the clipboard's promise settle. */
-async function settled(): Promise<void> {
+async function settleClipboard(): Promise<void> {
   await act(async () => {});
 }
 
@@ -245,7 +245,7 @@ test("y writes the call's whole output to the clipboard, saying Copied briefly",
   openOnLatest();
 
   press("y");
-  await settled();
+  await settleClipboard();
 
   expect(clipboard.written).toEqual(["a\nb"]);
   expect(within(shownPane()).getByRole("status").textContent).toBe("Copied 2 lines");
@@ -257,11 +257,11 @@ test("a second copy says Copied for its own while", async () => {
   const { clock } = viewing([calling("Bash", { command: "ls" }), output("a")]);
   openOnLatest();
   press("y");
-  await settled();
+  await settleClipboard();
   act(() => clock.advance(1500));
 
   press("y");
-  await settled();
+  await settleClipboard();
   act(() => clock.advance(1500));
 
   expect(within(shownPane()).getByRole("status").textContent).toBe("Copied 1 line");
@@ -272,7 +272,7 @@ test("a write the browser refuses shows its error", async () => {
   openOnLatest();
 
   press("y");
-  await settled();
+  await settleClipboard();
 
   expect(within(shownPane()).getByRole("status").textContent).toBe("Couldn't copy: Error: denied");
 });
@@ -285,7 +285,7 @@ test("y copies nothing while the pane shows an entry without a call", async () =
   press("j");
 
   press("y");
-  await settled();
+  await settleClipboard();
 
   expect(paneLines()).toEqual(["No details for this entry"]);
   expect(clipboard.written).toEqual([]);

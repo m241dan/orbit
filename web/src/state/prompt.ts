@@ -19,7 +19,7 @@ export interface PromptState {
 export const NO_PROMPT: PromptState = { text: "", note: null, answering: {} };
 
 /** `prompt` once a prompt of `text`, trimmed, is accepted: cleared, unless it was edited since. */
-export function promptAccepted(prompt: PromptState, text: string): PromptState {
+export function acceptPrompt(prompt: PromptState, text: string): PromptState {
   return prompt.text.trim() === text ? { ...prompt, text: "", note: null } : prompt;
 }
 
@@ -34,16 +34,16 @@ export function stepAnswering(
   lanes: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> {
   if (payload.type === "message_sent") {
-    return messaged(answering, payload.agent, lanes[payload.agent]);
+    return answerInLane(answering, payload.agent, lanes[payload.agent]);
   }
   if (payload.type === "busy_changed" && !payload.busy) {
-    return freed(answering, payload.lane ?? "work");
+    return freeLane(answering, payload.lane ?? "work");
   }
   return answering;
 }
 
 /** `answering` with `role` answering in `lane`; the very same for a role in no lane known. */
-function messaged(
+function answerInLane(
   answering: Readonly<Record<string, string>>,
   role: string,
   lane: string | undefined,
@@ -52,7 +52,7 @@ function messaged(
 }
 
 /** `answering` with no one answering in `lane`. */
-function freed(
+function freeLane(
   answering: Readonly<Record<string, string>>,
   lane: string,
 ): Readonly<Record<string, string>> {

@@ -17,7 +17,7 @@ function counter(): () => string {
 }
 
 /** The app over fake sockets and a fake clock. */
-function opened() {
+function openApp() {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: URL, version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
@@ -43,7 +43,7 @@ const CATALOG = event(2, {
 });
 
 test("opening sends Hello first, and Welcome then Catalog lists the workspaces", () => {
-  const { sockets } = opened();
+  const { sockets } = openApp();
   expect(screen.getByText("Connecting…")).toBeTruthy();
 
   happen(() => sockets.last.open());
@@ -63,7 +63,7 @@ test("opening sends Hello first, and Welcome then Catalog lists the workspaces",
 });
 
 test("a lost link shows reconnecting, and after two minutes asks whether to keep trying", () => {
-  const { sockets, clock } = opened();
+  const { sockets, clock } = openApp();
   happen(() => sockets.last.open());
 
   happen(() => sockets.last.closeWith(1006));
@@ -80,7 +80,7 @@ test("a lost link shows reconnecting, and after two minutes asks whether to keep
 });
 
 test("an unreachable control plane asks whether to keep trying after two minutes", () => {
-  const { sockets, clock } = opened();
+  const { sockets, clock } = openApp();
   const since = clock.time;
 
   while (clock.time - since < 120_000) {
@@ -96,7 +96,7 @@ test("an unreachable control plane asks whether to keep trying after two minutes
 });
 
 test("Keep trying closes the lost modal and the link keeps retrying", () => {
-  const { sockets, clock } = opened();
+  const { sockets, clock } = openApp();
   happen(() => sockets.last.closeWith(1006));
   happen(() => clock.advance(120_000));
 
@@ -110,7 +110,7 @@ test("Keep trying closes the lost modal and the link keeps retrying", () => {
 });
 
 test("Disconnect shows the disconnected page, and Reconnect connects anew", () => {
-  const { sockets, clock } = opened();
+  const { sockets, clock } = openApp();
   happen(() => sockets.last.closeWith(1006));
   happen(() => clock.advance(120_000));
   const retrying = sockets.last;
@@ -133,7 +133,7 @@ test("Disconnect shows the disconnected page, and Reconnect connects anew", () =
 });
 
 test("a control plane going away shows the stopped modal at once, Keep trying focused", () => {
-  const { sockets, clock } = opened();
+  const { sockets, clock } = openApp();
   happen(() => sockets.last.open());
 
   happen(() => sockets.last.closeWith(1001, "shutting down"));
@@ -147,7 +147,7 @@ test("a control plane going away shows the stopped modal at once, Keep trying fo
 });
 
 test("the stopped modal stays while the next attempt opens and can't reach the control plane", () => {
-  const { sockets, clock } = opened();
+  const { sockets, clock } = openApp();
   happen(() => sockets.last.open());
   happen(() => sockets.last.receive(WELCOME));
   happen(() => sockets.last.closeWith(1001, "shutting down"));
@@ -169,7 +169,7 @@ test.each([
 ])(
   "a close with %i shows a modal with its reason and only Reconnect",
   (code, reason, title, text) => {
-    const { sockets, clock } = opened();
+    const { sockets, clock } = openApp();
     happen(() => sockets.last.open());
 
     happen(() => sockets.last.closeWith(code, reason));
@@ -187,7 +187,7 @@ test.each([
 );
 
 test("a close with 4502 retries", () => {
-  const { sockets, clock } = opened();
+  const { sockets, clock } = openApp();
   happen(() => sockets.last.open());
 
   happen(() => sockets.last.closeWith(4502, "control plane unreachable"));
@@ -197,7 +197,7 @@ test("a close with 4502 retries", () => {
 });
 
 test("a frame that isn't JSON ends the link with a Disconnected modal", () => {
-  const { sockets } = opened();
+  const { sockets } = openApp();
   happen(() => sockets.last.open());
 
   happen(() => sockets.last.receive("{nope"));
@@ -208,7 +208,7 @@ test("a frame that isn't JSON ends the link with a Disconnected modal", () => {
 });
 
 test("a malformed catalog ends the link with a Disconnected modal", () => {
-  const { sockets } = opened();
+  const { sockets } = openApp();
   happen(() => sockets.last.open());
   happen(() => sockets.last.receive(WELCOME));
 
@@ -259,8 +259,8 @@ const SERVED = event(2, {
 });
 
 /** The app welcomed and served two workspaces, w1 running and w2 read-only and idle. */
-function served() {
-  const fakes = opened();
+function serveApp() {
+  const fakes = openApp();
   happen(() => fakes.sockets.last.open());
   happen(() => fakes.sockets.last.receive(WELCOME));
   happen(() => fakes.sockets.last.receive(SERVED));
@@ -321,7 +321,7 @@ function makeSnapshot(sockets: Sockets, session: string, name: string, workspace
 
 /** The app on w1's session s1, having opened w1's session picker and resumed it. */
 function onToday() {
-  const fakes = served();
+  const fakes = serveApp();
   press({ key: "Enter" });
   press({ key: "Enter" });
   makeSnapshot(fakes.sockets, "s1", "today", "w1");
@@ -329,7 +329,7 @@ function onToday() {
 }
 
 test("the picker lists the workspaces with their active sessions, agents, waits and read-only", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
 
   expect(rows()).toEqual([
     "mine · /src/mine · today, running",
@@ -369,7 +369,7 @@ test("the picker lists the workspaces with their active sessions, agents, waits 
 });
 
 test("the pickers watch the control-plane stream while one is open, and stop once closed", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   expect(listSent(sockets, "watch")).toEqual([{ type: "watch", streams: ["control_plane"] }]);
   expect(sockets.last.commands().at(-1)).toMatchObject({ workspace: null, session: null });
 
@@ -385,7 +385,7 @@ test("the pickers watch the control-plane stream while one is open, and stop onc
 });
 
 test("enter on a workspace opens its session picker, Resume first and highlighted", () => {
-  served();
+  serveApp();
 
   press({ key: "j", code: "KeyJ" });
   press({ key: "Enter" });
@@ -399,7 +399,7 @@ test("enter on a workspace opens its session picker, Resume first and highlighte
 });
 
 test("enter on Resume attaches to the active session, its snapshot titling the window", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   press({ key: "j", code: "KeyJ" });
   press({ key: "Enter" });
 
@@ -416,7 +416,7 @@ test("enter on Resume attaches to the active session, its snapshot titling the w
 });
 
 test("ArrowDown moves the picker's highlight down, and k moves it back up", () => {
-  served();
+  serveApp();
 
   press({ key: "ArrowDown" });
   expect(screen.getAllByRole("button", { current: true })[0]?.textContent).toContain("theirs");
@@ -426,7 +426,7 @@ test("ArrowDown moves the picker's highlight down, and k moves it back up", () =
 });
 
 test("ArrowUp moves the picker's highlight back up after ArrowDown", () => {
-  served();
+  serveApp();
 
   press({ key: "ArrowDown" });
   press({ key: "ArrowUp" });
@@ -435,7 +435,7 @@ test("ArrowUp moves the picker's highlight back up after ArrowDown", () => {
 });
 
 test("enter on a workspace row focused by tab opens that workspace's session picker", () => {
-  served();
+  serveApp();
   const theirs = screen.getByRole("button", { name: /^theirs/ });
 
   act(() => theirs.focus());
@@ -446,7 +446,7 @@ test("enter on a workspace row focused by tab opens that workspace's session pic
 });
 
 test("k on a focused workspace row moves focus with the highlight, so enter and space agree", () => {
-  served();
+  serveApp();
   const theirs = screen.getByRole("button", { name: /^theirs/ });
   act(() => theirs.focus());
 
@@ -460,7 +460,7 @@ test("k on a focused workspace row moves focus with the highlight, so enter and 
 });
 
 test("k on a focused session row moves focus with the highlight, so enter and space agree", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   press({ key: "j", code: "KeyJ" });
   press({ key: "Enter" });
   const old = screen.getByRole("button", { name: /^old/ });
@@ -485,7 +485,7 @@ test("a click on a session row it can't open leaves the highlight on that row", 
 });
 
 test("enter on the row clicked, focused after its Attach is refused, attaches to it again", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   press({ key: "j", code: "KeyJ" });
   press({ key: "Enter" });
   fireEvent.click(screen.getByRole("button", { name: /^old/ }));
@@ -502,7 +502,7 @@ test("enter on the row clicked, focused after its Attach is refused, attaches to
 });
 
 test("a click on a workspace opens its session picker, and a click on a row picks it", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
 
   fireEvent.click(screen.getByRole("button", { name: "mine · /src/mine · today, running" }));
   fireEvent.click(screen.getByRole("button", { name: "Resume today · active · running" }));
@@ -511,7 +511,7 @@ test("a click on a workspace opens its session picker, and a click on a row pick
 });
 
 test("a refused Attach opens the session picker again, saying why", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   press({ key: "Enter" });
   press({ key: "Enter" });
 
@@ -523,7 +523,7 @@ test("a refused Attach opens the session picker again, saying why", () => {
 });
 
 test("a refusal nothing awaits shows under the list too", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   const watch = sockets.last.commands().find((command) => command.payload.type === "watch");
 
   happen(() =>
@@ -542,7 +542,7 @@ test("a refusal nothing awaits shows under the list too", () => {
 });
 
 test("picking while the link is down is refused saying Not connected", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   happen(() => sockets.last.closeWith(1006));
 
   press({ key: "Enter" });
@@ -553,7 +553,7 @@ test("picking while the link is down is refused saying Not connected", () => {
 });
 
 test("esc does nothing in the workspace picker before a workspace is picked", () => {
-  served();
+  serveApp();
 
   press({ key: "Escape" });
 
@@ -571,7 +571,7 @@ test("esc closes the workspace picker once the app views a session", () => {
 });
 
 test("esc in the session picker at startup goes back to the workspace picker", () => {
-  served();
+  serveApp();
   press({ key: "Enter" });
 
   press({ key: "Escape" });
@@ -609,7 +609,7 @@ test("a catalog without the workspace the app is on reopens the picker, where es
 });
 
 test("a workspace with no session offers only New session", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   happen(() =>
     sockets.last.receive(
       event(3, {
@@ -628,7 +628,7 @@ test("a workspace with no session offers only New session", () => {
 });
 
 test("the picker's keys do nothing while a modal asks about the link", () => {
-  const { sockets } = served();
+  const { sockets } = serveApp();
   happen(() => sockets.last.closeWith(1001, "shutting down"));
 
   press({ key: "j", code: "KeyJ" }, screen.getByRole("alertdialog"));
@@ -660,7 +660,7 @@ function sessionsCatalog(seq: number, extra: object = {}, others: object[] = [])
 
 /** The app welcomed, served `catalog`, with w1's session picker open. */
 function picking(catalog: object = sessionsCatalog(2)) {
-  const fakes = opened();
+  const fakes = openApp();
   happen(() => fakes.sockets.last.open());
   happen(() => fakes.sockets.last.receive(WELCOME));
   happen(() => fakes.sockets.last.receive(catalog));
@@ -955,7 +955,7 @@ test("picking the session viewed closes the picker and sends nothing", () => {
 });
 
 test("ctrl+p does nothing before the app views a session", () => {
-  served();
+  serveApp();
 
   press({ key: "p", code: "KeyP", ctrlKey: true });
 

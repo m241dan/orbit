@@ -38,10 +38,10 @@ import {
 import {
   type CallLine,
   callLine,
+  endToolCall,
   finishToolCall,
   startToolCall,
   type ToolCall,
-  toolCallUnfinished,
 } from "../view/toolCalls";
 import {
   activityEntry,
@@ -194,7 +194,7 @@ function append(
  * The text, kind and spinner of the entry showing `line`, the spinner turning while `call` runs,
  * inspected when chosen, and keeping `call`.
  */
-function callShown(
+function describeCall(
   call: ToolCall,
   line: CallLine,
 ): Pick<Entry, "text" | "kind" | "spinner" | "action" | "call"> {
@@ -225,7 +225,7 @@ function addCall(
 
 /** `conversation` with the entry of `running` showing its call as it stands. */
 function showCall(conversation: Conversation, running: RunningCall): Conversation {
-  const shown = callShown(
+  const shown = describeCall(
     running.call,
     callLine(running.call, nameIn(conversation, running.agent)),
   );
@@ -276,7 +276,7 @@ function endCallsWhere(
     Object.entries(conversation.calls).filter(([, running]) => !ending(running)),
   );
   return ended.reduce(
-    (shown, running) => showCall(shown, { ...running, call: toolCallUnfinished(running.call) }),
+    (shown, running) => showCall(shown, { ...running, call: endToolCall(running.call) }),
     { ...conversation, calls },
   );
 }
@@ -389,7 +389,7 @@ function startAgent(
 }
 
 /** `conversation` with the consultation `event` asks added, or its place in line updated. */
-function consultationAsked(conversation: Conversation, event: ConsultationAsked): Conversation {
+function askConsultation(conversation: Conversation, event: ConsultationAsked): Conversation {
   const [text] = askedEntry(event.consultant, titleConsultation(event), event.position);
   const shown = conversation.asked[event.consultation];
   if (shown === undefined) {
@@ -403,10 +403,7 @@ function consultationAsked(conversation: Conversation, event: ConsultationAsked)
 }
 
 /** `conversation` with the answer `event` brings: its reply's start, or why it was interrupted. */
-function consultationAnswered(
-  conversation: Conversation,
-  event: ConsultationAnswered,
-): Conversation {
+function answerConsultation(conversation: Conversation, event: ConsultationAnswered): Conversation {
   const asked = without(conversation.asked, String(event.consultation));
   return append({ ...conversation, asked }, answeredEntry(event), null, null, event.asker);
 }
@@ -446,8 +443,8 @@ const SHOWS: Shows = {
   verification_skipped: noteProgress,
   verification_finished: noteProgress,
   task_merged: noteProgress,
-  consultation_asked: consultationAsked,
-  consultation_answered: consultationAnswered,
+  consultation_asked: askConsultation,
+  consultation_answered: answerConsultation,
   conversation_reset: (conversation, event) =>
     append(conversation, resetEntry(event.agent), event.agent),
 };
@@ -507,7 +504,7 @@ function mapRoles(agents: readonly RunningAgent[]): Readonly<Record<string, stri
  * `conversation` with `payload`, read from the session's log at `now`, shown if it's shown, its
  * tabs following `layout`.
  */
-function logged(
+function logEvent(
   conversation: Conversation,
   payload: Payload,
   now: number,
@@ -547,7 +544,7 @@ export function buildConversation(
     busy: snapshot.busy ?? {},
   };
   const shown = listed(snapshot.transcript).reduce(
-    (conversation, envelope) => logged(conversation, envelope.payload, now, layout),
+    (conversation, envelope) => logEvent(conversation, envelope.payload, now, layout),
     start,
   );
   const running = new Set(agents.map((agent) => agent.agent_id));
@@ -571,7 +568,8 @@ export function applyToConversation(
   layout: Layout,
 ): Conversation {
   return (
-    made(FOLLOWS, conversation, payload, now, layout) ?? logged(conversation, payload, now, layout)
+    made(FOLLOWS, conversation, payload, now, layout) ??
+    logEvent(conversation, payload, now, layout)
   );
 }
 
@@ -603,7 +601,7 @@ export function conversationWithEarlier(
     asked: {},
   };
   const shown = envelopes.reduce(
-    (earlier, envelope) => logged(earlier, envelope.payload, now, layout),
+    (earlier, envelope) => logEvent(earlier, envelope.payload, now, layout),
     start,
   );
   const earlier = endCallsWhere(shown, () => true);

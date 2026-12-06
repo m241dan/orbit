@@ -5,11 +5,11 @@ import { FakeClock, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
 import { startLink } from "./connect";
 
-/** The fake clock of the app `served` last rendered. */
+/** The fake clock of the app `serveApp` last rendered. */
 let clock: FakeClock = new FakeClock();
 
 /** The app over fake sockets, welcomed and served the workspace w1 with its session s1. */
-function served() {
+function serveApp() {
   const fakes = fakeDeps();
   clock = fakes.clock;
   const start = () =>
@@ -80,7 +80,7 @@ function snapshot(socket: Socket, ...payloads: object[]): void {
 
 /** The app viewing s1, resumed from the session picker. */
 function viewing() {
-  const socket = served();
+  const socket = serveApp();
   fireEvent.keyDown(document.body, { key: "Enter" });
   fireEvent.keyDown(document.body, { key: "Enter" });
   return socket;
@@ -170,7 +170,7 @@ test("events of another session or workspace, and those not shown, are ignored",
 });
 
 test("live events before any session is viewed are ignored", () => {
-  const socket = served();
+  const socket = serveApp();
 
   receive(socket, said("early"));
 

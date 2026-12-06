@@ -6,7 +6,7 @@
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import { type Arguments, diffChange } from "./diffs";
 import { type EntryKind, textLines } from "./transcript";
-import { counted } from "./workspaces";
+import { countNoun } from "./workspaces";
 
 /** The most characters a tool call's summary line takes. */
 export const TOOL_CALL_SUMMARY_LIMIT = 120;
@@ -41,13 +41,13 @@ export interface ToolCall {
 }
 
 /** `text`, or as much of it as fits `limit` characters with an ellipsis after it. */
-export function clipped(text: string, limit: number): string {
+export function clipText(text: string, limit: number): string {
   const characters = [...text];
   return characters.length <= limit ? text : `${characters.slice(0, limit - 1).join("")}…`;
 }
 
 /** `text` with each run of whitespace, newlines included, as a single space. */
-function squeezed(text: string): string {
+function squeezeText(text: string): string {
   return text.split(/\s+/).filter(Boolean).join(" ");
 }
 
@@ -70,7 +70,7 @@ function commandLine(args: Arguments): string | null {
 }
 
 /** A search's pattern, and where it searched if it says. */
-function searched(args: Arguments): string | null {
+function describeSearch(args: Arguments): string | null {
   const pattern = textAt(args, "pattern");
   const path = textAt(args, "path");
   return pattern === null || path === null ? pattern : `${pattern} in ${path}`;
@@ -92,8 +92,8 @@ const KEY_ARGUMENTS: Readonly<Record<string, (args: Arguments) => string | null>
   MultiEdit: field("file_path"),
   NotebookEdit: field("notebook_path"),
   Bash: commandLine,
-  Grep: searched,
-  Glob: searched,
+  Grep: describeSearch,
+  Glob: describeSearch,
   WebSearch: field("query"),
   WebFetch: field("url"),
   Task: field("description"),
@@ -118,13 +118,13 @@ export function pythonJson(value: unknown): string {
 /** A call to orbit's `tool`, by its name and its first text field that sums it up. */
 function orbitToolSummary(tool: string, args: Arguments): string {
   const text = ORBIT_TOOL_FIELDS.map((key) => textAt(args, key)).find((each) => each !== null);
-  return text === undefined ? tool : `${tool} ${squeezed(text)}`;
+  return text === undefined ? tool : `${tool} ${squeezeText(text)}`;
 }
 
 /** A call to a built-in tool `name`, by its key argument, else all its `args`, as JSON. */
 function builtInToolSummary(name: string, args: Arguments): string {
   const key = KEY_ARGUMENTS[name]?.(args) ?? null;
-  return key === null ? `${name} ${pythonJson(args)}` : `${name} ${squeezed(key)}`;
+  return key === null ? `${name} ${pythonJson(args)}` : `${name} ${squeezeText(key)}`;
 }
 
 /** The tool `name` and the argument that sums up its call, clipped to one short line. */
@@ -132,7 +132,7 @@ export function toolCallSummary(name: string, args: Arguments): string {
   const summary = name.startsWith(ORBIT_TOOL_PREFIX)
     ? orbitToolSummary(name.slice(ORBIT_TOOL_PREFIX.length), args)
     : builtInToolSummary(name, args);
-  return clipped(summary, TOOL_CALL_SUMMARY_LIMIT);
+  return clipText(summary, TOOL_CALL_SUMMARY_LIMIT);
 }
 
 /** The line summing up a call to the tool `name`: the tool alone without `args`, else its summary. */
@@ -144,7 +144,10 @@ export function toolCallTitle(name: string, args: Arguments): string {
 export function startToolCall(event: ToolCallStarted | AgentRequest): ToolCall {
   const base = { args: event.arguments, status: "running", output: "" } as const;
   if (event.type === "agent_request") {
-    const summary = clipped(orbitToolSummary(event.tool, event.arguments), TOOL_CALL_SUMMARY_LIMIT);
+    const summary = clipText(
+      orbitToolSummary(event.tool, event.arguments),
+      TOOL_CALL_SUMMARY_LIMIT,
+    );
     return { ...base, callId: event.request_id, name: event.tool, summary, kind: "request" };
   }
   const summary = toolCallTitle(event.name, event.arguments);
@@ -158,13 +161,13 @@ export function finishToolCall(call: ToolCall, event: ToolCallFinished | AgentRe
 }
 
 /** `call` once its turn, or its agent, has ended: with no result if it was still running. */
-export function toolCallUnfinished(call: ToolCall): ToolCall {
+export function endToolCall(call: ToolCall): ToolCall {
   return call.status === "running" ? { ...call, status: "no_result" } : call;
 }
 
 /** How many lines `text` has, as read: `0 lines`, `1 line`, `2 lines`. */
 export function lineCount(text: string): string {
-  return counted(textLines(text).length, "line");
+  return countNoun(textLines(text).length, "line");
 }
 
 /** What Claude Code's Grep and Glob say when they find nothing. */
@@ -181,7 +184,7 @@ const SEARCH_NOTES: readonly RegExp[] = [
 const EXIT_CODE = /^Exit code (\d+)\b/m;
 
 /** An edit's `+N −M`, or `null` when its arguments don't fit. */
-function changed(name: string, args: Arguments): string | null {
+function describeChange(name: string, args: Arguments): string | null {
   const change = diffChange(name, args);
   return change === null ? null : `✓ +${change[0]} −${change[1]}`;
 }
@@ -209,8 +212,8 @@ const RESULT_SUMMARIES: Readonly<
   Record<string, (args: Arguments, output: string) => string | null>
 > = {
   Read: (_, output) => `✓ ${lineCount(output)}`,
-  Edit: (args) => changed("Edit", args),
-  MultiEdit: (args) => changed("MultiEdit", args),
+  Edit: (args) => describeChange("Edit", args),
+  MultiEdit: (args) => describeChange("MultiEdit", args),
   Write: written,
   Bash: () => "✓",
   Grep: (_, output) => found(output),
@@ -271,8 +274,8 @@ function toolLine(call: ToolCall, agent: string | null): CallLine {
 }
 
 /** `mark` followed by the first line of `reply`, clipped, if it has one. */
-function replied(mark: string, reply: string): string {
-  const first = clipped(firstLine(reply.trim()).trim(), REPLY_LIMIT);
+function addReply(mark: string, reply: string): string {
+  const first = clipText(firstLine(reply.trim()).trim(), REPLY_LIMIT);
   return first === "" ? mark : `${mark} ${first}`;
 }
 
@@ -283,9 +286,9 @@ function requestLine(call: ToolCall, agent: string | null): CallLine {
     case "running":
       return { lead: "", text: head, kind: "request" };
     case "passed":
-      return { lead: "", text: `${head} ${replied("✓", call.output)}`, kind: "request" };
+      return { lead: "", text: `${head} ${addReply("✓", call.output)}`, kind: "request" };
     case "failed":
-      return { lead: "", text: `${head} ${replied("✗", call.output)}`, kind: "error" };
+      return { lead: "", text: `${head} ${addReply("✗", call.output)}`, kind: "error" };
     case "no_result":
       return { lead: "", text: `${head} ⊘ no reply`, kind: "tool" };
   }

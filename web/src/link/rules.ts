@@ -358,7 +358,7 @@ function noteView(state: LinkSessionState, envelope: EventEnvelope): LinkSession
     workspace: envelope.workspace || attaching.envelope.payload.workspace,
     session: payload.session.id,
   };
-  return { ...state, attaching: noteShown(attaching, viewed), viewed };
+  return { ...state, attaching: showNote(attaching, viewed), viewed };
 }
 
 /** `attaching` once the command `commandId` was accepted or refused, as `type` says. */
@@ -383,7 +383,7 @@ function isSameAttach(one: Attach, other: Attach): boolean {
  * `attaching` once a `Snapshot` showed `viewed`: answered if it's the session it named or it
  * came after the `Attach` was accepted.
  */
-function noteShown(attaching: Attaching, viewed: Attach): Attaching {
+function showNote(attaching: Attaching, viewed: Attach): Attaching {
   const answers =
     attaching.answer === "accepted" || isSameAttach(viewed, attaching.envelope.payload);
   return answers ? { ...attaching, answer: "settled" } : attaching;

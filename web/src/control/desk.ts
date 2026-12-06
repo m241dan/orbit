@@ -12,7 +12,7 @@ import {
   NO_OUTCOMES,
   NOT_CONNECTED,
   type Outcomes,
-  settled,
+  settleOutcome,
 } from "../view/outcomes";
 
 /** A command the desk sends. */
@@ -113,7 +113,7 @@ export class CommandDesk {
 
   /** Do what awaits the command `outcome` answers, showing a refusal nothing awaiting took. */
   answer(outcome: CommandAccepted | CommandRefused): void {
-    const [outcomes, awaited] = settled(this.#outcomes, outcome.command_id);
+    const [outcomes, awaited] = settleOutcome(this.#outcomes, outcome.command_id);
     this.#outcomes = outcomes;
     if (outcome.type === "command_accepted") {
       awaited?.accepted?.();

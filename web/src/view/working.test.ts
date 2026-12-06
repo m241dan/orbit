@@ -18,7 +18,7 @@ import {
 const ROLES = { "agent-1": "planner", "agent-2": "coder", "agent-3": "coder" };
 
 /** The running turns `turns` start, by turn key: each its agent's, turn and start in seconds. */
-function started(
+function startTurns(
   ...turns: (readonly [agent: string | null, turn: string, seconds: number])[]
 ): Readonly<Record<string, number>> {
   return Object.fromEntries(
@@ -74,7 +74,7 @@ test("nobody runs without a running turn", () => {
 
 test("each agent with a running turn runs, timed from its latest, oldest first", () => {
   const working = listWorking(
-    started(["agent-2", "t1", 0], ["agent-3", "t1", 1], ["agent-2", "t2", 2], [null, "t1", 3]),
+    startTurns(["agent-2", "t1", 0], ["agent-3", "t1", 1], ["agent-2", "t2", 2], [null, "t1", 3]),
     [],
   );
 
@@ -86,7 +86,7 @@ test("each agent with a running turn runs, timed from its latest, oldest first",
 });
 
 test("an agent's running tool calls show in the order they started, but not its requests", () => {
-  const working = listWorking(started(["agent-2", "t1", 0]), [
+  const working = listWorking(startTurns(["agent-2", "t1", 0]), [
     calling("agent-2", "c1", 1),
     calling("agent-3", "c2", 2),
     calling("agent-2", "r1", 3, true),
@@ -139,7 +139,7 @@ test("a line shows the latest call and its time, counting the others running", (
 
 test("the row follows turns' starts, stopping at three then summing up the rest", () => {
   const working = listWorking(
-    started(...[4, 5, 6, 7].map((n) => [`agent-${n}`, "t", n] as const)),
+    startTurns(...[4, 5, 6, 7].map((n) => [`agent-${n}`, "t", n] as const)),
     [],
   );
   const row = workingRow(working, {}, 12_000);
@@ -156,12 +156,12 @@ test("the row's line count follows who runs, not their calls, with a line for th
   const counts = [0, 1, 3, 4, 5].map((agents) =>
     workingLineCount(
       listWorking(
-        started(...Array.from({ length: agents }, (_, n) => [`a${n}`, "t", 0] as const)),
+        startTurns(...Array.from({ length: agents }, (_, n) => [`a${n}`, "t", 0] as const)),
         [],
       ),
     ),
   );
-  const busy = listWorking(started(["agent-2", "t", 0]), [
+  const busy = listWorking(startTurns(["agent-2", "t", 0]), [
     calling("agent-2", "c1", 1),
     calling("agent-2", "c2", 2),
   ]);
@@ -172,7 +172,7 @@ test("the row's line count follows who runs, not their calls, with a line for th
 
 test("the row shows every running agent, the planner among them", () => {
   const working = listWorking(
-    started(["agent-1", "t", 0], ["agent-2", "t", 0], [null, "t", 0]),
+    startTurns(["agent-1", "t", 0], ["agent-2", "t", 0], [null, "t", 0]),
     [],
   );
 

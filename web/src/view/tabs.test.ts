@@ -38,7 +38,7 @@ function agent(id: string, agentRole: string, tab: string | null = null): Seated
 }
 
 /** The seating once each of `agents` started, in order, with `layout`'s tabs pinned. */
-function started(layout: Layout, ...agents: Seated[]): Seating {
+function seatInOrder(layout: Layout, ...agents: Seated[]): Seating {
   const pinned = pinnedKeys(layout);
   return agents.reduce((seating, each) => seatAgent(seating, each, pinned), NO_SEATING);
 }
@@ -136,7 +136,7 @@ test("items are named by role, later ones of a key numbered from 2", () => {
 });
 
 test("a coder's entries go under coder, and an agent with no pinned tab's under its own", () => {
-  const seating = started(SHIPPED, agent("agent-1", "coder"), agent("agent-2", "checker"));
+  const seating = seatInOrder(SHIPPED, agent("agent-1", "coder"), agent("agent-2", "checker"));
 
   expect(tabKey("agent-1", seating)).toBe("coder");
   expect(tabKey("agent-2", seating)).toBe("agent-2");
@@ -144,7 +144,7 @@ test("a coder's entries go under coder, and an agent with no pinned tab's under 
 });
 
 test("two bugs lenses at once are named bugs-reviewer and bugs-reviewer 2", () => {
-  const seating = started(
+  const seating = seatInOrder(
     SHIPPED,
     agent("agent-1", "bugs-reviewer", "review"),
     agent("agent-2", "bugs-reviewer", "review"),
@@ -161,7 +161,7 @@ test("two bugs lenses at once are named bugs-reviewer and bugs-reviewer 2", () =
 
 test("once the first lens exits, the next takes the bare role and the first keeps its name", () => {
   const pinned = pinnedKeys(SHIPPED);
-  const both = started(
+  const both = seatInOrder(
     SHIPPED,
     agent("agent-1", "bugs-reviewer", "review"),
     agent("agent-2", "bugs-reviewer", "review"),
@@ -175,7 +175,7 @@ test("once the first lens exits, the next takes the bare role and the first keep
 });
 
 test("an agent starting again under its id is at work once, after the others", () => {
-  const seating = started(
+  const seating = seatInOrder(
     NO_LAYOUT,
     agent("agent-1", "checker"),
     agent("agent-2", "checker"),
@@ -187,7 +187,7 @@ test("an agent starting again under its id is at work once, after the others", (
 
 test("the seating of the agents running keeps the routes and names of earlier ones", () => {
   const pinned = pinnedKeys(SHIPPED);
-  const earlier = started(SHIPPED, agent("agent-1", "bugs-reviewer", "review"));
+  const earlier = seatInOrder(SHIPPED, agent("agent-1", "bugs-reviewer", "review"));
 
   const seating = seatAgents(
     [agent("agent-2", "coder"), agent("agent-3", "checker")],
@@ -200,7 +200,7 @@ test("the seating of the agents running keeps the routes and names of earlier on
 });
 
 test("agents of other roles open tabs of their own, numbered by role, closing as they exit", () => {
-  const seating = started(
+  const seating = seatInOrder(
     SHIPPED,
     agent("agent-1", "checker"),
     agent("agent-2", "checker"),
@@ -213,7 +213,7 @@ test("agents of other roles open tabs of their own, numbered by role, closing as
 });
 
 test("a tab runs while its agents run, a conversational role's while its lane is busy", () => {
-  const seating = started(SHIPPED, agent("agent-1", "coder"), agent("agent-2", "planner"));
+  const seating = seatInOrder(SHIPPED, agent("agent-1", "coder"), agent("agent-2", "planner"));
 
   expect(labels(SHIPPED, seating, { planner: false, architect: true })).toEqual([
     "All",
@@ -229,7 +229,7 @@ test("a tab runs while its agents run, a conversational role's while its lane is
 });
 
 test("a tab with output not yet seen ends in a star", () => {
-  const seating = started(SHIPPED, agent("agent-1", "coder"));
+  const seating = seatInOrder(SHIPPED, agent("agent-1", "coder"));
 
   const strip = labels(SHIPPED, seating, {}, ["coder", "tab:review"]);
 

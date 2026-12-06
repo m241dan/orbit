@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * The conversation's live-event path, as `followed` in `src/state/app.ts` runs it on every event
+ * The conversation's live-event path, as `followEvent` in `src/state/app.ts` runs it on every event
  * of the session viewed: `applyToConversation`, then `markOutput` over the entries before and after,
  * on a conversation of 5,000 entries.
  */

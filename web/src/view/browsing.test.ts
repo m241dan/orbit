@@ -18,11 +18,11 @@ import {
 } from "./browsing";
 
 /** An entry `id` showing `text`, with `fields` set. */
-function browsed(id: number, text = "one", fields: Partial<Browsed> = {}): Browsed {
+function makeEntry(id: number, text = "one", fields: Partial<Browsed> = {}): Browsed {
   return { id, kind: "assistant", text, action: "toggle", tab: null, turn: null, ...fields };
 }
 
-const shown = [browsed(1), browsed(2), browsed(3)];
+const shown = [makeEntry(1), makeEntry(2), makeEntry(3)];
 
 /** Browsing active, marking the entry `id` of All. */
 function marking(id: number): Browsing {
@@ -80,12 +80,12 @@ test("leaving what's left already is the very same browsing", () => {
 });
 
 test.each([
-  ["one line", browsed(1, "one"), null],
-  ["several lines", browsed(1, "one\ntwo"), "expanded"],
-  ["a tool call of several lines", browsed(1, "one\ntwo", { action: "inspect" }), null],
+  ["one line", makeEntry(1, "one"), null],
+  ["several lines", makeEntry(1, "one\ntwo"), "expanded"],
+  ["a tool call of several lines", makeEntry(1, "one\ntwo", { action: "inspect" }), null],
   [
     "a prompt of 16 lines",
-    browsed(1, Array(16).fill("x").join("\n"), { kind: "prompt" }),
+    makeEntry(1, Array(16).fill("x").join("\n"), { kind: "prompt" }),
     "collapsed",
   ],
 ])("an entry of %s starts %s", (_case, entry, collapse) => {
@@ -93,7 +93,7 @@ test.each([
 });
 
 test("toggling collapses an expanded entry, and expands it again", () => {
-  const entry = browsed(1, "one\ntwo");
+  const entry = makeEntry(1, "one\ntwo");
   const collapsed = toggleEntry(NO_BROWSING, entry);
 
   expect(findCollapse(collapsed, entry)).toBe("collapsed");
@@ -101,32 +101,32 @@ test("toggling collapses an expanded entry, and expands it again", () => {
 });
 
 test("toggling an entry that can't collapse leaves the browsing be", () => {
-  expect(toggleEntry(NO_BROWSING, browsed(1))).toBe(NO_BROWSING);
+  expect(toggleEntry(NO_BROWSING, makeEntry(1))).toBe(NO_BROWSING);
 });
 
 test("choosing the marked entry toggles it, and choosing with no mark shown does nothing", () => {
-  const entries = [browsed(1, "one\ntwo")];
+  const entries = [makeEntry(1, "one\ntwo")];
 
-  expect(findCollapse(chooseMarked(marking(1), null, entries), browsed(1, "one\ntwo"))).toBe(
+  expect(findCollapse(chooseMarked(marking(1), null, entries), makeEntry(1, "one\ntwo"))).toBe(
     "collapsed",
   );
   expect(chooseMarked(NO_BROWSING, null, entries)).toBe(NO_BROWSING);
 });
 
 test("hiding thinking moves a hidden mark to the entry before it", () => {
-  const entries = [browsed(1), browsed(2, "hmm", { turn: "t1" }), browsed(3)];
+  const entries = [makeEntry(1), makeEntry(2, "hmm", { turn: "t1" }), makeEntry(3)];
 
   expect(findMark(marksShown(marking(2), entries, "hidden"), null)).toBe(1);
 });
 
 test("hiding thinking moves a hidden mark on the first entry to the first shown", () => {
-  const entries = [browsed(1, "hmm", { turn: "t1" }), browsed(2)];
+  const entries = [makeEntry(1, "hmm", { turn: "t1" }), makeEntry(2)];
 
   expect(findMark(marksShown(marking(1), entries, "hidden"), null)).toBe(2);
 });
 
 test("hiding thinking keeps a mark on an entry still shown, and drops one with none shown", () => {
-  const entries = [browsed(1), browsed(2, "hmm", { turn: "t1", tab: "coder" })];
+  const entries = [makeEntry(1), makeEntry(2, "hmm", { turn: "t1", tab: "coder" })];
   const both = markEntry(marking(1), "coder", 2);
 
   const hidden = marksShown(both, entries, "hidden");

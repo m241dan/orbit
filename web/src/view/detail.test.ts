@@ -1,7 +1,7 @@
 /** The detail pane shows each call in the form that suits its tool, and says what y copies. */
 
 import {
-  capped,
+  capOutput,
   copiedNote,
   copyFailedNote,
   detailBody,
@@ -250,19 +250,21 @@ test("diff text keeps a line holding a form feed whole", () => {
 
 test("output of the limit is drawn whole", () => {
   expect(
-    capped(lines(200), (text) => [{ kind: "line", spans: [{ text, tone: "plain" }] }]),
+    capOutput(lines(200), (text) => [{ kind: "line", spans: [{ text, tone: "plain" }] }]),
   ).toEqual([{ kind: "line", spans: [{ text: lines(200), tone: "plain" }] }]);
 });
 
 test("longer output keeps each end around a dim count of the lines left out", () => {
-  const rows = capped(lines(203), (text) => [{ kind: "line", spans: [{ text, tone: "plain" }] }]);
+  const rows = capOutput(lines(203), (text) => [
+    { kind: "line", spans: [{ text, tone: "plain" }] },
+  ]);
 
   expect(texts(rows)[1]).toBe("… 3 lines omitted · y copies all …");
   expect(texts(rows)[2]?.split("\n")[0]).toBe("line 104");
 });
 
 test("one line left out is counted singly", () => {
-  expect(texts(capped(lines(5), () => [], 4))).toEqual(["… 1 line omitted · y copies all …"]);
+  expect(texts(capOutput(lines(5), () => [], 4))).toEqual(["… 1 line omitted · y copies all …"]);
 });
 
 test("y copies a finished call's whole output", () => {

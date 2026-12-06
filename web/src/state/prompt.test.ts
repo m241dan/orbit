@@ -1,19 +1,19 @@
 /** The prompt's state: clearing it once accepted, and who answers in each lane. */
 
-import { NO_PROMPT, promptAccepted, stepAnswering } from "./prompt";
+import { acceptPrompt, NO_PROMPT, stepAnswering } from "./prompt";
 
 const LANES = { planner: "planner", architect: "architect" };
 
 test("an accepted prompt clears the box and the note", () => {
   const prompt = { ...NO_PROMPT, text: "  hello \n", note: "planner is busy" };
 
-  expect(promptAccepted(prompt, "hello")).toEqual(NO_PROMPT);
+  expect(acceptPrompt(prompt, "hello")).toEqual(NO_PROMPT);
 });
 
 test("an accepted prompt leaves the box as edited since", () => {
   const prompt = { ...NO_PROMPT, text: "hello there" };
 
-  expect(promptAccepted(prompt, "hello")).toBe(prompt);
+  expect(acceptPrompt(prompt, "hello")).toBe(prompt);
 });
 
 test("a message sent to a conversational role has it answer in its lane", () => {
