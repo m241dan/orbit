@@ -20,6 +20,7 @@ from orbit.protocol import (
     TaskStatus,
     Usage,
     WorkspaceEntry,
+    find_workspace,
 )
 from orbit.tui.view.common import (
     SPINNER_FRAMES,
@@ -103,7 +104,7 @@ def workspace_sessions(
 ) -> tuple[SessionSummary, ...]:
     """The sessions of the workspace ``workspace`` among ``workspaces``; none if it isn't
     listed."""
-    entry = next((entry for entry in workspaces if entry.id == workspace), None)
+    entry = find_workspace(workspaces, workspace)
     return entry.sessions if entry else ()
 
 

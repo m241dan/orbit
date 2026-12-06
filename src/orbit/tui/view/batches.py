@@ -7,7 +7,14 @@ from typing import Literal, Protocol
 
 from rich.text import Text
 
-from orbit.protocol import Attach, DeleteBatch, ResumeBatch, StopBatch, WorkspaceEntry
+from orbit.protocol import (
+    Attach,
+    DeleteBatch,
+    ResumeBatch,
+    StopBatch,
+    WorkspaceEntry,
+    find_workspace,
+)
 from orbit.protocol.batches import (
     SEPARATOR,
     BatchState,
@@ -15,9 +22,9 @@ from orbit.protocol.batches import (
     RepoProgress,
     StageSpec,
     find_batch,
-    name_batch_session,
     word_repo_parts,
 )
+from orbit.protocol.batches import find_batch_session as find_shared_batch_session
 from orbit.tui.view.actions import ActionName, action
 from orbit.tui.view.common import kept_highlight
 from orbit.tui.view.outcomes import Awaited
@@ -76,7 +83,7 @@ def word_repo(
     """The batch view's row for a repository of a batch with ``stages``, as ``progress`` says,
     as plain text: its workspace's label among ``workspaces`` once served, else its entry, then
     :func:`word_repo_parts`, such as ``repoA · stage 2/4 Find bugs · running · phase 3``."""
-    entry = _find_entry(workspaces, progress.workspace_id)
+    entry = find_workspace(workspaces, progress.workspace_id)
     name = progress.repo if entry is None else entry.label
     return Text(SEPARATOR.join((strip_controls(name), *word_repo_parts(progress, stages))))
 
@@ -86,19 +93,11 @@ def find_batch_session(
 ) -> Attach | None:
     """The attach to the ``batch: <name>`` session of the batch ``name`` in ``progress``'s
     repository, as ``workspaces`` list it; none until it's served and has one."""
-    entry = _find_entry(workspaces, progress.workspace_id)
-    sessions = () if entry is None else entry.sessions
-    session = next((each for each in sessions if each.name == name_batch_session(name)), None)
-    if entry is None or session is None:
+    session = find_shared_batch_session(workspaces, progress, name)
+    workspace = progress.workspace_id
+    if workspace is None or session is None:
         return None
-    return Attach(workspace=entry.id, session=session.id)
-
-
-def _find_entry(
-    workspaces: Sequence[WorkspaceEntry], workspace: str | None
-) -> WorkspaceEntry | None:
-    """The workspace among ``workspaces`` with the id ``workspace``, if it's listed."""
-    return next((entry for entry in workspaces if entry.id == workspace), None)
+    return Attach(workspace=workspace, session=session.id)
 
 
 class BatchListView(Protocol):

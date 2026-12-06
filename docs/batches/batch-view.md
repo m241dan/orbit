@@ -108,3 +108,7 @@ in `orbit.tui.batch_files`, and the screen, `BatchScreen`, in `orbit.tui.batches
 batch's line and a repository's row share with `orbit batch status` (`word_batch_parts`, `word_repo_parts`, built from
 `word_stage` and `word_repo_state`, `find_batch` and the ` · ` `SEPARATOR`) are written once, in `orbit.protocol.batches`; the view adds only the `Batch `
 prefix, the workspace's label or entry leading a repository's row, and the `Text` wrapping.
+Finding a repository's batch session is shared with the server too: `orbit.protocol.batches`'
+`find_batch_session` looks it up by `find_workspace` and `find_session_named`, which
+`orbit.protocol` keeps beside `WorkspaceEntry`, and the view's `find_batch_session` only wraps it
+in an `Attach`.

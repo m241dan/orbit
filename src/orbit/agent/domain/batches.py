@@ -40,6 +40,7 @@ from orbit.protocol import (
     TaskState,
     TaskStatus,
     WorkspaceEntry,
+    find_session_named,
 )
 from orbit.protocol.batches import (
     BatchSpec,
@@ -53,6 +54,7 @@ from orbit.protocol.batches import (
     classify_entry,
     drop_batch,
     find_batch,
+    find_batch_session,
     find_spec_problems,
     name_batch_session,
 )
@@ -596,7 +598,7 @@ def _choose_session_opening(workspace: WorkspaceEntry, name: str) -> Hold | Open
 def _pick_switch(workspace: WorkspaceEntry, name: str) -> ActivateSession | NewSession:
     """The command that makes the session ``name`` the open one in ``workspace``: activating the
     saved one, if there is one, else making it."""
-    saved = next((session for session in workspace.sessions if session.name == name), None)
+    saved = find_session_named(workspace, name)
     return NewSession(name=name) if saved is None else ActivateSession(session=saved.id)
 
 
@@ -677,13 +679,6 @@ def find_add_failure(
 def find_open_session(workspace: WorkspaceEntry) -> SessionSummary | None:
     """The open session of ``workspace``, if the catalog marks one."""
     return next((session for session in workspace.sessions if session.active), None)
-
-
-def find_workspace(
-    workspaces: Sequence[WorkspaceEntry], workspace_id: str
-) -> WorkspaceEntry | None:
-    """The workspace among ``workspaces`` whose id is ``workspace_id``, if any."""
-    return next((entry for entry in workspaces if entry.id == workspace_id), None)
 
 
 def find_served(workspaces: Sequence[WorkspaceEntry], path: str) -> str | None:
@@ -829,23 +824,12 @@ def find_batch_sessions(
     found = (
         (
             RepoKey(batch=batch.name, entry=progress.repo),
-            _find_session_named(workspaces, progress, batch.name),
+            find_batch_session(workspaces, progress, batch.name),
         )
         for batch in batches
         for progress in pick_noted(batch)
     )
-    return {key: session for key, session in found if session is not None}
-
-
-def _find_session_named(
-    workspaces: Sequence[WorkspaceEntry], progress: RepoProgress, batch: str
-) -> str | None:
-    """The id of the session the batch ``batch`` runs in, in the workspace among ``workspaces`` that
-    serves the repository of ``progress``, if it keeps one."""
-    workspace = next((entry for entry in workspaces if entry.id == progress.workspace_id), None)
-    name = name_batch_session(batch)
-    sessions = () if workspace is None else workspace.sessions
-    return next((session.id for session in sessions if session.name == name), None)
+    return {key: session.id for key, session in found if session is not None}
 
 
 def choose_carry(carry: Carry, tasks: Sequence[TaskState]) -> RunTasks | SendMessage:

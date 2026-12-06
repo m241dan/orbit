@@ -16,7 +16,6 @@ from orbit.agent.domain.batches import (
     SessionPlace,
     choose_opening,
     find_served,
-    find_workspace,
     is_hub_needed,
     is_unmerged,
     refuse_handoff,
@@ -42,6 +41,7 @@ from orbit.protocol import (
     TasksChanged,
     TaskSpec,
     TaskState,
+    find_workspace,
 )
 from orbit.protocol.batches import BatchSummary, find_batch
 

@@ -10,6 +10,7 @@ from orbit.protocol import (
     SessionStateChanged,
     SessionSummary,
     WorkspaceEntry,
+    find_workspace,
 )
 from orbit.protocol.batches import BatchSummary, drop_batch, put_batch
 from orbit.tui.view.sessions import workspace_sessions
@@ -56,7 +57,7 @@ class CatalogState:
 
     def _entry(self, workspace: str | None) -> WorkspaceEntry | None:
         """The entry of the workspace ``workspace``, if it's listed."""
-        return next((entry for entry in self.workspaces if entry.id == workspace), None)
+        return find_workspace(self.workspaces, workspace)
 
 
 def change_batches(

@@ -4,6 +4,7 @@ They're a discriminated union on ``type``, so they can be serialized to JSON and
 process boundary without changes.
 """
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import (
@@ -776,6 +777,19 @@ class WorkspaceEntry(_Message):
     sessions: tuple[SessionSummary, ...]
     agents: tuple[AgentEntry, ...] = ()
     mapped_skills: tuple[str, ...] = ()
+
+
+def find_workspace(
+    workspaces: Sequence[WorkspaceEntry], workspace_id: str | None
+) -> WorkspaceEntry | None:
+    """The workspace among ``workspaces`` whose id is ``workspace_id``; none if it isn't listed,
+    as when ``workspace_id`` is none."""
+    return next((entry for entry in workspaces if entry.id == workspace_id), None)
+
+
+def find_session_named(entry: WorkspaceEntry, name: str) -> SessionSummary | None:
+    """The session of the workspace ``entry`` named ``name``, if it keeps one."""
+    return next((session for session in entry.sessions if session.name == name), None)
 
 
 class TriggerEntry(_Message):

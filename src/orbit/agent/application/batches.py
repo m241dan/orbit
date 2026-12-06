@@ -35,7 +35,6 @@ from orbit.agent.domain.batches import (
     find_finish,
     find_repo,
     find_served,
-    find_workspace,
     free_start,
     hold_repo,
     hold_stopped,
@@ -90,6 +89,7 @@ from orbit.protocol import (
     SendMessage,
     SessionStateChanged,
     SetPlannerDepth,
+    find_workspace,
 )
 from orbit.protocol.batches import (
     BatchSpec,

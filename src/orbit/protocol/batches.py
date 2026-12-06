@@ -11,13 +11,16 @@ import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from string import Formatter
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, ValidationError
 
 from orbit.protocol.clones import looks_like_url
-from orbit.protocol.models import WireTolerant
+from orbit.protocol.models import SessionSummary, WireTolerant
 from orbit.wording import strip_controls
+
+if TYPE_CHECKING:  # Events carry batches, so what events hold is imported where it is used.
+    from orbit.protocol.events import WorkspaceEntry
 
 DEFAULT_PARALLEL = 4
 SEPARATOR = " · "
@@ -159,6 +162,19 @@ class BatchFileError(WireTolerant):
 def name_batch_session(name: str) -> str:
     """The name of the session the batch ``name`` runs in, in each of its repositories."""
     return f"batch: {name}"
+
+
+def find_batch_session(
+    workspaces: Sequence[WorkspaceEntry], progress: RepoProgress, batch: str
+) -> SessionSummary | None:
+    """The session the batch ``batch`` runs in, in the workspace among ``workspaces`` that serves
+    the repository of ``progress``; none until it's served and keeps one."""
+    from orbit.protocol.events import find_session_named, find_workspace
+
+    workspace = find_workspace(workspaces, progress.workspace_id)
+    if workspace is None:
+        return None
+    return find_session_named(workspace, name_batch_session(batch))
 
 
 def parse_repository_entries(repos_text: str) -> tuple[str, ...]:

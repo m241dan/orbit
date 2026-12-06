@@ -164,6 +164,8 @@ from orbit.protocol.events import (
     WorkspaceEntry,
     WorkspaceUsage,
     event_adapter,
+    find_session_named,
+    find_workspace,
     with_state,
 )
 from orbit.protocol.lines import OUTPUT_TAIL_LINES, output_tail, text_lines
@@ -533,6 +535,8 @@ __all__ = [
     "encode",
     "event_adapter",
     "extract_title",
+    "find_session_named",
+    "find_workspace",
     "given_skills",
     "has_bundle",
     "is_orbit_review",
