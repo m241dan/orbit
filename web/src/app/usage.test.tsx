@@ -159,11 +159,15 @@ test("u on the planner tab opens the breakdown by role, and esc closes it", () =
   press("u");
 
   const dialog = screen.getByRole("dialog", { name: SPENDING_TITLE });
-  expect(dialog.querySelector(".why-text")?.textContent).toBe(
+  const text = dialog.querySelector(".why-text") as HTMLElement;
+  expect(text.textContent).toBe(
     "planner: $0.42 itself\n  caused experimenter: $1.10\nexperimenter: $1.10 itself",
   );
+  text.style.lineHeight = "20px";
   press("j");
+  expect(text.scrollTop).toBe(20);
   press("k");
+  expect(text.scrollTop).toBe(0);
   press("esc");
   expect(screen.queryByRole("dialog", { name: SPENDING_TITLE })).toBeNull();
 });
