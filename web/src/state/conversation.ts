@@ -26,7 +26,6 @@ import { progressEntry } from "../view/progress";
 import { exitRule, resetEntry, turnRuleEntry } from "../view/rules";
 import {
   type Layout,
-  NO_LAYOUT,
   NO_SEATING,
   pinnedKeys,
   type Seating,
@@ -100,8 +99,8 @@ interface RunningCall extends StartedCall {
  * asked and not yet answered, by number, the role of each agent, and the task list and
  * verification steps that tasks' notes name. Its `generation` counts the Snapshots that replaced
  * it whole, so a view of it starts afresh with each, its entry ids restarting at 1. Its tabs
- * follow its `layout`, the agents running and where they write, its `seating`, and which lanes
- * are `busy`.
+ * follow the layout the app gives, the agents running and where they write, its `seating`, and
+ * which lanes are `busy`.
  */
 export interface Conversation {
   readonly generation: number;
@@ -113,7 +112,6 @@ export interface Conversation {
   readonly roles: Readonly<Record<string, string>>;
   readonly tasks: readonly TaskState[];
   readonly steps: readonly StepState[];
-  readonly layout: Layout;
   readonly seating: Seating;
   readonly busy: Readonly<Record<string, boolean>>;
 }
@@ -129,7 +127,6 @@ export const NO_CONVERSATION: Conversation = {
   roles: {},
   tasks: [],
   steps: [],
-  layout: NO_LAYOUT,
   seating: NO_SEATING,
   busy: {},
 };
@@ -331,14 +328,20 @@ function turnFinished(conversation: Conversation, event: TurnFinished, now: numb
 }
 
 /**
- * `conversation` once `event`'s agent exits at `now`: its calls and requests ended, the final
- * answers of the turns it left open brightened, and its run ended in one rule.
+ * `conversation` once `event`'s agent exits at `now`, its tabs following `layout`: its calls and
+ * requests ended, the final answers of the turns it left open brightened, and its run ended in
+ * one rule.
  */
-function agentExited(conversation: Conversation, event: AgentExited, now: number): Conversation {
+function agentExited(
+  conversation: Conversation,
+  event: AgentExited,
+  now: number,
+  layout: Layout,
+): Conversation {
   const agent = event.agent_id;
   const [turns, exited] = turnsAfterExit(conversation.turns, event, now);
   const ended = endCalls(conversation, agent, true);
-  const seating = seatExited(ended.seating, agent, pinnedKeys(ended.layout));
+  const seating = seatExited(ended.seating, agent, pinnedKeys(layout));
   const promoted = exited.answers.reduce(
     (shown, [turn, answer]) => promote(shown, agent, turn, answer),
     { ...ended, turns, seating },
@@ -367,14 +370,19 @@ function replaceRule(conversation: Conversation, agent: string, shown: Shown): C
 }
 
 /**
- * `conversation` once `event`'s agent starts at `now`: the calls and requests of any earlier
- * run under its id ended, its role and tab known, and its start noted.
+ * `conversation` once `event`'s agent starts at `now`, its tabs following `layout`: the calls and
+ * requests of any earlier run under its id ended, its role and tab known, and its start noted.
  */
-function agentStarted(conversation: Conversation, event: AgentStarted, now: number): Conversation {
+function agentStarted(
+  conversation: Conversation,
+  event: AgentStarted,
+  now: number,
+  layout: Layout,
+): Conversation {
   const ended = endCalls(conversation, event.agent_id, true);
   const roles = { ...ended.roles, [event.agent_id]: event.role };
   const turns = turnsAfterStart(ended.turns, event.agent_id, now);
-  const seating = seatStarted(ended.seating, event, pinnedKeys(ended.layout));
+  const seating = seatStarted(ended.seating, event, pinnedKeys(layout));
   return append({ ...ended, roles, turns, seating }, activityEntry(event), event.agent_id);
 }
 
@@ -406,6 +414,7 @@ type Shows = {
     conversation: Conversation,
     payload: Extract<Payload, { type: Type }>,
     now: number,
+    layout: Layout,
   ) => Conversation;
 };
 
@@ -441,12 +450,14 @@ const SHOWS: Shows = {
     append(conversation, resetEntry(event.agent), event.agent),
 };
 
-/** `conversation` with a task run's progress noted, by nobody, under its task's tab. */
+/** `conversation` with a task run's progress noted, by nobody, under its task's tab in `layout`. */
 function noteProgress(
   conversation: Conversation,
   event: Parameters<typeof progressEntry>[0],
+  _now: number,
+  layout: Layout,
 ): Conversation {
-  const { tasks, steps, layout } = conversation;
+  const { tasks, steps } = conversation;
   const tab = taskTabKey(
     tasks.find((each) => each.id === event.task_id),
     layout,
@@ -468,17 +479,21 @@ const FOLLOWS: Shows = {
   }),
 };
 
-/** What `table` makes of `conversation` once `payload` comes at `now`; `null` if it makes nothing. */
+/**
+ * What `table` makes of `conversation` once `payload` comes at `now`, its tabs following
+ * `layout`; `null` if it makes nothing.
+ */
 function made(
   table: Shows,
   conversation: Conversation,
   payload: Payload,
   now: number,
+  layout: Layout,
 ): Conversation | null {
   const take = table[payload.type] as
-    | ((conversation: Conversation, payload: Payload, now: number) => Conversation)
+    | ((conversation: Conversation, payload: Payload, now: number, layout: Layout) => Conversation)
     | undefined;
-  return take === undefined ? null : take(conversation, payload, now);
+  return take === undefined ? null : take(conversation, payload, now, layout);
 }
 
 /** The role of each of the `agents` running, by id. */
@@ -486,9 +501,17 @@ function rolesOf(agents: readonly RunningAgent[]): Readonly<Record<string, strin
   return Object.fromEntries(agents.map((agent) => [agent.agent_id, agent.role]));
 }
 
-/** `conversation` with `payload`, read from the session's log at `now`, shown if it's shown. */
-function logged(conversation: Conversation, payload: Payload, now: number): Conversation {
-  return made(SHOWS, conversation, payload, now) ?? conversation;
+/**
+ * `conversation` with `payload`, read from the session's log at `now`, shown if it's shown, its
+ * tabs following `layout`.
+ */
+function logged(
+  conversation: Conversation,
+  payload: Payload,
+  now: number,
+  layout: Layout,
+): Conversation {
+  return made(SHOWS, conversation, payload, now, layout) ?? conversation;
 }
 
 /** `items`, or none where a peer left them out. */
@@ -501,16 +524,16 @@ function listed<Item>(items: readonly Item[] | undefined): readonly Item[] {
  * they happened, the calls of agents no longer running shown as having no result, its tasks and
  * steps named as it lists them, its running agents' roles known, and only those mid-turn running
  * turns, timed from `now` where its transcript holds none open, its busy lanes, a generation
- * after the conversation it's `replacing`, laid out as that is, its running agents placed in
- * their tabs before and after its transcript.
+ * after the conversation it's `replacing`, its running agents placed in the tabs `layout` gives
+ * before and after its transcript.
  */
 export function conversationOf(
   snapshot: Snapshot,
   now: number,
   replacing: Conversation,
+  layout: Layout,
 ): Conversation {
   const agents = listed(snapshot.agents);
-  const layout = replacing.layout;
   const pinned = pinnedKeys(layout);
   const start: Conversation = {
     ...NO_CONVERSATION,
@@ -518,12 +541,11 @@ export function conversationOf(
     roles: rolesOf(agents),
     tasks: listed(snapshot.tasks),
     steps: listed(snapshot.steps),
-    layout,
     seating: seatingOf(agents, pinned, NO_SEATING),
     busy: snapshot.busy ?? {},
   };
   const shown = listed(snapshot.transcript).reduce(
-    (conversation, envelope) => logged(conversation, envelope.payload, now),
+    (conversation, envelope) => logged(conversation, envelope.payload, now, layout),
     start,
   );
   const running = new Set(agents.map((agent) => agent.agent_id));
@@ -536,26 +558,19 @@ export function conversationOf(
 }
 
 /**
- * `conversation` with its tabs following `layout`; the very same when it already does. Entries
- * already shown stay under the tabs they went under.
- */
-export function conversationLaidOut(conversation: Conversation, layout: Layout): Conversation {
-  const shown = conversation.layout;
-  const same = shown.triggers === layout.triggers && shown.agents === layout.agents;
-  return same ? conversation : { ...conversation, layout };
-}
-
-/**
- * `conversation` once the session it shows sent `payload` live at `now`: shown, or followed
- * where it changes the tasks and steps its notes name; the very same when it changes none of
- * them.
+ * `conversation` once the session it shows sent `payload` live at `now`: shown, its tabs
+ * following `layout`, or followed where it changes the tasks and steps its notes name; the very
+ * same when it changes none of them.
  */
 export function conversationAfter(
   conversation: Conversation,
   payload: Payload,
   now: number,
+  layout: Layout,
 ): Conversation {
-  return made(FOLLOWS, conversation, payload, now) ?? logged(conversation, payload, now);
+  return (
+    made(FOLLOWS, conversation, payload, now, layout) ?? logged(conversation, payload, now, layout)
+  );
 }
 
 /**

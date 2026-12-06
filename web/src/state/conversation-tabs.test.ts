@@ -2,11 +2,9 @@
 
 import type { EventEnvelope, Snapshot } from "../protocol";
 import { SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
-import { NO_LAYOUT } from "../view/tabs";
 import {
   type Conversation,
   conversationAfter,
-  conversationLaidOut,
   conversationOf,
   NO_CONVERSATION,
 } from "./conversation";
@@ -14,9 +12,6 @@ import {
 type Payload = EventEnvelope["payload"];
 
 const LAYOUT = { triggers: SHIPPED_TRIGGERS, agents: WORKSPACE_ROLES };
-
-/** A conversation laid out for the shipped triggers, before any session. */
-const LAID_OUT = conversationLaidOut(NO_CONVERSATION, LAYOUT);
 
 /** A Snapshot of session s1 whose transcript holds `payloads`, with `extra` fields. */
 function snapshot(payloads: object[], extra: object = {}): Snapshot {
@@ -32,10 +27,10 @@ function snapshot(payloads: object[], extra: object = {}): Snapshot {
   } as unknown as Snapshot;
 }
 
-/** `conversation` once each of `payloads` came live. */
+/** `conversation` once each of `payloads` came live, laid out for the shipped triggers. */
 function live(conversation: Conversation, ...payloads: object[]): Conversation {
   return payloads.reduce<Conversation>(
-    (shown, payload) => conversationAfter(shown, payload as Payload, 0),
+    (shown, payload) => conversationAfter(shown, payload as Payload, 0, LAYOUT),
     conversation,
   );
 }
@@ -69,7 +64,7 @@ function filed(conversation: Conversation): string[] {
 
 test("a coder's message goes under coder, the planner's prompts under planner", () => {
   const shown = live(
-    LAID_OUT,
+    NO_CONVERSATION,
     { type: "message_sent", agent: "planner", command_id: "c", text: "Hi" },
     start("agent-1", "coder"),
     said("agent-1", "Done"),
@@ -84,7 +79,7 @@ test("a coder's message goes under coder, the planner's prompts under planner", 
 
 test("two coders' calls are each prefixed with their agent id", () => {
   const shown = live(
-    LAID_OUT,
+    NO_CONVERSATION,
     start("agent-1", "coder"),
     start("agent-2", "coder"),
     called("agent-1"),
@@ -99,7 +94,7 @@ test("two coders' calls are each prefixed with their agent id", () => {
 
 test("two bugs lenses in review are headed bugs-reviewer and bugs-reviewer 2", () => {
   const shown = live(
-    LAID_OUT,
+    NO_CONVERSATION,
     start("agent-1", "bugs-reviewer", "review"),
     start("agent-2", "bugs-reviewer", "review"),
     said("agent-1", "one"),
@@ -116,7 +111,7 @@ test("two bugs lenses in review are headed bugs-reviewer and bugs-reviewer 2", (
 
 test("once the first lens exits, the next takes the bare role, the first's rule keeping its own", () => {
   const shown = live(
-    LAID_OUT,
+    NO_CONVERSATION,
     start("agent-1", "bugs-reviewer", "review"),
     start("agent-2", "bugs-reviewer", "review"),
     { type: "agent_exited", agent_id: "agent-1", reason: "finished" },
@@ -130,7 +125,7 @@ test("once the first lens exits, the next takes the bare role, the first's rule 
 });
 
 test("a checker's entries go under its own tab, which closes when it exits", () => {
-  const started = live(LAID_OUT, start("agent-1", "checker"), said("agent-1", "checking"));
+  const started = live(NO_CONVERSATION, start("agent-1", "checker"), said("agent-1", "checking"));
   const exited = live(started, { type: "agent_exited", agent_id: "agent-1", reason: "finished" });
 
   expect(started.entries.map((entry) => entry.tab)).toEqual(["agent-1", "agent-1"]);
@@ -141,7 +136,7 @@ test("a checker's entries go under its own tab, which closes when it exits", () 
 test("a task's notes go under its role's tab, a consultation under its asker's", () => {
   const task = { id: "t1", origin: "planner", task: { prompt: "Add a flag", role: "coder" } };
   const shown = live(
-    { ...LAID_OUT, tasks: [task] as Conversation["tasks"] },
+    { ...NO_CONVERSATION, tasks: [task] as Conversation["tasks"] },
     { type: "task_started", task_id: "t1" },
     { type: "task_started", task_id: "t9" },
     {
@@ -169,7 +164,12 @@ test("a task's notes go under its role's tab, a consultation under its asker's",
 });
 
 test("the lanes follow the snapshot's, then each BusyChanged, the work lane by default", () => {
-  const viewed = conversationOf(snapshot([], { busy: { planner: true } }), 0, LAID_OUT);
+  const viewed = conversationOf(
+    snapshot([], { busy: { planner: true } }),
+    0,
+    NO_CONVERSATION,
+    LAYOUT,
+  );
   const shown = live(
     viewed,
     { type: "busy_changed", busy: false, lane: "planner" },
@@ -180,17 +180,17 @@ test("the lanes follow the snapshot's, then each BusyChanged, the work lane by d
   expect(shown.busy).toEqual({ planner: false, work: true });
 });
 
-test("a snapshot keeps the layout, placing its running agents before and after its transcript", () => {
+test("a snapshot places its running agents before and after its transcript", () => {
   const lens = { agent_id: "agent-2", role: "bugs-reviewer", tab: "review", task_id: "t" };
   const shown = conversationOf(
     snapshot([said("agent-2", "mid-run"), start("agent-3", "bugs-reviewer", "review")], {
       agents: [lens],
     }),
     0,
-    LAID_OUT,
+    NO_CONVERSATION,
+    LAYOUT,
   );
 
-  expect(shown.layout).toBe(LAYOUT);
   expect(filed(shown)[0]).toBe("tab:review bugs-reviewer: mid-run");
   expect(shown.seating.agents).toEqual([lens]);
   expect(shown.seating.names).toEqual({ "agent-2": "bugs-reviewer", "agent-3": "bugs-reviewer 2" });
@@ -199,10 +199,5 @@ test("a snapshot keeps the layout, placing its running agents before and after i
 test("a snapshot with no busy lanes listed has none busy", () => {
   const { busy: _, ...bare } = snapshot([]);
 
-  expect(conversationOf(bare as Snapshot, 0, LAID_OUT).busy).toEqual({});
-});
-
-test("laying out a conversation as it is changes nothing, and anew replaces the layout", () => {
-  expect(conversationLaidOut(LAID_OUT, LAYOUT)).toBe(LAID_OUT);
-  expect(conversationLaidOut(LAID_OUT, NO_LAYOUT).layout).toBe(NO_LAYOUT);
+  expect(conversationOf(bare as Snapshot, 0, NO_CONVERSATION, LAYOUT).busy).toEqual({});
 });

@@ -1,6 +1,7 @@
 /** The conversation's log: replaced by each Snapshot's transcript, extended by live events. */
 
 import type { EventEnvelope, Snapshot } from "../protocol";
+import { NO_LAYOUT } from "../view/tabs";
 import {
   type Conversation,
   conversationAfter,
@@ -34,13 +35,14 @@ function snapshot(payloads: object[], extra: object = {}): Snapshot {
 
 /** The conversation `shown` shows, viewed at time 0. */
 function viewed(shown: Snapshot): Conversation {
-  return conversationOf(shown, 0, NO_CONVERSATION);
+  return conversationOf(shown, 0, NO_CONVERSATION, NO_LAYOUT);
 }
 
 /** `conversation` once each of `payloads` came live, a second apart from time 0. */
 function live(conversation: Conversation, ...payloads: object[]): Conversation {
   return payloads.reduce<Conversation>(
-    (shown, payload, index) => conversationAfter(shown, payload as Payload, index * 1000),
+    (shown, payload, index) =>
+      conversationAfter(shown, payload as Payload, index * 1000, NO_LAYOUT),
     conversation,
   );
 }
@@ -515,7 +517,12 @@ test("an event the conversation doesn't show leaves it the very same", () => {
   const shown = live(NO_CONVERSATION, said("Hi"));
 
   expect(
-    conversationAfter(shown, { type: "reasoning_message", turn_id: "t1", text: "hm" }, 0),
+    conversationAfter(
+      shown,
+      { type: "reasoning_message", turn_id: "t1", text: "hm" },
+      0,
+      NO_LAYOUT,
+    ),
   ).toBe(shown);
 });
 
@@ -704,6 +711,7 @@ test("a snapshot's open tool call of an agent mid-turn shows in the working row"
     ),
     5000,
     NO_CONVERSATION,
+    NO_LAYOUT,
   );
 
   expect(workingIn(shown)).toEqual([
@@ -775,6 +783,7 @@ test("live tool calls show in the row until they finish, and a turn's end drops 
     running,
     { type: "tool_call_finished", agent_id: "agent-3", turn_id: "t1", call_id: "k1", output: "" },
     3000,
+    NO_LAYOUT,
   );
   const restarted = live(NO_CONVERSATION, started, called("Bash"), finished(), started);
 
@@ -820,7 +829,7 @@ test("each snapshot shows a generation after the conversation it replaces, which
   const first = viewed(snapshot([said("one")]));
   const followed = live(first, said("two"));
 
-  const second = conversationOf(snapshot([said("three")]), 0, followed);
+  const second = conversationOf(snapshot([said("three")]), 0, followed, NO_LAYOUT);
 
   expect([first.generation, followed.generation, second.generation]).toEqual([1, 1, 2]);
 });

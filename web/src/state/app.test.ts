@@ -2,6 +2,7 @@
 
 import type { LinkState } from "../link/state";
 import type { EventEnvelope } from "../protocol";
+import { role, SHIPPED_TRIGGERS } from "../testing/tabs";
 import { pickerRows } from "../view/sessions";
 import {
   type AppEvent,
@@ -11,6 +12,7 @@ import {
   reduce,
   sessionRows,
   sessionsOf,
+  tabsOf,
 } from "./app";
 
 const URL = "wss://cp/";
@@ -219,6 +221,30 @@ test("the snapshot answering the Attach sent closes the picker, on its workspace
     attaching: null,
     starting: null,
   });
+});
+
+test("the strip follows the state's triggers and its workspace's roles, with no step between", () => {
+  const state = after(...ON_W2);
+  const labels = (shown: AppState) => tabsOf(shown).map((tab) => tab.label);
+  const triggered = { ...state, triggers: SHIPPED_TRIGGERS };
+  const designer = [role("designer", true, "d")];
+  const workspaces = state.workspaces.map((each) =>
+    each.id === "w2" ? { ...each, agents: designer } : each,
+  );
+
+  expect(labels(state)).not.toContain("review");
+  expect(labels(triggered)).toContain("review");
+  expect(labels({ ...state, workspaces })).toContain("designer");
+});
+
+test("the strip on no workspace pins the built-in roles", () => {
+  expect(tabsOf(INITIAL_STATE).map((tab) => tab.label)).toEqual([
+    "All",
+    "planner",
+    "experimenter",
+    "coder",
+    "reviewer",
+  ]);
 });
 
 test("a snapshot answering nothing sent leaves the picker as it is", () => {

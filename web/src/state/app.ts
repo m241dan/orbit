@@ -22,7 +22,6 @@ import { withState } from "../view/workspaces";
 import {
   type Conversation,
   conversationAfter,
-  conversationLaidOut,
   conversationOf,
   NO_CONVERSATION,
 } from "./conversation";
@@ -269,7 +268,7 @@ function receive(state: AppState, envelope: EventEnvelope, at: number): AppState
     | undefined;
   return take === undefined
     ? followed(state, envelope, at)
-    : laidOut(relisted(state, take(state, envelope.payload, envelope, at)));
+    : relisted(state, take(state, envelope.payload, envelope, at));
 }
 
 /** What the conversation's pinned tabs follow in `state`: the triggers, and its workspace's roles. */
@@ -280,16 +279,10 @@ function layoutOf(state: AppState): Layout {
 
 const NO_AGENTS: readonly AgentEntry[] = [];
 
-/** `state` with the conversation's tabs following the workspace it's on and the triggers. */
-function laidOut(state: AppState): AppState {
-  const conversation = conversationLaidOut(state.conversation, layoutOf(state));
-  return conversation === state.conversation ? state : { ...state, conversation };
-}
-
 /** The tabs of the conversation's strip in `state`, All first. */
 export function tabsOf(state: AppState): Tab[] {
-  const { layout, seating, busy } = state.conversation;
-  return stripOf(layout, seating, busy, state.tabs.unread);
+  const { seating, busy } = state.conversation;
+  return stripOf(layoutOf(state), seating, busy, state.tabs.unread);
 }
 
 /**
@@ -303,7 +296,7 @@ function followed(state: AppState, envelope: EventEnvelope, at: number): AppStat
   if (!ours || envelope.workspace !== workspace) {
     return state;
   }
-  const conversation = conversationAfter(state.conversation, envelope.payload, at);
+  const conversation = conversationAfter(state.conversation, envelope.payload, at, layoutOf(state));
   if (conversation === state.conversation) {
     return state;
   }
@@ -428,8 +421,8 @@ function viewing(
   at: number,
 ): AppState {
   const place = placeViewing(state.place, snapshot, workspace);
-  const replacing = laidOut({ ...state, place }).conversation;
-  const conversation = conversationOf(snapshot, at, replacing);
+  const layout = layoutOf({ ...state, place });
+  const conversation = conversationOf(snapshot, at, state.conversation, layout);
   const tabs = { ...state.tabs, unread: [] };
   if (!isAwaiting(state.place)) {
     return { ...state, place, conversation, tabs };
