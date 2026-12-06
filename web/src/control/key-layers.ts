@@ -56,9 +56,9 @@ export function listKeyLayers(
 
 /**
  * The page's keys in `state`, no picker open, told to `dispatch`: viewing a session, the detail
- * pane's, the conversation's, the task list's and the prompt's; on a workspace, the tabs'; the
- * breakdown's; viewing a session, moving between windows; then running and stopping, firing
- * triggers and the settings pickers'.
+ * pane's, the conversation's, the task list's and the prompt's; on a workspace, the tabs';
+ * viewing a session, the breakdown's and moving between windows; then running and stopping and
+ * firing triggers; and viewing a session, the settings pickers'.
  */
 function listPageLayers(
   state: AppState,
@@ -76,11 +76,10 @@ function listPageLayers(
         ]
       : []),
     ...(state.place.workspace !== null ? [bindTabKeys(dispatch)] : []),
-    controllers.spending.keys(state),
-    ...(viewing ? [bindWindowKeys(state, dispatch)] : []),
+    ...(viewing ? [controllers.spending.keys(state), bindWindowKeys(state, dispatch)] : []),
     controllers.run.keys(state),
     controllers.triggers.keys(state),
-    controllers.settings.keys(state),
+    ...(viewing ? [controllers.settings.keys(state)] : []),
   ];
 }
 

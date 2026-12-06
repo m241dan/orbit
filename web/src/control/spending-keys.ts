@@ -1,6 +1,6 @@
 /** The breakdown of usage by role: `u` opening it on a conversational role's tab, and its keys. */
 
-import { type AppEvent, type AppState, isConversationalShown, isPicking } from "../state/app";
+import { type AppEvent, type AppState, isConversationalShown } from "../state/app";
 import type { Binding } from "./bindings";
 import { bindMoves } from "./moves";
 import { HeldScroller } from "./scroller";
@@ -36,11 +36,11 @@ export class SpendingControl {
   };
 
   /**
-   * The keys bound in `state`, viewing a session with no picker open: `u` opens the breakdown
-   * while a conversational role's tab is shown.
+   * The keys bound in `state`: `u` opens the breakdown while a conversational role's tab is
+   * shown. The app binds them only while viewing a session with no picker open.
    */
   keys(state: AppState): Binding[] {
-    if (isPicking(state) || state.place.session === null || !isConversationalShown(state)) {
+    if (!isConversationalShown(state)) {
       return [];
     }
     return [{ key: "u", run: this.open, description: "Usage" }];

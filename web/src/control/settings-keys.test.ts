@@ -29,7 +29,7 @@ function control(): { settings: SettingsControl; events: AppEvent[]; sent: Comma
 
 test("ctrl+o, ctrl+l, ctrl+y and ctrl+e open their pickers, only the first two while typing", () => {
   const { settings, events } = control();
-  const keys = settings.keys(VIEWING);
+  const keys = settings.keys();
 
   for (const binding of keys) {
     binding.run();
@@ -47,16 +47,6 @@ test("ctrl+o, ctrl+l, ctrl+y and ctrl+e open their pickers, only the first two w
     "effort",
     "depth",
   ]);
-});
-
-test.each<[string, AppState]>([
-  ["viewing no session", { ...VIEWING, place: INITIAL_STATE.place }],
-  [
-    "with the workspace picker open",
-    { ...VIEWING, picker: { kind: "open", highlighted: 0, note: null } },
-  ],
-])("no picker key is bound %s", (_, state) => {
-  expect(control().settings.keys(state)).toEqual([]);
 });
 
 test("enter picks the option highlighted, closing the picker, and a refusal shows", () => {
@@ -95,11 +85,13 @@ test("enter with no picker open picks nothing", () => {
 test("j, k and the arrows move the highlight, esc closes, and focus highlights", () => {
   const { settings, events } = control();
 
-  for (const binding of settings.openKeys(VIEWING).filter(({ key }) => key !== "enter")) {
+  const keys = settings.openKeys(VIEWING);
+  for (const binding of keys.filter(({ key }) => key !== "enter")) {
     binding.run();
   }
   settings.highlight(2);
 
+  expect(keys.map(({ key }) => key)).toEqual(["j", "down", "k", "up", "enter", "esc"]);
   expect(events).toEqual([
     { kind: "settingsMoved", by: 1 },
     { kind: "settingsMoved", by: 1 },

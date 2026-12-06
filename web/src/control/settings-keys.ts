@@ -3,11 +3,12 @@
  * `orbit.tui.view.frontend`: the keys opening them, their own keys, and the command a pick sends.
  */
 
-import { type AppEvent, type AppState, isPicking } from "../state/app";
+import type { AppEvent, AppState } from "../state/app";
 import { decideSettingsPick } from "../state/settings";
 import type { PickerKind } from "../view/settings";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
+import { bindMoves } from "./moves";
 
 /**
  * A picker's key, named as the TUI names it, the `description` the footer shows it by, and
@@ -81,11 +82,11 @@ export class SettingsControl {
     });
   }
 
-  /** The keys opening the pickers in `state`, while it views a session with no picker open. */
-  keys(state: AppState): Binding[] {
-    if (state.place.session === null || isPicking(state)) {
-      return [];
-    }
+  /**
+   * The keys opening the pickers; the app binds them only while viewing a session with no picker
+   * open.
+   */
+  keys(): Binding[] {
     return PICKER_KEYS.map(({ picker, key, description, whileTyping }) => ({
       key,
       description,
@@ -101,12 +102,8 @@ export class SettingsControl {
   openKeys(state: AppState): Binding[] {
     const picker = state.settingsPicker;
     const highlighted = picker.kind === "open" ? picker.highlighted : 0;
-    const move = (by: number) => () => this.#deps.dispatch({ kind: "settingsMoved", by });
     return [
-      { key: "j", run: move(1) },
-      { key: "down", run: move(1) },
-      { key: "k", run: move(-1) },
-      { key: "up", run: move(-1) },
+      ...bindMoves((by) => this.#deps.dispatch({ kind: "settingsMoved", by })),
       { key: "enter", run: () => this.pick(state, highlighted), description: "Pick" },
       { key: "esc", run: this.close, description: "Cancel" },
     ];

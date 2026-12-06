@@ -160,8 +160,9 @@ off the live page or while a modal asks about the link; with the session picker 
 keys; while the modal saying why a task ended shows, only its keys, while the
 task editor is open, only its keys, while the usage breakdown shows, only its keys, and while a settings picker is open, only its keys; with the workspace picker open, only its keys, then the app's;
 otherwise, viewing a session, the detail pane's, the conversation's, the task list's and the
-prompt's, then, on a workspace, the tabs', then `u`, then, viewing a session, moving between
-windows, then running and stopping, firing triggers, the settings pickers', then the app's. Only
+prompt's, then, on a workspace, the tabs', then, viewing a session, `u` and moving between
+windows, then running and stopping and firing triggers, then, viewing a session, the settings
+pickers', then the app's. Only
 `listKeyLayers` decides that a picker or the place shuts a layer out; each controller checks only
 its own condition, such as its window being selected. The pickers, lists and panes moving with
 `j`/`k` take their moves from `bindMoves` in `web/src/control/moves.ts`, with `down`/`up` beside

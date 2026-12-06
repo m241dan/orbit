@@ -123,7 +123,7 @@ export class TaskListControl {
     ];
   }
 
-  /** The why modal's keys: `j`/`k` scroll it, and `esc` closes it. */
+  /** The why modal's keys: `j`/`k` and the arrows scroll it, and `esc` closes it. */
   #whyKeys(): Binding[] {
     return [
       { key: "esc", run: () => this.#dispatch({ kind: "whyClosed" }), description: "Close" },

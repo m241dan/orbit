@@ -88,14 +88,14 @@ test.each<[string, AppState]>([
 
 test.each<[string, AppState, string[][]]>([
   [
-    "on a workspace with no session viewed, the session's keys",
+    "on a workspace with no session viewed, the session's keys, the breakdown's and the settings'",
     { ...VIEWING, place: { ...NOWHERE, workspace: "w1" } },
-    [TABS, ["spending"], ["run"], ["triggers"], ["settings"], APP],
+    [TABS, ["run"], ["triggers"], APP],
   ],
   [
-    "on no workspace, the session's keys and the tabs'",
+    "on no workspace, the session's keys, the tabs', the breakdown's and the settings'",
     { ...VIEWING, place: NOWHERE },
-    [["spending"], ["run"], ["triggers"], ["settings"], APP],
+    [["run"], ["triggers"], APP],
   ],
 ])("%s are not bound", (_, state, layers) => {
   expect(keysIn(state)).toEqual(layers);

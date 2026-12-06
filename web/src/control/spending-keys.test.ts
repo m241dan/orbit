@@ -13,8 +13,8 @@ function control(): { spending: SpendingControl; events: AppEvent[]; scrolled: n
   return { spending, events, scrolled };
 }
 
-/** The app on w1 viewing s1, if `viewed`, showing the tab keyed `key`. */
-function showing(key: string | null, viewed = true): AppState {
+/** The app on w1 viewing s1, showing the tab keyed `key`. */
+function showing(key: string | null): AppState {
   const workspaces = [{ id: "w1", label: "mine", sessions: [], agents: WORKSPACE_ROLES }];
   const envelope = {
     seq: 1,
@@ -23,7 +23,7 @@ function showing(key: string | null, viewed = true): AppState {
     payload: { type: "catalog", agents: [], lanes: [], triggers: [], workspaces },
   };
   const served = reduce(INITIAL_STATE, { kind: "received", envelope, at: 0 } as AppEvent);
-  const place = { ...served.place, workspace: "w1", session: viewed ? "s1" : null };
+  const place = { ...served.place, workspace: "w1", session: "s1" };
   return reduce({ ...served, place, picker: { kind: "closed" } }, { kind: "tabShown", key });
 }
 
@@ -40,11 +40,6 @@ test("u opens the breakdown on a conversational role's tab", () => {
 test.each<[string, AppState]>([
   ["on All", showing(null)],
   ["on a task role's tab", showing("coder")],
-  ["viewing no session", showing("planner", false)],
-  [
-    "with the workspace picker open",
-    { ...showing("planner"), picker: { kind: "open", highlighted: 0, note: null } },
-  ],
 ])("u binds nothing %s", (_, state) => {
   expect(control().spending.keys(state)).toEqual([]);
 });
@@ -53,10 +48,15 @@ test("while it shows, j and k scroll it and esc closes it, as its button does", 
   const { spending, events, scrolled } = control();
   const keys = spending.openKeys();
   for (const key of ["j", "k", "esc"]) {
-    keys.find((binding) => binding.key === key)?.run();
+    const binding = keys.find((each) => each.key === key);
+    if (binding === undefined) {
+      throw new Error(`Nothing binds ${key}.`);
+    }
+    binding.run();
   }
   spending.close();
 
+  expect(keys.map(({ key }) => key)).toEqual(["j", "k", "esc"]);
   expect(scrolled).toEqual([1, -1]);
   expect(events).toEqual([{ kind: "spendingClosed" }, { kind: "spendingClosed" }]);
 });
