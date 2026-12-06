@@ -821,3 +821,20 @@ button:focus {
 .task-editor [aria-disabled="true"] {
   color: var(--muted);
 }
+
+/* The toolbar above the sidebar's task list: run, stop, reset and release, as the keys do. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.tool {
+  padding: 0.25rem 0.5rem;
+}
+
+.tool:disabled {
+  color: var(--muted);
+  border-style: dashed;
+}

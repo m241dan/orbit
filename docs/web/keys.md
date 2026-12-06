@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, running, stopping and resetting, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -12,6 +12,7 @@ covers:
   - web/src/control/task-keys.ts
   - web/src/control/task-editor.ts
   - web/src/control/window-keys.ts
+  - web/src/control/run-keys.ts
   - web/src/view/windows.ts
   - web/src/view/footer.ts
   - web/src/ui/KeyFooter.tsx
@@ -29,6 +30,13 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `alt+w` | anywhere, not while typing | Open the [workspace picker](pickers.md#the-workspace-picker) |
 | `ctrl+p` | anywhere, not while typing | Open the [session picker](pickers.md#the-session-picker) of the workspace the app is on, once it views a session |
 | `ctrl+b` | anywhere, not while typing | Hide the sidebar, so the conversation takes the full width; again, show it (see [Hiding the sidebar](task-list.md#hiding-the-sidebar)) |
+| `ctrl+r` | viewing a session, no picker open, even while typing | Run the tasks that haven't completed (see [Running, stopping and resetting](running.md)) |
+| `ctrl+s` | viewing a session, no picker open, even while typing | Stop the task run, on any tab |
+| `ctrl+x` | viewing a session, no picker open, not while typing | Stop the turn of the conversational role whose tab is shown, else the planner's |
+| `alt+n` | viewing a session, no picker open, even while typing | Reset that role, after you confirm |
+| `ctrl+f` | viewing a session, merges held, no picker open, even while typing | Release the merge hold, after you confirm |
+| `y` | a confirm | Go ahead |
+| `n`, `esc` | a confirm | Cancel |
 | `tab` / `shift+tab` | conversation, no picker open, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
 | `alt+t` | conversation, no picker open, not while typing | Show the planner's tab; again, each other conversational role's in turn, then back to the tab you were on |
 | `t` | conversation, no picker open, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
@@ -82,8 +90,8 @@ button's own click) pick the same row.
 `r` and `x`, which rename and delete a session in the TUI's session picker, do nothing yet.
 
 The modals about the link take `enter` and `esc` themselves (see
-[Connecting the web app](connection.md)), and while one shows, no other key is bound. While the
-modal saying why a task ended shows, only its own keys are.
+[Connecting the web app](connection.md)), and while one shows, no other key is bound. While the modal saying why a task ended shows, only its own keys are, and so while a confirm
+shows (see [The confirms](running.md#the-confirms)).
 
 While the task editor is open, only its keys are bound; `tab`, the arrows and `enter` work
 through the browser's own focus and radio buttons, and the editor's own handler (see
@@ -129,11 +137,10 @@ the browser. A key an input method is composing with, such as the `enter` that c
 Japanese, Chinese or Korean conversion, runs no binding and is left to the input method.
 
 Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
-off the live page or while a modal asks about the link; with the session picker open, only its
-keys, then the app's; while the modal saying why a task ended shows, only its keys, and while the
+off the live page or while a modal asks about the link; with the session picker open, only its keys, then the app's; while a confirm shows, only its
+keys; while the modal saying why a task ended shows, only its keys, and while the
 task editor is open, only its keys; otherwise the workspace picker's,
-the detail pane's, the conversation's, the task list's, the prompt's, the tabs', moving between
-windows, then the app's. Naming a key (`nameKey`), whether
+the detail pane's, the conversation's, the task list's, the prompt's, the tabs', moving between windows, running and stopping, then the app's. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them
 on the page's `keydown`.

@@ -6,6 +6,7 @@ import type {
   Attach,
   EventEnvelope,
   HistoryPage,
+  MergeHold,
   SessionStateChanged,
   SessionSummary,
   Settings,
@@ -30,6 +31,7 @@ import {
   NO_BROWSING,
   toggleEntry,
 } from "../view/browsing";
+import type { Confirm } from "../view/confirm";
 import { findEditRefusal } from "../view/edits";
 import {
   askEarlier,
@@ -79,6 +81,7 @@ import {
   conversationWithEarlier,
   type Entry,
   NO_CONVERSATION,
+  showRefusal,
 } from "./conversation";
 import {
   isAwaiting,
@@ -230,6 +233,10 @@ export interface AppState {
   readonly why: TaskState | null;
   /** The ids of the session viewed's tasks whose verified work waits for merges to lift. */
   readonly waitingToMerge: readonly string[];
+  /** The holds on merges in the session viewed, by sets that haven't passed and findings not fixed. */
+  readonly mergeHolds: readonly MergeHold[];
+  /** The confirmation asked before a key's action, while it shows. */
+  readonly confirm: Confirm | null;
   /** The task editor, while it's open. */
   readonly editor: TaskEditor | null;
   /** How many task editors have been opened, so each opening is told apart. */
@@ -359,6 +366,12 @@ export type AppEvent =
   | { readonly kind: "earlierAsked" }
   /** The page of earlier events asked for was refused, as `why` says. */
   | { readonly kind: "earlierRefused"; readonly why: string }
+  /** The user asked for an action that asks `confirm` first. */
+  | { readonly kind: "confirmOpened"; readonly confirm: Confirm }
+  /** The user answered the confirmation, or cancelled it. */
+  | { readonly kind: "confirmClosed" }
+  /** A command the user sent was refused, as `message` says, which the conversation shows. */
+  | { readonly kind: "refusalShown"; readonly message: string }
   /** The user asked to name a new session. */
   | { readonly kind: "namingStarted" }
   /** The user typed `text` in the name box. */
@@ -394,6 +407,8 @@ export const INITIAL_STATE: AppState = {
   taskList: NO_TASK_LIST,
   why: null,
   waitingToMerge: [],
+  mergeHolds: [],
+  confirm: null,
   editor: null,
   openings: 0,
   roleSettings: {},
@@ -457,10 +472,7 @@ const RECEIVERS: Receivers = {
   session_state_changed: (state, changed) => ({
     ...state,
     workspaces: withStates(state.workspaces, changed),
-    waitingToMerge:
-      changed.session === state.place.session
-        ? (changed.waiting_to_merge ?? [])
-        : state.waitingToMerge,
+    ...followHolds(state, changed),
   }),
   settings_changed: (state, changed, envelope) =>
     isOurs(state, envelope) ? followSettings(state, changed) : state,
@@ -468,6 +480,28 @@ const RECEIVERS: Receivers = {
     viewing(state, snapshot, envelope.workspace ?? null, at),
   history_page: (state, page, _envelope, at) => showPage(state, page, at),
 };
+
+/** The work waiting to merge and the holds on merges `snapshot` gives. */
+function readHolds(snapshot: Snapshot): Pick<AppState, "waitingToMerge" | "mergeHolds"> {
+  return {
+    waitingToMerge: snapshot.waiting_to_merge ?? [],
+    mergeHolds: snapshot.merge_holds ?? [],
+  };
+}
+
+/**
+ * The work waiting to merge and the holds on merges in `state` once `changed` comes: its own for
+ * the session viewed, else those `state` has.
+ */
+function followHolds(
+  state: AppState,
+  changed: SessionStateChanged,
+): Pick<AppState, "waitingToMerge" | "mergeHolds"> {
+  if (changed.session !== state.place.session) {
+    return { waitingToMerge: state.waitingToMerge, mergeHolds: state.mergeHolds };
+  }
+  return { waitingToMerge: changed.waiting_to_merge ?? [], mergeHolds: changed.merge_holds ?? [] };
+}
 
 /**
  * `state` once the control plane sent `envelope`, received `at`, the session picker's highlight
@@ -922,7 +956,7 @@ function viewing(
     prompt: { ...state.prompt, answering: {} },
     taskList: NO_TASK_LIST,
     why: null,
-    waitingToMerge: snapshot.waiting_to_merge ?? [],
+    ...readHolds(snapshot),
     editor: null,
     roleSettings: { ...snapshot.role_settings, [PLANNER]: snapshot.settings },
     modelChoices: snapshot.model_choices,
@@ -1311,6 +1345,12 @@ const HANDLERS: Handlers = {
   entryToggled: (state, { id }) => toggleEntryById(state, id),
   earlierAsked: (state) => ({ ...state, paging: askEarlier(state.paging) }),
   earlierRefused: (state, { why }) => ({ ...state, paging: refusePaging(state.paging, why) }),
+  confirmOpened: (state, { confirm }) => ({ ...state, confirm }),
+  confirmClosed: (state) => ({ ...state, confirm: null }),
+  refusalShown: (state, { message }) => ({
+    ...state,
+    conversation: showRefusal(state.conversation, message),
+  }),
   namingStarted: (state) => nameSessions(state, ""),
   nameTyped: (state, { text }) => nameSessions(state, text),
   pickRefused: (state, { workspace, startup, why }) => refusePick(state, workspace, startup, why),

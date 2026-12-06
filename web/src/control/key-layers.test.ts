@@ -41,6 +41,7 @@ const CONTROLLERS: KeyControllers = {
   prompt: marker("prompt"),
   tasks: marker("tasks"),
   editor: marker("editor"),
+  run: { ...marker("run"), confirmKeys: () => [{ key: "confirm", run: () => {} }] },
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -57,6 +58,7 @@ test("without the session picker, the workspaces' keys come first and the app's 
     ["prompt"],
     ["tab", "shift+tab", "alt+t", "t"],
     bindWindowKeys(VIEWING, () => {}).map(({ key }) => key),
+    ["run"],
     ["alt+w", "ctrl+p", "ctrl+b"],
   ]);
 });
@@ -85,4 +87,14 @@ test("while the why modal shows, only the task list's keys for it are bound", ()
 test("while the task editor is open, only its keys are bound", () => {
   const editor = openTaskEditor(1, null, null, undefined);
   expect(keysIn({ ...VIEWING, editor })).toEqual([["editor"]]);
+});
+
+test("while a confirmation shows, only its keys are bound", () => {
+  const confirm = {
+    title: "Reset?",
+    message: "",
+    yes: "reset",
+    command: { type: "release_hold" as const },
+  };
+  expect(keysIn({ ...VIEWING, confirm })).toEqual([["confirm"]]);
 });

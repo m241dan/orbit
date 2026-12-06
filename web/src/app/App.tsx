@@ -19,6 +19,7 @@ import { listKeyLayers } from "../control/key-layers";
 import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
+import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
 import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
 import { TaskEditing } from "../control/task-editor";
 import { TaskListControl } from "../control/task-keys";
@@ -56,9 +57,11 @@ import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { StatusLine } from "../ui/StatusLine";
 import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
+import { Toolbar } from "../ui/Toolbar";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
+import { noticeConfirm } from "../view/confirm";
 import { detailBody, detailTitle } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
@@ -103,11 +106,12 @@ export function App({
   const [prompt] = useState(() => new PromptControl({ desk, dispatch }));
   const [tasks] = useState(() => new TaskListControl({ desk, dispatch }));
   const [editor] = useState(() => new TaskEditing({ desk, dispatch }));
+  const [run] = useState(() => new RunControl({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = findLinkNotice(state.link, state.asking);
-  const controllers = { workspaces, sessions, browsing, detail, prompt, tasks, editor };
+  const controllers = { workspaces, sessions, browsing, detail, prompt, tasks, editor, run };
   const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
   const typing = useTyping();
@@ -197,6 +201,13 @@ function Live({
           text={describeReason(state.why)}
           onPane={controllers.tasks.attach}
           onClose={() => dispatch({ kind: "whyClosed" })}
+        />
+      )}
+      {state.confirm === null ? null : (
+        <Modal
+          key={state.confirm.title}
+          notice={noticeConfirm(state.confirm)}
+          onChoose={(choice) => controllers.run.answer(state, choice === state.confirm?.yes)}
         />
       )}
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
@@ -308,15 +319,30 @@ function Window({
         <Detail state={state} detail={detail} />
         <PromptBox state={state} prompt={prompt} readOnly={readOnly} />
       </div>
-      {state.sidebar === "shown" ? <Sidebar state={state} tasks={controllers.tasks} /> : null}
+      {state.sidebar === "shown" ? <Sidebar state={state} controllers={controllers} /> : null}
     </div>
   );
 }
 
-/** The sidebar on the right, holding the task list of the session viewed in `state`. */
-function Sidebar({ state, tasks }: { readonly state: AppState; readonly tasks: TaskListControl }) {
+/**
+ * The sidebar on the right, holding the toolbar running and stopping through `controllers`, and
+ * the task list of the session viewed in `state`.
+ */
+function Sidebar({
+  state,
+  controllers,
+}: {
+  readonly state: AppState;
+  readonly controllers: Controllers;
+}) {
+  const { run, tasks } = controllers;
   return (
     <aside className="sidebar" aria-label="Sidebar">
+      <Toolbar
+        actions={TOOLBAR_KEYS}
+        offered={run.offers(state)}
+        onAct={(action) => run.act(state, action)}
+      />
       <TaskListBox state={state} tasks={tasks} />
     </aside>
   );
@@ -532,6 +558,7 @@ interface Controllers {
   readonly prompt: PromptControl;
   readonly tasks: TaskListControl;
   readonly editor: TaskEditing;
+  readonly run: RunControl;
 }
 
 /**

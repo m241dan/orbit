@@ -23,6 +23,9 @@
 - [The web app's task editor](task-editor.md): the modal adding and editing a task, its seven
   fields, the defaults a new task and a picked role bring, its keys, and saving it with `AddTask`
   or `EditTask`, refused here as the backend would refuse it or by the control plane.
+- [Running, stopping and resetting from the web app](running.md): `ctrl+r`, `ctrl+s`, `ctrl+x`,
+  `alt+n` and `ctrl+f`, the toolbar above the sidebar, the `y`/`n` confirms before resetting a
+  role and releasing the merge hold, and where a refusal shows.
 - [The web app's keys](keys.md): the keys bound so far, moving between windows with
   `h`/`j`/`k`/`l`, the footer listing the keys in force, and the `alt` keys in place of those
   browsers keep.

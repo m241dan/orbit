@@ -555,6 +555,10 @@ test("the footer lists the selected window's keys and the app's", () => {
     "tab Next tab",
     "alt+t Conversations",
     "t Thinking",
+    "ctrl+r Run tasks",
+    "ctrl+s Stop run",
+    "ctrl+x Stop turn",
+    "alt+n Reset conversation",
     "alt+w Workspaces",
     "ctrl+p Sessions",
     "ctrl+b Sidebar",
@@ -566,6 +570,10 @@ test("the footer lists the selected window's keys and the app's", () => {
     "tab Next tab",
     "alt+t Conversations",
     "t Thinking",
+    "ctrl+r Run tasks",
+    "ctrl+s Stop run",
+    "ctrl+x Stop turn",
+    "alt+n Reset conversation",
     "alt+w Workspaces",
     "ctrl+p Sessions",
     "ctrl+b Sidebar",
@@ -579,7 +587,13 @@ test("while typing, the footer lists only the keys that work in the prompt", () 
   const typing = footer();
   press("Escape", {}, box());
 
-  expect(typing).toEqual(["enter Send", "esc Stop typing"]);
+  expect(typing).toEqual([
+    "enter Send",
+    "esc Stop typing",
+    "ctrl+r Run tasks",
+    "ctrl+s Stop run",
+    "alt+n Reset conversation",
+  ]);
   expect(footer()).toEqual([
     "enter Send",
     "esc Stop typing",
@@ -587,6 +601,10 @@ test("while typing, the footer lists only the keys that work in the prompt", () 
     "tab Next tab",
     "alt+t Conversations",
     "t Thinking",
+    "ctrl+r Run tasks",
+    "ctrl+s Stop run",
+    "ctrl+x Stop turn",
+    "alt+n Reset conversation",
     "alt+w Workspaces",
     "ctrl+p Sessions",
     "ctrl+b Sidebar",

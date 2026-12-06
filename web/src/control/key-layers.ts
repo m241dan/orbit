@@ -22,15 +22,16 @@ export interface KeyControllers {
   readonly prompt: StateKeys;
   readonly tasks: StateKeys;
   readonly editor: StateKeys;
+  readonly run: StateKeys & { confirmKeys(state: AppState): readonly Binding[] };
 }
 
 /**
  * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
- * about the link; only the "why it ended" modal's while it shows, or the task editor's while it's
- * open; else the open session picker's,
+ * about the link; only the confirmation's while it shows, the "why it ended" modal's while it
+ * shows, or the task editor's while it's open; else the open session picker's,
  * through `controllers`, and the app's; else the workspace picker's, the detail pane's, the
- * conversation's, the task list's, the prompt's, the tabs', moving between windows, then the
- * app's.
+ * conversation's, the task list's, the prompt's, the tabs', moving between windows, running and
+ * stopping, then the app's.
  */
 export function listKeyLayers(
   state: AppState,
@@ -39,6 +40,9 @@ export function listKeyLayers(
 ): Layers {
   if (state.page !== "live" || findLinkNotice(state.link, state.asking) !== null) {
     return [];
+  }
+  if (state.confirm !== null) {
+    return [controllers.run.confirmKeys(state)];
   }
   if (state.why !== null) {
     return [controllers.tasks.keys(state)];
@@ -59,6 +63,7 @@ export function listKeyLayers(
     controllers.prompt.keys(state),
     bindTabKeys(state, dispatch),
     bindWindowKeys(state, dispatch),
+    controllers.run.keys(state),
     app,
   ];
 }

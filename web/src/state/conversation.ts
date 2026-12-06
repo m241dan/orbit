@@ -580,6 +580,11 @@ export function applyToConversation(
   return spent === followed.spent ? followed : { ...followed, spent };
 }
 
+/** `conversation` showing why a command was refused, `message`, as an error that's no agent's. */
+export function showRefusal(conversation: Conversation, message: string): Conversation {
+  return append(conversation, [message, "error"], null);
+}
+
 /**
  * What the session has spent once `payload` comes live: `spent` with the usage of a turn that
  * finished with one added; the very same otherwise.
