@@ -165,3 +165,13 @@ export function workingRow(
   const hidden = working.length - WORKING_LINES_SHOWN;
   return { lines, more: hidden > 0 ? `+${hidden} more` : null };
 }
+
+/**
+ * How many lines the working row shows for `working`: one per agent up to
+ * `WORKING_LINES_SHOWN`, and one summing up the rest. Unlike `working` itself, it changes only
+ * when the row's height does.
+ */
+export function workingLineCount(working: Working): number {
+  const shown = Math.min(working.length, WORKING_LINES_SHOWN);
+  return working.length > shown ? shown + 1 : shown;
+}

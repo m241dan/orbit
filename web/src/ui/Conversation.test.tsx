@@ -3,6 +3,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { Entry } from "../state/conversation";
 import type { EntryKind } from "../view/transcript";
+import type { Working } from "../view/working";
 import { Conversation } from "./Conversation";
 import { Markdown } from "./Markdown";
 
@@ -179,6 +180,36 @@ test("it follows the latest output unless scrolled up, and again once back at th
   sized(list, 100, 1200);
   more(entry(2, "assistant", "two"), entry(3, "assistant", "three"), entry(4, "assistant", "four"));
   expect(list.scrollTop).toBe(1200);
+});
+
+const running: Working = [{ agent: null, since: 0, calls: [] }];
+
+test("the working row appearing keeps the timeline at the bottom while following", () => {
+  const entries = [entry(1, "assistant", "one")];
+  const view = render(<Conversation name="today" entries={entries} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  list.scrollTop = 900;
+  fireEvent.scroll(list);
+
+  sized(list, 80, 1000);
+  view.rerender(<Conversation name="today" entries={entries} working={running} />);
+
+  expect(list.scrollTop).toBe(1000);
+});
+
+test("the working row appearing leaves the timeline where it was once scrolled up", () => {
+  const entries = [entry(1, "assistant", "one")];
+  const view = render(<Conversation name="today" entries={entries} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  list.scrollTop = 200;
+  fireEvent.scroll(list);
+
+  sized(list, 80, 1000);
+  view.rerender(<Conversation name="today" entries={entries} working={running} />);
+
+  expect(list.scrollTop).toBe(200);
 });
 
 test("appending an entry renders only the new entry, not those already shown", () => {

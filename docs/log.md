@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- [The web app's conversation](web/conversation.md): while following the latest output, the timeline also scrolls to the bottom when the working row gains or loses a line (`workingLineCount` in `web/src/view/working.ts`), so a `turn_started` that shows the row no longer leaves the newest entry's last lines under the fold until the next entry arrives.
 - [The web app's conversation](web/conversation.md): the rule making raw HTML text is `htmlAsText` in `web/src/view/markdown.ts`, leaving only its remark plugin in `Markdown.tsx`, and whether a prompt has a collapse toggle is `isCollapsible` in `web/src/view/transcript.ts`, beside `startsCollapsed`, so both have table tests. Behaviour is unchanged.
 - [The web app's conversation](web/conversation.md): a live event, or any other re-render of the page, re-renders only the conversation's entries it changed: `EntryView` is memoised on its `entry` and `heading`, `Markdown`'s plugin lists are module constants, and `Conversation` derives its label rows once per `entries`, so an event no longer re-parses and re-highlights every entry's markdown. Rendering is unchanged.
 - [The web app's conversation](web/conversation.md): each `Snapshot` remounts the conversation window, keyed by a `generation` the conversation counts, so a new Snapshot follows the latest output again and shows its long prompts collapsed rather than keeping the scroll and expanded prompts of the timeline it replaced; live events keep both.

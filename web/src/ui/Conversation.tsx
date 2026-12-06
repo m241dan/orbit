@@ -3,7 +3,7 @@ import { browserClock, type Clock } from "../link/clock";
 import type { Entry } from "../state/conversation";
 import { isAtBottom } from "../view/following";
 import { speakerLabels } from "../view/transcript";
-import type { Working } from "../view/working";
+import { type Working, workingLineCount } from "../view/working";
 import { conversationTitle } from "../view/workspaces";
 import { EntryView } from "./EntryView";
 import { WorkingRow } from "./WorkingRow";
@@ -32,13 +32,14 @@ export function Conversation({
   const titleId = useId();
   const list = useRef<HTMLOListElement>(null);
   const following = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries may scroll it to follow.
+  const workingLines = workingLineCount(working);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, or a taller or shorter working row below, may scroll it to follow.
   useLayoutEffect(() => {
     const shown = list.current;
     if (following.current && shown !== null) {
       shown.scrollTop = shown.scrollHeight;
     }
-  }, [entries]);
+  }, [entries, workingLines]);
   const scrolled = (event: { readonly currentTarget: HTMLOListElement }) => {
     const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
     following.current = isAtBottom(scrollTop, clientHeight, scrollHeight);

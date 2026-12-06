@@ -8,6 +8,7 @@ import {
   workingAfter,
   workingLabel,
   workingLine,
+  workingLineCount,
   workingOf,
   workingRow,
 } from "./working";
@@ -157,6 +158,22 @@ test("the row follows turns' starts, stopping at three then summing up the rest"
     "agent-6 · 0:06",
   ]);
   expect(row.more).toBe("+1 more");
+});
+
+test("the row's line count follows who runs, not their calls, with a line for the rest", () => {
+  const counts = [0, 1, 3, 4, 5].map((agents) =>
+    workingLineCount(
+      tracked(...Array.from({ length: agents }, (_, n) => [turn(`a${n}`), 0] as const)),
+    ),
+  );
+  const calling = tracked(
+    [turn("agent-2"), 0],
+    [bash("agent-2", "c1"), 1],
+    [bash("agent-2", "c2"), 2],
+  );
+
+  expect(counts).toEqual([0, 1, 3, 4, 4]);
+  expect(workingLineCount(calling)).toBe(1);
 });
 
 test("the row shows every running agent, the planner among them", () => {

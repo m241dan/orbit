@@ -117,7 +117,10 @@ Each of your prompts starts with `❯`. One of more than 15 lines starts collaps
 ## Following the latest output
 
 The timeline scrolls to the bottom as entries arrive, unless you've scrolled up; scrolling back to
-the bottom follows again.
+the bottom follows again. It also scrolls to the bottom when the working row below it gains or
+loses a line (`workingLineCount` in `web/src/view/working.ts`), which makes the timeline shorter or
+taller without a new entry, so the newest entry stays in view; the row's clocks ticking don't
+scroll it.
 
 Each `Snapshot` starts the timeline afresh, as the TUI rebuilds its log: the conversation counts
 the Snapshots that replaced it (its `generation`), and the window is keyed by that count, so a new
