@@ -101,11 +101,13 @@ import {
 } from "./tabs";
 import {
   decideSave,
+  noteEditor,
   openTaskEditor,
   pickEditorRole,
   pickEditorSetting,
   type Saving,
   type SettingPick,
+  sendEditor,
   type TaskEditor,
   type TextField,
   typeInEditor,
@@ -335,6 +337,8 @@ export type AppEvent =
   | { readonly kind: "editorSettingPicked"; readonly pick: SettingPick }
   /** The task editor `opening` says `note`, such as why saving it was refused; nothing for `null`. */
   | { readonly kind: "editorNoted"; readonly opening: number; readonly note: string | null }
+  /** The task editor `opening` sent its save, which awaits the control plane's answer. */
+  | { readonly kind: "editorSent"; readonly opening: number }
   /** What the task editor `opening` saved was accepted. */
   | { readonly kind: "editorSaved"; readonly opening: number }
   /** The user closed the task editor without saving. */
@@ -1205,9 +1209,16 @@ export function listWorkspaceAgents(state: AppState): readonly AgentEntry[] {
   return computeLayout(state).agents;
 }
 
-/** What saving the task editor in `state` does; nothing while it's closed. */
+/**
+ * What saving the task editor in `state` does; nothing while it's closed, or while a save it sent
+ * awaits the control plane's answer.
+ */
 export function decideEditorSave(state: AppState): Saving | null {
-  return state.editor === null ? null : decideSave(state.editor, state.conversation.tasks);
+  const editor = state.editor;
+  if (editor === null || editor.stage === "saving") {
+    return null;
+  }
+  return decideSave(editor, state.conversation.tasks);
 }
 
 type Handlers = {
@@ -1270,7 +1281,8 @@ const HANDLERS: Handlers = {
   editorSettingPicked: (state, { pick }) =>
     editEditor(state, (editor) => pickEditorSetting(editor, pick)),
   editorNoted: (state, { opening, note }) =>
-    editEditor(state, (editor) => ({ ...editor, note }), opening),
+    editEditor(state, (editor) => noteEditor(editor, note), opening),
+  editorSent: (state, { opening }) => editEditor(state, sendEditor, opening),
   editorSaved: (state, { opening }) => editEditor(state, () => null, opening),
   editorClosed: (state) => ({ ...state, editor: null }),
   conversationEntered: enterConversation,

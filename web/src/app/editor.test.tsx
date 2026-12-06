@@ -266,6 +266,14 @@ test("saving sends AddTask with the fields, and the editor closes once it's acce
   press("Enter", false, field("Prompt"));
   expect(listSent(socket, "add_task")).toEqual([]);
   press("Enter", false, field("Skills"));
+  const save = within(box).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  press("Enter", false, field("Skills"));
+  press("s", true);
+  act(() => {
+    fireEvent.click(save);
+  });
+  expect(listSent(socket, "add_task")).toHaveLength(1);
   const [added] = listSent(socket, "add_task");
   expect(added).toMatchObject({ workspace: "w1", session: "s1" });
   expect(added?.payload).toEqual({
@@ -311,6 +319,12 @@ test("a refused save keeps the editor open with the reason, and saving again cle
   expect(within(editor() as HTMLElement).getByRole("alert").textContent).toBe(
     "Task skills names pyton, which isn't a skill.",
   );
+  const save = within(editor() as HTMLElement).getByRole("button", { name: "Save" });
+  expect((save as HTMLButtonElement).disabled).toBe(false);
+  act(() => {
+    fireEvent.click(save);
+  });
+  expect(listSent(socket, "add_task")).toHaveLength(2);
 });
 
 test("editing task 12 starts from it and sends EditTask for 12", () => {

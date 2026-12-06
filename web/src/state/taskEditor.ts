@@ -25,8 +25,8 @@ import {
  * The open editor: its `opening`, counting the editors opened, so an answer to an earlier one's
  * save doesn't close a later one, the id of the task it edits (`taskId`), `null` for a new one,
  * what's typed in its `title`, `body` and `skills`, the `role` and `settings` picked, the setting
- * fields `picked` in this edit, which a role picked after keeps, and the `note` saying why a save
- * was refused, if one was.
+ * fields `picked` in this edit, which a role picked after keeps, the `note` saying why a save
+ * was refused, if one was, and its `stage`, whether a save awaits the control plane's answer.
  */
 export interface TaskEditor {
   readonly opening: number;
@@ -38,7 +38,14 @@ export interface TaskEditor {
   readonly settings: TaskSettings;
   readonly picked: readonly SettingField[];
   readonly note: string | null;
+  readonly stage: EditorStage;
 }
+
+/**
+ * Where the editor stands with saving: `editing` while no save is sent, or `saving` while one
+ * awaits the control plane's answer, when it isn't saved again.
+ */
+export type EditorStage = "editing" | "saving";
 
 /** A field of the editor typed in. */
 export type TextField = "title" | "body" | "skills";
@@ -91,6 +98,7 @@ function startEditor(
     settings,
     picked: [],
     note: null,
+    stage: "editing",
   };
 }
 
@@ -122,6 +130,16 @@ export function pickEditorSetting(editor: TaskEditor, pick: SettingPick): TaskEd
     ? editor.picked
     : [...editor.picked, pick.field];
   return { ...editor, settings: { ...editor.settings, [pick.field]: pick.value }, picked };
+}
+
+/** `editor` with its save sent, awaiting the control plane's answer, its note cleared. */
+export function sendEditor(editor: TaskEditor): TaskEditor {
+  return { ...editor, note: null, stage: "saving" };
+}
+
+/** `editor` saying `note`, or nothing for `null`, and open to saving again. */
+export function noteEditor(editor: TaskEditor, note: string | null): TaskEditor {
+  return { ...editor, note, stage: "editing" };
 }
 
 /** The task `editor` saves, if it has a title; its body and skills may be empty. */

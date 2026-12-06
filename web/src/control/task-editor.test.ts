@@ -1,6 +1,6 @@
 /** The task editor's controller, apart from the app. */
 
-import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
+import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "../state/app";
 import { openTaskEditor } from "../state/taskEditor";
 import type { Command, Sending } from "./desk";
 import { TaskEditing } from "./task-editor";
@@ -57,10 +57,22 @@ test("saving sends the task, closing the editor once accepted and noting a refus
   awaited?.why?.("No such skill.");
   awaited?.accepted?.();
   expect(events).toEqual([
-    { kind: "editorNoted", opening: 4, note: null },
+    { kind: "editorSent", opening: 4 },
     { kind: "editorNoted", opening: 4, note: "No such skill." },
     { kind: "editorSaved", opening: 4 },
   ]);
+});
+
+test("saving twice before the answer sends once, and again after a refusal", () => {
+  const { editing: editor, events, sent } = control();
+  const opened = editing("Go");
+  editor.save(opened);
+  const awaiting = events.reduce(reduce, opened);
+  editor.save(awaiting);
+  expect(sent).toHaveLength(1);
+  sent[0]?.[1]?.why?.("No such skill.");
+  editor.save(events.reduce(reduce, opened));
+  expect(sent.map(([command]) => command.type)).toEqual(["add_task", "add_task"]);
 });
 
 test("a save refused here sends nothing, and a closed editor saves nothing", () => {

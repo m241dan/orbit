@@ -50,7 +50,7 @@ export class TaskEditing {
   /**
    * Save the editor in `state`, as `decideEditorSave` decides: saying why it's refused, or
    * sending its task, the editor saying why the control plane refused it, or closing once it's
-   * accepted; nothing while it's closed.
+   * accepted; nothing while it's closed or a save it sent awaits its answer.
    */
   save(state: AppState): void {
     const saving = decideEditorSave(state);
@@ -63,7 +63,7 @@ export class TaskEditing {
       dispatch({ kind: "editorNoted", opening, note: saving.note });
       return;
     }
-    dispatch({ kind: "editorNoted", opening, note: null });
+    dispatch({ kind: "editorSent", opening });
     desk.send(saving.command, {
       accepted: () => dispatch({ kind: "editorSaved", opening }),
       why: (note) => dispatch({ kind: "editorNoted", opening, note }),

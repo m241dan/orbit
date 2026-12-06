@@ -106,6 +106,7 @@ test("a new task starts blank, as the coder, with the planner's settings but eff
     settings: { model: "opus", workspace_level: "shell", web: true, effort: null },
     picked: [],
     note: null,
+    stage: "editing",
   });
   expect([state.modelChoices, state.modelIds]).toEqual([
     ["opus", "sonnet"],
@@ -280,6 +281,18 @@ test("saving a new task adds it, and an edited one edits its task", () => {
       task: { prompt: "Fix the parser\n\nIt drops commas." },
     },
   });
+});
+
+test("an edit awaiting its answer saves nothing more, until a refusal opens it again", () => {
+  const edited = after(viewing(), { kind: "editorOpened", taskId: "12" });
+  const noted = after(edited, { kind: "editorNoted", opening: 1, note: "no" });
+  const sent = after(noted, { kind: "editorSent", opening: 1 });
+  expect(editorIn(sent)).toMatchObject({ stage: "saving", note: null });
+  expect(decideEditorSave(sent)).toBeNull();
+  expect(after(sent, { kind: "editorSent", opening: 2 })).toBe(sent);
+  const refused = after(sent, { kind: "editorNoted", opening: 1, note: "Busy." });
+  expect(editorIn(refused)).toMatchObject({ stage: "editing", note: "Busy." });
+  expect(decideEditorSave(refused)).toMatchObject({ kind: "send", command: { type: "edit_task" } });
 });
 
 test("saving a task that started running meanwhile is refused as edits.py refuses it", () => {

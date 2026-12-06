@@ -45,7 +45,8 @@ export interface EditorChoices {
 
 /**
  * The task editor showing `editor`, its seven fields offering what `offered` says, and why its
- * last save was refused, if it was; what the user does goes to `actions`. Its title field takes
+ * last save was refused, if it was, its Save button disabled while a save awaits the control
+ * plane's answer; what the user does goes to `actions`. Its title field takes
  * the focus; `tab` and `shift+tab` move between the fields, wrapping round, arrows pick within
  * a picker, and `enter` saves, but in the prompt, where it adds a line, and on a button, which it
  * presses. `esc` and `ctrl+s` are bound on the page.
@@ -124,7 +125,12 @@ export function TaskEditor({
           <button type="button" onClick={actions.onCancel}>
             {CANCEL_LABEL}
           </button>
-          <button ref={last} type="button" onClick={actions.onSave}>
+          <button
+            ref={last}
+            type="button"
+            disabled={editor.stage === "saving"}
+            onClick={actions.onSave}
+          >
             {SAVE_LABEL}
           </button>
         </div>
