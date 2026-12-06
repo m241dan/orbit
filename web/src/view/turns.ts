@@ -69,7 +69,7 @@ const SEEDED_TURN = "";
 /** `record` without `agent`'s turns. */
 function notOf<Value>(
   record: Readonly<Record<string, Value>>,
-  agent: string,
+  agent: string | null,
 ): Readonly<Record<string, Value>> {
   return Object.fromEntries(Object.entries(record).filter(([key]) => ownerOf(key) !== agent));
 }
@@ -106,10 +106,11 @@ export function agentStarted(turns: Turns, agent: string, now: number): Turns {
 
 /**
  * `turns` with `agent`'s turn `turn` started at `now`: its agent's last turn, whose rule no
- * longer ends the agent's run.
+ * longer ends the agent's run, and its only running one, since a cancelled or failed turn sends
+ * no `TurnFinished`.
  */
 export function turnStarted(turns: Turns, agent: string | null, turn: string, now: number): Turns {
-  const started = { ...unseeded(turns.started, agent), [turnKey(agent, turn)]: now };
+  const started = { ...notOf(turns.started, agent), [turnKey(agent, turn)]: now };
   if (agent === null) {
     return { ...turns, started };
   }

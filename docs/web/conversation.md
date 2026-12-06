@@ -102,7 +102,8 @@ from the timeline, and requests to orbit stay out of it. A Snapshot runs the age
 planner's only while the planner's lane is busy: at the end of its transcript, those agents' open
 turns and calls keep running, so a call still open shows in the row as in the timeline, and an
 agent with no open turn there runs one timed from the Snapshot, which gives way to its next turn.
-Its clocks move each second; the app times turns and calls by when their events arrive.
+An agent runs one turn at a time: as in the TUI, its turn starting ends any other it left open, since
+a cancelled or failed turn sends no `TurnFinished`. Its clocks move each second; the app times turns and calls by when their events arrive.
 
 Every turn ends with a rule (`agent-3 done · 1m12s · ↑1.2k ↓30`), its time the usage's, else how
 long since its `TurnStarted` arrived; an agent's run ends in one rule, as the TUI's, a rule an exit

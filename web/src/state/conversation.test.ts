@@ -824,3 +824,28 @@ test("each snapshot shows a generation after the conversation it replaces, which
 
   expect([first.generation, followed.generation, second.generation]).toEqual([1, 1, 2]);
 });
+
+const opened = (agent: string | null = "agent-3", turn = "t1") => ({
+  type: "turn_started",
+  agent_id: agent,
+  turn_id: turn,
+});
+
+test("an agent's turn left open gives way to its next turn, and ends with it", () => {
+  const running = live(NO_CONVERSATION, opened("agent-3", "t1"), opened("agent-3", "t2"));
+
+  expect(workingIn(running)).toEqual([{ agent: "agent-3", since: 1000, calls: [] }]);
+  expect(workingIn(live(running, finished("agent-3", "t2")))).toEqual([]);
+});
+
+test("a turn left open without an agent gives way to its next turn too", () => {
+  const shown = live(NO_CONVERSATION, opened(null, "t1"), opened(null, "t2"), finished(null, "t2"));
+
+  expect(workingIn(shown)).toEqual([]);
+});
+
+test("an agent starting a turn leaves another agent's open turn running", () => {
+  const shown = live(NO_CONVERSATION, opened("agent-4", "t1"), opened("agent-3", "t1"));
+
+  expect(workingIn(shown).map((running) => running.agent)).toEqual(["agent-4", "agent-3"]);
+});
