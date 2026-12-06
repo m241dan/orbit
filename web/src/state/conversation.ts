@@ -205,7 +205,7 @@ function callShown(
 /** `conversation` with `event`'s message added dim, as thinking out loud until its turn ends. */
 function think(conversation: Conversation, event: AssistantMessage): Conversation {
   const agent = event.agent_id ?? null;
-  const turns = turnOutput(conversation.turns, agent, event.turn_id, "message");
+  const turns = turnOutput(conversation.turns, agent, event.turn_id, conversation.nextId);
   return append({ ...conversation, turns }, [event.text, "assistant"], agent, event.turn_id);
 }
 
@@ -297,22 +297,9 @@ function endCalls(
   );
 }
 
-/**
- * `conversation` with the messages `agent` thought out loud in `turn` at `places` among them
- * drawn at full brightness.
- */
-function promote(
-  conversation: Conversation,
-  agent: string | null,
-  turn: string,
-  places: readonly number[],
-): Conversation {
-  const thinking = conversation.entries.filter(
-    (entry) => entry.agent === agent && entry.turn === turn,
-  );
-  const promoted = new Set(
-    places.flatMap((place) => thinking.slice(place, place + 1).map((entry) => entry.id)),
-  );
+/** `conversation` with the messages thought out loud under the entry ids `answer` drawn bright. */
+function promote(conversation: Conversation, answer: readonly number[]): Conversation {
+  const promoted = new Set(answer);
   const entries = conversation.entries.map((entry) =>
     promoted.has(entry.id) ? { ...entry, turn: null } : entry,
   );
@@ -340,12 +327,7 @@ function turnStarted(
 function turnFinished(conversation: Conversation, event: TurnFinished, now: number): Conversation {
   const agent = event.agent_id ?? null;
   const [turns, finished] = turnsAfterFinish(conversation.turns, event, now);
-  const ended = promote(
-    endCalls(conversation, agent, false),
-    agent,
-    event.turn_id,
-    finished.answer,
-  );
+  const ended = promote(endCalls(conversation, agent, false), finished.answer);
   const rule = turnRuleEntry(event, finished.elapsed, speakerIn(ended, agent));
   return append({ ...ended, turns }, rule, agent);
 }
@@ -365,10 +347,11 @@ function agentExited(
   const [turns, exited] = turnsAfterExit(conversation.turns, event, now);
   const ended = endCalls(conversation, agent, true);
   const seating = seatExited(ended.seating, agent, pinnedKeys(layout));
-  const promoted = exited.answers.reduce(
-    (shown, [turn, answer]) => promote(shown, agent, turn, answer),
-    { ...ended, turns, seating },
-  );
+  const promoted = exited.answers.reduce((shown, [, answer]) => promote(shown, answer), {
+    ...ended,
+    turns,
+    seating,
+  });
   const speaker = speakerIn(promoted, agent);
   const rule = exitRule(event, exited.drawn, exited.elapsed, speaker);
   if (rule === null) {

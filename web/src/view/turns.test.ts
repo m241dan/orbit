@@ -20,12 +20,12 @@ const exited: AgentExited = { type: "agent_exited", agent_id: "a", reason: "kill
 
 test("a turn ending on a message after a tool call has it as its final answer", () => {
   const started = turnStarted(NO_TURNS, "a", "t", 1000);
-  const turns = (["message", "tool", "message"] as const).reduce<Turns>(
+  const turns = ([4, "tool", 6] as const).reduce<Turns>(
     (shown, step) => turnOutput(shown, "a", "t", step),
     started,
   );
 
-  expect(turnFinished(turns, ended("a"), 4000)[1]).toEqual({ answer: [1], elapsed: 3 });
+  expect(turnFinished(turns, ended("a"), 4000)[1]).toEqual({ answer: [6], elapsed: 3 });
 });
 
 test("a turn not seen starting has no elapsed time", () => {
@@ -33,7 +33,7 @@ test("a turn not seen starting has no elapsed time", () => {
 });
 
 test("a finished turn is forgotten, and its rule drawn for its agent", () => {
-  const turns = turnOutput(turnStarted(NO_TURNS, "a", "t", 1000), "a", "t", "message");
+  const turns = turnOutput(turnStarted(NO_TURNS, "a", "t", 1000), "a", "t", 1);
 
   expect(turnFinished(turns, ended("a"), 3000)[0]).toEqual({
     steps: {},
@@ -75,9 +75,9 @@ test("an exit with no drawn rule is timed from the agent's start, or not at all"
 
 test("an exit mid-turn gives the final answers of only its agent's open turns", () => {
   const outputs = [
-    ["a", "t", "message"],
-    ["b", "t", "message"],
-    ["a", "u", "message"],
+    ["a", "t", 1],
+    ["b", "t", 2],
+    ["a", "u", 3],
     ["a", "u", "tool"],
   ] as const;
   const turns = outputs.reduce<Turns>(
@@ -87,11 +87,11 @@ test("an exit mid-turn gives the final answers of only its agent's open turns", 
   const [after, exit] = agentExited(turns, exited, 7000);
 
   expect(exit.answers).toEqual([
-    ["t", [0]],
+    ["t", [1]],
     ["u", []],
   ]);
   expect(after).toEqual({
-    steps: { [turnKey("b", "t")]: ["message"] },
+    steps: { [turnKey("b", "t")]: [2] },
     started: { [turnKey("b", "t")]: 2000 },
     agentSince: { b: 2000 },
     drawn: {},

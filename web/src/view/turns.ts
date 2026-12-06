@@ -23,8 +23,7 @@ export interface Turns {
 export const NO_TURNS: Turns = { steps: {}, started: {}, agentSince: {}, drawn: {} };
 
 /**
- * What a turn ending draws: its `answer`, by the places of its final-answer messages among its
- * messages, and the rule's `elapsed` seconds since it started, if known.
+ * What a turn ending draws: its `answer`, by the entry ids of its final-answer messages, and the rule's `elapsed` seconds since it started, if known.
  */
 export interface FinishedTurn {
   readonly answer: readonly number[];
@@ -32,9 +31,9 @@ export interface FinishedTurn {
 }
 
 /**
- * What an agent exiting draws: the `answers` of the turns it left open, by turn id, the rule
- * `drawn` for its last turn, if any, and `elapsed` seconds since its last turn (or it) started,
- * if known.
+ * What an agent exiting draws: the `answers` of the turns it left open, as entry ids by turn id,
+ * the rule `drawn` for its last turn, if any, and `elapsed` seconds since its last turn (or it)
+ * started, if known.
  */
 export interface ExitedAgent {
   readonly answers: readonly (readonly [turn: string, answer: readonly number[]])[];

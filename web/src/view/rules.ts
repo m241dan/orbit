@@ -115,15 +115,15 @@ export function exitRule(
   return { shown: rule(label, speaker, cost, crashed), replaces: true };
 }
 
-/** What a turn's output was, in order: a message, or the start of a tool call. */
-export type TurnStep = "message" | "tool";
+/** What a turn's output was, in order: a message, by its entry's id, or a tool call's start. */
+export type TurnStep = number | "tool";
 
 /**
- * Which of a turn's messages are its final answer, by their place among its messages: those
- * after its last tool call, given its `steps`. A turn that ends on a tool call has none.
+ * The entry ids of a turn's final answer, given its `steps`: its messages after its last tool
+ * call. A turn that ends on a tool call has none.
  */
 export function finalAnswer(steps: readonly TurnStep[]): number[] {
-  const trailing = steps.length - 1 - steps.lastIndexOf("tool");
-  const total = steps.filter((step) => step === "message").length;
-  return Array.from({ length: trailing }, (_, index) => total - trailing + index);
+  return steps
+    .slice(steps.lastIndexOf("tool") + 1)
+    .filter((step): step is number => step !== "tool");
 }

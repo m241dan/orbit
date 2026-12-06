@@ -956,3 +956,41 @@ test("an earlier call still open shows as having no result, its result shown alr
   expect(texts(paged)[0]).toBe("tool: agent-3: → Read ⊘ no result");
   expect(paged.entries[0]?.action).toBe("inspect");
 });
+
+/** The conversation of a Snapshot mid-turn after a call, with a page holding that turn's start. */
+function pagedMidTurn(): Conversation {
+  const started = { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "t" };
+  const shown = viewed(
+    snapshot([called("Read", "agent-3", "k1", "u1"), said("later", "agent-3", "u1")], {
+      agents: [{ agent_id: "agent-3", role: "coder", task_id: "t" }],
+    }),
+  );
+  return conversationWithEarlier(
+    shown,
+    transcript(started, said("early", "agent-3", "u1")),
+    0,
+    NO_LAYOUT,
+  );
+}
+
+test("a turn's end after paging back brightens its answer, not a paged message of its turn", () => {
+  const shown = live(pagedMidTurn(), finished("agent-3", "u1"));
+
+  expect(texts(shown).slice(0, 4)).toEqual([
+    "agent: ▶ agent-3 (coder) started",
+    "assistant dim: early",
+    "tool: agent-3: → Read ⊘ no result",
+    "assistant: later",
+  ]);
+});
+
+test("an exit mid-turn after paging back brightens its answer, not a paged message of its turn", () => {
+  const exited = { type: "agent_exited", agent_id: "agent-3", reason: "killed" };
+
+  const shown = live(pagedMidTurn(), exited);
+
+  expect(texts(shown).filter((text) => text.includes("early") || text.includes("later"))).toEqual([
+    "assistant dim: early",
+    "assistant: later",
+  ]);
+});

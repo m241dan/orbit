@@ -117,7 +117,10 @@ draws of its own timed from the agent's last turn's start, or its own.
 
 Agents' messages show dim while their turn runs. When the turn ends, however it ends, even by the
 agent being stopped or crashing, the messages after its last tool call, its final answer,
-brighten; a turn that ends on a tool call brightens nothing.
+brighten; a turn that ends on a tool call brightens nothing. A running turn notes its messages by
+their entries' ids as they come (`TurnStep` in `web/src/view/rules.ts`), so the entries that
+brighten are those the turn saw live or in the Snapshot's transcript; a message of the same turn
+that a page of history brings above them stays dim.
 
 `t` hides the dim messages in every tab, and again shows them; while they're hidden, a message
 that brightens at its turn's end appears. A tab's mark on a message hidden moves to the nearest
