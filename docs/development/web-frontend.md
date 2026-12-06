@@ -161,7 +161,9 @@ npm --prefix web run e2e
 
 Chromium needs system libraries (libnss3, libnspr4, libgbm and others) that a fresh machine may
 lack; `sudo npx --prefix web playwright install-deps chromium` lists and installs them. Without
-them, the browser doesn't launch and every journey fails saying so.
+them, the browser doesn't launch and every journey fails saying so. The container image's
+`toolchain` stage installs them (see [Hosting in a container](../serving/container.md)), and a
+developer image of your own needs them too (see [Orbit on your own image](../serving/own-image.md)).
 
 ### The `browser` set
 

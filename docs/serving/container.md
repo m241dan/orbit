@@ -28,7 +28,12 @@ of the build.
 The Containerfile has four stages:
 
 - `toolchain`, the toolchains the agents work with: Python 3.14, git, curl and Node.js LTS with
-  npm.
+  npm, and the system libraries Playwright's headless Chromium needs, for the web app's browser
+  tests (see [Browser tests](../development/web-frontend.md#browser-tests)). It installs them as
+  root with `npm exec --yes -- playwright@<version> install-deps chromium`, at the version
+  `web/package.json` pins (a test in `tests/test_deploy.py` holds the two equal). Only the
+  libraries go in: the browser itself goes in each user's `~/.cache/ms-playwright`, which the
+  worktree setup fills.
 - `orbit-tools`, the tools orbit brings to any base, in `/opt/orbit-tools/bin`: Claude Code's
   native build, pinned by the `CLAUDE_CODE_VERSION` build argument and checked against the sha256
   its release's manifest gives it, which needs no Node; the Kiro CLI (`kiro-cli`, with

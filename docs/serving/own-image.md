@@ -33,6 +33,20 @@ PATH: orbit needs it to work in a repository.` Logging Claude in with `podman-co
 --no-deps --entrypoint claude orbit auth login` works on any base, or put `ANTHROPIC_API_KEY=...`
 in `deploy/.env` (see [Hosting in a container](container.md)).
 
+Orbit's own browser checks, the web app's Playwright tests (see
+[Browser tests](../development/web-frontend.md#browser-tests)), also need the system libraries
+headless Chromium runs on, which the `toolchain` stage installs and your image may lack. Add them
+as root in your image, where `<version>` is the `@playwright/test` version `web/package.json`
+pins:
+
+```containerfile
+RUN npx -y playwright@<version> install-deps chromium
+```
+
+or on a running container, with `sudo npx -y playwright@<version> install-deps chromium`. They're
+only the libraries: the browser itself goes in `~/.cache/ms-playwright`, which the worktree setup
+fills.
+
 ## Adding orbit in your own Containerfile
 
 If you maintain a Containerfile (or Dockerfile) of your own, copy orbit in from the

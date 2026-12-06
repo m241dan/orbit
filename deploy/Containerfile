@@ -4,7 +4,8 @@
 # The image holds no credential: Claude's login, the token and the certificates live in volumes.
 #
 # Four stages:
-# - toolchain: the toolchains agents work with (Python 3.14, git, curl and Node.js LTS), the
+# - toolchain: the toolchains agents work with (Python 3.14, git, curl and Node.js LTS, with the
+#   system libraries Playwright's headless Chromium needs for the web app's browser tests), the
 #   default base of the final stage.
 # - orbit-tools: the tools orbit brings to any base, pinned and checked: the Claude Code and Kiro
 #   CLIs its roles run on, and uv.
@@ -28,6 +29,12 @@ RUN apt-get update \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
+
+# The system libraries Playwright's headless Chromium needs, for the web app's browser tests, from
+# the Playwright web/package.json pins. Only the libraries: the browser itself goes in each user's
+# ~/.cache/ms-playwright, which the worktree setup fills.
+RUN npm exec --yes -- playwright@1.65.2 install-deps chromium \
+    && rm -rf /var/lib/apt/lists/* /root/.npm
 
 FROM python:3.14-slim AS orbit-tools
 

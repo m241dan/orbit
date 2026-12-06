@@ -1,6 +1,7 @@
 """The container files in ``deploy/``, read as text: they match orbit and keep secrets out."""
 
 import itertools
+import json
 import os
 import posixpath
 import re
@@ -23,6 +24,7 @@ CONTAINER_DOC = (SERVING / "container.md").read_text()
 OWN_IMAGE_DOC = (SERVING / "own-image.md").read_text()
 SMOKE_DOC = (SERVING / "smoke-test.md").read_text()
 SMOKE = ROOT / "deploy" / "smoke.sh"
+WEB_PACKAGE = json.loads((ROOT / "web" / "package.json").read_text())
 
 SHORT_MOUNT = re.compile(
     r"^\s+- (?P<source>\$\{[^}]+\}|[^\s:\"]+)"
@@ -885,6 +887,39 @@ def test_the_toolchain_leaves_the_agent_clis_and_uv_to_the_tools_stage() -> None
     steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
     used = " ".join(f"{step.keyword} {step.arguments}" for step in steps)
     assert not [marker for marker in ("claude", "kiro", "astral-sh/uv") if marker in used]
+
+
+CHROMIUM_DEPS = re.compile(r"\bplaywright@(?P<version>\S+) install-deps chromium\b")
+
+
+def chromium_deps_versions(body: str) -> list[str]:
+    """The Playwright versions whose ``install-deps chromium`` the stage ``body`` runs."""
+    return [
+        found["version"]
+        for step in instructions(body)
+        if step.keyword == "RUN"
+        for found in CHROMIUM_DEPS.finditer(step.arguments)
+    ]
+
+
+def test_the_toolchain_installs_chromiums_libraries_from_the_playwright_the_web_app_pins() -> None:
+    body = named_stage(CONTAINERFILE, "toolchain").body
+    pinned = WEB_PACKAGE["devDependencies"]["@playwright/test"]
+    assert chromium_deps_versions(body) == [pinned]
+
+
+def test_chromiums_libraries_from_another_playwright_are_caught() -> None:
+    pinned = WEB_PACKAGE["devDependencies"]["@playwright/test"]
+    edited = CONTAINERFILE.replace(f"playwright@{pinned} ", "playwright@1.0.0 ")
+    assert edited != CONTAINERFILE
+    assert chromium_deps_versions(named_stage(edited, "toolchain").body) == ["1.0.0"]
+
+
+def test_the_toolchain_cleans_apts_lists_and_npms_cache_with_chromiums_libraries() -> None:
+    steps = instructions(named_stage(CONTAINERFILE, "toolchain").body)
+    found = [step.arguments for step in steps if CHROMIUM_DEPS.search(step.arguments)]
+    assert found
+    assert "rm -rf /var/lib/apt/lists/* /root/.npm" in found[0]
 
 
 def test_the_final_stage_adds_each_tool_only_where_the_base_has_none_of_its_own() -> None:
