@@ -177,6 +177,7 @@ test("the snapshot answering the Attach sent closes the picker, on its workspace
     session: "s2",
     sessionName: "s2",
     attaching: null,
+    starting: null,
   });
 });
 
@@ -316,6 +317,43 @@ test("a refused pick opens the session picker again, saying why", () => {
     note: "No such session",
   });
   expect(refused.place.attaching).toBeNull();
+});
+
+const STARTING_W2 = [
+  ...OPENED_W2,
+  { kind: "sessionsClosed" },
+  { kind: "startSent", workspace: "w2" },
+] as const;
+
+test("a NewSession sent awaits its session's snapshot on its workspace", () => {
+  expect(after(...STARTING_W2).place.starting).toBe("w2");
+});
+
+test("a catalog while a NewSession is awaited leaves the workspace picker closed", () => {
+  const state = after(...STARTING_W2, catalog("w1", "w2"));
+
+  expect(state.picker).toEqual({ kind: "closed" });
+  expect(state.place.starting).toBe("w2");
+});
+
+test("the snapshot answering a NewSession closes the pickers and awaits nothing", () => {
+  const state = after(...STARTING_W2, catalog("w1", "w2"), snapshot("s9"));
+
+  expect(state.picker).toEqual({ kind: "closed" });
+  expect(state.sessions).toEqual({ kind: "closed" });
+  expect(state.place).toMatchObject({ workspace: "w2", session: "s9", starting: null });
+});
+
+test("a refused NewSession opens the session picker again and awaits nothing", () => {
+  const state = after(...STARTING_W2, {
+    kind: "pickRefused",
+    workspace: "w2",
+    startup: true,
+    why: "busy",
+  });
+
+  expect(state.sessions).toMatchObject({ workspace: "w2", note: "busy" });
+  expect(state.place.starting).toBeNull();
 });
 
 test("a refusal while the session picker is open there keeps its highlight", () => {

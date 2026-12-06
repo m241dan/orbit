@@ -98,7 +98,10 @@ the session viewed isn't the workspace's active one (empty below the title for n
 `New session` shows a box for its name, focused, with a `Start` button: `enter` or `Start`
 starts the session with `NewSession(name)`, named for the date and time when the box is empty
 (`NewSession(name=None)`), first attaching to the workspace's active session if the app isn't on
-that workspace; `esc` in the box goes back to the list.
+that workspace; `esc` in the box goes back to the list. Until the new session's `Snapshot` or a
+refusal answers the `NewSession`, the app awaits it as it awaits an `Attach`: a `Catalog` meanwhile
+doesn't open the workspace picker, and that `Snapshot` puts the app on the new session with both
+pickers closed.
 
 A refused pick, or one sent while the link is down (`Not connected`), opens the picker again,
 with the refusal under the list, such as `Can't switch: the architect is answering. Press ctrl+x
@@ -130,7 +133,7 @@ The row wording, the conversation window's title and the waits are pure function
 their wording and what a pick or a new session sends are pure functions in
 `web/src/view/sessions.ts`, ported from `orbit.tui.view.sessions`, with tokens and cost worded by
 `web/src/view/usage.ts`, as `orbit.tui.view.usage` words them. Where the app is, the workspace
-it's on, the session it views and the `Attach` it awaits, is a `Place` in
+it's on, the session it views and the `Attach` or `NewSession` it awaits, is a `Place` in
 `web/src/state/place.ts`, ported from `orbit.tui.view.place`'s rules for a connected frontend:
 pure functions of the `Catalog` and each `Snapshot`. Both pickers' state, each open with its
 highlight and note or closed, and the session picker's workspace, whether it opened at startup

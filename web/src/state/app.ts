@@ -11,11 +11,13 @@ import type {
 import { keptHighlight, pickerRows, viewingOf } from "../view/sessions";
 import { withState } from "../view/workspaces";
 import {
+  isAwaiting,
   NOWHERE,
   type Place,
   placeAttaching,
   placeRefused,
   placeServed,
+  placeStarting,
   placeViewing,
 } from "./place";
 
@@ -111,6 +113,8 @@ export type AppEvent =
   | { readonly kind: "pickerNoted"; readonly note: string }
   /** The app sent `attach`. */
   | { readonly kind: "attachSent"; readonly attach: Attach }
+  /** The app sent a `NewSession` to start a session on the workspace `workspace`. */
+  | { readonly kind: "startSent"; readonly workspace: string }
   /** The user asked for the session picker of the workspace `workspace`. */
   | { readonly kind: "sessionsOpened"; readonly workspace: string }
   /** The user moved the session picker's highlight by `by` rows. */
@@ -257,7 +261,7 @@ export function sessionsOf(
 function served(state: AppState, workspaces: readonly Workspace[]): AppState {
   const place = placeServed(state.place, workspaces);
   const sessions = sessionsServed(state.sessions, workspaces);
-  const idle = place.attaching === null && sessions.kind === "closed";
+  const idle = !isAwaiting(place) && sessions.kind === "closed";
   const lost = place.workspace === null && idle && state.picker.kind === "closed";
   const picker = lost ? OPENED : state.picker;
   return {
@@ -290,11 +294,11 @@ function keptWithin<Shown extends Picker | SessionsPicker>(picker: Shown, rows: 
 
 /**
  * `state` once `snapshot` comes, for `workspace` if its envelope names one: viewing its session,
- * with the pickers closed once the snapshot answers the `Attach` it sent.
+ * with the pickers closed once the snapshot answers the `Attach` or `NewSession` it sent.
  */
 function viewing(state: AppState, snapshot: Snapshot, workspace: string | null): AppState {
   const place = placeViewing(state.place, snapshot, workspace);
-  if (state.place.attaching === null) {
+  if (!isAwaiting(state.place)) {
     return { ...state, place };
   }
   return { ...state, place, picker: CLOSED, sessions: SESSIONS_CLOSED };
@@ -433,6 +437,10 @@ const HANDLERS: Handlers = {
   pickerClosed: closePicker,
   pickerNoted: (state, { note }) => notePicker(state, note),
   attachSent: (state, { attach }) => attachSent(state, attach),
+  startSent: (state, { workspace }) => ({
+    ...state,
+    place: placeStarting(state.place, workspace),
+  }),
   sessionsOpened: (state, { workspace }) => openSessions(state, workspace),
   sessionsMoved: (state, { by }) => moveSessions(state, by),
   sessionsHighlighted: (state, { index }) => highlightSessions(state, index),

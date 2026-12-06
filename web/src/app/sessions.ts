@@ -87,20 +87,29 @@ function sendChoice(
     picking.dispatch({ kind: "pickRefused", workspace, startup, why: message });
   picking.dispatch({ kind: "sessionsClosed" });
   picking.aim({ workspace, session: attached });
-  commands.every((command) => sendOne(command, why, picking));
+  commands.every((command) => sendOne(command, workspace, why, picking));
 }
 
-/** Whether `command` was sent, `why` taking why it's refused; an `Attach` awaits its view. */
+/**
+ * Whether `command` was sent at the workspace `workspace`, `why` taking why it's refused; an
+ * `Attach` awaits its view, and a `NewSession` the view of the session it starts.
+ */
 function sendOne(
   command: Attach | ActivateSession | NewSession,
+  workspace: string,
   why: (message: string) => void,
   { desk, dispatch }: Picking,
 ): boolean {
-  if (command.type !== "attach") {
-    return desk.send(command, { why });
+  switch (command.type) {
+    case "attach":
+      dispatch({ kind: "attachSent", attach: command });
+      return desk.send(command, { why, supersedes: true });
+    case "new_session":
+      dispatch({ kind: "startSent", workspace });
+      return desk.send(command, { why });
+    default:
+      return desk.send(command, { why });
   }
-  dispatch({ kind: "attachSent", attach: command });
-  return desk.send(command, { why, supersedes: true });
 }
 
 /** The keys the session picker `shown` binds: the name box's while it's shown, else the list's. */

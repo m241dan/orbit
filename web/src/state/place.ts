@@ -13,46 +13,77 @@ interface Served {
 
 /**
  * Where the app is: on the workspace `workspace`, viewing the session `session`, named
- * `sessionName` as its `Snapshot` names it, with the `Attach` sent, `attaching`, until its
- * `Snapshot` or refusal answers it.
+ * `sessionName` as its `Snapshot` names it, with the `Attach` sent, `attaching`, and the
+ * workspace a `NewSession` sent is starting a session on, `starting`, until a `Snapshot` or a
+ * refusal answers them.
  */
 export interface Place {
   readonly workspace: string | null;
   readonly session: string | null;
   readonly sessionName: string;
   readonly attaching: Attach | null;
+  readonly starting: string | null;
 }
 
 /** On no workspace, viewing no session, as the app opens. */
-export const NOWHERE: Place = { workspace: null, session: null, sessionName: "", attaching: null };
+export const NOWHERE: Place = {
+  workspace: null,
+  session: null,
+  sessionName: "",
+  attaching: null,
+  starting: null,
+};
 
 /** `place` once `attach` is sent, awaiting its answer. */
 export function placeAttaching(place: Place, attach: Attach): Place {
   return { ...place, attaching: attach };
 }
 
-/** `place` once the `Attach` it sent is refused: where it was. */
+/** `place` once a `NewSession` is sent to start a session on the workspace `workspace`. */
+export function placeStarting(place: Place, workspace: string): Place {
+  return { ...place, starting: workspace };
+}
+
+/** `place` once the `Attach` or `NewSession` it sent is refused: where it was. */
 export function placeRefused(place: Place): Place {
-  return { ...place, attaching: null };
+  return { ...place, attaching: null, starting: null };
 }
 
 /**
  * `place` once `snapshot` comes, for `workspace` if its envelope says, else for the workspace of
- * the `Attach` sent, else the one the app is on: on that workspace, viewing its session.
+ * the `Attach` sent, else of the `NewSession` sent, else the one the app is on: on that
+ * workspace, viewing its session, awaiting nothing.
  */
 export function placeViewing(place: Place, snapshot: Snapshot, workspace: string | null): Place {
   return {
-    workspace: workspace ?? place.attaching?.workspace ?? place.workspace,
+    workspace: workspace ?? awaitedWorkspace(place) ?? place.workspace,
     session: snapshot.session.id,
     sessionName: snapshot.session.name,
     attaching: null,
+    starting: null,
   };
 }
 
-/** `place` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed. */
+/**
+ * `place` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed,
+ * still awaiting what it awaited.
+ */
 export function placeServed(place: Place, workspaces: readonly Served[]): Place {
   const listed = workspaces.some((entry) => entry.id === place.workspace);
-  return place.workspace === null || listed ? place : { ...NOWHERE, attaching: place.attaching };
+  if (place.workspace === null || listed) {
+    return place;
+  }
+  return { ...NOWHERE, attaching: place.attaching, starting: place.starting };
+}
+
+/** The workspace of the `Attach` `place` awaits, else of the `NewSession`; none if neither. */
+function awaitedWorkspace(place: Place): string | null {
+  return place.attaching?.workspace ?? place.starting;
+}
+
+/** Whether `place` awaits the answer to an `Attach` or a `NewSession` it sent. */
+export function isAwaiting(place: Place): boolean {
+  return place.attaching !== null || place.starting !== null;
 }
 
 /**

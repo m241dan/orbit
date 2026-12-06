@@ -3,10 +3,12 @@
 import type { Snapshot } from "../protocol";
 import {
   attachActive,
+  isAwaiting,
   NOWHERE,
   placeAttaching,
   placeRefused,
   placeServed,
+  placeStarting,
   placeViewing,
   viewedName,
 } from "./place";
@@ -25,7 +27,13 @@ const SERVED = [
 test("a snapshot answering the Attach sent puts the app on its workspace and session", () => {
   const place = placeViewing(placeAttaching(NOWHERE, ATTACH), snapshotOf("s2", "two"), null);
 
-  expect(place).toEqual({ workspace: "w2", session: "s2", sessionName: "two", attaching: null });
+  expect(place).toEqual({
+    workspace: "w2",
+    session: "s2",
+    sessionName: "two",
+    attaching: null,
+    starting: null,
+  });
 });
 
 test("a snapshot's envelope's workspace comes before the Attach's", () => {
@@ -44,10 +52,32 @@ test("a refused Attach leaves the app where it was", () => {
   expect(placeRefused(placeAttaching(NOWHERE, ATTACH))).toEqual(NOWHERE);
 });
 
-test("the app leaves the workspace it's on once the catalog doesn't list it", () => {
-  const on = { workspace: "w3", session: "s3", sessionName: "three", attaching: ATTACH };
+test("a snapshot answering the NewSession sent puts the app on its workspace, awaiting nothing", () => {
+  const place = placeViewing(placeStarting(NOWHERE, "w2"), snapshotOf("s9", "new"), null);
 
-  expect(placeServed(on, SERVED)).toEqual({ ...NOWHERE, attaching: ATTACH });
+  expect(place).toMatchObject({ workspace: "w2", session: "s9", starting: null });
+});
+
+test("a refused NewSession leaves the app where it was, awaiting nothing", () => {
+  expect(placeRefused(placeStarting(NOWHERE, "w2"))).toEqual(NOWHERE);
+});
+
+test("the app awaits while an Attach or a NewSession it sent is unanswered", () => {
+  expect(isAwaiting(NOWHERE)).toBe(false);
+  expect(isAwaiting(placeAttaching(NOWHERE, ATTACH))).toBe(true);
+  expect(isAwaiting(placeStarting(NOWHERE, "w2"))).toBe(true);
+});
+
+test("the app leaves the workspace it's on once the catalog doesn't list it", () => {
+  const on = {
+    workspace: "w3",
+    session: "s3",
+    sessionName: "three",
+    attaching: ATTACH,
+    starting: "w2",
+  };
+
+  expect(placeServed(on, SERVED)).toEqual({ ...NOWHERE, attaching: ATTACH, starting: "w2" });
   expect(placeServed({ ...on, workspace: "w1" }, SERVED).workspace).toBe("w1");
   expect(placeServed(NOWHERE, SERVED)).toBe(NOWHERE);
 });

@@ -785,6 +785,28 @@ test("New session asks for a name, focused, and enter starts a session so named"
   expect(sentOf(sockets, "new_session")).toEqual([{ type: "new_session", name: "auth" }]);
   expect(sentOf(sockets, "attach")).toEqual([]);
   expect(lastOf(sockets, "new_session")).toMatchObject({ workspace: "w1" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  happen(() => sockets.last.receive(sessionsCatalog(4, { active: false })));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  snapshotOf(sockets, "s9", "auth", "w1");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("auth");
+});
+
+test("a refused NewSession opens the session picker again, saying why", () => {
+  const { sockets } = picking(sessionsCatalog(2, { active: false }));
+  const box = nameBox();
+  fireEvent.change(box, { target: { value: "auth" } });
+  press({ key: "Enter" }, box);
+
+  refuse(sockets, 4, lastOf(sockets, "new_session")?.command_id, "Can't start: busy");
+  expect(screen.getByRole("alert").textContent).toBe("Can't start: busy");
+  happen(() => sockets.last.receive(sessionsCatalog(5, { active: false })));
+
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
+  expect(screen.queryByRole("dialog", { name: "Workspaces" })).toBeNull();
 });
 
 test("an empty name leaves it to the control plane, after resuming the active session", () => {

@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- [The web app's pickers](web/pickers.md): a `New session` started at startup, from a workspace with no active session, is awaited as an `Attach` is (`Place.starting`, set by the reducer's `startSent`): a `Catalog` before its `Snapshot` no longer reopens the workspace picker, the `Snapshot` closes both pickers and views the new session, and a refusal reopens the session picker saying why, awaiting nothing.
 - [The web app's pickers](web/pickers.md): when a `Catalog` or `SessionStateChanged` reorders the session picker's rows, the highlight stays on the session it was on, so `enter` no longer opens a session that moved under it; once that session is gone it stays where it was, within the sessions, and `New session` stays highlighted. The rule is `keptHighlight` in `web/src/view/sessions.ts`, ported from `orbit.tui.view.common.kept_highlight`, applied by the reducer to every event it receives.
 
 ## 2026-12-05
