@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { Spinner } from "../ui/Spinner";
 import { buildTaskRows, type TaskStatus } from "../view/tasks";
 import { App } from "./App";
 import { startLink } from "./connect";
@@ -12,6 +13,12 @@ import { startLink } from "./connect";
 vi.mock("../view/tasks", async (importActual) => {
   const actual = await importActual<typeof import("../view/tasks")>();
   return { ...actual, buildTaskRows: vi.fn(actual.buildTaskRows) };
+});
+
+// The spinner as it is, wrapped in a spy so tests can count the times a running row is drawn.
+vi.mock("../ui/Spinner", async (importActual) => {
+  const actual = await importActual<typeof import("../ui/Spinner")>();
+  return { ...actual, Spinner: vi.fn(actual.Spinner) };
 });
 
 type Socket = () => FakeSocket;
@@ -172,13 +179,15 @@ test("a failed task shows why under its row", () => {
 });
 
 test("TaskChanged updates its task's row in place, the others kept", () => {
-  const socket = viewing();
+  const socket = viewing([task("7", "Add a flag", "running"), ...TASKS.slice(1)]);
   const done = row("7");
+  const drawn = vi.mocked(Spinner).mock.calls.length;
 
   receive(socket, { type: "task_changed", task: task("12", "Fix the parser", "verifying") });
 
   expect(row("12").querySelector(".task-head")?.textContent).toBe("12. 🔍 Fix the parser  coder");
   expect(row("7")).toBe(done);
+  expect(vi.mocked(Spinner).mock.calls.length).toBe(drawn);
 });
 
 test("the subtitle under the title shows what the session spent, and adds a task's new usage", () => {
