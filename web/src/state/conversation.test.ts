@@ -127,6 +127,25 @@ test("a turn ending on a tool call brightens nothing, and one in error draws an 
   ]);
 });
 
+test("a turn's end brightens only its own turn's messages", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    said("Trying"),
+    called("Bash"),
+    finished(),
+    said("Answer", "agent-3", "t2"),
+    finished("agent-3", "t2"),
+  );
+
+  expect(texts(shown)).toEqual([
+    "assistant dim: Trying",
+    "tool: agent-3: → Bash ⊘ no result",
+    "rule: agent-3 done",
+    "assistant: Answer",
+    "rule: agent-3 done",
+  ]);
+});
+
 test("a turn's end brightens only its own agent's messages", () => {
   const shown = live(
     NO_CONVERSATION,
@@ -308,6 +327,15 @@ test("a turn starting after a finished one leaves the agent's exit a rule of its
   const shown = live(NO_CONVERSATION, finished(), started, exited);
 
   expect(texts(shown)).toEqual(["rule: agent-3 done", "error_rule: agent-3 crashed · 1s"]);
+});
+
+test("an agent killed after its second turn turns only that turn's rule stopped", () => {
+  const started = { type: "turn_started", agent_id: "agent-3", turn_id: "t2" };
+  const exited = { type: "agent_exited", agent_id: "agent-3", reason: "killed" };
+
+  const shown = live(NO_CONVERSATION, finished(), started, finished("agent-3", "t2"), exited);
+
+  expect(texts(shown)).toEqual(["rule: agent-3 done", "rule: agent-3 stopped · 1s"]);
 });
 
 test("a turn of no agent's starting draws nothing, but runs", () => {
@@ -600,6 +628,25 @@ test("an agent exiting while it waits on orbit shows no reply, muted", () => {
   expect(texts(live(NO_CONVERSATION, asking, exited))[0]).toBe(
     "tool: agent-3 → orbit complete_task Add a flag ⊘ no reply",
   );
+});
+
+test("a turn's end leaves its requests to orbit and other agents' calls running", () => {
+  const reply = { type: "agent_reply", agent_id: "agent-3", request_id: "r1", text: "ok" };
+  const output = {
+    type: "tool_call_finished",
+    agent_id: "agent-4",
+    turn_id: "t1",
+    call_id: "k1",
+    output: "out",
+  };
+
+  const shown = live(NO_CONVERSATION, asking, called("Read", "agent-4"), finished(), reply, output);
+
+  expect(texts(shown)).toEqual([
+    "request: agent-3 → orbit complete_task Add a flag ✓ ok",
+    "tool: agent-4: → Read ✓ 1 line",
+    "rule: agent-3 done",
+  ]);
 });
 
 test("a snapshot's open calls run while their agents do, and the others have no result", () => {
