@@ -1,7 +1,6 @@
 /** Which controllers' keys are live, and which comes first when two bind the same key. */
 
-import type { AppEvent, AppState } from "../state/app";
-import { findLinkNotice } from "../state/link";
+import { type AppEvent, type AppState, type Cover, findCover } from "../state/app";
 import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
 import { findShownSessions, type SessionsShown } from "./sessions";
@@ -38,17 +37,9 @@ export function listKeyLayers(
   dispatch: (event: AppEvent) => void,
   controllers: KeyControllers,
 ): Layers {
-  if (state.page !== "live" || findLinkNotice(state.link, state.asking) !== null) {
-    return [];
-  }
-  if (state.confirm !== null) {
-    return [controllers.run.confirmKeys(state)];
-  }
-  if (state.why !== null) {
-    return [controllers.tasks.keys(state)];
-  }
-  if (state.editor !== null) {
-    return [controllers.editor.keys(state)];
+  const cover = findCover(state);
+  if (cover !== null) {
+    return COVER_LAYERS[cover](state, controllers);
   }
   const app = bindAppKeys(state, dispatch);
   const shown = findShownSessions(state);
@@ -67,3 +58,13 @@ export function listKeyLayers(
     app,
   ];
 }
+
+/** The keys bound in a state under each cover, through the controllers. */
+const COVER_LAYERS: Readonly<
+  Record<Cover, (state: AppState, controllers: KeyControllers) => Layers>
+> = {
+  link: () => [],
+  confirm: (state, controllers) => [controllers.run.confirmKeys(state)],
+  why: (state, controllers) => [controllers.tasks.keys(state)],
+  editor: (state, controllers) => [controllers.editor.keys(state)],
+};

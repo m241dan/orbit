@@ -140,7 +140,8 @@ Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/k
 off the live page or while a modal asks about the link; with the session picker open, only its keys, then the app's; while a confirm shows, only its
 keys; while the modal saying why a task ended shows, only its keys, and while the
 task editor is open, only its keys; otherwise the workspace picker's,
-the detail pane's, the conversation's, the task list's, the prompt's, the tabs', moving between windows, running and stopping, then the app's. Naming a key (`nameKey`), whether
+the detail pane's, the conversation's, the task list's, the prompt's, the tabs', moving between windows, running and stopping, then the app's. What covers the page, and which cover wins, is
+`findCover` in `web/src/state/app.ts`, which the run actions also follow. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them
 on the page's `keydown`.

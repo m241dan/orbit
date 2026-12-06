@@ -5,17 +5,11 @@
  */
 
 import type { CancelTurn, ReleaseHold, ResetConversation, RunTasks } from "../protocol";
-import { type AppEvent, type AppState, findPromptSeat, isPicking } from "../state/app";
-import { findLinkNotice } from "../state/link";
+import { type AppEvent, type AppState, findPromptSeat } from "../state/app";
+import { findBoundActions, findOfferedActions, type RunAction, WORK_LANE } from "../state/running";
 import { confirmRelease, confirmReset } from "../view/confirm";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
-
-/** The lane the task run works in, which `ctrl+s` stops. */
-const WORK_LANE = "work";
-
-/** An action the keys and the toolbar take. */
-export type RunAction = "run" | "stopRun" | "stopTurn" | "reset" | "release";
 
 /**
  * An action's key, named as the TUI names it, the toolbar's `label` for its button, the
@@ -96,15 +90,15 @@ export class RunControl {
    * `ctrl+f` only while merges are held.
    */
   keys(state: AppState): Binding[] {
-    const offered = isActing(state) ? ACTION_KEYS : [];
-    return offered
-      .filter(({ action }) => action !== "release" || isHeld(state))
-      .map(({ action, key, description, whileTyping }) => ({
+    const bound = findBoundActions(state);
+    return ACTION_KEYS.filter(({ action }) => bound.has(action)).map(
+      ({ action, key, description, whileTyping }) => ({
         key,
         description,
         whileTyping,
         run: () => this.act(state, action),
-      }));
+      }),
+    );
   }
 
   /** The confirmation's keys in `state`: `y` goes ahead, `n` and `esc` cancel. */
@@ -119,20 +113,17 @@ export class RunControl {
 
   /** The actions the toolbar offers in `state`: those whose key would act. */
   offers(state: AppState): ReadonlySet<RunAction> {
-    if (!isActing(state)) {
-      return new Set();
-    }
-    return new Set(
-      ACTION_KEYS.map(({ action }) => action).filter(
-        (action) =>
-          (action !== "run" || !isWorking(state)) && (action !== "release" || isHeld(state)),
-      ),
-    );
+    return findOfferedActions(state);
   }
 
-  /** Take `action` in `state`, as its key does. */
+  /**
+   * Take `action` in `state`, as its key does: nothing unless `state` offers it, so `ctrl+r` does
+   * nothing while the task run works, as the TUI's.
+   */
   act(state: AppState, action: RunAction): void {
-    ACTS[action](this, state);
+    if (findOfferedActions(state).has(action)) {
+      ACTS[action](this, state);
+    }
   }
 
   /** Close the confirmation open in `state`, sending its command if `confirmed`. */
@@ -159,42 +150,12 @@ export class RunControl {
 
 /** What each action does in a state, through the control. */
 const ACTS: Readonly<Record<RunAction, (control: RunControl, state: AppState) => void>> = {
-  run: (control, state) => {
-    // As the TUI's, nothing while the task run already works.
-    if (!isWorking(state)) {
-      control.send({ type: "run_tasks" });
-    }
-  },
+  run: (control) => control.send({ type: "run_tasks" }),
   stopRun: (control) => control.send({ type: "cancel_turn", lane: WORK_LANE }),
   stopTurn: (control, state) =>
     control.send({ type: "cancel_turn", lane: findPromptSeat(state).lane }),
   reset: (control, state) =>
     control.ask({ kind: "confirmOpened", confirm: confirmReset(findPromptSeat(state).name) }),
-  release: (control, state) => {
-    // The control plane refuses it if the holds lifted meanwhile.
-    if (isHeld(state)) {
-      control.ask({ kind: "confirmOpened", confirm: confirmRelease(state.mergeHolds) });
-    }
-  },
+  release: (control, state) =>
+    control.ask({ kind: "confirmOpened", confirm: confirmRelease(state.mergeHolds) }),
 };
-
-/** Whether `state` views a session with no picker, modal or editor over it, so the actions act. */
-function isActing(state: AppState): boolean {
-  return state.place.session !== null && !isPicking(state) && isUncovered(state);
-}
-
-/** Whether nothing covers the page in `state`: no modal, task editor or confirmation. */
-function isUncovered(state: AppState): boolean {
-  const covers = [findLinkNotice(state.link, state.asking), state.why, state.editor, state.confirm];
-  return state.page === "live" && covers.every((cover) => cover === null);
-}
-
-/** Whether merges are held in the session `state` views. */
-function isHeld(state: AppState): boolean {
-  return state.mergeHolds.length > 0;
-}
-
-/** Whether the task run works in `state`, its lane busy. */
-function isWorking(state: AppState): boolean {
-  return state.conversation.busy[WORK_LANE] === true;
-}

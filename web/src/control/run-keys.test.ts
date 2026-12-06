@@ -3,6 +3,7 @@
 import type { MergeHold } from "../protocol";
 import { type AppEvent, type AppState, INITIAL_STATE, toWorkspace } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { findOfferedActions } from "../state/running";
 import { NO_TAB_VIEW } from "../state/tabs";
 import { openTaskEditor } from "../state/taskEditor";
 import { WORKSPACE_ROLES } from "../testing/tabs";
@@ -209,4 +210,24 @@ test("the toolbar's buttons come as Run, Stop run, Stop turn, Reset, Release hol
     "Reset alt+n",
     "Release hold ctrl+f",
   ]);
+});
+
+test.each<[string, AppState]>([
+  ["viewing a session", VIEWING],
+  ["while merges are held", { ...VIEWING, mergeHolds: HOLDS }],
+  [
+    "while the task run works",
+    { ...VIEWING, conversation: { ...VIEWING.conversation, busy: { work: true } } },
+  ],
+  ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
+  ["before a session is viewed", INITIAL_STATE],
+])("the toolbar offers what the domain offers, and a key binds for each %s", (_, state) => {
+  const { run } = control();
+  const offered = findOfferedActions(state);
+  const bound = new Set(
+    run.keys(state).map(({ key }) => TOOLBAR_KEYS.find((each) => each.key === key)?.action),
+  );
+
+  expect(run.offers(state)).toEqual(offered);
+  expect([...offered].every((action) => bound.has(action))).toBe(true);
 });

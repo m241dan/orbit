@@ -84,6 +84,7 @@ import {
   NO_CONVERSATION,
   showRefusal,
 } from "./conversation";
+import { findLinkNotice } from "./link";
 import {
   isAwaiting,
   losePlace,
@@ -546,6 +547,30 @@ export function listTabs(state: StripState): Tab[] {
 /** Whether `state` shows a picker, the workspace picker or a session picker, over the rest. */
 export function isPicking(state: AppState): boolean {
   return state.picker.kind === "open" || state.sessions.kind === "open";
+}
+
+/**
+ * What covers the whole page, the keys under it giving way: `link` off the live page or while a
+ * modal asks about the link, else the confirmation, the "why it ended" modal, or the task editor.
+ */
+export type Cover = "link" | "confirm" | "why" | "editor";
+
+/** Each cover and whether it covers the page in a state, the first that does winning. */
+const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
+  ["link", (state) => state.page !== "live" || findLinkNotice(state.link, state.asking) !== null],
+  ["confirm", (state) => state.confirm !== null],
+  ["why", (state) => state.why !== null],
+  ["editor", (state) => state.editor !== null],
+];
+
+/** What covers the page in `state`, the first of `COVERS` that does; none while nothing does. */
+export function findCover(state: AppState): Cover | null {
+  return COVERS.find(([, covers]) => covers(state))?.[0] ?? null;
+}
+
+/** Whether anything covers the page in `state`. */
+export function isCovered(state: AppState): boolean {
+  return findCover(state) !== null;
 }
 
 /** The key of the conversation's tab shown in `state`, `null` for All. */

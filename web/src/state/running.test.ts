@@ -2,6 +2,8 @@
 
 import { confirmReset } from "../view/confirm";
 import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "./app";
+import { findBoundActions, findOfferedActions, type RunAction } from "./running";
+import { openTaskEditor } from "./taskEditor";
 
 const HOLD = { set: "stress", commit: "abc", reason: "Stress failed" };
 
@@ -57,4 +59,61 @@ test("a refusal shows in the conversation as an error that's no agent's", () => 
   expect(shown.conversation.entries.map(({ text, kind, agent }) => [text, kind, agent])).toEqual([
     ["Nothing to run", "error", null],
   ]);
+});
+
+/** The app viewing s1 on w1 with nothing over it. */
+const VIEWING: AppState = { ...viewing(), link: { kind: "connected", url: "wss://cp/" } };
+
+const WORKING: AppState = {
+  ...VIEWING,
+  conversation: { ...VIEWING.conversation, busy: { work: true } },
+};
+
+test.each<[string, AppState]>([
+  ["before a session is viewed", INITIAL_STATE],
+  [
+    "with the workspace picker open",
+    { ...VIEWING, picker: { kind: "open", highlighted: 0, note: null } },
+  ],
+  ["off the live page", { ...VIEWING, page: "disconnected" }],
+  ["while asking whether to keep trying", { ...VIEWING, asking: "lost" }],
+  ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
+  ["while the why modal shows", { ...VIEWING, why: { id: "1", task: { prompt: "go" } } }],
+  [
+    "while the task editor is open",
+    { ...VIEWING, editor: openTaskEditor(1, null, null, undefined) },
+  ],
+])("no action is bound or offered %s", (_, state) => {
+  expect(findBoundActions(state).size).toBe(0);
+  expect(findOfferedActions(state).size).toBe(0);
+});
+
+test("with the session picker open, no action is offered", () => {
+  const picking = after(VIEWING, { kind: "sessionsOpened", workspace: "w1" });
+
+  expect(findOfferedActions(picking).size).toBe(0);
+});
+
+test.each<[string, AppState, RunAction[], RunAction[]]>([
+  [
+    "viewing a session",
+    VIEWING,
+    ["run", "stopRun", "stopTurn", "reset"],
+    ["run", "stopRun", "stopTurn", "reset"],
+  ],
+  [
+    "while merges are held",
+    { ...VIEWING, mergeHolds: [HOLD] },
+    ["run", "stopRun", "stopTurn", "reset", "release"],
+    ["run", "stopRun", "stopTurn", "reset", "release"],
+  ],
+  [
+    "while the task run works",
+    WORKING,
+    ["run", "stopRun", "stopTurn", "reset"],
+    ["stopRun", "stopTurn", "reset"],
+  ],
+])("%s, the actions bound and offered are the TUI's", (_, state, bound, offered) => {
+  expect([...findBoundActions(state)]).toEqual(bound);
+  expect([...findOfferedActions(state)]).toEqual(offered);
 });

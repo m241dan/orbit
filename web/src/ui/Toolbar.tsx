@@ -1,4 +1,5 @@
-import type { ActionKey, RunAction } from "../control/run-keys";
+import type { ActionKey } from "../control/run-keys";
+import type { RunAction } from "../state/running";
 
 /** The label of the toolbar above the sidebar. */
 export const TOOLBAR_LABEL = "Actions";
