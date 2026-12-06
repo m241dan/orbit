@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- [The web app's conversation](web/conversation.md): the working row is derived from the conversation's running turns and tool calls (`workingIn`), each holding when it started, in place of a `working` field a second reducer kept in step, so a Snapshot whose transcript holds an open tool call of an agent mid-turn names that call in the row rather than reading `0:00` with no call.
 - [The web app's conversation](web/conversation.md): while following the latest output, the timeline also scrolls to the bottom when the working row gains or loses a line (`workingLineCount` in `web/src/view/working.ts`), so a `turn_started` that shows the row no longer leaves the newest entry's last lines under the fold until the next entry arrives.
 - [The web app's conversation](web/conversation.md): the rule making raw HTML text is `htmlAsText` in `web/src/view/markdown.ts`, leaving only its remark plugin in `Markdown.tsx`, and whether a prompt has a collapse toggle is `isCollapsible` in `web/src/view/transcript.ts`, beside `startsCollapsed`, so both have table tests. Behaviour is unchanged.
 - [The web app's conversation](web/conversation.md): a live event, or any other re-render of the page, re-renders only the conversation's entries it changed: `EntryView` is memoised on its `entry` and `heading`, `Markdown`'s plugin lists are module constants, and `Conversation` derives its label rows once per `entries`, so an event no longer re-parses and re-highlights every entry's markdown. Rendering is unchanged.

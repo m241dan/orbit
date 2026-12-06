@@ -48,7 +48,7 @@ export function turnKey(agent: string | null, turn: string): string {
 }
 
 /** The agent a turn key names. */
-function ownerOf(key: string): string | null {
+export function ownerOf(key: string): string | null {
   return (JSON.parse(key) as [string | null, string])[0];
 }
 
@@ -59,6 +59,12 @@ export function without<Value>(
 ): Readonly<Record<string, Value>> {
   return Object.fromEntries(Object.entries(record).filter(([each]) => each !== key));
 }
+
+/**
+ * The id of a turn a Snapshot says its agent is running though its transcript holds no open
+ * turn of that agent: it's seeded, and gives way to the agent's next turn starting or finishing.
+ */
+const SEEDED_TURN = "";
 
 /** `record` without `agent`'s turns. */
 function notOf<Value>(
@@ -73,6 +79,26 @@ function secondsSince(since: number | undefined, now: number): number | null {
   return since === undefined ? null : (now - since) / 1000;
 }
 
+/** `started` without `agent`'s seeded turn. */
+function unseeded(
+  started: Readonly<Record<string, number>>,
+  agent: string | null,
+): Readonly<Record<string, number>> {
+  return without(started, turnKey(agent, SEEDED_TURN));
+}
+
+/**
+ * `turns` running only the turns of `agents`, in their order, as a Snapshot says they run at
+ * `now`: each of them without an open turn seeded with one started at `now`.
+ */
+export function turnsRunning(turns: Turns, agents: readonly string[], now: number): Turns {
+  const started = agents.flatMap((agent) => {
+    const own = Object.entries(turns.started).filter(([key]) => ownerOf(key) === agent);
+    return own.length > 0 ? own : [[turnKey(agent, SEEDED_TURN), now] as const];
+  });
+  return { ...turns, started: Object.fromEntries(started) };
+}
+
 /** `turns` with `agent` started at `now`. */
 export function agentStarted(turns: Turns, agent: string, now: number): Turns {
   return { ...turns, agentSince: { ...turns.agentSince, [agent]: now } };
@@ -83,7 +109,7 @@ export function agentStarted(turns: Turns, agent: string, now: number): Turns {
  * longer ends the agent's run.
  */
 export function turnStarted(turns: Turns, agent: string | null, turn: string, now: number): Turns {
-  const started = { ...turns.started, [turnKey(agent, turn)]: now };
+  const started = { ...unseeded(turns.started, agent), [turnKey(agent, turn)]: now };
   if (agent === null) {
     return { ...turns, started };
   }
@@ -114,7 +140,8 @@ export function turnFinished(
     answer: finalAnswer(turns.steps[key] ?? []),
     elapsed: secondsSince(turns.started[key], now),
   };
-  const left = { ...turns, steps: without(turns.steps, key), started: without(turns.started, key) };
+  const started = without(unseeded(turns.started, agent), key);
+  const left = { ...turns, steps: without(turns.steps, key), started };
   if (agent === null) {
     return [left, finished];
   }

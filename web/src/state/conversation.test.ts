@@ -6,6 +6,7 @@ import {
   conversationAfter,
   conversationOf,
   NO_CONVERSATION,
+  workingIn,
 } from "./conversation";
 
 type Payload = EventEnvelope["payload"];
@@ -344,7 +345,7 @@ test("a turn of no agent's starting draws nothing, but runs", () => {
   const shown = live(NO_CONVERSATION, started);
 
   expect(shown.entries).toEqual([]);
-  expect(shown.working).toEqual([{ agent: null, since: 0, calls: [] }]);
+  expect(workingIn(shown)).toEqual([{ agent: null, since: 0, calls: [] }]);
 });
 
 test("errors, notes and resets show as entries of their own kinds", () => {
@@ -686,10 +687,121 @@ test("a snapshot runs its agents mid-turn, and live turns and calls follow who r
     { type: "turn_finished", agent_id: "agent-3", turn_id: "t1", reason: "completed" },
   );
 
-  expect(shown.working).toEqual([{ agent: "agent-3", since: 0, calls: [] }]);
-  expect(after.working).toEqual([
+  expect(workingIn(shown)).toEqual([{ agent: "agent-3", since: 0, calls: [] }]);
+  expect(workingIn(after)).toEqual([
     { agent: "agent-4", since: 0, calls: [{ callId: "k1", summary: "Bash ls", since: 1000 }] },
   ]);
+});
+
+test("a snapshot's open tool call of an agent mid-turn shows in the working row", () => {
+  const shown = conversationOf(
+    snapshot(
+      [
+        { type: "turn_started", agent_id: "agent-3", turn_id: "t1" },
+        calling("Read", { file_path: "src/x.py" }, "agent-3"),
+      ],
+      { agents: [{ agent_id: "agent-3", role: "coder", task_id: "1" }] },
+    ),
+    5000,
+    NO_CONVERSATION,
+  );
+
+  expect(workingIn(shown)).toEqual([
+    {
+      agent: "agent-3",
+      since: 5000,
+      calls: [{ callId: "k1", summary: "Read src/x.py", since: 5000 }],
+    },
+  ]);
+});
+
+test("a snapshot runs only its agents mid-turn, whatever turns its transcript left open", () => {
+  const shown = viewed(
+    snapshot(
+      [
+        { type: "turn_started", agent_id: "agent-1", turn_id: "t1" },
+        { type: "turn_started", agent_id: "agent-9", turn_id: "t1" },
+        { type: "turn_started", agent_id: null, turn_id: "t1" },
+      ],
+      {
+        busy: { planner: false },
+        agents: [
+          { agent_id: "agent-1", role: "planner", task_id: "" },
+          { agent_id: "agent-3", role: "coder", task_id: "1" },
+        ],
+      },
+    ),
+  );
+
+  expect(workingIn(shown).map((running) => running.agent)).toEqual(["agent-3"]);
+});
+
+test("a seeded turn gives way to its agent's next turn, and ends with it", () => {
+  const shown = viewed(
+    snapshot([], { agents: [{ agent_id: "agent-3", role: "coder", task_id: "1" }] }),
+  );
+
+  const started = live(
+    shown,
+    { type: "notice", message: "hi" },
+    {
+      type: "turn_started",
+      agent_id: "agent-3",
+      turn_id: "t2",
+    },
+  );
+  const ended = live(shown, finished("agent-3", "t2"));
+
+  expect(workingIn(started)).toEqual([{ agent: "agent-3", since: 1000, calls: [] }]);
+  expect(Object.keys(started.turns.started)).toHaveLength(1);
+  expect(workingIn(ended)).toEqual([]);
+});
+
+test("a started turn runs until it finishes, or its agent exits", () => {
+  const started = { type: "turn_started", agent_id: "agent-3", turn_id: "t1" };
+  const exited = { type: "agent_exited", agent_id: "agent-3", reason: "finished" };
+
+  expect(workingIn(live(NO_CONVERSATION, started))).toEqual([
+    { agent: "agent-3", since: 0, calls: [] },
+  ]);
+  expect(workingIn(live(NO_CONVERSATION, started, finished()))).toEqual([]);
+  expect(workingIn(live(NO_CONVERSATION, started, called("Bash"), exited))).toEqual([]);
+});
+
+test("live tool calls show in the row until they finish, and a turn's end drops them", () => {
+  const started = { type: "turn_started", agent_id: "agent-3", turn_id: "t1" };
+  const running = live(NO_CONVERSATION, started, called("Bash"), called("Read", "agent-3", "k2"));
+  const done = conversationAfter(
+    running,
+    { type: "tool_call_finished", agent_id: "agent-3", turn_id: "t1", call_id: "k1", output: "" },
+    3000,
+  );
+  const restarted = live(NO_CONVERSATION, started, called("Bash"), finished(), started);
+
+  expect(workingIn(running)[0]?.calls).toEqual([
+    { callId: "k1", summary: "Bash {}", since: 1000 },
+    { callId: "k2", summary: "Read {}", since: 2000 },
+  ]);
+  expect(workingIn(done)[0]?.calls).toEqual([{ callId: "k2", summary: "Read {}", since: 2000 }]);
+  expect(workingIn(restarted)).toEqual([{ agent: "agent-3", since: 3000, calls: [] }]);
+});
+
+test("calls by an agent with no running turn stay out of the row", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    { type: "turn_started", agent_id: "agent-2", turn_id: "t1" },
+    called("Bash"),
+  );
+
+  expect(workingIn(shown)).toEqual([{ agent: "agent-2", since: 0, calls: [] }]);
+});
+
+test("a restarted turn moves to the row's end", () => {
+  const turn = (agent: string) => ({ type: "turn_started", agent_id: agent, turn_id: "t" });
+
+  const shown = live(NO_CONVERSATION, turn("agent-2"), turn("agent-3"), turn("agent-2"));
+
+  expect(workingIn(shown).map((running) => running.agent)).toEqual(["agent-3", "agent-2"]);
 });
 
 test("a turn's rule without usage is timed from its start", () => {

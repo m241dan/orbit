@@ -51,9 +51,10 @@ import {
   turnFinished as turnsAfterFinish,
   agentStarted as turnsAfterStart,
   turnStarted as turnsAfterTurnStart,
+  turnsRunning,
   without,
 } from "../view/turns";
-import { type Working, workingAfter, workingOf } from "../view/working";
+import { midTurnAgents, type StartedCall, type Working, workingOf } from "../view/working";
 
 /**
  * An entry of the conversation, under its `id`: its `text`, the `kind` it's styled as, the
@@ -71,16 +72,17 @@ export interface Entry {
   readonly spinner: number | null;
 }
 
-/** A tool call or request to orbit still running, by its agent, shown as the entry `entry`. */
-interface RunningCall {
-  readonly agent: string | null;
-  readonly call: ToolCall;
+/**
+ * A tool call or request to orbit still running, by its agent, since it started, shown as the
+ * entry `entry`.
+ */
+interface RunningCall extends StartedCall {
   readonly entry: number;
 }
 
 /**
  * The conversation: its `entries`, in order, the id the next one takes, its running `turns`,
- * the calls still running, who runs right now (`working`), the entries of the consultations
+ * the calls still running, which together say who runs right now, the entries of the consultations
  * asked and not yet answered, by number, the role of each agent, and the task list and
  * verification steps that tasks' notes name. Its `generation` counts the Snapshots that replaced
  * it whole, so a view of it starts afresh with each, its entry ids restarting at 1.
@@ -91,7 +93,6 @@ export interface Conversation {
   readonly nextId: number;
   readonly turns: Turns;
   readonly calls: Readonly<Record<string, RunningCall>>;
-  readonly working: Working;
   readonly asked: Readonly<Record<number, number>>;
   readonly roles: Readonly<Record<string, string>>;
   readonly tasks: readonly TaskState[];
@@ -105,7 +106,6 @@ export const NO_CONVERSATION: Conversation = {
   nextId: 1,
   turns: NO_TURNS,
   calls: {},
-  working: [],
   asked: {},
   roles: {},
   tasks: [],
@@ -149,11 +149,15 @@ function think(conversation: Conversation, event: AssistantMessage): Conversatio
   return append({ ...conversation, turns }, [event.text, "assistant"], agent, event.turn_id);
 }
 
-/** `conversation` with the call or request `event` starts added as its line, running. */
-function addCall(conversation: Conversation, event: ToolCallStarted | AgentRequest): Conversation {
+/** `conversation` with the call or request `event` starts at `now` added as its line, running. */
+function addCall(
+  conversation: Conversation,
+  event: ToolCallStarted | AgentRequest,
+  now: number,
+): Conversation {
   const agent = event.agent_id ?? null;
   const call = toolCallStarted(event);
-  const running = { agent, call, entry: conversation.nextId };
+  const running = { agent, call, since: now, entry: conversation.nextId };
   const calls = { ...conversation.calls, [callKey(agent, call.callId, call.kind)]: running };
   const added = append({ ...conversation, calls }, ["", "tool"], agent);
   return showCall(added, running);
@@ -168,10 +172,14 @@ function showCall(conversation: Conversation, running: RunningCall): Conversatio
   return { ...conversation, entries };
 }
 
-/** `conversation` with `event`'s tool call started, as a step of its turn. */
-function callStarted(conversation: Conversation, event: ToolCallStarted): Conversation {
+/** `conversation` with `event`'s tool call started at `now`, as a step of its turn. */
+function callStarted(
+  conversation: Conversation,
+  event: ToolCallStarted,
+  now: number,
+): Conversation {
   const turns = turnOutput(conversation.turns, event.agent_id ?? null, event.turn_id, "tool");
-  return addCall({ ...conversation, turns }, event);
+  return addCall({ ...conversation, turns }, event, now);
 }
 
 /**
@@ -435,8 +443,9 @@ function listed<Item>(items: readonly Item[] | undefined): readonly Item[] {
 /**
  * The conversation `snapshot` shows at `now`: its transcript's events, as they were shown when
  * they happened, the calls of agents no longer running shown as having no result, its tasks and
- * steps named as it lists them, its running agents' roles known, and those mid-turn running,
- * a generation after the conversation it's `replacing`.
+ * steps named as it lists them, its running agents' roles known, and only those mid-turn running
+ * turns, timed from `now` where its transcript holds none open, a generation after the
+ * conversation it's `replacing`.
  */
 export function conversationOf(
   snapshot: Snapshot,
@@ -457,20 +466,26 @@ export function conversationOf(
   );
   const running = new Set(agents.map((agent) => agent.agent_id));
   const stopped = endCallsWhere(shown, (call) => call.agent === null || !running.has(call.agent));
-  return { ...stopped, working: workingOf(snapshot, now) };
+  return { ...stopped, turns: turnsRunning(stopped.turns, midTurnAgents(snapshot), now) };
 }
 
 /**
  * `conversation` once the session it shows sent `payload` live at `now`: shown, or followed
- * where it changes the tasks and steps its notes name, with who runs following it; the very same
- * when it changes none of them.
+ * where it changes the tasks and steps its notes name; the very same when it changes none of
+ * them.
  */
 export function conversationAfter(
   conversation: Conversation,
   payload: Payload,
   now: number,
 ): Conversation {
-  const shown = made(FOLLOWS, conversation, payload, now) ?? logged(conversation, payload, now);
-  const working = workingAfter(shown.working, payload, now);
-  return working === shown.working ? shown : { ...shown, working };
+  return made(FOLLOWS, conversation, payload, now) ?? logged(conversation, payload, now);
+}
+
+/**
+ * Who runs in `conversation` right now: the agents of its running turns, oldest first, with
+ * their running tool calls.
+ */
+export function workingIn(conversation: Conversation): Working {
+  return workingOf(conversation.turns.started, Object.values(conversation.calls));
 }

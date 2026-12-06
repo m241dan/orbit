@@ -94,9 +94,13 @@ started and not yet ended, oldest turn first, such as `◜ agent-3 · Bash uv ru
 naming the planner `planner`, its latest call still running (`(+2 running)` when others run
 alongside it), how long that call has run and how long the turn has; an agent between calls shows
 just its turn's time. It shows at most three lines, then `+N more`, and takes no room while nothing
-runs. A Snapshot runs the agents it lists, the planner's only while the planner's lane is busy,
-timed from the Snapshot. Its clocks move each second; the app times turns and calls by when their
-events arrive.
+runs. The row isn't tracked apart: `workingIn` in `web/src/state/conversation.ts` derives it from
+the conversation's running turns and tool calls, each holding when it started, so it can't drift
+from the timeline, and requests to orbit stay out of it. A Snapshot runs the agents it lists, the
+planner's only while the planner's lane is busy: at the end of its transcript, those agents' open
+turns and calls keep running, so a call still open shows in the row as in the timeline, and an
+agent with no open turn there runs one timed from the Snapshot, which gives way to its next turn.
+Its clocks move each second; the app times turns and calls by when their events arrive.
 
 Every turn ends with a rule (`agent-3 done · 1m12s · ↑1.2k ↓30`), its time the usage's, else how
 long since its `TurnStarted` arrived; an agent's run ends in one rule, as the TUI's, a rule an exit

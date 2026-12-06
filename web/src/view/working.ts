@@ -3,9 +3,10 @@
  * now, and what they're doing. Times are milliseconds, as `Date.now()` gives them.
  */
 
-import type { EventEnvelope, RunningAgent, Snapshot } from "../protocol";
-import { toolCallSummary } from "./toolCalls";
+import type { RunningAgent, Snapshot } from "../protocol";
+import { type ToolCall, toolCallSummary } from "./toolCalls";
 import { PLANNER, speakerOf } from "./transcript";
+import { ownerOf } from "./turns";
 
 /** The most running agents the row shows before summing up the rest in a `+N more` line. */
 export const WORKING_LINES_SHOWN = 3;
@@ -14,7 +15,7 @@ export const WORKING_LINES_SHOWN = 3;
 const PLANNER_LANE = "planner";
 
 /** A tool call that started at `since` and hasn't finished, summed up in `summary`. */
-export interface RunningCall {
+export interface WorkingCall {
   readonly callId: string;
   readonly summary: string;
   readonly since: number;
@@ -27,75 +28,68 @@ export interface RunningCall {
 export interface WorkingAgent {
   readonly agent: string | null;
   readonly since: number;
-  readonly calls: readonly RunningCall[];
+  readonly calls: readonly WorkingCall[];
 }
 
 /** The running agents, oldest turn first. */
 export type Working = readonly WorkingAgent[];
 
-type Payload = EventEnvelope["payload"];
+/** A call or request to orbit by `agent` still running, since `since`. */
+export interface StartedCall {
+  readonly agent: string | null;
+  readonly call: ToolCall;
+  readonly since: number;
+}
 
 /** Whether `running` is mid-turn in `snapshot`: the planner's agent only while its lane is busy. */
 function isMidTurn(running: RunningAgent, snapshot: Snapshot): boolean {
   return running.role !== PLANNER || snapshot.busy?.[PLANNER_LANE] === true;
 }
 
-/** The agents `snapshot` says are mid-turn, timed from `now`. */
-export function workingOf(snapshot: Snapshot, now: number): Working {
+/** The agents `snapshot` says are mid-turn, in its order. */
+export function midTurnAgents(snapshot: Snapshot): readonly string[] {
   return (snapshot.agents ?? [])
     .filter((running) => isMidTurn(running, snapshot))
-    .map((running) => ({ agent: running.agent_id, since: now, calls: [] }));
+    .map((running) => running.agent_id);
 }
 
-/** `working` without `agent`. */
-function without(working: Working, agent: string | null): Working {
-  return working.filter((running) => running.agent !== agent);
-}
-
-/** `working` with `agent`'s calls changed by `change`, if it's running. */
-function withCalls(
-  working: Working,
-  agent: string | null,
-  change: (calls: readonly RunningCall[]) => readonly RunningCall[],
-): Working {
-  return working.map((running) =>
-    running.agent === agent ? { ...running, calls: change(running.calls) } : running,
+/** When `agent`'s latest running turn, among those `started` by turn key, started. */
+function latestStart(started: Readonly<Record<string, number>>, agent: string | null): number {
+  return Math.max(
+    ...Object.entries(started)
+      .filter(([key]) => ownerOf(key) === agent)
+      .map(([, since]) => since),
   );
 }
 
-type Tracks = {
-  readonly [Type in Payload["type"]]?: (
-    working: Working,
-    payload: Extract<Payload, { type: Type }>,
-    now: number,
-  ) => Working;
-};
+/** `agent`'s tool calls among the `calls` running, in the order they started. */
+function toolCallsOf(calls: readonly StartedCall[], agent: string | null): readonly WorkingCall[] {
+  return calls
+    .filter((running) => running.agent === agent && running.call.kind === "tool")
+    .map(({ call, since }) => ({
+      callId: call.callId,
+      summary: toolCallSummary(call.name, call.args),
+      since,
+    }));
+}
 
-// What each event that changes who runs, or which of their calls, makes of them.
-const TRACKS: Tracks = {
-  turn_started: (working, { agent_id: agent = null }, now) => [
-    ...without(working, agent),
-    { agent, since: now, calls: [] },
-  ],
-  turn_finished: (working, { agent_id: agent = null }) => without(working, agent),
-  agent_exited: (working, { agent_id: agent }) => without(working, agent),
-  tool_call_started: (working, event, now) => {
-    const summary = toolCallSummary(event.name, event.arguments);
-    const call = { callId: event.call_id, summary, since: now };
-    return withCalls(working, event.agent_id ?? null, (calls) => [...calls, call]);
-  },
-  tool_call_finished: (working, event) =>
-    withCalls(working, event.agent_id ?? null, (calls) =>
-      calls.filter((call) => call.callId !== event.call_id),
-    ),
-};
-
-/** Who runs, and which of their calls, after `payload` at `now`; the very same if it's neither. */
-export function workingAfter(working: Working, payload: Payload, now: number): Working {
-  const track = TRACKS[payload.type] as
-    | ((working: Working, payload: Payload, now: number) => Working)
-    | undefined;
-  return track === undefined ? working : track(working, payload, now);
+/**
+ * Who runs, oldest turn first: each agent with a running turn, among those `started` by turn
+ * key, timed from its latest, with its tool calls among the `calls` running. Requests to orbit
+ * don't show.
+ */
+export function workingOf(
+  started: Readonly<Record<string, number>>,
+  calls: readonly StartedCall[],
+): Working {
+  const agents = [...new Set(Object.keys(started).map(ownerOf))];
+  return agents
+    .map((agent) => ({
+      agent,
+      since: latestStart(started, agent),
+      calls: toolCallsOf(calls, agent),
+    }))
+    .toSorted((one, other) => one.since - other.since);
 }
 
 /** Who a working line names: `planner` for the planner, else the agent's id. */

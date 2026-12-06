@@ -21,6 +21,7 @@ import {
   reduce,
   sessionsOf,
 } from "../state/app";
+import { workingIn } from "../state/conversation";
 import { DISCONNECT, KEEP_TRYING, linkNotice, lostDelay, type Notice } from "../state/link";
 import { viewedName } from "../state/place";
 import { Conversation } from "../ui/Conversation";
@@ -200,7 +201,7 @@ function Window({ state, clock }: { readonly state: AppState; readonly clock: Cl
       name={viewedName(place, workspaces)}
       readOnly={readOnly}
       entries={state.conversation.entries}
-      working={state.conversation.working}
+      working={workingIn(state.conversation)}
       roles={state.conversation.roles}
       clock={clock}
     />
