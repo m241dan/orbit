@@ -12,6 +12,7 @@ import type { Binding } from "../control/bindings";
 import { CommandDesk } from "../control/desk";
 import { noteRefused, WorkspacePicking } from "../control/picker";
 import { SessionPicking, type SessionsShown, showSessions } from "../control/sessions";
+import { tabKeys } from "../control/tab-keys";
 import type { Clock } from "../link/clock";
 import {
   type AppEvent,
@@ -20,6 +21,7 @@ import {
   lostSince,
   reduce,
   sessionsOf,
+  tabsOf,
 } from "../state/app";
 import { workingIn } from "../state/conversation";
 import { DISCONNECT, KEEP_TRYING, linkNotice, lostDelay, type Notice } from "../state/link";
@@ -98,6 +100,7 @@ export function App({
       onChoose={choose}
       workspaces={workspaces}
       sessions={sessions}
+      dispatch={dispatch}
     />
   );
 }
@@ -106,7 +109,8 @@ export function App({
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
  * and the workspace picker or the session picker while one is open, picking workspaces through
  * `workspaces` and sessions through `sessions`; a row clicked or focused takes the highlight, so
- * `enter` picks the same row; the conversation's clocks read `clock`.
+ * `enter` picks the same row; the conversation's clocks read `clock`, and its tabs tell
+ * `dispatch` which the user shows.
  */
 function Live({
   state,
@@ -115,6 +119,7 @@ function Live({
   onChoose,
   workspaces,
   sessions,
+  dispatch,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
@@ -122,12 +127,13 @@ function Live({
   readonly onChoose: (choice: string) => void;
   readonly workspaces: WorkspacePicking;
   readonly sessions: SessionPicking;
+  readonly dispatch: Dispatch;
 }) {
   const picker = state.picker;
   const shown = showSessions(state);
   return (
     <Frame>
-      <Window state={state} clock={clock} />
+      <Window state={state} clock={clock} dispatch={dispatch} />
       <StatusLine link={state.link} />
       {picker.kind === "closed" ? null : (
         <WorkspacePicker
@@ -184,9 +190,17 @@ function listedRow(row: PickerRow): SessionRow {
 /**
  * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, then the conversation of the session it views,
- * its working row timed by `clock`.
+ * its working row timed by `clock`, the tab the user clicks told to `dispatch`.
  */
-function Window({ state, clock }: { readonly state: AppState; readonly clock: Clock }) {
+function Window({
+  state,
+  clock,
+  dispatch,
+}: {
+  readonly state: AppState;
+  readonly clock: Clock;
+  readonly dispatch: Dispatch;
+}) {
   if (state.serverVersion === null) {
     return <p className="status">Connecting…</p>;
   }
@@ -201,6 +215,10 @@ function Window({ state, clock }: { readonly state: AppState; readonly clock: Cl
       name={viewedName(place, workspaces)}
       readOnly={readOnly}
       entries={state.conversation.entries}
+      tabs={tabsOf(state)}
+      active={state.tabs.active}
+      thinking={state.tabs.thinking}
+      onTab={(key) => dispatch({ kind: "tabShown", key })}
       working={workingIn(state.conversation)}
       roles={state.conversation.roles}
       clock={clock}
@@ -209,8 +227,8 @@ function Window({ state, clock }: { readonly state: AppState; readonly clock: Cl
 }
 
 /**
- * The keys bound in `state`: the open picker's, through `workspaces` or `sessions`, then the
- * app's, told to `dispatch`.
+ * The keys bound in `state`: the open picker's, through `workspaces` or `sessions`, or else the
+ * conversation's, then the app's, told to `dispatch`.
  */
 function layersFor(
   state: AppState,
@@ -223,7 +241,7 @@ function layersFor(
   if (shown !== null) {
     return [sessions.keys(shown), app];
   }
-  return [workspaces.keys(state), app];
+  return [workspaces.keys(state), tabKeys(state, dispatch), app];
 }
 
 /**

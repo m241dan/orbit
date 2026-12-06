@@ -116,3 +116,13 @@ test("a session viewed read-only says so after its name", () => {
   expect(conversationTitle("old", true)).toBe("Conversation — old · read-only");
   expect(conversationTitle("", true)).toBe("Conversation");
 });
+
+test("the conversation's title names the tab shown, marks hidden thinking, then the session", () => {
+  expect(conversationTitle("auth rework", false, "coder", "hidden")).toBe(
+    "Conversation · coder · thinking hidden — auth rework",
+  );
+  expect(conversationTitle("old", true, "planner")).toBe(
+    "Conversation · planner — old · read-only",
+  );
+  expect(conversationTitle("", false, null, "hidden")).toBe("Conversation · thinking hidden");
+});

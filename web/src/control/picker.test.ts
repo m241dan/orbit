@@ -8,7 +8,7 @@ import { CommandDesk } from "./desk";
 import { noteRefused, WorkspacePicking } from "./picker";
 
 function workspace(id: string): Workspace {
-  return { id, label: id, path: null, readOnly: false, managed: false, sessions: [] };
+  return { id, label: id, path: null, readOnly: false, managed: false, sessions: [], agents: [] };
 }
 
 const OPEN: AppState = {

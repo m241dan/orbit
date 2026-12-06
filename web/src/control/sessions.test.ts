@@ -13,7 +13,15 @@ const OLD: SessionSummary = { id: "s2", name: "old" };
 const LOCKED: SessionSummary = { id: "s3", name: "theirs", locked: true };
 
 function workspace(id: string, sessions: readonly SessionSummary[]): Workspace {
-  return { id, label: id, path: null, readOnly: false, managed: false, sessions: [...sessions] };
+  return {
+    id,
+    label: id,
+    path: null,
+    readOnly: false,
+    managed: false,
+    sessions: [...sessions],
+    agents: [],
+  };
 }
 
 /** The app, elsewhere, with w1's session picker open at startup, highlighting row `highlighted`. */

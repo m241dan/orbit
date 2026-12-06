@@ -7,8 +7,24 @@ test("each workspace shows its label, its path and whether it's read-only", () =
   render(
     <WorkspaceList
       workspaces={[
-        { id: "w1", label: "one", path: "/src/one", readOnly: false, managed: false, sessions: [] },
-        { id: "w2", label: "two", path: null, readOnly: true, managed: true, sessions: [] },
+        {
+          id: "w1",
+          label: "one",
+          path: "/src/one",
+          readOnly: false,
+          managed: false,
+          sessions: [],
+          agents: [],
+        },
+        {
+          id: "w2",
+          label: "two",
+          path: null,
+          readOnly: true,
+          managed: true,
+          sessions: [],
+          agents: [],
+        },
       ]}
     />,
   );

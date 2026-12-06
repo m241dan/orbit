@@ -374,3 +374,26 @@ button:focus {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* The conversation's tabs, above its timeline: the one shown underlined in the accent colour. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font: inherit;
+  padding: 0 0 0.125rem;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--foreground);
+}

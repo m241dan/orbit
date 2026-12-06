@@ -1,11 +1,13 @@
 import type { LinkState } from "../link/state";
 import type {
+  AgentEntry,
   AgentRef,
   Attach,
   EventEnvelope,
   SessionStateChanged,
   SessionSummary,
   Snapshot,
+  TriggerEntry,
   WorkspaceEntry,
 } from "../protocol";
 import {
@@ -15,10 +17,12 @@ import {
   type Viewing,
   viewingOf,
 } from "../view/sessions";
+import { type Layout, stripOf, type Tab } from "../view/tabs";
 import { withState } from "../view/workspaces";
 import {
   type Conversation,
   conversationAfter,
+  conversationLaidOut,
   conversationOf,
   NO_CONVERSATION,
 } from "./conversation";
@@ -33,6 +37,15 @@ import {
   placeStarting,
   placeViewing,
 } from "./place";
+import {
+  cycleConversations,
+  cycleTab,
+  markOutput,
+  NO_TAB_VIEW,
+  showTab,
+  type TabView,
+  toggleThinking,
+} from "./tabs";
 
 /** A workspace the control plane serves, as the app lists it. */
 export interface Workspace {
@@ -45,6 +58,8 @@ export interface Workspace {
   /** Whether it's a clone orbit made, which purging it deletes. */
   readonly managed: boolean;
   readonly sessions: readonly SessionSummary[];
+  /** The agents of its enabled roles, whose conversational ones each have a tab. */
+  readonly agents: readonly AgentEntry[];
 }
 
 /**
@@ -93,11 +108,15 @@ export interface AppState {
   /** The control plane's version, once it welcomed the app. */
   readonly serverVersion: string | null;
   readonly workspaces: readonly Workspace[];
+  /** The triggers the `Catalog` lists, whose tabs the conversation pins. */
+  readonly triggers: readonly TriggerEntry[];
   /** The agents running, as `AgentsChanged` last listed them. */
   readonly agents: readonly AgentRef[];
   readonly place: Place;
   /** The conversation of the session viewed, as its `Snapshot` and live events show it. */
   readonly conversation: Conversation;
+  /** How the user views the conversation's tabs. */
+  readonly tabs: TabView;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -143,6 +162,14 @@ export type AppEvent =
   | { readonly kind: "sessionsBack" }
   /** The session picker closed, the user having picked. */
   | { readonly kind: "sessionsClosed" }
+  /** The user asked to show the tab keyed `key`, `null` for All. */
+  | { readonly kind: "tabShown"; readonly key: string | null }
+  /** The user asked to show the tab `by` along from the one shown. */
+  | { readonly kind: "tabCycled"; readonly by: 1 | -1 }
+  /** The user asked to show the next conversational role's tab. */
+  | { readonly kind: "conversationsCycled" }
+  /** The user asked to hide agents' thinking, or show it again. */
+  | { readonly kind: "thinkingToggled" }
   /** The user asked to name a new session. */
   | { readonly kind: "namingStarted" }
   /** The user typed `text` in the name box. */
@@ -164,9 +191,11 @@ export const INITIAL_STATE: AppState = {
   page: "live",
   serverVersion: null,
   workspaces: [],
+  triggers: [],
   agents: [],
   place: NOWHERE,
   conversation: NO_CONVERSATION,
+  tabs: NO_TAB_VIEW,
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -176,7 +205,7 @@ export const INITIAL_STATE: AppState = {
 /** `entry`, from a `Catalog`, as the app lists it. */
 export function toWorkspace(entry: WorkspaceEntry): Workspace {
   const { id, label, path = null, read_only: readOnly = false, managed = false, sessions } = entry;
-  return { id, label, path, readOnly, managed, sessions };
+  return { id, label, path, readOnly, managed, sessions, agents: entry.agents ?? [] };
 }
 
 /**
@@ -218,7 +247,8 @@ type Receivers = {
 // What each event the app acts on makes of its state; it ignores the others.
 const RECEIVERS: Receivers = {
   welcome: (state, { server_version }) => ({ ...state, serverVersion: server_version }),
-  catalog: (state, { workspaces }) => served(state, workspaces.map(toWorkspace)),
+  catalog: (state, { workspaces, triggers }) =>
+    served({ ...state, triggers }, workspaces.map(toWorkspace)),
   agents_changed: (state, { agents }) => ({ ...state, agents }),
   session_state_changed: (state, changed) => ({
     ...state,
@@ -239,7 +269,27 @@ function receive(state: AppState, envelope: EventEnvelope, at: number): AppState
     | undefined;
   return take === undefined
     ? followed(state, envelope, at)
-    : relisted(state, take(state, envelope.payload, envelope, at));
+    : laidOut(relisted(state, take(state, envelope.payload, envelope, at)));
+}
+
+/** What the conversation's pinned tabs follow in `state`: the triggers, and its workspace's roles. */
+function layoutOf(state: AppState): Layout {
+  const workspace = state.workspaces.find((entry) => entry.id === state.place.workspace);
+  return { triggers: state.triggers, agents: workspace?.agents ?? NO_AGENTS };
+}
+
+const NO_AGENTS: readonly AgentEntry[] = [];
+
+/** `state` with the conversation's tabs following the workspace it's on and the triggers. */
+function laidOut(state: AppState): AppState {
+  const conversation = conversationLaidOut(state.conversation, layoutOf(state));
+  return conversation === state.conversation ? state : { ...state, conversation };
+}
+
+/** The tabs of the conversation's strip in `state`, All first. */
+export function tabsOf(state: AppState): Tab[] {
+  const { layout, seating, busy } = state.conversation;
+  return stripOf(layout, seating, busy, state.tabs.unread);
 }
 
 /**
@@ -254,7 +304,12 @@ function followed(state: AppState, envelope: EventEnvelope, at: number): AppStat
     return state;
   }
   const conversation = conversationAfter(state.conversation, envelope.payload, at);
-  return conversation === state.conversation ? state : { ...state, conversation };
+  if (conversation === state.conversation) {
+    return state;
+  }
+  const before = state.conversation.entries;
+  const tabs = markOutput(state.tabs, envelope.payload.type, before, conversation.entries);
+  return { ...state, conversation, tabs };
 }
 
 /**
@@ -362,8 +417,9 @@ function keptWithin<Shown extends Picker | SessionsPicker>(picker: Shown, rows: 
 
 /**
  * `state` once `snapshot` comes `at`, for `workspace` if its envelope names one: viewing its
- * session, its conversation showing the snapshot's transcript, with the pickers closed once the
- * snapshot answers the `Attach` or `NewSession` it sent.
+ * session, its conversation showing the snapshot's transcript, its tabs laid out for that
+ * workspace and nothing unread, with the pickers closed once the snapshot answers the `Attach`
+ * or `NewSession` it sent.
  */
 function viewing(
   state: AppState,
@@ -372,11 +428,13 @@ function viewing(
   at: number,
 ): AppState {
   const place = placeViewing(state.place, snapshot, workspace);
-  const conversation = conversationOf(snapshot, at, state.conversation);
+  const replacing = laidOut({ ...state, place }).conversation;
+  const conversation = conversationOf(snapshot, at, replacing);
+  const tabs = { ...state.tabs, unread: [] };
   if (!isAwaiting(state.place)) {
-    return { ...state, place, conversation };
+    return { ...state, place, conversation, tabs };
   }
-  return { ...state, place, conversation, picker: CLOSED, sessions: SESSIONS_CLOSED };
+  return { ...state, place, conversation, tabs, picker: CLOSED, sessions: SESSIONS_CLOSED };
 }
 
 /** `state` with the workspace picker open, if it isn't, in place of the session picker. */
@@ -521,6 +579,13 @@ const HANDLERS: Handlers = {
   sessionsHighlighted: (state, { index }) => highlightSessions(state, index),
   sessionsBack,
   sessionsClosed: (state) => ({ ...state, sessions: SESSIONS_CLOSED }),
+  tabShown: (state, { key }) => ({ ...state, tabs: showTab(state.tabs, key) }),
+  tabCycled: (state, { by }) => ({ ...state, tabs: cycleTab(state.tabs, tabsOf(state), by) }),
+  conversationsCycled: (state) => ({
+    ...state,
+    tabs: cycleConversations(state.tabs, tabsOf(state)),
+  }),
+  thinkingToggled: (state) => ({ ...state, tabs: toggleThinking(state.tabs) }),
   namingStarted: (state) => nameSessions(state, ""),
   nameTyped: (state, { text }) => nameSessions(state, text),
   pickRefused: (state, { workspace, startup, why }) => pickRefused(state, workspace, startup, why),

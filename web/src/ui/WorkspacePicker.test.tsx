@@ -5,8 +5,16 @@ import type { Workspace } from "../state/app";
 import { WorkspacePicker } from "./WorkspacePicker";
 
 const WORKSPACES: Workspace[] = [
-  { id: "w1", label: "one", path: "/src/one", readOnly: false, managed: false, sessions: [] },
-  { id: "w2", label: "two", path: null, readOnly: true, managed: false, sessions: [] },
+  {
+    id: "w1",
+    label: "one",
+    path: "/src/one",
+    readOnly: false,
+    managed: false,
+    sessions: [],
+    agents: [],
+  },
+  { id: "w2", label: "two", path: null, readOnly: true, managed: false, sessions: [], agents: [] },
 ];
 
 function shown(onWorkspace = false, note: string | null = null) {

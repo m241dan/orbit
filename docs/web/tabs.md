@@ -1,0 +1,67 @@
+---
+type: concept
+title: The web app's conversation tabs
+description: The strip of tabs above the web app's conversation, which tab each agent's, trigger's and task's entries go under, their running and unread marks, and switching between them with clicks, tab, shift+tab and alt+t.
+covers:
+  - web/src/view/tabs.ts
+  - web/src/state/tabs.ts
+  - web/src/control/tab-keys.ts
+  - web/src/ui/TabStrip.tsx
+---
+
+# The web app's conversation tabs
+
+Above the conversation's timeline (see [The web app's conversation](conversation.md)), a strip of
+tabs narrows it, as the TUI's does (see [The conversation's tabs](../tasks/tabs.md)). The rules
+are ported from `orbit.tui.view.tabs` and `tab_strip` to `web/src/view/tabs.ts`.
+
+## The strip
+
+- **All**, showing everything.
+- A pinned tab for each built-in role, **planner**, **experimenter**, **coder** and **reviewer**,
+  but that of a role whose agents start only from triggers with a `tab` and which isn't
+  conversational, which with the shipped triggers leaves out **reviewer**.
+- One for each tab the Catalog's triggers name, in their order: with the shipped ones
+  **review**, **super-review**, **knowledge-review** and **overview**.
+- One for each other conversational role of the workspace the app is on, such as **architect**.
+- A temporary tab for each agent of any other role, such as the startup check's `checker`,
+  labelled by role and numbered (`checker`, `checker 2`), which closes when the agent exits,
+  showing All if it was shown; its entries stay under All.
+
+The pinned tabs follow the Catalog's triggers and the roles of the workspace the app is on, and are
+rebuilt when it moves to another; entries already shown stay under the tabs they went under.
+
+## Which tab an entry goes under
+
+Every entry shows under All, and under the tab its agent writes into: its trigger's tab, when the
+Catalog has one and the trigger queues the agent's role, else its role's pinned tab, else its own.
+Your prompts go under the tab of the role they're to. A task's header, verification results and
+merge notes go under its trigger's tab, if the trigger its origin names queues its role, else its
+role's, so a fix a merge pass files for the coder reads under **coder**; those of a task in a role
+with no pinned tab, or not listed, show under All only, as do notices. A consultation shows under
+its asker's tab.
+
+Whether the speaker changed is judged within the tab shown, so under All, where agents interleave,
+messages are headed more often. Agents of one role at work in the same trigger's tab at once are
+named by their role, numbered in the order they started (`bugs-reviewer`, `bugs-reviewer 2`), a
+name that heads their messages and prefixes their calls; once the first exits, the next takes the
+bare role, and each keeps the name it had for its later entries, such as its exit rule.
+
+## Marks
+
+A tab starts with `●` while one of its agents runs, a conversational role's while its lane is busy
+(the Snapshot's `busy`, then `BusyChanged`), and ends in `*` while it has output not yet seen: an
+entry a live event added or changed under it while another tab was shown, but your prompts and
+agents starting and exiting. Showing the tab clears it, and a new Snapshot clears them all.
+
+## Switching
+
+Click a tab, or press `tab` and `shift+tab` to show the next tab and the one before, wrapping
+round. `alt+t` (the TUI's `ctrl+t`, which browsers keep) shows the planner's tab, then each other
+conversational role's in turn, then the tab you were on before the planner's, or All if it has
+closed. These keys work while the conversation shows and no picker is open, and not while typing.
+Each tab keeps its own scroll position: one scrolled up stays where it was when you come back, and
+one at the bottom follows the latest output.
+
+`t` hides agents' dim messages, still thinking out loud, in every tab, and again shows them (see
+[The web app's conversation](conversation.md#thinking-and-final-answers)).

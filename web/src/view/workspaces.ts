@@ -143,16 +143,27 @@ export function withState(summary: SessionSummary, changed: SessionStateChanged)
 }
 
 /**
- * The conversation window's title, with the session's `name`, cut to fit, at its end, and
- * `read-only` after it while the session is viewed `readOnly`.
+ * The conversation window's title: the tab's `label` after it unless All is shown (`null`), a
+ * note while `thinking` is hidden, the session's `name`, cut to fit, at its end, and `read-only`
+ * after it while the session is viewed `readOnly`.
  */
-export function conversationTitle(name: string, readOnly = false): string {
+export function conversationTitle(
+  name: string,
+  readOnly = false,
+  label: string | null = null,
+  thinking: "shown" | "hidden" = "shown",
+): string {
+  const parts = [CONVERSATION_TITLE, ...(label === null ? [] : [label])];
+  const head = [...parts, ...(thinking === "hidden" ? [THINKING_HIDDEN_NOTE] : [])].join(" · ");
   if (!name) {
-    return CONVERSATION_TITLE;
+    return head;
   }
-  const title = `${CONVERSATION_TITLE} — ${cutName(name)}`;
+  const title = `${head} — ${cutName(name)}`;
   return readOnly ? `${title} · ${READ_ONLY_NOTE}` : title;
 }
+
+/** The note in the conversation window's title while agents' thinking is hidden. */
+export const THINKING_HIDDEN_NOTE = "thinking hidden";
 
 /** `name`, cut to `SESSION_NAME_WIDTH` characters, ending in `…` if it's cut. */
 function cutName(name: string): string {

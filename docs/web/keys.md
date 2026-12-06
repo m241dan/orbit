@@ -4,6 +4,7 @@ title: The web app's keys
 description: The keys the web app binds so far, its pickers' included, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
+  - web/src/control/tab-keys.ts
 ---
 
 # The web app's keys
@@ -17,6 +18,9 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 |---|---|---|
 | `alt+w` | anywhere, not while typing | Open the [workspace picker](pickers.md#the-workspace-picker) |
 | `ctrl+p` | anywhere, not while typing | Open the [session picker](pickers.md#the-session-picker) of the workspace the app is on, once it views a session |
+| `tab` / `shift+tab` | conversation, no picker open, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
+| `alt+t` | conversation, no picker open, not while typing | Show the planner's tab; again, each other conversational role's in turn, then back to the tab you were on |
+| `t` | conversation, no picker open, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
 | `enter` | workspace picker | Open the highlighted workspace's session picker |

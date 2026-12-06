@@ -1,6 +1,7 @@
 export type {
   ActivateSession,
   Activity,
+  AgentEntry,
   AgentExited,
   AgentRef,
   AgentReply,
@@ -9,6 +10,7 @@ export type {
   AgentsChanged,
   AssistantMessage,
   Attach,
+  BusyChanged,
   Catalog,
   CommandAccepted,
   CommandEnvelope,
@@ -34,6 +36,7 @@ export type {
   TaskState,
   ToolCallFinished,
   ToolCallStarted,
+  TriggerEntry,
   TurnFinished,
   Usage,
   VerificationFinished,

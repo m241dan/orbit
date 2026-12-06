@@ -17,6 +17,12 @@ const URL = "wss://cp/";
 const CONNECTED: LinkState = { kind: "connected", url: URL };
 const RECONNECTING: LinkState = { kind: "reconnecting", url: URL, since: 7 };
 const STOPPED: LinkState = { kind: "stopped", url: URL };
+const ARCHITECT = {
+  name: "architect",
+  label: "Architect",
+  conversational: true,
+  lane: "architect",
+};
 
 function after(...events: AppEvent[]): AppState {
   return events.reduce(reduce, INITIAL_STATE);
@@ -35,7 +41,15 @@ test("Welcome gives the server's version and the Catalog its workspaces", () => 
       lanes: [],
       triggers: [],
       workspaces: [
-        { id: "w1", label: "one", path: "/src/one", read_only: true, managed: true, sessions: [] },
+        {
+          id: "w1",
+          label: "one",
+          path: "/src/one",
+          read_only: true,
+          managed: true,
+          sessions: [],
+          agents: [ARCHITECT],
+        },
         { id: "w2", label: "two", sessions: [] },
       ],
     }),
@@ -44,8 +58,24 @@ test("Welcome gives the server's version and the Catalog its workspaces", () => 
 
   expect(state.serverVersion).toBe("1.0");
   expect(state.workspaces).toEqual([
-    { id: "w1", label: "one", path: "/src/one", readOnly: true, managed: true, sessions: [] },
-    { id: "w2", label: "two", path: null, readOnly: false, managed: false, sessions: [] },
+    {
+      id: "w1",
+      label: "one",
+      path: "/src/one",
+      readOnly: true,
+      managed: true,
+      sessions: [],
+      agents: [ARCHITECT],
+    },
+    {
+      id: "w2",
+      label: "two",
+      path: null,
+      readOnly: false,
+      managed: false,
+      sessions: [],
+      agents: [],
+    },
   ]);
 });
 

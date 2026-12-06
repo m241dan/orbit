@@ -23,8 +23,9 @@ covers:
 # The web app's conversation
 
 Below the conversation window's title (see [The web app's pickers](pickers.md)), the web app shows
-the session it views as one timeline, the TUI's All view (see
-[The conversation](../tui/conversation.md)); its tabs come later. Each `Snapshot` replaces it with
+the session it views as one timeline, as the TUI's does (see
+[The conversation](../tui/conversation.md)), narrowed by the tabs above it (see
+[The web app's conversation tabs](tabs.md)). Each `Snapshot` replaces it with
 the session's `transcript`, shown as it was when it happened, and the live events of the session
 viewed, on the workspace the app is on, add to it; events of any other session or workspace are
 ignored. The rules are the TUI's `ConversationFeed`'s, ported to `web/src/state/conversation.ts`,
@@ -61,8 +62,9 @@ text and is never loaded, so a message can't make the browser fetch a URL that c
 the relay's `Content-Security-Policy` also lets the page load images only from itself. Malformed markdown and empty
 messages render without error, and wide tables and long code lines scroll inside their entry.
 
-An agent's label (such as `agent-3`) is a muted row above its message, shown only when the speaker
-changes from the entry before it. The planner's messages are never headed.
+An agent's label (such as `agent-3`, or `bugs-reviewer 2` for an agent in a trigger's tab) is a
+muted row above its message, shown only when the speaker changes from the entry before it in the
+tab shown. The planner's messages are never headed.
 
 ## Tool calls and requests to orbit
 
@@ -112,6 +114,16 @@ Agents' messages show dim while their turn runs. When the turn ends, however it 
 agent being stopped or crashing, the messages after its last tool call, its final answer,
 brighten; a turn that ends on a tool call brightens nothing.
 
+`t` hides the dim messages in every tab, and again shows them; while they're hidden, a message
+that brightens at its turn's end appears.
+
+## The title
+
+The conversation window's title names the tab shown, unless it's All, then `thinking hidden`
+while thinking is hidden, and ends with the session's name, cut to 30 characters:
+`Conversation · coder · thinking hidden — auth rework`, then `· read-only` while the session is
+viewed read-only.
+
 ## Your prompts
 
 Each of your prompts starts with `❯`. One of more than 15 lines starts collapsed, as
@@ -139,10 +151,9 @@ when it is replaced, as when its turn ends and it brightens, or its label row ch
 
 - Links are real links, opening in a new tab, rather than `text (url)`.
 - You move through the conversation by scrolling with the mouse; moving between entries with keys,
-  collapsing with them, hiding thinking and the detail pane come later.
+  collapsing with them, and the detail pane come later.
 - The working row's latest call is cut to fit with an ellipsis by the browser, rather than clipped
-  to a count of terminal cells, and the row shows every running agent, as there are no tabs yet.
+  to a count of terminal cells, and the row shows every running agent, whichever tab is shown.
 - Tool call lines can't be opened in a detail pane yet.
-- An agent in a trigger's tab is labelled by its id rather than its numbered role.
 - Refused commands show where the app shows them now, under the picker's list, rather than in the
   conversation.

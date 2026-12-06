@@ -25,6 +25,18 @@ import type {
 import { progressEntry } from "../view/progress";
 import { exitRule, resetEntry, turnRuleEntry } from "../view/rules";
 import {
+  type Layout,
+  NO_LAYOUT,
+  NO_SEATING,
+  pinnedKeys,
+  type Seating,
+  seatExited,
+  seatingOf,
+  seatStarted,
+  tabKey,
+  taskTabKey,
+} from "../view/tabs";
+import {
   type CallLine,
   callLine,
   type ToolCall,
@@ -61,6 +73,7 @@ import { midTurnAgents, type StartedCall, type Working, workingOf } from "../vie
  * `agent` it's by, if any, and who it's spoken by, `speaker`. An agent's message thinking out
  * loud keeps the `turn` it's from, and is drawn dim, until it's found to be the turn's final
  * answer. A call's line turns its spinner at `spinner`, its place in the text, while it runs.
+ * It goes under the tab keyed `tab`, and All; under All alone when that's `null`.
  */
 export interface Entry {
   readonly id: number;
@@ -70,6 +83,7 @@ export interface Entry {
   readonly turn: string | null;
   readonly speaker: string | null;
   readonly spinner: number | null;
+  readonly tab: string | null;
 }
 
 /**
@@ -85,7 +99,9 @@ interface RunningCall extends StartedCall {
  * the calls still running, which together say who runs right now, the entries of the consultations
  * asked and not yet answered, by number, the role of each agent, and the task list and
  * verification steps that tasks' notes name. Its `generation` counts the Snapshots that replaced
- * it whole, so a view of it starts afresh with each, its entry ids restarting at 1.
+ * it whole, so a view of it starts afresh with each, its entry ids restarting at 1. Its tabs
+ * follow its `layout`, the agents running and where they write, its `seating`, and which lanes
+ * are `busy`.
  */
 export interface Conversation {
   readonly generation: number;
@@ -97,6 +113,9 @@ export interface Conversation {
   readonly roles: Readonly<Record<string, string>>;
   readonly tasks: readonly TaskState[];
   readonly steps: readonly StepState[];
+  readonly layout: Layout;
+  readonly seating: Seating;
+  readonly busy: Readonly<Record<string, boolean>>;
 }
 
 /** The conversation before any session is viewed. */
@@ -110,6 +129,9 @@ export const NO_CONVERSATION: Conversation = {
   roles: {},
   tasks: [],
   steps: [],
+  layout: NO_LAYOUT,
+  seating: NO_SEATING,
+  busy: {},
 };
 
 type Payload = EventEnvelope["payload"];
@@ -119,16 +141,35 @@ function callKey(agent: string | null, id: string, kind: ToolCall["kind"]): stri
   return JSON.stringify([agent, id, kind]);
 }
 
-/** `conversation` with `shown` added as an entry by `agent`, thinking in `turn` if given. */
+/**
+ * Who `agent`'s entries are spoken by in `conversation`: its numbered role in a trigger's tab,
+ * else the agent, but none for the planner's.
+ */
+function speakerIn(conversation: Conversation, agent: string | null): string | null {
+  const speaker = speakerOf(agent, conversation.roles);
+  return speaker === null ? null : (conversation.seating.names[speaker] ?? speaker);
+}
+
+/** The name labelling `agent`'s calls in `conversation`: its numbered role in a trigger's tab. */
+function nameIn(conversation: Conversation, agent: string | null): string | null {
+  return agent === null ? null : (conversation.seating.names[agent] ?? agent);
+}
+
+/**
+ * `conversation` with `shown` added as an entry by `agent`, thinking in `turn` if given, under
+ * the tab keyed `tab`, its agent's unless given.
+ */
 function append(
   conversation: Conversation,
   shown: Shown,
   agent: string | null,
   turn: string | null = null,
+  tab: string | null = tabKey(agent, conversation.seating),
 ): Conversation {
   const [text, kind] = shown;
-  const speaker = speakerOf(agent, conversation.roles);
-  const entry: Entry = { id: conversation.nextId, text, kind, agent, turn, speaker, spinner: null };
+  const speaker = speakerIn(conversation, agent);
+  const id = conversation.nextId;
+  const entry: Entry = { id, text, kind, agent, turn, speaker, spinner: null, tab };
   return {
     ...conversation,
     entries: [...conversation.entries, entry],
@@ -165,7 +206,10 @@ function addCall(
 
 /** `conversation` with the entry of `running` showing its call as it stands. */
 function showCall(conversation: Conversation, running: RunningCall): Conversation {
-  const shown = callShown(running.call, callLine(running.call, running.agent));
+  const shown = callShown(
+    running.call,
+    callLine(running.call, nameIn(conversation, running.agent)),
+  );
   const entries = conversation.entries.map((entry) =>
     entry.id === running.entry ? { ...entry, ...shown } : entry,
   );
@@ -282,7 +326,7 @@ function turnFinished(conversation: Conversation, event: TurnFinished, now: numb
     event.turn_id,
     finished.answer,
   );
-  const rule = turnRuleEntry(event, finished.elapsed, speakerOf(agent, ended.roles));
+  const rule = turnRuleEntry(event, finished.elapsed, speakerIn(ended, agent));
   return append({ ...ended, turns }, rule, agent);
 }
 
@@ -293,11 +337,13 @@ function turnFinished(conversation: Conversation, event: TurnFinished, now: numb
 function agentExited(conversation: Conversation, event: AgentExited, now: number): Conversation {
   const agent = event.agent_id;
   const [turns, exited] = turnsAfterExit(conversation.turns, event, now);
+  const ended = endCalls(conversation, agent, true);
+  const seating = seatExited(ended.seating, agent, pinnedKeys(ended.layout));
   const promoted = exited.answers.reduce(
     (shown, [turn, answer]) => promote(shown, agent, turn, answer),
-    { ...endCalls(conversation, agent, true), turns },
+    { ...ended, turns, seating },
   );
-  const speaker = speakerOf(agent, promoted.roles);
+  const speaker = speakerIn(promoted, agent);
   const rule = exitRule(event, exited.drawn, exited.elapsed, speaker);
   if (rule === null) {
     return promoted;
@@ -322,13 +368,14 @@ function replaceRule(conversation: Conversation, agent: string, shown: Shown): C
 
 /**
  * `conversation` once `event`'s agent starts at `now`: the calls and requests of any earlier
- * run under its id ended, its role known, and its start noted.
+ * run under its id ended, its role and tab known, and its start noted.
  */
 function agentStarted(conversation: Conversation, event: AgentStarted, now: number): Conversation {
   const ended = endCalls(conversation, event.agent_id, true);
   const roles = { ...ended.roles, [event.agent_id]: event.role };
   const turns = turnsAfterStart(ended.turns, event.agent_id, now);
-  return append({ ...ended, roles, turns }, activityEntry(event), event.agent_id);
+  const seating = seatStarted(ended.seating, event, pinnedKeys(ended.layout));
+  return append({ ...ended, roles, turns, seating }, activityEntry(event), event.agent_id);
 }
 
 /** `conversation` with the consultation `event` asks added, or its place in line updated. */
@@ -337,7 +384,7 @@ function consultationAsked(conversation: Conversation, event: ConsultationAsked)
   const shown = conversation.asked[event.consultation];
   if (shown === undefined) {
     const asked = { ...conversation.asked, [event.consultation]: conversation.nextId };
-    return append({ ...conversation, asked }, [text, "agent"], null);
+    return append({ ...conversation, asked }, [text, "agent"], null, null, event.asker);
   }
   const entries = conversation.entries.map((entry) =>
     entry.id === shown ? { ...entry, text } : entry,
@@ -351,7 +398,7 @@ function consultationAnswered(
   event: ConsultationAnswered,
 ): Conversation {
   const asked = without(conversation.asked, String(event.consultation));
-  return append({ ...conversation, asked }, answeredEntry(event), null);
+  return append({ ...conversation, asked }, answeredEntry(event), null, null, event.asker);
 }
 
 type Shows = {
@@ -394,12 +441,17 @@ const SHOWS: Shows = {
     append(conversation, resetEntry(event.agent), event.agent),
 };
 
-/** `conversation` with a task run's progress noted, by nobody. */
+/** `conversation` with a task run's progress noted, by nobody, under its task's tab. */
 function noteProgress(
   conversation: Conversation,
   event: Parameters<typeof progressEntry>[0],
 ): Conversation {
-  return append(conversation, progressEntry(event, conversation.tasks, conversation.steps), null);
+  const { tasks, steps, layout } = conversation;
+  const tab = taskTabKey(
+    tasks.find((each) => each.id === event.task_id),
+    layout,
+  );
+  return append(conversation, progressEntry(event, tasks, steps), null, null, tab);
 }
 
 // What each event about the state tasks' notes read makes of it, live; the log's leave it be.
@@ -410,6 +462,10 @@ const FOLLOWS: Shows = {
     tasks: conversation.tasks.map((each) => (each.id === task.id ? task : each)),
   }),
   verification_changed: (conversation, event) => ({ ...conversation, steps: event.steps }),
+  busy_changed: (conversation, event) => ({
+    ...conversation,
+    busy: { ...conversation.busy, [event.lane ?? "work"]: event.busy },
+  }),
 };
 
 /** What `table` makes of `conversation` once `payload` comes at `now`; `null` if it makes nothing. */
@@ -444,8 +500,9 @@ function listed<Item>(items: readonly Item[] | undefined): readonly Item[] {
  * The conversation `snapshot` shows at `now`: its transcript's events, as they were shown when
  * they happened, the calls of agents no longer running shown as having no result, its tasks and
  * steps named as it lists them, its running agents' roles known, and only those mid-turn running
- * turns, timed from `now` where its transcript holds none open, a generation after the
- * conversation it's `replacing`.
+ * turns, timed from `now` where its transcript holds none open, its busy lanes, a generation
+ * after the conversation it's `replacing`, laid out as that is, its running agents placed in
+ * their tabs before and after its transcript.
  */
 export function conversationOf(
   snapshot: Snapshot,
@@ -453,12 +510,17 @@ export function conversationOf(
   replacing: Conversation,
 ): Conversation {
   const agents = listed(snapshot.agents);
+  const layout = replacing.layout;
+  const pinned = pinnedKeys(layout);
   const start: Conversation = {
     ...NO_CONVERSATION,
     generation: replacing.generation + 1,
     roles: rolesOf(agents),
     tasks: listed(snapshot.tasks),
     steps: listed(snapshot.steps),
+    layout,
+    seating: seatingOf(agents, pinned, NO_SEATING),
+    busy: snapshot.busy ?? {},
   };
   const shown = listed(snapshot.transcript).reduce(
     (conversation, envelope) => logged(conversation, envelope.payload, now),
@@ -466,7 +528,21 @@ export function conversationOf(
   );
   const running = new Set(agents.map((agent) => agent.agent_id));
   const stopped = endCallsWhere(shown, (call) => call.agent === null || !running.has(call.agent));
-  return { ...stopped, turns: turnsRunning(stopped.turns, midTurnAgents(snapshot), now) };
+  return {
+    ...stopped,
+    turns: turnsRunning(stopped.turns, midTurnAgents(snapshot), now),
+    seating: seatingOf(agents, pinned, stopped.seating),
+  };
+}
+
+/**
+ * `conversation` with its tabs following `layout`; the very same when it already does. Entries
+ * already shown stay under the tabs they went under.
+ */
+export function conversationLaidOut(conversation: Conversation, layout: Layout): Conversation {
+  const shown = conversation.layout;
+  const same = shown.triggers === layout.triggers && shown.agents === layout.agents;
+  return same ? conversation : { ...conversation, layout };
 }
 
 /**

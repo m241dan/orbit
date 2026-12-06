@@ -20,7 +20,17 @@ function markdownRendered(): string[] {
 
 /** An entry of `kind` showing `text`, under `id`, with `fields` set. */
 function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry> = {}): Entry {
-  return { id, kind, text, agent: null, turn: null, speaker: null, spinner: null, ...fields };
+  return {
+    id,
+    kind,
+    text,
+    agent: null,
+    turn: null,
+    speaker: null,
+    spinner: null,
+    tab: null,
+    ...fields,
+  };
 }
 
 /** The conversation window showing `entries`. */
@@ -239,4 +249,13 @@ test("an entry replaced when its turn ends renders again, bright", () => {
     "entry entry-assistant",
     "entry entry-assistant",
   ]);
+});
+
+test("a tab clicked with nothing listening changes nothing", () => {
+  const tabs = [{ key: null, name: "All", label: "All", lane: null }];
+  render(<Conversation name="today" entries={[]} tabs={tabs} />);
+
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
+
+  expect(screen.getByRole("tab", { selected: true }).textContent).toBe("All");
 });

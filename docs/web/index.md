@@ -8,5 +8,7 @@
 - [The web app's conversation](conversation.md): the one timeline of the session viewed, how
   each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and
   final answers, your prompts, following the latest output, and where it differs from the TUI's.
+- [The web app's conversation tabs](tabs.md): the strip above the conversation, which tab each
+  entry goes under, the running and unread marks, and switching between tabs.
 - [The web app's keys](keys.md): the keys bound so far, and the `alt` keys in place of those
   browsers keep.
