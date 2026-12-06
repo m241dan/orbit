@@ -25,7 +25,7 @@ export interface TaskListActions {
 }
 
 /**
- * The task list, titled `title`, showing `rows`, then the `+ new task` row, and `note` under
+ * The task list, titled `title`, with `subtitle` under the title, if any, showing `rows`, then the `+ new task` row, and `note` under
  * them, if any, the row `highlighted` marked while it's `active`, outlined while it's `selected`,
  * more so while it's `active`. It keeps in view the highlighted row while it's active, as the
  * highlight moves, else the row of the task it `follows`, if any, as the rows change, scrolling as
@@ -34,6 +34,7 @@ export interface TaskListActions {
  */
 export const TaskList = memo(function TaskList({
   title,
+  subtitle,
   rows,
   note,
   highlighted,
@@ -43,6 +44,7 @@ export const TaskList = memo(function TaskList({
   actions,
 }: {
   readonly title: string;
+  readonly subtitle: string;
   readonly rows: readonly TaskRow[];
   readonly note: string | null;
   readonly highlighted: string | null;
@@ -83,7 +85,7 @@ export const TaskList = memo(function TaskList({
       onClick={clicked}
       onDoubleClick={doubleClicked}
     >
-      <h2 id={titleId}>{title}</h2>
+      <ListHeading id={titleId} title={title} subtitle={subtitle} />
       <ol className="task-rows" ref={list} onWheel={actions.onHold}>
         {rows.map((row) => (
           <TaskRowView
@@ -105,6 +107,24 @@ export const TaskList = memo(function TaskList({
     </section>
   );
 });
+
+/** The list's heading, `title`, its element's id `id`, with `subtitle` under it, if any. */
+function ListHeading({
+  id,
+  title,
+  subtitle,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle: string;
+}) {
+  return (
+    <>
+      <h2 id={id}>{title}</h2>
+      {subtitle ? <p className="task-subtitle">{subtitle}</p> : null}
+    </>
+  );
+}
 
 /**
  * The list's trailing row, to add a task, marked while `highlighted`: a button out of the tab

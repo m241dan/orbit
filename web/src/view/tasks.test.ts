@@ -17,6 +17,7 @@ import {
   NO_NOTES,
   type RowNotes,
   stepLane,
+  subtitleTaskList,
   tagRole,
   titleReason,
   titleTaskList,
@@ -287,6 +288,44 @@ test("the title says when the list is held and the lane it's narrowed to", () =>
   expect(titleTaskList(true, null)).toBe("Task list · held");
   expect(titleTaskList(false, "review")).toBe("Task list · review");
   expect(titleTaskList(true, "review")).toBe("Task list · held · review");
+});
+
+test("the subtitle is empty for a session that has spent nothing", () => {
+  expect(subtitleTaskList([])).toBe("");
+  expect(subtitleTaskList([task("1"), task("2", "go", { usage: { cost_usd: 0 } })])).toBe("");
+});
+
+test("the subtitle adds up the tokens and dollars the tasks spent", () => {
+  const tasks = [
+    task("1", "go", { usage: { input_tokens: 1_000, cost_usd: 0.1 } }),
+    task("2", "go", { usage: { input_tokens: 500, cost_usd: 0.2 } }),
+  ];
+
+  expect(subtitleTaskList(tasks)).toBe("session: 1.5k tok · $0.30");
+});
+
+test("the subtitle shows a cost without tokens", () => {
+  expect(subtitleTaskList([task("1", "go", { usage: { cost_usd: 2.5 } })])).toBe(
+    "session: 0 tok · $2.50",
+  );
+});
+
+test("the subtitle shows credits alone when only credits were spent", () => {
+  const tasks = [
+    task("1", "go", { usage: { credits: 0.5 } }),
+    task("2", "go", { usage: { credits: 0.12 } }),
+  ];
+
+  expect(subtitleTaskList(tasks)).toBe("session: 0.62 credits");
+});
+
+test("the subtitle shows credits beside dollars", () => {
+  const tasks = [
+    task("1", "go", { usage: { input_tokens: 1_500, cost_usd: 0.3 } }),
+    task("2", "go", { usage: { credits: 0.62 } }),
+  ];
+
+  expect(subtitleTaskList(tasks)).toBe("session: 1.5k tok · $0.30 · 0.62 credits");
 });
 
 const ROWS: [number, number][] = [

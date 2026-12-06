@@ -70,7 +70,7 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
-import { describeReason, titleReason, titleTaskList } from "../view/tasks";
+import { describeReason, subtitleTaskList, titleReason, titleTaskList } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
@@ -324,9 +324,9 @@ function Sidebar({ state, tasks }: { readonly state: AppState; readonly tasks: T
 
 /**
  * The task list of the session viewed in `state`, moved through by `tasks`, titled as it's held
- * and narrowed, following the active task while it isn't held. Its rows are built again only
- * when the parts of `state` they come from change, the conversation's tasks but not its
- * transcript.
+ * and narrowed, subtitled with what the session has spent, following the active task while it
+ * isn't held. Its rows are built again only when the parts of `state` they come from change,
+ * the conversation's tasks but not its transcript.
  */
 function TaskListBox({
   state,
@@ -350,6 +350,7 @@ function TaskListBox({
   );
   const rows = useMemo(() => listTaskRows(shown), [shown]);
   const follows = useMemo(() => findFollowedTask(shown), [shown]);
+  const subtitle = useMemo(() => subtitleTaskList(listed), [listed]);
   const latest = useRef(state);
   latest.current = state;
   const actions = useMemo<TaskListActions>(
@@ -367,6 +368,7 @@ function TaskListBox({
   return (
     <TaskList
       title={titleTaskList(held, taskList.lane)}
+      subtitle={subtitle}
       rows={rows}
       note={taskList.note}
       highlighted={taskList.highlighted}

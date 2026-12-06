@@ -606,6 +606,11 @@ button:focus {
   font-size: 1rem;
 }
 
+.task-subtitle {
+  margin-top: 0;
+  color: var(--muted);
+}
+
 .task-rows {
   position: relative;
   flex: 1;

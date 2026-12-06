@@ -120,6 +120,11 @@ function title(): string | null | undefined {
   return taskList()?.querySelector("h2")?.textContent;
 }
 
+/** The task list's subtitle, saying what the session has spent, if it shows one. */
+function subtitle(): string | null | undefined {
+  return taskList()?.querySelector(".task-subtitle")?.textContent;
+}
+
 /** Have `socket` say task 12 is done and task 51 runs, at the bottom of the list. */
 function runLast(socket: Socket): void {
   receive(socket, { type: "task_changed", task: task("12", "Fix the parser", "completed") });
@@ -174,6 +179,28 @@ test("TaskChanged updates its task's row in place, the others kept", () => {
 
   expect(row("12").querySelector(".task-head")?.textContent).toBe("12. 🔍 Fix the parser  coder");
   expect(row("7")).toBe(done);
+});
+
+test("the subtitle under the title shows what the session spent, and adds a task's new usage", () => {
+  const socket = viewing([
+    task("7", "Add a flag", "completed", { usage: { input_tokens: 1_000, cost_usd: 0.5 } }),
+    task("12", "Fix the parser", "running"),
+  ]);
+  expect(subtitle()).toBe("session: 1k tok · $0.50");
+  expect(taskList()?.querySelector("h2 + .task-subtitle")).not.toBeNull();
+
+  receive(socket, {
+    type: "task_changed",
+    task: task("12", "Fix the parser", "running", { usage: { input_tokens: 500, cost_usd: 0.25 } }),
+  });
+
+  expect(subtitle()).toBe("session: 1.5k tok · $0.75");
+});
+
+test("a session that has spent nothing shows no subtitle", () => {
+  viewing();
+
+  expect(subtitle()).toBeUndefined();
 });
 
 test("following brings the running task into view, with the row above it", () => {

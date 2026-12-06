@@ -1,6 +1,6 @@
 /** How tokens and cost read. */
 
-import { costText, isSpent, tokenText, totalTokens, usageLabel } from "./usage";
+import { addUsage, costText, isSpent, tokenText, totalTokens, usageLabel } from "./usage";
 
 test.each([
   [0, "0"],
@@ -42,4 +42,17 @@ test("a usage is spent once anything in it isn't zero", () => {
   expect(isSpent({})).toBe(false);
   expect(isSpent({ input_tokens: 0, cost_usd: 0 })).toBe(false);
   expect(isSpent({ turns: 1 })).toBe(true);
+});
+
+test("usages add up kind by kind, a kind one lacks counting as none", () => {
+  expect(addUsage({ input_tokens: 10, cost_usd: 0.5 }, { input_tokens: 5, credits: 1 })).toEqual({
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0,
+    cost_usd: 0.5,
+    credits: 1,
+    duration_ms: 0,
+    input_tokens: 15,
+    output_tokens: 0,
+    turns: 0,
+  });
 });

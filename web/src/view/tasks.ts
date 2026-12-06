@@ -1,12 +1,12 @@
 /**
  * The task list's rules, ported from `orbit.tui.view.tasks`, `orbit.tui.view.common`'s waits and
  * `orbit.tui.view.reason`: what each row says, the lanes it narrows to, the task it follows, its
- * title, and the modal saying why a task ended.
+ * title and subtitle, and the modal saying why a task ended.
  */
 
-import type { Activity, AgentEntry, Settings, TaskState } from "../protocol";
+import type { Activity, AgentEntry, Settings, TaskState, Usage } from "../protocol";
 import { describeWait } from "./sessions";
-import { isSpent, usageLabel } from "./usage";
+import { addUsage, isSpent, usageLabel } from "./usage";
 import { countNoun } from "./workspaces";
 
 /** Where a task stands, as its `TaskState` has it, pending when it says nothing. */
@@ -29,6 +29,8 @@ export const TASK_LIST_TITLE = "Task list";
 /** The task list's trailing row, to add a task. */
 export const NEW_TASK_LABEL = "+ new task";
 export const HELD_NOTE = "held";
+/** What the task list's subtitle says before what the session has spent. */
+export const SESSION_PREFIX = "session: ";
 export const USAGE_UNKNOWN = "usage unknown";
 export const WAITING_TO_MERGE = "waiting to merge";
 /** A wait for a coder, in words, where nothing more is known about it. */
@@ -350,6 +352,15 @@ export function titleTaskList(held: boolean, lane: string | null): string {
   return [TASK_LIST_TITLE, ...(held ? [HELD_NOTE] : []), ...(lane === null ? [] : [lane])].join(
     " · ",
   );
+}
+
+/**
+ * The task list's subtitle: what the session has spent, all its `tasks` together
+ * (`session: 1.2M tok · $0.84`); empty when it has spent nothing.
+ */
+export function subtitleTaskList(tasks: readonly TaskState[]): string {
+  const usage = tasks.reduce<Usage>((total, state) => addUsage(total, state.usage ?? {}), {});
+  return isSpent(usage) ? `${SESSION_PREFIX}${usageLabel(usage)}` : "";
 }
 
 /**

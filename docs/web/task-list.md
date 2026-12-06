@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, the + new task row, following the running task, holding and letting go, accepting, removing and editing tasks by key, double click or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b.
+description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, the + new task row, the session's spend in its subtitle, following the running task, holding and letting go, accepting, removing and editing tasks by key, double click or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/state/taskList.ts
@@ -9,6 +9,7 @@ covers:
   - web/src/ui/TaskList.tsx
   - web/src/ui/WhyModal.tsx
   - web/src/ui/scrolling.ts
+  - web/src/view/usage.ts
 ---
 
 # The web app's task list
@@ -39,6 +40,15 @@ ported into `web/src/view/tasks.ts`:
   `Remove` and `Edit`, each doing what `a`, `x` and `enter` do on it. One menu is open at a time.
 
 The list ends with a dim, italic `+ new task` row, as the TUI's does, which no task's row is.
+
+## What the session has spent
+
+Under the list's title, a dim subtitle says what the open session has spent, all its tasks'
+usage added up (`subtitleTaskList` in `web/src/view/tasks.ts`), worded as the TUI's border
+subtitle is (see [Spending](../tasks/spending.md#on-the-task-list)): `session: 1.2M tok · $0.84`,
+`session: 0.62 credits` for credits alone with no tokens, or `session: 1.5k tok · $0.30 · 0.62
+credits` for both. A session that has spent nothing shows no subtitle. It counts every task,
+whatever lane the list is narrowed to, and updates as a `TaskChanged` brings a task's new usage.
 
 The rows follow the session's `Snapshot`, then `TasksChanged` and `TaskChanged` (see
 [Tasks](../protocol/tasks.md)); a `TaskChanged` redraws its task's row alone. The waits come from
@@ -91,3 +101,13 @@ the new tasks (see [Tasks](../protocol/tasks.md)).
 (see [Hiding the sidebar](../tui/sidebar.md)); it doesn't work while typing, and the browser doesn't
 act on it. While it's hidden, `h`/`j`/`k`/`l` skip the task list, and hiding it while the list is
 selected selects the conversation.
+
+## Where it differs from the TUI
+
+- The session's total adds up its tasks' usage, so a turn no task's usage counts, such as a chat
+  with the planner, isn't in it, where the TUI's adds up every turn the session runs. It shows
+  under the title rather than in the list's border.
+- `a`, `x` and `enter` act on the highlighted task as the TUI's do, but a refusal of `AcceptTask`
+  or `RemoveTask` shows under the list rather than as a notification.
+- A click only highlights a row, and a double click edits its task, where a click on the TUI's
+  active list edits it; each row's `⋯` menu is the web app's own, for the mouse.

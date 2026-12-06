@@ -66,6 +66,25 @@ export function usageLabel(usage: Usage): string {
   return `${tokenText(tokens)} tok · ${costText(usage) || NO_COST}`;
 }
 
+/** The kinds of usage, each counted. */
+const USAGE_KINDS: readonly (keyof Usage)[] = [
+  "cache_creation_input_tokens",
+  "cache_read_input_tokens",
+  "cost_usd",
+  "credits",
+  "duration_ms",
+  "input_tokens",
+  "output_tokens",
+  "turns",
+];
+
+/** What `usage` and `more` add up to, kind by kind, a kind either lacks counting as none. */
+export function addUsage(usage: Usage, more: Usage): Required<Usage> {
+  return Object.fromEntries(
+    USAGE_KINDS.map((kind) => [kind, (usage[kind] ?? 0) + (more[kind] ?? 0)]),
+  ) as Required<Usage>;
+}
+
 /** Whether `usage` has anything in it: tokens, cost, credits, turns or time taken. */
 export function isSpent(usage: Usage): boolean {
   return Object.values(usage).some((value) => value !== 0);
