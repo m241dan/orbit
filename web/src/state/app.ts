@@ -7,7 +7,10 @@ import type {
   HistoryPage,
   SessionStateChanged,
   SessionSummary,
+  Settings,
+  SettingsChanged,
   Snapshot,
+  TaskSpec,
   TaskState,
   TriggerEntry,
   WorkspaceEntry,
@@ -26,6 +29,7 @@ import {
   NO_BROWSING,
   toggleEntry,
 } from "../view/browsing";
+import { findEditRefusal } from "../view/edits";
 import {
   askEarlier,
   NO_PAGING,
@@ -62,6 +66,7 @@ import {
   type TaskRow,
 } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
+import { PLANNER } from "../view/transcript";
 import type { Sidebar, WindowName } from "../view/windows";
 import { withState } from "../view/workspaces";
 import {
@@ -94,6 +99,17 @@ import {
   toggleThinking,
 } from "./tabs";
 import {
+  decideSave,
+  openTaskEditor,
+  pickEditorRole,
+  pickEditorSetting,
+  type Saving,
+  type SettingPick,
+  type TaskEditor,
+  type TextField,
+  typeInEditor,
+} from "./taskEditor";
+import {
   clickTask,
   enterTaskList,
   escapeTaskList,
@@ -102,6 +118,7 @@ import {
   moveTaskHighlight,
   NO_TASK_LIST,
   narrowTaskList,
+  noteTaskList,
   type TaskList,
 } from "./taskList";
 
@@ -208,6 +225,16 @@ export interface AppState {
   readonly why: TaskState | null;
   /** The ids of the session viewed's tasks whose verified work waits for merges to lift. */
   readonly waitingToMerge: readonly string[];
+  /** The task editor, while it's open. */
+  readonly editor: TaskEditor | null;
+  /** How many task editors have been opened, so each opening is told apart. */
+  readonly openings: number;
+  /** The settings of each conversational role of the session viewed, as last reported, by role. */
+  readonly roleSettings: Readonly<Record<string, Settings>>;
+  /** The models the session's runtime takes, as last reported, which the editor offers. */
+  readonly modelChoices: readonly string[];
+  /** The id each of the model choices resolves to, by alias. */
+  readonly modelIds: Readonly<Record<string, string>>;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -295,6 +322,22 @@ export type AppEvent =
   | { readonly kind: "whyOpened" }
   /** The user closed the modal saying why a task ended. */
   | { readonly kind: "whyClosed" }
+  /** The task list says `note` under it, such as why removing a task was refused; nothing for `null`. */
+  | { readonly kind: "taskListNoted"; readonly note: string | null }
+  /** The user asked to edit the task `taskId`, or to add one for `null`. */
+  | { readonly kind: "editorOpened"; readonly taskId: string | null }
+  /** The user typed in the task editor's `field`, which now holds `text`. */
+  | { readonly kind: "editorTyped"; readonly field: TextField; readonly text: string }
+  /** The user picked the role `role` in the task editor. */
+  | { readonly kind: "editorRolePicked"; readonly role: string }
+  /** The user picked a setting in the task editor. */
+  | { readonly kind: "editorSettingPicked"; readonly pick: SettingPick }
+  /** The task editor `opening` says `note`, such as why saving it was refused; nothing for `null`. */
+  | { readonly kind: "editorNoted"; readonly opening: number; readonly note: string | null }
+  /** What the task editor `opening` saved was accepted. */
+  | { readonly kind: "editorSaved"; readonly opening: number }
+  /** The user closed the task editor without saving. */
+  | { readonly kind: "editorClosed" }
   /** The user pressed `enter` on the conversation. */
   | { readonly kind: "conversationEntered" }
   /** The user pressed `esc` on the conversation. */
@@ -344,6 +387,11 @@ export const INITIAL_STATE: AppState = {
   taskList: NO_TASK_LIST,
   why: null,
   waitingToMerge: [],
+  editor: null,
+  openings: 0,
+  roleSettings: {},
+  modelChoices: [],
+  modelIds: {},
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -407,6 +455,8 @@ const RECEIVERS: Receivers = {
         ? (changed.waiting_to_merge ?? [])
         : state.waitingToMerge,
   }),
+  settings_changed: (state, changed, envelope) =>
+    isOurs(state, envelope) ? followSettings(state, changed) : state,
   snapshot: (state, snapshot, envelope, at) =>
     viewing(state, snapshot, envelope.workspace ?? null, at),
   history_page: (state, page, _envelope, at) => showPage(state, page, at),
@@ -677,18 +727,34 @@ function toggleThinkingShown(state: AppState): AppState {
   return { ...state, tabs, browsing };
 }
 
+/** Whether `envelope` is an event of the session `state` views, on the workspace it's on. */
+function isOurs(state: AppState, envelope: EventEnvelope): boolean {
+  const { workspace, session } = state.place;
+  return session !== null && envelope.session === session && envelope.workspace === workspace;
+}
+
 /**
  * `state` with its conversation, and who answers in each lane, following `envelope`, received
  * `at`, if it's an event of the session viewed, on the workspace the app is on; the very same
  * otherwise, or when neither changes.
  */
 function followEvent(state: AppState, envelope: EventEnvelope, at: number): AppState {
-  const { workspace, session } = state.place;
-  const ours = session !== null && envelope.session === session;
-  if (!ours || envelope.workspace !== workspace) {
+  if (!isOurs(state, envelope)) {
     return state;
   }
   return followAnswering(followInConversation(state, envelope, at), envelope.payload);
+}
+
+/** `state` with a conversational role's settings, and the model choices, as `changed` says. */
+function followSettings(state: AppState, changed: SettingsChanged): AppState {
+  const { role = PLANNER, settings, model_choices: modelChoices = [] } = changed;
+  const { model_ids: modelIds = {} } = changed;
+  return {
+    ...state,
+    roleSettings: { ...state.roleSettings, [role]: settings },
+    modelChoices,
+    modelIds,
+  };
 }
 
 /** `state` with who answers in each of its conversational roles' lanes following `payload`. */
@@ -850,6 +916,10 @@ function viewing(
     taskList: NO_TASK_LIST,
     why: null,
     waitingToMerge: snapshot.waiting_to_merge ?? [],
+    editor: null,
+    roleSettings: { ...snapshot.role_settings, [PLANNER]: snapshot.settings },
+    modelChoices: snapshot.model_choices,
+    modelIds: snapshot.model_ids ?? {},
   };
   if (!isAwaiting(state.place)) {
     return { ...state, ...shown };
@@ -1062,6 +1132,67 @@ function openWhy(state: AppState): AppState {
   return task?.reason ? { ...state, why: task } : state;
 }
 
+/**
+ * The settings a new task in `state` starts from: those of the conversational role the prompt
+ * talks to, else the planner's, if any were reported.
+ */
+function findNewTaskSettings(state: AppState): Settings | undefined {
+  return state.roleSettings[findPromptSeat(state).name] ?? state.roleSettings[PLANNER];
+}
+
+/**
+ * `state` with the task editor open on the task `taskId`, or a new one for `null`, its note under
+ * the task list cleared; or the task list saying why the task can't be edited, as the backend
+ * would refuse it; the very same for a task not listed.
+ */
+function openEditor(state: AppState, taskId: string | null): AppState {
+  if (taskId === null) {
+    return showEditor(state, null, null);
+  }
+  const current = state.conversation.tasks.find((each) => each.id === taskId);
+  if (current === undefined) {
+    return state;
+  }
+  const refusal = findEditRefusal(current);
+  if (refusal !== null) {
+    return { ...state, taskList: noteTaskList(state.taskList, refusal.message) };
+  }
+  return showEditor(state, taskId, current.task);
+}
+
+/**
+ * `state` with a new editor open on `task`, the task `taskId`, or a new task for `null`, its note
+ * under the task list cleared.
+ */
+function showEditor(state: AppState, taskId: string | null, task: TaskSpec | null): AppState {
+  const openings = state.openings + 1;
+  const editor = openTaskEditor(openings, taskId, task, findNewTaskSettings(state));
+  return { ...state, editor, openings, taskList: noteTaskList(state.taskList, null) };
+}
+
+/** `state` with `edit` making its task editor, if it's open, and if `opening` is its, when given. */
+function editEditor(
+  state: AppState,
+  edit: (editor: TaskEditor) => TaskEditor | null,
+  opening: number | null = null,
+): AppState {
+  const editor = state.editor;
+  if (editor === null || (opening !== null && editor.opening !== opening)) {
+    return state;
+  }
+  return { ...state, editor: edit(editor) };
+}
+
+/** The agents of the enabled roles of the workspace the app is on in `state`, whose roles tasks take. */
+export function listWorkspaceAgents(state: AppState): readonly AgentEntry[] {
+  return computeLayout(state).agents;
+}
+
+/** What saving the task editor in `state` does; nothing while it's closed. */
+export function decideEditorSave(state: AppState): Saving | null {
+  return state.editor === null ? null : decideSave(state.editor, state.conversation.tasks);
+}
+
 type Handlers = {
   readonly [Kind in AppEvent["kind"]]: (
     state: AppState,
@@ -1113,6 +1244,18 @@ const HANDLERS: Handlers = {
   laneCycled: cycleLane,
   whyOpened: openWhy,
   whyClosed: (state) => ({ ...state, why: null }),
+  taskListNoted: (state, { note }) => ({ ...state, taskList: noteTaskList(state.taskList, note) }),
+  editorOpened: (state, { taskId }) => openEditor(state, taskId),
+  editorTyped: (state, { field, text }) =>
+    editEditor(state, (editor) => typeInEditor(editor, field, text)),
+  editorRolePicked: (state, { role }) =>
+    editEditor(state, (editor) => pickEditorRole(editor, listWorkspaceAgents(state), role)),
+  editorSettingPicked: (state, { pick }) =>
+    editEditor(state, (editor) => pickEditorSetting(editor, pick)),
+  editorNoted: (state, { opening, note }) =>
+    editEditor(state, (editor) => ({ ...editor, note }), opening),
+  editorSaved: (state, { opening }) => editEditor(state, () => null, opening),
+  editorClosed: (state) => ({ ...state, editor: null }),
   conversationEntered: enterConversation,
   conversationEscaped: escapeConversation,
   markMoved: (state, { by }) =>

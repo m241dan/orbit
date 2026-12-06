@@ -4,6 +4,7 @@ import type { TaskState } from "../protocol";
 import type { TaskStatus } from "../view/tasks";
 import type { AppEvent, AppState } from "./app";
 import { findRowContext, INITIAL_STATE, listShownTasks, listTaskRows, reduce } from "./app";
+import { NEW_TASK_ROW } from "./taskList";
 
 const AGENTS = [
   { name: "planner", label: "Planner", conversational: true, lane: "planner" },
@@ -142,8 +143,9 @@ test("enter activates and holds the list on the running task; j moves, esc leave
     focus: "active",
     highlighted: "12",
     lane: null,
+    note: null,
   });
-  const moved = after(entered, DOWN, DOWN, DOWN, UP);
+  const moved = after(entered, DOWN, DOWN, DOWN, DOWN, UP, UP);
   expect(moved.taskList.highlighted).toBe("13");
   const left = after(moved, "taskListEscaped");
   expect(left.taskList).toMatchObject({ following: "held", focus: "left", highlighted: "13" });
@@ -160,7 +162,22 @@ test("enter with nothing running keeps the highlight where it was, else takes th
   expect(first.taskList.highlighted).toBe("1");
   const kept = after(first, DOWN, "taskListEscaped", "taskListEntered");
   expect(kept.taskList.highlighted).toBe("2");
-  expect(after(viewing([]), SELECT_TASKS, "taskListEntered", DOWN).taskList.highlighted).toBeNull();
+  const empty = after(viewing([]), SELECT_TASKS, "taskListEntered");
+  expect(empty.taskList.highlighted).toBe(NEW_TASK_ROW);
+  expect(after(empty, DOWN).taskList.highlighted).toBe(NEW_TASK_ROW);
+});
+
+test("moving with nothing highlighted highlights the first row", () => {
+  expect(after(viewing(), DOWN).taskList.highlighted).toBe("7");
+});
+
+test("the highlight moves past the last task onto the + new task row, and stops there", () => {
+  const last = after(viewing(), { kind: "taskClicked", id: "40" }, DOWN);
+  expect(last.taskList.highlighted).toBe(NEW_TASK_ROW);
+  expect(after(last, DOWN).taskList.highlighted).toBe(NEW_TASK_ROW);
+  expect(after(last, UP).taskList.highlighted).toBe("40");
+  const kept = after(last, "taskListEscaped", "taskListEntered");
+  expect(kept.taskList.highlighted).toBe("12");
 });
 
 test("a click on a row selects the list and holds it, highlighted there", () => {
@@ -214,6 +231,7 @@ test("a new Snapshot follows again, all lanes shown, nothing held or explained",
     focus: "left",
     highlighted: null,
     lane: null,
+    note: null,
   });
   expect([again.why, again.conversation.tasks, again.waitingToMerge]).toEqual([null, [], []]);
 });

@@ -1,7 +1,8 @@
 /**
  * A scripted control plane, standing in for `orbit web` and the orbit behind it: it serves the
  * page's `/config.json` and answers its WebSocket as the protocol says, recording every command
- * the page sends, so a journey can push events, refuse commands and drop the connection.
+ * the page sends, so a journey can push events, refuse commands and drop the connection. It
+ * accepts the commands that change the task list, leaving the journey to push the tasks.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
@@ -80,6 +81,10 @@ export class ControlPlane {
     send_message: (envelope) => this.#messaged(commandOf(envelope, "send_message")),
     watch: (envelope) => this.#watched(commandOf(envelope, "watch")),
     history: (envelope) => this.#paged(commandOf(envelope, "history")),
+    add_task: (envelope) => this.#accepted(envelope),
+    edit_task: (envelope) => this.#accepted(envelope),
+    accept_task: (envelope) => this.#accepted(envelope),
+    remove_task: (envelope) => this.#accepted(envelope),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;

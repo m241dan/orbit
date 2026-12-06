@@ -1,0 +1,71 @@
+---
+type: concept
+title: The web app's task editor
+description: The web app's modal for adding and editing a task, its seven fields, the defaults a new task and a picked role bring, its keys, and how saving sends AddTask or EditTask and shows a refusal.
+covers:
+  - web/src/view/taskEditor.ts
+  - web/src/view/edits.ts
+  - web/src/state/taskEditor.ts
+  - web/src/control/task-editor.ts
+  - web/src/ui/TaskEditor.tsx
+---
+
+# The web app's task editor
+
+The web app adds and edits tasks in a modal, as the TUI does (see
+[The task editor](../tasks/task-editor.md)), its rules ported into `web/src/view/taskEditor.ts`
+and `web/src/state/taskEditor.ts`. `enter` on the [task list](task-list.md)'s `+ new task` row, a
+double click on it, opens it on a new task, titled `New task`; on a task, or from its row's menu,
+on that task, titled `Edit task`.
+
+## Fields
+
+The seven fields, one under another:
+
+- **Title**: the prompt's first line, which takes the focus when the editor opens.
+- **Prompt**: the rest of it, in a box where `enter` adds a line.
+- **Role**: the roles of the workspace's `Catalog` entry that take tasks (those that aren't
+  conversational), each shown with its lane (`Coder · work`) and `personal` for a personal role;
+  a task's role that isn't one of them shows by its name after them.
+- **Skills**: comma-separated names (`python, application`), read on save trimmed, each once.
+- **Model**: `default`, then the models the session's runtime takes, as the `Snapshot` and
+  `SettingsChanged` list them, each with the id it resolves to muted beside it
+  (`opus  claude-opus-5-5`); a task's model that isn't one of them shows after them.
+- **Tool access**: the workspace level (`none: orbit's tools only` … `shell: also run commands`),
+  and a `Web access` checkbox beside it.
+- **Effort**: `unset`, `low`, `medium`, `high`, `xhigh` or `max`.
+
+Role, model, tool access and effort are pickers: radio buttons, of which the task's is checked.
+
+## Defaults
+
+A new task takes the `coder` role, an empty title, prompt and skills, and the model, workspace
+level and web access of the conversational role whose tab is shown, else the planner's, as the
+session last reported them, with effort unset. Picking a role sets the model, workspace level, web
+access and effort to that role's defaults, as the `Catalog` lists them for the workspace, except
+those picked in this edit, which keep their own (a web access ticked or unticked counts as picked
+too). Editing a task starts from its prompt, role, skills and settings.
+
+## Keys
+
+`tab` and `shift+tab` move between the fields, wrapping round from `Save` to the title, and the
+arrow keys pick within a picker. `enter` saves, but in the prompt, where it adds a line, and on a
+button, which it presses; `ctrl+s` saves from anywhere, as the TUI's does, and `esc` or `Cancel`
+closes the editor without sending anything. While it's open only its keys are bound, and the
+footer lists `ctrl+s Save` and `esc Cancel`.
+
+## Saving
+
+Saving a task without a title says `A task needs a title.` in the editor and sends nothing, where
+the TUI does nothing. A task that can't be edited, as the backend would refuse it, sends nothing
+either: `web/src/view/edits.ts` mirrors `orbit.protocol.edits`, so a running or verifying task
+reads `Task '12' can't be edited while it runs.` and a review orbit queued `Reviews can't be
+edited; remove it instead.` `enter` on such a task opens no editor and says why under the task
+list, and a task that starts running while its editor is open is refused on save, in the editor.
+
+Otherwise saving sends `AddTask`, or `EditTask` for the task edited (see
+[Tasks](../protocol/tasks.md)), and the editor stays open until the control plane answers: it
+closes once the command is accepted, and on a refusal stays open with the reason under its
+fields, such as a model the role's runtime doesn't take or a skill that isn't one, to fix and save
+again, the fields picked still counting as picked. The task list changes when the control plane
+sends the new list. A new `Snapshot` closes the editor.

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, following the running task, holding and letting go, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b.
+description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, the + new task row, following the running task, holding and letting go, accepting, removing and editing tasks by key, double click or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b.
 covers:
   - web/src/view/tasks.ts
   - web/src/state/taskList.ts
@@ -35,6 +35,10 @@ ported into `web/src/view/tasks.ts`:
   ones), and `waiting to merge` while merges are held and its verified work waits for them.
 - Under a task that failed, gave up or stopped, why, in red (`↳ Unit tests failed`), cut to the
   list's width with an ellipsis.
+- At its right, a `⋯` button opening the row's menu, for the mouse: `Accept` (only on a draft),
+  `Remove` and `Edit`, each doing what `a`, `x` and `enter` do on it. One menu is open at a time.
+
+The list ends with a dim, italic `+ new task` row, as the TUI's does, which no task's row is.
 
 The rows follow the session's `Snapshot`, then `TasksChanged` and `TaskChanged` (see
 [Tasks](../protocol/tasks.md)); a `TaskChanged` redraws its task's row alone. The waits come from
@@ -52,8 +56,9 @@ the list still held, its title reading `Task list · held`. A held list doesn't 
 however the tasks change. `esc` again, with nothing active, lets go: the list follows again,
 scrolling to the active task at once. Scrolling the list with the mouse wheel holds it too, and
 clicking a row selects the list, activates and holds it, and highlights that row; a double click
-does nothing yet. A new `Snapshot` follows again, with all the lanes shown
-(`web/src/state/taskList.ts`).
+then edits its task, or adds one on the `+ new task` row. The highlight moves onto the
+`+ new task` row after the last task, and starts there on a list with no tasks. A new `Snapshot`
+follows again, with all the lanes shown (`web/src/state/taskList.ts`).
 
 ## On the active list
 
@@ -64,7 +69,18 @@ does nothing yet. A new `Snapshot` follows again, with all the lanes shown
 - `L` narrows the list to each lane its tasks run in, in the order the catalog lists the roles,
   then shows them all again, the title naming the lane: `Task list · review`, or
   `Task list · held · review`.
-- `a`, `x` and editing a task come later and do nothing yet.
+- `enter` opens the [task editor](task-editor.md) on the highlighted task, or on a new task on the
+  `+ new task` row. On a running or verifying task, or a review orbit queued, it opens nothing and
+  says why under the list, as the backend would refuse it (`Task '12' can't be edited while it
+  runs.`).
+- `a` accepts the highlighted task, sending `AcceptTask`, if it's a draft, and does nothing
+  otherwise.
+- `x` removes the highlighted task, sending `RemoveTask`; the TUI asks no confirmation, and
+  neither does the web app.
+
+A refusal of `AcceptTask` or `RemoveTask` shows its reason under the list, where the TUI shows it
+as a notification, until the next of these keys. The list changes when the control plane sends
+the new tasks (see [Tasks](../protocol/tasks.md)).
 
 ## Hiding the sidebar
 

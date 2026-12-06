@@ -35,6 +35,7 @@ function noted(notes: Partial<RowNotes>): RowNotes {
 test("a task's row is headed by its id, its status icon, title and role", () => {
   expect(buildTaskRow(task("7", "Add a flag\n\nmore", { status: "completed" }))).toEqual({
     id: "7",
+    acceptable: false,
     fix: false,
     head: "7.",
     running: false,
@@ -44,6 +45,10 @@ test("a task's row is headed by its id, its status icon, title and role", () => 
     details: "default · read + web",
     reason: null,
   });
+});
+
+test("only a draft's row can be accepted", () => {
+  expect(buildTaskRow(task("12", "go", { status: "draft" })).acceptable).toBe(true);
 });
 
 test("a fix task shows its own bare id, indented under the task it fixes", () => {

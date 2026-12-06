@@ -16,8 +16,13 @@
 - [The web app's prompt](prompt.md): the box at the bottom, whom it talks to, its title and
   placeholder, how it takes text, sending with `enter`, and what happens to text it can't send.
 - [The web app's task list](task-list.md): the sidebar's task list, its rows by task id with fix
-  tasks indented and their details line, following the running task, holding and letting go,
-  narrowing to a lane, the "why it ended" modal, and hiding the sidebar with `ctrl+b`.
+  tasks indented and their details line, the `+ new task` row, following the running task,
+  holding and letting go, accepting, removing and editing tasks with `a`, `x`, `enter`, a double
+  click or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with
+  `ctrl+b`.
+- [The web app's task editor](task-editor.md): the modal adding and editing a task, its seven
+  fields, the defaults a new task and a picked role bring, its keys, and saving it with `AddTask`
+  or `EditTask`, refused here as the backend would refuse it or by the control plane.
 - [The web app's keys](keys.md): the keys bound so far, moving between windows with
   `h`/`j`/`k`/`l`, the footer listing the keys in force, and the `alt` keys in place of those
   browsers keep.

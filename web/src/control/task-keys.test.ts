@@ -3,16 +3,30 @@
 import type { AppEvent, AppState } from "../state/app";
 import { INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { NO_TASK_LIST, type TaskList } from "../state/taskList";
+import { NEW_TASK_ROW, NO_TASK_LIST, type TaskList } from "../state/taskList";
+import type { Command, Sending } from "./desk";
 import { TaskListControl } from "./task-keys";
 
-/** A controller recording what it dispatches and what it asks its scroller to scroll by. */
-function control(): { tasks: TaskListControl; events: AppEvent[]; scrolled: number[] } {
+/** A command the controller sent, and what awaits its outcome. */
+type Sent = [Command, Sending | undefined];
+
+/**
+ * A controller recording what it dispatches, what it sends, and what it asks its scroller to
+ * scroll by.
+ */
+function control(): {
+  tasks: TaskListControl;
+  events: AppEvent[];
+  sent: Sent[];
+  scrolled: number[];
+} {
   const events: AppEvent[] = [];
-  const tasks = new TaskListControl((event) => events.push(event));
+  const sent: Sent[] = [];
+  const desk = { send: (command: Command, sending?: Sending) => sent.push([command, sending]) > 0 };
+  const tasks = new TaskListControl({ desk, dispatch: (event) => events.push(event) });
   const scrolled: number[] = [];
   tasks.attach({ scrollBy: (lines) => scrolled.push(lines) });
-  return { tasks, events, scrolled };
+  return { tasks, events, sent, scrolled };
 }
 
 /** A session's state with the task list selected, as `list` says. */
@@ -56,6 +70,9 @@ test("the active list moves, explains, narrows and leaves", () => {
   const { tasks, events } = control();
   const state = selected({ following: "held", focus: "active" });
   expect(described(tasks, state).filter(([, description]) => description)).toEqual([
+    ["enter", "Edit"],
+    ["a", "Accept"],
+    ["x", "Remove"],
     ["f", "Why"],
     ["L", "Lanes"],
     ["esc", "Leave"],
@@ -104,5 +121,53 @@ test("a click selects the list, a row's highlights it, and scrolling holds it", 
     { kind: "windowSelected", window: "tasks" },
     { kind: "taskClicked", id: "12" },
     { kind: "taskListHeld" },
+  ]);
+});
+
+/** The state of `selected`, the active list holding draft 12 and running task 7, as `list` says. */
+function holding(list: Partial<TaskList> = {}): AppState {
+  const tasks = [
+    { id: "12", status: "draft" as const, task: { prompt: "Draft it" } },
+    { id: "7", status: "running" as const, task: { prompt: "Run it" } },
+  ];
+  const state = selected({ following: "held", focus: "active", ...list });
+  return { ...state, conversation: { ...state.conversation, tasks } };
+}
+
+test("a on a draft accepts it, its refusal noted under the list", () => {
+  const { tasks, events, sent } = control();
+  press(tasks, holding({ highlighted: "12" }), "a");
+  expect(sent.map(([command]) => command)).toEqual([{ type: "accept_task", task_id: "12" }]);
+  sent[0]?.[1]?.why?.("Task 12 isn't a draft.");
+  expect(events).toEqual([
+    { kind: "taskListNoted", note: null },
+    { kind: "taskListNoted", note: "Task 12 isn't a draft." },
+  ]);
+});
+
+test("a does nothing on a task that isn't a draft, the + new task row, or no highlight", () => {
+  const { tasks, events, sent } = control();
+  press(tasks, holding({ highlighted: "7" }), "a");
+  press(tasks, holding({ highlighted: NEW_TASK_ROW }), "a");
+  press(tasks, holding(), "a");
+  expect([sent, events]).toEqual([[], []]);
+});
+
+test("x removes the highlighted task, but nothing on the + new task row", () => {
+  const { tasks, events, sent } = control();
+  press(tasks, holding({ highlighted: "7" }), "x");
+  press(tasks, holding({ highlighted: NEW_TASK_ROW }), "x");
+  expect(sent.map(([command]) => command)).toEqual([{ type: "remove_task", task_id: "7" }]);
+  expect(events).toEqual([{ kind: "taskListNoted", note: null }]);
+});
+
+test("enter edits the highlighted task, or a new one on the + new task row", () => {
+  const { tasks, events } = control();
+  press(tasks, holding({ highlighted: "12" }), "enter");
+  press(tasks, holding({ highlighted: NEW_TASK_ROW }), "enter");
+  press(tasks, holding(), "enter");
+  expect(events).toEqual([
+    { kind: "editorOpened", taskId: "12" },
+    { kind: "editorOpened", taskId: null },
   ]);
 });

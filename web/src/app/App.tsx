@@ -20,6 +20,7 @@ import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
+import { TaskEditing } from "../control/task-editor";
 import { TaskListControl } from "../control/task-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
@@ -36,12 +37,14 @@ import {
   listShownTasks,
   listTabs,
   listTaskRows,
+  listWorkspaceAgents,
   reduce,
   type TaskRowsState,
 } from "../state/app";
 import { workingIn } from "../state/conversation";
 import { chooseEvent, computeLostDelay, findLinkNotice, type Notice } from "../state/link";
 import { viewedName } from "../state/place";
+import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
@@ -51,6 +54,7 @@ import { Modal } from "../ui/Modal";
 import { Prompt } from "../ui/Prompt";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { StatusLine } from "../ui/StatusLine";
+import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
@@ -97,12 +101,13 @@ export function App({
   const [browsing] = useState(() => new ConversationBrowsing({ desk, dispatch }));
   const [detail] = useState(() => new DetailPaneControl({ dispatch, clipboard, clock }));
   const [prompt] = useState(() => new PromptControl({ desk, dispatch }));
-  const [tasks] = useState(() => new TaskListControl(dispatch));
+  const [tasks] = useState(() => new TaskListControl({ desk, dispatch }));
+  const [editor] = useState(() => new TaskEditing({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = findLinkNotice(state.link, state.asking);
-  const controllers = { workspaces, sessions, browsing, detail, prompt, tasks };
+  const controllers = { workspaces, sessions, browsing, detail, prompt, tasks, editor };
   const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
   const typing = useTyping();
@@ -178,6 +183,14 @@ function Live({
         />
       )}
       {shown === null ? null : <Sessions shown={shown} sessions={sessions} />}
+      {state.editor === null ? null : (
+        <EditorBox
+          key={state.editor.opening}
+          editor={state.editor}
+          state={state}
+          editing={controllers.editor}
+        />
+      )}
       {state.why === null ? null : (
         <WhyModal
           title={titleReason(state.why)}
@@ -189,6 +202,36 @@ function Live({
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
   );
+}
+
+/** The task `editor` open in `state`, typed in, picked in and saved through `editing`. */
+function EditorBox({
+  editor,
+  state,
+  editing,
+}: {
+  readonly editor: TaskEditorState;
+  readonly state: AppState;
+  readonly editing: TaskEditing;
+}) {
+  const latest = useRef(state);
+  latest.current = state;
+  const actions = useMemo(
+    () => ({
+      onType: editing.type,
+      onRole: editing.pickRole,
+      onPick: editing.pick,
+      onSave: () => editing.save(latest.current),
+      onCancel: editing.cancel,
+    }),
+    [editing],
+  );
+  const offered = {
+    agents: listWorkspaceAgents(state),
+    choices: state.modelChoices,
+    ids: state.modelIds,
+  };
+  return <TaskEditor editor={editor} offered={offered} actions={actions} />;
 }
 
 /**
@@ -301,8 +344,17 @@ function TaskListBox({
     const listed = listShownTasks(shown);
     return listed[findActiveTask(listed) ?? listed.length]?.id ?? null;
   }, [shown]);
+  const latest = useRef(state);
+  latest.current = state;
   const actions = useMemo<TaskListActions>(
-    () => ({ onSelect: tasks.select, onRow: tasks.click, onHold: tasks.hold }),
+    () => ({
+      onSelect: tasks.select,
+      onRow: tasks.click,
+      onHold: tasks.hold,
+      onEdit: tasks.edit,
+      onAccept: (id) => tasks.accept(latest.current, id),
+      onRemove: (id) => tasks.remove(latest.current, id),
+    }),
     [tasks],
   );
   const held = taskList.following === "held";
@@ -310,6 +362,7 @@ function TaskListBox({
     <TaskList
       title={titleTaskList(held, taskList.lane)}
       rows={rows}
+      note={taskList.note}
       highlighted={taskList.highlighted}
       follows={held ? null : follows}
       selected={state.selected === "tasks"}
@@ -470,6 +523,7 @@ interface Controllers {
   readonly detail: DetailPaneControl;
   readonly prompt: PromptControl;
   readonly tasks: TaskListControl;
+  readonly editor: TaskEditing;
 }
 
 /**

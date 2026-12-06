@@ -3,6 +3,7 @@
 import type { LinkState } from "../link/state";
 import { type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
+import { openTaskEditor } from "../state/taskEditor";
 import type { Binding } from "./bindings";
 import { type KeyControllers, listKeyLayers } from "./key-layers";
 import { bindWindowKeys } from "./window-keys";
@@ -39,6 +40,7 @@ const CONTROLLERS: KeyControllers = {
   detail: marker("detail"),
   prompt: marker("prompt"),
   tasks: marker("tasks"),
+  editor: marker("editor"),
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -78,4 +80,9 @@ test.each<[string, AppState]>([
 test("while the why modal shows, only the task list's keys for it are bound", () => {
   const why = { ...VIEWING, why: { id: "40", task: { prompt: "go" } } };
   expect(keysIn(why)).toEqual([["tasks"]]);
+});
+
+test("while the task editor is open, only its keys are bound", () => {
+  const editor = openTaskEditor(1, null, null, undefined);
+  expect(keysIn({ ...VIEWING, editor })).toEqual([["editor"]]);
 });

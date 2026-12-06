@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's, the task list's and the prompt's included, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -10,6 +10,7 @@ covers:
   - web/src/control/conversation-keys.ts
   - web/src/control/detail-keys.ts
   - web/src/control/task-keys.ts
+  - web/src/control/task-editor.ts
   - web/src/control/window-keys.ts
   - web/src/view/windows.ts
   - web/src/view/footer.ts
@@ -46,12 +47,20 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `esc` | detail pane selected, not active | Close it, selecting the conversation |
 | `enter` | task list selected | Activate and hold the [task list](task-list.md), highlighting the running task |
 | `j`, `down` / `k`, `up` | task list, active | Move the highlight down or up |
+| `enter` | task list, active | Open the [task editor](task-editor.md) on the highlighted task, or a new task on `+ new task` |
+| `a` | task list, active | Accept the highlighted task, if it's a draft |
+| `x` | task list, active | Remove the highlighted task, without asking |
 | `f` | task list, active | Show why the highlighted task failed, gave up or stopped, in a modal |
 | `L` | task list, active | Narrow the list to each lane its tasks run in, in turn, then show them all again |
 | `esc` | task list, active | Leave it, still held |
 | `esc` | task list selected, held, not active | Let go, so it follows the running task again |
 | `j` / `k` | why a task ended | Scroll the modal |
 | `esc` | why a task ended | Close the modal |
+| `tab` / `shift+tab` | task editor | Move to the next field, or the one before, wrapping round |
+| arrows | task editor, on a picker | Pick the role, model, tool access or effort |
+| `enter` | task editor, but in the prompt or on a button | Save the task |
+| `ctrl+s` | task editor, even while typing | Save the task |
+| `esc` | task editor, even while typing | Close it without saving |
 | `i` | viewing a session, no picker open, not while typing | Select the [prompt](prompt.md) and start typing in it |
 | `enter` | prompt selected, even while typing | Send the prompt to the role it talks to |
 | `shift+enter` | prompt selected, even while typing | Nothing: newlines can't be typed, only pasted |
@@ -76,7 +85,10 @@ The modals about the link take `enter` and `esc` themselves (see
 [Connecting the web app](connection.md)), and while one shows, no other key is bound. While the
 modal saying why a task ended shows, only its own keys are.
 
-`a`, `x` and editing a task, which the TUI's task list binds, do nothing yet.
+While the task editor is open, only its keys are bound; `tab`, the arrows and `enter` work
+through the browser's own focus and radio buttons, and the editor's own handler (see
+[The web app's task editor](task-editor.md#keys)). A double click on a task's row, or its `⋯`
+menu, edits, accepts and removes it with the mouse (see [On the active list](task-list.md#on-the-active-list)).
 
 ## Moving between windows
 
@@ -118,7 +130,8 @@ Japanese, Chinese or Korean conversion, runs no binding and is left to the input
 
 Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
 off the live page or while a modal asks about the link; with the session picker open, only its
-keys, then the app's; while the modal saying why a task ended shows, only its keys; otherwise the workspace picker's,
+keys, then the app's; while the modal saying why a task ended shows, only its keys, and while the
+task editor is open, only its keys; otherwise the workspace picker's,
 the detail pane's, the conversation's, the task list's, the prompt's, the tabs', moving between
 windows, then the app's. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in

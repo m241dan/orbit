@@ -674,3 +674,141 @@ button:focus {
 .why .choices {
   align-items: baseline;
 }
+
+/* The list's trailing row, to add a task, dim and italic as the TUI's. */
+.new-task button {
+  width: 100%;
+  padding: 0;
+  border: none;
+  text-align: left;
+  font-style: italic;
+  color: var(--muted);
+}
+
+/* A task's row holds its menu at its right, for the mouse. */
+.task-row {
+  position: relative;
+}
+
+.task-menu {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.25rem;
+}
+
+.task-menu > button {
+  border-color: transparent;
+  padding: 0 0.5rem;
+  color: var(--muted);
+}
+
+.task-menu > button:hover,
+.task-menu > button[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.task-menu [role="menu"] {
+  position: absolute;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--accent);
+  background: var(--background);
+}
+
+.task-menu [role="menuitem"] {
+  border-color: transparent;
+  text-align: left;
+}
+
+.task-menu [role="menuitem"]:disabled {
+  color: var(--muted);
+}
+
+.task-menu [role="menuitem"]:hover:not(:disabled) {
+  background: var(--band);
+}
+
+.task-row.new-task:has(.highlighted) {
+  border-left-color: var(--accent);
+  background: var(--band);
+}
+
+.task-note {
+  color: var(--accent);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: pre;
+}
+
+.choice input {
+  accent-color: var(--accent);
+}
+
+/* The task editor: its seven fields one under another, scrolling within it. */
+.task-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 40rem;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.task-editor .field {
+  display: flex;
+  flex-direction: column;
+  color: var(--muted);
+}
+
+.task-editor input:not([type]),
+.task-editor textarea {
+  font: inherit;
+  color: var(--foreground);
+  background: transparent;
+  border: 1px solid var(--muted);
+  padding: 0.25rem 0.5rem;
+  resize: vertical;
+}
+
+.task-editor input:focus,
+.task-editor textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  border: 1px solid var(--muted);
+  padding: 0.25rem 0.5rem;
+}
+
+.picker:focus-within {
+  border-color: var(--accent);
+}
+
+.picker legend {
+  color: var(--muted);
+}
+
+/* The id a model alias resolves to, muted beside it. */
+.model-id {
+  color: var(--muted);
+}
+
+.editor-note {
+  color: var(--error);
+  margin: 0;
+}
+
+.task-editor .choices {
+  align-items: baseline;
+}

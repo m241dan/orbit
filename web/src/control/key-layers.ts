@@ -21,11 +21,13 @@ export interface KeyControllers {
   readonly detail: StateKeys;
   readonly prompt: StateKeys;
   readonly tasks: StateKeys;
+  readonly editor: StateKeys;
 }
 
 /**
  * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
- * about the link; only the "why it ended" modal's while it shows; else the open session picker's,
+ * about the link; only the "why it ended" modal's while it shows, or the task editor's while it's
+ * open; else the open session picker's,
  * through `controllers`, and the app's; else the workspace picker's, the detail pane's, the
  * conversation's, the task list's, the prompt's, the tabs', moving between windows, then the
  * app's.
@@ -40,6 +42,9 @@ export function listKeyLayers(
   }
   if (state.why !== null) {
     return [controllers.tasks.keys(state)];
+  }
+  if (state.editor !== null) {
+    return [controllers.editor.keys(state)];
   }
   const app = bindAppKeys(state, dispatch);
   const shown = findShownSessions(state);

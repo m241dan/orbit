@@ -26,6 +26,8 @@ export const STATUS_ICONS: Readonly<Record<TaskStatus, string>> = {
 };
 
 export const TASK_LIST_TITLE = "Task list";
+/** The task list's trailing row, to add a task. */
+export const NEW_TASK_LABEL = "+ new task";
 export const HELD_NOTE = "held";
 export const USAGE_UNKNOWN = "usage unknown";
 export const WAITING_TO_MERGE = "waiting to merge";
@@ -87,12 +89,14 @@ export const NO_NOTES: RowNotes = {
 
 /**
  * A task's row: its `id`, whether it's a `fix` task, indented under the task it fixes, its
- * `head` (`7.`, or a fix task's bare id), whether it's `running`, so its spinner turns, its
- * status `icon`, `title`, the `tag` naming its role and lane, the `details` line under it, and
- * the `reason` line under that (`↳ Unit tests failed`), if it has a reason.
+ * `head` (`7.`, or a fix task's bare id), whether it's `running`, so its spinner turns, whether
+ * it's a draft that can be accepted (`acceptable`), its status `icon`, `title`, the `tag` naming
+ * its role and lane, the `details` line under it, and the `reason` line under that
+ * (`↳ Unit tests failed`), if it has a reason.
  */
 export interface TaskRow {
   readonly id: string;
+  readonly acceptable: boolean;
   readonly fix: boolean;
   readonly head: string;
   readonly running: boolean;
@@ -147,6 +151,7 @@ export function buildTaskRow(state: TaskState, notes: RowNotes = NO_NOTES): Task
   const fix = (state.fixes ?? null) !== null;
   return {
     id: state.id,
+    acceptable: status === "draft",
     fix,
     head: fix ? state.id : `${state.id}.`,
     running: status === "running",
