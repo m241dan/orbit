@@ -52,7 +52,9 @@ import {
   type PickerRow,
   pausedWords,
   pickerRows,
+  runningWords,
   type Viewing,
+  viewingMark,
 } from "../view/sessions";
 import {
   describeSettings,
@@ -95,7 +97,7 @@ import type { ToolCall } from "../view/toolCalls";
 import { PLANNER } from "../view/transcript";
 import { costText } from "../view/usage";
 import type { Sidebar, WindowName } from "../view/windows";
-import { withState } from "../view/workspaces";
+import { activeSession, withState } from "../view/workspaces";
 import {
   applyToConversation,
   buildConversation,
@@ -115,6 +117,7 @@ import {
   placeStarting,
   refusePlace,
   servePlace,
+  viewedName,
   viewPlace,
 } from "./place";
 import { acceptPrompt, NO_PROMPT, type PromptState, stepAnswering } from "./prompt";
@@ -727,6 +730,21 @@ export function findPaused(state: AppState, timeZone?: string): string | null {
     (each) => each.id === session,
   );
   return summary === undefined ? null : pausedWords(summary, timeZone);
+}
+
+/**
+ * What the line by the prompt says while `state` views a session read-only, named as the
+ * catalog names it, with what the active session is doing, a wait for a coder included; none
+ * while the session viewed is the active one.
+ */
+export function findViewingMark(state: AppState): string | null {
+  const { workspace, session } = state.place;
+  const sessions = workspace === null ? [] : listSessions(state.workspaces, workspace);
+  if (!isReadOnly(sessions, session)) {
+    return null;
+  }
+  const active = activeSession(sessions)?.name ?? null;
+  return viewingMark(viewedName(state.place, state.workspaces), active, runningWords(sessions));
 }
 
 /** The entries the conversation's tab shown in `state` shows, as thinking shows or not. */

@@ -2,6 +2,7 @@
 
 import type { SessionSummary } from "../protocol";
 import {
+  activityWords,
   canOpen,
   clockTime,
   describeWait,
@@ -15,11 +16,14 @@ import {
   pausedWords,
   pickedCommands,
   pickerRows,
+  runningWords,
   type SessionRow,
   sessionLabel,
   sessionsHint,
   startingCommands,
+  stateWords,
   taskCounts,
+  viewingMark,
 } from "./sessions";
 
 const UTC = "UTC";
@@ -27,6 +31,7 @@ const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idl
 const OLD: SessionSummary = { id: "s2", name: "old" };
 const OLDER: SessionSummary = { id: "s3", name: "older" };
 const SESSIONS = [OLD, MAIN, OLDER];
+const CODER_WAIT = { kind: "waiting_for_coder" as const, position: 2 };
 
 function row(summary: SessionSummary, extra: Partial<SessionRow> = {}): SessionRow {
   return { kind: "session", summary, attached: false, resume: false, ...extra };
@@ -251,4 +256,52 @@ test("a session listed but not active is read-only", () => {
   expect(isReadOnly(SESSIONS, "s2")).toBe(true);
   expect(isReadOnly(SESSIONS, "s1")).toBe(false);
   expect(isReadOnly(SESSIONS, "s9")).toBe(false);
+});
+
+test("the viewing mark names what the active session runs", () => {
+  expect(viewingMark("old", "today", "running task 3")).toBe(
+    "viewing old; today is running task 3 (ctrl+p to switch when it's idle)",
+  );
+});
+
+test("the viewing mark says when the active session is idle", () => {
+  expect(viewingMark("old", "today", null)).toBe("viewing old; today is idle (ctrl+p to switch)");
+});
+
+test("the viewing mark without a known active session says how to switch", () => {
+  expect(viewingMark("auth rework", null, null)).toBe(
+    "viewing auth rework, not the active session (ctrl+p to switch)",
+  );
+});
+
+test("the viewing mark says the active session waits for a coder", () => {
+  const running = [{ ...MAIN, state: "running" as const, activity: [CODER_WAIT] }, OLD];
+
+  expect(viewingMark("old", "main", runningWords(running))).toBe(
+    "viewing old; main is waiting for a coder: 2nd in line (ctrl+p to switch when it's idle)",
+  );
+});
+
+test("what the active session runs is none while it's idle or none is active", () => {
+  expect(runningWords(SESSIONS)).toBeNull();
+  expect(runningWords([OLD])).toBeNull();
+  expect(runningWords([{ ...MAIN, state: "running" }])).toBe("running work");
+});
+
+test("a session waiting for a coder says its place in line, after what else runs", () => {
+  const planner = { kind: "planner" as const };
+  const task = { kind: "task_run" as const, task_id: "t1" };
+
+  expect(stateWords([task, CODER_WAIT])).toBe("waiting for a coder: 2nd in line");
+  expect(stateWords([planner, task, CODER_WAIT])).toBe(
+    "running the planner and waiting for a coder: 2nd in line",
+  );
+  expect(stateWords([planner, task])).toBe("running the planner and a task");
+});
+
+test("each kind of work is named, tasks unnumbered, and none is work", () => {
+  expect(activityWords([{ kind: "review" }, { kind: "startup_check" }])).toBe(
+    "the review of a task and the startup check",
+  );
+  expect(activityWords([])).toBe("work");
 });

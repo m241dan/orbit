@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's panels
-description: The panels in the web app's sidebar under the task list, the verification steps with their icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits by runtime with the breakdown of spend by role, the review status, and the merge holds with the work waiting to merge; the session's spend in the conversation's corner and the paused line by the prompt; what each follows, and where they differ from the TUI.
+description: The panels in the web app's sidebar under the task list, the verification steps with their icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits by runtime with the breakdown of spend by role, the review status, and the merge holds with the work waiting to merge; the session's spend in the conversation's corner and the viewing and paused lines by the prompt; what each follows, and where they differ from the TUI.
 covers:
   - web/src/view/panels.ts
   - web/src/view/limits.ts
@@ -91,6 +91,15 @@ the TUI's does: `⏳ waiting: 3 coders busy` on the task about to run, `⏳ wait
 line` on a task whose checks wait (see [Taking turns](../tasks/taking-turns.md) and
 [The web app's task list](task-list.md)), and the session picker says the same.
 
+While the app views a session read-only, one that isn't the active session, a line above the
+prompt, over the paused line, says what the active session is doing, as the TUI's does: `viewing
+old; today is idle (ctrl+p to switch)`, `viewing old; today is waiting for a coder: 2nd in line
+(ctrl+p to switch when it's idle)`, `viewing old; today is running the planner and a task (ctrl+p
+to switch when it's idle)`, or `viewing old, not the active session (ctrl+p to switch)` while no
+session is active. It follows the catalog's sessions, their names, `state` and `activity`, and goes
+once the session viewed is the active one (`findViewingMark` in `web/src/state/app.ts`,
+`viewingMark` and `runningWords` in `web/src/view/sessions.ts`).
+
 ## Review status
 
 The panel titled `Review` says whether the session's review is paused, as the TUI's agents pane
@@ -120,5 +129,6 @@ releasing a hold by hand is [`ctrl+f`](running.md).
   on any tab, where `u` works, as in the TUI, only on a conversational role's tab.
 - The usage panel names each runtime above its limits, and shows a runtime whose usage isn't known
   as `usage unknown`; the TUI shows one runtime's limits unnamed.
-- The TUI also says, by the prompt of a session viewed read-only, what the active session is doing,
-  a wait for a coder included; the web app doesn't show that line yet.
+- The line by the prompt of a session viewed read-only says `ctrl+p to switch` where the TUI's says
+  `enter to switch`: the web app switches through the session picker, which makes the session
+  picked the active one while the active one is idle.

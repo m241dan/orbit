@@ -39,6 +39,7 @@ import {
   findSettingsLine,
   findSettingsMenu,
   findSpending,
+  findViewingMark,
   INITIAL_STATE,
   isSeatBusy,
   isViewedReadOnly,
@@ -572,7 +573,8 @@ function ConversationBox({
 /**
  * The prompt in `state`, talking to the shown tab's conversational role, or the planner, typed in
  * and sent through `prompt`, with that role's settings line under it, whose parts open their
- * pickers through `settings`; its placeholder says so while the session's viewed `readOnly`.
+ * pickers through `settings`; its placeholder says so while the session's viewed `readOnly`, and
+ * the line above it what the active session is doing.
  */
 function PromptBox({
   state,
@@ -588,6 +590,7 @@ function PromptBox({
   const seat = findPromptSeat(state);
   return (
     <Prompt
+      viewing={findViewingMark(state)}
       paused={findPaused(state)}
       title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
       placeholder={promptPlaceholder(seat.label, readOnly)}

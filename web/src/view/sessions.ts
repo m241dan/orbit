@@ -4,6 +4,7 @@
  */
 
 import type { ActivateSession, Activity, Attach, NewSession, SessionSummary } from "../protocol";
+import { joinInWords } from "./confirm";
 import { isSpent, usageLabel } from "./usage";
 import { activeSession, coderPlace, findWait } from "./workspaces";
 
@@ -59,6 +60,27 @@ const COUNT_ICONS: Readonly<Record<string, string>> = {
   draft: "📝",
   running: "◜",
 };
+
+/** The kinds of activity that are waits rather than work. */
+type WaitKind = "waiting_for_coder" | "waiting_for_checks" | "waiting_for_memory";
+
+/** Activity that's work rather than a wait. */
+export type Work = Activity & { readonly kind: Exclude<Activity["kind"], WaitKind> };
+
+/** What each kind of work in a session's activity is, in words; tasks go unnumbered. */
+const ACTIVITY_WORDS: Readonly<Record<Work["kind"], string>> = {
+  task_run: "a task",
+  review: "the review of a task",
+  planner: "the planner",
+  startup_check: "the startup check",
+};
+
+/** The kinds of activity that are waits, as a list to look in. */
+const WAIT_KINDS: readonly string[] = [
+  "waiting_for_coder",
+  "waiting_for_checks",
+  "waiting_for_memory",
+];
 
 /** The bytes in a GB, as memory is worded. */
 const GIGABYTE = 10 ** 9;
@@ -382,4 +404,58 @@ export function sessionsHint(startup: boolean, naming: boolean): string {
 export function isReadOnly(sessions: readonly SessionSummary[], session: string | null): boolean {
   const summary = sessions.find((each) => each.id === session);
   return summary !== undefined && summary.active !== true;
+}
+
+/**
+ * The line by the prompt while the app views the session `name`, which isn't the active one:
+ * what the session `active` is doing, `running`, or that it's idle while that's none, as
+ * `orbit.tui.view.sessions.viewing_mark` says, switching through the session picker.
+ */
+export function viewingMark(name: string, active: string | null, running: string | null): string {
+  if (active === null) {
+    return `viewing ${name}, not the active session (ctrl+p to switch)`;
+  }
+  if (running === null) {
+    return `viewing ${name}; ${active} is idle (ctrl+p to switch)`;
+  }
+  return `viewing ${name}; ${active} is ${running} (ctrl+p to switch when it's idle)`;
+}
+
+/** What the active session among `sessions` is doing, in words; none while it's idle or none is. */
+export function runningWords(sessions: readonly SessionSummary[]): string | null {
+  const active = activeSession(sessions);
+  if (active === null || active.state !== "running") {
+    return null;
+  }
+  return stateWords(active.activity ?? []);
+}
+
+/**
+ * What a session running `activity` is doing, in words: `running a task`, or `waiting for a
+ * coder: 2nd in line` while its task run waits for one, or another wait it waits in, after what
+ * else runs: `running the planner and waiting for a coder: 2nd in line`.
+ */
+export function stateWords(activity: readonly Activity[]): string {
+  const wait = findWait(activity);
+  const work = activity.filter(isWork);
+  if (wait === null) {
+    return `running ${activityWords(work)}`;
+  }
+  const others = work.filter((each) => each.kind !== "task_run");
+  const waiting = describeWait(wait);
+  return others.length > 0 ? `running ${activityWords(others)} and ${waiting}` : waiting;
+}
+
+/**
+ * What `activity` is, in words: `a task`, `the planner`, several joined as `the planner and a
+ * task`; `work` when there's none.
+ */
+export function activityWords(activity: readonly Work[]): string {
+  const words = activity.map((each) => ACTIVITY_WORDS[each.kind]);
+  return words.length > 0 ? joinInWords(words) : "work";
+}
+
+/** Whether `activity` is work rather than a wait. */
+function isWork(activity: Activity): activity is Work {
+  return !WAIT_KINDS.includes(activity.kind);
 }

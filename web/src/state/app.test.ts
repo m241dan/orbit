@@ -8,6 +8,7 @@ import {
   type AppEvent,
   type AppState,
   findLostSince,
+  findViewingMark,
   INITIAL_STATE,
   isPicking,
   listSessionRows,
@@ -187,6 +188,11 @@ const ON_W2 = [
   { kind: "attachSent", attach: ATTACH },
   snapshot("s2"),
 ] as const;
+
+test("the viewing mark is none on no workspace, or viewing the active session", () => {
+  expect(findViewingMark(INITIAL_STATE)).toBeNull();
+  expect(findViewingMark(after(...ON_W2))).toBeNull();
+});
 
 test("the first catalog opens the picker, the first row highlighted", () => {
   expect(after(catalog("w1", "w2")).picker).toEqual({ kind: "open", highlighted: 0, note: null });

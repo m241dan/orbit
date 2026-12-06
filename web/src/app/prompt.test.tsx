@@ -447,6 +447,29 @@ test("while viewing a session read-only, enter sends nothing", () => {
   expect(messages(socket)).toEqual([]);
 });
 
+test("viewing a session read-only, the line by the prompt says the active one waits for a coder", () => {
+  const socket = viewing();
+  expect(document.querySelector(".viewing-line")).toBeNull();
+  const waiting = {
+    id: "s0",
+    name: "main",
+    active: true,
+    state: "running",
+    activity: [
+      { kind: "task_run", task_id: "t1" },
+      { kind: "waiting_for_coder", position: 2 },
+    ],
+  };
+  const served = catalog({ active: false }) as { workspaces: { sessions: object[] }[] };
+  served.workspaces[0]?.sessions.push(waiting);
+
+  receive(socket, served, null);
+
+  expect(document.querySelector(".viewing-line")?.textContent).toBe(
+    "viewing today; main is waiting for a coder: 2nd in line (ctrl+p to switch when it's idle)",
+  );
+});
+
 test("the title says read-only while another orbit owns the repository", () => {
   viewing({ readOnly: true });
 
