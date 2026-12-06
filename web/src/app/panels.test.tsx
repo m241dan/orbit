@@ -78,12 +78,22 @@ test("the steps show with their icons, the running one spinning with how long it
   expect(lines("Verification steps")[1]).toBe("◜ Unit tests · 12s");
 });
 
-test("the steps stop ticking once none runs", () => {
-  const { socket, clock } = viewing({ steps: STEPS });
+/** How many of `clock`'s pending calls wait a second, the panel's tick among them. */
+function countSecondWaits(clock: FakeClock): number {
+  return clock.pendingDelays().filter((delay) => delay === 1000).length;
+}
 
+test("the steps stop ticking once none runs", () => {
+  const { socket, clock } = viewing();
+  const baseline = countSecondWaits(clock);
+
+  receive(socket, { type: "verification_changed", steps: STEPS });
+  const running = countSecondWaits(clock);
   receive(socket, { type: "verification_changed", steps: [{ name: "Lint", status: "passed" }] });
   act(() => clock.advance(5_000));
 
+  expect(running).toBe(baseline + 1);
+  expect(countSecondWaits(clock)).toBe(baseline);
   expect(lines("Verification steps")).toEqual(["✅ Lint"]);
 });
 
