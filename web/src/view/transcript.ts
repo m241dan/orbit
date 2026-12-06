@@ -58,9 +58,18 @@ export function startsCollapsed(kind: EntryKind, text: string): boolean {
   return kind === "prompt" && text.split("\n").length > PROMPT_LINES_SHOWN;
 }
 
-/** Whether an entry of `kind` showing `text` can collapse and expand: a prompt of several lines. */
-export function isCollapsible(kind: EntryKind, text: string): boolean {
-  return kind === "prompt" && text.split("\n").length > 1;
+/**
+ * What choosing an entry does, as the TUI's `entry_action`: a tool call or request is inspected,
+ * anything else is collapsed or expanded.
+ */
+export type EntryAction = "toggle" | "inspect";
+
+/**
+ * Whether an entry chosen to `action` showing `text` can collapse and expand: one of several
+ * lines, but a tool call or request, which is inspected instead.
+ */
+export function isCollapsible(action: EntryAction, text: string): boolean {
+  return action === "toggle" && text.split("\n").length > 1;
 }
 
 /** `text` collapsed to its first line and how many lines follow: `▸ first (+3 lines)`. */

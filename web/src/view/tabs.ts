@@ -384,7 +384,7 @@ export function markedUnread(
 export type Thinking = "shown" | "hidden";
 
 /** What filtering reads of an entry: the tab it goes under, and the turn it's thinking in. */
-interface Filed {
+export interface Filed {
   readonly tab: string | null;
   readonly turn: string | null;
 }

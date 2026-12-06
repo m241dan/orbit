@@ -1,0 +1,423 @@
+/** Moving through the app's conversation by key: marks, collapsing, holding, and paging back. */
+
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { WORKSPACE_ROLES } from "../testing/tabs";
+import { App } from "./App";
+import { startLink } from "./connect";
+
+type Socket = () => FakeSocket;
+
+let seq = 1000;
+
+/** Have `socket` receive `payload`, an event of `session` on `workspace`. */
+function receive(
+  socket: Socket,
+  payload: object,
+  session: string | null = "s1",
+  workspace: string | null = "w1",
+): void {
+  seq += 1;
+  act(() => socket().receive({ seq, session, workspace, payload }));
+}
+
+/** `payloads` in envelopes of s1, their seqs counting from `first`. */
+function envelopes(first: number, payloads: readonly object[]): object[] {
+  return payloads.map((payload, index) => ({ seq: first + index, session: "s1", payload }));
+}
+
+/**
+ * The app over fake sockets, welcomed, served w1 with its roles, and shown the Snapshot of s1
+ * whose transcript holds `payloads`, from seq 101.
+ */
+function viewing(...payloads: object[]): Socket {
+  const fakes = fakeDeps();
+  const start = () =>
+    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
+  let count = 0;
+  const newId = () => {
+    count += 1;
+    return `c${count}`;
+  };
+  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
+  const socket = () => fakes.sockets.last;
+  act(() => socket().open());
+  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null, null);
+  receive(
+    socket,
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      workspaces: [
+        {
+          id: "w1",
+          label: "mine",
+          sessions: [{ id: "s1", name: "today", active: true }],
+          agents: WORKSPACE_ROLES,
+        },
+      ],
+    },
+    null,
+    null,
+  );
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  receive(socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [],
+    busy: {},
+    tasks: [],
+    steps: [],
+    transcript: envelopes(101, payloads),
+  });
+  return socket;
+}
+
+const notice = (message: string) => ({ type: "notice", message });
+const said = (text: string, turn: string | null = null) => ({
+  type: "assistant_message",
+  agent_id: "agent-3",
+  turn_id: turn ?? "u1",
+  text,
+});
+const started = { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "t1" };
+const finished = { type: "turn_finished", agent_id: "agent-3", turn_id: "u1", reason: "completed" };
+
+/** Press the key `key`, with `init`'s modifiers. */
+function press(key: string, init: KeyboardEventInit = {}): void {
+  act(() => {
+    fireEvent.keyDown(document, { key, ...init });
+  });
+}
+
+/** The conversation window. */
+function conversation(): HTMLElement {
+  return screen.getByRole("region", { name: /^Conversation/ });
+}
+
+/** The entries shown. */
+function items(): HTMLElement[] {
+  return within(within(conversation()).getByRole("list")).queryAllByRole("listitem");
+}
+
+/** The text of the entry marked, if any. */
+function marked(): string | null {
+  const item = items().find((each) => each.getAttribute("aria-current") === "true");
+  return item?.textContent?.replace("▌", "") ?? null;
+}
+
+/** The History commands sent on `socket`, with their command ids. */
+function histories(socket: Socket): object[] {
+  return socket()
+    .commands()
+    .filter((envelope) => envelope.payload.type === "history")
+    .map((envelope) => ({ id: envelope.command_id, ...envelope.payload }));
+}
+
+/** The note at the top of the conversation, if any. */
+function note(): string | null {
+  return within(conversation()).queryByRole("status")?.textContent ?? null;
+}
+
+test("enter marks the last entry, and k moves the mark up", () => {
+  viewing(notice("one"), notice("two"), notice("three"));
+  expect(marked()).toBeNull();
+
+  press("Enter");
+  expect(marked()).toBe("📌 three");
+
+  press("k");
+  expect(marked()).toBe("📌 two");
+  press("j");
+  expect(marked()).toBe("📌 three");
+});
+
+test("enter on a message of five lines collapses it to its first line, and expands it again", () => {
+  viewing(started, said("first\nsecond\nthird\nfourth\nfifth"), finished);
+  press("Enter");
+  press("k");
+
+  press("Enter");
+  const message = items()[1] as HTMLElement;
+  expect(within(message).getByRole("button", { expanded: false }).textContent).toBe(
+    "▸ first (+4 lines)",
+  );
+  expect(message.textContent).not.toContain("fifth");
+
+  press("Enter");
+  expect(
+    within(items()[1] as HTMLElement).getByRole("button", { expanded: true }).textContent,
+  ).toBe("▾");
+  expect(items()[1]?.textContent).toContain("fifth");
+});
+
+test("a one-line entry has no collapse marker, and enter on it changes nothing", () => {
+  viewing(notice("alone"));
+  press("Enter");
+
+  press("Enter");
+
+  expect(within(items()[0] as HTMLElement).queryByRole("button")).toBeNull();
+  expect(marked()).toBe("📌 alone");
+});
+
+test("enter on a tool call does nothing until the detail pane lands", () => {
+  viewing(started, {
+    type: "tool_call_started",
+    agent_id: "agent-3",
+    turn_id: "u1",
+    call_id: "k1",
+    name: "Bash",
+    arguments: { command: "ls" },
+  });
+  press("Enter");
+  const before = items()[1]?.textContent;
+
+  press("Enter");
+
+  expect(items()[1]?.textContent).toBe(before);
+  expect(within(items()[1] as HTMLElement).queryByRole("button")).toBeNull();
+});
+
+/** Give the conversation's list the scroll sizes of a list `scrollHeight` tall. */
+function sized(scrollHeight: number): HTMLElement {
+  const list = within(conversation()).getByRole("list");
+  Object.defineProperty(list, "clientHeight", { configurable: true, value: 100 });
+  Object.defineProperty(list, "scrollHeight", { configurable: true, value: scrollHeight });
+  return list;
+}
+
+test("esc holds the mark: new output moves neither the view nor the mark, and enter resumes there", () => {
+  const socket = viewing(notice("one"), notice("two"));
+  const list = sized(1000);
+  press("Enter");
+  press("k");
+  list.scrollTop = 300;
+
+  press("Escape");
+  receive(socket, notice("three"));
+
+  expect(list.scrollTop).toBe(300);
+  expect(marked()).toBe("📌 one");
+  press("Enter");
+  press("j");
+  expect(marked()).toBe("📌 two");
+});
+
+test("esc again lets go of the mark, and the view follows new output", () => {
+  const socket = viewing(notice("one"), notice("two"));
+  const list = sized(1000);
+  press("Enter");
+  press("Escape");
+
+  press("Escape");
+  expect(marked()).toBeNull();
+  sized(1200);
+  receive(socket, notice("three"));
+
+  expect(list.scrollTop).toBe(1200);
+});
+
+test("j and k do nothing while the conversation isn't active", () => {
+  viewing(notice("one"), notice("two"));
+  press("Enter");
+  press("Escape");
+
+  press("k");
+
+  expect(marked()).toBe("📌 two");
+});
+
+test("each tab keeps its own mark across switches", () => {
+  viewing(started, said("coding"), finished, notice("all"));
+  press("Enter");
+  expect(marked()).toBe("📌 all");
+
+  fireEvent.click(screen.getByRole("tab", { name: "coder" }));
+  press("Enter");
+  press("k");
+  expect(marked()).toBe("coding");
+  press("Escape");
+
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
+  expect(marked()).toBe("📌 all");
+  fireEvent.click(screen.getByRole("tab", { name: "coder" }));
+  expect(marked()).toBe("coding");
+});
+
+test("switching tabs leaves the conversation, so j and k wait for enter", () => {
+  viewing(notice("one"), notice("two"));
+  press("Enter");
+
+  press("Tab");
+  press("Tab", { shiftKey: true });
+  press("k");
+
+  expect(marked()).toBe("📌 two");
+});
+
+test("clicking an entry marks it, and clicking its marker collapses it", () => {
+  viewing(notice("one"), started, said("first\nsecond"), finished);
+
+  fireEvent.click(within(items()[0] as HTMLElement).getByText("📌 one"));
+  expect(marked()).toBe("📌 one");
+  press("j");
+  expect(marked()).toBe("▶ agent-3 (coder) started");
+
+  fireEvent.click(within(items()[2] as HTMLElement).getByRole("button", { expanded: true }));
+  expect(within(items()[2] as HTMLElement).getByRole("button").textContent).toBe(
+    "▸ first (+1 line)",
+  );
+});
+
+test("the conversation is outlined as the window selected", () => {
+  viewing();
+
+  fireEvent.click(conversation());
+
+  expect(conversation().className).toBe("conversation selected");
+});
+
+test("k on the first entry asks for the history before it, and shows that it loads", () => {
+  const socket = viewing(notice("one"), notice("two"));
+  press("Enter");
+  press("k");
+
+  press("k");
+
+  expect(histories(socket)).toEqual([
+    { id: "c4", type: "history", session: "s1", before_seq: 101, limit: 200 },
+  ]);
+  expect(note()).toBe("Loading earlier messages…");
+  press("k");
+  expect(histories(socket)).toHaveLength(1);
+});
+
+test("the page shows above the entries as the feed made them, the mark staying on its entry", () => {
+  const socket = viewing(notice("one"));
+  press("Enter");
+  press("k");
+
+  receive(socket, {
+    type: "history_page",
+    session: "s1",
+    more: true,
+    events: envelopes(51, [notice("earlier"), started, said("hello\nthere")]),
+  });
+
+  expect(note()).toBeNull();
+  expect(items().map((item) => item.textContent)).toEqual([
+    "📌 earlier",
+    "▶ agent-3 (coder) started",
+    "▾hello\nthere",
+    "▌📌 one",
+  ]);
+  expect(marked()).toBe("📌 one");
+  press("k");
+  expect(marked()).toBe("▾hello\nthere");
+});
+
+test("the next page asks from the oldest event shown, and the last asks no more", () => {
+  const socket = viewing(notice("one"));
+  press("Enter");
+  press("k");
+  receive(socket, {
+    type: "history_page",
+    session: "s1",
+    more: true,
+    events: envelopes(51, [notice("earlier")]),
+  });
+  press("k");
+  press("k");
+  receive(socket, {
+    type: "history_page",
+    session: "s1",
+    more: false,
+    events: envelopes(11, [notice("first")]),
+  });
+
+  press("k");
+  press("k");
+
+  expect(histories(socket).map((sent) => (sent as { before_seq: number }).before_seq)).toEqual([
+    101, 51,
+  ]);
+  expect(marked()).toBe("📌 first");
+});
+
+test("a page not asked for is ignored", () => {
+  const socket = viewing(notice("one"));
+
+  receive(socket, {
+    type: "history_page",
+    session: "s1",
+    more: false,
+    events: envelopes(51, [notice("earlier")]),
+  });
+
+  expect(items()).toHaveLength(1);
+});
+
+test("a refused History shows its reason, and k asks again", () => {
+  const socket = viewing(notice("one"));
+  press("Enter");
+  press("k");
+
+  receive(
+    socket,
+    { type: "command_refused", command_id: "c4", code: "internal", message: "database locked" },
+    null,
+    null,
+  );
+
+  expect(note()).toBe("database locked");
+  press("k");
+  expect(histories(socket)).toHaveLength(2);
+  expect(note()).toBe("Loading earlier messages…");
+});
+
+test("scrolling to the top with the mouse asks for the history once per page", () => {
+  const socket = viewing(notice("one"));
+  const list = sized(1000);
+  list.scrollTop = 500;
+  fireEvent.scroll(list);
+
+  list.scrollTop = 0;
+  fireEvent.scroll(list);
+  list.scrollTop = 10;
+  fireEvent.scroll(list);
+  list.scrollTop = 0;
+  fireEvent.scroll(list);
+
+  expect(histories(socket)).toHaveLength(1);
+});
+
+test("hiding thinking with the mark on a dim message moves it to the entry before", () => {
+  viewing(notice("before"), started, said("pondering"));
+  press("Enter");
+  expect(marked()).toContain("pondering");
+
+  press("t");
+
+  expect(marked()).toBe("▶ agent-3 (coder) started");
+});
+
+test("a new snapshot lets go of the marks", () => {
+  const socket = viewing(notice("one"));
+  press("Enter");
+
+  receive(socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [],
+    busy: {},
+    tasks: [],
+    steps: [],
+    transcript: envelopes(101, [notice("one")]),
+  });
+
+  expect(marked()).toBeNull();
+});

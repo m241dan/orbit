@@ -20,6 +20,8 @@ export type {
   ErrorOccurred,
   EventEnvelope,
   Hello,
+  History,
+  HistoryPage,
   LogGap,
   NewSession,
   Notice,

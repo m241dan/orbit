@@ -9,6 +9,7 @@ import {
 } from "react";
 import { appKeys, isWatching } from "../control/app-keys";
 import type { Binding } from "../control/bindings";
+import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
 import { noteRefused, WorkspacePicking } from "../control/picker";
 import { SessionPicking, type SessionsShown, showSessions } from "../control/sessions";
@@ -34,6 +35,7 @@ import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { StatusLine } from "../ui/StatusLine";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
+import { pagingNote } from "../view/history";
 import {
   canOpen,
   isReadOnly,
@@ -68,12 +70,13 @@ export function App({
   const desk = useDesk(link, newId, state, dispatch);
   const [workspaces] = useState(() => new WorkspacePicking({ desk, dispatch }));
   const [sessions] = useState(() => new SessionPicking({ desk, dispatch }));
+  const [browsing] = useState(() => new ConversationBrowsing({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(lostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = linkNotice(state.link, state.asking);
   const live = state.page === "live" && notice === null;
-  useKeys(live ? layersFor(state, dispatch, workspaces, sessions) : []);
+  useKeys(live ? layersFor(state, dispatch, { workspaces, sessions, browsing }) : []);
   const reconnect = () => dispatch({ kind: "reconnected" });
   if (state.page === "disconnected") {
     return (
@@ -100,6 +103,7 @@ export function App({
       onChoose={choose}
       workspaces={workspaces}
       sessions={sessions}
+      browsing={browsing}
       dispatch={dispatch}
     />
   );
@@ -109,8 +113,8 @@ export function App({
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
  * and the workspace picker or the session picker while one is open, picking workspaces through
  * `workspaces` and sessions through `sessions`; a row clicked or focused takes the highlight, so
- * `enter` picks the same row; the conversation's clocks read `clock`, and its tabs tell
- * `dispatch` which the user shows.
+ * `enter` picks the same row; the conversation's clocks read `clock`, its tabs tell `dispatch`
+ * which the user shows, and it's moved through by `browsing`.
  */
 function Live({
   state,
@@ -119,6 +123,7 @@ function Live({
   onChoose,
   workspaces,
   sessions,
+  browsing,
   dispatch,
 }: {
   readonly state: AppState;
@@ -127,13 +132,14 @@ function Live({
   readonly onChoose: (choice: string) => void;
   readonly workspaces: WorkspacePicking;
   readonly sessions: SessionPicking;
+  readonly browsing: ConversationBrowsing;
   readonly dispatch: Dispatch;
 }) {
   const picker = state.picker;
   const shown = showSessions(state);
   return (
     <Frame>
-      <Window state={state} clock={clock} dispatch={dispatch} />
+      <Window state={state} clock={clock} browsing={browsing} dispatch={dispatch} />
       <StatusLine link={state.link} />
       {picker.kind === "closed" ? null : (
         <WorkspacePicker
@@ -190,15 +196,18 @@ function listedRow(row: PickerRow): SessionRow {
 /**
  * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, then the conversation of the session it views,
- * its working row timed by `clock`, the tab the user clicks told to `dispatch`.
+ * its working row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by
+ * `browsing`.
  */
 function Window({
   state,
   clock,
+  browsing,
   dispatch,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
+  readonly browsing: ConversationBrowsing;
   readonly dispatch: Dispatch;
 }) {
   if (state.serverVersion === null) {
@@ -214,11 +223,18 @@ function Window({
       key={state.conversation.generation}
       name={viewedName(place, workspaces)}
       readOnly={readOnly}
+      selected={state.selected === "conversation"}
       entries={state.conversation.entries}
       tabs={tabsOf(state)}
       active={state.tabs.active}
       thinking={state.tabs.thinking}
+      browsing={state.browsing}
+      note={pagingNote(state.paging)}
       onTab={(key) => dispatch({ kind: "tabShown", key })}
+      onSelect={browsing.select}
+      onMark={browsing.mark}
+      onToggle={browsing.toggle}
+      onTop={() => browsing.earlier(state, "scroll")}
       working={workingIn(state.conversation)}
       roles={state.conversation.roles}
       clock={clock}
@@ -226,22 +242,29 @@ function Window({
   );
 }
 
+/** The controllers whose keys the app binds. */
+interface Controllers {
+  readonly workspaces: WorkspacePicking;
+  readonly sessions: SessionPicking;
+  readonly browsing: ConversationBrowsing;
+}
+
 /**
- * The keys bound in `state`: the open picker's, through `workspaces` or `sessions`, or else the
+ * The keys bound in `state`: the open picker's, through `controllers`, or else the
  * conversation's, then the app's, told to `dispatch`.
  */
-function layersFor(
-  state: AppState,
-  dispatch: Dispatch,
-  workspaces: WorkspacePicking,
-  sessions: SessionPicking,
-): Layers {
+function layersFor(state: AppState, dispatch: Dispatch, controllers: Controllers): Layers {
   const app = appKeys(state, dispatch);
   const shown = showSessions(state);
   if (shown !== null) {
-    return [sessions.keys(shown), app];
+    return [controllers.sessions.keys(shown), app];
   }
-  return [workspaces.keys(state), tabKeys(state, dispatch), app];
+  return [
+    controllers.workspaces.keys(state),
+    controllers.browsing.keys(state),
+    tabKeys(state, dispatch),
+    app,
+  ];
 }
 
 /**

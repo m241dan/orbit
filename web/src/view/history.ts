@@ -1,0 +1,101 @@
+/**
+ * Paging back through the session viewed, a page above the conversation at a time, as
+ * `orbit.tui.view.history` does.
+ */
+
+import type { EventEnvelope, History, HistoryPage, Snapshot } from "../protocol";
+
+/** Shown at the top of the conversation while a page of earlier events loads. */
+export const LOADING_EARLIER = "Loading earlier messages…";
+
+/** How many earlier events a page asks for. */
+export const PAGE_LIMIT = 200;
+
+/**
+ * How far back the conversation shows its session: nothing earlier to ask for, or the events
+ * before the one `oldest`, by its seq, of the session `session`, which may be asked for, are
+ * `loading`, or were refused as `why` says, and may be asked for again.
+ */
+export type Paging =
+  | { readonly kind: "none" }
+  | { readonly kind: "more"; readonly session: string; readonly oldest: number }
+  | { readonly kind: "loading"; readonly session: string; readonly oldest: number }
+  | {
+      readonly kind: "refused";
+      readonly session: string;
+      readonly oldest: number;
+      readonly why: string;
+    };
+
+/** Nothing earlier to ask for. */
+export const NO_PAGING: Paging = { kind: "none" };
+
+/** How far back `envelopes`, the oldest of the session `session`, go: earlier ones may remain. */
+function pagingFrom(session: string, envelopes: readonly EventEnvelope[]): Paging {
+  const oldest = envelopes[0]?.seq;
+  return oldest === undefined ? NO_PAGING : { kind: "more", session, oldest };
+}
+
+/** How far back `snapshot`'s transcript goes; with any, earlier events may remain. */
+export function pagingOf(snapshot: Snapshot): Paging {
+  return pagingFrom(snapshot.session.id, snapshot.transcript ?? []);
+}
+
+/**
+ * How the user asks for earlier events: with `k` on the first entry, which asks again after a
+ * refusal, or by scrolling to the top with the mouse, which asks once per page.
+ */
+export type AskedBy = "key" | "scroll";
+
+/**
+ * The `History` asking for the page before the oldest event shown in `paging`, as the user asks
+ * `by`; none while one loads, when no earlier events remain, or by scrolling after a refusal.
+ */
+export function earlierRequest(paging: Paging, by: AskedBy): History | null {
+  const askable = paging.kind === "more" || (paging.kind === "refused" && by === "key");
+  if (!askable) {
+    return null;
+  }
+  return {
+    type: "history",
+    session: paging.session,
+    before_seq: paging.oldest,
+    limit: PAGE_LIMIT,
+  };
+}
+
+/** `paging` once its earlier page is asked for: loading, if it could be asked for. */
+export function pagingAsked(paging: Paging): Paging {
+  if (paging.kind !== "more" && paging.kind !== "refused") {
+    return paging;
+  }
+  return { kind: "loading", session: paging.session, oldest: paging.oldest };
+}
+
+/** `paging` once the page it loads is refused as `why` says, so it can be asked for again. */
+export function pagingRefused(paging: Paging, why: string): Paging {
+  return paging.kind === "loading" ? { ...paging, kind: "refused", why } : paging;
+}
+
+/**
+ * How far back the conversation goes once `page` is shown above it; `null` when `page` isn't
+ * one `paging` waits for. An empty page ends the paging, as it moves nothing back.
+ */
+export function pageArrived(paging: Paging, page: HistoryPage): Paging | null {
+  if (paging.kind !== "loading" || page.session !== paging.session) {
+    return null;
+  }
+  return page.more ? pagingFrom(paging.session, page.events) : NO_PAGING;
+}
+
+/** What shows at the top of the conversation in `paging`: that a page loads, or why it was refused. */
+export function pagingNote(paging: Paging): string | null {
+  switch (paging.kind) {
+    case "loading":
+      return LOADING_EARLIER;
+    case "refused":
+      return paging.why;
+    default:
+      return null;
+  }
+}

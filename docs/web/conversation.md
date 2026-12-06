@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's conversation
-description: The web app's one timeline of the session viewed, from each Snapshot's transcript and live events, how each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and final answers, your prompts, following the latest output, and where it differs from the TUI.
+description: The web app's one timeline of the session viewed, from each Snapshot's transcript and live events, how each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and final answers, your prompts, moving through it, collapsing, holding and paging back through history, following the latest output, and where it differs from the TUI.
 covers:
   - web/src/state/conversation.ts
   - web/src/view/transcript.ts
@@ -12,6 +12,9 @@ covers:
   - web/src/view/turns.ts
   - web/src/view/working.ts
   - web/src/view/following.ts
+  - web/src/view/browsing.ts
+  - web/src/view/history.ts
+  - web/src/control/conversation-keys.ts
   - web/src/view/markdown.ts
   - web/src/ui/Conversation.tsx
   - web/src/ui/EntryView.tsx
@@ -117,7 +120,8 @@ agent being stopped or crashing, the messages after its last tool call, its fina
 brighten; a turn that ends on a tool call brightens nothing.
 
 `t` hides the dim messages in every tab, and again shows them; while they're hidden, a message
-that brightens at its turn's end appears.
+that brightens at its turn's end appears. A tab's mark on a message hidden moves to the nearest
+entry still shown, the one before it first.
 
 ## The title
 
@@ -129,21 +133,66 @@ viewed read-only.
 ## Your prompts
 
 Each of your prompts starts with `❯`. One of more than 15 lines starts collapsed, as
-`❯ ▸ first line (+N lines)`, and expands on a click; an expanded prompt of several lines is marked
-`▾`, which collapses it on a click.
+`❯ ▸ first line (+N lines)`; an expanded prompt of several lines is marked `▾`. Like any entry of
+several lines, it collapses and expands as below.
+
+## Moving through it
+
+The conversation is a window the app can select, outlined in the accent colour while it is, as
+the TUI outlines the window selected; clicking it selects it. It's the only window so far, and
+starts selected; the detail pane, the prompt and the sidebar's windows, and `h`/`j`/`k`/`l`
+between them, join it later. Its keys work while it's selected and no picker is open, as the TUI's
+(see [The conversation](../tui/conversation.md#collapsing-and-moving-through-it)), kept in
+`web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`:
+
+- `enter` activates it, marking the latest entry with `▌` in the left gutter, unless the tab
+  shown already marks one; `j`/`k` (or the arrow keys) then move the mark.
+- `enter` on the marked entry collapses or expands it. An entry of more than one line collapses
+  to its first line, plain, and a count of the rest (`▸ first line (+4 lines)`), and is marked
+  `▾` while expanded; a one-line entry has no marker. A tool call or request isn't expanded:
+  `enter` on one does nothing until the detail pane lands.
+- `esc` leaves and holds the marked entry: the mark stays, and the conversation stops following
+  new output, which neither scrolls it nor moves the mark; `enter` picks up there again. `esc`
+  again, with nothing active, lets go of the mark, and the conversation follows the latest output
+  again.
+- Each tab holds its own mark, kept while you switch tabs; switching leaves the conversation,
+  so `enter` picks up in the tab switched to.
+- Clicking an entry marks it, activating the conversation, and clicking its `▸` or `▾` collapses
+  or expands it.
+
+Moving the mark scrolls the timeline just enough to bring the marked entry into view.
+
+## Paging back through history
+
+A Snapshot's transcript holds the session's latest events; `k` on the first entry pages back
+through earlier ones (see [The conversation a session keeps](../sessions/event-log.md)), as the
+TUI's `HistoryPager` does, in `web/src/view/history.ts`. It sends `History` with `before_seq` the
+seq of the oldest event shown and `limit` 200 (see [Paging through history](../protocol/history.md)),
+and `Loading earlier messages…` shows at the top of the conversation until the `HistoryPage`
+comes. Its events go above the entries as the timeline would have shown them when they happened,
+under ids not yet taken, their calls still open showing `⊘ no result`, since their results are
+shown already; every mark stays on its entry. The next page asks from the oldest event of that
+page, and once a page says no more remain, or holds none, `k` on the first entry asks no more. A
+refused `History`, or one sent while the link is down, shows its reason at the top in place of
+`Loading earlier messages…`, and `k` asks again. Only one page is asked for at a time.
+
+Scrolling the timeline to its top with the mouse asks for the page too, once per page: not while
+one loads, nor after a refusal, which only `k` asks again; the timeline's own scrolling, such as
+bringing a mark on the first entry into view, doesn't ask. Each Snapshot starts the paging afresh
+from its transcript, forgetting a page still loading.
 
 ## Following the latest output
 
-The timeline scrolls to the bottom as entries arrive, unless you've scrolled up; scrolling back to
-the bottom follows again. It also scrolls to the bottom when the working row below it gains or
+The timeline scrolls to the bottom as entries arrive, unless you've scrolled up or the tab shown
+holds a mark; scrolling back to the bottom follows again, as does letting go of the mark. It also scrolls to the bottom when the working row below it gains or
 loses a line (`workingLineCount` in `web/src/view/working.ts`), which makes the timeline shorter or
 taller without a new entry, so the newest entry stays in view; the row's clocks ticking don't
 scroll it.
 
 Each `Snapshot` starts the timeline afresh, as the TUI rebuilds its log: the conversation counts
 the Snapshots that replaced it (its `generation`), and the window is keyed by that count, so a new
-Snapshot follows the latest output again and shows its long prompts collapsed, whatever was
-scrolled or expanded before. Live events keep both.
+Snapshot follows the latest output again, lets go of every tab's mark and shows its long prompts
+collapsed, whatever was scrolled, marked or expanded before. Live events keep all three.
 
 A live event re-renders only the entries it changed: entries keep their identity as the
 conversation grows, and an entry is drawn again, its markdown parsed and highlighted again, only
@@ -152,10 +201,11 @@ when it is replaced, as when its turn ends and it brightens, or its label row ch
 ## Where it differs from the TUI
 
 - Links are real links, opening in a new tab, rather than `text (url)`.
-- You move through the conversation by scrolling with the mouse; moving between entries with keys,
-  collapsing with them, and the detail pane come later.
+- The detail pane comes later, and with it `h`/`j`/`k`/`l` between windows; `enter` on a tool
+  call or request does nothing yet.
+- Tool output whose call isn't shown starts expanded, where the TUI starts it collapsed.
+- Paging back doesn't yet say when it reaches events trimmed from the log.
 - The working row's latest call is cut to fit with an ellipsis by the browser, rather than clipped
   to a count of terminal cells, and the row shows every running agent, whichever tab is shown.
-- Tool call lines can't be opened in a detail pane yet.
 - Refused commands show where the app shows them now, under the picker's list, rather than in the
   conversation.

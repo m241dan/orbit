@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useMemo, useRef } from "react";
+import { type RefObject, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { browserClock, type Clock } from "../link/clock";
 import type { Entry } from "../state/conversation";
-import { isAtBottom } from "../view/following";
+import { type Browsing, collapseOf, markOf, NO_BROWSING } from "../view/browsing";
+import { isAtBottom, isAtTop, revealedTop } from "../view/following";
 import { shownTab, type Tab, type Thinking, tabEntries } from "../view/tabs";
 import { speakerLabels } from "../view/transcript";
 import { type Working, workingLineCount } from "../view/working";
@@ -15,69 +16,246 @@ type Place = { readonly following: true } | { readonly following: false; readonl
 
 const FOLLOWING: Place = { following: true };
 
+/** What a window's callbacks do when nothing listens. */
+const IGNORED = () => {};
+
+/** What the user does to the conversation window, each told to its listener. */
+export interface ConversationActions {
+  /** A tab clicked, by its key, `null` for All. */
+  readonly onTab?: (key: string | null) => void;
+  /** The window clicked, which selects it. */
+  readonly onSelect?: () => void;
+  /** An entry clicked, by its id, which marks it. */
+  readonly onMark?: (id: number) => void;
+  /** An entry's collapse marker clicked, by the entry's id. */
+  readonly onToggle?: (id: number) => void;
+  /** The timeline scrolled to its top by the user, which asks for earlier entries. */
+  readonly onTop?: () => void;
+}
+
 /**
  * The conversation window, titled with the session's `name`, the name of the tab shown unless
- * it's All, whether thinking is hidden, and `read-only` after it while it's viewed `readOnly`;
- * above its timeline the strip of its `tabs`, if any, the one keyed `active` shown, a tab clicked
- * going to `onTab`. The timeline shows the `entries` the tab shown does, leaving out thinking
- * while `thinking` is hidden, and follows the latest output unless the user has scrolled up from
- * the bottom, each tab keeping its own place; below it the `working` row, naming agents by their
- * `roles` and timed by `clock`.
+ * it's All, whether thinking is hidden, and `read-only` after it while it's viewed `readOnly`,
+ * outlined while it's `selected`; above its timeline the strip of its `tabs`, if any, the one
+ * keyed `active` shown, and the paging's `note`, if any. The timeline shows the `entries` the tab
+ * shown does, leaving out thinking while `thinking` is hidden, each marked and collapsed as
+ * `browsing` says, and follows the latest output unless the user has scrolled up from the bottom
+ * or the tab holds a mark, each tab keeping its own place; below it the `working` row, naming
+ * agents by their `roles` and timed by `clock`. What the user does goes to `actions`.
  */
 export function Conversation({
   name,
   readOnly = false,
+  selected = false,
   entries,
   tabs = [],
   active = null,
   thinking = "shown",
-  onTab = () => {},
+  browsing = NO_BROWSING,
+  note = null,
   working = [],
   roles = {},
   clock = browserClock,
+  ...actions
 }: {
   readonly name: string;
   readonly readOnly?: boolean;
+  readonly selected?: boolean;
   readonly entries: readonly Entry[];
   readonly tabs?: readonly Tab[];
   readonly active?: string | null;
   readonly thinking?: Thinking;
-  readonly onTab?: (key: string | null) => void;
+  readonly browsing?: Browsing;
+  readonly note?: string | null;
   readonly working?: Working;
   readonly roles?: Readonly<Record<string, string>>;
   readonly clock?: Clock;
-}) {
+} & ConversationActions) {
   const titleId = useId();
-  const list = useRef<HTMLOListElement>(null);
-  const places = useRef(new Map<string | null, Place>());
   const tab = shownTab(tabs, active);
   const key = tab.key;
-  const shownEntries = useMemo(() => tabEntries(entries, key, thinking), [entries, key, thinking]);
-  const workingLines = workingLineCount(working);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, or another tab shown may scroll it.
-  useLayoutEffect(() => {
-    // A layout effect runs once the list it scrolls is rendered, so its ref is set.
-    const shown = list.current as HTMLOListElement;
-    const place = places.current.get(key) ?? FOLLOWING;
-    shown.scrollTop = place.following ? shown.scrollHeight : place.top;
-  }, [shownEntries, workingLines, key]);
-  const scrolled = (event: { readonly currentTarget: HTMLOListElement }) => {
-    const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
-    const following = isAtBottom(scrollTop, clientHeight, scrollHeight);
-    places.current.set(key, following ? FOLLOWING : { following, top: scrollTop });
-  };
-  const headings = useMemo(() => speakerLabels(shownEntries), [shownEntries]);
+  const { onTab, onSelect, ...told } = { ...NO_ACTIONS, ...actions };
   const label = key === null ? null : tab.name;
   return (
-    <section className="conversation" aria-labelledby={titleId}>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
+    <section
+      className={selected ? "conversation selected" : "conversation"}
+      aria-labelledby={titleId}
+      onClick={onSelect}
+    >
       <h2 id={titleId}>{conversationTitle(name, readOnly, label, thinking)}</h2>
       {tabs.length === 0 ? null : <TabStrip tabs={tabs} active={key} onTab={onTab} />}
-      <ol className="entries" ref={list} onScroll={scrolled}>
-        {shownEntries.map((entry, index) => (
-          <EntryView key={entry.id} entry={entry} heading={headings[index] ?? null} />
-        ))}
-      </ol>
+      {note === null ? null : (
+        <p className="paging" role="status">
+          {note}
+        </p>
+      )}
+      <Timeline
+        entries={entries}
+        tabKey={key}
+        thinking={thinking}
+        browsing={browsing}
+        workingLines={workingLineCount(working)}
+        actions={told}
+      />
       <WorkingRow working={working} roles={roles} clock={clock} />
     </section>
   );
+}
+
+/** What the window's callbacks do when nothing listens: nothing. */
+const NO_ACTIONS: Required<ConversationActions> = {
+  onTab: IGNORED,
+  onSelect: IGNORED,
+  onMark: IGNORED,
+  onToggle: IGNORED,
+  onTop: IGNORED,
+};
+
+/**
+ * The timeline of the tab keyed `tabKey`: the `entries` it shows, leaving out thinking while
+ * `thinking` is hidden, each marked and collapsed as `browsing` says, scrolled as
+ * `useScrolling` says, given how many lines the working row below has, `workingLines`; an entry
+ * clicked marks it, and its marker clicked collapses or expands it, as `actions` hear.
+ */
+function Timeline({
+  entries,
+  tabKey,
+  thinking,
+  browsing,
+  workingLines,
+  actions,
+}: {
+  readonly entries: readonly Entry[];
+  readonly tabKey: string | null;
+  readonly thinking: Thinking;
+  readonly browsing: Browsing;
+  readonly workingLines: number;
+  readonly actions: Required<Pick<ConversationActions, "onMark" | "onToggle" | "onTop">>;
+}) {
+  const list = useRef<HTMLOListElement>(null);
+  const shownEntries = useMemo(
+    () => tabEntries(entries, tabKey, thinking),
+    [entries, tabKey, thinking],
+  );
+  const mark = markOf(browsing, tabKey);
+  const scrolled = useScrolling(list, {
+    key: tabKey,
+    mark,
+    shownEntries,
+    workingLines,
+    onTop: actions.onTop,
+  });
+  const headings = useMemo(() => speakerLabels(shownEntries), [shownEntries]);
+  const clicked = (event: { readonly target: EventTarget }) => {
+    const item = (event.target as Element).closest("[data-entry]");
+    if (item !== null) {
+      actions.onMark(Number(item.getAttribute("data-entry")));
+    }
+  };
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: entries are marked by key with j/k.
+    <ol className="entries" ref={list} onScroll={scrolled} onClick={clicked}>
+      {shownEntries.map((entry, index) => (
+        <EntryView
+          key={entry.id}
+          entry={entry}
+          heading={headings[index] ?? null}
+          marked={entry.id === mark}
+          collapse={collapseOf(browsing, entry)}
+          onToggle={actions.onToggle}
+        />
+      ))}
+    </ol>
+  );
+}
+
+/** What the timeline's scrolling follows: the tab shown, its mark, and what it shows. */
+interface Scrolled {
+  readonly key: string | null;
+  readonly mark: number | null;
+  readonly shownEntries: readonly Entry[];
+  readonly workingLines: number;
+  readonly onTop: () => void;
+}
+
+/** The tab shown and its mark, as the timeline last scrolled for them. */
+interface Held {
+  readonly key: string | null;
+  readonly mark: number | null;
+}
+
+/**
+ * Scroll `list` as `scrolled` says: to its tab's mark when the mark moves or the tab changes,
+ * holding still while it holds one; else to the latest output while following, or where the
+ * tab was left, following again once a mark is let go. What's returned takes the user's
+ * scrolling, noting each tab's place and calling `onTop` on reaching the top.
+ */
+function useScrolling(
+  list: RefObject<HTMLOListElement | null>,
+  scrolled: Scrolled,
+): (event: { readonly currentTarget: HTMLOListElement }) => void {
+  const { key, mark, shownEntries, workingLines, onTop } = scrolled;
+  const places = useRef(new Map<string | null, Place>());
+  const held = useRef<Held | null>(null);
+  // The offset the timeline last scrolled itself to, so that scrolling isn't taken as the user's.
+  const ours = useRef<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, another tab shown or its mark moving may scroll it.
+  useLayoutEffect(() => {
+    // A layout effect runs once the list it scrolls is rendered, so its ref is set.
+    const shown = list.current as HTMLOListElement;
+    const before = held.current;
+    held.current = { key, mark };
+    const moved = before?.key !== key || before.mark !== mark;
+    if (mark === null) {
+      ours.current = follow(shown, placeAfter(places.current, key, before));
+    } else if (moved) {
+      ours.current = reveal(shown, mark);
+    }
+  }, [shownEntries, workingLines, key, mark]);
+  return (event) => {
+    const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
+    const theirs = scrollTop !== ours.current;
+    ours.current = null;
+    const following = isAtBottom(scrollTop, clientHeight, scrollHeight);
+    places.current.set(key, following ? FOLLOWING : { following, top: scrollTop });
+    if (theirs && isAtTop(scrollTop)) {
+      onTop();
+    }
+  };
+}
+
+/**
+ * Where the tab keyed `key` was left among `places`, following once it let go of the mark it
+ * held `before`.
+ */
+function placeAfter(
+  places: Map<string | null, Place>,
+  key: string | null,
+  before: Held | null,
+): Place {
+  if (before?.key === key && before.mark !== null) {
+    places.set(key, FOLLOWING);
+  }
+  return places.get(key) ?? FOLLOWING;
+}
+
+/** Scroll `list` to the latest output while `place` follows it, else to where it was left. */
+function follow(list: HTMLOListElement, place: Place): number {
+  list.scrollTop = place.following ? list.scrollHeight : place.top;
+  return list.scrollTop;
+}
+
+/** Scroll `list` as little as brings its entry `id` into view, if it shows it. */
+function reveal(list: HTMLOListElement, id: number): number {
+  const item = list.querySelector<HTMLElement>(`[data-entry="${id}"]`);
+  if (item !== null) {
+    list.scrollTop = revealedTop(
+      item.offsetTop,
+      item.offsetHeight,
+      list.scrollTop,
+      list.clientHeight,
+    );
+  }
+  return list.scrollTop;
 }

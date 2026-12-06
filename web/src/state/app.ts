@@ -4,6 +4,7 @@ import type {
   AgentRef,
   Attach,
   EventEnvelope,
+  HistoryPage,
   SessionStateChanged,
   SessionSummary,
   Snapshot,
@@ -11,18 +12,40 @@ import type {
   WorkspaceEntry,
 } from "../protocol";
 import {
+  activate,
+  type Browsing,
+  chooseMarked,
+  escapeFrom,
+  leave,
+  markEntry,
+  marksShown,
+  moveMark,
+  NO_BROWSING,
+  toggleEntry,
+} from "../view/browsing";
+import {
+  NO_PAGING,
+  type Paging,
+  pageArrived,
+  pagingAsked,
+  pagingOf,
+  pagingRefused,
+} from "../view/history";
+import {
   keptHighlight,
   type PickerRow,
   pickerRows,
   type Viewing,
   viewingOf,
 } from "../view/sessions";
-import { type Layout, stripOf, type Tab } from "../view/tabs";
+import { type Layout, shownTab, stripOf, type Tab, tabEntries } from "../view/tabs";
 import { withState } from "../view/workspaces";
 import {
   type Conversation,
   conversationAfter,
   conversationOf,
+  conversationWithEarlier,
+  type Entry,
   NO_CONVERSATION,
 } from "./conversation";
 import {
@@ -99,6 +122,12 @@ export type Asking = "nothing" | "lost" | "stopped";
 /** Which page shows: the app, or the one saying the user disconnected. */
 export type Page = "live" | "disconnected";
 
+/**
+ * A window the user can select, whose keys then work: the conversation, for now; the detail
+ * pane, the prompt and the sidebar's windows join it as they come.
+ */
+export type WindowName = "conversation";
+
 /** What the app shows, made only of the events it's been told. */
 export interface AppState {
   /** Counts the links started, so a reconnect starts a new one. */
@@ -116,6 +145,12 @@ export interface AppState {
   readonly conversation: Conversation;
   /** How the user views the conversation's tabs. */
   readonly tabs: TabView;
+  /** How the user moves through the conversation: its marks and collapsed entries. */
+  readonly browsing: Browsing;
+  /** How far back the conversation shows its session, and whether a page of it loads. */
+  readonly paging: Paging;
+  /** The window selected, whose keys work. */
+  readonly selected: WindowName;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -169,6 +204,22 @@ export type AppEvent =
   | { readonly kind: "conversationsCycled" }
   /** The user asked to hide agents' thinking, or show it again. */
   | { readonly kind: "thinkingToggled" }
+  /** The user selected the window `window`, clicking it. */
+  | { readonly kind: "windowSelected"; readonly window: WindowName }
+  /** The user pressed `enter` on the conversation. */
+  | { readonly kind: "conversationEntered" }
+  /** The user pressed `esc` on the conversation. */
+  | { readonly kind: "conversationEscaped" }
+  /** The user moved the conversation's mark `by` entries. */
+  | { readonly kind: "markMoved"; readonly by: 1 | -1 }
+  /** The user marked the entry `id`, clicking it. */
+  | { readonly kind: "entryMarked"; readonly id: number }
+  /** The user collapsed or expanded the entry `id`, clicking its marker. */
+  | { readonly kind: "entryToggled"; readonly id: number }
+  /** The app asked for the page of the session's events before those it shows. */
+  | { readonly kind: "earlierAsked" }
+  /** The page of earlier events asked for was refused, as `why` says. */
+  | { readonly kind: "earlierRefused"; readonly why: string }
   /** The user asked to name a new session. */
   | { readonly kind: "namingStarted" }
   /** The user typed `text` in the name box. */
@@ -195,6 +246,9 @@ export const INITIAL_STATE: AppState = {
   place: NOWHERE,
   conversation: NO_CONVERSATION,
   tabs: NO_TAB_VIEW,
+  browsing: NO_BROWSING,
+  paging: NO_PAGING,
+  selected: "conversation",
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -255,6 +309,7 @@ const RECEIVERS: Receivers = {
   }),
   snapshot: (state, snapshot, envelope, at) =>
     viewing(state, snapshot, envelope.workspace ?? null, at),
+  history_page: (state, page, _envelope, at) => pageShown(state, page, at),
 };
 
 /**
@@ -283,6 +338,60 @@ const NO_AGENTS: readonly AgentEntry[] = [];
 export function tabsOf(state: AppState): Tab[] {
   const { seating, busy } = state.conversation;
   return stripOf(layoutOf(state), seating, busy, state.tabs.unread);
+}
+
+/** The key of the conversation's tab shown in `state`, `null` for All. */
+export function shownKey(state: AppState): string | null {
+  return shownTab(tabsOf(state), state.tabs.active).key;
+}
+
+/** The entries the conversation's tab shown in `state` shows, as thinking shows or not. */
+export function shownEntries(state: AppState): readonly Entry[] {
+  return tabEntries(state.conversation.entries, shownKey(state), state.tabs.thinking);
+}
+
+/**
+ * `state` once `page`, received `at`, comes: its events shown above the conversation's, if it's
+ * the page the paging waits for, the marks staying on their entries.
+ */
+function pageShown(state: AppState, page: HistoryPage, at: number): AppState {
+  const paging = pageArrived(state.paging, page);
+  if (paging === null) {
+    return state;
+  }
+  const conversation = conversationWithEarlier(
+    state.conversation,
+    page.events,
+    at,
+    layoutOf(state),
+  );
+  return { ...state, conversation, paging };
+}
+
+/** `state` with `browse` making its browsing, given the tab shown and the entries it shows. */
+function browsed(
+  state: AppState,
+  browse: (browsing: Browsing, key: string | null, shown: readonly Entry[]) => Browsing,
+): AppState {
+  return { ...state, browsing: browse(state.browsing, shownKey(state), shownEntries(state)) };
+}
+
+/** `state` with the entry `id`, if there's one, collapsed or expanded. */
+function toggled(state: AppState, id: number): AppState {
+  const entry = state.conversation.entries.find((each) => each.id === id);
+  return entry === undefined ? state : { ...state, browsing: toggleEntry(state.browsing, entry) };
+}
+
+/** `state` with `tabs` showing, the conversation left, each tab holding its mark. */
+function tabsShown(state: AppState, tabs: TabView): AppState {
+  return { ...state, tabs, browsing: leave(state.browsing) };
+}
+
+/** `state` with agents' thinking hidden or shown again, each mark on the nearest entry shown. */
+function thinkingToggled(state: AppState): AppState {
+  const tabs = toggleThinking(state.tabs);
+  const browsing = marksShown(state.browsing, state.conversation.entries, tabs.thinking);
+  return { ...state, tabs, browsing };
 }
 
 /**
@@ -424,10 +533,11 @@ function viewing(
   const layout = layoutOf({ ...state, place });
   const conversation = conversationOf(snapshot, at, state.conversation, layout);
   const tabs = { ...state.tabs, unread: [] };
+  const shown = { place, conversation, tabs, browsing: NO_BROWSING, paging: pagingOf(snapshot) };
   if (!isAwaiting(state.place)) {
-    return { ...state, place, conversation, tabs };
+    return { ...state, ...shown };
   }
-  return { ...state, place, conversation, tabs, picker: CLOSED, sessions: SESSIONS_CLOSED };
+  return { ...state, ...shown, picker: CLOSED, sessions: SESSIONS_CLOSED };
 }
 
 /** `state` with the workspace picker open, if it isn't, in place of the session picker. */
@@ -572,13 +682,28 @@ const HANDLERS: Handlers = {
   sessionsHighlighted: (state, { index }) => highlightSessions(state, index),
   sessionsBack,
   sessionsClosed: (state) => ({ ...state, sessions: SESSIONS_CLOSED }),
-  tabShown: (state, { key }) => ({ ...state, tabs: showTab(state.tabs, key) }),
-  tabCycled: (state, { by }) => ({ ...state, tabs: cycleTab(state.tabs, tabsOf(state), by) }),
-  conversationsCycled: (state) => ({
+  tabShown: (state, { key }) => tabsShown(state, showTab(state.tabs, key)),
+  tabCycled: (state, { by }) => tabsShown(state, cycleTab(state.tabs, tabsOf(state), by)),
+  conversationsCycled: (state) => tabsShown(state, cycleConversations(state.tabs, tabsOf(state))),
+  thinkingToggled,
+  windowSelected: (state, { window }) => ({ ...state, selected: window }),
+  conversationEntered: (state) =>
+    browsed(state, (browsing, key, shown) =>
+      browsing.focus === "active"
+        ? chooseMarked(browsing, key, shown)
+        : activate(browsing, key, shown),
+    ),
+  conversationEscaped: (state) => browsed(state, (browsing, key) => escapeFrom(browsing, key)),
+  markMoved: (state, { by }) =>
+    browsed(state, (browsing, key, shown) => moveMark(browsing, key, shown, by)),
+  entryMarked: (state, { id }) => ({
     ...state,
-    tabs: cycleConversations(state.tabs, tabsOf(state)),
+    selected: "conversation",
+    browsing: markEntry(state.browsing, shownKey(state), id),
   }),
-  thinkingToggled: (state) => ({ ...state, tabs: toggleThinking(state.tabs) }),
+  entryToggled: (state, { id }) => toggled(state, id),
+  earlierAsked: (state) => ({ ...state, paging: pagingAsked(state.paging) }),
+  earlierRefused: (state, { why }) => ({ ...state, paging: pagingRefused(state.paging, why) }),
   namingStarted: (state) => nameSessions(state, ""),
   nameTyped: (state, { text }) => nameSessions(state, text),
   pickRefused: (state, { workspace, startup, why }) => pickRefused(state, workspace, startup, why),

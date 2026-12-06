@@ -14,6 +14,7 @@ function entry(id: number, tab: string | null): Entry {
     turn: null,
     speaker: null,
     spinner: null,
+    action: "toggle",
     tab,
   };
 }

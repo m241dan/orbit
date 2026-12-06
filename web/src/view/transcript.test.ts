@@ -22,11 +22,11 @@ test.each([
 ])(
   "a prompt of %s is collapsible %s and starts collapsed %s",
   (_case, text, collapsible, collapsed) => {
-    expect(isCollapsible("prompt", text)).toBe(collapsible);
+    expect(isCollapsible("toggle", text)).toBe(collapsible);
     expect(startsCollapsed("prompt", text)).toBe(collapsed);
   },
 );
 
-test("an entry other than a prompt is never collapsible", () => {
-  expect(isCollapsible("assistant", "one\ntwo")).toBe(false);
+test("a tool call or request of several lines isn't collapsible, as it's inspected", () => {
+  expect(isCollapsible("inspect", "one\ntwo")).toBe(false);
 });

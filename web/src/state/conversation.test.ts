@@ -6,6 +6,7 @@ import {
   type Conversation,
   conversationAfter,
   conversationOf,
+  conversationWithEarlier,
   NO_CONVERSATION,
   workingIn,
 } from "./conversation";
@@ -910,4 +911,38 @@ test("an agent starting a turn leaves another agent's running call and its own r
 
   expect(workingIn(shown)[0]?.calls).toEqual([{ callId: "k1", summary: "Bash {}", since: 1000 }]);
   expect(Object.keys(shown.calls)).toHaveLength(2);
+});
+
+test("earlier events go above the entries, as they were shown, under ids not yet taken", () => {
+  const shown = viewed(snapshot([said("Now", null), called("Bash")]));
+
+  const paged = conversationWithEarlier(
+    shown,
+    transcript(
+      { type: "message_sent", agent: "planner", command_id: "c1", text: "Then" },
+      said("Before"),
+    ),
+    0,
+    NO_LAYOUT,
+  );
+
+  expect(texts(paged)).toEqual([
+    "prompt: Then",
+    "assistant dim: Before",
+    "assistant dim: Now",
+    "tool: agent-3: → Bash ⊘ no result",
+  ]);
+  expect(paged.entries.map((entry) => entry.id)).toEqual([3, 4, 1, 2]);
+  expect(paged.nextId).toBe(5);
+  expect(paged.turns).toBe(shown.turns);
+  expect(paged.calls).toBe(shown.calls);
+});
+
+test("an earlier call still open shows as having no result, its result shown already", () => {
+  const shown = viewed(snapshot([said("Now")]));
+
+  const paged = conversationWithEarlier(shown, transcript(called("Read")), 0, NO_LAYOUT);
+
+  expect(texts(paged)[0]).toBe("tool: agent-3: → Read ⊘ no result");
+  expect(paged.entries[0]?.action).toBe("inspect");
 });

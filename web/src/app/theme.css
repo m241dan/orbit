@@ -153,12 +153,24 @@ button:focus {
   padding: 0 1rem;
 }
 
+/* The window selected is outlined in the accent colour, as the TUI's is. */
+.conversation.selected {
+  border-color: var(--accent);
+}
+
 .conversation h2 {
   font-size: 1rem;
 }
 
+/* What paging back says above the timeline: that a page loads, or why it was refused. */
+.paging {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+
 /* The conversation's entries: one timeline, coloured by kind as the TUI's dark theme does. */
 .entries {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -168,9 +180,39 @@ button:focus {
 }
 
 .entry {
+  position: relative;
   min-width: 0;
   margin-bottom: 1rem;
+  padding-left: 1rem;
   overflow-wrap: anywhere;
+}
+
+/* The marked entry's marker, in the left gutter. */
+.entry .gutter {
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+}
+
+/* An expanded entry's collapse marker, hanging beside its text. */
+.expanded {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.expanded > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry button.collapsed,
+.entry button.toggle {
+  padding: 0;
+  border: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .entry .plain {
@@ -226,16 +268,10 @@ button:focus {
   align-items: baseline;
 }
 
-.prompt .markdown {
+.prompt > .markdown,
+.prompt > .expanded {
   flex: 1;
   min-width: 0;
-}
-
-.prompt button {
-  padding: 0;
-  border: none;
-  text-align: left;
-  cursor: pointer;
 }
 
 .markdown > :first-child {

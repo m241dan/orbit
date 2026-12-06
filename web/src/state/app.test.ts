@@ -616,3 +616,7 @@ test("a workspace not listed has no sessions", () => {
   expect(sessionsOf(after(catalog("w1")).workspaces, "w9")).toEqual([]);
   expect(sessionsOf(after(catalog("w1")).workspaces, "w1")).toHaveLength(1);
 });
+
+test("collapsing an entry the conversation doesn't hold changes nothing", () => {
+  expect(after({ kind: "entryToggled", id: 9 })).toBe(INITIAL_STATE);
+});

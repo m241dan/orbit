@@ -2,6 +2,7 @@
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { Entry } from "../state/conversation";
+import { type Browsing, NO_BROWSING } from "../view/browsing";
 import type { EntryKind } from "../view/transcript";
 import type { Working } from "../view/working";
 import { Conversation } from "./Conversation";
@@ -28,6 +29,7 @@ function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry>
     turn: null,
     speaker: null,
     spinner: null,
+    action: "toggle",
     tab: null,
     ...fields,
   };
@@ -110,9 +112,18 @@ test("the user's prompt starts with its marker, as markdown", () => {
   expect(prompt?.querySelector("strong")?.textContent).toBe("this");
 });
 
-test("a prompt of more than 15 lines starts collapsed, and a click expands it", () => {
+test("a prompt of more than 15 lines starts collapsed, a click on it marking and toggling it", () => {
   const text = Array.from({ length: 16 }, (_, index) => `line ${index + 1}`).join("\n");
-  shown(entry(1, "prompt", text));
+  const onMark = vi.fn();
+  const onToggle = vi.fn();
+  render(
+    <Conversation
+      name="today"
+      entries={[entry(1, "prompt", text)]}
+      onMark={onMark}
+      onToggle={onToggle}
+    />,
+  );
 
   const collapsed = screen.getByRole("button", { expanded: false });
   expect(collapsed.textContent).toBe("▸ line 1 (+15 lines)");
@@ -120,9 +131,18 @@ test("a prompt of more than 15 lines starts collapsed, and a click expands it", 
 
   fireEvent.click(collapsed);
 
+  expect(onToggle).toHaveBeenCalledWith(1);
+  expect(onMark).toHaveBeenCalledWith(1);
+});
+
+test("a long prompt expanded shows every line behind its marker", () => {
+  const text = Array.from({ length: 16 }, (_, index) => `line ${index + 1}`).join("\n");
+  const browsing = { ...NO_BROWSING, collapses: new Map([[1, "expanded" as const]]) };
+
+  render(<Conversation name="today" entries={[entry(1, "prompt", text)]} browsing={browsing} />);
+
+  expect(screen.getByRole("button", { expanded: true }).textContent).toBe("▾");
   expect(screen.getByText(/line 16/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { expanded: true }));
-  expect(screen.getByRole("button", { expanded: false })).toBeTruthy();
 });
 
 test("a prompt of 15 lines starts expanded", () => {
@@ -277,4 +297,154 @@ test("a tab clicked with nothing listening changes nothing", () => {
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
 
   expect(screen.getByRole("tab", { selected: true }).textContent).toBe("All");
+});
+
+/** Browsing that marks the entry `id` of All, active. */
+function marking(id: number): Browsing {
+  return { ...NO_BROWSING, focus: "active", marks: new Map([[null, id]]) };
+}
+
+test("the marked entry carries the marker in its gutter, and no other does", () => {
+  render(
+    <Conversation
+      name="today"
+      entries={[entry(1, "assistant", "one"), entry(2, "assistant", "two")]}
+      browsing={marking(2)}
+    />,
+  );
+
+  const [first, second] = items() as [HTMLElement, HTMLElement];
+  expect(first.querySelector(".gutter")).toBeNull();
+  expect(first.getAttribute("aria-current")).toBeNull();
+  expect(second.querySelector(".gutter")?.textContent).toBe("▌");
+  expect(second.getAttribute("aria-current")).toBe("true");
+  expect(second.className).toContain("marked");
+});
+
+test("an entry of several lines collapses to its first line and a count, and a one-line entry has no marker", () => {
+  const long = entry(1, "error", "first\ntwo\nthree\nfour\nfive");
+  const short = entry(2, "error", "alone");
+  const view = render(<Conversation name="today" entries={[long, short]} />);
+  expect(within(items()[0] as HTMLElement).getByRole("button").textContent).toBe("▾");
+  expect(within(items()[1] as HTMLElement).queryByRole("button")).toBeNull();
+
+  const browsing = { ...NO_BROWSING, collapses: new Map([[1, "collapsed" as const]]) };
+  view.rerender(<Conversation name="today" entries={[long, short]} browsing={browsing} />);
+
+  expect(items()[0]?.textContent).toBe("▸ first (+4 lines)");
+});
+
+test("a tool call of several lines has no collapse marker, as it's inspected", () => {
+  shown(entry(1, "tool", "→ Bash\nmore", { action: "inspect" }));
+
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("the paging's note shows above the timeline", () => {
+  render(<Conversation name="today" entries={[]} note="Loading earlier messages…" />);
+
+  expect(screen.getByRole("status").textContent).toBe("Loading earlier messages…");
+});
+
+test("a click on the window selects it, and the window selected is outlined", () => {
+  const onSelect = vi.fn();
+  const view = render(<Conversation name="today" entries={[]} onSelect={onSelect} />);
+  const region = screen.getByRole("region");
+  expect(region.className).toBe("conversation");
+
+  fireEvent.click(region);
+  view.rerender(<Conversation name="today" entries={[]} selected={true} />);
+
+  expect(onSelect).toHaveBeenCalledOnce();
+  expect(region.className).toBe("conversation selected");
+});
+
+test("a click outside any entry marks nothing", () => {
+  const onMark = vi.fn();
+  render(<Conversation name="today" entries={[entry(1, "assistant", "one")]} onMark={onMark} />);
+
+  fireEvent.click(screen.getByRole("list"));
+
+  expect(onMark).not.toHaveBeenCalled();
+});
+
+test("while a mark is held new output leaves the view be, and once let go it follows again", () => {
+  const first = entry(1, "assistant", "one");
+  const view = render(<Conversation name="today" entries={[first]} browsing={marking(1)} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  list.scrollTop = 300;
+
+  view.rerender(
+    <Conversation
+      name="today"
+      entries={[first, entry(2, "assistant", "two")]}
+      browsing={marking(1)}
+    />,
+  );
+  expect(list.scrollTop).toBe(300);
+
+  view.rerender(<Conversation name="today" entries={[first, entry(2, "assistant", "two")]} />);
+  expect(list.scrollTop).toBe(1000);
+});
+
+test("letting go of a mark follows again even where the tab was scrolled up", () => {
+  const first = entry(1, "assistant", "one");
+  const view = render(<Conversation name="today" entries={[first]} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  list.scrollTop = 200;
+  fireEvent.scroll(list);
+  view.rerender(<Conversation name="today" entries={[first]} browsing={marking(1)} />);
+
+  view.rerender(<Conversation name="today" entries={[first]} />);
+
+  expect(list.scrollTop).toBe(1000);
+});
+
+/** Place `item` `top` pixels down its list, `height` tall. */
+function placed(item: HTMLElement, top: number, height: number): void {
+  Object.defineProperty(item, "offsetTop", { configurable: true, value: top });
+  Object.defineProperty(item, "offsetHeight", { configurable: true, value: height });
+}
+
+test("moving the mark scrolls just enough to bring its entry into view", () => {
+  const entries = [entry(1, "assistant", "one"), entry(2, "assistant", "two")];
+  const view = render(<Conversation name="today" entries={entries} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  const [first, second] = items() as [HTMLElement, HTMLElement];
+  placed(first, 400, 50);
+  placed(second, 950, 50);
+
+  view.rerender(<Conversation name="today" entries={entries} browsing={marking(2)} />);
+  expect(list.scrollTop).toBe(900);
+
+  view.rerender(<Conversation name="today" entries={entries} browsing={marking(1)} />);
+  expect(list.scrollTop).toBe(400);
+});
+
+test("a mark on an entry the tab doesn't show scrolls nowhere", () => {
+  const entries = [entry(1, "assistant", "one")];
+  const view = render(<Conversation name="today" entries={entries} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  list.scrollTop = 300;
+
+  view.rerender(<Conversation name="today" entries={entries} browsing={marking(9)} />);
+
+  expect(list.scrollTop).toBe(300);
+});
+
+test("the user scrolling to the top asks for earlier entries, the timeline's own scrolling doesn't", () => {
+  const onTop = vi.fn();
+  render(<Conversation name="today" entries={[entry(1, "assistant", "one")]} onTop={onTop} />);
+  const list = screen.getByRole("list");
+
+  fireEvent.scroll(list);
+  expect(onTop).not.toHaveBeenCalled();
+
+  list.scrollTop = 0;
+  fireEvent.scroll(list);
+  expect(onTop).toHaveBeenCalledOnce();
 });

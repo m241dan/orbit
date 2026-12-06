@@ -47,6 +47,7 @@ import {
   activityEntry,
   answeredEntry,
   askedEntry,
+  type EntryAction,
   type EntryKind,
   errorEntry,
   outputEntry,
@@ -71,7 +72,8 @@ import { midTurnAgents, type StartedCall, type Working, workingOf } from "../vie
  * An entry of the conversation, under its `id`: its `text`, the `kind` it's styled as, the
  * `agent` it's by, if any, and who it's spoken by, `speaker`. An agent's message thinking out
  * loud keeps the `turn` it's from, and is drawn dim, until it's found to be the turn's final
- * answer. A call's line turns its spinner at `spinner`, its place in the text, while it runs.
+ * answer. A call's line turns its spinner at `spinner`, its place in the text, while it runs,
+ * and is inspected when chosen, as its `action` says, where any other entry collapses or expands.
  * It goes under the tab keyed `tab`, and All; under All alone when that's `null`.
  */
 export interface Entry {
@@ -82,6 +84,7 @@ export interface Entry {
   readonly turn: string | null;
   readonly speaker: string | null;
   readonly spinner: number | null;
+  readonly action: EntryAction;
   readonly tab: string | null;
 }
 
@@ -166,7 +169,17 @@ function append(
   const [text, kind] = shown;
   const speaker = speakerIn(conversation, agent);
   const id = conversation.nextId;
-  const entry: Entry = { id, text, kind, agent, turn, speaker, spinner: null, tab };
+  const entry: Entry = {
+    id,
+    text,
+    kind,
+    agent,
+    turn,
+    speaker,
+    spinner: null,
+    action: "toggle",
+    tab,
+  };
   return {
     ...conversation,
     entries: [...conversation.entries, entry],
@@ -174,10 +187,16 @@ function append(
   };
 }
 
-/** The text, kind and spinner of the entry showing `line`, the spinner turning while `call` runs. */
-function callShown(call: ToolCall, line: CallLine): Pick<Entry, "text" | "kind" | "spinner"> {
+/**
+ * The text, kind and spinner of the entry showing `line`, the spinner turning while `call` runs,
+ * and inspected when chosen.
+ */
+function callShown(
+  call: ToolCall,
+  line: CallLine,
+): Pick<Entry, "text" | "kind" | "spinner" | "action"> {
   const spinner = call.status === "running" ? line.lead.length : null;
-  return { text: `${line.lead}${line.text}`, kind: line.kind, spinner };
+  return { text: `${line.lead}${line.text}`, kind: line.kind, spinner, action: "inspect" };
 }
 
 /** `conversation` with `event`'s message added dim, as thinking out loud until its turn ends. */
@@ -580,4 +599,35 @@ export function conversationAfter(
  */
 export function workingIn(conversation: Conversation): Working {
   return workingOf(conversation.turns.started, Object.values(conversation.calls));
+}
+
+/**
+ * `conversation` with `envelopes`, the events of the session it shows before every one it shows,
+ * read from its log at `now`, shown above its entries as they were shown when they happened, its
+ * tabs following `layout`; their calls still running shown as having no result, since their
+ * results, if any, are shown already. What follows its turns and calls is its own.
+ */
+export function conversationWithEarlier(
+  conversation: Conversation,
+  envelopes: readonly EventEnvelope[],
+  now: number,
+  layout: Layout,
+): Conversation {
+  const start: Conversation = {
+    ...conversation,
+    entries: [],
+    turns: NO_TURNS,
+    calls: {},
+    asked: {},
+  };
+  const shown = envelopes.reduce(
+    (earlier, envelope) => logged(earlier, envelope.payload, now, layout),
+    start,
+  );
+  const earlier = endCallsWhere(shown, () => true);
+  return {
+    ...conversation,
+    entries: [...earlier.entries, ...conversation.entries],
+    nextId: earlier.nextId,
+  };
 }
