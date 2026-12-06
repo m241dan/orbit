@@ -9,6 +9,7 @@ covers:
   - web/src/ui/Conversation.tsx
   - web/src/state/place.ts
   - web/src/control/picker.ts
+  - web/src/control/app-keys.ts
   - web/src/control/sessions.ts
   - web/src/view/workspaces.ts
   - web/src/view/sessions.ts
@@ -145,7 +146,8 @@ the session picker's controller, `SessionPicking` in `web/src/control/sessions.t
 session's commands until one fails to send, and binds the picker's keys; the workspace picker's
 controller, `WorkspacePicking` in `web/src/control/picker.ts`, as
 `orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a workspace and highlighting a row clicked or focused do, the keys
-the picker and the app bind, and when to watch the control-plane stream, so the page frame
+the picker binds, and watching the control-plane stream; `web/src/control/app-keys.ts` holds the
+app's own keys and when to watch (while either picker is open), so the page frame
 (`web/src/app/App.tsx`) only wires the two; and `web/src/ui/WorkspacePicker.tsx` and `web/src/ui/SessionPicker.tsx` lay them out. Commands go
 through the `CommandDesk` (`web/src/control/desk.ts`), as in `orbit.tui.view.commands`: it stamps
 each with a fresh `command_id` and the envelope's `workspace` and `session` (none for a

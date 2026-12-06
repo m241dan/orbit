@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- [The web app's pickers](web/pickers.md) and [the web app's code](development/web-frontend.md): the app's own keys (`alt+w`, `ctrl+p`) and when it watches the control-plane stream are `appKeys` and `isWatching` in `web/src/control/app-keys.ts`, apart from the workspace picker's `WorkspacePicking`, which no longer has `appKeys`; `layersFor` in `App.tsx` wires the app layer from there. Behaviour is unchanged.
 - [The web app's pickers](web/pickers.md): a workspace picker row clicked or focused takes the highlight through `WorkspacePicking.highlight` in `web/src/control/picker.ts`, which `click` calls, rather than a dispatch inline in `App.tsx`, so the controller's scenario tests reach it. Behaviour is unchanged.
 - [The web app's pickers](web/pickers.md) and [the web app's keys](web/keys.md): while a picker's row has focus, focus follows the highlight as `j`/`k` or the arrows move it (`useFocusFollowingHighlight` in `web/src/ui/rowFocus.ts`), so `enter` and `space` pick the same row; focus in the session picker's name box stays put.
 - [The web app's pickers](web/pickers.md): the session picker's times (`localTime`, `clockTime` in `web/src/view/sessions.ts`) reuse one `Intl.DateTimeFormat` per time zone, cached at module level, instead of building one or two per row on every render. Wording is unchanged.

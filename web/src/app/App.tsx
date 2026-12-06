@@ -7,9 +7,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { appKeys, isWatching } from "../control/app-keys";
 import type { Binding } from "../control/bindings";
 import { CommandDesk } from "../control/desk";
-import { isWatching, noteRefused, WorkspacePicking } from "../control/picker";
+import { noteRefused, WorkspacePicking } from "../control/picker";
 import { SessionPicking, type SessionsShown, showSessions } from "../control/sessions";
 import type { Clock } from "../link/clock";
 import {
@@ -69,7 +70,7 @@ export function App({
   useWatch(isWatching(state), workspaces);
   const notice = linkNotice(state.link, state.asking);
   const live = state.page === "live" && notice === null;
-  useKeys(live ? layersFor(state, workspaces, sessions) : []);
+  useKeys(live ? layersFor(state, dispatch, workspaces, sessions) : []);
   const reconnect = () => dispatch({ kind: "reconnected" });
   if (state.page === "disconnected") {
     return (
@@ -198,13 +199,17 @@ function Window({ state }: { readonly state: AppState }) {
   return <Conversation name={viewedName(place, workspaces)} readOnly={readOnly} />;
 }
 
-/** The keys bound in `state`: the open picker's, then the app's. */
+/**
+ * The keys bound in `state`: the open picker's, through `workspaces` or `sessions`, then the
+ * app's, told to `dispatch`.
+ */
 function layersFor(
   state: AppState,
+  dispatch: Dispatch,
   workspaces: WorkspacePicking,
   sessions: SessionPicking,
 ): Layers {
-  const app = workspaces.appKeys(state);
+  const app = appKeys(state, dispatch);
   const shown = showSessions(state);
   if (shown !== null) {
     return [sessions.keys(shown), app];

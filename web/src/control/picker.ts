@@ -1,7 +1,6 @@
 /**
  * The workspace picker's workflow, as `orbit.tui.view.workspace_picker.WorkspacePicker` runs it:
- * what picking a row does, the keys it and the app bind, and watching the control-plane stream
- * while a picker is open.
+ * what picking a row does, the keys it binds, and watching the control-plane stream.
  */
 
 import type { CommandRefused } from "../protocol";
@@ -20,14 +19,9 @@ export function noteRefused(refused: CommandRefused): AppEvent {
   return { kind: "pickerNoted", note: refused.message };
 }
 
-/** Whether `state` watches the control-plane stream: while either picker is open. */
-export function isWatching(state: AppState): boolean {
-  return state.picker.kind === "open" || state.sessions.kind === "open";
-}
-
 /**
- * Picks workspaces through `deps`: picking a row opens its session picker, and while a picker is
- * open the control-plane stream is watched.
+ * Picks workspaces through `deps`: picking a row opens its session picker, and watching the
+ * control-plane stream sends its `Watch`.
  */
 export class WorkspacePicking {
   readonly #deps: PickerDeps;
@@ -70,24 +64,6 @@ export class WorkspacePicking {
       { key: "up", run: move(-1) },
       { key: "enter", run: () => this.pick(state, picker.highlighted) },
       { key: "esc", run: () => dispatch({ kind: "pickerClosed" }) },
-    ];
-  }
-
-  /**
-   * The app's own keys in `state`: `alt+w` opens the workspace picker, and `ctrl+p` the session
-   * picker of the session viewed, once there's one.
-   */
-  appKeys(state: AppState): Binding[] {
-    const dispatch = this.#deps.dispatch;
-    const { workspace, session } = state.place;
-    const sessions = () => {
-      if (workspace !== null && session !== null) {
-        dispatch({ kind: "sessionsOpened", workspace });
-      }
-    };
-    return [
-      { key: "alt+w", run: () => dispatch({ kind: "pickerOpened" }) },
-      { key: "ctrl+p", run: sessions },
     ];
   }
 

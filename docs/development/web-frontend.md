@@ -33,8 +33,10 @@ The code types are those of the `application` skill (see [Code types](code-types
   `src/control/`, such as the `CommandDesk` every command goes through and the workspace
   picker's `WorkspacePicking` (`src/control/picker.ts`) and the session picker's `SessionPicking`
   (`src/control/sessions.ts`), which take the desk and a dispatch and
-  return the `Binding`s (`src/control/bindings.ts`) they bind; the page frame only wires them, and
-  their scenario tests run against a fake link and dispatch without rendering React.
+  return the `Binding`s (`src/control/bindings.ts`) they bind, and the app's own keys and when it
+  watches the control-plane stream (`appKeys` and `isWatching` in `src/control/app-keys.ts`),
+  apart from either picker; the page frame only wires them, and their scenario tests run against
+  a fake link and dispatch without rendering React.
 - **External**: the React components in `src/ui/` (with the page frame in `src/app/`), and the
   browser's WebSocket.
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
