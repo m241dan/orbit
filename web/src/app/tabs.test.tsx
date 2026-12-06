@@ -41,6 +41,14 @@ function catalog(roles: readonly object[] = WORKSPACE_ROLES): object {
 
 /** The app over fake sockets, welcomed, served w1 and shown the Snapshot of s1 with `payloads`. */
 function viewing(...payloads: object[]): Socket {
+  return viewingWith([], ...payloads);
+}
+
+/**
+ * The app over fake sockets, welcomed, served w1 and shown, on attaching from no workspace, the
+ * Snapshot of s1 with `agents` running and `payloads`.
+ */
+function viewingWith(agents: readonly object[], ...payloads: object[]): Socket {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
@@ -51,17 +59,22 @@ function viewing(...payloads: object[]): Socket {
   receive(socket, catalog(), null, null);
   fireEvent.keyDown(document.body, { key: "Enter" });
   fireEvent.keyDown(document.body, { key: "Enter" });
-  snapshot(socket, ...payloads);
+  snapshotWith(socket, agents, ...payloads);
   return socket;
 }
 
 /** Have `socket` receive a Snapshot of s1 whose transcript holds `payloads`. */
 function snapshot(socket: Socket, ...payloads: object[]): void {
+  snapshotWith(socket, [], ...payloads);
+}
+
+/** Have `socket` receive a Snapshot of s1 with `agents` running, whose transcript holds `payloads`. */
+function snapshotWith(socket: Socket, agents: readonly object[], ...payloads: object[]): void {
   const transcript = payloads.map((payload, index) => ({ seq: index + 1, payload }));
   receive(socket, {
     type: "snapshot",
     session: { id: "s1", name: "today" },
-    agents: [],
+    agents,
     busy: {},
     tasks: [],
     steps: [],
@@ -75,6 +88,7 @@ const start = (id: string, agentRole: string) => ({
   role: agentRole,
   task_id: "t1",
 });
+const lens = (id: string) => ({ ...start(id, "bugs-reviewer"), tab: "review" });
 const said = (id: string, text: string, turn = "u1") => ({
   type: "assistant_message",
   agent_id: id,
@@ -121,6 +135,19 @@ function press(key: string, init: KeyboardEventInit = {}): void {
   act(() => {
     fireEvent.keyDown(document, { key, ...init });
   });
+}
+
+/** Show the tab whose label, marks aside, is `name`. */
+function showTabNamed(name: string): void {
+  const pattern = new RegExp(`^(● )?${name}( \\*)?$`);
+  fireEvent.click(screen.getByRole("tab", { name: pattern }));
+}
+
+/** Whether an entry shown includes `text`; the working row's lines name no agent's words. */
+function showing(text: string): boolean {
+  return within(conversation())
+    .queryAllByRole("listitem")
+    .some((item) => item.textContent?.includes(text) === true);
 }
 
 const ALT_T = { code: "KeyT", altKey: true };
@@ -295,4 +322,44 @@ test("each tab keeps its own scroll position", () => {
 
   fireEvent.click(screen.getByRole("tab", { name: "All" }));
   expect(list.scrollTop).toBe(200);
+});
+
+test("a live review lens writes under review, opening no tab of its own", () => {
+  const socket = viewing();
+
+  receive(socket, lens("agent-1"));
+  receive(socket, said("agent-1", "Reviewed"));
+
+  expect(tabs().some((label) => label.includes("bugs-reviewer"))).toBe(false);
+  showTabNamed("review");
+  expect(showing("Reviewed")).toBe(true);
+});
+
+test("a live architect writes under architect, opening no tab of its own", () => {
+  const socket = viewing();
+
+  receive(socket, start("agent-1", "architect"));
+  receive(socket, said("agent-1", "Designed"));
+
+  expect(tabs().filter((label) => label.includes("architect"))).toHaveLength(1);
+  showTabNamed("architect");
+  expect(showing("Designed")).toBe(true);
+});
+
+test("a snapshot's running lens sits under review on attaching from no workspace", () => {
+  const running = { agent_id: "agent-1", role: "bugs-reviewer", tab: "review", task_id: "t1" };
+  viewingWith([running], said("agent-1", "Reviewing"));
+
+  expect(tabs().some((label) => label.includes("bugs-reviewer"))).toBe(false);
+  showTabNamed("review");
+  expect(showing("Reviewing")).toBe(true);
+});
+
+test("a snapshot's architect sits under architect on attaching from no workspace", () => {
+  const running = { agent_id: "agent-1", role: "architect", tab: null, task_id: "t1" };
+  viewingWith([running], start("agent-1", "architect"), said("agent-1", "Designing"));
+
+  expect(tabs().filter((label) => label.includes("architect"))).toHaveLength(1);
+  showTabNamed("architect");
+  expect(showing("Designing")).toBe(true);
 });
