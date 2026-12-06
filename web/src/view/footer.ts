@@ -1,7 +1,5 @@
 /** The footer's keys, as `orbit.tui.footer` picks them from the bindings in force. */
 
-import type { Binding } from "../control/bindings";
-
 /** A key the footer shows: its name, and what it does. */
 export interface FooterKey {
   readonly key: string;
@@ -9,12 +7,22 @@ export interface FooterKey {
 }
 
 /**
+ * What the footer reads of a binding: its key, the `description` it shows it by, if it shows it,
+ * and `whileTyping` if it works in an input.
+ */
+export interface BoundKey {
+  readonly key: string;
+  readonly description?: string;
+  readonly whileTyping?: boolean;
+}
+
+/**
  * The keys the footer shows of `layers`, the selected window's first, then the app's: the
  * described bindings among those that run, the first of each key, and the first of each
- * description, in order.
+ * description, in order; while `typing`, only those that work in an input run.
  */
-export function footerKeys(layers: readonly (readonly Binding[])[]): FooterKey[] {
-  const bindings = layers.flat();
+export function footerKeys(layers: readonly (readonly BoundKey[])[], typing: boolean): FooterKey[] {
+  const bindings = layers.flat().filter((binding) => !typing || binding.whileTyping === true);
   const running = firsts(bindings, (binding) => binding.key);
   const described = running.flatMap(({ key, description }) =>
     description === undefined ? [] : [{ key, description }],

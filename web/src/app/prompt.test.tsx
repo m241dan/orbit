@@ -477,3 +477,23 @@ test("the footer lists the selected window's keys and the app's", () => {
     "ctrl+p Sessions",
   ]);
 });
+
+test("while typing, the footer lists only the keys that work in the prompt", () => {
+  viewing();
+  press("i");
+
+  const typing = footer();
+  press("Escape", {}, box());
+
+  expect(typing).toEqual(["enter Send", "esc Stop typing"]);
+  expect(footer()).toEqual([
+    "enter Send",
+    "esc Stop typing",
+    "i Type",
+    "tab Next tab",
+    "alt+t Conversations",
+    "t Thinking",
+    "alt+w Workspaces",
+    "ctrl+p Sessions",
+  ]);
+});

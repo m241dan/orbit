@@ -60,7 +60,7 @@ import {
 } from "../view/sessions";
 import type { ToolCall } from "../view/toolCalls";
 import type { Link } from "./connect";
-import { pressKey } from "./keys";
+import { isTyping, pressKey } from "./keys";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 
@@ -99,6 +99,7 @@ export function App({
   const controllers = { workspaces, sessions, browsing, detail, prompt };
   const layers = live ? layersFor(state, dispatch, controllers) : [];
   useKeys(layers);
+  const typing = useTyping();
   const reconnect = () => dispatch({ kind: "reconnected" });
   if (state.page === "disconnected") {
     return (
@@ -124,7 +125,7 @@ export function App({
       notice={notice}
       onChoose={choose}
       controllers={controllers}
-      keys={footerKeys(layers)}
+      keys={footerKeys(layers, typing)}
       dispatch={dispatch}
     />
   );
@@ -459,6 +460,22 @@ function useLostTimer(since: number | null, clock: Clock, dispatch: Dispatch): v
 /** Watch the control-plane stream through `workspaces` while `watching`, and stop after. */
 function useWatch(watching: boolean, workspaces: WorkspacePicking): void {
   useEffect(() => (watching ? workspaces.watch() : undefined), [watching, workspaces]);
+}
+
+/** Whether the user is typing: whether focus is on an input, a text area or editable text. */
+function useTyping(): boolean {
+  const [typing, setTyping] = useState(() => isTyping(document.activeElement));
+  useEffect(() => {
+    const focused = (event: FocusEvent) => setTyping(isTyping(event.target));
+    const blurred = (event: FocusEvent) => setTyping(isTyping(event.relatedTarget));
+    document.addEventListener("focusin", focused);
+    document.addEventListener("focusout", blurred);
+    return () => {
+      document.removeEventListener("focusin", focused);
+      document.removeEventListener("focusout", blurred);
+    };
+  }, []);
+  return typing;
 }
 
 /** Run the bindings among `layers` on the keys pressed anywhere on the page. */
