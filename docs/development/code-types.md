@@ -71,7 +71,8 @@ baseline of the noun names orbit had when the ratchet began: a new noun name fai
 baseline entry no function has any more, so the baseline only shrinks as functions are renamed.
 `NOUN_BASELINE_SIZE` in the same test module pins how many entries the baseline holds: a list
 longer than it fails, asking for the new function to be named as a verb, and a shorter one fails
-until the constant is lowered to match.
+until the constant is lowered to match. The web app's functions are held to the same verbs, with
+their own baseline, `web_nouns`, as [the web app's code](web-frontend.md#names) says.
 
 ## Duration constants
 

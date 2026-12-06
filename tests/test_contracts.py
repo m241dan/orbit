@@ -228,8 +228,9 @@ def test_web_noun_names_are_found_however_the_function_is_declared() -> None:
         "const lastOf = items.at(-1);\n"
         'type ToolCallStarted = { kind: "tool_call_started" };\n'
         'dispatch({ kind: "turnStarted" });\n'
+        "export function findStarted(tasks: Task[]) {\n"
     )
-    assert _unexplained_noun_names(source) == [1, 2, 3, 4, 5, 6]
+    assert _unexplained_noun_names(source) == [1, 2, 3, 4, 5, 6, 13]
 
 
 def test_tracing_imports_no_orbit_package() -> None:
@@ -623,6 +624,150 @@ def test_a_baseline_entry_no_longer_a_noun_named_function_is_stale() -> None:
     names = _chosen_function_names(EXAMPLE_FUNCTIONS)
     stale = _stale(names, EXAMPLE_VERBS, {"depth_labels", "find_changed_from", "depth_gone"})
     assert stale == ["depth_gone", "find_changed_from"]
+
+
+WEB_NOUN_BASELINE_SIZE = 307
+"""How many noun names the web baseline, ``web_nouns`` in ``function_names.toml``, lists;
+lower it as entries are removed, never raise it."""
+WEB_QUESTION_WORDS = frozenset({"is", "has", "can"})
+"""What a web predicate's name may start with instead of a verb."""
+WEB_FUNCTION = re.compile(
+    r"^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\*?\s+(?P<declared>\w+)"
+    r"|^(?:export\s+)?const\s+(?P<bound>\w+)\s*(?::[^=\n]+)?=\s*(?:async\s*)?"
+    r"(?:[(<]|function\b|\w+\s*=>)",
+    re.MULTILINE,
+)
+"""A module-level function declaration, exported or not, or a module-level ``const`` bound to an
+arrow function or a function expression, the function perhaps on the next line."""
+HOOK_NAME = re.compile(r"use(?![a-z])")
+"""The start of a React hook's name, as ``useScroller``."""
+
+
+def _is_component_or_hook(name: str) -> bool:
+    """Whether the web function ``name`` is a React component's, in CapWords, or a hook's."""
+    bare = name.lstrip("_")
+    return bare[:1].isupper() or HOOK_NAME.match(bare) is not None
+
+
+def _leading_word(name: str) -> str:
+    """The first word of the camelCase ``name``, past its leading underscores, as ``detail`` for
+    ``detailTitle``."""
+    return re.sub(r"[A-Z].*", "", name.lstrip("_"))
+
+
+def _web_functions(source: str) -> list[tuple[int, str]]:
+    """The lines and names of the module-level functions the TypeScript or JavaScript ``source``
+    declares whose names orbit chooses as verbs: not React components or hooks, nor those whose
+    declaring line says why its name stays with ``// name kept:``."""
+    lines = source.splitlines()
+    declared = [
+        (source.count("\n", 0, match.start()) + 1, match["declared"] or match["bound"])
+        for match in WEB_FUNCTION.finditer(source)
+    ]
+    return [
+        (number, name)
+        for number, name in declared
+        if not _is_component_or_hook(name) and NOUN_NAME_REASON not in lines[number - 1]
+    ]
+
+
+def _web_noun_names(source: str, verbs: frozenset[str]) -> list[tuple[int, str]]:
+    """The lines and names of the module-level functions the web ``source`` declares whose first
+    word is none of ``verbs``, nor asks a question."""
+    return [
+        (number, name)
+        for number, name in _web_functions(source)
+        if _leading_word(name) not in verbs | WEB_QUESTION_WORDS
+    ]
+
+
+def _web_noun_names_in_use(verbs: frozenset[str]) -> list[tuple[str, str]]:
+    """The places, as ``path:line``, and names of the noun-named module-level functions under
+    the web app's checked directories."""
+    return [
+        (f"{path.relative_to(WEB)}:{number}", name)
+        for path in _web_sources()
+        for number, name in _web_noun_names(path.read_text(), verbs)
+    ]
+
+
+def _web_misnamed(found: list[tuple[str, str]], baseline: set[str]) -> list[str]:
+    """The places and names of the ``found`` noun-named web functions that the web noun
+    ``baseline`` doesn't list."""
+    return [f"{place} {name}" for place, name in found if name not in baseline]
+
+
+def test_every_web_function_starts_with_a_verb_unless_the_web_baseline_lists_it() -> None:
+    config = _function_names_config()
+    found = _web_noun_names_in_use(frozenset(config["verbs"]))
+    misnamed = _web_misnamed(found, set(config["web_nouns"]))
+    assert not misnamed, (
+        f"{', '.join(misnamed)} should start with a verb from {FUNCTION_NAMES.name}, or with "
+        f"{', '.join(sorted(WEB_QUESTION_WORDS))}, or say why with {NOUN_NAME_REASON!r}"
+    )
+
+
+def test_the_web_noun_baseline_lists_only_noun_names_still_in_use() -> None:
+    config = _function_names_config()
+    in_use = {name for _, name in _web_noun_names_in_use(frozenset(config["verbs"]))}
+    stale = sorted(set(config["web_nouns"]) - in_use)
+    assert not stale, f"drop {', '.join(stale)} from the web_nouns in {FUNCTION_NAMES.name}"
+
+
+def test_the_web_noun_baseline_grows_no_larger_than_its_pinned_size() -> None:
+    web_nouns = _function_names_config()["web_nouns"]
+    assert len(web_nouns) <= WEB_NOUN_BASELINE_SIZE, (
+        f"{FUNCTION_NAMES.name} lists {len(web_nouns)} web nouns, more than "
+        f"{WEB_NOUN_BASELINE_SIZE}: name the new function as a verb instead"
+    )
+    assert len(web_nouns) == WEB_NOUN_BASELINE_SIZE, (
+        f"{FUNCTION_NAMES.name} lists {len(web_nouns)} web nouns: lower WEB_NOUN_BASELINE_SIZE "
+        "to match"
+    )
+
+
+EXAMPLE_WEB_FUNCTIONS = (
+    "function detailTitle(entry: Entry): string {\n"
+    "const pagingNote = (page: Page) => page.note;\n"
+    "export function prettyJson<T>(value: T): string {\n"
+    "export async function buildTitle(entry: Entry): Promise<string> {\n"
+    "const copiedNote = async () => {};\n"
+    "function detailBody(entry: Entry) { // name kept: matches the TUI's word\n"
+    "export function DetailPane(props: Props) {\n"
+    "export const useScroller = () => {};\n"
+    "export const isReady = (): boolean => true;\n"
+    "  function innerNote() {\n"
+    "const notesTitle = notes.at(-1);\n"
+    "export const _bodyText = function (value: unknown) {\n"
+    "const sent =\n"
+    "  (envelope: Envelope): Happening =>\n"
+    "  (state) => send(state, envelope);\n"
+    "export default function main() {}\n"
+)
+"""Web functions declared every way the web ratchet tells apart, seven of them nouns."""
+EXAMPLE_WEB_VERBS = frozenset({"build", "send"})
+"""The verbs :data:`EXAMPLE_WEB_FUNCTIONS` may start with."""
+
+
+def test_a_newly_added_noun_named_web_function_fails_however_it_is_declared() -> None:
+    assert _web_noun_names(EXAMPLE_WEB_FUNCTIONS, EXAMPLE_WEB_VERBS) == [
+        (1, "detailTitle"),
+        (2, "pagingNote"),
+        (3, "prettyJson"),
+        (5, "copiedNote"),
+        (12, "_bodyText"),
+        (13, "sent"),
+        (16, "main"),
+    ]
+
+
+def test_a_noun_named_web_function_the_web_baseline_lists_passes() -> None:
+    found = [
+        (str(number), name)
+        for number, name in _web_noun_names(EXAMPLE_WEB_FUNCTIONS, EXAMPLE_WEB_VERBS)
+    ]
+    misnamed = _web_misnamed(found, {"copiedNote", "sent", "main", "gone"})
+    assert misnamed == ["1 detailTitle", "2 pagingNote", "3 prettyJson", "12 _bodyText"]
 
 
 TELEMETRY_VOCABULARY = "tracing/names.py"

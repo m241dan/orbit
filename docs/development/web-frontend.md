@@ -73,10 +73,18 @@ gets it (`listTabs`, `findShownKey`, `readPaging`, `bindAppKeys`, `computeDelay`
 `is…` (`isPicking`, `isWatching`). A React component is CapWords (`Conversation`, `TabStrip`).
 Variables, fields and props are nouns. The `kind` and `type` strings of the protocol's events and
 the reducer's actions (`tabCycled`, `earlierAsked`) name events, not functions, and stay as they
-are. A contract test in `tests/test_contracts.py` holds the rule under `src/` and `bench/`: it
+are. Contract tests in `tests/test_contracts.py` hold the rule under `src/` and `bench/`. One
 fails on a function declared (`function name(` or `const name = (`) with a name ending in `Of`,
-`After`, `Started`, `Finished` or `Exited`, unless its line says why with `// name kept: <why>`.
-The browser tests' helpers, in `e2e/` and `e2e-stack/`, stay out of it.
+`After`, `Started`, `Finished` or `Exited`. The other holds every module-level function, a
+`function` declaration or a `const` bound to an arrow function or a function expression,
+exported or not, to a name whose first camelCase word is one of the verbs in
+`tests/function_names.toml`, or `is`, `has` or `can`; React components and hooks (`use…`) are
+exempt. That file's `web_nouns` are the baseline of the noun names the web app's functions had
+when that ratchet began (`detailTitle`, `pagingNote`, `promptRows`, …): a new noun name fails,
+and so does a baseline entry no function has any more, so the list only shrinks as functions are
+renamed, and `WEB_NOUN_BASELINE_SIZE` pins its length. Either check passes a function whose
+declaring line says why its name stays with `// name kept: <why>`. The browser tests' helpers, in
+`e2e/` and `e2e-stack/`, stay out of both.
 
 ## The protocol's types
 
