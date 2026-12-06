@@ -4,6 +4,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -507,9 +508,14 @@ function useWatch(watching: boolean, workspaces: WorkspacePicking): void {
   useEffect(() => (watching ? workspaces.watch() : undefined), [watching, workspaces]);
 }
 
-/** Whether the user is typing: whether focus is on an input, a text area or editable text. */
+/**
+ * Whether the user is typing: whether focus is on an input, a text area or editable text. Focus
+ * events tell when focus moves, and each render asks again, since an input removed while focused
+ * drops focus without a `focusout`.
+ */
 function useTyping(): boolean {
   const [typing, setTyping] = useState(() => isTyping(document.activeElement));
+  useLayoutEffect(() => setTyping(isTyping(document.activeElement)));
   useEffect(() => {
     const focused = (event: FocusEvent) => setTyping(isTyping(event.target));
     const blurred = (event: FocusEvent) => setTyping(isTyping(event.relatedTarget));

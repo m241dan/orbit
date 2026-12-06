@@ -881,6 +881,44 @@ test("esc in the name box goes back to the list", () => {
   expect(sentOf(sockets, "new_session")).toEqual([]);
 });
 
+/** What the footer lists, each as `key description`. */
+function footer(): string[] {
+  return within(screen.getByRole("list", { name: "Keys" }))
+    .queryAllByRole("listitem")
+    .map((item) => item.textContent ?? "");
+}
+
+test("esc in the name box brings back the picker's keys that don't work while typing", () => {
+  picking();
+  const box = nameBox();
+  const typing = footer();
+
+  press({ key: "Escape" }, box);
+
+  expect(typing).toEqual([]);
+  expect(footer()).toEqual(["alt+w Workspaces", "ctrl+p Sessions"]);
+});
+
+test("starting a session from the name box brings back the full list of keys", () => {
+  const { sockets } = picking(sessionsCatalog(2, { active: false }));
+  const box = nameBox();
+  fireEvent.change(box, { target: { value: "auth" } });
+
+  press({ key: "Enter" }, box);
+  snapshotOf(sockets, "s9", "auth", "w1");
+
+  expect(footer()).toEqual([
+    "enter Choose",
+    "esc Leave",
+    "i Type",
+    "tab Next tab",
+    "alt+t Conversations",
+    "t Thinking",
+    "alt+w Workspaces",
+    "ctrl+p Sessions",
+  ]);
+});
+
 test("ctrl+p opens the session picker with the session viewed first, and esc closes it", () => {
   const { sockets } = picking();
   press({ key: "j", code: "KeyJ" });

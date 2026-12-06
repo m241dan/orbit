@@ -83,7 +83,8 @@ binding of each key and each description only, so it changes as the selection do
 (`web/src/view/footer.ts`, `web/src/ui/KeyFooter.tsx`). Keys that only move, such as `j`/`k` and
 `h`/`j`/`k`/`l`, aren't listed. While you're typing, in the prompt or the session picker's name
 box, it lists only the keys that work there, such as `enter Send` and `esc Stop typing`, and the
-rest come back once you stop. While a modal asks about the link, it lists none.
+rest come back once you stop, including when the box you were typing in goes away, as the name
+box does on `esc` or `enter`. While a modal asks about the link, it lists none.
 
 ## How keys are bound
 
