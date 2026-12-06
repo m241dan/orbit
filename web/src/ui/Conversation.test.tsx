@@ -145,6 +145,25 @@ test("an agent's messages are headed by its label only when the speaker changes"
   expect(labels).toEqual(["agent-3", null, "agent-4", null]);
 });
 
+test("speakers are headed by who spoke before them within the tab shown", () => {
+  const entries = [
+    entry(1, "assistant", "a", { agent: "agent-1", speaker: "agent-1", tab: "coder" }),
+    entry(2, "assistant", "b", { agent: "agent-2", speaker: "agent-2", tab: "checker" }),
+    entry(3, "assistant", "c", { agent: "agent-1", speaker: "agent-1", tab: "coder" }),
+  ];
+  const tabs = [
+    { key: null, name: "All", label: "All", lane: null },
+    { key: "coder", name: "coder", label: "coder", lane: null },
+  ];
+  const view = render(<Conversation name="today" entries={entries} tabs={tabs} />);
+  const labels = () => items().map((item) => item.querySelector(".speaker")?.textContent ?? null);
+  expect(labels()).toEqual(["agent-1", "agent-2", "agent-1"]);
+
+  view.rerender(<Conversation name="today" entries={entries} tabs={tabs} active="coder" />);
+
+  expect(labels()).toEqual(["agent-1", null]);
+});
+
 test("a thinking message is dim, and entries are styled by their kinds", () => {
   shown(
     entry(1, "assistant", "hmm", { turn: "t1" }),

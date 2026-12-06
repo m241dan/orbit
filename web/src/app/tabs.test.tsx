@@ -175,6 +175,23 @@ test("a running coder marks coder, and its output marks it unread until it's vie
   expect(selected()).toBe("● coder");
 });
 
+test("a prompt sent while All shows leaves planner unmarked", () => {
+  const socket = viewing();
+
+  receive(socket, prompt);
+
+  expect(tabs()).toContain("planner");
+});
+
+test("a coder starting and exiting leaves coder unmarked", () => {
+  const socket = viewing();
+
+  receive(socket, start("agent-1", "coder"));
+  receive(socket, { type: "agent_exited", agent_id: "agent-1", reason: "finished" });
+
+  expect(tabs()).toContain("coder");
+});
+
 test("a checker opens a tab of its own, which closes when it exits, showing All", () => {
   const socket = viewing();
   receive(socket, start("agent-1", "checker"));
