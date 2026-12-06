@@ -2,6 +2,7 @@ import "./theme.css";
 import {
   type ActionDispatch,
   type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useReducer,
@@ -219,8 +220,8 @@ function listedRow(row: PickerRow): SessionRow {
 /**
  * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, then the conversation of the session it views,
- * its working row timed by `clock`, the tab the user clicks told to `dispatch`, with its detail
- * pane below it while it's open and the prompt under them, each working through `controllers`.
+ * as `ConversationBox` shows it, with its detail pane below it while it's open and the prompt under
+ * them, each working through `controllers`.
  */
 function Window({
   state,
@@ -244,29 +245,73 @@ function Window({
   const readOnly = isViewedReadOnly(state);
   return (
     <>
-      <Conversation
-        key={state.conversation.generation}
-        name={viewedName(place, workspaces)}
+      <ConversationBox
+        state={state}
         readOnly={readOnly}
-        selected={state.selected === "conversation"}
-        entries={state.conversation.entries}
-        tabs={tabsOf(state)}
-        active={state.tabs.active}
-        thinking={state.tabs.thinking}
-        browsing={state.browsing}
-        note={pagingNote(state.paging)}
-        onTab={(key) => dispatch({ kind: "tabShown", key })}
-        onSelect={browsing.select}
-        onMark={browsing.mark}
-        onToggle={browsing.toggle}
-        onTop={() => browsing.earlier(state, "scroll")}
-        working={workingIn(state.conversation)}
-        roles={state.conversation.roles}
         clock={clock}
+        browsing={browsing}
+        dispatch={dispatch}
       />
       <Detail state={state} detail={detail} />
       <PromptBox state={state} prompt={prompt} readOnly={readOnly} />
     </>
+  );
+}
+
+/**
+ * The conversation of the session viewed in `state`, while it's viewed `readOnly`, its working
+ * row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by `browsing`.
+ * Its tabs, working row and callbacks keep their identity while the parts of `state` they come
+ * from do, so the conversation, which renders again only when its props change, isn't laid out
+ * again for each character typed in the prompt.
+ */
+function ConversationBox({
+  state,
+  readOnly,
+  clock,
+  browsing,
+  dispatch,
+}: {
+  readonly state: AppState;
+  readonly readOnly: boolean;
+  readonly clock: Clock;
+  readonly browsing: ConversationBrowsing;
+  readonly dispatch: Dispatch;
+}) {
+  const { workspaces, place, triggers, conversation, tabs } = state;
+  const strip = useMemo(
+    () => tabsOf({ workspaces, place, triggers, conversation, tabs }),
+    [workspaces, place, triggers, conversation, tabs],
+  );
+  const working = useMemo(() => workingIn(conversation), [conversation]);
+  const latest = useRef(state);
+  latest.current = state;
+  const showTab = useCallback(
+    (key: string | null) => dispatch({ kind: "tabShown", key }),
+    [dispatch],
+  );
+  const askEarlier = useCallback(() => browsing.earlier(latest.current, "scroll"), [browsing]);
+  return (
+    <Conversation
+      key={conversation.generation}
+      name={viewedName(place, workspaces)}
+      readOnly={readOnly}
+      selected={state.selected === "conversation"}
+      entries={conversation.entries}
+      tabs={strip}
+      active={tabs.active}
+      thinking={tabs.thinking}
+      browsing={state.browsing}
+      note={pagingNote(state.paging)}
+      onTab={showTab}
+      onSelect={browsing.select}
+      onMark={browsing.mark}
+      onToggle={browsing.toggle}
+      onTop={askEarlier}
+      working={working}
+      roles={conversation.roles}
+      clock={clock}
+    />
   );
 }
 

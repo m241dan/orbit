@@ -203,7 +203,10 @@ collapsed, whatever was scrolled, marked or expanded before. Live events keep al
 
 A live event re-renders only the entries it changed: entries keep their identity as the
 conversation grows, and an entry is drawn again, its markdown parsed and highlighted again, only
-when it is replaced, as when its turn ends and it brightens, or its label row changes.
+when it is replaced, as when its turn ends and it brightens, or its label row changes. Typing in
+the [prompt](prompt.md) doesn't render the conversation again at all: the window is a `React.memo`
+whose tabs, working row and callbacks keep their identity while the parts of the app's state they
+come from do (`ConversationBox` in `web/src/app/App.tsx`).
 
 ## Where it differs from the TUI
 

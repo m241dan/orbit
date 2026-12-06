@@ -368,15 +368,21 @@ function receive(state: AppState, envelope: EventEnvelope, at: number): AppState
 }
 
 /** What the conversation's pinned tabs follow in `state`: the triggers, and its workspace's roles. */
-function layoutOf(state: AppState): Layout {
+function layoutOf(state: Pick<AppState, "workspaces" | "place" | "triggers">): Layout {
   const workspace = state.workspaces.find((entry) => entry.id === state.place.workspace);
   return { triggers: state.triggers, agents: workspace?.agents ?? NO_AGENTS };
 }
 
 const NO_AGENTS: readonly AgentEntry[] = [];
 
+/** The parts of the app's state its conversation's strip of tabs comes from. */
+export type StripState = Pick<
+  AppState,
+  "workspaces" | "place" | "triggers" | "conversation" | "tabs"
+>;
+
 /** The tabs of the conversation's strip in `state`, All first. */
-export function tabsOf(state: AppState): Tab[] {
+export function tabsOf(state: StripState): Tab[] {
   const { seating, busy } = state.conversation;
   return stripOf(layoutOf(state), seating, busy, state.tabs.unread);
 }

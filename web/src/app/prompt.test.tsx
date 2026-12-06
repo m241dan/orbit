@@ -3,8 +3,16 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
+import { collapseOf } from "../view/browsing";
 import { App } from "./App";
 import { startLink } from "./connect";
+
+// The browsing view as it is, its collapse wrapped in a spy so tests can count the entries the
+// conversation's timeline lays out.
+vi.mock("../view/browsing", async (importActual) => {
+  const actual = await importActual<typeof import("../view/browsing")>();
+  return { ...actual, collapseOf: vi.fn(actual.collapseOf) };
+});
 
 type Socket = () => FakeSocket;
 
@@ -81,6 +89,11 @@ function viewing(served: Served = {}, busy: object = {}, ...payloads: object[]):
   fireEvent.keyDown(document.body, { key: "Enter" });
   snapshot(socket, busy, ...payloads);
   return socket;
+}
+
+/** An assistant message of agent-3 saying `text`. */
+function said(text: string): object {
+  return { type: "assistant_message", agent_id: "agent-3", turn_id: "u1", text };
 }
 
 /** Press the key `key`, with `init`'s modifiers, on `target`. */
@@ -185,6 +198,18 @@ test("on the architect's tab the prompt talks to the architect", () => {
   expect(title()).toBe("Prompt · architect");
   expect(box().placeholder).toBe("Press i to talk to architect, esc to stop typing");
   expect(messages(socket)).toEqual([["architect", "hello"]]);
+});
+
+test("typing in the prompt leaves the conversation's timeline as it was", () => {
+  const socket = viewing({}, {}, said("one"), said("two"));
+  type("h");
+  vi.mocked(collapseOf).mockClear();
+
+  type("hello");
+
+  expect(collapseOf).not.toHaveBeenCalled();
+  receive(socket, said("three"));
+  expect(collapseOf).toHaveBeenCalledTimes(3);
 });
 
 test("on All the prompt talks to the planner", () => {

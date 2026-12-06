@@ -1,4 +1,4 @@
-import { type RefObject, useId, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, type RefObject, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { browserClock, type Clock } from "../link/clock";
 import type { Entry } from "../state/conversation";
 import { type Browsing, collapseOf, markOf, NO_BROWSING } from "../view/browsing";
@@ -41,9 +41,13 @@ export interface ConversationActions {
  * shown does, leaving out thinking while `thinking` is hidden, each marked and collapsed as
  * `browsing` says, and follows the latest output unless the user has scrolled up from the bottom
  * or the tab holds a mark, each tab keeping its own place; below it the `working` row, naming
- * agents by their `roles` and timed by `clock`. What the user does goes to `actions`.
+ * agents by their `roles` and timed by `clock`. What the user does goes to `actions`. It renders
+ * again only when its props change, so typing in the prompt doesn't lay out its timeline again.
  */
-export function Conversation({
+export const Conversation = memo(ConversationWindow);
+
+/** The conversation window, as `Conversation` renders it when its props change. */
+function ConversationWindow({
   name,
   readOnly = false,
   selected = false,
