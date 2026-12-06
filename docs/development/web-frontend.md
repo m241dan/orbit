@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's code
-description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests and full-stack test, and building it for orbit web.
+description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests and full-stack test, its benchmarks, and building it for orbit web.
 covers:
   - web/**/*.ts
   - web/**/*.tsx
@@ -94,6 +94,7 @@ Run each with `npm --prefix web run <script>`:
 - `e2e`: the browser tests, `playwright test` (see [Browser tests](#browser-tests)).
 - `e2e:browser`: fetches the headless Chromium they run in, `playwright install --only-shell
   chromium`, into `~/.cache/ms-playwright`.
+- `bench`: the benchmarks, `vitest bench --run --reporter=verbose` (see [Benchmarks](#benchmarks)).
 - `e2e:stack`: the full-stack test, `playwright test -c playwright.stack.config.ts` (see
   [The full-stack test](#the-full-stack-test)).
 
@@ -106,7 +107,7 @@ changes; Chromium is cached in `~/.cache/ms-playwright`, so only the first workt
 five task checks, run when a task changes `web/` or `schema/`: `Web lint (Biome)`,
 `Web types (tsc)`, `Web protocol types`, `Web tests with 100% coverage` and
 `Web browser tests (Playwright)`; Biome and tsc cover
-`e2e/`, `e2e-stack/` and both Playwright configs too, and the Lizard step also holds `web/src`,
+`e2e/`, `e2e-stack/`, `bench/` and both Playwright configs too, and the Lizard step also holds `web/src`,
 but `generated.ts`, `web/e2e` and `web/e2e-stack` to its limits (see
 [Verification steps](../verification/steps.md#orbits-own-steps)). The full-stack test is no task
 check but the `stack` set (see below). A `[[skills]]` entry gives agents working in `web` the
@@ -220,3 +221,22 @@ It needs uv and orbit's Python environment (`uv sync`), as well as Chromium's sy
 Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `stack`: the `stack` trigger runs it every 10 landings, and you can fire it by hand
 (`Full-stack test`). Its failure doesn't hold merges; the `stack-report` trigger asks the
 `tests-reviewer` to report what in the stack broke as findings.
+
+## Benchmarks
+
+`web/bench/` holds Vitest's benchmarks of the app's hot paths, as `*.bench.ts`.
+`conversation.bench.ts` times the work `followed` in `src/state/app.ts` does on every live event
+of the session viewed, `conversationAfter` and then `markOutput`, on a conversation of 5,000
+entries, for a tool call starting and then finishing, a turn ending with 5 calls open, and a new
+text entry. Each is a test that takes `bench` from its context; Vitest runs them only under
+`vitest bench`, in a project of their own, so `npm run test` neither runs them nor counts them in
+its coverage.
+
+```sh
+npm --prefix web run bench
+```
+
+It prints each benchmark's rate, mean and percentiles in milliseconds. Orbit runs it as the step
+`Web benchmarks` in the `bench` set, beside the Python benchmarks, which the `bench` trigger runs
+every 10 landings (see [Verification steps](../verification/steps.md)); it reports timings and
+fails only when a benchmark throws.

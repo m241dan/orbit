@@ -10,6 +10,7 @@
     "protocol": "node scripts/protocol.mjs",
     "protocol:check": "node scripts/protocol.mjs --check",
     "test": "vitest run --coverage --maxWorkers=4",
+    "bench": "vitest bench --run --reporter=verbose",
     "e2e": "playwright test",
     "e2e:stack": "playwright test -c playwright.stack.config.ts",
     "e2e:browser": "playwright install --only-shell chromium"

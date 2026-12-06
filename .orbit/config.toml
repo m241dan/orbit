@@ -106,6 +106,13 @@ command = [
 ]
 set = "bench"
 
+# The web app's benchmarks, in web/bench/: Vitest's, of the conversation's work on each live event
+# over 5,000 entries, reporting their timings; Vitest's test run leaves them out.
+[[verification.steps]]
+name = "Web benchmarks"
+command = ["npm", "--prefix", "web", "run", "bench"]
+set = "bench"
+
 # The web app's full-stack test, in web/e2e-stack/: the app served by a real orbit web, relaying to
 # a real orbit serve on a throwaway repository, its agents played by tests/fake_claude.py. A named
 # set, which its trigger runs.

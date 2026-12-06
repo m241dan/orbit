@@ -24,6 +24,7 @@
     "scripts",
     "e2e",
     "e2e-stack",
+    "bench",
     "vite.config.ts",
     "playwright.config.ts",
     "playwright.stack.config.ts"

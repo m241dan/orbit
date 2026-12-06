@@ -1210,6 +1210,8 @@ def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Pat
     }
 
 
+ORBITS_WEB_BENCHMARKS = ("Web benchmarks", ("npm", "--prefix", "web", "run", "bench"), "bench")
+
 ORBITS_STACK_TEST = (
     "Web full-stack test (Playwright)",
     ("npm", "--prefix", "web", "run", "e2e:stack"),
@@ -1223,7 +1225,7 @@ def test_orbit_runs_its_benchmarks_and_full_stack_test_as_sets(
     root = Path(__file__).parent.parent
     config = read_config(str(root), config_dir)
     in_sets = [(s.name, s.command, s.set) for s in config.verification.steps if s.set is not None]
-    assert in_sets == [ORBITS_BENCHMARKS, ORBITS_STACK_TEST]
+    assert in_sets == [ORBITS_BENCHMARKS, ORBITS_WEB_BENCHMARKS, ORBITS_STACK_TEST]
 
 
 def test_orbit_runs_its_benchmarks_every_ten_landings(config_dir: Path) -> None:
