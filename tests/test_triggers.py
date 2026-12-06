@@ -617,6 +617,33 @@ def test_a_trigger_of_its_own_is_checked_against_its_event_alone() -> None:
     check_triggers(triggers, ROLES)
 
 
+def test_a_manual_trigger_of_its_own_using_a_variable_manual_doesnt_give_is_refused() -> None:
+    fields = {
+        "on": "commits",
+        "every": 5,
+        "manual": True,
+        "label": "X",
+        "role": "coder",
+        "prompt": "Look at {commit}",
+    }
+    assert built_in_problems("x", **fields) == [
+        "triggers.x.prompt: {commit} isn't a variable of manual, the event x fires with by"
+        " hand; the variables both commits and manual give are {trigger}."
+    ]
+
+
+def test_a_trigger_of_its_own_without_manual_may_use_its_events_variables() -> None:
+    triggers = {"x": Trigger(on="commits", every=5, role="coder", prompt="Look at {commit}")}
+    check_triggers(triggers, ROLES)
+
+
+def test_a_manual_trigger_of_its_own_on_manual_may_use_manuals_variables() -> None:
+    audit = Trigger(
+        on="manual", manual=True, label="Audit", role="coder", prompt="Audit {checks} {trigger}"
+    )
+    check_triggers({"audit": audit}, ROLES)
+
+
 def test_the_shipped_built_in_triggers_pass_under_their_default_events() -> None:
     names = (SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, OVERVIEW)
     check_triggers({name: SHIPPED_TRIGGERS[name] for name in names}, BUILT_IN_ROLE_NAMES)

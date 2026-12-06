@@ -242,9 +242,9 @@ EVENTS: Mapping[str, Event] = {
     SET_FINISHED: Event(("set", "status"), (TRIGGER_VARIABLE, "set", "status", "commit", "output")),
     SCHEDULE: Event((), (TRIGGER_VARIABLE,)),
 }
-"""Each event, by name, with what it gives. A built-in trigger fired by hand gives the variables
-of the event :func:`find_hand_event` names, whatever its own: the super review those of
-``commits``, the overview those of ``manual``."""
+"""Each event, by name, with what it gives. A trigger fired by hand gives the variables of the
+event :func:`find_hand_event` names, whatever its own: the super review those of ``commits``,
+the overview and a project's own ``manual = true`` trigger those of ``manual``."""
 
 ROLE_FIELD = "role"
 """The ``when`` field naming the role of an event's task, whose values are the roles: a disabled
@@ -505,10 +505,10 @@ def check_triggers(
     own, if any, each at ``triggers.<name>.<field>``: a role that isn't among ``roles`` (a
     disabled one is), neither a role nor ``checks``, or both, ``checks`` naming neither the task
     checks nor one of ``sets``, those a step is in, a role without a prompt or ``checks`` with
-    one, a ``when`` field or a template variable its event doesn't give, or, for a built-in,
-    that the event it fires with by hand doesn't, as :func:`find_hand_event` says, a ``when``
-    value its field never takes on its event, a role not among ``roles`` or a value
-    :data:`WHEN_VALUES` doesn't give, ``review-rounds`` or ``code-changed`` on a trigger on
+    one, a ``when`` field or a template variable its event doesn't give, or, for a trigger
+    fired by hand, that the event it fires with by hand doesn't, as :func:`find_hand_event`
+    says, a ``when`` value its field never takes on its event, a role not among ``roles`` or a
+    value :data:`WHEN_VALUES` doesn't give, ``review-rounds`` or ``code-changed`` on a trigger on
     another event than ``task_landed``, ``raised-finding`` without ``review-rounds`` and
     ``task_landed``, or on a trigger running checks, ``every`` on another event than
     ``commits``, ``paths`` on another event than ``task_landed``, or naming no glob, ``cron``
@@ -618,19 +618,19 @@ def _not_a_role(name: str, roles: Collection[str]) -> str:
 def _prompt_problems(name: str, trigger: Trigger) -> list[tuple[str, str]]:
     """What's wrong with the prompt of the trigger ``name``, ``trigger``: a role's task needs
     one, a run of the checks takes none, and it can use only the variables its event gives,
-    and, for a built-in fired by hand with another event, those that event gives too."""
+    and, for a trigger fired by hand with another event, those that event gives too."""
     if trigger.prompt is None:
         return [] if trigger.role is None else [("prompt", "a trigger with a role needs a prompt.")]
     if trigger.checks is not None and trigger.role is None:
         return [("prompt", "checks queues no task, so it takes no prompt.")]
-    return _variable_problems(name, trigger.on, trigger.prompt)
+    return _variable_problems(name, trigger, trigger.prompt)
 
 
-def _variable_problems(name: str, on: str, prompt: str) -> list[tuple[str, str]]:
-    """The variables ``prompt``, the template of the trigger ``name`` on the event ``on``, uses
-    that its event doesn't give, or, for a built-in fired by hand with another event, as
+def _variable_problems(name: str, trigger: Trigger, prompt: str) -> list[tuple[str, str]]:
+    """The variables ``prompt``, the template of the trigger ``name``, ``trigger``, uses that its
+    event doesn't give, or, for a trigger fired by hand with another event, as
     :func:`find_hand_event` says, that that event doesn't give, each once."""
-    events = (on, find_hand_event(name) or on)
+    events = (trigger.on, find_hand_event(name, trigger) or trigger.on)
     shared = _find_shared_variables(*events)
     return [
         ("prompt", _explain_missing_variable(variable, name, events, shared))
@@ -1250,14 +1250,15 @@ def is_review_trigger(name: str) -> bool:
     return name in REVIEW_TRIGGERS
 
 
-def find_hand_event(name: str) -> str | None:
-    """The event the built-in trigger ``name`` fires with by hand, whatever its configured
-    event: ``commits`` for a review's, as :func:`is_review_trigger` says, whose variables the
-    review lane gives it, and ``manual`` for the overview; none for any other trigger, which
-    either isn't fired by hand or, set ``manual = true``, fires on ``manual`` already."""
+def find_hand_event(name: str, trigger: Trigger) -> str | None:
+    """The event the trigger ``name``, ``trigger``, fires with by hand, whatever its configured
+    event: ``commits`` for a built-in review's, as :func:`is_review_trigger` says, whose
+    variables the review lane gives it, and ``manual`` for the overview and for a trigger of the
+    project's own set ``manual = true``, which raises ``manual`` for it alone; none for any
+    other trigger, which isn't fired by hand."""
     if is_review_trigger(name):
         return COMMITS
-    return MANUAL if name == OVERVIEW else None
+    return MANUAL if name == OVERVIEW or trigger.manual else None
 
 
 def trigger_tab(triggers: Mapping[str, Trigger], origin: str, role: str) -> str | None:
