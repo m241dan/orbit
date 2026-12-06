@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's conversation
-description: The web app's one timeline of the session viewed, from each Snapshot's transcript and live events, how each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and final answers, your prompts, moving through it, collapsing, holding and paging back through history, following the latest output, and where it differs from the TUI.
+description: The web app's one timeline of the session viewed, from each Snapshot's transcript and live events, how each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and final answers, your prompts, moving through it, collapsing, holding and paging back through history, the cap on the entries it keeps, following the latest output, and where it differs from the TUI.
 covers:
   - web/src/state/conversation.ts
   - web/src/view/transcript.ts
@@ -187,6 +187,25 @@ Scrolling the timeline to its top with the mouse asks for the page too, once per
 one loads, nor after a refusal, which only `k` asks again; the timeline's own scrolling, such as
 bringing a mark on the first entry into view, doesn't ask. Each Snapshot starts the paging afresh
 from its transcript, forgetting a page still loading and the line saying events were trimmed.
+
+### The cap on its entries
+
+The conversation keeps at most 3,000 entries (`MAX_ENTRIES` in `web/src/state/conversation.ts`),
+so following a session for hours, or paging far back, doesn't slow typing or streaming. Each entry
+notes the `seq` of the event that added it.
+
+- A live entry past the cap drops the oldest. Paging back then asks again from the oldest event
+  still shown, the dropped ones among the next page; a page loading as entries drop is ignored
+  when it comes, since it would leave a gap, and `k` asks again. A tab's mark on a dropped entry
+  moves to the oldest entry the tab still shows, a dropped entry's collapse is forgotten, and a
+  call or consultation whose entry was dropped is no longer updated in place: the call leaves
+  the working row, and finishing later shows its output as an entry of its own, and a consultation's new place in line shows
+  afresh. While the timeline is scrolled up or holds a mark, it scrolls up by as much as the
+  dropped entries took, so what you read stays in place.
+- A page prepended past the cap drops the newest entries instead, so the entries you page back to
+  stay where you read them, at the top, and the page isn't dropped as soon as it comes; marks on
+  dropped entries move to the newest entry their tab still shows. Live entries then come after
+  the newest kept, the dropped ones missing between them until the next Snapshot starts afresh.
 
 ## Following the latest output
 

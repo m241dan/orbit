@@ -254,9 +254,11 @@ Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `s
 
 `web/bench/` holds Vitest's benchmarks of the app's hot paths, as `*.bench.ts`.
 `conversation.bench.ts` times the work `followEvent` in `src/state/app.ts` does on every live event
-of the session viewed, `applyToConversation` and then `markOutput`, on a conversation of 5,000
-entries, for a tool call starting and then finishing, a turn ending with 5 calls open, and a new
-text entry. Each is a test that takes `bench` from its context; Vitest runs them only under
+of the session viewed, `applyToConversation` and then `markOutput`, on a conversation filled with
+5,000 entries and so held at its cap of 3,000, for a tool call starting and then finishing, a turn
+ending with 5 calls open, and a new text entry; and building the conversation, from a Snapshot's
+transcript of 3,000 events and of 15,000, and with a page of 500 earlier events at the cap, so
+building's cost, linear in the events, shows. Each is a test that takes `bench` from its context; Vitest runs them only under
 `vitest bench`, in a project of their own, so `npm run test` neither runs them nor counts them in
 its coverage.
 

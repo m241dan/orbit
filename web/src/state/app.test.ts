@@ -3,6 +3,7 @@
 import type { LinkState } from "../link/state";
 import type { EventEnvelope } from "../protocol";
 import { role, SHIPPED_TRIGGERS } from "../testing/tabs";
+import { findMark } from "../view/browsing";
 import { pickerRows } from "../view/sessions";
 import {
   type AppEvent,
@@ -16,6 +17,7 @@ import {
   listTabs,
   reduce,
 } from "./app";
+import { MAX_ENTRIES } from "./conversation";
 
 const URL = "wss://cp/";
 const CONNECTED: LinkState = { kind: "connected", url: URL };
@@ -698,4 +700,85 @@ test("attaching another session starts its spending afresh from what that sessio
   );
 
   expect(state.conversation.spent).toEqual({ cost_usd: 0.4 });
+});
+
+/** `payloads` in envelopes of s2 on w2, their seqs counting from `first`. */
+function enveloped(first: number, payloads: readonly object[]): object[] {
+  return payloads.map((payload, index) => ({
+    seq: first + index,
+    session: "s2",
+    workspace: "w2",
+    payload,
+  }));
+}
+
+/** `count` of the user's prompts. */
+function prompts(count: number): object[] {
+  return Array.from({ length: count }, (_, index) => ({
+    type: "message_sent",
+    agent: "planner",
+    text: `prompt ${index}`,
+  }));
+}
+
+/** The app viewing s2 on w2, its Snapshot's transcript as many prompts as the cap, seqs from 1. */
+const FULL_W2 = [
+  catalog("w1", "w2"),
+  { kind: "attachSent", attach: ATTACH },
+  {
+    kind: "received",
+    envelope: {
+      seq: MAX_ENTRIES + 1,
+      payload: {
+        type: "snapshot",
+        session: { id: "s2", name: "s2" },
+        transcript: enveloped(1, prompts(MAX_ENTRIES)),
+      },
+    },
+    at: 0,
+  },
+] as AppEvent[];
+
+/** A live prompt of s2 on w2 at `seq`. */
+function livePrompt(seq: number): AppEvent {
+  return {
+    kind: "received",
+    envelope: enveloped(seq, prompts(1))[0],
+    at: 0,
+  } as AppEvent;
+}
+
+test("a live event past the cap moves marks off what it drops, and pages back for it", () => {
+  const state = after(...FULL_W2, { kind: "entryMarked", id: 1 }, livePrompt(MAX_ENTRIES + 2));
+
+  expect(state.conversation.entries[0]?.id).toBe(2);
+  expect(findMark(state.browsing, null)).toBe(2);
+  expect(state.paging).toEqual({ kind: "more", session: "s2", oldest: 2 });
+});
+
+test("a live event within the cap leaves the marks and the paging as they were", () => {
+  const short = after(...FULL_W2.slice(0, 2), livePrompt(1));
+
+  const state = reduce(short, livePrompt(2));
+
+  expect(state.browsing).toBe(short.browsing);
+  expect(state.paging).toBe(short.paging);
+});
+
+test("a page past the cap drops the newest entries, moving marks on them to the newest kept", () => {
+  const marked = after(...FULL_W2, { kind: "entryMarked", id: MAX_ENTRIES });
+
+  const paged = reduce(
+    { ...marked, paging: { kind: "loading", session: "s2", oldest: 1 } },
+    received({
+      type: "history_page",
+      session: "s2",
+      more: true,
+      events: [{ seq: 0, session: "s2", payload: { type: "notice", message: "early" } }],
+    }),
+  );
+
+  expect(paged.conversation.entries).toHaveLength(MAX_ENTRIES);
+  expect(paged.conversation.entries[0]?.id).toBe(MAX_ENTRIES + 1);
+  expect(findMark(paged.browsing, null)).toBe(MAX_ENTRIES - 1);
 });

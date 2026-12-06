@@ -303,6 +303,16 @@ test("a stopped agent brightens the answers of the turns it left open, and ends 
   expect(Object.keys(shown.turns.steps)).toEqual([JSON.stringify(["agent-4", "t1"])]);
 });
 
+test("an agent killed after its turn finished and a prompt to it turns that turn's rule", () => {
+  const exited = { type: "agent_exited", agent_id: "agent-3", reason: "killed" };
+  const prompt = { type: "message_sent", agent: "agent-3", command_id: "c1", text: "Again" };
+  const usage = { usage: { duration_ms: 3_000 } };
+
+  const shown = live(NO_CONVERSATION, finished("agent-3", "t1", usage), prompt, exited);
+
+  expect(texts(shown)).toEqual(["rule: agent-3 stopped · 3s · ↑0 ↓0", "prompt: Again"]);
+});
+
 test("an agent killed after its turn finished turns that turn's rule stopped", () => {
   const exited = { type: "agent_exited", agent_id: "agent-3", reason: "killed" };
   const usage = { usage: { duration_ms: 3_000 } };

@@ -194,10 +194,24 @@ interface Held {
 }
 
 /**
+ * What the timeline of the tab keyed `key` showed when it last scrolled: its `first` and `last`
+ * items, and how far down the last sat, `top`, so that entries dropped above it can be made up
+ * for.
+ */
+interface Anchor {
+  readonly key: string | null;
+  readonly first: Element | null;
+  readonly last: HTMLElement;
+  readonly top: number;
+}
+
+/**
  * Scroll `list` as `scrolled` says: to its tab's mark when the mark moves or the tab changes,
  * holding still while it holds one; else to the latest output while following, or where the
- * tab was left, following again once a mark is let go. What's returned takes the user's
- * scrolling, noting each tab's place and calling `onTop` on reaching the top.
+ * tab was left, following again once a mark is let go. Entries dropped from the top, as the
+ * conversation's cap drops the oldest, move what it shows up by as much as they took, so it
+ * scrolls up by that much to keep it in place. What's returned takes the user's scrolling,
+ * noting each tab's place and calling `onTop` on reaching the top.
  */
 function useScrolling(
   list: RefObject<HTMLOListElement | null>,
@@ -206,6 +220,7 @@ function useScrolling(
   const { key, mark, visibleEntries, workingLines, onTop } = scrolled;
   const places = useRef(new Map<string | null, Place>());
   const held = useRef<Held | null>(null);
+  const anchor = useRef<Anchor | null>(null);
   // The offset the timeline last scrolled itself to, so that scrolling isn't taken as the user's.
   const ours = useRef<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, another tab shown or its mark moving may scroll it.
@@ -214,12 +229,17 @@ function useScrolling(
     const shown = list.current as HTMLOListElement;
     const before = held.current;
     held.current = { key, mark };
-    const moved = before?.key !== key || before.mark !== mark;
+    const moved = isMoved(before, key, mark);
+    const shift = measureDropped(shown, anchor.current, key);
+    if (shift < 0) {
+      ours.current = makeUpFor(shown, places.current, key, shift);
+    }
     if (mark === null) {
       ours.current = follow(shown, findPlace(places.current, key, before));
     } else if (moved) {
       ours.current = reveal(shown, mark);
     }
+    anchor.current = measureHeldAnchor(shown, places.current, scrolled);
   }, [visibleEntries, workingLines, key, mark]);
   return (event) => {
     const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
@@ -231,6 +251,59 @@ function useScrolling(
       onTop();
     }
   };
+}
+
+/** Whether the tab shown, keyed `key`, or its mark, `mark`, moved since the timeline held `before`. */
+function isMoved(before: Held | null, key: string | null, mark: number | null): boolean {
+  return before?.key !== key || before.mark !== mark;
+}
+
+/**
+ * What `list` shows while the tab `scrolled` says it shows holds a mark or was left scrolled up
+ * among `places`; `null` while it follows the latest output, which nothing dropped above moves,
+ * so that following lays nothing out, or shows nothing.
+ */
+function measureHeldAnchor(
+  list: HTMLOListElement,
+  places: Map<string | null, Place>,
+  scrolled: Scrolled,
+): Anchor | null {
+  const { key, mark } = scrolled;
+  const last = list.lastElementChild;
+  const held = mark !== null || places.get(key)?.following === false;
+  if (!held || !(last instanceof HTMLElement)) {
+    return null;
+  }
+  return { key, first: list.firstElementChild, last, top: last.offsetTop };
+}
+
+/**
+ * How far up the entries dropped from the top of `list`, the timeline of the tab keyed `key`,
+ * moved what it showed at `anchor`; `0` when none were dropped, as when the tab changed, its
+ * first item stayed, its last went too, or entries were added above.
+ */
+function measureDropped(list: HTMLOListElement, anchor: Anchor | null, key: string | null): number {
+  if (anchor === null || anchor.key !== key || list.firstElementChild === anchor.first) {
+    return 0;
+  }
+  return anchor.last.isConnected ? Math.min(0, anchor.last.offsetTop - anchor.top) : 0;
+}
+
+/**
+ * Scroll `list` up by `shift`, made up for entries dropped above what it shows, noting the place
+ * the tab keyed `key` was left among `places` if it doesn't follow the latest output.
+ */
+function makeUpFor(
+  list: HTMLOListElement,
+  places: Map<string | null, Place>,
+  key: string | null,
+  shift: number,
+): number {
+  list.scrollTop += shift;
+  if (places.get(key)?.following === false) {
+    places.set(key, { following: false, top: list.scrollTop });
+  }
+  return list.scrollTop;
 }
 
 /**

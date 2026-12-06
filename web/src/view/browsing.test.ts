@@ -8,6 +8,7 @@ import {
   escapeFrom,
   findCollapse,
   findMark,
+  forgetDropped,
   isAtFirst,
   leave,
   markEntry,
@@ -133,4 +134,44 @@ test("hiding thinking keeps a mark on an entry still shown, and drops one with n
 
   expect(findMark(hidden, null)).toBe(1);
   expect(findMark(hidden, "coder")).toBeNull();
+});
+
+test("dropping the oldest entries moves marks on them to the oldest each tab still shows", () => {
+  const kept = [
+    makeEntry(3, "one", { tab: "coder" }),
+    makeEntry(4),
+    makeEntry(5, "x", { turn: "t" }),
+  ];
+  const browsing = {
+    ...NO_BROWSING,
+    marks: new Map<string | null, number>([
+      [null, 1],
+      ["coder", 2],
+      ["review", 2],
+    ]),
+  };
+
+  const forgotten = forgetDropped(browsing, kept, "shown", "oldest");
+
+  expect([...forgotten.marks]).toEqual([
+    [null, 3],
+    ["coder", 3],
+  ]);
+});
+
+test("dropping the newest entries moves marks on them to the newest each tab still shows", () => {
+  const kept = [makeEntry(3), makeEntry(4), makeEntry(5, "x", { turn: "t" })];
+
+  expect(findMark(forgetDropped(marking(9), kept, "hidden", "newest"), null)).toBe(4);
+});
+
+test("dropping entries keeps marks and collapses on those kept, and forgets the others' collapses", () => {
+  const long = "one\ntwo";
+  const kept = [makeEntry(3, long)];
+  const browsing = toggleEntry(toggleEntry(marking(3), makeEntry(3, long)), makeEntry(1, long));
+
+  const forgotten = forgetDropped(browsing, kept, "shown", "oldest");
+
+  expect(findMark(forgotten, null)).toBe(3);
+  expect([...forgotten.collapses.keys()]).toEqual([3]);
 });

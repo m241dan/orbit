@@ -26,6 +26,7 @@ import {
   escapeFrom,
   type Focus,
   findMark,
+  forgetDropped,
   leave,
   markEntry,
   marksShown,
@@ -42,6 +43,7 @@ import {
   readPaging,
   receivePage,
   refusePaging,
+  reopenPaging,
 } from "../view/history";
 import { followUsage, type UsageReports } from "../view/limits";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
@@ -104,6 +106,8 @@ import {
   type Conversation,
   conversationWithEarlier,
   type Entry,
+  findOldestSeq,
+  isOldestDropped,
   NO_CONVERSATION,
   showRefusal,
 } from "./conversation";
@@ -754,7 +758,8 @@ export function listShownEntries(state: AppState): readonly Entry[] {
 
 /**
  * `state` once `page`, received `at`, comes: its events shown above the conversation's, if it's
- * the page the paging waits for, the marks staying on their entries.
+ * the page the paging waits for, the marks staying on their entries, but those on the newest
+ * entries it drops past the cap, which move to the newest kept.
  */
 function showPage(state: AppState, page: HistoryPage, at: number): AppState {
   const paging = receivePage(state.paging, page);
@@ -767,7 +772,13 @@ function showPage(state: AppState, page: HistoryPage, at: number): AppState {
     at,
     computeLayout(state),
   );
-  return { ...state, conversation, paging };
+  const browsing = forgetDropped(
+    state.browsing,
+    conversation.entries,
+    state.tabs.thinking,
+    "newest",
+  );
+  return { ...state, conversation, paging, browsing };
 }
 
 /** The seat the prompt talks to in `state`: the shown tab's conversational role's, else the planner's. */
@@ -1041,13 +1052,28 @@ function followInConversation(state: AppState, envelope: EventEnvelope, at: numb
     envelope.payload,
     at,
     computeLayout(state),
+    envelope.seq,
   );
   if (conversation === state.conversation) {
     return state;
   }
   const before = state.conversation.entries;
   const tabs = markOutput(state.tabs, envelope.payload.type, before, conversation.entries);
-  return { ...state, conversation, tabs };
+  const followed = { ...state, conversation, tabs };
+  return isOldestDropped(before, conversation.entries) ? keepAfterDropping(followed) : followed;
+}
+
+/**
+ * `state` once its conversation dropped its oldest entries: the marks on them moved to the
+ * oldest kept, their collapses forgotten, and the paging asking for them again.
+ */
+function keepAfterDropping(state: AppState): AppState {
+  const { entries } = state.conversation;
+  return {
+    ...state,
+    browsing: forgetDropped(state.browsing, entries, state.tabs.thinking, "oldest"),
+    paging: reopenPaging(state.paging, state.place.session, findOldestSeq(entries)),
+  };
 }
 
 /**

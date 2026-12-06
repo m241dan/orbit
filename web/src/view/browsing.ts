@@ -165,6 +165,36 @@ function nearestShown(
   return nearest === undefined ? null : nearest.id;
 }
 
+/** The end of the conversation its entries were dropped from. */
+export type DroppedEnd = "oldest" | "newest";
+
+/**
+ * `browsing` once the conversation holds only `entries`, the others dropped from its `end`,
+ * showing with thinking `thinking`: the collapses of the entries dropped forgotten, and each
+ * tab's mark on one moved to the entry its tab shows nearest that end, or let go when it shows
+ * none.
+ */
+export function forgetDropped(
+  browsing: Browsing,
+  entries: readonly Browsed[],
+  thinking: Thinking,
+  end: DroppedEnd,
+): Browsing {
+  const ids = new Set(entries.map((entry) => entry.id));
+  const collapses = new Map([...browsing.collapses].filter(([id]) => ids.has(id)));
+  const marks = [...browsing.marks].flatMap(([key, id]) => {
+    const kept = ids.has(id) ? id : findNearestEnd(filterTabEntries(entries, key, thinking), end);
+    return kept === null ? [] : [[key, kept] as const];
+  });
+  return { ...browsing, marks: new Map(marks), collapses };
+}
+
+/** The id of the entry of `shown` at its `end`; `null` when it shows none. */
+function findNearestEnd(shown: readonly Browsed[], end: DroppedEnd): number | null {
+  const nearest = end === "oldest" ? shown[0] : shown.at(-1);
+  return nearest === undefined ? null : nearest.id;
+}
+
 /**
  * `browsing` once `entries` show with thinking `thinking`: each tab's mark on its own entry if
  * it's shown, else the nearest shown, the one before it first.

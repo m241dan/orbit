@@ -8,6 +8,7 @@ import { markOutput, NO_TAB_VIEW, type TabView } from "./tabs";
 function entry(id: number, tab: string | null): Entry {
   return {
     id,
+    seq: null,
     kind: "assistant",
     text: "text",
     agent: null,
@@ -56,4 +57,14 @@ test("an event that changes no entry leaves the view as it was", () => {
 
 test("an event adding only to tabs already unread leaves the view as it was", () => {
   expect(markOutput(VIEW, "assistant_message", BEFORE, [...BEFORE, entry(3, "review")])).toBe(VIEW);
+});
+
+test("entries dropped from the front neither count nor shift those after them", () => {
+  const before = [entry(1, "planner"), entry(2, "architect"), entry(3, "coder")];
+  const after = [before[1] as Entry, before[2] as Entry, entry(4, "experimenter")];
+
+  expect(markOutput(VIEW, "assistant_message", before, after).unread).toEqual([
+    "review",
+    "experimenter",
+  ]);
 });

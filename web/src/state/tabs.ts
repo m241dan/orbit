@@ -67,7 +67,8 @@ const QUIET: ReadonlySet<EventEnvelope["payload"]["type"]> = new Set([
 
 /**
  * `view` once a live event of type `type` turned the entries `before` into `after`: the tabs of
- * the entries it added or changed unread, but the one shown and those of quiet events.
+ * the entries it added or changed unread, but the one shown and those of quiet events. Entries
+ * dropped from the front of `before` don't count, nor shift those that follow them.
  */
 export function markOutput(
   view: TabView,
@@ -78,7 +79,13 @@ export function markOutput(
   if (before === after || QUIET.has(type)) {
     return view;
   }
-  const changed = after.filter((entry, index) => entry !== before[index]).map((entry) => entry.tab);
+  const offset = Math.max(
+    0,
+    before.findIndex((entry) => entry.id === after[0]?.id),
+  );
+  const changed = after
+    .filter((entry, index) => entry !== before[index + offset])
+    .map((entry) => entry.tab);
   const unread = markUnread(view.unread, changed, view.active);
   return unread === view.unread ? view : { ...view, unread };
 }

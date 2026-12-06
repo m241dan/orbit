@@ -50,6 +50,24 @@ export function readPaging(snapshot: Snapshot): Paging {
 }
 
 /**
+ * `paging` once the conversation drops its oldest entries, the oldest event it still shows of the
+ * session `session` being the one `oldest`, by its seq: the events before it may be asked for
+ * again, the page loading then ignored when it comes, since it would leave a gap, and a refusal
+ * kept, asking from there; as it is when no event added what it still shows, `null`, or it views
+ * no session.
+ */
+export function reopenPaging(
+  paging: Paging,
+  session: string | null,
+  oldest: number | null,
+): Paging {
+  if (oldest === null || session === null) {
+    return paging;
+  }
+  return paging.kind === "refused" ? { ...paging, oldest } : { kind: "more", session, oldest };
+}
+
+/**
  * How the user asks for earlier events: with `k` on the first entry, which asks again after a
  * refusal, or by scrolling to the top with the mouse, which asks once per page.
  */

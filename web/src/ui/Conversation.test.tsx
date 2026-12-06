@@ -23,6 +23,7 @@ function markdownRendered(): string[] {
 function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry> = {}): Entry {
   return {
     id,
+    seq: null,
     kind,
     text,
     agent: null,
@@ -448,4 +449,113 @@ test("the user scrolling to the top asks for earlier entries, the timeline's own
   list.scrollTop = 0;
   fireEvent.scroll(list);
   expect(onTop).toHaveBeenCalledOnce();
+});
+
+/** The conversation window showing three entries as `browsing` says, its list and last item. */
+function anchored(browsing: Browsing = NO_BROWSING) {
+  const entries = [1, 2, 3].map((id) => entry(id, "assistant", `entry ${id}`));
+  const view = render(<Conversation name="today" entries={entries} browsing={browsing} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  const last = items()[2] as HTMLElement;
+  return { view, list, last, entries };
+}
+
+test("entries dropped from the top move the view up by as much as they took, once scrolled up", () => {
+  const { view, list, last, entries } = anchored();
+  list.scrollTop = 200;
+  fireEvent.scroll(list);
+  placed(last, 500, 50);
+  view.rerender(<Conversation name="today" entries={[...entries]} />);
+  expect(list.scrollTop).toBe(200);
+
+  placed(last, 450, 50);
+  view.rerender(
+    <Conversation name="today" entries={[...entries.slice(1), entry(4, "assistant", "entry 4")]} />,
+  );
+
+  expect(list.scrollTop).toBe(150);
+});
+
+test("entries dropped from the top move the view up while a mark is held too", () => {
+  const { view, list, last, entries } = anchored(marking(3));
+  list.scrollTop = 300;
+  placed(last, 500, 50);
+  view.rerender(<Conversation name="today" entries={[...entries]} browsing={marking(3)} />);
+
+  placed(last, 420, 50);
+  view.rerender(<Conversation name="today" entries={entries.slice(1)} browsing={marking(3)} />);
+
+  expect(list.scrollTop).toBe(220);
+});
+
+test("entries dropped from the top leave a timeline following the latest output at the bottom", () => {
+  const { view, list, last, entries } = anchored();
+  placed(last, 500, 50);
+  view.rerender(<Conversation name="today" entries={[...entries]} />);
+
+  placed(last, 450, 50);
+  view.rerender(<Conversation name="today" entries={entries.slice(1)} />);
+
+  expect(list.scrollTop).toBe(1000);
+});
+
+test("entries added above, as a page of history, leave a scrolled-up view where it was", () => {
+  const { view, list, last, entries } = anchored();
+  list.scrollTop = 200;
+  fireEvent.scroll(list);
+  placed(last, 500, 50);
+  view.rerender(<Conversation name="today" entries={[...entries]} />);
+
+  placed(last, 700, 50);
+  view.rerender(
+    <Conversation name="today" entries={[entry(9, "assistant", "early"), ...entries]} />,
+  );
+
+  expect(list.scrollTop).toBe(200);
+});
+
+test("entries dropped from the top as another tab is shown leave that tab's place be", () => {
+  const entries = [1, 2, 3].map((id) => entry(id, "assistant", `entry ${id}`, { tab: "coder" }));
+  const tabs = [
+    { key: null, name: "All", label: "All", lane: null },
+    { key: "coder", name: "coder", label: "coder", lane: null },
+  ];
+  const view = render(<Conversation name="today" entries={entries} tabs={tabs} active="coder" />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  list.scrollTop = 200;
+  fireEvent.scroll(list);
+  placed(items()[2] as HTMLElement, 500, 50);
+  view.rerender(<Conversation name="today" entries={[...entries]} tabs={tabs} active="coder" />);
+  placed(items()[1] as HTMLElement, 450, 50);
+
+  view.rerender(<Conversation name="today" entries={entries.slice(1)} tabs={tabs} />);
+
+  expect(list.scrollTop).toBe(1000);
+});
+
+test("entries dropped from the top along with the last one shown leave the view where it was", () => {
+  const { view, list, last, entries } = anchored();
+  list.scrollTop = 200;
+  fireEvent.scroll(list);
+  placed(last, 500, 50);
+  view.rerender(<Conversation name="today" entries={[...entries]} />);
+
+  view.rerender(<Conversation name="today" entries={[entry(4, "assistant", "entry 4")]} />);
+
+  expect(list.scrollTop).toBe(200);
+});
+
+test("a mark held on an empty timeline measures nothing, and entries coming later scroll nowhere", () => {
+  const view = render(<Conversation name="today" entries={[]} browsing={marking(1)} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  list.scrollTop = 300;
+
+  view.rerender(
+    <Conversation name="today" entries={[entry(2, "assistant", "two")]} browsing={marking(1)} />,
+  );
+
+  expect(list.scrollTop).toBe(300);
 });

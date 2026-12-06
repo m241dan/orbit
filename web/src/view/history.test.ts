@@ -10,6 +10,7 @@ import {
   readPaging,
   receivePage,
   refusePaging,
+  reopenPaging,
   requestEarlier,
   TRIMMED_EARLIER,
 } from "./history";
@@ -123,4 +124,28 @@ test("nothing earlier is asked for once paging reaches trimmed events", () => {
   expect(requestEarlier(trimmed, "key")).toBeNull();
   expect(requestEarlier(trimmed, "scroll")).toBeNull();
   expect(askEarlier(trimmed)).toBe(trimmed);
+});
+
+test("dropping the oldest entries pages back from the oldest event still shown", () => {
+  expect(reopenPaging(more, "s1", 40)).toEqual({ ...more, oldest: 40 });
+  expect(reopenPaging(NO_PAGING, "s1", 40)).toEqual({ ...more, oldest: 40 });
+  expect(reopenPaging(trimmed, "s1", 40)).toEqual({ ...more, oldest: 40 });
+});
+
+test("dropping entries while a page loads ignores the page, which would leave a gap", () => {
+  const reopened = reopenPaging(askEarlier(more), "s1", 40);
+
+  expect(reopened).toEqual({ ...more, oldest: 40 });
+  expect(receivePage(reopened, page(true, [5, 6]))).toBeNull();
+});
+
+test("dropping entries after a refusal keeps it, asking from the oldest event still shown", () => {
+  const refused = refusePaging(askEarlier(more), "link down");
+
+  expect(reopenPaging(refused, "s1", 40)).toEqual({ ...refused, oldest: 40 });
+});
+
+test("dropping entries no event added, or viewing no session, leaves the paging as it was", () => {
+  expect(reopenPaging(trimmed, "s1", null)).toBe(trimmed);
+  expect(reopenPaging(trimmed, null, 40)).toBe(trimmed);
 });
