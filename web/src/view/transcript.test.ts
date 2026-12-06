@@ -30,3 +30,22 @@ test.each([
 test("a tool call or request of several lines isn't collapsible, as it's inspected", () => {
   expect(isCollapsible("inspect", "one\ntwo")).toBe(false);
 });
+
+test.each([
+  ["empty text", "toggle", "", false],
+  ["one line", "toggle", "one", false],
+  ["two lines", "toggle", "one\ntwo", true],
+  ["a line and a last newline", "toggle", "one\n", true],
+  ["two lines inspected", "inspect", "one\ntwo", false],
+] as const)("%s chosen to %s is collapsible %s", (_case, action, text, collapsible) => {
+  expect(isCollapsible(action, text)).toBe(collapsible);
+});
+
+test.each([
+  ["a prompt of 15 lines", "prompt", PROMPT_LINES_SHOWN, false],
+  ["a prompt of 16 lines", "prompt", PROMPT_LINES_SHOWN + 1, true],
+  ["a prompt of 40 lines", "prompt", 40, true],
+  ["a tool output of 16 lines", "tool", PROMPT_LINES_SHOWN + 1, false],
+] as const)("%s starts collapsed %s", (_case, kind, lines, collapsed) => {
+  expect(startsCollapsed(kind, Array(lines).fill("x").join("\n"))).toBe(collapsed);
+});

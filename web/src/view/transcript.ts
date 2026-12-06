@@ -55,7 +55,19 @@ export function textLines(text: string): string[] {
 
 /** Whether an entry of `kind` showing `text` starts collapsed: a prompt of over 15 lines. */
 export function startsCollapsed(kind: EntryKind, text: string): boolean {
-  return kind === "prompt" && text.split("\n").length > PROMPT_LINES_SHOWN;
+  return kind === "prompt" && hasMoreLinesThan(text, PROMPT_LINES_SHOWN);
+}
+
+/**
+ * Whether `text`, from `from` on, has over `limit` lines: at least `limit` newlines, counted only
+ * until there are that many.
+ */
+function hasMoreLinesThan(text: string, limit: number, from = 0): boolean {
+  if (limit === 0) {
+    return true;
+  }
+  const newline = text.indexOf("\n", from);
+  return newline !== -1 && hasMoreLinesThan(text, limit - 1, newline + 1);
 }
 
 /**
@@ -69,7 +81,7 @@ export type EntryAction = "toggle" | "inspect";
  * lines, but a tool call or request, which is inspected instead.
  */
 export function isCollapsible(action: EntryAction, text: string): boolean {
-  return action === "toggle" && text.split("\n").length > 1;
+  return action === "toggle" && text.includes("\n");
 }
 
 /** `text` collapsed to its first line and how many lines follow: `▸ first (+3 lines)`. */
