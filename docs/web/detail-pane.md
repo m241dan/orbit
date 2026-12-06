@@ -77,7 +77,9 @@ Copying goes through the browser's clipboard, `navigator.clipboard.writeText`
 (`web/src/link/clipboard.ts`), rather than the terminal's OSC 52. Once the browser has written it,
 the pane's title says `Copied N lines` for two seconds; when the browser refuses, as it does on a
 page served over plain HTTP from another host than `localhost`, or without permission, it says
-`Couldn't copy: ` and the browser's error instead, for as long.
+`Couldn't copy: ` and the browser's error instead, for as long. A page the browser offers no
+clipboard at all, outside a secure context, is refused the same way, with `the browser offers no
+clipboard on this page`.
 
 ## Where it differs from the TUI
 
