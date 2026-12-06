@@ -23,7 +23,7 @@ function after(...events: AppEvent[]): AppState {
 }
 
 function received(payload: object): AppEvent {
-  return { kind: "received", envelope: { seq: 1, payload } as EventEnvelope };
+  return { kind: "received", envelope: { seq: 1, payload } as EventEnvelope, at: 0 };
 }
 
 test("Welcome gives the server's version and the Catalog its workspaces", () => {
@@ -141,6 +141,7 @@ function snapshot(id: string, workspace: string | null = null): AppEvent {
   return {
     kind: "received",
     envelope: { seq: 3, workspace, payload: { type: "snapshot", session: { id, name: id } } },
+    at: 0,
   } as AppEvent;
 }
 

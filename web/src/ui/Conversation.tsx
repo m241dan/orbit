@@ -1,23 +1,33 @@
 import { useId, useLayoutEffect, useRef } from "react";
+import { browserClock, type Clock } from "../link/clock";
 import type { Entry } from "../state/conversation";
 import { isAtBottom } from "../view/following";
 import { speakerLabels } from "../view/transcript";
+import type { Working } from "../view/working";
 import { conversationTitle } from "../view/workspaces";
 import { EntryView } from "./EntryView";
+import { WorkingRow } from "./WorkingRow";
 
 /**
  * The conversation window, titled with the session's `name`, and `read-only` after it while
  * it's viewed `readOnly`, showing its `entries` in one timeline that follows the latest output
- * unless the user has scrolled up from the bottom.
+ * unless the user has scrolled up from the bottom, and below it the `working` row, naming
+ * agents by their `roles` and timed by `clock`.
  */
 export function Conversation({
   name,
   readOnly = false,
   entries,
+  working = [],
+  roles = {},
+  clock = browserClock,
 }: {
   readonly name: string;
   readonly readOnly?: boolean;
   readonly entries: readonly Entry[];
+  readonly working?: Working;
+  readonly roles?: Readonly<Record<string, string>>;
+  readonly clock?: Clock;
 }) {
   const titleId = useId();
   const list = useRef<HTMLOListElement>(null);
@@ -42,6 +52,7 @@ export function Conversation({
           <EntryView key={entry.id} entry={entry} heading={headings[index] ?? null} />
         ))}
       </ol>
+      <WorkingRow working={working} roles={roles} clock={clock} />
     </section>
   );
 }

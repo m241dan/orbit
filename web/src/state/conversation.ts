@@ -1,7 +1,8 @@
 /**
  * The conversation's log, ported from `orbit.tui.view.feed.ConversationFeed` for the one
  * timeline the web app shows: its entries by id, replaced whole by each `Snapshot`'s transcript
- * and extended by the viewed session's live events, with what they need to follow its turns.
+ * and extended by the viewed session's live events, with what they need to follow its turns,
+ * its calls and who runs. Times are milliseconds, as `Date.now()` gives them.
  */
 
 import type {
@@ -22,8 +23,15 @@ import type {
   TurnFinished,
 } from "../protocol";
 import { progressEntry } from "../view/progress";
-import { exitRule, finalAnswer, resetEntry, type TurnStep, turnRuleEntry } from "../view/rules";
-import { toolCallLine } from "../view/toolCalls";
+import { exitRule, resetEntry, turnRuleEntry } from "../view/rules";
+import {
+  type CallLine,
+  callLine,
+  type ToolCall,
+  toolCallFinished,
+  toolCallStarted,
+  toolCallUnfinished,
+} from "../view/toolCalls";
 import {
   activityEntry,
   answeredEntry,
@@ -35,12 +43,23 @@ import {
   speakerOf,
   titleOf,
 } from "../view/transcript";
+import {
+  NO_TURNS,
+  type Turns,
+  turnOutput,
+  agentExited as turnsAfterExit,
+  turnFinished as turnsAfterFinish,
+  agentStarted as turnsAfterStart,
+  turnStarted as turnsAfterTurnStart,
+  without,
+} from "../view/turns";
+import { type Working, workingAfter, workingOf } from "../view/working";
 
 /**
  * An entry of the conversation, under its `id`: its `text`, the `kind` it's styled as, the
  * `agent` it's by, if any, and who it's spoken by, `speaker`. An agent's message thinking out
  * loud keeps the `turn` it's from, and is drawn dim, until it's found to be the turn's final
- * answer.
+ * answer. A call's line turns its spinner at `spinner`, its place in the text, while it runs.
  */
 export interface Entry {
   readonly id: number;
@@ -49,26 +68,28 @@ export interface Entry {
   readonly agent: string | null;
   readonly turn: string | null;
   readonly speaker: string | null;
+  readonly spinner: number | null;
 }
 
-/** A tool call or request to orbit still running, by its agent, and whether it's a request. */
+/** A tool call or request to orbit still running, by its agent, shown as the entry `entry`. */
 interface RunningCall {
   readonly agent: string | null;
-  readonly request: boolean;
+  readonly call: ToolCall;
+  readonly entry: number;
 }
 
 /**
- * The conversation: its `entries`, in order, the id the next one takes, the steps of each
- * running turn and the rule each running agent's last turn drew, the calls still running, the
- * entries of the consultations asked and not yet answered, by number, the role of each agent,
- * and the task list and verification steps that tasks' notes name.
+ * The conversation: its `entries`, in order, the id the next one takes, its running `turns`,
+ * the calls still running, who runs right now (`working`), the entries of the consultations
+ * asked and not yet answered, by number, the role of each agent, and the task list and
+ * verification steps that tasks' notes name.
  */
 export interface Conversation {
   readonly entries: readonly Entry[];
   readonly nextId: number;
-  readonly turns: Readonly<Record<string, readonly TurnStep[]>>;
-  readonly drawn: Readonly<Record<string, TurnFinished>>;
+  readonly turns: Turns;
   readonly calls: Readonly<Record<string, RunningCall>>;
+  readonly working: Working;
   readonly asked: Readonly<Record<number, number>>;
   readonly roles: Readonly<Record<string, string>>;
   readonly tasks: readonly TaskState[];
@@ -79,9 +100,9 @@ export interface Conversation {
 export const NO_CONVERSATION: Conversation = {
   entries: [],
   nextId: 1,
-  turns: {},
-  drawn: {},
+  turns: NO_TURNS,
   calls: {},
+  working: [],
   asked: {},
   roles: {},
   tasks: [],
@@ -90,22 +111,9 @@ export const NO_CONVERSATION: Conversation = {
 
 type Payload = EventEnvelope["payload"];
 
-/** A turn by its agent and id: turn ids needn't be unique across agents. */
-function turnKey(agent: string | null, turn: string): string {
-  return JSON.stringify([agent, turn]);
-}
-
 /** A call by its agent and id, a request's apart from a tool call's. */
-function callKey(agent: string | null, id: string, request: boolean): string {
-  return JSON.stringify([agent, id, request]);
-}
-
-/** `record` without `key`. */
-function without<Value>(
-  record: Readonly<Record<string, Value>>,
-  key: string,
-): Readonly<Record<string, Value>> {
-  return Object.fromEntries(Object.entries(record).filter(([each]) => each !== key));
+function callKey(agent: string | null, id: string, kind: ToolCall["kind"]): string {
+  return JSON.stringify([agent, id, kind]);
 }
 
 /** `conversation` with `shown` added as an entry by `agent`, thinking in `turn` if given. */
@@ -117,7 +125,7 @@ function append(
 ): Conversation {
   const [text, kind] = shown;
   const speaker = speakerOf(agent, conversation.roles);
-  const entry: Entry = { id: conversation.nextId, text, kind, agent, turn, speaker };
+  const entry: Entry = { id: conversation.nextId, text, kind, agent, turn, speaker, spinner: null };
   return {
     ...conversation,
     entries: [...conversation.entries, entry],
@@ -125,42 +133,47 @@ function append(
   };
 }
 
-/** `conversation` with `step` noted as a step of `agent`'s turn `turn`. */
-function stepped(
-  conversation: Conversation,
-  agent: string | null,
-  turn: string,
-  step: TurnStep,
-): Conversation {
-  const key = turnKey(agent, turn);
-  const steps = [...(conversation.turns[key] ?? []), step];
-  return { ...conversation, turns: { ...conversation.turns, [key]: steps } };
+/** The text, kind and spinner of the entry showing `line`, the spinner turning while `call` runs. */
+function callShown(call: ToolCall, line: CallLine): Pick<Entry, "text" | "kind" | "spinner"> {
+  const spinner = call.status === "running" ? line.lead.length : null;
+  return { text: `${line.lead}${line.text}`, kind: line.kind, spinner };
 }
 
 /** `conversation` with `event`'s message added dim, as thinking out loud until its turn ends. */
 function think(conversation: Conversation, event: AssistantMessage): Conversation {
   const agent = event.agent_id ?? null;
-  const noted = stepped(conversation, agent, event.turn_id, "message");
-  return append(noted, [event.text, "assistant"], agent, event.turn_id);
+  const turns = turnOutput(conversation.turns, agent, event.turn_id, "message");
+  return append({ ...conversation, turns }, [event.text, "assistant"], agent, event.turn_id);
 }
 
 /** `conversation` with the call or request `event` starts added as its line, running. */
 function addCall(conversation: Conversation, event: ToolCallStarted | AgentRequest): Conversation {
   const agent = event.agent_id ?? null;
-  const request = event.type === "agent_request";
-  const id = request ? event.request_id : event.call_id;
-  const calls = { ...conversation.calls, [callKey(agent, id, request)]: { agent, request } };
-  return append({ ...conversation, calls }, toolCallLine(event), agent);
+  const call = toolCallStarted(event);
+  const running = { agent, call, entry: conversation.nextId };
+  const calls = { ...conversation.calls, [callKey(agent, call.callId, call.kind)]: running };
+  const added = append({ ...conversation, calls }, ["", "tool"], agent);
+  return showCall(added, running);
+}
+
+/** `conversation` with the entry of `running` showing its call as it stands. */
+function showCall(conversation: Conversation, running: RunningCall): Conversation {
+  const shown = callShown(running.call, callLine(running.call, running.agent));
+  const entries = conversation.entries.map((entry) =>
+    entry.id === running.entry ? { ...entry, ...shown } : entry,
+  );
+  return { ...conversation, entries };
 }
 
 /** `conversation` with `event`'s tool call started, as a step of its turn. */
 function callStarted(conversation: Conversation, event: ToolCallStarted): Conversation {
-  return addCall(stepped(conversation, event.agent_id ?? null, event.turn_id, "tool"), event);
+  const turns = turnOutput(conversation.turns, event.agent_id ?? null, event.turn_id, "tool");
+  return addCall({ ...conversation, turns }, event);
 }
 
 /**
- * `conversation` once the call or request `event` finishes: no longer running if its line is
- * shown, else with `event` added as an entry of its own, as `shown` reads.
+ * `conversation` once the call or request `event` finishes: its line showing how it went if
+ * it's shown running, else with `event` added as an entry of its own, as `shown` reads.
  */
 function finishCall(
   conversation: Conversation,
@@ -168,12 +181,34 @@ function finishCall(
   shown: Shown,
 ): Conversation {
   const agent = event.agent_id ?? null;
-  const request = event.type === "agent_reply";
-  const key = callKey(agent, request ? event.request_id : event.call_id, request);
-  if (!Object.hasOwn(conversation.calls, key)) {
+  const key =
+    event.type === "agent_reply"
+      ? callKey(agent, event.request_id, "request")
+      : callKey(agent, event.call_id, "tool");
+  const running = conversation.calls[key];
+  if (running === undefined) {
     return append(conversation, shown, agent);
   }
-  return { ...conversation, calls: without(conversation.calls, key) };
+  const finished = { ...running, call: toolCallFinished(running.call, event) };
+  return showCall({ ...conversation, calls: without(conversation.calls, key) }, finished);
+}
+
+/**
+ * `conversation` with the running calls `ending` picks shown as having no result, and no
+ * longer running.
+ */
+function endCallsWhere(
+  conversation: Conversation,
+  ending: (running: RunningCall) => boolean,
+): Conversation {
+  const ended = Object.values(conversation.calls).filter(ending);
+  const calls = Object.fromEntries(
+    Object.entries(conversation.calls).filter(([, running]) => !ending(running)),
+  );
+  return ended.reduce(
+    (shown, running) => showCall(shown, { ...running, call: toolCallUnfinished(running.call) }),
+    { ...conversation, calls },
+  );
 }
 
 /** `conversation` with `agent`'s tool calls ended, and its requests to orbit too if `requests`. */
@@ -182,10 +217,10 @@ function endCalls(
   agent: string | null,
   requests: boolean,
 ): Conversation {
-  const calls = Object.entries(conversation.calls).filter(
-    ([, call]) => call.agent !== agent || (call.request && !requests),
+  return endCallsWhere(
+    conversation,
+    (running) => running.agent === agent && (requests || running.call.kind === "tool"),
   );
-  return { ...conversation, calls: Object.fromEntries(calls) };
 }
 
 /**
@@ -210,48 +245,55 @@ function promote(
   return { ...conversation, entries };
 }
 
-/** `conversation` once `agent`'s turn `turn` starts: its last turn's rule no longer ends its run. */
-function turnStarted(conversation: Conversation, agent: string | null): Conversation {
-  return agent === null
-    ? conversation
-    : { ...conversation, drawn: without(conversation.drawn, agent) };
+/**
+ * `conversation` once `agent`'s turn `turn` starts at `now`: its last turn's rule no longer ends
+ * its run.
+ */
+function turnStarted(
+  conversation: Conversation,
+  agent: string | null,
+  turn: string,
+  now: number,
+): Conversation {
+  return { ...conversation, turns: turnsAfterTurnStart(conversation.turns, agent, turn, now) };
 }
 
 /**
- * `conversation` once `event`'s turn ends, however it ends: its calls ended, its final answer
- * brightened, and its rule drawn.
+ * `conversation` once `event`'s turn ends at `now`, however it ends: its calls ended, its final
+ * answer brightened, and its rule drawn, timed from its start.
  */
-function turnFinished(conversation: Conversation, event: TurnFinished): Conversation {
+function turnFinished(conversation: Conversation, event: TurnFinished, now: number): Conversation {
   const agent = event.agent_id ?? null;
-  const key = turnKey(agent, event.turn_id);
-  const answer = finalAnswer(conversation.turns[key] ?? []);
-  const ended = promote(endCalls(conversation, agent, false), agent, event.turn_id, answer);
-  const drawn = agent === null ? ended.drawn : { ...ended.drawn, [agent]: event };
-  const finished = { ...ended, turns: without(ended.turns, key), drawn };
-  return append(finished, turnRuleEntry(event, speakerOf(agent, finished.roles)), agent);
+  const [turns, finished] = turnsAfterFinish(conversation.turns, event, now);
+  const ended = promote(
+    endCalls(conversation, agent, false),
+    agent,
+    event.turn_id,
+    finished.answer,
+  );
+  const rule = turnRuleEntry(event, finished.elapsed, speakerOf(agent, ended.roles));
+  return append({ ...ended, turns }, rule, agent);
 }
 
 /**
- * `conversation` once `event`'s agent exits: its calls and requests ended, the final answers
- * of the turns it left open brightened, and its run ended in one rule.
+ * `conversation` once `event`'s agent exits at `now`: its calls and requests ended, the final
+ * answers of the turns it left open brightened, and its run ended in one rule.
  */
-function agentExited(conversation: Conversation, event: AgentExited): Conversation {
+function agentExited(conversation: Conversation, event: AgentExited, now: number): Conversation {
   const agent = event.agent_id;
-  const open = Object.entries(conversation.turns).flatMap(([key, steps]) => {
-    const [owner, turn] = JSON.parse(key) as [string | null, string];
-    return owner === agent ? [{ key, turn, steps }] : [];
-  });
-  const promoted = open.reduce(
-    (shown, { turn, steps }) => promote(shown, agent, turn, finalAnswer(steps)),
-    endCalls(conversation, agent, true),
+  const [turns, exited] = turnsAfterExit(conversation.turns, event, now);
+  const promoted = exited.answers.reduce(
+    (shown, [turn, answer]) => promote(shown, agent, turn, answer),
+    { ...endCalls(conversation, agent, true), turns },
   );
-  const turns = open.reduce((left, { key }) => without(left, key), promoted.turns);
-  const exited = { ...promoted, turns, drawn: without(promoted.drawn, agent) };
-  const rule = exitRule(event, conversation.drawn[agent] ?? null, speakerOf(agent, exited.roles));
+  const speaker = speakerOf(agent, promoted.roles);
+  const rule = exitRule(event, exited.drawn, exited.elapsed, speaker);
   if (rule === null) {
-    return exited;
+    return promoted;
   }
-  return rule.replaces ? replaceRule(exited, agent, rule.shown) : append(exited, rule.shown, agent);
+  return rule.replaces
+    ? replaceRule(promoted, agent, rule.shown)
+    : append(promoted, rule.shown, agent);
 }
 
 /** `conversation` with `agent`'s latest rule reading as `shown`; as it is without one. */
@@ -268,13 +310,14 @@ function replaceRule(conversation: Conversation, agent: string, shown: Shown): C
 }
 
 /**
- * `conversation` once `event`'s agent starts: the calls and requests of any earlier run under
- * its id ended, its role known, and its start noted.
+ * `conversation` once `event`'s agent starts at `now`: the calls and requests of any earlier
+ * run under its id ended, its role known, and its start noted.
  */
-function agentStarted(conversation: Conversation, event: AgentStarted): Conversation {
+function agentStarted(conversation: Conversation, event: AgentStarted, now: number): Conversation {
   const ended = endCalls(conversation, event.agent_id, true);
   const roles = { ...ended.roles, [event.agent_id]: event.role };
-  return append({ ...ended, roles }, activityEntry(event), event.agent_id);
+  const turns = turnsAfterStart(ended.turns, event.agent_id, now);
+  return append({ ...ended, roles, turns }, activityEntry(event), event.agent_id);
 }
 
 /** `conversation` with the consultation `event` asks added, or its place in line updated. */
@@ -304,6 +347,7 @@ type Shows = {
   readonly [Type in Payload["type"]]?: (
     conversation: Conversation,
     payload: Extract<Payload, { type: Type }>,
+    now: number,
   ) => Conversation;
 };
 
@@ -313,7 +357,8 @@ const SHOWS: Shows = {
   assistant_message: think,
   tool_call_started: callStarted,
   tool_call_finished: (conversation, event) => finishCall(conversation, event, outputEntry(event)),
-  turn_started: (conversation, event) => turnStarted(conversation, event.agent_id ?? null),
+  turn_started: (conversation, event, now) =>
+    turnStarted(conversation, event.agent_id ?? null, event.turn_id, now),
   turn_finished: turnFinished,
   error_occurred: (conversation, event) =>
     append(conversation, errorEntry(event), event.agent_id ?? null),
@@ -356,12 +401,17 @@ const FOLLOWS: Shows = {
   verification_changed: (conversation, event) => ({ ...conversation, steps: event.steps }),
 };
 
-/** What `table` makes of `conversation` once `payload` comes; `null` if it makes nothing. */
-function made(table: Shows, conversation: Conversation, payload: Payload): Conversation | null {
+/** What `table` makes of `conversation` once `payload` comes at `now`; `null` if it makes nothing. */
+function made(
+  table: Shows,
+  conversation: Conversation,
+  payload: Payload,
+  now: number,
+): Conversation | null {
   const take = table[payload.type] as
-    | ((conversation: Conversation, payload: Payload) => Conversation)
+    | ((conversation: Conversation, payload: Payload, now: number) => Conversation)
     | undefined;
-  return take === undefined ? null : take(conversation, payload);
+  return take === undefined ? null : take(conversation, payload, now);
 }
 
 /** The role of each of the `agents` running, by id. */
@@ -369,9 +419,9 @@ function rolesOf(agents: readonly RunningAgent[]): Readonly<Record<string, strin
   return Object.fromEntries(agents.map((agent) => [agent.agent_id, agent.role]));
 }
 
-/** `conversation` with `payload`, read from the session's log, shown if it's shown. */
-function logged(conversation: Conversation, payload: Payload): Conversation {
-  return made(SHOWS, conversation, payload) ?? conversation;
+/** `conversation` with `payload`, read from the session's log at `now`, shown if it's shown. */
+function logged(conversation: Conversation, payload: Payload, now: number): Conversation {
+  return made(SHOWS, conversation, payload, now) ?? conversation;
 }
 
 /** `items`, or none where a peer left them out. */
@@ -380,26 +430,38 @@ function listed<Item>(items: readonly Item[] | undefined): readonly Item[] {
 }
 
 /**
- * The conversation `snapshot` shows: its transcript's events, as they were shown when they
- * happened, its tasks and steps named as it lists them, and its running agents' roles known.
+ * The conversation `snapshot` shows at `now`: its transcript's events, as they were shown when
+ * they happened, the calls of agents no longer running shown as having no result, its tasks and
+ * steps named as it lists them, its running agents' roles known, and those mid-turn running.
  */
-export function conversationOf(snapshot: Snapshot): Conversation {
+export function conversationOf(snapshot: Snapshot, now: number): Conversation {
+  const agents = listed(snapshot.agents);
   const start: Conversation = {
     ...NO_CONVERSATION,
-    roles: rolesOf(listed(snapshot.agents)),
+    roles: rolesOf(agents),
     tasks: listed(snapshot.tasks),
     steps: listed(snapshot.steps),
   };
-  return listed(snapshot.transcript).reduce(
-    (conversation, envelope) => logged(conversation, envelope.payload),
+  const shown = listed(snapshot.transcript).reduce(
+    (conversation, envelope) => logged(conversation, envelope.payload, now),
     start,
   );
+  const running = new Set(agents.map((agent) => agent.agent_id));
+  const stopped = endCallsWhere(shown, (call) => call.agent === null || !running.has(call.agent));
+  return { ...stopped, working: workingOf(snapshot, now) };
 }
 
 /**
- * `conversation` once the session it shows sent `payload` live: shown, or followed where it
- * changes the tasks and steps its notes name; the very same when it does neither.
+ * `conversation` once the session it shows sent `payload` live at `now`: shown, or followed
+ * where it changes the tasks and steps its notes name, with who runs following it; the very same
+ * when it changes none of them.
  */
-export function conversationAfter(conversation: Conversation, payload: Payload): Conversation {
-  return made(FOLLOWS, conversation, payload) ?? logged(conversation, payload);
+export function conversationAfter(
+  conversation: Conversation,
+  payload: Payload,
+  now: number,
+): Conversation {
+  const shown = made(FOLLOWS, conversation, payload, now) ?? logged(conversation, payload, now);
+  const working = workingAfter(shown.working, payload, now);
+  return working === shown.working ? shown : { ...shown, working };
 }

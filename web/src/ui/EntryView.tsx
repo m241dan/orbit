@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Entry } from "../state/conversation";
 import { collapsedLabel, entryBody, PROMPT_MARKER, startsCollapsed } from "../view/transcript";
 import { Markdown } from "./Markdown";
+import { Spinner } from "./Spinner";
 
 /**
  * `entry`, headed by the label row `heading` if it has one, coloured by its kind and dim while
@@ -34,8 +35,22 @@ function Body({ entry }: { readonly entry: Entry }) {
     case "rule":
       return <div className="rule">{entry.text}</div>;
     default:
-      return <div className="plain">{entry.text}</div>;
+      return <Plain text={entry.text} spinner={entry.spinner} />;
   }
+}
+
+/** Plain `text`, the spinner turning at its place `spinner` in it while its call runs. */
+function Plain({ text, spinner }: { readonly text: string; readonly spinner: number | null }) {
+  if (spinner === null) {
+    return <div className="plain">{text}</div>;
+  }
+  return (
+    <div className="plain">
+      {text.slice(0, spinner)}
+      <Spinner />
+      {text.slice(spinner)}
+    </div>
+  );
 }
 
 /**

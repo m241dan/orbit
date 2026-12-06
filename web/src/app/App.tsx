@@ -65,7 +65,7 @@ export function App({
   const desk = useDesk(link, newId, state, dispatch);
   const [workspaces] = useState(() => new WorkspacePicking({ desk, dispatch }));
   const [sessions] = useState(() => new SessionPicking({ desk, dispatch }));
-  useLink(startLink, state.generation, { link, desk, dispatch });
+  useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(lostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = linkNotice(state.link, state.asking);
@@ -92,6 +92,7 @@ export function App({
   return (
     <Live
       state={state}
+      clock={clock}
       notice={notice}
       onChoose={choose}
       workspaces={workspaces}
@@ -104,16 +105,18 @@ export function App({
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
  * and the workspace picker or the session picker while one is open, picking workspaces through
  * `workspaces` and sessions through `sessions`; a row clicked or focused takes the highlight, so
- * `enter` picks the same row.
+ * `enter` picks the same row; the conversation's clocks read `clock`.
  */
 function Live({
   state,
+  clock,
   notice,
   onChoose,
   workspaces,
   sessions,
 }: {
   readonly state: AppState;
+  readonly clock: Clock;
   readonly notice: Notice | null;
   readonly onChoose: (choice: string) => void;
   readonly workspaces: WorkspacePicking;
@@ -123,7 +126,7 @@ function Live({
   const shown = showSessions(state);
   return (
     <Frame>
-      <Window state={state} />
+      <Window state={state} clock={clock} />
       <StatusLine link={state.link} />
       {picker.kind === "closed" ? null : (
         <WorkspacePicker
@@ -179,9 +182,10 @@ function listedRow(row: PickerRow): SessionRow {
 
 /**
  * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
- * then the workspaces served until it's on one, then the conversation of the session it views.
+ * then the workspaces served until it's on one, then the conversation of the session it views,
+ * its working row timed by `clock`.
  */
-function Window({ state }: { readonly state: AppState }) {
+function Window({ state, clock }: { readonly state: AppState; readonly clock: Clock }) {
   if (state.serverVersion === null) {
     return <p className="status">Connecting…</p>;
   }
@@ -195,6 +199,9 @@ function Window({ state }: { readonly state: AppState }) {
       name={viewedName(place, workspaces)}
       readOnly={readOnly}
       entries={state.conversation.entries}
+      working={state.conversation.working}
+      roles={state.conversation.roles}
+      clock={clock}
     />
   );
 }
@@ -242,20 +249,24 @@ function useDesk(
   return desk;
 }
 
-/** Where a link's events go: the ref holding it, the desk following outcomes, and the state. */
+/**
+ * Where a link's events go: the ref holding it, the desk following outcomes, and the state, told
+ * when each came by the clock.
+ */
 interface Linked {
   readonly link: RefObject<Link | null>;
   readonly desk: CommandDesk;
   readonly dispatch: Dispatch;
+  readonly clock: Clock;
 }
 
 /**
  * Start the link `startLink` starts for `generation`, held in `linked`'s ref, telling its state
- * what becomes of it and its events, and its desk the outcomes of commands; closed when the
+ * what becomes of it and its events, timed, and its desk the outcomes of commands; closed when the
  * generation passes or the app goes.
  */
 function useLink(startLink: () => Link, generation: number, linked: Linked): void {
-  const { link: current, desk, dispatch } = linked;
+  const { link: current, desk, dispatch, clock } = linked;
   // biome-ignore lint/correctness/useExhaustiveDependencies: each generation starts a new link.
   useEffect(() => {
     const link = startLink();
@@ -266,7 +277,7 @@ function useLink(startLink: () => Link, generation: number, linked: Linked): voi
       if (payload.type === "command_accepted" || payload.type === "command_refused") {
         desk.answer(payload);
       }
-      dispatch({ kind: "received", envelope });
+      dispatch({ kind: "received", envelope, at: clock.now() });
     });
     return () => link.close();
   }, [startLink, generation]);

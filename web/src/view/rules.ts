@@ -1,7 +1,7 @@
 /**
  * The rules ending turns and agents' runs, ported from `orbit.tui.view.rules`: what each reads
  * as, when an agent's exit redraws the rule of its last turn, and which of a turn's messages are
- * its final answer. The web app keeps no clock for turns yet, so a rule's time is the usage's.
+ * its final answer.
  */
 
 import type { AgentExited, TurnFinished, Usage } from "../protocol";
@@ -43,9 +43,15 @@ export function usageText(usage: Usage): string {
   return `↑${tokenText(read)} ↓${tokenText(usage.output_tokens ?? 0)}`;
 }
 
-/** How long a turn took and its tokens, when it has `usage`; nothing otherwise. */
-function turnCost(usage: Usage | null): string[] {
-  return usage === null ? [] : [durationText((usage.duration_ms ?? 0) / 1000), usageText(usage)];
+/**
+ * How long a turn took, the `usage`'s time else `elapsed` seconds if known, and its tokens when
+ * it has `usage`.
+ */
+function turnCost(usage: Usage | null, elapsed: number | null): string[] {
+  if (usage === null) {
+    return elapsed === null ? [] : [durationText(elapsed)];
+  }
+  return [durationText((usage.duration_ms ?? 0) / 1000), usageText(usage)];
 }
 
 /** A rule reading `label`, headed by its `speaker` if any, then its `cost`; `error`'s own kind. */
@@ -54,15 +60,28 @@ function rule(label: string, speaker: string | null, cost: string[], error: bool
   return [[speaker === null ? label : `${speaker} ${label}`, ...cost].join(" · "), kind];
 }
 
-/** The rule ending `event`'s turn, headed by its `speaker` if any, then what it cost. */
-export function turnRuleEntry(event: TurnFinished, speaker: string | null): Shown {
+/**
+ * The rule ending `event`'s turn, headed by its `speaker` if any, then how long it took (the
+ * usage's time, else `elapsed` seconds, if known) and its tokens when it has usage.
+ */
+export function turnRuleEntry(
+  event: TurnFinished,
+  elapsed: number | null,
+  speaker: string | null,
+): Shown {
   const label = TURN_END_LABELS[event.reason];
-  return rule(label, speaker, turnCost(event.usage ?? null), event.reason === "error");
+  return rule(label, speaker, turnCost(event.usage ?? null, elapsed), event.reason === "error");
 }
 
 /** The muted rule marking where the user reset the conversational `role`'s conversation. */
 export function resetEntry(role: string): Shown {
   return [`${role} reset`, "rule"];
+}
+
+/** The rule drawn for an agent's last turn: the `turn`'s end, `elapsed` seconds after it began. */
+export interface DrawnRule {
+  readonly turn: TurnFinished;
+  readonly elapsed: number | null;
 }
 
 /** The rule an agent's exit draws, either replacing the rule of its last turn or added after. */
@@ -75,22 +94,25 @@ export interface ExitRule {
  * What `event`'s agent exiting does to the rules ending its run, so the run ends in one: with
  * a rule `drawn` for its last turn, a `done` one turns `stopped` or `crashed` when the agent was
  * killed or crashed, and is left as it is otherwise (none); with none, a rule of its own says
- * how it exited, headed by its `speaker` if any.
+ * how it exited, headed by its `speaker` if any, `elapsed` seconds after its last turn (or the
+ * agent) started, if known.
  */
 export function exitRule(
   event: AgentExited,
-  drawn: TurnFinished | null,
+  drawn: DrawnRule | null,
+  elapsed: number | null,
   speaker: string | null,
 ): ExitRule | null {
   const label = EXIT_LABELS[event.reason];
   const crashed = event.reason === "crashed";
   if (drawn === null) {
-    return { shown: rule(label, speaker, [], crashed), replaces: false };
+    return { shown: rule(label, speaker, turnCost(null, elapsed), crashed), replaces: false };
   }
-  if (event.reason === "finished" || drawn.reason !== "completed") {
+  if (event.reason === "finished" || drawn.turn.reason !== "completed") {
     return null;
   }
-  return { shown: rule(label, speaker, turnCost(drawn.usage ?? null), crashed), replaces: true };
+  const cost = turnCost(drawn.turn.usage ?? null, drawn.elapsed);
+  return { shown: rule(label, speaker, cost, crashed), replaces: true };
 }
 
 /** What a turn's output was, in order: a message, or the start of a tool call. */

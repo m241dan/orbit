@@ -343,3 +343,34 @@ button:focus {
 .hljs-strong {
   font-weight: bold;
 }
+
+/* The spinner in front of what runs: the arc turns in the TUI's six steps, eight a second. */
+.spinner {
+  display: inline-block;
+  animation: spin 0.75s steps(6) infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The working row below the conversation: what runs right now, muted. */
+.working {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+
+.working-line {
+  display: flex;
+  white-space: pre;
+}
+
+.working-call {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -6,7 +6,7 @@
 - [The web app's pickers](pickers.md): what the workspace and session pickers list and do,
   resuming, viewing, switching to or starting a session, and what they leave out for now.
 - [The web app's conversation](conversation.md): the one timeline of the session viewed, how
-  each entry looks, thinking and final answers, your prompts, following the latest output, and
-  where it differs from the TUI's.
+  each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and
+  final answers, your prompts, following the latest output, and where it differs from the TUI's.
 - [The web app's keys](keys.md): the keys bound so far, and the `alt` keys in place of those
   browsers keep.

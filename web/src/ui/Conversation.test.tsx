@@ -7,7 +7,7 @@ import { Conversation } from "./Conversation";
 
 /** An entry of `kind` showing `text`, under `id`, with `fields` set. */
 function entry(id: number, kind: EntryKind, text: string, fields: Partial<Entry> = {}): Entry {
-  return { id, kind, text, agent: null, turn: null, speaker: null, ...fields };
+  return { id, kind, text, agent: null, turn: null, speaker: null, spinner: null, ...fields };
 }
 
 /** The conversation window showing `entries`. */

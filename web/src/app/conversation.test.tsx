@@ -1,13 +1,17 @@
 /** The app's conversation, shown from each Snapshot's transcript and the session's live events. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { fakeDeps } from "../testing/fakes";
+import { FakeClock, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
 import { startLink } from "./connect";
+
+/** The fake clock of the app `served` last rendered. */
+let clock: FakeClock = new FakeClock();
 
 /** The app over fake sockets, welcomed and served the workspace w1 with its session s1. */
 function served() {
   const fakes = fakeDeps();
+  clock = fakes.clock;
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
   let count = 0;
@@ -185,4 +189,90 @@ test("an error shows in the error style, and a task header in the accent style",
   expect(error?.textContent).toBe("Boom");
   expect(header?.className).toBe("entry entry-user");
   expect(header?.textContent).toBe("Task t9");
+});
+
+test("a tool call spins while it runs, then its same entry says what it did", () => {
+  const socket = viewing();
+  snapshot(socket);
+  const read = { turn_id: "t1", call_id: "k1" };
+  receive(socket, {
+    ...read,
+    type: "tool_call_started",
+    name: "Read",
+    arguments: { file_path: "src/x.py" },
+  });
+  const [running] = entries();
+  expect(running?.textContent).toBe("◜ Read src/x.py");
+  expect(running?.querySelector(".spinner")).not.toBeNull();
+
+  const lines = Array.from({ length: 12 }, (_, index) => `${index}`).join("\n");
+  receive(socket, { ...read, type: "tool_call_finished", output: lines });
+
+  expect(entries().map((entry) => entry.textContent)).toEqual(["→ Read src/x.py ✓ 12 lines"]);
+  expect(entries()[0]?.querySelector(".spinner")).toBeNull();
+});
+
+test("a failed command shows its exit code in the error style", () => {
+  const socket = viewing();
+  snapshot(socket);
+  const bash = { turn_id: "t1", call_id: "k1" };
+  receive(socket, {
+    ...bash,
+    type: "tool_call_started",
+    name: "Bash",
+    arguments: { command: "false" },
+  });
+
+  receive(socket, { ...bash, type: "tool_call_finished", output: "Exit code 1", is_error: true });
+
+  const [failed] = entries();
+  expect(failed?.className).toBe("entry entry-error");
+  expect(failed?.textContent).toBe("→ Bash false ✗ exit 1");
+});
+
+test("the working row shows who runs, its clocks moving, until the turn's rule ends it", () => {
+  const socket = viewing();
+  snapshot(socket);
+  receive(socket, { type: "turn_started", agent_id: "agent-3", turn_id: "t1" });
+  const row = () => screen.queryByRole("list", { name: "Working" });
+  expect(row()?.textContent).toBe("◜ agent-3 · 0:00");
+
+  act(() => clock.advance(12_000));
+  receive(socket, {
+    type: "tool_call_started",
+    agent_id: "agent-3",
+    turn_id: "t1",
+    call_id: "k1",
+    name: "Bash",
+    arguments: { command: "uv run pytest" },
+  });
+  act(() => clock.advance(3_000));
+  expect(row()?.textContent).toBe("◜ agent-3 · Bash uv run pytest 0:03 · 0:15");
+
+  receive(socket, {
+    type: "turn_finished",
+    agent_id: "agent-3",
+    turn_id: "t1",
+    reason: "cancelled",
+  });
+
+  expect(row()).toBeNull();
+  expect(entries().at(-1)?.textContent).toBe("agent-3 stopped · 15s");
+  expect(entries().at(-2)?.textContent).toBe("agent-3: → Bash uv run pytest ⊘ no result");
+});
+
+test("the working row sums up agents past three", () => {
+  const socket = viewing();
+  snapshot(socket);
+
+  for (const agent of ["agent-1", "agent-2", "agent-3", "agent-4"]) {
+    receive(socket, { type: "turn_started", agent_id: agent, turn_id: "t1" });
+  }
+
+  const row = screen.getByRole("list", { name: "Working" });
+  expect(
+    within(row)
+      .getAllByRole("listitem")
+      .map((line) => line.textContent),
+  ).toEqual(["◜ agent-1 · 0:00", "◜ agent-2 · 0:00", "◜ agent-3 · 0:00", "+1 more"]);
 });

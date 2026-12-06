@@ -109,8 +109,8 @@ export interface AppState {
 export type AppEvent =
   /** The link moved to `state`. */
   | { readonly kind: "linkChanged"; readonly state: LinkState }
-  /** The control plane sent `envelope`. */
-  | { readonly kind: "received"; readonly envelope: EventEnvelope }
+  /** The control plane sent `envelope`, received `at` the time `Date.now()` gave. */
+  | { readonly kind: "received"; readonly envelope: EventEnvelope; readonly at: number }
   /** The link has been down long enough to ask whether to keep trying. */
   | { readonly kind: "lostDue" }
   /** The user chose to keep trying. */
@@ -211,6 +211,7 @@ type Receivers = {
     state: AppState,
     payload: Extract<Payload, { type: Type }>,
     envelope: EventEnvelope,
+    at: number,
   ) => AppState;
 };
 
@@ -223,34 +224,36 @@ const RECEIVERS: Receivers = {
     ...state,
     workspaces: withStates(state.workspaces, changed),
   }),
-  snapshot: (state, snapshot, envelope) => viewing(state, snapshot, envelope.workspace ?? null),
+  snapshot: (state, snapshot, envelope, at) =>
+    viewing(state, snapshot, envelope.workspace ?? null, at),
 };
 
 /**
- * `state` once the control plane sent `envelope`, the session picker's highlight kept on its
- * session as its rows change; an event the app doesn't act on goes to the conversation.
+ * `state` once the control plane sent `envelope`, received `at`, the session picker's highlight
+ * kept on its session as its rows change; an event the app doesn't act on goes to the
+ * conversation.
  */
-function receive(state: AppState, envelope: EventEnvelope): AppState {
+function receive(state: AppState, envelope: EventEnvelope, at: number): AppState {
   const take = RECEIVERS[envelope.payload.type] as
-    | ((state: AppState, payload: Payload, envelope: EventEnvelope) => AppState)
+    | ((state: AppState, payload: Payload, envelope: EventEnvelope, at: number) => AppState)
     | undefined;
   return take === undefined
-    ? followed(state, envelope)
-    : relisted(state, take(state, envelope.payload, envelope));
+    ? followed(state, envelope, at)
+    : relisted(state, take(state, envelope.payload, envelope, at));
 }
 
 /**
- * `state` with its conversation following `envelope`, if it's an event of the session viewed,
- * on the workspace the app is on; the very same otherwise, or when the conversation doesn't
- * show it.
+ * `state` with its conversation following `envelope`, received `at`, if it's an event of the
+ * session viewed, on the workspace the app is on; the very same otherwise, or when the
+ * conversation doesn't show it.
  */
-function followed(state: AppState, envelope: EventEnvelope): AppState {
+function followed(state: AppState, envelope: EventEnvelope, at: number): AppState {
   const { workspace, session } = state.place;
   const ours = session !== null && envelope.session === session;
   if (!ours || envelope.workspace !== workspace) {
     return state;
   }
-  const conversation = conversationAfter(state.conversation, envelope.payload);
+  const conversation = conversationAfter(state.conversation, envelope.payload, at);
   return conversation === state.conversation ? state : { ...state, conversation };
 }
 
@@ -358,13 +361,18 @@ function keptWithin<Shown extends Picker | SessionsPicker>(picker: Shown, rows: 
 }
 
 /**
- * `state` once `snapshot` comes, for `workspace` if its envelope names one: viewing its session,
- * its conversation showing the snapshot's transcript, with the pickers closed once the snapshot
- * answers the `Attach` or `NewSession` it sent.
+ * `state` once `snapshot` comes `at`, for `workspace` if its envelope names one: viewing its
+ * session, its conversation showing the snapshot's transcript, with the pickers closed once the
+ * snapshot answers the `Attach` or `NewSession` it sent.
  */
-function viewing(state: AppState, snapshot: Snapshot, workspace: string | null): AppState {
+function viewing(
+  state: AppState,
+  snapshot: Snapshot,
+  workspace: string | null,
+  at: number,
+): AppState {
   const place = placeViewing(state.place, snapshot, workspace);
-  const conversation = conversationOf(snapshot);
+  const conversation = conversationOf(snapshot, at);
   if (!isAwaiting(state.place)) {
     return { ...state, place, conversation };
   }
@@ -493,7 +501,7 @@ type Handlers = {
 
 const HANDLERS: Handlers = {
   linkChanged: (state, { state: link }) => linked(state, link),
-  received: (state, { envelope }) => receive(state, envelope),
+  received: (state, { envelope, at }) => receive(state, envelope, at),
   lostDue: askLost,
   keptTrying: (state) => ({ ...state, asking: "nothing" }),
   disconnected: (state) => ({ ...state, page: "disconnected", asking: "nothing" }),
