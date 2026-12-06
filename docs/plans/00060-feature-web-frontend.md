@@ -127,16 +127,18 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
 19. Built assets go to `src/orbit/web/assets/` (git-ignored); `orbit web` with no built assets
     exits with status 2 saying to run `npm --prefix web ci` and `npm --prefix web run build`, or
     pass `--assets`.
+20. The task list, when it lands, numbers rows by task id and indents fix tasks under the task
+    they fix showing their own id, as `docs/plans/00061-bugfix-task-ids.md` decides.
 
 ## Checks
 
-20. `.orbit/config.toml`'s `[setup]` runs `sh tools/setup-worktree.sh` (`uv sync --frozen`, then
+21. `.orbit/config.toml`'s `[setup]` runs `sh tools/setup-worktree.sh` (`uv sync --frozen`, then
     `npm --prefix web ci`), watching `uv.lock` and `web/package-lock.json`; new task checks, each
     with `paths = ["web/**", "schema/**"]`: `Web lint (Biome)`, `Web types (tsc)`, `Web protocol
     types`, and `Web tests with 100% coverage` (Vitest, at most 4 workers); the Lizard step also
     covers `web/src` (Lizard 1.24 parses `.ts` and `.tsx`).
-21. A `[[skills]]` entry maps `web` to `application`.
-22. The browser tests, `Web browser tests (Playwright)` (`npm --prefix web run e2e`), are a task
+22. A `[[skills]]` entry maps `web` to `application`.
+23. The browser tests, `Web browser tests (Playwright)` (`npm --prefix web run e2e`), are a task
     check for changes under `web/` or `schema/`, now that Chromium's libraries are on the checking
     machine (over keeping them in a set run every 5 commits: a broken journey would land and be
     found later).
@@ -147,16 +149,16 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
 
 ## Container
 
-23. `deploy/Containerfile` gains a `web-assets` stage (the existing `node` stage builds the app)
+24. `deploy/Containerfile` gains a `web-assets` stage (the existing `node` stage builds the app)
     and a `web` stage on `debian:bookworm-slim` holding `/opt/orbit` from `orbit-bundle` and the
     assets in `/opt/orbit-web/assets`, as the build's `UID`/`GID`, its entrypoint `orbit web
     --listen 0.0.0.0:8433 --assets /opt/orbit-web/assets`, so the joining flags are its command;
     both stages come before the final stage, which stays the default target.
-24. `deploy/compose.yaml` gains `orbit-web` (target `web`) on the `control` network, joining
+25. `deploy/compose.yaml` gains `orbit-web` (target `web`) on the `control` network, joining
     `wss://orbit:7433/` with the CA and token from `deploy/orbit-config` mounted read-only, with a
     healthcheck on `/healthz`; nginx publishes it on `127.0.0.1:${ORBIT_WEB_PORT:-8433}`,
     proxying the WebSocket with the `Host` kept, and stays the only service publishing ports.
-25. `deploy/setup.sh` issues the server certificate with the name `orbit` too, and reissues an
+26. `deploy/setup.sh` issues the server certificate with the name `orbit` too, and reissues an
     existing one lacking it with `orbit certs server`, keeping the CA, so the relay verifies the
     server by name inside the compose network (over turning hostname checks off: there's no way
     to, by design).

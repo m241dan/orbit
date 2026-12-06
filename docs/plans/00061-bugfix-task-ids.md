@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Task ids requirements
-status: in-progress
+status: done
 date: 2026-12-06
 ---
 

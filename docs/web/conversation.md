@@ -37,7 +37,7 @@ which keeps the entries by id, and to the presentation rules in `web/src/view/`.
 ## What it shows
 
 - Your prompts (`MessageSent`), and agents' and the planner's messages. Reasoning isn't shown.
-- Task headers (`Task 3: Add login`, numbered as the task list numbers tasks), verification results
+- Task headers (`Task 128: Add login`, named by the task's id), verification results
   (`🔍 Verifying: Lint…`, `✅ Verification passed: Lint`, `❌ Verification failed: Lint`,
   `⏩ Verification skipped: …`) and merges (`⇢ Merged into the base branch.`, `⚠ Not merged …`).
   The tasks and steps they name are the Snapshot's, then the live `TasksChanged`, `TaskChanged`

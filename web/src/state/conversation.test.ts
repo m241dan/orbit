@@ -402,35 +402,35 @@ test("a failed startup check without its step or output still says it failed", (
 });
 
 const TASKS = [
-  { id: "a", task: { prompt: "Add login" } },
-  { id: "b", task: { prompt: "Fix login" }, fixes: "a" },
-  { id: "c", task: { prompt: "Fix the fix" }, fixes: "b" },
-  { id: "d", task: { prompt: "Orphan fix" }, fixes: "gone" },
+  { id: "38", task: { prompt: "Add login" } },
+  { id: "39", task: { prompt: "Fix login" }, fixes: "38" },
+  { id: "40", task: { prompt: "Fix the fix" }, fixes: "39" },
+  { id: "41", task: { prompt: "Orphan fix" }, fixes: "gone" },
 ];
 
-test("a task's notes name it by its number and its steps by name", () => {
+test("a task's notes name it by its id and its steps by name", () => {
   const shown = viewed(
     snapshot(
       [
-        { type: "task_started", task_id: "c" },
-        { type: "task_started", task_id: "d" },
-        { type: "task_started", task_id: "x" },
-        { type: "verification_started", task_id: "c", step: 0 },
-        { type: "verification_finished", task_id: "c", step: 0, passed: true },
-        { type: "verification_finished", task_id: "c", step: 1, passed: false },
-        { type: "verification_skipped", task_id: "c", reason: "no_changes" },
-        { type: "task_merged", task_id: "c", result: "merged" },
-        { type: "task_merged", task_id: "c", result: "conflict", detail: "README.md" },
-        { type: "task_merged", task_id: "c", result: "blocked" },
+        { type: "task_started", task_id: "40" },
+        { type: "task_started", task_id: "41" },
+        { type: "task_started", task_id: "99" },
+        { type: "verification_started", task_id: "40", step: 0 },
+        { type: "verification_finished", task_id: "40", step: 0, passed: true },
+        { type: "verification_finished", task_id: "40", step: 1, passed: false },
+        { type: "verification_skipped", task_id: "40", reason: "no_changes" },
+        { type: "task_merged", task_id: "40", result: "merged" },
+        { type: "task_merged", task_id: "40", result: "conflict", detail: "README.md" },
+        { type: "task_merged", task_id: "40", result: "blocked" },
       ],
       { tasks: TASKS, steps: [{ name: "Lint" }] },
     ),
   );
 
   expect(texts(shown)).toEqual([
-    "user: Task 1.2: Fix the fix",
-    "user: Task 2: Orphan fix",
-    "user: Task x",
+    "user: Task 40: Fix the fix",
+    "user: Task 41: Orphan fix",
+    "user: Task 99",
     "verify: 🔍 Verifying: Lint…",
     "verify: ✅ Verification passed: Lint",
     "error: ❌ Verification failed: step 2",
@@ -442,12 +442,12 @@ test("a task's notes name it by its number and its steps by name", () => {
 });
 
 test("live changes to the tasks and steps rename later notes, but the log's leave them be", () => {
-  const renamed = { id: "a", task: { prompt: "Add logout" } };
+  const renamed = { id: "38", task: { prompt: "Add logout" } };
   const logged = viewed(
     snapshot(
       [
         { type: "tasks_changed", tasks: [] },
-        { type: "task_started", task_id: "a" },
+        { type: "task_started", task_id: "38" },
       ],
       {
         tasks: TASKS,
@@ -459,17 +459,17 @@ test("live changes to the tasks and steps rename later notes, but the log's leav
     logged,
     { type: "task_changed", task: renamed },
     { type: "verification_changed", steps: [{ name: "Types" }] },
-    { type: "task_started", task_id: "a" },
-    { type: "verification_started", task_id: "a", step: 0 },
+    { type: "task_started", task_id: "38" },
+    { type: "verification_started", task_id: "38", step: 0 },
     { type: "tasks_changed", tasks: [] },
-    { type: "task_started", task_id: "a" },
+    { type: "task_started", task_id: "38" },
   );
 
   expect(texts(shown)).toEqual([
-    "user: Task 1: Add login",
-    "user: Task 1: Add logout",
+    "user: Task 38: Add login",
+    "user: Task 38: Add logout",
     "verify: 🔍 Verifying: Types…",
-    "user: Task a",
+    "user: Task 38",
   ]);
 });
 
