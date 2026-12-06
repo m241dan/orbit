@@ -276,3 +276,65 @@ test("the working row sums up agents past three", () => {
       .map((line) => line.textContent),
   ).toEqual(["◜ agent-1 · 0:00", "◜ agent-2 · 0:00", "◜ agent-3 · 0:00", "+1 more"]);
 });
+
+/** Have `socket` receive the Snapshot of s1 holding one prompt of `lines` lines, `first` first. */
+function prompted(socket: Socket, first: string, lines: number): void {
+  const rest = Array.from({ length: lines - 1 }, (_, index) => `line ${index + 2}`);
+  const text = [first, ...rest].join("\n");
+  snapshot(socket, { type: "message_sent", agent: "planner", command_id: "c1", text });
+}
+
+test("a new snapshot shows its long prompt collapsed, though the one it replaced was expanded", () => {
+  const socket = viewing();
+  prompted(socket, "first", 20);
+  fireEvent.click(screen.getByRole("button", { name: "▸ first (+19 lines)" }));
+
+  prompted(socket, "second", 30);
+
+  expect(screen.getByRole("button", { expanded: false }).textContent).toBe("▸ second (+29 lines)");
+});
+
+test("a live event leaves an expanded prompt expanded", () => {
+  const socket = viewing();
+  prompted(socket, "first", 20);
+  fireEvent.click(screen.getByRole("button", { name: "▸ first (+19 lines)" }));
+
+  receive(socket, said("Reading"));
+
+  expect(screen.getByRole("button", { expanded: true }).textContent).toBe("▾");
+});
+
+/** The conversation's list of entries, given the scroll sizes of one 1000 tall showing 100. */
+function sizedList(): HTMLElement {
+  const conversation = screen.getByRole("region", { name: "Conversation — today" });
+  const list = within(conversation).getByRole("list", { name: "" });
+  Object.defineProperty(list, "clientHeight", { configurable: true, value: 100 });
+  Object.defineProperty(list, "scrollHeight", { configurable: true, value: 1000 });
+  return list;
+}
+
+test("a new snapshot follows the latest output again, though the user had scrolled up", () => {
+  const socket = viewing();
+  snapshot(socket, said("first"));
+  const scrolled = sizedList();
+  scrolled.scrollTop = 200;
+  fireEvent.scroll(scrolled);
+
+  snapshot(socket, said("second"));
+  const list = sizedList();
+  receive(socket, said("more"));
+
+  expect(list.scrollTop).toBe(1000);
+});
+
+test("a live event keeps the timeline where the user scrolled up to", () => {
+  const socket = viewing();
+  snapshot(socket, said("first"));
+  const list = sizedList();
+  list.scrollTop = 200;
+  fireEvent.scroll(list);
+
+  receive(socket, said("more"));
+
+  expect(list.scrollTop).toBe(200);
+});

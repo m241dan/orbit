@@ -82,9 +82,11 @@ interface RunningCall {
  * The conversation: its `entries`, in order, the id the next one takes, its running `turns`,
  * the calls still running, who runs right now (`working`), the entries of the consultations
  * asked and not yet answered, by number, the role of each agent, and the task list and
- * verification steps that tasks' notes name.
+ * verification steps that tasks' notes name. Its `generation` counts the Snapshots that replaced
+ * it whole, so a view of it starts afresh with each, its entry ids restarting at 1.
  */
 export interface Conversation {
+  readonly generation: number;
   readonly entries: readonly Entry[];
   readonly nextId: number;
   readonly turns: Turns;
@@ -98,6 +100,7 @@ export interface Conversation {
 
 /** The conversation before any session is viewed. */
 export const NO_CONVERSATION: Conversation = {
+  generation: 0,
   entries: [],
   nextId: 1,
   turns: NO_TURNS,
@@ -432,12 +435,18 @@ function listed<Item>(items: readonly Item[] | undefined): readonly Item[] {
 /**
  * The conversation `snapshot` shows at `now`: its transcript's events, as they were shown when
  * they happened, the calls of agents no longer running shown as having no result, its tasks and
- * steps named as it lists them, its running agents' roles known, and those mid-turn running.
+ * steps named as it lists them, its running agents' roles known, and those mid-turn running,
+ * a generation after the conversation it's `replacing`.
  */
-export function conversationOf(snapshot: Snapshot, now: number): Conversation {
+export function conversationOf(
+  snapshot: Snapshot,
+  now: number,
+  replacing: Conversation,
+): Conversation {
   const agents = listed(snapshot.agents);
   const start: Conversation = {
     ...NO_CONVERSATION,
+    generation: replacing.generation + 1,
     roles: rolesOf(agents),
     tasks: listed(snapshot.tasks),
     steps: listed(snapshot.steps),

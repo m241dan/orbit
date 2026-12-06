@@ -33,7 +33,7 @@ function snapshot(payloads: object[], extra: object = {}): Snapshot {
 
 /** The conversation `shown` shows, viewed at time 0. */
 function viewed(shown: Snapshot): Conversation {
-  return conversationOf(shown, 0);
+  return conversationOf(shown, 0, NO_CONVERSATION);
 }
 
 /** `conversation` once each of `payloads` came live, a second apart from time 0. */
@@ -89,7 +89,7 @@ test("a snapshot's transcript shows the user's prompt, then the reply, under fre
 test("a snapshot without a transcript, agents, tasks or steps shows nothing", () => {
   const bare = { type: "snapshot", session: { id: "s1", name: "today" } } as unknown as Snapshot;
 
-  expect(viewed(bare)).toEqual(NO_CONVERSATION);
+  expect(viewed(bare)).toEqual({ ...NO_CONVERSATION, generation: 1 });
 });
 
 test("a turn's end brightens the messages after its last tool call, and draws its rule", () => {
@@ -655,4 +655,13 @@ test("a turn's rule without usage is timed from its start", () => {
   );
 
   expect(texts(shown).at(-1)).toBe("rule: agent-3 stopped · 2s");
+});
+
+test("each snapshot shows a generation after the conversation it replaces, which live events keep", () => {
+  const first = viewed(snapshot([said("one")]));
+  const followed = live(first, said("two"));
+
+  const second = conversationOf(snapshot([said("three")]), 0, followed);
+
+  expect([first.generation, followed.generation, second.generation]).toEqual([1, 1, 2]);
 });

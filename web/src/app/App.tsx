@@ -196,6 +196,7 @@ function Window({ state, clock }: { readonly state: AppState; readonly clock: Cl
   const readOnly = isReadOnly(sessionsOf(workspaces, place.workspace), place.session);
   return (
     <Conversation
+      key={state.conversation.generation}
       name={viewedName(place, workspaces)}
       readOnly={readOnly}
       entries={state.conversation.entries}

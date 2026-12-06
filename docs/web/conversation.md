@@ -118,6 +118,11 @@ Each of your prompts starts with `❯`. One of more than 15 lines starts collaps
 The timeline scrolls to the bottom as entries arrive, unless you've scrolled up; scrolling back to
 the bottom follows again.
 
+Each `Snapshot` starts the timeline afresh, as the TUI rebuilds its log: the conversation counts
+the Snapshots that replaced it (its `generation`), and the window is keyed by that count, so a new
+Snapshot follows the latest output again and shows its long prompts collapsed, whatever was
+scrolled or expanded before. Live events keep both.
+
 ## Where it differs from the TUI
 
 - Links are real links, opening in a new tab, rather than `text (url)`.

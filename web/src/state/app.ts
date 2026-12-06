@@ -372,7 +372,7 @@ function viewing(
   at: number,
 ): AppState {
   const place = placeViewing(state.place, snapshot, workspace);
-  const conversation = conversationOf(snapshot, at);
+  const conversation = conversationOf(snapshot, at, state.conversation);
   if (!isAwaiting(state.place)) {
     return { ...state, place, conversation };
   }
