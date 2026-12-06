@@ -508,3 +508,54 @@ button:focus {
 .tone-added {
   color: var(--added);
 }
+
+/* The prompt at the bottom, outlined in the accent colour while it's selected. */
+.prompt {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--muted);
+  border-top: none;
+  padding: 0.25rem 1rem 0.5rem;
+}
+
+.prompt.selected {
+  border-color: var(--accent);
+}
+
+.prompt label {
+  color: var(--muted);
+}
+
+/* It wraps its text and grows with it up to eight lines, then scrolls. */
+.prompt textarea {
+  font: inherit;
+  color: var(--foreground);
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  field-sizing: content;
+  max-height: 8lh;
+  overflow-y: auto;
+}
+
+.prompt-note {
+  margin: 0.25rem 0 0;
+  color: var(--warning);
+}
+
+/* The footer's keys: each key's name, then what it does. */
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  color: var(--muted);
+}
+
+.keys kbd {
+  color: var(--accent);
+  font: inherit;
+}

@@ -18,8 +18,8 @@ export function appKeys(state: AppState, dispatch: (event: AppEvent) => void): B
     }
   };
   return [
-    { key: "alt+w", run: () => dispatch({ kind: "pickerOpened" }) },
-    { key: "ctrl+p", run: sessions },
+    { key: "alt+w", run: () => dispatch({ kind: "pickerOpened" }), description: "Workspaces" },
+    { key: "ctrl+p", run: sessions, description: "Sessions" },
   ];
 }
 

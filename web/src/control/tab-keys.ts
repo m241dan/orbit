@@ -13,9 +13,13 @@ export function tabKeys(state: AppState, dispatch: (event: AppEvent) => void): B
     return [];
   }
   return [
-    { key: "tab", run: () => dispatch({ kind: "tabCycled", by: 1 }) },
+    { key: "tab", run: () => dispatch({ kind: "tabCycled", by: 1 }), description: "Next tab" },
     { key: "shift+tab", run: () => dispatch({ kind: "tabCycled", by: -1 }) },
-    { key: "alt+t", run: () => dispatch({ kind: "conversationsCycled" }) },
-    { key: "t", run: () => dispatch({ kind: "thinkingToggled" }) },
+    {
+      key: "alt+t",
+      run: () => dispatch({ kind: "conversationsCycled" }),
+      description: "Conversations",
+    },
+    { key: "t", run: () => dispatch({ kind: "thinkingToggled" }), description: "Thinking" },
   ];
 }

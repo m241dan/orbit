@@ -33,15 +33,25 @@ import {
   pagingOf,
   pagingRefused,
 } from "../view/history";
+import { labelOf, type Seat, seatOf } from "../view/prompt";
 import {
+  isReadOnly,
   keptHighlight,
   type PickerRow,
   pickerRows,
   type Viewing,
   viewingOf,
 } from "../view/sessions";
-import { type Layout, shownTab, stripOf, type Tab, tabEntries } from "../view/tabs";
+import {
+  conversationLanes,
+  type Layout,
+  shownTab,
+  stripOf,
+  type Tab,
+  tabEntries,
+} from "../view/tabs";
 import type { ToolCall } from "../view/toolCalls";
+import type { WindowName } from "../view/windows";
 import { withState } from "../view/workspaces";
 import {
   type Conversation,
@@ -62,6 +72,7 @@ import {
   placeStarting,
   placeViewing,
 } from "./place";
+import { answeringAfter, NO_PROMPT, type PromptState, promptAccepted } from "./prompt";
 import {
   cycleConversations,
   cycleTab,
@@ -125,11 +136,7 @@ export type Asking = "nothing" | "lost" | "stopped";
 /** Which page shows: the app, or the one saying the user disconnected. */
 export type Page = "live" | "disconnected";
 
-/**
- * A window the user can select, whose keys then work: the conversation, or its detail pane while
- * it's open; the prompt and the sidebar's windows join them as they come.
- */
-export type WindowName = "conversation" | "detail";
+export type { WindowName } from "../view/windows";
 
 /**
  * The conversation's detail pane: closed, or open on the entry the conversation marks, with its
@@ -167,6 +174,8 @@ export interface AppState {
   readonly selected: WindowName;
   /** The conversation's detail pane, showing the call of the entry it marks. */
   readonly detail: DetailPane;
+  /** The prompt at the bottom: the text in it, and the note by it. */
+  readonly prompt: PromptState;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -230,6 +239,12 @@ export type AppEvent =
   | { readonly kind: "detailClosed" }
   /** The detail pane says `note`, such as that its call was copied; nothing for `null`. */
   | { readonly kind: "detailNoted"; readonly note: string | null }
+  /** The user typed in the prompt, which now holds `text`. */
+  | { readonly kind: "promptTyped"; readonly text: string }
+  /** The prompt says `note` by it, such as why a prompt was refused; nothing for `null`. */
+  | { readonly kind: "promptNoted"; readonly note: string | null }
+  /** A prompt of `text`, trimmed, was accepted. */
+  | { readonly kind: "promptAccepted"; readonly text: string }
   /** The user pressed `enter` on the conversation. */
   | { readonly kind: "conversationEntered" }
   /** The user pressed `esc` on the conversation. */
@@ -274,6 +289,7 @@ export const INITIAL_STATE: AppState = {
   paging: NO_PAGING,
   selected: "conversation",
   detail: DETAIL_CLOSED,
+  prompt: NO_PROMPT,
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -398,6 +414,36 @@ function pageShown(state: AppState, page: HistoryPage, at: number): AppState {
   return { ...state, conversation, paging };
 }
 
+/** The seat the prompt talks to in `state`: the shown tab's conversational role's, else the planner's. */
+export function promptSeat(state: AppState): Seat {
+  return seatOf(layoutOf(state).agents, shownKey(state));
+}
+
+/**
+ * The label of the conversational role answering in `lane` in `state`; none while that isn't
+ * known, or the role isn't listed.
+ */
+export function answeringIn(state: AppState, lane: string): string | null {
+  const role = state.prompt.answering[lane];
+  return role === undefined ? null : labelOf(layoutOf(state).agents, role);
+}
+
+/** Whether the lane of the role the prompt talks to in `state` is busy. */
+export function isSeatBusy(state: AppState, seat: Seat): boolean {
+  return state.conversation.busy[seat.lane] === true;
+}
+
+/** Whether another orbit owns the repository of the workspace the app is on in `state`. */
+export function isWorkspaceReadOnly(state: AppState): boolean {
+  return state.workspaces.find((entry) => entry.id === state.place.workspace)?.readOnly === true;
+}
+
+/** Whether `state` views a session read-only: one listed that isn't the active one. */
+export function isViewedReadOnly(state: AppState): boolean {
+  const { workspace, session } = state.place;
+  return workspace !== null && isReadOnly(sessionsOf(state.workspaces, workspace), session);
+}
+
 /** The entry the conversation's tab shown in `state` marks, if it shows it. */
 export function markedEntry(state: AppState): Entry | null {
   const mark = markOf(state.browsing, shownKey(state));
@@ -414,9 +460,14 @@ function openDetail(state: AppState): AppState {
   return state.detail.kind === "open" ? state : { ...state, detail: DETAIL_OPENED };
 }
 
-/** `state` with the detail pane closed, and the conversation selected again. */
+/** `state` with the detail pane closed, and the conversation selected again if the pane was. */
 function closeDetail(state: AppState): AppState {
-  return { ...state, detail: DETAIL_CLOSED, selected: "conversation" };
+  return { ...state, detail: DETAIL_CLOSED, selected: withoutDetail(state.selected) };
+}
+
+/** The window selected once the detail pane closes, with `selected` selected before. */
+function withoutDetail(selected: WindowName): WindowName {
+  return selected === "detail" ? "conversation" : selected;
 }
 
 /** `detail` with its `focus`, if it's open. */
@@ -425,12 +476,16 @@ function focusDetail(detail: DetailPane, focus: Focus): DetailPane {
 }
 
 /**
- * `state` with `window` selected: the conversation, the detail pane left; or the detail pane, if
- * it's open, the conversation left, holding its mark.
+ * `state` with `window` selected: the conversation, the detail pane left; the detail pane, if
+ * it's open, the conversation left, holding its mark; or the prompt, both left.
  */
 function selectWindow(state: AppState, window: WindowName): AppState {
   if (window === "conversation") {
     return { ...state, selected: window, detail: focusDetail(state.detail, "left") };
+  }
+  if (window === "prompt") {
+    const detail = focusDetail(state.detail, "left");
+    return { ...state, selected: window, detail, browsing: leave(state.browsing) };
   }
   if (state.detail.kind === "closed") {
     return state;
@@ -527,9 +582,9 @@ function thinkingToggled(state: AppState): AppState {
 }
 
 /**
- * `state` with its conversation following `envelope`, received `at`, if it's an event of the
- * session viewed, on the workspace the app is on; the very same otherwise, or when the
- * conversation doesn't show it.
+ * `state` with its conversation, and who answers in each lane, following `envelope`, received
+ * `at`, if it's an event of the session viewed, on the workspace the app is on; the very same
+ * otherwise, or when neither changes.
  */
 function followed(state: AppState, envelope: EventEnvelope, at: number): AppState {
   const { workspace, session } = state.place;
@@ -537,6 +592,23 @@ function followed(state: AppState, envelope: EventEnvelope, at: number): AppStat
   if (!ours || envelope.workspace !== workspace) {
     return state;
   }
+  return answered(conversationFollowed(state, envelope, at), envelope.payload);
+}
+
+/** `state` with who answers in each of its conversational roles' lanes following `payload`. */
+function answered(state: AppState, payload: Payload): AppState {
+  const lanes = conversationLanes(layoutOf(state).agents);
+  const answering = answeringAfter(state.prompt.answering, payload, lanes);
+  return answering === state.prompt.answering
+    ? state
+    : { ...state, prompt: { ...state.prompt, answering } };
+}
+
+/**
+ * `state` with its conversation following `envelope`, received `at`, an event of the session
+ * viewed; the very same when the conversation doesn't show it.
+ */
+function conversationFollowed(state: AppState, envelope: EventEnvelope, at: number): AppState {
   const conversation = conversationAfter(state.conversation, envelope.payload, at, layoutOf(state));
   if (conversation === state.conversation) {
     return state;
@@ -672,7 +744,8 @@ function viewing(
     browsing: NO_BROWSING,
     paging: pagingOf(snapshot),
     detail: DETAIL_CLOSED,
-    selected: "conversation" as const,
+    selected: withoutDetail(state.selected),
+    prompt: { ...state.prompt, answering: {} },
   };
   if (!isAwaiting(state.place)) {
     return { ...state, ...shown };
@@ -831,6 +904,9 @@ const HANDLERS: Handlers = {
   detailEscaped: escapeDetail,
   detailClosed: closeDetail,
   detailNoted: (state, { note }) => noteDetail(state, note),
+  promptTyped: (state, { text }) => ({ ...state, prompt: { ...state.prompt, text } }),
+  promptNoted: (state, { note }) => ({ ...state, prompt: { ...state.prompt, note } }),
+  promptAccepted: (state, { text }) => ({ ...state, prompt: promptAccepted(state.prompt, text) }),
   conversationEntered: enterConversation,
   conversationEscaped: escapeConversation,
   markMoved: (state, { by }) =>

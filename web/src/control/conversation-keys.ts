@@ -70,8 +70,8 @@ export class ConversationBrowsing {
     }
     const dispatch = this.#deps.dispatch;
     const always: Binding[] = [
-      { key: "enter", run: () => dispatch({ kind: "conversationEntered" }) },
-      { key: "esc", run: () => dispatch({ kind: "conversationEscaped" }) },
+      { key: "enter", run: () => dispatch({ kind: "conversationEntered" }), description: "Choose" },
+      { key: "esc", run: () => dispatch({ kind: "conversationEscaped" }), description: "Leave" },
     ];
     if (state.browsing.focus !== "active") {
       return always;

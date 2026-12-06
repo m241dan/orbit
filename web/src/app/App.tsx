@@ -14,8 +14,10 @@ import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
 import { DetailPaneControl } from "../control/detail-keys";
 import { noteRefused, WorkspacePicking } from "../control/picker";
+import { PromptControl } from "../control/prompt-keys";
 import { SessionPicking, type SessionsShown, showSessions } from "../control/sessions";
 import { tabKeys } from "../control/tab-keys";
+import { windowKeys } from "../control/window-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
 import {
@@ -23,9 +25,12 @@ import {
   type AppState,
   detailCall,
   INITIAL_STATE,
+  isSeatBusy,
+  isViewedReadOnly,
+  isWorkspaceReadOnly,
   lostSince,
+  promptSeat,
   reduce,
-  sessionsOf,
   tabsOf,
 } from "../state/app";
 import { workingIn } from "../state/conversation";
@@ -35,16 +40,19 @@ import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { Frame } from "../ui/Frame";
+import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
+import { Prompt } from "../ui/Prompt";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { StatusLine } from "../ui/StatusLine";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { detailBody, detailTitle } from "../view/detail";
+import { type FooterKey, footerKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
+import { promptPlaceholder, promptTitle, READ_ONLY_PLACEHOLDER } from "../view/prompt";
 import {
   canOpen,
-  isReadOnly,
   NEW_SESSION_LABEL,
   type PickerRow,
   sessionLabel,
@@ -82,12 +90,15 @@ export function App({
   const [sessions] = useState(() => new SessionPicking({ desk, dispatch }));
   const [browsing] = useState(() => new ConversationBrowsing({ desk, dispatch }));
   const [detail] = useState(() => new DetailPaneControl({ dispatch, clipboard, clock }));
+  const [prompt] = useState(() => new PromptControl({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(lostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = linkNotice(state.link, state.asking);
   const live = state.page === "live" && notice === null;
-  useKeys(live ? layersFor(state, dispatch, { workspaces, sessions, browsing, detail }) : []);
+  const controllers = { workspaces, sessions, browsing, detail, prompt };
+  const layers = live ? layersFor(state, dispatch, controllers) : [];
+  useKeys(layers);
   const reconnect = () => dispatch({ kind: "reconnected" });
   if (state.page === "disconnected") {
     return (
@@ -112,10 +123,8 @@ export function App({
       clock={clock}
       notice={notice}
       onChoose={choose}
-      workspaces={workspaces}
-      sessions={sessions}
-      browsing={browsing}
-      detail={detail}
+      controllers={controllers}
+      keys={footerKeys(layers)}
       dispatch={dispatch}
     />
   );
@@ -123,38 +132,37 @@ export function App({
 
 /**
  * The app while it's live in `state`, showing `notice`, if any, whose choices go to `onChoose`,
- * and the workspace picker or the session picker while one is open, picking workspaces through
- * `workspaces` and sessions through `sessions`; a row clicked or focused takes the highlight, so
- * `enter` picks the same row; the conversation's clocks read `clock`, its tabs tell `dispatch`
- * which the user shows, it's moved through by `browsing`, and its detail pane shown by `detail`.
+ * and the workspace picker or the session picker while one is open, picking workspaces and
+ * sessions through `controllers`; a row clicked or focused takes the highlight, so `enter` picks
+ * the same row; the conversation's clocks read `clock`, its tabs tell `dispatch` which the user
+ * shows, and it, its detail pane and the prompt work through `controllers`; the footer lists
+ * `keys`.
  */
 function Live({
   state,
   clock,
   notice,
   onChoose,
-  workspaces,
-  sessions,
-  browsing,
-  detail,
+  controllers,
+  keys,
   dispatch,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
   readonly notice: Notice | null;
   readonly onChoose: (choice: string) => void;
-  readonly workspaces: WorkspacePicking;
-  readonly sessions: SessionPicking;
-  readonly browsing: ConversationBrowsing;
-  readonly detail: DetailPaneControl;
+  readonly controllers: Controllers;
+  readonly keys: readonly FooterKey[];
   readonly dispatch: Dispatch;
 }) {
+  const { workspaces, sessions } = controllers;
   const picker = state.picker;
   const shown = showSessions(state);
   return (
     <Frame>
-      <Window state={state} clock={clock} browsing={browsing} detail={detail} dispatch={dispatch} />
+      <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
       <StatusLine link={state.link} />
+      <KeyFooter keys={keys} />
       {picker.kind === "closed" ? null : (
         <WorkspacePicker
           workspaces={state.workspaces}
@@ -210,20 +218,18 @@ function listedRow(row: PickerRow): SessionRow {
 /**
  * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, then the conversation of the session it views,
- * its working row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by
- * `browsing`, with its detail pane below it while it's open, shown by `detail`.
+ * its working row timed by `clock`, the tab the user clicks told to `dispatch`, with its detail
+ * pane below it while it's open and the prompt under them, each working through `controllers`.
  */
 function Window({
   state,
   clock,
-  browsing,
-  detail,
+  controllers,
   dispatch,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
-  readonly browsing: ConversationBrowsing;
-  readonly detail: DetailPaneControl;
+  readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
   if (state.serverVersion === null) {
@@ -233,7 +239,8 @@ function Window({
   if (place.workspace === null) {
     return <WorkspaceList workspaces={workspaces} />;
   }
-  const readOnly = isReadOnly(sessionsOf(workspaces, place.workspace), place.session);
+  const { browsing, detail, prompt } = controllers;
+  const readOnly = isViewedReadOnly(state);
   return (
     <>
       <Conversation
@@ -257,7 +264,36 @@ function Window({
         clock={clock}
       />
       <Detail state={state} detail={detail} />
+      <PromptBox state={state} prompt={prompt} readOnly={readOnly} />
     </>
+  );
+}
+
+/**
+ * The prompt in `state`, talking to the shown tab's conversational role, or the planner, typed in
+ * and sent through `prompt`; its placeholder says so while the session's viewed `readOnly`.
+ */
+function PromptBox({
+  state,
+  prompt,
+  readOnly,
+}: {
+  readonly state: AppState;
+  readonly prompt: PromptControl;
+  readonly readOnly: boolean;
+}) {
+  const seat = promptSeat(state);
+  return (
+    <Prompt
+      title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
+      placeholder={readOnly ? READ_ONLY_PLACEHOLDER : promptPlaceholder(seat.label)}
+      text={state.prompt.text}
+      note={state.prompt.note}
+      selected={state.selected === "prompt"}
+      onBox={prompt.attach}
+      onType={prompt.type}
+      onSelect={prompt.select}
+    />
   );
 }
 
@@ -325,11 +361,13 @@ interface Controllers {
   readonly sessions: SessionPicking;
   readonly browsing: ConversationBrowsing;
   readonly detail: DetailPaneControl;
+  readonly prompt: PromptControl;
 }
 
 /**
  * The keys bound in `state`: the open picker's, through `controllers`, or else the detail
- * pane's, the conversation's, then the app's, told to `dispatch`.
+ * pane's, the conversation's, the prompt's, the tabs', moving between windows, then the app's,
+ * told to `dispatch`.
  */
 function layersFor(state: AppState, dispatch: Dispatch, controllers: Controllers): Layers {
   const app = appKeys(state, dispatch);
@@ -341,7 +379,9 @@ function layersFor(state: AppState, dispatch: Dispatch, controllers: Controllers
     controllers.workspaces.keys(state),
     controllers.detail.keys(state),
     controllers.browsing.keys(state),
+    controllers.prompt.keys(state),
     tabKeys(state, dispatch),
+    windowKeys(state, dispatch),
     app,
   ];
 }

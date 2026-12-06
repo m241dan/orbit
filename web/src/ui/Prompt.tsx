@@ -1,0 +1,66 @@
+import { useCallback, useId } from "react";
+import type { PromptFocus } from "../control/prompt-keys";
+import { promptRows } from "../view/prompt";
+
+/** What focuses `box`, its cursor at the end, and lets it go. */
+function focusOf(box: HTMLTextAreaElement): PromptFocus {
+  return {
+    focus: () => {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    },
+    blur: () => box.blur(),
+  };
+}
+
+/**
+ * The prompt box at the bottom, titled `title`, holding `text`, saying `placeholder` while it's
+ * empty and `note` by it if there is one, outlined while it's `selected`. It wraps its text and
+ * grows a line at a time up to eight, then scrolls. Typing or pasting calls `onType` with the
+ * text, focusing it `onSelect`, and what focuses it goes to `onBox`, and `null` once it's gone.
+ * Its keys are the app's bindings, so `enter` sends rather than typing a newline.
+ */
+export function Prompt({
+  title,
+  placeholder,
+  text,
+  note,
+  selected,
+  onBox,
+  onType,
+  onSelect,
+}: {
+  readonly title: string;
+  readonly placeholder: string;
+  readonly text: string;
+  readonly note: string | null;
+  readonly selected: boolean;
+  readonly onBox: (focus: PromptFocus | null) => void;
+  readonly onType: (text: string) => void;
+  readonly onSelect: () => void;
+}) {
+  const boxId = useId();
+  const attached = useCallback(
+    (box: HTMLTextAreaElement | null) => onBox(box === null ? null : focusOf(box)),
+    [onBox],
+  );
+  return (
+    <section className={`prompt${selected ? " selected" : ""}`}>
+      <label htmlFor={boxId}>{title}</label>
+      <textarea
+        id={boxId}
+        ref={attached}
+        rows={promptRows(text)}
+        placeholder={placeholder}
+        value={text}
+        onChange={(event) => onType(event.target.value)}
+        onFocus={onSelect}
+      />
+      {note === null ? null : (
+        <p className="prompt-note" role="alert">
+          {note}
+        </p>
+      )}
+    </section>
+  );
+}

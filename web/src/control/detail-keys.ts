@@ -89,10 +89,10 @@ export class DetailPaneControl {
    * conversation and `esc` closes it.
    */
   keys(state: AppState): Binding[] {
-    if (isPicking(state) || state.place.session === null || state.detail.kind === "closed") {
+    if (!isBound(state) || state.detail.kind === "closed") {
       return [];
     }
-    const copy = { key: "y", run: () => this.copy(state) };
+    const copy = { key: "y", run: () => this.copy(state), description: "Copy" };
     if (state.selected === "conversation") {
       return [copy, ...this.#fromConversation(state)];
     }
@@ -105,7 +105,7 @@ export class DetailPaneControl {
     const keys: Binding[] = [
       { key: "J", run: () => this.scroll(1) },
       { key: "K", run: () => this.scroll(-1) },
-      { key: "tab", run: () => dispatch({ kind: "detailActivated" }) },
+      { key: "tab", run: () => dispatch({ kind: "detailActivated" }), description: "Detail" },
     ];
     const select = { key: "j", run: this.select };
     return state.browsing.focus === "active" ? keys : [...keys, select];
@@ -114,8 +114,9 @@ export class DetailPaneControl {
   /** The pane's keys on it, while it's `active` or not. */
   #onPane(active: boolean): Binding[] {
     const dispatch = this.#deps.dispatch;
-    const leave = { key: "esc", run: () => dispatch({ kind: "detailEscaped" }) };
+    const escaped = () => dispatch({ kind: "detailEscaped" });
     if (active) {
+      const leave = { key: "esc", run: escaped, description: "Leave" };
       return [
         { key: "j", run: () => this.scroll(1) },
         { key: "k", run: () => this.scroll(-1) },
@@ -123,9 +124,17 @@ export class DetailPaneControl {
       ];
     }
     return [
-      { key: "enter", run: () => dispatch({ kind: "detailActivated" }) },
+      { key: "enter", run: () => dispatch({ kind: "detailActivated" }), description: "Scroll" },
       { key: "k", run: () => dispatch({ kind: "windowSelected", window: "conversation" }) },
-      leave,
+      { key: "esc", run: escaped, description: "Close" },
     ];
   }
+}
+
+/**
+ * Whether the pane's keys may be bound in `state`: viewing a session, no picker open, and the
+ * conversation or the pane selected.
+ */
+function isBound(state: AppState): boolean {
+  return !isPicking(state) && state.place.session !== null && state.selected !== "prompt";
 }

@@ -1,12 +1,16 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers', the conversation's and its detail pane's included, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's and the prompt's included, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/tab-keys.ts
   - web/src/control/conversation-keys.ts
   - web/src/control/detail-keys.ts
+  - web/src/control/window-keys.ts
+  - web/src/view/windows.ts
+  - web/src/view/footer.ts
+  - web/src/ui/KeyFooter.tsx
 ---
 
 # The web app's keys
@@ -36,6 +40,11 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `enter` | detail pane selected | Activate it again |
 | `k` | detail pane selected | Go back to the conversation |
 | `esc` | detail pane selected, not active | Close it, selecting the conversation |
+| `i` | viewing a session, no picker open, not while typing | Select the [prompt](prompt.md) and start typing in it |
+| `enter` | prompt selected, even while typing | Send the prompt to the role it talks to |
+| `shift+enter` | prompt selected, even while typing | Nothing: newlines can't be typed, only pasted |
+| `esc` | prompt selected, even while typing | Stop typing |
+| `h` `j` `k` `l` | viewing a session, no picker open, not while typing | Move between windows (see [Moving between windows](#moving-between-windows)) |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
 | `enter` | workspace picker | Open the highlighted workspace's session picker |
@@ -53,6 +62,26 @@ button's own click) pick the same row.
 
 The modals about the link take `enter` and `esc` themselves (see
 [Connecting the web app](connection.md)), and while one shows, no other key is bound.
+
+## Moving between windows
+
+The app has a selected window, outlined in the accent colour, whose keys work: the conversation,
+which starts selected, its [detail pane](detail-pane.md) while it's open, and the
+[prompt](prompt.md). A click selects a window. `h`/`j`/`k`/`l` move between them as the TUI's do
+(`web/src/view/windows.ts`, ported from `orbit.tui.view.windows`): `j` from the conversation
+selects the prompt, or the detail pane while it's open; from the pane `k` goes back and `j` goes
+to the prompt; from the prompt `k` goes back to the conversation. A window's own `j` and `k` come
+first, so they still move the mark in the active conversation and scroll the active pane. `h` and
+`l` reach the sidebar's windows, which come later, so they do nothing yet. A new Snapshot keeps the
+window selected, but for the detail pane, which closes, selecting the conversation.
+
+## The footer
+
+The footer at the bottom of the page lists the keys in force, as the TUI's does: the selected
+window's first, then the app's, each by what it does (`enter Send`, `alt+w Workspaces`), the first
+binding of each key and each description only, so it changes as the selection does
+(`web/src/view/footer.ts`, `web/src/ui/KeyFooter.tsx`). Keys that only move, such as `j`/`k` and
+`h`/`j`/`k`/`l`, aren't listed. While a modal asks about the link, it lists none.
 
 ## How keys are bound
 

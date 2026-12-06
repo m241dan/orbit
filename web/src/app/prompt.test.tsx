@@ -1,0 +1,466 @@
+/** The app's prompt, footer and window keys: typing, sending, moving between windows. */
+
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { role, WORKSPACE_ROLES } from "../testing/tabs";
+import { App } from "./App";
+import { startLink } from "./connect";
+
+type Socket = () => FakeSocket;
+
+let seq = 0;
+
+/** Have `socket` receive `payload`, an event of s1 on w1, or of none for a `null` session. */
+function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
+  seq += 1;
+  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
+}
+
+/** What a workspace w1 serving s1, `active` or not, with `roles`, read-only if `readOnly`, says. */
+interface Served {
+  readonly roles?: readonly object[];
+  readonly active?: boolean;
+  readonly readOnly?: boolean;
+}
+
+/** The Catalog serving w1 as `served` says. */
+function catalog({
+  roles = WORKSPACE_ROLES,
+  active = true,
+  readOnly = false,
+}: Served = {}): object {
+  return {
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    workspaces: [
+      {
+        id: "w1",
+        label: "mine",
+        read_only: readOnly,
+        sessions: [{ id: "s1", name: "today", active }],
+        agents: roles,
+      },
+    ],
+  };
+}
+
+/** Have `socket` receive a Snapshot of s1 with `busy` lanes, whose transcript holds `payloads`. */
+function snapshot(socket: Socket, busy: object = {}, ...payloads: object[]): void {
+  receive(socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [{ agent_id: "agent-3", role: "coder" }],
+    busy,
+    tasks: [],
+    steps: [],
+    transcript: payloads.map((payload, index) => ({ seq: index + 1, payload })),
+  });
+}
+
+/**
+ * The app over fake sockets, its commands sent as c1, c2 and on, served w1 as `served` says and
+ * shown the Snapshot of s1 with `busy` lanes and `payloads`.
+ */
+function viewing(served: Served = {}, busy: object = {}, ...payloads: object[]): Socket {
+  const fakes = fakeDeps();
+  const start = () =>
+    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
+  let count = 0;
+  const newId = () => {
+    count += 1;
+    return `c${count}`;
+  };
+  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
+  const socket = () => fakes.sockets.last;
+  act(() => socket().open());
+  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
+  receive(socket, catalog(served), null);
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  snapshot(socket, busy, ...payloads);
+  return socket;
+}
+
+/** Press the key `key`, with `init`'s modifiers, on `target`. */
+function press(key: string, init: KeyboardEventInit = {}, target: Element = document.body): void {
+  act(() => {
+    fireEvent.keyDown(target, { key, ...init });
+  });
+}
+
+/** The prompt's box. */
+function box(): HTMLTextAreaElement {
+  return screen.getByRole("textbox", { name: /^Prompt/ }) as HTMLTextAreaElement;
+}
+
+/** The prompt's title. */
+function title(): string {
+  return box().labels?.[0]?.textContent ?? "";
+}
+
+/** Type `text` into the prompt, jumping to it first with `i`. */
+function type(text: string): void {
+  press("i");
+  act(() => {
+    fireEvent.change(box(), { target: { value: text } });
+  });
+}
+
+/** Press `enter` in the prompt. */
+function send(): void {
+  press("Enter", {}, box());
+}
+
+/** The SendMessage commands sent, as `[agent, text]`. */
+function messages(socket: Socket): [string, string][] {
+  return socket()
+    .commands()
+    .flatMap(({ payload }) =>
+      payload.type === "send_message" ? [[payload.agent, payload.text] as [string, string]] : [],
+    );
+}
+
+/** The id of the command sent last. */
+function lastId(socket: Socket): string {
+  return socket().commands().at(-1)?.command_id ?? "";
+}
+
+/** The note by the prompt, if it says one. */
+function note(): string | null {
+  return screen.queryByRole("alert")?.textContent ?? null;
+}
+
+/** Show the conversation's tab named `name`. */
+function showTab(name: string): void {
+  fireEvent.click(screen.getByRole("tab", { name }));
+}
+
+/** The window selected: which of the conversation, the detail pane and the prompt is outlined. */
+function selected(): string[] {
+  const windows: [string, Element | null][] = [
+    ["conversation", screen.getByRole("region", { name: /^Conversation/ })],
+    ["detail", screen.queryByRole("region", { name: /^Detail/ })],
+    ["prompt", box().closest("section")],
+  ];
+  return windows.flatMap(([name, window]) => (window?.matches(".selected") ? [name] : []));
+}
+
+/** What the footer lists, each as `key description`. */
+function footer(): string[] {
+  return within(screen.getByRole("list", { name: "Keys" }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent ?? "");
+}
+
+test("enter on the planner's tab sends the prompt to the planner", () => {
+  const socket = viewing();
+  showTab("planner");
+  type("hello");
+
+  send();
+
+  expect(messages(socket)).toEqual([["planner", "hello"]]);
+  expect(title()).toBe("Prompt · planner");
+});
+
+test("the prompt clears once its message is accepted", () => {
+  const socket = viewing();
+  type("hello");
+  send();
+
+  receive(socket, { type: "command_accepted", command_id: lastId(socket) }, null);
+
+  expect(box().value).toBe("");
+});
+
+test("on the architect's tab the prompt talks to the architect", () => {
+  const socket = viewing();
+  showTab("architect");
+  type("hello");
+
+  send();
+
+  expect(title()).toBe("Prompt · architect");
+  expect(box().placeholder).toBe("Press i to talk to architect, esc to stop typing");
+  expect(messages(socket)).toEqual([["architect", "hello"]]);
+});
+
+test("on All the prompt talks to the planner", () => {
+  viewing();
+
+  expect(title()).toBe("Prompt · planner");
+  expect(box().placeholder).toBe("Press i to talk to planner, esc to stop typing");
+});
+
+test("enter while the planner is busy warns and keeps the text", () => {
+  const socket = viewing({}, { planner: true });
+  type("hello");
+
+  send();
+
+  expect(title()).toBe("Prompt · planner · busy");
+  expect(note()).toBe("planner is busy");
+  expect(box().value).toBe("hello");
+  expect(messages(socket)).toEqual([]);
+});
+
+test("the title follows the role's lane as it grows busy and free", () => {
+  const socket = viewing();
+
+  receive(socket, { type: "busy_changed", lane: "planner", busy: true });
+  const busy = title();
+  receive(socket, { type: "busy_changed", lane: "planner", busy: false });
+
+  expect([busy, title()]).toEqual(["Prompt · planner · busy", "Prompt · planner"]);
+});
+
+test("the busy warning names the role answering in the lane", () => {
+  const helper = { ...role("helper", true, "planner"), label: "Helper" };
+  const socket = viewing({ roles: [...WORKSPACE_ROLES, helper] });
+  receive(socket, { type: "message_sent", agent: "planner", command_id: "x", text: "go" });
+  receive(socket, { type: "busy_changed", lane: "planner", busy: true });
+  fireEvent.click(screen.getByRole("tab", { name: /helper$/ }));
+  type("hello");
+
+  send();
+
+  expect(note()).toBe("planner is busy");
+});
+
+test("a refused message keeps the text and shows why", () => {
+  const socket = viewing();
+  type("hello");
+  send();
+
+  receive(
+    socket,
+    {
+      type: "command_refused",
+      command_id: lastId(socket),
+      code: "invalid",
+      message: "No such role",
+    },
+    null,
+  );
+
+  expect(note()).toBe("No such role");
+  expect(box().value).toBe("hello");
+});
+
+test("sending while the link is down keeps the text and says Not connected", () => {
+  const socket = viewing();
+  act(() => socket().closeWith(1006));
+  type("hello");
+
+  send();
+
+  expect(note()).toBe("Not connected");
+  expect(box().value).toBe("hello");
+});
+
+test("sending again clears the note", () => {
+  const socket = viewing({}, { planner: true });
+  type("hello");
+  send();
+  receive(socket, { type: "busy_changed", lane: "planner", busy: false });
+
+  send();
+
+  expect(note()).toBeNull();
+  expect(messages(socket)).toEqual([["planner", "hello"]]);
+});
+
+test("the prompt edited before its acceptance stays as edited", () => {
+  const socket = viewing();
+  type("hello");
+  send();
+  act(() => {
+    fireEvent.change(box(), { target: { value: "hello there" } });
+  });
+
+  receive(socket, { type: "command_accepted", command_id: lastId(socket) }, null);
+
+  expect(box().value).toBe("hello there");
+});
+
+test("a blank prompt sends nothing", () => {
+  const socket = viewing();
+  type("  \n ");
+
+  send();
+
+  expect(messages(socket)).toEqual([]);
+});
+
+test("pasted newlines are kept and sent", () => {
+  const socket = viewing();
+  type("a\nb");
+
+  send();
+
+  expect(box().value).toBe("a\nb");
+  expect(box().rows).toBe(2);
+  expect(messages(socket)).toEqual([["planner", "a\nb"]]);
+});
+
+test("the box grows to eight lines, then scrolls", () => {
+  viewing();
+
+  type("1\n2\n3\n4\n5\n6\n7\n8\n9\n10");
+
+  expect(box().rows).toBe(8);
+});
+
+test("shift+enter neither sends nor types a newline", () => {
+  const socket = viewing();
+  type("hello");
+  const pressed = new KeyboardEvent("keydown", {
+    key: "Enter",
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+
+  act(() => {
+    box().dispatchEvent(pressed);
+  });
+
+  expect(pressed.defaultPrevented).toBe(true);
+  expect(messages(socket)).toEqual([]);
+});
+
+test("while viewing a session read-only, enter sends nothing", () => {
+  const socket = viewing();
+  receive(socket, catalog({ active: false }), null);
+  type("hello");
+
+  send();
+
+  expect(box().placeholder).toBe("This session is read-only");
+  expect(messages(socket)).toEqual([]);
+});
+
+test("the title says read-only while another orbit owns the repository", () => {
+  viewing({ readOnly: true });
+
+  expect(title()).toBe("Prompt · planner · read-only");
+});
+
+test("i focuses the prompt and esc stops typing", () => {
+  viewing();
+
+  press("i");
+  const focused = document.activeElement === box();
+  press("Escape", {}, box());
+
+  expect(focused).toBe(true);
+  expect(document.activeElement).toBe(document.body);
+  expect(selected()).toEqual(["prompt"]);
+});
+
+test("focusing the box selects the prompt", () => {
+  viewing();
+
+  act(() => {
+    fireEvent.focus(box());
+  });
+
+  expect(selected()).toEqual(["prompt"]);
+});
+
+test("j from the conversation selects the prompt, and k goes back", () => {
+  viewing();
+
+  press("j");
+  const below = selected();
+  press("k");
+
+  expect([below, selected()]).toEqual([["prompt"], ["conversation"]]);
+});
+
+test("h and l reach no window yet", () => {
+  viewing();
+  press("j");
+
+  press("h");
+  press("l");
+
+  expect(selected()).toEqual(["prompt"]);
+});
+
+const call = {
+  type: "tool_call_started",
+  agent_id: "agent-3",
+  turn_id: "u1",
+  call_id: "k1",
+  name: "Bash",
+  arguments: { command: "ls" },
+};
+
+test("with the detail pane open, j and k move through the pane", () => {
+  viewing({}, {}, call);
+  press("Enter");
+  press("Enter");
+  press("Tab");
+  press("Escape");
+
+  press("j");
+  const fromPane = selected();
+  press("k");
+  const fromPrompt = selected();
+  press("j");
+
+  expect([fromPane, fromPrompt, selected()]).toEqual([["prompt"], ["conversation"], ["detail"]]);
+});
+
+test("the pane's keys go with the prompt selected", () => {
+  viewing({}, {}, call);
+  press("Enter");
+  press("Enter");
+  press("Tab");
+  press("Escape");
+  press("j");
+
+  press("Escape", {}, box());
+
+  expect(screen.queryByRole("region", { name: /^Detail/ })).not.toBeNull();
+});
+
+test("a new Snapshot keeps the prompt selected", () => {
+  const socket = viewing();
+  press("j");
+
+  snapshot(socket);
+
+  expect(selected()).toEqual(["prompt"]);
+});
+
+test("the footer lists the selected window's keys and the app's", () => {
+  viewing();
+
+  const onConversation = footer();
+  press("j");
+
+  expect(onConversation).toEqual([
+    "enter Choose",
+    "esc Leave",
+    "i Type",
+    "tab Next tab",
+    "alt+t Conversations",
+    "t Thinking",
+    "alt+w Workspaces",
+    "ctrl+p Sessions",
+  ]);
+  expect(footer()).toEqual([
+    "enter Send",
+    "esc Stop typing",
+    "i Type",
+    "tab Next tab",
+    "alt+t Conversations",
+    "t Thinking",
+    "alt+w Workspaces",
+    "ctrl+p Sessions",
+  ]);
+});

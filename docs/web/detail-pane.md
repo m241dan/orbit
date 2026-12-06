@@ -92,4 +92,5 @@ clipboard on this page`.
 - Read's lines, JSON and a command's output aren't highlighted or coloured yet; Read keeps its line
   numbers in a dim column, and a command's colour escapes are left out.
 - The pane doesn't yet cover the whole conversation when the page is short; it keeps its 40%.
-- `j` from the pane to the prompt and `l` to the task list come with those windows.
+- `l` from the pane to the task list comes with the sidebar; `j` selects the
+  [prompt](prompt.md).

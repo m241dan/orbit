@@ -143,8 +143,8 @@ several lines, it collapses and expands as below.
 
 The conversation is a window the app can select, outlined in the accent colour while it is, as
 the TUI outlines the window selected; clicking it selects it. It starts selected, and its
-[detail pane](detail-pane.md) is a window of its own while it's open; the prompt and the sidebar's
-windows, and `h`/`j`/`k`/`l` between them, join them later. Its keys work while it's selected and no picker is open, as the TUI's
+[detail pane](detail-pane.md) and the [prompt](prompt.md) are windows of their own, which
+`h`/`j`/`k`/`l` move between; the sidebar's windows join them later. Its keys work while it's selected and no picker is open, as the TUI's
 (see [The conversation](../tui/conversation.md#collapsing-and-moving-through-it)), kept in
 `web/src/view/browsing.ts` and bound by `web/src/control/conversation-keys.ts`:
 
@@ -208,8 +208,8 @@ when it is replaced, as when its turn ends and it brightens, or its label row ch
 ## Where it differs from the TUI
 
 - Links are real links, opening in a new tab, rather than `text (url)`.
-- `h`/`j`/`k`/`l` between windows come later; for now only `j` and `k` move between the
-  conversation and its open detail pane (see [The web app's detail pane](detail-pane.md)).
+- `h`/`j`/`k`/`l` move only between the conversation, its open detail pane and the prompt (see
+  [The web app's keys](keys.md#moving-between-windows)); the sidebar's windows come later.
 - Tool output whose call isn't shown starts expanded, where the TUI starts it collapsed.
 - The working row's latest call is cut to fit with an ellipsis by the browser, rather than clipped
   to a count of terminal cells, and the row shows every running agent, whichever tab is shown.
