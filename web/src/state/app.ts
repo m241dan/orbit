@@ -33,7 +33,7 @@ import {
   pagingOf,
   pagingRefused,
 } from "../view/history";
-import { labelOf, type Seat, seatOf } from "../view/prompt";
+import { labelOf, type Seat, type Submission, seatOf, submissionOf } from "../view/prompt";
 import {
   isReadOnly,
   keptHighlight,
@@ -431,6 +431,18 @@ export function answeringIn(state: AppState, lane: string): string | null {
 /** Whether the lane of the role the prompt talks to in `state` is busy. */
 export function isSeatBusy(state: AppState, seat: Seat): boolean {
   return state.conversation.busy[seat.lane] === true;
+}
+
+/** What sending the prompt in `state` does: nothing, a warning, or a message to its role. */
+export function promptSubmission(state: AppState): Submission {
+  const seat = promptSeat(state);
+  return submissionOf({
+    text: state.prompt.text,
+    seat,
+    readOnly: isViewedReadOnly(state),
+    busy: isSeatBusy(state, seat),
+    answering: answeringIn(state, seat.lane),
+  });
 }
 
 /** Whether another orbit owns the repository of the workspace the app is on in `state`. */

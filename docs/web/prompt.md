@@ -35,7 +35,9 @@ with them.
 ## Sending
 
 `enter` sends `SendMessage(agent=<role>, text)` through the desk, the text trimmed; an empty or
-blank text sends nothing (`PromptControl` in `web/src/control/prompt-keys.ts`).
+blank text sends nothing. Whether it sends nothing, warns or sends is decided by `submissionOf`
+in `web/src/view/prompt.ts`, and `PromptControl` in `web/src/control/prompt-keys.ts` carries it
+out.
 
 - While the role is busy, `enter` sends nothing and warns `<role> is busy` by the prompt, naming
   the role answering in that lane, as the last accepted message to it says, or else the role

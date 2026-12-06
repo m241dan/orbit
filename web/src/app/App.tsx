@@ -50,7 +50,7 @@ import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { detailBody, detailTitle } from "../view/detail";
 import { type FooterKey, footerKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
-import { promptPlaceholder, promptTitle, READ_ONLY_PLACEHOLDER } from "../view/prompt";
+import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   canOpen,
   NEW_SESSION_LABEL,
@@ -287,7 +287,7 @@ function PromptBox({
   return (
     <Prompt
       title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
-      placeholder={readOnly ? READ_ONLY_PLACEHOLDER : promptPlaceholder(seat.label)}
+      placeholder={promptPlaceholder(seat.label, readOnly)}
       text={state.prompt.text}
       note={state.prompt.note}
       selected={state.selected === "prompt"}

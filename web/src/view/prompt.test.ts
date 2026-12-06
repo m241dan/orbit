@@ -8,7 +8,11 @@ import {
   promptPlaceholder,
   promptRows,
   promptTitle,
+  READ_ONLY_PLACEHOLDER,
+  type Sending,
+  type Submission,
   seatOf,
+  submissionOf,
 } from "./prompt";
 
 test("the prompt talks to the conversational role whose tab is shown", () => {
@@ -46,7 +50,13 @@ test("a role not listed has no label", () => {
 });
 
 test("the placeholder names the role", () => {
-  expect(promptPlaceholder("Planner")).toBe("Press i to talk to Planner, esc to stop typing");
+  expect(promptPlaceholder("Planner", false)).toBe(
+    "Press i to talk to Planner, esc to stop typing",
+  );
+});
+
+test("the placeholder says the session viewed is read-only", () => {
+  expect(promptPlaceholder("Planner", true)).toBe(READ_ONLY_PLACEHOLDER);
 });
 
 test.each([
@@ -74,4 +84,30 @@ test.each([
   ["1\n2\n3\n4\n5\n6\n7\n8\n9\n10", 8],
 ])("the prompt holding %j shows %i lines", (text, rows) => {
   expect(promptRows(text)).toBe(rows);
+});
+
+const SENDING: Sending = {
+  text: "hello",
+  seat: { name: "planner", label: "Planner", lane: "planner" },
+  readOnly: false,
+  busy: false,
+  answering: null,
+};
+
+test.each<[string, Partial<Sending>, Submission]>([
+  ["empty text", { text: "" }, { kind: "none" }],
+  ["blank text", { text: "  \n " }, { kind: "none" }],
+  ["a session viewed read-only", { readOnly: true }, { kind: "none" }],
+  ["read-only while busy", { readOnly: true, busy: true }, { kind: "none" }],
+  ["a busy lane", { busy: true }, { kind: "warn", note: "Planner is busy" }],
+  [
+    "a busy lane another role answers in",
+    { busy: true, answering: "Architect" },
+    { kind: "warn", note: "Architect is busy" },
+  ],
+  ["a free lane", {}, { kind: "send", agent: "planner", text: "hello" }],
+  ["padded text", { text: "  hi\n" }, { kind: "send", agent: "planner", text: "hi" }],
+  ["blank text while busy", { text: " ", busy: true }, { kind: "none" }],
+])("sending the prompt with %s does %j", (_name, sending, submission) => {
+  expect(submissionOf({ ...SENDING, ...sending })).toEqual(submission);
 });

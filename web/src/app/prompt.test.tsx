@@ -229,6 +229,28 @@ test("the busy warning names the role answering in the lane", () => {
   expect(note()).toBe("planner is busy");
 });
 
+test("the prompt names a labelled role by label, and sends and titles it by name", () => {
+  const roles = [
+    { ...role("planner", true, "planner"), label: "Planner" },
+    { ...role("architect", true, "planner"), label: "Architect" },
+  ];
+  const socket = viewing({ roles });
+  const shown = [box().placeholder, title()];
+  type("hello");
+  send();
+  const sent = messages(socket);
+  receive(socket, { type: "command_accepted", command_id: lastId(socket) }, null);
+  receive(socket, { type: "message_sent", agent: "architect", command_id: "x", text: "go" });
+  receive(socket, { type: "busy_changed", lane: "planner", busy: true });
+  type("again");
+
+  send();
+
+  expect(shown).toEqual(["Press i to talk to Planner, esc to stop typing", "Prompt · planner"]);
+  expect(sent).toEqual([["planner", "hello"]]);
+  expect(note()).toBe("Architect is busy");
+});
+
 test("a refused message keeps the text and shows why", () => {
   const socket = viewing();
   type("hello");

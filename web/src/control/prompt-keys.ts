@@ -3,16 +3,7 @@
  * and away, and sending its text to the conversational role it talks to.
  */
 
-import {
-  type AppEvent,
-  type AppState,
-  answeringIn,
-  isPicking,
-  isSeatBusy,
-  isViewedReadOnly,
-  promptSeat,
-} from "../state/app";
-import { busyNote } from "../view/prompt";
+import { type AppEvent, type AppState, isPicking, promptSubmission } from "../state/app";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
@@ -64,24 +55,24 @@ export class PromptControl {
   }
 
   /**
-   * Send the prompt's text in `state` to the role it talks to, unless it's blank or the session
-   * is viewed read-only; while that role is busy, warn instead, naming the one answering. The
-   * text stays until the prompt is accepted, and a refusal shows by the prompt.
+   * Do what sending the prompt in `state` does, as `promptSubmission` decides: nothing, a warning
+   * by the prompt, or its message sent to the role it talks to. The text stays until the prompt
+   * is accepted, and a refusal shows by the prompt.
    */
   submit(state: AppState): void {
-    const text = state.prompt.text.trim();
-    if (text === "" || isViewedReadOnly(state)) {
+    const submission = promptSubmission(state);
+    if (submission.kind === "none") {
       return;
     }
-    const seat = promptSeat(state);
     const dispatch = this.#deps.dispatch;
-    if (isSeatBusy(state, seat)) {
-      dispatch({ kind: "promptNoted", note: busyNote(seat.label, answeringIn(state, seat.lane)) });
+    if (submission.kind === "warn") {
+      dispatch({ kind: "promptNoted", note: submission.note });
       return;
     }
+    const { agent, text } = submission;
     dispatch({ kind: "promptNoted", note: null });
     this.#deps.desk.send(
-      { type: "send_message", agent: seat.name, text },
+      { type: "send_message", agent, text },
       {
         accepted: () => dispatch({ kind: "promptAccepted", text }),
         why: (why) => dispatch({ kind: "promptNoted", note: why }),
