@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- [The web app's detail pane](web/detail-pane.md): a state test in `web/src/state/detail.test.ts` pins that a new Snapshot closes the open, selected pane and selects the conversation (`viewing` in `web/src/state/app.ts`). Behaviour is unchanged.
 - [The web app's detail pane](web/detail-pane.md): the open pane's title and rows are memoised on its call (`OpenDetail` in `web/src/app/App.tsx`) and `DetailPane` is a `React.memo`, so a live event elsewhere no longer rebuilds an Edit's diff and redraws its rows on every render. Behaviour is unchanged.
 - [The web app's detail pane](web/detail-pane.md): `DetailPaneControl` no longer touches the DOM: it scrolls through a `PaneScroller` port (`web/src/control/detail-keys.ts`) that `DetailPane` (`web/src/ui/DetailPane.tsx`) implements over its element, measuring the line height with its 16px fallback, and the refused-copy note is `copyFailedNote` in `web/src/view/detail.ts`, beside `copiedNote`. Behaviour is unchanged.
 - [The web app's detail pane](web/detail-pane.md): `y` on a page without `navigator.clipboard`, as one served over plain HTTP from another host than `localhost` is, says `Couldn't copy: Error: the browser offers no clipboard on this page` in the pane's title: `browserClipboard.writeText` (`web/src/link/clipboard.ts`) now rejects on any throw, a missing clipboard included, rather than throwing out of the key handler.

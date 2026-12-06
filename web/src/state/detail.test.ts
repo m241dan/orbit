@@ -176,3 +176,18 @@ test("switching tabs closes the pane, the conversation selected", () => {
 
   expect(state).toMatchObject({ detail: { kind: "closed" }, selected: "conversation" });
 });
+
+test("a new snapshot closes the pane, the conversation selected", () => {
+  const state = after(onCall(), "conversationEntered", "detailActivated", {
+    kind: "received",
+    envelope: {
+      seq: 3,
+      workspace: "w1",
+      payload: { type: "snapshot", session: { id: "s1", name: "s1" }, transcript: [] as object[] },
+    },
+    at: 0,
+  } as AppEvent);
+
+  expect(state.detail).toEqual({ kind: "closed" });
+  expect(state.selected).toBe("conversation");
+});
