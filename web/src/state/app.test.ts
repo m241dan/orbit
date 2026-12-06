@@ -637,3 +637,59 @@ test("a workspace not listed has no sessions", () => {
 test("collapsing an entry the conversation doesn't hold changes nothing", () => {
   expect(after({ kind: "entryToggled", id: 9 })).toBe(INITIAL_STATE);
 });
+
+/** The Snapshot of session `id` on w2, which has spent `usage` as saved. */
+function spentSnapshot(id: string, usage: object): AppEvent {
+  const session = { id, name: id, usage };
+  return {
+    kind: "received",
+    envelope: { seq: 3, workspace: "w2", payload: { type: "snapshot", session } },
+    at: 0,
+  } as AppEvent;
+}
+
+/** A turn of session `session` on w2 finished live, with `extra` fields such as its usage. */
+function finishTurn(session: string, extra: object = {}): AppEvent {
+  const payload = { type: "turn_finished", agent_id: null, turn_id: "t1", reason: "completed" };
+  return {
+    kind: "received",
+    envelope: { seq: 9, session, workspace: "w2", payload: { ...payload, ...extra } },
+    at: 0,
+  } as AppEvent;
+}
+
+const SPENT_S2 = [...ON_W2.slice(0, 2), spentSnapshot("s2", { cost_usd: 1 })] as const;
+
+test("the session's spending starts from what its snapshot says it saved", () => {
+  expect(after(...SPENT_S2).conversation.spent).toEqual({ cost_usd: 1 });
+  expect(after(...ON_W2).conversation.spent).toEqual({});
+});
+
+test("a turn of the session viewed that finishes with usage adds it to the session's spending", () => {
+  const state = after(...SPENT_S2, finishTurn("s2", { usage: { cost_usd: 0.25 } }));
+
+  expect(state.conversation.spent).toMatchObject({ cost_usd: 1.25 });
+});
+
+test("a turn that finishes without usage leaves the session's spending as it was", () => {
+  const before = after(...SPENT_S2);
+  const state = reduce(before, finishTurn("s2", { usage: null }));
+
+  expect(state.conversation.spent).toBe(before.conversation.spent);
+});
+
+test("a turn of another session leaves the session's spending as it was", () => {
+  const state = after(...SPENT_S2, finishTurn("s9", { usage: { cost_usd: 0.25 } }));
+
+  expect(state.conversation.spent).toEqual({ cost_usd: 1 });
+});
+
+test("attaching another session starts its spending afresh from what that session saved", () => {
+  const state = after(
+    ...SPENT_S2,
+    finishTurn("s2", { usage: { cost_usd: 0.25 } }),
+    spentSnapshot("s3", { cost_usd: 0.4 }),
+  );
+
+  expect(state.conversation.spent).toEqual({ cost_usd: 0.4 });
+});

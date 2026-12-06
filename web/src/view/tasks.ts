@@ -6,7 +6,7 @@
 
 import type { Activity, AgentEntry, Settings, TaskState, Usage } from "../protocol";
 import { describeWait } from "./sessions";
-import { addUsage, isSpent, usageLabel } from "./usage";
+import { isSpent, usageLabel } from "./usage";
 import { countNoun } from "./workspaces";
 
 /** Where a task stands, as its `TaskState` has it, pending when it says nothing. */
@@ -360,11 +360,10 @@ export function titleTaskList(held: boolean, lane: string | null): string {
 }
 
 /**
- * The task list's subtitle: what the session has spent, all its `tasks` together
+ * The task list's subtitle: what the session has spent, its `usage`
  * (`session: 1.2M tok · $0.84`); empty when it has spent nothing.
  */
-export function subtitleTaskList(tasks: readonly TaskState[]): string {
-  const usage = tasks.reduce<Usage>((total, state) => addUsage(total, state.usage ?? {}), {});
+export function subtitleTaskList(usage: Usage): string {
   return isSpent(usage) ? `${SESSION_PREFIX}${usageLabel(usage)}` : "";
 }
 

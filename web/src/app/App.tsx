@@ -336,7 +336,7 @@ function TaskListBox({
   readonly tasks: TaskListControl;
 }) {
   const { workspaces, place, triggers, taskList, waitingToMerge } = state;
-  const { tasks: listed } = state.conversation;
+  const { tasks: listed, spent } = state.conversation;
   const shown = useMemo<TaskRowsState>(
     () => ({
       workspaces,
@@ -350,7 +350,7 @@ function TaskListBox({
   );
   const rows = useMemo(() => listTaskRows(shown), [shown]);
   const follows = useMemo(() => findFollowedTask(shown), [shown]);
-  const subtitle = useMemo(() => subtitleTaskList(listed), [listed]);
+  const subtitle = useMemo(() => subtitleTaskList(spent), [spent]);
   const latest = useRef(state);
   latest.current = state;
   const actions = useMemo<TaskListActions>(

@@ -1,7 +1,7 @@
 /** The task list in the app: its rows, following and holding, narrowing, the why modal, ctrl+b. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import type { TaskState } from "../protocol";
+import type { TaskState, Usage } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { Spinner } from "../ui/Spinner";
 import { buildTaskRows, type TaskStatus } from "../view/tasks";
@@ -52,8 +52,11 @@ const TASKS = [
   },
 ];
 
-/** The app over fake sockets, shown the Snapshot of s1 on w1 listing `tasks`. */
-function viewing(tasks: readonly TaskState[] = TASKS): Socket {
+/**
+ * The app over fake sockets, shown the Snapshot of s1 on w1 listing `tasks`, the session having
+ * spent `usage` as saved.
+ */
+function viewing(tasks: readonly TaskState[] = TASKS, usage: Usage = {}): Socket {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
@@ -86,7 +89,7 @@ function viewing(tasks: readonly TaskState[] = TASKS): Socket {
   press("Enter");
   receive(socket, {
     type: "snapshot",
-    session: { id: "s1", name: "today" },
+    session: { id: "s1", name: "today", usage },
     agents: [],
     busy: {},
     tasks,
@@ -190,20 +193,36 @@ test("TaskChanged updates its task's row in place, the others kept", () => {
   expect(vi.mocked(Spinner).mock.calls.length).toBe(drawn);
 });
 
-test("the subtitle under the title shows what the session spent, and adds a task's new usage", () => {
-  const socket = viewing([
-    task("7", "Add a flag", "completed", { usage: { input_tokens: 1_000, cost_usd: 0.5 } }),
-    task("12", "Fix the parser", "running"),
-  ]);
-  expect(subtitle()).toBe("session: 1k tok · $0.50");
+test("the subtitle under the title shows what the session saved it spent, and adds a turn's", () => {
+  const socket = viewing(
+    [
+      task("7", "Add a flag", "completed", { usage: { input_tokens: 1_000, cost_usd: 0.5 } }),
+      task("12", "Fix the parser", "running"),
+    ],
+    { input_tokens: 2_000, cost_usd: 1 },
+  );
+  expect(subtitle()).toBe("session: 2k tok · $1.00");
   expect(taskList()?.querySelector("h2 + .task-subtitle")).not.toBeNull();
 
   receive(socket, {
-    type: "task_changed",
-    task: task("12", "Fix the parser", "running", { usage: { input_tokens: 500, cost_usd: 0.25 } }),
+    type: "turn_finished",
+    agent_id: null,
+    turn_id: "t1",
+    reason: "completed",
+    usage: { input_tokens: 500, cost_usd: 0.25 },
   });
 
-  expect(subtitle()).toBe("session: 1.5k tok · $0.75");
+  expect(subtitle()).toBe("session: 2.5k tok · $1.25");
+});
+
+test("removing a task that has spent leaves the subtitle as it was", () => {
+  const spent = task("7", "Add a flag", "completed", { usage: { cost_usd: 0.5 } });
+  const socket = viewing([spent, task("12", "Fix the parser", "running")], { cost_usd: 1 });
+
+  receive(socket, { type: "tasks_changed", tasks: [task("12", "Fix the parser", "running")] });
+
+  expect(rows()).toHaveLength(1);
+  expect(subtitle()).toBe("session: 0 tok · $1.00");
 });
 
 test("a session that has spent nothing shows no subtitle", () => {

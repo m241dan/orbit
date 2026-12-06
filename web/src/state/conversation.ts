@@ -21,6 +21,7 @@ import type {
   ToolCallFinished,
   ToolCallStarted,
   TurnFinished,
+  Usage,
 } from "../protocol";
 import { progressEntry } from "../view/progress";
 import { exitRule, resetEntry, turnRuleEntry } from "../view/rules";
@@ -66,6 +67,7 @@ import {
   turnsRunning,
   without,
 } from "../view/turns";
+import { addUsage } from "../view/usage";
 import { listWorking, midTurnAgents, type StartedCall, type Working } from "../view/working";
 
 /**
@@ -105,7 +107,8 @@ interface RunningCall extends StartedCall {
  * verification steps that tasks' notes name. Its `generation` counts the Snapshots that replaced
  * it whole, so a view of it starts afresh with each, its entry ids restarting at 1. Its tabs
  * follow the layout the app gives, the agents running and where they write, its `seating`, and
- * which lanes are `busy`.
+ * which lanes are `busy`. What the session has `spent`, everything its agents' turns cost, starts
+ * from what its Snapshot says it saved and adds each turn that finishes live.
  */
 export interface Conversation {
   readonly generation: number;
@@ -119,6 +122,7 @@ export interface Conversation {
   readonly steps: readonly StepState[];
   readonly seating: Seating;
   readonly busy: Readonly<Record<string, boolean>>;
+  readonly spent: Usage;
 }
 
 /** The conversation before any session is viewed. */
@@ -134,6 +138,7 @@ export const NO_CONVERSATION: Conversation = {
   steps: [],
   seating: NO_SEATING,
   busy: {},
+  spent: {},
 };
 
 type Payload = EventEnvelope["payload"];
@@ -542,6 +547,7 @@ export function buildConversation(
     steps: listed(snapshot.steps),
     seating: seatAgents(agents, pinned, NO_SEATING),
     busy: snapshot.busy ?? {},
+    spent: snapshot.session.usage ?? {},
   };
   const shown = listed(snapshot.transcript).reduce(
     (conversation, envelope) => logEvent(conversation, envelope.payload, now, layout),
@@ -567,10 +573,19 @@ export function applyToConversation(
   now: number,
   layout: Layout,
 ): Conversation {
-  return (
+  const followed =
     made(FOLLOWS, conversation, payload, now, layout) ??
-    logEvent(conversation, payload, now, layout)
-  );
+    logEvent(conversation, payload, now, layout);
+  const spent = addSpent(followed.spent, payload);
+  return spent === followed.spent ? followed : { ...followed, spent };
+}
+
+/**
+ * What the session has spent once `payload` comes live: `spent` with the usage of a turn that
+ * finished with one added; the very same otherwise.
+ */
+export function addSpent(spent: Usage, payload: Payload): Usage {
+  return payload.type === "turn_finished" && payload.usage ? addUsage(spent, payload.usage) : spent;
 }
 
 /**

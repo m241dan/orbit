@@ -43,12 +43,18 @@ The list ends with a dim, italic `+ new task` row, as the TUI's does, which no t
 
 ## What the session has spent
 
-Under the list's title, a dim subtitle says what the open session has spent, all its tasks'
-usage added up (`subtitleTaskList` in `web/src/view/tasks.ts`), worded as the TUI's border
-subtitle is (see [Spending](../tasks/spending.md#on-the-task-list)): `session: 1.2M tok · $0.84`,
-`session: 0.62 credits` for credits alone with no tokens, or `session: 1.5k tok · $0.30 · 0.62
-credits` for both. A session that has spent nothing shows no subtitle. It counts every task,
-whatever lane the list is narrowed to, and updates as a `TaskChanged` brings a task's new usage.
+Under the list's title, a dim subtitle says what the open session has spent, everything its
+agents have spent, the planner's turns and tasks since removed included, as the TUI's does. The
+total starts from the usage the session saved, which its `Snapshot`'s session carries, and adds
+each `TurnFinished` of the session that comes live with a usage (`spent` in
+`web/src/state/conversation.ts`, added to by `addSpent`); the turns the `Snapshot`'s transcript
+and earlier pages replay are in the saved total already, so they add nothing, and attaching
+another session starts afresh from what that one saved. It's worded (`subtitleTaskList` in
+`web/src/view/tasks.ts`) as the TUI's border subtitle is (see
+[Spending](../tasks/spending.md#on-the-task-list)): `session: 1.2M tok · $0.84`, `session: 0.62
+credits` for credits alone with no tokens, or `session: 1.5k tok · $0.30 · 0.62 credits` for both.
+A session that has spent nothing shows no subtitle. It's the same whatever lane the list is
+narrowed to.
 
 The rows follow the session's `Snapshot`, then `TasksChanged` and `TaskChanged` (see
 [Tasks](../protocol/tasks.md)); a `TaskChanged` redraws its task's row alone. The waits come from
@@ -106,9 +112,7 @@ selected selects the conversation.
 
 ## Where it differs from the TUI
 
-- The session's total adds up its tasks' usage, so a turn no task's usage counts, such as a chat
-  with the planner, isn't in it, where the TUI's adds up every turn the session runs. It shows
-  under the title rather than in the list's border.
+- The session's total shows under the title rather than in the list's border.
 - `a`, `x` and `enter` act on the highlighted task as the TUI's do, but a refusal of `AcceptTask`
   or `RemoveTask` shows under the list rather than as a notification.
 - A click only highlights a row, and a double click edits its task, where a click on the TUI's

@@ -301,41 +301,28 @@ test("the title says when the list is held and the lane it's narrowed to", () =>
 });
 
 test("the subtitle is empty for a session that has spent nothing", () => {
-  expect(subtitleTaskList([])).toBe("");
-  expect(subtitleTaskList([task("1"), task("2", "go", { usage: { cost_usd: 0 } })])).toBe("");
+  expect(subtitleTaskList({})).toBe("");
+  expect(subtitleTaskList({ cost_usd: 0, input_tokens: 0 })).toBe("");
 });
 
-test("the subtitle adds up the tokens and dollars the tasks spent", () => {
-  const tasks = [
-    task("1", "go", { usage: { input_tokens: 1_000, cost_usd: 0.1 } }),
-    task("2", "go", { usage: { input_tokens: 500, cost_usd: 0.2 } }),
-  ];
-
-  expect(subtitleTaskList(tasks)).toBe("session: 1.5k tok · $0.30");
-});
-
-test("the subtitle shows a cost without tokens", () => {
-  expect(subtitleTaskList([task("1", "go", { usage: { cost_usd: 2.5 } })])).toBe(
-    "session: 0 tok · $2.50",
+test("the subtitle shows the tokens and dollars the session spent", () => {
+  expect(subtitleTaskList({ input_tokens: 1_000, output_tokens: 500, cost_usd: 0.3 })).toBe(
+    "session: 1.5k tok · $0.30",
   );
 });
 
-test("the subtitle shows credits alone when only credits were spent", () => {
-  const tasks = [
-    task("1", "go", { usage: { credits: 0.5 } }),
-    task("2", "go", { usage: { credits: 0.12 } }),
-  ];
+test("the subtitle shows a cost without tokens", () => {
+  expect(subtitleTaskList({ cost_usd: 2.5 })).toBe("session: 0 tok · $2.50");
+});
 
-  expect(subtitleTaskList(tasks)).toBe("session: 0.62 credits");
+test("the subtitle shows credits alone when only credits were spent", () => {
+  expect(subtitleTaskList({ credits: 0.62 })).toBe("session: 0.62 credits");
 });
 
 test("the subtitle shows credits beside dollars", () => {
-  const tasks = [
-    task("1", "go", { usage: { input_tokens: 1_500, cost_usd: 0.3 } }),
-    task("2", "go", { usage: { credits: 0.62 } }),
-  ];
-
-  expect(subtitleTaskList(tasks)).toBe("session: 1.5k tok · $0.30 · 0.62 credits");
+  expect(subtitleTaskList({ input_tokens: 1_500, cost_usd: 0.3, credits: 0.62 })).toBe(
+    "session: 1.5k tok · $0.30 · 0.62 credits",
+  );
 });
 
 const ROWS: [number, number][] = [

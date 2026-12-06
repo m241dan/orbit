@@ -1004,3 +1004,20 @@ test("an exit mid-turn after paging back brightens its answer, not a paged messa
     "assistant: later",
   ]);
 });
+
+test("a snapshot's spending is the session's saved usage, not its transcript's turns", () => {
+  const shown = viewed(
+    snapshot([finished("agent-3", "t1", { usage: { cost_usd: 0.5 } })], {
+      session: { id: "s1", name: "today", usage: { cost_usd: 1 } },
+    }),
+  );
+
+  expect(shown.spent).toEqual({ cost_usd: 1 });
+});
+
+test("earlier events leave the spending as it was", () => {
+  const shown = live(NO_CONVERSATION, finished("agent-3", "t2", { usage: { cost_usd: 1 } }));
+  const earlier = transcript(finished("agent-3", "t1", { usage: { cost_usd: 0.5 } }));
+
+  expect(conversationWithEarlier(shown, earlier, 0, NO_LAYOUT).spent).toBe(shown.spent);
+});
