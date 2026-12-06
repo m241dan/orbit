@@ -5,6 +5,7 @@ description: The web app's workspace and session pickers, what they list and lea
 covers:
   - web/src/ui/WorkspacePicker.tsx
   - web/src/ui/SessionPicker.tsx
+  - web/src/ui/rowFocus.ts
   - web/src/ui/Conversation.tsx
   - web/src/state/place.ts
   - web/src/control/picker.ts
@@ -39,8 +40,9 @@ staying within them.
 ### Picking
 
 `j`/`k` or the arrow keys move the highlight, and `enter` or a click on a row picks it; every row
-is a button. A row clicked, or focused with `tab`, takes the highlight, so `enter` picks the row
-focused. Picking a workspace closes the workspace picker and opens that workspace's session
+is a button. A row clicked, or focused with `tab`, takes the highlight, and while a row has focus,
+focus follows the highlight as `j`/`k` or the arrows move it, so `enter` and `space` pick the same
+row; focus in the name box stays there. Picking a workspace closes the workspace picker and opens that workspace's session
 picker, even when it has no session, where only `New session` is offered. A refusal nothing
 else shows, such as of a `Watch`, shows under the list.
 

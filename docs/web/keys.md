@@ -26,7 +26,9 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `enter` | session picker's name box | Start the new session |
 | `esc` | session picker's name box | Go back to the list |
 
-A picker's row clicked, or focused with `tab`, takes the highlight, so `enter` picks that row.
+A picker's row clicked, or focused with `tab`, takes the highlight, and while a row has focus,
+focus follows the highlight as `j`/`k` or the arrows move it, so `enter` and `space` (the focused
+button's own click) pick the same row.
 
 `r` and `x`, which rename and delete a session in the TUI's session picker, do nothing yet.
 

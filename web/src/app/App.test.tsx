@@ -445,6 +445,36 @@ test("enter on a workspace row focused by tab opens that workspace's session pic
   expect(sessionNames()).toEqual([`Resume ${LONG_NAME}`, "old", "New session"]);
 });
 
+test("k on a focused workspace row moves focus with the highlight, so enter and space agree", () => {
+  served();
+  const theirs = screen.getByRole("button", { name: /^theirs/ });
+  act(() => theirs.focus());
+
+  press({ key: "k", code: "KeyK" }, theirs);
+
+  const mine = screen.getByRole("button", { current: true });
+  expect(mine.textContent).toContain("mine");
+  expect(document.activeElement).toBe(mine);
+  press({ key: "Enter" }, mine);
+  expect(sessionNames()).toEqual(["Resume today", "New session"]);
+});
+
+test("k on a focused session row moves focus with the highlight, so enter and space agree", () => {
+  const { sockets } = served();
+  press({ key: "j", code: "KeyJ" });
+  press({ key: "Enter" });
+  const old = screen.getByRole("button", { name: /^old/ });
+  act(() => old.focus());
+
+  press({ key: "k", code: "KeyK" }, old);
+
+  const resume = screen.getByRole("button", { current: true });
+  expect(resume.textContent).toContain(`Resume ${LONG_NAME}`);
+  expect(document.activeElement).toBe(resume);
+  press({ key: "Enter" }, resume);
+  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w2", session: "s2" }]);
+});
+
 test("a click on a session row it can't open leaves the highlight on that row", () => {
   picking(sessionsCatalog(2, {}, [{ id: "s4", name: "theirs", locked: true }]));
   const locked = screen.getByRole("button", { name: "theirs · open in another orbit" });

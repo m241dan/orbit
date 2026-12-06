@@ -79,3 +79,14 @@ test("the name box shows the name typed, focused, and takes typing and the mouse
   expect(onName).toHaveBeenCalledWith("auth");
   expect(onStart).toHaveBeenCalledWith("au");
 });
+
+test("the name box keeps focus when the highlight moves", () => {
+  const calls = { onPick: vi.fn(), onHighlight: vi.fn(), onName: vi.fn(), onStart: vi.fn() };
+  const props = { rows: ROWS, note: null, hint: "", naming: "au", ...calls };
+  const { rerender } = render(<SessionPicker highlighted={2} {...props} />);
+  const box = screen.getByRole("textbox", { name: "Session name" });
+
+  rerender(<SessionPicker highlighted={0} {...props} />);
+
+  expect(document.activeElement).toBe(box);
+});
