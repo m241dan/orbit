@@ -5,18 +5,14 @@
 
 import type { Clipboard } from "../link/clipboard";
 import type { Clock, Timer } from "../link/clock";
-import { type AppEvent, type AppState, findDetailCall, isPicking } from "../state/app";
+import { type AppEvent, type AppState, findDetailCall } from "../state/app";
 import { copiedNote, copyFailedNote, detailCopy } from "../view/detail";
 import type { Binding } from "./bindings";
+import { bindMoves } from "./moves";
+import { HeldScroller } from "./scroller";
 
 /** How long the pane says it copied, or why it couldn't, in milliseconds. */
 export const COPY_NOTE_DELAY = 2000;
-
-/** What scrolls the pane, which its widget hands over while it's shown. */
-export interface PaneScroller {
-  /** Scroll the pane `lines`, a line down for 1 and up for -1. */
-  scrollBy(lines: 1 | -1): void;
-}
 
 /** What the detail pane reaches: the app's state, the clipboard, and the clock its notes wait on. */
 export interface DetailDeps {
@@ -31,7 +27,7 @@ export interface DetailDeps {
  */
 export class DetailPaneControl {
   readonly #deps: DetailDeps;
-  #scroller: PaneScroller | null = null;
+  readonly #scroller = new HeldScroller();
   #timer: Timer | null = null;
 
   constructor(deps: DetailDeps) {
@@ -39,9 +35,7 @@ export class DetailPaneControl {
   }
 
   /** Scroll the pane through `scroller` from now on; none for `null`, once the pane's gone. */
-  readonly attach = (scroller: PaneScroller | null): void => {
-    this.#scroller = scroller;
-  };
+  readonly attach = this.#scroller.attach;
 
   /** Select the pane, as a click on it does. */
   readonly select = (): void => {
@@ -55,7 +49,7 @@ export class DetailPaneControl {
 
   /** Scroll the pane `by` lines, down for 1 and up for -1, if it's shown. */
   scroll(by: 1 | -1): void {
-    this.#scroller?.scrollBy(by);
+    this.#scroller.scroll(by);
   }
 
   /**
@@ -82,14 +76,14 @@ export class DetailPaneControl {
   }
 
   /**
-   * The keys the open pane binds in `state`, viewing a session with no picker open: with the
+   * The keys the open pane binds in `state`, the conversation or the pane selected: with the
    * conversation selected, `J`/`K` scroll it, `y` copies, `tab` activates it, and `j` selects it
    * while the conversation isn't active; with the pane selected, `y` copies, and while it's
    * active `j`/`k` scroll it and `esc` leaves it, else `enter` activates it, `k` goes back to the
    * conversation and `esc` closes it.
    */
   keys(state: AppState): Binding[] {
-    if (!isBound(state) || state.detail.kind === "closed") {
+    if (state.selected === "prompt" || state.detail.kind === "closed") {
       return [];
     }
     const copy = { key: "y", run: () => this.copy(state), description: "Copy" };
@@ -117,11 +111,7 @@ export class DetailPaneControl {
     const escaped = () => dispatch({ kind: "detailEscaped" });
     if (active) {
       const leave = { key: "esc", run: escaped, description: "Leave" };
-      return [
-        { key: "j", run: () => this.scroll(1) },
-        { key: "k", run: () => this.scroll(-1) },
-        leave,
-      ];
+      return [...bindMoves(this.#scroller.scroll, "letters"), leave];
     }
     return [
       { key: "enter", run: () => dispatch({ kind: "detailActivated" }), description: "Scroll" },
@@ -129,12 +119,4 @@ export class DetailPaneControl {
       { key: "esc", run: escaped, description: "Close" },
     ];
   }
-}
-
-/**
- * Whether the pane's keys may be bound in `state`: viewing a session, no picker open, and the
- * conversation or the pane selected.
- */
-function isBound(state: AppState): boolean {
-  return !isPicking(state) && state.place.session !== null && state.selected !== "prompt";
 }

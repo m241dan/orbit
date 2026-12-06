@@ -7,6 +7,7 @@ import type { CommandRefused } from "../protocol";
 import type { AppEvent, AppState } from "../state/app";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
+import { bindMoves } from "./moves";
 
 /** What the workspace picker reaches: the desk to send through, and the app's state to tell. */
 export interface PickerDeps {
@@ -56,12 +57,8 @@ export class WorkspacePicking {
       return [];
     }
     const dispatch = this.#deps.dispatch;
-    const move = (by: number) => () => dispatch({ kind: "pickerMoved", by });
     return [
-      { key: "j", run: move(1) },
-      { key: "down", run: move(1) },
-      { key: "k", run: move(-1) },
-      { key: "up", run: move(-1) },
+      ...bindMoves((by) => dispatch({ kind: "pickerMoved", by })),
       { key: "enter", run: () => this.pick(state, picker.highlighted) },
       { key: "esc", run: () => dispatch({ kind: "pickerClosed" }) },
     ];

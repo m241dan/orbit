@@ -2,7 +2,8 @@
 
 import { type AppEvent, type AppState, isConversationalShown, isPicking } from "../state/app";
 import type { Binding } from "./bindings";
-import type { PaneScroller } from "./detail-keys";
+import { bindMoves } from "./moves";
+import { HeldScroller } from "./scroller";
 
 /** What the breakdown's controller reaches: the app's state. */
 export interface SpendingDeps {
@@ -15,16 +16,14 @@ export interface SpendingDeps {
  */
 export class SpendingControl {
   readonly #dispatch: (event: AppEvent) => void;
-  #scroller: PaneScroller | null = null;
+  readonly #scroller = new HeldScroller();
 
   constructor(deps: SpendingDeps) {
     this.#dispatch = deps.dispatch;
   }
 
   /** Scroll the breakdown through `scroller` from now on; none for `null`, once it's gone. */
-  readonly attach = (scroller: PaneScroller | null): void => {
-    this.#scroller = scroller;
-  };
+  readonly attach = this.#scroller.attach;
 
   /** Open the breakdown, as the usage panel's button does. */
   readonly open = (): void => {
@@ -50,8 +49,7 @@ export class SpendingControl {
   /** The breakdown's keys while it shows: `j`/`k` scroll it, and `esc` closes it. */
   openKeys(): Binding[] {
     return [
-      { key: "j", run: () => this.#scroller?.scrollBy(1) },
-      { key: "k", run: () => this.#scroller?.scrollBy(-1) },
+      ...bindMoves(this.#scroller.scroll, "letters"),
       { key: "esc", run: this.close, description: "Close" },
     ];
   }

@@ -3,17 +3,12 @@
  * binds while it's selected, what clicking it does, and asking for earlier entries.
  */
 
-import {
-  type AppEvent,
-  type AppState,
-  findShownKey,
-  isPicking,
-  listShownEntries,
-} from "../state/app";
+import { type AppEvent, type AppState, findShownKey, listShownEntries } from "../state/app";
 import { isAtFirst } from "../view/browsing";
 import { type AskedBy, requestEarlier } from "../view/history";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
+import { bindMoves } from "./moves";
 
 /** What moving through the conversation reaches: the desk to send through, and the app's state. */
 export interface BrowsingDeps {
@@ -65,13 +60,12 @@ export class ConversationBrowsing {
   }
 
   /**
-   * The keys the conversation binds in `state` while it's selected, viewing a session, and no
-   * picker is open: `enter` activates it, or collapses or expands the marked entry, `esc` leaves,
+   * The keys the conversation binds in `state` while it's selected: `enter` activates it, or collapses or expands the marked entry, `esc` leaves,
    * holding the mark, or lets go of it, and while it's active `j`/`k` move the mark, `k` on the
    * first entry asking for earlier ones.
    */
   keys(state: AppState): Binding[] {
-    if (isPicking(state) || state.place.session === null || state.selected !== "conversation") {
+    if (state.selected !== "conversation") {
       return [];
     }
     const dispatch = this.#deps.dispatch;
@@ -82,15 +76,8 @@ export class ConversationBrowsing {
     if (state.browsing.focus !== "active") {
       return always;
     }
-    const down = () => dispatch({ kind: "markMoved", by: 1 });
-    const up = () => this.#up(state);
-    return [
-      ...always,
-      { key: "j", run: down },
-      { key: "down", run: down },
-      { key: "k", run: up },
-      { key: "up", run: up },
-    ];
+    const step = (by: 1 | -1) => (by === 1 ? dispatch({ kind: "markMoved", by }) : this.#up(state));
+    return [...always, ...bindMoves(step)];
   }
 
   /** Move the mark up in `state`, or from the first entry, ask for earlier ones. */

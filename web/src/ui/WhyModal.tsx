@@ -1,5 +1,5 @@
 import { useCallback, useId } from "react";
-import type { PaneScroller } from "../control/detail-keys";
+import type { PaneScroller } from "../control/scroller";
 import { REASON_HINT } from "../view/tasks";
 import { bindScroller } from "./scrolling";
 

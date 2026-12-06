@@ -15,6 +15,7 @@ import {
 import { canOpen, pickedCommands, startingCommands } from "../view/sessions";
 import type { Binding } from "./bindings";
 import type { CommandDesk, Spot } from "./desk";
+import { bindMoves } from "./moves";
 
 /** What the session picker shows: the picker open, its workspace's sessions, and its rows. */
 export interface SessionsShown extends SessionRows {
@@ -112,12 +113,8 @@ export class SessionPicking {
         { key: "esc", run: back, whileTyping: true },
       ];
     }
-    const move = (by: number) => () => dispatch({ kind: "sessionsMoved", by });
     return [
-      { key: "j", run: move(1) },
-      { key: "down", run: move(1) },
-      { key: "k", run: move(-1) },
-      { key: "up", run: move(-1) },
+      ...bindMoves((by) => dispatch({ kind: "sessionsMoved", by })),
       { key: "enter", run: () => this.pick(shown, shown.picker.highlighted) },
       { key: "esc", run: back },
     ];

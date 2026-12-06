@@ -74,3 +74,14 @@ test("j and k on the active pane ask the scroller to scroll down and up a line",
 
   expect(scrolled).toEqual([1, -1]);
 });
+
+test("the active pane moves with j and k alone, leaving the arrows unbound", () => {
+  const { control } = scrolling();
+
+  expect(control.keys(openPane("detail", true)).map(({ key }) => key)).toEqual([
+    "y",
+    "j",
+    "k",
+    "esc",
+  ]);
+});

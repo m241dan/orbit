@@ -1,5 +1,5 @@
 import { memo, useCallback, useId, useLayoutEffect, useRef } from "react";
-import type { PaneScroller } from "../control/detail-keys";
+import type { PaneScroller } from "../control/scroller";
 import type { Row } from "../view/detail";
 import { bindScroller } from "./scrolling";
 

@@ -67,26 +67,10 @@ test("the conversation left binds enter and esc, and active j and k too", () => 
   expect(listKeys(browsing.keys(marking(2)))).toEqual(["enter", "esc", "j", "down", "k", "up"]);
 });
 
-test("nothing is bound with a picker open, no session viewed, or another window selected", () => {
+test("nothing is bound with another window selected", () => {
   const { browsing } = browsingOver();
 
-  expect(
-    browsing.keys({ ...VIEWING, picker: { kind: "open", highlighted: 0, note: null } }),
-  ).toEqual([]);
-  expect(browsing.keys({ ...VIEWING, place: NOWHERE })).toEqual([]);
-  expect(
-    browsing.keys({
-      ...VIEWING,
-      sessions: {
-        kind: "open",
-        workspace: "w1",
-        startup: false,
-        highlighted: 0,
-        note: null,
-        naming: null,
-      },
-    }),
-  ).toEqual([]);
+  expect(browsing.keys({ ...VIEWING, selected: "tasks" })).toEqual([]);
 });
 
 test("the keys tell the state what the user pressed", () => {

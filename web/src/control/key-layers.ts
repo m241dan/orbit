@@ -1,6 +1,6 @@
 /** Which controllers' keys are live, and which comes first when two bind the same key. */
 
-import { type AppEvent, type AppState, type Cover, findCover } from "../state/app";
+import { type AppEvent, type AppState, type Cover, findCover, isPicking } from "../state/app";
 import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
 import { findShownSessions, type SessionsShown } from "./sessions";
@@ -32,9 +32,7 @@ export interface KeyControllers {
  * about the link; only the confirmation's while it shows, the "why it ended" modal's while it
  * shows, the task editor's while it's open, the breakdown of usage by role's while it shows, or
  * a settings picker's while one is open; else the open session picker's, through `controllers`,
- * and the app's; else the workspace picker's, the detail pane's, the conversation's, the task
- * list's, the prompt's, the tabs', the breakdown's, moving between windows, running and stopping,
- * firing triggers, the settings pickers', then the app's.
+ * and the app's; else the open workspace picker's and the app's; else the page's.
  */
 export function listKeyLayers(
   state: AppState,
@@ -50,19 +48,39 @@ export function listKeyLayers(
   if (shown !== null) {
     return [controllers.sessions.keys(shown), app];
   }
+  if (isPicking(state)) {
+    return [controllers.workspaces.keys(state), app];
+  }
+  return [...listPageLayers(state, dispatch, controllers), app];
+}
+
+/**
+ * The page's keys in `state`, no picker open, told to `dispatch`: viewing a session, the detail
+ * pane's, the conversation's, the task list's and the prompt's; on a workspace, the tabs'; the
+ * breakdown's; viewing a session, moving between windows; then running and stopping, firing
+ * triggers and the settings pickers'.
+ */
+function listPageLayers(
+  state: AppState,
+  dispatch: (event: AppEvent) => void,
+  controllers: KeyControllers,
+): Layers {
+  const viewing = state.place.session !== null;
   return [
-    controllers.workspaces.keys(state),
-    controllers.detail.keys(state),
-    controllers.browsing.keys(state),
-    controllers.tasks.keys(state),
-    controllers.prompt.keys(state),
-    bindTabKeys(state, dispatch),
+    ...(viewing
+      ? [
+          controllers.detail.keys(state),
+          controllers.browsing.keys(state),
+          controllers.tasks.keys(state),
+          controllers.prompt.keys(state),
+        ]
+      : []),
+    ...(state.place.workspace !== null ? [bindTabKeys(dispatch)] : []),
     controllers.spending.keys(state),
-    bindWindowKeys(state, dispatch),
+    ...(viewing ? [bindWindowKeys(state, dispatch)] : []),
     controllers.run.keys(state),
     controllers.triggers.keys(state),
     controllers.settings.keys(state),
-    app,
   ];
 }
 

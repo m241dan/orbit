@@ -3,7 +3,7 @@
  * and away, and sending its text to the conversational role it talks to.
  */
 
-import { type AppEvent, type AppState, isPicking, promptSubmission } from "../state/app";
+import { type AppEvent, type AppState, promptSubmission } from "../state/app";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
@@ -82,14 +82,10 @@ export class PromptControl {
   }
 
   /**
-   * The keys the prompt binds in `state`, viewing a session with no picker open: `i` jumps to
-   * it, and while it's selected, even while typing, `enter` sends, `shift+enter` types no
-   * newline, and `esc` stops typing.
+   * The keys the prompt binds in `state`: `i` jumps to it, and while it's selected, even while
+   * typing, `enter` sends, `shift+enter` types no newline, and `esc` stops typing.
    */
   keys(state: AppState): Binding[] {
-    if (isPicking(state) || state.place.session === null) {
-      return [];
-    }
     const insert = { key: "i", run: () => this.insert(), description: "Type" };
     if (state.selected !== "prompt") {
       return [insert];

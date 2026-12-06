@@ -1,5 +1,5 @@
 import { useCallback, useId } from "react";
-import type { PaneScroller } from "../control/detail-keys";
+import type { PaneScroller } from "../control/scroller";
 import { CLOSE_SPENDING_LABEL, SPENDING_HINT, SPENDING_TITLE } from "../view/spend";
 import { bindScroller } from "./scrolling";
 

@@ -1,4 +1,4 @@
-import type { PaneScroller } from "../control/detail-keys";
+import type { PaneScroller } from "../control/scroller";
 
 /** How far a line scrolls a pane when its line height isn't known, in pixels. */
 const FALLBACK_LINE = 16;

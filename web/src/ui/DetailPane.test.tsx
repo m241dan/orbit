@@ -1,7 +1,7 @@
 /** The detail pane's scroller, which moves its body a line at a time. */
 
 import { render } from "@testing-library/react";
-import type { PaneScroller } from "../control/detail-keys";
+import type { PaneScroller } from "../control/scroller";
 import { DetailPane } from "./DetailPane";
 
 /** The pane rendered with no rows, and every scroller it hands back, in order. */

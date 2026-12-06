@@ -40,14 +40,16 @@ The code types are those of the `application` skill (see [Code types](code-types
   (`src/control/conversation-keys.ts`) and its detail pane's `DetailPaneControl`
   (`src/control/detail-keys.ts`, which copies through the `Clipboard` port of
   `src/link/clipboard.ts` and scrolls through the `PaneScroller` port the pane's widget
-  implements), which take the desk or the ports they need and a dispatch and
+  implements, held, as the task list's and the usage breakdown's are, in a `HeldScroller` of
+  `src/control/scroller.ts`), which take the desk or the ports they need and a dispatch and
   return the `Binding`s (`src/control/bindings.ts`, beside the pure rules naming a key pressed,
   `nameKey`, telling whether focus takes typing, `isTyping`, and finding the binding a key runs,
   `findBinding`) they bind; the conversation's tab keys (`bindTabKeys` in
   `src/control/tab-keys.ts`), moving between windows (`bindWindowKeys` in `src/control/window-keys.ts`), and the app's own keys
   and when it watches the control-plane stream (`bindAppKeys` and `isWatching` in
   `src/control/app-keys.ts`), apart from either picker; which of those layers are live and in
-  what order (`listKeyLayers` in `src/control/key-layers.ts`); and where each event received goes,
+  what order, a picker open or no session viewed shutting layers out there alone, so each
+  controller checks only its own condition (`listKeyLayers` in `src/control/key-layers.ts`); and where each event received goes,
   the desk first for a command's outcome, then the state (`receiveEnvelope` in
   `src/control/received.ts`). What picking a link modal's choice does is the pure `chooseEvent`
   in `src/state/link.ts`. The page frame only wires them, running the bindings on the page's keys

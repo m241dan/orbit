@@ -89,12 +89,8 @@ test("the active list moves, explains, narrows and leaves", () => {
   ]);
 });
 
-test.each<[string, AppState]>([
-  ["another window selected", { ...selected(), selected: "conversation" }],
-  ["no session viewed", { ...selected(), place: NOWHERE }],
-  ["a picker open", { ...selected(), picker: { kind: "open", highlighted: 0, note: null } }],
-])("the list binds nothing with %s", (_, state) => {
-  expect(control().tasks.keys(state)).toEqual([]);
+test("the list binds nothing with another window selected", () => {
+  expect(control().tasks.keys({ ...selected(), selected: "conversation" })).toEqual([]);
 });
 
 test("the why modal scrolls with j/k and closes with esc, until its scroller goes", () => {

@@ -6,6 +6,7 @@ covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
   - web/src/control/key-layers.ts
+  - web/src/control/moves.ts
   - web/src/control/tab-keys.ts
   - web/src/control/conversation-keys.ts
   - web/src/control/detail-keys.ts
@@ -157,8 +158,14 @@ Japanese, Chinese or Korean conversion, runs no binding and is left to the input
 Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
 off the live page or while a modal asks about the link; with the session picker open, only its keys, then the app's; while a confirm shows, only its
 keys; while the modal saying why a task ended shows, only its keys, while the
-task editor is open, only its keys, while the usage breakdown shows, only its keys, and while a settings picker is open, only its keys; otherwise the workspace picker's,
-the detail pane's, the conversation's, the task list's, the prompt's, the tabs', `u`, moving between windows, running and stopping, firing triggers, the settings pickers', then the app's. What covers the page, and which cover wins, is
+task editor is open, only its keys, while the usage breakdown shows, only its keys, and while a settings picker is open, only its keys; with the workspace picker open, only its keys, then the app's;
+otherwise, viewing a session, the detail pane's, the conversation's, the task list's and the
+prompt's, then, on a workspace, the tabs', then `u`, then, viewing a session, moving between
+windows, then running and stopping, firing triggers, the settings pickers', then the app's. Only
+`listKeyLayers` decides that a picker or the place shuts a layer out; each controller checks only
+its own condition, such as its window being selected. The pickers, lists and panes moving with
+`j`/`k` take their moves from `bindMoves` in `web/src/control/moves.ts`, with `down`/`up` beside
+them, but for the active detail pane and the usage breakdown, which take only `j`/`k`. What covers the page, and which cover wins, is
 `findCover` in `web/src/state/app.ts`, which the run actions and the triggers also follow. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them

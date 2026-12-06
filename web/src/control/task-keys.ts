@@ -5,17 +5,12 @@
  */
 
 import type { AcceptTask, RemoveTask } from "../protocol";
-import {
-  type AppEvent,
-  type AppState,
-  decideAccept,
-  isPicking,
-  listShownTasks,
-} from "../state/app";
+import { type AppEvent, type AppState, decideAccept, listShownTasks } from "../state/app";
 import { NEW_TASK_ROW } from "../state/taskList";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
-import type { PaneScroller } from "./detail-keys";
+import { bindMoves } from "./moves";
+import { HeldScroller } from "./scroller";
 
 /** What the task list reaches: the desk to send through, and the app's state. */
 export interface TaskListDeps {
@@ -31,7 +26,7 @@ export interface TaskListDeps {
 export class TaskListControl {
   readonly #dispatch: (event: AppEvent) => void;
   readonly #desk: Pick<CommandDesk, "send">;
-  #scroller: PaneScroller | null = null;
+  readonly #scroller = new HeldScroller();
 
   constructor(deps: TaskListDeps) {
     this.#dispatch = deps.dispatch;
@@ -39,9 +34,7 @@ export class TaskListControl {
   }
 
   /** Scroll the why modal through `scroller` from now on; none for `null`, once it's gone. */
-  readonly attach = (scroller: PaneScroller | null): void => {
-    this.#scroller = scroller;
-  };
+  readonly attach = this.#scroller.attach;
 
   /** Select the task list, as a click on it does. */
   readonly select = (): void => {
@@ -87,7 +80,7 @@ export class TaskListControl {
 
   /**
    * The keys bound in `state`: the why modal's while it shows; else, with the task list selected,
-   * viewing a session and no picker open, `enter` activates and holds it, and `esc` lets go of it
+   * `enter` activates and holds it, and `esc` lets go of it
    * while it's held; while it's active `j`/`k` move its highlight, `f` shows why the highlighted
    * task ended, `L` narrows it to the next lane, and `esc` leaves it, still held.
    */
@@ -95,7 +88,7 @@ export class TaskListControl {
     if (state.why !== null) {
       return this.#whyKeys();
     }
-    if (!isListing(state)) {
+    if (state.selected !== "tasks") {
       return [];
     }
     return state.taskList.focus === "active" ? this.#activeKeys(state) : this.#leftKeys(state);
@@ -118,8 +111,6 @@ export class TaskListControl {
    */
   #activeKeys(state: AppState): Binding[] {
     const dispatch = this.#dispatch;
-    const down = () => dispatch({ kind: "taskMoved", by: 1 });
-    const up = () => dispatch({ kind: "taskMoved", by: -1 });
     const on = (act: (id: string) => void) => runOn(state.taskList.highlighted, act);
     return [
       { key: "enter", run: on(this.edit), description: "Edit" },
@@ -128,30 +119,17 @@ export class TaskListControl {
       { key: "f", run: () => dispatch({ kind: "whyOpened" }), description: "Why" },
       { key: "L", run: () => dispatch({ kind: "laneCycled" }), description: "Lanes" },
       { key: "esc", run: () => dispatch({ kind: "taskListEscaped" }), description: "Leave" },
-      { key: "j", run: down },
-      { key: "down", run: down },
-      { key: "k", run: up },
-      { key: "up", run: up },
+      ...bindMoves((by) => dispatch({ kind: "taskMoved", by })),
     ];
   }
 
   /** The why modal's keys: `j`/`k` scroll it, and `esc` closes it. */
   #whyKeys(): Binding[] {
-    const down = () => this.#scroller?.scrollBy(1);
-    const up = () => this.#scroller?.scrollBy(-1);
     return [
       { key: "esc", run: () => this.#dispatch({ kind: "whyClosed" }), description: "Close" },
-      { key: "j", run: down },
-      { key: "down", run: down },
-      { key: "k", run: up },
-      { key: "up", run: up },
+      ...bindMoves(this.#scroller.scroll),
     ];
   }
-}
-
-/** Whether `state` has the task list selected, viewing a session with no picker open. */
-function isListing(state: AppState): boolean {
-  return !isPicking(state) && state.place.session !== null && state.selected === "tasks";
 }
 
 /** What runs `act` on the task `highlighted`, or the `+ new task` row; nothing for none. */

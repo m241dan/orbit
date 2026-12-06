@@ -52,25 +52,53 @@ function keysIn(state: AppState): string[][] {
   return listKeyLayers(state, () => {}, CONTROLLERS).map((layer) => layer.map(({ key }) => key));
 }
 
-test("without the session picker, the workspaces' keys come first and the app's last", () => {
+const APP = ["alt+w", "ctrl+p", "ctrl+b"];
+
+const TABS = ["tab", "shift+tab", "alt+t", "t"];
+
+test("with no picker open, the detail pane's keys come first and the app's last", () => {
   expect(keysIn(VIEWING)).toEqual([
-    ["workspaces"],
     ["detail"],
     ["browsing"],
     ["tasks"],
     ["prompt"],
-    ["tab", "shift+tab", "alt+t", "t"],
+    TABS,
     ["spending"],
     bindWindowKeys(VIEWING, () => {}).map(({ key }) => key),
     ["run"],
     ["triggers"],
     ["settings"],
-    ["alt+w", "ctrl+p", "ctrl+b"],
+    APP,
   ]);
 });
 
 test("with the session picker open, only its keys and the app's are bound", () => {
-  expect(keysIn(PICKING_SESSIONS)).toEqual([["sessions"], ["alt+w", "ctrl+p", "ctrl+b"]]);
+  expect(keysIn(PICKING_SESSIONS)).toEqual([["sessions"], APP]);
+});
+
+const PICKER = { kind: "open", highlighted: 0, note: null } as const;
+
+test.each<[string, AppState]>([
+  ["viewing a session", { ...VIEWING, picker: PICKER }],
+  ["on a workspace", { ...VIEWING, place: { ...NOWHERE, workspace: "w1" }, picker: PICKER }],
+  ["nowhere", { ...VIEWING, place: NOWHERE, picker: PICKER }],
+])("with the workspace picker open %s, only its keys and the app's are bound", (_, state) => {
+  expect(keysIn(state)).toEqual([["workspaces"], APP]);
+});
+
+test.each<[string, AppState, string[][]]>([
+  [
+    "on a workspace with no session viewed, the session's keys",
+    { ...VIEWING, place: { ...NOWHERE, workspace: "w1" } },
+    [TABS, ["spending"], ["run"], ["triggers"], ["settings"], APP],
+  ],
+  [
+    "on no workspace, the session's keys and the tabs'",
+    { ...VIEWING, place: NOWHERE },
+    [["spending"], ["run"], ["triggers"], ["settings"], APP],
+  ],
+])("%s are not bound", (_, state, layers) => {
+  expect(keysIn(state)).toEqual(layers);
 });
 
 test.each<[string, AppState]>([
