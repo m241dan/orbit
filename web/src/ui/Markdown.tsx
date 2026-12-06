@@ -1,0 +1,53 @@
+import type { Nodes, Root } from "mdast";
+import type { ComponentProps } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeHighlight from "rehype-highlight";
+import remarkGfm from "remark-gfm";
+
+/** `node` with any raw HTML in it made text, so it shows as written rather than being dropped. */
+function htmlAsText(node: Nodes): Nodes {
+  if (node.type === "html") {
+    return { type: "text", value: node.value };
+  }
+  if (!("children" in node)) {
+    return node;
+  }
+  return { ...node, children: node.children.map(htmlAsText) } as Nodes;
+}
+
+/** A remark plugin showing raw HTML as text. */
+function remarkHtmlAsText() {
+  return (tree: Root) => htmlAsText(tree) as Root;
+}
+
+/**
+ * A link as a message shows it: a real one opening in a new tab, cut off from this page, or its
+ * text alone when its URL was unsafe, which react-markdown's sanitising leaves empty.
+ */
+function Link({ href, children }: ComponentProps<"a">) {
+  if (!href) {
+    return <span>{children}</span>;
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+}
+
+const COMPONENTS: Components = { a: Link };
+
+/** `text` rendered as markdown: GitHub's tables and the like, highlighted code, safe links. */
+export function Markdown({ text }: { readonly text: string }) {
+  return (
+    <div className="markdown">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkHtmlAsText]}
+        rehypePlugins={[rehypeHighlight]}
+        components={COMPONENTS}
+      >
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
+}

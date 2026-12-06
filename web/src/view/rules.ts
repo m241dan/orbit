@@ -1,0 +1,107 @@
+/**
+ * The rules ending turns and agents' runs, ported from `orbit.tui.view.rules`: what each reads
+ * as, when an agent's exit redraws the rule of its last turn, and which of a turn's messages are
+ * its final answer. The web app keeps no clock for turns yet, so a rule's time is the usage's.
+ */
+
+import type { AgentExited, TurnFinished, Usage } from "../protocol";
+import type { EntryKind, Shown } from "./transcript";
+import { tokenText } from "./usage";
+
+const TURN_END_LABELS: Readonly<Record<TurnFinished["reason"], string>> = {
+  completed: "done",
+  cancelled: "stopped",
+  max_steps: "out of steps",
+  error: "error",
+};
+
+const EXIT_LABELS: Readonly<Record<AgentExited["reason"], string>> = {
+  finished: "done",
+  killed: "stopped",
+  crashed: "crashed",
+};
+
+/** `seconds` as a turn's time reads: `42s`, `1m12s`, or `1h03m` from an hour. */
+export function durationText(seconds: number): string {
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor(whole / 60) % 60;
+  const secs = whole % 60;
+  const padded = (count: number) => String(count).padStart(2, "0");
+  if (hours > 0) {
+    return `${hours}h${padded(minutes)}m`;
+  }
+  return minutes > 0 ? `${minutes}m${padded(secs)}s` : `${secs}s`;
+}
+
+/** The tokens a turn read (`↑`, its input with what was cached and read) and wrote (`↓`). */
+export function usageText(usage: Usage): string {
+  const read =
+    (usage.input_tokens ?? 0) +
+    (usage.cache_creation_input_tokens ?? 0) +
+    (usage.cache_read_input_tokens ?? 0);
+  return `↑${tokenText(read)} ↓${tokenText(usage.output_tokens ?? 0)}`;
+}
+
+/** How long a turn took and its tokens, when it has `usage`; nothing otherwise. */
+function turnCost(usage: Usage | null): string[] {
+  return usage === null ? [] : [durationText((usage.duration_ms ?? 0) / 1000), usageText(usage)];
+}
+
+/** A rule reading `label`, headed by its `speaker` if any, then its `cost`; `error`'s own kind. */
+function rule(label: string, speaker: string | null, cost: string[], error: boolean): Shown {
+  const kind: EntryKind = error ? "error_rule" : "rule";
+  return [[speaker === null ? label : `${speaker} ${label}`, ...cost].join(" · "), kind];
+}
+
+/** The rule ending `event`'s turn, headed by its `speaker` if any, then what it cost. */
+export function turnRuleEntry(event: TurnFinished, speaker: string | null): Shown {
+  const label = TURN_END_LABELS[event.reason];
+  return rule(label, speaker, turnCost(event.usage ?? null), event.reason === "error");
+}
+
+/** The muted rule marking where the user reset the conversational `role`'s conversation. */
+export function resetEntry(role: string): Shown {
+  return [`${role} reset`, "rule"];
+}
+
+/** The rule an agent's exit draws, either replacing the rule of its last turn or added after. */
+export interface ExitRule {
+  readonly shown: Shown;
+  readonly replaces: boolean;
+}
+
+/**
+ * What `event`'s agent exiting does to the rules ending its run, so the run ends in one: with
+ * a rule `drawn` for its last turn, a `done` one turns `stopped` or `crashed` when the agent was
+ * killed or crashed, and is left as it is otherwise (none); with none, a rule of its own says
+ * how it exited, headed by its `speaker` if any.
+ */
+export function exitRule(
+  event: AgentExited,
+  drawn: TurnFinished | null,
+  speaker: string | null,
+): ExitRule | null {
+  const label = EXIT_LABELS[event.reason];
+  const crashed = event.reason === "crashed";
+  if (drawn === null) {
+    return { shown: rule(label, speaker, [], crashed), replaces: false };
+  }
+  if (event.reason === "finished" || drawn.reason !== "completed") {
+    return null;
+  }
+  return { shown: rule(label, speaker, turnCost(drawn.usage ?? null), crashed), replaces: true };
+}
+
+/** What a turn's output was, in order: a message, or the start of a tool call. */
+export type TurnStep = "message" | "tool";
+
+/**
+ * Which of a turn's messages are its final answer, by their place among its messages: those
+ * after its last tool call, given its `steps`. A turn that ends on a tool call has none.
+ */
+export function finalAnswer(steps: readonly TurnStep[]): number[] {
+  const trailing = steps.length - 1 - steps.lastIndexOf("tool");
+  const total = steps.filter((step) => step === "message").length;
+  return Array.from({ length: trailing }, (_, index) => total - trailing + index);
+}

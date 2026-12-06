@@ -1,0 +1,482 @@
+/** The conversation's log: replaced by each Snapshot's transcript, extended by live events. */
+
+import type { EventEnvelope, Snapshot } from "../protocol";
+import {
+  type Conversation,
+  conversationAfter,
+  conversationOf,
+  NO_CONVERSATION,
+} from "./conversation";
+
+type Payload = EventEnvelope["payload"];
+
+/** `payloads` in envelopes, as a Snapshot's transcript holds them. */
+function transcript(...payloads: object[]): EventEnvelope[] {
+  return payloads.map(
+    (payload, index) =>
+      ({ seq: index + 1, session: "s1", workspace: "w1", payload }) as unknown as EventEnvelope,
+  );
+}
+
+/** A Snapshot of session s1 whose transcript holds `payloads`, with `extra` fields. */
+function snapshot(payloads: object[], extra: object = {}): Snapshot {
+  return {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [],
+    tasks: [],
+    steps: [],
+    transcript: transcript(...payloads),
+    ...extra,
+  } as unknown as Snapshot;
+}
+
+/** `conversation` once each of `payloads` came live. */
+function live(conversation: Conversation, ...payloads: object[]): Conversation {
+  return payloads.reduce<Conversation>(
+    (shown, payload) => conversationAfter(shown, payload as Payload),
+    conversation,
+  );
+}
+
+/** The text and kind of each of `conversation`'s entries, and `dim` while it's thinking. */
+function texts(conversation: Conversation): string[] {
+  return conversation.entries.map(
+    (entry) => `${entry.kind}${entry.turn === null ? "" : " dim"}: ${entry.text}`,
+  );
+}
+
+const said = (text: string, agent: string | null = "agent-3", turn = "t1") => ({
+  type: "assistant_message",
+  agent_id: agent,
+  turn_id: turn,
+  text,
+});
+const called = (name: string, agent: string | null = "agent-3", call = "k1", turn = "t1") => ({
+  type: "tool_call_started",
+  agent_id: agent,
+  turn_id: turn,
+  call_id: call,
+  name,
+  arguments: {},
+});
+const finished = (agent: string | null = "agent-3", turn = "t1", extra: object = {}) => ({
+  type: "turn_finished",
+  agent_id: agent,
+  turn_id: turn,
+  reason: "completed",
+  ...extra,
+});
+
+test("a snapshot's transcript shows the user's prompt, then the reply, under fresh ids", () => {
+  const shown = conversationOf(
+    snapshot([
+      { type: "message_sent", agent: "planner", command_id: "c1", text: "Hi" },
+      said("Hello", null),
+    ]),
+  );
+
+  expect(texts(shown)).toEqual(["prompt: Hi", "assistant dim: Hello"]);
+  expect(shown.entries.map((entry) => entry.id)).toEqual([1, 2]);
+  expect(shown.entries.map((entry) => entry.speaker)).toEqual([null, null]);
+});
+
+test("a snapshot without a transcript, agents, tasks or steps shows nothing", () => {
+  const bare = { type: "snapshot", session: { id: "s1", name: "today" } } as unknown as Snapshot;
+
+  expect(conversationOf(bare)).toEqual(NO_CONVERSATION);
+});
+
+test("a turn's end brightens the messages after its last tool call, and draws its rule", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    { type: "turn_started", agent_id: "agent-3", turn_id: "t1" },
+    said("Looking"),
+    called("Read"),
+    said("Found it"),
+    said("Done"),
+    finished("agent-3", "t1", {
+      usage: { duration_ms: 72_000, input_tokens: 1200, output_tokens: 30 },
+    }),
+  );
+
+  expect(texts(shown)).toEqual([
+    "assistant dim: Looking",
+    "tool: agent-3: Read",
+    "assistant: Found it",
+    "assistant: Done",
+    "rule: agent-3 done · 1m12s · ↑1.2k ↓30",
+  ]);
+});
+
+test("a turn ending on a tool call brightens nothing, and one in error draws an error rule", () => {
+  const shown = live(NO_CONVERSATION, said("Trying"), called("Bash"), {
+    ...finished(),
+    reason: "error",
+  });
+
+  expect(texts(shown)).toEqual([
+    "assistant dim: Trying",
+    "tool: agent-3: Bash",
+    "error_rule: agent-3 error",
+  ]);
+});
+
+test("a turn's end brightens only its own agent's messages", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    said("Mine", null),
+    said("Theirs", "agent-4"),
+    finished(null),
+  );
+
+  expect(texts(shown)).toEqual(["assistant: Mine", "assistant dim: Theirs", "rule: done"]);
+});
+
+test("a finished call whose line is shown adds nothing; one whose start isn't shows its output", () => {
+  const output = (call: string, extra: object = {}) => ({
+    type: "tool_call_finished",
+    agent_id: "agent-3",
+    turn_id: "t1",
+    call_id: call,
+    output: "out",
+    ...extra,
+  });
+
+  const shown = live(
+    NO_CONVERSATION,
+    called("Read"),
+    output("k1"),
+    output("k1"),
+    output("k2", { is_error: true }),
+  );
+
+  expect(texts(shown)).toEqual([
+    "tool: agent-3: Read",
+    "tool: agent-3: out",
+    "error: agent-3: out",
+  ]);
+});
+
+test("a call of no agent's is a line, and its output, unshown, is nobody's", () => {
+  const started = {
+    type: "tool_call_started",
+    turn_id: "t1",
+    call_id: "k1",
+    name: "Grep",
+    arguments: {},
+  };
+  const output = (call: string) => ({
+    type: "tool_call_finished",
+    turn_id: "t1",
+    call_id: call,
+    output: "found",
+  });
+
+  const shown = live(NO_CONVERSATION, started, output("k1"), output("k2"));
+
+  expect(texts(shown)).toEqual(["tool: Grep", "tool: found"]);
+  expect(shown.entries.map((entry) => entry.agent)).toEqual([null, null]);
+});
+
+test("an agent killed after a turn that had no usage turns its rule stopped, without a cost", () => {
+  const exited = { type: "agent_exited", agent_id: "agent-3", reason: "killed" };
+
+  expect(texts(live(NO_CONVERSATION, finished(), exited))).toEqual(["rule: agent-3 stopped"]);
+});
+
+test("a request to orbit is a line, and a reply to none shown an entry of its own", () => {
+  const request = {
+    type: "agent_request",
+    agent_id: "agent-3",
+    request_id: "r1",
+    tool: "complete_task",
+    arguments: {},
+  };
+  const reply = (id: string, extra: object = {}) => ({
+    type: "agent_reply",
+    agent_id: "agent-3",
+    request_id: id,
+    text: "ok",
+    ...extra,
+  });
+
+  const shown = live(NO_CONVERSATION, request, reply("r1"), reply("r9", { is_error: true }));
+
+  expect(texts(shown)).toEqual([
+    "request: agent-3 → orbit complete_task",
+    "error: orbit → agent-3: ok",
+  ]);
+});
+
+test("a turn's end ends its tool calls, so their late output shows on its own", () => {
+  const output = {
+    type: "tool_call_finished",
+    agent_id: "agent-3",
+    turn_id: "t1",
+    call_id: "k1",
+    output: "late",
+  };
+
+  const shown = live(NO_CONVERSATION, called("Read"), finished(), output);
+
+  expect(texts(shown).at(-1)).toBe("tool: agent-3: late");
+});
+
+test("an agent's start ends an earlier run's calls, and names its role", () => {
+  const reply = { type: "agent_reply", agent_id: "agent-3", request_id: "r1", text: "ok" };
+  const request = { ...reply, type: "agent_request", tool: "get_task", arguments: {} };
+  const started = { type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "t1" };
+
+  const shown = live(NO_CONVERSATION, request, started, reply);
+
+  expect(texts(shown)).toEqual([
+    "request: agent-3 → orbit get_task",
+    "agent: ▶ agent-3 (coder) started",
+    "agent: orbit → agent-3: ok",
+  ]);
+  expect(shown.roles).toEqual({ "agent-3": "coder" });
+});
+
+test("the planner's agent speaks as nobody, other agents as themselves", () => {
+  const started = { type: "agent_started", agent_id: "agent-1", role: "planner", task_id: "t" };
+  const shown = conversationOf(
+    snapshot([said("Plan", "agent-1"), said("Code", "agent-2")], {
+      agents: [{ agent_id: "agent-1", role: "planner", task_id: "t" }],
+    }),
+  );
+
+  expect(shown.entries.map((entry) => entry.speaker)).toEqual([null, "agent-2"]);
+  expect(live(NO_CONVERSATION, started, said("Plan", "agent-1")).entries[1]?.speaker).toBeNull();
+});
+
+test("a stopped agent brightens the answers of the turns it left open, and ends in one rule", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    called("Read"),
+    said("Half done"),
+    said("Other", "agent-3", "t2"),
+    said("Still going", "agent-4"),
+    {
+      type: "agent_exited",
+      agent_id: "agent-3",
+      reason: "killed",
+    },
+  );
+
+  expect(texts(shown)).toEqual([
+    "tool: agent-3: Read",
+    "assistant: Half done",
+    "assistant: Other",
+    "assistant dim: Still going",
+    "rule: agent-3 stopped",
+  ]);
+  expect(Object.keys(shown.turns)).toEqual([JSON.stringify(["agent-4", "t1"])]);
+});
+
+test("an agent killed after its turn finished turns that turn's rule stopped", () => {
+  const exited = { type: "agent_exited", agent_id: "agent-3", reason: "killed" };
+  const usage = { usage: { duration_ms: 3_000 } };
+
+  const shown = live(NO_CONVERSATION, said("Done"), finished("agent-3", "t1", usage), exited);
+
+  expect(texts(shown)).toEqual(["assistant: Done", "rule: agent-3 stopped · 3s · ↑0 ↓0"]);
+});
+
+test("an agent finishing, or after a turn that didn't complete, leaves the rule as it is", () => {
+  const exited = (reason: string) => ({ type: "agent_exited", agent_id: "agent-3", reason });
+  const stopped = { ...finished(), reason: "cancelled" };
+
+  expect(texts(live(NO_CONVERSATION, finished(), exited("finished"))).at(-1)).toBe(
+    "rule: agent-3 done",
+  );
+  expect(texts(live(NO_CONVERSATION, stopped, exited("crashed"))).at(-1)).toBe(
+    "rule: agent-3 stopped",
+  );
+});
+
+test("a turn starting after a finished one leaves the agent's exit a rule of its own", () => {
+  const started = { type: "turn_started", agent_id: "agent-3", turn_id: "t2" };
+  const exited = { type: "agent_exited", agent_id: "agent-3", reason: "crashed" };
+
+  const shown = live(NO_CONVERSATION, finished(), started, exited);
+
+  expect(texts(shown)).toEqual(["rule: agent-3 done", "error_rule: agent-3 crashed"]);
+});
+
+test("a turn of no agent's starting changes nothing", () => {
+  const started = { type: "turn_started", agent_id: null, turn_id: "t1" };
+
+  expect(live(NO_CONVERSATION, started)).toEqual(NO_CONVERSATION);
+});
+
+test("errors, notes and resets show as entries of their own kinds", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    { type: "error_occurred", agent_id: "agent-3", code: "agent_failed", message: "Boom" },
+    { type: "error_occurred", code: "internal", message: "Unread" },
+    { type: "progress_noted", agent_id: "agent-3", task_id: "t1", note: "tests" },
+    { type: "task_gave_up", agent_id: "agent-3", task_id: "t1", reason: "stuck" },
+    { type: "notice", message: "Heads up" },
+    { type: "log_gap", first_seq: 4, last_seq: 9 },
+    { type: "startup_checked", passed: true },
+    { type: "conversation_reset", agent: "planner" },
+  );
+
+  expect(texts(shown)).toEqual([
+    "error: agent-3: Boom",
+    "error: Unread",
+    "agent: agent-3: tests",
+    "error: 🏳 agent-3 gave up: stuck",
+    "verify: 📌 Heads up",
+    "error: ⚠ Events 4–9 weren't saved",
+    "verify: ✅ Startup check passed",
+    "rule: planner reset",
+  ]);
+});
+
+test("a failed startup check quotes the end of its output and the draft task added", () => {
+  const output = Array.from({ length: 25 }, (_, index) => `line ${index + 1}`).join("\n");
+
+  const [entry] = live(NO_CONVERSATION, {
+    type: "startup_checked",
+    passed: false,
+    step: "Lint",
+    output,
+  }).entries;
+
+  expect(entry?.kind).toBe("error");
+  expect(entry?.text.split("\n").slice(0, 3)).toEqual([
+    "❌ Startup check failed: Lint",
+    "",
+    "line 6",
+  ]);
+  expect(entry?.text).toContain("line 25\n\n📝 Added a draft task: Fix failing check: Lint.");
+});
+
+test("a failed startup check without its step or output still says it failed", () => {
+  const [entry] = live(NO_CONVERSATION, { type: "startup_checked", passed: false }).entries;
+
+  expect(entry?.text.startsWith("❌ Startup check failed: \n\n\n\n📝")).toBe(true);
+});
+
+const TASKS = [
+  { id: "a", task: { prompt: "Add login" } },
+  { id: "b", task: { prompt: "Fix login" }, fixes: "a" },
+  { id: "c", task: { prompt: "Fix the fix" }, fixes: "b" },
+  { id: "d", task: { prompt: "Orphan fix" }, fixes: "gone" },
+];
+
+test("a task's notes name it by its number and its steps by name", () => {
+  const shown = conversationOf(
+    snapshot(
+      [
+        { type: "task_started", task_id: "c" },
+        { type: "task_started", task_id: "d" },
+        { type: "task_started", task_id: "x" },
+        { type: "verification_started", task_id: "c", step: 0 },
+        { type: "verification_finished", task_id: "c", step: 0, passed: true },
+        { type: "verification_finished", task_id: "c", step: 1, passed: false },
+        { type: "verification_skipped", task_id: "c", reason: "no_changes" },
+        { type: "task_merged", task_id: "c", result: "merged" },
+        { type: "task_merged", task_id: "c", result: "conflict", detail: "README.md" },
+        { type: "task_merged", task_id: "c", result: "blocked" },
+      ],
+      { tasks: TASKS, steps: [{ name: "Lint" }] },
+    ),
+  );
+
+  expect(texts(shown)).toEqual([
+    "user: Task 1.2: Fix the fix",
+    "user: Task 2: Orphan fix",
+    "user: Task x",
+    "verify: 🔍 Verifying: Lint…",
+    "verify: ✅ Verification passed: Lint",
+    "error: ❌ Verification failed: step 2",
+    "verify: ⏩ Verification skipped: no files changed",
+    "verify: ⇢ Merged into the base branch.",
+    "verify: ⚠ Not merged (conflict): README.md",
+    "verify: ⚠ Not merged (blocked): ",
+  ]);
+});
+
+test("live changes to the tasks and steps rename later notes, but the log's leave them be", () => {
+  const renamed = { id: "a", task: { prompt: "Add logout" } };
+  const logged = conversationOf(
+    snapshot(
+      [
+        { type: "tasks_changed", tasks: [] },
+        { type: "task_started", task_id: "a" },
+      ],
+      {
+        tasks: TASKS,
+      },
+    ),
+  );
+
+  const shown = live(
+    logged,
+    { type: "task_changed", task: renamed },
+    { type: "verification_changed", steps: [{ name: "Types" }] },
+    { type: "task_started", task_id: "a" },
+    { type: "verification_started", task_id: "a", step: 0 },
+    { type: "tasks_changed", tasks: [] },
+    { type: "task_started", task_id: "a" },
+  );
+
+  expect(texts(shown)).toEqual([
+    "user: Task 1: Add login",
+    "user: Task 1: Add logout",
+    "verify: 🔍 Verifying: Types…",
+    "user: Task a",
+  ]);
+});
+
+test("a consultation's entry follows its place in line, and its answer comes after", () => {
+  const asked = (position: number) => ({
+    type: "consultation_asked",
+    consultation: 7,
+    asker: "planner",
+    consultant: "architect",
+    title: "Which store?",
+    position,
+  });
+  const answered = {
+    type: "consultation_answered",
+    consultation: 7,
+    asker: "planner",
+    consultant: "architect",
+    title: "Which store?",
+    reply: "one\ntwo\nthree\nfour",
+  };
+
+  const shown = live(NO_CONVERSATION, asked(2), said("Meanwhile"), asked(1), answered, asked(3));
+
+  expect(texts(shown)).toEqual([
+    "agent: → Asked architect: Which store?",
+    "assistant dim: Meanwhile",
+    "agent: ↩ Architect's reply to 'Which store?' · 4 lines\none\ntwo\nthree",
+    "agent: → Asked architect: Which store? (3rd in line)",
+  ]);
+});
+
+test("an interrupted consultation says why, and one without a title still shows", () => {
+  const shown = live(NO_CONVERSATION, {
+    type: "consultation_answered",
+    consultation: 1,
+    asker: "planner",
+    consultant: "architect",
+    reply: "",
+    interrupted: "stopped",
+  });
+
+  expect(texts(shown)).toEqual(["agent: ↩ Architect's consultation '' was interrupted: stopped"]);
+});
+
+test("an event the conversation doesn't show leaves it the very same", () => {
+  const shown = live(NO_CONVERSATION, said("Hi"));
+
+  expect(conversationAfter(shown, { type: "reasoning_message", turn_id: "t1", text: "hm" })).toBe(
+    shown,
+  );
+});

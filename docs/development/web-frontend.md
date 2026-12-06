@@ -17,10 +17,12 @@ The web app, which [`orbit web`](../serving/orbit-web.md) serves and relays to a
 lives in `web/`, with its own `package.json` and `package-lock.json`. It is TypeScript in strict
 mode (`noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` too), React 19 bundled by Vite,
 tested by Vitest with Testing Library under jsdom, and linted and formatted by Biome (2-space
-indent, lines of at most 100, cognitive complexity at most 6). Every dependency is pinned exactly.
-For now it connects to the control plane, lists the served workspaces, and attaches to one picked
-in the workspace picker (see [Connecting the web app](../web/connection.md) and
-[The web app's workspace picker](../web/pickers.md)).
+indent, lines of at most 100, cognitive complexity at most 6). Messages render as markdown with
+react-markdown, remark-gfm and rehype-highlight. Every dependency is pinned exactly.
+For now it connects to the control plane, lists the served workspaces, attaches to one picked
+in the workspace picker, and shows the session's conversation (see
+[Connecting the web app](../web/connection.md), [The web app's workspace picker](../web/pickers.md)
+and [The web app's conversation](../web/conversation.md)).
 
 ## Where the code types live
 

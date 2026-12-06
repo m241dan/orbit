@@ -17,6 +17,12 @@ import {
 } from "../view/sessions";
 import { withState } from "../view/workspaces";
 import {
+  type Conversation,
+  conversationAfter,
+  conversationOf,
+  NO_CONVERSATION,
+} from "./conversation";
+import {
   isAwaiting,
   NOWHERE,
   type Place,
@@ -90,6 +96,8 @@ export interface AppState {
   /** The agents running, as `AgentsChanged` last listed them. */
   readonly agents: readonly AgentRef[];
   readonly place: Place;
+  /** The conversation of the session viewed, as its `Snapshot` and live events show it. */
+  readonly conversation: Conversation;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -158,6 +166,7 @@ export const INITIAL_STATE: AppState = {
   workspaces: [],
   agents: [],
   place: NOWHERE,
+  conversation: NO_CONVERSATION,
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -219,13 +228,30 @@ const RECEIVERS: Receivers = {
 
 /**
  * `state` once the control plane sent `envelope`, the session picker's highlight kept on its
- * session as its rows change.
+ * session as its rows change; an event the app doesn't act on goes to the conversation.
  */
 function receive(state: AppState, envelope: EventEnvelope): AppState {
   const take = RECEIVERS[envelope.payload.type] as
     | ((state: AppState, payload: Payload, envelope: EventEnvelope) => AppState)
     | undefined;
-  return take === undefined ? state : relisted(state, take(state, envelope.payload, envelope));
+  return take === undefined
+    ? followed(state, envelope)
+    : relisted(state, take(state, envelope.payload, envelope));
+}
+
+/**
+ * `state` with its conversation following `envelope`, if it's an event of the session viewed,
+ * on the workspace the app is on; the very same otherwise, or when the conversation doesn't
+ * show it.
+ */
+function followed(state: AppState, envelope: EventEnvelope): AppState {
+  const { workspace, session } = state.place;
+  const ours = session !== null && envelope.session === session;
+  if (!ours || envelope.workspace !== workspace) {
+    return state;
+  }
+  const conversation = conversationAfter(state.conversation, envelope.payload);
+  return conversation === state.conversation ? state : { ...state, conversation };
 }
 
 /**
@@ -333,14 +359,16 @@ function keptWithin<Shown extends Picker | SessionsPicker>(picker: Shown, rows: 
 
 /**
  * `state` once `snapshot` comes, for `workspace` if its envelope names one: viewing its session,
- * with the pickers closed once the snapshot answers the `Attach` or `NewSession` it sent.
+ * its conversation showing the snapshot's transcript, with the pickers closed once the snapshot
+ * answers the `Attach` or `NewSession` it sent.
  */
 function viewing(state: AppState, snapshot: Snapshot, workspace: string | null): AppState {
   const place = placeViewing(state.place, snapshot, workspace);
+  const conversation = conversationOf(snapshot);
   if (!isAwaiting(state.place)) {
-    return { ...state, place };
+    return { ...state, place, conversation };
   }
-  return { ...state, place, picker: CLOSED, sessions: SESSIONS_CLOSED };
+  return { ...state, place, conversation, picker: CLOSED, sessions: SESSIONS_CLOSED };
 }
 
 /** `state` with the workspace picker open, if it isn't, in place of the session picker. */

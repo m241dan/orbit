@@ -179,7 +179,7 @@ function listedRow(row: PickerRow): SessionRow {
 
 /**
  * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
- * then the workspaces served until it's on one, then the conversation.
+ * then the workspaces served until it's on one, then the conversation of the session it views.
  */
 function Window({ state }: { readonly state: AppState }) {
   if (state.serverVersion === null) {
@@ -190,7 +190,13 @@ function Window({ state }: { readonly state: AppState }) {
     return <WorkspaceList workspaces={workspaces} />;
   }
   const readOnly = isReadOnly(sessionsOf(workspaces, place.workspace), place.session);
-  return <Conversation name={viewedName(place, workspaces)} readOnly={readOnly} />;
+  return (
+    <Conversation
+      name={viewedName(place, workspaces)}
+      readOnly={readOnly}
+      entries={state.conversation.entries}
+    />
+  );
 }
 
 /**

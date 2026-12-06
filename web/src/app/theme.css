@@ -4,6 +4,10 @@
   --foreground: #d8dee9;
   --muted: #8a93a6;
   --accent: #7aa2f7;
+  --warning: #e0af68;
+  --error: #f7768e;
+  --band: rgb(216 222 233 / 5%);
+  --code-background: #1a1b26;
 }
 
 html,
@@ -142,10 +146,200 @@ button:focus {
 
 .conversation {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   border: 1px solid var(--muted);
   padding: 0 1rem;
 }
 
 .conversation h2 {
   font-size: 1rem;
+}
+
+/* The conversation's entries: one timeline, coloured by kind as the TUI's dark theme does. */
+.entries {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.entry {
+  min-width: 0;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.entry .plain {
+  white-space: pre-wrap;
+}
+
+.entry-user {
+  color: var(--accent);
+  font-weight: bold;
+}
+
+.entry-prompt {
+  background: var(--band);
+}
+
+.entry-tool,
+.entry-rule,
+.entry.thinking,
+.speaker {
+  color: var(--muted);
+}
+
+.entry-verify {
+  color: var(--warning);
+}
+
+.entry-agent,
+.entry-request {
+  color: var(--accent);
+}
+
+.entry-error,
+.entry-error_rule {
+  color: var(--error);
+}
+
+.rule {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.rule::before,
+.rule::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid currentcolor;
+}
+
+.prompt {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.prompt .markdown {
+  flex: 1;
+  min-width: 0;
+}
+
+.prompt button {
+  padding: 0;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  font-size: 1rem;
+  font-weight: bold;
+  text-align: left;
+}
+
+.markdown h1 {
+  text-decoration: underline;
+}
+
+.markdown a {
+  color: var(--accent);
+}
+
+/* Wide tables and long code lines scroll inside their entry rather than widening it. */
+.markdown pre,
+.markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown pre {
+  overflow-wrap: normal;
+  padding: 0.5rem;
+  background: var(--code-background);
+}
+
+.markdown th,
+.markdown td {
+  padding: 0 0.5rem;
+  border: 1px solid var(--muted);
+}
+
+/* A highlight.js theme for code in messages, in the dark theme's colours. */
+.hljs {
+  color: var(--foreground);
+  background: var(--code-background);
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: #565f89;
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-doctag {
+  color: #bb9af7;
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: #9ece6a;
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol {
+  color: #ff9e64;
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-function {
+  color: var(--accent);
+}
+
+.hljs-type,
+.hljs-class,
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable {
+  color: #7dcfff;
+}
+
+.hljs-meta,
+.hljs-deletion {
+  color: var(--error);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: bold;
 }

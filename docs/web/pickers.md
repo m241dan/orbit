@@ -96,7 +96,8 @@ session closes the picker and sends what the TUI sends for it:
 The `Snapshot` answering an `Attach` puts the app on that workspace and session, closing the
 pickers, and replaces the list of workspaces with the conversation window's frame, titled
 `Conversation — <session name>`, the name cut to 30 characters, with `· read-only` after it while
-the session viewed isn't the workspace's active one (empty below the title for now).
+the session viewed isn't the workspace's active one, with the session's conversation below the
+title (see [The web app's conversation](conversation.md)).
 
 `New session` shows a box for its name, focused, with a `Start` button: `enter` or `Start`
 starts the session with `NewSession(name)`, named for the date and time when the box is empty
