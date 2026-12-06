@@ -99,6 +99,7 @@ from orbit.protocol.batches import (
     StageSpec,
     classify_entry,
     drop_batch,
+    find_batch,
     put_batch,
 )
 from orbit.tracing import AttributeKey, Attributes, SpanHandle, SpanName, Telemetry, no_span
@@ -169,7 +170,7 @@ class Batches:
         :class:`StoreFailed` when the store can't read or keep it, keeping it unchanged."""
         async with self._changing:
             kept = await self.list_batches()
-            batch = next((each for each in kept if each.name == name), None)
+            batch = find_batch(kept, name)
             changed = batch if batch is None else change(batch)
             if changed != batch and changed is not None:
                 await self._keep(changed)

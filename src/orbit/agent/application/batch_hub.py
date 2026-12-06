@@ -43,7 +43,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
-from orbit.protocol.batches import BatchSummary
+from orbit.protocol.batches import BatchSummary, find_batch
 
 
 @dataclass(frozen=True)
@@ -378,7 +378,7 @@ class Hub:
     async def _find(self, name: str) -> BatchSummary | None:
         """The batch ``name``, if it's kept."""
         batches = await self._batches.list_batches()
-        return next((batch for batch in batches if batch.name == name), None)
+        return find_batch(batches, name)
 
 
 def _is_open(event: Event) -> TypeGuard[SessionStateChanged]:

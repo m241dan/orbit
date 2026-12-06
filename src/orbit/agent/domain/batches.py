@@ -51,6 +51,7 @@ from orbit.protocol.batches import (
     RepoState,
     StageSpec,
     classify_entry,
+    find_batch,
     find_spec_problems,
     name_batch_session,
 )
@@ -734,7 +735,7 @@ def find_batch_named(batches: Sequence[BatchSummary], name: str) -> BatchSummary
 
     Raises :class:`Refused`, coded ``unknown``, when there's none.
     """
-    batch = next((batch for batch in batches if batch.name == name), None)
+    batch = find_batch(batches, name)
     if batch is None:
         raise Refused(UNKNOWN, f"No batch named {name}.")
     return batch
