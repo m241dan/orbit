@@ -16,7 +16,7 @@ import {
 
 const ATTACH = { type: "attach" as const, workspace: "w2", session: "s2" };
 
-function snapshotOf(id: string, name: string): Snapshot {
+function makeSnapshot(id: string, name: string): Snapshot {
   return { session: { id, name } } as Snapshot;
 }
 
@@ -26,7 +26,7 @@ const SERVED = [
 ];
 
 test("a snapshot answering the Attach sent puts the app on its workspace and session", () => {
-  const place = viewPlace(placeAttaching(NOWHERE, ATTACH), snapshotOf("s2", "two"), null);
+  const place = viewPlace(placeAttaching(NOWHERE, ATTACH), makeSnapshot("s2", "two"), null);
 
   expect(place).toEqual({
     workspace: "w2",
@@ -38,7 +38,7 @@ test("a snapshot answering the Attach sent puts the app on its workspace and ses
 });
 
 test("a snapshot's envelope's workspace comes before the Attach's", () => {
-  const place = viewPlace(placeAttaching(NOWHERE, ATTACH), snapshotOf("s2", "two"), "w9");
+  const place = viewPlace(placeAttaching(NOWHERE, ATTACH), makeSnapshot("s2", "two"), "w9");
 
   expect(place.workspace).toBe("w9");
 });
@@ -46,7 +46,7 @@ test("a snapshot's envelope's workspace comes before the Attach's", () => {
 test("a snapshot with nothing sent keeps the workspace the app is on", () => {
   const on = { ...NOWHERE, workspace: "w1", session: "s1" };
 
-  expect(viewPlace(on, snapshotOf("s3", "three"), null).workspace).toBe("w1");
+  expect(viewPlace(on, makeSnapshot("s3", "three"), null).workspace).toBe("w1");
 });
 
 test("a refused Attach leaves the app where it was", () => {
@@ -54,7 +54,7 @@ test("a refused Attach leaves the app where it was", () => {
 });
 
 test("a snapshot answering the NewSession sent puts the app on its workspace, awaiting nothing", () => {
-  const place = viewPlace(placeStarting(NOWHERE, "w2"), snapshotOf("s9", "new"), null);
+  const place = viewPlace(placeStarting(NOWHERE, "w2"), makeSnapshot("s9", "new"), null);
 
   expect(place).toMatchObject({ workspace: "w2", session: "s9", starting: null });
 });

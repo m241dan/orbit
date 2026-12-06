@@ -1,17 +1,17 @@
 /** The working row's state and lines: who runs, which calls, and how each line reads. */
 
 import type { AgentRequest, Snapshot, ToolCallStarted } from "../protocol";
-import { toolCallStarted } from "./toolCalls";
+import { startToolCall } from "./toolCalls";
 import { turnKey } from "./turns";
 import {
   elapsedClock,
+  listWorking,
   midTurnAgents,
   type StartedCall,
   type WorkingAgent,
   workingLabel,
   workingLine,
   workingLineCount,
-  workingOf,
   workingRow,
 } from "./working";
 
@@ -45,7 +45,7 @@ function calling(
       };
   return {
     agent,
-    call: toolCallStarted(event as ToolCallStarted | AgentRequest),
+    call: startToolCall(event as ToolCallStarted | AgentRequest),
     since: seconds * 1000,
   };
 }
@@ -68,12 +68,12 @@ function lineText(running: WorkingAgent, label: string, seconds: number): string
 }
 
 test("nobody runs without a running turn", () => {
-  expect(workingOf({}, [calling("agent-2", "c1", 0)])).toEqual([]);
+  expect(listWorking({}, [calling("agent-2", "c1", 0)])).toEqual([]);
   expect(workingRow([], ROLES, 0)).toEqual({ lines: [], more: null });
 });
 
 test("each agent with a running turn runs, timed from its latest, oldest first", () => {
-  const working = workingOf(
+  const working = listWorking(
     started(["agent-2", "t1", 0], ["agent-3", "t1", 1], ["agent-2", "t2", 2], [null, "t1", 3]),
     [],
   );
@@ -86,7 +86,7 @@ test("each agent with a running turn runs, timed from its latest, oldest first",
 });
 
 test("an agent's running tool calls show in the order they started, but not its requests", () => {
-  const working = workingOf(started(["agent-2", "t1", 0]), [
+  const working = listWorking(started(["agent-2", "t1", 0]), [
     calling("agent-2", "c1", 1),
     calling("agent-3", "c2", 2),
     calling("agent-2", "r1", 3, true),
@@ -138,7 +138,7 @@ test("a line shows the latest call and its time, counting the others running", (
 });
 
 test("the row follows turns' starts, stopping at three then summing up the rest", () => {
-  const working = workingOf(
+  const working = listWorking(
     started(...[4, 5, 6, 7].map((n) => [`agent-${n}`, "t", n] as const)),
     [],
   );
@@ -155,13 +155,13 @@ test("the row follows turns' starts, stopping at three then summing up the rest"
 test("the row's line count follows who runs, not their calls, with a line for the rest", () => {
   const counts = [0, 1, 3, 4, 5].map((agents) =>
     workingLineCount(
-      workingOf(
+      listWorking(
         started(...Array.from({ length: agents }, (_, n) => [`a${n}`, "t", 0] as const)),
         [],
       ),
     ),
   );
-  const busy = workingOf(started(["agent-2", "t", 0]), [
+  const busy = listWorking(started(["agent-2", "t", 0]), [
     calling("agent-2", "c1", 1),
     calling("agent-2", "c2", 2),
   ]);
@@ -171,7 +171,10 @@ test("the row's line count follows who runs, not their calls, with a line for th
 });
 
 test("the row shows every running agent, the planner among them", () => {
-  const working = workingOf(started(["agent-1", "t", 0], ["agent-2", "t", 0], [null, "t", 0]), []);
+  const working = listWorking(
+    started(["agent-1", "t", 0], ["agent-2", "t", 0], [null, "t", 0]),
+    [],
+  );
 
   expect(workingRow(working, ROLES, 0).lines.map((line) => line.head)).toEqual([
     "planner · ",

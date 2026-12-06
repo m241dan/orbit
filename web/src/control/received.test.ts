@@ -15,7 +15,7 @@ const REFUSED: CommandRefused = {
 };
 
 /** An envelope at `seq` carrying `payload`. */
-function envelopeOf(payload: EventEnvelope["payload"], seq = 1): EventEnvelope {
+function wrapEnvelope(payload: EventEnvelope["payload"], seq = 1): EventEnvelope {
   return { seq, payload };
 }
 
@@ -38,7 +38,7 @@ test.each<[string, CommandAccepted | CommandRefused]>([
   ["an acceptance", ACCEPTED],
   ["a refusal", REFUSED],
 ])("%s reaches the desk before the state", (_, outcome) => {
-  const envelope = envelopeOf(outcome);
+  const envelope = wrapEnvelope(outcome);
 
   const { told, at } = receive(envelope);
 
@@ -49,7 +49,7 @@ test.each<[string, CommandAccepted | CommandRefused]>([
 });
 
 test("an event that's no outcome reaches only the state, timed by the clock", () => {
-  const envelope = envelopeOf({ type: "turn_started", turn_id: "t1" }, 7);
+  const envelope = wrapEnvelope({ type: "turn_started", turn_id: "t1" }, 7);
 
   const { told, at } = receive(envelope);
 

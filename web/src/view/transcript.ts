@@ -94,7 +94,7 @@ export function collapsedLabel(text: string): string {
  * Who `agent`'s entries are spoken by, its role being `roles`' if it names one: the agent, but
  * none for the planner's agent, the user's prompts to the planner, and entries of no agent.
  */
-export function speakerOf(
+export function nameSpeaker(
   agent: string | null,
   roles: Readonly<Record<string, string>>,
 ): string | null {
@@ -201,7 +201,7 @@ const REPLY_LINES_SHOWN = 3;
  * The first line of the message a consultation asked, `title`; the generated types leave the
  * field out, as their generator drops properties named so.
  */
-export function titleOf(event: ConsultationAsked | ConsultationAnswered): string {
+export function titleConsultation(event: ConsultationAsked | ConsultationAnswered): string {
   const { title } = event as { readonly title?: unknown };
   return typeof title === "string" ? title : "";
 }
@@ -221,7 +221,7 @@ export function askedEntry(consultant: string, title: string, position: number):
  */
 export function answeredEntry(event: ConsultationAnswered): Shown {
   const who = event.consultant.slice(0, 1).toUpperCase() + event.consultant.slice(1);
-  const title = titleOf(event);
+  const title = titleConsultation(event);
   const interrupted = event.interrupted ?? null;
   if (interrupted !== null) {
     return [`↩ ${who}'s consultation '${title}' was interrupted: ${interrupted}`, "agent"];

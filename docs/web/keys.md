@@ -99,10 +99,10 @@ lists keys by (`worksWhileTyping` in `web/src/view/footer.ts`). A key a binding 
 the browser. A key an input method is composing with, such as the `enter` that confirms a
 Japanese, Chinese or Korean conversion, runs no binding and is left to the input method.
 
-Which keys are live, and in what order, is `keyLayers` in `web/src/control/key-layers.ts`: none
+Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
 off the live page or while a modal asks about the link; with the session picker open, only its
 keys, then the app's; otherwise the workspace picker's, the detail pane's, the conversation's, the
-prompt's, the tabs', moving between windows, then the app's. Naming a key (`keyName`), whether
+prompt's, the tabs', moving between windows, then the app's. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them
 on the page's `keydown`.

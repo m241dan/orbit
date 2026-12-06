@@ -22,7 +22,7 @@ export interface SessionsShown extends SessionRows {
 }
 
 /** What the session picker of `state` shows; none while it's closed. */
-export function showSessions(state: AppState): SessionsShown | null {
+export function findShownSessions(state: AppState): SessionsShown | null {
   const picker = state.sessions;
   if (picker.kind === "closed") {
     return null;

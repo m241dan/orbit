@@ -28,7 +28,7 @@ export function promptAccepted(prompt: PromptState, text: string): PromptState {
  * in `lanes`, by role: a message sent to one of them has it answer in its lane, and a lane
  * that's free has no one answering there.
  */
-export function answeringAfter(
+export function stepAnswering(
   answering: Readonly<Record<string, string>>,
   payload: EventEnvelope["payload"],
   lanes: Readonly<Record<string, string>>,

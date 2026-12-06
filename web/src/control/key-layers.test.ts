@@ -4,8 +4,8 @@ import type { LinkState } from "../link/state";
 import { type AppState, INITIAL_STATE } from "../state/app";
 import { NOWHERE } from "../state/place";
 import type { Binding } from "./bindings";
-import { type KeyControllers, keyLayers } from "./key-layers";
-import { windowKeys } from "./window-keys";
+import { type KeyControllers, listKeyLayers } from "./key-layers";
+import { bindWindowKeys } from "./window-keys";
 
 const URL = "wss://cp/";
 
@@ -42,7 +42,7 @@ const CONTROLLERS: KeyControllers = {
 
 /** The keys each layer live in `state` binds, in order. */
 function keysIn(state: AppState): string[][] {
-  return keyLayers(state, () => {}, CONTROLLERS).map((layer) => layer.map(({ key }) => key));
+  return listKeyLayers(state, () => {}, CONTROLLERS).map((layer) => layer.map(({ key }) => key));
 }
 
 test("without the session picker, the workspaces' keys come first and the app's last", () => {
@@ -52,7 +52,7 @@ test("without the session picker, the workspaces' keys come first and the app's 
     ["browsing"],
     ["prompt"],
     ["tab", "shift+tab", "alt+t", "t"],
-    windowKeys(VIEWING, () => {}).map(({ key }) => key),
+    bindWindowKeys(VIEWING, () => {}).map(({ key }) => key),
     ["alt+w", "ctrl+p"],
   ]);
 });

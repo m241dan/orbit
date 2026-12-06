@@ -167,6 +167,71 @@ def test_fixed_sleeps_are_found_however_they_are_written() -> None:
     assert _unexplained_fixed_sleeps(source) == [3, 4, 5]
 
 
+WEB = TESTS.parent / "web"
+WEB_SOURCES = ("src", "bench")
+"""The web app's directories whose functions are held to verb names; its browser tests'
+helpers, in ``e2e/`` and ``e2e-stack/``, stay out."""
+WEB_SUFFIXES = (".ts", ".tsx", ".js", ".mjs")
+NOUN_NAME_REASON = "// name kept:"
+"""What a line declaring a function with a noun or past-tense name must carry, followed by why
+the name stays."""
+NOUN_NAME = re.compile(
+    r"(?:\bfunction\s+|\bconst\s+)(\w+(?:Of|After|Started|Finished|Exited))"
+    r"(?:\s*[<(]|\s*=\s*(?:async\s*)?[(<])"
+)
+
+
+def _unexplained_noun_names(source: str) -> list[int]:
+    """The lines of the TypeScript or JavaScript ``source`` that declare a function named as a
+    noun (``…Of``) or an event in the past tense (``…After``, ``…Started``), without saying
+    why."""
+    return [
+        number
+        for number, line in enumerate(source.splitlines(), start=1)
+        if NOUN_NAME.search(line) and NOUN_NAME_REASON not in line
+    ]
+
+
+def _web_sources() -> list[Path]:
+    """The web app's source files whose functions are held to verb names."""
+    return sorted(
+        path
+        for directory in WEB_SOURCES
+        for path in (WEB / directory).rglob("*")
+        if path.suffix in WEB_SUFFIXES
+    )
+
+
+def test_no_web_function_is_named_as_a_noun_or_a_past_event_without_saying_why() -> None:
+    named = [
+        f"{path.relative_to(WEB)}:{line}"
+        for path in _web_sources()
+        for line in _unexplained_noun_names(path.read_text())
+    ]
+    assert not named, (
+        f"{', '.join(named)} name a function as a noun or a past event; name it with a verb "
+        f"saying what it returns or does, or say why with {NOUN_NAME_REASON!r}"
+    )
+
+
+def test_web_noun_names_are_found_however_the_function_is_declared() -> None:
+    source = (
+        "function payloadOf(object: object): Payload {\n"
+        "export function conversationAfter(\n"
+        "function notOf<Value>(record: Record<string, Value>) {\n"
+        "const toolCallStarted = (event: Event) => call;\n"
+        "export const agentExited = async (id: string) => {};\n"
+        "const startedAfter = <T,>(value: T) => value;\n"
+        "function payloadOf(object: object) { // name kept: matches the wire's word\n"
+        "function asPayload(object: object): Payload {\n"
+        'const tabCycled = { kind: "tabCycled" };\n'
+        "const lastOf = items.at(-1);\n"
+        'type ToolCallStarted = { kind: "tool_call_started" };\n'
+        'dispatch({ kind: "turnStarted" });\n'
+    )
+    assert _unexplained_noun_names(source) == [1, 2, 3, 4, 5, 6]
+
+
 def test_tracing_imports_no_orbit_package() -> None:
     forbidden: list[str] = _contract(TRACING_CONTRACT)["forbidden_modules"]
     modules = pkgutil.iter_modules(orbit.__path__, prefix="orbit.")

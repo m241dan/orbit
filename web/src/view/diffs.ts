@@ -16,7 +16,7 @@ export type Change = readonly [added: number, removed: number];
 type Block = readonly [oldStart: number, newStart: number, size: number];
 
 /** The places each of `lines` is at, by line, in order. */
-function placesOf(lines: readonly string[]): ReadonlyMap<string, readonly number[]> {
+function indexPlaces(lines: readonly string[]): ReadonlyMap<string, readonly number[]> {
   return lines.reduce(
     (places, line, index) => places.set(line, [...(places.get(line) ?? []), index]),
     new Map<string, number[]>(),
@@ -80,16 +80,16 @@ function matchingBlocks(
 }
 
 /** The runs of equal lines of `oldLines` and `newLines`, in order. */
-function blocksOf(oldLines: readonly string[], newLines: readonly string[]): Block[] {
+function findBlocks(oldLines: readonly string[], newLines: readonly string[]): Block[] {
   const ranges = { oldStart: 0, oldEnd: oldLines.length, newStart: 0, newEnd: newLines.length };
-  return matchingBlocks(oldLines, placesOf(newLines), ranges);
+  return matchingBlocks(oldLines, indexPlaces(newLines), ranges);
 }
 
 /** How many lines turning `old` into `new` adds and removes, leaving out unchanged ones. */
 export function lineChange(old: string, next: string): Change {
   const oldLines = textLines(old);
   const newLines = textLines(next);
-  const same = blocksOf(oldLines, newLines).reduce((sum, [, , size]) => sum + size, 0);
+  const same = findBlocks(oldLines, newLines).reduce((sum, [, , size]) => sum + size, 0);
   return [newLines.length - same, oldLines.length - same];
 }
 
@@ -102,7 +102,7 @@ export function lineDiff(old: string, next: string): string[] {
   const oldLines = textLines(old);
   const newLines = textLines(next);
   const ends: Block[] = [[oldLines.length, newLines.length, 0]];
-  const runs = [...blocksOf(oldLines, newLines), ...ends];
+  const runs = [...findBlocks(oldLines, newLines), ...ends];
   return runs.flatMap(([oldAt, newAt, size], index) => {
     const [oldFrom, newFrom] = index === 0 ? [0, 0] : blockEnd(runs[index - 1] as Block);
     return [

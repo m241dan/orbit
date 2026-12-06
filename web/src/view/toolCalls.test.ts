@@ -4,10 +4,10 @@ import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from
 import {
   callLine,
   clipped,
+  finishToolCall,
   lineCount,
+  startToolCall,
   type ToolCall,
-  toolCallFinished,
-  toolCallStarted,
   toolCallSummary,
   toolCallTitle,
   toolCallUnfinished,
@@ -105,7 +105,7 @@ const asked: AgentRequest = {
 };
 
 test("a started call runs, keeping its id and full arguments", () => {
-  expect(toolCallStarted(started)).toEqual({
+  expect(startToolCall(started)).toEqual({
     callId: "c",
     name: "Read",
     summary: "Read a.py",
@@ -117,7 +117,7 @@ test("a started call runs, keeping its id and full arguments", () => {
 });
 
 test("a request to orbit is a call waiting for its reply", () => {
-  expect(toolCallStarted(asked)).toEqual({
+  expect(startToolCall(asked)).toEqual({
     callId: "r",
     name: "get_task",
     summary: "get_task",
@@ -132,18 +132,18 @@ test("a finished call keeps its output, passed or failed by its error", () => {
   const output: ToolCallFinished = { ...started, type: "tool_call_finished", output: "a\nb" };
   const reply: AgentReply = { type: "agent_reply", agent_id: "a", request_id: "r", text: "ok" };
 
-  expect(toolCallFinished(toolCallStarted(started), output)).toMatchObject({
+  expect(finishToolCall(startToolCall(started), output)).toMatchObject({
     status: "passed",
     output: "a\nb",
   });
-  expect(toolCallFinished(toolCallStarted(started), { ...output, is_error: true }).status).toBe(
+  expect(finishToolCall(startToolCall(started), { ...output, is_error: true }).status).toBe(
     "failed",
   );
-  expect(toolCallFinished(toolCallStarted(asked), reply).output).toBe("ok");
+  expect(finishToolCall(startToolCall(asked), reply).output).toBe("ok");
 });
 
 test("a running call ends with no result, and a finished one keeps its result", () => {
-  const running = toolCallStarted(started);
+  const running = startToolCall(started);
   const finished: ToolCall = { ...running, status: "passed" };
 
   expect(toolCallUnfinished(running).status).toBe("no_result");

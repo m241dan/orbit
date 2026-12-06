@@ -47,7 +47,7 @@ function browsingOver() {
 }
 
 /** The keys among `bindings`. */
-function keysOf(bindings: readonly Binding[]): string[] {
+function listKeys(bindings: readonly Binding[]): string[] {
   return bindings.map((binding) => binding.key);
 }
 
@@ -63,8 +63,8 @@ function press(bindings: readonly Binding[], key: string): void {
 test("the conversation left binds enter and esc, and active j and k too", () => {
   const { browsing } = browsingOver();
 
-  expect(keysOf(browsing.keys(VIEWING))).toEqual(["enter", "esc"]);
-  expect(keysOf(browsing.keys(marking(2)))).toEqual(["enter", "esc", "j", "down", "k", "up"]);
+  expect(listKeys(browsing.keys(VIEWING))).toEqual(["enter", "esc"]);
+  expect(listKeys(browsing.keys(marking(2)))).toEqual(["enter", "esc", "j", "down", "k", "up"]);
 });
 
 test("nothing is bound with a picker open, no session viewed, or another window selected", () => {

@@ -34,22 +34,22 @@ export function diffNumbers(
     return numbered(lines, 1);
   }
   const snippet = editedSnippet(output);
-  return editsOf(lines).flatMap((edit, index) => {
+  return splitEdits(lines).flatMap((edit, index) => {
     const kept = edit.filter((line) => !line.startsWith("-")).map((line) => line.slice(1));
-    const numbers = numbered(edit, startOf(snippet, kept));
+    const numbers = numbered(edit, findStart(snippet, kept));
     return index ? [null, ...numbers] : numbers;
   });
 }
 
 /** The diffs of each edit in `lines`, split at their separators. */
-function editsOf(lines: readonly string[]): string[][] {
+function splitEdits(lines: readonly string[]): string[][] {
   const cuts = lines.flatMap((line, index) => (line === EDIT_SEPARATOR ? [index] : []));
   const ends = [...cuts, lines.length];
   return [0, ...cuts.map((cut) => cut + 1)].map((start, index) => lines.slice(start, ends[index]));
 }
 
 /** The line number at which the `fresh` lines fit in `snippet`, if they do in just one place. */
-function startOf(snippet: Snippet, fresh: readonly string[]): number | null {
+function findStart(snippet: Snippet, fresh: readonly string[]): number | null {
   const starts = snippet.flatMap(([number], index) =>
     isFound(snippet.slice(index), fresh) ? [number] : [],
   );

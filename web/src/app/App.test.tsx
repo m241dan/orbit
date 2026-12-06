@@ -288,7 +288,7 @@ function press(init: object, target: Element = document.body): void {
 type Sockets = ReturnType<typeof fakeDeps>["sockets"];
 
 /** The payloads of the commands of `type` sent on the socket opened last. */
-function sentOf(sockets: Sockets, type: string) {
+function listSent(sockets: Sockets, type: string) {
   return sockets.last
     .commands()
     .filter((command) => command.payload.type === type)
@@ -296,7 +296,7 @@ function sentOf(sockets: Sockets, type: string) {
 }
 
 /** The command of `type` sent last on the socket opened last. */
-function lastOf(sockets: Sockets, type: string) {
+function readLast(sockets: Sockets, type: string) {
   return sockets.last
     .commands()
     .filter((command) => command.payload.type === type)
@@ -313,7 +313,7 @@ function refuse(sockets: Sockets, seq: number, commandId: string | undefined, me
 }
 
 /** Have the socket opened last receive the snapshot of `session`, named `name`, on `workspace`. */
-function snapshotOf(sockets: Sockets, session: string, name: string, workspace: string) {
+function makeSnapshot(sockets: Sockets, session: string, name: string, workspace: string) {
   happen(() =>
     sockets.last.receive(event(5, { type: "snapshot", session: { id: session, name } }, workspace)),
   );
@@ -324,7 +324,7 @@ function onToday() {
   const fakes = served();
   press({ key: "Enter" });
   press({ key: "Enter" });
-  snapshotOf(fakes.sockets, "s1", "today", "w1");
+  makeSnapshot(fakes.sockets, "s1", "today", "w1");
   return fakes;
 }
 
@@ -370,15 +370,15 @@ test("the picker lists the workspaces with their active sessions, agents, waits 
 
 test("the pickers watch the control-plane stream while one is open, and stop once closed", () => {
   const { sockets } = served();
-  expect(sentOf(sockets, "watch")).toEqual([{ type: "watch", streams: ["control_plane"] }]);
+  expect(listSent(sockets, "watch")).toEqual([{ type: "watch", streams: ["control_plane"] }]);
   expect(sockets.last.commands().at(-1)).toMatchObject({ workspace: null, session: null });
 
   press({ key: "Enter" });
-  expect(sentOf(sockets, "watch")).toHaveLength(1);
+  expect(listSent(sockets, "watch")).toHaveLength(1);
   press({ key: "Enter" });
-  snapshotOf(sockets, "s1", "today", "w1");
+  makeSnapshot(sockets, "s1", "today", "w1");
 
-  expect(sentOf(sockets, "watch")).toEqual([
+  expect(listSent(sockets, "watch")).toEqual([
     { type: "watch", streams: ["control_plane"] },
     { type: "watch", streams: [] },
   ]);
@@ -405,9 +405,9 @@ test("enter on Resume attaches to the active session, its snapshot titling the w
 
   press({ key: "Enter" });
 
-  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w2", session: "s2" }]);
-  expect(sentOf(sockets, "activate_session")).toEqual([]);
-  snapshotOf(sockets, "s2", LONG_NAME, "w2");
+  expect(listSent(sockets, "attach")).toEqual([{ type: "attach", workspace: "w2", session: "s2" }]);
+  expect(listSent(sockets, "activate_session")).toEqual([]);
+  makeSnapshot(sockets, "s2", LONG_NAME, "w2");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByRole("list", { name: "Workspaces" })).toBeNull();
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
@@ -472,7 +472,7 @@ test("k on a focused session row moves focus with the highlight, so enter and sp
   expect(resume.textContent).toContain(`Resume ${LONG_NAME}`);
   expect(document.activeElement).toBe(resume);
   press({ key: "Enter" }, resume);
-  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w2", session: "s2" }]);
+  expect(listSent(sockets, "attach")).toEqual([{ type: "attach", workspace: "w2", session: "s2" }]);
 });
 
 test("a click on a session row it can't open leaves the highlight on that row", () => {
@@ -489,13 +489,13 @@ test("enter on the row clicked, focused after its Attach is refused, attaches to
   press({ key: "j", code: "KeyJ" });
   press({ key: "Enter" });
   fireEvent.click(screen.getByRole("button", { name: /^old/ }));
-  refuse(sockets, 5, lastOf(sockets, "attach")?.command_id, "No such session");
+  refuse(sockets, 5, readLast(sockets, "attach")?.command_id, "No such session");
 
   const old = screen.getByRole("button", { name: /^old/ });
   act(() => old.focus());
   press({ key: "Enter" }, old);
 
-  expect(sentOf(sockets, "attach")).toEqual([
+  expect(listSent(sockets, "attach")).toEqual([
     { type: "attach", workspace: "w2", session: "s0" },
     { type: "attach", workspace: "w2", session: "s0" },
   ]);
@@ -507,7 +507,7 @@ test("a click on a workspace opens its session picker, and a click on a row pick
   fireEvent.click(screen.getByRole("button", { name: "mine · /src/mine · today, running" }));
   fireEvent.click(screen.getByRole("button", { name: "Resume today · active · running" }));
 
-  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s1" }]);
+  expect(listSent(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s1" }]);
 });
 
 test("a refused Attach opens the session picker again, saying why", () => {
@@ -515,7 +515,7 @@ test("a refused Attach opens the session picker again, saying why", () => {
   press({ key: "Enter" });
   press({ key: "Enter" });
 
-  refuse(sockets, 5, lastOf(sockets, "attach")?.command_id, "No such session");
+  refuse(sockets, 5, readLast(sockets, "attach")?.command_id, "No such session");
 
   expect(screen.getByRole("alert").textContent).toBe("No such session");
   expect(sessionNames()[0]).toBe("Resume today");
@@ -713,7 +713,7 @@ test("a session open in another orbit is dimmed, and picking it sends nothing", 
   press({ key: "Enter" });
   fireEvent.click(locked);
 
-  expect(sentOf(sockets, "attach")).toEqual([]);
+  expect(listSent(sockets, "attach")).toEqual([]);
   expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
 });
 
@@ -723,11 +723,11 @@ test("picking another session while the active one is idle and unviewed activate
   press({ key: "down" });
   press({ key: "Enter" });
 
-  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
-  expect(sentOf(sockets, "activate_session")).toEqual([
+  expect(listSent(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
+  expect(listSent(sockets, "activate_session")).toEqual([
     { type: "activate_session", session: "s2" },
   ]);
-  expect(lastOf(sockets, "activate_session")).toMatchObject({ workspace: "w1", session: "s1" });
+  expect(readLast(sockets, "activate_session")).toMatchObject({ workspace: "w1", session: "s1" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
@@ -758,7 +758,7 @@ test("enter after a catalog reorders the sessions picks the session highlighted"
   );
   press({ key: "Enter" });
 
-  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
+  expect(listSent(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
 });
 
 test("picking another session while the active one runs views it read-only", () => {
@@ -766,10 +766,10 @@ test("picking another session while the active one runs views it read-only", () 
 
   press({ key: "ArrowDown" });
   press({ key: "Enter" });
-  snapshotOf(sockets, "s2", "old", "w1");
+  makeSnapshot(sockets, "s2", "old", "w1");
 
-  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
-  expect(sentOf(sockets, "activate_session")).toEqual([]);
+  expect(listSent(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
+  expect(listSent(sockets, "activate_session")).toEqual([]);
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
     "Conversation — old · read-only",
   );
@@ -779,10 +779,10 @@ test("a refused ActivateSession opens the picker again with the refusal under th
   const { sockets } = picking();
   press({ key: "j", code: "KeyJ" });
   press({ key: "Enter" });
-  snapshotOf(sockets, "s2", "old", "w1");
+  makeSnapshot(sockets, "s2", "old", "w1");
   const why = "Can't switch: the architect is answering. Press ctrl+x to stop it.";
 
-  refuse(sockets, 6, lastOf(sockets, "activate_session")?.command_id, why);
+  refuse(sockets, 6, readLast(sockets, "activate_session")?.command_id, why);
 
   expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toBe(why);
@@ -812,15 +812,15 @@ test("New session asks for a name, focused, and enter starts a session so named"
   press({ key: "j", code: "KeyJ" }, box);
   press({ key: "Enter" }, box);
 
-  expect(sentOf(sockets, "new_session")).toEqual([{ type: "new_session", name: "auth" }]);
-  expect(sentOf(sockets, "attach")).toEqual([]);
-  expect(lastOf(sockets, "new_session")).toMatchObject({ workspace: "w1" });
+  expect(listSent(sockets, "new_session")).toEqual([{ type: "new_session", name: "auth" }]);
+  expect(listSent(sockets, "attach")).toEqual([]);
+  expect(readLast(sockets, "new_session")).toMatchObject({ workspace: "w1" });
   expect(screen.queryByRole("dialog")).toBeNull();
 
   happen(() => sockets.last.receive(sessionsCatalog(4, { active: false })));
   expect(screen.queryByRole("dialog")).toBeNull();
 
-  snapshotOf(sockets, "s9", "auth", "w1");
+  makeSnapshot(sockets, "s9", "auth", "w1");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("auth");
 });
@@ -831,7 +831,7 @@ test("a refused NewSession opens the session picker again, saying why", () => {
   fireEvent.change(box, { target: { value: "auth" } });
   press({ key: "Enter" }, box);
 
-  refuse(sockets, 4, lastOf(sockets, "new_session")?.command_id, "Can't start: busy");
+  refuse(sockets, 4, readLast(sockets, "new_session")?.command_id, "Can't start: busy");
   expect(screen.getByRole("alert").textContent).toBe("Can't start: busy");
   happen(() => sockets.last.receive(sessionsCatalog(5, { active: false })));
 
@@ -854,7 +854,7 @@ test("New session on a socket the relay greeted while reconnecting is refused sa
   happen(() => sockets.last.open());
   happen(() => sockets.last.receive(sessionsCatalog(3, { active: false })));
 
-  expect(sentOf(sockets, "new_session")).toEqual([]);
+  expect(listSent(sockets, "new_session")).toEqual([]);
   expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe(`Connected to ${URL}`);
 });
@@ -866,8 +866,8 @@ test("an empty name leaves it to the control plane, after resuming the active se
   fireEvent.click(screen.getByRole("button", { name: "Start" }));
 
   expect(box.value).toBe("");
-  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s1" }]);
-  expect(sentOf(sockets, "new_session")).toEqual([{ type: "new_session", name: null }]);
+  expect(listSent(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s1" }]);
+  expect(listSent(sockets, "new_session")).toEqual([{ type: "new_session", name: null }]);
 });
 
 test("esc in the name box goes back to the list", () => {
@@ -878,7 +878,7 @@ test("esc in the name box goes back to the list", () => {
 
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(sessionNames()).toEqual(["Resume main", "old", "older", "New session"]);
-  expect(sentOf(sockets, "new_session")).toEqual([]);
+  expect(listSent(sockets, "new_session")).toEqual([]);
 });
 
 /** What the footer lists, each as `key description`. */
@@ -905,7 +905,7 @@ test("starting a session from the name box brings back the full list of keys", (
   fireEvent.change(box, { target: { value: "auth" } });
 
   press({ key: "Enter" }, box);
-  snapshotOf(sockets, "s9", "auth", "w1");
+  makeSnapshot(sockets, "s9", "auth", "w1");
 
   expect(footer()).toEqual([
     "enter Choose",
@@ -924,7 +924,7 @@ test("ctrl+p opens the session picker with the session viewed first, and esc clo
   press({ key: "j", code: "KeyJ" });
   press({ key: "j", code: "KeyJ" });
   press({ key: "Enter" });
-  snapshotOf(sockets, "s3", "older", "w1");
+  makeSnapshot(sockets, "s3", "older", "w1");
 
   press({ key: "p", code: "KeyP", ctrlKey: true });
 
@@ -945,7 +945,7 @@ test("picking the session viewed closes the picker and sends nothing", () => {
   press({ key: "Enter" });
 
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(sentOf(sockets, "attach")).toHaveLength(1);
+  expect(listSent(sockets, "attach")).toHaveLength(1);
   expect(
     sockets.last
       .commands()

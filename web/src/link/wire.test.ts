@@ -28,7 +28,7 @@ const WORKSPACE = { id: "w1", label: "mine", path: "/src/mine", sessions: [] };
 const SESSION = { id: "s1", name: "today", active: true, state: "idle", activity: [] };
 
 /** A catalog listing one workspace holding `session`. */
-function catalogOf(session: unknown): object {
+function makeCatalog(session: unknown): object {
   return { type: "catalog", workspaces: [{ ...WORKSPACE, sessions: [session] }] };
 }
 
@@ -105,16 +105,16 @@ test.each([
     {},
     "A catalog workspace's sessions aren't a list",
   ],
-  [catalogOf(4), {}, "A catalog session isn't an object"],
-  [catalogOf({ id: "s1" }), {}, "The catalog session has no string name"],
-  [catalogOf({ name: "x" }), {}, "The catalog session has no string id"],
-  [catalogOf({ ...SESSION, active: 1 }), {}, "A catalog session's active isn't a boolean"],
-  [catalogOf({ ...SESSION, state: 1 }), {}, "A catalog session's state isn't a string"],
-  [catalogOf({ ...SESSION, activity: {} }), {}, "An activity isn't a list"],
-  [catalogOf({ ...SESSION, activity: [1] }), {}, "An activity entry isn't an object"],
-  [catalogOf({ ...SESSION, activity: [{}] }), {}, "The activity entry has no string kind"],
+  [makeCatalog(4), {}, "A catalog session isn't an object"],
+  [makeCatalog({ id: "s1" }), {}, "The catalog session has no string name"],
+  [makeCatalog({ name: "x" }), {}, "The catalog session has no string id"],
+  [makeCatalog({ ...SESSION, active: 1 }), {}, "A catalog session's active isn't a boolean"],
+  [makeCatalog({ ...SESSION, state: 1 }), {}, "A catalog session's state isn't a string"],
+  [makeCatalog({ ...SESSION, activity: {} }), {}, "An activity isn't a list"],
+  [makeCatalog({ ...SESSION, activity: [1] }), {}, "An activity entry isn't an object"],
+  [makeCatalog({ ...SESSION, activity: [{}] }), {}, "The activity entry has no string kind"],
   [
-    catalogOf({ ...SESSION, activity: [{ kind: "task_run", position: "2" }] }),
+    makeCatalog({ ...SESSION, activity: [{ kind: "task_run", position: "2" }] }),
     {},
     "An activity's position isn't a number",
   ],

@@ -220,7 +220,7 @@ function speakerNames(
 }
 
 /** The pinned tab each of `agents` writes into among the `pinned`, by agent id, for those that do. */
-function routesOf(agents: readonly Seated[], pinned: ReadonlySet<string>): Record<string, string> {
+function mapRoutes(agents: readonly Seated[], pinned: ReadonlySet<string>): Record<string, string> {
   return Object.fromEntries(
     agents.flatMap((agent) => {
       const key = pinnedKey(agent.role, agent.tab, pinned);
@@ -240,7 +240,7 @@ export function seatAgents(
 ): Seating {
   return {
     agents,
-    routes: { ...earlier.routes, ...routesOf(agents, pinned) },
+    routes: { ...earlier.routes, ...mapRoutes(agents, pinned) },
     names: { ...earlier.names, ...speakerNames(agents, pinned) },
   };
 }

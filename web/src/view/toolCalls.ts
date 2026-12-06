@@ -141,7 +141,7 @@ export function toolCallTitle(name: string, args: Arguments): string {
 }
 
 /** The call `event` starts, running: a tool call, or an agent's request to orbit. */
-export function toolCallStarted(event: ToolCallStarted | AgentRequest): ToolCall {
+export function startToolCall(event: ToolCallStarted | AgentRequest): ToolCall {
   const base = { args: event.arguments, status: "running", output: "" } as const;
   if (event.type === "agent_request") {
     const summary = clipped(orbitToolSummary(event.tool, event.arguments), TOOL_CALL_SUMMARY_LIMIT);
@@ -152,7 +152,7 @@ export function toolCallStarted(event: ToolCallStarted | AgentRequest): ToolCall
 }
 
 /** `call` finished with `event`'s output or reply, failed if it's an error. */
-export function toolCallFinished(call: ToolCall, event: ToolCallFinished | AgentReply): ToolCall {
+export function finishToolCall(call: ToolCall, event: ToolCallFinished | AgentReply): ToolCall {
   const output = event.type === "agent_reply" ? event.text : event.output;
   return { ...call, status: event.is_error === true ? "failed" : "passed", output };
 }

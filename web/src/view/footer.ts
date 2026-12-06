@@ -26,7 +26,10 @@ export function worksWhileTyping(binding: BoundKey, typing: boolean): boolean {
  * described bindings among those that run, the first of each key, and the first of each
  * description, in order; while `typing`, only those that work in an input run.
  */
-export function footerKeys(layers: readonly (readonly BoundKey[])[], typing: boolean): FooterKey[] {
+export function listFooterKeys(
+  layers: readonly (readonly BoundKey[])[],
+  typing: boolean,
+): FooterKey[] {
   const bindings = layers.flat().filter((binding) => worksWhileTyping(binding, typing));
   const running = firsts(bindings, (binding) => binding.key);
   const described = running.flatMap(({ key, description }) =>

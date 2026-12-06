@@ -15,28 +15,28 @@ import { isTyping, type Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
 import { DetailPaneControl } from "../control/detail-keys";
-import { keyLayers } from "../control/key-layers";
+import { listKeyLayers } from "../control/key-layers";
 import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
-import { SessionPicking, type SessionsShown, showSessions } from "../control/sessions";
+import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
 import {
   type AppEvent,
   type AppState,
-  detailCall,
+  findDetailCall,
   findLostSince,
+  findPromptSeat,
   INITIAL_STATE,
   isSeatBusy,
   isViewedReadOnly,
   isWorkspaceReadOnly,
   listTabs,
-  promptSeat,
   reduce,
 } from "../state/app";
 import { workingIn } from "../state/conversation";
-import { chooseEvent, linkNotice, lostDelay, type Notice } from "../state/link";
+import { chooseEvent, computeLostDelay, findLinkNotice, type Notice } from "../state/link";
 import { viewedName } from "../state/place";
 import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
@@ -50,7 +50,7 @@ import { StatusLine } from "../ui/StatusLine";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { detailBody, detailTitle } from "../view/detail";
-import { type FooterKey, footerKeys } from "../view/footer";
+import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
@@ -93,9 +93,9 @@ export function App({
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
-  const notice = linkNotice(state.link, state.asking);
+  const notice = findLinkNotice(state.link, state.asking);
   const controllers = { workspaces, sessions, browsing, detail, prompt };
-  const layers = keyLayers(state, dispatch, controllers);
+  const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
   const typing = useTyping();
   if (state.page === "disconnected") {
@@ -119,7 +119,7 @@ export function App({
       notice={notice}
       onChoose={choose}
       controllers={controllers}
-      keys={footerKeys(layers, typing)}
+      keys={listFooterKeys(layers, typing)}
       dispatch={dispatch}
     />
   );
@@ -152,7 +152,7 @@ function Live({
 }) {
   const { workspaces, sessions } = controllers;
   const picker = state.picker;
-  const shown = showSessions(state);
+  const shown = findShownSessions(state);
   return (
     <Frame>
       <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
@@ -321,7 +321,7 @@ function PromptBox({
   readonly prompt: PromptControl;
   readonly readOnly: boolean;
 }) {
-  const seat = promptSeat(state);
+  const seat = findPromptSeat(state);
   return (
     <Prompt
       title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
@@ -350,7 +350,7 @@ function Detail({
   }
   return (
     <OpenDetail
-      call={detailCall(state)}
+      call={findDetailCall(state)}
       note={pane.note}
       selected={state.selected === "detail"}
       active={state.selected === "detail" && pane.focus === "active"}
@@ -462,7 +462,9 @@ function useLostTimer(since: number | null, clock: Clock, dispatch: Dispatch): v
     if (since === null) {
       return;
     }
-    const timer = clock.after(lostDelay(since, clock.now()), () => dispatch({ kind: "lostDue" }));
+    const timer = clock.after(computeLostDelay(since, clock.now()), () =>
+      dispatch({ kind: "lostDue" }),
+    );
     return () => timer.cancel();
   }, [since, clock, dispatch]);
 }

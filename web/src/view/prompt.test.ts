@@ -2,8 +2,10 @@
 
 import { role, WORKSPACE_ROLES } from "../testing/tabs";
 import {
+  buildSubmission,
   busyNote,
-  labelOf,
+  findLabel,
+  findSeat,
   PLANNER_LABEL,
   promptPlaceholder,
   promptRows,
@@ -11,12 +13,10 @@ import {
   READ_ONLY_PLACEHOLDER,
   type Sending,
   type Submission,
-  seatOf,
-  submissionOf,
 } from "./prompt";
 
 test("the prompt talks to the conversational role whose tab is shown", () => {
-  expect(seatOf(WORKSPACE_ROLES, "architect")).toEqual({
+  expect(findSeat(WORKSPACE_ROLES, "architect")).toEqual({
     name: "architect",
     label: "architect",
     lane: "architect",
@@ -28,7 +28,7 @@ test.each([
   ["a role that isn't conversational", "coder"],
   ["a trigger's tab", "tab:review"],
 ])("on %s the prompt talks to the planner", (_name, shown) => {
-  expect(seatOf(WORKSPACE_ROLES, shown)).toEqual({
+  expect(findSeat(WORKSPACE_ROLES, shown)).toEqual({
     name: "planner",
     label: "planner",
     lane: "planner",
@@ -36,17 +36,17 @@ test.each([
 });
 
 test("the planner unlisted is labelled Planner in its own lane", () => {
-  expect(seatOf([], null)).toEqual({ name: "planner", label: PLANNER_LABEL, lane: "planner" });
+  expect(findSeat([], null)).toEqual({ name: "planner", label: PLANNER_LABEL, lane: "planner" });
 });
 
 test("a role's label is the one its workspace lists", () => {
-  expect(labelOf([{ ...role("architect", true), label: "Architect" }], "architect")).toBe(
+  expect(findLabel([{ ...role("architect", true), label: "Architect" }], "architect")).toBe(
     "Architect",
   );
 });
 
 test("a role not listed has no label", () => {
-  expect(labelOf(WORKSPACE_ROLES, "ghost")).toBeNull();
+  expect(findLabel(WORKSPACE_ROLES, "ghost")).toBeNull();
 });
 
 test("the placeholder names the role", () => {
@@ -109,5 +109,5 @@ test.each<[string, Partial<Sending>, Submission]>([
   ["padded text", { text: "  hi\n" }, { kind: "send", agent: "planner", text: "hi" }],
   ["blank text while busy", { text: " ", busy: true }, { kind: "none" }],
 ])("sending the prompt with %s does %j", (_name, sending, submission) => {
-  expect(submissionOf({ ...SENDING, ...sending })).toEqual(submission);
+  expect(buildSubmission({ ...SENDING, ...sending })).toEqual(submission);
 });

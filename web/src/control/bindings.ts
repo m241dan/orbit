@@ -38,7 +38,7 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
 };
 
 /** What a key held with `ctrl`, `alt` or `meta` names, from the key's place, not what it types. */
-function heldBase(event: KeyboardEvent): string | null {
+function findHeldKey(event: KeyboardEvent): string | null {
   const place = /^(?:Key|Digit)([A-Z0-9])$/.exec(event.code);
   return place === null ? null : String(place[1]).toLowerCase();
 }
@@ -49,7 +49,7 @@ function isHeld(event: KeyboardEvent): boolean {
 }
 
 /** The name of the key `key` names, as the TUI names it: `j`, `J`, `enter`, `f5`. */
-function nameOf(key: string): string {
+function translateKey(key: string): string {
   const named = KEY_NAMES[key];
   if (named !== undefined) {
     return named;
@@ -58,9 +58,9 @@ function nameOf(key: string): string {
 }
 
 /** The key `event` is of, without its modifiers: `j`, `J`, `enter`, `tab`. */
-function baseName(event: KeyboardEvent): string {
-  const held = isHeld(event) ? heldBase(event) : null;
-  return held === null ? nameOf(event.key) : held;
+function findBaseKey(event: KeyboardEvent): string {
+  const held = isHeld(event) ? findHeldKey(event) : null;
+  return held === null ? translateKey(event.key) : held;
 }
 
 /** The modifiers a key's name may carry, in the order it carries them. */
@@ -75,8 +75,8 @@ const MODIFIERS: readonly [string, (event: KeyboardEvent) => boolean][] = [
  * `ctrl+p`, `alt+w`. A key that types a character carries `shift` in it, as `J` does; another
  * names it, as `shift+tab` does.
  */
-export function keyName(event: KeyboardEvent): string {
-  const base = baseName(event);
+export function nameKey(event: KeyboardEvent): string {
+  const base = findBaseKey(event);
   const shifted = event.shiftKey && (base.length > 1 || isHeld(event));
   const held = MODIFIERS.filter(([, isOn]) => isOn(event)).map(([prefix]) => prefix);
   return [...held, shifted ? "shift+" : "", base].join("");

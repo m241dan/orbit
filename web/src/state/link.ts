@@ -16,7 +16,7 @@ export interface Notice {
 }
 
 /** The status line by the prompt for the link in `link`, if it shows one. */
-export function statusLine(link: LinkState | null): string | null {
+export function describeLink(link: LinkState | null): string | null {
   switch (link?.kind) {
     case "connected":
       return `Connected to ${link.url}`;
@@ -29,7 +29,7 @@ export function statusLine(link: LinkState | null): string | null {
 }
 
 /** The milliseconds from `now` until the user is asked whether to keep trying a link down `since`. */
-export function lostDelay(since: number, now: number): number {
+export function computeLostDelay(since: number, now: number): number {
   return Math.max(0, LOST_AFTER_MS - (now - since));
 }
 
@@ -81,7 +81,7 @@ function finalNotice(link: LinkState | null): Notice | null {
 }
 
 /** The modal to show for the link in `link` while asking `asking`, if any. */
-export function linkNotice(link: LinkState | null, asking: Asking): Notice | null {
+export function findLinkNotice(link: LinkState | null, asking: Asking): Notice | null {
   if (link === null || asking === "nothing") {
     return finalNotice(link);
   }

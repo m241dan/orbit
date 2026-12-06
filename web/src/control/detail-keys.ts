@@ -5,7 +5,7 @@
 
 import type { Clipboard } from "../link/clipboard";
 import type { Clock, Timer } from "../link/clock";
-import { type AppEvent, type AppState, detailCall, isPicking } from "../state/app";
+import { type AppEvent, type AppState, findDetailCall, isPicking } from "../state/app";
 import { copiedNote, copyFailedNote, detailCopy } from "../view/detail";
 import type { Binding } from "./bindings";
 
@@ -63,7 +63,7 @@ export class DetailPaneControl {
    * saying briefly that it did, or why the browser refused.
    */
   copy(state: AppState): void {
-    const text = detailCopy(detailCall(state));
+    const text = detailCopy(findDetailCall(state));
     if (text === null) {
       return;
     }

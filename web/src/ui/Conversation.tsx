@@ -212,7 +212,7 @@ function useScrolling(
     held.current = { key, mark };
     const moved = before?.key !== key || before.mark !== mark;
     if (mark === null) {
-      ours.current = follow(shown, placeAfter(places.current, key, before));
+      ours.current = follow(shown, findPlace(places.current, key, before));
     } else if (moved) {
       ours.current = reveal(shown, mark);
     }
@@ -233,7 +233,7 @@ function useScrolling(
  * Where the tab keyed `key` was left among `places`, following once it let go of the mark it
  * held `before`.
  */
-function placeAfter(
+function findPlace(
   places: Map<string | null, Place>,
   key: string | null,
   before: Held | null,

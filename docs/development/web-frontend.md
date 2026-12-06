@@ -42,12 +42,12 @@ The code types are those of the `application` skill (see [Code types](code-types
   `src/link/clipboard.ts` and scrolls through the `PaneScroller` port the pane's widget
   implements), which take the desk or the ports they need and a dispatch and
   return the `Binding`s (`src/control/bindings.ts`, beside the pure rules naming a key pressed,
-  `keyName`, telling whether focus takes typing, `isTyping`, and finding the binding a key runs,
+  `nameKey`, telling whether focus takes typing, `isTyping`, and finding the binding a key runs,
   `findBinding`) they bind; the conversation's tab keys (`bindTabKeys` in
-  `src/control/tab-keys.ts`), moving between windows (`windowKeys` in `src/control/window-keys.ts`), and the app's own keys
+  `src/control/tab-keys.ts`), moving between windows (`bindWindowKeys` in `src/control/window-keys.ts`), and the app's own keys
   and when it watches the control-plane stream (`bindAppKeys` and `isWatching` in
   `src/control/app-keys.ts`), apart from either picker; which of those layers are live and in
-  what order (`keyLayers` in `src/control/key-layers.ts`); and where each event received goes,
+  what order (`listKeyLayers` in `src/control/key-layers.ts`); and where each event received goes,
   the desk first for a command's outcome, then the state (`receiveEnvelope` in
   `src/control/received.ts`). What picking a link modal's choice does is the pure `chooseEvent`
   in `src/state/link.ts`. The page frame only wires them, running the bindings on the page's keys
@@ -71,7 +71,10 @@ gets it (`listTabs`, `findShownKey`, `readPaging`, `bindAppKeys`, `computeDelay`
 `is…` (`isPicking`, `isWatching`). A React component is CapWords (`Conversation`, `TabStrip`).
 Variables, fields and props are nouns. The `kind` and `type` strings of the protocol's events and
 the reducer's actions (`tabCycled`, `earlierAsked`) name events, not functions, and stay as they
-are.
+are. A contract test in `tests/test_contracts.py` holds the rule under `src/` and `bench/`: it
+fails on a function declared (`function name(` or `const name = (`) with a name ending in `Of`,
+`After`, `Started`, `Finished` or `Exited`, unless its line says why with `// name kept: <why>`.
+The browser tests' helpers, in `e2e/` and `e2e-stack/`, stay out of it.
 
 ## The protocol's types
 
@@ -246,7 +249,7 @@ Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `s
 
 `web/bench/` holds Vitest's benchmarks of the app's hot paths, as `*.bench.ts`.
 `conversation.bench.ts` times the work `followed` in `src/state/app.ts` does on every live event
-of the session viewed, `conversationAfter` and then `markOutput`, on a conversation of 5,000
+of the session viewed, `applyToConversation` and then `markOutput`, on a conversation of 5,000
 entries, for a tool call starting and then finishing, a turn ending with 5 calls open, and a new
 text entry. Each is a test that takes `bench` from its context; Vitest runs them only under
 `vitest bench`, in a project of their own, so `npm run test` neither runs them nor counts them in

@@ -3,9 +3,9 @@
 import type { EventEnvelope, Snapshot } from "../protocol";
 import { NO_LAYOUT } from "../view/tabs";
 import {
+  applyToConversation,
+  buildConversation,
   type Conversation,
-  conversationAfter,
-  conversationOf,
   conversationWithEarlier,
   NO_CONVERSATION,
   workingIn,
@@ -36,14 +36,14 @@ function snapshot(payloads: object[], extra: object = {}): Snapshot {
 
 /** The conversation `shown` shows, viewed at time 0. */
 function viewed(shown: Snapshot): Conversation {
-  return conversationOf(shown, 0, NO_CONVERSATION, NO_LAYOUT);
+  return buildConversation(shown, 0, NO_CONVERSATION, NO_LAYOUT);
 }
 
 /** `conversation` once each of `payloads` came live, a second apart from time 0. */
 function live(conversation: Conversation, ...payloads: object[]): Conversation {
   return payloads.reduce<Conversation>(
     (shown, payload, index) =>
-      conversationAfter(shown, payload as Payload, index * 1000, NO_LAYOUT),
+      applyToConversation(shown, payload as Payload, index * 1000, NO_LAYOUT),
     conversation,
   );
 }
@@ -518,7 +518,7 @@ test("an event the conversation doesn't show leaves it the very same", () => {
   const shown = live(NO_CONVERSATION, said("Hi"));
 
   expect(
-    conversationAfter(
+    applyToConversation(
       shown,
       { type: "reasoning_message", turn_id: "t1", text: "hm" },
       0,
@@ -712,7 +712,7 @@ test("a snapshot runs its agents mid-turn, and live turns and calls follow who r
 });
 
 test("a snapshot's open tool call of an agent mid-turn shows in the working row", () => {
-  const shown = conversationOf(
+  const shown = buildConversation(
     snapshot(
       [
         { type: "turn_started", agent_id: "agent-3", turn_id: "t1" },
@@ -790,7 +790,7 @@ test("a started turn runs until it finishes, or its agent exits", () => {
 test("live tool calls show in the row until they finish, and a turn's end drops them", () => {
   const started = { type: "turn_started", agent_id: "agent-3", turn_id: "t1" };
   const running = live(NO_CONVERSATION, started, called("Bash"), called("Read", "agent-3", "k2"));
-  const done = conversationAfter(
+  const done = applyToConversation(
     running,
     { type: "tool_call_finished", agent_id: "agent-3", turn_id: "t1", call_id: "k1", output: "" },
     3000,
@@ -840,7 +840,7 @@ test("each snapshot shows a generation after the conversation it replaces, which
   const first = viewed(snapshot([said("one")]));
   const followed = live(first, said("two"));
 
-  const second = conversationOf(snapshot([said("three")]), 0, followed, NO_LAYOUT);
+  const second = buildConversation(snapshot([said("three")]), 0, followed, NO_LAYOUT);
 
   expect([first.generation, followed.generation, second.generation]).toEqual([1, 1, 2]);
 });

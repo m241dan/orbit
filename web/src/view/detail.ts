@@ -268,10 +268,10 @@ export function detailBody(call: ToolCall | null): Row[] {
   if (call === null) {
     return [line(span(NO_DETAILS, "dim"))];
   }
-  return viewOf(call)(call) ?? genericView(call);
+  return viewCall(call)(call) ?? genericView(call);
 }
 
 /** How the detail pane shows `call`: a request's view, else its tool's own, else as JSON. */
-function viewOf(call: ToolCall): View {
+function viewCall(call: ToolCall): View {
   return call.kind === "request" ? requestView : (TOOL_VIEWS[call.name] ?? genericView);
 }

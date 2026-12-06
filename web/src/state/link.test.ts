@@ -4,13 +4,13 @@ import type { LinkState } from "../link/state";
 import {
   type ChoiceEvent,
   chooseEvent,
+  computeLostDelay,
   DISCONNECT,
+  describeLink,
+  findLinkNotice,
   KEEP_TRYING,
   LOST_AFTER_MS,
-  linkNotice,
-  lostDelay,
   RECONNECT,
-  statusLine,
 } from "./link";
 
 const URL = "wss://cp/";
@@ -22,17 +22,17 @@ test.each<[LinkState | null, string | null]>([
   [{ kind: "ended", url: URL, reason: "x" }, null],
   [null, null],
 ])("the link in %j shows the status %j", (link, status) => {
-  expect(statusLine(link)).toBe(status);
+  expect(describeLink(link)).toBe(status);
 });
 
 test("the user is asked two minutes after the link went down, at once if that's past", () => {
-  expect(lostDelay(1000, 1000)).toBe(LOST_AFTER_MS);
-  expect(lostDelay(1000, 61_000)).toBe(60_000);
-  expect(lostDelay(0, LOST_AFTER_MS * 2)).toBe(0);
+  expect(computeLostDelay(1000, 1000)).toBe(LOST_AFTER_MS);
+  expect(computeLostDelay(1000, 61_000)).toBe(60_000);
+  expect(computeLostDelay(0, LOST_AFTER_MS * 2)).toBe(0);
 });
 
 test("a link down two minutes asks whether to keep trying or disconnect", () => {
-  expect(linkNotice({ kind: "reconnecting", url: URL, since: 0 }, "lost")).toEqual({
+  expect(findLinkNotice({ kind: "reconnecting", url: URL, since: 0 }, "lost")).toEqual({
     title: "Lost the control plane at wss://cp/",
     message: "Orbit has been trying to reconnect to wss://cp/ for two minutes.",
     choices: [KEEP_TRYING, DISCONNECT],
@@ -40,7 +40,7 @@ test("a link down two minutes asks whether to keep trying or disconnect", () => 
 });
 
 test("a stopped control plane asks whether to keep trying, Keep trying first", () => {
-  expect(linkNotice({ kind: "reconnecting", url: URL, since: 0 }, "stopped")).toEqual({
+  expect(findLinkNotice({ kind: "reconnecting", url: URL, since: 0 }, "stopped")).toEqual({
     title: "The control plane stopped",
     message: "The control plane at wss://cp/ is shutting down. Orbit keeps trying to reconnect.",
     choices: [KEEP_TRYING, DISCONNECT],
@@ -48,23 +48,26 @@ test("a stopped control plane asks whether to keep trying, Keep trying first", (
 });
 
 test("a link that ended offers only to reconnect, giving the reason", () => {
-  expect(linkNotice({ kind: "ended", url: URL, reason: "x" }, "nothing")).toEqual({
+  expect(findLinkNotice({ kind: "ended", url: URL, reason: "x" }, "nothing")).toEqual({
     title: "Disconnected",
     message:
       "The connection to the control plane at wss://cp/ ended: x. Reconnecting would end the same way.",
     choices: [RECONNECT],
   });
-  expect(linkNotice({ kind: "ended", url: URL, reason: "" }, "nothing")?.message).toBe(
+  expect(findLinkNotice({ kind: "ended", url: URL, reason: "" }, "nothing")?.message).toBe(
     "The connection to the control plane at wss://cp/ ended. Reconnecting would end the same way.",
   );
 });
 
 test("a refused token or handshake shows its reason with advice", () => {
-  const token = linkNotice(
+  const token = findLinkNotice(
     { kind: "tokenRefused", url: URL, message: "Token refused …" },
     "nothing",
   );
-  const handshake = linkNotice({ kind: "handshakeFailed", url: URL, message: "TLS …" }, "nothing");
+  const handshake = findLinkNotice(
+    { kind: "handshakeFailed", url: URL, message: "TLS …" },
+    "nothing",
+  );
 
   expect(token).toEqual({
     title: "Can't connect",
@@ -75,9 +78,9 @@ test("a refused token or handshake shows its reason with advice", () => {
 });
 
 test("a link up, retrying unasked, or yet to be reported shows no modal", () => {
-  expect(linkNotice({ kind: "connected", url: URL }, "nothing")).toBeNull();
-  expect(linkNotice({ kind: "reconnecting", url: URL, since: 0 }, "nothing")).toBeNull();
-  expect(linkNotice(null, "lost")).toBeNull();
+  expect(findLinkNotice({ kind: "connected", url: URL }, "nothing")).toBeNull();
+  expect(findLinkNotice({ kind: "reconnecting", url: URL, since: 0 }, "nothing")).toBeNull();
+  expect(findLinkNotice(null, "lost")).toBeNull();
 });
 
 test.each<[string, ChoiceEvent]>([

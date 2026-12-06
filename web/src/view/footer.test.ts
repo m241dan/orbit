@@ -1,6 +1,6 @@
 /** The footer's keys, picked from the bindings in force. */
 
-import { footerKeys, worksWhileTyping } from "./footer";
+import { listFooterKeys, worksWhileTyping } from "./footer";
 
 const run = () => undefined;
 
@@ -8,7 +8,7 @@ test("the footer lists the described bindings, the selected window's first", () 
   const window = [{ key: "enter", run, description: "Send" }];
   const app = [{ key: "alt+w", run, description: "Workspaces" }];
 
-  expect(footerKeys([window, app], false)).toEqual([
+  expect(listFooterKeys([window, app], false)).toEqual([
     { key: "enter", description: "Send" },
     { key: "alt+w", description: "Workspaces" },
   ]);
@@ -17,14 +17,14 @@ test("the footer lists the described bindings, the selected window's first", () 
 test("the footer leaves out bindings with no description", () => {
   const keys = [{ key: "j", run }];
 
-  expect(footerKeys([keys], false)).toEqual([]);
+  expect(listFooterKeys([keys], false)).toEqual([]);
 });
 
 test("the footer shows a key only by the binding that runs it", () => {
   const window = [{ key: "tab", run, description: "Detail" }];
   const tabs = [{ key: "tab", run, description: "Next tab" }];
 
-  expect(footerKeys([window, tabs], false)).toEqual([{ key: "tab", description: "Detail" }]);
+  expect(listFooterKeys([window, tabs], false)).toEqual([{ key: "tab", description: "Detail" }]);
 });
 
 test("the footer shows each description once, by its first key", () => {
@@ -33,7 +33,7 @@ test("the footer shows each description once, by its first key", () => {
     { key: "down", run, description: "Down" },
   ];
 
-  expect(footerKeys([keys], false)).toEqual([{ key: "j", description: "Down" }]);
+  expect(listFooterKeys([keys], false)).toEqual([{ key: "j", description: "Down" }]);
 });
 
 const PROMPT = [
@@ -51,7 +51,7 @@ test.each([
   [false, ["enter Send", "esc Stop typing", "i Type", "tab Next tab", "t Thinking"]],
   [true, ["enter Send", "esc Stop typing"]],
 ])("while typing is %s, the footer lists the keys that run", (typing, shown) => {
-  const keys = footerKeys([PROMPT, APP], typing);
+  const keys = listFooterKeys([PROMPT, APP], typing);
 
   expect(keys.map(({ key, description }) => `${key} ${description}`)).toEqual(shown);
 });
@@ -60,7 +60,7 @@ test("while typing, a key the window binds only outside an input leaves the app'
   const window = [{ key: "esc", run, description: "Leave" }];
   const app = [{ key: "esc", run, whileTyping: true, description: "Stop typing" }];
 
-  expect(footerKeys([window, app], true)).toEqual([{ key: "esc", description: "Stop typing" }]);
+  expect(listFooterKeys([window, app], true)).toEqual([{ key: "esc", description: "Stop typing" }]);
 });
 
 test.each([

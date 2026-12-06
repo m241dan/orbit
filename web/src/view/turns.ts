@@ -47,7 +47,7 @@ export function turnKey(agent: string | null, turn: string): string {
 }
 
 /** The agent a turn key names. */
-export function ownerOf(key: string): string | null {
+export function findOwner(key: string): string | null {
   return (JSON.parse(key) as [string | null, string])[0];
 }
 
@@ -66,11 +66,11 @@ export function without<Value>(
 const SEEDED_TURN = "";
 
 /** `record` without `agent`'s turns. */
-function notOf<Value>(
+function dropAgentTurns<Value>(
   record: Readonly<Record<string, Value>>,
   agent: string | null,
 ): Readonly<Record<string, Value>> {
-  return Object.fromEntries(Object.entries(record).filter(([key]) => ownerOf(key) !== agent));
+  return Object.fromEntries(Object.entries(record).filter(([key]) => findOwner(key) !== agent));
 }
 
 /** Seconds from `since`, if known, to `now`. */
@@ -92,7 +92,7 @@ function unseeded(
  */
 export function turnsRunning(turns: Turns, agents: readonly string[], now: number): Turns {
   const started = agents.flatMap((agent) => {
-    const own = Object.entries(turns.started).filter(([key]) => ownerOf(key) === agent);
+    const own = Object.entries(turns.started).filter(([key]) => findOwner(key) === agent);
     return own.length > 0 ? own : [[turnKey(agent, SEEDED_TURN), now] as const];
   });
   return { ...turns, started: Object.fromEntries(started) };
@@ -109,7 +109,7 @@ export function startAgent(turns: Turns, agent: string, now: number): Turns {
  * no `TurnFinished`.
  */
 export function startTurn(turns: Turns, agent: string | null, turn: string, now: number): Turns {
-  const started = { ...notOf(turns.started, agent), [turnKey(agent, turn)]: now };
+  const started = { ...dropAgentTurns(turns.started, agent), [turnKey(agent, turn)]: now };
   if (agent === null) {
     return { ...turns, started };
   }
@@ -169,8 +169,8 @@ export function exitAgent(
     elapsed: secondsSince(turns.agentSince[agent], now),
   };
   const left = {
-    steps: notOf(turns.steps, agent),
-    started: notOf(turns.started, agent),
+    steps: dropAgentTurns(turns.steps, agent),
+    started: dropAgentTurns(turns.started, agent),
     agentSince: without(turns.agentSince, agent),
     drawn: without(turns.drawn, agent),
   };

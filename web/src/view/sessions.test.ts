@@ -5,6 +5,7 @@ import {
   canOpen,
   clockTime,
   describeWait,
+  findViewing,
   gigabytes,
   isReadOnly,
   keptHighlight,
@@ -19,7 +20,6 @@ import {
   sessionsHint,
   startingCommands,
   taskCounts,
-  viewingOf,
 } from "./sessions";
 
 const UTC = "UTC";
@@ -44,16 +44,16 @@ function label(summary: SessionSummary, extra: Partial<SessionRow> = {}): string
 test("a workspace the app isn't on is viewed unjoined, its active session to resume", () => {
   const place = { workspace: "w9", session: "s9" };
 
-  expect(viewingOf("w1", SESSIONS, place)).toEqual({
+  expect(findViewing("w1", SESSIONS, place)).toEqual({
     workspace: "w1",
     attached: "s1",
     joined: false,
   });
-  expect(viewingOf("w1", [OLD], { workspace: null, session: null }).attached).toBeNull();
+  expect(findViewing("w1", [OLD], { workspace: null, session: null }).attached).toBeNull();
 });
 
 test("the workspace the app is on is viewed joined, at the session it views", () => {
-  expect(viewingOf("w1", SESSIONS, { workspace: "w1", session: "s2" })).toEqual({
+  expect(findViewing("w1", SESSIONS, { workspace: "w1", session: "s2" })).toEqual({
     workspace: "w1",
     attached: "s2",
     joined: true,
@@ -63,7 +63,7 @@ test("the workspace the app is on is viewed joined, at the session it views", ()
 test("unjoined, the active session comes first to resume, then the others in order", () => {
   const rows = pickerRows(
     SESSIONS,
-    viewingOf("w1", SESSIONS, { workspace: null, session: null }),
+    findViewing("w1", SESSIONS, { workspace: null, session: null }),
     true,
   );
 

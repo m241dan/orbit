@@ -1,6 +1,6 @@
 /** Keys named as the TUI names them, typing, and the binding a key runs among the layers. */
 
-import { type Binding, findBinding, isTyping, keyName } from "./bindings";
+import { type Binding, findBinding, isTyping, nameKey } from "./bindings";
 
 function key(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent("keydown", { cancelable: true, ...init });
@@ -24,7 +24,7 @@ test.each<[KeyboardEventInit, string]>([
   [{ key: "w", code: "KeyW", metaKey: true }, "meta+w"],
   [{ key: "ArrowUp", ctrlKey: true }, "ctrl+up"],
 ])("the key %j is named %s", (init, name) => {
-  expect(keyName(key(init))).toBe(name);
+  expect(nameKey(key(init))).toBe(name);
 });
 
 test("typing is in inputs, text areas, selects and editable text, not elsewhere", () => {

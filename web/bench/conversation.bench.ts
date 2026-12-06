@@ -1,12 +1,12 @@
 // @vitest-environment node
 /**
  * The conversation's live-event path, as `followed` in `src/state/app.ts` runs it on every event
- * of the session viewed: `conversationAfter`, then `markOutput` over the entries before and after,
+ * of the session viewed: `applyToConversation`, then `markOutput` over the entries before and after,
  * on a conversation of 5,000 entries.
  */
 
 import type { EventEnvelope } from "../src/protocol";
-import { type Conversation, conversationAfter, NO_CONVERSATION } from "../src/state/conversation";
+import { applyToConversation, type Conversation, NO_CONVERSATION } from "../src/state/conversation";
 import { markOutput, NO_TAB_VIEW } from "../src/state/tabs";
 import { NO_LAYOUT } from "../src/view/tabs";
 
@@ -16,13 +16,13 @@ const ENTRIES = 5000;
 const OPEN_CALLS = 5;
 
 /** `object` as the payload of a live event. */
-function payloadOf(object: object): Payload {
+function asPayload(object: object): Payload {
   return object as Payload;
 }
 
 /** `conversation` once `payload` came live, and the tabs marked as the app marks them. */
 function follow(conversation: Conversation, payload: Payload): Conversation {
-  const after = conversationAfter(conversation, payload, 0, NO_LAYOUT);
+  const after = applyToConversation(conversation, payload, 0, NO_LAYOUT);
   markOutput(NO_TAB_VIEW, payload.type, conversation.entries, after.entries);
   return after;
 }
@@ -30,7 +30,7 @@ function follow(conversation: Conversation, payload: Payload): Conversation {
 /** `conversation` once each of `payloads` came live. */
 function followAll(conversation: Conversation, payloads: readonly object[]): Conversation {
   return payloads.reduce<Conversation>(
-    (shown, payload) => conversationAfter(shown, payloadOf(payload), 0, NO_LAYOUT),
+    (shown, payload) => applyToConversation(shown, asPayload(payload), 0, NO_LAYOUT),
     conversation,
   );
 }
@@ -78,19 +78,19 @@ const opened = followAll(
 describe(`a live event on a conversation of ${ENTRIES} entries`, () => {
   test("a tool call starting, then finishing", async ({ bench }) => {
     await bench("tool call", () => {
-      follow(follow(turning, payloadOf(called("k1"))), payloadOf(output("k1")));
+      follow(follow(turning, asPayload(called("k1"))), asPayload(output("k1")));
     }).run();
   });
 
   test(`a turn ending with ${OPEN_CALLS} calls open`, async ({ bench }) => {
     await bench("turn end", () => {
-      follow(opened, payloadOf(finished));
+      follow(opened, asPayload(finished));
     }).run();
   });
 
   test("a new text entry", async ({ bench }) => {
     await bench("text entry", () => {
-      follow(turning, payloadOf(said("thinking")));
+      follow(turning, asPayload(said("thinking")));
     }).run();
   });
 });

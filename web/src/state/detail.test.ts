@@ -1,7 +1,7 @@
 /** The conversation's detail pane, as the app's state opens, moves and closes it. */
 
 import type { AppEvent, AppState } from "./app";
-import { detailCall, INITIAL_STATE, reduce } from "./app";
+import { findDetailCall, INITIAL_STATE, reduce } from "./app";
 
 /** The app viewing session s1 on w1, whose transcript holds `payloads`. */
 function viewing(...payloads: object[]): AppState {
@@ -65,7 +65,7 @@ test("enter on a marked call opens the pane on it, closed, left and saying nothi
   const state = after(onCall(), "conversationEntered");
 
   expect(state.detail).toEqual({ kind: "open", focus: "left", note: null });
-  expect(detailCall(state)?.name).toBe("Read");
+  expect(findDetailCall(state)?.name).toBe("Read");
 });
 
 test("enter on another entry leaves the pane closed", () => {
@@ -80,7 +80,7 @@ test("the open pane follows the mark, showing no call on an entry without one", 
   const state = after(onCall(), "conversationEntered", { kind: "markMoved", by: 1 });
 
   expect(state.detail.kind).toBe("open");
-  expect(detailCall(state)).toBeNull();
+  expect(findDetailCall(state)).toBeNull();
 });
 
 test("enter again on the open pane's call keeps it as it is", () => {
@@ -113,7 +113,7 @@ test("esc on the conversation left lets go of its mark and closes the pane", () 
   );
 
   expect(state.detail.kind).toBe("closed");
-  expect(detailCall(state)).toBeNull();
+  expect(findDetailCall(state)).toBeNull();
 });
 
 test("tab activates the pane, leaving the conversation holding its mark", () => {
@@ -122,7 +122,7 @@ test("tab activates the pane, leaving the conversation holding its mark", () => 
   expect(state.selected).toBe("detail");
   expect(state.detail).toMatchObject({ focus: "active" });
   expect(state.browsing.focus).toBe("left");
-  expect(detailCall(state)?.name).toBe("Read");
+  expect(findDetailCall(state)?.name).toBe("Read");
 });
 
 test("esc on the active pane leaves it open; again, closes it, the conversation selected", () => {

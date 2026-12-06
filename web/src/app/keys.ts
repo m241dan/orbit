@@ -1,6 +1,6 @@
 /** The keyboard's edge: each key pressed on the page run by the binding it names, if any. */
 
-import { findBinding, isTyping, keyName, type Layers } from "../control/bindings";
+import { findBinding, isTyping, type Layers, nameKey } from "../control/bindings";
 
 /**
  * Whether `event` is a key an input method is composing with, such as the `enter` confirming a
@@ -19,7 +19,7 @@ export function pressKey(event: KeyboardEvent, layers: Layers): boolean {
   if (event.defaultPrevented || isComposing(event)) {
     return false;
   }
-  const binding = findBinding(layers, keyName(event), isTyping(event.target));
+  const binding = findBinding(layers, nameKey(event), isTyping(event.target));
   if (binding === null) {
     return false;
   }

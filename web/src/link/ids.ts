@@ -9,7 +9,7 @@ export function uuidFrom(bytes: Uint8Array): string {
   if (bytes.length !== ID_BYTES) {
     throw new RangeError(`A UUID takes ${ID_BYTES} bytes, not ${bytes.length}.`);
   }
-  const hex = Array.from(bytes, (byte, index) => hexOf(shapeByte(byte, index))).join("");
+  const hex = Array.from(bytes, (byte, index) => toHex(shapeByte(byte, index))).join("");
   return [
     hex.slice(0, 8),
     hex.slice(8, 12),
@@ -31,7 +31,7 @@ function shapeByte(byte: number, index: number): number {
 }
 
 /** `byte` as two hex digits. */
-function hexOf(byte: number): string {
+function toHex(byte: number): string {
   return byte.toString(16).padStart(2, "0");
 }
 

@@ -33,14 +33,14 @@ import {
   receivePage,
   refusePaging,
 } from "../view/history";
-import { labelOf, type Seat, type Submission, seatOf, submissionOf } from "../view/prompt";
+import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
 import {
+  findViewing,
   isReadOnly,
   keptHighlight,
   type PickerRow,
   pickerRows,
   type Viewing,
-  viewingOf,
 } from "../view/sessions";
 import {
   conversationLanes,
@@ -54,9 +54,9 @@ import type { ToolCall } from "../view/toolCalls";
 import type { WindowName } from "../view/windows";
 import { withState } from "../view/workspaces";
 import {
+  applyToConversation,
+  buildConversation,
   type Conversation,
-  conversationAfter,
-  conversationOf,
   conversationWithEarlier,
   type Entry,
   NO_CONVERSATION,
@@ -72,7 +72,7 @@ import {
   servePlace,
   viewPlace,
 } from "./place";
-import { answeringAfter, NO_PROMPT, type PromptState, promptAccepted } from "./prompt";
+import { NO_PROMPT, type PromptState, promptAccepted, stepAnswering } from "./prompt";
 import {
   cycleConversations,
   cycleTab,
@@ -308,7 +308,7 @@ export function toWorkspace(entry: WorkspaceEntry): Workspace {
  */
 function linked(state: AppState, link: LinkState): AppState {
   const place = link.kind === "connected" ? state.place : losePlace(state.place);
-  return { ...state, link, asking: askAfter(state, link), place };
+  return { ...state, link, asking: decideAsking(state, link), place };
 }
 
 /**
@@ -316,7 +316,7 @@ function linked(state: AppState, link: LinkState): AppState {
  * keep trying at once when the control plane stopped, unless something's being asked, and
  * otherwise what it asked.
  */
-function askAfter(state: AppState, link: LinkState): Asking {
+function decideAsking(state: AppState, link: LinkState): Asking {
   switch (link.kind) {
     case "reconnecting":
       return state.asking;
@@ -368,7 +368,7 @@ function receive(state: AppState, envelope: EventEnvelope, at: number): AppState
 }
 
 /** What the conversation's pinned tabs follow in `state`: the triggers, and its workspace's roles. */
-function layoutOf(state: Pick<AppState, "workspaces" | "place" | "triggers">): Layout {
+function computeLayout(state: Pick<AppState, "workspaces" | "place" | "triggers">): Layout {
   const workspace = state.workspaces.find((entry) => entry.id === state.place.workspace);
   return { triggers: state.triggers, agents: workspace?.agents ?? NO_AGENTS };
 }
@@ -384,7 +384,7 @@ export type StripState = Pick<
 /** The tabs of the conversation's strip in `state`, All first. */
 export function listTabs(state: StripState): Tab[] {
   const { seating, busy } = state.conversation;
-  return layOutStrip(layoutOf(state), seating, busy, state.tabs.unread);
+  return layOutStrip(computeLayout(state), seating, busy, state.tabs.unread);
 }
 
 /** Whether `state` shows a picker, the workspace picker or a session picker, over the rest. */
@@ -415,14 +415,14 @@ function pageShown(state: AppState, page: HistoryPage, at: number): AppState {
     state.conversation,
     page.events,
     at,
-    layoutOf(state),
+    computeLayout(state),
   );
   return { ...state, conversation, paging };
 }
 
 /** The seat the prompt talks to in `state`: the shown tab's conversational role's, else the planner's. */
-export function promptSeat(state: AppState): Seat {
-  return seatOf(layoutOf(state).agents, findShownKey(state));
+export function findPromptSeat(state: AppState): Seat {
+  return findSeat(computeLayout(state).agents, findShownKey(state));
 }
 
 /**
@@ -431,7 +431,7 @@ export function promptSeat(state: AppState): Seat {
  */
 export function answeringIn(state: AppState, lane: string): string | null {
   const role = state.prompt.answering[lane];
-  return role === undefined ? null : labelOf(layoutOf(state).agents, role);
+  return role === undefined ? null : findLabel(computeLayout(state).agents, role);
 }
 
 /** Whether the lane of the role the prompt talks to in `state` is busy. */
@@ -441,8 +441,8 @@ export function isSeatBusy(state: AppState, seat: Seat): boolean {
 
 /** What sending the prompt in `state` does: nothing, a warning, or a message to its role. */
 export function promptSubmission(state: AppState): Submission {
-  const seat = promptSeat(state);
-  return submissionOf({
+  const seat = findPromptSeat(state);
+  return buildSubmission({
     text: state.prompt.text,
     seat,
     readOnly: isViewedReadOnly(state),
@@ -469,7 +469,7 @@ export function markedEntry(state: AppState): Entry | null {
 }
 
 /** The call the detail pane shows in `state`: the marked entry's, if it's a call's. */
-export function detailCall(state: AppState): ToolCall | null {
+export function findDetailCall(state: AppState): ToolCall | null {
   return markedEntry(state)?.call ?? null;
 }
 
@@ -618,8 +618,8 @@ function followed(state: AppState, envelope: EventEnvelope, at: number): AppStat
 
 /** `state` with who answers in each of its conversational roles' lanes following `payload`. */
 function answered(state: AppState, payload: Payload): AppState {
-  const lanes = conversationLanes(layoutOf(state).agents);
-  const answering = answeringAfter(state.prompt.answering, payload, lanes);
+  const lanes = conversationLanes(computeLayout(state).agents);
+  const answering = stepAnswering(state.prompt.answering, payload, lanes);
   return answering === state.prompt.answering
     ? state
     : { ...state, prompt: { ...state.prompt, answering } };
@@ -630,7 +630,12 @@ function answered(state: AppState, payload: Payload): AppState {
  * viewed; the very same when the conversation doesn't show it.
  */
 function conversationFollowed(state: AppState, envelope: EventEnvelope, at: number): AppState {
-  const conversation = conversationAfter(state.conversation, envelope.payload, at, layoutOf(state));
+  const conversation = applyToConversation(
+    state.conversation,
+    envelope.payload,
+    at,
+    computeLayout(state),
+  );
   if (conversation === state.conversation) {
     return state;
   }
@@ -680,7 +685,7 @@ export interface SessionRows {
  */
 export function listSessionRows(state: AppState, picker: OpenSessionsPicker): SessionRows {
   const sessions = listSessions(state.workspaces, picker.workspace);
-  const viewing = viewingOf(picker.workspace, sessions, state.place);
+  const viewing = findViewing(picker.workspace, sessions, state.place);
   return { sessions, viewing, rows: pickerRows(sessions, viewing, picker.startup) };
 }
 
@@ -755,8 +760,8 @@ function viewing(
   at: number,
 ): AppState {
   const place = viewPlace(state.place, snapshot, workspace);
-  const layout = layoutOf({ ...state, place });
-  const conversation = conversationOf(snapshot, at, state.conversation, layout);
+  const layout = computeLayout({ ...state, place });
+  const conversation = buildConversation(snapshot, at, state.conversation, layout);
   const tabs = { ...state.tabs, unread: [] };
   const shown = {
     place,

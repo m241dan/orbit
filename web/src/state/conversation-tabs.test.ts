@@ -3,9 +3,9 @@
 import type { EventEnvelope, Snapshot } from "../protocol";
 import { SHIPPED_TRIGGERS, WORKSPACE_ROLES } from "../testing/tabs";
 import {
+  applyToConversation,
+  buildConversation,
   type Conversation,
-  conversationAfter,
-  conversationOf,
   NO_CONVERSATION,
 } from "./conversation";
 
@@ -30,7 +30,7 @@ function snapshot(payloads: object[], extra: object = {}): Snapshot {
 /** `conversation` once each of `payloads` came live, laid out for the shipped triggers. */
 function live(conversation: Conversation, ...payloads: object[]): Conversation {
   return payloads.reduce<Conversation>(
-    (shown, payload) => conversationAfter(shown, payload as Payload, 0, LAYOUT),
+    (shown, payload) => applyToConversation(shown, payload as Payload, 0, LAYOUT),
     conversation,
   );
 }
@@ -164,7 +164,7 @@ test("a task's notes go under its role's tab, a consultation under its asker's",
 });
 
 test("the lanes follow the snapshot's, then each BusyChanged, the work lane by default", () => {
-  const viewed = conversationOf(
+  const viewed = buildConversation(
     snapshot([], { busy: { planner: true } }),
     0,
     NO_CONVERSATION,
@@ -182,7 +182,7 @@ test("the lanes follow the snapshot's, then each BusyChanged, the work lane by d
 
 test("a snapshot places its running agents before and after its transcript", () => {
   const lens = { agent_id: "agent-2", role: "bugs-reviewer", tab: "review", task_id: "t" };
-  const shown = conversationOf(
+  const shown = buildConversation(
     snapshot([said("agent-2", "mid-run"), start("agent-3", "bugs-reviewer", "review")], {
       agents: [lens],
     }),
@@ -199,5 +199,5 @@ test("a snapshot places its running agents before and after its transcript", () 
 test("a snapshot with no busy lanes listed has none busy", () => {
   const { busy: _, ...bare } = snapshot([]);
 
-  expect(conversationOf(bare as Snapshot, 0, NO_CONVERSATION, LAYOUT).busy).toEqual({});
+  expect(buildConversation(bare as Snapshot, 0, NO_CONVERSATION, LAYOUT).busy).toEqual({});
 });

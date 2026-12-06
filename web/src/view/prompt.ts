@@ -31,15 +31,15 @@ export interface Seat {
  * The seat the prompt talks to among the workspace's `agents`: that of the role whose tab, keyed
  * `shown`, is shown, if it's conversational, else the planner's.
  */
-export function seatOf(agents: readonly AgentEntry[], shown: string | null): Seat {
+export function findSeat(agents: readonly AgentEntry[], shown: string | null): Seat {
   const lanes = conversationLanes(agents);
   const name = shown !== null && Object.hasOwn(lanes, shown) ? shown : PLANNER;
-  const label = labelOf(agents, name) ?? PLANNER_LABEL;
+  const label = findLabel(agents, name) ?? PLANNER_LABEL;
   return { name, label, lane: lanes[name] as string };
 }
 
 /** The label of the role `name` among `agents`; none if they don't list it. */
-export function labelOf(agents: readonly AgentEntry[], name: string): string | null {
+export function findLabel(agents: readonly AgentEntry[], name: string): string | null {
   return agents.find((agent) => agent.name === name)?.label ?? null;
 }
 
@@ -95,7 +95,7 @@ export interface Sending {
  * read-only, a warning naming the role answering while the seat's lane is busy, else the text,
  * trimmed, to the seat's role.
  */
-export function submissionOf(sending: Sending): Submission {
+export function buildSubmission(sending: Sending): Submission {
   const text = sending.text.trim();
   if (text === "" || sending.readOnly) {
     return { kind: "none" };

@@ -78,7 +78,7 @@ export interface Viewing {
  * What the picker of the workspace `workspace`, with `sessions`, views: the session `session`
  * if the app is `on` that workspace viewing one, else its active session to resume, unjoined.
  */
-export function viewingOf(
+export function findViewing(
   workspace: string,
   sessions: readonly SessionSummary[],
   place: { readonly workspace: string | null; readonly session: string | null },

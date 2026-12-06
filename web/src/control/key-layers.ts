@@ -1,12 +1,12 @@
 /** Which controllers' keys are live, and which comes first when two bind the same key. */
 
 import type { AppEvent, AppState } from "../state/app";
-import { linkNotice } from "../state/link";
+import { findLinkNotice } from "../state/link";
 import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
-import { type SessionsShown, showSessions } from "./sessions";
+import { findShownSessions, type SessionsShown } from "./sessions";
 import { bindTabKeys } from "./tab-keys";
-import { windowKeys } from "./window-keys";
+import { bindWindowKeys } from "./window-keys";
 
 /** A controller binding keys in the app's state. */
 interface StateKeys {
@@ -28,16 +28,16 @@ export interface KeyControllers {
  * workspace picker's, the detail pane's, the conversation's, the prompt's, the tabs', moving
  * between windows, then the app's.
  */
-export function keyLayers(
+export function listKeyLayers(
   state: AppState,
   dispatch: (event: AppEvent) => void,
   controllers: KeyControllers,
 ): Layers {
-  if (state.page !== "live" || linkNotice(state.link, state.asking) !== null) {
+  if (state.page !== "live" || findLinkNotice(state.link, state.asking) !== null) {
     return [];
   }
   const app = bindAppKeys(state, dispatch);
-  const shown = showSessions(state);
+  const shown = findShownSessions(state);
   if (shown !== null) {
     return [controllers.sessions.keys(shown), app];
   }
@@ -47,7 +47,7 @@ export function keyLayers(
     controllers.browsing.keys(state),
     controllers.prompt.keys(state),
     bindTabKeys(state, dispatch),
-    windowKeys(state, dispatch),
+    bindWindowKeys(state, dispatch),
     app,
   ];
 }

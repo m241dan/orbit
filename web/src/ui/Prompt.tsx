@@ -3,7 +3,7 @@ import type { PromptFocus } from "../control/prompt-keys";
 import { promptRows } from "../view/prompt";
 
 /** What focuses `box`, its cursor at the end, and lets it go. */
-function focusOf(box: HTMLTextAreaElement): PromptFocus {
+function bindFocus(box: HTMLTextAreaElement): PromptFocus {
   return {
     focus: () => {
       box.focus();
@@ -41,7 +41,7 @@ export function Prompt({
 }) {
   const boxId = useId();
   const attached = useCallback(
-    (box: HTMLTextAreaElement | null) => onBox(box === null ? null : focusOf(box)),
+    (box: HTMLTextAreaElement | null) => onBox(box === null ? null : bindFocus(box)),
     [onBox],
   );
   return (

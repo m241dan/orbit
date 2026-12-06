@@ -6,7 +6,7 @@ import { type AppEvent, type AppState, INITIAL_STATE, type Workspace } from "../
 import { NOWHERE } from "../state/place";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
-import { SessionPicking, type SessionsShown, showSessions } from "./sessions";
+import { findShownSessions, SessionPicking, type SessionsShown } from "./sessions";
 
 const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
 const OLD: SessionSummary = { id: "s2", name: "old" };
@@ -35,8 +35,8 @@ function picking(highlighted = 0, naming: string | null = null): AppState {
 }
 
 /** What the session picker of `state` shows, open as it is. */
-function shownOf(state: AppState): SessionsShown {
-  const shown = showSessions(state);
+function readShown(state: AppState): SessionsShown {
+  const shown = findShownSessions(state);
   if (shown === null) {
     throw new Error("The session picker is closed.");
   }
@@ -75,13 +75,13 @@ function press(bindings: readonly Binding[], key: string): void {
 }
 
 test("a closed session picker shows nothing", () => {
-  expect(showSessions(INITIAL_STATE)).toBeNull();
+  expect(findShownSessions(INITIAL_STATE)).toBeNull();
 });
 
 test("picking Resume attaches to the active session, at that session", () => {
   const { sessions, sent, events } = pickerOver();
 
-  sessions.pick(shownOf(picking()), 0);
+  sessions.pick(readShown(picking()), 0);
 
   const attach = { type: "attach", workspace: "w1", session: "s1" } as const;
   expect(events).toEqual([{ kind: "sessionsClosed" }, { kind: "attachSent", attach }]);
@@ -91,7 +91,7 @@ test("picking Resume attaches to the active session, at that session", () => {
 test("picking another session attaches to it and activates it, at the session viewed", () => {
   const { sessions, sent } = pickerOver();
 
-  sessions.pick(shownOf(picking()), 1);
+  sessions.pick(readShown(picking()), 1);
 
   expect(sent).toEqual([
     {
@@ -112,7 +112,7 @@ test("picking another session attaches to it and activates it, at the session vi
 test("picking New session starts naming one", () => {
   const { sessions, sent, events } = pickerOver();
 
-  sessions.pick(shownOf(picking()), 3);
+  sessions.pick(readShown(picking()), 3);
 
   expect(events).toEqual([{ kind: "namingStarted" }]);
   expect(sent).toEqual([]);
@@ -124,7 +124,7 @@ test.each([
 ])("picking %s sends nothing", (_case, index) => {
   const { sessions, sent, events } = pickerOver();
 
-  sessions.pick(shownOf(picking()), index);
+  sessions.pick(readShown(picking()), index);
 
   expect(events).toEqual([]);
   expect(sent).toEqual([]);
@@ -151,7 +151,7 @@ test("typing in the name box names the session and nothing else", () => {
 test("a click highlights its row and picks it", () => {
   const { sessions, events } = pickerOver();
 
-  sessions.click(shownOf(picking()), 3);
+  sessions.click(readShown(picking()), 3);
 
   expect(events).toEqual([{ kind: "sessionsHighlighted", index: 3 }, { kind: "namingStarted" }]);
 });
@@ -159,7 +159,7 @@ test("a click highlights its row and picks it", () => {
 test("a send refused stops the rest, opening the picker again saying why", () => {
   const { sessions, sent, events } = pickerOver(0);
 
-  sessions.pick(shownOf(picking()), 1);
+  sessions.pick(readShown(picking()), 1);
 
   expect(sent).toEqual([]);
   expect(events.at(-1)).toEqual({
@@ -174,7 +174,7 @@ test("a send refused stops the rest, opening the picker again saying why", () =>
 test("starting a session attaches to the active one first, then starts it, trimmed", () => {
   const { sessions, sent, events } = pickerOver();
 
-  sessions.start(shownOf(picking(3, " new ")), " new ");
+  sessions.start(readShown(picking(3, " new ")), " new ");
 
   expect(sent.map((envelope) => envelope.payload)).toEqual([
     { type: "attach", workspace: "w1", session: "s1" },
@@ -187,7 +187,7 @@ test("starting a session attaches to the active one first, then starts it, trimm
 test("starting a session with an empty name names it for the date and time", () => {
   const { sessions, sent } = pickerOver();
 
-  sessions.start(shownOf(picking(3, "")), "  ");
+  sessions.start(readShown(picking(3, "")), "  ");
 
   expect(sent.at(-1)?.payload).toEqual({ type: "new_session", name: null });
 });
@@ -200,14 +200,14 @@ test.each([
 ])("%s moves the highlight by %i", (key, by) => {
   const { sessions, events } = pickerOver();
 
-  press(sessions.keys(shownOf(picking())), key);
+  press(sessions.keys(readShown(picking())), key);
 
   expect(events).toEqual([{ kind: "sessionsMoved", by }]);
 });
 
 test("enter picks the highlighted row, and esc goes back", () => {
   const { sessions, events } = pickerOver();
-  const keys = sessions.keys(shownOf(picking(3)));
+  const keys = sessions.keys(readShown(picking(3)));
 
   press(keys, "enter");
   press(keys, "esc");
@@ -217,7 +217,7 @@ test("enter picks the highlighted row, and esc goes back", () => {
 
 test("while naming, enter starts the session named and esc goes back, even while typing", () => {
   const { sessions, sent, events } = pickerOver();
-  const keys = sessions.keys(shownOf(picking(3, "fresh")));
+  const keys = sessions.keys(readShown(picking(3, "fresh")));
 
   press(keys, "enter");
   press(keys, "esc");

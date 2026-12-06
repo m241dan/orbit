@@ -5,8 +5,8 @@
 
 import type { RunningAgent, Snapshot } from "../protocol";
 import { type ToolCall, toolCallSummary } from "./toolCalls";
-import { PLANNER, speakerOf } from "./transcript";
-import { ownerOf } from "./turns";
+import { nameSpeaker, PLANNER } from "./transcript";
+import { findOwner } from "./turns";
 
 /** The most running agents the row shows before summing up the rest in a `+N more` line. */
 export const WORKING_LINES_SHOWN = 3;
@@ -57,13 +57,16 @@ export function midTurnAgents(snapshot: Snapshot): readonly string[] {
 function latestStart(started: Readonly<Record<string, number>>, agent: string | null): number {
   return Math.max(
     ...Object.entries(started)
-      .filter(([key]) => ownerOf(key) === agent)
+      .filter(([key]) => findOwner(key) === agent)
       .map(([, since]) => since),
   );
 }
 
 /** `agent`'s tool calls among the `calls` running, in the order they started. */
-function toolCallsOf(calls: readonly StartedCall[], agent: string | null): readonly WorkingCall[] {
+function listWorkingCalls(
+  calls: readonly StartedCall[],
+  agent: string | null,
+): readonly WorkingCall[] {
   return calls
     .filter((running) => running.agent === agent && running.call.kind === "tool")
     .map(({ call, since }) => ({
@@ -78,16 +81,16 @@ function toolCallsOf(calls: readonly StartedCall[], agent: string | null): reado
  * key, timed from its latest, with its tool calls among the `calls` running. Requests to orbit
  * don't show.
  */
-export function workingOf(
+export function listWorking(
   started: Readonly<Record<string, number>>,
   calls: readonly StartedCall[],
 ): Working {
-  const agents = [...new Set(Object.keys(started).map(ownerOf))];
+  const agents = [...new Set(Object.keys(started).map(findOwner))];
   return agents
     .map((agent) => ({
       agent,
       since: latestStart(started, agent),
-      calls: toolCallsOf(calls, agent),
+      calls: listWorkingCalls(calls, agent),
     }))
     .toSorted((one, other) => one.since - other.since);
 }
@@ -97,7 +100,7 @@ export function workingLabel(
   agent: string | null,
   roles: Readonly<Record<string, string>>,
 ): string {
-  return speakerOf(agent, roles) ?? PLANNER;
+  return nameSpeaker(agent, roles) ?? PLANNER;
 }
 
 /** `ms` milliseconds as a running clock reads: `m:ss`, or `h:mm:ss` from an hour. */

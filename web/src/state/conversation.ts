@@ -38,9 +38,9 @@ import {
 import {
   type CallLine,
   callLine,
+  finishToolCall,
+  startToolCall,
   type ToolCall,
-  toolCallFinished,
-  toolCallStarted,
   toolCallUnfinished,
 } from "../view/toolCalls";
 import {
@@ -50,10 +50,10 @@ import {
   type EntryAction,
   type EntryKind,
   errorEntry,
+  nameSpeaker,
   outputEntry,
   type Shown,
-  speakerOf,
-  titleOf,
+  titleConsultation,
 } from "../view/transcript";
 import {
   NO_TURNS,
@@ -66,7 +66,7 @@ import {
   turnsRunning,
   without,
 } from "../view/turns";
-import { midTurnAgents, type StartedCall, type Working, workingOf } from "../view/working";
+import { listWorking, midTurnAgents, type StartedCall, type Working } from "../view/working";
 
 /**
  * An entry of the conversation, under its `id`: its `text`, the `kind` it's styled as, the
@@ -148,7 +148,7 @@ function callKey(agent: string | null, id: string, kind: ToolCall["kind"]): stri
  * else the agent, but none for the planner's.
  */
 function speakerIn(conversation: Conversation, agent: string | null): string | null {
-  const speaker = speakerOf(agent, conversation.roles);
+  const speaker = nameSpeaker(agent, conversation.roles);
   return speaker === null ? null : (conversation.seating.names[speaker] ?? speaker);
 }
 
@@ -216,7 +216,7 @@ function addCall(
   now: number,
 ): Conversation {
   const agent = event.agent_id ?? null;
-  const call = toolCallStarted(event);
+  const call = startToolCall(event);
   const running = { agent, call, since: now, entry: conversation.nextId };
   const calls = { ...conversation.calls, [callKey(agent, call.callId, call.kind)]: running };
   const added = append({ ...conversation, calls }, ["", "tool"], agent);
@@ -236,11 +236,7 @@ function showCall(conversation: Conversation, running: RunningCall): Conversatio
 }
 
 /** `conversation` with `event`'s tool call started at `now`, as a step of its turn. */
-function callStarted(
-  conversation: Conversation,
-  event: ToolCallStarted,
-  now: number,
-): Conversation {
+function startCall(conversation: Conversation, event: ToolCallStarted, now: number): Conversation {
   const turns = turnOutput(conversation.turns, event.agent_id ?? null, event.turn_id, "tool");
   return addCall({ ...conversation, turns }, event, now);
 }
@@ -263,7 +259,7 @@ function finishCall(
   if (running === undefined) {
     return append(conversation, shown, agent);
   }
-  const finished = { ...running, call: toolCallFinished(running.call, event) };
+  const finished = { ...running, call: finishToolCall(running.call, event) };
   return showCall({ ...conversation, calls: without(conversation.calls, key) }, finished);
 }
 
@@ -394,7 +390,7 @@ function startAgent(
 
 /** `conversation` with the consultation `event` asks added, or its place in line updated. */
 function consultationAsked(conversation: Conversation, event: ConsultationAsked): Conversation {
-  const [text] = askedEntry(event.consultant, titleOf(event), event.position);
+  const [text] = askedEntry(event.consultant, titleConsultation(event), event.position);
   const shown = conversation.asked[event.consultation];
   if (shown === undefined) {
     const asked = { ...conversation.asked, [event.consultation]: conversation.nextId };
@@ -428,7 +424,7 @@ type Shows = {
 const SHOWS: Shows = {
   message_sent: (conversation, event) => append(conversation, [event.text, "prompt"], event.agent),
   assistant_message: think,
-  tool_call_started: callStarted,
+  tool_call_started: startCall,
   tool_call_finished: (conversation, event) => finishCall(conversation, event, outputEntry(event)),
   turn_started: (conversation, event, now) =>
     startTurn(conversation, event.agent_id ?? null, event.turn_id, now),
@@ -503,7 +499,7 @@ function made(
 }
 
 /** The role of each of the `agents` running, by id. */
-function rolesOf(agents: readonly RunningAgent[]): Readonly<Record<string, string>> {
+function mapRoles(agents: readonly RunningAgent[]): Readonly<Record<string, string>> {
   return Object.fromEntries(agents.map((agent) => [agent.agent_id, agent.role]));
 }
 
@@ -533,7 +529,7 @@ function listed<Item>(items: readonly Item[] | undefined): readonly Item[] {
  * after the conversation it's `replacing`, its running agents placed in the tabs `layout` gives
  * before and after its transcript.
  */
-export function conversationOf(
+export function buildConversation(
   snapshot: Snapshot,
   now: number,
   replacing: Conversation,
@@ -544,7 +540,7 @@ export function conversationOf(
   const start: Conversation = {
     ...NO_CONVERSATION,
     generation: replacing.generation + 1,
-    roles: rolesOf(agents),
+    roles: mapRoles(agents),
     tasks: listed(snapshot.tasks),
     steps: listed(snapshot.steps),
     seating: seatAgents(agents, pinned, NO_SEATING),
@@ -568,7 +564,7 @@ export function conversationOf(
  * following `layout`, or followed where it changes the tasks and steps its notes name; the very
  * same when it changes none of them.
  */
-export function conversationAfter(
+export function applyToConversation(
   conversation: Conversation,
   payload: Payload,
   now: number,
@@ -584,7 +580,7 @@ export function conversationAfter(
  * their running tool calls.
  */
 export function workingIn(conversation: Conversation): Working {
-  return workingOf(conversation.turns.started, Object.values(conversation.calls));
+  return listWorking(conversation.turns.started, Object.values(conversation.calls));
 }
 
 /**

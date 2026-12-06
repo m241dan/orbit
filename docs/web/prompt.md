@@ -20,7 +20,7 @@ window of its own, outlined while it's selected (see
 ## Whom it talks to
 
 It talks to the conversational role whose [tab](tabs.md) is shown, and to the planner on any other
-tab (`seatOf` in `web/src/view/prompt.ts`). Its placeholder names the role by its label
+tab (`findSeat` in `web/src/view/prompt.ts`). Its placeholder names the role by its label
 (`Press i to talk to Planner, esc to stop typing`), and its title by name, `Prompt · <role>`,
 marked `busy` while that role's lane is busy, from the Snapshot's busy lanes and `BusyChanged`, and
 `read-only` while another orbit owns the workspace's repository: `Prompt · planner · busy`.
@@ -35,7 +35,7 @@ with them.
 ## Sending
 
 `enter` sends `SendMessage(agent=<role>, text)` through the desk, the text trimmed; an empty or
-blank text sends nothing. Whether it sends nothing, warns or sends is decided by `submissionOf`
+blank text sends nothing. Whether it sends nothing, warns or sends is decided by `buildSubmission`
 in `web/src/view/prompt.ts`, and `PromptControl` in `web/src/control/prompt-keys.ts` carries it
 out.
 

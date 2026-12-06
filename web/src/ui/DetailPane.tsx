@@ -9,7 +9,7 @@ export const CLOSE_LABEL = "Close the detail pane";
 const FALLBACK_LINE = 16;
 
 /** What scrolls `pane` a line at a time, by its line height, or 16px when that's unknown. */
-function scrollerOf(pane: HTMLElement): PaneScroller {
+function bindScroller(pane: HTMLElement): PaneScroller {
   return {
     scrollBy: (lines) => {
       const line = Number.parseFloat(getComputedStyle(pane).lineHeight) || FALLBACK_LINE;
@@ -52,7 +52,7 @@ export const DetailPane = memo(function DetailPane({
   const attached = useCallback(
     (pane: HTMLDivElement | null) => {
       body.current = pane;
-      onPane(pane === null ? null : scrollerOf(pane));
+      onPane(pane === null ? null : bindScroller(pane));
     },
     [onPane],
   );
