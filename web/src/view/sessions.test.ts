@@ -3,6 +3,7 @@
 import type { SessionSummary } from "../protocol";
 import {
   canOpen,
+  clockTime,
   describeWait,
   gigabytes,
   isReadOnly,
@@ -158,6 +159,15 @@ test("a paused run says why and when it starts again", () => {
   );
   expect(pausedWords(OLD)).toBeNull();
   expect(label({ ...OLD, paused_until: until })).toBe("old · run paused; starts again at 18:01");
+});
+
+test("times in different zones each give their zone's time, and agree when repeated", () => {
+  const when = "2026-10-16T18:02:00Z";
+  expect(localTime(when, UTC)).toBe("Oct 16 18:02");
+  expect(localTime(when, "Asia/Tokyo")).toBe("Oct 17 03:02");
+  expect(clockTime(when, "America/New_York")).toBe("14:02");
+  expect(localTime(when, UTC)).toBe("Oct 16 18:02");
+  expect(clockTime(when, "Asia/Tokyo")).toBe("03:02");
 });
 
 test("times are local by default", () => {

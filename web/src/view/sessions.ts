@@ -279,8 +279,15 @@ function pausedReason(summary: SessionSummary): string {
   return reason === undefined ? PAUSED_UNKNOWN : reason(summary.paused_runtime || DEFAULT_RUNTIME);
 }
 
-/** The parts of the time `when` in `timeZone`, the local one by default, by type. */
-function timeParts(when: string, timeZone?: string): Readonly<Record<string, string>> {
+/** The formatters `timeParts` built, by time zone (`undefined` for the local one), to reuse. */
+const TIME_FORMATS = new Map<string | undefined, Intl.DateTimeFormat>();
+
+/** The formatter of month, day, hour and minute in `timeZone`, built once per zone. */
+function timeFormat(timeZone: string | undefined): Intl.DateTimeFormat {
+  const cached = TIME_FORMATS.get(timeZone);
+  if (cached !== undefined) {
+    return cached;
+  }
   const format = new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
@@ -289,7 +296,13 @@ function timeParts(when: string, timeZone?: string): Readonly<Record<string, str
     hourCycle: "h23",
     ...(timeZone === undefined ? {} : { timeZone }),
   });
-  const parts = format.formatToParts(new Date(when));
+  TIME_FORMATS.set(timeZone, format);
+  return format;
+}
+
+/** The parts of the time `when` in `timeZone`, the local one by default, by type. */
+function timeParts(when: string, timeZone?: string): Readonly<Record<string, string>> {
+  const parts = timeFormat(timeZone).formatToParts(new Date(when));
   return Object.fromEntries(parts.map((part) => [part.type, part.value]));
 }
 
