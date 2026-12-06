@@ -5,7 +5,7 @@
 
 import type { Clipboard } from "../link/clipboard";
 import type { Clock, Timer } from "../link/clock";
-import { type AppEvent, type AppState, detailCall } from "../state/app";
+import { type AppEvent, type AppState, detailCall, isPicking } from "../state/app";
 import { copiedNote, detailCopy } from "../view/detail";
 import type { Binding } from "./bindings";
 
@@ -90,8 +90,7 @@ export class DetailPaneControl {
    * conversation and `esc` closes it.
    */
   keys(state: AppState): Binding[] {
-    const picking = state.picker.kind === "open" || state.sessions.kind === "open";
-    if (picking || state.place.session === null || state.detail.kind === "closed") {
+    if (isPicking(state) || state.place.session === null || state.detail.kind === "closed") {
       return [];
     }
     const copy = { key: "y", run: () => this.copy(state) };

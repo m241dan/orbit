@@ -8,6 +8,7 @@ import {
   type AppEvent,
   type AppState,
   INITIAL_STATE,
+  isPicking,
   lostSince,
   reduce,
   sessionRows,
@@ -291,6 +292,18 @@ test("opening a workspace's session picker closes the workspace picker, at start
     note: null,
     naming: null,
   });
+});
+
+test("no picker is open once the app views a session", () => {
+  expect(isPicking(after(...ON_W2))).toBe(false);
+});
+
+test("the workspace picker open is picking", () => {
+  expect(isPicking(after(...ON_W2, { kind: "pickerOpened" }))).toBe(true);
+});
+
+test("a session picker open is picking", () => {
+  expect(isPicking(after(...OPENED_W2))).toBe(true);
 });
 
 test("the session picker opened once the app views a session isn't at startup", () => {

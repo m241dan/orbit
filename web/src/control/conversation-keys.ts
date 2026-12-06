@@ -3,7 +3,7 @@
  * binds while it's selected, what clicking it does, and asking for earlier entries.
  */
 
-import { type AppEvent, type AppState, shownEntries, shownKey } from "../state/app";
+import { type AppEvent, type AppState, isPicking, shownEntries, shownKey } from "../state/app";
 import { isAtFirst } from "../view/browsing";
 import { type AskedBy, earlierRequest } from "../view/history";
 import type { Binding } from "./bindings";
@@ -65,8 +65,7 @@ export class ConversationBrowsing {
    * first entry asking for earlier ones.
    */
   keys(state: AppState): Binding[] {
-    const picking = state.picker.kind === "open" || state.sessions.kind === "open";
-    if (picking || state.place.session === null || state.selected !== "conversation") {
+    if (isPicking(state) || state.place.session === null || state.selected !== "conversation") {
       return [];
     }
     const dispatch = this.#deps.dispatch;

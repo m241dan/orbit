@@ -365,6 +365,11 @@ export function tabsOf(state: AppState): Tab[] {
   return stripOf(layoutOf(state), seating, busy, state.tabs.unread);
 }
 
+/** Whether `state` shows a picker, the workspace picker or a session picker, over the rest. */
+export function isPicking(state: AppState): boolean {
+  return state.picker.kind === "open" || state.sessions.kind === "open";
+}
+
 /** The key of the conversation's tab shown in `state`, `null` for All. */
 export function shownKey(state: AppState): string | null {
   return shownTab(tabsOf(state), state.tabs.active).key;

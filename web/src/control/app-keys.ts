@@ -3,7 +3,7 @@
  * control-plane stream.
  */
 
-import type { AppEvent, AppState } from "../state/app";
+import { type AppEvent, type AppState, isPicking } from "../state/app";
 import type { Binding } from "./bindings";
 
 /**
@@ -25,5 +25,5 @@ export function appKeys(state: AppState, dispatch: (event: AppEvent) => void): B
 
 /** Whether `state` watches the control-plane stream: while either picker is open. */
 export function isWatching(state: AppState): boolean {
-  return state.picker.kind === "open" || state.sessions.kind === "open";
+  return isPicking(state);
 }
