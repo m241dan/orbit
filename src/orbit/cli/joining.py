@@ -80,18 +80,18 @@ def named_target(
     Exits with status 2 if both were given, or the remote isn't configured.
     """
     if remote is None:
-        return None if connect is None else Target(_connect_url(connect), given, "--connect")
+        return None if connect is None else Target(_check_connect_url(connect), given, "--connect")
     if connect is not None:
         typer.echo(
             "--remote names the control plane to connect to, so it can't go with --connect.",
             err=True,
         )
         raise typer.Exit(2)
-    configured = _remote(config_dir, remote)
-    return Target(configured.url, given.over(_remote_files(configured)), "--remote")
+    configured = _find_remote(config_dir, remote)
+    return Target(configured.url, given.over(_find_remote_files(configured)), "--remote")
 
 
-def _connect_url(url: str) -> str:
+def _check_connect_url(url: str) -> str:
     """The URL --connect gives, ``url``.
 
     Exits with status 2 if it isn't a ws:// or wss:// URL.
@@ -102,7 +102,7 @@ def _connect_url(url: str) -> str:
     return url
 
 
-def _remote(config_dir: Path, name: str) -> RemoteSettings:
+def _find_remote(config_dir: Path, name: str) -> RemoteSettings:
     """The remote ``name`` in the user config in ``config_dir``.
 
     Exits with status 2 if the config is invalid, or names no such remote.
@@ -124,7 +124,7 @@ def _unknown_remote(name: str, configured: list[str], path: Path) -> str:
     return f"No remote named {name} in {path}; the remotes configured are {', '.join(configured)}."
 
 
-def _remote_files(remote: RemoteSettings) -> ClientFiles:
+def _find_remote_files(remote: RemoteSettings) -> ClientFiles:
     """The files ``remote`` names."""
     paths = (remote.token_file, remote.ca, remote.cert, remote.key)
     return ClientFiles(*(None if path is None else Path(path) for path in paths))
@@ -157,10 +157,10 @@ def joining_for(
     Exits with status 2 if a client certificate was given with a token file.
     """
     joining = Joining(ctx, files.token_path(config_dir), files.ca, opening)
-    return _certified(joining, files.cert, files.key, files.token_file)
+    return _apply_client_cert(joining, files.cert, files.key, files.token_file)
 
 
-def _certified(
+def _apply_client_cert(
     joining: Joining, cert: Path | None, key: Path | None, token_file: Path | None
 ) -> Joining:
     """``joining`` showing the client certificate at ``cert`` with its key at ``key`` rather
@@ -183,7 +183,7 @@ def _certified(
 def refuse_state_dir(ctx: typer.Context, flag: str) -> None:
     """Exit with status 2 if --state-dir was given to a frontend joining the control plane
     ``flag``, --connect or --remote, names, which keeps its own state and would ignore it."""
-    if option_given(ctx, "state"):
+    if is_option_given(ctx, "state"):
         typer.echo(
             f"--state-dir says where a control plane run here keeps its state, so it can't go"
             f" with {flag}.",
@@ -192,7 +192,7 @@ def refuse_state_dir(ctx: typer.Context, flag: str) -> None:
         raise typer.Exit(2)
 
 
-def option_given(ctx: typer.Context, name: str) -> bool:
+def is_option_given(ctx: typer.Context, name: str) -> bool:
     """Whether the option ``name`` was given, not left at its default."""
     source = ctx.get_parameter_source(name)  # Typer's own click, so its enum is compared by name.
     return source is not None and source.name != "DEFAULT"
@@ -229,7 +229,7 @@ def discover_control_plane(state: Path, given: ClientFiles, config_dir: Path) ->
     server = running_server(state)
     if server is None:
         return None
-    files = _local_files(server, given, config_dir)
+    files = _find_local_files(server, given, config_dir)
     url = server.local_url
     context = None if server.tls is None else client_ssl_context(files.ca, files.cert, files.key)
     token = None if files.token_file is None else read_token(files.token_file)
@@ -237,7 +237,7 @@ def discover_control_plane(state: Path, given: ClientFiles, config_dir: Path) ->
     return Discovered(url, files) if found else None
 
 
-def _local_files(server: RunningServer, given: ClientFiles, config_dir: Path) -> ClientFiles:
+def _find_local_files(server: RunningServer, given: ClientFiles, config_dir: Path) -> ClientFiles:
     """The files a frontend on this machine shows ``server``: those ``given`` over the token in
     the config directory ``config_dir``, verifying it by the CA its run file names over TLS, or
     under mutual TLS the client certificate in the user config there instead of the token.
@@ -250,10 +250,10 @@ def _local_files(server: RunningServer, given: ClientFiles, config_dir: Path) ->
         return given.over(ClientFiles(ca=ca))
     if server.tls is None or not server.tls.mutual:
         return given.over(ClientFiles(TokenFile(config_dir).path, ca))
-    return given.over(replace(_local_cert(server, config_dir), ca=ca))
+    return given.over(replace(_find_local_cert(server, config_dir), ca=ca))
 
 
-def _local_cert(server: RunningServer, config_dir: Path) -> ClientFiles:
+def _find_local_cert(server: RunningServer, config_dir: Path) -> ClientFiles:
     """The client certificate the user config in ``config_dir`` names for frontends on this
     machine to show ``server``.
 

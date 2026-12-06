@@ -161,7 +161,7 @@ def name_batch_session(name: str) -> str:
     return f"batch: {name}"
 
 
-def read_repository_entries(repos_text: str) -> tuple[str, ...]:
+def parse_repository_entries(repos_text: str) -> tuple[str, ...]:
     """The entries of the repository list ``repos_text``: its lines, stripped, without blank
     lines and lines starting with ``#``."""
     lines = (line.strip() for line in repos_text.splitlines())
@@ -212,7 +212,7 @@ def read_batch(
     text = _read_file(read_text, file, "batch file", "unreadable")
     if isinstance(text, BatchFileError):
         return text
-    repos_path = read_repos_path(text)
+    repos_path = parse_repos_path(text)
     if isinstance(repos_path, BatchFileError):
         return repos_path
     batch_dir = posixpath.dirname(file)
@@ -311,7 +311,7 @@ def word_repo_state(progress: RepoProgress) -> str:
     return progress.state
 
 
-def read_repos_path(text: str) -> str | BatchFileError:
+def parse_repos_path(text: str) -> str | BatchFileError:
     """The repository list's path the batch file ``text`` names in ``repos``, or why it can't
     be read from it."""
     data = _parse_toml(text)
@@ -333,7 +333,7 @@ def parse_batch_file(text: str, repos_text: str) -> BatchSpec | BatchFileError:
     if isinstance(data, BatchFileError):
         return data
     try:
-        spec = BatchSpec.model_validate({**data, "repos": read_repository_entries(repos_text)})
+        spec = BatchSpec.model_validate({**data, "repos": parse_repository_entries(repos_text)})
     except ValidationError as exc:
         return _make_invalid(
             *(_make_error(_describe_validation_error(error)) for error in exc.errors())

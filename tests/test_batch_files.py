@@ -14,7 +14,7 @@ from orbit.protocol.batches import (
     find_spec_problems,
     name_batch_session,
     parse_batch_file,
-    read_repos_path,
+    parse_repos_path,
     refuse_unreadable,
     word_problems,
 )
@@ -142,17 +142,17 @@ def test_parse_refuses_a_non_table_document_without_a_location() -> None:
 
 
 def test_read_repos_path_gives_the_named_list() -> None:
-    assert read_repos_path(EXAMPLE) == "repos.txt"
+    assert parse_repos_path(EXAMPLE) == "repos.txt"
 
 
 def test_read_repos_path_refuses_a_file_without_repos() -> None:
-    assert _messages(read_repos_path('name = "x"')) == [
+    assert _messages(parse_repos_path('name = "x"')) == [
         "repos must name the repository list file, such as repos.txt."
     ]
 
 
 def test_read_repos_path_says_a_file_that_is_not_toml_is_not_toml() -> None:
-    result = read_repos_path("[")
+    result = parse_repos_path("[")
 
     assert isinstance(result, BatchFileError)
     assert result.kind == "not_toml"

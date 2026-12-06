@@ -19,10 +19,10 @@ from orbit.cli.joining import (
     Discovered,
     Joining,
     discover_control_plane,
+    is_option_given,
     joined_client,
     joining_for,
     named_target,
-    option_given,
     refuse_state_dir,
 )
 from orbit.cli.options import (
@@ -228,7 +228,7 @@ def _offering_local(refusal: HandshakeRefused) -> str:
 def _refuse_serve_flags(ctx: typer.Context, where: str) -> None:
     """Exit with status 2 if any of the flags that configure the control plane were given,
     saying they belong on orbit serve, ``where`` saying which."""
-    given = [f"--{name}" for name in _SERVE_FLAGS if option_given(ctx, name)]
+    given = [f"--{name}" for name in _SERVE_FLAGS if is_option_given(ctx, name)]
     if given:
         typer.echo(
             f"{', '.join(given)} configure the control plane, so they belong on orbit serve,"

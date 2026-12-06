@@ -76,15 +76,15 @@ def start_web(
     target = named_target(connect, remote, user_config, given)
     if target is not None:
         refuse_state_dir(ctx, target.flag)
-    host, port = _listen_address(listen)
-    served = _built(assets or BUILT_ASSETS)
-    found = target or _discovered(resolve_state_dir(state, os.environ), given, user_config)
+    host, port = _parse_listen_option(listen)
+    served = _check_built_assets(assets or BUILT_ASSETS)
+    found = target or _discover_or_exit(resolve_state_dir(state, os.environ), given, user_config)
     joining = joining_for(ctx, found.files, user_config, None)
     config = WebConfig(host, port, served, found.url, frozenset(allow_host or ()), __version__)
     _serve(config, _build_opener(found.url, joining), listen)
 
 
-def _listen_address(listen: str) -> tuple[str, int]:
+def _parse_listen_option(listen: str) -> tuple[str, int]:
     """The host and port --listen, ``listen``, names.
 
     Exits with status 2 if it names no host and port.
@@ -96,7 +96,7 @@ def _listen_address(listen: str) -> tuple[str, int]:
         raise typer.Exit(2) from None
 
 
-def _built(assets: Path) -> Path:
+def _check_built_assets(assets: Path) -> Path:
     """The directory ``assets``, holding the built web app.
 
     Exits with status 2 if it holds no ``index.html``.
@@ -111,7 +111,7 @@ def _built(assets: Path) -> Path:
     return assets
 
 
-def _discovered(state: Path, given: ClientFiles, config_dir: Path) -> Discovered:
+def _discover_or_exit(state: Path, given: ClientFiles, config_dir: Path) -> Discovered:
     """The control plane running on the ``state`` directory, shown the files ``given``.
 
     Exits with status 2 if there's none, the token, the user config, the CA or the client
