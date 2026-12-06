@@ -1,19 +1,9 @@
-import type { Nodes, Root } from "mdast";
+import type { Root } from "mdast";
 import type { ComponentProps } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
-
-/** `node` with any raw HTML in it made text, so it shows as written rather than being dropped. */
-function htmlAsText(node: Nodes): Nodes {
-  if (node.type === "html") {
-    return { type: "text", value: node.value };
-  }
-  if (!("children" in node)) {
-    return node;
-  }
-  return { ...node, children: node.children.map(htmlAsText) } as Nodes;
-}
+import { htmlAsText } from "../view/markdown";
 
 /** A remark plugin showing raw HTML as text. */
 function remarkHtmlAsText() {

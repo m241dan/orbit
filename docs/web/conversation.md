@@ -12,6 +12,7 @@ covers:
   - web/src/view/turns.ts
   - web/src/view/working.ts
   - web/src/view/following.ts
+  - web/src/view/markdown.ts
   - web/src/ui/Conversation.tsx
   - web/src/ui/EntryView.tsx
   - web/src/ui/Markdown.tsx

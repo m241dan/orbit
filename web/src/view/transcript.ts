@@ -58,6 +58,11 @@ export function startsCollapsed(kind: EntryKind, text: string): boolean {
   return kind === "prompt" && text.split("\n").length > PROMPT_LINES_SHOWN;
 }
 
+/** Whether an entry of `kind` showing `text` can collapse and expand: a prompt of several lines. */
+export function isCollapsible(kind: EntryKind, text: string): boolean {
+  return kind === "prompt" && text.split("\n").length > 1;
+}
+
 /** `text` collapsed to its first line and how many lines follow: `▸ first (+3 lines)`. */
 export function collapsedLabel(text: string): string {
   const [first = "", ...rest] = text.split("\n");

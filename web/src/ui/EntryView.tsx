@@ -1,6 +1,12 @@
 import { memo, useState } from "react";
 import type { Entry } from "../state/conversation";
-import { collapsedLabel, entryBody, PROMPT_MARKER, startsCollapsed } from "../view/transcript";
+import {
+  collapsedLabel,
+  entryBody,
+  isCollapsible,
+  PROMPT_MARKER,
+  startsCollapsed,
+} from "../view/transcript";
 import { Markdown } from "./Markdown";
 import { Spinner } from "./Spinner";
 
@@ -61,7 +67,7 @@ function Plain({ text, spinner }: { readonly text: string; readonly spinner: num
 function Prompt({ text }: { readonly text: string }) {
   const [collapsed, setCollapsed] = useState(() => startsCollapsed("prompt", text));
   const marker = <span className="marker">{PROMPT_MARKER}</span>;
-  if (!text.includes("\n")) {
+  if (!isCollapsible("prompt", text)) {
     return (
       <div className="prompt">
         {marker}

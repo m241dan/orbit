@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- [The web app's conversation](web/conversation.md): the rule making raw HTML text is `htmlAsText` in `web/src/view/markdown.ts`, leaving only its remark plugin in `Markdown.tsx`, and whether a prompt has a collapse toggle is `isCollapsible` in `web/src/view/transcript.ts`, beside `startsCollapsed`, so both have table tests. Behaviour is unchanged.
 - [The web app's conversation](web/conversation.md): a live event, or any other re-render of the page, re-renders only the conversation's entries it changed: `EntryView` is memoised on its `entry` and `heading`, `Markdown`'s plugin lists are module constants, and `Conversation` derives its label rows once per `entries`, so an event no longer re-parses and re-highlights every entry's markdown. Rendering is unchanged.
 - [The web app's conversation](web/conversation.md): each `Snapshot` remounts the conversation window, keyed by a `generation` the conversation counts, so a new Snapshot follows the latest output again and shows its long prompts collapsed rather than keeping the scroll and expanded prompts of the timeline it replaced; live events keep both.
 - [The web app's conversation](web/conversation.md) and [running orbit web](serving/orbit-web.md): a markdown image in a message shows as its alt text and is never loaded (an `img` override in `web/src/ui/Markdown.tsx`), so an agent's message can't make the browser fetch a URL carrying data away; the relay's `Content-Security-Policy` adds `img-src 'self' data:` beside `frame-ancestors 'none'`.
