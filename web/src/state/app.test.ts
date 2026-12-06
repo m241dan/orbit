@@ -344,6 +344,18 @@ test("the snapshot answering a NewSession closes the pickers and awaits nothing"
   expect(state.place).toMatchObject({ workspace: "w2", session: "s9", starting: null });
 });
 
+test("a catalog after the link dropped while a NewSession was awaited opens the workspace picker", () => {
+  const state = after(
+    ...STARTING_W2,
+    { kind: "linkChanged", state: RECONNECTING },
+    { kind: "linkChanged", state: CONNECTED },
+    catalog("w1", "w2"),
+  );
+
+  expect(state.place.starting).toBeNull();
+  expect(state.picker).toMatchObject({ kind: "open" });
+});
+
 test("a refused NewSession opens the session picker again and awaits nothing", () => {
   const state = after(...STARTING_W2, {
     kind: "pickRefused",

@@ -15,6 +15,7 @@ import {
   NOWHERE,
   type Place,
   placeAttaching,
+  placeLost,
   placeRefused,
   placeServed,
   placeStarting,
@@ -158,6 +159,15 @@ export const INITIAL_STATE: AppState = {
 export function toWorkspace(entry: WorkspaceEntry): Workspace {
   const { id, label, path = null, read_only: readOnly = false, managed = false, sessions } = entry;
   return { id, label, path, readOnly, managed, sessions };
+}
+
+/**
+ * `state` once the link moves to `link`: no longer awaiting a `NewSession` once it isn't
+ * connected, so the next `Catalog` opens the workspace picker again.
+ */
+function linked(state: AppState, link: LinkState): AppState {
+  const place = link.kind === "connected" ? state.place : placeLost(state.place);
+  return { ...state, link, asking: askAfter(state, link), place };
 }
 
 /**
@@ -427,7 +437,7 @@ type Handlers = {
 };
 
 const HANDLERS: Handlers = {
-  linkChanged: (state, { state: link }) => ({ ...state, link, asking: askAfter(state, link) }),
+  linkChanged: (state, { state: link }) => linked(state, link),
   received: (state, { envelope }) => receive(state, envelope),
   lostDue: askLost,
   keptTrying: (state) => ({ ...state, asking: "nothing" }),

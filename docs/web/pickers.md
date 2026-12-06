@@ -104,7 +104,9 @@ starts the session with `NewSession(name)`, named for the date and time when the
 that workspace; `esc` in the box goes back to the list. Until the new session's `Snapshot` or a
 refusal answers the `NewSession`, the app awaits it as it awaits an `Attach`: a `Catalog` meanwhile
 doesn't open the workspace picker, and that `Snapshot` puts the app on the new session with both
-pickers closed.
+pickers closed. Unlike an `Attach`, the link doesn't send a `NewSession` again on reconnecting,
+so once the link drops the app stops awaiting it: the new connection's `Catalog` opens the
+workspace picker again while the app is on no workspace.
 
 A refused pick, or one sent while the link is down (`Not connected`), opens the picker again,
 with the refusal under the list, such as `Can't switch: the architect is answering. Press ctrl+x

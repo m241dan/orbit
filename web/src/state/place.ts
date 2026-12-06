@@ -50,6 +50,15 @@ export function placeRefused(place: Place): Place {
 }
 
 /**
+ * `place` once the link leaves `connected`: no longer awaiting the `NewSession` sent, which the
+ * link doesn't send again on reconnecting, unlike the `Attach` it holds, so nothing would answer
+ * it.
+ */
+export function placeLost(place: Place): Place {
+  return { ...place, starting: null };
+}
+
+/**
  * `place` once `snapshot` comes, for `workspace` if its envelope says, else for the workspace of
  * the `Attach` sent, else of the `NewSession` sent, else the one the app is on: on that
  * workspace, viewing its session, awaiting nothing.

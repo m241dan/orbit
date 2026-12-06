@@ -6,6 +6,7 @@ import {
   isAwaiting,
   NOWHERE,
   placeAttaching,
+  placeLost,
   placeRefused,
   placeServed,
   placeStarting,
@@ -60,6 +61,12 @@ test("a snapshot answering the NewSession sent puts the app on its workspace, aw
 
 test("a refused NewSession leaves the app where it was, awaiting nothing", () => {
   expect(placeRefused(placeStarting(NOWHERE, "w2"))).toEqual(NOWHERE);
+});
+
+test("a lost link stops awaiting the NewSession sent, keeping the rest of the place", () => {
+  const place = { ...placeAttaching(NOWHERE, ATTACH), workspace: "w1", session: "s1" };
+
+  expect(placeLost(placeStarting(place, "w2"))).toEqual(place);
 });
 
 test("the app awaits while an Attach or a NewSession it sent is unanswered", () => {
