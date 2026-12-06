@@ -6,6 +6,7 @@ import {
   describeWait,
   gigabytes,
   isReadOnly,
+  keptHighlight,
   localTime,
   type PickerRow,
   pausedWords,
@@ -71,6 +72,18 @@ test("joined, the session viewed comes first, marked, not to resume", () => {
   const rows = pickerRows(SESSIONS, viewing, false);
 
   expect(rows.map((each) => sessionLabel(each, UTC))).toEqual(["● older", "old", "main · active"]);
+});
+
+test.each([
+  ["moved, on its session", ["s1", "s2", "s3"], 1, ["s1", "s3", "s2"], 2],
+  ["kept, on its session", ["s1", "s2", "s3"], 2, ["s1", "s2", "s3"], 2],
+  ["its session gone, where it was", ["s1", "s2", "s3"], 1, ["s1", "s3"], 1],
+  ["its session gone, within the sessions", ["s1", "s2", "s3"], 2, ["s1", "s2"], 1],
+  ["on New session, a session added", ["s1", "s2"], 2, ["s1", "s2", "s4"], 3],
+  ["on New session, a session gone", ["s1", "s2"], 2, ["s1"], 1],
+  ["no session left, on New session", ["s1"], 0, [], 0],
+])("the highlight relisted, %s", (_case, shown, highlighted, keys, index) => {
+  expect(keptHighlight(shown, highlighted, keys)).toBe(index);
 });
 
 test("a row says when it was last active, its state, tasks and cost", () => {

@@ -8,6 +8,7 @@ import type {
   Snapshot,
   WorkspaceEntry,
 } from "../protocol";
+import { keptHighlight, pickerRows, viewingOf } from "../view/sessions";
 import { withState } from "../view/workspaces";
 import {
   NOWHERE,
@@ -193,12 +194,40 @@ const RECEIVERS: Receivers = {
   snapshot: (state, snapshot, envelope) => viewing(state, snapshot, envelope.workspace ?? null),
 };
 
-/** `state` once the control plane sent `envelope`. */
+/**
+ * `state` once the control plane sent `envelope`, the session picker's highlight kept on its
+ * session as its rows change.
+ */
 function receive(state: AppState, envelope: EventEnvelope): AppState {
   const take = RECEIVERS[envelope.payload.type] as
     | ((state: AppState, payload: Payload, envelope: EventEnvelope) => AppState)
     | undefined;
-  return take === undefined ? state : take(state, envelope.payload, envelope);
+  return take === undefined ? state : relisted(state, take(state, envelope.payload, envelope));
+}
+
+/**
+ * `after`, with the session picker's highlight where `keptHighlight` puts it once the rows it
+ * listed in `before` change to those of `after`, while it's open on the same workspace in both.
+ */
+function relisted(before: AppState, after: AppState): AppState {
+  const shown = before.sessions;
+  const next = after.sessions;
+  if (shown.kind === "closed" || next.kind === "closed" || shown.workspace !== next.workspace) {
+    return after;
+  }
+  const highlighted = keptHighlight(
+    rowKeys(before, shown),
+    shown.highlighted,
+    rowKeys(after, next),
+  );
+  return { ...after, sessions: { ...next, highlighted } };
+}
+
+/** The ids of the sessions the session picker `picker` lists in `state`, in their rows' order. */
+function rowKeys(state: AppState, picker: Extract<SessionsPicker, { kind: "open" }>): string[] {
+  const sessions = sessionsOf(state.workspaces, picker.workspace);
+  const viewing = viewingOf(picker.workspace, sessions, state.place);
+  return pickerRows(sessions, viewing, picker.startup).map((row) => row.summary.id);
 }
 
 /** `workspaces`, their sessions as `changed` says. */
@@ -223,7 +252,7 @@ export function sessionsOf(
 /**
  * `state` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed,
  * the session picker closed once its workspace isn't, and with the workspace picker open while
- * it's on none and awaits nothing, each picker's highlight kept within its rows.
+ * it's on none and awaits nothing, the workspace picker's highlight kept within its rows.
  */
 function served(state: AppState, workspaces: readonly Workspace[]): AppState {
   const place = placeServed(state.place, workspaces);
@@ -240,15 +269,15 @@ function served(state: AppState, workspaces: readonly Workspace[]): AppState {
   };
 }
 
-/** `picker` once the `Catalog` lists `workspaces`: closed if its workspace isn't, else kept. */
+/**
+ * `picker` once the `Catalog` lists `workspaces`: closed if its workspace isn't, else kept, its
+ * highlight left for `relisted` to keep on its session.
+ */
 function sessionsServed(picker: SessionsPicker, workspaces: readonly Workspace[]): SessionsPicker {
-  if (picker.kind === "closed") {
+  if (picker.kind === "closed" || workspaces.some((entry) => entry.id === picker.workspace)) {
     return picker;
   }
-  if (!workspaces.some((entry) => entry.id === picker.workspace)) {
-    return SESSIONS_CLOSED;
-  }
-  return keptWithin(picker, sessionsOf(workspaces, picker.workspace).length + 1);
+  return SESSIONS_CLOSED;
 }
 
 /** `picker` with its highlight on one of `rows` rows. */

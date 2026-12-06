@@ -348,6 +348,64 @@ test("a catalog keeps the session picker's highlight within its rows", () => {
   expect(state.sessions).toMatchObject({ highlighted: 1 });
 });
 
+/** A catalog of w1, its active session `main`, then the sessions `others` in that order. */
+function sessionsCatalog(...others: string[]): AppEvent {
+  return received({
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    workspaces: [
+      {
+        id: "w1",
+        label: "w1",
+        sessions: [
+          { id: "s1", name: "main", active: true, state: "idle" },
+          ...others.map((id) => ({ id, name: id })),
+        ],
+      },
+    ],
+  });
+}
+
+const OPENED_W1 = [
+  sessionsCatalog("s2", "s3"),
+  { kind: "sessionsOpened", workspace: "w1" },
+] as const;
+
+test("a catalog reordering the sessions keeps the highlight on its session", () => {
+  const state = after(...OPENED_W1, { kind: "sessionsMoved", by: 1 }, sessionsCatalog("s3", "s2"));
+
+  expect(state.sessions).toMatchObject({ highlighted: 2 });
+});
+
+test("a catalog without the highlighted session keeps the highlight where it was", () => {
+  const state = after(...OPENED_W1, { kind: "sessionsMoved", by: 2 }, sessionsCatalog("s2"));
+
+  expect(state.sessions).toMatchObject({ highlighted: 1 });
+});
+
+test("a catalog adding a session keeps the highlight on New session", () => {
+  const state = after(
+    ...OPENED_W1,
+    { kind: "sessionsMoved", by: 3 },
+    sessionsCatalog("s2", "s3", "s4"),
+  );
+
+  expect(state.sessions).toMatchObject({ highlighted: 4 });
+});
+
+test("another session made active keeps the highlight on its session as it moves", () => {
+  const state = after(
+    ...OPENED_W1,
+    { kind: "sessionsMoved", by: 2 },
+    received({ type: "session_state_changed", session: "s1", active: false, state: "idle" }),
+    received({ type: "session_state_changed", session: "s3", active: true, state: "idle" }),
+  );
+
+  expect(state.sessions).toMatchObject({ highlighted: 0 });
+});
+
 test("a catalog while an Attach is awaited leaves the workspace picker closed", () => {
   const state = after(
     ...OPENED_W2,

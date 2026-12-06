@@ -121,6 +121,26 @@ export function pickerRows(
 }
 
 /**
+ * Where the highlight on row `highlighted` of rows listing the sessions `shown`, then `New
+ * session`, goes once the rows list the sessions `keys` instead, as
+ * `orbit.tui.view.common.kept_highlight` says: on the session it was on, or, once that's gone,
+ * on the row where it was, kept within the sessions; on `New session` if it was there, or once
+ * no session is left.
+ */
+export function keptHighlight(
+  shown: readonly string[],
+  highlighted: number,
+  keys: readonly string[],
+): number {
+  const key = shown[highlighted];
+  if (key === undefined) {
+    return keys.length;
+  }
+  const index = keys.indexOf(key);
+  return index >= 0 ? index : Math.max(0, Math.min(highlighted, keys.length - 1));
+}
+
+/**
  * What `row` says: the mark of the session attached, then `Resume` if it's to be resumed, the
  * name and what's known of the session, times in `timeZone`, the local one by default.
  */

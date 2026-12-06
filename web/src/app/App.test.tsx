@@ -701,6 +701,36 @@ test("picking another session while the active one is idle and unviewed activate
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("enter after a catalog reorders the sessions picks the session highlighted", () => {
+  const { sockets } = picking();
+
+  press({ key: "j", code: "KeyJ" });
+  happen(() =>
+    sockets.last.receive(
+      event(3, {
+        type: "catalog",
+        agents: [],
+        lanes: [],
+        triggers: [],
+        workspaces: [
+          {
+            id: "w1",
+            label: "mine",
+            sessions: [
+              { id: "s1", name: "main", active: true, state: "idle" },
+              { id: "s3", name: "older" },
+              { id: "s2", name: "old" },
+            ],
+          },
+        ],
+      }),
+    ),
+  );
+  press({ key: "Enter" });
+
+  expect(sentOf(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
+});
+
 test("picking another session while the active one runs views it read-only", () => {
   const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
 

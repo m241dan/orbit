@@ -73,7 +73,9 @@ many of its tasks stand at each status by the task list's icons (`3 ✅ 2 ⏳ 1 
 cost (`1.2M tok · $0.84`, or `0.62 credits`). A session open in another orbit shows only when it
 was last active and `open in another orbit`, and one that can't be read `unreadable:` and the
 reason; both rows are dimmed and can't be opened, so picking one does nothing. The rows follow
-each `Catalog` and `SessionStateChanged` while the picker is open.
+each `Catalog` and `SessionStateChanged` while the picker is open, and the highlight stays on
+the session it was on as they move, as in the TUI; once that session is gone it stays where it
+was, within the sessions, and on `New session` it stays there.
 
 ### Picking
 

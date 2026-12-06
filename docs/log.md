@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-06
+
+- [The web app's pickers](web/pickers.md): when a `Catalog` or `SessionStateChanged` reorders the session picker's rows, the highlight stays on the session it was on, so `enter` no longer opens a session that moved under it; once that session is gone it stays where it was, within the sessions, and `New session` stays highlighted. The rule is `keptHighlight` in `web/src/view/sessions.ts`, ported from `orbit.tui.view.common.kept_highlight`, applied by the reducer to every event it receives.
+
 ## 2026-12-05
 
 - [The web app's pickers](web/pickers.md) and [the web app's code](development/web-frontend.md): the workspace picker's workflow, picking a row, the picker's and the app's keys, and watching the control-plane stream while a picker is open, is a controller, `WorkspacePicking` in `web/src/control/picker.ts`, with scenario tests that render no React; `App.tsx` only wires it, and the `Binding` type lives in `web/src/control/bindings.ts`. Behaviour is unchanged.
