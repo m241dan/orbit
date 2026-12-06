@@ -3,8 +3,15 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { detailBody } from "../view/detail";
 import { App } from "./App";
 import { startLink } from "./connect";
+
+// The detail view as it is, its body wrapped in a spy so tests can count how often it's built.
+vi.mock("../view/detail", async (importActual) => {
+  const actual = await importActual<typeof import("../view/detail")>();
+  return { ...actual, detailBody: vi.fn(actual.detailBody) };
+});
 
 type Socket = () => FakeSocket;
 
@@ -181,6 +188,23 @@ test("an Edit's pane shows the removed lines removed and the added lines added",
   expect(inTone("removed")).toEqual(["-b"]);
   expect(inTone("added")).toEqual(["+B", "+d"]);
   expect(paneLines().slice(2, 7)).toEqual([" a", "-b", "+B", " c", "+d"]);
+});
+
+test("an unrelated event keeps an Edit's pane as it was, while an update of its call redraws it", () => {
+  const { socket } = viewing([
+    calling("Edit", { file_path: "a.py", old_string: "a\nb", new_string: "a\nB" }),
+  ]);
+  openOnLatest();
+  const line = paneBody().children[2];
+  vi.mocked(detailBody).mockClear();
+
+  receive(socket, { type: "assistant_message", agent_id: "agent-4", turn_id: "u9", text: "hi" });
+
+  expect(detailBody).not.toHaveBeenCalled();
+  expect(paneBody().children[2]).toBe(line);
+  receive(socket, output("Updated."));
+  expect(detailBody).toHaveBeenCalledTimes(1);
+  expect(paneLines().at(-1)).toBe("Updated.");
 });
 
 test("a multi-edit's pane separates its edits", () => {

@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useRef } from "react";
+import { memo, useCallback, useId, useLayoutEffect, useRef } from "react";
 import type { PaneScroller } from "../control/detail-keys";
 import type { Row } from "../view/detail";
 
@@ -23,9 +23,10 @@ function scrollerOf(pane: HTMLElement): PaneScroller {
  * showing `rows`: rules, and lines of text in pieces, each drawn in its tone. It's outlined while
  * it's `selected`, more so while it's `active`, and starts at the top for each call it `shows`,
  * by id, keeping its place as the same call updates. What scrolls it goes to `onPane`, and
- * `null` once it's gone, a click on it to `onSelect`, and its close button to `onClose`.
+ * `null` once it's gone, a click on it to `onSelect`, and its close button to `onClose`. It's
+ * drawn again only when one of these changes.
  */
-export function DetailPane({
+export const DetailPane = memo(function DetailPane({
   title,
   note,
   rows,
@@ -102,4 +103,4 @@ export function DetailPane({
       </div>
     </section>
   );
-}
+});

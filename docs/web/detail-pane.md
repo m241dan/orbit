@@ -49,7 +49,10 @@ lines shows its first 100, a dim `… N lines omitted · y copies all …`, and 
 The pane's state is the app's (`detail` in `web/src/state/app.ts`): closed, or open, active or not,
 with the note copying left. It always shows the call of the entry the conversation's tab shown
 marks, so it follows the mark as `j`/`k` move it, showing a dim `No details for this entry` on other
-entries, and starts at the top for each call it shows, keeping its place as the same call updates.
+entries, and starts at the top for each call it shows, keeping its place as the same call updates. Its
+title and rows are built again only when its call changes (`OpenDetail` in `web/src/app/App.tsx`
+memoises them on the call, and `DetailPane` is a `React.memo`), so events elsewhere while it's
+open don't rebuild a large edit's diff.
 
 - From the conversation, `J`/`K` scroll the open pane a line at a time, and `tab` selects and
   activates it, in place of showing the next tab; `j` selects it while the conversation isn't

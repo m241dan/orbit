@@ -3,6 +3,7 @@ import {
   type ActionDispatch,
   type RefObject,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -49,6 +50,7 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
+import type { ToolCall } from "../view/toolCalls";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
 
@@ -271,15 +273,45 @@ function Detail({
   if (pane.kind === "closed") {
     return null;
   }
-  const call = detailCall(state);
   return (
-    <DetailPane
-      title={detailTitle(call)}
+    <OpenDetail
+      call={detailCall(state)}
       note={pane.note}
-      rows={detailBody(call)}
-      shows={call?.callId ?? null}
       selected={state.selected === "detail"}
       active={state.selected === "detail" && pane.focus === "active"}
+      detail={detail}
+    />
+  );
+}
+
+/**
+ * The open detail pane on `call`, saying `note`, outlined while `selected` and more so while
+ * `active`, shown by `detail`; its title and rows are built again only when the call changes,
+ * so events elsewhere don't rebuild a large diff.
+ */
+function OpenDetail({
+  call,
+  note,
+  selected,
+  active,
+  detail,
+}: {
+  readonly call: ToolCall | null;
+  readonly note: string | null;
+  readonly selected: boolean;
+  readonly active: boolean;
+  readonly detail: DetailPaneControl;
+}) {
+  const title = useMemo(() => detailTitle(call), [call]);
+  const rows = useMemo(() => detailBody(call), [call]);
+  return (
+    <DetailPane
+      title={title}
+      note={note}
+      rows={rows}
+      shows={call?.callId ?? null}
+      selected={selected}
+      active={active}
       onPane={detail.attach}
       onSelect={detail.select}
       onClose={detail.close}
