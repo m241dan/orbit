@@ -1,13 +1,14 @@
 ---
 type: concept
 title: The web app's code
-description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, and building it for orbit web.
+description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests, and building it for orbit web.
 covers:
   - web/**/*.ts
   - web/**/*.tsx
   - web/src/**/*.js
   - web/scripts/*.mjs
   - web/package.json
+  - web/playwright.config.ts
   - tools/setup-worktree.sh
 ---
 
@@ -48,7 +49,8 @@ The code types are those of the `application` skill (see [Code types](code-types
 - **Entry**: `src/main.tsx`, which mounts `App` on the page's `#root`.
 
 Tests sit beside the code they test, as `*.test.ts` or `*.test.tsx`, with hand-written fakes of
-the ports in `src/testing/`, which coverage leaves out.
+the ports in `src/testing/`, which coverage leaves out. The browser tests live apart, in `e2e/`
+(see [Browser tests](#browser-tests)), which Vitest leaves out.
 
 ## The protocol's types
 
@@ -88,14 +90,81 @@ Run each with `npm --prefix web run <script>`:
 - `test`: Vitest on at most 4 workers, failing below 100% of lines, branches, functions and
   statements in `src` (its `.ts`, `.tsx` and `.js` files), leaving out `generated.ts`,
   `src/testing/` and the tests.
+- `e2e`: the browser tests, `playwright test` (see [Browser tests](#browser-tests)).
+- `e2e:browser`: fetches the headless Chromium they run in, `playwright install --only-shell
+  chromium`, into `~/.cache/ms-playwright`.
 
 ## Setup and checks
 
 A fresh clone or worktree installs the packages with `npm --prefix web ci`.
-`tools/setup-worktree.sh`, orbit's `[setup]` for its coders' worktrees, runs `uv sync --frozen`
-and then that, whenever `uv.lock` or `web/package-lock.json` changes. Orbit verifies the app with
+`tools/setup-worktree.sh`, orbit's `[setup]` for its coders' worktrees, runs `uv sync --frozen`,
+then that, then `npm --prefix web run e2e:browser`, whenever `uv.lock` or `web/package-lock.json`
+changes; Chromium is cached in `~/.cache/ms-playwright`, so only the first worktree downloads it. Orbit verifies the app with
 four task checks, run when a task changes `web/` or `schema/`: `Web lint (Biome)`,
-`Web types (tsc)`, `Web protocol types` and `Web tests with 100% coverage`; the Lizard step also
-holds `web/src`, but `generated.ts`, to its limits (see
-[Verification steps](../verification/steps.md#orbits-own-steps)). A `[[skills]]` entry gives
-agents working in `web` the `application` skill.
+`Web types (tsc)`, `Web protocol types` and `Web tests with 100% coverage`; Biome and tsc cover
+`e2e/` and `playwright.config.ts` too, and the Lizard step also holds `web/src`, but
+`generated.ts`, and `web/e2e` to its limits (see
+[Verification steps](../verification/steps.md#orbits-own-steps)). The browser tests are no task
+check but the `browser` set (see below). A `[[skills]]` entry gives agents working in `web` the
+`application` skill.
+
+## Browser tests
+
+The browser tests are Playwright's (`@playwright/test`, pinned), in `web/e2e/`, run in headless
+Chromium only. `web/playwright.config.ts` runs them on 2 workers, with no retries and `test.only`
+refused, keeping a trace and a screenshot of each failure under `web/test-results/`
+(git-ignored). Its `webServer` builds the app into `web/.e2e-dist/` (git-ignored, through
+`ORBIT_WEB_OUT`) and serves it with `vite preview` on `127.0.0.1:4873`.
+
+### The scripted control plane
+
+No `orbit web` or orbit runs: `e2e/support/controlPlane.ts` stands in for both, typed with the
+generated protocol types. `ControlPlane.attach(page, served)` answers the page's `/config.json`
+(`page.route`) with `{"url": "wss://orbit.test:7433/", "version": "0.0.0-test"}` and its
+WebSocket (`page.routeWebSocket`), on every connection the page opens, serving the workspaces,
+triggers and session transcripts `served` names. It answers as the protocol says:
+
+- `Hello` with `Welcome`, then the `Catalog`;
+- `Attach`, `ActivateSession` and `NewSession` with the session's `Snapshot`, its transcript the
+  one served, then `CommandAccepted`;
+- `SendMessage` with `MessageSent`, then `CommandAccepted`;
+- `Watch` with `AgentsChanged` and `UsageTotals` as it starts watching the control-plane stream,
+  then `CommandAccepted`, and `History` with an empty last `HistoryPage`, then `CommandAccepted`.
+
+It records every command the page sent (`commands`, `sent(type)`, and `next(type)` to wait for
+one) and the URL of each connection (`urls`), and lets a journey `push` any event, `hold` a type
+of command to `accept` or `refuse` it by id, and `close` the socket with a code and reason, as
+the relay would.
+
+### Writing a journey
+
+A journey is a test of what a user does and sees, written against roles, labels and text
+(`getByRole("dialog", { name: "Workspaces" })`, `getByLabel(/^Prompt/)`), not components. It
+opens the page on a control plane (`openApp` or `viewSession` in `e2e/support/journey.ts`, the
+second picking the workspace `orbit` and its session `auth rework` by keys), presses keys and
+clicks, pushes events, and waits on locators and expectations (`expect(...)`, `expect.poll`),
+never on fixed sleeps; a journey about timers installs Playwright's clock and moves it with
+`page.clock.runFor`. The journeys so far pick workspaces and sessions, render the conversation
+and a tool call finishing, switch tabs and hide thinking, open the detail pane and copy from it,
+send and refuse prompts, reconnect and stop on a refused token, and open the pickers by key while
+leaving `ctrl+w` and `ctrl+t` to the browser. Each later task brings journeys for what it builds.
+
+### Running them
+
+```sh
+npm --prefix web run e2e:browser   # once: the headless Chromium
+npm --prefix web run e2e
+```
+
+Chromium needs system libraries (libnss3, libnspr4, libgbm and others) that a fresh machine may
+lack; `sudo npx --prefix web playwright install-deps chromium` lists and installs them. Without
+them, the browser doesn't launch and every journey fails saying so.
+
+### The `browser` set
+
+As not every machine that checks has those libraries, orbit runs the journeys as the step
+`Web browser tests (Playwright)` in the named set `browser` rather than as a task check: the
+`browser` trigger runs it every 5 landings, and you can fire it by hand (`Browser tests`). Its
+failure doesn't hold merges; the `browser-report` trigger asks the `tests-reviewer` to report the
+failing journeys that matter as findings (see [Check sets](../verification/check-sets.md)). It
+may become a task check once every checking machine has the libraries.

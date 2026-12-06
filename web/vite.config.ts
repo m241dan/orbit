@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 // An `orbit web` running on its default address, which the dev server proxies to.
 const relay = "http://127.0.0.1:8433";
@@ -35,6 +35,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // The browser journeys in e2e/ are Playwright's, run by `npm run e2e`.
+    exclude: [...configDefaults.exclude, "e2e/**"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx,js}"],

@@ -80,3 +80,8 @@ src/orbit/web/assets/
 # the web app's packages and coverage report
 web/node_modules/
 web/coverage/
+
+# the web app's build for its browser tests, and their traces and screenshots
+web/.e2e-dist/
+web/test-results/
+web/playwright-report/

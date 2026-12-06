@@ -1,0 +1,31 @@
+/** The prompt: typing and sending to the planner, cleared once accepted, kept when refused. */
+
+import { expect, test } from "@playwright/test";
+import { conversationOf, viewSession } from "./support/journey";
+
+test("enter sends the prompt, which clears once accepted and stays when refused", async ({
+  page,
+}) => {
+  const plane = await viewSession(page);
+  plane.hold("send_message");
+  const box = page.getByLabel(/^Prompt · planner/);
+
+  await page.keyboard.press("i");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Add a flag");
+  await page.keyboard.press("Enter");
+  const sent = await plane.next("send_message");
+  expect(sent.payload).toEqual({ type: "send_message", agent: "planner", text: "Add a flag" });
+  await expect(box).toHaveValue("Add a flag");
+  plane.accept(sent.command_id);
+  await expect(box).toHaveValue("");
+  await expect(conversationOf(page).getByText("Add a flag")).toBeVisible();
+
+  await page.keyboard.type("Add another");
+  await page.keyboard.press("Enter");
+  const refused = await plane.next("send_message", 1);
+  plane.refuse(refused.command_id, "The planner is stopped.");
+
+  await expect(page.getByRole("alert")).toContainText("The planner is stopped.");
+  await expect(box).toHaveValue("Add another");
+});

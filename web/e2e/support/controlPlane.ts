@@ -1,0 +1,304 @@
+/**
+ * A scripted control plane, standing in for `orbit web` and the orbit behind it: it serves the
+ * page's `/config.json` and answers its WebSocket as the protocol says, recording every command
+ * the page sends, so a journey can push events, refuse commands and drop the connection.
+ */
+
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
+import type {
+  CommandEnvelope,
+  EventEnvelope,
+  SessionSummary,
+  TriggerEntry,
+  WorkspaceEntry,
+} from "../../src/protocol";
+
+/** The control plane's URL `/config.json` names, which the app shows while it's linked. */
+export const CONTROL_PLANE_URL = "wss://orbit.test:7433/";
+
+/** Orbit's version `/config.json` names. */
+export const VERSION = "0.0.0-test";
+
+/** An event the control plane sends. */
+export type Payload = EventEnvelope["payload"];
+
+type Command = CommandEnvelope["payload"];
+
+/** The type of a command the page sends, such as `"send_message"`. */
+export type CommandType = Command["type"];
+
+/** A command envelope holding a command of the type `T`. */
+export type CommandOf<T extends CommandType> = CommandEnvelope & {
+  readonly payload: Extract<Command, { type: T }>;
+};
+
+/** The workspace and session an event is of, `null` for a control-plane event. */
+export interface Where {
+  readonly workspace: string | null;
+  readonly session: string | null;
+}
+
+const NOWHERE: Where = { workspace: null, session: null };
+
+/** What the control plane serves: its workspaces, its triggers and each session's transcript. */
+export interface Served {
+  readonly workspaces: readonly WorkspaceEntry[];
+  readonly triggers?: readonly TriggerEntry[];
+  /** The events each session's Snapshot holds, by the session's id, oldest first. */
+  readonly transcripts?: Readonly<Record<string, readonly Payload[]>>;
+}
+
+/** How the control plane answers a command it isn't told to hold. */
+type Answer = (envelope: CommandEnvelope) => void;
+
+/** The workspace and session `envelope` names. */
+function whereOf(envelope: CommandEnvelope): Where {
+  return { workspace: envelope.workspace ?? null, session: envelope.session ?? null };
+}
+
+/** `envelope`'s command, which the caller knows is of the type `T`. */
+function commandOf<T extends CommandType>(envelope: CommandEnvelope, _type: T): CommandOf<T> {
+  return envelope as CommandOf<T>;
+}
+
+/**
+ * The control plane serving `served` to one page, across every WebSocket the page opens. Make
+ * one with `ControlPlane.attach`, before the page loads.
+ */
+export class ControlPlane {
+  /** Every command the page sent, in order, on every connection. */
+  readonly commands: CommandEnvelope[] = [];
+  /** The URL of each WebSocket the page opened, in order. */
+  readonly urls: string[] = [];
+  readonly #served: Served;
+  readonly #held = new Set<CommandType>();
+  readonly #answers: Partial<Record<CommandType, Answer>> = {
+    hello: (envelope) => this.#welcome(envelope),
+    attach: (envelope) => this.#attached(commandOf(envelope, "attach")),
+    activate_session: (envelope) => this.#activated(commandOf(envelope, "activate_session")),
+    new_session: (envelope) => this.#started(commandOf(envelope, "new_session")),
+    send_message: (envelope) => this.#messaged(commandOf(envelope, "send_message")),
+    watch: (envelope) => this.#watched(commandOf(envelope, "watch")),
+    history: (envelope) => this.#paged(commandOf(envelope, "history")),
+  };
+  #socket: WebSocketRoute | null = null;
+  #seq = 0;
+  #watching = false;
+  #viewed: Where = NOWHERE;
+  #made = 0;
+
+  private constructor(served: Served) {
+    this.#served = served;
+  }
+
+  /** A control plane serving `served` to `page`, answering its `/config.json` and `/ws`. */
+  static async attach(page: Page, served: Served): Promise<ControlPlane> {
+    const plane = new ControlPlane(served);
+    await page.route("**/config.json", (route) =>
+      route.fulfill({ json: { url: CONTROL_PLANE_URL, version: VERSION } }),
+    );
+    await page.routeWebSocket(/\/ws/, (socket) => plane.#connected(socket));
+    return plane;
+  }
+
+  /** The last `seq` sent. */
+  get seq(): number {
+    return this.#seq;
+  }
+
+  /** The commands of the type `type` the page sent, in order. */
+  sent<T extends CommandType>(type: T): CommandOf<T>[] {
+    return this.commands
+      .filter((envelope) => envelope.payload.type === type)
+      .map((envelope) => commandOf(envelope, type));
+  }
+
+  /** The command of the type `type` the page sends at `index` among them, once it has. */
+  async next<T extends CommandType>(type: T, index = 0): Promise<CommandOf<T>> {
+    await expect
+      .poll(() => this.sent(type).length, { message: `The page sends ${type} #${index + 1}` })
+      .toBeGreaterThan(index);
+    const envelope = this.sent(type)[index];
+    if (envelope === undefined) {
+      throw new Error(`The page sent no ${type} #${index + 1}.`);
+    }
+    return envelope;
+  }
+
+  /** Answer no command of the type `type` until a journey accepts or refuses it by id. */
+  hold(type: CommandType): void {
+    this.#held.add(type);
+  }
+
+  /** Answer the command `commandId` as the control plane would. */
+  accept(commandId: string): void {
+    const envelope = this.#find(commandId);
+    this.#answers[envelope.payload.type]?.(envelope);
+  }
+
+  /** Refuse the command `commandId`, saying `message`, coded `code`. */
+  refuse(commandId: string, message: string, code = "invalid"): void {
+    this.push({ type: "command_refused", command_id: commandId, code, message }, NOWHERE);
+  }
+
+  /** Send `payload`, an event of `where`, by default the workspace and session last shown. */
+  push(payload: Payload, where: Where = this.#viewed): void {
+    this.#seq += 1;
+    const envelope: EventEnvelope = { seq: this.#seq, ...where, payload };
+    this.#current().send(JSON.stringify(envelope));
+  }
+
+  /** Close the page's WebSocket with `code` and `reason`, as the relay would. */
+  async close(code: number, reason = ""): Promise<void> {
+    await this.#current().close({ code, reason });
+  }
+
+  /** The socket the page has open now. */
+  #current(): WebSocketRoute {
+    if (this.#socket === null) {
+      throw new Error("The page opened no WebSocket.");
+    }
+    return this.#socket;
+  }
+
+  /** Take `socket`, the page's new connection, in place of any before it. */
+  #connected(socket: WebSocketRoute): void {
+    this.#socket = socket;
+    this.#watching = false;
+    this.urls.push(socket.url());
+    socket.onMessage((message) => {
+      if (socket === this.#socket && typeof message === "string") {
+        this.#received(JSON.parse(message) as CommandEnvelope);
+      }
+    });
+  }
+
+  /** Record `envelope`, and answer it unless its type is held. */
+  #received(envelope: CommandEnvelope): void {
+    this.commands.push(envelope);
+    if (!this.#held.has(envelope.payload.type)) {
+      this.#answers[envelope.payload.type]?.(envelope);
+    }
+  }
+
+  /** The command `commandId` the page sent. */
+  #find(commandId: string): CommandEnvelope {
+    const envelope = this.commands.find((each) => each.command_id === commandId);
+    if (envelope === undefined) {
+      throw new Error(`The page sent no command ${commandId}.`);
+    }
+    return envelope;
+  }
+
+  /** Accept `envelope`, after the events its handling sent. */
+  #accepted(envelope: CommandEnvelope): void {
+    this.push({ type: "command_accepted", command_id: envelope.command_id }, NOWHERE);
+  }
+
+  /** Welcome the page's `Hello`, then list what's served. */
+  #welcome(envelope: CommandEnvelope): void {
+    this.push(
+      { type: "welcome", command_id: envelope.command_id, server_version: VERSION },
+      NOWHERE,
+    );
+    this.push(
+      {
+        type: "catalog",
+        agents: [],
+        lanes: [],
+        triggers: [...(this.#served.triggers ?? [])],
+        workspaces: [...this.#served.workspaces],
+      },
+      NOWHERE,
+    );
+  }
+
+  /** The session `session` of the workspace `workspace`, if it's served. */
+  #session(workspace: string | null, session: string): SessionSummary | undefined {
+    const served = this.#served.workspaces.find((each) => each.id === workspace);
+    return served?.sessions.find((each) => each.id === session);
+  }
+
+  /** Show `session` of `workspace`, then accept `envelope`; refuse it if there's no such session. */
+  #view(envelope: CommandEnvelope, workspace: string | null, session: string): void {
+    const summary = this.#session(workspace, session);
+    if (summary === undefined) {
+      this.refuse(envelope.command_id, `No session ${session}.`, "unknown");
+      return;
+    }
+    this.#snapshot({ workspace, session }, summary);
+    this.#accepted(envelope);
+  }
+
+  /** Send the Snapshot of `summary`, the session of `where`, with its transcript. */
+  #snapshot(where: Where, summary: SessionSummary): void {
+    const transcript = (this.#served.transcripts?.[summary.id] ?? []).map((payload) => {
+      this.#seq += 1;
+      return { seq: this.#seq, ...where, payload };
+    });
+    this.#viewed = where;
+    this.push({
+      type: "snapshot",
+      session: summary,
+      agents: [],
+      busy: {},
+      model_choices: [],
+      review: null,
+      settings: {},
+      steps: [],
+      tasks: [],
+      transcript,
+    });
+  }
+
+  /** Show the session an `Attach` names. */
+  #attached(envelope: CommandOf<"attach">): void {
+    this.#view(envelope, envelope.payload.workspace, envelope.payload.session);
+  }
+
+  /** Show the session an `ActivateSession` names, on its envelope's workspace. */
+  #activated(envelope: CommandOf<"activate_session">): void {
+    this.#view(envelope, whereOf(envelope).workspace, envelope.payload.session);
+  }
+
+  /** Show a new, empty session, named as the `NewSession` says. */
+  #started(envelope: CommandOf<"new_session">): void {
+    this.#made += 1;
+    const summary = { id: `new-${this.#made}`, name: envelope.payload.name ?? "new session" };
+    this.#snapshot({ workspace: whereOf(envelope).workspace, session: summary.id }, summary);
+    this.#accepted(envelope);
+  }
+
+  /** Show the prompt a `SendMessage` sends, then accept it. */
+  #messaged(envelope: CommandOf<"send_message">): void {
+    const { agent, text } = envelope.payload;
+    this.push(
+      { type: "message_sent", agent, text, command_id: envelope.command_id },
+      whereOf(envelope),
+    );
+    this.#accepted(envelope);
+  }
+
+  /** Start the control-plane stream, if a `Watch` asks for it anew, then accept it. */
+  #watched(envelope: CommandOf<"watch">): void {
+    const watching = (envelope.payload.streams ?? []).includes("control_plane");
+    if (watching && !this.#watching) {
+      this.push({ type: "agents_changed", agents: [] }, NOWHERE);
+      this.push(
+        { type: "usage_totals", workspaces: [], total: { today: {}, lifetime: {} } },
+        NOWHERE,
+      );
+    }
+    this.#watching = watching;
+    this.#accepted(envelope);
+  }
+
+  /** Answer a `History` with an empty last page, then accept it. */
+  #paged(envelope: CommandOf<"history">): void {
+    this.push(
+      { type: "history_page", session: envelope.payload.session, events: [], more: false },
+      whereOf(envelope),
+    );
+    this.#accepted(envelope);
+  }
+}

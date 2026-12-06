@@ -95,7 +95,11 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
 13. Stack: TypeScript (strict), React 19, Vite, Vitest with Testing Library and jsdom, and Biome
     for lint and format, in `web/` with its own `package.json` and `package-lock.json` (over a
     framework-free app: the TUI's many windows and modals want components; over ESLint and
-    Prettier: two tools where Biome is one).
+    Prettier: two tools where Biome is one). Playwright (`@playwright/test`, exact-pinned) runs
+    browser tests in headless Chromium only, in `web/e2e/`: user journeys written against what a
+    user sees (roles, labels, text), against a scripted control plane that answers the page's
+    `/config.json` and WebSocket as the protocol says (over driving a real `orbit web` and orbit
+    in every journey: a script makes each journey's events, refusals and closes exact).
 14. Keys: the TUI's keys, as `docs/tui/keys.md` lists them, but for the three browsers keep for
     themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, `ctrl+n` is `alt+n`. Every action also
     has a button or menu item, and the footer shows the keys of the focused window as the TUI's
@@ -132,19 +136,24 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
     types`, and `Web tests with 100% coverage` (Vitest, at most 4 workers); the Lizard step also
     covers `web/src` (Lizard 1.24 parses `.ts` and `.tsx`).
 21. A `[[skills]]` entry maps `web` to `application`.
+22. The browser tests, `Web browser tests (Playwright)` (`npm --prefix web run e2e`), are the
+    named set `browser`, run every 5 landings and by hand, their failures reported to the
+    `tests-reviewer` as findings, and not holding merges (over a task check: Chromium's system
+    libraries aren't on every machine that checks). It may become a task check once they are.
+    Each later task brings browser journeys for what it builds.
 
 ## Container
 
-22. `deploy/Containerfile` gains a `web-assets` stage (the existing `node` stage builds the app)
+23. `deploy/Containerfile` gains a `web-assets` stage (the existing `node` stage builds the app)
     and a `web` stage on `debian:bookworm-slim` holding `/opt/orbit` from `orbit-bundle` and the
     assets in `/opt/orbit-web/assets`, as the build's `UID`/`GID`, its entrypoint `orbit web
     --listen 0.0.0.0:8433 --assets /opt/orbit-web/assets`, so the joining flags are its command;
     both stages come before the final stage, which stays the default target.
-23. `deploy/compose.yaml` gains `orbit-web` (target `web`) on the `control` network, joining
+24. `deploy/compose.yaml` gains `orbit-web` (target `web`) on the `control` network, joining
     `wss://orbit:7433/` with the CA and token from `deploy/orbit-config` mounted read-only, with a
     healthcheck on `/healthz`; nginx publishes it on `127.0.0.1:${ORBIT_WEB_PORT:-8433}`,
     proxying the WebSocket with the `Host` kept, and stays the only service publishing ports.
-24. `deploy/setup.sh` issues the server certificate with the name `orbit` too, and reissues an
+25. `deploy/setup.sh` issues the server certificate with the name `orbit` too, and reissues an
     existing one lacking it with `orbit certs server`, keeping the CA, so the relay verifies the
     server by name inside the compose network (over turning hostname checks off: there's no way
     to, by design).
@@ -177,6 +186,11 @@ Phase 1, the foundation, end to end:
 
 Phase 2: the workspace and session pickers and attaching; the conversation (entries, collapsing,
 the detail pane, tool calls, diffs), the tab strip and the prompt.
+
+Browser tests, after phase 2: Playwright's journeys through what phase 2 built, against a scripted
+control plane, in the `browser` set; then a full-stack set running journeys against a real
+`orbit web` and orbit, and Chromium's system libraries in the image orbit checks in, after which
+the `browser` set may become a task check.
 
 Phase 3: the task list and task editor, the agents pane, the sidebar's panels (verification
 steps, review status, usage, merge holds), running, stopping and resetting, and the settings

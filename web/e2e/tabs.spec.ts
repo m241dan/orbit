@@ -1,0 +1,46 @@
+/** The conversation's tabs: where a coder's message shows, switching tabs and hiding thinking. */
+
+import { expect, test } from "@playwright/test";
+import { conversationOf, viewSession } from "./support/journey";
+
+test("a coder's message shows under coder, not planner, and t hides thinking", async ({ page }) => {
+  const plane = await viewSession(page);
+  const conversation = conversationOf(page);
+  plane.push({ type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "1" });
+  plane.push({ type: "turn_started", agent_id: "agent-3", turn_id: "t1" });
+  plane.push({
+    type: "assistant_message",
+    agent_id: "agent-3",
+    turn_id: "t1",
+    text: "Looking at the tests",
+  });
+  const message = conversation.getByText("Looking at the tests");
+  await expect(message).toBeVisible();
+
+  await conversation.getByRole("tab", { name: /coder/ }).click();
+  await expect(conversation.getByRole("tab", { name: /coder/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Conversation · coder — auth rework" }),
+  ).toBeVisible();
+  await expect(message).toBeVisible();
+
+  await page.keyboard.press("Alt+t");
+  await expect(conversation.getByRole("tab", { name: /planner/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(message).toBeHidden();
+
+  await conversation.getByRole("tab", { name: /All/ }).click();
+  await expect(message).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(
+    page.getByRole("heading", { name: "Conversation · thinking hidden — auth rework" }),
+  ).toBeVisible();
+  await expect(message).toBeHidden();
+  await page.keyboard.press("t");
+  await expect(message).toBeVisible();
+});

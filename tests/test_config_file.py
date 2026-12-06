@@ -1154,6 +1154,7 @@ ORBITS_OWN_STEPS = [
             "src",
             "tests",
             "web/src",
+            "web/e2e",
             "-x",
             "*/generated.ts",
             "-w",
@@ -1206,13 +1207,49 @@ def test_orbit_runs_its_web_steps_only_for_the_web_app_or_schema(config_dir: Pat
     }
 
 
-def test_orbit_runs_its_benchmarks_as_a_set_every_ten_landings(config_dir: Path) -> None:
+ORBITS_BROWSER_TESTS = (
+    "Web browser tests (Playwright)",
+    ("npm", "--prefix", "web", "run", "e2e"),
+    "browser",
+)
+
+
+def test_orbit_runs_its_benchmarks_and_browser_tests_as_sets(config_dir: Path) -> None:
     root = Path(__file__).parent.parent
     config = read_config(str(root), config_dir)
     in_sets = [(s.name, s.command, s.set) for s in config.verification.steps if s.set is not None]
-    trigger = config.triggers["bench"]
-    assert in_sets == [ORBITS_BENCHMARKS]
+    assert in_sets == [ORBITS_BENCHMARKS, ORBITS_BROWSER_TESTS]
+
+
+def test_orbit_runs_its_benchmarks_every_ten_landings(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    trigger = read_config(str(root), config_dir).triggers["bench"]
     assert (trigger.on, trigger.every, trigger.checks) == ("commits", 10, "bench")
+
+
+def test_orbit_runs_its_browser_tests_every_five_landings_and_by_hand(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    trigger = read_config(str(root), config_dir).triggers["browser"]
+    assert (trigger.on, trigger.every, trigger.checks) == ("commits", 5, "browser")
+    assert (trigger.manual, trigger.label) == (True, "Browser tests")
+
+
+def test_orbits_browser_tests_failing_hold_no_merges(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    sets = read_config(str(root), config_dir).verification.sets
+    assert sets["browser"].holds_merges is False
+
+
+def test_orbits_browser_tests_failing_are_reported_to_the_tests_reviewer(
+    config_dir: Path,
+) -> None:
+    root = Path(__file__).parent.parent
+    trigger = read_config(str(root), config_dir).triggers["browser-report"]
+    assert (trigger.on, trigger.role) == ("set_finished", "tests-reviewer")
+    assert trigger.when == {"set": "browser", "status": "failed"}
+    assert trigger.prompt is not None
+    assert "{commit}" in trigger.prompt
+    assert "{output}" in trigger.prompt
 
 
 def test_the_file_sets_up_the_worktree(tmp_path: Path) -> None:

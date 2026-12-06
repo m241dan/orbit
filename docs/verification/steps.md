@@ -104,7 +104,7 @@ startup check, a set's run and an agent's `run_check` run their steps whatever t
 
 ## Orbit's own steps
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists twelve. Eleven run as every
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) lists thirteen. Eleven run as every
 task's checks, quick ones first so a failure shows up in seconds; the four `Web` steps carry
 `paths = ["web/**", "schema/**"]`, so only a task changing the web app or the schema runs them
 (see [The web app's code](../development/web-frontend.md)):
@@ -118,8 +118,8 @@ task's checks, quick ones first so a failure shows up in seconds; the four `Web`
 7. Web types (tsc): `npm --prefix web run typecheck`
 8. Web protocol types: `npm --prefix web run protocol:check`, failing when
    `web/src/protocol/generated.ts` differs from what the schema generates.
-9. Code quality (Lizard): `uv run lizard src tests web/src -x */generated.ts -w -C 6 -L 100`.
-   Every function, tests and the web app's included, must have a cyclomatic complexity of at
+9. Code quality (Lizard):
+   `uv run lizard src tests web/src web/e2e -x */generated.ts -w -C 6 -L 100`. Every function, tests and the web app's included, its browser journeys too, must have a cyclomatic complexity of at
    most 6 and at most 100 lines. The limit of 5 parameters is held by a test rather than Lizard:
    `tests/test_parameter_limit.py`, which the unit tests run, parses every function in `src` and
    `tests`, leaving out a method's `self` or `cls` and a bare `*`; a CLI command, in `orbit.cli`
@@ -128,9 +128,17 @@ task's checks, quick ones first so a failure shows up in seconds; the four `Web`
 10. Unit tests with 100% coverage: `uv run pytest --cov --cov-fail-under=100`
 11. Web tests with 100% coverage: `npm --prefix web run test`
 
-The twelfth, Benchmarks, runs the hot paths' benchmarks in `benchmarks/`. It belongs to the `bench`
-check set, so no task runs it; the `bench` trigger runs that set every 10 commits (see
-[Check sets](check-sets.md)).
+Two more belong to named check sets, so no task runs them (see [Check sets](check-sets.md)):
+
+- Benchmarks runs the hot paths' benchmarks in `benchmarks/`, in the `bench` check set, which the
+  `bench` trigger runs every 10 commits.
+- Web browser tests (Playwright), `npm --prefix web run e2e`, runs the web app's browser journeys
+  in headless Chromium, in the `browser` check set, which the `browser` trigger runs every 5
+  commits and you can fire by hand (`Browser tests`). The set doesn't hold merges: when it fails,
+  the `browser-report` trigger asks the `tests-reviewer` to report the failing journeys that
+  matter as findings. It's a set rather than a task check because Chromium's system libraries
+  aren't on every machine that checks (see
+  [The web app's code](../development/web-frontend.md#browser-tests)).
 
 ## Without task checks
 
