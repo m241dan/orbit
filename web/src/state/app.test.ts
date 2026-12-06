@@ -2,7 +2,16 @@
 
 import type { LinkState } from "../link/state";
 import type { EventEnvelope } from "../protocol";
-import { type AppEvent, type AppState, INITIAL_STATE, lostSince, reduce, sessionsOf } from "./app";
+import { pickerRows } from "../view/sessions";
+import {
+  type AppEvent,
+  type AppState,
+  INITIAL_STATE,
+  lostSince,
+  reduce,
+  sessionRows,
+  sessionsOf,
+} from "./app";
 
 const URL = "wss://cp/";
 const CONNECTED: LinkState = { kind: "connected", url: URL };
@@ -422,6 +431,26 @@ const OPENED_W1 = [
   sessionsCatalog("s2", "s3"),
   { kind: "sessionsOpened", workspace: "w1" },
 ] as const;
+
+test("the session picker's rows list its active session first, then the others, then New session", () => {
+  const state = after(...OPENED_W1);
+  const picker = state.sessions;
+  if (picker.kind === "closed") {
+    throw new Error("the session picker is closed");
+  }
+
+  const { sessions, viewing, rows } = sessionRows(state, picker);
+
+  expect(sessions.map((summary) => summary.id)).toEqual(["s1", "s2", "s3"]);
+  expect(viewing).toEqual({ workspace: "w1", attached: "s1", joined: false });
+  expect(rows).toEqual(pickerRows(sessions, viewing, true));
+  expect(rows.map((row) => (row.kind === "session" ? row.summary.id : "new"))).toEqual([
+    "s1",
+    "s2",
+    "s3",
+    "new",
+  ]);
+});
 
 test("a catalog reordering the sessions keeps the highlight on its session", () => {
   const state = after(...OPENED_W1, { kind: "sessionsMoved", by: 1 }, sessionsCatalog("s3", "s2"));

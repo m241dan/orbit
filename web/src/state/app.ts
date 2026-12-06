@@ -8,7 +8,13 @@ import type {
   Snapshot,
   WorkspaceEntry,
 } from "../protocol";
-import { keptHighlight, pickerRows, viewingOf } from "../view/sessions";
+import {
+  keptHighlight,
+  type PickerRow,
+  pickerRows,
+  type Viewing,
+  viewingOf,
+} from "../view/sessions";
 import { withState } from "../view/workspaces";
 import {
   isAwaiting,
@@ -61,6 +67,9 @@ export type SessionsPicker =
       readonly note: string | null;
       readonly naming: string | null;
     };
+
+/** The session picker while it's open. */
+export type OpenSessionsPicker = Extract<SessionsPicker, { kind: "open" }>;
 
 const SESSIONS_CLOSED: SessionsPicker = { kind: "closed" };
 
@@ -238,12 +247,30 @@ function relisted(before: AppState, after: AppState): AppState {
 }
 
 /** The ids of the sessions the session picker `picker` lists in `state`, in their rows' order. */
-function rowKeys(state: AppState, picker: Extract<SessionsPicker, { kind: "open" }>): string[] {
-  const sessions = sessionsOf(state.workspaces, picker.workspace);
-  const viewing = viewingOf(picker.workspace, sessions, state.place);
-  return pickerRows(sessions, viewing, picker.startup).flatMap((row) =>
+function rowKeys(state: AppState, picker: OpenSessionsPicker): string[] {
+  return sessionRows(state, picker).rows.flatMap((row) =>
     row.kind === "session" ? [row.summary.id] : [],
   );
+}
+
+/**
+ * What the session picker lists: its workspace's sessions, which of them it views, and its
+ * rows, in the order its highlight indexes.
+ */
+export interface SessionRows {
+  readonly sessions: readonly SessionSummary[];
+  readonly viewing: Viewing;
+  readonly rows: readonly PickerRow[];
+}
+
+/**
+ * What the session picker `picker` lists in `state`: the one derivation of its rows, so the
+ * highlight the reducer keeps and the row a pick takes index the same order.
+ */
+export function sessionRows(state: AppState, picker: OpenSessionsPicker): SessionRows {
+  const sessions = sessionsOf(state.workspaces, picker.workspace);
+  const viewing = viewingOf(picker.workspace, sessions, state.place);
+  return { sessions, viewing, rows: pickerRows(sessions, viewing, picker.startup) };
 }
 
 /** `workspaces`, their sessions as `changed` says. */

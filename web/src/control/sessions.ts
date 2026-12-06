@@ -4,26 +4,21 @@
  * the keys it binds.
  */
 
-import type { ActivateSession, Attach, NewSession, SessionSummary } from "../protocol";
-import { type AppEvent, type AppState, type SessionsPicker, sessionsOf } from "../state/app";
+import type { ActivateSession, Attach, NewSession } from "../protocol";
 import {
-  canOpen,
-  type PickerRow,
-  pickedCommands,
-  pickerRows,
-  startingCommands,
-  type Viewing,
-  viewingOf,
-} from "../view/sessions";
+  type AppEvent,
+  type AppState,
+  type OpenSessionsPicker,
+  type SessionRows,
+  sessionRows,
+} from "../state/app";
+import { canOpen, pickedCommands, startingCommands } from "../view/sessions";
 import type { Binding } from "./bindings";
 import type { CommandDesk, Spot } from "./desk";
 
 /** What the session picker shows: the picker open, its workspace's sessions, and its rows. */
-export interface SessionsShown {
-  readonly picker: Extract<SessionsPicker, { kind: "open" }>;
-  readonly sessions: readonly SessionSummary[];
-  readonly viewing: Viewing;
-  readonly rows: readonly PickerRow[];
+export interface SessionsShown extends SessionRows {
+  readonly picker: OpenSessionsPicker;
 }
 
 /** What the session picker of `state` shows; none while it's closed. */
@@ -32,9 +27,7 @@ export function showSessions(state: AppState): SessionsShown | null {
   if (picker.kind === "closed") {
     return null;
   }
-  const sessions = sessionsOf(state.workspaces, picker.workspace);
-  const viewing = viewingOf(picker.workspace, sessions, state.place);
-  return { picker, sessions, viewing, rows: pickerRows(sessions, viewing, picker.startup) };
+  return { picker, ...sessionRows(state, picker) };
 }
 
 /** What the session picker reaches: the desk to send through, and the app's state to tell. */
