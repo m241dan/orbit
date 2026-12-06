@@ -9,6 +9,7 @@ from orbit.agent.domain.merge_holds import (
     NONE_LIFTED,
     Hold,
     HoldDecision,
+    add_lift,
     decide_failure,
     decide_unlanded_fix,
     find_fix_root,
@@ -20,12 +21,11 @@ from orbit.agent.domain.merge_holds import (
     keep_holds,
     lift_hold,
     merge_holds,
-    note_held,
-    note_lift,
     set_fix_prompt,
     stacked_commits,
     title_fix,
     view_hold,
+    word_held,
     word_resumed,
     word_step_in,
 )
@@ -37,7 +37,7 @@ SOAK = Hold("soak", "9f8e7d6c", "Soak", "timed out")
 
 
 def test_the_notices_name_the_set_its_short_commit_and_the_fixes_tried() -> None:
-    assert note_held("stress", "1a2b3c4d5e") == (
+    assert word_held("stress", "1a2b3c4d5e") == (
         "Merges held: stress failed on 1a2b3c4. A fix is queued first."
     )
     assert word_resumed("stress") == "Merges resumed: stress passed."
@@ -51,7 +51,7 @@ def test_the_notices_name_the_set_its_short_commit_and_the_fixes_tried() -> None
 def test_a_first_failure_holds_merges_with_its_notice_and_queues_the_first_fix() -> None:
     assert decide_failure((), STRESS, 3, fixing=False) == HoldDecision(
         (Hold("stress", "1a2b3c4d5e", "Stress tests", "2 failed", 1),),
-        (note_held("stress", "1a2b3c4d5e"),),
+        (word_held("stress", "1a2b3c4d5e"),),
         fix=True,
     )
 
@@ -82,13 +82,13 @@ def test_a_failure_while_a_fix_is_still_to_land_queues_no_other() -> None:
 
 def test_a_first_failure_while_its_fix_is_queued_already_holds_without_another() -> None:
     assert decide_failure((), STRESS, 3, fixing=True) == HoldDecision(
-        (STRESS,), (note_held("stress", "1a2b3c4d5e"),)
+        (STRESS,), (word_held("stress", "1a2b3c4d5e"),)
     )
 
 
 def test_with_no_fixes_allowed_a_first_failure_holds_and_asks_the_user_to_step_in() -> None:
     assert decide_failure((), STRESS, 0, fixing=False).notes == (
-        note_held("stress", "1a2b3c4d5e"),
+        word_held("stress", "1a2b3c4d5e"),
         word_step_in("stress", 0),
     )
 
@@ -135,15 +135,15 @@ def test_holds_started_before_the_kept_ones_were_read_replace_their_sets() -> No
 
 def test_holds_read_drop_the_sets_lifted_since_and_take_on_those_started() -> None:
     newer = Hold("stress", "new", "Stress tests", "3 failed")
-    lifted = note_lift(note_lift(NONE_LIFTED, "stress"), "soak")
+    lifted = add_lift(add_lift(NONE_LIFTED, "stress"), "soak")
     assert fold_holds((STRESS, SOAK), {"stress", "soak"}, lifted, (newer,)) == (newer,)
-    soaked = note_lift(NONE_LIFTED, "soak")
+    soaked = add_lift(NONE_LIFTED, "soak")
     assert fold_holds((STRESS, SOAK), {"stress", "soak"}, soaked, ()) == (STRESS,)
 
 
 def test_holds_read_drop_every_kept_one_once_every_hold_was_released() -> None:
     newer = Hold("stress", "new", "Stress tests", "3 failed")
-    assert note_lift("every", "stress") == "every"
+    assert add_lift("every", "stress") == "every"
     assert fold_holds((STRESS, SOAK), {"stress", "soak"}, "every", (newer,)) == (newer,)
 
 

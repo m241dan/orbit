@@ -107,7 +107,7 @@ BLOCKING_REASON = "blocking finding"
 """Why a blocking finding's hold holds merges, as frontends see it."""
 
 
-def note_held(name: str, commit: str) -> str:
+def word_held(name: str, commit: str) -> str:
     """The notice that the set ``name`` failing on ``commit`` holds merges."""
     return f"Merges held: {name} failed on {commit[:SHORT_COMMIT]}. A fix is queued first."
 
@@ -128,7 +128,7 @@ def word_released(names: Sequence[str], lenses: Sequence[str] = ()) -> str:
     return f"Merges resumed by hand; {word_undone(names, lenses)}."
 
 
-def note_finding_held(hold: FindingHold) -> str:
+def word_finding_held(hold: FindingHold) -> str:
     """The notice that the blocking finding ``hold`` is about holds merges."""
     return (
         f"Merges held: a blocking finding from {hold.lens} in {hold.commit[:SHORT_COMMIT]}:"
@@ -193,7 +193,7 @@ def decide_failure(
     held = find_hold(holds, failed.name)
     others = lift_hold(holds, failed.name)
     tried = 0 if held is None else held.fixes
-    notes = () if held is not None else (note_held(failed.name, failed.commit),)
+    notes = () if held is not None else (word_held(failed.name, failed.commit),)
     if fixing:
         return HoldDecision((*others, replace(failed, fixes=tried)), notes)
     if tried >= limit:
@@ -256,7 +256,7 @@ def decide_blocking(
     held = find_refiled_hold(holds, filed)
     if held is None:
         new = FindingHold(filed.lens, filed.commit, filed.title, task, batch)
-        return HoldDecision((*holds, new), (note_finding_held(new),))
+        return HoldDecision((*holds, new), (word_finding_held(new),))
     if held.fixes >= limit:
         note = word_finding_step_in(held.lens, held.fixes)
         return HoldDecision(merge_holds(holds, (replace(held, batch=None),)), (note,))
@@ -365,7 +365,7 @@ NONE_LIFTED: Lifted = frozenset()
 """That no hold was lifted since the holds kept were last read or saved."""
 
 
-def note_lift(lifted: Lifted, key: str) -> Lifted:
+def add_lift(lifted: Lifted, key: str) -> Lifted:
     """``lifted``, with the hold whose key is ``key``, such as a set's name, among those
     lifted."""
     return lifted | {key} if isinstance(lifted, frozenset) else lifted

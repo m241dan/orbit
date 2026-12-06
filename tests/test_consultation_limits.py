@@ -10,7 +10,7 @@ import pytest
 
 from orbit.agent import HostParts, WorkspaceHost
 from orbit.agent.application.approvals import Timer
-from orbit.agent.application.consultations import note_held
+from orbit.agent.application.consultations import word_consultant_held
 from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.planner_seat import SeatHooks
@@ -90,7 +90,7 @@ def requested(number: int, title: str, asked: int = 1) -> ApprovalRequested:
 
 
 def held(number: int) -> Reply:
-    return Reply(note_held(EXPERIMENTER, number))
+    return Reply(word_consultant_held(EXPERIMENTER, number))
 
 
 def consulting(heard: list[Reply], gate: asyncio.Event, *after: str) -> Script:

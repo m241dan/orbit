@@ -36,6 +36,7 @@ from orbit.agent.domain.merge_holds import (
     Hold,
     HoldDecision,
     Lifted,
+    add_lift,
     decide_blocking,
     decide_failure,
     decide_filing,
@@ -51,7 +52,6 @@ from orbit.agent.domain.merge_holds import (
     held_step,
     keep_holds,
     lift_hold,
-    note_lift,
     set_fix_prompt,
     unlifted_sets,
     view_hold,
@@ -301,7 +301,7 @@ class MergeHolds:
         if find_hold(self._holds, name) is None:
             self._lift_unread(name)
             return
-        self._lifted = note_lift(self._lifted, name)
+        self._lifted = add_lift(self._lifted, name)
         await self._replace(lift_hold(self._holds, name))
         await self._parts.publish(Notice(message=word_resumed(name)))
         if not self._holds:
@@ -311,7 +311,7 @@ class MergeHolds:
         """Have the holds be as ``decision`` says, noting those it lifts, telling the user its
         notes, and :attr:`released` once it lifted the last."""
         dropped = {hold.key for hold in self._holds} - {hold.key for hold in decision.holds}
-        self._lifted = reduce(note_lift, sorted(dropped), self._lifted)
+        self._lifted = reduce(add_lift, sorted(dropped), self._lifted)
         await self._replace(decision.holds)
         for note in decision.notes:
             await self._parts.publish(Notice(message=note))
@@ -326,7 +326,7 @@ class MergeHolds:
         if self._read == "read":
             return
         known = self.is_known
-        self._lifted = note_lift(self._lifted, name)
+        self._lifted = add_lift(self._lifted, name)
         if not known and self.is_known and not self._holds:
             self.released()
 

@@ -12,7 +12,7 @@ from orbit.agent import WorkspaceHost
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.merge_holds import (
     FindingHold,
-    note_finding_held,
+    word_finding_held,
     word_finding_resumed,
     word_finding_step_in,
     word_unchecked,
@@ -189,7 +189,7 @@ def held_session(
 
 CRASH = ("Crash on empty input", "blocking")
 NO_TEST = ("No test for it", "normal")
-HELD = note_finding_held(FindingHold(BUGS_REVIEWER, "c1", "Fix the crash", "", None))
+HELD = word_finding_held(FindingHold(BUGS_REVIEWER, "c1", "Fix the crash", "", None))
 VIEW = MergeHold(set=BUGS_REVIEWER, commit="c1", reason="blocking finding", finding="Fix the crash")
 
 
