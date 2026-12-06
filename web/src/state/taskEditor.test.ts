@@ -199,6 +199,37 @@ test("picking a role brings its defaults, but those picked in this edit", () => 
   });
 });
 
+test("a refusal for a closed editor shows under the task list", () => {
+  const sent = after(viewing(), NEW, { kind: "editorSent", opening: 1 });
+  const closed = after(sent, "editorClosed");
+  const refused = after(closed, { kind: "editorNoted", opening: 1, note: "No such skill." });
+  expect(refused.taskList.note).toBe("No such skill.");
+  expect(refused.editor).toBeNull();
+});
+
+test("a refusal for an editor a snapshot closed shows under the task list", () => {
+  const sent = after(viewing(), NEW, { kind: "editorSent", opening: 1 });
+  const snapped = after(
+    sent,
+    received({ type: "snapshot", session: { id: "s1", name: "s1" }, tasks: TASKS }),
+  );
+  expect(snapped.editor).toBeNull();
+  const refused = after(snapped, { kind: "editorNoted", opening: 1, note: "Busy." });
+  expect(refused.taskList.note).toBe("Busy.");
+});
+
+test("an older opening's refusal leaves a newer editor's note alone and shows under the task list", () => {
+  const second = after(viewing(), NEW, { kind: "editorSent", opening: 1 }, "editorClosed", NEW);
+  const refused = after(second, { kind: "editorNoted", opening: 1, note: "No such skill." });
+  expect(editorIn(refused)).toBe(editorIn(second));
+  expect(refused.taskList.note).toBe("No such skill.");
+});
+
+test("clearing the note of a closed editor changes nothing", () => {
+  const closed = after(viewing(), NEW, "editorClosed");
+  expect(after(closed, { kind: "editorNoted", opening: 1, note: null })).toBe(closed);
+});
+
 test("a conversational role or one not listed isn't picked", () => {
   const state = after(viewing(), NEW);
   expect(after(state, { kind: "editorRolePicked", role: "planner" })).toEqual(state);
@@ -210,7 +241,7 @@ test("the editor notes and closes only for its own opening, and esc closes it", 
   const second = after(first, "editorClosed", NEW);
   expect(editorIn(second).opening).toBe(2);
   expect(after(second, { kind: "editorSaved", opening: 1 })).toBe(second);
-  expect(after(second, { kind: "editorNoted", opening: 1, note: "no" })).toBe(second);
+  expect(after(second, { kind: "editorNoted", opening: 1, note: null })).toBe(second);
   expect(editorIn(after(second, { kind: "editorNoted", opening: 2, note: "no" })).note).toBe("no");
   expect(after(second, { kind: "editorSaved", opening: 2 }).editor).toBeNull();
   expect(

@@ -1204,6 +1204,17 @@ function editEditor(
   return { ...state, editor: edit(editor) };
 }
 
+/**
+ * `state` with the task editor `opening` saying `note`, while it's open; once it's closed, or
+ * another has opened, the task list says a non-null `note` instead, so a refusal still shows.
+ */
+function noteOpening(state: AppState, opening: number, note: string | null): AppState {
+  if (state.editor?.opening === opening) {
+    return editEditor(state, (editor) => noteEditor(editor, note), opening);
+  }
+  return note === null ? state : { ...state, taskList: noteTaskList(state.taskList, note) };
+}
+
 /** The agents of the enabled roles of the workspace the app is on in `state`, whose roles tasks take. */
 export function listWorkspaceAgents(state: AppState): readonly AgentEntry[] {
   return computeLayout(state).agents;
@@ -1280,8 +1291,7 @@ const HANDLERS: Handlers = {
     editEditor(state, (editor) => pickEditorRole(editor, listWorkspaceAgents(state), role)),
   editorSettingPicked: (state, { pick }) =>
     editEditor(state, (editor) => pickEditorSetting(editor, pick)),
-  editorNoted: (state, { opening, note }) =>
-    editEditor(state, (editor) => noteEditor(editor, note), opening),
+  editorNoted: (state, { opening, note }) => noteOpening(state, opening, note),
   editorSent: (state, { opening }) => editEditor(state, sendEditor, opening),
   editorSaved: (state, { opening }) => editEditor(state, () => null, opening),
   editorClosed: (state) => ({ ...state, editor: null }),

@@ -91,7 +91,8 @@ follows again, with all the lanes shown (`web/src/state/taskList.ts`).
 - `x` removes the highlighted task, sending `RemoveTask`; the TUI asks no confirmation, and
   neither does the web app.
 
-A refusal of `AcceptTask` or `RemoveTask` shows its reason under the list, where the TUI shows it
+A refusal of `AcceptTask` or `RemoveTask`, or of an `AddTask` or `EditTask` whose
+[editor](task-editor.md) has closed, shows its reason under the list, where the TUI shows it
 as a notification, until the next of these keys. The list changes when the control plane sends
 the new tasks (see [Tasks](../protocol/tasks.md)).
 
