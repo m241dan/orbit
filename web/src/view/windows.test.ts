@@ -3,11 +3,19 @@
 import { neighbors } from "./windows";
 
 test.each([
-  ["conversation", false, { j: "prompt" }],
-  ["conversation", true, { j: "detail" }],
-  ["detail", true, { k: "conversation", j: "prompt" }],
+  ["conversation", false, { j: "prompt", l: "tasks" }],
+  ["conversation", true, { j: "detail", l: "tasks" }],
+  ["detail", true, { k: "conversation", j: "prompt", l: "tasks" }],
   ["prompt", false, { k: "conversation" }],
   ["prompt", true, { k: "conversation" }],
+  ["tasks", false, { h: "conversation" }],
 ] as const)("from the %s, with the pane open %s, the keys reach %j", (selected, open, moves) => {
-  expect(neighbors(selected, open)).toEqual(moves);
+  expect(neighbors(selected, open, "shown")).toEqual(moves);
+});
+
+test.each([
+  ["conversation", false, { j: "prompt" }],
+  ["detail", true, { k: "conversation", j: "prompt" }],
+] as const)("with the sidebar hidden, from the %s the keys skip it", (selected, open, moves) => {
+  expect(neighbors(selected, open, "hidden")).toEqual(moves);
 });

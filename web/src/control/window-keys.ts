@@ -12,7 +12,7 @@ export function bindWindowKeys(state: AppState, dispatch: (event: AppEvent) => v
   if (isPicking(state) || state.place.session === null) {
     return [];
   }
-  const moves = neighbors(state.selected, state.detail.kind === "open");
+  const moves = neighbors(state.selected, state.detail.kind === "open", state.sidebar);
   return Object.entries(moves).map(([key, window]) => ({
     key,
     run: () => dispatch({ kind: "windowSelected", window }),

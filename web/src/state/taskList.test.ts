@@ -1,0 +1,228 @@
+/** The task list, as the app's state holds, follows, moves through and narrows it. */
+
+import type { TaskState } from "../protocol";
+import type { TaskStatus } from "../view/tasks";
+import type { AppEvent, AppState } from "./app";
+import { findRowContext, INITIAL_STATE, listShownTasks, listTaskRows, reduce } from "./app";
+
+const AGENTS = [
+  { name: "planner", label: "Planner", conversational: true, lane: "planner" },
+  { name: "coder", label: "Coder", conversational: false, skills: ["code-style"] },
+  { name: "reviewer", label: "Reviewer", conversational: false, lane: "review" },
+];
+
+/** Task `id` standing at `status`, in `role`, as `extra` says beyond. */
+function task(
+  id: string,
+  status: TaskStatus = "pending",
+  role = "coder",
+  extra: Partial<TaskState> = {},
+): TaskState {
+  return { id, status, task: { prompt: `task ${id}`, role }, ...extra };
+}
+
+const TASKS = [
+  task("7", "completed"),
+  task("12", "running"),
+  task("13", "pending", "coder", { fixes: "12" }),
+  task("40", "error", "reviewer", { reason: "boom", reason_detail: "trace" }),
+];
+
+/** The event of `payload` coming, of s1 on w1 unless `session` says otherwise. */
+function received(payload: object, session: string | null = "s1"): AppEvent {
+  const envelope = { seq: 1, workspace: "w1", session, payload };
+  return { kind: "received", envelope, at: 0 } as AppEvent;
+}
+
+/** The app viewing session s1 on w1, whose Snapshot lists `tasks`, as `extra` says beyond. */
+function viewing(tasks: readonly TaskState[] = TASKS, extra: object = {}): AppState {
+  const catalog = {
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    workspaces: [
+      {
+        id: "w1",
+        label: "w1",
+        agents: AGENTS,
+        mapped_skills: ["layers"],
+        sessions: [{ id: "s1", name: "s1", active: true }],
+      },
+    ],
+  };
+  const snapshot = { type: "snapshot", session: { id: "s1", name: "s1" }, tasks, ...extra };
+  return after(
+    INITIAL_STATE,
+    received(catalog, null),
+    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
+    received(snapshot),
+  );
+}
+
+/** `state` once each of `events` happened, those without fields named by their kind. */
+function after(state: AppState, ...events: (AppEvent | AppEvent["kind"])[]): AppState {
+  return events.reduce<AppState>(
+    (each, event) =>
+      reduce(each, typeof event === "string" ? ({ kind: event } as AppEvent) : event),
+    state,
+  );
+}
+
+const SELECT_TASKS: AppEvent = { kind: "windowSelected", window: "tasks" };
+const DOWN: AppEvent = { kind: "taskMoved", by: 1 };
+const UP: AppEvent = { kind: "taskMoved", by: -1 };
+
+test("a session's tasks show as rows, kept current by TasksChanged and TaskChanged", () => {
+  const state = viewing();
+  expect(listTaskRows(state).map((row) => `${row.head} ${row.icon}`)).toEqual([
+    "7. ✅",
+    "12. ◜",
+    "13 ⏳",
+    "40. ❌",
+  ]);
+  const changed = after(state, received({ type: "task_changed", task: task("12", "verifying") }));
+  expect(listTaskRows(changed)[1]?.icon).toBe("🔍");
+  const listed = after(state, received({ type: "tasks_changed", tasks: [task("1")] }));
+  expect(listTaskRows(listed).map((row) => row.id)).toEqual(["1"]);
+});
+
+test("a row's details read the workspace's skills and the tasks waiting to merge", () => {
+  const state = viewing([task("7", "completed")], { waiting_to_merge: ["7"] });
+  expect(listTaskRows(state)[0]?.details).toBe(
+    "default · read + web · skills: code-style + layers · waiting to merge",
+  );
+  const lifted = after(
+    state,
+    received({
+      type: "session_state_changed",
+      session: "s1",
+      active: true,
+      state: "idle",
+      viewers: 1,
+    }),
+  );
+  expect(lifted.waitingToMerge).toEqual([]);
+  const elsewhere = after(
+    state,
+    received({
+      type: "session_state_changed",
+      session: "s2",
+      active: false,
+      state: "idle",
+      viewers: 0,
+      waiting_to_merge: ["9"],
+    }),
+  );
+  expect(elsewhere.waitingToMerge).toEqual(["7"]);
+});
+
+test("the task about to run says it waits for a coder, as its session's activity says", () => {
+  const state = after(
+    viewing([task("1")]),
+    received({
+      type: "session_state_changed",
+      session: "s1",
+      active: true,
+      state: "running",
+      viewers: 1,
+      activity: [
+        { kind: "task_run", task_id: "1" },
+        { kind: "waiting_for_coder", busy: 2 },
+      ],
+    }),
+  );
+  expect(listTaskRows(state)[0]?.details).toMatch(/ · ⏳ waiting: 2 coders busy · /);
+});
+
+test("enter activates and holds the list on the running task; j moves, esc leaves it held", () => {
+  const entered = after(viewing(), SELECT_TASKS, "taskListEntered");
+  expect(entered.taskList).toEqual({
+    following: "held",
+    focus: "active",
+    highlighted: "12",
+    lane: null,
+  });
+  const moved = after(entered, DOWN, DOWN, DOWN, UP);
+  expect(moved.taskList.highlighted).toBe("13");
+  const left = after(moved, "taskListEscaped");
+  expect(left.taskList).toMatchObject({ following: "held", focus: "left", highlighted: "13" });
+  const running = after(left, received({ type: "task_changed", task: task("13", "running") }));
+  expect(running.taskList).toBe(left.taskList);
+  expect(after(left, "taskListEscaped").taskList.following).toBe("following");
+  const following = after(left, "taskListEscaped");
+  expect(after(following, "taskListEscaped").taskList).toBe(following.taskList);
+});
+
+test("enter with nothing running keeps the highlight where it was, else takes the first row", () => {
+  const idle = [task("1", "completed"), task("2", "completed")];
+  const first = after(viewing(idle), SELECT_TASKS, "taskListEntered");
+  expect(first.taskList.highlighted).toBe("1");
+  const kept = after(first, DOWN, "taskListEscaped", "taskListEntered");
+  expect(kept.taskList.highlighted).toBe("2");
+  expect(after(viewing([]), SELECT_TASKS, "taskListEntered", DOWN).taskList.highlighted).toBeNull();
+});
+
+test("a click on a row selects the list and holds it, highlighted there", () => {
+  const clicked = after(viewing(), { kind: "taskClicked", id: "40" });
+  expect(clicked.selected).toBe("tasks");
+  expect(clicked.taskList).toMatchObject({ following: "held", focus: "active", highlighted: "40" });
+  const elsewhere = after(clicked, { kind: "windowSelected", window: "prompt" });
+  expect(elsewhere.taskList.focus).toBe("left");
+});
+
+test("scrolling the list holds it, once", () => {
+  const held = after(viewing(), "taskListHeld");
+  expect(held.taskList.following).toBe("held");
+  expect(after(held, "taskListHeld")).toBe(held);
+});
+
+test("L narrows the list to each lane its tasks run in, then shows them all again", () => {
+  const work = after(viewing(), "laneCycled");
+  expect(work.taskList.lane).toBe("work");
+  expect(listShownTasks(work).map((each) => each.id)).toEqual(["7", "12", "13"]);
+  const review = after(work, "laneCycled");
+  expect(review.taskList.lane).toBe("review");
+  expect(listShownTasks(review).map((each) => each.id)).toEqual(["40"]);
+  expect(after(review, "laneCycled").taskList.lane).toBeNull();
+});
+
+test("f shows why the highlighted task ended, as it was, and esc closes it", () => {
+  const onFailed = after(viewing(), { kind: "taskClicked", id: "40" }, "whyOpened");
+  expect(onFailed.why?.id).toBe("40");
+  const changed = after(onFailed, received({ type: "tasks_changed", tasks: [] }));
+  expect(changed.why?.reason).toBe("boom");
+  expect(after(onFailed, "whyClosed").why).toBeNull();
+  expect(after(viewing(), { kind: "taskClicked", id: "7" }, "whyOpened").why).toBeNull();
+});
+
+test("ctrl+b hides the sidebar, selecting the conversation in the task list's place", () => {
+  const hidden = after(viewing(), SELECT_TASKS, "taskListEntered", "sidebarToggled");
+  expect(hidden).toMatchObject({ sidebar: "hidden", selected: "conversation" });
+  expect(hidden.taskList.focus).toBe("left");
+  expect(after(hidden, SELECT_TASKS)).toBe(hidden);
+  const prompt = after(viewing(), { kind: "windowSelected", window: "prompt" }, "sidebarToggled");
+  expect(prompt.selected).toBe("prompt");
+  expect(after(hidden, "sidebarToggled").sidebar).toBe("shown");
+});
+
+test("a new Snapshot follows again, all lanes shown, nothing held or explained", () => {
+  const held = after(viewing(), { kind: "taskClicked", id: "40" }, "laneCycled", "whyOpened");
+  const again = after(held, received({ type: "snapshot", session: { id: "s1", name: "s1" } }));
+  expect(again.taskList).toEqual({
+    following: "following",
+    focus: "left",
+    highlighted: null,
+    lane: null,
+  });
+  expect([again.why, again.conversation.tasks, again.waitingToMerge]).toEqual([null, [], []]);
+});
+
+test("off any workspace, the rows read no roles, waits or skills", () => {
+  expect(findRowContext(INITIAL_STATE)).toEqual({
+    agents: [],
+    waits: [],
+    waitingToMerge: [],
+    mappedSkills: [],
+  });
+});

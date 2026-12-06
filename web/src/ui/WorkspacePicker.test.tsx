@@ -13,8 +13,18 @@ const WORKSPACES: Workspace[] = [
     managed: false,
     sessions: [],
     agents: [],
+    mappedSkills: [],
   },
-  { id: "w2", label: "two", path: null, readOnly: true, managed: false, sessions: [], agents: [] },
+  {
+    id: "w2",
+    label: "two",
+    path: null,
+    readOnly: true,
+    managed: false,
+    sessions: [],
+    agents: [],
+    mappedSkills: [],
+  },
 ];
 
 function shown(onWorkspace = false, note: string | null = null) {

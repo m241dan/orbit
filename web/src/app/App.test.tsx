@@ -410,7 +410,7 @@ test("enter on Resume attaches to the active session, its snapshot titling the w
   makeSnapshot(sockets, "s2", LONG_NAME, "w2");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByRole("list", { name: "Workspaces" })).toBeNull();
-  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+  expect(screen.getByRole("heading", { level: 2, name: /^Conversation/ }).textContent).toBe(
     `Conversation — ${LONG_NAME.slice(0, 29)}…`,
   );
 });
@@ -770,7 +770,7 @@ test("picking another session while the active one runs views it read-only", () 
 
   expect(listSent(sockets, "attach")).toEqual([{ type: "attach", workspace: "w1", session: "s2" }]);
   expect(listSent(sockets, "activate_session")).toEqual([]);
-  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+  expect(screen.getByRole("heading", { level: 2, name: /^Conversation/ }).textContent).toBe(
     "Conversation — old · read-only",
   );
 });
@@ -822,7 +822,9 @@ test("New session asks for a name, focused, and enter starts a session so named"
 
   makeSnapshot(sockets, "s9", "auth", "w1");
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("auth");
+  expect(screen.getByRole("heading", { level: 2, name: /^Conversation/ }).textContent).toContain(
+    "auth",
+  );
 });
 
 test("a refused NewSession opens the session picker again, saying why", () => {
@@ -896,7 +898,7 @@ test("esc in the name box brings back the picker's keys that don't work while ty
   press({ key: "Escape" }, box);
 
   expect(typing).toEqual([]);
-  expect(footer()).toEqual(["alt+w Workspaces", "ctrl+p Sessions"]);
+  expect(footer()).toEqual(["alt+w Workspaces", "ctrl+p Sessions", "ctrl+b Sidebar"]);
 });
 
 test("starting a session from the name box brings back the full list of keys", () => {
@@ -916,6 +918,7 @@ test("starting a session from the name box brings back the full list of keys", (
     "t Thinking",
     "alt+w Workspaces",
     "ctrl+p Sessions",
+    "ctrl+b Sidebar",
   ]);
 });
 
@@ -932,7 +935,7 @@ test("ctrl+p opens the session picker with the session viewed first, and esc clo
   expect(screen.getByText("j/k move · enter open · esc close")).toBeTruthy();
   press({ key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+  expect(screen.getByRole("heading", { level: 2, name: /^Conversation/ }).textContent).toBe(
     "Conversation — older · read-only",
   );
 });
@@ -976,5 +979,7 @@ test("ctrl+p does nothing while typing in an input", () => {
 test("the title says nothing of read-only while the session viewed is the active one", () => {
   onToday();
 
-  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Conversation — today");
+  expect(screen.getByRole("heading", { level: 2, name: /^Conversation/ }).textContent).toBe(
+    "Conversation — today",
+  );
 });

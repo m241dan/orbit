@@ -1,0 +1,282 @@
+/** The task list in the app: its rows, following and holding, narrowing, the why modal, ctrl+b. */
+
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { TaskState } from "../protocol";
+import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import type { TaskStatus } from "../view/tasks";
+import { App } from "./App";
+import { startLink } from "./connect";
+
+type Socket = () => FakeSocket;
+
+let seq = 1000;
+
+/** Have `socket` receive `payload`, an event of s1 on w1, or of the control plane for `null`. */
+function receive(socket: Socket, payload: object, session: string | null = "s1"): void {
+  seq += 1;
+  act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
+}
+
+/** Task `id` of `prompt` standing at `status`, as `extra` says beyond. */
+function task(
+  id: string,
+  prompt: string,
+  status: TaskStatus,
+  extra: Partial<TaskState> = {},
+): TaskState {
+  return { id, status, task: { prompt }, ...extra };
+}
+
+const TASKS = [
+  task("7", "Add a flag", "completed"),
+  task("12", "Fix the parser", "running", { attempt: 1, max_attempts: 5 }),
+  task("13", "Fix failing check: Unit tests", "pending", { fixes: "12" }),
+  {
+    ...task("40", "Review it", "error", { reason: "Unit tests failed" }),
+    task: { prompt: "Review it", role: "reviewer" },
+    reason_detail: "pytest said no",
+  },
+];
+
+/** The app over fake sockets, shown the Snapshot of s1 on w1 listing `tasks`. */
+function viewing(tasks: readonly TaskState[] = TASKS): Socket {
+  const fakes = fakeDeps();
+  const start = () =>
+    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
+  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} />);
+  const socket = () => fakes.sockets.last;
+  act(() => socket().open());
+  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
+  receive(
+    socket,
+    {
+      type: "catalog",
+      agents: [],
+      lanes: [],
+      triggers: [],
+      workspaces: [
+        {
+          id: "w1",
+          label: "mine",
+          sessions: [{ id: "s1", name: "today", active: true }],
+          agents: [
+            { name: "coder", label: "Coder", conversational: false },
+            { name: "reviewer", label: "Reviewer", conversational: false, lane: "review" },
+          ],
+        },
+      ],
+    },
+    null,
+  );
+  press("Enter");
+  press("Enter");
+  receive(socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    agents: [],
+    busy: {},
+    tasks,
+    steps: [],
+  });
+  return socket;
+}
+
+/** Press the key `key`, with `ctrl` held if asked. */
+function press(key: string, ctrl = false): void {
+  act(() => {
+    fireEvent.keyDown(document, { key, ctrlKey: ctrl, code: `Key${key.toUpperCase()}` });
+  });
+}
+
+/** The task list, if the sidebar shows it. */
+function taskList(): HTMLElement | null {
+  return screen.queryByRole("region", { name: /^Task list/ });
+}
+
+/** The task list's rows. */
+function rows(): HTMLElement[] {
+  return within(taskList() as HTMLElement).getAllByRole("listitem");
+}
+
+/** The row of the task `id`. */
+function row(id: string): HTMLElement {
+  return rows().find((each) => each.getAttribute("data-task") === id) as HTMLElement;
+}
+
+/** The id of the task whose row is highlighted, if any. */
+function highlighted(): string | null {
+  return rows().find((each) => each.getAttribute("aria-current") === "true")?.dataset.task ?? null;
+}
+
+/** The task list's title. */
+function title(): string | null | undefined {
+  return taskList()?.querySelector("h2")?.textContent;
+}
+
+/** Have `socket` say task 12 is done and task 51 runs, at the bottom of the list. */
+function runLast(socket: Socket): void {
+  receive(socket, { type: "task_changed", task: task("12", "Fix the parser", "completed") });
+  receive(socket, { type: "task_changed", task: task("51", "Last", "running") });
+}
+
+/** Give the task list's rows the layout of rows 40px tall, in a view 80px tall. */
+function laidOut(): HTMLElement {
+  const list = within(taskList() as HTMLElement).getByRole("list");
+  Object.defineProperty(list, "clientHeight", { configurable: true, value: 80 });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return [...(this.parentElement?.children ?? [])].indexOf(this) * 40;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(40);
+  return list;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("the sidebar lists the session's tasks by id, a fix task indented under its task", () => {
+  viewing();
+
+  expect(rows().map((each) => each.querySelector(".task-head")?.textContent)).toEqual([
+    "7. ✅ Add a flag  coder",
+    "12. ◜ Fix the parser  coder",
+    "13 ⏳ Fix failing check: Unit tests  coder",
+    "40. ❌ Review it  reviewer · review",
+  ]);
+  expect(row("13").classList).toContain("fix");
+  expect(row("12").querySelector(".spinner")).not.toBeNull();
+  expect(row("12").querySelector(".task-details")?.textContent).toBe(
+    "default · read + web · fix 1/5",
+  );
+});
+
+test("a failed task shows why under its row", () => {
+  viewing();
+
+  expect(row("40").querySelector(".task-reason")?.textContent).toBe("↳ Unit tests failed");
+  expect(row("7").querySelector(".task-reason")).toBeNull();
+});
+
+test("TaskChanged updates its task's row in place, the others kept", () => {
+  const socket = viewing();
+  const done = row("7");
+
+  receive(socket, { type: "task_changed", task: task("12", "Fix the parser", "verifying") });
+
+  expect(row("12").querySelector(".task-head")?.textContent).toBe("12. 🔍 Fix the parser  coder");
+  expect(row("7")).toBe(done);
+});
+
+test("following brings the running task into view, with the row above it", () => {
+  const socket = viewing([...TASKS, task("50", "Later", "pending"), task("51", "Last", "pending")]);
+  const list = laidOut();
+
+  runLast(socket);
+
+  expect(list.scrollTop).toBe(160);
+});
+
+test("enter, j and esc hold the list; a new running task doesn't move it; esc again follows", () => {
+  const socket = viewing([...TASKS, task("50", "Later", "pending"), task("51", "Last", "pending")]);
+  const list = laidOut();
+  press("l");
+  press("Enter");
+  expect(highlighted()).toBe("12");
+  press("j");
+  expect(highlighted()).toBe("13");
+  press("Escape");
+  expect(title()).toBe("Task list · held");
+  list.scrollTop = 0;
+
+  runLast(socket);
+  expect(list.scrollTop).toBe(0);
+
+  press("Escape");
+  expect(title()).toBe("Task list");
+  expect(list.scrollTop).toBe(160);
+});
+
+test("the footer lists the task list's keys while it's selected", () => {
+  viewing();
+  const footer = () => screen.getByRole("list", { name: "Keys" }).textContent;
+
+  press("l");
+  expect(footer()).toContain("enter Activate");
+  press("Enter");
+  expect(footer()).toContain("f Why");
+  expect(footer()).toContain("L Lanes");
+  expect(footer()).toContain("esc Leave");
+});
+
+test("f on a failed task opens a modal naming it, with its full reason; esc closes it", () => {
+  viewing();
+  press("l");
+  press("Enter");
+  press("j");
+  press("j");
+
+  press("f");
+  const modal = screen.getByRole("dialog", { name: "Why task 40 failed" });
+  expect(modal.textContent).toContain("Unit tests failed\n\npytest said no");
+  const text = modal.querySelector(".why-text") as HTMLElement;
+  text.style.lineHeight = "20px";
+  press("j");
+  expect(text.scrollTop).toBe(20);
+  press("L");
+  expect(title()).toBe("Task list · held");
+
+  press("Escape");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  press("f");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("L narrows the list to each lane its tasks run in, then shows them all again", () => {
+  viewing();
+  press("l");
+  press("Enter");
+
+  press("L");
+  press("L");
+  expect(title()).toBe("Task list · held · review");
+  expect(rows().map((each) => each.dataset.task)).toEqual(["40"]);
+  press("L");
+  expect(rows()).toHaveLength(4);
+});
+
+test("ctrl+b hides the sidebar, and l from the conversation then skips it", () => {
+  viewing();
+  const conversation = () => screen.getByRole("region", { name: /^Conversation/ });
+
+  press("b", true);
+  expect(taskList()).toBeNull();
+  press("l");
+  expect(conversation().classList).toContain("selected");
+
+  press("b", true);
+  press("l");
+  expect(taskList()?.classList).toContain("selected");
+});
+
+test("a row clicked takes the highlight, holding the list, and a click elsewhere selects it", () => {
+  viewing();
+
+  fireEvent.click(within(row("7")).getByText("Add a flag"));
+  expect(highlighted()).toBe("7");
+  expect(taskList()?.classList).toContain("active");
+  expect(title()).toBe("Task list · held");
+  fireEvent.click(screen.getByRole("region", { name: /^Conversation/ }));
+  fireEvent.click(screen.getByRole("heading", { name: /^Task list/ }));
+  expect(taskList()?.classList).toContain("selected");
+});
+
+test("scrolling the list with the wheel holds it", () => {
+  viewing();
+
+  fireEvent.wheel(within(taskList() as HTMLElement).getByRole("list"));
+
+  expect(title()).toBe("Task list · held");
+});

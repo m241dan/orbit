@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's and the prompt's included, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's, the task list's and the prompt's included, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -9,6 +9,7 @@ covers:
   - web/src/control/tab-keys.ts
   - web/src/control/conversation-keys.ts
   - web/src/control/detail-keys.ts
+  - web/src/control/task-keys.ts
   - web/src/control/window-keys.ts
   - web/src/view/windows.ts
   - web/src/view/footer.ts
@@ -26,6 +27,7 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 |---|---|---|
 | `alt+w` | anywhere, not while typing | Open the [workspace picker](pickers.md#the-workspace-picker) |
 | `ctrl+p` | anywhere, not while typing | Open the [session picker](pickers.md#the-session-picker) of the workspace the app is on, once it views a session |
+| `ctrl+b` | anywhere, not while typing | Hide the sidebar, so the conversation takes the full width; again, show it (see [Hiding the sidebar](task-list.md#hiding-the-sidebar)) |
 | `tab` / `shift+tab` | conversation, no picker open, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
 | `alt+t` | conversation, no picker open, not while typing | Show the planner's tab; again, each other conversational role's in turn, then back to the tab you were on |
 | `t` | conversation, no picker open, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
@@ -42,6 +44,14 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `enter` | detail pane selected | Activate it again |
 | `k` | detail pane selected | Go back to the conversation |
 | `esc` | detail pane selected, not active | Close it, selecting the conversation |
+| `enter` | task list selected | Activate and hold the [task list](task-list.md), highlighting the running task |
+| `j`, `down` / `k`, `up` | task list, active | Move the highlight down or up |
+| `f` | task list, active | Show why the highlighted task failed, gave up or stopped, in a modal |
+| `L` | task list, active | Narrow the list to each lane its tasks run in, in turn, then show them all again |
+| `esc` | task list, active | Leave it, still held |
+| `esc` | task list selected, held, not active | Let go, so it follows the running task again |
+| `j` / `k` | why a task ended | Scroll the modal |
+| `esc` | why a task ended | Close the modal |
 | `i` | viewing a session, no picker open, not while typing | Select the [prompt](prompt.md) and start typing in it |
 | `enter` | prompt selected, even while typing | Send the prompt to the role it talks to |
 | `shift+enter` | prompt selected, even while typing | Nothing: newlines can't be typed, only pasted |
@@ -63,19 +73,26 @@ button's own click) pick the same row.
 `r` and `x`, which rename and delete a session in the TUI's session picker, do nothing yet.
 
 The modals about the link take `enter` and `esc` themselves (see
-[Connecting the web app](connection.md)), and while one shows, no other key is bound.
+[Connecting the web app](connection.md)), and while one shows, no other key is bound. While the
+modal saying why a task ended shows, only its own keys are.
+
+`a`, `x` and editing a task, which the TUI's task list binds, do nothing yet.
 
 ## Moving between windows
 
 The app has a selected window, outlined in the accent colour, whose keys work: the conversation,
-which starts selected, its [detail pane](detail-pane.md) while it's open, and the
-[prompt](prompt.md). A click selects a window. `h`/`j`/`k`/`l` move between them as the TUI's do
-(`web/src/view/windows.ts`, ported from `orbit.tui.view.windows`): `j` from the conversation
-selects the prompt, or the detail pane while it's open; from the pane `k` goes back and `j` goes
-to the prompt; from the prompt `k` goes back to the conversation. A window's own `j` and `k` come
-first, so they still move the mark in the active conversation and scroll the active pane. `h` and
-`l` reach the sidebar's windows, which come later, so they do nothing yet. A new Snapshot keeps the
-window selected, but for the detail pane, which closes, selecting the conversation.
+which starts selected, its [detail pane](detail-pane.md) while it's open, the
+[prompt](prompt.md), and the [task list](task-list.md) in the sidebar. A click selects a window.
+`h`/`j`/`k`/`l` move between them as the TUI's do (`web/src/view/windows.ts`, ported from
+`orbit.tui.view.windows`), the conversation's column on the left and the sidebar on the right:
+`j` from the conversation selects the prompt, or the detail pane while it's open; from the pane
+`k` goes back and `j` goes to the prompt; from the prompt `k` goes back to the conversation; `l`
+from the conversation or the pane selects the task list, and `h` from the task list goes back to
+the conversation. While `ctrl+b` hides the sidebar, `h`/`j`/`k`/`l` skip the task list. A window's
+own `j` and `k` come first, so they still move the mark in the active conversation, scroll the
+active pane and move the active list's highlight. The sidebar's other windows, and `l` from the
+prompt, come later. A new Snapshot keeps the window selected, but for the detail pane, which
+closes, selecting the conversation.
 
 ## The footer
 
@@ -101,8 +118,9 @@ Japanese, Chinese or Korean conversion, runs no binding and is left to the input
 
 Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
 off the live page or while a modal asks about the link; with the session picker open, only its
-keys, then the app's; otherwise the workspace picker's, the detail pane's, the conversation's, the
-prompt's, the tabs', moving between windows, then the app's. Naming a key (`nameKey`), whether
+keys, then the app's; while the modal saying why a task ended shows, only its keys; otherwise the workspace picker's,
+the detail pane's, the conversation's, the task list's, the prompt's, the tabs', moving between
+windows, then the app's. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them
 on the page's `keydown`.

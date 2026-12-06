@@ -15,6 +15,7 @@ test("each workspace shows its label, its path and whether it's read-only", () =
           managed: false,
           sessions: [],
           agents: [],
+          mappedSkills: [],
         },
         {
           id: "w2",
@@ -24,6 +25,7 @@ test("each workspace shows its label, its path and whether it's read-only", () =
           managed: true,
           sessions: [],
           agents: [],
+          mappedSkills: [],
         },
       ]}
     />,

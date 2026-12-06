@@ -174,8 +174,9 @@ clicks, pushes events, and waits on locators and expectations (`expect(...)`, `e
 never on fixed sleeps; a journey about timers installs Playwright's clock and moves it with
 `page.clock.runFor`. The journeys so far pick workspaces and sessions, render the conversation
 and a tool call finishing, switch tabs and hide thinking, open the detail pane and copy from it,
-send and refuse prompts, reconnect and stop on a refused token, and open the pickers by key while
-leaving `ctrl+w` and `ctrl+t` to the browser. Each later task brings journeys for what it builds.
+send and refuse prompts, reconnect and stop on a refused token, open the pickers by key while
+leaving `ctrl+w` and `ctrl+t` to the browser, and move through the task list, read why a task
+failed and hide the sidebar with `ctrl+b`, which the browser is kept from acting on. Each later task brings journeys for what it builds.
 
 ### Running them
 

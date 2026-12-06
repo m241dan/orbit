@@ -557,6 +557,7 @@ test("the footer lists the selected window's keys and the app's", () => {
     "t Thinking",
     "alt+w Workspaces",
     "ctrl+p Sessions",
+    "ctrl+b Sidebar",
   ]);
   expect(footer()).toEqual([
     "enter Send",
@@ -567,6 +568,7 @@ test("the footer lists the selected window's keys and the app's", () => {
     "t Thinking",
     "alt+w Workspaces",
     "ctrl+p Sessions",
+    "ctrl+b Sidebar",
   ]);
 });
 
@@ -587,5 +589,6 @@ test("while typing, the footer lists only the keys that work in the prompt", () 
     "t Thinking",
     "alt+w Workspaces",
     "ctrl+p Sessions",
+    "ctrl+b Sidebar",
   ]);
 });

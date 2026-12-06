@@ -52,6 +52,7 @@ test("Welcome gives the server's version and the Catalog its workspaces", () => 
           managed: true,
           sessions: [],
           agents: [ARCHITECT],
+          mapped_skills: ["python"],
         },
         { id: "w2", label: "two", sessions: [] },
       ],
@@ -69,6 +70,7 @@ test("Welcome gives the server's version and the Catalog its workspaces", () => 
       managed: true,
       sessions: [],
       agents: [ARCHITECT],
+      mappedSkills: ["python"],
     },
     {
       id: "w2",
@@ -78,6 +80,7 @@ test("Welcome gives the server's version and the Catalog its workspaces", () => 
       managed: false,
       sessions: [],
       agents: [],
+      mappedSkills: [],
     },
   ]);
 });

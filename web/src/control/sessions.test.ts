@@ -21,6 +21,7 @@ function workspace(id: string, sessions: readonly SessionSummary[]): Workspace {
     managed: false,
     sessions: [...sessions],
     agents: [],
+    mappedSkills: [],
   };
 }
 

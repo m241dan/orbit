@@ -1,0 +1,63 @@
+/** The task list: its rows, held and moved through, why a task failed, and hiding the sidebar. */
+
+import { expect, test } from "@playwright/test";
+import { viewSession } from "./support/journey";
+
+declare global {
+  interface Window {
+    /** Whether the app took each `ctrl+b` the page saw pressed from the browser. */
+    sidebarKeys: boolean[];
+  }
+}
+
+test("l selects the task list, enter and j reach a failed task, f says why, ctrl+b hides it", async ({
+  page,
+}) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      { id: "7", status: "completed", task: { prompt: "Add a flag" } },
+      { id: "39", status: "running", task: { prompt: "Fix the parser" } },
+      {
+        id: "40",
+        status: "error",
+        task: { prompt: "Tidy the docs" },
+        reason: "Unit tests failed",
+        reason_detail: "3 tests failed in tests/test_parser.py",
+      },
+    ],
+  });
+  const list = page.getByRole("region", { name: /^Task list/ });
+  const rows = list.getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("7. ✅ Add a flag");
+  await expect(rows.nth(2)).toContainText("↳ Unit tests failed");
+
+  await page.keyboard.press("l");
+  await page.keyboard.press("Enter");
+  await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("j");
+  await expect(rows.nth(2)).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("f");
+  const why = page.getByRole("dialog", { name: "Why task 40 failed" });
+  await expect(why).toContainText("3 tests failed in tests/test_parser.py");
+
+  await page.keyboard.press("Escape");
+  await expect(why).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(list.getByRole("heading")).toHaveText("Task list · held");
+
+  await page.evaluate(() => {
+    window.sidebarKeys = [];
+    window.addEventListener("keydown", (event) => {
+      if (event.ctrlKey && event.key === "b") {
+        window.sidebarKeys.push(event.defaultPrevented);
+      }
+    });
+  });
+  await page.keyboard.press("Control+b");
+  await expect(list).toBeHidden();
+  expect(await page.evaluate(() => window.sidebarKeys)).toEqual([true]);
+  expect(await page.evaluate(() => document.hasFocus())).toBe(true);
+});

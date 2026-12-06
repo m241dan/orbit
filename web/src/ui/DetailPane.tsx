@@ -1,22 +1,10 @@
 import { memo, useCallback, useId, useLayoutEffect, useRef } from "react";
 import type { PaneScroller } from "../control/detail-keys";
 import type { Row } from "../view/detail";
+import { bindScroller } from "./scrolling";
 
 /** The label of the pane's close button. */
 export const CLOSE_LABEL = "Close the detail pane";
-
-/** How far a line scrolls the pane when its line height isn't known, in pixels. */
-const FALLBACK_LINE = 16;
-
-/** What scrolls `pane` a line at a time, by its line height, or 16px when that's unknown. */
-function bindScroller(pane: HTMLElement): PaneScroller {
-  return {
-    scrollBy: (lines) => {
-      const line = Number.parseFloat(getComputedStyle(pane).lineHeight) || FALLBACK_LINE;
-      pane.scrollTop += lines * line;
-    },
-  };
-}
 
 /**
  * The conversation's detail pane, titled `title`, saying `note` beside it if there is one, and

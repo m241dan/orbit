@@ -35,6 +35,10 @@ test("ctrl+p opens the session picker of the workspace the app views", () => {
   expect(press(VIEWING, "ctrl+p")).toEqual([{ kind: "sessionsOpened", workspace: "w1" }]);
 });
 
+test("ctrl+b hides the sidebar, or shows it again", () => {
+  expect(press(VIEWING, "ctrl+b")).toEqual([{ kind: "sidebarToggled" }]);
+});
+
 test("ctrl+p does nothing before the app views a session", () => {
   const onWorkspace: AppState = { ...VIEWING, place: { ...NOWHERE, workspace: "w1" } };
 

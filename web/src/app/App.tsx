@@ -20,6 +20,7 @@ import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
+import { TaskListControl } from "../control/task-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
 import {
@@ -32,8 +33,11 @@ import {
   isSeatBusy,
   isViewedReadOnly,
   isWorkspaceReadOnly,
+  listShownTasks,
   listTabs,
+  listTaskRows,
   reduce,
+  type TaskRowsState,
 } from "../state/app";
 import { workingIn } from "../state/conversation";
 import { chooseEvent, computeLostDelay, findLinkNotice, type Notice } from "../state/link";
@@ -47,6 +51,8 @@ import { Modal } from "../ui/Modal";
 import { Prompt } from "../ui/Prompt";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { StatusLine } from "../ui/StatusLine";
+import { TaskList, type TaskListActions } from "../ui/TaskList";
+import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { detailBody, detailTitle } from "../view/detail";
@@ -60,6 +66,7 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
+import { describeReason, findActiveTask, titleReason, titleTaskList } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
@@ -90,11 +97,12 @@ export function App({
   const [browsing] = useState(() => new ConversationBrowsing({ desk, dispatch }));
   const [detail] = useState(() => new DetailPaneControl({ dispatch, clipboard, clock }));
   const [prompt] = useState(() => new PromptControl({ desk, dispatch }));
+  const [tasks] = useState(() => new TaskListControl(dispatch));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
   const notice = findLinkNotice(state.link, state.asking);
-  const controllers = { workspaces, sessions, browsing, detail, prompt };
+  const controllers = { workspaces, sessions, browsing, detail, prompt, tasks };
   const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
   const typing = useTyping();
@@ -170,6 +178,14 @@ function Live({
         />
       )}
       {shown === null ? null : <Sessions shown={shown} sessions={sessions} />}
+      {state.why === null ? null : (
+        <WhyModal
+          title={titleReason(state.why)}
+          text={describeReason(state.why)}
+          onPane={controllers.tasks.attach}
+          onClose={() => dispatch({ kind: "whyClosed" })}
+        />
+      )}
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
   );
@@ -214,7 +230,7 @@ function listedRow(row: PickerRow): SessionRow {
  * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, then the conversation of the session it views,
  * as `ConversationBox` shows it, with its detail pane below it while it's open and the prompt under
- * them, each working through `controllers`.
+ * them, and the sidebar on their right while it shows, each working through `controllers`.
  */
 function Window({
   state,
@@ -237,17 +253,69 @@ function Window({
   const { browsing, detail, prompt } = controllers;
   const readOnly = isViewedReadOnly(state);
   return (
-    <>
-      <ConversationBox
-        state={state}
-        readOnly={readOnly}
-        clock={clock}
-        browsing={browsing}
-        dispatch={dispatch}
-      />
-      <Detail state={state} detail={detail} />
-      <PromptBox state={state} prompt={prompt} readOnly={readOnly} />
-    </>
+    <div className="desk">
+      <div className="main">
+        <ConversationBox
+          state={state}
+          readOnly={readOnly}
+          clock={clock}
+          browsing={browsing}
+          dispatch={dispatch}
+        />
+        <Detail state={state} detail={detail} />
+        <PromptBox state={state} prompt={prompt} readOnly={readOnly} />
+      </div>
+      {state.sidebar === "shown" ? <Sidebar state={state} tasks={controllers.tasks} /> : null}
+    </div>
+  );
+}
+
+/** The sidebar on the right, holding the task list of the session viewed in `state`. */
+function Sidebar({ state, tasks }: { readonly state: AppState; readonly tasks: TaskListControl }) {
+  return (
+    <aside className="sidebar" aria-label="Sidebar">
+      <TaskListBox state={state} tasks={tasks} />
+    </aside>
+  );
+}
+
+/**
+ * The task list of the session viewed in `state`, moved through by `tasks`, titled as it's held
+ * and narrowed, following the active task while it isn't held. Its rows are built again only
+ * when the parts of `state` they come from change.
+ */
+function TaskListBox({
+  state,
+  tasks,
+}: {
+  readonly state: AppState;
+  readonly tasks: TaskListControl;
+}) {
+  const { workspaces, place, triggers, conversation, taskList, waitingToMerge } = state;
+  const shown = useMemo<TaskRowsState>(
+    () => ({ workspaces, place, triggers, conversation, taskList, waitingToMerge }),
+    [workspaces, place, triggers, conversation, taskList, waitingToMerge],
+  );
+  const rows = useMemo(() => listTaskRows(shown), [shown]);
+  const follows = useMemo(() => {
+    const listed = listShownTasks(shown);
+    return listed[findActiveTask(listed) ?? listed.length]?.id ?? null;
+  }, [shown]);
+  const actions = useMemo<TaskListActions>(
+    () => ({ onSelect: tasks.select, onRow: tasks.click, onHold: tasks.hold }),
+    [tasks],
+  );
+  const held = taskList.following === "held";
+  return (
+    <TaskList
+      title={titleTaskList(held, taskList.lane)}
+      rows={rows}
+      highlighted={taskList.highlighted}
+      follows={held ? null : follows}
+      selected={state.selected === "tasks"}
+      active={state.selected === "tasks" && taskList.focus === "active"}
+      actions={actions}
+    />
   );
 }
 
@@ -401,6 +469,7 @@ interface Controllers {
   readonly browsing: ConversationBrowsing;
   readonly detail: DetailPaneControl;
   readonly prompt: PromptControl;
+  readonly tasks: TaskListControl;
 }
 
 /**

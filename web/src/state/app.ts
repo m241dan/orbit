@@ -8,6 +8,7 @@ import type {
   SessionStateChanged,
   SessionSummary,
   Snapshot,
+  TaskState,
   TriggerEntry,
   WorkspaceEntry,
 } from "../protocol";
@@ -50,8 +51,18 @@ import {
   layOutStrip,
   type Tab,
 } from "../view/tabs";
+import {
+  buildTaskRows,
+  filterLane,
+  findWaitRows,
+  listLanesPresent,
+  mapRoleLanes,
+  type RowContext,
+  stepLane,
+  type TaskRow,
+} from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
-import type { WindowName } from "../view/windows";
+import type { Sidebar, WindowName } from "../view/windows";
 import { withState } from "../view/workspaces";
 import {
   applyToConversation,
@@ -82,6 +93,17 @@ import {
   type TabView,
   toggleThinking,
 } from "./tabs";
+import {
+  clickTask,
+  enterTaskList,
+  escapeTaskList,
+  holdTaskList,
+  leaveTaskList,
+  moveTaskHighlight,
+  NO_TASK_LIST,
+  narrowTaskList,
+  type TaskList,
+} from "./taskList";
 
 /** A workspace the control plane serves, as the app lists it. */
 export interface Workspace {
@@ -96,6 +118,8 @@ export interface Workspace {
   readonly sessions: readonly SessionSummary[];
   /** The agents of its enabled roles, whose conversational ones each have a tab. */
   readonly agents: readonly AgentEntry[];
+  /** The skills its project's `[[skills]]` entries map, which every task's agent gets. */
+  readonly mappedSkills: readonly string[];
 }
 
 /**
@@ -136,7 +160,7 @@ export type Asking = "nothing" | "lost" | "stopped";
 /** Which page shows: the app, or the one saying the user disconnected. */
 export type Page = "live" | "disconnected";
 
-export type { WindowName } from "../view/windows";
+export type { Sidebar, WindowName } from "../view/windows";
 
 /**
  * The conversation's detail pane: closed, or open on the entry the conversation marks, with its
@@ -176,6 +200,14 @@ export interface AppState {
   readonly detail: DetailPane;
   /** The prompt at the bottom: the text in it, and the note by it. */
   readonly prompt: PromptState;
+  /** Whether the sidebar, holding the task list, shows. */
+  readonly sidebar: Sidebar;
+  /** How the user holds and moves through the task list of the session viewed. */
+  readonly taskList: TaskList;
+  /** The task whose "why it ended" modal shows, as it was when opened; none while it's closed. */
+  readonly why: TaskState | null;
+  /** The ids of the session viewed's tasks whose verified work waits for merges to lift. */
+  readonly waitingToMerge: readonly string[];
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -245,6 +277,24 @@ export type AppEvent =
   | { readonly kind: "promptNoted"; readonly note: string | null }
   /** A prompt of `text`, trimmed, was accepted. */
   | { readonly kind: "promptAccepted"; readonly text: string }
+  /** The user hid the sidebar, or showed it again. */
+  | { readonly kind: "sidebarToggled" }
+  /** The user pressed `enter` on the task list. */
+  | { readonly kind: "taskListEntered" }
+  /** The user pressed `esc` on the task list. */
+  | { readonly kind: "taskListEscaped" }
+  /** The user moved the task list's highlight `by` rows. */
+  | { readonly kind: "taskMoved"; readonly by: 1 | -1 }
+  /** The user clicked the row of the task `id`. */
+  | { readonly kind: "taskClicked"; readonly id: string }
+  /** The user scrolled the task list, which holds it. */
+  | { readonly kind: "taskListHeld" }
+  /** The user narrowed the task list to the next lane its tasks run in, or widened it. */
+  | { readonly kind: "laneCycled" }
+  /** The user asked why the highlighted task ended. */
+  | { readonly kind: "whyOpened" }
+  /** The user closed the modal saying why a task ended. */
+  | { readonly kind: "whyClosed" }
   /** The user pressed `enter` on the conversation. */
   | { readonly kind: "conversationEntered" }
   /** The user pressed `esc` on the conversation. */
@@ -290,6 +340,10 @@ export const INITIAL_STATE: AppState = {
   selected: "conversation",
   detail: DETAIL_CLOSED,
   prompt: NO_PROMPT,
+  sidebar: "shown",
+  taskList: NO_TASK_LIST,
+  why: null,
+  waitingToMerge: [],
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -299,7 +353,8 @@ export const INITIAL_STATE: AppState = {
 /** `entry`, from a `Catalog`, as the app lists it. */
 export function toWorkspace(entry: WorkspaceEntry): Workspace {
   const { id, label, path = null, read_only: readOnly = false, managed = false, sessions } = entry;
-  return { id, label, path, readOnly, managed, sessions, agents: entry.agents ?? [] };
+  const { agents = [], mapped_skills: mappedSkills = [] } = entry;
+  return { id, label, path, readOnly, managed, sessions, agents, mappedSkills };
 }
 
 /**
@@ -347,6 +402,10 @@ const RECEIVERS: Receivers = {
   session_state_changed: (state, changed) => ({
     ...state,
     workspaces: withStates(state.workspaces, changed),
+    waitingToMerge:
+      changed.session === state.place.session
+        ? (changed.waiting_to_merge ?? [])
+        : state.waitingToMerge,
   }),
   snapshot: (state, snapshot, envelope, at) =>
     viewing(state, snapshot, envelope.workspace ?? null, at),
@@ -494,10 +553,26 @@ function focusDetail(detail: DetailPane, focus: Focus): DetailPane {
 }
 
 /**
+ * `state` with `window` selected: the task list, if the sidebar shows, the conversation and the
+ * detail pane left; else the window `selectMainWindow` selects, the task list left.
+ */
+function selectWindow(state: AppState, window: WindowName): AppState {
+  if (window !== "tasks") {
+    const selected = selectMainWindow(state, window);
+    return selected === state ? state : { ...selected, taskList: leaveTaskList(selected.taskList) };
+  }
+  if (state.sidebar === "hidden") {
+    return state;
+  }
+  const detail = focusDetail(state.detail, "left");
+  return { ...state, selected: window, detail, browsing: leave(state.browsing) };
+}
+
+/**
  * `state` with `window` selected: the conversation, the detail pane left; the detail pane, if
  * it's open, the conversation left, holding its mark; or the prompt, both left.
  */
-function selectWindow(state: AppState, window: WindowName): AppState {
+function selectMainWindow(state: AppState, window: Exclude<WindowName, "tasks">): AppState {
   if (window === "conversation") {
     return { ...state, selected: window, detail: focusDetail(state.detail, "left") };
   }
@@ -772,6 +847,9 @@ function viewing(
     detail: DETAIL_CLOSED,
     selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },
+    taskList: NO_TASK_LIST,
+    why: null,
+    waitingToMerge: snapshot.waiting_to_merge ?? [],
   };
   if (!isAwaiting(state.place)) {
     return { ...state, ...shown };
@@ -892,6 +970,98 @@ function startAskingLost(state: AppState): AppState {
   return down && state.asking === "nothing" ? { ...state, asking: "lost" } : state;
 }
 
+/** What the task list's rows read of the workspace while the app is on none. */
+const NO_WORKSPACE: Pick<Workspace, "agents" | "sessions" | "mappedSkills"> = {
+  agents: NO_AGENTS,
+  sessions: [],
+  mappedSkills: [],
+};
+
+/** The parts of the app's state the task list's rows come from. */
+export type TaskRowsState = Pick<
+  AppState,
+  "workspaces" | "place" | "triggers" | "conversation" | "taskList" | "waitingToMerge"
+>;
+
+/** The role of each of the agents of the workspace the app is on in `state`, with its lane. */
+function findRoleLanes(state: TaskRowsState): ReadonlyMap<string, string> {
+  return mapRoleLanes(computeLayout(state).agents);
+}
+
+/** The tasks the task list shows in `state`: those in the lane it's narrowed to, else all. */
+export function listShownTasks(state: TaskRowsState): readonly TaskState[] {
+  return filterLane(state.conversation.tasks, findRoleLanes(state), state.taskList.lane);
+}
+
+/**
+ * What the task list's rows read in `state` beyond their tasks: the workspace's roles and mapped
+ * skills, the waits of the session viewed, and the tasks waiting to merge.
+ */
+export function findRowContext(state: TaskRowsState): RowContext {
+  const { workspace, session } = state.place;
+  const entry = state.workspaces.find((each) => each.id === workspace) ?? NO_WORKSPACE;
+  const summary = entry.sessions.find((each) => each.id === session);
+  return {
+    agents: entry.agents,
+    waits: findWaitRows(summary?.activity ?? []),
+    waitingToMerge: state.waitingToMerge,
+    mappedSkills: entry.mappedSkills,
+  };
+}
+
+/** The rows of the tasks the task list shows in `state`. */
+export function listTaskRows(state: TaskRowsState): TaskRow[] {
+  return buildTaskRows(listShownTasks(state), findRowContext(state));
+}
+
+/** `state` with `step` making its task list, given the tasks it shows. */
+function listTasks(
+  state: AppState,
+  step: (list: TaskList, shown: readonly TaskState[]) => TaskList,
+): AppState {
+  return { ...state, taskList: step(state.taskList, listShownTasks(state)) };
+}
+
+/**
+ * `state` with the sidebar hidden, the task list left and the conversation selected in its place
+ * if it was, or shown again.
+ */
+function toggleSidebar(state: AppState): AppState {
+  if (state.sidebar === "hidden") {
+    return { ...state, sidebar: "shown" };
+  }
+  const selected = state.selected === "tasks" ? "conversation" : state.selected;
+  return { ...state, sidebar: "hidden", selected, taskList: leaveTaskList(state.taskList) };
+}
+
+/** `state` with the task list selected, active and held on the task `id`, as a click does. */
+function clickTaskRow(state: AppState, id: string): AppState {
+  const selected = selectWindow(state, "tasks");
+  return { ...selected, taskList: clickTask(selected.taskList, id) };
+}
+
+/** `state` with the task list held, as scrolling it does; the very same if it's held already. */
+function holdList(state: AppState): AppState {
+  const taskList = holdTaskList(state.taskList);
+  return taskList === state.taskList ? state : { ...state, taskList };
+}
+
+/** `state` with the task list narrowed to the next lane its tasks run in, or all of them again. */
+function cycleLane(state: AppState): AppState {
+  const present = listLanesPresent(state.conversation.tasks, findRoleLanes(state));
+  return {
+    ...state,
+    taskList: narrowTaskList(state.taskList, stepLane(state.taskList.lane, present)),
+  };
+}
+
+/** `state` showing why the highlighted task ended, if it has a reason. */
+function openWhy(state: AppState): AppState {
+  const highlighted = state.taskList.highlighted;
+  const task = listShownTasks(state).find((each) => each.id === highlighted);
+  return task?.reason ? { ...state, why: task } : state;
+}
+
 type Handlers = {
   readonly [Kind in AppEvent["kind"]]: (
     state: AppState,
@@ -933,6 +1103,16 @@ const HANDLERS: Handlers = {
   promptTyped: (state, { text }) => ({ ...state, prompt: { ...state.prompt, text } }),
   promptNoted: (state, { note }) => ({ ...state, prompt: { ...state.prompt, note } }),
   promptAccepted: (state, { text }) => ({ ...state, prompt: acceptPrompt(state.prompt, text) }),
+  sidebarToggled: toggleSidebar,
+  taskListEntered: (state) => listTasks(state, enterTaskList),
+  taskListEscaped: (state) => ({ ...state, taskList: escapeTaskList(state.taskList) }),
+  taskMoved: (state, { by }) =>
+    listTasks(state, (list, shown) => moveTaskHighlight(list, shown, by)),
+  taskClicked: (state, { id }) => clickTaskRow(state, id),
+  taskListHeld: holdList,
+  laneCycled: cycleLane,
+  whyOpened: openWhy,
+  whyClosed: (state) => ({ ...state, why: null }),
   conversationEntered: enterConversation,
   conversationEscaped: escapeConversation,
   markMoved: (state, { by }) =>

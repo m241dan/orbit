@@ -38,6 +38,7 @@ const CONTROLLERS: KeyControllers = {
   browsing: marker("browsing"),
   detail: marker("detail"),
   prompt: marker("prompt"),
+  tasks: marker("tasks"),
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -50,15 +51,16 @@ test("without the session picker, the workspaces' keys come first and the app's 
     ["workspaces"],
     ["detail"],
     ["browsing"],
+    ["tasks"],
     ["prompt"],
     ["tab", "shift+tab", "alt+t", "t"],
     bindWindowKeys(VIEWING, () => {}).map(({ key }) => key),
-    ["alt+w", "ctrl+p"],
+    ["alt+w", "ctrl+p", "ctrl+b"],
   ]);
 });
 
 test("with the session picker open, only its keys and the app's are bound", () => {
-  expect(keysIn(PICKING_SESSIONS)).toEqual([["sessions"], ["alt+w", "ctrl+p"]]);
+  expect(keysIn(PICKING_SESSIONS)).toEqual([["sessions"], ["alt+w", "ctrl+p", "ctrl+b"]]);
 });
 
 test.each<[string, AppState]>([
@@ -71,4 +73,9 @@ test.each<[string, AppState]>([
   ["with the session picker open off the live page", { ...PICKING_SESSIONS, page: "disconnected" }],
 ])("no keys are bound %s", (_, state) => {
   expect(keysIn(state)).toEqual([]);
+});
+
+test("while the why modal shows, only the task list's keys for it are bound", () => {
+  const why = { ...VIEWING, why: { id: "40", task: { prompt: "go" } } };
+  expect(keysIn(why)).toEqual([["tasks"]]);
 });
