@@ -43,6 +43,7 @@ const CONTROLLERS: KeyControllers = {
   editor: marker("editor"),
   run: { ...marker("run"), confirmKeys: () => [{ key: "confirm", run: () => {} }] },
   spending: { ...marker("spending"), openKeys: () => [{ key: "breakdown", run: () => {} }] },
+  settings: { ...marker("settings"), openKeys: () => [{ key: "picker", run: () => {} }] },
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -61,6 +62,7 @@ test("without the session picker, the workspaces' keys come first and the app's 
     ["spending"],
     bindWindowKeys(VIEWING, () => {}).map(({ key }) => key),
     ["run"],
+    ["settings"],
     ["alt+w", "ctrl+p", "ctrl+b"],
   ]);
 });
@@ -88,6 +90,16 @@ test("while the why modal shows, only the task list's keys for it are bound", ()
 
 test("while the breakdown of usage by role shows, only its keys are bound", () => {
   expect(keysIn({ ...VIEWING, spending: "open" })).toEqual([["breakdown"]]);
+});
+
+test("while a settings picker is open, only its keys are bound", () => {
+  const settingsPicker = {
+    kind: "open",
+    picker: "model",
+    role: "planner",
+    highlighted: 0,
+  } as const;
+  expect(keysIn({ ...VIEWING, settingsPicker })).toEqual([["picker"]]);
 });
 
 test("while the task editor is open, only its keys are bound", () => {

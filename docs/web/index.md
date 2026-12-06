@@ -29,6 +29,9 @@
 - [Running, stopping and resetting from the web app](running.md): `ctrl+r`, `ctrl+s`, `ctrl+x`,
   `alt+n` and `ctrl+f`, the toolbar above the sidebar, the `y`/`n` confirms before resetting a
   role and releasing the merge hold, and where a refusal shows.
+- [The web app's settings](settings.md): the settings line under the prompt, and the model, tool
+  access, effort and depth pickers `ctrl+o`, `ctrl+l`, `ctrl+y`, `ctrl+e` or a click on the line
+  open, sending `UpdateSettings` or `SetPlannerDepth`.
 - [The web app's keys](keys.md): the keys bound so far, moving between windows with
   `h`/`j`/`k`/`l`, the footer listing the keys in force, and the `alt` keys in place of those
   browsers keep.

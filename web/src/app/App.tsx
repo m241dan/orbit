@@ -21,6 +21,7 @@ import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
 import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
+import { SettingsControl } from "../control/settings-keys";
 import { SpendingControl } from "../control/spending-keys";
 import { TaskEditing } from "../control/task-editor";
 import { TaskListControl } from "../control/task-keys";
@@ -35,6 +36,8 @@ import {
   findLostSince,
   findPaused,
   findPromptSeat,
+  findSettingsLine,
+  findSettingsMenu,
   findSpending,
   INITIAL_STATE,
   isSeatBusy,
@@ -59,6 +62,7 @@ import { Modal } from "../ui/Modal";
 import { MergeHoldsPanel, ReviewPanel, UsagePanel, VerificationPanel } from "../ui/Panels";
 import { Prompt } from "../ui/Prompt";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
+import { SettingsPicker } from "../ui/SettingsPicker";
 import { SpendingModal } from "../ui/SpendingModal";
 import { StatusLine } from "../ui/StatusLine";
 import { TaskEditor } from "../ui/TaskEditor";
@@ -115,6 +119,7 @@ export function App({
   const [editor] = useState(() => new TaskEditing({ desk, dispatch }));
   const [run] = useState(() => new RunControl({ desk, dispatch }));
   const [spending] = useState(() => new SpendingControl({ dispatch }));
+  const [settings] = useState(() => new SettingsControl({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
@@ -129,6 +134,7 @@ export function App({
     editor,
     run,
     spending,
+    settings,
   };
   const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
@@ -222,6 +228,7 @@ function Live({
         />
       )}
       <Spending state={state} spending={controllers.spending} />
+      <Settings state={state} settings={controllers.settings} />
       {state.confirm === null ? null : (
         <Modal
           key={state.confirm.title}
@@ -247,6 +254,29 @@ function Spending({
   }
   return (
     <SpendingModal text={findSpending(state)} onPane={spending.attach} onClose={spending.close} />
+  );
+}
+
+/** The settings picker open in `state`, if one is, highlighted, picked and closed by `settings`. */
+function Settings({
+  state,
+  settings,
+}: {
+  readonly state: AppState;
+  readonly settings: SettingsControl;
+}) {
+  const shown = findSettingsMenu(state);
+  if (shown === null) {
+    return null;
+  }
+  return (
+    <SettingsPicker
+      key={shown.menu.title}
+      menu={shown.menu}
+      highlighted={shown.highlighted}
+      onPick={(index) => settings.pick(state, index)}
+      onHighlight={settings.highlight}
+    />
   );
 }
 
@@ -339,7 +369,7 @@ function Window({
   if (place.workspace === null) {
     return <WorkspaceList workspaces={workspaces} />;
   }
-  const { browsing, detail, prompt } = controllers;
+  const { browsing, detail, prompt, settings } = controllers;
   const readOnly = isViewedReadOnly(state);
   return (
     <div className="desk">
@@ -352,7 +382,7 @@ function Window({
           dispatch={dispatch}
         />
         <Detail state={state} detail={detail} />
-        <PromptBox state={state} prompt={prompt} readOnly={readOnly} />
+        <PromptBox state={state} prompt={prompt} settings={settings} readOnly={readOnly} />
       </div>
       {state.sidebar === "shown" ? (
         <Sidebar state={state} clock={clock} controllers={controllers} />
@@ -541,15 +571,18 @@ function ConversationBox({
 
 /**
  * The prompt in `state`, talking to the shown tab's conversational role, or the planner, typed in
- * and sent through `prompt`; its placeholder says so while the session's viewed `readOnly`.
+ * and sent through `prompt`, with that role's settings line under it, whose parts open their
+ * pickers through `settings`; its placeholder says so while the session's viewed `readOnly`.
  */
 function PromptBox({
   state,
   prompt,
+  settings,
   readOnly,
 }: {
   readonly state: AppState;
   readonly prompt: PromptControl;
+  readonly settings: SettingsControl;
   readonly readOnly: boolean;
 }) {
   const seat = findPromptSeat(state);
@@ -561,9 +594,11 @@ function PromptBox({
       text={state.prompt.text}
       note={state.prompt.note}
       selected={state.selected === "prompt"}
+      settings={findSettingsLine(state)}
       onBox={prompt.attach}
       onType={prompt.type}
       onSelect={prompt.select}
+      onSettings={settings.open}
     />
   );
 }
@@ -637,6 +672,7 @@ interface Controllers {
   readonly editor: TaskEditing;
   readonly run: RunControl;
   readonly spending: SpendingControl;
+  readonly settings: SettingsControl;
 }
 
 /**

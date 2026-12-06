@@ -544,6 +544,27 @@ button:focus {
   color: var(--warning);
 }
 
+/* The settings line under the prompt: each part a quiet button opening its picker. */
+.settings-line {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+.settings-part {
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-part:hover,
+.settings-part:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 /* The footer's keys: each key's name, then what it does. */
 .keys {
   display: flex;

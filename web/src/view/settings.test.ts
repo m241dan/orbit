@@ -1,0 +1,109 @@
+/** The settings line and pickers' rules, as `orbit.tui.view.settings`' tests hold them. */
+
+import {
+  DEPTH_OPTIONS,
+  describeSettings,
+  labelTools,
+  listMenu,
+  NO_DEPTH,
+  type Offer,
+  pickDepth,
+  pickSetting,
+  readDepth,
+} from "./settings";
+import { readSettings } from "./taskEditor";
+
+const OFFER: Offer = {
+  settings: { model: "fast", workspace_level: "write", web: false, effort: "xhigh" },
+  choices: ["fast", "opus"],
+  ids: { fast: "claude-haiku-5-5", opus: "opus" },
+  depth: NO_DEPTH,
+};
+
+test("the depth picker offers the default, then every depth but autonomous", () => {
+  expect(DEPTH_OPTIONS).toEqual([null, "technical", "behaviour", "product", "auto"]);
+});
+
+test("tools show the level, then web access", () => {
+  expect(labelTools(readSettings({ workspace_level: "read" }))).toBe("read + web");
+  expect(labelTools(readSettings({ workspace_level: "shell", web: false }))).toBe("shell");
+});
+
+test("the settings line names the role's model, its effort and the depth only when given", () => {
+  const texts = (settings: object, depth: "product" | null) =>
+    describeSettings("planner", settings, depth).map(({ text }) => text);
+
+  expect(texts({}, null)).toEqual(["planner's model: default", "new tasks' tools: read + web"]);
+  expect(texts({ model: "opus", effort: "low", web: false }, "product")).toEqual([
+    "planner's model: opus",
+    "effort: low",
+    "depth: product",
+    "new tasks' tools: read",
+  ]);
+});
+
+test("the model picker offers the default and the choices, the id muted where it differs", () => {
+  expect(listMenu("model", OFFER)).toEqual({
+    title: "Model",
+    options: [
+      { label: "default", id: null },
+      { label: "fast", id: "claude-haiku-5-5" },
+      { label: "opus", id: null },
+    ],
+    current: 1,
+  });
+  expect(listMenu("model", { ...OFFER, settings: { model: "gone" } }).current).toBeNull();
+});
+
+test("the tool access and effort pickers open on the settings' own", () => {
+  expect(listMenu("level", OFFER).current).toBe(2);
+  expect(listMenu("effort", OFFER).options.map(({ label }) => label)).toEqual([
+    "unset",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+  ]);
+  expect(listMenu("effort", OFFER).current).toBe(4);
+});
+
+test("the depth picker's default names the depth in effect while none is picked", () => {
+  const unpicked = listMenu("depth", { ...OFFER, depth: readDepth(null, "auto", "product") });
+  expect(unpicked.options[0]?.label).toBe("default (auto)");
+  expect(unpicked.current).toBe(0);
+});
+
+test("the depth picker's default names the default's depth once one is picked", () => {
+  const picked = listMenu("depth", { ...OFFER, depth: readDepth("technical", "technical") });
+  expect(picked.options[0]?.label).toBe("default (behaviour)");
+  expect(picked.current).toBe(1);
+});
+
+test("an autonomous depth, which the picker doesn't offer, is no option", () => {
+  expect(listMenu("depth", { ...OFFER, depth: readDepth("autonomous") }).current).toBeNull();
+});
+
+test("a depth the wire leaves out reads as the default's", () => {
+  expect(readDepth()).toEqual(NO_DEPTH);
+});
+
+test("each pick changes its own setting, the rest kept", () => {
+  const settings = OFFER.settings;
+  const base = readSettings(settings);
+
+  expect(pickSetting("model", settings, OFFER.choices, 0)).toEqual({ ...base, model: null });
+  expect(pickSetting("model", settings, OFFER.choices, 2)).toEqual({ ...base, model: "opus" });
+  expect(pickSetting("level", settings, [], 3)).toEqual({ ...base, workspace_level: "shell" });
+  expect(pickSetting("effort", settings, [], 0)).toEqual({ ...base, effort: null });
+});
+
+test("an option past the picker's picks the default, or keeps the level", () => {
+  const settings = OFFER.settings;
+  const base = readSettings(settings);
+
+  expect(pickSetting("model", settings, [], 5)).toEqual({ ...base, model: null });
+  expect(pickSetting("level", settings, [], 5)).toEqual(base);
+  expect(pickSetting("effort", settings, [], 9)).toEqual({ ...base, effort: null });
+  expect([pickDepth(1), pickDepth(9)]).toEqual(["technical", null]);
+});

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, its pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, its pickers', the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -14,6 +14,7 @@ covers:
   - web/src/control/window-keys.ts
   - web/src/control/run-keys.ts
   - web/src/control/spending-keys.ts
+  - web/src/control/settings-keys.ts
   - web/src/view/windows.ts
   - web/src/view/footer.ts
   - web/src/ui/KeyFooter.tsx
@@ -36,6 +37,13 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `ctrl+x` | viewing a session, no picker open, not while typing | Stop the turn of the conversational role whose tab is shown, else the planner's |
 | `alt+n` | viewing a session, no picker open, even while typing | Reset that role, after you confirm |
 | `ctrl+f` | viewing a session, merges held, no picker open, even while typing | Release the merge hold, after you confirm |
+| `ctrl+o` | viewing a session, no picker open, even while typing | Pick the model of the conversational role whose tab is shown, or the planner's on any other tab (see [The web app's settings](settings.md)) |
+| `ctrl+l` | viewing a session, no picker open, even while typing | Pick the workspace level new tasks start with, keeping their web access, kept with that role |
+| `ctrl+y` | viewing a session, no picker open, not while typing | Pick that role's effort; while typing, it's left to the prompt |
+| `ctrl+e` | viewing a session, no picker open, not while typing | Pick the planner's depth, on any tab; while typing, it's left to the prompt |
+| `j`, `down` / `k`, `up` | a settings picker | Move the highlight down or up |
+| `enter` | a settings picker | Pick the highlighted option |
+| `esc` | a settings picker | Close it, picking nothing |
 | `y` | a confirm | Go ahead |
 | `n`, `esc` | a confirm | Cancel |
 | `tab` / `shift+tab` | conversation, no picker open, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
@@ -95,7 +103,8 @@ button's own click) pick the same row.
 
 The modals about the link take `enter` and `esc` themselves (see
 [Connecting the web app](connection.md)), and while one shows, no other key is bound. While the modal saying why a task ended shows, only its own keys are, and so while a confirm
-shows (see [The confirms](running.md#the-confirms)), and while the usage breakdown by role shows.
+shows (see [The confirms](running.md#the-confirms)), while the usage breakdown by role shows, and
+while a settings picker is open.
 
 While the task editor is open, only its keys are bound; `tab`, the arrows and `enter` work
 through the browser's own focus and radio buttons, and the editor's own handler (see
@@ -143,8 +152,8 @@ Japanese, Chinese or Korean conversion, runs no binding and is left to the input
 Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
 off the live page or while a modal asks about the link; with the session picker open, only its keys, then the app's; while a confirm shows, only its
 keys; while the modal saying why a task ended shows, only its keys, while the
-task editor is open, only its keys, and while the usage breakdown shows, only its keys; otherwise the workspace picker's,
-the detail pane's, the conversation's, the task list's, the prompt's, the tabs', `u`, moving between windows, running and stopping, then the app's. What covers the page, and which cover wins, is
+task editor is open, only its keys, while the usage breakdown shows, only its keys, and while a settings picker is open, only its keys; otherwise the workspace picker's,
+the detail pane's, the conversation's, the task list's, the prompt's, the tabs', `u`, moving between windows, running and stopping, the settings pickers', then the app's. What covers the page, and which cover wins, is
 `findCover` in `web/src/state/app.ts`, which the run actions also follow. Naming a key (`nameKey`), whether
 focus takes typing (`isTyping`) and the binding a key runs (`findBinding`) are pure rules in
 `web/src/control/bindings.ts`; `pressKey` in `web/src/app/keys.ts` is only the edge running them

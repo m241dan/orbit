@@ -2,7 +2,8 @@
  * A scripted control plane, standing in for `orbit web` and the orbit behind it: it serves the
  * page's `/config.json` and answers its WebSocket as the protocol says, recording every command
  * the page sends, so a journey can push events, refuse commands and drop the connection. It
- * accepts the commands that change the task list, leaving the journey to push the tasks.
+ * accepts the commands that change the task list, leaving the journey to push the tasks, and
+ * confirms a change of settings or depth with the event the backend sends.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
@@ -91,6 +92,8 @@ export class ControlPlane {
     edit_task: (envelope) => this.#accepted(envelope),
     accept_task: (envelope) => this.#accepted(envelope),
     remove_task: (envelope) => this.#accepted(envelope),
+    update_settings: (envelope) => this.#settled(commandOf(envelope, "update_settings")),
+    set_planner_depth: (envelope) => this.#deepened(commandOf(envelope, "set_planner_depth")),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
@@ -308,6 +311,41 @@ export class ControlPlane {
       );
     }
     this.#watching = watching;
+    this.#accepted(envelope);
+  }
+
+  /** Confirm an `UpdateSettings` with the `SettingsChanged` it brings, then accept it. */
+  #settled(envelope: CommandOf<"update_settings">): void {
+    const { role = "planner", settings } = envelope.payload;
+    const snapshot = this.#served.snapshots?.[this.#viewed.session ?? ""];
+    this.push(
+      {
+        type: "settings_changed",
+        role,
+        settings,
+        model_choices: snapshot?.model_choices ?? [],
+        model_ids: snapshot?.model_ids ?? {},
+      },
+      whereOf(envelope),
+    );
+    this.#accepted(envelope);
+  }
+
+  /**
+   * Confirm a `SetPlannerDepth` with the `PlannerDepthChanged` it brings, the role's depth being
+   * `behaviour`, then accept it.
+   */
+  #deepened(envelope: CommandOf<"set_planner_depth">): void {
+    const depth = envelope.payload.depth;
+    this.push(
+      {
+        type: "planner_depth_changed",
+        depth,
+        in_effect: depth ?? "behaviour",
+        default: "behaviour",
+      },
+      whereOf(envelope),
+    );
     this.#accepted(envelope);
   }
 

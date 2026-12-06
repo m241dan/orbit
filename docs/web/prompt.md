@@ -51,10 +51,12 @@ out.
 An accepted prompt shows in the conversation as your prompt, once its `MessageSent` comes (see
 [Your prompts](conversation.md#your-prompts)).
 
+Under the box, the settings line shows the settings of the role it talks to, each part opening its
+picker (see [The web app's settings](settings.md)).
+
 ## Where it differs from the TUI
 
 - While the session viewed is read-only, the placeholder says `This session is read-only` and
   `enter` does nothing; asking to activate the session comes with read-only views later.
-- The role's settings aren't shown under the prompt yet.
 - The prompt doesn't mark its role busy from the moment it sends, only once the control plane says
   so.

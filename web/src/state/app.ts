@@ -55,6 +55,15 @@ import {
   type Viewing,
 } from "../view/sessions";
 import {
+  describeSettings,
+  type LinePart,
+  type Menu,
+  NO_DEPTH,
+  type PickerKind,
+  type ReportedDepth,
+  readDepth,
+} from "../view/settings";
+import {
   type CausedSpent,
   describeRoleCorner,
   describeSessionCorner,
@@ -109,6 +118,15 @@ import {
   viewPlace,
 } from "./place";
 import { acceptPrompt, NO_PROMPT, type PromptState, stepAnswering } from "./prompt";
+import {
+  findMenu,
+  findRoleSettings,
+  highlightSettings,
+  moveSettings,
+  openSettings,
+  SETTINGS_CLOSED,
+  type SettingsPicker,
+} from "./settings";
 import {
   cycleConversations,
   cycleTab,
@@ -274,6 +292,10 @@ export interface AppState {
   readonly modelChoices: readonly string[];
   /** The id each of the model choices resolves to, by alias. */
   readonly modelIds: Readonly<Record<string, string>>;
+  /** The planner's depth in the session viewed, as last reported. */
+  readonly depth: ReportedDepth;
+  /** The settings picker open, if one is. */
+  readonly settingsPicker: SettingsPicker;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -401,6 +423,14 @@ export type AppEvent =
   | { readonly kind: "spendingOpened" }
   /** The user closed the breakdown of usage by role. */
   | { readonly kind: "spendingClosed" }
+  /** The user asked for the settings picker `picker`, on the role the prompt talks to. */
+  | { readonly kind: "settingsOpened"; readonly picker: PickerKind }
+  /** The user moved the settings picker's highlight by `by` options. */
+  | { readonly kind: "settingsMoved"; readonly by: number }
+  /** The user put the settings picker's highlight on option `index`, focusing it. */
+  | { readonly kind: "settingsHighlighted"; readonly index: number }
+  /** The settings picker closed, the user having picked or cancelled. */
+  | { readonly kind: "settingsClosed" }
   /** A command the user sent was refused, as `message` says, which the conversation shows. */
   | { readonly kind: "refusalShown"; readonly message: string }
   /** The user asked to name a new session. */
@@ -450,6 +480,8 @@ export const INITIAL_STATE: AppState = {
   roleSettings: {},
   modelChoices: [],
   modelIds: {},
+  depth: NO_DEPTH,
+  settingsPicker: SETTINGS_CLOSED,
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -516,6 +548,10 @@ const RECEIVERS: Receivers = {
     isOurs(state, envelope) ? { ...state, review } : state,
   settings_changed: (state, changed, envelope) =>
     isOurs(state, envelope) ? followSettings(state, changed) : state,
+  planner_depth_changed: (state, changed, envelope) =>
+    isOurs(state, envelope)
+      ? { ...state, depth: readDepth(changed.depth, changed.in_effect, changed.default) }
+      : state,
   snapshot: (state, snapshot, envelope, at) =>
     viewing(state, snapshot, envelope.workspace ?? null, at),
   history_page: (state, page, _envelope, at) => showPage(state, page, at),
@@ -606,10 +642,10 @@ export function isPicking(state: AppState): boolean {
 
 /**
  * What covers the whole page, the keys under it giving way: `link` off the live page or while a
- * modal asks about the link, else the confirmation, the "why it ended" modal, the task editor, or
- * the breakdown of usage by role.
+ * modal asks about the link, else the confirmation, the "why it ended" modal, the task editor, the
+ * breakdown of usage by role, or a settings picker.
  */
-export type Cover = "link" | "confirm" | "why" | "editor" | "spending";
+export type Cover = "link" | "confirm" | "why" | "editor" | "spending" | "settings";
 
 /** Each cover and whether it covers the page in a state, the first that does winning. */
 const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
@@ -618,6 +654,7 @@ const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["why", (state) => state.why !== null],
   ["editor", (state) => state.editor !== null],
   ["spending", (state) => state.spending === "open"],
+  ["settings", (state) => state.settingsPicker.kind === "open"],
 ];
 
 /** What covers the page in `state`, the first of `COVERS` that does; none while nothing does. */
@@ -744,6 +781,30 @@ export function promptSubmission(state: AppState): Submission {
     busy: isSeatBusy(state, seat),
     answering: answeringIn(state, seat.lane),
   });
+}
+
+/**
+ * The settings line under the prompt in `state`: the settings of the role it talks to, with the
+ * planner's depth in effect when that's the planner; none before any settings were reported.
+ */
+export function findSettingsLine(state: AppState): LinePart[] | null {
+  const role = findPromptSeat(state).name;
+  const settings = findRoleSettings(state, role);
+  if (settings === null) {
+    return null;
+  }
+  return describeSettings(role, settings, role === PLANNER ? state.depth.inEffect : null);
+}
+
+/** The settings picker open in `state`, its menu and the option highlighted; none while closed. */
+export function findSettingsMenu(
+  state: AppState,
+): { readonly menu: Menu; readonly highlighted: number } | null {
+  const picker = state.settingsPicker;
+  if (picker.kind === "closed") {
+    return null;
+  }
+  return { menu: findMenu(state, picker), highlighted: picker.highlighted };
 }
 
 /** Whether another orbit owns the repository of the workspace the app is on in `state`. */
@@ -1108,6 +1169,12 @@ function viewing(
     roleSettings: { ...snapshot.role_settings, [PLANNER]: snapshot.settings },
     modelChoices: snapshot.model_choices,
     modelIds: snapshot.model_ids ?? {},
+    depth: readDepth(
+      snapshot.planner_depth,
+      snapshot.planner_depth_in_effect,
+      snapshot.planner_depth_default,
+    ),
+    settingsPicker: SETTINGS_CLOSED,
   };
   if (!isAwaiting(state.place)) {
     return { ...state, ...shown };
@@ -1496,6 +1563,19 @@ const HANDLERS: Handlers = {
   confirmClosed: (state) => ({ ...state, confirm: null }),
   spendingOpened: (state) => ({ ...state, spending: "open" }),
   spendingClosed: (state) => ({ ...state, spending: "closed" }),
+  settingsOpened: (state, { picker }) => ({
+    ...state,
+    settingsPicker: openSettings(state, picker, findPromptSeat(state).name),
+  }),
+  settingsMoved: (state, { by }) => ({
+    ...state,
+    settingsPicker: moveSettings(state, state.settingsPicker, by),
+  }),
+  settingsHighlighted: (state, { index }) => ({
+    ...state,
+    settingsPicker: highlightSettings(state, state.settingsPicker, index),
+  }),
+  settingsClosed: (state) => ({ ...state, settingsPicker: SETTINGS_CLOSED }),
   refusalShown: (state, { message }) => ({
     ...state,
     conversation: showRefusal(state.conversation, message),
