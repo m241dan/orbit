@@ -325,7 +325,8 @@ function Sidebar({ state, tasks }: { readonly state: AppState; readonly tasks: T
 /**
  * The task list of the session viewed in `state`, moved through by `tasks`, titled as it's held
  * and narrowed, following the active task while it isn't held. Its rows are built again only
- * when the parts of `state` they come from change.
+ * when the parts of `state` they come from change, the conversation's tasks but not its
+ * transcript.
  */
 function TaskListBox({
   state,
@@ -334,10 +335,18 @@ function TaskListBox({
   readonly state: AppState;
   readonly tasks: TaskListControl;
 }) {
-  const { workspaces, place, triggers, conversation, taskList, waitingToMerge } = state;
+  const { workspaces, place, triggers, taskList, waitingToMerge } = state;
+  const { tasks: listed } = state.conversation;
   const shown = useMemo<TaskRowsState>(
-    () => ({ workspaces, place, triggers, conversation, taskList, waitingToMerge }),
-    [workspaces, place, triggers, conversation, taskList, waitingToMerge],
+    () => ({
+      workspaces,
+      place,
+      triggers,
+      conversation: { tasks: listed },
+      taskList,
+      waitingToMerge,
+    }),
+    [workspaces, place, triggers, listed, taskList, waitingToMerge],
   );
   const rows = useMemo(() => listTaskRows(shown), [shown]);
   const follows = useMemo(() => {

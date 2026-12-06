@@ -27,8 +27,9 @@ export interface TaskListActions {
 /**
  * The task list, titled `title`, showing `rows`, then the `+ new task` row, and `note` under
  * them, if any, the row `highlighted` marked while it's `active`, outlined while it's `selected`,
- * more so while it's `active`. It keeps in view the highlighted row while it's active, else the
- * row of the task it `follows`, if any, scrolling as little as it takes. Each task's row has a
+ * more so while it's `active`. It keeps in view the highlighted row while it's active, as the
+ * highlight moves, else the row of the task it `follows`, if any, as the rows change, scrolling as
+ * little as it takes. Each task's row has a
  * menu, one open at a time. What the user does goes to `actions`.
  */
 export const TaskList = memo(function TaskList({
@@ -54,7 +55,11 @@ export const TaskList = memo(function TaskList({
   const list = useRef<HTMLOListElement>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const shown = active ? highlighted : null;
-  useKeptInView(list, rows, active ? highlighted : follows);
+  useKeptInView(
+    list,
+    rows,
+    active ? { target: highlighted, on: "target" } : { target: follows, on: "rows" },
+  );
   const clicked = (event: { readonly target: EventTarget }) => {
     const row = findRow(event.target);
     if (row === null) {
@@ -121,18 +126,34 @@ function NewTaskRow({ highlighted }: { readonly highlighted: boolean }) {
 }
 
 /**
- * Keep the row of the task `target` of `list` in view as `rows` change, with the row above it
- * where there's room, scrolling only when it's out of view; nothing for no target.
+ * When to bring a task's row into view: as the highlight it is moves, for `"target"`, so the
+ * rows changing under a held list don't scroll it; or as the rows change too, for `"rows"`, so
+ * the task followed stays in view.
+ */
+interface KeptInView {
+  readonly target: string | null;
+  readonly on: "target" | "rows";
+}
+
+/**
+ * Keep the row of the task `kept.target` of `list` in view, as `kept.on` says, with the row above
+ * it where there's room, scrolling only when it's out of view; nothing for no target.
  */
 function useKeptInView(
   list: { readonly current: HTMLOListElement | null },
   rows: readonly TaskRow[],
-  target: string | null,
+  kept: KeptInView,
 ): void {
+  const { target, on } = kept;
+  const latest = useRef(rows);
+  latest.current = rows;
+  const moved = on === "rows" ? rows : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rows changing scroll only a list that follows.
   useLayoutEffect(() => {
     const shown = list.current as HTMLOListElement;
+    const current = latest.current;
     const index =
-      target === NEW_TASK_ROW ? rows.length : rows.findIndex((row) => row.id === target);
+      target === NEW_TASK_ROW ? current.length : current.findIndex((row) => row.id === target);
     if (index === -1) {
       return;
     }
@@ -142,7 +163,7 @@ function useKeptInView(
     if (top !== null) {
       shown.scrollTop = top;
     }
-  }, [list, rows, target]);
+  }, [list, target, on, moved]);
 }
 
 /**

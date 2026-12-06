@@ -1047,11 +1047,14 @@ const NO_WORKSPACE: Pick<Workspace, "agents" | "sessions" | "mappedSkills"> = {
   mappedSkills: [],
 };
 
-/** The parts of the app's state the task list's rows come from. */
+/**
+ * The parts of the app's state the task list's rows come from: of the conversation, only its
+ * tasks, so a transcript event that leaves them alone changes none of these parts.
+ */
 export type TaskRowsState = Pick<
   AppState,
-  "workspaces" | "place" | "triggers" | "conversation" | "taskList" | "waitingToMerge"
->;
+  "workspaces" | "place" | "triggers" | "taskList" | "waitingToMerge"
+> & { readonly conversation: Pick<Conversation, "tasks"> };
 
 /** The role of each of the agents of the workspace the app is on in `state`, with its lane. */
 function findRoleLanes(state: TaskRowsState): ReadonlyMap<string, string> {

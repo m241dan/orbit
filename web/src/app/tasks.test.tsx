@@ -3,9 +3,16 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskState } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
-import type { TaskStatus } from "../view/tasks";
+import { buildTaskRows, type TaskStatus } from "../view/tasks";
 import { App } from "./App";
 import { startLink } from "./connect";
+
+// The task rows as they are, their building wrapped in a spy so tests can count the times the
+// list's rows are built.
+vi.mock("../view/tasks", async (importActual) => {
+  const actual = await importActual<typeof import("../view/tasks")>();
+  return { ...actual, buildTaskRows: vi.fn(actual.buildTaskRows) };
+});
 
 type Socket = () => FakeSocket;
 
@@ -196,6 +203,58 @@ test("enter, j and esc hold the list; a new running task doesn't move it; esc ag
   press("Escape");
   expect(title()).toBe("Task list");
   expect(list.scrollTop).toBe(160);
+});
+
+const MANY = [...TASKS, task("50", "Later", "pending"), task("51", "Last", "pending")];
+
+/** An assistant message in the transcript, which changes no task. */
+const SAID = { type: "assistant_message", agent_id: "agent-3", turn_id: "t1", text: "hm" };
+
+test("j and k on the active list scroll the highlighted row into view", () => {
+  viewing(MANY);
+  const list = laidOut();
+  press("l");
+  press("Enter");
+
+  for (const _ of [1, 2, 3, 4]) {
+    press("j");
+  }
+  expect(highlighted()).toBe("51");
+  expect(list.scrollTop).toBe(160);
+  for (const _ of [1, 2, 3, 4, 5]) {
+    press("k");
+  }
+  expect(highlighted()).toBe("7");
+  expect(list.scrollTop).toBe(0);
+});
+
+test("a held, active list scrolled away from its highlight stays put as the tasks change", () => {
+  const socket = viewing(MANY);
+  const list = laidOut();
+  press("l");
+  press("Enter");
+  list.scrollTop = 200;
+
+  receive(socket, { type: "task_changed", task: task("50", "Later", "running") });
+  expect(list.scrollTop).toBe(200);
+  receive(socket, SAID);
+  expect(list.scrollTop).toBe(200);
+});
+
+test("a transcript event that changes no task builds no rows and lays none out", () => {
+  const socket = viewing(MANY);
+  laidOut();
+  const tops = vi.spyOn(HTMLElement.prototype, "offsetTop", "get");
+  tops.mockClear();
+  vi.mocked(buildTaskRows).mockClear();
+
+  receive(socket, SAID);
+
+  expect(buildTaskRows).not.toHaveBeenCalled();
+  expect(tops).not.toHaveBeenCalled();
+  receive(socket, { type: "task_changed", task: task("50", "Later", "running") });
+  expect(buildTaskRows).toHaveBeenCalledTimes(1);
+  expect(tops).toHaveBeenCalled();
 });
 
 test("the footer lists the task list's keys while it's selected", () => {

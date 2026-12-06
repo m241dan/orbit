@@ -44,7 +44,8 @@ The rows follow the session's `Snapshot`, then `TasksChanged` and `TaskChanged` 
 [Tasks](../protocol/tasks.md)); a `TaskChanged` redraws its task's row alone. The waits come from
 the session's activity in the `Catalog` and `SessionStateChanged`, the tasks waiting to merge from
 the `Snapshot` and `SessionStateChanged`, and the roles' lanes and skills and the mapped skills
-from the `Catalog`. The rows update while the sidebar is hidden.
+from the `Catalog`. The rows update while the sidebar is hidden, and are built again only when
+these change: a transcript event that leaves the tasks alone builds no rows.
 
 ## Following and holding
 
@@ -53,7 +54,8 @@ brings that task's row into view, with the row above it where there's room, and 
 of view. With the list selected, `enter` activates and holds it, the highlight on the active task,
 or where it was, or on the first row; `j`/`k` (or the arrows) move the highlight, and `esc` leaves
 the list still held, its title reading `Task list · held`. A held list doesn't scroll by itself,
-however the tasks change. `esc` again, with nothing active, lets go: the list follows again,
+however the tasks change: while it's active, it scrolls only to bring the highlight into view as
+the highlight moves, so a list scrolled away from its highlight stays where it is. `esc` again, with nothing active, lets go: the list follows again,
 scrolling to the active task at once. Scrolling the list with the mouse wheel holds it too, and
 clicking a row selects the list, activates and holds it, and highlights that row; a double click
 then edits its task, or adds one on the `+ new task` row. The highlight moves onto the
