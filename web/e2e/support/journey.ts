@@ -48,6 +48,11 @@ export function entriesOf(page: Page, name = "auth rework"): Locator {
   return conversationOf(page, name).getByRole("list").first().getByRole("listitem");
 }
 
+/** The row buttons of the picker `dialog`, leaving out the buttons beside them, such as Remove. */
+export function rowsOf(dialog: Locator): Locator {
+  return dialog.locator("button.row");
+}
+
 /** The page opened on the control plane serving `served`, the workspace picker showing. */
 export async function openApp(page: Page, served: Served): Promise<ControlPlane> {
   const plane = await ControlPlane.attach(page, served);

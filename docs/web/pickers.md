@@ -1,9 +1,10 @@
 ---
 type: concept
 title: The web app's pickers
-description: The web app's workspace and session pickers, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, adding workspaces from the explorer by path or URL and the clones' rows, renaming and deleting sessions, and where the app is.
+description: The web app's workspace and session pickers, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, adding workspaces from the explorer by path or URL and the clones' rows, removing workspaces, renaming and deleting sessions, and where the app is.
 covers:
   - web/src/ui/WorkspacePicker.tsx
+  - web/src/ui/Modal.tsx
   - web/src/ui/Explorer.tsx
   - web/src/control/explorer.ts
   - web/src/state/explorer.ts
@@ -89,11 +90,29 @@ naming its `url` removes the row and, for the clone this picker asked for, shows
 (such as git's `git_failed` lines) under the list. Every clone's row goes once a lost link is back,
 as clones under way stop with the server.
 
+### Removing workspaces
+
+`x` on a workspace's row, or its `Remove` button, asks whether to stop serving it, as the TUI's
+[workspace picker](../workspaces/workspace-picker.md) asks: `Stop serving <label>`, saying `Its
+sessions can be kept, for when it's added again, or deleted with it.`, with three choices.
+`Keep its sessions`, focused at first, sends `RemoveWorkspace(workspace)`; `Delete its sessions
+too` sends it with `purge=true`, and for a clone the server made names the directory that goes too
+(`Delete its sessions too, and its clone directory /var/orbit/clones/y`; see
+[Purging](../serving/purging.md)); `Cancel`, or `esc`, removes nothing. `x` on a clone's row or on
+`Add a path or URL…` does nothing. Choosing to remove clears the note under the list; once
+accepted, the next `Catalog` leaves the workspace out. A refusal shows under the list, worded as
+the server words it (see [Removing and purging a
+workspace](../protocol/workspaces.md#removing-and-purging-a-workspace)): the workspace busy with
+work, or viewed by another frontend; another orbit owning the repository when purging; a clone
+holding unpushed work, listing what would be lost; or a purge that removed the workspace but
+couldn't finish, naming `orbit db forget`. Removing the workspace the app is on leaves the picker
+open, now working as at startup: the app is on none, and `esc` does nothing until a workspace is
+picked.
+
 ### Left out for now
 
 `Add <path>` is never offered, as the web app runs in no repository. The explorer's `tab`
-completion, the batch rows, `Start a batch from a file…` and `x` to remove a workspace come in a
-later phase.
+completion, the batch rows and `Start a batch from a file…` come in a later phase.
 
 ## The session picker
 
@@ -196,11 +215,12 @@ The TUI's offer to make a session viewed read-only the active one isn't made yet
 has no path box: a clone that fails shows its message under the list, where the TUI shows it in
 the path box's hint with the URL back in the box; the explorer's field takes paths and URLs. Each
 explorer row and the field have an `Add` button, and the explorer `Up`, `Show hidden` and `Back`
-buttons, for the mouse. Where the TUI quits on `esc`
+buttons, and each workspace's row a `Remove` button, for the mouse. Where the TUI quits on `esc`
 before a workspace or session is picked, the web app does nothing in the workspace picker and goes
-back to it from the session picker, so their hints read `j/k move · enter open` and
-`j/k move · enter open · r rename · x delete · esc back`, then `j/k move · enter open · r rename ·
-x delete · esc close` once the app views a session. The web app refuses a rename or delete the
+back to it from the session picker, so their hints read `j/k move · enter open · x remove` and
+`j/k move · enter open · r rename · x delete · esc back`, then `j/k move · enter open · x remove ·
+esc close` and `j/k move · enter open · r rename · x delete · esc close` once the app views a
+session. The web app refuses a rename or delete the
 backend would refuse before sending it, where the TUI sends it for the backend to refuse; both say
 the same.
 
@@ -226,15 +246,19 @@ session's commands until one fails to send, renames and deletes saved sessions, 
 what the backend would refuse, and binds the picker's keys, the delete confirmation's while it
 asks; the workspace picker's
 controller, `WorkspacePicking` in `web/src/control/picker.ts`, as
-`orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a row and highlighting a row clicked or focused do, the keys
-the picker binds, and watching the control-plane stream, and owns the explorer's controller,
+`orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a row and highlighting a row clicked or focused do, asking
+whether to remove a workspace and sending the `RemoveWorkspace` chosen, the keys the picker binds,
+and watching the control-plane stream, and owns the explorer's controller,
 `ExplorerControl` in `web/src/control/explorer.ts`, as `orbit.tui.view.explorer.Explorer`, which
 lists directories, sends adds and binds the explorer's keys. The picker's rows, the clones'
 wording and progress, what's typed adding by path or URL and which workspace a path added are
 pure functions in `web/src/view/workspaces.ts`; the explorer's wording and paths are in
 `web/src/view/explorer.ts`, and its state, the listing shown and awaited, the highlight, hidden
 directories, the field and its notes, in `web/src/state/explorer.ts`, held in the open workspace
-picker beside what it awaits of an add (`adding`), and the clones under way in the app's
+picker beside what it awaits of an add (`adding`) and the workspace it asks whether to stop
+serving (`removing`), whose title, choices and `RemoveWorkspace` are pure functions in
+`web/src/view/workspaces.ts`, ported from `orbit.tui.view.workspaces`, and whose question is a
+`web/src/ui/Modal.tsx`, its first choice focused and `esc` picking `Cancel`; and the clones under way in the app's
 `cloning`, cleared on each `Welcome`; `web/src/control/app-keys.ts` holds the
 app's own keys and when to watch (while either picker is open), so the page frame
 (`web/src/app/App.tsx`) only wires the two; and `web/src/ui/WorkspacePicker.tsx` and `web/src/ui/SessionPicker.tsx` lay them out. Commands go

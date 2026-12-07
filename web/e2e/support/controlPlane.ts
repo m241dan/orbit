@@ -119,6 +119,7 @@ export class ControlPlane {
     resume_storage: (envelope) => this.#resumed(envelope),
     list_directory: (envelope) => this.#listedDirectory(commandOf(envelope, "list_directory")),
     add_workspace: (envelope) => this.#added(commandOf(envelope, "add_workspace")),
+    remove_workspace: (envelope) => this.#removed(commandOf(envelope, "remove_workspace")),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
@@ -547,6 +548,14 @@ export class ControlPlane {
       ];
       this.#list();
     }
+    this.#accepted(envelope);
+  }
+
+  /** Stop serving the workspace a `RemoveWorkspace` names, listing the rest, then accept it. */
+  #removed(envelope: CommandOf<"remove_workspace">): void {
+    const id = envelope.payload.workspace;
+    this.#workspaces = this.#workspaces.filter((each) => each.id !== id);
+    this.#list();
     this.#accepted(envelope);
   }
 

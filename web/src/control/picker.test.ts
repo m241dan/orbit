@@ -1,4 +1,7 @@
-/** Picking workspaces, binding the picker's keys, and watching the control-plane stream. */
+/**
+ * Picking and removing workspaces, binding the picker's keys, and watching the control-plane
+ * stream.
+ */
 
 import type { CommandEnvelope, CommandRefused } from "../protocol";
 import {
@@ -49,7 +52,12 @@ function pickerOver() {
     show: () => {},
   });
   const picking = new WorkspacePicking({ desk, dispatch: (event) => events.push(event) });
-  return { picking, sent, events };
+  return { picking, sent, events, desk };
+}
+
+/** The open picker of `OPEN` asking whether to stop serving `entry`. */
+function askRemoving(entry: Workspace): AppState {
+  return { ...OPEN, picker: { ...PICKER_OPENED, removing: { kind: "asking", workspace: entry } } };
 }
 
 /** Run the binding of `key` among `bindings`. */
@@ -155,4 +163,75 @@ test("a refusal nothing awaits is noted under the picker's list", () => {
   };
 
   expect(noteRefused(refused)).toEqual({ kind: "pickerNoted", note: "Not connected" });
+});
+
+test("x asks whether to stop serving the highlighted workspace", () => {
+  const { picking, events } = pickerOver();
+
+  press(picking.keys(OPEN), "x");
+
+  expect(events).toEqual([{ kind: "removeAsked", workspace: workspace("w2") }]);
+});
+
+test("removing Add a path or URL… or a row past the list asks nothing", () => {
+  const { picking, events } = pickerOver();
+
+  picking.remove(OPEN, 2);
+  picking.remove(OPEN, 5);
+
+  expect(events).toEqual([]);
+});
+
+test("a remove button highlights its row and asks whether to stop serving its workspace", () => {
+  const { picking, events } = pickerOver();
+
+  picking.clickRemove(OPEN, 0);
+
+  expect(events).toEqual([
+    { kind: "pickerHighlighted", index: 0 },
+    { kind: "removeAsked", workspace: workspace("w1") },
+  ]);
+});
+
+test.each([
+  ["Keep its sessions", false],
+  ["Delete its sessions too", true],
+])("choosing %s sends RemoveWorkspace, purge %s, clearing the note", (choice, purge) => {
+  const { picking, events, sent } = pickerOver();
+
+  picking.answer(askRemoving(workspace("w2")), choice);
+
+  expect(events).toEqual([{ kind: "removeAnswered" }, { kind: "pickerNoted", note: null }]);
+  expect(sent.map((envelope) => envelope.payload)).toEqual([
+    { type: "remove_workspace", workspace: "w2", purge },
+  ]);
+});
+
+test("a refused removal is noted under the picker's list", () => {
+  const { picking, events, desk } = pickerOver();
+
+  picking.answer(askRemoving(workspace("w2")), "Keep its sessions");
+  desk.answer({ type: "command_refused", command_id: "c1", code: "busy", message: "Busy." });
+
+  expect(events.at(-1)).toEqual({ kind: "pickerNoted", note: "Busy." });
+});
+
+test("esc, while the picker asks, cancels, sending nothing", () => {
+  const { picking, events, sent } = pickerOver();
+
+  const keys = picking.keys(askRemoving(workspace("w2")));
+  press(keys, "esc");
+
+  expect(keys.map((binding) => binding.key)).toEqual(["esc"]);
+  expect(events).toEqual([{ kind: "removeAnswered" }]);
+  expect(sent).toEqual([]);
+});
+
+test("an answer while the picker asks nothing sends nothing", () => {
+  const { picking, sent } = pickerOver();
+
+  picking.answer(OPEN, "Keep its sessions");
+  picking.answer(VIEWING, "Keep its sessions");
+
+  expect(sent).toEqual([]);
 });

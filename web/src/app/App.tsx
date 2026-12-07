@@ -114,6 +114,7 @@ import {
 } from "../view/sessions";
 import { describeReason, subtitleTaskList, titleReason, titleTaskList } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
+import { CANCEL_CHOICE, listRemoveChoices, REMOVE_MESSAGE, removeTitle } from "../view/workspaces";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
 
@@ -228,25 +229,13 @@ function Live({
   readonly dispatch: Dispatch;
 }) {
   const { workspaces, sessions } = controllers;
-  const picker = state.picker;
   const shown = findShownSessions(state);
   return (
     <Frame>
       <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
       <StatusLine link={state.link} />
       <KeyFooter keys={keys} />
-      {picker.kind === "closed" ? null : (
-        <WorkspacePicker
-          workspaces={state.workspaces}
-          cloning={state.cloning}
-          agents={state.agents}
-          highlighted={picker.highlighted}
-          note={picker.note}
-          onWorkspace={state.place.workspace !== null}
-          onPick={(index) => workspaces.click(state, index)}
-          onHighlight={(index) => workspaces.highlight(index)}
-        />
-      )}
+      <Workspaces state={state} workspaces={workspaces} />
       <Explorer state={state} explorer={workspaces.explorer} />
       {shown === null ? null : <Sessions shown={shown} sessions={sessions} />}
       {state.editor === null ? null : (
@@ -279,6 +268,51 @@ function Live({
       <Halt state={state} halt={controllers.halt} />
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
+  );
+}
+
+/**
+ * The workspace picker open in `state`, if it is, its rows highlighted, picked and removed through
+ * `workspaces`, with the modal asking whether to stop serving a workspace while it asks.
+ */
+function Workspaces({
+  state,
+  workspaces,
+}: {
+  readonly state: AppState;
+  readonly workspaces: WorkspacePicking;
+}) {
+  const picker = state.picker;
+  if (picker.kind === "closed") {
+    return null;
+  }
+  const removing = picker.removing;
+  return (
+    <>
+      <WorkspacePicker
+        workspaces={state.workspaces}
+        cloning={state.cloning}
+        agents={state.agents}
+        highlighted={picker.highlighted}
+        note={picker.note}
+        onWorkspace={state.place.workspace !== null}
+        onPick={(index) => workspaces.click(state, index)}
+        onRemove={(index) => workspaces.clickRemove(state, index)}
+        onHighlight={(index) => workspaces.highlight(index)}
+      />
+      {removing.kind === "asking" ? (
+        <Modal
+          key={removing.workspace.id}
+          notice={{
+            title: removeTitle(removing.workspace),
+            message: REMOVE_MESSAGE,
+            choices: listRemoveChoices(removing.workspace),
+          }}
+          escaping={CANCEL_CHOICE}
+          onChoose={(choice) => workspaces.answer(state, choice)}
+        />
+      ) : null}
+    </>
   );
 }
 

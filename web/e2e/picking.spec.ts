@@ -1,14 +1,14 @@
 /** Connecting, then picking a workspace and a session, by keys and by mouse. */
 
 import { expect, test } from "@playwright/test";
-import { openApp, servedWith } from "./support/journey";
+import { openApp, rowsOf, servedWith } from "./support/journey";
 
 test("connecting shows the workspace picker, and keys pick a workspace and its session", async ({
   page,
 }) => {
   const plane = await openApp(page, servedWith());
   const workspaces = page.getByRole("dialog", { name: "Workspaces" });
-  await expect(workspaces.getByRole("button")).toHaveText([
+  await expect(rowsOf(workspaces)).toHaveText([
     /^orbit · \/src\/orbit/,
     /^notes/,
     "Add a path or URL…",

@@ -2,14 +2,17 @@ import { type KeyboardEvent, useEffect, useId, useRef } from "react";
 import type { Notice } from "../state/link";
 
 /**
- * The modal showing `notice`, its first choice focused and picked on escape; enter picks the
- * focused one, and so does a click. `onChoose` is called with the choice picked.
+ * The modal showing `notice`, its first choice focused, and picked on escape unless `escaping`
+ * names the choice escape picks; enter picks the focused one, and so does a click. `onChoose` is
+ * called with the choice picked.
  */
 export function Modal({
   notice,
+  escaping,
   onChoose,
 }: {
   readonly notice: Notice;
+  readonly escaping?: string;
   readonly onChoose: (choice: string) => void;
 }) {
   const titleId = useId();
@@ -19,7 +22,7 @@ export function Modal({
   }, []);
   const [preselected = ""] = notice.choices;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const choice = chosenByKey(event, preselected);
+    const choice = chosenByKey(event, preselected, escaping ?? preselected);
     if (choice !== null) {
       event.preventDefault();
       onChoose(choice);
@@ -53,10 +56,17 @@ export function Modal({
   );
 }
 
-/** The choice the key `event` picks: `preselected` on escape, the focused one on enter. */
-function chosenByKey(event: KeyboardEvent<HTMLDivElement>, preselected: string): string | null {
+/**
+ * The choice the key `event` picks: `escaping` on escape, the focused one on enter, else
+ * `preselected`.
+ */
+function chosenByKey(
+  event: KeyboardEvent<HTMLDivElement>,
+  preselected: string,
+  escaping: string,
+): string | null {
   if (event.key === "Escape") {
-    return preselected;
+    return escaping;
   }
   if (event.key === "Enter") {
     return (event.target as HTMLElement).closest("button")?.textContent ?? preselected;

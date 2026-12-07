@@ -1,13 +1,14 @@
 /**
  * The workspace picker's wording and rules, ported from `orbit.tui.view.workspaces`: the rows it
- * lists and what each says, the clones under way, what adding a path or URL sends, the picker's
- * hints, and the conversation window's title.
+ * lists and what each says, the clones under way, what adding a path or URL sends, what removing
+ * a workspace asks and sends, the picker's hints, and the conversation window's title.
  */
 
 import type {
   Activity,
   AddWorkspace,
   AgentRef,
+  RemoveWorkspace,
   SessionStateChanged,
   SessionSummary,
   WorkspaceCloning,
@@ -16,12 +17,23 @@ import type {
 export const WORKSPACES_TITLE = "Workspaces";
 export const READ_ONLY_NOTE = "read-only";
 /** The picker's hint while `esc` closes it. */
-export const LIST_HINT = "j/k move · enter open · esc close";
+export const LIST_HINT = "j/k move · enter open · x remove · esc close";
 /** The picker's hint while the app is on no workspace, so `esc` does nothing. */
-export const MUST_PICK_HINT = "j/k move · enter open";
+export const MUST_PICK_HINT = "j/k move · enter open · x remove";
 export const CONVERSATION_TITLE = "Conversation";
 /** The row opening the explorer, last in the picker. */
 export const ADD_PATH_LABEL = "Add a path or URL…";
+/** What a workspace row's button for removing it says. */
+export const REMOVE_LABEL = "Remove";
+/** What asking whether to stop serving a workspace says. */
+export const REMOVE_MESSAGE =
+  "Its sessions can be kept, for when it's added again, or deleted with it.";
+/** The choice removing a workspace and keeping its sessions, preselected. */
+export const KEEP_CHOICE = "Keep its sessions";
+/** The choice removing a workspace and deleting its sessions too. */
+export const PURGE_CHOICE = "Delete its sessions too";
+/** The choice removing nothing, which `esc` picks. */
+export const CANCEL_CHOICE = "Cancel";
 /** The most characters of the session's name the conversation window's title shows. */
 export const SESSION_NAME_WIDTH = 30;
 /** The order the agents summary counts the built-in roles in, before any others. */
@@ -359,4 +371,40 @@ function measureDepth(workspace: string | null, path: string): number {
 function splitPath(path: string): string[] {
   const names = path.split("/").filter((name) => name !== "" && name !== ".");
   return path.startsWith("/") ? ["/", ...names] : names;
+}
+
+/** What removing a workspace reads of it: its id, its label, its path, and whether orbit cloned it. */
+interface Removed {
+  readonly id: string;
+  readonly label: string;
+  readonly path: string | null;
+  readonly managed: boolean;
+}
+
+/** What removing `entry`'s workspace asks: `Stop serving orbit`. */
+export function removeTitle(entry: Removed): string {
+  return `Stop serving ${entry.label}`;
+}
+
+/**
+ * What removing `entry`'s workspace offers: keeping its sessions, deleting them, naming its
+ * directory if it's a clone orbit made, as that goes too, or cancelling.
+ */
+export function listRemoveChoices(entry: Removed): string[] {
+  const purge = entry.managed
+    ? `${PURGE_CHOICE}, and its clone directory ${entry.path}`
+    : PURGE_CHOICE;
+  return [KEEP_CHOICE, purge, CANCEL_CHOICE];
+}
+
+/**
+ * The `RemoveWorkspace` removing `entry`'s workspace as `choice`, one of `listRemoveChoices`,
+ * says: keeping its sessions, or deleting them too; none on cancelling, or a choice not offered.
+ */
+export function decideRemoval(entry: Removed, choice: string): RemoveWorkspace | null {
+  const index = listRemoveChoices(entry).indexOf(choice);
+  if (index !== 0 && index !== 1) {
+    return null;
+  }
+  return { type: "remove_workspace", workspace: entry.id, purge: index === 1 };
 }

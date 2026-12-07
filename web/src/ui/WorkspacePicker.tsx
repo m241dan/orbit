@@ -7,32 +7,47 @@ import {
   LIST_HINT,
   listWorkspaceRows,
   MUST_PICK_HINT,
+  REMOVE_LABEL,
   WORKSPACES_TITLE,
   type WorkspaceRow,
   workspaceLabel,
 } from "../view/workspaces";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
-/** What `row` of the picker says, a workspace's with the `agents` running in it, and its key. */
-function describeRow(
-  row: WorkspaceRow<Workspace>,
-  agents: readonly AgentRef[],
-): { readonly key: string; readonly label: string } {
+/** What a row of the picker shows: its key, what it says, and whether it can be removed. */
+interface DescribedRow {
+  readonly key: string;
+  readonly label: string;
+  readonly removable: boolean;
+}
+
+/** What `row` of the picker shows, a workspace's with the `agents` running in it. */
+function describeRow(row: WorkspaceRow<Workspace>, agents: readonly AgentRef[]): DescribedRow {
   switch (row.kind) {
     case "workspace":
-      return { key: row.workspace.id, label: workspaceLabel(row.workspace, agents) };
+      return {
+        key: row.workspace.id,
+        label: workspaceLabel(row.workspace, agents),
+        removable: true,
+      };
     case "cloning":
-      return { key: `cloning ${row.cloning.url}`, label: cloneLabel(row.cloning) };
+      return {
+        key: `cloning ${row.cloning.url}`,
+        label: cloneLabel(row.cloning),
+        removable: false,
+      };
     case "add":
-      return { key: "add", label: ADD_PATH_LABEL };
+      return { key: "add", label: ADD_PATH_LABEL, removable: false };
   }
 }
 
 /**
  * The workspace picker, a modal listing `workspaces`, each with the `agents` running in it, then
- * the clones `cloning` under way, then `Add a path or URL…`, the row `highlighted`, `note` under the list, and the hint saying whether `esc` closes it, as it
- * does once the app is `onWorkspace`. A click on a row picks it, calling `onPick` with its
- * index, and focus moving to a row calls `onHighlight` with its index; while a row has focus,
+ * the clones `cloning` under way, then `Add a path or URL…`, the row `highlighted`, `note` under
+ * the list, and the hint saying whether `esc` closes it, as it does once the app is
+ * `onWorkspace`. A click on a row picks it, calling `onPick` with its index, a click on a
+ * workspace's remove button calls `onRemove` with its index, and focus moving to a row calls
+ * `onHighlight` with its index; while a row has focus,
  * focus follows the highlight as keys move it, so `enter` and `space` pick the same
  * row; the keys are the app's bindings.
  */
@@ -44,6 +59,7 @@ export function WorkspacePicker({
   note,
   onWorkspace,
   onPick,
+  onRemove,
   onHighlight,
 }: {
   readonly workspaces: readonly Workspace[];
@@ -53,6 +69,7 @@ export function WorkspacePicker({
   readonly note: string | null;
   readonly onWorkspace: boolean;
   readonly onPick: (index: number) => void;
+  readonly onRemove: (index: number) => void;
   readonly onHighlight: (index: number) => void;
 }) {
   const titleId = useId();
@@ -64,7 +81,7 @@ export function WorkspacePicker({
         <ul ref={list} className="rows" aria-label={WORKSPACES_TITLE}>
           {listWorkspaceRows(workspaces, cloning)
             .map((row) => describeRow(row, agents))
-            .map(({ key, label }, index) => (
+            .map(({ key, label, removable }, index) => (
               <li key={key}>
                 <button
                   type="button"
@@ -75,6 +92,13 @@ export function WorkspacePicker({
                 >
                   {label}
                 </button>
+                {removable ? (
+                  <span className="row-actions">
+                    <button type="button" className="row-action" onClick={() => onRemove(index)}>
+                      {REMOVE_LABEL}
+                    </button>
+                  </span>
+                ) : null}
               </li>
             ))}
         </ul>

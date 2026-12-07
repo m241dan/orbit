@@ -2,7 +2,7 @@
 
 import { expect, test } from "@playwright/test";
 import type { DirectoryListing } from "../src/protocol";
-import { servedWith, viewServed } from "./support/journey";
+import { rowsOf, servedWith, viewServed } from "./support/journey";
 
 const SRV: DirectoryListing = {
   type: "directory_listing",
@@ -36,7 +36,7 @@ test("the explorer browses into a directory and adds it, and a URL's clone row t
 
   await page.keyboard.press("Alt+w");
   const workspaces = page.getByRole("dialog", { name: "Workspaces" });
-  await expect(workspaces.getByRole("button").last()).toHaveText("Add a path or URL…");
+  await expect(rowsOf(workspaces).last()).toHaveText("Add a path or URL…");
   await page.keyboard.press("j");
   await page.keyboard.press("j");
   await page.keyboard.press("Enter");
@@ -64,7 +64,7 @@ test("the explorer browses into a directory and adds it, and a URL's clone row t
   await expect(sessions.getByRole("button")).toHaveText(["New session"]);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Alt+w");
-  await expect(workspaces.getByRole("button")).toHaveText([
+  await expect(rowsOf(workspaces)).toHaveText([
     /^orbit/,
     /^notes/,
     "app · /srv/projects/app",
@@ -91,7 +91,7 @@ test("the explorer browses into a directory and adds it, and a URL's clone row t
     workspaces.getByRole("button", { name: "Cloning y… Resolving deltas" }),
   ).toBeVisible();
   plane.serveClone(URL, { id: "w7", label: "y", path: "/var/orbit/clones/y", sessions: [] });
-  await expect(workspaces.getByRole("button")).toHaveText([
+  await expect(rowsOf(workspaces)).toHaveText([
     /^orbit/,
     /^notes/,
     "app · /srv/projects/app",

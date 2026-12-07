@@ -709,6 +709,44 @@ test("AgentsChanged gives the agents running, and SessionStateChanged a session'
   expect(state.workspaces[0]?.sessions[0]?.state).toBe("running");
 });
 
+test("asking to remove a workspace holds it over the picker until it's answered", () => {
+  const listed = after(catalog("w1", "w2"));
+  const workspace = listed.workspaces[1];
+  if (workspace === undefined) {
+    throw new Error("w2 isn't listed.");
+  }
+  const asking = reduce(listed, { kind: "removeAsked", workspace });
+
+  expect(asking.picker).toMatchObject({ removing: { kind: "asking", workspace } });
+  expect(reduce(asking, { kind: "removeAnswered" }).picker).toMatchObject({
+    removing: { kind: "nothing" },
+  });
+});
+
+test("a removal asked or answered while the picker is closed changes nothing", () => {
+  const on = after(...ON_W2);
+  const workspace = on.workspaces[0];
+  if (workspace === undefined) {
+    throw new Error("w1 isn't listed.");
+  }
+
+  expect(reduce(on, { kind: "removeAsked", workspace }).picker).toEqual({ kind: "closed" });
+  expect(reduce(on, { kind: "removeAnswered" }).picker).toEqual({ kind: "closed" });
+});
+
+test("a null note clears the note under the picker's list", () => {
+  const noted = after(catalog("w1"), { kind: "pickerNoted", note: "busy" });
+
+  expect(reduce(noted, { kind: "pickerNoted", note: null }).picker).toMatchObject({ note: null });
+});
+
+test("removing the workspace the app is on leaves the picker open, where esc closes nothing", () => {
+  const removed = after(...ON_W2, { kind: "pickerOpened" }, catalog("w1"));
+
+  expect(removed.place.workspace).toBeNull();
+  expect(reduce(removed, { kind: "pickerClosed" }).picker.kind).toBe("open");
+});
+
 test("a catalog still listing the workspace the app is on leaves the picker closed", () => {
   expect(after(...ON_W2, catalog("w1", "w2")).picker).toEqual({ kind: "closed" });
 });

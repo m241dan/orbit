@@ -565,7 +565,7 @@ test("esc closes the workspace picker once the app views a session", () => {
   onToday();
 
   press({ key: "∑", code: "KeyW", altKey: true });
-  expect(screen.getByText("j/k move · enter open · esc close")).toBeTruthy();
+  expect(screen.getByText("j/k move · enter open · x remove · esc close")).toBeTruthy();
   press({ key: "Escape" });
 
   expect(screen.queryByRole("dialog")).toBeNull();

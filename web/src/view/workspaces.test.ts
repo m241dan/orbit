@@ -1,4 +1,7 @@
-/** What the workspace picker's rows say, the clones and adding, and the conversation window's title. */
+/**
+ * What the workspace picker's rows say, the clones, adding and removing, and the conversation
+ * window's title.
+ */
 
 import type { Activity, AgentRef, SessionSummary, WorkspaceCloning } from "../protocol";
 import {
@@ -6,16 +9,19 @@ import {
   agentsSummary,
   cloneLabel,
   conversationTitle,
+  decideRemoval,
   dropClone,
   findAddedWorkspace,
   followClone,
   isUrl,
   joinPath,
   type Listed,
+  listRemoveChoices,
   listRowKeys,
   listWorkspaceRows,
   ordinal,
   readTyped,
+  removeTitle,
   simplifyPath,
   waitNote,
   withState,
@@ -228,4 +234,39 @@ test("the workspace an added path added is the deepest holding it, compared by c
   expect(findAddedWorkspace(workspaces, "/src/repoAB")).toBeNull();
   expect(findAddedWorkspace([], "/src/repoA")).toBeNull();
   expect(findAddedWorkspace([{ id: "w4", path: "rel" }], "rel/x")?.id).toBe("w4");
+});
+
+const APP = { id: "w3", label: "app", path: "/srv/app", managed: false };
+const MANAGED = { id: "w4", label: "y", path: "/var/orbit/clones/y", managed: true };
+
+test("removing asks whether to stop serving the workspace, by its label", () => {
+  expect(removeTitle(APP)).toBe("Stop serving app");
+});
+
+test("removing offers keeping its sessions, deleting them too, or cancelling", () => {
+  expect(listRemoveChoices(APP)).toEqual([
+    "Keep its sessions",
+    "Delete its sessions too",
+    "Cancel",
+  ]);
+});
+
+test("removing a clone orbit made names the directory deleting its sessions deletes", () => {
+  expect(listRemoveChoices(MANAGED)[1]).toBe(
+    "Delete its sessions too, and its clone directory /var/orbit/clones/y",
+  );
+});
+
+test.each([
+  ["Keep its sessions", APP, { type: "remove_workspace", workspace: "w3", purge: false }],
+  ["Delete its sessions too", APP, { type: "remove_workspace", workspace: "w3", purge: true }],
+  [
+    "Delete its sessions too, and its clone directory /var/orbit/clones/y",
+    MANAGED,
+    { type: "remove_workspace", workspace: "w4", purge: true },
+  ],
+  ["Cancel", APP, null],
+  ["Delete its sessions too", MANAGED, null],
+])("choosing %s removes as it says", (choice, entry, removal) => {
+  expect(decideRemoval(entry, choice)).toEqual(removal);
 });

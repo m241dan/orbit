@@ -27,6 +27,17 @@ test("escape picks the first choice", () => {
   expect(onChoose).toHaveBeenCalledWith("Keep trying");
 });
 
+test("escape picks the choice named for it, while the first stays focused", () => {
+  const onChoose = vi.fn();
+  const notice = { ...NOTICE, choices: ["Keep", "Delete", "Cancel"] };
+  render(<Modal notice={notice} escaping="Cancel" onChoose={onChoose} />);
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Keep" }), { key: "Escape" });
+
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
+  expect(onChoose).toHaveBeenCalledWith("Cancel");
+});
+
 test("enter picks the focused choice", () => {
   const onChoose = shown();
 

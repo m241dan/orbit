@@ -253,10 +253,18 @@ export type Adding = { readonly kind: "nothing" } | Added;
 /** The workspace picker awaiting no add. */
 export const NOT_ADDING: Adding = { kind: "nothing" };
 
+/** What the workspace picker asks over its list: nothing, or whether to stop serving `workspace`. */
+export type Removing =
+  | { readonly kind: "nothing" }
+  | { readonly kind: "asking"; readonly workspace: Workspace };
+
+/** The workspace picker asking nothing. */
+export const NOT_REMOVING: Removing = { kind: "nothing" };
+
 /**
  * The workspace picker: closed, or open with the row `highlighted`, the `note` under its list,
- * such as why picking was refused, the `explorer` over it, and what it awaits of an add, its
- * `adding`.
+ * such as why picking was refused, the `explorer` over it, what it awaits of an add, its
+ * `adding`, and what it asks of a removal, its `removing`.
  */
 export type Picker =
   | { readonly kind: "closed" }
@@ -266,6 +274,7 @@ export type Picker =
       readonly note: string | null;
       readonly explorer: Explorer;
       readonly adding: Adding;
+      readonly removing: Removing;
     };
 
 /** The workspace picker while it's open. */
@@ -279,6 +288,7 @@ export const PICKER_OPENED: OpenPicker = {
   note: null,
   explorer: EXPLORER_CLOSED,
   adding: NOT_ADDING,
+  removing: NOT_REMOVING,
 };
 const OPENED: Picker = PICKER_OPENED;
 
@@ -466,8 +476,12 @@ export type AppEvent =
   | { readonly kind: "pickerHighlighted"; readonly index: number }
   /** The user closed the picker. */
   | { readonly kind: "pickerClosed" }
-  /** The picker shows `note` under its list. */
-  | { readonly kind: "pickerNoted"; readonly note: string }
+  /** The picker shows `note` under its list, or nothing there for `null`. */
+  | { readonly kind: "pickerNoted"; readonly note: string | null }
+  /** The user asked to remove `workspace`, so the picker asks whether to stop serving it. */
+  | { readonly kind: "removeAsked"; readonly workspace: Workspace }
+  /** The user answered whether to stop serving the workspace the picker asked of. */
+  | { readonly kind: "removeAnswered" }
   /** The app sent `attach`. */
   | { readonly kind: "attachSent"; readonly attach: Attach }
   /** The app sent a `NewSession` to start a session on the workspace `workspace`. */
@@ -1594,9 +1608,14 @@ function closePicker(state: AppState): AppState {
   return state.place.workspace === null ? state : { ...state, picker: CLOSED };
 }
 
-/** `state` with `note` under the picker's list, if it's open. */
-function notePicker(state: AppState, note: string): AppState {
+/** `state` with `note` under the picker's list, or none there for `null`, if it's open. */
+function notePicker(state: AppState, note: string | null): AppState {
   return state.picker.kind === "open" ? { ...state, picker: { ...state.picker, note } } : state;
+}
+
+/** `state` with the picker, if it's open, asking `removing` over its list. */
+function askPicker(state: AppState, removing: Removing): AppState {
+  return state.picker.kind === "open" ? { ...state, picker: { ...state.picker, removing } } : state;
 }
 
 /** `state` once `attach` is sent: awaiting its answer, with the picker's note cleared. */
@@ -1930,6 +1949,8 @@ const HANDLERS: Handlers = {
   pickerHighlighted: (state, { index }) => highlightPicker(state, index),
   pickerClosed: closePicker,
   pickerNoted: (state, { note }) => notePicker(state, note),
+  removeAsked: (state, { workspace }) => askPicker(state, { kind: "asking", workspace }),
+  removeAnswered: (state) => askPicker(state, NOT_REMOVING),
   explorerOpened: openExplorer,
   explorerAsked: (state, { path }) =>
     changeExplorer(state, (explorer) => askListing(explorer, path)),

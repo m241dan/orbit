@@ -45,6 +45,7 @@ export type {
   ProgressNoted,
   ReleaseHold,
   RemoveTask,
+  RemoveWorkspace,
   RenameSession,
   ReportShown,
   ReportSummary,

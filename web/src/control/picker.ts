@@ -1,11 +1,11 @@
 /**
  * The workspace picker's workflow, as `orbit.tui.view.workspace_picker.WorkspacePicker` runs it:
- * what picking a row does, the keys it binds, and watching the control-plane stream.
+ * what picking or removing a row does, the keys it binds, and watching the control-plane stream.
  */
 
 import type { CommandRefused } from "../protocol";
 import type { AppEvent, AppState } from "../state/app";
-import { listWorkspaceRows } from "../view/workspaces";
+import { CANCEL_CHOICE, decideRemoval, listWorkspaceRows } from "../view/workspaces";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { ExplorerControl } from "./explorer";
@@ -24,8 +24,9 @@ export function noteRefused(refused: CommandRefused): AppEvent {
 
 /**
  * Picks workspaces through `deps`: picking a workspace's row opens its session picker, a clone's
- * does nothing, and `Add a path or URL…` opens the `explorer`; watching the control-plane stream
- * sends its `Watch`.
+ * does nothing, and `Add a path or URL…` opens the `explorer`. Removing a workspace's row asks
+ * whether to keep its sessions or delete them too, then sends `RemoveWorkspace`, a refusal showing
+ * under the list. Watching the control-plane stream sends its `Watch`.
  */
 export class WorkspacePicking {
   readonly #deps: PickerDeps;
@@ -61,7 +62,46 @@ export class WorkspacePicking {
     this.pick(state, index);
   }
 
-  /** The keys the workspace picker binds in `state`: the explorer's while it's open; none while it's closed. */
+  /**
+   * Ask whether to stop serving the workspace on row `index` of those `state` lists; other rows,
+   * or one past the list, remove nothing.
+   */
+  remove(state: AppState, index: number): void {
+    const row = listWorkspaceRows(state.workspaces, state.cloning)[index];
+    if (row?.kind === "workspace") {
+      this.#deps.dispatch({ kind: "removeAsked", workspace: row.workspace });
+    }
+  }
+
+  /** Highlight row `index`, as a click does, and ask whether to stop serving its workspace. */
+  clickRemove(state: AppState, index: number): void {
+    this.highlight(index);
+    this.remove(state, index);
+  }
+
+  /**
+   * Answer `choice` to whether to stop serving the workspace `state`'s picker asks of: send
+   * removing it, keeping its sessions or deleting them too, clearing the note under the list,
+   * whose place a refusal takes; cancelling removes nothing.
+   */
+  answer(state: AppState, choice: string): void {
+    const picker = state.picker;
+    const dispatch = this.#deps.dispatch;
+    dispatch({ kind: "removeAnswered" });
+    if (picker.kind === "closed" || picker.removing.kind === "nothing") {
+      return;
+    }
+    const removal = decideRemoval(picker.removing.workspace, choice);
+    if (removal !== null) {
+      dispatch({ kind: "pickerNoted", note: null });
+      this.#deps.desk.send(removal, { why: (note) => dispatch({ kind: "pickerNoted", note }) });
+    }
+  }
+
+  /**
+   * The keys the workspace picker binds in `state`: the explorer's while it's open, `esc`
+   * cancelling while it asks whether to remove a workspace; none while it's closed.
+   */
   keys(state: AppState): Binding[] {
     const picker = state.picker;
     if (picker.kind === "closed") {
@@ -70,10 +110,14 @@ export class WorkspacePicking {
     if (picker.explorer.kind === "open") {
       return this.explorer.keys(state);
     }
+    if (picker.removing.kind === "asking") {
+      return [{ key: "esc", run: () => this.answer(state, CANCEL_CHOICE) }];
+    }
     const dispatch = this.#deps.dispatch;
     return [
       ...bindMoves((by) => dispatch({ kind: "pickerMoved", by })),
       { key: "enter", run: () => this.pick(state, picker.highlighted) },
+      { key: "x", run: () => this.remove(state, picker.highlighted) },
       { key: "esc", run: () => dispatch({ kind: "pickerClosed" }) },
     ];
   }

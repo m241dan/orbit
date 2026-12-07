@@ -5,7 +5,7 @@
   Reconnect.
 - [The web app's pickers](pickers.md): what the workspace and session pickers list and do,
   resuming, viewing, switching to or starting a session, adding workspaces from the explorer by
-  path or URL, and what they leave out for now.
+  path or URL, removing workspaces, and what they leave out for now.
 - [The web app's conversation](conversation.md): the one timeline of the session viewed, how
   each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and
   final answers, your prompts, following the latest output, and where it differs from the TUI's.
