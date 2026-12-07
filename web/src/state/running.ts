@@ -1,6 +1,6 @@
 /** When each run action applies, as the TUI's `ctrl+r`, `ctrl+s`, `ctrl+x`, `alt+n` and `ctrl+f`. */
 
-import { type AppState, isCovered, isPicking } from "./app";
+import { type AppState, isPageOpen } from "./app";
 
 /** The lane the task run works in, which `ctrl+s` stops. */
 export const WORK_LANE = "work";
@@ -13,11 +13,11 @@ const RUN_ACTIONS: readonly RunAction[] = ["run", "stopRun", "stopTurn", "reset"
 const NO_ACTIONS: ReadonlySet<RunAction> = new Set();
 
 /**
- * The actions whose keys bind in `state`: none unless it views a session with no picker over it
- * and nothing covering the page; `release` only while merges are held.
+ * The actions whose keys bind in `state`: none unless the page takes actions; `release` only
+ * while merges are held.
  */
 export function findBoundActions(state: AppState): ReadonlySet<RunAction> {
-  if (state.place.session === null || isPicking(state) || isCovered(state)) {
+  if (!isPageOpen(state)) {
     return NO_ACTIONS;
   }
   return new Set(RUN_ACTIONS.filter((action) => action !== "release" || isHeld(state)));

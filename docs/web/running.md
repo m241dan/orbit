@@ -43,7 +43,10 @@ When each action applies is decided once, in `web/src/state/running.ts`: `findBo
 the actions whose keys bind, and `findOfferedActions` those that act, which the toolbar enables
 and pressing a key or a button needs. What covers the page is `findCover` in
 `web/src/state/app.ts`, the same rule `listKeyLayers` follows, so a new modal stops the keys and
-the buttons together.
+the buttons together. Whether the page takes actions at all, a session viewed with no picker or
+cover over it, is one predicate, `isPageOpen` in `web/src/state/app.ts`, from which
+`findBoundActions`, `isFiring` (the triggers) and `canOpenReports` all derive, so a new blocker
+holds back the run actions, the triggers and the reports alike.
 
 ## The confirms
 

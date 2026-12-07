@@ -4,7 +4,7 @@
  */
 
 import type { TriggerEntry } from "../protocol";
-import { type AppState, isCovered, isPicking } from "./app";
+import { type AppState, isPageOpen } from "./app";
 
 /**
  * A key firing a trigger: its name, the `trigger` it fires, by name, and whether it works while
@@ -32,9 +32,9 @@ export interface BoundTrigger extends TriggerKey {
   readonly label: string;
 }
 
-/** Whether triggers fire in `state`: while it views a session with no picker or cover over it. */
+/** Whether triggers fire in `state`: while the page takes actions. */
 export function isFiring(state: AppState): boolean {
-  return state.place.session !== null && !isPicking(state) && !isCovered(state);
+  return isPageOpen(state);
 }
 
 /**

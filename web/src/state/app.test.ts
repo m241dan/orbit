@@ -13,6 +13,7 @@ import {
   findLostSince,
   findViewingMark,
   INITIAL_STATE,
+  isPageOpen,
   isPicking,
   listSessionRows,
   listSessions,
@@ -322,6 +323,16 @@ test.each<[string, AppState, boolean]>([
   ["both pickers", { ...VIEWING_W2, picker: WORKSPACE_PICKER, sessions: SESSION_PICKER }, true],
 ])("with %s open, picking is %s", (_open, state, picking) => {
   expect(isPicking(state)).toBe(picking);
+});
+
+test.each<[string, boolean, AppState]>([
+  ["viewing a session with nothing over it", true, VIEWING_W2],
+  ["with no session viewed", false, { ...VIEWING_W2, place: NOWHERE }],
+  ["with the session picker open", false, { ...VIEWING_W2, sessions: SESSION_PICKER }],
+  ["with the workspace picker open", false, { ...VIEWING_W2, picker: WORKSPACE_PICKER }],
+  ["under a confirm", false, { ...VIEWING_W2, confirm: confirmReset("planner") }],
+])("%s, the page takes actions: %s", (_when, open, state) => {
+  expect(isPageOpen(state)).toBe(open);
 });
 
 test.each<[string, boolean, AppState]>([

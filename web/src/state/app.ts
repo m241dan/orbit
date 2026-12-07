@@ -1019,12 +1019,20 @@ export function isCovered(state: AppState): boolean {
 }
 
 /**
- * Whether the reports may open in `state`: while it views a session with no picker or cover over
- * it, as `ctrl+k`'s layer binds it. It lives here, not beside the reports' state, which this
- * module imports.
+ * Whether the page takes actions in `state`: while it views a session with no picker or cover
+ * over it. The reports, the triggers and the run actions all derive from it, so a new blocker
+ * holds them all back alike.
+ */
+export function isPageOpen(state: AppState): boolean {
+  return state.place.session !== null && !isPicking(state) && !isCovered(state);
+}
+
+/**
+ * Whether the reports may open in `state`: while the page takes actions, as `ctrl+k`'s layer
+ * binds it. It lives here, not beside the reports' state, which this module imports.
  */
 export function canOpenReports(state: AppState): boolean {
-  return state.place.session !== null && !isPicking(state) && !isCovered(state);
+  return isPageOpen(state);
 }
 
 /** The key of the conversation's tab shown in `state`, `null` for All. */
