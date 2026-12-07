@@ -78,6 +78,13 @@ function press(...keys: string[]): void {
   }
 }
 
+/** Press ctrl+b, which hides the sidebar or shows it again. */
+function hideOrShowSidebar(): void {
+  act(() => {
+    fireEvent.keyDown(document.body, { key: "b", code: "KeyB", ctrlKey: true });
+  });
+}
+
 /** The agents pane. */
 function pane(): HTMLElement {
   return screen.getByRole("region", { name: "Agents" });
@@ -214,9 +221,30 @@ test("clicking the pane outside its rows selects it, and ctrl+b leaves it", () =
 
   fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
   expect(pane().className).toBe("agents selected");
-  act(() => {
-    fireEvent.keyDown(document.body, { key: "b", code: "KeyB", ctrlKey: true });
-  });
+  hideOrShowSidebar();
   expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
   expect(document.querySelector(".conversation.selected")).not.toBeNull();
+});
+
+test("clicking the task list leaves the active pane, so j reselects it inactive", () => {
+  viewing();
+
+  press("l", "j", "enter");
+  fireEvent.click(screen.getByRole("heading", { name: /^Task list/ }));
+  press("j");
+  expect(pane().className).toBe("agents selected");
+  expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
+  expect(footer()).not.toContain("c Cancel agent");
+});
+
+test("hiding the sidebar leaves the active pane, so it comes back inactive", () => {
+  viewing();
+
+  press("l", "j", "enter");
+  hideOrShowSidebar();
+  hideOrShowSidebar();
+  fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));
+  expect(pane().className).toBe("agents selected");
+  expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
+  expect(footer()).not.toContain("c Cancel agent");
 });
