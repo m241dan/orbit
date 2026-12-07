@@ -255,10 +255,13 @@ test("a late accept of an earlier listing is left out, and the latest shows once
 
   receive(socket, { type: "command_accepted", command_id: entered });
   expect(screen.getByRole("heading", { name: "/srv/projects" })).toBeTruthy();
-  expect(within(findExplorer() as HTMLElement).queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
   answerSrv(socket);
 
   expect(screen.getByRole("heading", { name: "/srv" })).toBeTruthy();
+  press("Escape");
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("a late refusal of an earlier listing says nothing, and the latest shows once accepted", () => {
@@ -272,10 +275,13 @@ test("a late refusal of an earlier listing says nothing, and the latest shows on
     message: "Permission denied: /srv/projects/app",
   });
   expect(screen.getByRole("heading", { name: "/srv/projects" })).toBeTruthy();
-  expect(within(findExplorer() as HTMLElement).queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
   answerSrv(socket);
 
   expect(screen.getByRole("heading", { name: "/srv" })).toBeTruthy();
+  press("Escape");
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("enter on a workspace served opens its session picker", () => {

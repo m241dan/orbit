@@ -32,16 +32,28 @@ interface Awaiting {
   readonly awaited: Awaited;
 }
 
-/** The commands whose outcome is awaited, by command id. */
-export type Outcomes = ReadonlyMap<string, Awaiting>;
+/**
+ * The commands whose outcome is `awaiting`, by command id, and those `superseded` by a newer one
+ * of their kind, whose outcome, once it arrives, is left out.
+ */
+export interface Outcomes {
+  readonly awaiting: ReadonlyMap<string, Awaiting>;
+  readonly superseded: ReadonlySet<string>;
+}
 
-/** Nothing awaited. */
-export const NO_OUTCOMES: Outcomes = new Map();
+/** Nothing awaited or superseded. */
+export const NO_OUTCOMES: Outcomes = { awaiting: new Map(), superseded: new Set() };
+
+/** What settling a command superseded by a newer one of its kind gives, in place of what awaited it. */
+export const SUPERSEDED = "superseded";
+
+/** What a command's outcome settles: what awaited it, `SUPERSEDED`, or nothing. */
+export type Settled = Awaited | typeof SUPERSEDED | null;
 
 /**
  * `outcomes` also awaiting the outcome of `commandId`, a command of the `kind`, as `awaited`;
  * one that supersedes takes the place of any earlier superseding command of that kind, so only
- * the latest counts.
+ * the latest counts, and the earlier is remembered as superseded.
  */
 export function awaiting(
   outcomes: Outcomes,
@@ -49,18 +61,30 @@ export function awaiting(
   kind: string,
   awaited: Awaited,
 ): Outcomes {
-  const superseded = (entry: Awaiting) =>
+  const isSuperseded = (entry: Awaiting) =>
     awaited.supersedes === true && entry.awaited.supersedes === true && entry.kind === kind;
-  const kept = [...outcomes].filter(([, entry]) => !superseded(entry));
-  return new Map([...kept, [commandId, { kind, awaited }]]);
+  const entries = [...outcomes.awaiting];
+  const kept = entries.filter(([, entry]) => !isSuperseded(entry));
+  const dropped = entries.filter(([, entry]) => isSuperseded(entry)).map(([key]) => key);
+  return {
+    awaiting: new Map([...kept, [commandId, { kind, awaited }]]),
+    superseded: new Set([...outcomes.superseded, ...dropped]),
+  };
 }
 
-/** `outcomes` no longer awaiting `commandId`'s outcome, and what awaited it, if anything did. */
-export function settleOutcome(outcomes: Outcomes, commandId: string): [Outcomes, Awaited | null] {
-  const entry = outcomes.get(commandId);
+/**
+ * `outcomes` no longer awaiting or remembering `commandId`, and what its outcome settles: what
+ * awaited it, `SUPERSEDED` if a newer command took its place, or nothing.
+ */
+export function settleOutcome(outcomes: Outcomes, commandId: string): [Outcomes, Settled] {
+  if (outcomes.superseded.has(commandId)) {
+    const superseded = new Set([...outcomes.superseded].filter((key) => key !== commandId));
+    return [{ ...outcomes, superseded }, SUPERSEDED];
+  }
+  const entry = outcomes.awaiting.get(commandId);
   if (entry === undefined) {
     return [outcomes, null];
   }
-  const rest = new Map([...outcomes].filter(([key]) => key !== commandId));
-  return [rest, entry.awaited];
+  const rest = new Map([...outcomes.awaiting].filter(([key]) => key !== commandId));
+  return [{ ...outcomes, awaiting: rest }, entry.awaited];
 }

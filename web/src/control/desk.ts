@@ -12,6 +12,7 @@ import {
   NO_OUTCOMES,
   NOT_CONNECTED,
   type Outcomes,
+  SUPERSEDED,
   settleOutcome,
 } from "../view/outcomes";
 
@@ -74,8 +75,8 @@ export function envelopeFor(command: Command, commandId: string, spot: Spot): Co
 
 /**
  * Sends commands with `send` under fresh ids, doing what awaits each once it's accepted or
- * refused, unless a newer one superseded it; a command sent while the link is down is refused
- * with "Not connected".
+ * refused, unless a newer one superseded it, whose late outcome it leaves out, refusal and all,
+ * until it arrives; a command sent while the link is down is refused with "Not connected".
  */
 export class CommandDesk {
   readonly #deps: DeskDeps;
@@ -111,10 +112,16 @@ export class CommandDesk {
     return true;
   }
 
-  /** Do what awaits the command `outcome` answers, showing a refusal nothing awaiting took. */
+  /**
+   * Do what awaits the command `outcome` answers, showing a refusal nothing awaiting took; the
+   * outcome of a command a newer one superseded is left out, shown nowhere.
+   */
   answer(outcome: CommandAccepted | CommandRefused): void {
     const [outcomes, awaited] = settleOutcome(this.#outcomes, outcome.command_id);
     this.#outcomes = outcomes;
+    if (awaited === SUPERSEDED) {
+      return;
+    }
     if (outcome.type === "command_accepted") {
       awaited?.accepted?.(outcome);
       return;

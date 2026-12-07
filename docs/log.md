@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- [The web app's pickers](web/pickers.md): a superseded command's late refusal, such as the explorer's earlier `ListDirectory`, is left out rather than shown as a note under the workspace picker: `web/src/view/outcomes.ts` remembers the ids a newer command superseded, until each outcome arrives, and `settleOutcome` says `SUPERSEDED`, so the `CommandDesk` shows nothing.
 - [Running, stopping and resetting from the web app](web/running.md): whether the page takes actions, a session viewed with no picker or cover over it, has one owner, `isPageOpen` in `web/src/state/app.ts`; `findBoundActions`, `isFiring` and `canOpenReports` derive from it rather than each spelling the rule out.
 - [Reports in the web app](web/reports.md): tests pin that the reports, once open, don't open again while a session is viewed: `ReportsControl.open` sends no second `ListReports`, `canOpenReports` is false, and the reports count as a cover (`COVERS` in `web/src/state/app.ts`).
 - [A fix carries on from the work it fixes](verification/fixes.md#a-fix-carries-on-from-the-work-it-fixes): a fix's work may be the commit of any task in its chain of fixes, each found as it was committed, a fix by its prompt's lead (`has_commit_of_any` in `orbit.agent.domain.commits`), so a second fix, after a first that changed nothing, of work that failed its recheck after a rebase runs rather than giving up with `WORK_GONE`.

@@ -1,6 +1,6 @@
 /** What awaits the outcomes of the commands sent. */
 
-import { awaiting, NO_OUTCOMES, settleOutcome } from "./outcomes";
+import { awaiting, NO_OUTCOMES, SUPERSEDED, settleOutcome } from "./outcomes";
 
 test("settling a command gives what awaited it, once", () => {
   const awaited = { supersedes: false };
@@ -20,7 +20,7 @@ test("a superseding command takes the place of the earlier one of its kind", () 
     { supersedes: true },
   );
 
-  expect([...outcomes.keys()]).toEqual(["c2"]);
+  expect([...outcomes.awaiting.keys()]).toEqual(["c2"]);
 });
 
 test.each([
@@ -35,5 +35,24 @@ test.each([
     { supersedes: second },
   );
 
-  expect([...outcomes.keys()]).toEqual(["c1", "c2"]);
+  expect([...outcomes.awaiting.keys()]).toEqual(["c1", "c2"]);
+});
+
+test("settling a superseded command says it was superseded, and forgets it", () => {
+  const outcomes = awaiting(
+    awaiting(NO_OUTCOMES, "c1", "attach", { supersedes: true }),
+    "c2",
+    "attach",
+    { supersedes: true },
+  );
+
+  const [rest, settled] = settleOutcome(outcomes, "c1");
+
+  expect(settled).toBe(SUPERSEDED);
+  expect(rest.superseded.size).toBe(0);
+  expect([...rest.awaiting.keys()]).toEqual(["c2"]);
+});
+
+test("settling a command nothing awaited gives nothing", () => {
+  expect(settleOutcome(NO_OUTCOMES, "c1")[1]).toBeNull();
 });

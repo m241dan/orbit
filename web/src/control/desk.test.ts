@@ -136,6 +136,29 @@ test("a superseded command's late outcome reaches nothing of it", () => {
   expect(second.why).toHaveBeenCalledWith("Gone");
 });
 
+test("a superseded command's late refusal shows nowhere, and the latest's reaches its why", () => {
+  const { desk, shown } = deskOver();
+  const first = { why: vi.fn(), supersedes: true };
+  const second = { why: vi.fn(), supersedes: true };
+  desk.send(ATTACH, first);
+  desk.send(ATTACH, second);
+
+  desk.answer(refusal("c1"));
+  desk.answer(refusal("c2", "Gone"));
+
+  expect(first.why).not.toHaveBeenCalled();
+  expect(shown).toEqual([]);
+  expect(second.why).toHaveBeenCalledWith("Gone");
+});
+
+test("a refusal of a command nothing awaited is shown", () => {
+  const { desk, shown } = deskOver();
+
+  desk.answer(refusal("c7"));
+
+  expect(shown.map((each) => each.command_id)).toEqual(["c7"]);
+});
+
 test("a failure other than the link being down isn't caught", () => {
   const desk = new CommandDesk({
     send: () => {

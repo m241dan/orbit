@@ -73,7 +73,8 @@ click on a workspace served opens its session picker instead; `h` or the `Up` bu
 directory above; `.` or the `Show hidden` button shows hidden directories, hidden at first,
 without asking again; `esc` or `Back` goes back to the workspace picker. The explorer shows only
 the listing last asked for: a listing for another path, as a symlink followed gives, shows once
-the one asked for is accepted, and a late answer to an earlier one is left out. A listing of more
+the one asked for is accepted, and a late answer to an earlier one, accepted or refused, is left
+out, shown nowhere. A listing of more
 than 2,000 directories says how many more there are, to be typed in the field.
 
 `a`, or a row's `Add` button, sends `AddWorkspace(path=…)` for that directory, or for a symlink's
@@ -272,4 +273,6 @@ a send names, as the commands of a pick name the picked workspace and the sessio
 there), and matches `CommandAccepted` and
 `CommandRefused` to what awaits them by id, a newer `Attach` superseding the older's follow-up.
 What awaits each outcome is kept by `web/src/view/outcomes.ts`, ported from
-`orbit.tui.view.outcomes`.
+`orbit.tui.view.outcomes`, along with the ids of the commands a newer one superseded, each
+forgotten once its outcome arrives: that late outcome, acceptance or refusal, is left out, not
+shown as a note, while a refusal nothing ever awaited still is.
