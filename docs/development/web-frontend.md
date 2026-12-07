@@ -22,10 +22,17 @@ tested by Vitest with Testing Library under jsdom, and linted and formatted by B
 indent, lines of at most 100, cognitive complexity at most 6). Messages render as markdown with
 react-markdown, remark-gfm and rehype-highlight, and batch files are read as TOML with smol-toml.
 Every dependency is pinned exactly.
-For now it connects to the control plane, lists the served workspaces, attaches to one picked
-in the workspace picker, and shows the session's conversation (see
-[Connecting the web app](../web/connection.md), [The web app's workspace picker](../web/pickers.md)
-and [The web app's conversation](../web/conversation.md)).
+It connects to the control plane, lists the served workspaces, attaches to one picked in the
+workspace picker, and shows the session's conversation (see
+[Connecting the web app](../web/connection.md), [The web app's pickers](../web/pickers.md)
+and [The web app's conversation](../web/conversation.md)). Beside it are the
+[task list](../web/task-list.md), the [agents pane](../web/agents-pane.md) and the
+[panels](../web/panels.md); [running, stopping and firing triggers](../web/running.md);
+[settings](../web/settings.md); [approvals](../web/approvals.md); [reports](../web/reports.md);
+[storage halts](../web/storage-halt.md); adding workspaces through the explorer and removing them;
+[batches](../web/batches.md); and renaming and deleting sessions in the session picker. Viewing a
+session read-only and taking it over, and the keyboard audit, are still to come (see
+[the web frontend's plan](../plans/00060-feature-web-frontend.md)).
 
 ## Where the code types live
 
@@ -172,7 +179,23 @@ triggers and session transcripts `served` names. It answers as the protocol says
 - `Watch` with `AgentsChanged` and `UsageTotals` as it starts watching the control-plane stream,
   then `CommandAccepted`, and `History` with an empty last `HistoryPage`, then `CommandAccepted`.
 - `RenameSession` and `DeleteSession` by renaming or deleting the session in the workspaces it
-  serves from then on, listing them again in a `Catalog`, then `CommandAccepted`.
+  serves from then on, listing them again in a `Catalog`, then `CommandAccepted`;
+- `AddTask`, `EditTask`, `AcceptTask`, `RemoveTask`, `FireTrigger` and `CancelAgent` with
+  `CommandAccepted` alone;
+- `UpdateSettings` with `SettingsChanged` and `SetPlannerDepth` with `PlannerDepthChanged`, then
+  `CommandAccepted`;
+- `DecideApproval` with `ApprovalDecided` and `DecideToolCall` with `ToolCallDecided`, then
+  `CommandAccepted`;
+- `ListReports` with `ReportsListed`, newest first, `ShowReport` with the report shown (refusing
+  a report it doesn't serve), and `DeleteReport` by dropping the report, then `CommandAccepted`;
+- `ResumeStorage` with `CommandRefused`, coded `storage_failed`, while the journey keeps storage
+  halted (`haltStorage`, until `liftStorage`), else `CommandAccepted`;
+- `ListDirectory` with the listing the journey serves for the path (refusing one it doesn't),
+  `AddWorkspace` with a path by serving it and listing it in a `Catalog` (one with a URL alone
+  leaves the clone to the journey, which reports it with `reportClone` and `serveClone`), and
+  `RemoveWorkspace` by listing the workspaces left, each then `CommandAccepted`;
+- `StartBatch`, `StopBatch` and `ResumeBatch` with the batch's `BatchChanged`, and `DeleteBatch`
+  with `BatchDeleted`, then `CommandAccepted`; `finishBatch` sends `BatchFinished`.
 
 It records every command the page sent (`commands`, `sent(type)`, and `next(type)` to wait for
 one) and the URL of each connection (`urls`), and lets a journey `push` any event, `hold` a type
@@ -187,12 +210,36 @@ opens the page on a control plane (`openApp` or `viewSession` in `e2e/support/jo
 second picking the workspace `orbit` and its session `auth rework` by keys), presses keys and
 clicks, pushes events, and waits on locators and expectations (`expect(...)`, `expect.poll`),
 never on fixed sleeps; a journey about timers installs Playwright's clock and moves it with
-`page.clock.runFor`. The journeys so far pick workspaces and sessions, render the conversation
-and a tool call finishing, switch tabs and hide thinking, open the detail pane and copy from it,
-send and refuse prompts, reconnect and stop on a refused token, open the pickers by key while
-leaving `ctrl+w` and `ctrl+t` to the browser, and move through the task list, read why a task
-failed and hide the sidebar with `ctrl+b`, which the browser is kept from acting on, and rename
-and delete sessions in the session picker. Each later task brings journeys for what it builds.
+`page.clock.runFor`. The journeys so far, a spec each:
+
+- `picking`: pick a workspace and its session, by keys and by clicks;
+- `conversation`: render a reply as markdown and a tool call finishing in place;
+- `tabs`: show a coder's message under its tab and hide thinking;
+- `detail`: open the detail pane on a tool call and copy from it;
+- `prompt`: send a prompt, cleared once accepted, kept when refused;
+- `reconnecting`: reconnect from the last `seq`, and stop on a refused token;
+- `windows`: reopen the pickers by key, leaving `ctrl+w` and `ctrl+t` to the browser;
+- `tasks`: move through the task list, read why a task failed, and hide the sidebar with
+  `ctrl+b`, which the browser is kept from acting on;
+- `editing`: add a task with the keyboard, edit it by double-click, accept and remove it;
+- `agents`: reach the agents pane and cancel an agent's work;
+- `panels`: follow the verification steps, scroll a long failing output, and show a merge hold
+  until it lifts;
+- `usage`: read the usage and its breakdown by role, and see the run pause;
+- `running`: run, stop and reset the planner without the browser acting on the keys;
+- `triggers`: fire triggers by key and from the Triggers menu;
+- `settings`: pick a model, tools, effort and depth by key and by click, with `ctrl+l` and
+  `ctrl+o` the app's;
+- `sessions`: rename and delete sessions in the session picker;
+- `approvals`: allow a held call, and see another frontend's decision close a consultation;
+- `reports`: list, show, copy and delete reports;
+- `storage`: retry a storage halt, be refused, close it and see it lift;
+- `adding`: browse into a directory and add it, and add a URL whose clone becomes its workspace;
+- `removing`: remove a workspace keeping its sessions, and see a purge refused;
+- `batches`: open a batch, stop and resume it, open a repository's session and see its toast;
+- `starting`: start a batch from a batch file and its list, and see a relative entry refused.
+
+Each later task brings journeys for what it builds.
 
 ### Running them
 

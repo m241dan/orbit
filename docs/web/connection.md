@@ -73,8 +73,10 @@ retry on its own:
   acts on are the wrong type, such as a `Catalog` whose workspaces aren't a list or lack a string
   label, or whose sessions lack a string id and name. Only `Welcome`, `Catalog`, `Snapshot`,
   `AgentsChanged`, `SessionStateChanged`, `CommandAccepted` and `CommandRefused` are checked
-  beyond the envelope, as the app acts on no others yet. An event of a type the app
-  doesn't know is skipped instead.
+  beyond the envelope; the payloads of the others, such as `AgentStarted`, `AgentExited`,
+  `AgentRequest`, `AgentReply`, `TurnFinished`, `ToolCallHeld`, the approval decisions and the
+  batch events, which the app acts on too, pass through unchecked (`PAYLOAD_CHECKS` in
+  `web/src/link/wire.ts`). An event of a type the app doesn't know is skipped instead.
 
 Each modal's buttons work by mouse, by `enter` on the focused one, and by `esc`, which picks the
 first: `Keep trying`, or `Reconnect`.

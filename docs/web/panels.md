@@ -122,9 +122,10 @@ releasing a hold by hand is [`ctrl+f`](running.md).
 
 ## Where they differ from the TUI
 
-- The TUI shows the review status as a line of its agents pane, and the merge holds in the task
-  list's title and the waiting tasks' rows; the web app gives each a panel of its own, as its
-  agents pane is still to come.
+- The TUI shows the review status as its agents pane's subtitle, and the merge holds in the task
+  list's title and the waiting tasks' rows; the web app gives each a panel of its own, the review
+  status beneath its [agents pane](agents-pane.md), whose title says only `Agents`, and the merge
+  holds in lines that name what holds them and the tasks waiting.
 - The TUI hides the usage panel until usage is fetched; the web app shows it from the start, saying
   `usage not fetched yet`, so its `By role` button is always there. That button opens the breakdown
   on any tab, where `u` works, as in the TUI, only on a conversational role's tab.
