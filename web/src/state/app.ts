@@ -173,6 +173,7 @@ import {
   type Entry,
   findOldestSeq,
   isOldestDropped,
+  markBusy,
   NO_CONVERSATION,
   showRefusal,
 } from "./conversation";
@@ -631,6 +632,11 @@ export type AppEvent =
   | { readonly kind: "promptNoted"; readonly note: string | null }
   /** A prompt of `text`, trimmed, was accepted. */
   | { readonly kind: "promptAccepted"; readonly text: string }
+  /**
+   * A prompt was sent to a role answering in `lane`, marking it `busy` from then, or was refused
+   * or not sent, freeing it.
+   */
+  | { readonly kind: "laneMarked"; readonly lane: string; readonly busy: boolean }
   /** The user hid the sidebar, or showed it again. */
   | { readonly kind: "sidebarToggled" }
   /** The user pressed `enter` on the task list. */
@@ -2362,6 +2368,10 @@ const HANDLERS: Handlers = {
   promptTyped: (state, { text }) => ({ ...state, prompt: { ...state.prompt, text } }),
   promptNoted: (state, { note }) => ({ ...state, prompt: { ...state.prompt, note } }),
   promptAccepted: (state, { text }) => ({ ...state, prompt: acceptPrompt(state.prompt, text) }),
+  laneMarked: (state, { lane, busy }) => ({
+    ...state,
+    conversation: markBusy(state.conversation, lane, busy),
+  }),
   sidebarToggled: toggleSidebar,
   taskListEntered: (state) => listTasks(state, enterTaskList),
   taskListEscaped: (state) => ({ ...state, taskList: escapeTaskList(state.taskList) }),

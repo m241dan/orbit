@@ -625,11 +625,13 @@ const FOLLOWS: Shows = {
     ...conversation,
     verification: followVerification(conversation.verification, event, now),
   }),
-  busy_changed: (conversation, event) => ({
-    ...conversation,
-    busy: { ...conversation.busy, [event.lane ?? "work"]: event.busy },
-  }),
+  busy_changed: (conversation, event) => markBusy(conversation, event.lane ?? "work", event.busy),
 };
+
+/** `conversation` with `lane` marked `busy`, or no longer. */
+export function markBusy(conversation: Conversation, lane: string, busy: boolean): Conversation {
+  return { ...conversation, busy: { ...conversation.busy, [lane]: busy } };
+}
 
 /**
  * What `table` makes of `conversation` once `payload` comes at `now`, its tabs following
@@ -759,6 +761,17 @@ export function addSpent(spent: Usage, payload: Payload): Usage {
  */
 export function workingIn(conversation: Conversation): Working {
   return listWorking(conversation.turns.started, Object.values(conversation.calls));
+}
+
+/**
+ * Who runs in `conversation` under the tab keyed `key`, as the TUI's working row shows them:
+ * everyone under All (`null`), else the agents whose entries go under that tab.
+ */
+export function listTabWorking(conversation: Conversation, key: string | null): Working {
+  const working = workingIn(conversation);
+  return key === null
+    ? working
+    : working.filter((running) => tabKey(running.agent, conversation.seating) === key);
 }
 
 /**

@@ -42,7 +42,7 @@ test("enter in a read-only view's prompt makes it active, then the user takes th
   await page.keyboard.press("i");
   await expect(prompt).toHaveAttribute(
     "placeholder",
-    "This session is read-only: enter to make it the active session",
+    "Press i to talk to Planner, esc to stop typing",
   );
   await page.keyboard.press("Enter");
   await expect(offer).toContainText("spike is a read-only view; auth rework is the active session");

@@ -524,25 +524,6 @@ test("a refused Attach opens the session picker again, saying why", () => {
   expect(screen.queryByRole("heading", { name: /Conversation/ })).toBeNull();
 });
 
-test("a refusal nothing awaits shows under the list too", () => {
-  const { sockets } = serveApp();
-  const watch = sockets.last.commands().find((command) => command.payload.type === "watch");
-
-  happen(() =>
-    sockets.last.receive(
-      event(3, {
-        type: "command_refused",
-        command_id: watch?.command_id,
-        code: "unknown",
-        message: "No stream",
-      }),
-    ),
-  );
-  happen(() => sockets.last.receive(event(4, { type: "command_accepted", command_id: "c9" })));
-
-  expect(screen.getByRole("alert").textContent).toBe("No stream");
-});
-
 test("picking while the link is down is refused saying Not connected", () => {
   const { sockets } = serveApp();
   happen(() => sockets.last.closeWith(1006));

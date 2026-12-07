@@ -3,7 +3,7 @@
  * stream.
  */
 
-import type { CommandEnvelope, CommandRefused } from "../protocol";
+import type { CommandEnvelope } from "../protocol";
 import {
   type AppEvent,
   type AppState,
@@ -15,7 +15,7 @@ import {
 import { NOWHERE } from "../state/place";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
-import { noteRefused, WorkspacePicking } from "./picker";
+import { WorkspacePicking } from "./picker";
 
 function workspace(id: string): Workspace {
   return {
@@ -204,17 +204,6 @@ test("watching sends Watch of the control-plane stream, and stopping a Watch of 
     { type: "watch", streams: ["control_plane"] },
     { type: "watch", streams: [] },
   ]);
-});
-
-test("a refusal nothing awaits is noted under the picker's list", () => {
-  const refused: CommandRefused = {
-    type: "command_refused",
-    command_id: "c1",
-    code: "invalid",
-    message: "Not connected",
-  };
-
-  expect(noteRefused(refused)).toEqual({ kind: "pickerNoted", note: "Not connected" });
 });
 
 test("x asks whether to stop serving the highlighted workspace", () => {

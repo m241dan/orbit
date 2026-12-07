@@ -53,9 +53,15 @@ export function textLines(text: string): string[] {
   return body.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 }
 
-/** Whether an entry of `kind` showing `text` starts collapsed: a prompt of over 15 lines. */
+/**
+ * Whether an entry of `kind` showing `text` starts collapsed, as the TUI's `starts_collapsed`: tool
+ * output of several lines, being long and rarely read, or a prompt of over 15 lines.
+ */
 export function startsCollapsed(kind: EntryKind, text: string): boolean {
-  return kind === "prompt" && hasMoreLinesThan(text, PROMPT_LINES_SHOWN);
+  if (kind === "prompt") {
+    return hasMoreLinesThan(text, PROMPT_LINES_SHOWN);
+  }
+  return kind === "tool" && text.includes("\n");
 }
 
 /**

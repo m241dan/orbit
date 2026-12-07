@@ -18,8 +18,8 @@ and a workspace whose repository another orbit owns (see
 ## Making the session viewed the active one
 
 While the session viewed isn't the workspace's active one, the conversation's title says
-`· read-only`, the line above the prompt says what the active session is doing, and the prompt's
-placeholder says `This session is read-only: enter to make it the active session`. `enter` on the
+`· read-only` and the line above the prompt says what the active session is doing; the prompt's
+placeholder still names the role it talks to, as the TUI's does. `enter` on the
 prompt, while it's selected, sends nothing it holds; it asks, in a modal titled `Not the active
 session`, with the TUI's wording (`offerActivation` in `web/src/view/sessions.ts`, ported from
 `orbit.tui.view.sessions`):

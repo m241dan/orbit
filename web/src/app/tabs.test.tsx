@@ -186,6 +186,26 @@ test("a coder's message shows under coder and All, not under planner", () => {
   expect(shown()).toHaveLength(3);
 });
 
+test("the working row shows the agents running under the tab shown, as the TUI's does", () => {
+  const socket = viewing(start("agent-1", "coder"), lens("agent-2"));
+  receive(socket, { type: "turn_started", agent_id: "agent-1", turn_id: "u1" });
+  receive(socket, { type: "turn_started", agent_id: "agent-2", turn_id: "u2" });
+  const working = () =>
+    within(conversation())
+      .queryByRole("list", { name: "Working" })
+      ?.textContent?.match(/agent-\d/g) ?? [];
+  expect(working()).toEqual(["agent-1", "agent-2"]);
+
+  showTabNamed("coder");
+  expect(working()).toEqual(["agent-1"]);
+
+  showTabNamed("review");
+  expect(working()).toEqual(["agent-2"]);
+
+  showTabNamed("planner");
+  expect(within(conversation()).queryByRole("list", { name: "Working" })).toBeNull();
+});
+
 test("a running coder marks coder, and its output marks it unread until it's viewed", () => {
   const socket = viewing();
 

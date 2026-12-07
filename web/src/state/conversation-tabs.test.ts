@@ -6,6 +6,7 @@ import {
   applyToConversation,
   buildConversation,
   type Conversation,
+  listTabWorking,
   NO_CONVERSATION,
 } from "./conversation";
 
@@ -200,4 +201,21 @@ test("a snapshot with no busy lanes listed has none busy", () => {
   const { busy: _, ...bare } = snapshot([]);
 
   expect(buildConversation(bare as Snapshot, 0, NO_CONVERSATION, LAYOUT).busy).toEqual({});
+});
+
+test("the working row under a tab shows only the agents writing into it, under All every one", () => {
+  const shown = live(
+    NO_CONVERSATION,
+    start("agent-1", "coder"),
+    start("agent-2", "bugs-reviewer", "review"),
+    { type: "turn_started", agent_id: "agent-1", turn_id: "u1" },
+    { type: "turn_started", agent_id: "agent-2", turn_id: "u2" },
+  );
+  const running = (key: string | null) =>
+    listTabWorking(shown, key).map((working) => working.agent);
+
+  expect(running(null)).toEqual(["agent-1", "agent-2"]);
+  expect(running("coder")).toEqual(["agent-1"]);
+  expect(running("tab:review")).toEqual(["agent-2"]);
+  expect(running("planner")).toEqual([]);
 });

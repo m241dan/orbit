@@ -118,3 +118,41 @@ test("a Bash call's pane shows its output in colour, and covers a short conversa
   await page.keyboard.press("Escape");
   await expect(pane).toBeHidden();
 });
+
+test("from the detail pane left selected, j selects the prompt and l the task list, as the TUI's", {
+  tag: ["@key:enter", "@key:k", "@key:tab", "@key:esc", "@key:j", "@key:l"],
+}, async ({ page }) => {
+  await viewSession(
+    page,
+    { type: "turn_started", turn_id: "t1" },
+    {
+      type: "tool_call_started",
+      turn_id: "t1",
+      call_id: "k1",
+      name: "Read",
+      arguments: { file_path: "src/x.py" },
+    },
+    { type: "tool_call_finished", turn_id: "t1", call_id: "k1", output: OUTPUT },
+    { type: "turn_finished", turn_id: "t1", reason: "completed" },
+  );
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("k");
+  await page.keyboard.press("Enter");
+  const pane = page.getByRole("region", { name: /^Detail · Read src\/x\.py/ });
+  const prompt = page.locator("section.prompt");
+  const tasks = page.getByRole("region", { name: /^Task list/ });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(pane).toHaveClass("detail selected");
+
+  await page.keyboard.press("j");
+  await expect(prompt).toHaveClass(/selected/);
+  await expect(pane).toBeVisible();
+  await page.keyboard.press("k");
+  await page.keyboard.press("j");
+  await expect(pane).toHaveClass("detail selected");
+
+  await page.keyboard.press("l");
+  await expect(tasks).toHaveClass(/selected/);
+  await expect(pane).toBeVisible();
+});

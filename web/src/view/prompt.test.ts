@@ -10,7 +10,6 @@ import {
   promptPlaceholder,
   promptRows,
   promptTitle,
-  READ_ONLY_PLACEHOLDER,
   type Sending,
   type Submission,
 } from "./prompt";
@@ -50,13 +49,7 @@ test("a role not listed has no label", () => {
 });
 
 test("the placeholder names the role", () => {
-  expect(promptPlaceholder("Planner", false)).toBe(
-    "Press i to talk to Planner, esc to stop typing",
-  );
-});
-
-test("the placeholder says the session viewed is read-only", () => {
-  expect(promptPlaceholder("Planner", true)).toBe(READ_ONLY_PLACEHOLDER);
+  expect(promptPlaceholder("Planner")).toBe("Press i to talk to Planner, esc to stop typing");
 });
 
 test.each([
@@ -105,8 +98,12 @@ test.each<[string, Partial<Sending>, Submission]>([
     { busy: true, answering: "Architect" },
     { kind: "warn", note: "Architect is busy" },
   ],
-  ["a free lane", {}, { kind: "send", agent: "planner", text: "hello" }],
-  ["padded text", { text: "  hi\n" }, { kind: "send", agent: "planner", text: "hi" }],
+  ["a free lane", {}, { kind: "send", agent: "planner", lane: "planner", text: "hello" }],
+  [
+    "padded text",
+    { text: "  hi\n" },
+    { kind: "send", agent: "planner", lane: "planner", text: "hi" },
+  ],
   ["blank text while busy", { text: " ", busy: true }, { kind: "none" }],
 ])("sending the prompt with %s does %j", (_name, sending, submission) => {
   expect(buildSubmission({ ...SENDING, ...sending })).toEqual(submission);

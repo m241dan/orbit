@@ -5,6 +5,7 @@
  */
 
 import { type AppEvent, type AppState, isViewedReadOnly, promptSubmission } from "../state/app";
+import { BUSY } from "../view/outcomes";
 import { ACTIVATE_CHOICE, JUST_LOOK_CHOICE } from "../view/sessions";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
@@ -59,8 +60,9 @@ export class PromptControl {
   /**
    * Do what sending the prompt in `state` does: while the session viewed is read-only, offer to
    * make it the active one; else as `promptSubmission` decides, nothing, a warning by the prompt,
-   * or its message sent to the role it talks to. The text stays until the prompt is accepted,
-   * and a refusal shows by the prompt.
+   * or its message sent to the role it talks to, whose lane is busy from then, as the TUI's is,
+   * until `BusyChanged` frees it or a refusal other than `busy` does. The text stays until the
+   * prompt is accepted, and a refusal shows by the prompt.
    */
   submit(state: AppState): void {
     if (isViewedReadOnly(state)) {
@@ -76,13 +78,16 @@ export class PromptControl {
       dispatch({ kind: "promptNoted", note: submission.note });
       return;
     }
-    const { agent, text } = submission;
+    const { agent, lane, text } = submission;
     dispatch({ kind: "promptNoted", note: null });
+    // Busy from now, not from BusyChanged, so a second prompt can't race the turn.
+    dispatch({ kind: "laneMarked", lane, busy: true });
     this.#deps.desk.send(
       { type: "send_message", agent, text },
       {
         accepted: () => dispatch({ kind: "promptAccepted", text }),
         why: (why) => dispatch({ kind: "promptNoted", note: why }),
+        code: (code) => freeLane(dispatch, lane, code),
         supersedes: true,
       },
     );
@@ -134,5 +139,15 @@ export class PromptControl {
       { key: "esc", run: () => this.#focus?.blur(), whileTyping: true, description: "Stop typing" },
       insert,
     ];
+  }
+}
+
+/**
+ * Free `lane` once a prompt to it is refused for the reason `code` names, or isn't sent, unless
+ * it was refused as busy: another turn holds the lane, whose end `BusyChanged` reports.
+ */
+function freeLane(dispatch: (event: AppEvent) => void, lane: string, code: string): void {
+  if (code !== BUSY) {
+    dispatch({ kind: "laneMarked", lane, busy: false });
   }
 }

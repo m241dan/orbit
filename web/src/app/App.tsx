@@ -22,7 +22,7 @@ import { DetailPaneControl } from "../control/detail-keys";
 import type { ExplorerControl } from "../control/explorer";
 import { HaltControl } from "../control/halt-keys";
 import { listKeyLayers } from "../control/key-layers";
-import { noteRefused, WorkspacePicking } from "../control/picker";
+import { WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { ReportsControl } from "../control/report-keys";
@@ -65,7 +65,7 @@ import {
   reduce,
   type TaskRowsState,
 } from "../state/app";
-import { workingIn } from "../state/conversation";
+import { listTabWorking } from "../state/conversation";
 import { chooseEvent, computeLostDelay, findLinkNotice, type Notice } from "../state/link";
 import { viewedName } from "../state/place";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
@@ -133,6 +133,7 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
+import { findShownTab } from "../view/tabs";
 import { describeReason, subtitleTaskList, titleReason, titleTaskList } from "../view/tasks";
 import type { ToolCall } from "../view/toolCalls";
 import { CANCEL_CHOICE, listRemoveChoices, REMOVE_MESSAGE, removeTitle } from "../view/workspaces";
@@ -838,7 +839,7 @@ function Window({
             </>
           )}
         </ConversationArea>
-        <PromptBox state={state} prompt={prompt} settings={settings} readOnly={readOnly} />
+        <PromptBox state={state} prompt={prompt} settings={settings} />
       </div>
       {state.sidebar === "shown" ? (
         <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
@@ -1048,7 +1049,8 @@ function ConversationBox({
     () => listTabs({ workspaces, place, triggers, conversation, tabs }),
     [workspaces, place, triggers, conversation, tabs],
   );
-  const working = useMemo(() => workingIn(conversation), [conversation]);
+  const shown = findShownTab(strip, tabs.active).key;
+  const working = useMemo(() => listTabWorking(conversation, shown), [conversation, shown]);
   const latest = useRef(state);
   latest.current = state;
   const showTab = useCallback(
@@ -1085,19 +1087,17 @@ function ConversationBox({
 /**
  * The prompt in `state`, talking to the shown tab's conversational role, or the planner, typed in
  * and sent through `prompt`, with that role's settings line under it, whose parts open their
- * pickers through `settings`; its placeholder says so while the session's viewed `readOnly`, and
- * the lines above it what the active session is doing and whether storage halted the session.
+ * pickers through `settings`; its placeholder names that role, and the lines above it say what
+ * the active session is doing and whether storage halted the session.
  */
 function PromptBox({
   state,
   prompt,
   settings,
-  readOnly,
 }: {
   readonly state: AppState;
   readonly prompt: PromptControl;
   readonly settings: SettingsControl;
-  readonly readOnly: boolean;
 }) {
   const seat = findPromptSeat(state);
   return (
@@ -1106,7 +1106,7 @@ function PromptBox({
       paused={findPaused(state)}
       halted={findHaltStatus(state)}
       title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
-      placeholder={promptPlaceholder(seat.label, readOnly)}
+      placeholder={promptPlaceholder(seat.label)}
       text={state.prompt.text}
       note={state.prompt.note}
       selected={state.selected === "prompt"}
@@ -1208,8 +1208,8 @@ interface Controllers {
 
 /**
  * The desk sending the app's commands through `link`, under ids `newId` makes, naming where
- * `state` is unless a command says where it goes; a refusal nothing awaits shows under the
- * picker's list.
+ * `state` is unless a command says where it goes; a refusal nothing awaits shows in the
+ * conversation, as the TUI's does.
  */
 function useDesk(
   link: RefObject<Link | null>,
@@ -1225,7 +1225,7 @@ function useDesk(
         send: (envelope) => link.current?.send(envelope),
         newId,
         spot: () => place.current,
-        show: (refused) => dispatch(noteRefused(refused)),
+        show: (refused) => dispatch({ kind: "refusalShown", message: refused.message }),
       }),
   );
   return desk;

@@ -14,10 +14,6 @@ export const PLANNER_LABEL = "Planner";
 /** The prompt's mark while another orbit owns the repository. */
 export const READ_ONLY_MARK = "read-only";
 
-/** What the empty prompt says while the session viewed is read-only, and how to make it active. */
-export const READ_ONLY_PLACEHOLDER =
-  "This session is read-only: enter to make it the active session";
-
 /** The most lines the prompt grows to before it scrolls. */
 export const PROMPT_MAX_ROWS = 8;
 
@@ -45,11 +41,11 @@ export function findLabel(agents: readonly AgentEntry[], name: string): string |
 }
 
 /**
- * What the empty prompt says while it talks to the role labelled `label`, or that the session
- * viewed is read-only, while it's `readOnly`.
+ * What the empty prompt says while it talks to the role labelled `label`, as the TUI's
+ * `prompt_placeholder` says it, the session viewed read-only or not.
  */
-export function promptPlaceholder(label: string, readOnly: boolean): string {
-  return readOnly ? READ_ONLY_PLACEHOLDER : `Press i to talk to ${label}, esc to stop typing`;
+export function promptPlaceholder(label: string): string {
+  return `Press i to talk to ${label}, esc to stop typing`;
 }
 
 /**
@@ -71,12 +67,17 @@ export function busyNote(label: string, answering: string | null): string {
 
 /**
  * What sending the prompt does: nothing, a warning `note` by the prompt, or a message of `text`
- * to the role named `agent`.
+ * to the role named `agent`, answering in `lane`.
  */
 export type Submission =
   | { readonly kind: "none" }
   | { readonly kind: "warn"; readonly note: string }
-  | { readonly kind: "send"; readonly agent: string; readonly text: string };
+  | {
+      readonly kind: "send";
+      readonly agent: string;
+      readonly lane: string;
+      readonly text: string;
+    };
 
 /**
  * The prompt as it's sent: its `text`, the `seat` it talks to, whether the session's viewed
@@ -104,7 +105,7 @@ export function buildSubmission(sending: Sending): Submission {
   const { seat } = sending;
   return sending.busy
     ? { kind: "warn", note: busyNote(seat.label, sending.answering) }
-    : { kind: "send", agent: seat.name, text };
+    : { kind: "send", agent: seat.name, lane: seat.lane, text };
 }
 
 /** How many lines the prompt shows for `text`: one per line it holds, from one up to eight. */

@@ -86,7 +86,8 @@ open don't rebuild a large edit's diff.
 - On the active pane, `j`/`k` scroll it, and `esc` leaves it, still selected and open, still
   following the conversation's mark.
 - On the pane selected but not active, `enter` activates it again, `k` goes back to the
-  conversation, and `esc` closes it. A click on the pane selects it.
+  conversation, `j` selects the [prompt](prompt.md) and `l` the [task list](task-list.md), as the
+  TUI's do, the pane staying open, and `esc` closes it. A click on the pane selects it.
 - `esc` on the active conversation closes the open pane, staying active; `esc` on the conversation
   with nothing active lets go of its mark, which closes the pane too.
 - Switching tabs closes it, and so does a new Snapshot. Whenever it closes, the conversation is
@@ -112,7 +113,3 @@ page served over plain HTTP from another host than `localhost`, or without permi
 in `web/src/view/detail.ts`). A page the browser offers no
 clipboard at all, outside a secure context, is refused the same way, with `the browser offers no
 clipboard on this page`.
-
-## Where it differs from the TUI
-
-- `j` from the pane selects the [prompt](prompt.md), and `l` the [task list](task-list.md).

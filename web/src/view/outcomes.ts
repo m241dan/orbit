@@ -12,6 +12,9 @@ export const NOT_CONNECTED = "Not connected";
 /** The refusal code of a command refused because the link is down. */
 export const INVALID = "invalid";
 
+/** The refusal code of a command refused because another turn holds its lane. */
+export const BUSY = "busy";
+
 /**
  * What to do once a command is `accepted`, told its `CommandAccepted`, and once it's `refused` or isn't sent, after which
  * `why`, if given, takes the message saying why, in place of it being shown elsewhere, and

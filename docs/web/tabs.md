@@ -50,7 +50,7 @@ bare role, and each keeps the name it had for its later entries, such as its exi
 ## Marks
 
 A tab starts with `●` while one of its agents runs, a conversational role's while its lane is busy
-(the Snapshot's `busy`, then `BusyChanged`), and ends in `*` while it has output not yet seen: an
+(the Snapshot's `busy`, then `BusyChanged`, and from the moment the prompt sends to it), and ends in `*` while it has output not yet seen: an
 entry a live event added or changed under it while another tab was shown, but your prompts and
 agents starting and exiting. Showing the tab clears it, and a new Snapshot clears them all.
 

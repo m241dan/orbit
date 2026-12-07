@@ -157,6 +157,7 @@ function selected(): string[] {
     ["detail", screen.queryByRole("region", { name: /^Detail/ })],
     ["prompt", box().closest("section")],
     ["steps", screen.queryByRole("region", { name: "Verification steps" })],
+    ["tasks", screen.queryByRole("region", { name: /^Task list/ })],
   ];
   return windows.flatMap(([name, window]) => (window?.matches(".selected") ? [name] : []));
 }
@@ -176,7 +177,7 @@ test("enter on the planner's tab sends the prompt to the planner", () => {
   send();
 
   expect(messages(socket)).toEqual([["planner", "hello"]]);
-  expect(title()).toBe("Prompt · planner");
+  expect(title()).toBe("Prompt · planner · busy");
 });
 
 test("the prompt clears once its message is accepted", () => {
@@ -196,7 +197,7 @@ test("on the architect's tab the prompt talks to the architect", () => {
 
   send();
 
-  expect(title()).toBe("Prompt · architect");
+  expect(title()).toBe("Prompt · architect · busy");
   expect(box().placeholder).toBe("Press i to talk to architect, esc to stop typing");
   expect(messages(socket)).toEqual([["architect", "hello"]]);
 });
@@ -340,6 +341,48 @@ test("a refused message keeps the text and shows why", () => {
 
   expect(note()).toBe("No such role");
   expect(box().value).toBe("hello");
+  expect(title()).toBe("Prompt · planner");
+});
+
+test("the prompt marks its role busy from the moment it sends, as the TUI's does", () => {
+  const socket = viewing();
+  type("hello");
+  send();
+  const sent = title();
+  type("again");
+
+  send();
+
+  expect(sent).toBe("Prompt · planner · busy");
+  expect(note()).toBe("planner is busy");
+  expect(messages(socket)).toEqual([["planner", "hello"]]);
+  expect(screen.getByRole("tab", { name: /planner$/ }).textContent).toBe("● planner");
+});
+
+test("an accepted prompt keeps its role busy until the control plane frees the lane", () => {
+  const socket = viewing();
+  type("hello");
+  send();
+  receive(socket, { type: "command_accepted", command_id: lastId(socket) }, null);
+  const accepted = title();
+
+  receive(socket, { type: "busy_changed", lane: "planner", busy: false });
+
+  expect([accepted, title()]).toEqual(["Prompt · planner · busy", "Prompt · planner"]);
+});
+
+test("a prompt refused as busy keeps its role busy, another turn holding the lane", () => {
+  const socket = viewing();
+  type("hello");
+  send();
+
+  receive(
+    socket,
+    { type: "command_refused", command_id: lastId(socket), code: "busy", message: "Busy" },
+    null,
+  );
+
+  expect(title()).toBe("Prompt · planner · busy");
 });
 
 test("sending while the link is down keeps the text and says Not connected", () => {
@@ -351,6 +394,7 @@ test("sending while the link is down keeps the text and says Not connected", () 
 
   expect(note()).toBe("Not connected");
   expect(box().value).toBe("hello");
+  expect(title()).toBe("Prompt · planner");
 });
 
 test("sending again clears the note", () => {
@@ -444,7 +488,7 @@ test("while viewing a session read-only with no session active, enter sends noth
 
   send();
 
-  expect(box().placeholder).toBe("This session is read-only: enter to make it the active session");
+  expect(box().placeholder).toBe("Press i to talk to planner, esc to stop typing");
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(messages(socket)).toEqual([]);
 });
@@ -543,6 +587,19 @@ test("with the detail pane open, j and k move through the pane", () => {
   press("j");
 
   expect([fromPane, fromPrompt, selected()]).toEqual([["prompt"], ["conversation"], ["detail"]]);
+});
+
+test("with the detail pane open, l from the pane selects the task list, as the TUI's does", () => {
+  viewing({}, {}, call);
+  press("Enter");
+  press("Enter");
+  press("Tab");
+  press("Escape");
+
+  press("l");
+
+  expect(selected()).toEqual(["tasks"]);
+  expect(screen.queryByRole("region", { name: /^Detail/ })).not.toBeNull();
 });
 
 test("the pane's keys go with the prompt selected", () => {

@@ -1,4 +1,7 @@
-/** The conversation: a reply rendered as markdown, and a tool call updated in place. */
+/**
+ * The conversation: a reply rendered as markdown, a tool call updated in place, output whose call
+ * isn't shown starting collapsed, and a refusal nothing awaits.
+ */
 
 import { expect, test } from "@playwright/test";
 import { conversationOf, entriesOf, viewSession } from "./support/journey";
@@ -42,4 +45,12 @@ test("a reply renders as markdown, and a tool call turns from running to done in
   await expect(call).not.toContainText("◜");
   await expect(call).toHaveCount(1);
   await expect(working).not.toContainText("Read src/x.py");
+
+  plane.push({ type: "tool_call_finished", turn_id: "t1", call_id: "k9", output: TWELVE_LINES });
+  const output = entriesOf(page).filter({ hasText: "line 1 (+11 lines)" });
+  await expect(output.getByRole("button", { expanded: false })).toHaveText("▸ line 1 (+11 lines)");
+  await expect(output).not.toContainText("line 12");
+
+  plane.refuse("c-elsewhere", "No such stream");
+  await expect(entriesOf(page).last()).toHaveText("No such stream");
 });

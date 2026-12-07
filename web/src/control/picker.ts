@@ -3,7 +3,6 @@
  * what picking or removing a row does, the keys it binds, and watching the control-plane stream.
  */
 
-import type { CommandRefused } from "../protocol";
 import { type AppEvent, type AppState, listPickerRows } from "../state/app";
 import { CANCEL_CHOICE, decideRemoval } from "../view/workspaces";
 import { BatchControl } from "./batch";
@@ -17,11 +16,6 @@ import { bindMoves } from "./moves";
 export interface PickerDeps {
   readonly desk: CommandDesk;
   readonly dispatch: (event: AppEvent) => void;
-}
-
-/** The event that shows `refused`, which nothing awaited, under the picker's list. */
-export function noteRefused(refused: CommandRefused): AppEvent {
-  return { kind: "pickerNoted", note: refused.message };
 }
 
 /**

@@ -212,6 +212,42 @@ test("a tool call spins while it runs, then its same entry says what it did", ()
   expect(entries()[0]?.querySelector(".spinner")).toBeNull();
 });
 
+test("output whose call isn't shown starts collapsed, as the TUI's tool output does", () => {
+  const socket = viewing();
+  snapshot(socket);
+
+  receive(socket, {
+    type: "tool_call_finished",
+    agent_id: "agent-3",
+    turn_id: "t1",
+    call_id: "k9",
+    output: "first\nsecond\nthird",
+  });
+
+  const [output] = entries();
+  expect(within(output as HTMLElement).getByRole("button", { expanded: false }).textContent).toBe(
+    "▸ agent-3: first (+2 lines)",
+  );
+  expect(output?.textContent).not.toContain("third");
+});
+
+test("a refusal nothing awaits shows in the conversation, as the TUI's does", () => {
+  const socket = viewing();
+  snapshot(socket);
+
+  receive(
+    socket,
+    { type: "command_refused", command_id: "c99", code: "unknown", message: "No stream" },
+    null,
+    null,
+  );
+
+  const [refused] = entries();
+  expect(refused?.className).toBe("entry entry-error");
+  expect(refused?.textContent).toBe("No stream");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 test("a failed command shows its exit code in the error style", () => {
   const socket = viewing();
   snapshot(socket);

@@ -21,8 +21,11 @@ window of its own, outlined while it's selected (see
 
 It talks to the conversational role whose [tab](tabs.md) is shown, and to the planner on any other
 tab (`findSeat` in `web/src/view/prompt.ts`). Its placeholder names the role by its label
-(`Press i to talk to Planner, esc to stop typing`), and its title by name, `Prompt · <role>`,
-marked `busy` while that role's lane is busy, from the Snapshot's busy lanes and `BusyChanged`, and
+(`Press i to talk to Planner, esc to stop typing`), the session viewed read-only or not, as the
+TUI's does, and its title by name, `Prompt · <role>`,
+marked `busy` while that role's lane is busy, from the Snapshot's busy lanes and `BusyChanged`,
+and from the moment the prompt sends to it, as the TUI's is, so a second prompt can't race the
+turn (a refusal other than `busy`, `Not connected` included, frees it again), and
 `read-only` while another orbit owns the workspace's repository, until this orbit takes it over
 (see [Read-only views and orbits in the web app](read-only.md#taking-over-the-repository)):
 `Prompt · planner · busy`.
@@ -57,10 +60,3 @@ An accepted prompt shows in the conversation as your prompt, once its `MessageSe
 
 Under the box, the settings line shows the settings of the role it talks to, each part opening its
 picker (see [The web app's settings](settings.md)).
-
-## Where it differs from the TUI
-
-- While the session viewed is read-only, the placeholder says `This session is read-only: enter
-  to make it the active session`, where the TUI's names the role.
-- The prompt doesn't mark its role busy from the moment it sends, only once the control plane says
-  so.

@@ -1,4 +1,7 @@
-/** The prompt: typing and sending to the planner, cleared once accepted, kept when refused. */
+/**
+ * The prompt: typing and sending to the planner, busy from the moment it sends, cleared once
+ * accepted, kept when refused.
+ */
 
 import { expect, test } from "@playwright/test";
 import { conversationOf, viewSession } from "./support/journey";
@@ -17,9 +20,13 @@ test("enter sends the prompt, cleared once accepted and kept when refused; shift
   const sent = await plane.next("send_message");
   expect(sent.payload).toEqual({ type: "send_message", agent: "planner", text: "Add a flag" });
   await expect(box).toHaveValue("Add a flag");
+  await expect(page.getByLabel("Prompt · planner · busy")).toBeVisible();
   plane.accept(sent.command_id);
   await expect(box).toHaveValue("");
   await expect(conversationOf(page).getByText("Add a flag")).toBeVisible();
+  await expect(page.getByLabel("Prompt · planner · busy")).toBeVisible();
+  plane.push({ type: "busy_changed", lane: "planner", busy: false });
+  await expect(page.getByLabel("Prompt · planner", { exact: true })).toBeVisible();
 
   await page.keyboard.type("Add another");
   await page.keyboard.press("Enter");
@@ -28,6 +35,7 @@ test("enter sends the prompt, cleared once accepted and kept when refused; shift
 
   await expect(page.getByRole("alert")).toContainText("The planner is stopped.");
   await expect(box).toHaveValue("Add another");
+  await expect(page.getByLabel("Prompt · planner", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Shift+Enter");
   await expect(box).toHaveValue("Add another");

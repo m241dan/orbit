@@ -1,4 +1,7 @@
-/** The conversation's tabs: where a coder's message shows, switching tabs and hiding thinking. */
+/**
+ * The conversation's tabs: where a coder's message and its working line show, switching tabs and
+ * hiding thinking.
+ */
 
 import { expect, test } from "@playwright/test";
 import { conversationOf, viewSession } from "./support/journey";
@@ -17,7 +20,9 @@ test("a coder's message shows under coder, not planner, t hides thinking, shift+
     text: "Looking at the tests",
   });
   const message = conversation.getByText("Looking at the tests");
+  const working = conversation.getByRole("list", { name: "Working" });
   await expect(message).toBeVisible();
+  await expect(working).toContainText("agent-3");
 
   await conversation.getByRole("tab", { name: /coder/ }).click();
   await expect(conversation.getByRole("tab", { name: /coder/ })).toHaveAttribute(
@@ -28,6 +33,7 @@ test("a coder's message shows under coder, not planner, t hides thinking, shift+
     page.getByRole("heading", { name: "Conversation · coder — auth rework" }),
   ).toBeVisible();
   await expect(message).toBeVisible();
+  await expect(working).toContainText("agent-3");
 
   await page.keyboard.press("Alt+t");
   await expect(conversation.getByRole("tab", { name: /planner/ })).toHaveAttribute(
@@ -35,9 +41,11 @@ test("a coder's message shows under coder, not planner, t hides thinking, shift+
     "true",
   );
   await expect(message).toBeHidden();
+  await expect(working).toHaveCount(0);
 
   await conversation.getByRole("tab", { name: /All/ }).click();
   await expect(message).toBeVisible();
+  await expect(working).toContainText("agent-3");
   await page.keyboard.press("t");
   await expect(
     page.getByRole("heading", { name: "Conversation · thinking hidden — auth rework" }),

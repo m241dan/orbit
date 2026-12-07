@@ -45,7 +45,11 @@ test.each([
   ["a prompt of 15 lines", "prompt", PROMPT_LINES_SHOWN, false],
   ["a prompt of 16 lines", "prompt", PROMPT_LINES_SHOWN + 1, true],
   ["a prompt of 40 lines", "prompt", 40, true],
-  ["a tool output of 16 lines", "tool", PROMPT_LINES_SHOWN + 1, false],
+  ["a tool output of 16 lines", "tool", PROMPT_LINES_SHOWN + 1, true],
+  ["a tool output of 2 lines", "tool", 2, true],
+  ["a tool output of 1 line", "tool", 1, false],
+  ["an error of 2 lines", "error", 2, false],
+  ["an agent's message of 2 lines", "assistant", 2, false],
 ] as const)("%s starts collapsed %s", (_case, kind, lines, collapsed) => {
   expect(startsCollapsed(kind, Array(lines).fill("x").join("\n"))).toBe(collapsed);
 });

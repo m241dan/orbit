@@ -45,6 +45,8 @@ which keeps the entries by id, and to the presentation rules in `web/src/view/`.
 - Agents starting (`▶ agent-3 (coder) started`) and giving up, their progress notes, orbit's
   replies to requests not shown, notices (`📌 …`), the startup check's result, events lost when
   storage failed, and errors (`ErrorOccurred`), labelled with their agent.
+- Refusals no other part of the app shows, in the error colour, as the TUI's: those of commands
+  sent without saying where their refusal goes, such as a `Watch`, or that the app didn't send.
 - Consultations: `→ Asked architect: …`, with its place in line while it waits, then the reply's
   first three lines, or why it was interrupted.
 - The rule ending each turn (`agent-3 done · 1m12s · ↑1.2k ↓30`) and each agent's run, and where
@@ -81,7 +83,9 @@ removed leaving out unchanged ones (`✓ +3 −1`, summed over a MultiEdit, coun
 `difflib` diff counts them, in `web/src/view/diffs.ts`), a write's lines (`✓ +40`), a command's `✓`
 or exit code (`✗ exit 1`), a search's matches (`✓ 4 matches`, `✓ 1 match`, `✓ 0 matches`), and
 otherwise the output's lines. A call still running when its turn ends, or its agent exits, shows
-`⊘ no result`. Output whose call isn't shown is an entry of its own.
+`⊘ no result`. Output whose call isn't shown is an entry of its own, which starts collapsed to its
+first line when it has several, as the TUI's tool output does, being long and rarely read
+(`startsCollapsed` in `web/src/view/transcript.ts`).
 
 An agent's request to orbit and orbit's reply are one line too: `◜ agent-3 → orbit complete_task Add
 a flag` while the agent waits, then the reply's first line, clipped to 60 characters, ticked or, in
@@ -94,14 +98,15 @@ among those it lists running; the calls of agents that aren't show `⊘ no resul
 ## The working row and turn rules
 
 Below the timeline, a muted working row shows what runs right now, as the TUI's (see
-[The working row and turn rules](../tui/turn-endings.md)): a line for each agent whose turn has
-started and not yet ended, oldest turn first, such as `◜ agent-3 · Bash uv run pytest 0:12 · 3:40`,
+[The working row and turn rules](../tui/turn-endings.md)): a line for each agent under the tab
+shown, every one under All, whose turn has started and not yet ended, oldest turn first, such as `◜ agent-3 · Bash uv run pytest 0:12 · 3:40`,
 naming the planner `planner`, its latest call still running (`(+2 running)` when others run
 alongside it), how long that call has run and how long the turn has; an agent between calls shows
 just its turn's time. It shows at most three lines, then `+N more`, and takes no room while nothing
 runs. The row isn't tracked apart: `workingIn` in `web/src/state/conversation.ts` derives it from
 the conversation's running turns and tool calls, each holding when it started, so it can't drift
-from the timeline, and requests to orbit stay out of it. A Snapshot runs the agents it lists, the
+from the timeline, and requests to orbit stay out of it; `listTabWorking` keeps those whose entries
+go under the tab shown. A Snapshot runs the agents it lists, the
 planner's only while the planner's lane is busy: at the end of its transcript, those agents' open
 turns and calls keep running, so a call still open shows in the row as in the timeline, and an
 agent with no open turn there runs one timed from the Snapshot, which gives way to its next turn.
@@ -232,8 +237,5 @@ come from do (`ConversationBox` in `web/src/app/App.tsx`).
 ## Where it differs from the TUI
 
 - Links are real links, opening in a new tab, rather than `text (url)`.
-- Tool output whose call isn't shown starts expanded, where the TUI starts it collapsed.
 - The working row's latest call is cut to fit with an ellipsis by the browser, rather than clipped
-  to a count of terminal cells, and the row shows every running agent, whichever tab is shown.
-- Refused commands show where the app shows them now, under the picker's list, rather than in the
-  conversation.
+  to a count of terminal cells.

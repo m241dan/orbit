@@ -124,7 +124,7 @@ test("viewing old read-only, enter on the prompt asks to make it the active sess
 
   submit();
 
-  expect(box().placeholder).toBe("This session is read-only: enter to make it the active session");
+  expect(box().placeholder).toBe("Press i to talk to planner, esc to stop typing");
   expect(findModal()?.textContent).toContain("Not the active session");
   expect(findModal()?.textContent).toContain(
     "old is a read-only view; new is the active session, which runs work.",
