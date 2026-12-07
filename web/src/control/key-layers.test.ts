@@ -46,6 +46,7 @@ const CONTROLLERS: KeyControllers = {
   settings: { ...marker("settings"), openKeys: () => [{ key: "picker", run: () => {} }] },
   triggers: marker("triggers"),
   approvals: marker("approvals"),
+  reports: { ...marker("reports"), openKeys: () => [{ key: "shelf", run: () => {} }] },
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -69,6 +70,7 @@ test("with no picker open, the detail pane's keys come first and the app's last"
     ["run"],
     ["triggers"],
     ["settings"],
+    ["reports"],
     APP,
   ]);
 });
@@ -159,4 +161,9 @@ test("while a request held for approval is asked about, only its keys are bound,
     { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
   ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
   expect(keysIn({ ...VIEWING, confirm, held })).toEqual([["approvals"]]);
+});
+
+test("while the reports are open, only their keys are bound", () => {
+  const reports = { kind: "open", reports: [], highlighted: null, box: { kind: "list" } } as const;
+  expect(keysIn({ ...VIEWING, reports })).toEqual([["shelf"]]);
 });

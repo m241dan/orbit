@@ -20,6 +20,7 @@ import { listKeyLayers } from "../control/key-layers";
 import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
+import { ReportsControl } from "../control/report-keys";
 import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
 import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
@@ -67,6 +68,7 @@ import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
 import { MergeHoldsPanel, ReviewPanel, UsagePanel, VerificationPanel } from "../ui/Panels";
 import { Prompt } from "../ui/Prompt";
+import { ReportsList, ReportView } from "../ui/ReportsModal";
 import { SessionPicker, type SessionRow } from "../ui/SessionPicker";
 import { SettingsPicker } from "../ui/SettingsPicker";
 import { SpendingModal } from "../ui/SpendingModal";
@@ -85,6 +87,13 @@ import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
 import { listMergeHoldLines, reviewLine } from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
+import {
+  confirmDeleteReport,
+  DELETE_REPORT_YES,
+  REPORTS_TITLE,
+  reportMarkdown,
+  reportTitle,
+} from "../view/reports";
 import {
   canOpen,
   confirmDelete,
@@ -135,6 +144,7 @@ export function App({
   const [settings] = useState(() => new SettingsControl({ desk, dispatch }));
   const [triggers] = useState(() => new TriggerControl({ desk, dispatch }));
   const [approvals] = useState(() => new ApprovalControl({ desk, dispatch }));
+  const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
@@ -152,6 +162,7 @@ export function App({
     settings,
     triggers,
     approvals,
+    reports,
   };
   const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
@@ -246,6 +257,7 @@ function Live({
       )}
       <Spending state={state} spending={controllers.spending} />
       <Settings state={state} settings={controllers.settings} />
+      <Reports state={state} reports={controllers.reports} />
       {state.confirm === null ? null : (
         <Modal
           key={state.confirm.title}
@@ -318,6 +330,53 @@ function Settings({
       onPick={(index) => settings.pick(state, index)}
       onHighlight={settings.highlight}
     />
+  );
+}
+
+/**
+ * The workspace's reports open in `state`, if they are: their list, with the report shown or the
+ * confirmation asked before a delete over it, each working through `reports`.
+ */
+function Reports({
+  state,
+  reports,
+}: {
+  readonly state: AppState;
+  readonly reports: ReportsControl;
+}) {
+  const shelf = state.reports;
+  if (shelf.kind === "closed") {
+    return null;
+  }
+  const box = shelf.box;
+  return (
+    <>
+      <ReportsList
+        reports={shelf.reports}
+        highlighted={shelf.highlighted}
+        onShow={(index) => reports.show(state, index)}
+        onHighlight={reports.highlight}
+        onClose={reports.back}
+      />
+      {box.kind === "showing" ? (
+        <ReportView
+          key={box.report.id}
+          title={reportTitle(box.report)}
+          markdown={reportMarkdown(box.report)}
+          note={box.note}
+          onPane={reports.attach}
+          onCopy={() => reports.copy(state)}
+          onBack={reports.back}
+        />
+      ) : null}
+      {box.kind === "deleting" ? (
+        <Modal
+          key={box.report.id}
+          notice={confirmDeleteReport(box.report)}
+          onChoose={(choice) => reports.answer(state, choice === DELETE_REPORT_YES)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -462,8 +521,8 @@ function Window({
 }
 
 /**
- * The sidebar on the right, holding the toolbar running, stopping and firing triggers through
- * `controllers`, the task list of the session viewed in `state`, then its panels, a running step timed by `clock`.
+ * The sidebar on the right, holding the toolbar running, stopping, firing triggers and opening the
+ * reports through `controllers`, the task list of the session viewed in `state`, then its panels, a running step timed by `clock`.
  */
 function Sidebar({
   state,
@@ -474,7 +533,7 @@ function Sidebar({
   readonly clock: Clock;
   readonly controllers: Controllers;
 }) {
-  const { run, tasks, triggers } = controllers;
+  const { run, tasks, triggers, reports } = controllers;
   return (
     <aside className="sidebar" aria-label="Sidebar">
       <Toolbar
@@ -487,6 +546,9 @@ function Sidebar({
           enabled={isFiring(state)}
           onFire={(trigger) => triggers.fire(state, trigger)}
         />
+        <button type="button" className="tool" title="ctrl+k" onClick={() => reports.open(state)}>
+          {REPORTS_TITLE}
+        </button>
       </Toolbar>
       <TaskListBox state={state} tasks={tasks} />
       <PanelsBox state={state} clock={clock} spending={controllers.spending} />
@@ -752,6 +814,7 @@ interface Controllers {
   readonly settings: SettingsControl;
   readonly triggers: TriggerControl;
   readonly approvals: ApprovalControl;
+  readonly reports: ReportsControl;
 }
 
 /**

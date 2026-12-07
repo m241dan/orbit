@@ -1,0 +1,44 @@
+---
+type: concept
+title: Reports in the web app
+description: The web app's list of the workspace's saved reports, opened by ctrl+k or the toolbar's Reports button, newest first; enter shows one as markdown, y copies it through the browser's clipboard, x deletes one after a confirm, and esc steps back.
+covers:
+  - web/src/view/reports.ts
+  - web/src/state/reports.ts
+  - web/src/control/report-keys.ts
+  - web/src/ui/ReportsModal.tsx
+---
+
+# Reports in the web app
+
+The web app browses the findings agents keep as reports as the TUI does (see
+[Reports](../planning/reports.md)), with its wording (`web/src/view/reports.ts`, ported from
+`orbit.tui.view.reports`).
+
+**ctrl+k**, while a session is viewed with no picker or modal over it and you're not typing, or
+the toolbar's **Reports** button, opens the list and sends `ListReports` (see
+[Reports](../protocol/reports.md)). The page takes `ctrl+k`, so the browser's own search doesn't
+open. The list fills as `ReportsListed` comes, in the order it brings, newest first, each row the
+report's title, author and date (`Timings · experimenter · 2026-10-25`), or `No reports yet.`;
+the first report is highlighted. `j`/`k` or the arrows move the highlight, and a row clicked
+shows its report. The highlight stays on its report as the list is listed again, and moves to the
+report after it, or the one before the last, when its own is deleted (`keepReportHighlight`).
+
+- **enter** sends `ShowReport` for the highlighted report, and `ReportShown` shows it over the
+  list, titled `Report 1 · experimenter · 2026-10-25`, its title as a heading and its body
+  rendered as markdown, as messages are in [the conversation](conversation.md). `j`/`k` scroll it.
+  A report arriving while one shows is left, as the TUI leaves it.
+- **y** on a report shown copies it, its title heading and body as shown, through the browser's
+  clipboard, and the report says `Copied 3 lines`, or why the browser refused (`Couldn't copy:
+  …`), as [the detail pane](detail-pane.md) does; its **Copy** button does too.
+- **x** on the list asks `Delete the report 'Timings'? This can't be undone.`, `y` sending
+  `DeleteReport` and `n` or `esc` keeping it; the row leaves the list once the control plane
+  accepts.
+- **esc** steps back: from a report or the confirm to the list, then out of it. The report's
+  **Back** button and the list's **Close** button do the same.
+
+A refusal, such as `unknown` for a report another frontend deleted, shows in the conversation, as
+the TUI shows it in its transcript. While the reports are open, only their keys are bound (see
+[The web app's keys](keys.md)). The list, the report shown over it and the confirm are the app's
+state's `reports` (`web/src/state/reports.ts`), which `ReportsControl` in
+`web/src/control/report-keys.ts` drives.

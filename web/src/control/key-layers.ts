@@ -26,14 +26,15 @@ export interface KeyControllers {
   readonly settings: StateKeys & { openKeys(state: AppState): readonly Binding[] };
   readonly triggers: StateKeys;
   readonly approvals: StateKeys;
+  readonly reports: StateKeys & { openKeys(state: AppState): readonly Binding[] };
 }
 
 /**
  * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
  * about the link; only the modal's asking about a request held for approval while it shows, the
  * confirmation's while it shows, the "why it ended" modal's while it
- * shows, the task editor's while it's open, the breakdown of usage by role's while it shows, or
- * a settings picker's while one is open; else the open session picker's, through `controllers`,
+ * shows, the task editor's while it's open, the breakdown of usage by role's while it shows, a
+ * settings picker's while one is open, or the reports' while they're open; else the open session picker's, through `controllers`,
  * and the app's; else the open workspace picker's and the app's; else the page's.
  */
 export function listKeyLayers(
@@ -60,7 +61,7 @@ export function listKeyLayers(
  * The page's keys in `state`, no picker open, told to `dispatch`: viewing a session, the detail
  * pane's, the conversation's, the task list's and the prompt's; on a workspace, the tabs';
  * viewing a session, the breakdown's and moving between windows; then running and stopping and
- * firing triggers; and viewing a session, the settings pickers'.
+ * firing triggers; and viewing a session, the settings pickers' and opening the reports.
  */
 function listPageLayers(
   state: AppState,
@@ -81,7 +82,7 @@ function listPageLayers(
     ...(viewing ? [controllers.spending.keys(state), bindWindowKeys(state, dispatch)] : []),
     controllers.run.keys(state),
     controllers.triggers.keys(state),
-    ...(viewing ? [controllers.settings.keys(state)] : []),
+    ...(viewing ? [controllers.settings.keys(state), controllers.reports.keys(state)] : []),
   ];
 }
 
@@ -96,4 +97,5 @@ const COVER_LAYERS: Readonly<
   editor: (state, controllers) => [controllers.editor.keys(state)],
   spending: (_state, controllers) => [controllers.spending.openKeys()],
   settings: (state, controllers) => [controllers.settings.openKeys(state)],
+  reports: (state, controllers) => [controllers.reports.openKeys(state)],
 };

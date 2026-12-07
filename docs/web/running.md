@@ -34,7 +34,8 @@ The footer lists the keys as the TUI's does, `ctrl+f Release merges` only while 
 
 The toolbar's buttons send the same commands, each enabled while its key would act: Run not while
 the run works, Release hold only while merges are held, and none while a picker, modal or the task
-editor covers the page. Each button's tooltip names its key.
+editor covers the page. Each button's tooltip names its key. After the Triggers menu, a Reports button opens the workspace's
+[reports](reports.md), as `ctrl+k` does.
 
 When each action applies is decided once, in `web/src/state/running.ts`: `findBoundActions` gives
 the actions whose keys bind, and `findOfferedActions` those that act, which the toolbar enables

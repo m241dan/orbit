@@ -4,14 +4,16 @@
  * the page sends, so a journey can push events, refuse commands and drop the connection. It
  * accepts the commands that change the task list, leaving the journey to push the tasks,
  * confirms a change of settings or depth with the event the backend sends, settles a decision on a
- * consultation or a call held for approval with the event the backend sends, and renames and
- * deletes saved sessions, listing them again in a `Catalog`.
+ * consultation or a call held for approval with the event the backend sends, renames and
+ * deletes saved sessions, listing them again in a `Catalog`, and lists, shows and deletes the
+ * workspace's reports.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type {
   CommandEnvelope,
   EventEnvelope,
+  ReportShown,
   SessionSummary,
   Snapshot,
   TriggerEntry,
@@ -56,6 +58,8 @@ export interface Served {
   readonly snapshots?: Readonly<Record<string, Partial<Snapshot>>>;
   /** The latest usage limits, sent after each Snapshot as the handshake sends them. */
   readonly usage?: UsageChanged;
+  /** The workspace's reports, newest first. */
+  readonly reports?: readonly ReportShown[];
 }
 
 /** How the control plane answers a command it isn't told to hold. */
@@ -101,6 +105,9 @@ export class ControlPlane {
     delete_session: (envelope) => this.#deleted(commandOf(envelope, "delete_session")),
     decide_approval: (envelope) => this.#approved(commandOf(envelope, "decide_approval")),
     decide_tool_call: (envelope) => this.#decidedCall(commandOf(envelope, "decide_tool_call")),
+    list_reports: (envelope) => this.#listedReports(envelope),
+    show_report: (envelope) => this.#shownReport(commandOf(envelope, "show_report")),
+    delete_report: (envelope) => this.#deletedReport(commandOf(envelope, "delete_report")),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
@@ -109,10 +116,13 @@ export class ControlPlane {
   #made = 0;
   /** The workspaces served now, as renames and deletes leave them. */
   #workspaces: readonly WorkspaceEntry[];
+  /** The reports served now, newest first, as deletes leave them. */
+  #reports: readonly ReportShown[];
 
   private constructor(served: Served) {
     this.#served = served;
     this.#workspaces = served.workspaces;
+    this.#reports = served.reports ?? [];
   }
 
   /** A control plane serving `served` to `page`, answering its `/config.json` and `/ws`. */
@@ -406,6 +416,35 @@ export class ControlPlane {
     const { call, decision } = envelope.payload;
     const settled = decision === "allow" ? "allowed" : "declined";
     this.push({ type: "tool_call_decided", call, decision: settled }, whereOf(envelope));
+    this.#accepted(envelope);
+  }
+
+  /** List the reports served now, newest first, then accept the `ListReports`. */
+  #listedReports(envelope: CommandEnvelope): void {
+    const reports = this.#reports.map(({ id, title, author, time }) => ({
+      id,
+      title,
+      author,
+      time,
+    }));
+    this.push({ type: "reports_listed", reports }, whereOf(envelope));
+    this.#accepted(envelope);
+  }
+
+  /** Show the report a `ShowReport` names, then accept it; refuse it if there's no such report. */
+  #shownReport(envelope: CommandOf<"show_report">): void {
+    const report = this.#reports.find((each) => each.id === envelope.payload.id);
+    if (report === undefined) {
+      this.refuse(envelope.command_id, `No report ${envelope.payload.id}.`, "unknown");
+      return;
+    }
+    this.push(report, whereOf(envelope));
+    this.#accepted(envelope);
+  }
+
+  /** Delete the report a `DeleteReport` names, then accept it. */
+  #deletedReport(envelope: CommandOf<"delete_report">): void {
+    this.#reports = this.#reports.filter((each) => each.id !== envelope.payload.id);
     this.#accepted(envelope);
   }
 

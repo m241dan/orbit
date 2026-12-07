@@ -36,6 +36,9 @@
 - [Approvals in the web app](approvals.md): the modal asking about consultations past their
   asker's hourly limit and agents' tool calls held for approval, its `a`/`h`/`d` keys and buttons,
   the queue, and closing on another frontend's decision, an expiry or a withdrawal.
+- [Reports in the web app](reports.md): the workspace's saved reports, opened by `ctrl+k` or the
+  toolbar's Reports button, newest first, shown as markdown with `enter`, copied with `y`, deleted
+  with `x` after a confirm, and `esc` stepping back.
 - [The web app's keys](keys.md): the keys bound so far, moving between windows with
   `h`/`j`/`k`/`l`, the footer listing the keys in force, and the `alt` keys in place of those
   browsers keep.

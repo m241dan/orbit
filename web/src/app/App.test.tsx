@@ -924,6 +924,7 @@ test("starting a session from the name box brings back the full list of keys", (
     "ctrl+l Tools",
     "ctrl+y Effort",
     "ctrl+e Depth",
+    "ctrl+k Reports",
     "alt+w Workspaces",
     "ctrl+p Sessions",
     "ctrl+b Sidebar",

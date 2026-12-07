@@ -135,6 +135,20 @@ import {
 } from "./place";
 import { acceptPrompt, NO_PROMPT, type PromptState, stepAnswering } from "./prompt";
 import {
+  askDeleteReport,
+  dropReport,
+  highlightReports,
+  listReports,
+  moveReports,
+  noteReport,
+  openReports,
+  REPORTS_CLOSED,
+  type Reports,
+  showReport,
+  showReportsList,
+  stepBackReports,
+} from "./reports";
+import {
   findMenu,
   findRoleSettings,
   highlightSettings,
@@ -331,6 +345,8 @@ export interface AppState {
   readonly depth: ReportedDepth;
   /** The settings picker open, if one is. */
   readonly settingsPicker: SettingsPicker;
+  /** The workspace's reports, while the user browses them. */
+  readonly reports: Reports;
   readonly picker: Picker;
   readonly sessions: SessionsPicker;
   /** How the link stands; `null` until it's first reported. */
@@ -470,6 +486,22 @@ export type AppEvent =
   | { readonly kind: "settingsClosed" }
   /** A command the user sent was refused, as `message` says, which the conversation shows. */
   | { readonly kind: "refusalShown"; readonly message: string }
+  /** The user asked for the workspace's reports. */
+  | { readonly kind: "reportsOpened" }
+  /** The user moved the reports' highlight by `by` rows. */
+  | { readonly kind: "reportsMoved"; readonly by: number }
+  /** The user put the reports' highlight on row `index`, focusing it. */
+  | { readonly kind: "reportsHighlighted"; readonly index: number }
+  /** The user went back: to the list of reports from over it, else out of it. */
+  | { readonly kind: "reportsBack" }
+  /** The user asked to delete the report highlighted, which asks first. */
+  | { readonly kind: "reportDeleteAsked" }
+  /** The user answered whether to delete a report. */
+  | { readonly kind: "reportDeleteAnswered" }
+  /** The report `id` was deleted. */
+  | { readonly kind: "reportDeleted"; readonly id: number }
+  /** The report shown says `note`, such as that it was copied. */
+  | { readonly kind: "reportNoted"; readonly note: string }
   /** The user asked to name a new session. */
   | { readonly kind: "namingStarted" }
   /** The user asked to rename the session `session`, now called `name`. */
@@ -531,6 +563,7 @@ export const INITIAL_STATE: AppState = {
   modelIds: {},
   depth: NO_DEPTH,
   settingsPicker: SETTINGS_CLOSED,
+  reports: REPORTS_CLOSED,
   picker: CLOSED,
   sessions: SESSIONS_CLOSED,
   link: null,
@@ -614,6 +647,11 @@ const RECEIVERS: Receivers = {
   snapshot: (state, snapshot, envelope, at) =>
     viewing(state, snapshot, envelope.workspace ?? null, at),
   history_page: (state, page, _envelope, at) => showPage(state, page, at),
+  reports_listed: (state, { reports }) => ({
+    ...state,
+    reports: listReports(state.reports, reports),
+  }),
+  report_shown: (state, report) => ({ ...state, reports: showReport(state.reports, report) }),
 };
 
 /** `state` asking about `request` too, if `envelope` is of the session it views. */
@@ -721,9 +759,17 @@ export function isPicking(state: AppState): boolean {
  * What covers the whole page, the keys under it giving way: `link` off the live page or while a
  * modal asks about the link, else the modal asking about a request held for approval, the
  * confirmation, the "why it ended" modal, the task editor, the
- * breakdown of usage by role, or a settings picker.
+ * breakdown of usage by role, a settings picker, or the workspace's reports.
  */
-export type Cover = "link" | "approval" | "confirm" | "why" | "editor" | "spending" | "settings";
+export type Cover =
+  | "link"
+  | "approval"
+  | "confirm"
+  | "why"
+  | "editor"
+  | "spending"
+  | "settings"
+  | "reports";
 
 /** Each cover and whether it covers the page in a state, the first that does winning. */
 const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
@@ -734,6 +780,7 @@ const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["editor", (state) => state.editor !== null],
   ["spending", (state) => state.spending === "open"],
   ["settings", (state) => state.settingsPicker.kind === "open"],
+  ["reports", (state) => state.reports.kind === "open"],
 ];
 
 /** What covers the page in `state`, the first of `COVERS` that does; none while nothing does. */
@@ -1737,6 +1784,17 @@ const HANDLERS: Handlers = {
     ...state,
     conversation: showRefusal(state.conversation, message),
   }),
+  reportsOpened: (state) => ({ ...state, reports: openReports(state.reports) }),
+  reportsMoved: (state, { by }) => ({ ...state, reports: moveReports(state.reports, by) }),
+  reportsHighlighted: (state, { index }) => ({
+    ...state,
+    reports: highlightReports(state.reports, index),
+  }),
+  reportsBack: (state) => ({ ...state, reports: stepBackReports(state.reports) }),
+  reportDeleteAsked: (state) => ({ ...state, reports: askDeleteReport(state.reports) }),
+  reportDeleteAnswered: (state) => ({ ...state, reports: showReportsList(state.reports) }),
+  reportDeleted: (state, { id }) => ({ ...state, reports: dropReport(state.reports, id) }),
+  reportNoted: (state, { note }) => ({ ...state, reports: noteReport(state.reports, note) }),
   namingStarted: (state) => startNaming(state),
   renameStarted: (state, { session, name }) =>
     showSessionsBox(state, { kind: "renaming", session, text: name }),

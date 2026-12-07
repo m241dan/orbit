@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, the approval modal's a/h/d, its pickers' (renaming and deleting sessions included), the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, the approval modal's a/h/d, ctrl+k and the reports' keys, its pickers' (renaming and deleting sessions included), the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -18,6 +18,7 @@ covers:
   - web/src/control/spending-keys.ts
   - web/src/control/settings-keys.ts
   - web/src/control/approval-keys.ts
+  - web/src/control/report-keys.ts
   - web/src/view/windows.ts
   - web/src/view/footer.ts
   - web/src/ui/KeyFooter.tsx
@@ -48,6 +49,16 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `ctrl+l` | viewing a session, no picker open, even while typing | Pick the workspace level new tasks start with, keeping their web access, kept with that role |
 | `ctrl+y` | viewing a session, no picker open, not while typing | Pick that role's effort; while typing, it's left to the prompt |
 | `ctrl+e` | viewing a session, no picker open, not while typing | Pick the planner's depth, on any tab; while typing, it's left to the prompt |
+| `ctrl+k` | viewing a session, no picker open, not while typing | Open the workspace's [reports](reports.md), newest first |
+| `j`, `down` / `k`, `up` | reports | Move the highlight down or up |
+| `enter` | reports | Show the highlighted report |
+| `x` | reports | Delete the highlighted report, after you confirm |
+| `esc` | reports | Close them |
+| `j` / `k` | a report shown | Scroll it |
+| `y` | a report shown | Copy it to the clipboard |
+| `esc` | a report shown | Go back to the list |
+| `y` | reports' delete confirmation | Delete the report |
+| `n`, `esc` | reports' delete confirmation | Cancel |
 | `j`, `down` / `k`, `up` | a settings picker | Move the highlight down or up |
 | `enter` | a settings picker | Pick the highlighted option |
 | `esc` | a settings picker | Close it, picking nothing |
@@ -117,8 +128,8 @@ The modals about the link take `enter` and `esc` themselves (see
 [Connecting the web app](connection.md)), and while one shows, no other key is bound. While the [approval modal](approvals.md) shows, only its own keys are bound, over a
 confirm or any other modal, and `esc` doesn't answer it. While the modal saying why a task ended
 shows, only its own keys are, and so while a confirm
-shows (see [The confirms](running.md#the-confirms)), while the usage breakdown by role shows, and
-while a settings picker is open.
+shows (see [The confirms](running.md#the-confirms)), while the usage breakdown by role shows,
+while a settings picker is open, and while the reports are open.
 
 While the task editor is open, only its keys are bound; `tab`, the arrows and `enter` work
 through the browser's own focus and radio buttons, and the editor's own handler (see
@@ -167,11 +178,11 @@ Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/k
 off the live page or while a modal asks about the link; while the approval modal shows, only its
 keys; with the session picker open, only its keys, then the app's; while a confirm shows, only its
 keys; while the modal saying why a task ended shows, only its keys, while the
-task editor is open, only its keys, while the usage breakdown shows, only its keys, and while a settings picker is open, only its keys; with the workspace picker open, only its keys, then the app's;
+task editor is open, only its keys, while the usage breakdown shows, only its keys, while a settings picker is open, only its keys, and while the reports are open, only theirs; with the workspace picker open, only its keys, then the app's;
 otherwise, viewing a session, the detail pane's, the conversation's, the task list's and the
 prompt's, then, on a workspace, the tabs', then, viewing a session, `u` and moving between
 windows, then running and stopping and firing triggers, then, viewing a session, the settings
-pickers', then the app's. Only
+pickers' and `ctrl+k`, then the app's. Only
 `listKeyLayers` decides that a picker or the place shuts a layer out; each controller checks only
 its own condition, such as its window being selected. The pickers, lists and panes moving with
 `j`/`k` take their moves from `bindMoves` in `web/src/control/moves.ts`, with `down`/`up` beside

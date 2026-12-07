@@ -721,6 +721,18 @@ button:focus {
   align-items: baseline;
 }
 
+/* A report shown, wider than the why modal, its markdown scrolling within it. */
+.report {
+  width: min(90ch, 90vw);
+}
+
+.report-body {
+  min-height: 0;
+  overflow-y: auto;
+  line-height: 1.4;
+  margin-bottom: 1rem;
+}
+
 /* The list's trailing row, to add a task, dim and italic as the TUI's. */
 .new-task button {
   width: 100%;

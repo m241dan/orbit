@@ -1,0 +1,70 @@
+/** The reports' controller, apart from the app: what each key does where it can't do anything. */
+
+import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
+import { openReports, REPORTS_CLOSED } from "../state/reports";
+import type { Command } from "./desk";
+import { ReportsControl } from "./report-keys";
+
+/** A controller recording what it dispatches and sends, copying to a clipboard that never settles. */
+function control(): { reports: ReportsControl; events: AppEvent[]; sent: Command[] } {
+  const events: AppEvent[] = [];
+  const sent: Command[] = [];
+  const reports = new ReportsControl({
+    dispatch: (event) => events.push(event),
+    desk: {
+      send: (command) => {
+        sent.push(command);
+        return true;
+      },
+    },
+    clipboard: { writeText: () => new Promise(() => {}) },
+  });
+  return { reports, events, sent };
+}
+
+const EMPTY: AppState = { ...INITIAL_STATE, reports: openReports(REPORTS_CLOSED) };
+
+test("ctrl+k opens the reports, asking for them, but not while typing", () => {
+  const { reports, events, sent } = control();
+  const [binding] = reports.keys(INITIAL_STATE);
+
+  binding?.run();
+
+  expect(binding).toMatchObject({ key: "ctrl+k", description: "Reports" });
+  expect(binding?.whileTyping).toBeUndefined();
+  expect(events).toEqual([{ kind: "reportsOpened" }]);
+  expect(sent).toEqual([{ type: "list_reports" }]);
+});
+
+test("opening the reports open asks nothing more", () => {
+  const { reports, events, sent } = control();
+  reports.open(EMPTY);
+  expect([events, sent]).toEqual([[], []]);
+});
+
+test("closed, the reports bind no keys, show nothing, copy nothing and delete nothing", () => {
+  const { reports, events, sent } = control();
+
+  reports.show(INITIAL_STATE, 0);
+  reports.copy(INITIAL_STATE);
+  reports.answer(INITIAL_STATE, true);
+
+  expect(reports.openKeys(INITIAL_STATE)).toEqual([]);
+  expect(events).toEqual([{ kind: "reportDeleteAnswered" }]);
+  expect(sent).toEqual([]);
+});
+
+test("an empty list binds only moving and esc, and shows no row", () => {
+  const { reports, sent } = control();
+
+  reports.show(EMPTY, 0);
+
+  expect(reports.openKeys(EMPTY).map(({ key }) => key)).toEqual(["j", "down", "k", "up", "esc"]);
+  expect(sent).toEqual([]);
+});
+
+test("answering yes with no confirmation asked deletes nothing", () => {
+  const { reports, sent } = control();
+  reports.answer(EMPTY, true);
+  expect(sent).toEqual([]);
+});
