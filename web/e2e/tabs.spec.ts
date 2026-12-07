@@ -3,8 +3,8 @@
 import { expect, test } from "@playwright/test";
 import { conversationOf, viewSession } from "./support/journey";
 
-test("a coder's message shows under coder, not planner, and t hides thinking", {
-  tag: ["@key:enter", "@key:alt+t", "@key:t"],
+test("a coder's message shows under coder, not planner, t hides thinking, shift+tab goes back", {
+  tag: ["@key:enter", "@key:alt+t", "@key:t", "@key:shift+tab"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
   const conversation = conversationOf(page);
@@ -45,4 +45,16 @@ test("a coder's message shows under coder, not planner, and t hides thinking", {
   await expect(message).toBeHidden();
   await page.keyboard.press("t");
   await expect(message).toBeVisible();
+
+  // The All tab clicked has focus; shift+tab wraps round to the last tab, leaving focus there.
+  const tabs = conversation.getByRole("tab");
+  const focused = () => page.evaluate(() => document.activeElement?.textContent ?? "");
+  const focusedBefore = await focused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+  await expect(conversation.getByRole("tab", { name: /All/ })).toHaveAttribute(
+    "aria-selected",
+    "false",
+  );
+  expect(await focused()).toBe(focusedBefore);
 });

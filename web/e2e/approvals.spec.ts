@@ -3,8 +3,8 @@
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
-test("a held call is allowed by a, then a consultation another frontend decides closes", {
-  tag: ["@key:enter", "@key:a"],
+test("a held call is allowed by a, a consultation another frontend decides closes, d denies one", {
+  tag: ["@key:enter", "@key:a", "@key:d"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
 
@@ -44,4 +44,21 @@ test("a held call is allowed by a, then a consultation another frontend decides 
   plane.push({ type: "approval_decided", consultation: 1, decision: "allow" });
   await expect(consultation).toBeHidden();
   expect(plane.sent("decide_approval")).toEqual([]);
+
+  plane.push({
+    type: "approval_requested",
+    consultation: 2,
+    asker: "planner",
+    consultant: "experimenter",
+    title: "Check Y",
+    asked: 7,
+  });
+  await expect(consultation).toContainText("It has asked 7 times this hour.");
+  await page.keyboard.press("d");
+  expect((await plane.next("decide_approval")).payload).toEqual({
+    type: "decide_approval",
+    consultation: 2,
+    decision: "deny",
+  });
+  await expect(consultation).toBeHidden();
 });

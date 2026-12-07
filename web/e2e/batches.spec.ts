@@ -30,8 +30,8 @@ const SWEEP: BatchSummary = {
   ],
 };
 
-test("a batch opens from the picker, stops, resumes, opens a repository's session and toasts as it finishes", {
-  tag: ["@key:j", "@key:enter", "@key:s"],
+test("a batch opens from the picker, stops, stops now, resumes, opens a repository's session and toasts as it finishes", {
+  tag: ["@key:j", "@key:enter", "@key:s", "@key:S", "@key:n", "@key:y"],
 }, async ({ page }) => {
   const served = servedWith();
   const plane = await openApp(page, {
@@ -62,6 +62,23 @@ test("a batch opens from the picker, stops, resumes, opens a repository's sessio
     type: "stop_batch",
     name: "bug-sweep",
     mode: "finish",
+  });
+  await expect(batch.getByText(/^Batch bug-sweep · stopped/)).toBeVisible();
+
+  await page.keyboard.press("Shift+S");
+  const question = page.getByRole("alertdialog", { name: "Stop the batch now" });
+  await expect(question).toContainText("Cancel the running work in 1 repository?");
+  await page.keyboard.press("n");
+  await expect(question).toBeHidden();
+  expect(plane.sent("stop_batch")).toHaveLength(1);
+  await page.keyboard.press("Shift+S");
+  await expect(question).toBeVisible();
+  await page.keyboard.press("y");
+  await expect(question).toBeHidden();
+  expect((await plane.next("stop_batch", 1)).payload).toEqual({
+    type: "stop_batch",
+    name: "bug-sweep",
+    mode: "now",
   });
   await expect(batch.getByText(/^Batch bug-sweep · stopped/)).toBeVisible();
 

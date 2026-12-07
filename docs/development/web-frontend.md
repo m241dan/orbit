@@ -218,31 +218,38 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 
 - `picking`: pick a workspace and its session, by keys and by clicks;
 - `conversation`: render a reply as markdown and a tool call finishing in place;
-- `tabs`: show a coder's message under its tab and hide thinking;
-- `detail`: open the detail pane on a tool call and copy from it;
-- `prompt`: send a prompt, cleared once accepted, kept when refused;
+- `tabs`: show a coder's message under its tab, hide thinking, and go back a tab with
+  `shift+tab`, focus left where it was;
+- `detail`: open the detail pane on a tool call and copy from it, and scroll it with `J`/`K`
+  from the conversation;
+- `prompt`: send a prompt, cleared once accepted, kept when refused, `shift+enter` doing nothing;
 - `reconnecting`: reconnect from the last `seq`, and stop on a refused token;
-- `windows`: reopen the pickers by key, leaving `ctrl+w` and `ctrl+t` to the browser;
+- `windows`: reopen the pickers by key, leaving `ctrl+w`, `ctrl+t` and `ctrl+c` to the browser,
+  and move among the sidebar's windows and back to the prompt with `h`/`j`/`k`/`l`;
 - `tasks`: move through the task list, read why a task failed, and hide the sidebar with
-  `ctrl+b`, which the browser is kept from acting on;
+  `ctrl+b`, which the browser is kept from acting on, and narrow the list by lane with `L`;
 - `editing`: add a task with the keyboard, edit it by double-click, accept and remove it;
 - `agents`: reach the agents pane and cancel an agent's work;
 - `panels`: follow the verification steps, scroll a long failing output, and show a merge hold
   until it lifts;
 - `usage`: read the usage and its breakdown by role, and see the run pause;
-- `running`: run, stop and reset the planner without the browser acting on the keys;
+- `running`: run, stop the run and the turn, reset the planner after cancelling once, and
+  release a merge hold, without the browser acting on the keys;
 - `triggers`: fire triggers by key and from the Triggers menu;
 - `settings`: pick a model, tools, effort and depth by key and by click, with `ctrl+l` and
   `ctrl+o` the app's;
 - `sessions`: rename and delete sessions in the session picker;
-- `approvals`: allow a held call, and see another frontend's decision close a consultation;
+- `approvals`: allow a held call, see another frontend's decision close a consultation, and deny
+  one;
 - `reports`: list, show, copy and delete reports;
 - `storage`: retry a storage halt, be refused, close it and see it lift;
 - `read-only`: view a session read-only, make it the active one from the prompt, then take over
   the freed repository;
-- `adding`: browse into a directory and add it, and add a URL whose clone becomes its workspace;
+- `adding`: browse into a directory, show its hidden ones, go up and back, add it, and add a URL
+  whose clone becomes its workspace;
 - `removing`: remove a workspace keeping its sessions, and see a purge refused;
-- `batches`: open a batch, stop and resume it, open a repository's session and see its toast;
+- `batches`: open a batch, stop it, stop it now after answering no once, resume it, open a
+  repository's session and see its toast;
 - `starting`: start a batch from a batch file and its list, and see a relative entry refused.
 
 Each later task brings journeys for what it builds.
@@ -260,7 +267,9 @@ aren't tagged. `npx playwright test --grep @key:ctrl+k` runs the journeys pressi
 `web/e2e/**/*.spec.ts`, and fails naming each key of the table no journey is tagged with, but
 those in `UNJOURNEYED_KEYS` (`e2e/support/unjourneyed.ts`), the keys no journey presses yet; it
 fails too on a tag or an allowlisted key the table doesn't have, and on an allowlisted key a
-journey is tagged with, so the list only shrinks as journeys are written for its keys.
+journey is tagged with, so the list only shrinks as journeys are written for its keys. Every key
+of the table has a journey now and the list is empty, so a key added to the table fails until a
+journey presses it.
 
 ### Running them
 

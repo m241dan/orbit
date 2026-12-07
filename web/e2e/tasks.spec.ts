@@ -61,3 +61,31 @@ test("l selects the task list, enter and j reach a failed task, f says why, ctrl
   expect(await page.evaluate(() => window.sidebarKeys)).toEqual([true]);
   expect(await page.evaluate(() => document.hasFocus())).toBe(true);
 });
+
+test("L narrows the active task list to each lane in turn, then shows every task again", {
+  tag: ["@key:enter", "@key:l", "@key:L"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      { id: "7", status: "completed", task: { prompt: "Add a flag" } },
+      { id: "8", status: "pending", task: { prompt: "Plan the rename", role: "planner" } },
+      { id: "9", status: "pending", task: { prompt: "Fix the parser" } },
+    ],
+  });
+  const rows = page.getByRole("region", { name: /^Task list/ }).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+
+  await page.keyboard.press("l");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+L");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Plan the rename");
+  await page.keyboard.press("Shift+L");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Add a flag");
+  await expect(rows.nth(1)).toContainText("Fix the parser");
+  await page.keyboard.press("Shift+L");
+  await expect(rows).toHaveCount(3);
+});

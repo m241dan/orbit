@@ -25,8 +25,8 @@ const PROJECTS: DirectoryListing = {
 
 const URL = "https://github.com/x/y";
 
-test("the explorer browses into a directory and adds it, and a URL's clone row turns into its workspace", {
-  tag: ["@key:enter", "@key:alt+w", "@key:j", "@key:a", "@key:esc", "@key:/"],
+test("the explorer browses into a directory and back, shows hidden ones, adds it, and a URL's clone row turns into its workspace", {
+  tag: ["@key:enter", "@key:alt+w", "@key:j", "@key:a", "@key:esc", "@key:/", "@key:.", "@key:h"],
 }, async ({ page }) => {
   const plane = await viewServed(page, {
     ...servedWith(),
@@ -52,6 +52,17 @@ test("the explorer browses into a directory and adds it, and a URL's clone row t
   await expect(explorer.getByRole("heading", { name: "/srv/projects" })).toBeVisible();
   expect((await plane.next("list_directory", 1)).payload.path).toBe("/srv/projects");
   await expect(explorer.getByRole("listitem")).toHaveCount(1);
+  await expect(explorer.getByRole("listitem").first()).toContainText("⎇ app");
+  await page.keyboard.press(".");
+  await expect(explorer.getByRole("listitem")).toHaveCount(2);
+  await expect(explorer.getByRole("listitem").last()).toContainText(".scratch");
+  await page.keyboard.press(".");
+  await expect(explorer.getByRole("listitem")).toHaveCount(1);
+
+  await page.keyboard.press("h");
+  await expect(explorer.getByRole("heading", { name: "/srv", exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(explorer.getByRole("heading", { name: "/srv/projects" })).toBeVisible();
   await expect(explorer.getByRole("listitem").first()).toContainText("⎇ app");
   await page.keyboard.press("a");
 

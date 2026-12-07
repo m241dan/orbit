@@ -3,8 +3,8 @@
 import { expect, test } from "@playwright/test";
 import { conversationOf, viewSession } from "./support/journey";
 
-test("enter sends the prompt, which clears once accepted and stays when refused", {
-  tag: ["@key:enter", "@key:i"],
+test("enter sends the prompt, cleared once accepted and kept when refused; shift+enter does nothing", {
+  tag: ["@key:enter", "@key:i", "@key:shift+enter"],
 }, async ({ page }) => {
   const plane = await viewSession(page);
   plane.hold("send_message");
@@ -28,4 +28,9 @@ test("enter sends the prompt, which clears once accepted and stays when refused"
 
   await expect(page.getByRole("alert")).toContainText("The planner is stopped.");
   await expect(box).toHaveValue("Add another");
+
+  await page.keyboard.press("Shift+Enter");
+  await expect(box).toHaveValue("Add another");
+  await expect(box).toBeFocused();
+  expect(plane.sent("send_message")).toHaveLength(2);
 });

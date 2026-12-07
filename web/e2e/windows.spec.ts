@@ -17,8 +17,8 @@ declare global {
   }
 }
 
-test("alt+w and ctrl+p reopen the pickers, and ctrl+w and ctrl+t are left to the browser", {
-  tag: ["@key:enter", "@key:alt+w", "@key:esc", "@key:ctrl+p"],
+test("alt+w and ctrl+p reopen the pickers, and ctrl+w, ctrl+t and ctrl+c are left to the browser", {
+  tag: ["@key:enter", "@key:alt+w", "@key:esc", "@key:ctrl+p", "@key:ctrl+c"],
 }, async ({ page }) => {
   await viewSession(page);
 
@@ -45,16 +45,19 @@ test("alt+w and ctrl+p reopen the pickers, and ctrl+w and ctrl+t are left to the
     );
   await page.keyboard.press("Control+w");
   await page.keyboard.press("Control+t");
+  await page.keyboard.press("Control+c");
 
   await expect.poll(heldWithCtrl).toEqual([
     { key: "w", ctrl: true, taken: false },
     { key: "t", ctrl: true, taken: false },
+    { key: "c", ctrl: true, taken: false },
   ]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Conversation — auth rework" })).toBeVisible();
 });
 
-test("from the prompt l selects the verification steps, j the agents pane, and k goes back", {
-  tag: ["@key:enter", "@key:j", "@key:l", "@key:k"],
+test("from the prompt l selects the verification steps, j the agents pane, k goes back, h the prompt", {
+  tag: ["@key:enter", "@key:j", "@key:l", "@key:k", "@key:h"],
 }, async ({ page }) => {
   await viewSession(page);
   const prompt = page.locator("section.prompt");
@@ -72,4 +75,7 @@ test("from the prompt l selects the verification steps, j the agents pane, and k
   await page.keyboard.press("k");
   await expect(steps).toHaveClass(/selected/);
   await expect(agents).not.toHaveClass(/selected/);
+  await page.keyboard.press("h");
+  await expect(prompt).toHaveClass(/selected/);
+  await expect(steps).not.toHaveClass(/selected/);
 });
