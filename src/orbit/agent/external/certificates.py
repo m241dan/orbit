@@ -450,8 +450,9 @@ class CertsDir:
     def _read_server(self, missing: str) -> x509.Certificate:
         """The server certificate in ``certs``.
 
-        Raises :class:`CertificateError` with ``missing``, given the certificate's ``path``, if
-        there's none, or if it can't be read or isn't a certificate in PEM.
+        Raises :class:`CertificateError` with ``missing``, formatted with the certificate's
+        ``path``, if there's none, and as :func:`read_certificate` does if it can't be read or
+        isn't a certificate in PEM.
         """
         if not self.server.exists():
             raise CertificateError(missing.format(path=self.server))

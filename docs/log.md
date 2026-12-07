@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- [Certificates](serving/certificates.md): `CertsDir._read_server`'s doc ties its `missing` message to a missing server certificate only, and says one that can't be read or isn't in PEM raises as `read_certificate` does; behaviour is unchanged.
 - [Certificates](serving/certificates.md): `CertsDir.server_name` is `CertsDir.read_server_name`, and it and `CertsDir.read_server_names` read the server certificate through one helper, `_read_server`; their messages and behaviour are unchanged.
 - [Certificates](serving/certificates.md): `server_names` and `LOCAL_NAMES`, which names a server certificate holds, live in `orbit.agent.domain.certificate_names` beside `merge_names`, where they lived in `orbit.agent.external.certificates`; behaviour is unchanged.
 - [The web app's code](development/web-frontend.md#tagging-a-journey-with-its-keys): `web/src/keys-journeys.test.ts` has no allowlist: `UNJOURNEYED_KEYS` and `web/e2e/support/unjourneyed.ts` are gone, and it fails naming each key of [the web app's keys](web/keys.md) no journey is tagged with, and each tag the table lacks.
