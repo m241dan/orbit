@@ -2,8 +2,15 @@
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { readChosen } from "../view/batchStart";
 import { App } from "./App";
 import { startLink } from "./connect";
+
+// The chosen files' reading as it is, wrapped in a spy so tests can count how often they're read.
+vi.mock("../view/batchStart", async (importActual) => {
+  const actual = await importActual<typeof import("../view/batchStart")>();
+  return { ...actual, readChosen: vi.fn(actual.readChosen) };
+});
 
 type Socket = () => FakeSocket;
 
@@ -279,4 +286,17 @@ test("a change without files chooses nothing", () => {
   expect(findSaid()).toBe(
     "Choose the batch file and the repository list it names, together, or drop them here.",
   );
+});
+
+test("an unrelated event keeps the chosen files as read, while choosing more reads them again", async () => {
+  const socket = opened();
+  await choose({ "sweep.toml": BATCH });
+  vi.mocked(readChosen).mockClear();
+
+  receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces: [MINE] });
+
+  expect(readChosen).not.toHaveBeenCalled();
+  await choose({ "repos.txt": "/srv/app\n" });
+  expect(readChosen).toHaveBeenCalledTimes(1);
+  expect(findSaid()).toBe("Batch bug-sweep: 1 repository, 1 stage.");
 });

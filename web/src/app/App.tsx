@@ -102,7 +102,7 @@ import {
   DELETE_BATCH_YES,
   STOP_NOW_YES,
 } from "../view/batches";
-import { readChosen } from "../view/batchStart";
+import { type ChosenFile, readChosen } from "../view/batchStart";
 import { noticeConfirm } from "../view/confirm";
 import { detailBody, detailTitle } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
@@ -356,9 +356,35 @@ function BatchStart({
     return null;
   }
   return (
-    <BatchStartDialog
-      chosen={readChosen(picker.starting.chosen)}
+    <OpenBatchStart
+      state={state}
+      starting={starting}
+      chosen={picker.starting.chosen}
       note={picker.starting.note}
+    />
+  );
+}
+
+/**
+ * The open dialog starting a batch from `chosen`, saying `note`, the files read once per choice
+ * rather than on every render, choosing, starting and going back through `starting`.
+ */
+function OpenBatchStart({
+  state,
+  starting,
+  chosen,
+  note,
+}: {
+  readonly state: AppState;
+  readonly starting: BatchStarting;
+  readonly chosen: readonly ChosenFile[];
+  readonly note: string | null;
+}) {
+  const read = useMemo(() => readChosen(chosen), [chosen]);
+  return (
+    <BatchStartDialog
+      chosen={read}
+      note={note}
       actions={{
         onChoose: (files) => void starting.choose(files),
         onStart: () => starting.start(state),
