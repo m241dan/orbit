@@ -76,22 +76,35 @@ async def test_the_tree_holds_work_while_it_has_changes_or_commits_the_base_lack
 ) -> None:
     tree = GitCoderTree(str(repo))
     path = Path(await tree.prepare(keep=False))
-    assert not await tree.holds_work()
+    assert not await tree.holds_work(())
 
     (path / "b.txt").write_text("two\n")
-    assert await tree.holds_work()
+    assert await tree.holds_work(())
     await tree.commit("Add b")
-    assert await tree.holds_work()
+    assert await tree.holds_work(())
 
     await tree.integrate()
-    assert not await tree.holds_work()
+    assert not await tree.holds_work(())
 
 
 async def test_a_tree_behind_a_base_that_moved_on_holds_no_work(repo: Path) -> None:
     tree = GitCoderTree(str(repo))
     await tree.prepare(keep=False)
     commit_file(repo, "c.txt", "three\n", "user's commit")
-    assert not await tree.holds_work()
+    assert not await tree.holds_work(())
+
+
+async def test_waiting_commits_rebased_onto_a_moved_base_are_no_work_of_the_tree(
+    repo: Path,
+) -> None:
+    tree = GitCoderTree(str(repo))
+    path = Path(await tree.prepare(keep=False))
+    (path / "b.txt").write_text("two\n")
+    await tree.commit("Add b")
+    commit_file(repo, "c.txt", "three\n", "user's commit")
+    await tree.prepare(keep=False)  # Catching up rebases the waiting commit.
+    assert not await tree.holds_work({"Add b"})
+    assert await tree.holds_work(())
 
 
 async def test_commit_records_the_work_or_reports_there_was_none(repo: Path) -> None:
@@ -562,7 +575,7 @@ async def test_holds_work_raises_when_git_cant_tell_an_ancestor(
     await tree.prepare(keep=False)
     failing_merge_base(monkeypatch)
     with pytest.raises(TreeFailed, match="git merge-base failed: fatal: bad object deadbeef"):
-        await tree.holds_work()
+        await tree.holds_work(())
 
 
 def warning_git(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -581,7 +594,7 @@ async def test_a_git_warning_doesnt_change_what_the_tree_reads(
     tree = GitCoderTree(str(repo))
     path = Path(await tree.prepare(keep=False))
     warning_git(monkeypatch)
-    assert not await tree.holds_work()  # Clean, so not dirty despite the warning.
+    assert not await tree.holds_work(())  # Clean, so not dirty despite the warning.
     (path / "a.txt").write_text("orbit\n")
     await tree.commit("Orbit edits a")
     (repo / "a.txt").write_text("in the way\n")

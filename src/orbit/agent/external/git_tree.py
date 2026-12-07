@@ -22,6 +22,7 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.coder_tree import (
     MergeStep,
     catch_up_plan,
+    has_unwaited_commit,
     merge_plan,
     stale_snapshots_note,
     stashed_note,
@@ -172,11 +173,14 @@ class GitCoderTree:
         step = merge_plan(self._base is not None, coder_in_base, base_in_coder)
         return await self._merge(step, base, coder)
 
-    async def holds_work(self) -> bool:
+    async def holds_work(self, waiting: Collection[str]) -> bool:
         path = await self._coder()
         if await self._dirty(path):
             return True
-        return not await self._is_ancestor("HEAD", await self.base_commit(), path)
+        base = await self.base_commit()
+        if await self._is_ancestor("HEAD", base, path):
+            return False
+        return has_unwaited_commit(await self.list_commits(base, await self.head()), waiting)
 
     async def head(self) -> str:
         return await self._git(await self._coder(), "rev-parse", "HEAD")

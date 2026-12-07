@@ -388,8 +388,10 @@ class CoderTree(Protocol):
         """Merge the tree's commits into the base branch, fast-forward only."""
         ...
 
-    async def holds_work(self) -> bool:
-        """Whether the tree holds work: changes, or commits the base branch doesn't have."""
+    async def holds_work(self, waiting: Collection[str]) -> bool:
+        """Whether the tree holds work: changes, or a commit the base branch doesn't have
+        whose subject isn't one of ``waiting``, the subjects of the commits of tasks waiting to
+        merge."""
         ...
 
     async def head(self) -> str:

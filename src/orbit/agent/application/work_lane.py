@@ -910,11 +910,12 @@ class WorkLane:
     async def _holds_fixed_work(self, task_id: str) -> bool:
         """Whether the coder's tree, if there is one, still holds the work task ``task_id``
         fixes, if it's a fix: work put aside since is in a stash, and its checks would pass on
-        the base without it."""
+        the base without it. The commits of the tasks waiting to merge aren't its work."""
         tree = self._desk.agents.tree
         if tree is None or self._board.get(task_id).fixes is None:
             return True
-        return await tree.holds_work()
+        waiting = {subject for each in self._waiting for subject in each.subjects}
+        return await tree.holds_work(waiting)
 
     async def _queue_fix(
         self, verifier: Verifier, task_id: str, failure: Failure, before: object

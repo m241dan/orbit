@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/agent_task.py
   - src/orbit/agent/domain/board.py
   - src/orbit/agent/domain/endings.py
+  - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/application/work_lane.py
   - src/orbit/agent/application/agent_run.py
 ---
@@ -42,7 +43,10 @@ next task. Once a fix passes, the task it fixed turns ✅, along with any earlie
 A fix carries on in the tree the task it fixes left; if that work is gone from the tree (no changes,
 and no commits the base branch lacks, as when it was put aside), the fix gives up before an agent
 starts (`Gave up: The work it fixes isn't in the coder's tree any more; look for it in git stash
-list.`) and the task it fixes stays ❗. A fix task is always verified when it claims done, even if
+list.`) and the task it fixes stays ❗. The commits of tasks waiting to merge while
+[merges are held](merge-holds.md) aren't the fix's work, found by their subjects as a landing finds
+them, so a fix whose work was put aside gives up though they wait on `orbit/coder`; the commit of
+work that failed its recheck after a rebase is its own, so its fix runs. A fix task is always verified when it claims done, even if
 it changed nothing, as its passing completes the task it fixes. A fix that ends in error stops the
 run, so the work it fixes stays in the tree (see [Running the task list](../tasks/runs.md)).
 
