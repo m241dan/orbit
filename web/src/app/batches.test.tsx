@@ -456,6 +456,43 @@ test("a toast with some stuck or failed is a warning, and goes after five second
   expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
 });
 
+test("toasts stack oldest first, each going five seconds after it appeared, as events arrive", () => {
+  const { socket, clock } = serveApp(catalog([MINE, ONE, TWO, HUB], [sweep()]));
+  const toastNames = () =>
+    within(screen.getByRole("region", { name: "Notifications" }))
+      .getAllByRole("button")
+      .map((toast) => toast.textContent);
+
+  receive(socket, { type: "batch_finished", name: "bug-sweep", done: 4, stuck: 0, failed: 0 });
+  act(() => clock.advance(3_000));
+  receive(socket, { type: "batch_changed", batch: sweep("stopped") });
+  receive(socket, { type: "batch_finished", name: "bug-sweep", done: 5, stuck: 1, failed: 0 });
+  expect(toastNames()).toEqual([
+    "Batch bug-sweep finished: 4 done, 0 stuck, 0 failed.",
+    "Batch bug-sweep finished: 5 done, 1 stuck, 0 failed.",
+  ]);
+  act(() => clock.advance(2_000));
+  expect(toastNames()).toEqual(["Batch bug-sweep finished: 5 done, 1 stuck, 0 failed."]);
+  act(() => clock.advance(2_999));
+  expect(toastNames()).toHaveLength(1);
+  act(() => clock.advance(1));
+
+  expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+});
+
+test("clicking one of two toasts leaves the other", () => {
+  const { socket } = serveApp(catalog([MINE]));
+
+  receive(socket, { type: "batch_finished", name: "bug-sweep", done: 4, stuck: 0, failed: 0 });
+  receive(socket, { type: "batch_finished", name: "bug-sweep", done: 5, stuck: 1, failed: 0 });
+  fireEvent.click(screen.getByRole("button", { name: /^Batch bug-sweep finished: 4 done/ }));
+  const left = within(screen.getByRole("region", { name: "Notifications" })).getAllByRole("button");
+
+  expect(left.map((toast) => toast.textContent)).toEqual([
+    "Batch bug-sweep finished: 5 done, 1 stuck, 0 failed.",
+  ]);
+});
+
 test("S does nothing to a finished batch, and a batch without stages counts none", () => {
   const bare = { ...sweep("finished", [STUCK_THREE]), spec: { name: "bug-sweep" } };
   serveApp(catalog([MINE], [bare]));
