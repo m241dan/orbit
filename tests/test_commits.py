@@ -89,6 +89,26 @@ def test_a_tasks_commit_is_found_after_git_cleaned_its_whitespace() -> None:
     assert has_commit_of([cleaned], task)
 
 
+CHANGE_ID = "Change-Id: I8473b95934b5732ac55d26311a706c9c2bde9940"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        f"{OWN_MESSAGE}\n\n{CHANGE_ID}",
+        f"{commit_message(OWN, ['Add C', 'Fix the test'])}\n\n{CHANGE_ID}",
+        f"{OWN_MESSAGE}\n\n{CHANGE_ID}\nSigned-off-by: A U Thor <author@example.com>",
+    ],
+    ids=["a Change-Id", "a Change-Id after fixes", "a Change-Id and a sign-off"],
+)
+def test_a_tasks_commit_is_found_with_trailers_a_hook_appended(message: str) -> None:
+    assert has_commit_of([message], OWN)
+
+
+def test_a_tasks_commit_isnt_found_by_a_prompt_running_on_without_a_paragraph_break() -> None:
+    assert not has_commit_of([f"{OWN_MESSAGE}\n{CHANGE_ID}"], OWN)
+
+
 FIX = TaskSpec(prompt=fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 too long\n"))
 
 

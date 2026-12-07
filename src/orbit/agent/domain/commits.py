@@ -1,5 +1,6 @@
 """Commit messages for the work agents finish."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -9,6 +10,7 @@ from orbit.protocol import TaskSpec, extract_title
 SUBJECT_LIMIT = 72
 PROMPT_LIMIT = 2000
 _FIXES_HEADING = "Fixed after verification:"
+_TRAILER = re.compile(r"[A-Za-z0-9-]+:\s.*|\s+\S.*")
 
 
 @dataclass(frozen=True)
@@ -35,8 +37,9 @@ def has_commit_of(messages: Sequence[str], task: TaskSpec, fix: bool = False) ->
     """Whether one of ``messages``, whole commit messages, is the message ``task``'s work was
     committed with, as :func:`commit_message` makes it, ``fix`` as there. The subject is the
     agent's summary, which isn't kept, and other tasks' commits can share it, so a message is
-    found by its body, which quotes the task, whatever its subject; git's cleanup of trailing
-    spaces and runs of blank lines is undone on both sides first."""
+    found by its body, which quotes the task, whatever its subject, and whatever trailers a
+    hook appended; git's cleanup of trailing spaces and runs of blank lines is undone on both
+    sides first."""
     return has_commit_of_any(messages, ((task, fix),))
 
 
@@ -50,8 +53,25 @@ def has_commit_of_any(messages: Sequence[str], tasks: Sequence[tuple[TaskSpec, b
 
 
 def _is_body_of(text: str, body: str) -> bool:
-    """Whether ``text``, a message's body, is ``body``, with or without its list of fixes."""
-    return text == body or text.startswith(f"{body}\n\n{_FIXES_HEADING}\n")
+    """Whether ``text``, a message's body, is ``body``, alone or followed by its list of fixes,
+    a paragraph of trailers a ``commit-msg`` hook appended (such as ``Change-Id: I…``), or
+    both, in that order."""
+    head, _, rest = text.partition(f"{body}\n\n")
+    return text == body or (not head and _is_after_body(rest))
+
+
+def _is_after_body(rest: str) -> bool:
+    """Whether ``rest``, what follows a body's paragraph break, is a list of fixes, a
+    paragraph of trailers, or both, in that order."""
+    paragraphs = rest.split("\n\n")
+    tail = paragraphs[1:] if paragraphs[0].startswith(f"{_FIXES_HEADING}\n") else paragraphs
+    return not tail or (len(tail) == 1 and _is_trailers(tail[0]))
+
+
+def _is_trailers(paragraph: str) -> bool:
+    """Whether every line of ``paragraph`` is a git trailer, ``Token: value``, or continues
+    one on an indented line."""
+    return all(_TRAILER.fullmatch(line) for line in paragraph.splitlines())
 
 
 def _body(task: TaskSpec, fix: bool) -> str:

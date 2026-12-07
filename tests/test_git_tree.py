@@ -15,12 +15,13 @@ import pytest
 
 from orbit.agent.application.ports import TreeFailed
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.commits import Commit, commit_message, has_commit_of
 from orbit.agent.external import git_tree, whole_files
 from orbit.agent.external.git import GitResult, GitUnavailable
 from orbit.agent.external.git import git as run_git
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.agent.external.repository import find_git_common_dir
+from orbit.protocol import TaskSpec
 from tests.git_repo import commit_file, git
 
 
@@ -91,6 +92,17 @@ async def test_commit_records_the_work_or_reports_there_was_none(repo: Path) -> 
     assert await tree.commit("Add b\n\nadded the b file")
     assert log(path)[0] == "Add b"
     assert git(path, "status", "--porcelain") == ""
+
+
+async def test_a_commit_keeps_heading_lines_whatever_commit_cleanup_says(repo: Path) -> None:
+    git(repo, "config", "commit.cleanup", "strip")
+    task = TaskSpec(prompt="Add b\n\n# Where\n\nIn b.txt.")
+    tree = GitCoderTree(str(repo))
+    path = Path(await tree.prepare(keep=False))
+    (path / "b.txt").write_text("two\n")
+    assert await tree.commit(commit_message(task, ["Add b"]))
+
+    assert has_commit_of(await tree.messages([await tree.head()]), task)
 
 
 async def test_a_failing_commit_raises_with_gits_message(repo: Path) -> None:

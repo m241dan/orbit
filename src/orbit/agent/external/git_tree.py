@@ -160,7 +160,9 @@ class GitCoderTree:
         await self._git(path, "add", "-A")
         if await self._ask(path, "diff", "--cached", "--quiet"):  # Yes: nothing is staged.
             return False
-        await self._git(path, "commit", "-q", "-m", message)
+        # Only whitespace, whatever ``commit.cleanup`` says, so ``#`` lines in a prompt stay
+        # and ``has_commit_of`` finds the commit by its body.
+        await self._git(path, "commit", "-q", "--cleanup=whitespace", "-m", message)
         return True
 
     async def integrate(self) -> Merge:

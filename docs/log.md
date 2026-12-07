@@ -2,6 +2,8 @@
 
 ## 2026-12-07
 
+- [A fix carries on from the work it fixes](verification/fixes.md#a-fix-carries-on-from-the-work-it-fixes): a task's commit is still found when a `commit-msg` hook appended trailers such as `Change-Id:` (`has_commit_of` in `orbit.agent.domain.commits` accepts a final paragraph of trailers, after the fixes list or without one) or `commit.cleanup=strip` is set (`GitCoderTree.commit` commits with `--cleanup=whitespace`, keeping `#` lines), so a fix of work that failed its recheck after a rebase no longer gives up with `WORK_GONE` in a Gerrit-style repository.
+
 - [The web app's pickers](web/pickers.md): a superseded command's late refusal, such as the explorer's earlier `ListDirectory`, is left out rather than shown as a note under the workspace picker: `web/src/view/outcomes.ts` remembers the ids a newer command superseded, until each outcome arrives, and `settleOutcome` says `SUPERSEDED`, so the `CommandDesk` shows nothing.
 - [Running, stopping and resetting from the web app](web/running.md): whether the page takes actions, a session viewed with no picker or cover over it, has one owner, `isPageOpen` in `web/src/state/app.ts`; `findBoundActions`, `isFiring` and `canOpenReports` derive from it rather than each spelling the rule out.
 - [Reports in the web app](web/reports.md): tests pin that the reports, once open, don't open again while a session is viewed: `ReportsControl.open` sends no second `ListReports`, `canOpenReports` is false, and the reports count as a cover (`COVERS` in `web/src/state/app.ts`).
