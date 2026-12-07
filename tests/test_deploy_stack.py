@@ -425,8 +425,18 @@ def test_the_web_app_joins_orbit_by_its_name_with_the_ca_and_token_orbit_config_
     }
 
 
-def test_the_web_app_reads_orbits_config_directory_read_only() -> None:
-    assert SERVICES["orbit-web"]["volumes"] == ["./orbit-config:/home/orbit/.config/orbit:ro"]
+def test_the_web_app_mounts_only_the_ca_and_token_from_orbits_config_read_only() -> None:
+    volumes = SERVICES["orbit-web"]["volumes"]
+    assert volumes == [
+        "./orbit-config/certs/ca.pem:/home/orbit/.config/orbit/certs/ca.pem:ro",
+        "./orbit-config/token:/home/orbit/.config/orbit/token:ro",
+    ]
+
+
+def test_the_web_app_mounts_neither_orbits_config_directory_nor_its_certificates_whole() -> None:
+    sources = set(mount_targets(SERVICES["orbit-web"]).values())
+    whole = {"./orbit-config", "./orbit-config/", "./orbit-config/certs", "./orbit-config/certs/"}
+    assert sources.isdisjoint(whole)
 
 
 def test_the_web_app_is_on_the_control_network_alone_after_orbit() -> None:
@@ -1033,6 +1043,30 @@ def test_setup_writes_orbits_config_directory_from_the_example(sandbox: Path) ->
     assert mode(config) == 0o700
     assert (config / "config.toml").read_text() == (run.deploy / "config.example.toml").read_text()
     assert mode(config / "config.toml") == 0o600
+
+
+def test_setup_makes_the_token_orbit_web_mounts_readable_by_this_user_alone(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    token = run.deploy / "orbit-config" / "token"
+    assert re.fullmatch(r"[0-9a-f]{64}\n", token.read_text())
+    assert mode(token) == 0o600
+
+
+def test_setup_keeps_the_token_already_there(sandbox: Path) -> None:
+    token = run_setup(sandbox).deploy / "orbit-config" / "token"
+    first = token.read_text()
+    run = run_setup(sandbox)
+    assert run.status == 0, run.output
+    assert token.read_text() == first
+    assert mode(token) == 0o600
+
+
+def test_setup_stops_when_podman_compose_made_the_token_a_directory(sandbox: Path) -> None:
+    (sandbox / "deploy" / "orbit-config" / "token").mkdir(parents=True)
+    run = run_setup(sandbox)
+    assert run.status != 0
+    assert "rmdir deploy/orbit-config/token" in run.output
+    assert run.compose == []
 
 
 def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sandbox: Path) -> None:

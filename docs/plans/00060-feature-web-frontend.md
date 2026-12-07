@@ -158,13 +158,16 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
     --listen 0.0.0.0:8433 --assets /opt/orbit-web/assets`, so the joining flags are its command;
     both stages come before the final stage, which stays the default target.
 26. `deploy/compose.yaml` gains `orbit-web` (target `web`) on the `control` network, joining
-    `wss://orbit:7433/` with the CA and token from `deploy/orbit-config` mounted read-only, with a
+    `wss://orbit:7433/` with the CA and token from `deploy/orbit-config`, those two files alone
+    mounted read-only (never the directory, which holds the CA's key), with a
     healthcheck on `/healthz`; nginx publishes it on `127.0.0.1:${ORBIT_WEB_PORT:-8433}`,
     proxying the WebSocket with the `Host` kept, and stays the only service publishing ports.
 27. `deploy/setup.sh` issues the server certificate with the name `orbit` too, and reissues an
     existing one lacking it with `orbit certs server --keep orbit`, keeping its names and the CA,
     so the relay verifies the server by name inside the compose network (over turning hostname
-    checks off: there's no way to, by design).
+    checks off: there's no way to, by design). It also makes the token, unless there is one,
+    before the stack first starts, so podman-compose doesn't make orbit-web's missing bind
+    source as a directory.
 
 ## Out of scope
 

@@ -141,11 +141,13 @@ orbit's mounts:
 | the volume `kiro-home` | `/home/orbit/.kiro` | the agent configs orbit writes for Kiro's agents, and Kiro's settings and sessions |
 | `~/.gitconfig`, read-only | `/home/orbit/.gitconfig` | your commit identity |
 
-orbit-web's one mount:
+orbit-web's mounts, the two files of `deploy/orbit-config` it joins orbit with and nothing
+else of it, so it never sees the CA's key, the server's, the clients' or `config.toml`:
 
 | Mount | In the container | What |
 | --- | --- | --- |
-| `deploy/orbit-config`, read-only | `/home/orbit/.config/orbit` | the CA that signed orbit's certificate and the token, which it joins orbit with |
+| `deploy/orbit-config/certs/ca.pem`, read-only | `/home/orbit/.config/orbit/certs/ca.pem` | the CA that signed orbit's certificate |
+| `deploy/orbit-config/token`, read-only | `/home/orbit/.config/orbit/token` | the token, which setup.sh makes; under `mtls`, `certs/clients/web.pem` and `web-key.pem` instead |
 
 podman-compose makes a missing bind source as an empty directory of yours, which `orbit serve`
 can't use as its config directory, and which at `~/.gitconfig` breaks git on the host. So
@@ -186,7 +188,11 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
 3. makes `deploy/orbit-config` (`chmod 700`), and its `config.toml` from
    `deploy/config.example.toml`: `[server]` serving TLS (`tls = "tls"`) on every address in the
    container with the certificates in `certs/`, `[telemetry]` sending OTLP to
-   `http://otel-collector:4318`, and `[remotes.local]`, this orbit, for the TUI;
+   `http://otel-collector:4318`, and `[remotes.local]`, this orbit, for the TUI; and the token,
+   `deploy/orbit-config/token`, 32 random bytes in hex, readable by you alone, unless one is
+   there. `orbit serve` would make it on first start, but `orbit-web` mounts the file by itself,
+   and podman-compose would make a missing one as a directory, where `orbit serve` couldn't write
+   it; setup.sh stops, saying to `rmdir` it, if it finds one there;
 4. builds the image (`podman-compose build orbit`);
 5. runs `orbit certs init` in it (see [Certificates](certificates.md)) for the machine's hostname,
    `orbit` and the names given, beside `localhost` and `127.0.0.1`, writing the CA and the
@@ -235,7 +241,7 @@ The device flow suits a server with no browser: it prints a URL and a code to en
 your own machine. `podman-compose exec orbit kiro-cli whoami` says whether it's logged in.
 
 Then start it, from `deploy/`: `podman-compose up -d`. `orbit serve`
-makes the token in `deploy/orbit-config/token` on first start; `podman-compose logs orbit` shows
+uses the token setup.sh made in `deploy/orbit-config/token`; `podman-compose logs orbit` shows
 its line with the URL.
 
 ## Connecting the TUI
@@ -305,13 +311,20 @@ podman-compose exec orbit orbit chat --remote local
 
 `orbit-web` runs `orbit web` (see [Running orbit web](orbit-web.md)) beside orbit, joining it as
 `--connect wss://orbit:7433/ --ca /home/orbit/.config/orbit/certs/ca.pem --token-file
-/home/orbit/.config/orbit/token`, from `deploy/orbit-config` mounted read-only. It's on `control`
+/home/orbit/.config/orbit/token`, with those two files of `deploy/orbit-config` mounted alone,
+read-only, at the same paths. It's on `control`
 alone, so it reaches orbit and nginx reaches it, and it publishes no port: nginx publishes 8433.
 Its healthcheck asks `http://127.0.0.1:8433/healthz` with orbit's private Python, as orbit's does.
 Under `mtls`, make it a client certificate with `podman-compose exec orbit orbit certs client
 web` and, in `deploy/compose.yaml`, replace `--token-file` and its path with `--cert
 /home/orbit/.config/orbit/certs/clients/web.pem --key
-/home/orbit/.config/orbit/certs/clients/web-key.pem`.
+/home/orbit/.config/orbit/certs/clients/web-key.pem`, and the token's mount with one of each of
+those files, `./orbit-config/certs/clients/web.pem` and `./orbit-config/certs/clients/web-key.pem`
+at those paths, read-only.
+
+Each mount binds the file it found when the container started, and orbit writes a file anew by
+replacing it, so after `orbit token rotate` (see [The token](token.md)) or reissuing the CA,
+restart `orbit-web` (`podman-compose restart orbit-web`) for it to see the new one.
 
 ### Connecting from a browser
 
@@ -360,9 +373,9 @@ What it doesn't protect:
 - The web app has no login: anyone who reaches the host's loopback port 8433 drives orbit, as
   anyone could with the TUI there holding the token. Keep it to hosts whose users you'd trust
   with the token.
-- `orbit-web` reads `deploy/orbit-config` read-only, keys included: the token, the CA's key and
-  the server's key, as well as what it needs. It can't change them, but a flaw in it could read
-  them.
+- `orbit-web` holds the token (or, under `mtls`, its client key), read-only: a flaw in it could
+  read that and drive orbit, as anyone with the token can. It mounts nothing else of
+  `deploy/orbit-config`, so it can't read the CA's key and mint certificates the stack trusts.
 - Loopback is shared by every user of the host: on a host others log in to, they reach the same
   ports. orbit still wants the token and Grafana its password, but OTLP over HTTP asks for no
   credential, so anyone on the host can write telemetry; remove its `ports:` line from `nginx` if

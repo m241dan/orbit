@@ -20,10 +20,10 @@
 # orbit-config/ (next to this file, chmod 700) is orbit's config directory. setup.sh writes its
 # config.toml from config.example.toml, serving TLS on every address in the container and sending
 # telemetry to the collector, and runs `orbit certs init`, which writes the CA and the server's
-# certificate and key to orbit-config/certs. orbit serve makes the token there, in
-# orbit-config/token, on first start, and config.toml names this orbit as the remote `local`,
-# which the TUI joins by. Nothing secret is in this file: .env holds your settings
-# and any Claude credential, and grafana.env Grafana's admin password, both kept out of git and
+# certificate and key to orbit-config/certs. It makes the token there too, orbit-config/token,
+# which orbit serve would make on first start, so that orbit-web can mount it; config.toml names
+# this orbit as the remote `local`, which the TUI joins by. Nothing secret is in this file: .env
+# holds your settings and any Claude credential, and grafana.env Grafana's admin password, both kept out of git and
 # the image. Under rootless podman, setup.sh also puts PODMAN_USERNS=keep-id in .env, which
 # podman-compose hands podman, so your user is the container's: orbit then owns the repository and
 # orbit-config.
@@ -135,12 +135,18 @@ services:
     restart: unless-stopped
 
   # The web app: `orbit web`, serving it to browsers through nginx and relaying their WebSockets to
-  # orbit over TLS, with the token orbit makes in orbit-config/token and the CA that signed orbit's
-  # certificate, which names `orbit` (setup.sh). It reads orbit-config read-only and publishes no
-  # port: nginx passes on 8433. Under [server] tls = "mtls", give it a client certificate instead
-  # of the token: make one with `podman-compose exec orbit orbit certs client web`, then replace
-  # --token-file and its path with --cert /home/orbit/.config/orbit/certs/clients/web.pem and
-  # --key /home/orbit/.config/orbit/certs/clients/web-key.pem.
+  # orbit over TLS, with the token in orbit-config/token and the CA that signed orbit's
+  # certificate, which names `orbit` (setup.sh). It mounts those two files alone, read-only, and
+  # not orbit-config or its certs/, so a flaw in the relay can't read the CA's key, the server's
+  # or config.toml. setup.sh makes the token before the stack first starts, as podman-compose
+  # would make a missing bind source as a directory, where orbit serve then couldn't write it.
+  # A bind holds the file it was given: after `orbit token rotate`, restart orbit-web. It
+  # publishes no port: nginx passes on 8433. Under [server] tls = "mtls", give it a client
+  # certificate instead of the token: make one with `podman-compose exec orbit orbit certs client
+  # web`, then replace --token-file and its path with --cert
+  # /home/orbit/.config/orbit/certs/clients/web.pem and --key
+  # /home/orbit/.config/orbit/certs/clients/web-key.pem, and the token's mount with those two
+  # files', ./orbit-config/certs/clients/web.pem and web-key.pem, each at its path, read-only.
   orbit-web:
     build:
       context: ..
@@ -153,7 +159,8 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
     command: ["--connect", "wss://orbit:7433/", "--ca", "/home/orbit/.config/orbit/certs/ca.pem", "--token-file", "/home/orbit/.config/orbit/token"]
     volumes:
-      - ./orbit-config:/home/orbit/.config/orbit:ro
+      - ./orbit-config/certs/ca.pem:/home/orbit/.config/orbit/certs/ca.pem:ro
+      - ./orbit-config/token:/home/orbit/.config/orbit/token:ro
     networks: [control]
     depends_on:
       - orbit

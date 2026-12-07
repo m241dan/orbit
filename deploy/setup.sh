@@ -13,6 +13,8 @@
 # 2. writes grafana.env with a random admin password for Grafana, readable by you alone;
 # 3. makes orbit-config/ (chmod 700), and its config.toml from config.example.toml, and the
 #    collector's log archive folder, ORBIT_TELEMETRY_ARCHIVE or telemetry-archive/ (chmod 700);
+#    and, unless orbit serve made one already, the token in orbit-config/token (chmod 600), which
+#    orbit-web mounts alone, so podman-compose mustn't find it missing and make a directory there;
 # 4. builds the orbit image;
 # 5. runs `orbit certs init` in it, for this machine's hostname, `orbit` (the name orbit-web
 #    joins orbit by inside the stack) and the names given, beside localhost and 127.0.0.1; once
@@ -103,6 +105,18 @@ else
         || say "orbit-config/config.toml has no [telemetry]: copy it from config.example.toml to send orbit's telemetry to the collector."
     grep -q '^\[remotes\.local\]' orbit-config/config.toml \
         || say "orbit-config/config.toml has no [remotes.local]: copy it from config.example.toml for the TUI to join by."
+fi
+
+# The token orbit serve would make on first start, made now as orbit-web mounts it by itself:
+# podman-compose would make a missing one as a directory, where orbit serve can't write it.
+[ ! -d orbit-config/token ] \
+    || fail "orbit-config/token is a directory, as podman-compose makes a missing bind source: remove it with" \
+        "rmdir deploy/orbit-config/token"
+if [ ! -f orbit-config/token ]; then
+    od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > orbit-config/token
+    printf '\n' >> orbit-config/token
+    chmod 600 orbit-config/token
+    say "Wrote orbit-config/token, the token frontends show orbit serve."
 fi
 
 say "Building the orbit image…"
