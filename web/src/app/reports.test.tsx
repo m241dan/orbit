@@ -160,6 +160,30 @@ test("the toolbar's Reports button opens the reports too", () => {
   expect(listReportCommands(socket)).toEqual([{ type: "list_reports" }]);
 });
 
+/** The toolbar's Reports button. */
+function findReportsButton(): HTMLButtonElement {
+  return screen.getByRole("button", { name: "Reports" }) as HTMLButtonElement;
+}
+
+test("the Reports button is enabled while viewing a session with nothing over it", () => {
+  viewing();
+  expect(findReportsButton().disabled).toBe(false);
+});
+
+test.each<[string, () => void]>([
+  ["the session picker", () => press("p", true)],
+  [
+    "the workspace picker",
+    () => fireEvent.keyDown(document.body, { key: "w", altKey: true, code: "KeyW" }),
+  ],
+])("under %s, the Reports button is disabled and opens nothing", (_cover, open) => {
+  const socket = viewing();
+  open();
+  fireEvent.click(findReportsButton());
+  expect(findReportsButton().disabled).toBe(true);
+  expect(listReportCommands(socket)).toEqual([]);
+});
+
 test("a new report listed keeps the highlight on its report", () => {
   const socket = viewing();
   press("k", true);

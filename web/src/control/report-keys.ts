@@ -4,7 +4,7 @@
  */
 
 import type { Clipboard } from "../link/clipboard";
-import type { AppEvent, AppState } from "../state/app";
+import { type AppEvent, type AppState, canOpenReports } from "../state/app";
 import { copiedNote, copyFailedNote } from "../view/detail";
 import { reportMarkdown } from "../view/reports";
 import type { Binding } from "./bindings";
@@ -44,9 +44,12 @@ export class ReportsControl {
     this.#deps.dispatch({ kind: "reportsBack" });
   };
 
-  /** Open the list, unless it's open in `state`, and ask for the reports to fill it. */
+  /**
+   * Open the list and ask for the reports to fill it, unless `state` says they may not open, as
+   * while they're open already.
+   */
   open(state: AppState): void {
-    if (state.reports.kind === "open") {
+    if (!canOpenReports(state)) {
       return;
     }
     this.#deps.dispatch({ kind: "reportsOpened" });

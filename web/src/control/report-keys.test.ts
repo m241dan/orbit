@@ -1,6 +1,7 @@
 /** The reports' controller, apart from the app: what each key does where it can't do anything. */
 
 import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
+import { NOWHERE } from "../state/place";
 import { openReports, REPORTS_CLOSED } from "../state/reports";
 import type { Command } from "./desk";
 import { ReportsControl } from "./report-keys";
@@ -23,10 +24,14 @@ function control(): { reports: ReportsControl; events: AppEvent[]; sent: Command
 }
 
 const EMPTY: AppState = { ...INITIAL_STATE, reports: openReports(REPORTS_CLOSED) };
+const VIEWING: AppState = {
+  ...INITIAL_STATE,
+  place: { ...NOWHERE, workspace: "w1", session: "s1" },
+};
 
 test("ctrl+k opens the reports, asking for them, but not while typing", () => {
   const { reports, events, sent } = control();
-  const [binding] = reports.keys(INITIAL_STATE);
+  const [binding] = reports.keys(VIEWING);
 
   binding?.run();
 
@@ -34,6 +39,12 @@ test("ctrl+k opens the reports, asking for them, but not while typing", () => {
   expect(binding?.whileTyping).toBeUndefined();
   expect(events).toEqual([{ kind: "reportsOpened" }]);
   expect(sent).toEqual([{ type: "list_reports" }]);
+});
+
+test("the reports don't open, asking nothing, while no session is viewed", () => {
+  const { reports, events, sent } = control();
+  reports.open(INITIAL_STATE);
+  expect([events, sent]).toEqual([[], []]);
 });
 
 test("opening the reports open asks nothing more", () => {

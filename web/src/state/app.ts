@@ -1018,6 +1018,15 @@ export function isCovered(state: AppState): boolean {
   return findCover(state) !== null;
 }
 
+/**
+ * Whether the reports may open in `state`: while it views a session with no picker or cover over
+ * it, as `ctrl+k`'s layer binds it. It lives here, not beside the reports' state, which this
+ * module imports.
+ */
+export function canOpenReports(state: AppState): boolean {
+  return state.place.session !== null && !isPicking(state) && !isCovered(state);
+}
+
 /** The key of the conversation's tab shown in `state`, `null` for All. */
 export function findShownKey(state: AppState): string | null {
   return findShownTab(listTabs(state), state.tabs.active).key;

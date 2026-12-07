@@ -4,10 +4,12 @@ import type { LinkState } from "../link/state";
 import type { DirectoryListing, EventEnvelope } from "../protocol";
 import { role, SHIPPED_TRIGGERS } from "../testing/tabs";
 import { findMark } from "../view/browsing";
+import { confirmReset } from "../view/confirm";
 import { pickerRows } from "../view/sessions";
 import {
   type AppEvent,
   type AppState,
+  canOpenReports,
   findLostSince,
   findViewingMark,
   INITIAL_STATE,
@@ -20,6 +22,7 @@ import {
 } from "./app";
 import { openBatchView } from "./batches";
 import { MAX_ENTRIES } from "./conversation";
+import { NOWHERE } from "./place";
 
 const URL = "wss://cp/";
 const CONNECTED: LinkState = { kind: "connected", url: URL };
@@ -318,6 +321,16 @@ test.each<[string, AppState, boolean]>([
   ["both pickers", { ...VIEWING_W2, picker: WORKSPACE_PICKER, sessions: SESSION_PICKER }, true],
 ])("with %s open, picking is %s", (_open, state, picking) => {
   expect(isPicking(state)).toBe(picking);
+});
+
+test.each<[string, boolean, AppState]>([
+  ["viewing a session with nothing over it", true, VIEWING_W2],
+  ["with no session viewed", false, { ...VIEWING_W2, place: NOWHERE }],
+  ["with the session picker open", false, { ...VIEWING_W2, sessions: SESSION_PICKER }],
+  ["with the workspace picker open", false, { ...VIEWING_W2, picker: WORKSPACE_PICKER }],
+  ["under a confirm", false, { ...VIEWING_W2, confirm: confirmReset("planner") }],
+])("%s, the reports may open: %s", (_when, opens, state) => {
+  expect(canOpenReports(state)).toBe(opens);
 });
 
 test("the session picker opened once the app views a session isn't at startup", () => {

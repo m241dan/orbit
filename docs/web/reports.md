@@ -16,7 +16,8 @@ The web app browses the findings agents keep as reports as the TUI does (see
 `orbit.tui.view.reports`).
 
 **ctrl+k**, while a session is viewed with no picker or modal over it and you're not typing, or
-the toolbar's **Reports** button, opens the list and sends `ListReports` (see
+the toolbar's **Reports** button, enabled only then (`canOpenReports` in
+`web/src/state/app.ts`), opens the list and sends `ListReports` (see
 [Reports](../protocol/reports.md)). The page takes `ctrl+k`, so the browser's own search doesn't
 open. The list fills as `ReportsListed` comes, in the order it brings, newest first, each row the
 report's title, author and date (`Timings · experimenter · 2026-10-25`), or `No reports yet.`;

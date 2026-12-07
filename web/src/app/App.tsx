@@ -38,6 +38,7 @@ import type { BatchSummary } from "../protocol";
 import {
   type AppEvent,
   type AppState,
+  canOpenReports,
   findCorner,
   findDetailCall,
   findFollowedTask,
@@ -750,7 +751,13 @@ function Sidebar({
           enabled={isFiring(state)}
           onFire={(trigger) => triggers.fire(state, trigger)}
         />
-        <button type="button" className="tool" title="ctrl+k" onClick={() => reports.open(state)}>
+        <button
+          type="button"
+          className="tool"
+          title="ctrl+k"
+          disabled={!canOpenReports(state)}
+          onClick={() => reports.open(state)}
+        >
           {REPORTS_TITLE}
         </button>
       </Toolbar>

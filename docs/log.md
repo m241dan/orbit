@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- [Reports in the web app](web/reports.md): the toolbar's Reports button is disabled, and `ReportsControl.open` sends no `ListReports`, unless a session is viewed with no picker or modal over it, the rule that binds `ctrl+k`, now one predicate, `canOpenReports` in `web/src/state/app.ts`; [running](web/running.md) says so.
 - [Approvals in the web app](web/approvals.md): once the app views no session, as when the `Catalog` stops listing the workspace it was on, the consultations and calls held for approval go, so the approval modal no longer stays over the workspace picker asking about a gone workspace (`serveWorkspaces` in `web/src/state/app.ts`).
 - [A fix carries on from the work it fixes](verification/fixes.md#a-fix-carries-on-from-the-work-it-fixes): the commits of tasks waiting to merge under a merge hold no longer count as the fix's work, so a fix whose work was put aside gives up with `WORK_GONE` while they wait on `orbit/coder`, and the task it fixes stays ❗. `CoderTree.holds_work` takes the waiting tasks' commit subjects and passes over commits with them (`has_unwaited_commit` in `orbit.agent.domain.coder_tree`); the [fix work gone plan](plans/00062-bugfix-fix-work-gone.md) is done.
 - Recorded the plan for [fix work gone](plans/00062-bugfix-fix-work-gone.md): a fix gives up when the work it fixes was put aside, even while other tasks' commits wait on `orbit/coder`.
