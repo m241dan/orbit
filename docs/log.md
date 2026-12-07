@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-07
+
+- [The web app's pickers](web/pickers.md#renaming-and-deleting): the session picker's name box button, `Start` while naming a new session, says `Save` while renaming one and saves the rename with `RenameSession`, as `enter` does, instead of starting a new session. `enter` and the button both go through `SessionPicking.submit` in `web/src/control/sessions.ts`, and the label comes from `labelNameBox` in `web/src/view/sessions.ts`.
+
 ## 2026-12-06
 
 - [The web app's pickers](web/pickers.md#renaming-and-deleting): the session picker renames and deletes saved sessions as the TUI's does: `r` opens the name box from the old name, `enter` sending `RenameSession` (an empty name sends nothing) and `esc` going back; `x` asks `y`/`n` (`esc` is no) before sending `DeleteSession`. Each saved session's row has `Rename` and `Delete` buttons, disabled where the key would be refused. What the backend refuses (deleting the open session or one another frontend views, renaming or deleting one open in another orbit, renaming an unreadable one) is refused before sending, with the backend's words (`findRenameRefusal`, `findDeleteRefusal` and `confirmDelete` in `web/src/view/sessions.ts`); a refusal shows under the list, or in the name box's hint, until the next rename or delete. The picker's state gains `asking` (`web/src/state/app.ts`), and its hint `r rename · x delete`. [The web app's keys](web/keys.md) gains the keys; a browser journey, `web/e2e/sessions.spec.ts`, renames and deletes sessions against the scripted control plane, which now answers `RenameSession` and `DeleteSession` with a `Catalog`.

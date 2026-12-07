@@ -92,6 +92,7 @@ import {
   DELETE_YES,
   findDeleteRefusal,
   findRenameRefusal,
+  labelNameBox,
   NEW_SESSION_LABEL,
   type PickerRow,
   sessionLabel,
@@ -339,13 +340,14 @@ function Sessions({
 }) {
   const picker = shown.picker;
   const asking = picker.asking;
+  const box = findSessionsBox(picker);
   const actions = {
     onPick: (index: number) => sessions.click(shown, index),
     onHighlight: (index: number) => sessions.highlight(index),
     onRename: (index: number) => sessions.clickRename(shown, index),
     onRemove: (index: number) => sessions.clickRemove(shown, index),
     onName: (text: string) => sessions.name(text),
-    onStart: (text: string) => sessions.start(shown, text),
+    onSubmit: (text: string) => sessions.submit(shown, text),
   };
   return (
     <>
@@ -353,8 +355,9 @@ function Sessions({
         rows={shown.rows.map(listedRow)}
         highlighted={picker.highlighted}
         note={picker.note}
-        hint={sessionsHint(picker.startup, findSessionsBox(picker))}
+        hint={sessionsHint(picker.startup, box)}
         naming={picker.naming}
+        submitLabel={labelNameBox(box)}
         actions={actions}
       />
       {asking.kind === "deleting" ? (

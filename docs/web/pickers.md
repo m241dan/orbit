@@ -124,9 +124,13 @@ has no quit.
 
 As in the TUI (see [Renaming and deleting](../sessions/session-picker.md#renaming-and-deleting)),
 `r` in the list renames the highlighted session, the open one included: the name box shows,
-focused, starting from the old name, its hint `enter rename · esc back`; `enter` saves it with
-`RenameSession(session, name)`, the name trimmed, and an empty name keeps the old one, sending
-nothing; `esc` goes back to the list. `x` deletes the highlighted session after a `y`/`n` confirm,
+focused, starting from the old name, its hint `enter rename · esc back` and its button `Save`
+in place of `Start`; `enter` or `Save` saves it with `RenameSession(session, name)`, the name
+trimmed, and an empty name keeps the old one, sending nothing; either way the picker goes back to
+its list, staying open. `esc` goes back to the list too. The box's `enter` and its button both go
+through `SessionPicking.submit` (`web/src/control/sessions.ts`), which saves while renaming and
+starts a new session otherwise, and the button's label comes from `labelNameBox` in
+`web/src/view/sessions.ts`. `x` deletes the highlighted session after a `y`/`n` confirm,
 `Delete "old"? Its tasks and review state are gone for good.`, where `esc` is no and `y` sends
 `DeleteSession(session)`. Both go to the picker's workspace, at the session the app views there,
 or else its active session. Each saved session's row also has `Rename` and `Delete` buttons for

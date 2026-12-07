@@ -216,6 +216,60 @@ test("a row's rename button highlights it and renames its session", () => {
   expect(screen.getByRole("button", { current: true }).textContent).toBe("old");
 });
 
+/** Click the button of the session picker's name box. */
+function clickNameBoxButton(): void {
+  const box = nameBox().parentElement as HTMLElement;
+  fireEvent.click(within(box).getByRole("button"));
+}
+
+/** Change the name box to `older` and click its button, checking it renames and sends nothing else. */
+function checkButtonRenames(sockets: Sockets): void {
+  expect(within(nameBox().parentElement as HTMLElement).getByRole("button").textContent).toBe(
+    "Save",
+  );
+  const before = sockets.last.commands().length;
+  fireEvent.change(nameBox(), { target: { value: "older" } });
+  clickNameBoxButton();
+
+  expect(
+    sockets.last
+      .commands()
+      .slice(before)
+      .map((command) => command.payload),
+  ).toEqual([{ type: "rename_session", session_id: "s2", name: "older" }]);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Sessions" })).toBeTruthy();
+}
+
+test("a row's rename button, then the name box's button, renames the session", () => {
+  const sockets = picking(0);
+
+  fireEvent.click(listRowButtons()[1]?.[1] as HTMLButtonElement);
+
+  checkButtonRenames(sockets);
+});
+
+test("r, then the name box's button, renames the session", () => {
+  const sockets = picking();
+
+  press({ key: "r", code: "KeyR" });
+
+  checkButtonRenames(sockets);
+});
+
+test("the name box's button, naming a new session, starts it", () => {
+  const sockets = picking(2);
+
+  press({ key: "Enter" });
+  expect(within(nameBox().parentElement as HTMLElement).getByRole("button").textContent).toBe(
+    "Start",
+  );
+  fireEvent.change(nameBox(), { target: { value: "fresh" } });
+  clickNameBoxButton();
+
+  expect(listSent(sockets, "new_session")).toEqual([{ type: "new_session", name: "fresh" }]);
+});
+
 test("a row's delete button highlights it and asks before deleting its session", () => {
   picking(0);
 

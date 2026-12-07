@@ -26,11 +26,11 @@ function makeActions() {
     onRename: vi.fn(),
     onRemove: vi.fn(),
     onName: vi.fn(),
-    onStart: vi.fn(),
+    onSubmit: vi.fn(),
   };
 }
 
-function shown(naming: string | null = null, note: string | null = null) {
+function shown(naming: string | null = null, note: string | null = null, submitLabel = "Start") {
   const actions = makeActions();
   render(
     <SessionPicker
@@ -39,6 +39,7 @@ function shown(naming: string | null = null, note: string | null = null) {
       note={note}
       hint="j/k move"
       naming={naming}
+      submitLabel={submitLabel}
       actions={actions}
     />,
   );
@@ -103,6 +104,7 @@ test("a row's rename and delete buttons call back with its index", () => {
       note={null}
       hint=""
       naming={null}
+      submitLabel="Start"
       actions={actions}
     />,
   );
@@ -147,7 +149,7 @@ test("while the name box shows, the note shows in place of the hint", () => {
 });
 
 test("the name box shows the name typed, focused, and takes typing and the mouse", () => {
-  const { onName, onStart } = shown("au");
+  const { onName, onSubmit } = shown("au");
   const box = screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
 
   expect(box.value).toBe("au");
@@ -157,11 +159,30 @@ test("the name box shows the name typed, focused, and takes typing and the mouse
   fireEvent.click(screen.getByRole("button", { name: "Start" }));
 
   expect(onName).toHaveBeenCalledWith("auth");
-  expect(onStart).toHaveBeenCalledWith("au");
+  expect(onSubmit).toHaveBeenCalledWith("au");
+});
+
+test("the name box's button says what it's given, Save while renaming", () => {
+  const { onSubmit } = shown("old", null, "Save");
+  const dialog = screen.getByRole("dialog", { name: "Sessions" });
+  const box = within(dialog).getByRole("textbox").parentElement as HTMLElement;
+
+  fireEvent.click(within(box).getByRole("button"));
+
+  expect(within(box).getByRole("button").textContent).toBe("Save");
+  expect(within(dialog).queryByRole("button", { name: "Start" })).toBeNull();
+  expect(onSubmit).toHaveBeenCalledWith("old");
 });
 
 test("the name box keeps focus when the highlight moves", () => {
-  const props = { rows: ROWS, note: null, hint: "", naming: "au", actions: makeActions() };
+  const props = {
+    rows: ROWS,
+    note: null,
+    hint: "",
+    naming: "au",
+    submitLabel: "Start",
+    actions: makeActions(),
+  };
   const { rerender } = render(<SessionPicker highlighted={2} {...props} />);
   const box = screen.getByRole("textbox", { name: "Session name" });
 

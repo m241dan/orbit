@@ -13,6 +13,7 @@ import {
   gigabytes,
   isReadOnly,
   keptHighlight,
+  labelNameBox,
   localTime,
   NEW_SESSION_ROW,
   type PickerRow,
@@ -256,6 +257,12 @@ test("the hint names the name box's keys, or the list's, esc going back at start
   expect(sessionsHint(false, "list")).toBe(
     "j/k move · enter open · r rename · x delete · esc close",
   );
+});
+
+test("the name box's button saves while renaming, else starts", () => {
+  expect(labelNameBox("renaming")).toBe("Save");
+  expect(labelNameBox("naming")).toBe("Start");
+  expect(labelNameBox("list")).toBe("Start");
 });
 
 test.each<[string, SessionSummary, string | null]>([

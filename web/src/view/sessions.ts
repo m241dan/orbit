@@ -14,6 +14,8 @@ export const RESUME_PREFIX = "Resume ";
 export const NAME_PLACEHOLDER = "Name (empty: the date and time)";
 export const NAME_LABEL = "Session name";
 export const START_LABEL = "Start";
+/** What the name box's button says while renaming a session. */
+export const SAVE_LABEL = "Save";
 export const CURRENT_MARK = "● ";
 export const LOCKED_NOTE = "open in another orbit";
 export const ACTIVE_NOTE = "active";
@@ -463,6 +465,11 @@ export function sessionsHint(startup: boolean, box: SessionsBox): string {
     return RENAME_HINT;
   }
   return startup ? STARTUP_HINT : LIST_HINT;
+}
+
+/** What the name box's button says in `box`: saving while renaming a session, else starting one. */
+export function labelNameBox(box: SessionsBox): string {
+  return box === "renaming" ? SAVE_LABEL : START_LABEL;
 }
 
 /** Whether the session `session` among `sessions` is listed and isn't the active one. */

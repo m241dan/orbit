@@ -299,6 +299,24 @@ test("saving a new name sends RenameSession at the session viewed, trimmed, goin
   ]);
 });
 
+test("submitting saves the name while renaming, else starts a session named so", () => {
+  const renaming = { kind: "renaming", session: "s2" } as const;
+  const saved = pickerOver();
+  const started = pickerOver();
+
+  saved.sessions.submit(readShown(picking(1, "older", renaming)), "older");
+  started.sessions.submit(readShown(picking(3, "fresh")), "fresh");
+
+  expect(saved.sent.map((envelope) => envelope.payload)).toEqual([
+    { type: "rename_session", session_id: "s2", name: "older" },
+  ]);
+  expect(saved.events).toEqual([{ kind: "sessionsBack" }]);
+  expect(started.sent.map((envelope) => envelope.payload)).toEqual([
+    { type: "attach", workspace: "w1", session: "s1" },
+    { type: "new_session", name: "fresh" },
+  ]);
+});
+
 test("saving an emptied name keeps the old one, sending nothing", () => {
   const { sessions, sent, events } = pickerOver();
   const renaming = { kind: "renaming", session: "s2" } as const;

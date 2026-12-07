@@ -130,6 +130,18 @@ export class SessionPicking {
   }
 
   /**
+   * Submit the name `text` in the session picker `shown`'s name box: save it while renaming a
+   * session, else start a new session named so.
+   */
+  submit(shown: SessionsShown, text: string): void {
+    if (shown.picker.asking.kind === "renaming") {
+      this.save(shown, text);
+      return;
+    }
+    this.start(shown, text);
+  }
+
+  /**
    * Ask for the new name of the session on row `index` of the session picker `shown`, starting
    * from its name, unless it's `New session` or can't be renamed, which says why.
    */
@@ -229,10 +241,8 @@ export class SessionPicking {
    * name, or starts the new session, and `esc` goes back, even while typing.
    */
   #nameKeys(shown: SessionsShown, naming: string): Binding[] {
-    const renaming = shown.picker.asking.kind === "renaming";
-    const submit = () => (renaming ? this.save(shown, naming) : this.start(shown, naming));
     return [
-      { key: "enter", run: submit, whileTyping: true },
+      { key: "enter", run: () => this.submit(shown, naming), whileTyping: true },
       { key: "esc", run: () => this.#deps.dispatch({ kind: "sessionsBack" }), whileTyping: true },
     ];
   }

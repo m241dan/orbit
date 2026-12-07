@@ -5,7 +5,6 @@ import {
   NAME_PLACEHOLDER,
   RENAME_LABEL,
   SESSIONS_TITLE,
-  START_LABEL,
 } from "../view/sessions";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
@@ -33,7 +32,7 @@ export interface SessionPickerActions {
   readonly onRename: (index: number) => void;
   readonly onRemove: (index: number) => void;
   readonly onName: (text: string) => void;
-  readonly onStart: (text: string) => void;
+  readonly onSubmit: (text: string) => void;
 }
 
 /**
@@ -100,17 +99,19 @@ function rowClass(highlighted: boolean, openable: boolean): string {
 }
 
 /**
- * The box for a new session's name, showing `text`, focused as it shows; typing calls `onName`
- * with the text, and its button `onStart` with it.
+ * The box for a session's name, showing `text`, focused as it shows; typing calls `onName` with
+ * the text, and its button, saying `label`, `onSubmit` with it.
  */
 function NameBox({
   text,
+  label,
   onName,
-  onStart,
+  onSubmit,
 }: {
   readonly text: string;
+  readonly label: string;
   readonly onName: (text: string) => void;
-  readonly onStart: (text: string) => void;
+  readonly onSubmit: (text: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -126,8 +127,8 @@ function NameBox({
         value={text}
         onChange={(event) => onName(event.target.value)}
       />
-      <button type="button" onClick={() => onStart(text)}>
-        {START_LABEL}
+      <button type="button" onClick={() => onSubmit(text)}>
+        {label}
       </button>
     </div>
   );
@@ -136,12 +137,12 @@ function NameBox({
 /**
  * The session picker, a modal listing `rows`, the row `highlighted`,
  * `note` under the list and `hint` under that; while `naming` isn't null, the name box shows
- * it, focused, and `note` shows in place of `hint`. A click on a row picks it, calling
+ * it, focused, its button saying `submitLabel`, and `note` shows in place of `hint`. A click on a row picks it, calling
  * `actions.onPick` with its index, and focus moving to a row calls `onHighlight` with its index;
  * while a row has focus, focus follows the highlight as keys move it, so `enter` and `space` pick
  * the same row; a saved session's buttons call `onRename` and `onRemove` with its index, each
  * disabled where it would be refused; typing in the box calls `onName` with its text, and its
- * button `onStart` with the name. The keys are the app's bindings.
+ * button `onSubmit` with the name. The keys are the app's bindings.
  */
 export function SessionPicker({
   rows,
@@ -149,6 +150,7 @@ export function SessionPicker({
   note,
   hint,
   naming,
+  submitLabel,
   actions,
 }: {
   readonly rows: readonly SessionRow[];
@@ -156,11 +158,12 @@ export function SessionPicker({
   readonly note: string | null;
   readonly hint: string;
   readonly naming: string | null;
+  readonly submitLabel: string;
   readonly actions: SessionPickerActions;
 }) {
   const titleId = useId();
   const list = useFocusFollowingHighlight(highlighted);
-  const { onPick, onHighlight, onName, onStart } = actions;
+  const { onPick, onHighlight, onName, onSubmit } = actions;
   const notes = placeNote(note, naming);
   return (
     <div className="backdrop">
@@ -190,7 +193,9 @@ export function SessionPicker({
             {notes.list}
           </p>
         )}
-        {naming === null ? null : <NameBox text={naming} onName={onName} onStart={onStart} />}
+        {naming === null ? null : (
+          <NameBox text={naming} label={submitLabel} onName={onName} onSubmit={onSubmit} />
+        )}
         <Hint hint={hint} note={notes.box} />
       </div>
     </div>
