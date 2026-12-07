@@ -13,9 +13,9 @@
 # 2. writes grafana.env with a random admin password for Grafana, readable by you alone;
 # 3. makes orbit-config/ (chmod 700), and its config.toml from config.example.toml, and the
 #    collector's log archive folder, ORBIT_TELEMETRY_ARCHIVE or telemetry-archive/ (chmod 700);
-#    and, unless orbit serve made one already, the token in orbit-config/token (chmod 600), which
-#    orbit-web mounts alone, so podman-compose mustn't find it missing and make a directory there;
-# 4. builds the orbit image;
+# 4. builds the orbit image, and runs `orbit token ensure` in it, making the token in
+#    orbit-config/token unless there's one: orbit-web mounts it alone, so podman-compose mustn't
+#    find it missing when the stack comes up and make a directory there;
 # 5. runs `orbit certs init` in it, for this machine's hostname, `orbit` (the name orbit-web
 #    joins orbit by inside the stack) and the names given, beside localhost and 127.0.0.1; once
 #    the certificates are there, names given reissue the server's with `orbit certs server`,
@@ -107,17 +107,11 @@ else
         || say "orbit-config/config.toml has no [remotes.local]: copy it from config.example.toml for the TUI to join by."
 fi
 
-# The token orbit serve would make on first start, made now as orbit-web mounts it by itself:
-# podman-compose would make a missing one as a directory, where orbit serve can't write it.
+# orbit-web mounts the token by itself: podman-compose would make a missing one as a directory,
+# where orbit serve can't write it.
 [ ! -d orbit-config/token ] \
     || fail "orbit-config/token is a directory, as podman-compose makes a missing bind source: remove it with" \
         "rmdir deploy/orbit-config/token"
-if [ ! -f orbit-config/token ]; then
-    od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > orbit-config/token
-    printf '\n' >> orbit-config/token
-    chmod 600 orbit-config/token
-    say "Wrote orbit-config/token, the token frontends show orbit serve."
-fi
 
 # orbit-web mounts the CA by itself too: podman-compose, run before the certificates were made,
 # would make it a directory, which orbit certs init would take for a CA already there.
@@ -127,6 +121,10 @@ fi
 
 say "Building the orbit image…"
 podman-compose build orbit
+
+# The token orbit serve would make on first start, made now, before the stack first comes up, as
+# orbit-web mounts it; --no-deps leaves orbit-web, and so its mount, alone.
+podman-compose run --rm --no-deps --entrypoint orbit orbit token ensure
 
 # orbit-web joins orbit as wss://orbit:7433/, so the server's certificate names orbit too.
 names=("$(hostname)" orbit "$@")

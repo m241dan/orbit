@@ -25,6 +25,11 @@ other:.config/orbit/token`, and reach the server over TLS (see [TLS](tls.md)), o
 a loopback server, such as `ssh -L 7433:127.0.0.1:7433 server`. The token stays required over
 TLS; under mTLS the client certificate replaces it (see [Client certificates](client-certificates.md)).
 
+`orbit token ensure [--config-dir PATH]` makes the token as `orbit serve` would, unless there's
+one, which it leaves as it is, and says which, naming the file but never the token; it stops with
+status 2 and the reason where `orbit serve` would. `deploy/setup.sh` runs it so the token exists
+before the container stack first mounts it (see [The container's setup](container.md)).
+
 `orbit token rotate [--config-dir PATH]` replaces the token with a new one, written whole or not at
 all and readable by you alone, and says so, naming the file but never the token. A running `orbit
 serve` reads the token for each frontend that connects, so the new one takes effect at once:

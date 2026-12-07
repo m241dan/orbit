@@ -147,7 +147,7 @@ else of it, so it never sees the CA's key, the server's, the clients' or `config
 | Mount | In the container | What |
 | --- | --- | --- |
 | `deploy/orbit-config/certs/ca.pem`, read-only | `/home/orbit/.config/orbit/certs/ca.pem` | the CA that signed orbit's certificate |
-| `deploy/orbit-config/token`, read-only | `/home/orbit/.config/orbit/token` | the token, which setup.sh makes; under `mtls`, `certs/clients/web.pem` and `web-key.pem` instead |
+| `deploy/orbit-config/token`, read-only | `/home/orbit/.config/orbit/token` | the token, which setup.sh has `orbit token ensure` make; under `mtls`, `certs/clients/web.pem` and `web-key.pem` instead |
 
 podman-compose makes a missing bind source as an empty directory of yours, which `orbit serve`
 can't use as its config directory, and which at `~/.gitconfig` breaks git on the host. So
@@ -188,14 +188,15 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
 3. makes `deploy/orbit-config` (`chmod 700`), and its `config.toml` from
    `deploy/config.example.toml`: `[server]` serving TLS (`tls = "tls"`) on every address in the
    container with the certificates in `certs/`, `[telemetry]` sending OTLP to
-   `http://otel-collector:4318`, and `[remotes.local]`, this orbit, for the TUI; and the token,
-   `deploy/orbit-config/token`, 32 random bytes in hex, readable by you alone, unless one is
-   there. `orbit serve` would make it on first start, but `orbit-web` mounts the file by itself,
-   and podman-compose would make a missing one as a directory, where `orbit serve` couldn't write
-   it; setup.sh stops, saying to `rmdir` it, if it finds one there. It stops the same way if
+   `http://otel-collector:4318`, and `[remotes.local]`, this orbit, for the TUI. `orbit-web`
+   mounts the token, `deploy/orbit-config/token`, by itself, and podman-compose would make a
+   missing one as a directory, where `orbit serve` couldn't write it; setup.sh stops, before
+   running any container, saying to `rmdir` it, if it finds one there. It stops the same way if
    `deploy/orbit-config/certs/ca.pem`, which `orbit-web` mounts by itself too, is a directory, as
    podman-compose makes it when the stack is brought up before the certificates are made;
-4. builds the image (`podman-compose build orbit`);
+4. builds the image (`podman-compose build orbit`), then runs `orbit token ensure` in it (see
+   [The token](token.md)), which makes the token, readable by you alone, unless one is there, so
+   it exists before the stack first comes up; `--no-deps` leaves `orbit-web` and its mount alone;
 5. runs `orbit certs init` in it (see [Certificates](certificates.md)) for the machine's hostname,
    `orbit` and the names given, beside `localhost` and `127.0.0.1`, writing the CA and the
    server's certificate and key to `deploy/orbit-config/certs`. `orbit` is the name `orbit-web`

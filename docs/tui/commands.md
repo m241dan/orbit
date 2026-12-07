@@ -50,6 +50,7 @@ uv run orbit config show                       # every setting in effect here, a
 uv run orbit config show roles.reviewer --full # one role's, with its instructions whole
 uv run orbit config show --skills              # which agents get each skill, and from where
 uv run orbit token rotate                      # replace the token frontends show orbit serve
+uv run orbit token ensure                      # make the token unless there's one
 uv run orbit certs init orbit.example.lan      # make a CA and a server certificate for TLS
 uv run orbit certs server orbit.example.lan    # renew the server certificate
 uv run orbit certs server --keep orbit         # add a name to it, keeping those it holds

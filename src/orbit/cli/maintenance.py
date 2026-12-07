@@ -99,3 +99,14 @@ def rotate(config_dir: ConfigDirOption = None) -> None:
         f"Rotated the token in {token_file.path}; frontends connecting need the new token,"
         " while those connected stay until orbit serve restarts."
     )
+
+
+def ensure(config_dir: ConfigDirOption = None) -> None:
+    """Make the token in your config directory unless there's one, leaving one there as it is,
+    so the file exists before anything mounts it."""
+    token_file = TokenFile(resolve_config_dir(config_dir, os.environ))
+    existed = token_file.path.exists()
+    with _exit_on(TokenError):
+        token_file.token()
+    verb = "Kept" if existed else "Made"
+    typer.echo(f"{verb} the token in {token_file.path}, the token frontends show orbit serve.")

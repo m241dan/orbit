@@ -865,6 +865,7 @@ exit 0
 """
 CERTS_SERVER = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs server"
 KEEP_ORBIT = f"{CERTS_SERVER} --keep orbit"
+TOKEN_ENSURE = "podman-compose run --rm --no-deps --entrypoint orbit orbit token ensure"
 
 FAKE_PODMAN = """#!/bin/sh
 case "$*" in
@@ -1045,20 +1046,19 @@ def test_setup_writes_orbits_config_directory_from_the_example(sandbox: Path) ->
     assert mode(config / "config.toml") == 0o600
 
 
-def test_setup_makes_the_token_orbit_web_mounts_readable_by_this_user_alone(sandbox: Path) -> None:
-    run = run_setup(sandbox)
-    token = run.deploy / "orbit-config" / "token"
-    assert re.fullmatch(r"[0-9a-f]{64}\n", token.read_text())
-    assert mode(token) == 0o600
-
-
-def test_setup_keeps_the_token_already_there(sandbox: Path) -> None:
-    token = run_setup(sandbox).deploy / "orbit-config" / "token"
-    first = token.read_text()
+def test_setup_has_orbit_make_the_token_after_the_build_and_before_the_certificates(
+    sandbox: Path,
+) -> None:
     run = run_setup(sandbox)
     assert run.status == 0, run.output
-    assert token.read_text() == first
-    assert mode(token) == 0o600
+    assert run.compose[:2] == ["podman-compose build orbit", TOKEN_ENSURE]
+    assert " certs " in run.compose[2]
+
+
+def test_setup_writes_no_token_itself(sandbox: Path) -> None:
+    run = run_setup(sandbox)
+    assert not (run.deploy / "orbit-config" / "token").exists()
+    assert not re.search(r">>?\s*orbit-config/token", SETUP.read_text())
 
 
 def test_setup_stops_when_podman_compose_made_the_token_a_directory(sandbox: Path) -> None:
@@ -1081,7 +1081,7 @@ def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sand
     run = run_setup(sandbox, "orbit.example.lan", "192.168.1.20")
     certs = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs init"
     assert run.compose[0] == "podman-compose build orbit"
-    assert run.compose[1] == (
+    assert run.compose[2] == (
         f"{certs} {socket.gethostname()} orbit orbit.example.lan 192.168.1.20"
     )
 
