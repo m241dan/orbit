@@ -1,6 +1,6 @@
-"""The compose stack in ``deploy/``: orbit, nginx and the observability backend fit together,
-reached only through nginx on loopback, the TUI joins orbit from inside its container, and
-``deploy/setup.sh`` makes what it needs, for podman, without putting a secret in the
+"""The compose stack in ``deploy/``: orbit, the web app, nginx and the observability backend fit
+together, reached only through nginx on loopback, the TUI joins orbit from inside its container,
+and ``deploy/setup.sh`` makes what it needs, for podman, without putting a secret in the
 repository."""
 
 import json
@@ -58,6 +58,7 @@ CONTAINERIGNORE = (ROOT / ".containerignore").read_text().splitlines()
 
 OBSERVABILITY_SERVICES = {"otel-collector", "tempo", "loki", "prometheus", "grafana"}
 STORES = ["tempo", "loki", "prometheus", "grafana"]
+WEB_PORT = 8433
 PULLED = sorted(OBSERVABILITY_SERVICES | {"nginx"})
 PINNED = re.compile(r"^docker\.io/[\w./-]+:v?\d+\.\d+\.\d+(?:-[a-z]+)?$")
 BRACES = {"{": 1, "}": -1}
@@ -218,7 +219,7 @@ def environment(name: str) -> dict[str, str]:
 
 
 def test_compose_runs_orbit_nginx_and_the_observability_stack() -> None:
-    assert set(SERVICES) == {"orbit", "nginx"} | OBSERVABILITY_SERVICES
+    assert set(SERVICES) == {"orbit", "orbit-web", "nginx"} | OBSERVABILITY_SERVICES
 
 
 @pytest.mark.parametrize("name", PULLED)
@@ -246,9 +247,15 @@ def test_every_port_nginx_publishes_listens_on_the_hosts_loopback_alone() -> Non
     assert {bind_address(entry) for entry in SERVICES["nginx"]["ports"]} == {"127.0.0.1"}
 
 
-def test_nginx_publishes_orbits_port_grafana_and_otlp_over_http() -> None:
+def test_nginx_publishes_orbits_port_grafana_otlp_over_http_and_the_web_app() -> None:
     published = {container_port(entry) for entry in SERVICES["nginx"]["ports"]}
-    assert published == {ServerSettings().port, 3000, 4318}
+    assert published == {ServerSettings().port, 3000, 4318, WEB_PORT}
+
+
+def test_nginx_publishes_the_web_app_on_the_port_the_env_names_8433_by_default() -> None:
+    assert "127.0.0.1:${ORBIT_WEB_PORT:-8433}:8433" in SERVICES["nginx"]["ports"]
+    assert "ORBIT_WEB_PORT" in env_keys(ENV_EXAMPLE)
+    assert "ORBIT_WEB_PORT" not in set_keys(ENV_EXAMPLE)
 
 
 @pytest.mark.parametrize(
@@ -289,6 +296,8 @@ def test_orbit_and_its_agents_share_no_network_with_a_store(store: str) -> None:
         ("nginx", "orbit"),
         ("nginx", "grafana"),
         ("nginx", "otel-collector"),
+        ("nginx", "orbit-web"),
+        ("orbit-web", "orbit"),
         ("orbit", "otel-collector"),
         ("otel-collector", "tempo"),
         ("otel-collector", "loki"),
@@ -345,6 +354,7 @@ def test_nginx_sends_grafana_and_otlp_over_http_to_their_services() -> None:
     assert upstreams(block(NGINX, "http")) == {
         3000: "http://grafana:3000",
         4318: f"http://otel-collector:{listen_port(receiver)}",
+        WEB_PORT: f"http://orbit-web:{WEB_PORT}",
     }
 
 
@@ -367,6 +377,69 @@ def test_nginx_hides_its_version() -> None:
 def test_nginx_upgrades_grafanas_live_websocket() -> None:
     [grafana] = [server for server in blocks(NGINX, "server") if "grafana" in server]
     assert "proxy_set_header Upgrade $http_upgrade;" in grafana
+
+
+def web_server() -> str:
+    """The body of nginx's ``server`` that sends to orbit-web."""
+    [web] = [server for server in blocks(NGINX, "server") if "orbit-web" in server]
+    return web
+
+
+def test_nginx_keeps_the_browsers_host_for_the_web_app_which_answers_only_loopbacks() -> None:
+    assert "proxy_set_header Host $http_host;" in block(web_server(), "location /")
+
+
+def test_nginx_upgrades_the_web_apps_websocket_and_keeps_it_open() -> None:
+    websocket = block(web_server(), "location /ws")
+    for directive in (
+        "proxy_pass $upstream;",
+        "proxy_http_version 1.1;",
+        "proxy_set_header Upgrade $http_upgrade;",
+        "proxy_set_header Connection $connection_upgrade;",
+        "proxy_set_header Host $http_host;",
+        "proxy_read_timeout 1h;",
+    ):
+        assert directive in websocket
+
+
+def test_the_nginx_template_says_how_to_tunnel_to_the_web_app() -> None:
+    assert f"-L {WEB_PORT}:127.0.0.1:{WEB_PORT}" in NGINX
+
+
+def test_the_web_app_is_built_from_the_containerfiles_web_stage() -> None:
+    build = SERVICES["orbit-web"]["build"]
+    assert (build["dockerfile"], build["target"]) == ("deploy/Containerfile", "web")
+    assert set(build["args"]) == {"UID", "GID"}
+    assert SERVICES["orbit-web"]["image"] == "orbit-web"
+    assert SERVICES["orbit-web"]["user"] == SERVICES["orbit"]["user"]
+
+
+def test_the_web_app_joins_orbit_by_its_name_with_the_ca_and_token_orbit_config_holds() -> None:
+    command = SERVICES["orbit-web"]["command"]
+    port = ServerSettings().port
+    flags = dict(zip(command[::2], command[1::2], strict=True))
+    assert flags == {
+        "--connect": f"wss://orbit:{port}/",
+        "--ca": "/home/orbit/.config/orbit/certs/ca.pem",
+        "--token-file": "/home/orbit/.config/orbit/token",
+    }
+
+
+def test_the_web_app_reads_orbits_config_directory_read_only() -> None:
+    assert SERVICES["orbit-web"]["volumes"] == ["./orbit-config:/home/orbit/.config/orbit:ro"]
+
+
+def test_the_web_app_is_on_the_control_network_alone_after_orbit() -> None:
+    assert SERVICES["orbit-web"]["networks"] == ["control"]
+    assert SERVICES["orbit-web"]["depends_on"] == ["orbit"]
+    assert SERVICES["orbit-web"]["restart"] == "unless-stopped"
+
+
+def test_the_web_apps_healthcheck_asks_healthz_with_orbits_isolated_python() -> None:
+    [kind, command] = SERVICES["orbit-web"]["healthcheck"]["test"]
+    assert kind == "CMD-SHELL"
+    assert command.startswith("/opt/orbit/.venv/bin/python -I -c ")
+    assert f"http://127.0.0.1:{WEB_PORT}/healthz" in command
 
 
 def test_nginx_takes_only_otlp_paths_on_the_collectors_port() -> None:
@@ -778,8 +851,14 @@ printf '%s %s\\n' "${0##*/}" "$*" >> "$COMPOSE_LOG"
 case "$*" in
     *"$COMPOSE_FAIL"*) [ -n "$COMPOSE_FAIL" ] && exit 1 ;;
 esac
+case "$*" in
+    *_test_decode_cert*)
+        for name in $COMPOSE_HELD; do printf 'noise\\r\\nname=%s\\r\\n' "$name"; done ;;
+esac
 exit 0
 """
+READ_NAMES = "_test_decode_cert"
+CERTS_SERVER = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs server"
 
 FAKE_PODMAN = """#!/bin/sh
 case "$*" in
@@ -846,9 +925,11 @@ def sandbox(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def run_setup(sandbox: Path, *names: str, failing: str = "") -> SetupRun:
+def run_setup(
+    sandbox: Path, *names: str, failing: str = "", held: tuple[str, ...] = ()
+) -> SetupRun:
     """Run ``setup.sh`` in ``sandbox`` with ``names``, podman-compose failing the commands that
-    hold ``failing``, when given."""
+    hold ``failing``, when given, and reading ``held`` as the server certificate's names."""
     log = sandbox / "compose.log"
     log.unlink(missing_ok=True)
     environment = {
@@ -856,6 +937,7 @@ def run_setup(sandbox: Path, *names: str, failing: str = "") -> SetupRun:
         "PATH": str(sandbox / "bin"),
         "COMPOSE_LOG": str(log),
         "COMPOSE_FAIL": failing,
+        "COMPOSE_HELD": " ".join(held),
         "PODMAN_ROOTLESS": (sandbox / "rootless").read_text(),
         "GIT_CONFIG_NOSYSTEM": "1",
     }
@@ -964,7 +1046,9 @@ def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sand
     run = run_setup(sandbox, "orbit.example.lan", "192.168.1.20")
     certs = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs init"
     assert run.compose[0] == "podman-compose build orbit"
-    assert run.compose[1] == f"{certs} {socket.gethostname()} orbit.example.lan 192.168.1.20"
+    assert run.compose[1] == (
+        f"{certs} {socket.gethostname()} orbit orbit.example.lan 192.168.1.20"
+    )
 
 
 def test_setup_checks_claudes_login_last(sandbox: Path) -> None:
@@ -1004,18 +1088,41 @@ def test_a_second_setup_keeps_every_file_and_certificate(sandbox: Path) -> None:
     (first.deploy / "orbit-config" / "config.toml").write_text("# mine\n")
     (first.deploy / "orbit-config" / "certs").mkdir()
     (first.deploy / "orbit-config" / "certs" / "server.pem").write_text("cert")
-    second = run_setup(sandbox)
+    second = run_setup(sandbox, held=("host", "orbit", "127.0.0.1"))
     assert {name: (second.deploy / name).read_text() for name in kept} == kept
     assert (second.deploy / "orbit-config" / "config.toml").read_text() == "# mine\n"
-    assert not [call for call in second.compose if "certs" in call]
+    assert not [call for call in second.compose if "orbit certs" in call]
 
 
 def test_setup_reissues_the_server_certificate_for_new_names(sandbox: Path) -> None:
     (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
     (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
     run = run_setup(sandbox, "orbit.example.lan")
-    certs = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs server"
-    assert f"{certs} {socket.gethostname()} orbit.example.lan" in run.compose
+    assert f"{CERTS_SERVER} {socket.gethostname()} orbit orbit.example.lan" in run.compose
+    assert not [call for call in run.compose if READ_NAMES in call]
+
+
+def test_setup_reissues_a_server_certificate_without_orbit_keeping_its_names(
+    sandbox: Path,
+) -> None:
+    (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
+    (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
+    run = run_setup(sandbox, held=("host", "orbit.lan", "localhost", "127.0.0.1"))
+    assert run.status == 0, run.output
+    [read] = [call for call in run.compose if READ_NAMES in call]
+    assert "--entrypoint /opt/orbit/.venv/bin/python orbit -I -c " in read
+    assert read.endswith(" /home/orbit/.config/orbit/certs/server.pem")
+    assert f"{CERTS_SERVER} host orbit.lan localhost 127.0.0.1 orbit" in run.compose
+    assert "doesn't name orbit" in run.output
+
+
+def test_setup_leaves_a_server_certificate_whose_names_it_cant_read(sandbox: Path) -> None:
+    (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
+    (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
+    run = run_setup(sandbox, failing=READ_NAMES)
+    assert run.status == 0, run.output
+    assert not [call for call in run.compose if CERTS_SERVER in call]
+    assert "Couldn't read the names" in run.output
 
 
 def test_setup_stops_without_a_git_identity(sandbox: Path) -> None:
@@ -1075,7 +1182,8 @@ def test_setup_leaves_the_user_namespace_to_rootful_podman(sandbox: Path) -> Non
 
 def test_setup_says_how_to_reach_the_stack_over_ssh(sandbox: Path) -> None:
     run = run_setup(sandbox)
-    assert "ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000" in run.output
+    assert "ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433" in run.output
+    assert "http://localhost:8433/" in run.output
 
 
 # How long the stores keep their data, and the collector's archive of every log.

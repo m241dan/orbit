@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hosting in a container
-description: The image deploy/Containerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting the TUI on the server or over SSH, its healthcheck, and what it protects.
+description: The images deploy/Containerfile builds, the compose file's services, networks and mounts, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting the TUI on the server or over SSH, the web app's orbit-web container and connecting from a browser, its healthcheck, and what it protects.
 covers:
   - deploy/Containerfile
   - deploy/compose.yaml
@@ -23,9 +23,10 @@ everything they need that the repository mustn't hold. It runs on podman with po
 or later, rootless included (see [Running the stack on podman](podman.md)). The image holds no
 credential: Claude's and Kiro's logins, the token, the certificates and their keys live in
 volumes, and `.containerignore` keeps `.env`, `grafana.env`, `orbit-config`, keys and `.git` out
-of the build.
+of the build, and the web app's `node_modules`, test output and local build
+(`src/orbit/web/assets`) too.
 
-The Containerfile has four stages:
+The Containerfile has six stages:
 
 - `toolchain`, the toolchains the agents work with: Python 3.14, git, curl and Node.js LTS with
   npm, and the system libraries Playwright's headless Chromium needs, for the web app's browser
@@ -47,7 +48,17 @@ The Containerfile has four stages:
   `[telemetry]` can be turned on in the container (see [Turning telemetry on](../telemetry/turning-on.md)). The Python and the locked dependencies are installed in layers of their own
   before the checkout is copied, so a rebuild after an edit or a `git pull` reinstalls only
   orbit, until `pyproject.toml` or `uv.lock` changes.
-- the final stage, built `FROM` the `BASE_IMAGE` build argument, which copies `/opt/orbit` in,
+- `web-assets`, the web app, on Node.js (`node:24-bookworm-slim`): `npm ci` from
+  `web/package.json` and `web/package-lock.json` alone, in a layer of its own that stays cached
+  until they change, without Playwright's browser, which only the browser tests need; then `web/`
+  and `schema/` are copied in and built with `ORBIT_WEB_OUT=/opt/orbit-web/assets`.
+- `web`, the `orbit-web` image: `debian:bookworm-slim` with `/opt/orbit` from `orbit-bundle` and
+  `/opt/orbit-web/assets` from `web-assets`, running as the build's `UID` and `GID` with `HOME`
+  at `/home/orbit`, as the final stage does. Its entrypoint is `orbit web --listen 0.0.0.0:8433
+  --assets /opt/orbit-web/assets` on orbit's private Python, exposing 8433, and the flags joining
+  a control plane are its command (see [The web app's container](#the-web-apps-container)). Build
+  it with `--target web`; it holds no credential either.
+- the final stage, the default target, built `FROM` the `BASE_IMAGE` build argument, which copies `/opt/orbit` in,
   writes `/usr/local/bin/orbit`, a `/bin/sh` launcher running `/opt/orbit/.venv/bin/python -I -m
   orbit`, adds each of orbit's tools the base has none of its own of, and adds orbit's user,
   directories and environment.
@@ -85,12 +96,17 @@ The compose file runs:
 - `nginx`, the stack's one way in and the only service publishing a port, each on the host's
   loopback alone: 7433, orbit's, passed through to `orbit` with its TLS untouched; 3000, Grafana
   (`GRAFANA_PORT` in `deploy/.env` moves it); and 4318, OTLP over HTTP, to the collector, taking
-  only `/v1/` paths. It runs the unprivileged nginx image, as its own user.
+  only `/v1/` paths; and 8433, the web app, to `orbit-web` (`ORBIT_WEB_PORT` in `deploy/.env`
+  moves it), keeping the browser's `Host` and upgrading `/ws`, its WebSocket, held open for up to
+  an hour of quiet. It runs the unprivileged nginx image, as its own user.
 - `orbit`, `orbit serve`, serving the projects you've added from your projects folder, as your
   user (`user: "${UID:-1000}:${GID:-1000}"`, so the commits it makes are yours).
+- `orbit-web`, `orbit web` from the Containerfile's `web` stage, serving the web app to browsers
+  through nginx and relaying their WebSockets to `orbit` at `wss://orbit:7433/`, as your user too
+  (see [The web app's container](#the-web-apps-container)).
 - the observability stack: `otel-collector`, `tempo`, `prometheus`, `loki` and `grafana`.
 
-Each image but orbit's is pinned to a release and named in full, `docker.io/...`, as podman
+Each image but orbit's and orbit-web's is pinned to a release and named in full, `docker.io/...`, as podman
 resolves no short name without a registry to search.
 
 They're joined by four networks, every one internal but `edge`:
@@ -98,7 +114,7 @@ They're joined by four networks, every one internal but `edge`:
 | Network | Services | What for |
 | --- | --- | --- |
 | `edge` | `nginx`, `orbit` | the one way out: orbit's agents reach Claude and git remotes, and nginx publishes its ports |
-| `control` | `nginx`, `orbit`, `otel-collector` | nginx to orbit, and orbit's telemetry to the collector |
+| `control` | `nginx`, `orbit`, `orbit-web`, `otel-collector` | nginx to orbit and orbit-web, orbit-web to orbit, and orbit's telemetry to the collector |
 | `ui` | `nginx`, `grafana` | nginx to Grafana |
 | `stores` | `otel-collector`, `tempo`, `loki`, `prometheus`, `grafana` | the telemetry pipeline and Grafana's queries |
 
@@ -113,7 +129,7 @@ to `/etc/nginx/nginx.conf` at start, putting the container's DNS servers in plac
 so nginx looks each service up as it connects, at most 10 seconds stale: `up -d` recreating orbit
 at a new address doesn't leave nginx pointing at the old one.
 
-Its mounts:
+orbit's mounts:
 
 | Mount | In the container | What |
 | --- | --- | --- |
@@ -124,6 +140,12 @@ Its mounts:
 | the volume `kiro-login` | `/home/orbit/.local/share/kiro-cli` | the Kiro CLI's login and conversations |
 | the volume `kiro-home` | `/home/orbit/.kiro` | the agent configs orbit writes for Kiro's agents, and Kiro's settings and sessions |
 | `~/.gitconfig`, read-only | `/home/orbit/.gitconfig` | your commit identity |
+
+orbit-web's one mount:
+
+| Mount | In the container | What |
+| --- | --- | --- |
+| `deploy/orbit-config`, read-only | `/home/orbit/.config/orbit` | the CA that signed orbit's certificate and the token, which it joins orbit with |
 
 podman-compose makes a missing bind source as an empty directory of yours, which `orbit serve`
 can't use as its config directory, and which at `~/.gitconfig` breaks git on the host. So
@@ -166,16 +188,21 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
    container with the certificates in `certs/`, `[telemetry]` sending OTLP to
    `http://otel-collector:4318`, and `[remotes.local]`, this orbit, for the TUI;
 4. builds the image (`podman-compose build orbit`);
-5. runs `orbit certs init` in it (see [Certificates](certificates.md)) for the machine's hostname
-   and the names given, beside `localhost` and `127.0.0.1`, writing the CA and the server's
-   certificate and key to `deploy/orbit-config/certs`;
+5. runs `orbit certs init` in it (see [Certificates](certificates.md)) for the machine's hostname,
+   `orbit` and the names given, beside `localhost` and `127.0.0.1`, writing the CA and the
+   server's certificate and key to `deploy/orbit-config/certs`. `orbit` is the name `orbit-web`
+   joins orbit by inside the stack, `wss://orbit:7433/`, and checks the certificate against, so
+   the certificate must hold it;
 6. asks `claude auth status` in the image whether Claude is logged in, unless `deploy/.env` sets
    `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, and if it isn't, says how to log in.
 
 Run again, it keeps every file it finds, so your edits stay, and makes only what's missing,
 saying so when an older `config.toml` lacks `[telemetry]` or `[remotes.local]`; with
 certificates already there, names given reissue the server's certificate with `orbit certs
-server`, keeping the CA, so clients need nothing new.
+server`, for them, the hostname and `orbit`, keeping the CA, so clients need nothing new. With no
+names given and a server certificate from before `orbit-web`, without `orbit` among its names,
+it says so and reissues it with every name it holds plus `orbit`, the CA kept too. It reads those
+names in the image, with orbit's Python, so the host needs no openssl.
 
 Agents reach Claude in one of three ways. Log in once, with your Claude subscription, into the
 `claude-login` volume, which keeps it across restarts and rebuilds:
@@ -227,7 +254,7 @@ From another machine, forward nginx's ports over SSH and connect by `localhost`,
 certificate holds, so TLS checks out end to end through the tunnel and nginx:
 
 ```sh
-ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 server
+ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433 server
 orbit chat --connect wss://localhost:7433/ --ca server-ca.pem --token-file server-token
 ```
 
@@ -268,8 +295,50 @@ cd deploy
 podman-compose up -d --build
 podman ps                                 # deploy_orbit_1 healthy, once it's serving
 curl -fsk https://127.0.0.1:7433/readyz   # {"status": "pass"}, through nginx
+curl -fs http://127.0.0.1:8433/healthz    # {"status": "pass"}, orbit-web through nginx
 podman-compose exec orbit orbit chat --remote local
 ```
+
+## The web app's container
+
+`orbit-web` runs `orbit web` (see [Running orbit web](orbit-web.md)) beside orbit, joining it as
+`--connect wss://orbit:7433/ --ca /home/orbit/.config/orbit/certs/ca.pem --token-file
+/home/orbit/.config/orbit/token`, from `deploy/orbit-config` mounted read-only. It's on `control`
+alone, so it reaches orbit and nginx reaches it, and it publishes no port: nginx publishes 8433.
+Its healthcheck asks `http://127.0.0.1:8433/healthz` with orbit's private Python, as orbit's does.
+Under `mtls`, make it a client certificate with `podman-compose exec orbit orbit certs client
+web` and, in `deploy/compose.yaml`, replace `--token-file` and its path with `--cert
+/home/orbit/.config/orbit/certs/clients/web.pem --key
+/home/orbit/.config/orbit/certs/clients/web-key.pem`.
+
+### Connecting from a browser
+
+From your own machine, tunnel nginx's 8433 over SSH, then open `http://localhost:8433/`:
+
+```sh
+ssh -L 8433:127.0.0.1:8433 server
+```
+
+After updating the checkout, rebuild and restart both orbit and the web app, so the web app
+speaks the protocol orbit does:
+
+```sh
+cd deploy
+podman-compose build orbit orbit-web && podman-compose up -d orbit orbit-web
+```
+
+### Running the image alone
+
+The image runs on its own too, joining any orbit serve its flags name, with the CA and the token
+mounted from a directory of yours:
+
+```sh
+podman build -f deploy/Containerfile --target web -t orbit-web .
+podman run --rm -p 127.0.0.1:8433:8433 -v <dir with ca.pem and token>:/client:ro orbit-web \
+    --connect wss://<server>:7433/ --ca /client/ca.pem --token-file /client/token
+```
+
+Publish it on `127.0.0.1` alone: the web app has no login.
 
 ## What it protects
 
@@ -286,6 +355,12 @@ podman-compose exec orbit orbit chat --remote local
 
 What it doesn't protect:
 
+- The web app has no login: anyone who reaches the host's loopback port 8433 drives orbit, as
+  anyone could with the TUI there holding the token. Keep it to hosts whose users you'd trust
+  with the token.
+- `orbit-web` reads `deploy/orbit-config` read-only, keys included: the token, the CA's key and
+  the server's key, as well as what it needs. It can't change them, but a flaw in it could read
+  them.
 - Loopback is shared by every user of the host: on a host others log in to, they reach the same
   ports. orbit still wants the token and Grafana its password, but OTLP over HTTP asks for no
   credential, so anyone on the host can write telemetry; remove its `ports:` line from `nginx` if

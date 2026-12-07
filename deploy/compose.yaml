@@ -40,7 +40,7 @@ networks:
   # The one network with a way out: orbit's agents reach Claude and git remotes over it, and nginx
   # publishes the stack's ports from it.
   edge: {}
-  # orbit and nginx, with the collector orbit's telemetry goes to.
+  # orbit, orbit-web and nginx, with the collector orbit's telemetry goes to.
   control:
     internal: true
   # nginx and Grafana.
@@ -51,8 +51,8 @@ networks:
     internal: true
 
 services:
-  # The stack's one way in: orbit's port passed through with its TLS untouched, Grafana, and OTLP
-  # over HTTP, each on the host's loopback alone. Its configuration is nginx/nginx.conf.template,
+  # The stack's one way in: orbit's port passed through with its TLS untouched, Grafana, OTLP over
+  # HTTP and the web app, each on the host's loopback alone. Its configuration is nginx/nginx.conf.template,
   # rendered at start with the container's DNS servers.
   nginx:
     image: docker.io/nginxinc/nginx-unprivileged:1.30.4-alpine
@@ -66,6 +66,7 @@ services:
       - "127.0.0.1:7433:7433"
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
       - "127.0.0.1:4318:4318"
+      - "127.0.0.1:${ORBIT_WEB_PORT:-8433}:8433"
     networks: [edge, control, ui]
     restart: unless-stopped
 
@@ -127,6 +128,39 @@ services:
     # image has /bin/sh, as orbit's launcher needs it.
     healthcheck:
       test: ["CMD-SHELL", "/opt/orbit/.venv/bin/python -I -c \"import ssl, sys, urllib.request; sys.exit(urllib.request.urlopen('https://127.0.0.1:7433/readyz', context=ssl._create_unverified_context(), timeout=4).status != 200)\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+
+  # The web app: `orbit web`, serving it to browsers through nginx and relaying their WebSockets to
+  # orbit over TLS, with the token orbit makes in orbit-config/token and the CA that signed orbit's
+  # certificate, which names `orbit` (setup.sh). It reads orbit-config read-only and publishes no
+  # port: nginx passes on 8433. Under [server] tls = "mtls", give it a client certificate instead
+  # of the token: make one with `podman-compose exec orbit orbit certs client web`, then replace
+  # --token-file and its path with --cert /home/orbit/.config/orbit/certs/clients/web.pem and
+  # --key /home/orbit/.config/orbit/certs/clients/web-key.pem.
+  orbit-web:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile
+      target: web
+      args:
+        UID: "${UID:-1000}"
+        GID: "${GID:-1000}"
+    image: orbit-web
+    user: "${UID:-1000}:${GID:-1000}"
+    command: ["--connect", "wss://orbit:7433/", "--ca", "/home/orbit/.config/orbit/certs/ca.pem", "--token-file", "/home/orbit/.config/orbit/token"]
+    volumes:
+      - ./orbit-config:/home/orbit/.config/orbit:ro
+    networks: [control]
+    depends_on:
+      - orbit
+    # /healthz asked with orbit's own Python, as the image has no curl, in one shell command as
+    # orbit's healthcheck is.
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/orbit/.venv/bin/python -I -c \"import sys, urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:8433/healthz', timeout=4).status != 200)\""]
       interval: 30s
       timeout: 5s
       start_period: 30s

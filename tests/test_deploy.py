@@ -1334,3 +1334,76 @@ def test_a_copys_options_are_not_its_sources() -> None:
 def test_a_bundle_that_never_copies_the_checkout_is_reported() -> None:
     with pytest.raises(AssertionError, match="whole checkout"):
         steps_before_checkout(bundle_stage(CONTAINERFILE.replace(CHECKOUT_COPY, "")))
+
+
+WEB_ENTRYPOINT = [
+    PRIVATE_PYTHON,
+    "-I",
+    "-m",
+    "orbit",
+    "web",
+    "--listen",
+    "0.0.0.0:8433",
+    "--assets",
+    "/opt/orbit-web/assets",
+]
+
+
+def stage_steps(containerfile: str, name: str, keyword: str) -> list[str]:
+    """The arguments of each ``keyword`` instruction in ``containerfile``'s stage ``name``."""
+    body = named_stage(containerfile, name).body
+    return [step.arguments for step in instructions(body) if step.keyword == keyword]
+
+
+def test_the_web_stages_come_before_the_final_stage_which_stays_the_default_target() -> None:
+    names = [stage.name for stage in stages(CONTAINERFILE)]
+    assert names[-3:] == ["web-assets", "web", ""]
+    assert stages(CONTAINERFILE)[-1].base == "${BASE_IMAGE}"
+
+
+def test_the_web_assets_install_the_locked_packages_before_copying_the_app() -> None:
+    copies = stage_steps(CONTAINERFILE, "web-assets", "COPY")
+    runs = stage_steps(CONTAINERFILE, "web-assets", "RUN")
+    assert named_stage(CONTAINERFILE, "web-assets").base == "node"
+    assert copies[0].split()[:2] == ["web/package.json", "web/package-lock.json"]
+    assert runs[0].startswith("npm ci")
+    assert [copy.split()[0] for copy in copies[1:]] == ["web", "schema"]
+    assert runs[-1] == "ORBIT_WEB_OUT=/opt/orbit-web/assets npm run build"
+
+
+def test_the_web_assets_skip_playwrights_browser() -> None:
+    assert stage_steps(CONTAINERFILE, "web-assets", "ENV") == ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1"]
+
+
+def test_the_web_stage_holds_orbits_bundle_and_the_web_apps_assets() -> None:
+    assert named_stage(CONTAINERFILE, "web").base == "debian:bookworm-slim"
+    assert stage_steps(CONTAINERFILE, "web", "COPY") == [
+        "--from=orbit-bundle /opt/orbit /opt/orbit",
+        "--from=web-assets /opt/orbit-web/assets /opt/orbit-web/assets",
+    ]
+
+
+def test_the_web_stage_runs_as_the_build_ids_at_home_in_orbits_home() -> None:
+    body = named_stage(CONTAINERFILE, "web").body
+    assert final_user(body) == "${UID}:${GID}"
+    assert "ENV HOME=/home/orbit" in body
+    assert falls_back_to_creating(one_line(stage_steps(CONTAINERFILE, "web", "RUN")[0]))
+
+
+def test_the_web_stage_runs_orbit_web_on_every_address_with_the_built_assets() -> None:
+    [entrypoint] = stage_steps(CONTAINERFILE, "web", "ENTRYPOINT")
+    assert json.loads(entrypoint) == WEB_ENTRYPOINT
+    assert stage_steps(CONTAINERFILE, "web", "EXPOSE") == ["8433"]
+
+
+def test_the_build_context_leaves_out_the_web_apps_packages_and_builds() -> None:
+    for entry in ("web/node_modules", "web/.e2e-dist", "web/test-results", "src/orbit/web/assets"):
+        assert entry in CONTAINERIGNORE.splitlines()
+
+
+def test_the_smoke_script_checks_the_stacks_web_app_through_nginx_once_healthy() -> None:
+    smoke = SMOKE.read_text()
+    assert 'WEB_URL="http://127.0.0.1:${ORBIT_WEB_PORT:-8433}"' in smoke
+    assert "until healthy orbit && healthy orbit-web; do" in smoke
+    assert "-H 'Host: localhost' \"$WEB_URL/healthz\"" in smoke
+    assert "*'\"wss://orbit:7433/\"'*) ;;" in smoke

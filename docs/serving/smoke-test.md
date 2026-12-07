@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The container smoke test
-description: deploy/smoke.sh, which builds the image on several bases and checks that orbit runs on each.
+description: deploy/smoke.sh, which builds the image on several bases and checks that orbit runs on each, or checks the running stack's web app through nginx.
 covers:
   - deploy/smoke.sh
 ---
@@ -23,6 +23,15 @@ to install git. It prints `PASS` or `FAIL` per base, exits non-zero if any faile
 deploy/smoke.sh
 deploy/smoke.sh default my-dev:latest
 KEEP=1 deploy/smoke.sh docker.io/library/ubuntu:24.04
+deploy/smoke.sh stack
 ```
+
+`stack` builds nothing: it checks the stack `podman-compose up -d` started from `deploy/`. Once
+its `orbit` and `orbit-web` containers both show healthy in `podman ps`, waiting up to two
+minutes, it asks nginx for `http://127.0.0.1:${ORBIT_WEB_PORT:-8433}/healthz` with `Host:
+localhost`, which must answer 200, and for `/config.json`, which must name `wss://orbit:7433/`,
+the control plane the web app's container joins (see
+[The web app's container](container.md#the-web-apps-container)). It passes or fails on the same
+`PASS`/`FAIL` line as a base.
 
 The [layered image plan](../plans/00048-feature-layered-image.md) records the requirements.

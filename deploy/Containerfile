@@ -3,7 +3,7 @@
 #   podman build -f deploy/Containerfile -t orbit .
 # The image holds no credential: Claude's login, the token and the certificates live in volumes.
 #
-# Four stages:
+# Six stages:
 # - toolchain: the toolchains agents work with (Python 3.14, git, curl and Node.js LTS, with the
 #   system libraries Playwright's headless Chromium needs for the web app's browser tests), the
 #   default base of the final stage.
@@ -11,6 +11,10 @@
 #   CLIs its roles run on, and uv.
 # - orbit-bundle: orbit and its own Python, built with orbit's pinned uv into a self-contained
 #   /opt/orbit, at the paths it has in the final image.
+# - web-assets: the web app, built from web/ into /opt/orbit-web/assets.
+# - web: `orbit web` alone, the relay serving the web app to browsers and carrying their
+#   WebSockets to a control plane, on Debian with orbit's bundle and the web app's assets; build it
+#   with --target web (deploy/compose.yaml's orbit-web service does).
 # - the final stage: BASE_IMAGE with /opt/orbit copied in, an `orbit` launcher on PATH, each of
 #   orbit's tools the base has none of its own of, and orbit's user, directories and environment.
 #   BASE_IMAGE names the image that supplies the toolchains: the toolchain stage by default, or
@@ -114,6 +118,44 @@ COPY pyproject.toml uv.lock /opt/orbit/src/
 RUN uv sync --frozen --no-dev --all-extras --no-install-project --python 3.14 && rm -rf /root/.cache/uv
 COPY . /opt/orbit/src
 RUN uv sync --frozen --no-dev --all-extras --no-editable --python 3.14 && rm -rf /root/.cache/uv
+
+FROM node AS web-assets
+
+# The locked packages first, in a layer of their own that stays cached until package.json or
+# package-lock.json changes; Playwright's browser is for the browser tests, not the build.
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+WORKDIR /opt/orbit-web/src/web
+COPY web/package.json web/package-lock.json /opt/orbit-web/src/web/
+RUN npm ci && rm -rf /root/.npm
+COPY web /opt/orbit-web/src/web
+COPY schema /opt/orbit-web/src/schema
+RUN ORBIT_WEB_OUT=/opt/orbit-web/assets npm run build
+
+FROM debian:bookworm-slim AS web
+
+# The orbit user's ids, as in the final stage.
+ARG UID=1000
+ARG GID=1000
+
+COPY --from=orbit-bundle /opt/orbit /opt/orbit
+COPY --from=web-assets /opt/orbit-web/assets /opt/orbit-web/assets
+
+# Debian's groupadd and useradd, with HOME at /home/orbit as in the final stage. The image holds
+# no credential: the CA and the token, or a client certificate, are mounted at run time.
+RUN { getent group "${GID}" >/dev/null || groupadd --gid "${GID}" orbit; } \
+    && { getent passwd "${UID}" >/dev/null \
+        || useradd --uid "${UID}" --gid "${GID}" --no-create-home --home-dir /home/orbit \
+            --shell /bin/sh orbit; } \
+    && install -d -o "${UID}" -g "${GID}" /home/orbit
+
+ENV HOME=/home/orbit
+
+USER ${UID}:${GID}
+WORKDIR /home/orbit
+EXPOSE 8433
+# Listening on every address in the container, for nginx; the flags joining a control plane,
+# such as --connect, --ca and --token-file, are the command.
+ENTRYPOINT ["/opt/orbit/.venv/bin/python", "-I", "-m", "orbit", "web", "--listen", "0.0.0.0:8433", "--assets", "/opt/orbit-web/assets"]
 
 FROM ${BASE_IMAGE}
 

@@ -16,3 +16,10 @@
 .ruff_cache
 .import_linter_cache
 .coverage
+# The web app's packages, test output and build, which the web-assets stage makes afresh.
+web/node_modules
+web/coverage
+web/.e2e-dist
+web/test-results
+web/playwright-report
+src/orbit/web/assets

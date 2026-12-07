@@ -178,9 +178,22 @@ imported them:
 podman-compose exec orbit orbit chat --remote local -C ~/orbit-projects/project
 ```
 
-Or use orbit in a browser, from your own machine through the same tunnel. Build the web app once
-in a checkout of orbit, then run `orbit web` from it, joining the stack's `orbit serve` with the CA
-and token you copied:
+Or use orbit in a browser: the stack's `orbit-web` container serves the web app through nginx,
+on the server's loopback port 8433. Forward it too, from your own machine, and open
+http://localhost:8433/:
+
+```sh
+ssh -L 8433:127.0.0.1:8433 server      # or add -L 8433:127.0.0.1:8433 to the tunnel above
+```
+
+It has no login, so anyone who reaches that port on the server drives orbit, as with the TUI
+there. After updating orbit, rebuild both, so the web app speaks the protocol orbit does:
+`podman-compose build orbit orbit-web && podman-compose up -d orbit orbit-web` (see
+[Hosting in a container](docs/serving/container.md#connecting-from-a-browser)).
+
+Or run `orbit web` on your own machine instead, through the 7433 tunnel: build the web app once in
+a checkout of orbit, then run it from there, joining the stack's `orbit serve` with the CA and
+token you copied:
 
 ```sh
 npm --prefix web ci && npm --prefix web run build      # puts it in src/orbit/web/assets
@@ -188,10 +201,8 @@ orbit web --connect wss://localhost:7433/ --ca ~/.config/orbit/server-ca.pem \
     --token-file ~/.config/orbit/server-token --assets src/orbit/web/assets
 ```
 
-and open http://localhost:8433/. It has no login, so keep it on loopback, as it listens by
-default. The stack has no `orbit-web` container yet, so don't run `orbit web` on the server: it
-finds no `orbit serve` on the host, and inside the orbit container nothing publishes its port
-(see [Running orbit web](docs/serving/orbit-web.md)).
+and open http://localhost:8433/, with the 8433 tunnel closed, as `orbit web` listens there (see
+[Running orbit web](docs/serving/orbit-web.md)).
 
 ### 6. Watch it
 

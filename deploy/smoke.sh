@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds orbit's image (deploy/Containerfile) with podman on each base image and checks that it
-# works there: `orbit --help` succeeds, claude, kiro-cli and uv each run, the base's or orbit's,
+# works there, or checks the running stack's web app: `orbit --help` succeeds, claude, kiro-cli and uv each run, the base's or orbit's,
 # the base's own python3, if it has one, isn't orbit's private Python under /opt/orbit, and on a
 # base without git `orbit serve --add /workspace` on a repository exits with status 2 and the hint
 # to install git. It prints a PASS or FAIL line per
@@ -9,10 +9,14 @@
 #
 #   deploy/smoke.sh                     # the default base, Ubuntu 24.04 and a devcontainer image
 #   deploy/smoke.sh default my-dev:latest
+#   deploy/smoke.sh stack               # the stack that `podman-compose up -d` started
 #   KEEP=1 deploy/smoke.sh              # keep the orbit-smoke:* images it builds
 #
 # "default" builds with no BASE_IMAGE, on the Containerfile's own toolchain stage. Name other bases
-# in full, with their registry, as podman resolves a short name only through its aliases.
+# in full, with their registry, as podman resolves a short name only through its aliases. "stack"
+# builds nothing: it waits for the running stack's orbit and orbit-web to be healthy, then checks
+# that nginx answers the web app's /healthz with 200 and that its /config.json names
+# wss://orbit:7433/.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -47,6 +51,37 @@ build() {
     else
         podman build -f deploy/Containerfile --build-arg BASE_IMAGE="$base" -t "$image" .
     fi
+}
+
+WEB_URL="http://127.0.0.1:${ORBIT_WEB_PORT:-8433}"
+
+# Whether the running stack's service $1 reports healthy, by podman-compose's label.
+healthy() {
+    podman ps --filter "label=io.podman.compose.service=$1" --format '{{.Status}}' \
+        | grep -q '(healthy)'
+}
+
+# Waits up to two minutes for orbit and orbit-web to be healthy, then checks the web app through
+# nginx, with the loopback Host orbit web answers.
+check_stack() {
+    local tries=0 config
+    until healthy orbit && healthy orbit-web; do
+        tries=$((tries + 1))
+        if [ "$tries" -gt 24 ]; then
+            echo "orbit and orbit-web weren't both healthy within two minutes" >&2
+            return 1
+        fi
+        sleep 5
+    done
+    curl -fsS -o /dev/null -H 'Host: localhost' "$WEB_URL/healthz" \
+        || { echo "nginx didn't answer the web app's /healthz with 200" >&2; return 1; }
+    config=$(curl -fsS -H 'Host: localhost' "$WEB_URL/config.json") \
+        || { echo "nginx didn't answer the web app's /config.json" >&2; return 1; }
+    printf '%s\n' "$config"
+    case $config in
+        *'"wss://orbit:7433/"'*) ;;
+        *) echo "the web app's /config.json doesn't name wss://orbit:7433/" >&2; return 1 ;;
+    esac
 }
 
 check_help() {
@@ -112,7 +147,12 @@ for base in "${BASES[@]}"; do
     INDEX=$((INDEX + 1))
     image="orbit-smoke:$(tag_for "$INDEX" "$base")"
     echo "=== $base ($image)"
-    if smoke "$image" "$base"; then
+    if [ "$base" = stack ]; then
+        check=(check_stack)
+    else
+        check=(smoke "$image" "$base")
+    fi
+    if "${check[@]}"; then
         RESULTS+=("PASS $base")
     else
         RESULTS+=("FAIL $base")

@@ -83,7 +83,9 @@ on loopback and tunnel to it over SSH:
 ssh -L 8433:127.0.0.1:8433 server
 ```
 
-then open `http://localhost:8433/`.
+then open `http://localhost:8433/`. The container stack runs it for you, in its `orbit-web`
+container behind nginx (see
+[The web app's container](container.md#the-web-apps-container)).
 
 ## Close codes
 

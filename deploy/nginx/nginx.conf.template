@@ -1,7 +1,7 @@
 # nginx in deploy/compose.yaml: the stack's one way in, and the only service publishing a port,
 # each on the host's loopback alone. Reach them from another machine through SSH:
 #
-#   ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 <server>
+#   ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433 <server>
 #
 # The image's entrypoint renders this file to /etc/nginx/nginx.conf, putting the container's DNS
 # servers, from /etc/resolv.conf, in place of ${NGINX_LOCAL_RESOLVERS}; it fills in no other
@@ -68,6 +68,29 @@ http {
             proxy_set_header Upgrade $http_upgrade;
             proxy_set_header Connection $connection_upgrade;
             proxy_set_header Host $http_host;
+        }
+    }
+
+    # The web app, from orbit-web, with its WebSocket. The Host the browser sent goes on as it is,
+    # as orbit web answers only a loopback Host and checks a WebSocket's Origin against it; the
+    # app has no login of its own.
+    server {
+        listen 8433;
+        set $upstream http://orbit-web:8433;
+
+        location / {
+            proxy_pass $upstream;
+            proxy_set_header Host $http_host;
+        }
+
+        # The WebSocket orbit web relays to orbit, open as long as a browser keeps the app.
+        location /ws {
+            proxy_pass $upstream;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Host $http_host;
+            proxy_read_timeout 1h;
         }
     }
 

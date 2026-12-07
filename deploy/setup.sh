@@ -14,9 +14,12 @@
 # 3. makes orbit-config/ (chmod 700), and its config.toml from config.example.toml, and the
 #    collector's log archive folder, ORBIT_TELEMETRY_ARCHIVE or telemetry-archive/ (chmod 700);
 # 4. builds the orbit image;
-# 5. runs `orbit certs init` in it, for this machine's hostname and the names given, beside
-#    localhost and 127.0.0.1; once the certificates are there, names given reissue the server's
-#    with `orbit certs server`, keeping the CA;
+# 5. runs `orbit certs init` in it, for this machine's hostname, `orbit` (the name orbit-web
+#    joins orbit by inside the stack) and the names given, beside localhost and 127.0.0.1; once
+#    the certificates are there, names given reissue the server's with `orbit certs server`,
+#    keeping the CA, and with none given, a server certificate from before orbit-web, without
+#    `orbit` among its names, is reissued with every name it has plus `orbit`, read with orbit's
+#    Python in the image so this machine needs no openssl;
 # 6. checks that Claude is logged in, unless .env holds a credential, and says how otherwise.
 # See docs/serving/container.md.
 set -euo pipefail
@@ -105,11 +108,31 @@ fi
 say "Building the orbit image…"
 podman-compose build orbit
 
-names=("$(hostname)" "$@")
+# The names the server certificate in orbit-config/certs holds, one per line, read in the image.
+server_names() {
+    podman-compose run --rm --no-deps --entrypoint /opt/orbit/.venv/bin/python orbit -I -c \
+        'import ssl, sys; [print("name=" + value) for _, value in ssl._ssl._test_decode_cert(sys.argv[1]).get("subjectAltName", ())]' \
+        /home/orbit/.config/orbit/certs/server.pem 2>/dev/null \
+        | tr -d '\r' | sed -n 's/^name=//p'
+}
+
+# orbit-web joins orbit as wss://orbit:7433/, so the server's certificate names orbit too.
+names=("$(hostname)" orbit "$@")
 if [ ! -f orbit-config/certs/server.pem ]; then
     podman-compose run --rm --no-deps --entrypoint orbit orbit certs init "${names[@]}"
 elif [ "$#" -gt 0 ]; then
     podman-compose run --rm --no-deps --entrypoint orbit orbit certs server "${names[@]}"
+else
+    held=()
+    while IFS= read -r name; do held+=("$name"); done < <(server_names || true)
+    if [ "${#held[@]}" -eq 0 ]; then
+        say "Couldn't read the names in orbit-config/certs/server.pem: unless it names orbit, orbit-web" \
+            "can't join orbit; reissue it with deploy/setup.sh and the names it should hold."
+    elif ! grep -qx orbit <<<"$(printf '%s\n' "${held[@]}")"; then
+        say "orbit-config/certs/server.pem doesn't name orbit, which orbit-web joins orbit by:" \
+            "reissuing it for ${held[*]} and orbit, keeping the CA."
+        podman-compose run --rm --no-deps --entrypoint orbit orbit certs server "${held[@]}" orbit
+    fi
 fi
 
 if ! grep -qE '^(ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)=.' .env \
@@ -128,7 +151,8 @@ say "" "Clone each project orbit is to serve into $projects, such as" \
 say "" "Ready. From deploy/:" \
     "  podman-compose up -d          # nginx, orbit serve and the observability stack" \
     "  podman-compose exec orbit orbit chat --remote local   # the TUI, inside orbit's container" \
-    "nginx publishes orbit (7433), Grafana (3000) and OTLP (4318) on this machine's loopback alone." \
-    "From another machine, forward them over SSH:" \
-    "  ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 <this-machine>" \
-    "Grafana is then at http://localhost:3000 (admin, with the password in deploy/grafana.env)."
+    "nginx publishes orbit (7433), Grafana (3000), OTLP (4318) and the web app (8433) on this" \
+    "machine's loopback alone. From another machine, forward them over SSH:" \
+    "  ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 -L 8433:127.0.0.1:8433 <this-machine>" \
+    "Grafana is then at http://localhost:3000 (admin, with the password in deploy/grafana.env)," \
+    "and the web app at http://localhost:8433/."
