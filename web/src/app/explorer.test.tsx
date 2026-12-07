@@ -235,6 +235,49 @@ test("a refused listing says why under the listing, which stays", () => {
   expect(listRows("Explorer")).toEqual(["⎇ app", "⎇ served (served)", "docs"]);
 });
 
+/** Enter `app` from `/srv/projects` on `socket`, then ask for `/srv`: the id of the first ask. */
+function askTwice(socket: Socket): string {
+  press("Enter");
+  const entered = findLastCommandId(socket);
+  press("h");
+  return entered;
+}
+
+/** Send the `/srv` listing on `socket` and accept the listing asked for last. */
+function answerSrv(socket: Socket): void {
+  receive(socket, { ...PROJECTS, path: "/srv", parent: "/" });
+  acceptLast(socket);
+}
+
+test("a late accept of an earlier listing is left out, and the latest shows once accepted", () => {
+  const socket = browseProjects();
+  const entered = askTwice(socket);
+
+  receive(socket, { type: "command_accepted", command_id: entered });
+  expect(screen.getByRole("heading", { name: "/srv/projects" })).toBeTruthy();
+  expect(within(findExplorer() as HTMLElement).queryByRole("alert")).toBeNull();
+  answerSrv(socket);
+
+  expect(screen.getByRole("heading", { name: "/srv" })).toBeTruthy();
+});
+
+test("a late refusal of an earlier listing says nothing, and the latest shows once accepted", () => {
+  const socket = browseProjects();
+  const entered = askTwice(socket);
+
+  receive(socket, {
+    type: "command_refused",
+    command_id: entered,
+    code: "invalid",
+    message: "Permission denied: /srv/projects/app",
+  });
+  expect(screen.getByRole("heading", { name: "/srv/projects" })).toBeTruthy();
+  expect(within(findExplorer() as HTMLElement).queryByRole("alert")).toBeNull();
+  answerSrv(socket);
+
+  expect(screen.getByRole("heading", { name: "/srv" })).toBeTruthy();
+});
+
 test("enter on a workspace served opens its session picker", () => {
   browseProjects();
 
