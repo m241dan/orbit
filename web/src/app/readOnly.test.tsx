@@ -261,6 +261,16 @@ test("staying read-only sends take=false", () => {
   expect(sent(socket)).toEqual([{ type: "take_ownership", take: false }]);
 });
 
+test("esc in the takeover modal stays read-only", () => {
+  const socket = viewing(catalog("old", true), snapshot(true, { read_only: true }));
+  receive(socket, { type: "ownership_offered" });
+
+  press("Escape");
+
+  expect(sent(socket)).toEqual([{ type: "take_ownership", take: false }]);
+  expect(findModal()).toBeNull();
+});
+
 test("y takes the repository over and n stays read-only", () => {
   const socket = viewing(catalog("old", true), snapshot(true, { ownership_offered: true }));
   press("y");
@@ -324,4 +334,16 @@ test("ownership events of another workspace are left alone", () => {
 
   expect(findModal()).toBeNull();
   expect(box().labels?.[0]?.textContent).toBe("Prompt · planner · read-only");
+});
+
+test("a Snapshot saying read-only makes the workspace read-only", () => {
+  viewing(catalog("old", false), snapshot(true, { read_only: true }));
+
+  expect(box().labels?.[0]?.textContent).toBe("Prompt · planner · read-only");
+});
+
+test("a Snapshot saying not read-only clears the workspace's read-only", () => {
+  viewing(catalog("old", true), snapshot(true, { read_only: false }));
+
+  expect(box().labels?.[0]?.textContent).toBe("Prompt · planner");
 });
