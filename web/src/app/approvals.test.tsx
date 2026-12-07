@@ -119,6 +119,23 @@ test("h allows a consultation for the rest of the hour, and esc doesn't answer",
   ]);
 });
 
+test("a call held while typing in the prompt takes the focus, so its a allows it", () => {
+  const socket = viewing();
+  press("i");
+  const box = screen.getByRole("textbox", { name: /^Prompt/ }) as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "half a thought" } });
+  expect(document.activeElement).toBe(box);
+
+  receive(socket, holdCall(1));
+
+  const focused = document.activeElement;
+  expect(focused).toBe(findModal(TOOL_CALL_TITLE));
+  expect(focused?.getAttribute("role")).toBe("alertdialog");
+  fireEvent.keyDown(focused ?? document.body, { key: "a" });
+  expect(listDecisions(socket)).toEqual([{ type: "decide_tool_call", call: 1, decision: "allow" }]);
+  expect(box.value).toBe("half a thought");
+});
+
 test("another frontend's decision on a consultation closes it", () => {
   const socket = viewing();
   receive(socket, CONSULTATION);
@@ -232,6 +249,39 @@ test("a Snapshot with one held call asks about it", () => {
   expect(findModal(TOOL_CALL_TITLE)).not.toBeNull();
   press("a");
   expect(listDecisions(socket)).toEqual([{ type: "decide_tool_call", call: 3, decision: "allow" }]);
+});
+
+test("a Snapshot keeps the call asked about shown, then asks the consultation it holds", () => {
+  const socket = viewing();
+  receive(socket, holdCall(1));
+
+  receive(socket, {
+    type: "snapshot",
+    session: { id: "s1", name: "today" },
+    approvals: [CONSULTATION],
+    tool_calls: [holdCall(1)],
+  });
+
+  expect(findModal(TOOL_CALL_TITLE)).not.toBeNull();
+  press("a");
+  expect(findModal(APPROVAL_TITLE)).not.toBeNull();
+  press("d");
+  expect(listDecisions(socket)).toEqual([
+    { type: "decide_tool_call", call: 1, decision: "allow" },
+    { type: "decide_approval", consultation: 1, decision: "deny" },
+  ]);
+});
+
+test("a Snapshot holding a consultation and a call asks the consultation first", () => {
+  const socket = viewing({ approvals: [CONSULTATION], tool_calls: [holdCall(2)] });
+
+  expect(findModal(APPROVAL_TITLE)).not.toBeNull();
+  expect(findModal(TOOL_CALL_TITLE)).toBeNull();
+  press("a");
+  expect(findModal(TOOL_CALL_TITLE)).not.toBeNull();
+  expect(listDecisions(socket)).toEqual([
+    { type: "decide_approval", consultation: 1, decision: "allow" },
+  ]);
 });
 
 test("a Snapshot holding nothing closes the one asked about", () => {
