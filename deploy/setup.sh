@@ -119,6 +119,12 @@ if [ ! -f orbit-config/token ]; then
     say "Wrote orbit-config/token, the token frontends show orbit serve."
 fi
 
+# orbit-web mounts the CA by itself too: podman-compose, run before the certificates were made,
+# would make it a directory, which orbit certs init would take for a CA already there.
+[ ! -d orbit-config/certs/ca.pem ] \
+    || fail "orbit-config/certs/ca.pem is a directory, as podman-compose makes a missing bind source: remove it with" \
+        "rmdir deploy/orbit-config/certs/ca.pem"
+
 say "Building the orbit image…"
 podman-compose build orbit
 

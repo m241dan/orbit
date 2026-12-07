@@ -1069,6 +1069,14 @@ def test_setup_stops_when_podman_compose_made_the_token_a_directory(sandbox: Pat
     assert run.compose == []
 
 
+def test_setup_stops_when_podman_compose_made_the_ca_a_directory(sandbox: Path) -> None:
+    (sandbox / "deploy" / "orbit-config" / "certs" / "ca.pem").mkdir(parents=True)
+    run = run_setup(sandbox)
+    assert run.status != 0
+    assert "rmdir deploy/orbit-config/certs/ca.pem" in run.output
+    assert not [command for command in run.compose if " certs " in command]
+
+
 def test_setup_builds_the_image_then_makes_certificates_for_the_names_given(sandbox: Path) -> None:
     run = run_setup(sandbox, "orbit.example.lan", "192.168.1.20")
     certs = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs init"

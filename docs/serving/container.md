@@ -192,7 +192,9 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
    `deploy/orbit-config/token`, 32 random bytes in hex, readable by you alone, unless one is
    there. `orbit serve` would make it on first start, but `orbit-web` mounts the file by itself,
    and podman-compose would make a missing one as a directory, where `orbit serve` couldn't write
-   it; setup.sh stops, saying to `rmdir` it, if it finds one there;
+   it; setup.sh stops, saying to `rmdir` it, if it finds one there. It stops the same way if
+   `deploy/orbit-config/certs/ca.pem`, which `orbit-web` mounts by itself too, is a directory, as
+   podman-compose makes it when the stack is brought up before the certificates are made;
 4. builds the image (`podman-compose build orbit`);
 5. runs `orbit certs init` in it (see [Certificates](certificates.md)) for the machine's hostname,
    `orbit` and the names given, beside `localhost` and `127.0.0.1`, writing the CA and the
