@@ -1,11 +1,41 @@
-"""Which names ``orbit certs server --keep`` reissues the server certificate for: those it holds,
-then the names given it lacks, or none when it holds them all."""
+"""Which names a server certificate holds: those it's made for once, then the local names it
+lacks; and which ``orbit certs server --keep`` reissues it for: those it holds, then the names
+given it lacks, or none when it holds them all."""
 
 import pytest
 
-from orbit.agent.domain.certificate_names import merge_names
+from orbit.agent.domain.certificate_names import merge_names, server_names
 
 HELD = ("box", "localhost", "127.0.0.1")
+
+
+@pytest.mark.parametrize(
+    ("names", "held"),
+    [
+        (("box",), ("box", "localhost", "127.0.0.1")),
+        (("box", "10.0.0.5"), ("box", "10.0.0.5", "localhost", "127.0.0.1")),
+        (("box", "box", "orbit", "box"), ("box", "orbit", "localhost", "127.0.0.1")),
+        ((), ("localhost", "127.0.0.1")),
+    ],
+)
+def test_a_server_certificate_holds_its_names_once_in_order_then_the_local_names(
+    names: tuple[str, ...], held: tuple[str, ...]
+) -> None:
+    assert server_names(names) == held
+
+
+@pytest.mark.parametrize(
+    ("names", "held"),
+    [
+        (("127.0.0.1", "box", "localhost"), ("127.0.0.1", "box", "localhost")),
+        (("localhost", "box"), ("localhost", "box", "127.0.0.1")),
+        (("box", "127.0.0.1"), ("box", "127.0.0.1", "localhost")),
+    ],
+)
+def test_a_local_name_among_the_names_keeps_its_place_and_is_not_added_again(
+    names: tuple[str, ...], held: tuple[str, ...]
+) -> None:
+    assert server_names(names) == held
 
 
 @pytest.mark.parametrize(

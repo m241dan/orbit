@@ -1,7 +1,16 @@
-"""Which names a server certificate is reissued for when it keeps the names it holds: ``orbit
-certs server --keep``."""
+"""Which names a server certificate holds: those it's made for, then the local names, and, when
+it keeps the names it holds (``orbit certs server --keep``), those it's reissued for."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+
+LOCAL_NAMES = ("localhost", "127.0.0.1")
+"""The names every server certificate holds, so frontends on its machine can reach it."""
+
+
+def server_names(names: Iterable[str]) -> tuple[str, ...]:
+    """The names a server certificate for ``names`` holds: each of them once, then
+    ``localhost`` and ``127.0.0.1`` unless among them."""
+    return tuple(dict.fromkeys((*names, *LOCAL_NAMES)))
 
 
 def merge_names(held: Sequence[str], given: Sequence[str]) -> tuple[str, ...] | None:

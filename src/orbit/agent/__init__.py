@@ -42,7 +42,7 @@ from orbit.agent.domain.batch_file import (
     list_named_paths,
 )
 from orbit.agent.domain.certificate_list import certificate_lines
-from orbit.agent.domain.certificate_names import merge_names
+from orbit.agent.domain.certificate_names import merge_names, server_names
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.client_bundle import (
     REMOTE_FILE,
@@ -108,7 +108,6 @@ from orbit.agent.external.certificates import (
     key_pem,
     make_ca,
     read_certificate,
-    server_names,
     write_bundle,
 )
 from orbit.agent.external.checks import run_step

@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from orbit.agent.domain.certificate_list import CertificateKind, ListedCertificate
+from orbit.agent.domain.certificate_names import server_names
 from orbit.agent.domain.client_bundle import BundledFile
 from orbit.agent.domain.server import client_fingerprint
 from orbit.agent.external.whole_files import PRIVATE, replacing, write_whole
@@ -32,9 +33,6 @@ CA_DAYS = 3650
 
 CERTIFICATE_DAYS = 365
 """How long a server or client certificate is valid for unless told otherwise: a year."""
-
-LOCAL_NAMES = ("localhost", "127.0.0.1")
-"""The names every server certificate holds, so frontends on its machine can reach it."""
 
 PUBLIC = 0o644  # A certificate: readable by anyone, writable by its owner alone.
 
@@ -299,12 +297,6 @@ def _read(path: Path) -> bytes:
     except OSError as exc:
         reason = exc.strerror or str(exc)
         raise CertificateError(CANT_READ.format(path=path, reason=reason)) from None
-
-
-def server_names(names: Iterable[str]) -> tuple[str, ...]:
-    """The names a server certificate for ``names`` holds: each of them once, then
-    ``localhost`` and ``127.0.0.1`` unless among them."""
-    return tuple(dict.fromkeys((*names, *LOCAL_NAMES)))
 
 
 def _alternative(name: str) -> x509.GeneralName:
