@@ -8,7 +8,13 @@
 import { type Ink, parseAnsi, stripEscapes } from "./ansi";
 import { diffNumbers, NUMBERED_LINE, numberedDiff } from "./diffNumbers";
 import { type Arguments, type FileDiff, fileDiff } from "./diffs";
-import { findLanguage, highlightLines, JSON_LANGUAGE, type Segment } from "./highlight";
+import {
+  findLanguage,
+  highlightCode,
+  highlightLines,
+  JSON_LANGUAGE,
+  type Segment,
+} from "./highlight";
 import type { ToolCall } from "./toolCalls";
 import { textLines } from "./transcript";
 import { countNoun } from "./workspaces";
@@ -199,9 +205,7 @@ export function readOutput(output: string, language: string | null = null): Row[
   const width = Math.max(0, ...matches.map((match) => String(match[1]).length));
   const code = matches.map((match) => String(match[2]));
   const highlighted =
-    language === null
-      ? code.map((text) => [{ text, classes: [] }])
-      : highlightLines(code.join("\n"), language);
+    language === null ? code.map((text) => [{ text, classes: [] }]) : highlightCode(code, language);
   const numbered = matches.map((match, place) =>
     line(
       span(`${String(match[1]).padStart(width)} `, "dim"),

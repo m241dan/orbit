@@ -29,7 +29,11 @@ export function findLanguage(path: string): string | null {
 
 /** `text`'s lines, as `textLines` cuts them, highlighted as `language`, which lowlight knows. */
 export function highlightLines(text: string, language: string): Segment[][] {
-  const lines = textLines(text);
+  return highlightCode(textLines(text), language);
+}
+
+/** One line of pieces for each of `lines`, highlighted together as `language`, which lowlight knows. */
+export function highlightCode(lines: readonly string[], language: string): Segment[][] {
   if (lines.length === 0) {
     return [];
   }

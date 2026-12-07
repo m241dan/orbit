@@ -29,8 +29,8 @@ rows of text whose pieces each have a tone, which `web/src/ui/DetailPane.tsx` dr
 
 - Read: the file's path, bold, with `offset` and `limit` dim if given, then its lines after their
   line numbers in a dim column, highlighted for the file's type: the language its extension names
-  among those highlight.js's common set knows, through lowlight (`web/src/view/highlight.ts`). A
-  file of a type it doesn't know, or without an extension, stays plain.
+  among those highlight.js's common set knows, through lowlight (`web/src/view/highlight.ts`), one highlighted
+  line for each numbered one, a blank last line included. A file of a type it doesn't know, or without an extension, stays plain.
 - Bash: `$ ` and the whole command, then the output in its own colours: its SGR escapes are read
   into runs (`parseAnsi` in `web/src/view/ansi.ts`), each drawn in its foreground and background,
   of the 16 colours, the 256 or truecolour, and bold, dim, italic or underlined, until a reset.

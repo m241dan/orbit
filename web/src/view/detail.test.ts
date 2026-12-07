@@ -117,6 +117,20 @@ test("Read keeps an empty highlighted line", () => {
   expect(texts(rows).slice(2)).toEqual(["1 x", "2 ", "3 y"]);
 });
 
+test("Read keeps a blank last highlighted line", () => {
+  expect(texts(readOutput("     1→x = 1\n     2→", "py"))).toEqual(["1 x = 1", "2 "]);
+});
+
+test("Read keeps a lone blank highlighted line", () => {
+  expect(texts(readOutput("     1→", "py"))).toEqual(["1 "]);
+});
+
+test("Read of a Python file ending in a blank line opens", () => {
+  const read = call("Read", { file_path: "src/x.py" }, "     1→def go():\n     2→");
+
+  expect(texts(detailBody(read))).toEqual(["src/x.py", "—", "1 def go():", "2 "]);
+});
+
 test("Read highlights a string across lines, in each of them", () => {
   const rows = detailBody(call("Read", { file_path: "a.py" }, '     1→s = """a\n     2→b"""'));
 
