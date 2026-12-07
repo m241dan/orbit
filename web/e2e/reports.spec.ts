@@ -22,10 +22,9 @@ const MEMORY: ReportShown = {
   body: "It peaked at 2 GB.",
 };
 
-test("ctrl+k lists the reports, enter shows one, y copies it, and x deletes another", async ({
-  page,
-  context,
-}) => {
+test("ctrl+k lists the reports, enter shows one, y copies it, and x deletes another", {
+  tag: ["@key:enter", "@key:ctrl+k", "@key:j", "@key:y", "@key:esc", "@key:k", "@key:x"],
+}, async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const plane = await viewServed(page, { ...servedWith(), reports: [MEMORY, TIMINGS] });
   // The page takes ctrl+k from the browser, whose own search would open otherwise.

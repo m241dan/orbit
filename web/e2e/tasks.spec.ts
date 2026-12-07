@@ -10,9 +10,9 @@ declare global {
   }
 }
 
-test("l selects the task list, enter and j reach a failed task, f says why, ctrl+b hides it", async ({
-  page,
-}) => {
+test("l selects the task list, enter and j reach a failed task, f says why, ctrl+b hides it", {
+  tag: ["@key:enter", "@key:l", "@key:j", "@key:f", "@key:esc", "@key:ctrl+b"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   plane.push({
     type: "tasks_changed",

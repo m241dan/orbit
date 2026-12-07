@@ -17,9 +17,9 @@ declare global {
   }
 }
 
-test("alt+w and ctrl+p reopen the pickers, and ctrl+w and ctrl+t are left to the browser", async ({
-  page,
-}) => {
+test("alt+w and ctrl+p reopen the pickers, and ctrl+w and ctrl+t are left to the browser", {
+  tag: ["@key:enter", "@key:alt+w", "@key:esc", "@key:ctrl+p"],
+}, async ({ page }) => {
   await viewSession(page);
 
   await page.keyboard.press("Alt+w");
@@ -53,9 +53,9 @@ test("alt+w and ctrl+p reopen the pickers, and ctrl+w and ctrl+t are left to the
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("from the prompt l selects the verification steps, j the agents pane, and k goes back", async ({
-  page,
-}) => {
+test("from the prompt l selects the verification steps, j the agents pane, and k goes back", {
+  tag: ["@key:enter", "@key:j", "@key:l", "@key:k"],
+}, async ({ page }) => {
   await viewSession(page);
   const prompt = page.locator("section.prompt");
   const steps = page.getByRole("region", { name: "Verification steps" });

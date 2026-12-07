@@ -14,9 +14,9 @@ function servedWithSaved() {
   return { ...served, workspaces: [{ ...orbit, sessions }, ...others] };
 }
 
-test("ctrl+p opens the session picker, where r renames a session and x y deletes another", async ({
-  page,
-}) => {
+test("ctrl+p opens the session picker, where r renames a session and x y deletes another", {
+  tag: ["@key:enter", "@key:ctrl+p", "@key:j", "@key:r", "@key:x", "@key:y"],
+}, async ({ page }) => {
   const plane = await viewServed(page, servedWithSaved());
   await page.keyboard.press("Control+p");
   const sessions = page.getByRole("dialog", { name: "Sessions" });

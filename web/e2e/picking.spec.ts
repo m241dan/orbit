@@ -3,9 +3,9 @@
 import { expect, test } from "@playwright/test";
 import { openApp, rowsOf, servedWith } from "./support/journey";
 
-test("connecting shows the workspace picker, and keys pick a workspace and its session", async ({
-  page,
-}) => {
+test("connecting shows the workspace picker, and keys pick a workspace and its session", {
+  tag: ["@key:j", "@key:enter"],
+}, async ({ page }) => {
   const plane = await openApp(page, servedWith());
   const workspaces = page.getByRole("dialog", { name: "Workspaces" });
   await expect(rowsOf(workspaces)).toHaveText([

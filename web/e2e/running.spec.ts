@@ -28,9 +28,9 @@ async function noteHeldKeys(page: Page): Promise<void> {
   });
 }
 
-test("ctrl+r and ctrl+s reach the control plane, without reloading or saving the page", async ({
-  page,
-}) => {
+test("ctrl+r and ctrl+s reach the control plane, without reloading or saving the page", {
+  tag: ["@key:enter", "@key:ctrl+r", "@key:ctrl+s"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   await noteHeldKeys(page);
 
@@ -43,7 +43,9 @@ test("ctrl+r and ctrl+s reach the control plane, without reloading or saving the
   expect(await page.evaluate(() => window.heldKeys)).toEqual(["KeyR true", "KeyS true"]);
 });
 
-test("alt+n, y resets the planner, and the browser opens no new window", async ({ page }) => {
+test("alt+n, y resets the planner, and the browser opens no new window", {
+  tag: ["@key:enter", "@key:alt+n", "@key:y"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   await noteHeldKeys(page);
 

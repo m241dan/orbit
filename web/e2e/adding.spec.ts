@@ -25,9 +25,9 @@ const PROJECTS: DirectoryListing = {
 
 const URL = "https://github.com/x/y";
 
-test("the explorer browses into a directory and adds it, and a URL's clone row turns into its workspace", async ({
-  page,
-}) => {
+test("the explorer browses into a directory and adds it, and a URL's clone row turns into its workspace", {
+  tag: ["@key:enter", "@key:alt+w", "@key:j", "@key:a", "@key:esc", "@key:/"],
+}, async ({ page }) => {
   const plane = await viewServed(page, {
     ...servedWith(),
     directories: { "/srv": SRV, "/srv/projects": PROJECTS },

@@ -3,9 +3,9 @@
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
-test("l, j and j reach the agents pane, enter, j and c cancel the second agent, which goes on AgentExited", async ({
-  page,
-}) => {
+test("l, j and j reach the agents pane, enter, j and c cancel the second agent, which goes on AgentExited", {
+  tag: ["@key:enter", "@key:l", "@key:j", "@key:c"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   const agents = page.getByRole("region", { name: "Agents" });
   const rows = agents.getByRole("listitem");

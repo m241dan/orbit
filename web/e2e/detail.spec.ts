@@ -5,10 +5,9 @@ import { entriesOf, viewSession } from "./support/journey";
 
 const OUTPUT = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n");
 
-test("enter on a marked tool call opens the detail pane, y copies its output, esc closes it", async ({
-  page,
-  context,
-}) => {
+test("enter on a marked tool call opens the detail pane, y copies its output, esc closes it", {
+  tag: ["@key:enter", "@key:k", "@key:y", "@key:esc"],
+}, async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await viewSession(
     page,

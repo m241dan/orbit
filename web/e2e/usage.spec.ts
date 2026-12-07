@@ -11,9 +11,9 @@ function usagePanel(page: Page) {
     .getByRole("region", { name: "Usage" });
 }
 
-test("the user reads the usage and the breakdown by role, then sees the run pause", async ({
-  page,
-}) => {
+test("the user reads the usage and the breakdown by role, then sees the run pause", {
+  tag: ["@key:enter", "@key:u", "@key:esc"],
+}, async ({ page }) => {
   const served = servedWith();
   const plane = await ControlPlane.attach(page, {
     ...served,

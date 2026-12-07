@@ -3,9 +3,9 @@
 import { expect, test } from "@playwright/test";
 import { conversationOf, viewSession } from "./support/journey";
 
-test("enter sends the prompt, which clears once accepted and stays when refused", async ({
-  page,
-}) => {
+test("enter sends the prompt, which clears once accepted and stays when refused", {
+  tag: ["@key:enter", "@key:i"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   plane.hold("send_message");
   const box = page.getByLabel(/^Prompt · planner/);

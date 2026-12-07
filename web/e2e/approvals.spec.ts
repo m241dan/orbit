@@ -3,9 +3,9 @@
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
-test("a held call is allowed by a, then a consultation another frontend decides closes", async ({
-  page,
-}) => {
+test("a held call is allowed by a, then a consultation another frontend decides closes", {
+  tag: ["@key:enter", "@key:a"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
 
   plane.push({

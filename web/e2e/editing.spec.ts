@@ -10,9 +10,9 @@ const TASKS: TaskState[] = [
   { id: "12", status: "draft", task: { prompt: "Tidy the docs" } },
 ];
 
-test("a task added with the keyboard alone appears once sent, edits by double-click, a accepts and x removes", async ({
-  page,
-}) => {
+test("a task added with the keyboard alone appears once sent, edits by double-click, a accepts and x removes", {
+  tag: ["@key:enter", "@key:l", "@key:j", "@key:tab", "@key:down", "@key:k", "@key:a", "@key:x"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   plane.push({
     type: "settings_changed",

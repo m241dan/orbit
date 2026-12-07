@@ -17,9 +17,9 @@ function fileOf(name: string, text: string) {
   return { name, mimeType: "text/plain", buffer: Buffer.from(text) };
 }
 
-test("a batch file and its list chosen start the batch, and a relative entry is refused", async ({
-  page,
-}) => {
+test("a batch file and its list chosen start the batch, and a relative entry is refused", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
   const plane = await openApp(page, servedWith());
   const workspaces = page.getByRole("dialog", { name: "Workspaces" });
   await expect(rowsOf(workspaces)).toHaveText([

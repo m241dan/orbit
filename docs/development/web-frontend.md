@@ -247,6 +247,21 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 
 Each later task brings journeys for what it builds.
 
+### Tagging a journey with its keys
+
+Every journey is tagged with each key it presses, named as the first column of
+[the web app's keys](../web/keys.md) names it, the presses of `viewSession` and the other helpers
+included: `test("title", { tag: ["@key:enter", "@key:alt+w"] }, async ({ page }) => …)`. A key
+Playwright presses as `Escape` or `ArrowDown` is tagged `@key:esc` or `@key:down`; keys the table
+doesn't list, such as `End` in the task editor or `ctrl+w` left to the browser, and text typed,
+aren't tagged. `npx playwright test --grep @key:ctrl+k` runs the journeys pressing a key.
+`web/src/keys-journeys.test.ts`, a Vitest test, reads the table's keys (through
+`src/testing/keys-table.ts`, which `keys-parity.test.ts` shares) and every `@key:` tag in
+`web/e2e/**/*.spec.ts`, and fails naming each key of the table no journey is tagged with, but
+those in `UNJOURNEYED_KEYS` (`e2e/support/unjourneyed.ts`), the keys no journey presses yet; it
+fails too on a tag or an allowlisted key the table doesn't have, and on an allowlisted key a
+journey is tagged with, so the list only shrinks as journeys are written for its keys.
+
 ### Running them
 
 ```sh

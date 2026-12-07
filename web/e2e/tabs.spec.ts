@@ -3,7 +3,9 @@
 import { expect, test } from "@playwright/test";
 import { conversationOf, viewSession } from "./support/journey";
 
-test("a coder's message shows under coder, not planner, and t hides thinking", async ({ page }) => {
+test("a coder's message shows under coder, not planner, and t hides thinking", {
+  tag: ["@key:enter", "@key:alt+t", "@key:t"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   const conversation = conversationOf(page);
   plane.push({ type: "agent_started", agent_id: "agent-3", role: "coder", task_id: "1" });

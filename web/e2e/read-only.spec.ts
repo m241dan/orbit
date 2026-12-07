@@ -20,9 +20,9 @@ function servedReadOnly() {
   return { ...served, workspaces: [{ ...orbit, read_only: true, sessions }, ...others] };
 }
 
-test("enter in a read-only view's prompt makes it active, then the user takes the repository over", async ({
-  page,
-}) => {
+test("enter in a read-only view's prompt makes it active, then the user takes the repository over", {
+  tag: ["@key:enter", "@key:ctrl+p", "@key:j", "@key:esc", "@key:i"],
+}, async ({ page }) => {
   const plane = await viewServed(page, servedReadOnly());
   const prompt = page.getByRole("textbox", { name: /^Prompt/ });
   await expect(page.getByText("Prompt · planner · read-only")).toBeVisible();

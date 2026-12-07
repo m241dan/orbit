@@ -50,9 +50,9 @@ async function focusAndSelection(page: Page): Promise<[string, string]> {
   ]);
 }
 
-test("ctrl+g, ctrl+d, ctrl+u and ctrl+a fire their triggers, the browser doing nothing of its own", async ({
-  page,
-}) => {
+test("ctrl+g, ctrl+d, ctrl+u and ctrl+a fire their triggers, the browser doing nothing of its own", {
+  tag: ["@key:enter", "@key:ctrl+g", "@key:ctrl+d", "@key:ctrl+u", "@key:ctrl+a"],
+}, async ({ page }) => {
   const plane = await viewServed(page, { ...servedWith(), triggers: TRIGGERS });
   await noteHeldKeys(page);
   const before = await focusAndSelection(page);
@@ -80,7 +80,9 @@ test("ctrl+g, ctrl+d, ctrl+u and ctrl+a fire their triggers, the browser doing n
   expect(page.context().pages()).toHaveLength(1);
 });
 
-test("the Triggers menu fires a project's trigger by mouse", async ({ page }) => {
+test("the Triggers menu fires a project's trigger by mouse", { tag: ["@key:enter"] }, async ({
+  page,
+}) => {
   const plane = await viewServed(page, { ...servedWith(), triggers: TRIGGERS });
 
   await page

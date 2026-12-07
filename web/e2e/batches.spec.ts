@@ -30,9 +30,9 @@ const SWEEP: BatchSummary = {
   ],
 };
 
-test("a batch opens from the picker, stops, resumes, opens a repository's session and toasts as it finishes", async ({
-  page,
-}) => {
+test("a batch opens from the picker, stops, resumes, opens a repository's session and toasts as it finishes", {
+  tag: ["@key:j", "@key:enter", "@key:s"],
+}, async ({ page }) => {
   const served = servedWith();
   const plane = await openApp(page, {
     ...served,

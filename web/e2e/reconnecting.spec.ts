@@ -4,9 +4,9 @@ import { expect, test } from "@playwright/test";
 import { CONTROL_PLANE_URL } from "./support/controlPlane";
 import { viewSession } from "./support/journey";
 
-test("a dropped link reconnects as linked, from the last seq; a refused token stops it", async ({
-  page,
-}) => {
+test("a dropped link reconnects as linked, from the last seq; a refused token stops it", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
   await page.clock.install();
   const plane = await viewSession(page);
   const status = page.getByRole("status").filter({ hasText: CONTROL_PLANE_URL });

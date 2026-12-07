@@ -14,7 +14,9 @@ function steps(...statuses: NonNullable<StepState["status"]>[]): StepState[] {
   return statuses.map((status, index) => ({ name: ["Lint", "Unit tests"][index] ?? "", status }));
 }
 
-test("the verification panel follows a task's steps, then a set's failed run", async ({ page }) => {
+test("the verification panel follows a task's steps, then a set's failed run", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   const verification = panel(page, "Verification steps");
   const lines = verification.getByRole("listitem");
@@ -46,7 +48,9 @@ test("the verification panel follows a task's steps, then a set's failed run", a
   await expect(verification.locator(".panel-output")).toHaveText(tail);
 });
 
-test("a long failing output scrolls within its panel", async ({ page }) => {
+test("a long failing output scrolls within its panel", { tag: ["@key:enter"] }, async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   const plane = await viewSession(page);
   const verification = panel(page, "Verification steps");
@@ -71,9 +75,9 @@ test("a long failing output scrolls within its panel", async ({ page }) => {
   expect(scrolled).toBeGreaterThan(0);
 });
 
-test("a merge hold shows the holding set and the waiting work, and clears when it lifts", async ({
-  page,
-}) => {
+test("a merge hold shows the holding set and the waiting work, and clears when it lifts", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
   const holds = panel(page, "Merge holds");
   const state = {

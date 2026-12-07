@@ -6,9 +6,9 @@ import { openApp, rowsOf, servedWith } from "./support/journey";
 const UNPUSHED =
   "Can't purge /var/orbit/clones/y: deleting its clone would lose 1 commit on main not on its remote.";
 
-test("x removes a workspace keeping its sessions, and a purge refused for unpushed work says what would be lost", async ({
-  page,
-}) => {
+test("x removes a workspace keeping its sessions, and a purge refused for unpushed work says what would be lost", {
+  tag: ["@key:j", "@key:x", "@key:enter"],
+}, async ({ page }) => {
   const served = servedWith();
   const clone = { id: "w7", label: "y", path: "/var/orbit/clones/y", managed: true, sessions: [] };
   const plane = await openApp(page, { ...served, workspaces: [...served.workspaces, clone] });

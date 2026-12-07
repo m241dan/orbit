@@ -5,9 +5,9 @@ import { conversationOf, entriesOf, viewSession } from "./support/journey";
 
 const TWELVE_LINES = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n");
 
-test("a reply renders as markdown, and a tool call turns from running to done in place", async ({
-  page,
-}) => {
+test("a reply renders as markdown, and a tool call turns from running to done in place", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
   const plane = await viewSession(
     page,
     { type: "message_sent", agent: "planner", command_id: "m1", text: "Plan the login" },

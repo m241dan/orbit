@@ -11,9 +11,9 @@ const STILL_FULL =
   "Orbit stopped this session: saving the review count to /s/orbit.db failed.\n" +
   "The error (disk full): database or disk is full";
 
-test("a storage halt is retried with enter, refused, closed with esc, then lifts", async ({
-  page,
-}) => {
+test("a storage halt is retried with enter, refused, closed with esc, then lifts", {
+  tag: ["@key:enter", "@key:esc"],
+}, async ({ page }) => {
   const plane = await viewSession(page);
 
   plane.haltStorage(EVENT_LOG, STILL_FULL);

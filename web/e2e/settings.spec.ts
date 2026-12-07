@@ -33,9 +33,17 @@ async function viewSettings(page: Page): Promise<ControlPlane> {
   return plane;
 }
 
-test("the user picks a model, tools, effort and depth by key, and the line follows", async ({
-  page,
-}) => {
+test("the user picks a model, tools, effort and depth by key, and the line follows", {
+  tag: [
+    "@key:enter",
+    "@key:ctrl+o",
+    "@key:j",
+    "@key:ctrl+l",
+    "@key:down",
+    "@key:ctrl+y",
+    "@key:ctrl+e",
+  ],
+}, async ({ page }) => {
   const plane = await viewSettings(page);
   const line = settingsLine(page);
   await expect(line).toHaveText(
@@ -100,9 +108,9 @@ test("the user picks a model, tools, effort and depth by key, and the line follo
   );
 });
 
-test("a click on a part of the settings line opens its picker, and esc closes it", async ({
-  page,
-}) => {
+test("a click on a part of the settings line opens its picker, and esc closes it", {
+  tag: ["@key:enter", "@key:esc"],
+}, async ({ page }) => {
   const plane = await viewSettings(page);
 
   await settingsLine(page).getByRole("button", { name: "depth: behaviour" }).click();
@@ -122,7 +130,9 @@ test("a click on a part of the settings line opens its picker, and esc closes it
   expect(plane.sent("set_planner_depth")).toEqual([]);
 });
 
-test("ctrl+l and ctrl+o are the app's, even while typing, not the browser's", async ({ page }) => {
+test("ctrl+l and ctrl+o are the app's, even while typing, not the browser's", {
+  tag: ["@key:enter", "@key:i", "@key:ctrl+l", "@key:esc", "@key:ctrl+o"],
+}, async ({ page }) => {
   await viewSettings(page);
   await page.evaluate(() => {
     const prevented: [string, boolean][] = [];
