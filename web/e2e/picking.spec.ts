@@ -8,7 +8,11 @@ test("connecting shows the workspace picker, and keys pick a workspace and its s
 }) => {
   const plane = await openApp(page, servedWith());
   const workspaces = page.getByRole("dialog", { name: "Workspaces" });
-  await expect(workspaces.getByRole("button")).toHaveText([/^orbit · \/src\/orbit/, /^notes/]);
+  await expect(workspaces.getByRole("button")).toHaveText([
+    /^orbit · \/src\/orbit/,
+    /^notes/,
+    "Add a path or URL…",
+  ]);
 
   await page.keyboard.press("j");
   await page.keyboard.press("Enter");

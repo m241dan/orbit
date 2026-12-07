@@ -1,11 +1,22 @@
-/** What the workspace picker's rows say, and the conversation window's title. */
+/** What the workspace picker's rows say, the clones and adding, and the conversation window's title. */
 
-import type { Activity, AgentRef, SessionSummary } from "../protocol";
+import type { Activity, AgentRef, SessionSummary, WorkspaceCloning } from "../protocol";
 import {
+  addCommand,
   agentsSummary,
+  cloneLabel,
   conversationTitle,
+  dropClone,
+  findAddedWorkspace,
+  followClone,
+  isUrl,
+  joinPath,
   type Listed,
+  listRowKeys,
+  listWorkspaceRows,
   ordinal,
+  readTyped,
+  simplifyPath,
   waitNote,
   withState,
   workspaceLabel,
@@ -125,4 +136,96 @@ test("the conversation's title names the tab shown, marks hidden thinking, then 
     "Conversation · planner — old · read-only",
   );
   expect(conversationTitle("", false, null, "hidden")).toBe("Conversation · thinking hidden");
+});
+
+const CLONE: WorkspaceCloning = {
+  type: "workspace_cloning",
+  url: "https://github.com/o/proj.git",
+  name: "proj",
+  phase: "Receiving objects",
+  percent: 42,
+};
+
+test("the picker lists the workspaces, then the clones, then adding a path or URL", () => {
+  expect(listWorkspaceRows(["w1"], [CLONE])).toEqual([
+    { kind: "workspace", workspace: "w1" },
+    { kind: "cloning", cloning: CLONE },
+    { kind: "add" },
+  ]);
+  expect(listRowKeys(["w1"], [CLONE])).toEqual(["w1", "cloning https://github.com/o/proj.git"]);
+});
+
+test("a clone's row says its name and how far it's got, or its phase, or its URL without a name", () => {
+  expect(cloneLabel(CLONE)).toBe("Cloning proj… 42%");
+  expect(cloneLabel({ ...CLONE, percent: null })).toBe("Cloning proj… Receiving objects");
+  expect(cloneLabel({ ...CLONE, name: null })).toBe("Cloning https://github.com/o/proj.git… 42%");
+});
+
+test("a clone's progress replaces its URL's, comes after the others when new, and goes once served", () => {
+  const other = { ...CLONE, url: "git@h:o/z.git", name: "z" };
+  const later = { ...CLONE, percent: 80 };
+
+  expect(followClone([CLONE, other], later)).toEqual([later, other]);
+  expect(followClone([other], CLONE)).toEqual([other, CLONE]);
+  expect(followClone([CLONE, other], { ...CLONE, workspace: "w7" })).toEqual([other]);
+  expect(dropClone([CLONE, other], CLONE.url)).toEqual([other]);
+});
+
+test.each([
+  ["https://github.com/x/y", true],
+  ["ssh://git@h/o/z.git", true],
+  ["file:///srv/repo", true],
+  ["git@github.com:o/proj.git", true],
+  ["/srv/projects/app", false],
+  ["ftp://x", false],
+  ["https://has space", false],
+])("%s looks like a URL: %s", (text, url) => {
+  expect(isUrl(text)).toBe(url);
+});
+
+test("what's typed adds by its URL if it's one, else by its path", () => {
+  expect(readTyped("git@h:o/z.git")).toEqual({ kind: "url", url: "git@h:o/z.git" });
+  expect(readTyped("/srv/app")).toEqual({ kind: "path", path: "/srv/app" });
+  expect(addCommand({ kind: "url", url: "git@h:o/z.git" })).toEqual({
+    type: "add_workspace",
+    url: "git@h:o/z.git",
+    path: null,
+  });
+  expect(addCommand({ kind: "path", path: "/srv/app" })).toEqual({
+    type: "add_workspace",
+    path: "/srv/app",
+    url: null,
+  });
+});
+
+test.each([
+  ["/srv", "app", "/srv/app"],
+  ["/", "srv", "/srv"],
+  ["/srv", "/data/app", "/data/app"],
+])("%s joined to %s is %s", (base, name, joined) => {
+  expect(joinPath(base, name)).toBe(joined);
+});
+
+test.each([
+  ["/srv/./a//b/../c", "/srv/a/c"],
+  ["/..", "/"],
+  ["/", "/"],
+  ["a/../..", ".."],
+  ["../../a", "../../a"],
+  ["a/..", "."],
+])("%s normalised is %s", (path, normal) => {
+  expect(simplifyPath(path)).toBe(normal);
+});
+
+test("the workspace an added path added is the deepest holding it, compared by components", () => {
+  const repo = { id: "w1", path: "/src/repoA" };
+  const sub = { id: "w2", path: "/src/repoA/sub" };
+  const none = { id: "w3", path: null };
+  const workspaces = [none, repo, sub];
+
+  expect(findAddedWorkspace(workspaces, "/src/repoA/./x/..")).toBe(repo);
+  expect(findAddedWorkspace(workspaces, "/src/repoA/sub/deep")).toBe(sub);
+  expect(findAddedWorkspace(workspaces, "/src/repoAB")).toBeNull();
+  expect(findAddedWorkspace([], "/src/repoA")).toBeNull();
+  expect(findAddedWorkspace([{ id: "w4", path: "rel" }], "rel/x")?.id).toBe("w4");
 });

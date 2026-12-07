@@ -6,13 +6,16 @@
  * confirms a change of settings or depth with the event the backend sends, settles a decision on a
  * consultation or a call held for approval with the event the backend sends, renames and
  * deletes saved sessions, listing them again in a `Catalog`, lists, shows and deletes the
- * workspace's reports, and halts the session viewed because storage failed, refusing to resume
- * it until a journey lifts the halt.
+ * workspace's reports, halts the session viewed because storage failed, refusing to resume
+ * it until a journey lifts the halt, lists the directories it's told of, and adds workspaces by
+ * their path at once, or by a URL, leaving the journey to report the clone's progress and serve
+ * it.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type {
   CommandEnvelope,
+  DirectoryListing,
   EventEnvelope,
   ReportShown,
   SessionSummary,
@@ -61,6 +64,10 @@ export interface Served {
   readonly usage?: UsageChanged;
   /** The workspace's reports, newest first. */
   readonly reports?: readonly ReportShown[];
+  /** The directories on the server's host, by their path, each as `ListDirectory` lists it. */
+  readonly directories?: Readonly<Record<string, DirectoryListing>>;
+  /** The directory `ListDirectory` lists without a path, where browsing starts. */
+  readonly startDirectory?: string;
 }
 
 /** How the control plane answers a command it isn't told to hold. */
@@ -110,6 +117,8 @@ export class ControlPlane {
     show_report: (envelope) => this.#shownReport(commandOf(envelope, "show_report")),
     delete_report: (envelope) => this.#deletedReport(commandOf(envelope, "delete_report")),
     resume_storage: (envelope) => this.#resumed(envelope),
+    list_directory: (envelope) => this.#listedDirectory(commandOf(envelope, "list_directory")),
+    add_workspace: (envelope) => this.#added(commandOf(envelope, "add_workspace")),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
@@ -204,6 +213,32 @@ export class ControlPlane {
       throw new Error("The page views no served session.");
     }
     this.#snapshot(this.#viewed, summary);
+  }
+
+  /**
+   * Report how far the clone of `url`, named `name`, has got: `phase`, and `percent` through it
+   * when git says.
+   */
+  reportClone(url: string, name: string, phase: string, percent: number | null): void {
+    this.push({ type: "workspace_cloning", url, name, phase, percent, workspace: null }, NOWHERE);
+  }
+
+  /** Serve `workspace`, the clone of `url` made, listing it, then report the clone done. */
+  serveClone(url: string, workspace: WorkspaceEntry): void {
+    this.#workspaces = [...this.#workspaces, workspace];
+    this.#list();
+    const name = workspace.label;
+    this.push(
+      {
+        type: "workspace_cloning",
+        url,
+        name,
+        phase: "Done",
+        percent: 100,
+        workspace: workspace.id,
+      },
+      NOWHERE,
+    );
   }
 
   /** Close the page's WebSocket with `code` and `reason`, as the relay would. */
@@ -480,6 +515,39 @@ export class ControlPlane {
       return;
     }
     this.refuse(envelope.command_id, this.#storageHalt, "storage_failed");
+  }
+
+  /**
+   * List the directory a `ListDirectory` names, or the starting one, then accept it; refuse it if
+   * the journey told of no such directory.
+   */
+  #listedDirectory(envelope: CommandOf<"list_directory">): void {
+    const path = envelope.payload.path ?? this.#served.startDirectory ?? "/";
+    const listing = this.#served.directories?.[path];
+    if (listing === undefined) {
+      this.refuse(envelope.command_id, `Nothing at ${path}.`, "unknown");
+      return;
+    }
+    this.push(listing, NOWHERE);
+    this.#accepted(envelope);
+  }
+
+  /**
+   * Serve the workspace at the path an `AddWorkspace` gives, with no session yet, listing it, then
+   * accept it; accept one giving a URL alone, leaving the clone to the journey.
+   */
+  #added(envelope: CommandOf<"add_workspace">): void {
+    const path = envelope.payload.path ?? null;
+    if (path !== null) {
+      this.#made += 1;
+      const label = path.split("/").at(-1) ?? path;
+      this.#workspaces = [
+        ...this.#workspaces,
+        { id: `added-${this.#made}`, label, path, sessions: [] },
+      ];
+      this.#list();
+    }
+    this.#accepted(envelope);
   }
 
   /** Answer a `History` with an empty last page, then accept it. */

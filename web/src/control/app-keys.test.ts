@@ -1,13 +1,13 @@
 /** The app's own keys, and watching the control-plane stream while a picker is open. */
 
-import { type AppEvent, type AppState, INITIAL_STATE } from "../state/app";
+import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { bindAppKeys, isWatching } from "./app-keys";
 import type { Binding } from "./bindings";
 
 const OPEN: AppState = {
   ...INITIAL_STATE,
-  picker: { kind: "open", highlighted: 0, note: null },
+  picker: PICKER_OPENED,
 };
 
 const VIEWING: AppState = {

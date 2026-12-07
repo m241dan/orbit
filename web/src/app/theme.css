@@ -1049,3 +1049,15 @@ button:focus {
   margin: 0 0 0.25rem;
   color: var(--error);
 }
+
+/* The explorer over the workspace picker: wide enough for a path, its listing scrolling. */
+.explorer {
+  width: 40rem;
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+.explorer .rows {
+  max-height: 50vh;
+  overflow-y: auto;
+}

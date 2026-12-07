@@ -16,6 +16,7 @@ import { isTyping, type Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
 import { DetailPaneControl } from "../control/detail-keys";
+import type { ExplorerControl } from "../control/explorer";
 import { HaltControl } from "../control/halt-keys";
 import { listKeyLayers } from "../control/key-layers";
 import { noteRefused, WorkspacePicking } from "../control/picker";
@@ -66,6 +67,7 @@ import { ApprovalModal } from "../ui/ApprovalModal";
 import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
+import { ExplorerModal } from "../ui/Explorer";
 import { Frame } from "../ui/Frame";
 import { HaltModal } from "../ui/HaltModal";
 import { KeyFooter } from "../ui/KeyFooter";
@@ -236,6 +238,7 @@ function Live({
       {picker.kind === "closed" ? null : (
         <WorkspacePicker
           workspaces={state.workspaces}
+          cloning={state.cloning}
           agents={state.agents}
           highlighted={picker.highlighted}
           note={picker.note}
@@ -244,6 +247,7 @@ function Live({
           onHighlight={(index) => workspaces.highlight(index)}
         />
       )}
+      <Explorer state={state} explorer={workspaces.explorer} />
       {shown === null ? null : <Sessions shown={shown} sessions={sessions} />}
       {state.editor === null ? null : (
         <EditorBox
@@ -355,6 +359,39 @@ function Settings({
       highlighted={shown.highlighted}
       onPick={(index) => settings.pick(state, index)}
       onHighlight={settings.highlight}
+    />
+  );
+}
+
+/**
+ * The explorer open over the workspace picker in `state`, if it is, browsing, typed in and adding
+ * through `explorer`.
+ */
+function Explorer({
+  state,
+  explorer,
+}: {
+  readonly state: AppState;
+  readonly explorer: ExplorerControl;
+}) {
+  const picker = state.picker;
+  if (picker.kind === "closed" || picker.explorer.kind === "closed") {
+    return null;
+  }
+  return (
+    <ExplorerModal
+      explorer={picker.explorer}
+      actions={{
+        onChoose: (index) => explorer.click(state, index),
+        onHighlight: explorer.highlight,
+        onAdd: (index) => explorer.addAt(state, index),
+        onUp: () => explorer.up(state),
+        onHidden: explorer.toggleHidden,
+        onBack: explorer.back,
+        onType: explorer.type,
+        onSubmit: (text) => explorer.submit(text),
+        onFocus: explorer.focus,
+      }}
     />
   );
 }

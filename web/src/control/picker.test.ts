@@ -1,7 +1,13 @@
 /** Picking workspaces, binding the picker's keys, and watching the control-plane stream. */
 
 import type { CommandEnvelope, CommandRefused } from "../protocol";
-import { type AppEvent, type AppState, INITIAL_STATE, type Workspace } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  INITIAL_STATE,
+  PICKER_OPENED,
+  type Workspace,
+} from "../state/app";
 import { NOWHERE } from "../state/place";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
@@ -23,7 +29,7 @@ function workspace(id: string): Workspace {
 const OPEN: AppState = {
   ...INITIAL_STATE,
   workspaces: [workspace("w1"), workspace("w2")],
-  picker: { kind: "open", highlighted: 1, note: null },
+  picker: { ...PICKER_OPENED, highlighted: 1 },
 };
 
 const VIEWING: AppState = {
@@ -66,7 +72,7 @@ test("picking a listed workspace opens its session picker", () => {
 test("picking a row past the list does nothing", () => {
   const { picking, events, sent } = pickerOver();
 
-  picking.pick(OPEN, 2);
+  picking.pick(OPEN, 3);
 
   expect(events).toEqual([]);
   expect(sent).toEqual([]);

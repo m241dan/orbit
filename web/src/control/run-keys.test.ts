@@ -1,7 +1,13 @@
 /** Running, stopping and resetting, apart from the app. */
 
 import type { MergeHold } from "../protocol";
-import { type AppEvent, type AppState, INITIAL_STATE, toWorkspace } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  INITIAL_STATE,
+  PICKER_OPENED,
+  toWorkspace,
+} from "../state/app";
 import { NOWHERE } from "../state/place";
 import { findOfferedActions } from "../state/running";
 import { NO_TAB_VIEW } from "../state/tabs";
@@ -180,10 +186,7 @@ test("the toolbar offers every action whose key would act", () => {
 
 test.each<[string, AppState]>([
   ["before a session is viewed", INITIAL_STATE],
-  [
-    "with the workspace picker open",
-    { ...VIEWING, picker: { kind: "open", highlighted: 0, note: null } },
-  ],
+  ["with the workspace picker open", { ...VIEWING, picker: PICKER_OPENED }],
   [
     "while asking whether the link is lost",
     { ...VIEWING, link: { kind: "reconnecting", url: "wss://cp/", since: 0 }, asking: "lost" },

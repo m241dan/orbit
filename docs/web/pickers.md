@@ -1,9 +1,13 @@
 ---
 type: concept
 title: The web app's pickers
-description: The web app's workspace and session pickers, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, renaming and deleting sessions, and where the app is.
+description: The web app's workspace and session pickers, what they list and leave out for now, picking a workspace and then a session to resume, view, switch to or start, adding workspaces from the explorer by path or URL and the clones' rows, renaming and deleting sessions, and where the app is.
 covers:
   - web/src/ui/WorkspacePicker.tsx
+  - web/src/ui/Explorer.tsx
+  - web/src/control/explorer.ts
+  - web/src/state/explorer.ts
+  - web/src/view/explorer.ts
   - web/src/ui/SessionPicker.tsx
   - web/src/ui/rowFocus.ts
   - web/src/ui/Conversation.tsx
@@ -33,10 +37,12 @@ them, one row each: its label, its path, its active session's name and whether t
 `running` or `idle`, the agents running in it by role (`2 coders · 1 reviewer`), where its active
 session waits in line for a coder (`waiting: 2nd`, `waiting: next`), and `read-only` while
 another orbit owns its repository, such as `orbit · /src/orbit · today, running · 2 coders ·
-waiting: 2nd`. The first row is highlighted. The app sends `Watch(["control_plane"])` while
+waiting: 2nd`; then a row for each clone under way (see [Adding workspaces](#adding-workspaces));
+then `Add a path or URL…`, last. The first row is highlighted. The app sends `Watch(["control_plane"])` while
 either picker is open, so `AgentsChanged` keeps the agents current, and `Watch([])` once both
-are closed; each `Catalog` and `SessionStateChanged` keeps the rows current, the highlight
-staying within them.
+are closed; each `Catalog`, `SessionStateChanged` and `WorkspaceCloning` keeps the rows current,
+the highlight staying on the row it was on, or where it was, within the rows, once that one's
+gone.
 
 ### Picking
 
@@ -51,10 +57,42 @@ else shows, such as of a `Watch`, shows under the list.
 no longer lists the workspace the app is on, the app is on none again and the picker opens, where
 `esc` does nothing until a workspace is picked.
 
+### Adding workspaces
+
+`enter` or a click on `Add a path or URL…` opens the explorer over the picker, as the TUI's
+[explorer](../workspaces/explorer.md) does: it sends `ListDirectory(path=None)` and lists the
+directory the server starts in (see [Browsing the server's directories](../protocol/browsing.md)),
+its path as the heading, its directories below, repositories marked `⎇`, a workspace served
+`(served)` and a symlink `→ <target>`, with the path or URL field above. `j`/`k` or the arrows
+move; `enter`, `l` or a click on a row sends `ListDirectory` for that directory, and `enter` or a
+click on a workspace served opens its session picker instead; `h` or the `Up` button lists the
+directory above; `.` or the `Show hidden` button shows hidden directories, hidden at first,
+without asking again; `esc` or `Back` goes back to the workspace picker. The explorer shows only
+the listing last asked for: a listing for another path, as a symlink followed gives, shows once
+the one asked for is accepted, and a late answer to an earlier one is left out. A listing of more
+than 2,000 directories says how many more there are, to be typed in the field.
+
+`a`, or a row's `Add` button, sends `AddWorkspace(path=…)` for that directory, or for a symlink's
+target. `/` or a click puts the focus in the field, where `enter` or the field's `Add` button adds
+what's typed, trimmed: a repository's whole URL (`https://…`, `ssh://…`, `file://…` or
+`user@host:path`) as `AddWorkspace(url=…)`, else `AddWorkspace(path=…)`; `esc` goes back to the
+listing. Accepted, the explorer closes: a workspace added by its path opens its session picker as
+soon as a `Catalog` lists it, the deepest workspace holding the path being the one added; a clone
+goes on in the picker, in its row. A refusal (`invalid`, `unknown`, a path outside the server's
+`browse_root`) shows why under the listing for an add from it, or in place of the field's hint for
+what was typed, and the explorer stays open.
+
+A clone's row says `Cloning <name>… 42%`, or git's phase while it gives no percentage, as each
+`WorkspaceCloning` reports it, the URL standing in for a missing name; the row goes once the clone
+is served, the `Catalog` listing its workspace in its place. If it fails, the `ErrorOccurred`
+naming its `url` removes the row and, for the clone this picker asked for, shows its message
+(such as git's `git_failed` lines) under the list. Every clone's row goes once a lost link is back,
+as clones under way stop with the server.
+
 ### Left out for now
 
-`Add <path>` is never offered, as the web app runs in no repository. The clone rows, the batch
-rows, `Start a batch from a file…`, `Add a path or URL…` and `x` to remove a workspace come in a
+`Add <path>` is never offered, as the web app runs in no repository. The explorer's `tab`
+completion, the batch rows, `Start a batch from a file…` and `x` to remove a workspace come in a
 later phase.
 
 ## The session picker
@@ -154,7 +192,11 @@ The TUI's offer to make a session viewed read-only the active one isn't made yet
 
 ## Differences from the TUI
 
-`alt+w` opens the workspace picker, where the TUI uses `ctrl+w`. Where the TUI quits on `esc`
+`alt+w` opens the workspace picker, where the TUI uses `ctrl+w`. The web app's workspace picker
+has no path box: a clone that fails shows its message under the list, where the TUI shows it in
+the path box's hint with the URL back in the box; the explorer's field takes paths and URLs. Each
+explorer row and the field have an `Add` button, and the explorer `Up`, `Show hidden` and `Back`
+buttons, for the mouse. Where the TUI quits on `esc`
 before a workspace or session is picked, the web app does nothing in the workspace picker and goes
 back to it from the session picker, so their hints read `j/k move · enter open` and
 `j/k move · enter open · r rename · x delete · esc back`, then `j/k move · enter open · r rename ·
@@ -184,8 +226,16 @@ session's commands until one fails to send, renames and deletes saved sessions, 
 what the backend would refuse, and binds the picker's keys, the delete confirmation's while it
 asks; the workspace picker's
 controller, `WorkspacePicking` in `web/src/control/picker.ts`, as
-`orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a workspace and highlighting a row clicked or focused do, the keys
-the picker binds, and watching the control-plane stream; `web/src/control/app-keys.ts` holds the
+`orbit.tui.view.workspace_picker.WorkspacePicker`, holds what picking a row and highlighting a row clicked or focused do, the keys
+the picker binds, and watching the control-plane stream, and owns the explorer's controller,
+`ExplorerControl` in `web/src/control/explorer.ts`, as `orbit.tui.view.explorer.Explorer`, which
+lists directories, sends adds and binds the explorer's keys. The picker's rows, the clones'
+wording and progress, what's typed adding by path or URL and which workspace a path added are
+pure functions in `web/src/view/workspaces.ts`; the explorer's wording and paths are in
+`web/src/view/explorer.ts`, and its state, the listing shown and awaited, the highlight, hidden
+directories, the field and its notes, in `web/src/state/explorer.ts`, held in the open workspace
+picker beside what it awaits of an add (`adding`), and the clones under way in the app's
+`cloning`, cleared on each `Welcome`; `web/src/control/app-keys.ts` holds the
 app's own keys and when to watch (while either picker is open), so the page frame
 (`web/src/app/App.tsx`) only wires the two; and `web/src/ui/WorkspacePicker.tsx` and `web/src/ui/SessionPicker.tsx` lay them out. Commands go
 through the `CommandDesk` (`web/src/control/desk.ts`), as in `orbit.tui.view.commands`: it stamps

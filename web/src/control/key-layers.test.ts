@@ -1,7 +1,7 @@
 /** The key layers live in each state, and their order. */
 
 import type { LinkState } from "../link/state";
-import { type AppState, INITIAL_STATE } from "../state/app";
+import { type AppState, INITIAL_STATE, PICKER_OPENED } from "../state/app";
 import { NOWHERE } from "../state/place";
 import { openTaskEditor } from "../state/taskEditor";
 import type { Binding } from "./bindings";
@@ -80,7 +80,7 @@ test("with the session picker open, only its keys and the app's are bound", () =
   expect(keysIn(PICKING_SESSIONS)).toEqual([["sessions"], APP]);
 });
 
-const PICKER = { kind: "open", highlighted: 0, note: null } as const;
+const PICKER = PICKER_OPENED;
 
 test.each<[string, AppState]>([
   ["viewing a session", { ...VIEWING, picker: PICKER }],

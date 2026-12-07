@@ -5,8 +5,10 @@
 
 import type { CommandRefused } from "../protocol";
 import type { AppEvent, AppState } from "../state/app";
+import { listWorkspaceRows } from "../view/workspaces";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
+import { ExplorerControl } from "./explorer";
 import { bindMoves } from "./moves";
 
 /** What the workspace picker reaches: the desk to send through, and the app's state to tell. */
@@ -21,21 +23,30 @@ export function noteRefused(refused: CommandRefused): AppEvent {
 }
 
 /**
- * Picks workspaces through `deps`: picking a row opens its session picker, and watching the
- * control-plane stream sends its `Watch`.
+ * Picks workspaces through `deps`: picking a workspace's row opens its session picker, a clone's
+ * does nothing, and `Add a path or URL…` opens the `explorer`; watching the control-plane stream
+ * sends its `Watch`.
  */
 export class WorkspacePicking {
   readonly #deps: PickerDeps;
+  /** The explorer `Add a path or URL…` opens. */
+  readonly explorer: ExplorerControl;
 
   constructor(deps: PickerDeps) {
     this.#deps = deps;
+    this.explorer = new ExplorerControl(deps);
   }
 
-  /** Open the session picker of the workspace at `index` of those `state` lists, if there's one. */
+  /**
+   * Pick row `index` of those `state` lists: open its workspace's session picker, or the explorer
+   * on `Add a path or URL…`; a clone's row, or one past the list, does nothing.
+   */
   pick(state: AppState, index: number): void {
-    const workspace = state.workspaces[index];
-    if (workspace !== undefined) {
-      this.#deps.dispatch({ kind: "sessionsOpened", workspace: workspace.id });
+    const row = listWorkspaceRows(state.workspaces, state.cloning)[index];
+    if (row?.kind === "workspace") {
+      this.#deps.dispatch({ kind: "sessionsOpened", workspace: row.workspace.id });
+    } else if (row?.kind === "add") {
+      this.explorer.open();
     }
   }
 
@@ -50,11 +61,14 @@ export class WorkspacePicking {
     this.pick(state, index);
   }
 
-  /** The keys the workspace picker binds in `state`; none while it's closed. */
+  /** The keys the workspace picker binds in `state`: the explorer's while it's open; none while it's closed. */
   keys(state: AppState): Binding[] {
     const picker = state.picker;
     if (picker.kind === "closed") {
       return [];
+    }
+    if (picker.explorer.kind === "open") {
+      return this.explorer.keys(state);
     }
     const dispatch = this.#deps.dispatch;
     return [

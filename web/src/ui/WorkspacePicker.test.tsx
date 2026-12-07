@@ -32,6 +32,7 @@ function shown(onWorkspace = false, note: string | null = null) {
   render(
     <WorkspacePicker
       workspaces={WORKSPACES}
+      cloning={[]}
       agents={[]}
       highlighted={1}
       note={note}
@@ -47,7 +48,11 @@ test("each workspace is a row, the highlighted one marked", () => {
 
   const dialog = screen.getByRole("dialog", { name: "Workspaces" });
   const rows = within(dialog).getAllByRole("button");
-  expect(rows.map((row) => row.textContent)).toEqual(["one · /src/one", "two · read-only"]);
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "one · /src/one",
+    "two · read-only",
+    "Add a path or URL…",
+  ]);
   expect(rows[1]?.getAttribute("aria-current")).toBe("true");
   expect(rows[0]?.getAttribute("aria-current")).toBeNull();
 });

@@ -2191,7 +2191,6 @@ web_nouns = [
     "initialLinkState",
     "items",
     "keptHighlight",
-    "keptWithin",
     "key",
     "keysIn",
     "labels",

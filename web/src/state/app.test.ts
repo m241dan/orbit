@@ -1,7 +1,7 @@
 /** The app's state as a reducer of what happens to it. */
 
 import type { LinkState } from "../link/state";
-import type { EventEnvelope } from "../protocol";
+import type { DirectoryListing, EventEnvelope } from "../protocol";
 import { role, SHIPPED_TRIGGERS } from "../testing/tabs";
 import { findMark } from "../view/browsing";
 import { pickerRows } from "../view/sessions";
@@ -15,6 +15,7 @@ import {
   listSessionRows,
   listSessions,
   listTabs,
+  PICKER_OPENED,
   reduce,
 } from "./app";
 import { MAX_ENTRIES } from "./conversation";
@@ -197,13 +198,13 @@ test("the viewing mark is none on no workspace, or viewing the active session", 
 });
 
 test("the first catalog opens the picker, the first row highlighted", () => {
-  expect(after(catalog("w1", "w2")).picker).toEqual({ kind: "open", highlighted: 0, note: null });
+  expect(after(catalog("w1", "w2")).picker).toEqual(PICKER_OPENED);
 });
 
-test("the picker's highlight moves within its rows", () => {
+test("the picker's highlight moves within its rows, the last adding a path or URL", () => {
   const down = after(catalog("w1", "w2"), ...Array(3).fill({ kind: "pickerMoved", by: 1 }));
 
-  expect(down.picker).toMatchObject({ highlighted: 1 });
+  expect(down.picker).toMatchObject({ highlighted: 2 });
   expect(reduce(down, { kind: "pickerMoved", by: -5 }).picker).toMatchObject({ highlighted: 0 });
 });
 
@@ -212,7 +213,7 @@ test("highlighting a row of the picker puts the highlight on it, within its rows
 
   expect(two.picker).toMatchObject({ highlighted: 1 });
   expect(reduce(two, { kind: "pickerHighlighted", index: 5 }).picker).toMatchObject({
-    highlighted: 1,
+    highlighted: 2,
   });
 });
 
@@ -856,4 +857,25 @@ test("a page past the cap drops the newest entries, moving marks on them to the 
   expect(paged.conversation.entries).toHaveLength(MAX_ENTRIES);
   expect(paged.conversation.entries[0]?.id).toBe(MAX_ENTRIES + 1);
   expect(findMark(paged.browsing, null)).toBe(MAX_ENTRIES - 1);
+});
+
+test("an add accepted once the explorer's closed awaits nothing", () => {
+  const added = { kind: "path", path: "/srv/app" } as const;
+  const state = after(
+    catalog("w1"),
+    { kind: "explorerOpened" },
+    { kind: "explorerClosed" },
+    { kind: "explorerAdded", added },
+  );
+
+  expect(state.picker).toMatchObject({ explorer: { kind: "closed" }, adding: { kind: "nothing" } });
+  expect(reduce(INITIAL_STATE, { kind: "explorerAdded", added })).toBe(INITIAL_STATE);
+});
+
+test("a directory listing with the workspace picker closed changes nothing", () => {
+  const state = after(...ON_W2);
+  const listing: DirectoryListing = { type: "directory_listing", path: "/", entries: [], total: 0 };
+  const envelope = { seq: 99, workspace: null, session: null, payload: listing };
+
+  expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
 });

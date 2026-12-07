@@ -1,9 +1,17 @@
 /**
- * The workspace picker's wording, ported from `orbit.tui.view.workspaces`: what each workspace's
- * row says, the picker's hints, and the conversation window's title.
+ * The workspace picker's wording and rules, ported from `orbit.tui.view.workspaces`: the rows it
+ * lists and what each says, the clones under way, what adding a path or URL sends, the picker's
+ * hints, and the conversation window's title.
  */
 
-import type { Activity, AgentRef, SessionStateChanged, SessionSummary } from "../protocol";
+import type {
+  Activity,
+  AddWorkspace,
+  AgentRef,
+  SessionStateChanged,
+  SessionSummary,
+  WorkspaceCloning,
+} from "../protocol";
 
 export const WORKSPACES_TITLE = "Workspaces";
 export const READ_ONLY_NOTE = "read-only";
@@ -12,6 +20,8 @@ export const LIST_HINT = "j/k move · enter open · esc close";
 /** The picker's hint while the app is on no workspace, so `esc` does nothing. */
 export const MUST_PICK_HINT = "j/k move · enter open";
 export const CONVERSATION_TITLE = "Conversation";
+/** The row opening the explorer, last in the picker. */
+export const ADD_PATH_LABEL = "Add a path or URL…";
 /** The most characters of the session's name the conversation window's title shows. */
 export const SESSION_NAME_WIDTH = 30;
 /** The order the agents summary counts the built-in roles in, before any others. */
@@ -174,4 +184,179 @@ function cutName(name: string): string {
     return name;
   }
   return `${characters.slice(0, SESSION_NAME_WIDTH - 1).join("")}…`;
+}
+
+/** A row of the workspace picker: a workspace served, a clone under way, or adding a path or URL. */
+export type WorkspaceRow<Entry> =
+  | { readonly kind: "workspace"; readonly workspace: Entry }
+  | { readonly kind: "cloning"; readonly cloning: WorkspaceCloning }
+  | { readonly kind: "add" };
+
+/**
+ * The rows the picker lists, as `orbit.tui.view.workspaces.workspace_rows` orders them: the
+ * `workspaces` served, then the clones `cloning`, then adding a path or URL. The web app runs in
+ * no repository, so `Add <path>` is never offered.
+ */
+export function listWorkspaceRows<Entry>(
+  workspaces: readonly Entry[],
+  cloning: readonly WorkspaceCloning[],
+): WorkspaceRow<Entry>[] {
+  return [
+    ...workspaces.map((workspace) => ({ kind: "workspace" as const, workspace })),
+    ...cloning.map((clone) => ({ kind: "cloning" as const, cloning: clone })),
+    { kind: "add" },
+  ];
+}
+
+/**
+ * The keys of the rows listing the workspaces `ids` and the clones `cloning`, which keep the
+ * highlight on its row as they change; `Add a path or URL…`, last, has none.
+ */
+export function listRowKeys(
+  ids: readonly string[],
+  cloning: readonly WorkspaceCloning[],
+): string[] {
+  return [...ids, ...cloning.map((clone) => `cloning ${clone.url}`)];
+}
+
+/**
+ * A clone's row: the name the server gives it, else its URL, and how far through its phase git
+ * is, or the phase while git doesn't say: `Cloning proj… 42%`.
+ */
+export function cloneLabel(cloning: WorkspaceCloning): string {
+  const percent = cloning.percent ?? null;
+  const progress = percent === null ? cloning.phase : `${percent}%`;
+  return `Cloning ${cloning.name || cloning.url}… ${progress}`;
+}
+
+/**
+ * The clones `cloning`, with `progress` in place of its URL's, or after them for a clone new
+ * since; without its URL's once `progress` says it's served, as the workspace listed takes its
+ * place.
+ */
+export function followClone(
+  cloning: readonly WorkspaceCloning[],
+  progress: WorkspaceCloning,
+): WorkspaceCloning[] {
+  if ((progress.workspace ?? null) !== null) {
+    return dropClone(cloning, progress.url);
+  }
+  if (cloning.every((clone) => clone.url !== progress.url)) {
+    return [...cloning, progress];
+  }
+  return cloning.map((clone) => (clone.url === progress.url ? progress : clone));
+}
+
+/** The clones `cloning` but that of `url`. */
+export function dropClone(cloning: readonly WorkspaceCloning[], url: string): WorkspaceCloning[] {
+  return cloning.filter((clone) => clone.url !== url);
+}
+
+const URL_PATTERN = /^(?:(?:https|ssh|file):\/\/\S+|[^@/:\s]+@[^@/:\s]+:\S+)$/;
+
+/**
+ * Whether `text` is an `https://`, `ssh://` or `file://` URL or a scp-style `user@host:path`,
+ * rather than a path, as `orbit.protocol.clones.looks_like_url` tells them.
+ */
+export function isUrl(text: string): boolean {
+  return URL_PATTERN.test(text);
+}
+
+/** What's added: the workspace at `path` on the server's host, or a clone of the repository at `url`. */
+export type Added =
+  | { readonly kind: "path"; readonly path: string }
+  | { readonly kind: "url"; readonly url: string };
+
+/** What adding what the user typed, `text`, adds: by its URL if it's a repository's URL, else by its path. */
+export function readTyped(text: string): Added {
+  return isUrl(text) ? { kind: "url", url: text } : { kind: "path", path: text };
+}
+
+/** The `AddWorkspace` adding `added`. */
+export function addCommand(added: Added): AddWorkspace {
+  return added.kind === "url"
+    ? { type: "add_workspace", url: added.url, path: null }
+    : { type: "add_workspace", path: added.path, url: null };
+}
+
+/** `name` joined to the directory `base`, as `posixpath.join` joins them: an absolute `name` alone. */
+export function joinPath(base: string, name: string): string {
+  if (name.startsWith("/")) {
+    return name;
+  }
+  return base.endsWith("/") ? `${base}${name}` : `${base}/${name}`;
+}
+
+/**
+ * `path` with `.` and `..` collapsed and repeated `/` made one, as `posixpath.normpath` does; `..`
+ * at the root stays there.
+ */
+export function simplifyPath(path: string): string {
+  const absolute = path.startsWith("/");
+  const parts = path
+    .split("/")
+    .reduce<string[]>((kept, part) => stepPath(kept, part, absolute), []);
+  const joined = parts.join("/");
+  if (absolute) {
+    return `/${joined}`;
+  }
+  return joined === "" ? "." : joined;
+}
+
+/** The components `kept` once `part` follows them, in an `absolute` path or a relative one. */
+function stepPath(kept: readonly string[], part: string, absolute: boolean): string[] {
+  if (part === "" || part === ".") {
+    return [...kept];
+  }
+  return part === ".." ? stepUp(kept, absolute) : [...kept, part];
+}
+
+/** The components `kept` once `..` follows them: one fewer, else `..` kept in a relative path. */
+function stepUp(kept: readonly string[], absolute: boolean): string[] {
+  const last = kept.at(-1);
+  if (last !== undefined && last !== "..") {
+    return kept.slice(0, -1);
+  }
+  return absolute ? [...kept] : [...kept, ".."];
+}
+
+/**
+ * The workspace among `workspaces` that adding `path` added: the deepest whose path is `path` or
+ * contains it, as a server takes a path inside a repository for its top level; none if it isn't
+ * listed yet. `..` and `.` in `path` are collapsed as the server resolves them, but symlinks
+ * can't be resolved here.
+ */
+export function findAddedWorkspace<Entry extends { readonly path: string | null }>(
+  workspaces: readonly Entry[],
+  path: string,
+): Entry | null {
+  const normal = simplifyPath(path);
+  const deepest = workspaces.reduce<{ readonly entry: Entry | null; readonly depth: number }>(
+    (found, entry) => {
+      const depth = measureDepth(entry.path, normal);
+      return depth > found.depth ? { entry, depth } : found;
+    },
+    { entry: null, depth: 0 },
+  );
+  return deepest.entry;
+}
+
+/**
+ * How many components the `workspace` path has if it's `path` or contains it, compared component
+ * by component, so `/src/repoA/sub` is in `/src/repoA` but `/src/repoAB` isn't; else 0.
+ */
+function measureDepth(workspace: string | null, path: string): number {
+  if (workspace === null) {
+    return 0;
+  }
+  const parts = splitPath(workspace);
+  const inside = splitPath(path);
+  const contains = parts.every((part, index) => inside[index] === part);
+  return contains ? parts.length : 0;
+}
+
+/** The components of `path`, the first `/` for an absolute one, as `PurePosixPath.parts`. */
+function splitPath(path: string): string[] {
+  const names = path.split("/").filter((name) => name !== "" && name !== ".");
+  return path.startsWith("/") ? ["/", ...names] : names;
 }

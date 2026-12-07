@@ -17,6 +17,7 @@ import type {
   TaskState,
   TriggerEntry,
   Usage,
+  WorkspaceCloning,
   WorkspaceEntry,
 } from "../protocol";
 import {
@@ -109,7 +110,15 @@ import type { ToolCall } from "../view/toolCalls";
 import { PLANNER } from "../view/transcript";
 import { costText } from "../view/usage";
 import type { Sidebar, WindowName } from "../view/windows";
-import { activeSession, withState } from "../view/workspaces";
+import {
+  type Added,
+  activeSession,
+  dropClone,
+  findAddedWorkspace,
+  followClone,
+  listRowKeys,
+  withState,
+} from "../view/workspaces";
 import {
   applyToConversation,
   buildConversation,
@@ -121,6 +130,23 @@ import {
   NO_CONVERSATION,
   showRefusal,
 } from "./conversation";
+import {
+  acceptListing,
+  askListing,
+  EXPLORER_CLOSED,
+  EXPLORER_OPENED,
+  type Explorer,
+  type ExplorerFocus,
+  focusExplorer,
+  highlightExplorer,
+  moveExplorer,
+  type NotePlace,
+  noteExplorer,
+  receiveListing,
+  refuseListing,
+  toggleHidden,
+  writeField,
+} from "./explorer";
 import {
   closeHaltModal,
   findHaltModal,
@@ -219,15 +245,42 @@ export interface Workspace {
 }
 
 /**
- * The workspace picker: closed, or open with the row `highlighted`, and the `note` under its
- * list, such as why picking was refused.
+ * What the workspace picker awaits of an add accepted: nothing, the workspace added at `path` to
+ * be listed, to pick it, or the clone of `url` to end, to say why if it fails.
+ */
+export type Adding = { readonly kind: "nothing" } | Added;
+
+/** The workspace picker awaiting no add. */
+export const NOT_ADDING: Adding = { kind: "nothing" };
+
+/**
+ * The workspace picker: closed, or open with the row `highlighted`, the `note` under its list,
+ * such as why picking was refused, the `explorer` over it, and what it awaits of an add, its
+ * `adding`.
  */
 export type Picker =
   | { readonly kind: "closed" }
-  | { readonly kind: "open"; readonly highlighted: number; readonly note: string | null };
+  | {
+      readonly kind: "open";
+      readonly highlighted: number;
+      readonly note: string | null;
+      readonly explorer: Explorer;
+      readonly adding: Adding;
+    };
+
+/** The workspace picker while it's open. */
+export type OpenPicker = Extract<Picker, { kind: "open" }>;
 
 const CLOSED: Picker = { kind: "closed" };
-const OPENED: Picker = { kind: "open", highlighted: 0, note: null };
+/** The workspace picker as it opens, its first row highlighted. */
+export const PICKER_OPENED: OpenPicker = {
+  kind: "open",
+  highlighted: 0,
+  note: null,
+  explorer: EXPLORER_CLOSED,
+  adding: NOT_ADDING,
+};
+const OPENED: Picker = PICKER_OPENED;
 
 /**
  * What the session picker shows over its list: nothing, the name box with `text` typed, naming
@@ -294,6 +347,8 @@ export interface AppState {
   /** The control plane's version, once it welcomed the app. */
   readonly serverVersion: string | null;
   readonly workspaces: readonly Workspace[];
+  /** The clones under way, as `WorkspaceCloning` reports them, until served or failed. */
+  readonly cloning: readonly WorkspaceCloning[];
   /** The triggers the `Catalog` lists, whose tabs the conversation pins. */
   readonly triggers: readonly TriggerEntry[];
   /** The agents running, as `AgentsChanged` last listed them. */
@@ -379,6 +434,30 @@ export type AppEvent =
   | { readonly kind: "disconnected" }
   /** The user asked to connect anew. */
   | { readonly kind: "reconnected" }
+  /** The user opened the explorer over the workspace picker. */
+  | { readonly kind: "explorerOpened" }
+  /** The app asked for the listing of the directory at `path`, the starting one for `null`. */
+  | { readonly kind: "explorerAsked"; readonly path: string | null }
+  /** The listing last asked for was accepted. */
+  | { readonly kind: "explorerListed" }
+  /** The listing last asked for was refused, as `why` says. */
+  | { readonly kind: "explorerRefused"; readonly why: string }
+  /** The user moved the explorer's highlight by `by` rows. */
+  | { readonly kind: "explorerMoved"; readonly by: number }
+  /** The user put the explorer's highlight on row `index`, clicking or focusing it. */
+  | { readonly kind: "explorerHighlighted"; readonly index: number }
+  /** The user showed hidden directories, or hid them. */
+  | { readonly kind: "explorerHiddenToggled" }
+  /** The user typed `text` in the explorer's field. */
+  | { readonly kind: "explorerTyped"; readonly text: string }
+  /** The keys went to the explorer's listing or its field, `focus`. */
+  | { readonly kind: "explorerFocused"; readonly focus: ExplorerFocus }
+  /** The explorer shows `note` at `place`; none clears it. */
+  | { readonly kind: "explorerNoted"; readonly place: NotePlace; readonly note: string | null }
+  /** The control plane accepted adding `added`, sent from the explorer. */
+  | { readonly kind: "explorerAdded"; readonly added: Added }
+  /** The user went back from the explorer to the workspace picker. */
+  | { readonly kind: "explorerClosed" }
   /** The user asked for the workspace picker. */
   | { readonly kind: "pickerOpened" }
   /** The user moved the picker's highlight by `by` rows. */
@@ -549,6 +628,7 @@ export const INITIAL_STATE: AppState = {
   page: "live",
   serverVersion: null,
   workspaces: [],
+  cloning: [],
   triggers: [],
   agents: [],
   place: NOWHERE,
@@ -631,9 +711,23 @@ type Receivers = {
 
 // What each event the app acts on makes of its state; it ignores the others.
 const RECEIVERS: Receivers = {
-  welcome: (state, { server_version }) => ({ ...state, serverVersion: server_version }),
+  welcome: (state, { server_version }) => ({
+    ...state,
+    serverVersion: server_version,
+    cloning: [],
+  }),
   catalog: (state, { workspaces, triggers }) =>
-    serveWorkspaces({ ...state, triggers }, workspaces.map(toWorkspace)),
+    pickAdded(serveWorkspaces({ ...state, triggers }, workspaces.map(toWorkspace))),
+  workspace_cloning: (state, progress) => ({
+    ...state,
+    cloning: followClone(state.cloning, progress),
+  }),
+  error_occurred: (state, error, envelope, at) => {
+    const url = error.url ?? null;
+    return url === null ? followEvent(state, envelope, at) : failClone(state, url, error.message);
+  },
+  directory_listing: (state, listing) =>
+    changeExplorer(state, (explorer) => receiveListing(explorer, listing)),
   agents_changed: (state, { agents }) => ({ ...state, agents }),
   session_state_changed: (state, changed) => ({
     ...state,
@@ -744,7 +838,7 @@ function receive(state: AppState, envelope: EventEnvelope, at: number): AppState
   const received =
     take === undefined
       ? followEvent(state, envelope, at)
-      : relistSessions(state, take(state, envelope.payload, envelope, at));
+      : relistPicker(state, relistSessions(state, take(state, envelope.payload, envelope, at)));
   return followHalt(received, envelope);
 }
 
@@ -1316,13 +1410,94 @@ function serveWorkspaces(state: AppState, workspaces: readonly Workspace[]): App
   const idle = !isAwaiting(place) && sessions.kind === "closed";
   const lost = place.workspace === null && idle && state.picker.kind === "closed";
   const picker = lost ? OPENED : state.picker;
-  return {
-    ...state,
-    workspaces,
-    place,
-    picker: keptWithin(picker, workspaces.length),
-    sessions,
-  };
+  return { ...state, workspaces, place, picker, sessions };
+}
+
+/**
+ * `after`, with the workspace picker's highlight on the row it was on in `before`, or where it
+ * was if that one's gone, while it's open in both, as its rows change.
+ */
+function relistPicker(before: AppState, after: AppState): AppState {
+  const shown = before.picker;
+  const next = after.picker;
+  if (shown.kind === "closed" || next.kind === "closed") {
+    return after;
+  }
+  const highlighted = keptHighlight(
+    listPickerKeys(before),
+    shown.highlighted,
+    listPickerKeys(after),
+  );
+  return { ...after, picker: { ...next, highlighted } };
+}
+
+/** The keys of the workspace picker's rows in `state`, but `Add a path or URL…`, which is last. */
+function listPickerKeys(state: AppState): string[] {
+  return listRowKeys(
+    state.workspaces.map((entry) => entry.id),
+    state.cloning,
+  );
+}
+
+/** How many rows the workspace picker lists in `state`: the workspaces, the clones and adding. */
+function countPickerRows(state: AppState): number {
+  return state.workspaces.length + state.cloning.length + 1;
+}
+
+/**
+ * `state` with the session picker of the workspace the picker awaits open, if it's listed, as
+ * picking it does, while the explorer is closed.
+ */
+function pickAdded(state: AppState): AppState {
+  const picker = state.picker;
+  if (
+    picker.kind === "closed" ||
+    picker.adding.kind !== "path" ||
+    picker.explorer.kind === "open"
+  ) {
+    return state;
+  }
+  const entry = findAddedWorkspace(state.workspaces, picker.adding.path);
+  return entry === null ? state : openSessions(state, entry.id);
+}
+
+/**
+ * `state` once the clone of `url` failed, as `message` says: without its row, and `message` under
+ * the workspace picker's list if it's the clone the picker asked for.
+ */
+function failClone(state: AppState, url: string, message: string): AppState {
+  const cloning = dropClone(state.cloning, url);
+  const picker = state.picker;
+  if (picker.kind === "closed" || picker.adding.kind !== "url" || picker.adding.url !== url) {
+    return { ...state, cloning };
+  }
+  return { ...state, cloning, picker: { ...picker, note: message, adding: NOT_ADDING } };
+}
+
+/** `state` with the explorer changed by `change`, if the workspace picker is open. */
+function changeExplorer(state: AppState, change: (explorer: Explorer) => Explorer): AppState {
+  const picker = state.picker;
+  return picker.kind === "closed"
+    ? state
+    : { ...state, picker: { ...picker, explorer: change(picker.explorer) } };
+}
+
+/** `state` with the explorer open over the workspace picker, if that's open. */
+function openExplorer(state: AppState): AppState {
+  return changeExplorer(state, () => EXPLORER_OPENED);
+}
+
+/**
+ * `state` once adding `added`, sent from the explorer, is accepted, unless the explorer is closed:
+ * back in the workspace picker, awaiting the workspace added by its path, to pick it once it's
+ * listed, or the clone of its URL, whose row shows how it goes.
+ */
+function acceptAdd(state: AppState, added: Added): AppState {
+  const picker = state.picker;
+  if (picker.kind === "closed" || picker.explorer.kind === "closed") {
+    return state;
+  }
+  return pickAdded({ ...state, picker: { ...picker, explorer: EXPLORER_CLOSED, adding: added } });
 }
 
 /**
@@ -1336,12 +1511,9 @@ function serveSessions(picker: SessionsPicker, workspaces: readonly Workspace[])
   return SESSIONS_CLOSED;
 }
 
-/** `picker` with its highlight on one of `rows` rows. */
-function keptWithin<Shown extends Picker | SessionsPicker>(picker: Shown, rows: number): Shown {
-  if (picker.kind === "closed") {
-    return picker;
-  }
-  return { ...picker, highlighted: Math.max(0, Math.min(picker.highlighted, rows - 1)) };
+/** The row `index`, kept on one of `rows` rows. */
+function keepWithin(index: number, rows: number): number {
+  return Math.max(0, Math.min(index, rows - 1));
 }
 
 /**
@@ -1411,8 +1583,10 @@ function highlightPicker(state: AppState, index: number): AppState {
   if (picker.kind === "closed") {
     return state;
   }
-  const moved = { ...picker, highlighted: index };
-  return { ...state, picker: keptWithin(moved, state.workspaces.length) };
+  return {
+    ...state,
+    picker: { ...picker, highlighted: keepWithin(index, countPickerRows(state)) },
+  };
 }
 
 /** `state` with the picker closed, unless the app is on no workspace to go back to. */
@@ -1469,8 +1643,7 @@ function highlightSessions(state: AppState, index: number): AppState {
     return state;
   }
   const rows = listSessions(state.workspaces, shown.workspace).length + 1;
-  const moved = { ...shown, highlighted: index };
-  return { ...state, sessions: keptWithin(moved, rows) };
+  return { ...state, sessions: { ...shown, highlighted: keepWithin(index, rows) } };
 }
 
 /**
@@ -1757,6 +1930,24 @@ const HANDLERS: Handlers = {
   pickerHighlighted: (state, { index }) => highlightPicker(state, index),
   pickerClosed: closePicker,
   pickerNoted: (state, { note }) => notePicker(state, note),
+  explorerOpened: openExplorer,
+  explorerAsked: (state, { path }) =>
+    changeExplorer(state, (explorer) => askListing(explorer, path)),
+  explorerListed: (state) => changeExplorer(state, acceptListing),
+  explorerRefused: (state, { why }) =>
+    changeExplorer(state, (explorer) => refuseListing(explorer, why)),
+  explorerMoved: (state, { by }) => changeExplorer(state, (explorer) => moveExplorer(explorer, by)),
+  explorerHighlighted: (state, { index }) =>
+    changeExplorer(state, (explorer) => highlightExplorer(explorer, index)),
+  explorerHiddenToggled: (state) => changeExplorer(state, toggleHidden),
+  explorerTyped: (state, { text }) =>
+    changeExplorer(state, (explorer) => writeField(explorer, text)),
+  explorerFocused: (state, { focus }) =>
+    changeExplorer(state, (explorer) => focusExplorer(explorer, focus)),
+  explorerNoted: (state, { place, note }) =>
+    changeExplorer(state, (explorer) => noteExplorer(explorer, place, note)),
+  explorerAdded: (state, { added }) => acceptAdd(state, added),
+  explorerClosed: (state) => changeExplorer(state, () => EXPLORER_CLOSED),
   attachSent: (state, { attach }) => attachSent(state, attach),
   startSent: (state, { workspace }) => ({
     ...state,

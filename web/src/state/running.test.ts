@@ -1,7 +1,7 @@
 /** What the app's state holds for running and stopping: merge holds, confirmations, refusals. */
 
 import { confirmReset } from "../view/confirm";
-import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "./app";
+import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED, reduce } from "./app";
 import { findBoundActions, findOfferedActions, type RunAction } from "./running";
 import { openTaskEditor } from "./taskEditor";
 
@@ -71,10 +71,7 @@ const WORKING: AppState = {
 
 test.each<[string, AppState]>([
   ["before a session is viewed", INITIAL_STATE],
-  [
-    "with the workspace picker open",
-    { ...VIEWING, picker: { kind: "open", highlighted: 0, note: null } },
-  ],
+  ["with the workspace picker open", { ...VIEWING, picker: PICKER_OPENED }],
   ["off the live page", { ...VIEWING, page: "disconnected" }],
   ["while asking whether to keep trying", { ...VIEWING, asking: "lost" }],
   ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
