@@ -6,13 +6,11 @@ from orbit.agent.domain.coder_tree import (
     CatchUpStep,
     MergeStep,
     catch_up_plan,
-    has_unwaited_commit,
     merge_plan,
     stale_snapshots_note,
     stashed_note,
     unmerged_note,
 )
-from orbit.agent.domain.commits import Commit
 
 
 @pytest.mark.parametrize("coder_in_base", [False, True])
@@ -105,22 +103,3 @@ def test_the_stale_snapshots_note_counts_several_worktrees() -> None:
         "2 snapshot worktrees left in .git/orbit by earlier runs; "
         "remove them with git worktree remove."
     )
-
-
-WAITING = frozenset({"Add A", "Add B"})
-
-
-@pytest.mark.parametrize(
-    ("subjects", "unwaited"),
-    [
-        ((), False),
-        (("Add A", "Add B"), False),
-        (("Add A", "Add B", "Fix C"), True),
-        (("Fix C", "Add A"), True),
-    ],
-)
-def test_a_commit_is_unwaited_unless_its_subject_is_a_waiting_tasks(
-    subjects: tuple[str, ...], unwaited: bool
-) -> None:
-    commits = [Commit(f"c{n}", subject) for n, subject in enumerate(subjects)]
-    assert has_unwaited_commit(commits, WAITING) == unwaited

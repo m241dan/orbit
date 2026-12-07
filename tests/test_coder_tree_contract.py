@@ -1,6 +1,6 @@
 """The rules every coder tree keeps on the files commits changed, on reading files at a commit
-and on whether it holds work, checked on the fake the other tests use and on the real git tree
-alike, so that tests built on the fake hold for the real one."""
+and on its changes and commits beyond the base, checked on the fake the other tests use and on
+the real git tree alike, so that tests built on the fake hold for the real one."""
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -68,7 +68,7 @@ def git_subject(repo: Path) -> Subject:
 @dataclass(frozen=True)
 class Holder:
     """A ``tree`` under test, ready for a task with no work in it, how to ``change`` a file in
-    it without committing, and how to ``commit`` a change in it with a subject, the base
+    it without committing, and how to ``commit`` a change in it with a whole message, the base
     lacking that commit."""
 
     tree: CoderTree
@@ -76,15 +76,17 @@ class Holder:
     commit: Callable[[str], Awaitable[None]]
 
 
-def fake_holder() -> Holder:
+async def fake_holder() -> Holder:
     tree = FakeTree()
     tree.holding = False
+    await tree.prepare(keep=False)
 
     async def change() -> None:
         tree.holding = True
 
-    async def commit(subject: str) -> None:
-        tree.ahead.append(subject)
+    async def commit(message: str) -> None:
+        await tree.commit(message)
+        tree.holding = False
 
     return Holder(tree, change, commit)
 
@@ -96,9 +98,9 @@ async def git_holder(repo: Path) -> Holder:
     async def change() -> None:
         (path / "a.txt").write_text("changed\n")
 
-    async def commit(subject: str) -> None:
-        (path / f"{subject}.txt").write_text(subject)
-        await tree.commit(subject)
+    async def commit(message: str) -> None:
+        (path / f"{len(message)}.txt").write_text(message)
+        await tree.commit(message)
 
     return Holder(tree, change, commit)
 
@@ -107,7 +109,7 @@ async def git_holder(repo: Path) -> Holder:
 async def holder(request: pytest.FixtureRequest, repo: Path) -> Holder:
     """Each coder tree in turn, to hold work: the fake, and a real one over ``repo``."""
     if request.param == "fake":
-        return fake_holder()
+        return await fake_holder()
     return await git_holder(repo)
 
 
@@ -149,42 +151,29 @@ async def test_read_files_at_an_unknown_commit_fails(subject: Subject) -> None:
         await subject.tree.read_files("0" * 40, ["docs/index.md"])
 
 
-WAITING = ("Add A", "Add B")
-"""The subjects of the commits of two tasks waiting to merge."""
+MESSAGES = ("Add A\n\nOrbit task:\n\nAdd A.", "Add B\n\nOrbit task:\n\nAdd B.")
+"""The whole messages of two commits."""
 
 
-async def test_a_clean_tree_at_its_base_holds_no_work(holder: Holder) -> None:
-    assert not await holder.tree.holds_work(())
+async def test_a_clean_tree_at_its_base_has_no_changes_or_commits(holder: Holder) -> None:
+    tree = holder.tree
+    assert not await tree.has_changes()
+    assert await tree.list_commits(await tree.base_commit(), await tree.head()) == []
 
 
-async def test_a_tree_with_changes_holds_work(holder: Holder) -> None:
+async def test_a_tree_with_a_change_not_committed_has_changes(holder: Holder) -> None:
     await holder.change()
-    assert await holder.tree.holds_work(())
+    assert await holder.tree.has_changes()
 
 
-async def test_a_tree_with_a_commit_the_base_lacks_holds_work(holder: Holder) -> None:
-    await holder.commit("Add A")
-    assert await holder.tree.holds_work(())
+async def test_a_tree_whose_changes_were_committed_has_none(holder: Holder) -> None:
+    await holder.commit(MESSAGES[0])
+    assert not await holder.tree.has_changes()
 
 
-async def test_a_clean_tree_whose_only_commits_are_waiting_ones_holds_no_work(
-    holder: Holder,
-) -> None:
-    for each in WAITING:
+async def test_the_commits_beyond_the_base_carry_their_whole_messages(holder: Holder) -> None:
+    tree = holder.tree
+    for each in MESSAGES:
         await holder.commit(each)
-    assert not await holder.tree.holds_work(WAITING)
-
-
-async def test_a_tree_with_changes_beside_waiting_commits_holds_work(holder: Holder) -> None:
-    for each in WAITING:
-        await holder.commit(each)
-    await holder.change()
-    assert await holder.tree.holds_work(WAITING)
-
-
-async def test_a_tree_with_a_commit_of_its_own_beyond_waiting_ones_holds_work(
-    holder: Holder,
-) -> None:
-    for each in (*WAITING, "Fix C"):
-        await holder.commit(each)
-    assert await holder.tree.holds_work(WAITING)
+    commits = await tree.list_commits(await tree.base_commit(), await tree.head())
+    assert await tree.messages([commit.id for commit in commits]) == list(MESSAGES)

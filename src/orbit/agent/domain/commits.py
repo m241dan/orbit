@@ -8,6 +8,7 @@ from orbit.protocol import TaskSpec, extract_title
 # Git's conventional limit for a subject line, and how much of the task to quote below it.
 SUBJECT_LIMIT = 72
 PROMPT_LIMIT = 2000
+_FIXES_HEADING = "Fixed after verification:"
 
 
 @dataclass(frozen=True)
@@ -23,12 +24,40 @@ def commit_message(task: TaskSpec, summaries: Sequence[str], fix: bool = False) 
     task's prompt as the body, and any later summaries, of fixes made after verification
     failed, listed below it. A ``fix`` task's prompt quotes a failed step's output, so only
     its lead, the step and its command, goes in the body."""
-    prompt = _lead(task.prompt) if fix else task.prompt.strip()
-    message = f"{_subject(task, summaries)}\n\nOrbit task:\n\n{_trim(prompt, PROMPT_LIMIT)}"
+    message = f"{_subject(task, summaries)}\n\n{_body(task, fix)}"
     fixes = [line for line in map(extract_title, summaries[1:]) if line]
     if fixes:
-        message += "\n\nFixed after verification:\n" + "\n".join(f"- {fix}" for fix in fixes)
+        message += f"\n\n{_FIXES_HEADING}\n" + "\n".join(f"- {fix}" for fix in fixes)
     return message
+
+
+def has_commit_of(messages: Sequence[str], task: TaskSpec, fix: bool = False) -> bool:
+    """Whether one of ``messages``, whole commit messages, is the message ``task``'s work was
+    committed with, as :func:`commit_message` makes it, ``fix`` as there. The subject is the
+    agent's summary, which isn't kept, and other tasks' commits can share it, so a message is
+    found by its body, which quotes the task, whatever its subject; git's cleanup of trailing
+    spaces and runs of blank lines is undone on both sides first."""
+    body = _clean(_body(task, fix))
+    return any(_is_body_of(_clean(message).partition("\n\n")[2], body) for message in messages)
+
+
+def _is_body_of(text: str, body: str) -> bool:
+    """Whether ``text``, a message's body, is ``body``, with or without its list of fixes."""
+    return text == body or text.startswith(f"{body}\n\n{_FIXES_HEADING}\n")
+
+
+def _body(task: TaskSpec, fix: bool) -> str:
+    """The body of the message ``task``'s work is committed with, before any list of fixes."""
+    prompt = _lead(task.prompt) if fix else task.prompt.strip()
+    return f"Orbit task:\n\n{_trim(prompt, PROMPT_LIMIT)}"
+
+
+def _clean(text: str) -> str:
+    """``text`` as git's whitespace cleanup leaves a commit message: no trailing spaces on a
+    line, runs of blank lines as one, and none at either end."""
+    lines = [line.rstrip() for line in text.strip().splitlines()]
+    kept = [line for i, line in enumerate(lines) if line or (i > 0 and lines[i - 1])]
+    return "\n".join(kept).strip()
 
 
 def _subject(task: TaskSpec, summaries: Sequence[str]) -> str:

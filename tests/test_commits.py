@@ -1,4 +1,6 @@
-from orbit.agent.domain.commits import commit_message
+import pytest
+
+from orbit.agent.domain.commits import commit_message, has_commit_of
 from orbit.agent.domain.verification import VerificationStep, fix_prompt
 from orbit.protocol import TaskSpec
 
@@ -36,3 +38,52 @@ def test_a_fix_tasks_body_is_the_step_and_command_without_the_output() -> None:
         "Wrap the line\n\nOrbit task:\n\nFix the failed verification step: Lint\n\n"
         "This command failed and must pass:\n    ruff check"
     )
+
+
+OWN = TaskSpec(prompt="Add C.\n\nWith a test.\n\nAnd its docs.")
+OTHER = TaskSpec(prompt="Add A.")
+OWN_MESSAGE = commit_message(OWN, ["Add C"])
+OTHERS = (commit_message(OTHER, ["Add A"]), commit_message(TaskSpec(prompt="Add B."), ["Add B"]))
+
+
+@pytest.mark.parametrize(
+    ("messages", "found"),
+    [
+        ((), False),
+        (OTHERS, False),
+        ((*OTHERS, OWN_MESSAGE), True),
+        ((OTHERS[0], OWN_MESSAGE, OTHERS[1]), True),
+        ((commit_message(OTHER, ["Add C"]),), False),
+        ((commit_message(OTHER, ["Add C"]), commit_message(OWN, ["Add C"])), True),
+        ((commit_message(OWN, ["Add C", "Fix the test"]),), True),
+        ((commit_message(OWN, ["Add C"], fix=True),), False),
+        (("Add C\n\nOrbit task:\n\nAdd C.\n\nWith a test.\n\nAnd its docs, too.",), False),
+    ],
+    ids=[
+        "no commits",
+        "only others",
+        "own on top of others",
+        "own among others",
+        "another's under its subject",
+        "repeated subjects",
+        "own with fixes",
+        "as a fix's",
+        "a longer prompt",
+    ],
+)
+def test_a_tasks_commit_is_found_by_its_body_whatever_its_subject(
+    messages: tuple[str, ...], found: bool
+) -> None:
+    assert has_commit_of(messages, OWN) == found
+
+
+def test_a_fix_tasks_commit_is_found_by_its_lead() -> None:
+    prompt = fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 line too long\n")
+    fix = TaskSpec(prompt=prompt)
+    assert has_commit_of([commit_message(fix, ["Wrap the line"], fix=True)], fix, fix=True)
+
+
+def test_a_tasks_commit_is_found_after_git_cleaned_its_whitespace() -> None:
+    task = TaskSpec(prompt="Add C.  \n\n\n\nWith a test.\t")
+    cleaned = "Add C\n\nOrbit task:\n\nAdd C.\n\nWith a test."
+    assert has_commit_of([cleaned], task)

@@ -2,10 +2,8 @@
 up with that branch, and the notes on what earlier runs left behind. The caller asks git for the
 facts and carries out the step."""
 
-from collections.abc import Collection, Sequence
 from typing import Literal
 
-from orbit.agent.domain.commits import Commit
 from orbit.wording import counted, noun
 
 MergeStep = Literal["detached", "merged", "fast-forward", "rebase"]
@@ -35,12 +33,6 @@ def catch_up_plan(ready: bool, base_in_coder: bool, coder_in_base: bool) -> Catc
     if not ready or base_in_coder:
         return "stay"
     return "fast-forward" if coder_in_base else "rebase"
-
-
-def has_unwaited_commit(commits: Sequence[Commit], waiting: Collection[str]) -> bool:
-    """Whether any of ``commits`` isn't a commit of a task waiting to merge, as the
-    ``waiting`` subjects, those of the waiting tasks' commits, find them."""
-    return any(commit.subject not in waiting for commit in commits)
 
 
 def unmerged_note(count: int, branch: str, base: str) -> str | None:

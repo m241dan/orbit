@@ -1546,7 +1546,6 @@ nouns = [
     "history",
     "holding_sets",
     "holds_diff",
-    "holds_work",
     "idle_now_message",
     "imported_note",
     "in_git_work_tree",
