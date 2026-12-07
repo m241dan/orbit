@@ -178,6 +178,11 @@ imported them:
 podman-compose exec orbit orbit chat --remote local -C ~/orbit-projects/project
 ```
 
+Or use orbit in a browser: `orbit web` on the server serves the web app on `127.0.0.1:8433` and
+joins the `orbit serve` running there, or the one `--connect` or `--remote` names. It has no
+login, so keep it on loopback and reach it through `ssh -L 8433:127.0.0.1:8433 server`, then open
+http://localhost:8433/ (see [Running orbit web](docs/serving/orbit-web.md)).
+
 ### 6. Watch it
 
 With the tunnel open, Grafana is at http://localhost:3000: sign in as `admin` with the password
