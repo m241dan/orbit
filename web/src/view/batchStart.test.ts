@@ -69,6 +69,47 @@ test("without a .toml file, the first chosen is taken for the batch file", () =>
   });
 });
 
+test("a batch file not ending in .toml is the batch file when its list is chosen after it", () => {
+  const batchFile = { name: "sweep.batch", text: BATCH };
+
+  expect(readChosen(keepChosen([batchFile], [list("/srv/a")]))).toEqual({
+    kind: "ready",
+    spec: makeSpec("/srv/a"),
+  });
+});
+
+test("a batch file not ending in .toml is the batch file when its list comes first", () => {
+  expect(readChosen([list("/srv/a"), { name: "sweep.batch", text: BATCH }])).toMatchObject({
+    kind: "ready",
+  });
+});
+
+test("a file named as another's repository list is not taken for the batch file", () => {
+  const other = { name: "other.batch", text: 'name = "x"\nrepos = "sweep.batch"\n' };
+
+  expect(readChosen([{ name: "sweep.batch", text: BATCH }, other])).toEqual({
+    kind: "refused",
+    error: {
+      kind: "invalid",
+      problems: ["The batch has no stages; add at least one [[stages]] table."],
+    },
+  });
+});
+
+test("files that name each other as their lists leave the first for the batch file", () => {
+  const first = { name: "a.batch", text: 'name = "x"\nrepos = "b.batch"\n' };
+  const second = { name: "b.batch", text: 'name = "y"\nrepos = "a.batch"\n' };
+
+  expect(readChosen([first, second])).toMatchObject({ kind: "refused" });
+});
+
+test("a single file that isn't TOML is refused as the batch file", () => {
+  expect(readChosen([{ name: "sweep.batch", text: "[" }])).toMatchObject({
+    kind: "refused",
+    error: { kind: "not_toml" },
+  });
+});
+
 test.each([
   ["../app", "../app: give an absolute path on the server's host or a URL"],
   ["~/app", "~/app: give an absolute path on the server's host or a URL"],

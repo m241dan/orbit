@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- [Batches in the web app](web/batches.md#starting-a-batch-from-files): a batch file whose name doesn't end in `.toml`, such as `sweep.batch`, stays the batch file once its repository list is chosen, after it or before it: without a `.toml` file, `readChosen` takes the first chosen file whose `repos` names a list no other chosen file names, instead of the first chosen (`pickBatchFile` in `web/src/view/batchStart.ts`).
 - [Reports in the web app](web/reports.md): a report shown renders its markdown again only when it or its note changes, not on every event the app hears: `ReportView` is a `React.memo`, and `ShownReport` in `web/src/app/App.tsx` works its title and markdown out once per report and copies through a ref to the latest state, so `y` still copies the report shown.
 - [Reports in the web app](web/reports.md): the toolbar's Reports button is disabled, and `ReportsControl.open` sends no `ListReports`, unless a session is viewed with no picker or modal over it, the rule that binds `ctrl+k`, now one predicate, `canOpenReports` in `web/src/state/app.ts`; [running](web/running.md) says so.
 - [Approvals in the web app](web/approvals.md): once the app views no session, as when the `Catalog` stops listing the workspace it was on, the consultations and calls held for approval go, so the approval modal no longer stays over the workspace picker asking about a gone workspace (`serveWorkspaces` in `web/src/state/app.ts`).

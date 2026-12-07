@@ -57,13 +57,13 @@ export function keepChosen(
 }
 
 /**
- * What the files `chosen` give, read as `parse_batch_file` reads them: the batch file is the first
- * whose name ends in `.toml`, else the first, and its list the one named as its `repos` names it,
- * without the directories; a relative or `~` entry is refused, as the browser's files say nothing
- * of where they are on the server's host.
+ * What the files `chosen` give, read as `parse_batch_file` reads them: the batch file is the one
+ * `pickBatchFile` picks, and its list the one named as its `repos` names it, without the
+ * directories; a relative or `~` entry is refused, as the browser's files say nothing of where
+ * they are on the server's host.
  */
 export function readChosen(chosen: readonly ChosenFile[]): ChosenBatch {
-  const batchFile = chosen.find((file) => file.name.endsWith(".toml")) ?? chosen[0];
+  const batchFile = pickBatchFile(chosen);
   if (batchFile === undefined) {
     return { kind: "nothing" };
   }
@@ -74,6 +74,21 @@ export function readChosen(chosen: readonly ChosenFile[]): ChosenBatch {
   const name = nameFile(reposPath);
   const list = chosen.find((file) => file.name === name);
   return list === undefined ? { kind: "missing", name } : readSpec(batchFile.text, list.text);
+}
+
+/**
+ * The batch file among `chosen`: the first whose name ends in `.toml`, else the first naming a
+ * repository list that no other chosen file names as its own, so a list is never taken for the
+ * batch file whatever order the files came in, else the first.
+ */
+function pickBatchFile(chosen: readonly ChosenFile[]): ChosenFile | undefined {
+  const toml = chosen.find((file) => file.name.endsWith(".toml"));
+  if (toml !== undefined) {
+    return toml;
+  }
+  const batchFiles = chosen.filter((file) => typeof parseReposPath(file.text) === "string");
+  const named = new Set(batchFiles.map((file) => nameFile(String(parseReposPath(file.text)))));
+  return batchFiles.find((file) => !named.has(file.name)) ?? chosen[0];
 }
 
 /** What the batch file `text` with the list `reposText` gives: its spec, or the error refusing it. */

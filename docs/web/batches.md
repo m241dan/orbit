@@ -51,7 +51,9 @@ picker, and with it the browser's file chooser (an `<input type="file" multiple>
 `Batch file and repository list`), taking the [batch file](../batches/batch-files.md) and, as it
 names one, its repository list, chosen together; files dropped on the dialog are chosen too. The
 app reads them in the browser, as `parse_batch_file` reads them: the batch file is the first
-chosen whose name ends in `.toml`, else the first, and its list the file named as the last part
+chosen whose name ends in `.toml`, else the first naming a repository list (`repos`) that no other
+chosen file names as its own, so a list chosen after its batch file, or before it, is never read as
+the batch file, else the first; its list the file named as the last part
 of its `repos`, such as `repos.txt` for `lists/repos.txt`. While that one isn't among them, the
 dialog asks for it by name, `The batch file names its repository list repos.txt; choose it too.`,
 and holds the batch file, so the list chosen next joins it; a file chosen again takes the place of
