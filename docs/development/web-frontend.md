@@ -265,12 +265,9 @@ doesn't list, such as `End` in the task editor or `ctrl+w` left to the browser, 
 aren't tagged. `npx playwright test --grep @key:ctrl+k` runs the journeys pressing a key.
 `web/src/keys-journeys.test.ts`, a Vitest test, reads the table's keys (through
 `src/testing/keys-table.ts`, which `keys-parity.test.ts` shares) and every `@key:` tag in
-`web/e2e/**/*.spec.ts`, and fails naming each key of the table no journey is tagged with, but
-those in `UNJOURNEYED_KEYS` (`e2e/support/unjourneyed.ts`), the keys no journey presses yet; it
-fails too on a tag or an allowlisted key the table doesn't have, and on an allowlisted key a
-journey is tagged with, so the list only shrinks as journeys are written for its keys. Every key
-of the table has a journey now and the list is empty, so a key added to the table fails until a
-journey presses it.
+`web/e2e/**/*.spec.ts`, and fails naming each key of the table no journey is tagged with, and
+each tag naming a key the table doesn't have, so a key added to the table fails until a journey
+presses it.
 
 ### Running them
 
