@@ -559,3 +559,50 @@ test("a mark held on an empty timeline measures nothing, and entries coming late
 
   expect(list.scrollTop).toBe(300);
 });
+
+test("a mark held while the detail pane covers the timeline is scrolled to afresh once it shows again", () => {
+  const entries = [entry(1, "assistant", "one"), entry(2, "assistant", "two")];
+  const view = render(<Conversation name="today" entries={entries} browsing={marking(2)} />);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  placed(items()[1] as HTMLElement, 950, 50);
+  view.rerender(
+    <Conversation name="today" entries={entries} browsing={marking(2)} timeline="covered" />,
+  );
+  list.scrollTop = 0;
+
+  view.rerender(
+    <Conversation name="today" entries={entries} browsing={marking(2)} timeline="shown" />,
+  );
+
+  expect(list.scrollTop).toBe(900);
+});
+
+test("output added while the detail pane covers the timeline is followed once it shows again", () => {
+  const first = entry(1, "assistant", "one");
+  const view = shown(first);
+  const list = screen.getByRole("list");
+  sized(list, 100, 1000);
+  view.rerender(<Conversation name="today" entries={[first]} />);
+  expect(list.scrollTop).toBe(1000);
+  const entries = [first, entry(2, "assistant", "two")];
+
+  sized(list, 100, 1200);
+  view.rerender(<Conversation name="today" entries={entries} timeline="covered" />);
+  expect(list.scrollTop).toBe(1000);
+
+  view.rerender(<Conversation name="today" entries={entries} timeline="shown" />);
+  expect(list.scrollTop).toBe(list.scrollHeight);
+});
+
+test("the working row hides while the detail pane covers the timeline and shows along with it", () => {
+  const entries = [entry(1, "assistant", "one")];
+  const view = render(
+    <Conversation name="today" entries={entries} working={running} timeline="covered" />,
+  );
+  expect(screen.queryByRole("list", { name: "Working" })).toBeNull();
+
+  view.rerender(<Conversation name="today" entries={entries} working={running} timeline="shown" />);
+
+  expect(screen.getByRole("list", { name: "Working" })).toBeTruthy();
+});
