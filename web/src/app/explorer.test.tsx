@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CommandEnvelope, DirectoryListing } from "../protocol";
 import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { FIELD_HINT } from "../view/explorer";
 import { App } from "./App";
 import { startLink } from "./connect";
 
@@ -643,6 +644,36 @@ test("a listing to complete from refused says why in the field's hint", () => {
     "Permission denied: /root",
   );
   expect(findField().value).toBe("/root/x");
+});
+
+test("a later tab clears a refusal from the field's hint", () => {
+  const socket = browseProjects();
+  completeTyped("/root/x");
+  refuseLast(socket, "Permission denied: /root");
+
+  completeTyped("/srv/pro");
+  receive(socket, SRV);
+  acceptLast(socket);
+
+  const explorer = findExplorer() as HTMLElement;
+  expect(within(explorer).queryByRole("alert")).toBeNull();
+  expect(within(explorer).getByText(FIELD_HINT)).toBeTruthy();
+  expect(findField().value).toBe("/srv/projects/");
+});
+
+test("shift+tab in the field is left to the browser", () => {
+  const { socket } = opened();
+  receive(socket, SRV);
+  acceptLast(socket);
+  const field = findField();
+  act(() => field.focus());
+  fireEvent.change(field, { target: { value: "/srv/pro" } });
+
+  expect(fireEvent.keyDown(field, { key: "Tab", shiftKey: true })).toBe(true);
+
+  expect(findField().value).toBe("/srv/pro");
+  expect(findCandidates()).toBeNull();
+  expect(listSent(socket, "list_directory")).toHaveLength(1);
 });
 
 test("tab on a URL does nothing", () => {
