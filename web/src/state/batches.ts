@@ -1,0 +1,81 @@
+/**
+ * The batch view as the user moves through it, as `orbit.tui.view.batches.BatchList` follows it:
+ * the batch it shows, its highlight, the note under its list, and the confirmation it asks.
+ */
+
+import type { BatchSummary } from "../protocol";
+import { findBatch } from "../view/batches";
+import { keptHighlight } from "../view/sessions";
+
+/** What the batch view asks over its list: nothing, whether to stop the batch now, or to delete it. */
+export type BatchAsking = "nothing" | "stop_now" | "delete";
+
+/**
+ * The batch view: closed, or open on the batch `name`, its repository's row `highlighted`, the
+ * `note` under its list, such as why a change was refused, and what it's `asking`.
+ */
+export type BatchView =
+  | { readonly kind: "closed" }
+  | {
+      readonly kind: "open";
+      readonly name: string;
+      readonly highlighted: number;
+      readonly note: string | null;
+      readonly asking: BatchAsking;
+    };
+
+/** The batch view while it's open. */
+export type OpenBatchView = Extract<BatchView, { kind: "open" }>;
+
+/** The batch view closed. */
+export const BATCH_CLOSED: BatchView = { kind: "closed" };
+
+/** The batch view open on the batch `name`, its first repository highlighted. */
+export function openBatchView(name: string): BatchView {
+  return { kind: "open", name, highlighted: 0, note: null, asking: "nothing" };
+}
+
+/** `view` with row `index` highlighted, kept within its `rows`, if it's open. */
+export function highlightBatchView(view: BatchView, index: number, rows: number): BatchView {
+  if (view.kind === "closed") {
+    return view;
+  }
+  return { ...view, highlighted: Math.max(0, Math.min(index, rows - 1)) };
+}
+
+/** `view` with its highlight moved `by` rows, kept within its `rows`, if it's open. */
+export function moveBatchView(view: BatchView, by: number, rows: number): BatchView {
+  return view.kind === "closed" ? view : highlightBatchView(view, view.highlighted + by, rows);
+}
+
+/** `view` with `note` under its list, or none there for `null`, if it's open. */
+export function noteBatchView(view: BatchView, note: string | null): BatchView {
+  return view.kind === "closed" ? view : { ...view, note };
+}
+
+/** `view` asking `asking` over its list, if it's open. */
+export function askBatchView(view: BatchView, asking: BatchAsking): BatchView {
+  return view.kind === "closed" ? view : { ...view, asking };
+}
+
+/**
+ * `view` once the batches `before` are `after`: closed once its batch is gone, else with the
+ * highlight kept on the repository it was on, or where it was, within the rows.
+ */
+export function followBatchView(
+  view: BatchView,
+  before: readonly BatchSummary[],
+  after: readonly BatchSummary[],
+): BatchView {
+  if (view.kind === "closed") {
+    return view;
+  }
+  const batch = findBatch(after, view.name);
+  if (batch === null) {
+    return BATCH_CLOSED;
+  }
+  const keys = batch.repos.map((progress) => progress.repo);
+  const shown = (findBatch(before, view.name)?.repos ?? []).map((progress) => progress.repo);
+  const highlighted = keptHighlight(shown, view.highlighted, keys);
+  return highlightBatchView(view, highlighted, keys.length);
+}

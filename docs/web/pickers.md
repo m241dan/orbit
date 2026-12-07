@@ -39,7 +39,8 @@ them, one row each: its label, its path, its active session's name and whether t
 session waits in line for a coder (`waiting: 2nd`, `waiting: next`), and `read-only` while
 another orbit owns its repository, such as `orbit · /src/orbit · today, running · 2 coders ·
 waiting: 2nd`; then a row for each clone under way (see [Adding workspaces](#adding-workspaces));
-then `Add a path or URL…`, last. The first row is highlighted. The app sends `Watch(["control_plane"])` while
+then a row for each batch, whose workspaces it leaves out (see [Batches in the web
+app](batches.md)); then `Add a path or URL…`, last. The first row is highlighted. The app sends `Watch(["control_plane"])` while
 either picker is open, so `AgentsChanged` keeps the agents current, and `Watch([])` once both
 are closed; each `Catalog`, `SessionStateChanged` and `WorkspaceCloning` keeps the rows current,
 the highlight staying on the row it was on, or where it was, within the rows, once that one's
@@ -112,7 +113,7 @@ picked.
 ### Left out for now
 
 `Add <path>` is never offered, as the web app runs in no repository. The explorer's `tab`
-completion, the batch rows and `Start a batch from a file…` come in a later phase.
+completion and `Start a batch from a file…` come in a later phase.
 
 ## The session picker
 

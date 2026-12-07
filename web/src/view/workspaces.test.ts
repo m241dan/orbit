@@ -161,6 +161,18 @@ test("the picker lists the workspaces, then the clones, then adding a path or UR
   expect(listRowKeys(["w1"], [CLONE])).toEqual(["w1", "cloning https://github.com/o/proj.git"]);
 });
 
+test("the batches come after the clones and before adding a path or URL, keyed by name", () => {
+  const sweep = { name: "sweep", state: "running" as const, repos: [], spec: { name: "sweep" } };
+
+  expect(listWorkspaceRows(["w1"], [CLONE], [sweep])).toEqual([
+    { kind: "workspace", workspace: "w1" },
+    { kind: "cloning", cloning: CLONE },
+    { kind: "batch", batch: sweep },
+    { kind: "add" },
+  ]);
+  expect(listRowKeys(["w1"], [], [sweep])).toEqual(["w1", "batch sweep"]);
+});
+
 test("a clone's row says its name and how far it's got, or its phase, or its URL without a name", () => {
   expect(cloneLabel(CLONE)).toBe("Cloning proj… 42%");
   expect(cloneLabel({ ...CLONE, percent: null })).toBe("Cloning proj… Receiving objects");

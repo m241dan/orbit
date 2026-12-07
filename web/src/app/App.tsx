@@ -12,6 +12,7 @@ import {
 } from "react";
 import { isWatching } from "../control/app-keys";
 import { ApprovalControl } from "../control/approval-keys";
+import { type BatchControl, findShownBatch } from "../control/batch";
 import { isTyping, type Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
@@ -32,6 +33,7 @@ import { TaskListControl } from "../control/task-keys";
 import { TriggerControl } from "../control/trigger-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
+import type { BatchSummary } from "../protocol";
 import {
   type AppEvent,
   type AppState,
@@ -54,6 +56,7 @@ import {
   isWorkspaceReadOnly,
   listTabs,
   listTaskRows,
+  listUnbatched,
   listWorkspaceAgents,
   reduce,
   type TaskRowsState,
@@ -64,6 +67,7 @@ import { viewedName } from "../state/place";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { isFiring, listManualTriggers } from "../state/triggers";
 import { ApprovalModal } from "../ui/ApprovalModal";
+import { BatchView } from "../ui/BatchView";
 import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
@@ -81,12 +85,20 @@ import { SpendingModal } from "../ui/SpendingModal";
 import { StatusLine } from "../ui/StatusLine";
 import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
+import { Toasts } from "../ui/Toasts";
 import { Toolbar } from "../ui/Toolbar";
 import { TriggerMenu } from "../ui/TriggerMenu";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { askHeld, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
+import {
+  type BatchAction,
+  confirmDeleteBatch,
+  confirmStopNow,
+  DELETE_BATCH_YES,
+  STOP_NOW_YES,
+} from "../view/batches";
 import { noticeConfirm } from "../view/confirm";
 import { detailBody, detailTitle } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
@@ -230,6 +242,10 @@ function Live({
 }) {
   const { workspaces, sessions } = controllers;
   const shown = findShownSessions(state);
+  const dismissToast = useCallback(
+    (id: number) => dispatch({ kind: "toastDismissed", id }),
+    [dispatch],
+  );
   return (
     <Frame>
       <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
@@ -267,6 +283,7 @@ function Live({
       <Held state={state} approvals={controllers.approvals} />
       <Halt state={state} halt={controllers.halt} />
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
+      <Toasts shown={state.toasts.shown} clock={clock} onDismiss={dismissToast} />
     </Frame>
   );
 }
@@ -290,8 +307,9 @@ function Workspaces({
   return (
     <>
       <WorkspacePicker
-        workspaces={state.workspaces}
+        workspaces={listUnbatched(state)}
         cloning={state.cloning}
+        batches={state.batches}
         agents={state.agents}
         highlighted={picker.highlighted}
         note={picker.note}
@@ -312,8 +330,65 @@ function Workspaces({
           onChoose={(choice) => workspaces.answer(state, choice)}
         />
       ) : null}
+      <Batch state={state} batch={workspaces.batch} />
     </>
   );
+}
+
+/**
+ * The batch view open over the workspace picker in `state`, if it is, its rows picked and its
+ * batch acted on through `batch`, with the confirmation it asks while it asks.
+ */
+function Batch({ state, batch }: { readonly state: AppState; readonly batch: BatchControl }) {
+  const shown = findShownBatch(state);
+  if (shown === null) {
+    return null;
+  }
+  const { view, batch: summary } = shown;
+  const actions = {
+    onPick: (index: number) => batch.click(state, index),
+    onHighlight: batch.highlight,
+    onAct: (act: BatchAction) => batch.act(state, act),
+    onBack: batch.back,
+  };
+  return (
+    <>
+      <BatchView
+        batch={summary}
+        workspaces={state.workspaces}
+        highlighted={view.highlighted}
+        note={view.note}
+        actions={actions}
+      />
+      {view.asking === "nothing" ? null : (
+        <BatchConfirm
+          key={view.asking}
+          asking={view.asking}
+          batch={summary}
+          onAnswer={(confirmed) => batch.answer(state, confirmed)}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * The modal asking whether to stop `batch` now or delete it, as `asking` says, `onAnswer` hearing
+ * whether the user confirmed.
+ */
+function BatchConfirm({
+  asking,
+  batch,
+  onAnswer,
+}: {
+  readonly asking: "stop_now" | "delete";
+  readonly batch: BatchSummary;
+  readonly onAnswer: (confirmed: boolean) => void;
+}) {
+  const deleting = asking === "delete";
+  const yes = deleting ? DELETE_BATCH_YES : STOP_NOW_YES;
+  const notice = deleting ? confirmDeleteBatch(batch.name) : confirmStopNow(batch);
+  return <Modal notice={notice} onChoose={(choice) => onAnswer(choice === yes)} />;
 }
 
 /** The modal asking about the request held first in `state`, if any, decided through `approvals`. */

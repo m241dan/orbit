@@ -18,6 +18,7 @@ import {
   PICKER_OPENED,
   reduce,
 } from "./app";
+import { openBatchView } from "./batches";
 import { MAX_ENTRIES } from "./conversation";
 
 const URL = "wss://cp/";
@@ -916,4 +917,13 @@ test("a directory listing with the workspace picker closed changes nothing", () 
   const envelope = { seq: 99, workspace: null, session: null, payload: listing };
 
   expect(reduce(state, { kind: "received", envelope, at: 0 })).toBe(state);
+});
+
+test("moving the batch view does nothing while the picker is closed, or its batch is gone", () => {
+  const gone = { ...INITIAL_STATE, picker: { ...PICKER_OPENED, batch: openBatchView("gone") } };
+
+  expect(reduce(INITIAL_STATE, { kind: "batchMoved", by: 1 })).toEqual(INITIAL_STATE);
+  const picking = { ...INITIAL_STATE, picker: PICKER_OPENED };
+  expect(reduce(picking, { kind: "batchMoved", by: 1 }).picker).toEqual(PICKER_OPENED);
+  expect(reduce(gone, { kind: "batchHighlighted", index: 2 }).picker).toEqual(gone.picker);
 });

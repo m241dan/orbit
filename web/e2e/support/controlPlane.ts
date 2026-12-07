@@ -9,11 +9,13 @@
  * workspace's reports, halts the session viewed because storage failed, refusing to resume
  * it until a journey lifts the halt, lists the directories it's told of, and adds workspaces by
  * their path at once, or by a URL, leaving the journey to report the clone's progress and serve
- * it.
+ * it; it keeps batches, stopping, resuming and deleting them as the commands say, and finishes one
+ * when a journey says.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type {
+  BatchSummary,
   CommandEnvelope,
   DirectoryListing,
   EventEnvelope,
@@ -68,6 +70,8 @@ export interface Served {
   readonly directories?: Readonly<Record<string, DirectoryListing>>;
   /** The directory `ListDirectory` lists without a path, where browsing starts. */
   readonly startDirectory?: string;
+  /** The batches the server keeps, in the `Catalog`. */
+  readonly batches?: readonly BatchSummary[];
 }
 
 /** How the control plane answers a command it isn't told to hold. */
@@ -120,6 +124,9 @@ export class ControlPlane {
     list_directory: (envelope) => this.#listedDirectory(commandOf(envelope, "list_directory")),
     add_workspace: (envelope) => this.#added(commandOf(envelope, "add_workspace")),
     remove_workspace: (envelope) => this.#removed(commandOf(envelope, "remove_workspace")),
+    stop_batch: (envelope) => this.#changeBatch(commandOf(envelope, "stop_batch"), "stopped"),
+    resume_batch: (envelope) => this.#changeBatch(commandOf(envelope, "resume_batch"), "running"),
+    delete_batch: (envelope) => this.#deletedBatch(commandOf(envelope, "delete_batch")),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
@@ -132,11 +139,14 @@ export class ControlPlane {
   #reports: readonly ReportShown[];
   /** Why the session viewed is halted because storage failed; none while it isn't. */
   #storageHalt: string | null = null;
+  /** The batches kept now, as stops, resumes and deletes leave them. */
+  #batches: readonly BatchSummary[];
 
   private constructor(served: Served) {
     this.#served = served;
     this.#workspaces = served.workspaces;
     this.#reports = served.reports ?? [];
+    this.#batches = served.batches ?? [];
   }
 
   /** A control plane serving `served` to `page`, answering its `/config.json` and `/ws`. */
@@ -242,6 +252,25 @@ export class ControlPlane {
     );
   }
 
+  /**
+   * Finish the batch `name`, sending `BatchChanged` with it `finished`, then `BatchFinished` with
+   * its repositories `done`, `stuck` and `failed`, counted.
+   */
+  finishBatch(name: string): void {
+    const batch = this.#putBatch(name, "finished");
+    const count = (state: string) => batch.repos.filter((each) => each.state === state).length;
+    this.push(
+      {
+        type: "batch_finished",
+        name,
+        done: count("done"),
+        stuck: count("stuck"),
+        failed: count("failed"),
+      },
+      NOWHERE,
+    );
+  }
+
   /** Close the page's WebSocket with `code` and `reason`, as the relay would. */
   async close(code: number, reason = ""): Promise<void> {
     await this.#current().close({ code, reason });
@@ -307,9 +336,42 @@ export class ControlPlane {
         lanes: [],
         triggers: [...(this.#served.triggers ?? [])],
         workspaces: [...this.#workspaces],
+        batches: [...this.#batches],
       },
       NOWHERE,
     );
+  }
+
+  /**
+   * Put the batch `name` in `state`, sending `BatchChanged` with it; the batch as it is now.
+   * Throws if there's no such batch.
+   */
+  #putBatch(name: string, state: BatchSummary["state"]): BatchSummary {
+    const kept = this.#batches.find((each) => each.name === name);
+    if (kept === undefined) {
+      throw new Error(`No batch ${name}.`);
+    }
+    const batch = { ...kept, state };
+    this.#batches = this.#batches.map((each) => (each.name === name ? batch : each));
+    this.push({ type: "batch_changed", batch }, NOWHERE);
+    return batch;
+  }
+
+  /** Put the batch a `StopBatch` or `ResumeBatch` names in `state`, then accept `envelope`. */
+  #changeBatch(
+    envelope: CommandOf<"stop_batch" | "resume_batch">,
+    state: BatchSummary["state"],
+  ): void {
+    this.#putBatch(envelope.payload.name, state);
+    this.#accepted(envelope);
+  }
+
+  /** Drop the batch a `DeleteBatch` names, sending `BatchDeleted`, then accept it. */
+  #deletedBatch(envelope: CommandOf<"delete_batch">): void {
+    const name = envelope.payload.name;
+    this.#batches = this.#batches.filter((each) => each.name !== name);
+    this.push({ type: "batch_deleted", name }, NOWHERE);
+    this.#accepted(envelope);
   }
 
   /** The session `session` of the workspace `workspace`, if it's served. */

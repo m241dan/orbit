@@ -1,0 +1,217 @@
+/** The batches as the TUI words them: their rows, their repositories', what they hold and ask. */
+
+import type { BatchSummary, RepoProgress } from "../protocol";
+import {
+  canAct,
+  confirmDeleteBatch,
+  confirmStopNow,
+  dropBatch,
+  findBatch,
+  findBatchedWorkspaces,
+  findBatchSession,
+  putBatch,
+  wordBatch,
+  wordBatchFinish,
+  wordBatchParts,
+  wordRepo,
+  wordRepoParts,
+  wordRepoState,
+  wordStage,
+} from "./batches";
+
+const STAGES = [
+  { title: "Analyse", goal: "Survey the repository." },
+  { title: "Find bugs", goal: "Find its bugs." },
+];
+
+type State = RepoProgress["state"];
+
+/** How far a batch has got in `repo`: in `state`, at `stage` and `phase`, served as `workspace`. */
+function makeProgress(
+  repo: string,
+  state: State = "queued",
+  { reason = "", stage = 0, phase = 0, workspace = null as string | null } = {},
+): RepoProgress {
+  return { repo, state, reason, stage, phase, workspace_id: workspace };
+}
+
+/** The batch `name`, in `state`, over `repos`, with its hub at `hub`, if any. */
+function batch(
+  repos: RepoProgress[],
+  {
+    name = "bug-sweep",
+    state = "running" as BatchSummary["state"],
+    hub = null as string | null,
+  } = {},
+): BatchSummary {
+  const spec = { name, repos: repos.map((each) => each.repo), stages: STAGES, hub };
+  return { name, state, repos, spec };
+}
+
+/** Repositories in each of `states`, as many as each says. */
+function makeCounted(states: Partial<Record<State, number>>): RepoProgress[] {
+  return Object.entries(states).flatMap(([state, count]) =>
+    Array.from({ length: count }, (_, index) =>
+      makeProgress(`/src/${state}${index}`, state as State),
+    ),
+  );
+}
+
+const SWEEP_SESSION = { id: "s1", name: "batch: bug-sweep" };
+const W1 = { id: "W1", label: "one", path: "/src/one", sessions: [SWEEP_SESSION] };
+const W2 = { id: "W2", label: "two", path: "/src/two", sessions: [{ id: "t1", name: "today" }] };
+const HUB = { id: "H", label: "hub", path: "/src/hub", sessions: [] };
+
+test("a batch row counts done, running and stuck, leaving out zero counts", () => {
+  const repos = makeCounted({ done: 37, running: 4, stuck: 2, queued: 57 });
+
+  expect(wordBatch(batch(repos))).toBe(
+    "Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck",
+  );
+});
+
+test("a batch row counts failed, cloning and waiting and says its state", () => {
+  const repos = makeCounted({ done: 1, cloning: 1, waiting: 2, failed: 1 });
+
+  expect(wordBatch(batch(repos, { state: "stopped" }))).toBe(
+    "Batch bug-sweep · stopped · 1/5 done · 1 running · 2 waiting · 1 failed",
+  );
+});
+
+test("an empty batch is none done of none", () => {
+  expect(wordBatchParts(batch([]))).toEqual(["running", "0/0 done"]);
+});
+
+test.each<[number, string]>([
+  [0, "stage 1/2 Analyse"],
+  [1, "stage 2/2 Find bugs"],
+  [5, "stage 2/2 Find bugs"],
+])("stage %i is worded %s", (stage, worded) => {
+  expect(wordStage(stage, STAGES)).toBe(worded);
+});
+
+test("a stage without stages has no title", () => {
+  expect(wordStage(0, [])).toBe("stage 0/0");
+});
+
+test.each<[State, string, string]>([
+  ["stuck", "no tests", "stuck: no tests"],
+  ["waiting", "a session is busy", "waiting: a session is busy"],
+  ["failed", "clone failed", "failed: clone failed"],
+  ["stuck", "", "stuck"],
+  ["running", "ignored", "running"],
+])("a %s repository with the reason %j says %j", (state, reason, worded) => {
+  expect(wordRepoState(makeProgress("/a", state, { reason }))).toBe(worded);
+});
+
+test("a repository's parts are its stage, its state, and its phase once it has one", () => {
+  expect(wordRepoParts(makeProgress("/a", "running", { stage: 1, phase: 3 }), STAGES)).toEqual([
+    "stage 2/2 Find bugs",
+    "running",
+    "phase 3",
+  ]);
+  expect(wordRepoParts(makeProgress("/a", "running", { stage: 1 }), STAGES)).toEqual([
+    "stage 2/2 Find bugs",
+    "running",
+  ]);
+});
+
+test("a repository's row has its workspace's label once served, else its entry", () => {
+  const served = makeProgress("/src/one", "running", { stage: 1, phase: 3, workspace: "W1" });
+
+  expect(wordRepo(served, STAGES, [W1])).toBe("one · stage 2/2 Find bugs · running · phase 3");
+  expect(wordRepo(makeProgress("/code/two"), STAGES, [W1])).toBe(
+    "/code/two · stage 1/2 Analyse · queued",
+  );
+});
+
+test("a repository's batch session is attached in its workspace once it has one", () => {
+  const one = makeProgress("/src/one", "running", { workspace: "W1" });
+  const two = makeProgress("/src/two", "running", { workspace: "W2" });
+
+  expect(findBatchSession(one, "bug-sweep", [W1, W2])).toEqual({
+    type: "attach",
+    workspace: "W1",
+    session: "s1",
+  });
+  expect(findBatchSession(two, "bug-sweep", [W1, W2])).toBeNull();
+  expect(findBatchSession(makeProgress("/src/three"), "bug-sweep", [W1, W2])).toBeNull();
+});
+
+test("the workspaces a batch holds are its served repositories and its hub", () => {
+  const sweep = batch(
+    [makeProgress("/src/one", "running", { workspace: "W1" }), makeProgress("/x")],
+    {
+      hub: "/src/hub/",
+    },
+  );
+
+  expect(findBatchedWorkspaces([sweep], [W1, W2, HUB])).toEqual(new Set(["W1", "H"]));
+  expect(findBatchedWorkspaces([batch([], { hub: "/elsewhere" })], [W1])).toEqual(new Set());
+  const hubless = { ...batch([]), spec: { name: "bug-sweep" } };
+  expect(findBatchedWorkspaces([hubless], [W1, HUB])).toEqual(new Set());
+});
+
+test("a batch is found by its name, or none is", () => {
+  const batches = [batch([], { name: "a" }), batch([], { name: "b" })];
+
+  expect(findBatch(batches, "b")).toBe(batches[1]);
+  expect(findBatch(batches, "c")).toBeNull();
+});
+
+test("a batch changed takes its place, a new one goes last, and one deleted goes", () => {
+  const [a, b] = [batch([], { name: "a" }), batch([], { name: "b" })];
+  const stopped = batch([], { name: "a", state: "stopped" });
+  const c = batch([], { name: "c" });
+
+  expect(putBatch([a, b], stopped)).toEqual([stopped, b]);
+  expect(putBatch([a, b], c)).toEqual([a, b, c]);
+  expect(dropBatch([a, b, c], "b")).toEqual([a, c]);
+});
+
+test.each<[Parameters<typeof canAct>[0], BatchSummary["state"][]]>([
+  ["stop", ["running"]],
+  ["stop_now", ["running", "stopped"]],
+  ["resume", ["stopped", "finished"]],
+  ["delete", ["running", "stopped", "finished"]],
+])("%s applies to a batch %j", (act, states) => {
+  const all: BatchSummary["state"][] = ["running", "stopped", "finished"];
+
+  expect(all.filter((state) => canAct(act, state))).toEqual(states);
+});
+
+test("stopping now asks how many repositories' running work it cancels", () => {
+  const repos = [
+    makeProgress("/a", "running"),
+    makeProgress("/b", "running"),
+    makeProgress("/c", "done"),
+  ];
+
+  expect(confirmStopNow(batch(repos))).toEqual({
+    title: "Stop the batch now",
+    message: "Cancel the running work in 2 repositories? (y stop now · n/esc cancel)",
+    choices: ["cancel", "stop now"],
+  });
+  expect(confirmStopNow(batch([makeProgress("/a", "running")])).message).toContain(
+    "in 1 repository?",
+  );
+});
+
+test("deleting asks naming the batch and saying its sessions are kept", () => {
+  expect(confirmDeleteBatch("bug-sweep")).toEqual({
+    title: "Delete the batch",
+    message: "Delete batch bug-sweep? Its sessions are kept. (y delete · n/esc cancel)",
+    choices: ["cancel", "delete"],
+  });
+});
+
+test("a batch finished with none stuck or failed is news, else a warning", () => {
+  const finished = { type: "batch_finished" as const, name: "bug-sweep", done: 4 };
+
+  expect(wordBatchFinish({ ...finished, stuck: 0, failed: 0 })).toEqual({
+    message: "Batch bug-sweep finished: 4 done, 0 stuck, 0 failed.",
+    severity: "information",
+  });
+  expect(wordBatchFinish({ ...finished, stuck: 1, failed: 0 }).severity).toBe("warning");
+  expect(wordBatchFinish({ ...finished, stuck: 0, failed: 1 }).severity).toBe("warning");
+});

@@ -4,8 +4,9 @@
  */
 
 import type { CommandRefused } from "../protocol";
-import type { AppEvent, AppState } from "../state/app";
-import { CANCEL_CHOICE, decideRemoval, listWorkspaceRows } from "../view/workspaces";
+import { type AppEvent, type AppState, listPickerRows } from "../state/app";
+import { CANCEL_CHOICE, decideRemoval } from "../view/workspaces";
+import { BatchControl } from "./batch";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { ExplorerControl } from "./explorer";
@@ -24,7 +25,8 @@ export function noteRefused(refused: CommandRefused): AppEvent {
 
 /**
  * Picks workspaces through `deps`: picking a workspace's row opens its session picker, a clone's
- * does nothing, and `Add a path or URL…` opens the `explorer`. Removing a workspace's row asks
+ * does nothing, a batch's opens its `batch` view, and `Add a path or URL…` opens the `explorer`.
+ * Removing a workspace's row asks
  * whether to keep its sessions or delete them too, then sends `RemoveWorkspace`, a refusal showing
  * under the list. Watching the control-plane stream sends its `Watch`.
  */
@@ -32,20 +34,26 @@ export class WorkspacePicking {
   readonly #deps: PickerDeps;
   /** The explorer `Add a path or URL…` opens. */
   readonly explorer: ExplorerControl;
+  /** The batch view a batch's row opens. */
+  readonly batch: BatchControl;
 
   constructor(deps: PickerDeps) {
     this.#deps = deps;
     this.explorer = new ExplorerControl(deps);
+    this.batch = new BatchControl(deps);
   }
 
   /**
-   * Pick row `index` of those `state` lists: open its workspace's session picker, or the explorer
-   * on `Add a path or URL…`; a clone's row, or one past the list, does nothing.
+   * Pick row `index` of those `state` lists: open its workspace's session picker, its batch's
+   * view, or the explorer on `Add a path or URL…`; a clone's row, or one past the list, does
+   * nothing.
    */
   pick(state: AppState, index: number): void {
-    const row = listWorkspaceRows(state.workspaces, state.cloning)[index];
+    const row = listPickerRows(state)[index];
     if (row?.kind === "workspace") {
       this.#deps.dispatch({ kind: "sessionsOpened", workspace: row.workspace.id });
+    } else if (row?.kind === "batch") {
+      this.#deps.dispatch({ kind: "batchOpened", name: row.batch.name });
     } else if (row?.kind === "add") {
       this.explorer.open();
     }
@@ -67,7 +75,7 @@ export class WorkspacePicking {
    * or one past the list, remove nothing.
    */
   remove(state: AppState, index: number): void {
-    const row = listWorkspaceRows(state.workspaces, state.cloning)[index];
+    const row = listPickerRows(state)[index];
     if (row?.kind === "workspace") {
       this.#deps.dispatch({ kind: "removeAsked", workspace: row.workspace });
     }
@@ -99,8 +107,9 @@ export class WorkspacePicking {
   }
 
   /**
-   * The keys the workspace picker binds in `state`: the explorer's while it's open, `esc`
-   * cancelling while it asks whether to remove a workspace; none while it's closed.
+   * The keys the workspace picker binds in `state`: the explorer's while it's open, the batch
+   * view's while that's open, `esc` cancelling while it asks whether to remove a workspace; none
+   * while it's closed.
    */
   keys(state: AppState): Binding[] {
     const picker = state.picker;
@@ -109,6 +118,9 @@ export class WorkspacePicking {
     }
     if (picker.explorer.kind === "open") {
       return this.explorer.keys(state);
+    }
+    if (picker.batch.kind === "open") {
+      return this.batch.keys(state);
     }
     if (picker.removing.kind === "asking") {
       return [{ key: "esc", run: () => this.answer(state, CANCEL_CHOICE) }];

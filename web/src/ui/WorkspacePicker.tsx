@@ -1,6 +1,7 @@
 import { useId } from "react";
-import type { AgentRef, WorkspaceCloning } from "../protocol";
+import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
 import type { Workspace } from "../state/app";
+import { wordBatch } from "../view/batches";
 import {
   ADD_PATH_LABEL,
   cloneLabel,
@@ -36,6 +37,8 @@ function describeRow(row: WorkspaceRow<Workspace>, agents: readonly AgentRef[]):
         label: cloneLabel(row.cloning),
         removable: false,
       };
+    case "batch":
+      return { key: `batch ${row.batch.name}`, label: wordBatch(row.batch), removable: false };
     case "add":
       return { key: "add", label: ADD_PATH_LABEL, removable: false };
   }
@@ -43,7 +46,7 @@ function describeRow(row: WorkspaceRow<Workspace>, agents: readonly AgentRef[]):
 
 /**
  * The workspace picker, a modal listing `workspaces`, each with the `agents` running in it, then
- * the clones `cloning` under way, then `Add a path or URL…`, the row `highlighted`, `note` under
+ * the clones `cloning` under way, then the `batches`, then `Add a path or URL…`, the row `highlighted`, `note` under
  * the list, and the hint saying whether `esc` closes it, as it does once the app is
  * `onWorkspace`. A click on a row picks it, calling `onPick` with its index, a click on a
  * workspace's remove button calls `onRemove` with its index, and focus moving to a row calls
@@ -54,6 +57,7 @@ function describeRow(row: WorkspaceRow<Workspace>, agents: readonly AgentRef[]):
 export function WorkspacePicker({
   workspaces,
   cloning,
+  batches = [],
   agents,
   highlighted,
   note,
@@ -64,6 +68,7 @@ export function WorkspacePicker({
 }: {
   readonly workspaces: readonly Workspace[];
   readonly cloning: readonly WorkspaceCloning[];
+  readonly batches?: readonly BatchSummary[];
   readonly agents: readonly AgentRef[];
   readonly highlighted: number;
   readonly note: string | null;
@@ -79,7 +84,7 @@ export function WorkspacePicker({
       <div className="modal picker" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId}>{WORKSPACES_TITLE}</h2>
         <ul ref={list} className="rows" aria-label={WORKSPACES_TITLE}>
-          {listWorkspaceRows(workspaces, cloning)
+          {listWorkspaceRows(workspaces, cloning, batches)
             .map((row) => describeRow(row, agents))
             .map(({ key, label, removable }, index) => (
               <li key={key}>

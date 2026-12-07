@@ -8,6 +8,7 @@ import type {
   Activity,
   AddWorkspace,
   AgentRef,
+  BatchSummary,
   RemoveWorkspace,
   SessionStateChanged,
   SessionSummary,
@@ -198,37 +199,49 @@ function cutName(name: string): string {
   return `${characters.slice(0, SESSION_NAME_WIDTH - 1).join("")}…`;
 }
 
-/** A row of the workspace picker: a workspace served, a clone under way, or adding a path or URL. */
+/**
+ * A row of the workspace picker: a workspace served, a clone under way, a batch, or adding a path
+ * or URL.
+ */
 export type WorkspaceRow<Entry> =
   | { readonly kind: "workspace"; readonly workspace: Entry }
   | { readonly kind: "cloning"; readonly cloning: WorkspaceCloning }
+  | { readonly kind: "batch"; readonly batch: BatchSummary }
   | { readonly kind: "add" };
 
 /**
  * The rows the picker lists, as `orbit.tui.view.workspaces.workspace_rows` orders them: the
- * `workspaces` served, then the clones `cloning`, then adding a path or URL. The web app runs in
- * no repository, so `Add <path>` is never offered.
+ * `workspaces` served, then the clones `cloning`, then the `batches`, then adding a path or URL.
+ * The web app runs in no repository, so `Add <path>` is never offered, and starts no batch from a
+ * file yet.
  */
 export function listWorkspaceRows<Entry>(
   workspaces: readonly Entry[],
   cloning: readonly WorkspaceCloning[],
+  batches: readonly BatchSummary[] = [],
 ): WorkspaceRow<Entry>[] {
   return [
     ...workspaces.map((workspace) => ({ kind: "workspace" as const, workspace })),
     ...cloning.map((clone) => ({ kind: "cloning" as const, cloning: clone })),
+    ...batches.map((batch) => ({ kind: "batch" as const, batch })),
     { kind: "add" },
   ];
 }
 
 /**
- * The keys of the rows listing the workspaces `ids` and the clones `cloning`, which keep the
- * highlight on its row as they change; `Add a path or URL…`, last, has none.
+ * The keys of the rows listing the workspaces `ids`, the clones `cloning` and the `batches`,
+ * which keep the highlight on its row as they change; `Add a path or URL…`, last, has none.
  */
 export function listRowKeys(
   ids: readonly string[],
   cloning: readonly WorkspaceCloning[],
+  batches: readonly BatchSummary[] = [],
 ): string[] {
-  return [...ids, ...cloning.map((clone) => `cloning ${clone.url}`)];
+  return [
+    ...ids,
+    ...cloning.map((clone) => `cloning ${clone.url}`),
+    ...batches.map((batch) => `batch ${batch.name}`),
+  ];
 }
 
 /**

@@ -1,0 +1,442 @@
+/** The batches in the app: their rows in the workspace picker, the batch view and its toasts. */
+
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type FakeClock, type FakeSocket, fakeDeps } from "../testing/fakes";
+import { App } from "./App";
+import { startLink } from "./connect";
+
+type Socket = () => FakeSocket;
+
+let seq = 0;
+
+/** Have `socket` receive `payload`, an event of the workspace `workspace`, or of none. */
+function receive(socket: Socket, payload: object, workspace: string | null = null): void {
+  seq += 1;
+  act(() => socket().receive({ seq, session: null, workspace, payload }));
+}
+
+const STAGES = [
+  { title: "Analyse", goal: "Survey it." },
+  { title: "Find bugs", goal: "Find them." },
+];
+const MINE = { id: "w0", label: "mine", path: "/src/mine", sessions: [] };
+const ONE = {
+  id: "W1",
+  label: "one",
+  path: "/src/one",
+  sessions: [
+    { id: "t1", name: "today", active: true },
+    { id: "s1", name: "batch: bug-sweep" },
+  ],
+};
+const TWO = { id: "W2", label: "two", path: "/src/two", sessions: [] };
+const HUB = { id: "H", label: "hub", path: "/src/hub", sessions: [] };
+const RUNNING_ONE = {
+  repo: "/src/one",
+  workspace_id: "W1",
+  stage: 1,
+  state: "running",
+  reason: "",
+  phase: 3,
+};
+const QUEUED_TWO = {
+  ...RUNNING_ONE,
+  repo: "/src/two",
+  workspace_id: "W2",
+  stage: 0,
+  state: "queued",
+  phase: 0,
+};
+const STUCK_THREE = {
+  ...QUEUED_TWO,
+  repo: "/code/three",
+  workspace_id: null,
+  state: "stuck",
+  reason: "no tests",
+};
+
+/** The batch `bug-sweep` in `state`, over `repos`, its hub at `/src/hub`. */
+function sweep(state = "running", repos: object[] = [RUNNING_ONE, QUEUED_TWO, STUCK_THREE]) {
+  const spec = { name: "bug-sweep", repos: [], stages: STAGES, hub: "/src/hub" };
+  return { name: "bug-sweep", state, repos, spec };
+}
+
+/** A `Catalog` listing `workspaces` and `batches`. */
+function catalog(workspaces: object[], batches: object[] = []): object {
+  return { type: "catalog", agents: [], lanes: [], triggers: [], workspaces, batches };
+}
+
+/** The app over fake sockets, welcomed and sent `served`, its workspace picker open. */
+function serveApp(served: object): { socket: Socket; clock: FakeClock } {
+  const fakes = fakeDeps();
+  let made = 0;
+  const newId = () => {
+    made += 1;
+    return `c${made}`;
+  };
+  const start = () =>
+    startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
+  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
+  const socket = () => fakes.sockets.last;
+  act(() => socket().open());
+  receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" });
+  receive(socket, served);
+  return { socket, clock: fakes.clock };
+}
+
+/** The app served the workspaces and the running batch `bug-sweep`. */
+function serveSweep(state = "running"): Socket {
+  return serveApp(catalog([MINE, ONE, TWO, HUB], [sweep(state)])).socket;
+}
+
+/** Press the key `init` describes on `target`, by default the page. */
+function press(init: object, target: Element = document.body): void {
+  fireEvent.keyDown(target, init);
+}
+
+/** Press the letter `key` on the page. */
+function pressLetter(key: string): void {
+  press({ key, code: `Key${key.toUpperCase()}`, shiftKey: key !== key.toLowerCase() });
+}
+
+/** The row labels of the dialog `name`. */
+function listRows(name: string): string[] {
+  const dialog = screen.getByRole("dialog", { name });
+  return within(dialog)
+    .getAllByRole("listitem")
+    .map((item) => within(item).getAllByRole("button")[0]?.textContent ?? "");
+}
+
+/** Open the batch view from the workspace picker, its batch's row being `row`. */
+function openBatch(row = 1): void {
+  for (const _ of Array(row)) {
+    pressLetter("j");
+  }
+  press({ key: "Enter" });
+}
+
+/** The payloads of the commands of the type `type` sent on `socket`. */
+function listSent(socket: Socket, type: string) {
+  return socket()
+    .commands()
+    .filter((command) => command.payload.type === type)
+    .map((command) => command.payload);
+}
+
+/** The id of the command of the type `type` sent last on `socket`. */
+function lastId(socket: Socket, type: string): string {
+  const sent = socket()
+    .commands()
+    .filter((command) => command.payload.type === type);
+  return sent.at(-1)?.command_id ?? "";
+}
+
+/** The batch view's dialog. */
+function findBatchView(): HTMLElement {
+  return screen.getByRole("dialog", { name: "Batch" });
+}
+
+test("a running batch's row counts its repositories, as the TUI words it", () => {
+  const counts = { done: 37, running: 4, stuck: 2, queued: 57 };
+  const repos = Object.entries(counts).flatMap(([state, count]) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...QUEUED_TWO,
+      repo: `/src/${state}${index}`,
+      workspace_id: null,
+      state,
+    })),
+  );
+  serveApp(catalog([MINE], [sweep("running", repos)]));
+
+  expect(listRows("Workspaces")).toEqual([
+    "mine · /src/mine",
+    "Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck",
+    "Add a path or URL…",
+  ]);
+});
+
+test("a batch hides its repositories' and its hub's workspaces until it's deleted", () => {
+  const socket = serveSweep();
+
+  expect(listRows("Workspaces")).toEqual([
+    "mine · /src/mine",
+    "Batch bug-sweep · running · 0/3 done · 1 running · 1 stuck",
+    "Add a path or URL…",
+  ]);
+
+  receive(socket, { type: "batch_deleted", name: "bug-sweep" });
+
+  expect(listRows("Workspaces")).toEqual([
+    "mine · /src/mine",
+    expect.stringMatching(/^one · \/src\/one/),
+    "two · /src/two",
+    "hub · /src/hub",
+    "Add a path or URL…",
+  ]);
+});
+
+test("enter on a batch's row opens its view, listing its repositories", () => {
+  serveSweep();
+
+  openBatch();
+
+  expect(within(findBatchView()).getByText(/^Batch bug-sweep · running/)).toBeTruthy();
+  expect(listRows("Batch")).toEqual([
+    "one · stage 2/2 Find bugs · running · phase 3",
+    "two · stage 1/2 Analyse · queued",
+    "/code/three · stage 1/2 Analyse · stuck: no tests",
+  ]);
+  expect(findBatchView().textContent).toContain(
+    "j/k move · enter open · s stop · S stop now · r resume · x delete · esc back",
+  );
+});
+
+test("a repository's row focused takes the highlight", () => {
+  serveSweep();
+
+  openBatch();
+  fireEvent.focus(within(findBatchView()).getAllByRole("button")[1] as HTMLElement);
+  press({ key: "Enter" });
+
+  expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
+});
+
+test("x on a batch's row asks nothing", () => {
+  serveSweep();
+
+  pressLetter("j");
+  pressLetter("x");
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
+});
+
+test("s stops the running batch letting its phases finish", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  pressLetter("s");
+
+  expect(listSent(socket, "stop_batch")).toEqual([
+    { type: "stop_batch", name: "bug-sweep", mode: "finish" },
+  ]);
+});
+
+test("S asks how much running work stopping now cancels, and y stops it now", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  pressLetter("S");
+  const asking = screen.getByRole("alertdialog", { name: "Stop the batch now" });
+  expect(asking.textContent).toContain("Cancel the running work in 1 repository?");
+  pressLetter("y");
+
+  expect(listSent(socket, "stop_batch")).toEqual([
+    { type: "stop_batch", name: "bug-sweep", mode: "now" },
+  ]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("n or esc answers no, sending nothing", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  pressLetter("S");
+  pressLetter("n");
+  pressLetter("x");
+  press({ key: "Escape" });
+
+  expect(listSent(socket, "stop_batch")).toEqual([]);
+  expect(listSent(socket, "delete_batch")).toEqual([]);
+  expect(findBatchView()).toBeTruthy();
+});
+
+test("the confirmation's buttons answer it too", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  pressLetter("x");
+  fireEvent.click(screen.getByRole("button", { name: "delete" }));
+
+  expect(listSent(socket, "delete_batch")).toEqual([{ type: "delete_batch", name: "bug-sweep" }]);
+});
+
+test("r resumes a stopped batch, once BatchChanged says it's stopped", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  pressLetter("r");
+  expect(listSent(socket, "resume_batch")).toEqual([]);
+  receive(socket, { type: "batch_changed", batch: sweep("stopped") });
+  pressLetter("r");
+  pressLetter("s");
+
+  expect(listSent(socket, "resume_batch")).toEqual([{ type: "resume_batch", name: "bug-sweep" }]);
+  expect(listSent(socket, "stop_batch")).toEqual([]);
+  expect(within(findBatchView()).getByText(/^Batch bug-sweep · stopped/)).toBeTruthy();
+});
+
+test("x then y deletes the batch, and BatchDeleted closes the view, bringing its workspaces back", () => {
+  const socket = serveSweep("stopped");
+
+  openBatch();
+  pressLetter("x");
+  expect(screen.getByRole("alertdialog", { name: "Delete the batch" }).textContent).toContain(
+    "Delete batch bug-sweep? Its sessions are kept.",
+  );
+  pressLetter("y");
+  receive(socket, { type: "batch_deleted", name: "bug-sweep" });
+
+  expect(listSent(socket, "delete_batch")).toEqual([{ type: "delete_batch", name: "bug-sweep" }]);
+  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
+  expect(listRows("Workspaces")).toHaveLength(5);
+});
+
+test("a refusal shows under the list until the next change is sent", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  pressLetter("x");
+  pressLetter("y");
+  receive(socket, {
+    type: "command_refused",
+    command_id: lastId(socket, "delete_batch"),
+    code: "busy",
+    message: "Stop the batch first.",
+  });
+  expect(within(findBatchView()).getByRole("alert").textContent).toBe("Stop the batch first.");
+  pressLetter("s");
+
+  expect(within(findBatchView()).queryByRole("alert")).toBeNull();
+});
+
+test("the buttons act as the keys do, each enabled only where it applies", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  const view = within(findBatchView());
+  expect((view.getByRole("button", { name: "Resume" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Stop" }));
+  fireEvent.click(view.getByRole("button", { name: "Stop now" }));
+  fireEvent.click(screen.getByRole("button", { name: "stop now" }));
+  fireEvent.click(view.getByRole("button", { name: "Back" }));
+
+  expect(listSent(socket, "stop_batch")).toEqual([
+    { type: "stop_batch", name: "bug-sweep", mode: "finish" },
+    { type: "stop_batch", name: "bug-sweep", mode: "now" },
+  ]);
+  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
+});
+
+test("the Resume and Delete buttons resume and ask to delete a finished batch", () => {
+  const socket = serveSweep("finished");
+
+  openBatch();
+  const view = within(findBatchView());
+  fireEvent.click(view.getByRole("button", { name: "Resume" }));
+  fireEvent.click(view.getByRole("button", { name: "Delete" }));
+
+  expect(listSent(socket, "resume_batch")).toHaveLength(1);
+  expect(screen.getByRole("alertdialog", { name: "Delete the batch" })).toBeTruthy();
+});
+
+test("enter on a repository with its batch session attaches to it, closing the pickers", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  press({ key: "Enter" });
+
+  expect(listSent(socket, "attach")).toEqual([{ type: "attach", workspace: "W1", session: "s1" }]);
+  const attach = socket()
+    .commands()
+    .find((command) => command.payload.type === "attach");
+  expect(attach?.workspace).toBe("W1");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a repository without its batch session says it's not started yet, sending nothing", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  pressLetter("j");
+  press({ key: "Enter" });
+  fireEvent.click(within(findBatchView()).getAllByRole("button")[2] as HTMLElement);
+
+  expect(listSent(socket, "attach")).toEqual([]);
+  expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
+});
+
+test("a refused attach opens the repository's session picker, saying why", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  fireEvent.click(within(findBatchView()).getAllByRole("button")[0] as HTMLElement);
+  receive(socket, {
+    type: "command_refused",
+    command_id: lastId(socket, "attach"),
+    code: "busy",
+    message: "No.",
+  });
+
+  expect(screen.getByRole("dialog", { name: "Sessions" }).textContent).toContain("No.");
+});
+
+test("the highlight stays on its repository as BatchChanged moves it, and esc goes back", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  pressLetter("j");
+  receive(socket, { type: "batch_changed", batch: sweep("running", [QUEUED_TWO, RUNNING_ONE]) });
+  press({ key: "Enter" });
+  expect(within(findBatchView()).getByRole("alert").textContent).toBe("Not started yet.");
+  press({ key: "Escape" });
+
+  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+});
+
+test("a Catalog no longer listing the batch closes its view", () => {
+  const socket = serveSweep();
+
+  openBatch();
+  receive(socket, catalog([MINE, ONE, TWO, HUB]));
+
+  expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
+});
+
+test("BatchFinished shows a toast, which a click dismisses", () => {
+  const { socket } = serveApp(catalog([MINE]));
+
+  receive(socket, { type: "batch_finished", name: "bug-sweep", done: 4, stuck: 0, failed: 0 });
+  const toast = screen.getByRole("button", {
+    name: "Batch bug-sweep finished: 4 done, 0 stuck, 0 failed.",
+  });
+  expect(toast.className).toBe("toast information");
+  fireEvent.click(toast);
+
+  expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+});
+
+test("a toast with some stuck or failed is a warning, and goes after five seconds", () => {
+  const { socket, clock } = serveApp(catalog([MINE]));
+
+  receive(socket, { type: "batch_finished", name: "bug-sweep", done: 90, stuck: 7, failed: 3 });
+  const toast = screen.getByRole("button", { name: /^Batch bug-sweep finished: 90 done/ });
+  expect(toast.className).toBe("toast warning");
+  act(() => clock.advance(4_999));
+  expect(screen.getByRole("region", { name: "Notifications" })).toBeTruthy();
+  act(() => clock.advance(1));
+
+  expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+});
+
+test("S does nothing to a finished batch, and a batch without stages counts none", () => {
+  const bare = { ...sweep("finished", [STUCK_THREE]), spec: { name: "bug-sweep" } };
+  serveApp(catalog([MINE], [bare]));
+
+  openBatch();
+  pressLetter("S");
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(listRows("Batch")).toEqual(["/code/three · stage 0/0 · stuck: no tests"]);
+});

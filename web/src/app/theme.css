@@ -1061,3 +1061,39 @@ button:focus {
   max-height: 50vh;
   overflow-y: auto;
 }
+
+/* The batch view's line for its batch, above its repositories. */
+.batch-title {
+  margin: 0 0 0.5rem;
+}
+
+.choices button:disabled {
+  color: var(--muted);
+  border-color: var(--band);
+}
+
+/* The toasts, in the page's corner over everything, each going on a click or with time. */
+.toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(32rem, 90vw);
+}
+
+.toast {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toast.warning {
+  border-color: var(--warning);
+}

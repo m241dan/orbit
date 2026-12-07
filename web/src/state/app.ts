@@ -4,6 +4,7 @@ import type {
   AgentEntry,
   AgentRef,
   Attach,
+  BatchSummary,
   EventEnvelope,
   HistoryPage,
   MergeHold,
@@ -29,6 +30,13 @@ import {
   queueHeld,
   tellDecided,
 } from "../view/approvals";
+import {
+  dropBatch,
+  findBatch,
+  findBatchedWorkspaces,
+  putBatch,
+  wordBatchFinish,
+} from "../view/batches";
 import {
   activate,
   type Browsing,
@@ -117,8 +125,21 @@ import {
   findAddedWorkspace,
   followClone,
   listRowKeys,
+  listWorkspaceRows,
+  type WorkspaceRow,
   withState,
 } from "../view/workspaces";
+import {
+  askBatchView,
+  BATCH_CLOSED,
+  type BatchAsking,
+  type BatchView,
+  followBatchView,
+  highlightBatchView,
+  moveBatchView,
+  noteBatchView,
+  openBatchView,
+} from "./batches";
 import {
   applyToConversation,
   buildConversation,
@@ -226,6 +247,7 @@ import {
   noteTaskList,
   type TaskList,
 } from "./taskList";
+import { addToast, dismissToast, NO_TOASTS, type Toasts } from "./toasts";
 
 /** A workspace the control plane serves, as the app lists it. */
 export interface Workspace {
@@ -264,7 +286,7 @@ export const NOT_REMOVING: Removing = { kind: "nothing" };
 /**
  * The workspace picker: closed, or open with the row `highlighted`, the `note` under its list,
  * such as why picking was refused, the `explorer` over it, what it awaits of an add, its
- * `adding`, and what it asks of a removal, its `removing`.
+ * `adding`, what it asks of a removal, its `removing`, and the `batch` view over it.
  */
 export type Picker =
   | { readonly kind: "closed" }
@@ -275,6 +297,7 @@ export type Picker =
       readonly explorer: Explorer;
       readonly adding: Adding;
       readonly removing: Removing;
+      readonly batch: BatchView;
     };
 
 /** The workspace picker while it's open. */
@@ -289,6 +312,7 @@ export const PICKER_OPENED: OpenPicker = {
   explorer: EXPLORER_CLOSED,
   adding: NOT_ADDING,
   removing: NOT_REMOVING,
+  batch: BATCH_CLOSED,
 };
 const OPENED: Picker = PICKER_OPENED;
 
@@ -359,6 +383,10 @@ export interface AppState {
   readonly workspaces: readonly Workspace[];
   /** The clones under way, as `WorkspaceCloning` reports them, until served or failed. */
   readonly cloning: readonly WorkspaceCloning[];
+  /** The batches the server keeps, as the `Catalog`, `BatchChanged` and `BatchDeleted` say. */
+  readonly batches: readonly BatchSummary[];
+  /** The toasts shown, such as a batch finishing's. */
+  readonly toasts: Toasts;
   /** The triggers the `Catalog` lists, whose tabs the conversation pins. */
   readonly triggers: readonly TriggerEntry[];
   /** The agents running, as `AgentsChanged` last listed them. */
@@ -482,6 +510,22 @@ export type AppEvent =
   | { readonly kind: "removeAsked"; readonly workspace: Workspace }
   /** The user answered whether to stop serving the workspace the picker asked of. */
   | { readonly kind: "removeAnswered" }
+  /** The user opened the batch view of the batch `name` over the workspace picker. */
+  | { readonly kind: "batchOpened"; readonly name: string }
+  /** The user moved the batch view's highlight by `by` rows. */
+  | { readonly kind: "batchMoved"; readonly by: number }
+  /** The user put the batch view's highlight on row `index`, clicking or focusing it. */
+  | { readonly kind: "batchHighlighted"; readonly index: number }
+  /** The batch view shows `note` under its list, or nothing there for `null`. */
+  | { readonly kind: "batchNoted"; readonly note: string | null }
+  /** The batch view asks `asking` over its list, or nothing for `"nothing"`. */
+  | { readonly kind: "batchAsked"; readonly asking: BatchAsking }
+  /** The user went back from the batch view to the workspace picker. */
+  | { readonly kind: "batchClosed" }
+  /** The user opened a repository's batch session from the batch view, sending `attach`. */
+  | { readonly kind: "batchAttached"; readonly attach: Attach }
+  /** The toast `id` went, clicked or its time up. */
+  | { readonly kind: "toastDismissed"; readonly id: number }
   /** The app sent `attach`. */
   | { readonly kind: "attachSent"; readonly attach: Attach }
   /** The app sent a `NewSession` to start a session on the workspace `workspace`. */
@@ -643,6 +687,8 @@ export const INITIAL_STATE: AppState = {
   serverVersion: null,
   workspaces: [],
   cloning: [],
+  batches: [],
+  toasts: NO_TOASTS,
   triggers: [],
   agents: [],
   place: NOWHERE,
@@ -730,8 +776,16 @@ const RECEIVERS: Receivers = {
     serverVersion: server_version,
     cloning: [],
   }),
-  catalog: (state, { workspaces, triggers }) =>
-    pickAdded(serveWorkspaces({ ...state, triggers }, workspaces.map(toWorkspace))),
+  catalog: (state, { workspaces, triggers, batches = [] }) =>
+    pickAdded(
+      serveWorkspaces(keepBatches({ ...state, triggers }, batches), workspaces.map(toWorkspace)),
+    ),
+  batch_changed: (state, { batch }) => keepBatches(state, putBatch(state.batches, batch)),
+  batch_deleted: (state, { name }) => keepBatches(state, dropBatch(state.batches, name)),
+  batch_finished: (state, finished) => ({
+    ...state,
+    toasts: addToast(state.toasts, wordBatchFinish(finished)),
+  }),
   workspace_cloning: (state, progress) => ({
     ...state,
     cloning: followClone(state.cloning, progress),
@@ -1448,14 +1502,67 @@ function relistPicker(before: AppState, after: AppState): AppState {
 /** The keys of the workspace picker's rows in `state`, but `Add a path or URL…`, which is last. */
 function listPickerKeys(state: AppState): string[] {
   return listRowKeys(
-    state.workspaces.map((entry) => entry.id),
+    listUnbatched(state).map((entry) => entry.id),
     state.cloning,
+    state.batches,
   );
 }
 
-/** How many rows the workspace picker lists in `state`: the workspaces, the clones and adding. */
+/** How many rows the workspace picker lists in `state`. */
 function countPickerRows(state: AppState): number {
-  return state.workspaces.length + state.cloning.length + 1;
+  return listPickerRows(state).length;
+}
+
+/** The workspaces `state` serves but those its batches hold, which the workspace picker lists. */
+export function listUnbatched(state: AppState): readonly Workspace[] {
+  const held = findBatchedWorkspaces(state.batches, state.workspaces);
+  return state.workspaces.filter((entry) => !held.has(entry.id));
+}
+
+/**
+ * The rows the workspace picker lists in `state`: the workspaces its batches don't hold, the
+ * clones, the batches, and adding a path or URL.
+ */
+export function listPickerRows(state: AppState): WorkspaceRow<Workspace>[] {
+  return listWorkspaceRows(listUnbatched(state), state.cloning, state.batches);
+}
+
+/**
+ * `state` keeping `batches` in place of its own, the batch view following them: closed once its
+ * batch is gone, its highlight kept on its repository.
+ */
+function keepBatches(state: AppState, batches: readonly BatchSummary[]): AppState {
+  const picker = state.picker;
+  if (picker.kind === "closed") {
+    return { ...state, batches };
+  }
+  const batch = followBatchView(picker.batch, state.batches, batches);
+  return { ...state, batches, picker: { ...picker, batch } };
+}
+
+/** `state` with the batch view changed by `change`, if the workspace picker is open. */
+function changeBatchView(state: AppState, change: (view: BatchView) => BatchView): AppState {
+  const picker = state.picker;
+  return picker.kind === "closed"
+    ? state
+    : { ...state, picker: { ...picker, batch: change(picker.batch) } };
+}
+
+/** How many repositories the batch view open in `state` lists; none while it's closed. */
+function countBatchRows(state: AppState): number {
+  const picker = state.picker;
+  if (picker.kind === "closed" || picker.batch.kind === "closed") {
+    return 0;
+  }
+  return findBatch(state.batches, picker.batch.name)?.repos.length ?? 0;
+}
+
+/**
+ * `state` once `attach`, opening a repository's batch session, is sent: awaiting its answer, with
+ * the workspace picker and the batch view over it closed.
+ */
+function attachBatchSession(state: AppState, attach: Attach): AppState {
+  return { ...attachSent(state, attach), picker: CLOSED };
 }
 
 /**
@@ -1951,6 +2058,16 @@ const HANDLERS: Handlers = {
   pickerNoted: (state, { note }) => notePicker(state, note),
   removeAsked: (state, { workspace }) => askPicker(state, { kind: "asking", workspace }),
   removeAnswered: (state) => askPicker(state, NOT_REMOVING),
+  batchOpened: (state, { name }) => changeBatchView(state, () => openBatchView(name)),
+  batchMoved: (state, { by }) =>
+    changeBatchView(state, (view) => moveBatchView(view, by, countBatchRows(state))),
+  batchHighlighted: (state, { index }) =>
+    changeBatchView(state, (view) => highlightBatchView(view, index, countBatchRows(state))),
+  batchNoted: (state, { note }) => changeBatchView(state, (view) => noteBatchView(view, note)),
+  batchAsked: (state, { asking }) => changeBatchView(state, (view) => askBatchView(view, asking)),
+  batchClosed: (state) => changeBatchView(state, () => BATCH_CLOSED),
+  batchAttached: (state, { attach }) => attachBatchSession(state, attach),
+  toastDismissed: (state, { id }) => ({ ...state, toasts: dismissToast(state.toasts, id) }),
   explorerOpened: openExplorer,
   explorerAsked: (state, { path }) =>
     changeExplorer(state, (explorer) => askListing(explorer, path)),
