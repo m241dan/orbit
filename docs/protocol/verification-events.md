@@ -25,7 +25,10 @@ When a task starts, its `TaskStarted` comes after a `VerificationChanged` with e
 step pending (see [Turns and agent runs](turns-and-agent-runs.md)). Verification runs when the
 agent calls `complete_task`, between that call's `AgentRequest` and `AgentReply`, or when the
 agent exits without calling it, having taken the task with `get_task`, and then one of two
-things comes:
+things comes. An exit is verified only when the agent's process ended normally (`AgentExited`
+reason `finished` or `killed`); one that ended in an error (`crashed`) ends the task in error
+unverified, with no `VerificationSkipped` or `VerificationStarted` (see
+[Agents](../tasks/agents.md#edge-cases)):
 
 - **Skipped**: a `VerificationChanged` with the steps marked skipped, then
   `VerificationSkipped(task_id, reason)`. `reason` is `tools_off` (the task ran with tools off),
