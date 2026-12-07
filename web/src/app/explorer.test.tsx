@@ -569,3 +569,95 @@ test("a listing truncated says how many more there are", () => {
 
   expect(screen.getByText("… 2000 more not shown: type the path in the field")).toBeTruthy();
 });
+
+const SRV: DirectoryListing = {
+  type: "directory_listing",
+  path: "/srv",
+  parent: "/",
+  entries: [
+    { name: "projects", is_repository: false, hidden: false },
+    { name: "public", is_repository: false, hidden: false },
+  ],
+  total: 2,
+};
+
+/** Type `text` in the explorer's field, then press `tab` in it; whether the browser may act on it. */
+function completeTyped(text: string): boolean {
+  const field = findField();
+  act(() => field.focus());
+  fireEvent.change(field, { target: { value: text } });
+  return fireEvent.keyDown(field, { key: "Tab" });
+}
+
+/** The candidates listed under the explorer's field, if any. */
+function findCandidates(): string | null {
+  return findExplorer()?.querySelector(".candidates")?.textContent ?? null;
+}
+
+test("tab completes a path in the directory shown from its listing, focus kept in the field", () => {
+  const { socket } = opened();
+  receive(socket, SRV);
+  acceptLast(socket);
+
+  expect(completeTyped("/srv/pro")).toBe(false);
+
+  expect(findField().value).toBe("/srv/projects/");
+  expect(document.activeElement).toBe(findField());
+  expect(listSent(socket, "list_directory")).toHaveLength(1);
+});
+
+test("tab completes as far as several agree, listing them under the field", () => {
+  const { socket } = opened();
+  receive(socket, SRV);
+  acceptLast(socket);
+
+  completeTyped("/srv/p");
+
+  expect(findField().value).toBe("/srv/p");
+  expect(findCandidates()).toBe("projects  public");
+});
+
+test("tab on a path outside the listing shown asks for its directory's and completes from it", () => {
+  const socket = browseProjects();
+
+  completeTyped("/srv/pro");
+  expect(listSent(socket, "list_directory").at(-1)).toEqual({
+    type: "list_directory",
+    path: "/srv",
+  });
+  receive(socket, SRV);
+  acceptLast(socket);
+
+  expect(findField().value).toBe("/srv/projects/");
+  expect(screen.getByRole("heading", { name: "/srv/projects" })).toBeTruthy();
+  expect(listRows("Explorer")).toEqual(["⎇ app", "⎇ served (served)", "docs"]);
+});
+
+test("a listing to complete from refused says why in the field's hint", () => {
+  const socket = browseProjects();
+
+  completeTyped("/root/x");
+  refuseLast(socket, "Permission denied: /root");
+
+  expect(within(findExplorer() as HTMLElement).getByRole("alert").textContent).toBe(
+    "Permission denied: /root",
+  );
+  expect(findField().value).toBe("/root/x");
+});
+
+test("tab on a URL does nothing", () => {
+  const socket = browseProjects();
+  const sent = socket().commands().length;
+
+  completeTyped("https://github.com/x/y");
+
+  expect(findField().value).toBe("https://github.com/x/y");
+  expect(socket().commands()).toHaveLength(sent);
+  expect(findCandidates()).toBeNull();
+});
+
+test("tab in the listing is left to the browser", () => {
+  browseProjects();
+
+  expect(fireEvent.keyDown(document.activeElement ?? document.body, { key: "Tab" })).toBe(true);
+});

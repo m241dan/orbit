@@ -113,3 +113,41 @@ test("the explorer browses into a directory and back, shows hidden ones, adds it
     "Add a path or URL…",
   ]);
 });
+
+test("tab in the explorer's field completes the path typed from the listing of its directory, focus staying in the field", {
+  tag: ["@key:alt+w", "@key:j", "@key:enter", "@key:/", "@key:tab"],
+}, async ({ page }) => {
+  const plane = await viewServed(page, {
+    ...servedWith(),
+    directories: { "/srv": SRV, "/srv/projects": PROJECTS },
+    startDirectory: "/srv",
+  });
+
+  await page.keyboard.press("Alt+w");
+  const workspaces = page.getByRole("dialog", { name: "Workspaces" });
+  await expect(rowsOf(workspaces).last()).toHaveText("Add a path or URL…");
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  const explorer = page.getByRole("dialog", { name: "Explorer" });
+  await expect(explorer.getByRole("heading", { name: "/srv" })).toBeVisible();
+  await plane.next("list_directory");
+
+  await page.keyboard.press("/");
+  const field = explorer.getByRole("textbox", { name: "Path or URL" });
+  await expect(field).toBeFocused();
+  await page.keyboard.type("/srv/projects/a");
+  await page.keyboard.press("Tab");
+
+  expect((await plane.next("list_directory", 1)).payload.path).toBe("/srv/projects");
+  await expect(field).toHaveValue("/srv/projects/app/");
+  await expect(field).toBeFocused();
+  await expect(explorer.getByRole("heading", { name: "/srv", exact: true })).toBeVisible();
+
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("/srv/pro");
+  await page.keyboard.press("Tab");
+  await expect(field).toHaveValue("/srv/projects/");
+  await expect(field).toBeFocused();
+});

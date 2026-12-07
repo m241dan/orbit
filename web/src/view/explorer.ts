@@ -1,7 +1,7 @@
 /**
  * The explorer's wording and rules, ported from `orbit.tui.view.explorer`: what each directory's
- * row says, which rows show, the paths listing or adding one sends, and which listing answers
- * the one asked for.
+ * row says, which rows show, the paths listing or adding one sends, which listing answers
+ * the one asked for, and how `tab` completes the path typed.
  */
 
 import type { DirectoryEntry, DirectoryListing } from "../protocol";
@@ -9,11 +9,11 @@ import { joinPath, simplifyPath } from "./workspaces";
 
 /** The explorer's name, which its dialog goes by; its heading is the directory listed. */
 export const EXPLORER_TITLE = "Explorer";
-/** The explorer's hint while its listing has focus, as the TUI's but for `tab`, left out. */
+/** The explorer's hint while its listing has focus, as the TUI's. */
 export const EXPLORER_HINT =
   "j/k move · l/enter open · h up · a add · . hidden · / type · esc back";
-/** The field's hint while nothing was refused, as the TUI's but for `tab`, left out. */
-export const FIELD_HINT = "enter add · esc back";
+/** The field's hint while nothing was refused, as the TUI's. */
+export const FIELD_HINT = "tab complete · enter add · esc back";
 /** What the field shows while it's empty, as the TUI's path box does. */
 export const PATH_PLACEHOLDER =
   "Absolute path on the server's host, or a repository's URL to clone";
@@ -92,4 +92,51 @@ export function readHeading(listing: DirectoryListing | null): string {
  */
 export function isAnswer(asked: string | null, listing: DirectoryListing): boolean {
   return asked === null || listing.path === asked;
+}
+
+/** A path completed: the field's `text`, and the `candidates` it may go on to while there are several. */
+export interface Completion {
+  readonly text: string;
+  readonly candidates: readonly string[];
+}
+
+/**
+ * The directory whose entries complete the last name of the path `text`: what's before its last
+ * `/`, or `/` itself, as `posixpath.dirname` gives; none for text that isn't an absolute path,
+ * such as a URL.
+ */
+export function findCompletionParent(text: string): string | null {
+  if (!text.startsWith("/")) {
+    return null;
+  }
+  const head = text.slice(0, text.lastIndexOf("/") + 1);
+  return /^\/+$/.test(head) ? head : head.replace(/\/+$/, "");
+}
+
+/** The longest start `shared` and `name` share. */
+function cutToShared(shared: string, name: string): string {
+  const differs = [...shared].findIndex((char, at) => name[at] !== char);
+  return differs === -1 ? shared : shared.slice(0, differs);
+}
+
+/**
+ * `text` with its last name completed from the directory `names` it starts: the one match with a
+ * trailing `/`, or as far as several agree, with them as candidates; none when nothing matches.
+ */
+export function completePath(text: string, names: readonly string[]): Completion | null {
+  const stem = text.slice(text.lastIndexOf("/") + 1);
+  const matches = names.filter((name) => name.startsWith(stem));
+  const head = text.slice(0, text.length - stem.length);
+  if (matches.length === 0) {
+    return null;
+  }
+  if (matches.length === 1) {
+    return { text: `${head}${matches[0]}/`, candidates: [] };
+  }
+  return { text: `${head}${matches.reduce(cutToShared)}`, candidates: matches };
+}
+
+/** What shows the `candidates` a path may be completed to, under the field. */
+export function joinCandidates(candidates: readonly string[]): string {
+  return candidates.join("  ");
 }

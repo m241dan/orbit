@@ -1,7 +1,7 @@
 /**
  * The explorer's workflow, as `orbit.tui.view.explorer.Explorer` runs it: listing the server
- * host's directories, moving in and out of them, adding one or the path or URL typed, and the
- * keys it binds.
+ * host's directories, moving in and out of them, adding one or the path or URL typed, completing
+ * the path typed, and the keys it binds.
  */
 
 import type { AppEvent, AppState } from "../state/app";
@@ -12,7 +12,7 @@ import {
   type NotePlace,
   type ShownEntry,
 } from "../state/explorer";
-import { joinEntryPath, resolveAddedPath } from "../view/explorer";
+import { findCompletionParent, joinEntryPath, resolveAddedPath } from "../view/explorer";
 import { type Added, addCommand, readTyped } from "../view/workspaces";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
@@ -33,10 +33,12 @@ function findExplorer(state: AppState): Explorer {
  * Explores the server's directories through `deps`: it starts where the server starts, shows
  * only the listing last asked for, and adds a directory, or the path or URL typed, closing once
  * the add is accepted; a refusal shows under the listing, or in the field's hint for what was
- * typed.
+ * typed. `tab` completes the path typed from the listing shown when it's that directory's, else
+ * from a listing asked for alone, which isn't shown.
  */
 export class ExplorerControl {
   readonly #deps: ExplorerDeps;
+  #completions = 0; // How many listings have been asked for to complete from.
 
   constructor(deps: ExplorerDeps) {
     this.#deps = deps;
@@ -132,15 +134,59 @@ export class ExplorerControl {
   }
 
   /**
+   * Complete the last name of the path typed in `state`'s explorer, from the listing shown when
+   * it's that directory's, else from that directory's listing, asked for alone, once it comes;
+   * nothing for no path, such as a URL.
+   */
+  complete(state: AppState): void {
+    const explorer = findExplorer(state);
+    const parent = explorer.kind === "open" ? findCompletionParent(explorer.field) : null;
+    if (explorer.kind === "closed" || parent === null) {
+      return;
+    }
+    const dispatch = this.#deps.dispatch;
+    dispatch({ kind: "explorerNoted", place: "field", note: null });
+    if (explorer.listing?.path === parent) {
+      dispatch({ kind: "explorerCompleted", listing: explorer.listing, parent });
+      return;
+    }
+    this.#completions += 1;
+    const request = this.#completions;
+    dispatch({ kind: "explorerCompletionAsked", parent, request });
+    this.#deps.desk.send(
+      { type: "list_directory", path: parent },
+      {
+        accepted: () => dispatch({ kind: "explorerCompletionAccepted", request }),
+        why: (why) => dispatch({ kind: "explorerCompletionRefused", request, why }),
+      },
+    );
+  }
+
+  /**
    * The keys of `state`'s explorer: the field's `enter` and `esc`, which work while typing in it,
-   * and the listing's, which don't; none while it's closed.
+   * and its `tab` while it has focus, and the listing's, which don't; none while it's closed.
    */
   keys(state: AppState): Binding[] {
     const explorer = findExplorer(state);
     if (explorer.kind === "closed") {
       return [];
     }
-    return [...this.#listKeys(state, explorer.highlighted), ...this.#fieldKeys(explorer.field)];
+    const completing = explorer.focus === "field" ? [this.#completeKey(state)] : [];
+    return [
+      ...this.#listKeys(state, explorer.highlighted),
+      ...this.#fieldKeys(explorer.field),
+      ...completing,
+    ];
+  }
+
+  /** The field's `tab`, completing the path typed in `state`'s explorer, kept in the field. */
+  #completeKey(state: AppState): Binding {
+    return {
+      key: "tab",
+      run: () => this.complete(state),
+      whileTyping: true,
+      description: "Complete",
+    };
   }
 
   /**

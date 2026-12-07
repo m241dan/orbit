@@ -8,6 +8,7 @@ import {
   EXPLORER_TITLE,
   FIELD_HINT,
   FIELD_LABEL,
+  joinCandidates,
   labelEntry,
   labelHidden,
   noteLeftOut,
@@ -31,18 +32,21 @@ export interface ExplorerActions {
 }
 
 /**
- * The path or URL field showing `text`, with its button adding it and its hint, `note` in its
- * place while there is one; focused while `focused` is `field`, and given up to the `dialog` once
+ * The path or URL field showing `text`, with its button adding it, the `candidates` it may be
+ * completed to under it while there are any, and its hint, `note` in its place while there is
+ * one; focused while `focused` is `field`, and given up to the `dialog` once
  * it's `list`, telling `actions` where focus goes.
  */
 function Field({
   text,
+  candidates,
   note,
   focused,
   dialog,
   actions,
 }: {
   readonly text: string;
+  readonly candidates: readonly string[];
   readonly note: string | null;
   readonly focused: "list" | "field";
   readonly dialog: RefObject<HTMLDivElement | null>;
@@ -73,6 +77,7 @@ function Field({
           {ADD_LABEL}
         </button>
       </div>
+      {candidates.length === 0 ? null : <p className="candidates">{joinCandidates(candidates)}</p>}
       {note === null ? (
         <p className="hint">{FIELD_HINT}</p>
       ) : (
@@ -85,7 +90,8 @@ function Field({
 }
 
 /**
- * The explorer over the workspace picker, a modal showing `explorer`: its field, the directory it
+ * The explorer over the workspace picker, a modal showing `explorer`: its field and the paths it
+ * may be completed to, the directory it
  * lists as its heading, that directory's directories, each with a button adding it, what the
  * listing leaves out, why something was refused and its hint, with buttons going up, showing
  * hidden directories and going back. It takes the focus as it opens, so its keys, bound on the
@@ -118,6 +124,7 @@ export function ExplorerModal({
       >
         <Field
           text={explorer.field}
+          candidates={explorer.candidates}
           note={explorer.fieldNote}
           focused={explorer.focus}
           dialog={dialog}

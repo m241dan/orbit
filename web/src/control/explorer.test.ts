@@ -59,3 +59,13 @@ test("enter with no row highlighted chooses nothing", () => {
 
   expect(sent).toEqual([]);
 });
+
+test("completing in the closed explorer, or with nothing typed, sends nothing", () => {
+  const { explorer, sent, events } = makeExplorer();
+
+  explorer.complete(INITIAL_STATE);
+  explorer.complete(AWAITING);
+
+  expect(sent).toEqual([]);
+  expect(events).toEqual([]);
+});

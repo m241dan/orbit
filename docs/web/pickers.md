@@ -81,7 +81,13 @@ than 2,000 directories says how many more there are, to be typed in the field.
 target. `/` or a click puts the focus in the field, where `enter` or the field's `Add` button adds
 what's typed, trimmed: a repository's whole URL (`https://…`, `ssh://…`, `file://…` or
 `user@host:path`) as `AddWorkspace(url=…)`, else `AddWorkspace(path=…)`; `esc` goes back to the
-listing. Accepted, the explorer closes: a workspace added by its path opens its session picker as
+listing. `tab` in the field completes the path's last directory name, as the TUI's does: from the
+listing shown when the path is in that directory, else from a listing of the path's directory
+asked for alone with `ListDirectory`, which the explorer doesn't move to, a refusal showing in the
+field's hint; hidden directories complete only while they're shown. One match completes with a
+trailing `/`; several complete as far as they agree, listed under the field. A URL, or a path with
+nothing to complete, is left as it is. Focus stays in the field, and `shift+tab` moves it as the
+browser does. Accepted, the explorer closes: a workspace added by its path opens its session picker as
 soon as a `Catalog` lists it, the deepest workspace holding the path being the one added; a clone
 goes on in the picker, in its row. A refusal (`invalid`, `unknown`, a path outside the server's
 `browse_root`) shows why under the listing for an add from it, or in place of the field's hint for
@@ -115,8 +121,7 @@ picked.
 
 ### Left out for now
 
-`Add <path>` is never offered, as the web app runs in no repository. The explorer's `tab`
-completion comes in a later phase.
+`Add <path>` is never offered, as the web app runs in no repository.
 
 ## The session picker
 
@@ -255,8 +260,10 @@ and watching the control-plane stream, and owns the explorer's controller,
 lists directories, sends adds and binds the explorer's keys. The picker's rows, the clones'
 wording and progress, what's typed adding by path or URL and which workspace a path added are
 pure functions in `web/src/view/workspaces.ts`; the explorer's wording and paths are in
-`web/src/view/explorer.ts`, and its state, the listing shown and awaited, the highlight, hidden
-directories, the field and its notes, in `web/src/state/explorer.ts`, held in the open workspace
+`web/src/view/explorer.ts`, with the completion rules (`findCompletionParent`, `completePath`)
+ported from `orbit.tui.view.explorer`'s, and its state, the listing shown and awaited, the
+highlight, hidden directories, the field and its notes, the listing asked for to complete from and
+the candidates, in `web/src/state/explorer.ts`, held in the open workspace
 picker beside what it awaits of an add (`adding`) and the workspace it asks whether to stop
 serving (`removing`), whose title, choices and `RemoveWorkspace` are pure functions in
 `web/src/view/workspaces.ts`, ported from `orbit.tui.view.workspaces`, and whose question is a

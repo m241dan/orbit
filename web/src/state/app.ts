@@ -5,6 +5,7 @@ import type {
   AgentRef,
   Attach,
   BatchSummary,
+  DirectoryListing,
   EventEnvelope,
   HistoryPage,
   MergeHold,
@@ -176,8 +177,11 @@ import {
   showRefusal,
 } from "./conversation";
 import {
+  acceptCompletion,
   acceptListing,
+  askCompletion,
   askListing,
+  completeField,
   EXPLORER_CLOSED,
   EXPLORER_OPENED,
   type Explorer,
@@ -188,6 +192,7 @@ import {
   type NotePlace,
   noteExplorer,
   receiveListing,
+  refuseCompletion,
   refuseListing,
   toggleHidden,
   writeField,
@@ -530,6 +535,18 @@ export type AppEvent =
   | { readonly kind: "explorerTyped"; readonly text: string }
   /** The keys went to the explorer's listing or its field, `focus`. */
   | { readonly kind: "explorerFocused"; readonly focus: ExplorerFocus }
+  /** The path typed in the explorer's field is completed from `listing`, of `parent`, shown. */
+  | {
+      readonly kind: "explorerCompleted";
+      readonly listing: DirectoryListing;
+      readonly parent: string;
+    }
+  /** The explorer asked for the listing of `parent` alone, request number `request`, to complete from. */
+  | { readonly kind: "explorerCompletionAsked"; readonly parent: string; readonly request: number }
+  /** The control plane accepted request number `request`, a listing to complete from. */
+  | { readonly kind: "explorerCompletionAccepted"; readonly request: number }
+  /** The control plane refused request number `request`, a listing to complete from, saying `why`. */
+  | { readonly kind: "explorerCompletionRefused"; readonly request: number; readonly why: string }
   /** The explorer shows `note` at `place`; none clears it. */
   | { readonly kind: "explorerNoted"; readonly place: NotePlace; readonly note: string | null }
   /** The control plane accepted adding `added`, sent from the explorer. */
@@ -2311,6 +2328,14 @@ const HANDLERS: Handlers = {
     changeExplorer(state, (explorer) => writeField(explorer, text)),
   explorerFocused: (state, { focus }) =>
     changeExplorer(state, (explorer) => focusExplorer(explorer, focus)),
+  explorerCompleted: (state, { listing, parent }) =>
+    changeExplorer(state, (explorer) => completeField(explorer, listing, parent)),
+  explorerCompletionAsked: (state, { parent, request }) =>
+    changeExplorer(state, (explorer) => askCompletion(explorer, parent, request)),
+  explorerCompletionAccepted: (state, { request }) =>
+    changeExplorer(state, (explorer) => acceptCompletion(explorer, request)),
+  explorerCompletionRefused: (state, { request, why }) =>
+    changeExplorer(state, (explorer) => refuseCompletion(explorer, request, why)),
   explorerNoted: (state, { place, note }) =>
     changeExplorer(state, (explorer) => noteExplorer(explorer, place, note)),
   explorerAdded: (state, { added }) => acceptAdd(state, added),

@@ -2,8 +2,11 @@
 
 import type { DirectoryEntry, DirectoryListing } from "../protocol";
 import {
+  completePath,
   filterShownEntries,
+  findCompletionParent,
   isAnswer,
+  joinCandidates,
   joinEntryPath,
   labelEntry,
   labelHidden,
@@ -67,4 +70,42 @@ test("a listing answers the one asked for by its path, and any answers the start
   expect(isAnswer(null, LISTING)).toBe(true);
   expect(isAnswer("/srv/projects", LISTING)).toBe(true);
   expect(isAnswer("/srv/other", LISTING)).toBe(false);
+});
+
+test.each([
+  ["/src/orb", "/src"],
+  ["/src/", "/src"],
+  ["/orb", "/"],
+  ["/", "/"],
+  ["/src//orb", "/src"],
+  ["//orb", "//"],
+])("the completion parent of %s is %s, what comes before its last slash", (text, parent) => {
+  expect(findCompletionParent(text)).toBe(parent);
+});
+
+test.each([[""], ["src/orb"], ["https://github.com/o/r"]])(
+  "%j, not starting at the root, has no completion parent",
+  (text) => {
+    expect(findCompletionParent(text)).toBeNull();
+  },
+);
+
+test.each([
+  ["/srv/pro", ["projects", "docs"], { text: "/srv/projects/", candidates: [] }],
+  ["/orb", ["orbit"], { text: "/orbit/", candidates: [] }],
+  ["/srv/p", ["projects", "public"], { text: "/srv/p", candidates: ["projects", "public"] }],
+  ["/srv/p", ["proj-a", "proj-b"], { text: "/srv/proj-", candidates: ["proj-a", "proj-b"] }],
+  ["/src/", ["a", "b"], { text: "/src/", candidates: ["a", "b"] }],
+  ["/srv/p", ["pro", "projects"], { text: "/srv/pro", candidates: ["pro", "projects"] }],
+])("%s completes from %j to %j", (text, names, completion) => {
+  expect(completePath(text, names)).toEqual(completion);
+});
+
+test("a path nothing matches completes to nothing", () => {
+  expect(completePath("/src/x", ["orbit"])).toBeNull();
+  expect(completePath("/src/x", [])).toBeNull();
+});
+
+test("the candidates show apart, on one line", () => {
+  expect(joinCandidates(["orbit", "orchard"])).toBe("orbit  orchard");
 });

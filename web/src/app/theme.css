@@ -165,6 +165,10 @@ button:focus {
   color: var(--muted);
 }
 
+.candidates {
+  white-space: pre-wrap;
+}
+
 .conversation {
   flex: 1;
   display: flex;

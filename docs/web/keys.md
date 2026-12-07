@@ -158,6 +158,7 @@ standing in for theirs.
 | `esc` | explorer | Go back to the workspace picker |
 | `enter` | explorer's field, while typing | Add the path or URL typed |
 | `esc` | explorer's field, while typing | Go back to the listing |
+| `tab` | explorer's field, while typing | Complete the path's last directory name (see [Adding workspaces](pickers.md#adding-workspaces)), focus staying in the field; `shift+tab` is left to the browser |
 | `enter` | session picker | Pick the highlighted session, or name a new one on `New session` |
 | `r` | session picker | Rename the highlighted session, in the name box (see [Renaming and deleting](pickers.md#renaming-and-deleting)) |
 | `x` | session picker | Delete the highlighted session, after you confirm |
