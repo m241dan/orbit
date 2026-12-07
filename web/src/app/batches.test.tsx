@@ -178,6 +178,29 @@ test("a batch hides its repositories' and its hub's workspaces until it's delete
   ]);
 });
 
+test("the highlight stays on a batch's row as deleting the batch above brings back its workspaces", () => {
+  const lint = { ...sweep("running", [STUCK_THREE]), name: "lint", spec: { name: "lint" } };
+  const socket = serveApp(catalog([MINE, ONE, TWO, HUB], [sweep(), lint])).socket;
+
+  pressLetter("j");
+  pressLetter("j");
+  receive(socket, { type: "batch_deleted", name: "bug-sweep" });
+  press({ key: "Enter" });
+
+  expect(within(findBatchView()).getByText(/^Batch lint · running/)).toBeTruthy();
+});
+
+test("the highlight stays on a batch's row as BatchChanged hides a workspace above it", () => {
+  const socket = serveApp(catalog([MINE, ONE, TWO, HUB], [sweep("running", [RUNNING_ONE])])).socket;
+
+  pressLetter("j");
+  pressLetter("j");
+  receive(socket, { type: "batch_changed", batch: sweep("running", [RUNNING_ONE, QUEUED_TWO]) });
+  press({ key: "Enter" });
+
+  expect(within(findBatchView()).getByText(/^Batch bug-sweep · running/)).toBeTruthy();
+});
+
 test("enter on a batch's row opens its view, listing its repositories", () => {
   serveSweep();
 
