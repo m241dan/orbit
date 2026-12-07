@@ -90,6 +90,11 @@ function pane(): HTMLElement {
   return screen.getByRole("region", { name: "Agents" });
 }
 
+/** The verification steps' panel. */
+function findSteps(): HTMLElement {
+  return screen.getByRole("region", { name: "Verification steps" });
+}
+
 /** The lines of the agents pane's rows. */
 function lines(): string[] {
   return within(pane())
@@ -159,23 +164,56 @@ test("another session's agent events leave the pane as it is", () => {
   expect(lines()).toEqual(["No agents running"]);
 });
 
-test("h, j, k and l reach the pane in the TUI's order", () => {
+test("h, j, k and l reach the pane in the TUI's order, past the verification steps", () => {
   viewing();
 
   press("l", "j");
+  expect(findSteps().className).toBe("panel verification selected");
+  press("j");
   expect(pane().className).toBe("agents selected");
+  expect(findSteps().className).toBe("panel verification");
   press("k");
   expect(pane().className).toBe("agents");
+  expect(findSteps().className).toBe("panel verification selected");
+  press("k");
   expect(document.querySelector(".task-list.selected")).not.toBeNull();
-  press("j", "h");
+  press("j", "j", "h");
   expect(pane().className).toBe("agents");
   expect(document.querySelector(".prompt.selected")).not.toBeNull();
+});
+
+test("l from the prompt selects the verification steps, whose h goes back to it", () => {
+  viewing();
+
+  press("i", "Escape", "l");
+  expect(findSteps().className).toBe("panel verification selected");
+  expect(document.querySelector(".prompt.selected")).toBeNull();
+  expect(footer()).not.toContain("enter Activate");
+  press("Enter", "Escape");
+  expect(findSteps().className).toBe("panel verification selected");
+  press("h");
+  expect(document.querySelector(".prompt.selected")).not.toBeNull();
+});
+
+test("clicking the verification steps selects them, and ctrl+b skips and leaves them", () => {
+  viewing();
+
+  fireEvent.click(within(findSteps()).getByRole("heading", { name: "Verification steps" }));
+  expect(findSteps().className).toBe("panel verification selected");
+  hideOrShowSidebar();
+  expect(screen.queryByRole("region", { name: "Verification steps" })).toBeNull();
+  expect(document.querySelector(".conversation.selected")).not.toBeNull();
+  press("j", "l");
+  expect(document.querySelector(".prompt.selected")).not.toBeNull();
+  hideOrShowSidebar();
+  press("l");
+  expect(findSteps().className).toBe("panel verification selected");
 });
 
 test("enter, j, c sends CancelAgent for the second agent, and a refusal shows its reason", () => {
   const socket = viewing();
 
-  press("l", "j", "enter");
+  press("l", "j", "j", "enter");
   expect(pane().className).toBe("agents active");
   expect(footer()).toEqual(expect.arrayContaining(["c Cancel agent", "esc Leave"]));
   press("j");
@@ -226,12 +264,12 @@ test("clicking the pane outside its rows selects it, and ctrl+b leaves it", () =
   expect(document.querySelector(".conversation.selected")).not.toBeNull();
 });
 
-test("clicking the task list leaves the active pane, so j reselects it inactive", () => {
+test("clicking the task list leaves the active pane, so j, j reselects it inactive", () => {
   viewing();
 
-  press("l", "j", "enter");
+  press("l", "j", "j", "enter");
   fireEvent.click(screen.getByRole("heading", { name: /^Task list/ }));
-  press("j");
+  press("j", "j");
   expect(pane().className).toBe("agents selected");
   expect(footer()).toEqual(expect.arrayContaining(["enter Activate"]));
   expect(footer()).not.toContain("c Cancel agent");
@@ -240,7 +278,7 @@ test("clicking the task list leaves the active pane, so j reselects it inactive"
 test("hiding the sidebar leaves the active pane, so it comes back inactive", () => {
   viewing();
 
-  press("l", "j", "enter");
+  press("l", "j", "j", "enter");
   hideOrShowSidebar();
   hideOrShowSidebar();
   fireEvent.click(within(pane()).getByRole("heading", { name: "Agents" }));

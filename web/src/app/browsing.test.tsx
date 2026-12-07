@@ -252,11 +252,22 @@ test("switching tabs leaves the conversation, so j and k wait for enter", () => 
   viewing(notice("one"), notice("two"));
   press("Enter");
 
-  press("Tab");
-  press("Tab", { shiftKey: true });
+  press("t", { code: "KeyT", altKey: true });
+  fireEvent.click(screen.getByRole("tab", { name: "All" }));
   press("k");
 
   expect(findMarked()).toBe("📌 two");
+});
+
+test("tab shows no other tab while the conversation is active, as the TUI's", () => {
+  viewing(notice("one"), notice("two"));
+  press("Enter");
+
+  press("Tab");
+  press("k");
+
+  expect(screen.getByRole("tab", { selected: true }).textContent).toBe("All");
+  expect(findMarked()).toBe("📌 one");
 });
 
 test("clicking an entry marks it, and clicking its marker collapses it", () => {

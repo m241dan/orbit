@@ -1,21 +1,34 @@
 /** The conversation's keys: moving between its tabs, and hiding agents' thinking. */
 
-import type { AppEvent } from "../state/app";
+import type { AppEvent, WindowName } from "../state/app";
 import type { Binding } from "./bindings";
 
 /**
- * The conversation's keys, told to `dispatch`: `tab` and `shift+tab` show the next tab and the
- * one before, `alt+t` the next conversational role's, and `t` hides agents' thinking, or shows it again.
+ * The conversation's keys, told to `dispatch`, as the TUI binds them with the window `active`
+ * active, if any: `alt+t` shows the next conversational role's tab; with no window active, `tab`
+ * and `shift+tab` show the next tab and the one before; and with none or the conversation active,
+ * `t` hides agents' thinking, or shows it again.
  */
-export function bindTabKeys(dispatch: (event: AppEvent) => void): Binding[] {
-  return [
+export function bindTabKeys(
+  dispatch: (event: AppEvent) => void,
+  active: WindowName | null,
+): Binding[] {
+  const cycling: Binding[] = [
     { key: "tab", run: () => dispatch({ kind: "tabCycled", by: 1 }), description: "Next tab" },
     { key: "shift+tab", run: () => dispatch({ kind: "tabCycled", by: -1 }) },
+  ];
+  const thinking: Binding = {
+    key: "t",
+    run: () => dispatch({ kind: "thinkingToggled" }),
+    description: "Thinking",
+  };
+  return [
+    ...(active === null ? cycling : []),
     {
       key: "alt+t",
       run: () => dispatch({ kind: "conversationsCycled" }),
       description: "Conversations",
     },
-    { key: "t", run: () => dispatch({ kind: "thinkingToggled" }), description: "Thinking" },
+    ...(active === null || active === "conversation" ? [thinking] : []),
   ];
 }

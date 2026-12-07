@@ -156,6 +156,7 @@ function selected(): string[] {
     ["conversation", screen.getByRole("region", { name: /^Conversation/ })],
     ["detail", screen.queryByRole("region", { name: /^Detail/ })],
     ["prompt", box().closest("section")],
+    ["steps", screen.queryByRole("region", { name: "Verification steps" })],
   ];
   return windows.flatMap(([name, window]) => (window?.matches(".selected") ? [name] : []));
 }
@@ -509,14 +510,14 @@ test("j from the conversation selects the prompt, and k goes back", () => {
   expect([below, selected()]).toEqual([["prompt"], ["conversation"]]);
 });
 
-test("h and l reach no window yet", () => {
+test("from the prompt h reaches no window, and l the verification steps", () => {
   viewing();
   press("j");
 
   press("h");
-  press("l");
-
   expect(selected()).toEqual(["prompt"]);
+  press("l");
+  expect(selected()).toEqual(["steps"]);
 });
 
 const call = {

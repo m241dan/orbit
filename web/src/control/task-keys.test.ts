@@ -19,14 +19,28 @@ function control(): {
   events: AppEvent[];
   sent: Sent[];
   scrolled: number[];
+  copied: string[];
 } {
   const events: AppEvent[] = [];
   const sent: Sent[] = [];
+  const copied: string[] = [];
   const desk = { send: (command: Command, sending?: Sending) => sent.push([command, sending]) > 0 };
-  const tasks = new TaskListControl({ desk, dispatch: (event) => events.push(event) });
+  const clipboard = {
+    writeText: async (text: string) => {
+      if (text.includes("refused")) {
+        throw new Error("denied");
+      }
+      copied.push(text);
+    },
+  };
+  const tasks = new TaskListControl({
+    desk,
+    dispatch: (event) => events.push(event),
+    clipboard,
+  });
   const scrolled: number[] = [];
   tasks.attach({ scrollBy: (lines) => scrolled.push(lines) });
-  return { tasks, events, sent, scrolled };
+  return { tasks, events, sent, scrolled, copied };
 }
 
 /** A session's state with the task list selected, as `list` says. */
@@ -106,6 +120,30 @@ test("the why modal scrolls with j/k and closes with esc, until its scroller goe
   tasks.attach(null);
   press(tasks, state, "j", "k");
   expect(scrolled).toHaveLength(4);
+});
+
+test("y in the why modal copies why the task ended, as the TUI's, and a toast says so", async () => {
+  const { tasks, events, copied } = control();
+  const why = { id: "4", status: "error", task: { prompt: "x" }, reason: "boom" } as const;
+  press(tasks, { ...selected(), why }, "y");
+  await vi.waitFor(() => expect(copied).toEqual(["boom"]));
+  expect(events).toEqual([
+    { kind: "toastShown", toast: { message: "Copied 1 line", severity: "information" } },
+  ]);
+});
+
+test("y in the why modal says why copying failed", async () => {
+  const { tasks, events } = control();
+  const why = { id: "4", status: "error", task: { prompt: "x" }, reason: "refused" } as const;
+  press(tasks, { ...selected(), why }, "y");
+  await vi.waitFor(() =>
+    expect(events).toEqual([
+      {
+        kind: "toastShown",
+        toast: { message: "Couldn't copy: Error: denied", severity: "warning" },
+      },
+    ]),
+  );
 });
 
 test("a click selects the list, a row's highlights it, and scrolling holds it", () => {

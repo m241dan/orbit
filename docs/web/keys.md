@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, the storage halt's enter and esc, the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -14,6 +14,7 @@ covers:
   - web/src/control/agent-keys.ts
   - web/src/control/task-editor.ts
   - web/src/control/window-keys.ts
+  - web/src/keys-parity.test.ts
   - web/src/control/run-keys.ts
   - web/src/control/trigger-keys.ts
   - web/src/control/spending-keys.ts
@@ -32,9 +33,14 @@ covers:
 # The web app's keys
 
 The web app takes the TUI's keys (see [Keys](../tui/keys.md)), but for three that browsers keep
-for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n`.
+for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n`. Each works where
+the TUI's does, and so while typing, and does what it does; see
+[Differences from the TUI](#differences-from-the-tui) for the few the browser forces.
+`web/src/keys-parity.test.ts` reads both pages and fails naming every key in the first column of
+the TUI's table, or in its pickers' prose, that the table below lacks, the three `alt` keys
+standing in for theirs.
 
-## So far
+## The keys
 
 | Key | Where | Does |
 |---|---|---|
@@ -55,6 +61,7 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `ctrl+y` | viewing a session, no picker open, not while typing | Pick that role's effort; while typing, it's left to the prompt |
 | `ctrl+e` | viewing a session, no picker open, not while typing | Pick the planner's depth, on any tab; while typing, it's left to the prompt |
 | `ctrl+k` | viewing a session, no picker open, not while typing | Open the workspace's [reports](reports.md), newest first |
+| `ctrl+c` | anywhere | Left to the browser, which copies the selection; closing the tab is how to quit (see [Differences from the TUI](#differences-from-the-tui)) |
 | `j`, `down` / `k`, `up` | reports | Move the highlight down or up |
 | `enter` | reports | Show the highlighted report |
 | `x` | reports | Delete the highlighted report, after you confirm |
@@ -75,10 +82,10 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `d` | the approval modal | Deny it |
 | `y` | a confirm | Go ahead |
 | `n`, `esc` | a confirm | Cancel |
-| `tab` / `shift+tab` | conversation, no picker open, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
+| `tab` / `shift+tab` | conversation, no picker open, no window active, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
 | `alt+t` | conversation, no picker open, not while typing | Show the planner's tab; again, each other conversational role's in turn, then back to the tab you were on |
-| `t` | conversation, no picker open, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
-| `u` | a conversational role's tab shown, viewing a session, no picker open, not while typing | Open the usage breakdown by role: each role's own spend and what it caused each consultant to spend (see [Usage](panels.md#usage)); on any other tab, nothing |
+| `t` | conversation, no picker open, no window active but the conversation, not while typing | Hide agents' dim messages, still thinking out loud, in every tab; again, show them |
+| `u` | a conversational role's tab shown, viewing a session, no picker open, no window active, not while typing | Open the usage breakdown by role: each role's own spend and what it caused each consultant to spend (see [Usage](panels.md#usage)); on any other tab, nothing |
 | `j` / `k` | usage breakdown | Scroll it |
 | `esc` | usage breakdown | Close it |
 | `enter` | conversation selected, no picker open | Activate it, marking the latest entry `▌` unless the tab holds a mark; again, collapse or expand the marked entry, or open the [detail pane](detail-pane.md) on a tool call or request (see [Moving through it](conversation.md#moving-through-it)) |
@@ -107,7 +114,8 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `j`, `down` / `k`, `up` | agents pane, active | Move the highlight down or up |
 | `c` | agents pane, active | Cancel the highlighted agent's work, sending `CancelAgent` without asking |
 | `esc` | agents pane, active | Leave it |
-| `j` / `k` | why a task ended | Scroll the modal |
+| `j`, `down` / `k`, `up` | why a task ended | Scroll the modal |
+| `y` | why a task ended | Copy the task's reason and details to the clipboard, a toast saying so |
 | `esc` | why a task ended | Close the modal |
 | `tab` / `shift+tab` | task editor | Move to the next field, or the one before, wrapping round |
 | arrows | task editor, on a picker | Pick the role, model, tool access or effort |
@@ -122,7 +130,7 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `n`, `esc` | the takeover modal | Stay read-only, sending `TakeOwnership(take=false)` |
 | `shift+enter` | prompt selected, even while typing | Nothing: newlines can't be typed, only pasted |
 | `esc` | prompt selected, even while typing | Stop typing |
-| `h` `j` `k` `l` | viewing a session, no picker open, not while typing | Move between windows (see [Moving between windows](#moving-between-windows)) |
+| `h` `j` `k` `l` | viewing a session, no picker open, no window active, not while typing | Move between windows (see [Moving between windows](#moving-between-windows)) |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
 | `enter` | workspace picker | Open the highlighted workspace's session picker; on a batch's row, open its [batch view](batches.md#the-batch-view); on `Start a batch from a file…`, open the dialog [starting a batch](batches.md#starting-a-batch-from-files); on `Add a path or URL…`, open the [explorer](pickers.md#adding-workspaces); on a clone's row, nothing |
@@ -183,21 +191,33 @@ menu, edits, accepts and removes it with the mouse (see [On the active list](tas
 
 The app has a selected window, outlined in the accent colour, whose keys work: the conversation,
 which starts selected, its [detail pane](detail-pane.md) while it's open, the
-[prompt](prompt.md), and the [task list](task-list.md) over the [agents pane](agents-pane.md) in
-the sidebar. A click selects a window.
+[prompt](prompt.md), and the [task list](task-list.md) over the
+[verification steps](panels.md#verification-steps) over the [agents pane](agents-pane.md) in the
+sidebar. A click selects a window.
 `h`/`j`/`k`/`l` move between them as the TUI's do (`web/src/view/windows.ts`, ported from
 `orbit.tui.view.windows`), the conversation's column on the left and the sidebar on the right:
 `j` from the conversation selects the prompt, or the detail pane while it's open; from the pane
 `k` goes back and `j` goes to the prompt; from the prompt `k` goes back to the conversation; `l`
 from the conversation or the pane selects the task list, and `h` from the task list goes back to
-the conversation; `j` from the task list selects the agents pane, from which `k` goes back and
-`h` selects the prompt. While `ctrl+b` hides the sidebar, `h`/`j`/`k`/`l` skip the task list and
-the agents pane, and hiding it with either selected selects the conversation. A window's
-own `j` and `k` come first, so they still move the mark in the active conversation, scroll the
-active pane and move the active list's and the active agents pane's highlight. The verification
-steps, which the TUI puts between the task list and the agents pane, and `l` from the prompt,
-which reaches them, come later. A new Snapshot keeps the window selected, but for the detail pane, which
+the conversation; `l` from the prompt and `j` from the task list select the verification steps,
+from which `h` selects the prompt, `k` the task list and `j` the agents pane, from which `k` goes
+back and `h` selects the prompt. The verification steps, selected, bind no keys of their own, so
+`enter` and `esc` there do nothing, as in the TUI. While `ctrl+b` hides the sidebar,
+`h`/`j`/`k`/`l` skip the task list, the verification steps and the agents pane, and hiding it with
+one of them selected selects the conversation. While a window is active, the conversation, its
+detail pane, the task list or the agents pane, its own keys take over, as the TUI's focused window
+does: `h`/`j`/`k`/`l` don't move between windows, `tab`, `shift+tab` and `u` aren't bound, and nor
+is `t` but in the active conversation, so `j` and `k` move the mark in the active conversation,
+scroll the active pane and move the active list's and the active agents pane's highlight, and
+`esc` leaves first (`findActiveWindow` in `web/src/state/app.ts`). A new Snapshot keeps the window selected, but for the detail pane, which
 closes, selecting the conversation.
+
+## Differences from the TUI
+
+Beyond the three `alt` keys standing in for `ctrl+t`, `ctrl+w` and `ctrl+n`:
+
+- `ctrl+c` doesn't quit: in a browser it copies the selection, which the app leaves it to do, and
+  a page can't close its own tab, so closing the tab is how to leave the app.
 
 ## The footer
 
@@ -227,10 +247,11 @@ its keys; while the approval modal shows, only its keys; with the session picker
 keys; while the modal saying why a task ended shows, only its keys, while the
 task editor is open, only its keys, while the usage breakdown shows, only its keys, while a settings picker is open, only its keys, and while the reports are open, only theirs; with the workspace picker open, only its keys (the explorer's or the batch view's while one is open over it), then the app's;
 otherwise, viewing a session, the detail pane's, the conversation's, the task list's, the agents
-pane's and the prompt's, then, on a workspace, the tabs', then, viewing a session, `u` and moving between
-windows, then running and stopping and firing triggers, then, viewing a session, the settings
-pickers' and `ctrl+k`, then the app's. Only
-`listKeyLayers` decides that a picker or the place shuts a layer out; each controller checks only
+pane's and the prompt's, then, on a workspace, the tabs' (while a window is active, only `alt+t`,
+and `t` in the active conversation), then, viewing a session with no window active, `u` and moving
+between windows, then running and stopping and firing triggers, then, viewing a session, the
+settings pickers' and `ctrl+k`, then the app's. Only
+`listKeyLayers` decides that a picker, the place or a window active shuts a layer out; each controller checks only
 its own condition, such as its window being selected. The pickers, lists and panes moving with
 `j`/`k` take their moves from `bindMoves` in `web/src/control/moves.ts`, with `down`/`up` beside
 them, but for the active detail pane and the usage breakdown, which take only `j`/`k`. What covers the page, and which cover wins, is

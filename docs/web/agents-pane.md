@@ -30,8 +30,8 @@ Whether review is paused shows in the review panel beneath it (see
 
 ## Moving and cancelling
 
-The pane is a window: `j` from the task list selects it, `k` goes back, and `h` selects the
-prompt, as in the TUI (see [Moving between windows](keys.md#moving-between-windows)); a click on
+The pane is a window: `j` from the [verification steps](panels.md#verification-steps) selects it,
+`k` goes back to them, and `h` selects the prompt, as in the TUI (see [Moving between windows](keys.md#moving-between-windows)); a click on
 it selects it. `enter` activates it, highlighting the agent highlighted before, else the first;
 `j`/`k` move the highlight, and `c` cancels the highlighted agent's work, sending `CancelAgent`
 without asking, as the TUI does (see [Tasks](../protocol/tasks.md)); `esc` leaves it. The

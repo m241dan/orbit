@@ -1,6 +1,7 @@
 /** The task list in the app: its rows, following and holding, narrowing, the why modal, ctrl+b. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { Clipboard } from "../link/clipboard";
 import type { TaskState, Usage } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { Spinner } from "../ui/Spinner";
@@ -54,13 +55,17 @@ const TASKS = [
 
 /**
  * The app over fake sockets, shown the Snapshot of s1 on w1 listing `tasks`, the session having
- * spent `usage` as saved.
+ * spent `usage` as saved, copying to `clipboard`.
  */
-function viewing(tasks: readonly TaskState[] = TASKS, usage: Usage = {}): Socket {
+function viewing(
+  tasks: readonly TaskState[] = TASKS,
+  usage: Usage = {},
+  clipboard: Clipboard = { writeText: async () => {} },
+): Socket {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} />);
+  render(<App startLink={start} clock={fakes.clock} newId={() => "c1"} clipboard={clipboard} />);
   const socket = () => fakes.sockets.last;
   act(() => socket().open());
   receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
@@ -344,6 +349,24 @@ test("the footer lists the task list's keys while it's selected", () => {
   expect(footer()).toContain("f Why");
   expect(footer()).toContain("L Lanes");
   expect(footer()).toContain("esc Leave");
+});
+
+test("y in the why modal copies the task's reason and details, a toast saying so", async () => {
+  const written: string[] = [];
+  viewing(TASKS, {}, { writeText: async (text) => void written.push(text) });
+  press("l");
+  press("Enter");
+  press("j");
+  press("j");
+  press("f");
+
+  await act(async () => {
+    fireEvent.keyDown(document.body, { key: "y" });
+  });
+  expect(written).toEqual(["Unit tests failed\n\npytest said no"]);
+  const toasts = screen.getByRole("region", { name: "Notifications" });
+  expect(toasts.textContent).toContain("Copied 3 lines");
+  expect(screen.getByRole("dialog", { name: "Why task 40 failed" })).toBeTruthy();
 });
 
 test("f on a failed task opens a modal naming it, with its full reason; esc closes it", () => {

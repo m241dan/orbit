@@ -39,7 +39,7 @@ export const WAITING_TO_MERGE = "waiting to merge";
 /** A wait for a coder, in words, where nothing more is known about it. */
 export const CODER_WAIT = "waiting for a coder";
 /** The hint of the modal saying why a task ended. */
-export const REASON_HINT = "j/k scroll · esc close";
+export const REASON_HINT = "j/k scroll · y copy · esc close";
 
 const WORK_LANE = "work";
 const DEFAULT_ROLE = "coder";

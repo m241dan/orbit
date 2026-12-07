@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { viewSession } from "./support/journey";
 
-test("l and j reach the agents pane, enter, j and c cancel the second agent, which goes on AgentExited", async ({
+test("l, j and j reach the agents pane, enter, j and c cancel the second agent, which goes on AgentExited", async ({
   page,
 }) => {
   const plane = await viewSession(page);
@@ -18,6 +18,7 @@ test("l and j reach the agents pane, enter, j and c cancel the second agent, whi
   await expect(rows.nth(1)).toContainText("agent-2 reviewer · task 8 · working");
 
   await page.keyboard.press("l");
+  await page.keyboard.press("j");
   await page.keyboard.press("j");
   await expect(agents).toHaveClass(/selected/);
   await page.keyboard.press("Enter");

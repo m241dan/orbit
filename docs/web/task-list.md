@@ -17,7 +17,7 @@ covers:
 The web app shows the task list of the session it views in a sidebar on the right of the
 conversation, its detail pane and the prompt, as the TUI lays them out (see
 [The task list follows the running task](../tui/task-list.md)). Under it are the sidebar's
-[panels](panels.md); its agents pane comes later.
+[panels](panels.md), the verification steps first, and its [agents pane](agents-pane.md).
 
 ## Rows
 
@@ -83,8 +83,9 @@ follows again, with all the lanes shown (`web/src/state/taskList.ts`).
 
 - `f` on a task that failed, gave up or stopped opens a modal titled by its id, `Why task 40
   failed` (`stopped` for a cancelled task), with its reason, a blank line and its details in full.
-  It shows the task as it was when opened; `j`/`k` scroll it, and `esc` or its `Close` button
-  closes it. While it shows, only its keys are bound.
+  It shows the task as it was when opened; `j`/`k` scroll it, `y` copies its reason and details
+  to the clipboard, as the TUI's does, a toast saying `Copied 3 lines` or why it couldn't, and
+  `esc` or its `Close` button closes it. While it shows, only its keys are bound.
 - `L` narrows the list to each lane its tasks run in, in the order the catalog lists the roles,
   then shows them all again, the title naming the lane: `Task list · review`, or
   `Task list · held · review`.

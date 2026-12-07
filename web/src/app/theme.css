@@ -929,6 +929,11 @@ button:focus {
   padding: 0 1rem;
 }
 
+/* The verification steps, a window, outlined in the accent colour while selected. */
+.panel.verification.selected {
+  border-color: var(--accent);
+}
+
 .panel h2 {
   font-size: 1rem;
   margin-bottom: 0.25rem;

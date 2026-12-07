@@ -79,6 +79,55 @@ test("with no picker open, the detail pane's keys come first and the app's last"
   ]);
 });
 
+const ACTIVE_TASKS: AppState = {
+  ...VIEWING,
+  selected: "tasks",
+  taskList: { ...VIEWING.taskList, focus: "active" },
+};
+
+const ACTIVE_CONVERSATION: AppState = {
+  ...VIEWING,
+  selected: "conversation",
+  browsing: { ...VIEWING.browsing, focus: "active" },
+};
+
+test.each<[string, AppState, string[]]>([
+  ["the task list", ACTIVE_TASKS, ["alt+t"]],
+  [
+    "the agents pane",
+    { ...VIEWING, selected: "agents", agentsPane: { ...VIEWING.agentsPane, focus: "active" } },
+    ["alt+t"],
+  ],
+  ["the conversation", ACTIVE_CONVERSATION, ["alt+t", "t"]],
+])(
+  "with %s active, as the TUI's, only alt+t of the tabs' keys, t in the conversation, is bound, and neither u nor h/j/k/l",
+  (_, state, tabs) => {
+    expect(keysIn(state)).toEqual([
+      ["detail"],
+      ["browsing"],
+      ["tasks"],
+      ["agents"],
+      ["prompt"],
+      tabs,
+      ["run"],
+      ["triggers"],
+      ["settings"],
+      ["reports"],
+      APP,
+    ]);
+  },
+);
+
+test("with the detail pane active, as the TUI's, only alt+t of the tabs' keys is bound", () => {
+  const state: AppState = {
+    ...VIEWING,
+    selected: "detail",
+    detail: { kind: "open", focus: "active", note: null },
+  };
+  expect(keysIn(state)[5]).toEqual(["alt+t"]);
+  expect(keysIn(state)).toHaveLength(11);
+});
+
 test("with the session picker open, only its keys and the app's are bound", () => {
   expect(keysIn(PICKING_SESSIONS)).toEqual([["sessions"], APP]);
 });

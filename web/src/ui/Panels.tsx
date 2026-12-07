@@ -32,14 +32,19 @@ const USAGE_TICK_MS = 60_000;
  * The verification panel: the steps of `verification` with their icons, under its title if it
  * has one, a running step spinning with how long it has run by `clock`, read each second while
  * it runs, then the last lines of a failed set's output; while there's none of that, the note
- * that no steps are configured. A long output scrolls within the panel.
+ * that no steps are configured. A long output scrolls within the panel. It's a window, outlined
+ * while it's `selected`, and a click on it selects it, as `onSelect` hears.
  */
 export function VerificationPanel({
   verification,
   clock,
+  selected,
+  onSelect,
 }: {
   readonly verification: Verification;
   readonly clock: Clock;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
 }) {
   useTicking(clock, verification.running !== null, TICK_MS);
   const lines = listStepLines(verification, clock.now());
@@ -47,7 +52,11 @@ export function VerificationPanel({
   const { title } = verification;
   const empty = title === "" && lines.length === 0 && output.length === 0;
   return (
-    <Panel title={VERIFICATION_TITLE} className="verification">
+    <Panel
+      title={VERIFICATION_TITLE}
+      className={`verification${selected ? " selected" : ""}`}
+      onClick={onSelect}
+    >
       {empty ? <p className="panel-note">{NO_STEPS_NOTE}</p> : null}
       {title === "" ? null : <p className="panel-heading">{title}</p>}
       <StepLines lines={lines} />
@@ -178,19 +187,25 @@ export function MergeHoldsPanel({ lines }: { readonly lines: readonly string[] }
   );
 }
 
-/** A panel of the sidebar titled `title`, of the class `className` too, holding `children`. */
+/**
+ * A panel of the sidebar titled `title`, of the class `className` too, holding `children`, a click
+ * on it told to `onClick`, if any.
+ */
 function Panel({
   title,
   className,
   children,
+  onClick,
 }: {
   readonly title: string;
   readonly className: string;
   readonly children: ReactNode;
+  readonly onClick?: () => void;
 }) {
   const id = useId();
   return (
-    <section className={`panel ${className}`} aria-labelledby={id}>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
+    <section className={`panel ${className}`} aria-labelledby={id} onClick={onClick}>
       <h2 id={id}>{title}</h2>
       <div className="panel-body">{children}</div>
     </section>

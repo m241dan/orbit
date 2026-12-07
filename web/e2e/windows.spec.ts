@@ -52,3 +52,24 @@ test("alt+w and ctrl+p reopen the pickers, and ctrl+w and ctrl+t are left to the
   ]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("from the prompt l selects the verification steps, j the agents pane, and k goes back", async ({
+  page,
+}) => {
+  await viewSession(page);
+  const prompt = page.locator("section.prompt");
+  const steps = page.getByRole("region", { name: "Verification steps" });
+  const agents = page.getByRole("region", { name: "Agents" });
+
+  await page.keyboard.press("j");
+  await expect(prompt).toHaveClass(/selected/);
+  await page.keyboard.press("l");
+  await expect(steps).toHaveClass(/selected/);
+  await expect(prompt).not.toHaveClass(/selected/);
+  await page.keyboard.press("j");
+  await expect(agents).toHaveClass(/selected/);
+  await expect(steps).not.toHaveClass(/selected/);
+  await page.keyboard.press("k");
+  await expect(steps).toHaveClass(/selected/);
+  await expect(agents).not.toHaveClass(/selected/);
+});

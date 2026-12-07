@@ -1,6 +1,13 @@
 /** Which controllers' keys are live, and which comes first when two bind the same key. */
 
-import { type AppEvent, type AppState, type Cover, findCover, isPicking } from "../state/app";
+import {
+  type AppEvent,
+  type AppState,
+  type Cover,
+  findActiveWindow,
+  findCover,
+  isPicking,
+} from "../state/app";
 import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
 import { findShownSessions, type SessionsShown } from "./sessions";
@@ -64,9 +71,10 @@ export function listKeyLayers(
 
 /**
  * The page's keys in `state`, no picker open, told to `dispatch`: viewing a session, the detail
- * pane's, the conversation's, the task list's, the agents pane's and the prompt's; on a workspace, the tabs';
- * viewing a session, the breakdown's and moving between windows; then running and stopping and
- * firing triggers; and viewing a session, the settings pickers' and opening the reports.
+ * pane's, the conversation's, the task list's, the agents pane's and the prompt's; on a workspace, the tabs',
+ * those the window active leaves; viewing a session with no window active, the breakdown's and
+ * moving between windows; then running and stopping and firing triggers; and viewing a session,
+ * the settings pickers' and opening the reports.
  */
 function listPageLayers(
   state: AppState,
@@ -74,6 +82,7 @@ function listPageLayers(
   controllers: KeyControllers,
 ): Layers {
   const viewing = state.place.session !== null;
+  const active = findActiveWindow(state);
   return [
     ...(viewing
       ? [
@@ -84,8 +93,10 @@ function listPageLayers(
           controllers.prompt.keys(state),
         ]
       : []),
-    ...(state.place.workspace !== null ? [bindTabKeys(dispatch)] : []),
-    ...(viewing ? [controllers.spending.keys(state), bindWindowKeys(state, dispatch)] : []),
+    ...(state.place.workspace !== null ? [bindTabKeys(dispatch, active)] : []),
+    ...(viewing && active === null
+      ? [controllers.spending.keys(state), bindWindowKeys(state, dispatch)]
+      : []),
     controllers.run.keys(state),
     controllers.triggers.keys(state),
     ...(viewing ? [controllers.settings.keys(state), controllers.reports.keys(state)] : []),

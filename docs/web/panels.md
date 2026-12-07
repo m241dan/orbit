@@ -20,8 +20,10 @@ TUI's order: the verification steps, the usage limits, the review status, then t
 with the [agents pane](agents-pane.md) between the usage limits and the review status.
 Each follows the
 session's events and starts afresh from each `Snapshot`; `ctrl+b` hides them with the sidebar.
-They aren't windows: `h`/`j`/`k`/`l` don't move to them and a click doesn't select them, as the
-TUI's side panels can't be focused. The rules are `web/src/view/panels.ts`, ported from
+The verification steps are a window, as the TUI's are, between the task list and the agents pane:
+`h`/`j`/`k`/`l` reach them and a click selects them, outlining them in the accent colour, though
+they have no keys of their own (see [Moving between windows](keys.md#moving-between-windows)). The
+other panels aren't windows: `h`/`j`/`k`/`l` don't move to them and a click doesn't select them. The rules are `web/src/view/panels.ts`, ported from
 `orbit.tui.view.panels`, and the panels `web/src/ui/Panels.tsx`.
 
 ## Verification steps

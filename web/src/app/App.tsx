@@ -164,7 +164,7 @@ export function App({
   const [browsing] = useState(() => new ConversationBrowsing({ desk, dispatch }));
   const [detail] = useState(() => new DetailPaneControl({ dispatch, clipboard, clock }));
   const [prompt] = useState(() => new PromptControl({ desk, dispatch }));
-  const [tasks] = useState(() => new TaskListControl({ desk, dispatch }));
+  const [tasks] = useState(() => new TaskListControl({ desk, dispatch, clipboard }));
   const [agents] = useState(() => new AgentsControl({ desk, dispatch }));
   const [editor] = useState(() => new TaskEditing({ desk, dispatch }));
   const [run] = useState(() => new RunControl({ desk, dispatch }));
@@ -833,7 +833,7 @@ function Window({
         <PromptBox state={state} prompt={prompt} settings={settings} readOnly={readOnly} />
       </div>
       {state.sidebar === "shown" ? (
-        <Sidebar state={state} clock={clock} controllers={controllers} />
+        <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
       ) : null}
     </div>
   );
@@ -841,16 +841,19 @@ function Window({
 
 /**
  * The sidebar on the right, holding the toolbar running, stopping, firing triggers and opening the
- * reports through `controllers`, the task list of the session viewed in `state`, then its panels, a running step timed by `clock`.
+ * reports through `controllers`, the task list of the session viewed in `state`, then its panels, a running step timed by `clock`,
+ * a click on the verification steps told to `dispatch`.
  */
 function Sidebar({
   state,
   clock,
   controllers,
+  dispatch,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
   readonly controllers: Controllers;
+  readonly dispatch: Dispatch;
 }) {
   const { run, tasks, triggers, reports } = controllers;
   return (
@@ -876,14 +879,14 @@ function Sidebar({
         </button>
       </Toolbar>
       <TaskListBox state={state} tasks={tasks} />
-      <PanelsBox state={state} clock={clock} controllers={controllers} />
+      <PanelsBox state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
     </aside>
   );
 }
 
 /**
  * The panels of the session viewed in `state`, in the TUI's order: its verification steps, a
- * running one timed by `clock`, the usage limits, whose button opens the breakdown by role through
+ * running one timed by `clock`, outlined while selected and selected by a click told to `dispatch`, the usage limits, whose button opens the breakdown by role through
  * `controllers`, the agents running, moved through and cancelled through them, whether its review
  * is paused, and the holds on its merges with the work waiting for them.
  */
@@ -891,19 +894,30 @@ function PanelsBox({
   state,
   clock,
   controllers,
+  dispatch,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
   readonly controllers: Pick<Controllers, "spending" | "agents">;
+  readonly dispatch: Dispatch;
 }) {
   const { mergeHolds, waitingToMerge } = state;
   const holds = useMemo(
     () => listMergeHoldLines(mergeHolds, waitingToMerge),
     [mergeHolds, waitingToMerge],
   );
+  const selectSteps = useCallback(
+    () => dispatch({ kind: "windowSelected", window: "steps" }),
+    [dispatch],
+  );
   return (
     <>
-      <VerificationPanel verification={state.conversation.verification} clock={clock} />
+      <VerificationPanel
+        verification={state.conversation.verification}
+        clock={clock}
+        selected={state.selected === "steps"}
+        onSelect={selectSteps}
+      />
       <UsagePanel
         reports={state.usage}
         agents={listWorkspaceAgents(state)}

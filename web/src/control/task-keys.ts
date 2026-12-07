@@ -4,33 +4,39 @@
  * accepting and removing tasks, and the modal saying why a task ended.
  */
 
-import type { AcceptTask, RemoveTask } from "../protocol";
+import type { Clipboard } from "../link/clipboard";
+import type { AcceptTask, RemoveTask, TaskState } from "../protocol";
 import { type AppEvent, type AppState, decideAccept, listShownTasks } from "../state/app";
 import { NEW_TASK_ROW } from "../state/taskList";
+import { copiedNote, copyFailedNote } from "../view/detail";
+import { describeReason } from "../view/tasks";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 import { bindMoves } from "./moves";
 import { HeldScroller } from "./scroller";
 
-/** What the task list reaches: the desk to send through, and the app's state. */
+/** What the task list reaches: the desk to send through, the app's state, and the clipboard. */
 export interface TaskListDeps {
   readonly desk: Pick<CommandDesk, "send">;
   readonly dispatch: (event: AppEvent) => void;
+  readonly clipboard: Clipboard;
 }
 
 /**
  * The task list through `deps`: its keys, its rows clicked, double-clicked and their menus, its
  * scrolling, and the "why it ended" modal's keys, scrolling the modal through the scroller it's
- * attached to. A refusal of what it sends shows under the list.
+ * attached to, and copying why the task ended. A refusal of what it sends shows under the list.
  */
 export class TaskListControl {
   readonly #dispatch: (event: AppEvent) => void;
   readonly #desk: Pick<CommandDesk, "send">;
+  readonly #clipboard: Clipboard;
   readonly #scroller = new HeldScroller();
 
   constructor(deps: TaskListDeps) {
     this.#dispatch = deps.dispatch;
     this.#desk = deps.desk;
+    this.#clipboard = deps.clipboard;
   }
 
   /** Scroll the why modal through `scroller` from now on; none for `null`, once it's gone. */
@@ -86,7 +92,7 @@ export class TaskListControl {
    */
   keys(state: AppState): Binding[] {
     if (state.why !== null) {
-      return this.#whyKeys();
+      return this.#whyKeys(state.why);
     }
     if (state.selected !== "tasks") {
       return [];
@@ -123,12 +129,34 @@ export class TaskListControl {
     ];
   }
 
-  /** The why modal's keys: `j`/`k` and the arrows scroll it, and `esc` closes it. */
-  #whyKeys(): Binding[] {
+  /**
+   * The keys of the why modal, showing `why`: `j`/`k` and the arrows scroll it, `y` copies why its
+   * task ended, as the TUI's `ReasonScreen` does, and `esc` closes it.
+   */
+  #whyKeys(why: TaskState): Binding[] {
     return [
       { key: "esc", run: () => this.#dispatch({ kind: "whyClosed" }), description: "Close" },
+      { key: "y", run: () => this.#copyWhy(why) },
       ...bindMoves(this.#scroller.scroll),
     ];
+  }
+
+  /** Copy why `why`'s task ended to the clipboard, a toast saying that it did, or why it couldn't. */
+  #copyWhy(why: TaskState): void {
+    const text = describeReason(why);
+    const dispatch = this.#dispatch;
+    this.#clipboard.writeText(text).then(
+      () =>
+        dispatch({
+          kind: "toastShown",
+          toast: { message: copiedNote(text), severity: "information" },
+        }),
+      (error: unknown) =>
+        dispatch({
+          kind: "toastShown",
+          toast: { message: copyFailedNote(error), severity: "warning" },
+        }),
+    );
   }
 }
 

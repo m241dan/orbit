@@ -35,6 +35,7 @@ import {
   findBatch,
   findBatchedWorkspaces,
   putBatch,
+  type Toast,
   wordBatchFinish,
 } from "../view/batches";
 import type { ChosenFile } from "../view/batchStart";
@@ -573,6 +574,8 @@ export type AppEvent =
   | { readonly kind: "batchAttached"; readonly attach: Attach }
   /** The toast `id` went, clicked or its time up. */
   | { readonly kind: "toastDismissed"; readonly id: number }
+  /** The app has `toast` to show, such as that it copied why a task ended. */
+  | { readonly kind: "toastShown"; readonly toast: Toast }
   /** The app sent `attach`. */
   | { readonly kind: "attachSent"; readonly attach: Attach }
   /** The app sent a `NewSession` to start a session on the workspace `workspace`. */
@@ -1097,6 +1100,23 @@ export function canOpenReports(state: AppState): boolean {
 /** The key of the conversation's tab shown in `state`, `null` for All. */
 export function findShownKey(state: AppState): string | null {
   return findShownTab(listTabs(state), state.tabs.active).key;
+}
+
+/** Whether each window that can be activated is active in a state. */
+const IS_ACTIVE: Readonly<Partial<Record<WindowName, (state: AppState) => boolean>>> = {
+  conversation: (state) => state.browsing.focus === "active",
+  detail: (state) => state.detail.kind === "open" && state.detail.focus === "active",
+  tasks: (state) => state.taskList.focus === "active",
+  agents: (state) => state.agentsPane.focus === "active",
+};
+
+/**
+ * The window selected in `state`, if it's active, so its own keys take over from the app's
+ * moving between windows and tabs, as the TUI's focused window does; none while it isn't.
+ */
+export function findActiveWindow(state: AppState): WindowName | null {
+  const isActive = IS_ACTIVE[state.selected];
+  return isActive?.(state) === true ? state.selected : null;
 }
 
 /** Whether the tab shown in `state` is a conversational role's, where `u` opens the breakdown. */
@@ -2276,6 +2296,7 @@ const HANDLERS: Handlers = {
   batchStartNoted: (state, { note }) => changeBatchStart(state, (start) => noteStart(start, note)),
   batchStartClosed: (state) => changeBatchStart(state, () => START_CLOSED),
   toastDismissed: (state, { id }) => ({ ...state, toasts: dismissToast(state.toasts, id) }),
+  toastShown: (state, { toast }) => ({ ...state, toasts: addToast(state.toasts, toast) }),
   explorerOpened: openExplorer,
   explorerAsked: (state, { path }) =>
     changeExplorer(state, (explorer) => askListing(explorer, path)),
