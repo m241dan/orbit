@@ -33,7 +33,7 @@ the field; `esc` goes back to the list.
 
 A listing that's refused, such as `Permission denied: <path>`, or an add that's refused, shows why
 under the listing, which stays as it was. The explorer shows only the listing it last asked for,
-ignoring late answers to earlier requests. A directory holding more than 2,000 directories lists
+ignoring late answers to earlier requests, refusals included, which show nowhere. A directory holding more than 2,000 directories lists
 2,000, with a last line saying how many more there are, to be typed in the field instead.
 
 ## The field

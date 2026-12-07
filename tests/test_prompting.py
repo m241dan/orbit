@@ -125,13 +125,13 @@ async def test_an_accepted_prompt_keeps_a_draft_edited_since_sending() -> None:
     assert shell.prompt.text == "hi more"
 
 
-async def test_a_refusal_of_an_earlier_prompt_leaves_the_planner_busy() -> None:
+async def test_a_superseded_prompts_late_refusal_is_left_out_and_the_planner_stays_busy() -> None:
     shell = Shell()
     await shell.submit("hi")
     await shell.feed(BusyChanged(busy=False, lane="planner"))
     await shell.submit("again")
     await shell.refuse("unknown", "Late.", index=0)
-    assert shell.entries()[-1] == ("Late.", "error")
+    assert ("Late.", "error") not in shell.entries()
     assert shell.marks.title == BUSY
 
 

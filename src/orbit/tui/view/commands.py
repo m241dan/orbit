@@ -18,7 +18,7 @@ from orbit.protocol import (
     Welcome,
 )
 from orbit.tui.view.events import AnswerEvent
-from orbit.tui.view.outcomes import Awaited, Outcomes, awaiting, settled
+from orbit.tui.view.outcomes import SUPERSEDED, Awaited, Outcomes, awaiting, settled
 
 Send = Callable[[CommandEnvelope], Awaitable[None]]
 """Sends a command to the open session."""
@@ -28,7 +28,8 @@ Shown = CommandRefused | MessageSent
 
 class CommandDesk:
     """Sends commands with ``send`` under fresh ids, doing what awaits each once it's accepted
-    or refused, unless a newer one superseded it; ``report`` takes an event standing in for the
+    or refused, unless a newer one superseded it, whose late outcome it leaves out, refusal and
+    all; ``report`` takes an event standing in for the
     backend's when a command isn't sent, and ``show`` an answer the conversation shows."""
 
     def __init__(
@@ -110,10 +111,12 @@ class CommandDesk:
     def _settle(self, command_id: str, refusal: CommandRefused | None = None) -> bool:
         """Do what awaits ``command_id`` being accepted, or refused as ``refusal`` says, if
         anything does; whether something took why it was refused, to show where the user
-        looks."""
+        looks, or the command was superseded, so nothing shows it."""
         self._outcomes, awaited = settled(self._outcomes, command_id)
         if awaited is None:
             return False
+        if awaited == SUPERSEDED:
+            return True
         if refusal is None:
             awaited.accepted()
             return False

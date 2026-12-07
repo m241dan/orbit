@@ -15,6 +15,7 @@ from orbit.protocol import (
     Event,
     Hello,
     History,
+    ListDirectory,
     MessageSent,
     NotConnected,
     RunTasks,
@@ -219,6 +220,55 @@ async def test_a_newer_superseding_request_drops_what_awaited_the_older() -> Non
     desk.desk.answer(CommandRefused(command_id=older, code=INVALID, message="no"))
     desk.desk.answer(CommandAccepted(command_id=desk.last_id))
     assert desk.log == ["newer accepted"]
+
+
+async def superseded_listing(desk: Desk, reasons: list[str], codes: list[str]) -> str:
+    """The id of a listing ``desk`` sent and then superseded with another, each logging how
+    it went and telling ``reasons`` and ``codes`` why it was refused."""
+
+    def listing(text: str) -> Awaited:
+        noted = desk.noted(text)
+        return replace(noted, why=reasons.append, code=codes.append, supersedes=True)
+
+    await desk.desk.send(ListDirectory(path="/srv/projects/app"), listing("older"))
+    older = desk.last_id
+    await desk.desk.send(ListDirectory(path="/srv"), listing("newer"))
+    return older
+
+
+async def test_a_superseded_commands_late_refusal_is_left_out() -> None:
+    desk = Desk()
+    reasons: list[str] = []
+    codes: list[str] = []
+    older = await superseded_listing(desk, reasons, codes)
+    desk.desk.answer(CommandRefused(command_id=older, code=INVALID, message="Permission denied"))
+    assert (desk.shown, desk.log, reasons, codes) == ([], [], [], [])
+
+
+async def test_a_superseded_commands_late_acceptance_is_left_out() -> None:
+    desk = Desk()
+    older = await superseded_listing(desk, [], [])
+    desk.desk.answer(CommandAccepted(command_id=older))
+    assert (desk.shown, desk.log) == ([], [])
+
+
+async def test_the_superseding_commands_refusal_still_tells_why() -> None:
+    desk = Desk()
+    reasons: list[str] = []
+    codes: list[str] = []
+    older = await superseded_listing(desk, reasons, codes)
+    desk.desk.answer(CommandRefused(command_id=older, code=INVALID, message="old"))
+    desk.desk.answer(CommandRefused(command_id=desk.last_id, code=INVALID, message="no"))
+    assert (desk.log, reasons, codes, desk.shown) == (["newer refused"], ["no"], [INVALID], [])
+
+
+async def test_a_superseded_commands_outcome_is_left_out_only_once() -> None:
+    desk = Desk()
+    older = await superseded_listing(desk, [], [])
+    desk.desk.answer(CommandAccepted(command_id=older))
+    refusal = CommandRefused(command_id=older, code=INVALID, message="again")
+    desk.desk.answer(refusal)
+    assert desk.shown == [refusal]
 
 
 async def test_an_outcome_of_an_unknown_command_does_nothing() -> None:
