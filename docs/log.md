@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- [The web app's pickers](web/pickers.md#renaming-and-deleting): the session picker's state holds what it shows over its list in one union, `box` (`SessionsBox` in `web/src/state/app.ts`: `list`, `naming` with its text, `renaming` with the session and its text, or `deleting` with the session and its name), in place of `naming` and `asking`, which could disagree. `findSessionsBox` is gone: the controller, `SessionPicker` (now given `box`) and `Sessions` read `box.kind`. Behaviour is unchanged.
 - [The web app's pickers](web/pickers.md#renaming-and-deleting): the session picker's name box button, `Start` while naming a new session, says `Save` while renaming one and saves the rename with `RenameSession`, as `enter` does, instead of starting a new session. `enter` and the button both go through `SessionPicking.submit` in `web/src/control/sessions.ts`, and the label comes from `labelNameBox` in `web/src/view/sessions.ts`.
 
 ## 2026-12-06

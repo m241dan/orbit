@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import type { SessionsBox } from "../state/app";
 import {
   DELETE_LABEL,
   NAME_LABEL,
@@ -35,15 +36,20 @@ export interface SessionPickerActions {
   readonly onSubmit: (text: string) => void;
 }
 
+/** The text typed in the name box `box` shows, naming or renaming a session; none while it's hidden. */
+function findNameText(box: SessionsBox): string | null {
+  return box.kind === "naming" || box.kind === "renaming" ? box.text : null;
+}
+
 /**
  * Where `note` shows: under the list, or in place of the hint while the name box shows, as it
- * does while `naming` isn't null.
+ * does while `text` isn't null.
  */
 function placeNote(
   note: string | null,
-  naming: string | null,
+  text: string | null,
 ): { readonly list: string | null; readonly box: string | null } {
-  return naming === null ? { list: note, box: null } : { list: null, box: note };
+  return text === null ? { list: note, box: null } : { list: null, box: note };
 }
 
 /** The picker's `hint`, or `note` in its place while there is one. */
@@ -136,8 +142,8 @@ function NameBox({
 
 /**
  * The session picker, a modal listing `rows`, the row `highlighted`,
- * `note` under the list and `hint` under that; while `naming` isn't null, the name box shows
- * it, focused, its button saying `submitLabel`, and `note` shows in place of `hint`. A click on a row picks it, calling
+ * `note` under the list and `hint` under that; while `box` is the name box, naming or renaming a
+ * session, the name box shows its text, focused, its button saying `submitLabel`, and `note` shows in place of `hint`. A click on a row picks it, calling
  * `actions.onPick` with its index, and focus moving to a row calls `onHighlight` with its index;
  * while a row has focus, focus follows the highlight as keys move it, so `enter` and `space` pick
  * the same row; a saved session's buttons call `onRename` and `onRemove` with its index, each
@@ -149,7 +155,7 @@ export function SessionPicker({
   highlighted,
   note,
   hint,
-  naming,
+  box,
   submitLabel,
   actions,
 }: {
@@ -157,14 +163,15 @@ export function SessionPicker({
   readonly highlighted: number;
   readonly note: string | null;
   readonly hint: string;
-  readonly naming: string | null;
+  readonly box: SessionsBox;
   readonly submitLabel: string;
   readonly actions: SessionPickerActions;
 }) {
   const titleId = useId();
   const list = useFocusFollowingHighlight(highlighted);
   const { onPick, onHighlight, onName, onSubmit } = actions;
-  const notes = placeNote(note, naming);
+  const text = findNameText(box);
+  const notes = placeNote(note, text);
   return (
     <div className="backdrop">
       <div className="modal picker" role="dialog" aria-modal="true" aria-labelledby={titleId}>
@@ -193,8 +200,8 @@ export function SessionPicker({
             {notes.list}
           </p>
         )}
-        {naming === null ? null : (
-          <NameBox text={naming} label={submitLabel} onName={onName} onSubmit={onSubmit} />
+        {text === null ? null : (
+          <NameBox text={text} label={submitLabel} onName={onName} onSubmit={onSubmit} />
         )}
         <Hint hint={hint} note={notes.box} />
       </div>

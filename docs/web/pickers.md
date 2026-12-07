@@ -173,12 +173,13 @@ it's on, the session it views and the `Attach` or `NewSession` it awaits, is a `
 `web/src/state/place.ts`, ported from `orbit.tui.view.place`'s rules for a connected frontend:
 pure functions of the `Catalog` and each `Snapshot`. Both pickers' state, each open with its
 highlight and note or closed, and the session picker's workspace, whether it opened at startup,
-the name typed and what it asks of a saved session (`asking`: nothing, its new name, or whether
-to delete it), is part of the app's reducer in `web/src/state/app.ts`, whose
+and what it shows over its list (`box`, one union: just the list, the name box naming a new
+session or renaming a saved one with the name typed, or the confirmation asking whether to
+delete one), is part of the app's reducer in `web/src/state/app.ts`, whose
 `listSessionRows` derives the session picker's rows once, for the reducer keeping the highlight on
 its session and the controller picking the highlighted row, so both index the same order;
 the session picker's controller, `SessionPicking` in `web/src/control/sessions.ts`, as
-`orbit.tui.view.session_picker`, derives what the session picker shows, highlights a row clicked or focused, takes what's typed in the name box, sends a pick's or a new
+`orbit.tui.view.session_picker`, highlights a row clicked or focused, takes what's typed in the name box, sends a pick's or a new
 session's commands until one fails to send, renames and deletes saved sessions, refusing locally
 what the backend would refuse, and binds the picker's keys, the delete confirmation's while it
 asks; the workspace picker's

@@ -257,6 +257,7 @@ test("the hint names the name box's keys, or the list's, esc going back at start
   expect(sessionsHint(false, "list")).toBe(
     "j/k move · enter open · r rename · x delete · esc close",
   );
+  expect(sessionsHint(false, "deleting")).toBe(sessionsHint(false, "list"));
 });
 
 test("the name box's button saves while renaming, else starts", () => {

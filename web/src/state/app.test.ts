@@ -301,8 +301,7 @@ test("opening a workspace's session picker closes the workspace picker, at start
     startup: true,
     highlighted: 0,
     note: null,
-    naming: null,
-    asking: { kind: "nothing" },
+    box: { kind: "list" },
   });
 });
 
@@ -374,10 +373,10 @@ test("the session picker's events change nothing while it's closed", () => {
 test("naming a session shows the name typed, and going back leaves the name box", () => {
   const typed = after(...OPENED_W2, { kind: "namingStarted" }, { kind: "nameTyped", text: "auth" });
 
-  expect(typed.sessions).toMatchObject({ naming: "auth" });
+  expect(typed.sessions).toMatchObject({ box: { kind: "naming", text: "auth" } });
   expect(reduce(typed, { kind: "sessionsBack" }).sessions).toMatchObject({
     kind: "open",
-    naming: null,
+    box: { kind: "list" },
   });
 });
 
@@ -389,14 +388,33 @@ test("renaming a session shows the name box from its name, clearing the note, an
   );
 
   expect(renaming.sessions).toMatchObject({
-    naming: "drafts",
     note: null,
-    asking: { kind: "renaming", session: "s2" },
+    box: { kind: "renaming", session: "s2", text: "drafts" },
   });
   expect(reduce(renaming, { kind: "sessionsBack" }).sessions).toMatchObject({
-    naming: null,
-    asking: { kind: "nothing" },
+    box: { kind: "list" },
   });
+});
+
+test("typing while renaming changes the new name, keeping the session renamed", () => {
+  const typed = after(
+    ...OPENED_W2,
+    { kind: "renameStarted", session: "s2", name: "drafts" },
+    { kind: "nameTyped", text: "notes" },
+  );
+
+  expect(typed.sessions).toMatchObject({
+    box: { kind: "renaming", session: "s2", text: "notes" },
+  });
+});
+
+test.each<[string, AppEvent[]]>([
+  ["the list", []],
+  ["the delete confirmation", [{ kind: "deleteAsked", session: "s2", name: "drafts" }]],
+])("typing over %s, with no name box, changes nothing", (_case, events) => {
+  const shown = after(...OPENED_W2, ...events);
+
+  expect(reduce(shown, { kind: "nameTyped", text: "x" })).toBe(shown);
 });
 
 test("deleting a session asks first, clearing the note, until it's answered", () => {
@@ -408,11 +426,21 @@ test("deleting a session asks first, clearing the note, until it's answered", ()
 
   expect(asking.sessions).toMatchObject({
     note: null,
-    asking: { kind: "deleting", session: "s2", name: "drafts" },
+    box: { kind: "deleting", session: "s2", name: "drafts" },
   });
   expect(reduce(asking, { kind: "deleteAnswered" }).sessions).toMatchObject({
-    asking: { kind: "nothing" },
+    box: { kind: "list" },
   });
+});
+
+test("a refusal while renaming leaves the name box for the list", () => {
+  const state = after(
+    ...OPENED_W2,
+    { kind: "renameStarted", session: "s2", name: "drafts" },
+    { kind: "pickRefused", workspace: "w2", startup: true, why: "busy" },
+  );
+
+  expect(state.sessions).toMatchObject({ note: "busy", box: { kind: "list" } });
 });
 
 test("a rename or delete refused shows under the list of the session picker it was sent from", () => {
@@ -528,7 +556,7 @@ test("a refusal while the session picker is open there keeps its highlight", () 
     { kind: "pickRefused", workspace: "w2", startup: true, why: "busy" },
   );
 
-  expect(state.sessions).toMatchObject({ highlighted: 1, note: "busy", naming: null });
+  expect(state.sessions).toMatchObject({ highlighted: 1, note: "busy", box: { kind: "list" } });
 });
 
 test("the snapshot answering the Attach sent closes the session picker", () => {

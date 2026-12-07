@@ -453,11 +453,14 @@ export function startingCommands(name: string | null, viewing: Viewing): (Attach
   return [{ type: "attach", workspace: viewing.workspace, session: viewing.attached }, start];
 }
 
-/** What the session picker shows: its list, or its name box naming a new session or renaming one. */
-export type SessionsBox = "list" | "naming" | "renaming";
+/**
+ * What the session picker shows over its list: nothing, its name box naming a new session or
+ * renaming one, or the confirmation asking before a delete.
+ */
+export type SessionsBoxKind = "list" | "naming" | "renaming" | "deleting";
 
 /** The keys the picker shows in `box`: the name box's while it's shown, else the list's, as at `startup`. */
-export function sessionsHint(startup: boolean, box: SessionsBox): string {
+export function sessionsHint(startup: boolean, box: SessionsBoxKind): string {
   if (box === "naming") {
     return NAME_HINT;
   }
@@ -468,7 +471,7 @@ export function sessionsHint(startup: boolean, box: SessionsBox): string {
 }
 
 /** What the name box's button says in `box`: saving while renaming a session, else starting one. */
-export function labelNameBox(box: SessionsBox): string {
+export function labelNameBox(box: SessionsBoxKind): string {
   return box === "renaming" ? SAVE_LABEL : START_LABEL;
 }
 

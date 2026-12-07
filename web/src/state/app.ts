@@ -198,22 +198,23 @@ const CLOSED: Picker = { kind: "closed" };
 const OPENED: Picker = { kind: "open", highlighted: 0, note: null };
 
 /**
- * What the session picker asks of a saved session: nothing, the new name of the session
- * `session`, typed in the name box, or whether to delete the session `session`, called `name`.
+ * What the session picker shows over its list: nothing, the name box with `text` typed, naming
+ * a new session or renaming the session `session`, or the confirmation asking whether to delete
+ * the session `session`, called `name`.
  */
-export type SessionsAsk =
-  | { readonly kind: "nothing" }
-  | { readonly kind: "renaming"; readonly session: string }
+export type SessionsBox =
+  | { readonly kind: "list" }
+  | { readonly kind: "naming"; readonly text: string }
+  | { readonly kind: "renaming"; readonly session: string; readonly text: string }
   | { readonly kind: "deleting"; readonly session: string; readonly name: string };
 
-/** The session picker asking nothing of a saved session. */
-export const ASKING_NOTHING: SessionsAsk = { kind: "nothing" };
+/** The session picker showing just its list. */
+export const SESSIONS_LIST: SessionsBox = { kind: "list" };
 
 /**
  * The session picker: closed, or open on the workspace `workspace`, as at `startup` while the
  * app views no session yet, with the row `highlighted`, the `note` under its list, such as why
- * a pick was refused, the name typed in its name box, `naming`, while that's shown, and what
- * it's `asking` of a saved session.
+ * a pick was refused, and what it shows over its list, its `box`.
  */
 export type SessionsPicker =
   | { readonly kind: "closed" }
@@ -223,8 +224,7 @@ export type SessionsPicker =
       readonly startup: boolean;
       readonly highlighted: number;
       readonly note: string | null;
-      readonly naming: string | null;
-      readonly asking: SessionsAsk;
+      readonly box: SessionsBox;
     };
 
 /** The session picker while it's open. */
@@ -1310,8 +1310,7 @@ function sessionsAt(workspace: string, startup: boolean, note: string | null): S
     startup,
     highlighted: 0,
     note,
-    naming: null,
-    asking: ASKING_NOTHING,
+    box: SESSIONS_LIST,
   };
 }
 
@@ -1341,28 +1340,46 @@ function sessionsBack(state: AppState): AppState {
   if (shown.kind === "closed") {
     return state;
   }
-  if (shown.naming !== null) {
-    return { ...state, sessions: { ...shown, naming: null, asking: ASKING_NOTHING } };
+  if (shown.box.kind === "naming" || shown.box.kind === "renaming") {
+    return { ...state, sessions: { ...shown, box: SESSIONS_LIST } };
   }
   return shown.startup ? openPicker(state) : { ...state, sessions: SESSIONS_CLOSED };
 }
 
-/** `state` with the name box showing `text`, if the session picker is open. */
-function nameSessions(state: AppState, text: string): AppState {
-  const shown = state.sessions;
-  return shown.kind === "open" ? { ...state, sessions: { ...shown, naming: text } } : state;
-}
-
-/**
- * `state` with the session picker, if it's open, asking `asking` of a saved session, the name
- * box showing `naming`, and the note of an earlier rename or delete cleared.
- */
-function askSessions(state: AppState, asking: SessionsAsk, naming: string | null): AppState {
+/** `state` with the name box empty, naming a new session, if the session picker is open. */
+function startNaming(state: AppState): AppState {
   const shown = state.sessions;
   if (shown.kind === "closed") {
     return state;
   }
-  return { ...state, sessions: { ...shown, asking, naming, note: null } };
+  return { ...state, sessions: { ...shown, box: { kind: "naming", text: "" } } };
+}
+
+/** `state` with the name box showing `text`, if the session picker is open with it shown. */
+function nameSessions(state: AppState, text: string): AppState {
+  const shown = state.sessions;
+  if (shown.kind === "closed") {
+    return state;
+  }
+  const box = fillName(shown.box, text);
+  return box === shown.box ? state : { ...state, sessions: { ...shown, box } };
+}
+
+/** `box` with `text` typed in it, if it's the name box; else `box` as it is. */
+function fillName(box: SessionsBox, text: string): SessionsBox {
+  return box.kind === "naming" || box.kind === "renaming" ? { ...box, text } : box;
+}
+
+/**
+ * `state` with the session picker, if it's open, showing `box` over its list, and the note of an
+ * earlier rename or delete cleared.
+ */
+function showSessionsBox(state: AppState, box: SessionsBox): AppState {
+  const shown = state.sessions;
+  if (shown.kind === "closed") {
+    return state;
+  }
+  return { ...state, sessions: { ...shown, box, note: null } };
 }
 
 /** `state` with the session picker of `workspace`, if it's open there, saying `why` under its list. */
@@ -1382,7 +1399,7 @@ function refusePick(state: AppState, workspace: string, startup: boolean, why: s
   const shown = state.sessions;
   const kept = shown.kind === "open" && shown.workspace === workspace;
   const sessions = kept
-    ? { ...shown, note: why, naming: null, asking: ASKING_NOTHING }
+    ? { ...shown, note: why, box: SESSIONS_LIST }
     : sessionsAt(workspace, startup, why);
   return { ...state, place: refusePlace(state.place), picker: CLOSED, sessions };
 }
@@ -1671,12 +1688,12 @@ const HANDLERS: Handlers = {
     ...state,
     conversation: showRefusal(state.conversation, message),
   }),
-  namingStarted: (state) => nameSessions(state, ""),
+  namingStarted: (state) => startNaming(state),
   renameStarted: (state, { session, name }) =>
-    askSessions(state, { kind: "renaming", session }, name),
+    showSessionsBox(state, { kind: "renaming", session, text: name }),
   deleteAsked: (state, { session, name }) =>
-    askSessions(state, { kind: "deleting", session, name }, null),
-  deleteAnswered: (state) => askSessions(state, ASKING_NOTHING, null),
+    showSessionsBox(state, { kind: "deleting", session, name }),
+  deleteAnswered: (state) => showSessionsBox(state, SESSIONS_LIST),
   changeRefused: (state, { workspace, why }) => refuseChange(state, workspace, why),
   nameTyped: (state, { text }) => nameSessions(state, text),
   pickRefused: (state, { workspace, startup, why }) => refusePick(state, workspace, startup, why),

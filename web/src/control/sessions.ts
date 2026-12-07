@@ -24,7 +24,6 @@ import {
   findRenameRefusal,
   pickedCommands,
   type SessionRow,
-  type SessionsBox,
   startingCommands,
 } from "../view/sessions";
 import type { Binding } from "./bindings";
@@ -43,14 +42,6 @@ export function findShownSessions(state: AppState): SessionsShown | null {
     return null;
   }
   return { picker, ...listSessionRows(state, picker) };
-}
-
-/** What the session picker `picker` shows: its name box renaming a session or naming a new one, else its list. */
-export function findSessionsBox(picker: OpenSessionsPicker): SessionsBox {
-  if (picker.asking.kind === "renaming") {
-    return "renaming";
-  }
-  return picker.naming === null ? "list" : "naming";
 }
 
 /** What the session picker reaches: the desk to send through, and the app's state to tell. */
@@ -134,7 +125,7 @@ export class SessionPicking {
    * session, else start a new session named so.
    */
   submit(shown: SessionsShown, text: string): void {
-    if (shown.picker.asking.kind === "renaming") {
+    if (shown.picker.box.kind === "renaming") {
       this.save(shown, text);
       return;
     }
@@ -164,11 +155,11 @@ export class SessionPicking {
    * to the list; an empty name keeps the old one, sending nothing.
    */
   save(shown: SessionsShown, text: string): void {
-    const asking = shown.picker.asking;
+    const box = shown.picker.box;
     this.#deps.dispatch({ kind: "sessionsBack" });
     const name = text.trim();
-    if (asking.kind === "renaming" && name) {
-      this.#change(shown, { type: "rename_session", session_id: asking.session, name });
+    if (box.kind === "renaming" && name) {
+      this.#change(shown, { type: "rename_session", session_id: box.session, name });
     }
   }
 
@@ -192,10 +183,10 @@ export class SessionPicking {
 
   /** Answer whether to delete the session the session picker `shown` asks of: delete it if `confirmed`. */
   answer(shown: SessionsShown, confirmed: boolean): void {
-    const asking = shown.picker.asking;
+    const box = shown.picker.box;
     this.#deps.dispatch({ kind: "deleteAnswered" });
-    if (confirmed && asking.kind === "deleting") {
-      this.#change(shown, { type: "delete_session", session_id: asking.session });
+    if (confirmed && box.kind === "deleting") {
+      this.#change(shown, { type: "delete_session", session_id: box.session });
     }
   }
 
@@ -216,14 +207,16 @@ export class SessionPicking {
    * box's while it's shown, else the list's.
    */
   keys(shown: SessionsShown): Binding[] {
-    const { naming, asking } = shown.picker;
-    if (asking.kind === "deleting") {
-      return this.#confirmKeys(shown);
+    const box = shown.picker.box;
+    switch (box.kind) {
+      case "deleting":
+        return this.#confirmKeys(shown);
+      case "naming":
+      case "renaming":
+        return this.#nameKeys(shown, box.text);
+      case "list":
+        return this.#listKeys(shown);
     }
-    if (naming !== null) {
-      return this.#nameKeys(shown, naming);
-    }
-    return this.#listKeys(shown);
   }
 
   /** The delete confirmation's keys in the session picker `shown`: `y` deletes, `n` and `esc` don't. */
@@ -237,12 +230,12 @@ export class SessionPicking {
   }
 
   /**
-   * The name box's keys in the session picker `shown`, showing `naming`: `enter` saves the new
+   * The name box's keys in the session picker `shown`, showing `text`: `enter` saves the new
    * name, or starts the new session, and `esc` goes back, even while typing.
    */
-  #nameKeys(shown: SessionsShown, naming: string): Binding[] {
+  #nameKeys(shown: SessionsShown, text: string): Binding[] {
     return [
-      { key: "enter", run: () => this.submit(shown, naming), whileTyping: true },
+      { key: "enter", run: () => this.submit(shown, text), whileTyping: true },
       { key: "esc", run: () => this.#deps.dispatch({ kind: "sessionsBack" }), whileTyping: true },
     ];
   }

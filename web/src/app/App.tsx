@@ -20,12 +20,7 @@ import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
-import {
-  findSessionsBox,
-  findShownSessions,
-  SessionPicking,
-  type SessionsShown,
-} from "../control/sessions";
+import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
 import { SpendingControl } from "../control/spending-keys";
 import { TaskEditing } from "../control/task-editor";
@@ -339,8 +334,7 @@ function Sessions({
   readonly sessions: SessionPicking;
 }) {
   const picker = shown.picker;
-  const asking = picker.asking;
-  const box = findSessionsBox(picker);
+  const box = picker.box;
   const actions = {
     onPick: (index: number) => sessions.click(shown, index),
     onHighlight: (index: number) => sessions.highlight(index),
@@ -355,15 +349,15 @@ function Sessions({
         rows={shown.rows.map(listedRow)}
         highlighted={picker.highlighted}
         note={picker.note}
-        hint={sessionsHint(picker.startup, box)}
-        naming={picker.naming}
-        submitLabel={labelNameBox(box)}
+        hint={sessionsHint(picker.startup, box.kind)}
+        box={box}
+        submitLabel={labelNameBox(box.kind)}
         actions={actions}
       />
-      {asking.kind === "deleting" ? (
+      {box.kind === "deleting" ? (
         <Modal
-          key={asking.session}
-          notice={confirmDelete(asking.name)}
+          key={box.session}
+          notice={confirmDelete(box.name)}
           onChoose={(choice) => sessions.answer(shown, choice === DELETE_YES)}
         />
       ) : null}

@@ -1,5 +1,6 @@
 /** The session picker's rows, their buttons, note, hint and name box. */
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { SessionsBox } from "../state/app";
 import { SessionPicker, type SessionRow } from "./SessionPicker";
 
 const ROWS: SessionRow[] = [
@@ -30,7 +31,19 @@ function makeActions() {
   };
 }
 
-function shown(naming: string | null = null, note: string | null = null, submitLabel = "Start") {
+const LIST: SessionsBox = { kind: "list" };
+
+/** The name box naming a new session, `text` typed. */
+function makeNaming(text: string): SessionsBox {
+  return { kind: "naming", text };
+}
+
+/** The name box renaming the session s1, `text` typed. */
+function makeRenaming(text: string): SessionsBox {
+  return { kind: "renaming", session: "s1", text };
+}
+
+function shown(box: SessionsBox = LIST, note: string | null = null, submitLabel = "Start") {
   const actions = makeActions();
   render(
     <SessionPicker
@@ -38,7 +51,7 @@ function shown(naming: string | null = null, note: string | null = null, submitL
       highlighted={0}
       note={note}
       hint="j/k move"
-      naming={naming}
+      box={box}
       submitLabel={submitLabel}
       actions={actions}
     />,
@@ -103,7 +116,7 @@ test("a row's rename and delete buttons call back with its index", () => {
       highlighted={0}
       note={null}
       hint=""
-      naming={null}
+      box={LIST}
       submitLabel="Start"
       actions={actions}
     />,
@@ -134,22 +147,36 @@ test("focus moving to a row highlights it", () => {
   expect(onPick).not.toHaveBeenCalled();
 });
 
-test("the note shows under the list", () => {
-  shown(null, "Can't switch");
+test.each<[string, SessionsBox]>([
+  ["the list", LIST],
+  ["the delete confirmation", { kind: "deleting", session: "s1", name: "main" }],
+])("over %s the note shows under the list, with no name box", (_case, box) => {
+  shown(box, "Can't switch");
 
   expect(screen.getByRole("alert").textContent).toBe("Can't switch");
+  expect(screen.getByRole("alert").className).toBe("note");
+  expect(screen.getByText("j/k move")).not.toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
 });
 
-test("while the name box shows, the note shows in place of the hint", () => {
-  shown("old", "Can't rename");
+test.each<[string, string, SessionsBox]>([
+  ["naming a new session", "new", makeNaming("new")],
+  ["renaming a session", "old", makeRenaming("old")],
+])(
+  "while %s, the name box shows its text, and the note in place of the hint",
+  (_case, text, box) => {
+    shown(box, "Can't rename");
 
-  expect(screen.getByRole("alert").textContent).toBe("Can't rename");
-  expect(screen.getByRole("alert").className).toBe("hint note");
-  expect(screen.queryByText("j/k move")).toBeNull();
-});
+    const input = screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
+    expect(input.value).toBe(text);
+    expect(screen.getByRole("alert").textContent).toBe("Can't rename");
+    expect(screen.getByRole("alert").className).toBe("hint note");
+    expect(screen.queryByText("j/k move")).toBeNull();
+  },
+);
 
 test("the name box shows the name typed, focused, and takes typing and the mouse", () => {
-  const { onName, onSubmit } = shown("au");
+  const { onName, onSubmit } = shown(makeNaming("au"));
   const box = screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement;
 
   expect(box.value).toBe("au");
@@ -163,7 +190,7 @@ test("the name box shows the name typed, focused, and takes typing and the mouse
 });
 
 test("the name box's button says what it's given, Save while renaming", () => {
-  const { onSubmit } = shown("old", null, "Save");
+  const { onSubmit } = shown(makeRenaming("old"), null, "Save");
   const dialog = screen.getByRole("dialog", { name: "Sessions" });
   const box = within(dialog).getByRole("textbox").parentElement as HTMLElement;
 
@@ -179,7 +206,7 @@ test("the name box keeps focus when the highlight moves", () => {
     rows: ROWS,
     note: null,
     hint: "",
-    naming: "au",
+    box: makeNaming("au"),
     submitLabel: "Start",
     actions: makeActions(),
   };
