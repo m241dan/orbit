@@ -34,7 +34,7 @@ import { TaskListControl } from "../control/task-keys";
 import { TriggerControl } from "../control/trigger-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
-import type { BatchSummary } from "../protocol";
+import type { BatchSummary, ReportShown } from "../protocol";
 import {
   type AppEvent,
   type AppState,
@@ -564,14 +564,12 @@ function Reports({
         onClose={reports.back}
       />
       {box.kind === "showing" ? (
-        <ReportView
+        <ShownReport
           key={box.report.id}
-          title={reportTitle(box.report)}
-          markdown={reportMarkdown(box.report)}
+          report={box.report}
           note={box.note}
-          onPane={reports.attach}
-          onCopy={() => reports.copy(state)}
-          onBack={reports.back}
+          state={state}
+          reports={reports}
         />
       ) : null}
       {box.kind === "deleting" ? (
@@ -582,6 +580,39 @@ function Reports({
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * The `report` shown over the list, saying `note`, if any, copied and scrolled through `reports`
+ * as `state`, the latest, has it; its title and markdown are worked out once per report, so the
+ * report re-renders only when it or its note changes.
+ */
+function ShownReport({
+  report,
+  note,
+  state,
+  reports,
+}: {
+  readonly report: ReportShown;
+  readonly note: string | null;
+  readonly state: AppState;
+  readonly reports: ReportsControl;
+}) {
+  const latest = useRef(state);
+  latest.current = state;
+  const title = useMemo(() => reportTitle(report), [report]);
+  const markdown = useMemo(() => reportMarkdown(report), [report]);
+  const copy = useCallback(() => reports.copy(latest.current), [reports]);
+  return (
+    <ReportView
+      title={title}
+      markdown={markdown}
+      note={note}
+      onPane={reports.attach}
+      onCopy={copy}
+      onBack={reports.back}
+    />
   );
 }
 

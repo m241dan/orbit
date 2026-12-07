@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef } from "react";
+import { memo, useCallback, useEffect, useId, useRef } from "react";
 import type { PaneScroller } from "../control/scroller";
 import type { ReportSummary } from "../protocol";
 import {
@@ -86,9 +86,10 @@ export function ReportsList({
  * The modal showing a report, titled `title`, its `markdown` rendered, saying `note`, if any,
  * with its hint and buttons copying it and going back to the list, as `onCopy` and `onBack` hear;
  * what scrolls it goes to `onPane`, and `null` once it's gone. It takes the focus as it opens, so
- * its keys, bound on the page, work.
+ * its keys, bound on the page, work. It renders again only when one of these changes, so the
+ * report isn't parsed afresh on every event the app hears.
  */
-export function ReportView({
+export const ReportView = memo(function ReportView({
   title,
   markdown,
   note,
@@ -143,4 +144,4 @@ export function ReportView({
       </div>
     </div>
   );
-}
+});

@@ -4,8 +4,14 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Clipboard } from "../link/clipboard";
 import type { CommandEnvelope } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { Markdown } from "../ui/Markdown";
 import { App } from "./App";
 import { startLink } from "./connect";
+
+vi.mock("../ui/Markdown", async (importActual) => {
+  const actual = await importActual<typeof import("../ui/Markdown")>();
+  return { ...actual, Markdown: vi.fn(actual.Markdown) };
+});
 
 type Socket = () => FakeSocket;
 
@@ -307,4 +313,37 @@ test("j and k scroll the report shown", () => {
   press("j");
   press("k");
   expect(body.scrollTop).toBe(16);
+});
+
+/** How many times the shown report Timings' markdown has rendered since the mock was cleared. */
+function countReportRenders(): number {
+  return vi.mocked(Markdown).mock.calls.filter(([props]) => props.text.startsWith("# Timings"))
+    .length;
+}
+
+test("an unrelated event keeps the report's markdown, while a new note or report renders it", async () => {
+  const socket = showing();
+  vi.mocked(Markdown).mockClear();
+
+  receive(socket, { type: "assistant_message", agent_id: "agent-4", turn_id: "u9", text: "hi" });
+  expect(countReportRenders()).toBe(0);
+
+  await act(async () => press("y"));
+  expect(countReportRenders()).toBe(1);
+
+  press("Escape");
+  press("Enter");
+  receive(socket, { ...SHOWN, body: "It took **4s**." });
+  expect(countReportRenders()).toBe(2);
+  expect(findReport()?.textContent).toContain("It took 4s.");
+});
+
+test("copying after an unrelated event still copies the report shown", async () => {
+  const clipboard = fakeClipboard();
+  const socket = showing(clipboard);
+  receive(socket, { type: "assistant_message", agent_id: "agent-4", turn_id: "u9", text: "hi" });
+
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy" })));
+
+  expect(clipboard.written).toEqual(["# Timings\n\nIt took **3s**."]);
 });

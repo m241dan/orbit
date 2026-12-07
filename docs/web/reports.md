@@ -28,7 +28,10 @@ report after it, or the one before the last, when its own is deleted (`keepRepor
 - **enter** sends `ShowReport` for the highlighted report, and `ReportShown` shows it over the
   list, titled `Report 1 · experimenter · 2026-10-25`, its title as a heading and its body
   rendered as markdown, as messages are in [the conversation](conversation.md). `j`/`k` scroll it.
-  A report arriving while one shows is left, as the TUI leaves it.
+  A report arriving while one shows is left, as the TUI leaves it. The report renders again
+  only when it or its note changes (`ShownReport` in `web/src/app/App.tsx` works its title and
+  markdown out once per report and copies through the latest state, and `ReportView` is a
+  `React.memo`), so streamed output and other events don't parse and highlight it afresh.
 - **y** on a report shown copies it, its title heading and body as shown, through the browser's
   clipboard, and the report says `Copied 3 lines`, or why the browser refused (`Couldn't copy:
   …`), as [the detail pane](detail-pane.md) does; its **Copy** button does too.
