@@ -87,6 +87,57 @@ test("picking a row past the list does nothing", () => {
   expect(sent).toEqual([]);
 });
 
+/** An open picker listing the workspace `w1`, then a clone of `y`, then its fixed rows. */
+const WITH_CLONE: AppState = {
+  ...INITIAL_STATE,
+  workspaces: [workspace("w1")],
+  cloning: [
+    {
+      type: "workspace_cloning",
+      url: "https://h/y.git",
+      name: "y",
+      phase: "Receiving objects",
+      percent: 42,
+    },
+  ],
+  picker: PICKER_OPENED,
+};
+
+test("the picker with a clone lists the workspace, the clone, then its fixed rows", () => {
+  expect(listPickerRows(WITH_CLONE).map((row) => row.kind)).toEqual([
+    "workspace",
+    "cloning",
+    "start",
+    "add",
+  ]);
+});
+
+test("picking a clone's row does nothing", () => {
+  const { picking, events, sent } = pickerOver();
+
+  picking.pick(WITH_CLONE, 1);
+
+  expect(events).toEqual([]);
+  expect(sent).toEqual([]);
+});
+
+test("a clicked clone's row takes the highlight and nothing else", () => {
+  const { picking, events, sent } = pickerOver();
+
+  picking.click(WITH_CLONE, 1);
+
+  expect(events).toEqual([{ kind: "pickerHighlighted", index: 1 }]);
+  expect(sent).toEqual([]);
+});
+
+test("picking Add a path or URL… opens the explorer", () => {
+  const { picking, events } = pickerOver();
+
+  picking.pick(WITH_CLONE, 3);
+
+  expect(events[0]).toEqual({ kind: "explorerOpened" });
+});
+
 test("a focused row takes the highlight and nothing else", () => {
   const { picking, events, sent } = pickerOver();
 
