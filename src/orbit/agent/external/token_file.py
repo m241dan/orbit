@@ -51,7 +51,7 @@ class TokenFile:
         try:
             mode = self.path.stat().st_mode
         except FileNotFoundError:
-            return self._created()
+            return self._create()
         except OSError as exc:
             raise TokenError(f"Can't read the token file {self.path}: {exc}") from None
         if too_open(mode):
@@ -91,10 +91,11 @@ class TokenFile:
         all; raises :class:`TokenError` if the directory can be written by others or the file
         can't be written."""
         self._check_directory()
-        self._made()
+        self._write_new()
 
-    def _made(self) -> str:
-        """A new token, written to the file; raises :class:`TokenError` if it can't be."""
+    def _write_new(self) -> str:
+        """Write a new token to the file, whole or not at all, and return it; raises
+        :class:`TokenError` if it can't be."""
         token = secrets.token_urlsafe(TOKEN_BYTES)
         try:
             write_private(self.path, token + "\n")
@@ -102,9 +103,10 @@ class TokenFile:
             raise TokenError(f"Can't write the token file {self.path}: {exc}") from None
         return token
 
-    def _created(self) -> tuple[TokenOutcome, str]:
-        """A new token, written to the file unless another was written first, or else the one
-        the file holds, with which it was; raises :class:`TokenError` if neither can be."""
+    def _create(self) -> tuple[TokenOutcome, str]:
+        """Write a new token unless another writer made the file first; ``MADE`` and the token
+        written, or ``KEPT`` and the token the file holds; raises :class:`TokenError` if neither
+        can be."""
         try:
             create_private(self.path, secrets.token_urlsafe(TOKEN_BYTES) + "\n")
         except FileExistsError:
