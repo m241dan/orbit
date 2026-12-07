@@ -80,7 +80,6 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
     name: "bug-sweep",
     mode: "now",
   });
-  expect(plane.sent("stop_batch")).toHaveLength(2);
   await expect(batch.getByText(/^Batch bug-sweep · stopped/)).toBeVisible();
 
   await batch.getByRole("button", { name: "Resume" }).click();
@@ -88,6 +87,7 @@ test("a batch opens from the picker, stops, stops now, resumes, opens a reposito
     type: "resume_batch",
     name: "bug-sweep",
   });
+  expect(plane.sent("stop_batch")).toHaveLength(2);
   await expect(batch.getByText(/^Batch bug-sweep · running/)).toBeVisible();
 
   await page.keyboard.press("Enter");

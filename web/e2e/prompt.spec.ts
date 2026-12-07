@@ -33,9 +33,14 @@ test("enter sends the prompt, cleared once accepted and kept when refused; shift
   await expect(box).toHaveValue("Add another");
   await expect(box).toBeFocused();
 
+  await page.keyboard.type(" now");
   await page.keyboard.press("Enter");
   const resent = await plane.next("send_message", 2);
-  expect(resent.payload).toEqual({ type: "send_message", agent: "planner", text: "Add another" });
+  expect(resent.payload).toEqual({
+    type: "send_message",
+    agent: "planner",
+    text: "Add another now",
+  });
   expect(plane.sent("send_message")).toHaveLength(3);
   plane.accept(resent.command_id);
   await expect(box).toHaveValue("");

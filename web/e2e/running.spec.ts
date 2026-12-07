@@ -72,6 +72,15 @@ test("alt+n, y resets the planner, and the browser opens no new window", {
 
   const reset = await plane.next("reset_conversation");
   expect(reset.payload).toEqual({ type: "reset_conversation", agent: "planner" });
+  // A later command of another type on the same socket, so a stray reset from n would be in.
+  await page.keyboard.press("i");
+  await page.keyboard.type("After the reset");
+  await page.keyboard.press("Enter");
+  expect((await plane.next("send_message")).payload).toEqual({
+    type: "send_message",
+    agent: "planner",
+    text: "After the reset",
+  });
   expect(plane.sent("reset_conversation")).toHaveLength(1);
   expect(page.context().pages()).toHaveLength(1);
   expect(await page.evaluate(() => window.heldKeys)).toEqual(["KeyN true", "KeyN true"]);
