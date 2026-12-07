@@ -93,6 +93,21 @@ test("a halting error opens the modal on its explanation and sets the status lin
   expect(findStatus()?.textContent).toBe(EVENT_LOG_STATUS);
 });
 
+test("j and k scroll the modal's explanation, and so do the arrows", () => {
+  halt(viewing());
+
+  const text = findModal()?.querySelector(".why-text") as HTMLElement;
+  text.style.lineHeight = "20px";
+  press("j");
+  expect(text.scrollTop).toBe(20);
+  press("ArrowDown");
+  expect(text.scrollTop).toBe(40);
+  press("k");
+  expect(text.scrollTop).toBe(20);
+  press("ArrowUp");
+  expect(text.scrollTop).toBe(0);
+});
+
 test("enter sends ResumeStorage, and a refusal for the halt keeps the modal with its reason", () => {
   const socket = viewing();
   halt(socket);
