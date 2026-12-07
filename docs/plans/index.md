@@ -1,5 +1,6 @@
 # Plans
 
+- [Crashed agent requirements](00063-bugfix-crashed-agent.md): a task whose agent crashes, at a usage limit or otherwise, is never verified and completed by that exit.
 - [Fix work gone requirements](00062-bugfix-fix-work-gone.md): a fix gives up when the work it fixes was put aside, even while other tasks' commits wait on orbit/coder.
 - [Task ids requirements](00061-bugfix-task-ids.md): the task list and the conversation number tasks by their ids, as the planner and orbit's messages do.
 - [Web frontend requirements](00060-feature-web-frontend.md): a browser frontend with everything the TUI does, served by orbit web, a relay to orbit serve, in its own container.
