@@ -118,7 +118,12 @@ import {
 import type { ToolCall } from "../view/toolCalls";
 import { PLANNER } from "../view/transcript";
 import { costText } from "../view/usage";
-import type { Sidebar, WindowName } from "../view/windows";
+import {
+  isSidebarWindow,
+  type Sidebar,
+  type SidebarWindow,
+  type WindowName,
+} from "../view/windows";
 import {
   type Added,
   activeSession,
@@ -130,6 +135,16 @@ import {
   type WorkspaceRow,
   withState,
 } from "../view/workspaces";
+import {
+  type AgentsPane,
+  clickAgent,
+  enterAgents,
+  followAgents,
+  leaveAgents,
+  moveAgentHighlight,
+  NO_AGENTS_PANE,
+  readAgentsPane,
+} from "./agents";
 import {
   askBatchView,
   BATCH_CLOSED,
@@ -419,6 +434,8 @@ export interface AppState {
   readonly sidebar: Sidebar;
   /** How the user holds and moves through the task list of the session viewed. */
   readonly taskList: TaskList;
+  /** The agents running in the session viewed, and how the user moves through their pane. */
+  readonly agentsPane: AgentsPane;
   /** The task whose "why it ended" modal shows, as it was when opened; none while it's closed. */
   readonly why: TaskState | null;
   /** The ids of the session viewed's tasks whose verified work waits for merges to lift. */
@@ -593,6 +610,14 @@ export type AppEvent =
   | { readonly kind: "taskClicked"; readonly id: string }
   /** The user scrolled the task list, which holds it. */
   | { readonly kind: "taskListHeld" }
+  /** The user pressed `enter` on the agents pane. */
+  | { readonly kind: "agentsEntered" }
+  /** The user pressed `esc` on the agents pane. */
+  | { readonly kind: "agentsEscaped" }
+  /** The user moved the agents pane's highlight `by` rows. */
+  | { readonly kind: "agentMoved"; readonly by: 1 | -1 }
+  /** The user clicked the row of the agent `id`. */
+  | { readonly kind: "agentClicked"; readonly id: string }
   /** The user narrowed the task list to the next lane its tasks run in, or widened it. */
   | { readonly kind: "laneCycled" }
   /** The user asked why the highlighted task ended. */
@@ -718,6 +743,7 @@ export const INITIAL_STATE: AppState = {
   prompt: NO_PROMPT,
   sidebar: "shown",
   taskList: NO_TASK_LIST,
+  agentsPane: NO_AGENTS_PANE,
   why: null,
   waitingToMerge: [],
   mergeHolds: [],
@@ -1240,14 +1266,25 @@ function focusDetail(detail: DetailPane, focus: Focus): DetailPane {
 }
 
 /**
- * `state` with `window` selected: the task list, if the sidebar shows, the conversation and the
- * detail pane left; else the window `selectMainWindow` selects, the task list left.
+ * `state` with `window` selected: a window of the sidebar, if it shows, the conversation and the
+ * detail pane left; else the window `selectMainWindow` selects; the sidebar's other windows left.
  */
 function selectWindow(state: AppState, window: WindowName): AppState {
-  if (window !== "tasks") {
-    const selected = selectMainWindow(state, window);
-    return selected === state ? state : { ...selected, taskList: leaveTaskList(selected.taskList) };
+  const selected = isSidebarWindow(window)
+    ? selectSidebarWindow(state, window)
+    : selectMainWindow(state, window);
+  if (selected === state) {
+    return state;
   }
+  return {
+    ...selected,
+    taskList: window === "tasks" ? selected.taskList : leaveTaskList(selected.taskList),
+    agentsPane: window === "agents" ? selected.agentsPane : leaveAgents(selected.agentsPane),
+  };
+}
+
+/** `state` with the sidebar's `window` selected, if the sidebar shows, the others left. */
+function selectSidebarWindow(state: AppState, window: SidebarWindow): AppState {
   if (state.sidebar === "hidden") {
     return state;
   }
@@ -1259,7 +1296,7 @@ function selectWindow(state: AppState, window: WindowName): AppState {
  * `state` with `window` selected: the conversation, the detail pane left; the detail pane, if
  * it's open, the conversation left, holding its mark; or the prompt, both left.
  */
-function selectMainWindow(state: AppState, window: Exclude<WindowName, "tasks">): AppState {
+function selectMainWindow(state: AppState, window: Exclude<WindowName, SidebarWindow>): AppState {
   if (window === "conversation") {
     return { ...state, selected: window, detail: focusDetail(state.detail, "left") };
   }
@@ -1379,7 +1416,9 @@ function followEvent(state: AppState, envelope: EventEnvelope, at: number): AppS
   if (!isOurs(state, envelope)) {
     return state;
   }
-  return followAnswering(followInConversation(state, envelope, at), envelope.payload);
+  const followed = followAnswering(followInConversation(state, envelope, at), envelope.payload);
+  const agentsPane = followAgents(followed.agentsPane, envelope.payload);
+  return agentsPane === followed.agentsPane ? followed : { ...followed, agentsPane };
 }
 
 /** `state` with a conversational role's settings, and the model choices, as `changed` says. */
@@ -1708,6 +1747,7 @@ function viewing(
     selected: withoutDetail(state.selected),
     prompt: { ...state.prompt, answering: {} },
     taskList: NO_TASK_LIST,
+    agentsPane: readAgentsPane(snapshot.agents),
     why: null,
     ...readHolds(snapshot),
     held: readHeld(state.held, snapshot),
@@ -1972,14 +2012,26 @@ function toggleSidebar(state: AppState): AppState {
   if (state.sidebar === "hidden") {
     return { ...state, sidebar: "shown" };
   }
-  const selected = state.selected === "tasks" ? "conversation" : state.selected;
-  return { ...state, sidebar: "hidden", selected, taskList: leaveTaskList(state.taskList) };
+  const selected = isSidebarWindow(state.selected) ? "conversation" : state.selected;
+  return {
+    ...state,
+    sidebar: "hidden",
+    selected,
+    taskList: leaveTaskList(state.taskList),
+    agentsPane: leaveAgents(state.agentsPane),
+  };
 }
 
 /** `state` with the task list selected, active and held on the task `id`, as a click does. */
 function clickTaskRow(state: AppState, id: string): AppState {
   const selected = selectWindow(state, "tasks");
   return { ...selected, taskList: clickTask(selected.taskList, id) };
+}
+
+/** `state` with the agents pane selected, active and on the agent `id`, as a click does. */
+function clickAgentRow(state: AppState, id: string): AppState {
+  const selected = selectWindow(state, "agents");
+  return { ...selected, agentsPane: clickAgent(selected.agentsPane, id) };
 }
 
 /** `state` with the task list held, as scrolling it does; the very same if it's held already. */
@@ -2166,6 +2218,13 @@ const HANDLERS: Handlers = {
   taskClicked: (state, { id }) => clickTaskRow(state, id),
   taskListHeld: holdList,
   laneCycled: cycleLane,
+  agentsEntered: (state) => ({ ...state, agentsPane: enterAgents(state.agentsPane) }),
+  agentsEscaped: (state) => ({ ...state, agentsPane: leaveAgents(state.agentsPane) }),
+  agentMoved: (state, { by }) => ({
+    ...state,
+    agentsPane: moveAgentHighlight(state.agentsPane, by),
+  }),
+  agentClicked: (state, { id }) => clickAgentRow(state, id),
   whyOpened: openWhy,
   whyClosed: (state) => ({ ...state, why: null }),
   taskListNoted: (state, { note }) => ({ ...state, taskList: noteTaskList(state.taskList, note) }),

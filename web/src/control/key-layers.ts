@@ -20,6 +20,7 @@ export interface KeyControllers {
   readonly detail: StateKeys;
   readonly prompt: StateKeys;
   readonly tasks: StateKeys;
+  readonly agents: StateKeys;
   readonly editor: StateKeys;
   readonly run: StateKeys & { confirmKeys(state: AppState): readonly Binding[] };
   readonly spending: StateKeys & { openKeys(): readonly Binding[] };
@@ -61,7 +62,7 @@ export function listKeyLayers(
 
 /**
  * The page's keys in `state`, no picker open, told to `dispatch`: viewing a session, the detail
- * pane's, the conversation's, the task list's and the prompt's; on a workspace, the tabs';
+ * pane's, the conversation's, the task list's, the agents pane's and the prompt's; on a workspace, the tabs';
  * viewing a session, the breakdown's and moving between windows; then running and stopping and
  * firing triggers; and viewing a session, the settings pickers' and opening the reports.
  */
@@ -77,6 +78,7 @@ function listPageLayers(
           controllers.detail.keys(state),
           controllers.browsing.keys(state),
           controllers.tasks.keys(state),
+          controllers.agents.keys(state),
           controllers.prompt.keys(state),
         ]
       : []),

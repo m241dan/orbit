@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, the storage halt's enter and esc, the approval modal's a/h/d, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, the storage halt's enter and esc, the approval modal's a/h/d, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -11,6 +11,7 @@ covers:
   - web/src/control/conversation-keys.ts
   - web/src/control/detail-keys.ts
   - web/src/control/task-keys.ts
+  - web/src/control/agent-keys.ts
   - web/src/control/task-editor.ts
   - web/src/control/window-keys.ts
   - web/src/control/run-keys.ts
@@ -101,6 +102,10 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `L` | task list, active | Narrow the list to each lane its tasks run in, in turn, then show them all again |
 | `esc` | task list, active | Leave it, still held |
 | `esc` | task list selected, held, not active | Let go, so it follows the running task again |
+| `enter` | agents pane selected | Activate the [agents pane](agents-pane.md), highlighting the agent highlighted before, else the first |
+| `j`, `down` / `k`, `up` | agents pane, active | Move the highlight down or up |
+| `c` | agents pane, active | Cancel the highlighted agent's work, sending `CancelAgent` without asking |
+| `esc` | agents pane, active | Leave it |
 | `j` / `k` | why a task ended | Scroll the modal |
 | `esc` | why a task ended | Close the modal |
 | `tab` / `shift+tab` | task editor | Move to the next field, or the one before, wrapping round |
@@ -170,16 +175,20 @@ menu, edits, accepts and removes it with the mouse (see [On the active list](tas
 
 The app has a selected window, outlined in the accent colour, whose keys work: the conversation,
 which starts selected, its [detail pane](detail-pane.md) while it's open, the
-[prompt](prompt.md), and the [task list](task-list.md) in the sidebar. A click selects a window.
+[prompt](prompt.md), and the [task list](task-list.md) over the [agents pane](agents-pane.md) in
+the sidebar. A click selects a window.
 `h`/`j`/`k`/`l` move between them as the TUI's do (`web/src/view/windows.ts`, ported from
 `orbit.tui.view.windows`), the conversation's column on the left and the sidebar on the right:
 `j` from the conversation selects the prompt, or the detail pane while it's open; from the pane
 `k` goes back and `j` goes to the prompt; from the prompt `k` goes back to the conversation; `l`
 from the conversation or the pane selects the task list, and `h` from the task list goes back to
-the conversation. While `ctrl+b` hides the sidebar, `h`/`j`/`k`/`l` skip the task list. A window's
+the conversation; `j` from the task list selects the agents pane, from which `k` goes back and
+`h` selects the prompt. While `ctrl+b` hides the sidebar, `h`/`j`/`k`/`l` skip the task list and
+the agents pane, and hiding it with either selected selects the conversation. A window's
 own `j` and `k` come first, so they still move the mark in the active conversation, scroll the
-active pane and move the active list's highlight. The sidebar's other windows, and `l` from the
-prompt, come later. A new Snapshot keeps the window selected, but for the detail pane, which
+active pane and move the active list's and the active agents pane's highlight. The verification
+steps, which the TUI puts between the task list and the agents pane, and `l` from the prompt,
+which reaches them, come later. A new Snapshot keeps the window selected, but for the detail pane, which
 closes, selecting the conversation.
 
 ## The footer

@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AgentsControl } from "../control/agent-keys";
 import { isWatching } from "../control/app-keys";
 import { ApprovalControl } from "../control/approval-keys";
 import { type BatchControl, findShownBatch } from "../control/batch";
@@ -68,6 +69,7 @@ import { chooseEvent, computeLostDelay, findLinkNotice, type Notice } from "../s
 import { viewedName } from "../state/place";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { isFiring, listManualTriggers } from "../state/triggers";
+import { type AgentsActions, AgentsPane } from "../ui/AgentsPane";
 import { ApprovalModal } from "../ui/ApprovalModal";
 import { BatchStartDialog } from "../ui/BatchStartDialog";
 import { BatchView } from "../ui/BatchView";
@@ -161,6 +163,7 @@ export function App({
   const [detail] = useState(() => new DetailPaneControl({ dispatch, clipboard, clock }));
   const [prompt] = useState(() => new PromptControl({ desk, dispatch }));
   const [tasks] = useState(() => new TaskListControl({ desk, dispatch }));
+  const [agents] = useState(() => new AgentsControl({ desk, dispatch }));
   const [editor] = useState(() => new TaskEditing({ desk, dispatch }));
   const [run] = useState(() => new RunControl({ desk, dispatch }));
   const [spending] = useState(() => new SpendingControl({ dispatch }));
@@ -180,6 +183,7 @@ export function App({
     detail,
     prompt,
     tasks,
+    agents,
     editor,
     run,
     spending,
@@ -819,7 +823,7 @@ function Sidebar({
         </button>
       </Toolbar>
       <TaskListBox state={state} tasks={tasks} />
-      <PanelsBox state={state} clock={clock} spending={controllers.spending} />
+      <PanelsBox state={state} clock={clock} controllers={controllers} />
     </aside>
   );
 }
@@ -827,17 +831,17 @@ function Sidebar({
 /**
  * The panels of the session viewed in `state`, in the TUI's order: its verification steps, a
  * running one timed by `clock`, the usage limits, whose button opens the breakdown by role through
- * `spending`, whether its review is paused, and the holds on its merges with the work waiting for
- * them.
+ * `controllers`, the agents running, moved through and cancelled through them, whether its review
+ * is paused, and the holds on its merges with the work waiting for them.
  */
 function PanelsBox({
   state,
   clock,
-  spending,
+  controllers,
 }: {
   readonly state: AppState;
   readonly clock: Clock;
-  readonly spending: SpendingControl;
+  readonly controllers: Pick<Controllers, "spending" | "agents">;
 }) {
   const { mergeHolds, waitingToMerge } = state;
   const holds = useMemo(
@@ -851,11 +855,37 @@ function PanelsBox({
         reports={state.usage}
         agents={listWorkspaceAgents(state)}
         clock={clock}
-        onSpending={spending.open}
+        onSpending={controllers.spending.open}
       />
+      <AgentsBox state={state} agents={controllers.agents} />
       <ReviewPanel line={reviewLine(state.review)} />
       <MergeHoldsPanel lines={holds} />
     </>
+  );
+}
+
+/** The agents running in the session viewed in `state`, moved through and cancelled by `agents`. */
+function AgentsBox({
+  state,
+  agents,
+}: {
+  readonly state: AppState;
+  readonly agents: AgentsControl;
+}) {
+  const { rows, highlighted, focus } = state.agentsPane;
+  const selected = state.selected === "agents";
+  const actions = useMemo<AgentsActions>(
+    () => ({ onSelect: agents.select, onRow: agents.click, onCancel: agents.cancel }),
+    [agents],
+  );
+  return (
+    <AgentsPane
+      rows={rows}
+      highlighted={highlighted}
+      selected={selected}
+      active={selected && focus === "active"}
+      actions={actions}
+    />
   );
 }
 
@@ -1077,6 +1107,7 @@ interface Controllers {
   readonly detail: DetailPaneControl;
   readonly prompt: PromptControl;
   readonly tasks: TaskListControl;
+  readonly agents: AgentsControl;
   readonly editor: TaskEditing;
   readonly run: RunControl;
   readonly spending: SpendingControl;

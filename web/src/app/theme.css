@@ -934,6 +934,66 @@ button:focus {
   margin-bottom: 0.25rem;
 }
 
+/* The agents pane, outlined in the accent colour while it's selected, and more heavily while active. */
+.agents {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 30%;
+  margin-top: 0.5rem;
+  border: 1px solid var(--muted);
+  padding: 0 1rem;
+}
+
+.agents.selected {
+  border-color: var(--accent);
+}
+
+.agents.active {
+  border: 2px solid var(--accent);
+}
+
+.agents h2 {
+  font-size: 1rem;
+  margin-bottom: 0.25rem;
+}
+
+.agent-rows {
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0 0 0.5rem;
+  margin: 0;
+}
+
+.agent-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.125rem 0.25rem;
+  border-left: 2px solid transparent;
+  cursor: default;
+}
+
+.agent-row.empty {
+  color: var(--muted);
+}
+
+.agent-row.highlighted {
+  border-left-color: var(--accent);
+  background: var(--band);
+}
+
+.agent-line {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.agent-cancel {
+  flex: none;
+}
+
 /* A long failing output scrolls within its panel. */
 .panel-body {
   min-height: 0;

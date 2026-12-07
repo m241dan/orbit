@@ -8,7 +8,8 @@ test.each([
   ["detail", true, { k: "conversation", j: "prompt", l: "tasks" }],
   ["prompt", false, { k: "conversation" }],
   ["prompt", true, { k: "conversation" }],
-  ["tasks", false, { h: "conversation" }],
+  ["tasks", false, { h: "conversation", j: "agents" }],
+  ["agents", false, { h: "prompt", k: "tasks" }],
 ] as const)("from the %s, with the pane open %s, the keys reach %j", (selected, open, moves) => {
   expect(neighbors(selected, open, "shown")).toEqual(moves);
 });
@@ -16,6 +17,7 @@ test.each([
 test.each([
   ["conversation", false, { j: "prompt" }],
   ["detail", true, { k: "conversation", j: "prompt" }],
+  ["agents", false, { h: "prompt" }],
 ] as const)("with the sidebar hidden, from the %s the keys skip it", (selected, open, moves) => {
   expect(neighbors(selected, open, "hidden")).toEqual(moves);
 });

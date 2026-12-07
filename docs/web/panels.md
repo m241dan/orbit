@@ -16,7 +16,8 @@ covers:
 # The web app's panels
 
 Under the [task list](task-list.md), the sidebar shows the panels of the session viewed, in the
-TUI's order: the verification steps, the usage limits, the review status, then the merge holds.
+TUI's order: the verification steps, the usage limits, the review status, then the merge holds,
+with the [agents pane](agents-pane.md) between the usage limits and the review status.
 Each follows the
 session's events and starts afresh from each `Snapshot`; `ctrl+b` hides them with the sidebar.
 They aren't windows: `h`/`j`/`k`/`l` don't move to them and a click doesn't select them, as the

@@ -1,7 +1,10 @@
 /** Which window `h`/`j`/`k`/`l` reach from each window, as `orbit.tui.view.windows` says. */
 
 /** A window the user can select, whose keys then work. */
-export type WindowName = "conversation" | "detail" | "prompt" | "tasks";
+export type WindowName = "conversation" | "detail" | "prompt" | SidebarWindow;
+
+/** A window in the sidebar, which `ctrl+b` hides. */
+export type SidebarWindow = "tasks" | "agents";
 
 /** A key that moves between windows. */
 export type Direction = "h" | "j" | "k" | "l";
@@ -14,20 +17,27 @@ type Moves = Readonly<Partial<Record<Direction, WindowName>>>;
 /**
  * The window reached from each window by `h`/`j`/`k`/`l`; missing means an edge. The
  * conversation over the prompt, with its detail pane, while it's open, between them, and the
- * task list in the sidebar on their right; the sidebar's other windows join as they come.
+ * task list over the agents pane in the sidebar on their right; the verification steps, which the
+ * TUI puts between those two, join when they come.
  */
 const NEIGHBORS: Readonly<Record<WindowName, Moves>> = {
   conversation: { j: "prompt", l: "tasks" },
   detail: { k: "conversation", j: "prompt", l: "tasks" },
   prompt: { k: "conversation" },
-  tasks: { h: "conversation" },
+  tasks: { h: "conversation", j: "agents" },
+  agents: { h: "prompt", k: "tasks" },
 };
 
 /** The conversation's moves that differ while its detail pane is open. */
 const OPEN_DETAIL_NEIGHBORS: Moves = { j: "detail" };
 
 /** The windows in the sidebar, which `h`/`j`/`k`/`l` skip while `ctrl+b` hides it. */
-const SIDEBAR_WINDOWS: readonly WindowName[] = ["tasks"];
+const SIDEBAR_WINDOWS: readonly WindowName[] = ["tasks", "agents"];
+
+/** Whether `window` is in the sidebar, which `ctrl+b` hides. */
+export function isSidebarWindow(window: WindowName): window is SidebarWindow {
+  return SIDEBAR_WINDOWS.includes(window);
+}
 
 /**
  * The windows `h`/`j`/`k`/`l` reach from `selected`, given whether the detail pane is open and
@@ -40,7 +50,5 @@ export function neighbors(selected: WindowName, detailOpen: boolean, sidebar: Si
   if (sidebar === "shown") {
     return moves;
   }
-  return Object.fromEntries(
-    Object.entries(moves).filter(([, window]) => !SIDEBAR_WINDOWS.includes(window)),
-  );
+  return Object.fromEntries(Object.entries(moves).filter(([, window]) => !isSidebarWindow(window)));
 }

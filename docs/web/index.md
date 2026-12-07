@@ -27,6 +27,9 @@
 - [The web app's panels](panels.md): the sidebar's panels under the task list, the verification
   steps with a set's or the startup check's title and a failed set's output, the review status, and
   the merge holds with the work waiting to merge.
+- [The web app's agents pane](agents-pane.md): the sidebar's pane listing the agents running,
+  what each is doing and has cost, kept current by the Snapshot and the agent events, reached with
+  `h`/`j`/`k`/`l`, and cancelling an agent's work with `c` or its row's button.
 - [Running, stopping and resetting from the web app](running.md): `ctrl+r`, `ctrl+s`, `ctrl+x`,
   `alt+n` and `ctrl+f`, the toolbar above the sidebar, the `y`/`n` confirms before resetting a
   role and releasing the merge hold, firing triggers with `ctrl+g`, `ctrl+d`, `ctrl+u`, `ctrl+a`
