@@ -16,7 +16,7 @@
 # in full, with their registry, as podman resolves a short name only through its aliases. "stack"
 # builds nothing: it waits for the running stack's orbit and orbit-web to be healthy, then checks
 # that nginx answers the web app's /healthz with 200 and that its /config.json names
-# wss://orbit:7433/.
+# wss://orbit:7433/, on the port ORBIT_WEB_PORT names in the environment or deploy/.env, or 8433.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -53,7 +53,23 @@ build() {
     fi
 }
 
-WEB_URL="http://127.0.0.1:${ORBIT_WEB_PORT:-8433}"
+# The host port nginx publishes the web app on, as compose finds it: the environment's
+# ORBIT_WEB_PORT, else the last ORBIT_WEB_PORT= line of deploy/.env, read rather than sourced,
+# without its quotes, else 8433.
+web_port() {
+    local line=''
+    if [ -n "${ORBIT_WEB_PORT:-}" ]; then
+        printf '%s' "$ORBIT_WEB_PORT"
+        return
+    fi
+    if [ -f deploy/.env ]; then
+        line=$(grep -E '^[[:space:]]*ORBIT_WEB_PORT=' deploy/.env | tail -n 1)
+    fi
+    line=$(printf '%s' "${line#*=}" | tr -d "\"' \t\r")
+    printf '%s' "${line:-8433}"
+}
+
+WEB_URL="http://127.0.0.1:$(web_port)"
 
 # Whether the running stack's service $1 reports healthy, by podman-compose's label.
 healthy() {

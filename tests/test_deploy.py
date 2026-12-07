@@ -6,6 +6,8 @@ import os
 import posixpath
 import re
 import shlex
+import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1403,7 +1405,65 @@ def test_the_build_context_leaves_out_the_web_apps_packages_and_builds() -> None
 
 def test_the_smoke_script_checks_the_stacks_web_app_through_nginx_once_healthy() -> None:
     smoke = SMOKE.read_text()
-    assert 'WEB_URL="http://127.0.0.1:${ORBIT_WEB_PORT:-8433}"' in smoke
+    assert 'WEB_URL="http://127.0.0.1:$(web_port)"' in smoke
     assert "until healthy orbit && healthy orbit-web; do" in smoke
     assert "-H 'Host: localhost' \"$WEB_URL/healthz\"" in smoke
     assert "*'\"wss://orbit:7433/\"'*) ;;" in smoke
+
+
+def run_smoke_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> str:
+    """The URLs ``deploy/smoke.sh stack`` curls, run from a copy of ``deploy/`` beside
+    ``env_file`` as its ``.env``, with stand-in podman and curl and ``environment`` added."""
+    deploy = tmp_path / "repo" / "deploy"
+    deploy.mkdir(parents=True)
+    shutil.copy(SMOKE, deploy / "smoke.sh")
+    if env_file is not None:
+        (deploy / ".env").write_text(env_file)
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    calls = tmp_path / "curl.log"
+    (tools / "podman").write_text("#!/bin/sh\necho 'Up 1 minute (healthy)'\n")
+    (tools / "curl").write_text(
+        f'#!/bin/sh\nfor arg; do last=$arg; done\necho "$last" >> {shlex.quote(str(calls))}\n'
+        'echo \'{"control_plane": "wss://orbit:7433/"}\'\n'
+    )
+    for tool in ("podman", "curl"):
+        (tools / tool).chmod(0o755)
+    path = f"{tools}{os.pathsep}{os.environ['PATH']}"
+    clean = {name: value for name, value in os.environ.items() if name != "ORBIT_WEB_PORT"}
+    subprocess.run(
+        ["bash", str(deploy / "smoke.sh"), "stack"],
+        env={**clean, "PATH": path, **environment},
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    return calls.read_text()
+
+
+def test_the_smoke_stack_check_targets_the_web_port_deploy_env_sets(tmp_path: Path) -> None:
+    calls = run_smoke_stack(tmp_path, "GRAFANA_PORT=3000\nORBIT_WEB_PORT=9433\n", {})
+    assert calls.splitlines() == [
+        "http://127.0.0.1:9433/healthz",
+        "http://127.0.0.1:9433/config.json",
+    ]
+
+
+def test_the_smoke_stack_check_takes_the_last_web_port_deploy_env_sets(tmp_path: Path) -> None:
+    calls = run_smoke_stack(tmp_path, "ORBIT_WEB_PORT=9433\nORBIT_WEB_PORT='9533'\n", {})
+    assert "http://127.0.0.1:9533/healthz" in calls.splitlines()
+
+
+def test_the_smoke_stack_check_prefers_the_environments_web_port(tmp_path: Path) -> None:
+    calls = run_smoke_stack(tmp_path, "ORBIT_WEB_PORT=9433\n", {"ORBIT_WEB_PORT": "9633"})
+    assert "http://127.0.0.1:9633/healthz" in calls.splitlines()
+
+
+def test_the_smoke_stack_check_defaults_to_8433_without_a_web_port(tmp_path: Path) -> None:
+    calls = run_smoke_stack(tmp_path, None, {})
+    assert "http://127.0.0.1:8433/healthz" in calls.splitlines()
+
+
+def test_the_smoke_stack_check_ignores_a_commented_web_port(tmp_path: Path) -> None:
+    calls = run_smoke_stack(tmp_path, "# ORBIT_WEB_PORT=9433\n", {})
+    assert "http://127.0.0.1:8433/healthz" in calls.splitlines()
