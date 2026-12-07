@@ -2,6 +2,7 @@
 
 import { confirmReset } from "../view/confirm";
 import { type AppState, type Cover, findCover, INITIAL_STATE, isCovered } from "./app";
+import { openReports, REPORTS_CLOSED } from "./reports";
 import { openTaskEditor } from "./taskEditor";
 
 const LIVE: AppState = { ...INITIAL_STATE, link: { kind: "connected", url: "wss://cp/" } };
@@ -21,6 +22,7 @@ test.each<[string, AppState, Cover]>([
     { ...LIVE, editor: openTaskEditor(1, null, null, null) },
     "editor",
   ],
+  ["while the reports are open", { ...LIVE, reports: openReports(REPORTS_CLOSED) }, "reports"],
 ])("the page is covered %s", (_, state, cover) => {
   expect(findCover(state)).toBe(cover);
   expect(isCovered(state)).toBe(true);

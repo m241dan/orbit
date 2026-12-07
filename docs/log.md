@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- [Reports in the web app](web/reports.md): tests pin that the reports, once open, don't open again while a session is viewed: `ReportsControl.open` sends no second `ListReports`, `canOpenReports` is false, and the reports count as a cover (`COVERS` in `web/src/state/app.ts`).
 - [A fix carries on from the work it fixes](verification/fixes.md#a-fix-carries-on-from-the-work-it-fixes): a fix's work may be the commit of any task in its chain of fixes, each found as it was committed, a fix by its prompt's lead (`has_commit_of_any` in `orbit.agent.domain.commits`), so a second fix, after a first that changed nothing, of work that failed its recheck after a rebase runs rather than giving up with `WORK_GONE`.
 - [Approvals in the web app](web/approvals.md): a test pins that a `Catalog` still listing the session viewed keeps the consultation or call held asked about, its `a` still deciding it (`serveWorkspaces` in `web/src/state/app.ts`).
 - [A fix carries on from the work it fixes](verification/fixes.md#a-fix-carries-on-from-the-work-it-fixes): a fix's work is the tree's changes or the fixed task's own commit beyond the base, found by its message's body, which quotes the task (`has_commit_of` in `orbit.agent.domain.commits`), so commits other tasks left unmerged on `orbit/coder` after a released landing conflicted no longer keep a fix whose work was put aside running; it gives up with `WORK_GONE`. The work lane decides it (`_holds_fixed_work`), and `CoderTree.holds_work` gives way to the plain fact `has_changes`; `has_unwaited_commit` is gone.

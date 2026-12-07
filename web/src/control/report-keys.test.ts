@@ -49,7 +49,7 @@ test("the reports don't open, asking nothing, while no session is viewed", () =>
 
 test("opening the reports open asks nothing more", () => {
   const { reports, events, sent } = control();
-  reports.open(EMPTY);
+  reports.open({ ...VIEWING, reports: openReports(REPORTS_CLOSED) });
   expect([events, sent]).toEqual([[], []]);
 });
 

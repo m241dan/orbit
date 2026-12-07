@@ -23,6 +23,7 @@ import {
 import { openBatchView } from "./batches";
 import { MAX_ENTRIES } from "./conversation";
 import { NOWHERE } from "./place";
+import { openReports, REPORTS_CLOSED } from "./reports";
 
 const URL = "wss://cp/";
 const CONNECTED: LinkState = { kind: "connected", url: URL };
@@ -329,6 +330,7 @@ test.each<[string, boolean, AppState]>([
   ["with the session picker open", false, { ...VIEWING_W2, sessions: SESSION_PICKER }],
   ["with the workspace picker open", false, { ...VIEWING_W2, picker: WORKSPACE_PICKER }],
   ["under a confirm", false, { ...VIEWING_W2, confirm: confirmReset("planner") }],
+  ["with the reports open", false, { ...VIEWING_W2, reports: openReports(REPORTS_CLOSED) }],
 ])("%s, the reports may open: %s", (_when, opens, state) => {
   expect(canOpenReports(state)).toBe(opens);
 });
