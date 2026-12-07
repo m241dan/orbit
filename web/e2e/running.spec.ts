@@ -72,6 +72,7 @@ test("alt+n, y resets the planner, and the browser opens no new window", {
 
   const reset = await plane.next("reset_conversation");
   expect(reset.payload).toEqual({ type: "reset_conversation", agent: "planner" });
+  expect(plane.sent("reset_conversation")).toHaveLength(1);
   expect(page.context().pages()).toHaveLength(1);
   expect(await page.evaluate(() => window.heldKeys)).toEqual(["KeyN true", "KeyN true"]);
 });
