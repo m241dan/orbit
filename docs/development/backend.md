@@ -195,8 +195,9 @@ setup step that makes a fresh worktree ready, and the checks a config sets as a 
 reloads them),
 the `Catalog` (in `catalog`: the workspace and its sessions, the agents' roles, the triggers and
 the lanes), `ReviewPlanner` (in `reviews`: when to review, batches, rounds and caps),
-`review_sample` (which code files a super review samples, rotating through them:
-`CODE_EXTENSIONS`, `sample_files` and `with_sample`), commit
+`mapped_paths` (`CODE_EXTENSIONS`, the extensions that make a file code, and which paths
+the skill map covers), `review_sample` (which code files a super review samples, rotating
+through them: `sample_files` and `with_sample`), commit
 messages (`commits`), `coder_tree` (how the coder's work is merged into the base branch, how
 its worktree catches up with that branch, and the notes on what earlier runs left) and `usage` (parsing the subscription's usage limits, and when to fetch
 them again). `sessions` holds the rules of saved sessions: the `SessionRecord` and its format

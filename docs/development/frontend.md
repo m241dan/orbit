@@ -8,8 +8,11 @@ covers:
 
 # The frontend's code
 
-Sends commands and renders events. Imports only `orbit.protocol`, and
-`orbit.tracing` to trace the user's actions with the `Telemetry` the app is given.
+Sends commands and renders events. Imports only `orbit.protocol`; `orbit.tracing`, to trace
+the user's actions with the `Telemetry` the app is given; `orbit.wording`, for the words it
+shares with the backend's domain; `orbit.execution`, whose `stop` ends the event stream's
+task; and `orbit`'s own `__version__`. The import contracts keep it apart from `orbit.agent`,
+`orbit.headless`, `orbit.client`, `orbit.profiling` and `orbit.web`.
 `view` holds its decisions and doesn't import Textual: `frontend` is the `Frontend` the app
 hands everything but Textual's part to (what it shows of each event, what the keys and prompts
 send, which window is selected), over `router`, which takes each event to the panes and hosts
@@ -20,16 +23,20 @@ first command, whose trace context the envelopes it sends carry (`carrying`), an
 `place`, `opening` and `catalog`, with the pickers' models (`session_picker`, `workspace_list`,
 `workspace_picker`, `explorer` and `typing_list`), are where the frontend is and how it moves;
 each window and modal has a model (`conversation`, `log`, `tab_strip`, `prompt`, `tasks`,
-`agents`, `panels`, `detail_views`, `working`, `history`, `task_editor`,
-`settings`, `storage`, `takeover`, `link` and `windows`); and the rest are the rules they share
+`agents`, `panels`, `detail_views`, `working`, `history`, `task_editor`, `reason`,
+`approvals`, `reports`, `batches`, `seats`, `settings`, `storage`, `takeover`, `link` and
+`windows`); and the rest are the rules they share
 for what each piece reads as (`events`, `transcript`, `tool_calls`, `tabs`, `detail`, `diffs`,
 `diff_numbers`, `progress`, `rules`, `turns`, `sessions`, `workspaces`, `triggers`, `confirm`,
-`outcomes` and `common`). The widgets and modals show those models (`transcript`,
+`outcomes`, `spend`, `usage`, `batch_end`, `auto_end` and `common`). The widgets and modals show those models (`transcript`,
 `transcript_log`, `tabs`, `tasks`, `task_editor`, `reason`, `agents`, `panels`, `detail`,
-`working`, `sessions`, `workspaces`, `explorer`, `link`, `storage_halt`,
-`takeover` and `settings_pickers`), with `entries` for the renderables that draw an entry,
+`working`, `sessions`, `workspaces`, `explorer`, `link`, `storage_halt`, `approvals`,
+`reports`, `batches`, `takeover` and `settings_pickers`), with `entries` for the renderables that draw an entry,
 `list_pane` for the list pane the lists share, `modal` for the slot holding a host's one modal,
-`footer` for the key footer and `widgets` for the building blocks they share; `event_stream`
-batches the backend's events so a flood still lets the screen repaint, and `app` is the Textual
+`footer` for the key footer and `widgets` for the building blocks they share; `batch_files`
+reads a batch file and its repository list on the TUI's machine, as `orbit batch start` does;
+`warning_capture` holds back orbit's and OpenTelemetry's warnings while the TUI draws on the
+terminal; `event_stream` batches the backend's events so a flood still lets the screen repaint,
+and `app` is the Textual
 app that holds the widgets, does what only Textual does (focus, key bindings and screens) and
 hands the rest to `Frontend`.
