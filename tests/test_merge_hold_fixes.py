@@ -256,3 +256,27 @@ async def test_a_second_fix_gives_up_when_only_commits_outside_its_chain_are_lef
     assert len(tree.commits) == 1  # Task 1's, left unmerged.
     assert fix.fixes == "3"
     assert (fix.status, fix.reason) == ("gave_up", f"Gave up: {WORK_GONE}")
+
+
+async def test_a_second_fix_gives_up_when_another_tasks_fix_of_the_same_check_is_left() -> None:
+    tree = LandingTree(CONFLICT)
+
+    async def puts_aside(call: Call) -> TurnEndReason:
+        reason = await keeps_claiming(call)
+        tree.holding = False  # As if a task between it and its fix put its work aside.
+        return reason
+
+    session = unheld_session(
+        tree,
+        keeps_claiming,
+        claims_done,
+        keeps_claiming,
+        puts_aside,
+        results=[False, False, True, False, False, False, False],
+    )
+    await run_until_ended(session, "5", "Add A.", "Add C.")
+    board = board_of(session)
+    await session.close()
+    assert len(tree.commits) == 1  # Task 1's fix of the same check, left unmerged.
+    assert [board.get(task_id).fixes for task_id in ("3", "4", "5")] == ["1", "2", "4"]
+    assert (board.get("5").status, board.get("5").reason) == ("gave_up", f"Gave up: {WORK_GONE}")

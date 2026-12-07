@@ -50,7 +50,9 @@ merge while [merges are held](merge-holds.md) or stayed on `orbit/coder` unmerge
 that conflicted leaves them. A commit is the task's own when its message is the one that task's
 work is committed with, apart from the subject: the body quotes the task, which the board keeps,
 so this holds in a reopened session, while the subject is the agent's summary, which isn't kept
-and which other commits can share. Trailers a `commit-msg` hook appends after the body, such as
+and which other commits can share. A fix's body quotes only the step and the command that failed,
+leaving out the output, followed by `Fixes task <id>.`, the id of the task it fixes, so another
+task's fix of the same check isn't taken for its work. Trailers a `commit-msg` hook appends after the body, such as
 Gerrit's `Change-Id:` or `Signed-off-by:`, don't hide it, and orbit commits with
 `--cleanup=whitespace`, so `#` lines in the task, such as markdown headings, stay in the body
 whatever `commit.cleanup` says. A commit an agent made itself with a message of its own isn't

@@ -33,10 +33,10 @@ def test_long_subjects_and_prompts_are_trimmed() -> None:
 
 def test_a_fix_tasks_body_is_the_step_and_command_without_the_output() -> None:
     prompt = fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 line too long\n")
-    message = commit_message(TaskSpec(prompt=prompt), ["Wrap the line"], fix=True)
+    message = commit_message(TaskSpec(prompt=prompt), ["Wrap the line"], fixes="3")
     assert message == (
         "Wrap the line\n\nOrbit task:\n\nFix the failed verification step: Lint\n\n"
-        "This command failed and must pass:\n    ruff check"
+        "This command failed and must pass:\n    ruff check\n\nFixes task 3."
     )
 
 
@@ -56,7 +56,7 @@ OTHERS = (commit_message(OTHER, ["Add A"]), commit_message(TaskSpec(prompt="Add 
         ((commit_message(OTHER, ["Add C"]),), False),
         ((commit_message(OTHER, ["Add C"]), commit_message(OWN, ["Add C"])), True),
         ((commit_message(OWN, ["Add C", "Fix the test"]),), True),
-        ((commit_message(OWN, ["Add C"], fix=True),), False),
+        ((commit_message(OWN, ["Add C"], fixes="1"),), False),
         (("Add C\n\nOrbit task:\n\nAdd C.\n\nWith a test.\n\nAnd its docs, too.",), False),
     ],
     ids=[
@@ -80,7 +80,7 @@ def test_a_tasks_commit_is_found_by_its_body_whatever_its_subject(
 def test_a_fix_tasks_commit_is_found_by_its_lead() -> None:
     prompt = fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 line too long\n")
     fix = TaskSpec(prompt=prompt)
-    assert has_commit_of([commit_message(fix, ["Wrap the line"], fix=True)], fix, fix=True)
+    assert has_commit_of([commit_message(fix, ["Wrap the line"], fixes="3")], fix, fixes="3")
 
 
 def test_a_tasks_commit_is_found_after_git_cleaned_its_whitespace() -> None:
@@ -118,7 +118,7 @@ FIX = TaskSpec(prompt=fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E
         ((), False),
         (("Add B\n\nOrbit task:\n\nAdd B.",), False),
         (("Add B\n\nOrbit task:\n\nAdd B.", OWN_MESSAGE), True),
-        ((commit_message(FIX, ["Wrap the line"], fix=True),), True),
+        ((commit_message(FIX, ["Wrap the line"], fixes="3"),), True),
         ((commit_message(FIX, ["Wrap the line"]),), False),
     ],
     ids=["no commits", "only others", "the root's", "a fix's, by its lead", "a fix's, whole"],
@@ -126,4 +126,14 @@ FIX = TaskSpec(prompt=fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E
 def test_a_commit_of_any_task_in_a_chain_is_found_by_its_own_body(
     messages: tuple[str, ...], found: bool
 ) -> None:
-    assert has_commit_of_any(messages, ((FIX, True), (OWN, False))) == found
+    assert has_commit_of_any(messages, ((FIX, "3"), (OWN, None))) == found
+
+
+def test_fixes_of_the_same_step_for_different_tasks_have_different_bodies() -> None:
+    prompt = fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 line too long\n")
+    fix = TaskSpec(prompt=prompt)
+    ours, theirs = (commit_message(fix, ["Wrap the line"], fixes=fixed) for fixed in ("3", "7"))
+    assert ours.partition("\n\n")[2] != theirs.partition("\n\n")[2]
+    assert has_commit_of_any([ours], ((fix, "3"), (OWN, None)))
+    assert not has_commit_of_any([theirs], ((fix, "3"), (OWN, None)))
+    assert has_commit_of_any([theirs], ((fix, "7"),))

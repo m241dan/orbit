@@ -973,14 +973,14 @@ def _fail_rebased(failure: Failure | Killed) -> Outcome:
 
 async def _has_commit(tree: CoderTree, states: Sequence[TaskState]) -> bool:
     """Whether ``tree`` has a commit beyond its base that is the work of one of the tasks that
-    are ``states``, each committed as a fix if it is one, as :func:`has_commit_of_any` finds
-    it."""
+    are ``states``, each committed as a fix of the task it fixes if it is one, as
+    :func:`has_commit_of_any` finds it."""
     commits = await tree.list_commits(await tree.base_commit(), await tree.head())
     messages = await tree.messages([commit.id for commit in commits])
-    return has_commit_of_any(messages, [(state.task, state.fixes is not None) for state in states])
+    return has_commit_of_any(messages, [(state.task, state.fixes) for state in states])
 
 
 def _message(state: TaskState, outcome: Outcome) -> str:
     """The message the work of the task that is ``state``, which ended in ``outcome``, is
     committed with."""
-    return commit_message(state.task, outcome.summaries, fix=state.fixes is not None)
+    return commit_message(state.task, outcome.summaries, fixes=state.fixes)
