@@ -53,7 +53,9 @@ so this holds in a reopened session, while the subject is the agent's summary, w
 and which other commits can share. A fix's body quotes only the step and the command that failed,
 leaving out the output, followed by `Fixes task <id>.`, the id of the task it fixes, so another
 task's fix of the same check isn't taken for its work. Trailers a `commit-msg` hook appends after the body, such as
-Gerrit's `Change-Id:` or `Signed-off-by:`, don't hide it, and orbit commits with
+Gerrit's `Change-Id:` or `Signed-off-by:`, don't hide it, even joined onto the task's last
+paragraph without a blank line, as `git interpret-trailers` does when that paragraph is itself
+trailer-shaped (`Fix: the login button`), and orbit commits with
 `--cleanup=whitespace`, so `#` lines in the task, such as markdown headings, stay in the body
 whatever `commit.cleanup` says. A commit an agent made itself with a message of its own isn't
 found. If the work is gone from the tree, as when it was put aside, the fix gives up before an

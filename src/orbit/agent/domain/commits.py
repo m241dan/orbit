@@ -59,9 +59,17 @@ def has_commit_of_any(
 def _is_body_of(text: str, body: str) -> bool:
     """Whether ``text``, a message's body, is ``body``, alone or followed by its list of fixes,
     a paragraph of trailers a ``commit-msg`` hook appended (such as ``Change-Id: I…``), or
-    both, in that order."""
+    both, in that order, or with trailers joined onto its last paragraph."""
     head, _, rest = text.partition(f"{body}\n\n")
-    return text == body or (not head and _is_after_body(rest))
+    return text == body or (not head and _is_after_body(rest)) or _has_trailers_joined(text, body)
+
+
+def _has_trailers_joined(text: str, body: str) -> bool:
+    """Whether ``text`` is ``body`` with trailers joined onto its last paragraph without a
+    paragraph break, as ``git interpret-trailers`` appends them when that paragraph is
+    itself all trailers."""
+    head, _, rest = text.partition(f"{body}\n")
+    return not head and bool(rest) and _is_trailers(body.split("\n\n")[-1]) and _is_trailers(rest)
 
 
 def _is_after_body(rest: str) -> bool:

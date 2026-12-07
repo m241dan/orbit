@@ -98,15 +98,56 @@ CHANGE_ID = "Change-Id: I8473b95934b5732ac55d26311a706c9c2bde9940"
         f"{OWN_MESSAGE}\n\n{CHANGE_ID}",
         f"{commit_message(OWN, ['Add C', 'Fix the test'])}\n\n{CHANGE_ID}",
         f"{OWN_MESSAGE}\n\n{CHANGE_ID}\nSigned-off-by: A U Thor <author@example.com>",
+        f"{OWN_MESSAGE}\n\nSigned-off-by: A\n  U Thor",
     ],
-    ids=["a Change-Id", "a Change-Id after fixes", "a Change-Id and a sign-off"],
+    ids=[
+        "a Change-Id",
+        "a Change-Id after fixes",
+        "a Change-Id and a sign-off",
+        "a trailer continued on an indented line",
+    ],
 )
 def test_a_tasks_commit_is_found_with_trailers_a_hook_appended(message: str) -> None:
     assert has_commit_of([message], OWN)
 
 
-def test_a_tasks_commit_isnt_found_by_a_prompt_running_on_without_a_paragraph_break() -> None:
-    assert not has_commit_of([f"{OWN_MESSAGE}\n{CHANGE_ID}"], OWN)
+@pytest.mark.parametrize(
+    "message",
+    [
+        f"{OWN_MESSAGE}\n{CHANGE_ID}",
+        f"{OWN_MESSAGE}\n\nAnd a changelog.",
+        f"{OWN_MESSAGE}\n\n{CHANGE_ID}\n\n{CHANGE_ID}",
+    ],
+    ids=["a trailer without a paragraph break", "a prose paragraph", "two trailer paragraphs"],
+)
+def test_a_tasks_commit_isnt_found_with_more_than_trailers_after_its_body(message: str) -> None:
+    assert not has_commit_of([message], OWN)
+
+
+TRAILER_SHAPED = TaskSpec(prompt="Fix: the login button")
+
+
+@pytest.mark.parametrize(
+    ("message", "found"),
+    [
+        (f"{commit_message(TRAILER_SHAPED, ['Fix it'])}\n{CHANGE_ID}", True),
+        (f"{commit_message(TRAILER_SHAPED, ['Fix it'])}\n{CHANGE_ID}\nSigned-off-by: A", True),
+        (f"{commit_message(TRAILER_SHAPED, ['Fix it'])}\n\n{CHANGE_ID}", True),
+        (f"{commit_message(TRAILER_SHAPED, ['Fix it'])}\nand more prose", False),
+        (f"{commit_message(TRAILER_SHAPED, ['Fix it'])}\n{CHANGE_ID}\n\n{CHANGE_ID}", False),
+    ],
+    ids=[
+        "a Change-Id",
+        "two trailers",
+        "a Change-Id in a paragraph of its own",
+        "prose",
+        "a trailer paragraph after the joined trailer",
+    ],
+)
+def test_a_trailer_shaped_prompts_commit_is_found_with_trailers_joined_onto_it(
+    message: str, found: bool
+) -> None:
+    assert has_commit_of([message], TRAILER_SHAPED) == found
 
 
 FIX = TaskSpec(prompt=fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 too long\n"))
