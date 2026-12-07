@@ -45,7 +45,9 @@ expired or the agent's call was withdrawn, closes it here too, or drops it from 
 without a note, as the TUI does. Only the session viewed's requests and decisions count.
 Once the app views no session, as when the `Catalog` stops listing the workspace it was on,
 every request held goes, since nothing more about them will come, and the workspace picker
-opens without one asked about over it.
+opens without one asked about over it. A `Catalog` still listing the session viewed, as when
+another workspace is added or a session renamed, keeps every request held, and the one shown
+stays asked about.
 
 On joining a session, its Snapshot's `approvals` and `tool_calls` are asked about, consultations
 first; a Snapshot that no longer holds the one shown closes it, and one that still does keeps it

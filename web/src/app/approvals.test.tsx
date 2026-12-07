@@ -334,3 +334,34 @@ test.each([
     expect(attaches.at(-1)).toEqual({ type: "attach", workspace: "w2", session: "s2" });
   },
 );
+
+test.each([
+  ["a consultation", APPROVAL_TITLE, CONSULTATION, { type: "decide_approval", consultation: 1 }],
+  ["a call", TOOL_CALL_TITLE, holdCall(1), { type: "decide_tool_call", call: 1 }],
+])(
+  "%s held stays asked about through a Catalog still listing its session",
+  (_, title, held, decided) => {
+    const socket = viewing();
+    receive(socket, held);
+    const workspaces = [
+      {
+        id: "w1",
+        label: "mine",
+        sessions: [{ id: "s1", name: "renamed", active: true }],
+        agents: WORKSPACE_ROLES,
+      },
+      {
+        id: "w2",
+        label: "yours",
+        sessions: [{ id: "s2", name: "later", active: true }],
+        agents: WORKSPACE_ROLES,
+      },
+    ];
+
+    receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
+
+    expect(findModal(title)).not.toBeNull();
+    press("a");
+    expect(listDecisions(socket)).toEqual([{ ...decided, decision: "allow" }]);
+  },
+);
