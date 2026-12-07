@@ -731,7 +731,7 @@ def test_the_server_name_is_the_whole_first_name_its_certificate_holds(
     certs = CertsDir(tmp_path)
     certs.write(certs.server, issue_server(*ca, [LONG_NAME, "10.0.0.5"])[0])
 
-    assert certs.server_name() == LONG_NAME
+    assert certs.read_server_name() == LONG_NAME
 
 
 def test_the_server_name_of_a_certificate_holding_no_names_is_its_common_name(
@@ -740,7 +740,7 @@ def test_the_server_name_of_a_certificate_holding_no_names_is_its_common_name(
     certs = CertsDir(tmp_path)
     certs.write(certs.server, _without_names(x509.NameAttribute(NameOID.COMMON_NAME, "box")))
 
-    assert certs.server_name() == "box"
+    assert certs.read_server_name() == "box"
 
 
 def test_a_file_listed_that_isnt_a_certificate_is_refused_naming_it(

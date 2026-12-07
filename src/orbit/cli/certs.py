@@ -321,7 +321,7 @@ def _server_url(certs: CertsDir, config: Path) -> str:
     Exits with status 2 if the config is invalid; raises :class:`CertificateError` if the
     server certificate is missing or can't be read.
     """
-    name = certs.server_name()
+    name = certs.read_server_name()
     return bundle_url(name, _configured(lambda: read_server(config)).port)
 
 

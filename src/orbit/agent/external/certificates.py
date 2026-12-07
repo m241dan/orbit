@@ -428,16 +428,14 @@ class CertsDir:
         files = (self.path / "clients").glob("*.pem")
         return sorted(path for path in files if not path.name.endswith("-key.pem"))
 
-    def server_name(self) -> str:
+    def read_server_name(self) -> str:
         """The first name the server certificate in ``certs`` was made for: the first it holds,
         whole where its common name may be cut short, else its common name.
 
         Raises :class:`CertificateError` if there's none, or it can't be read or isn't a
         certificate in PEM.
         """
-        if not self.server.exists():
-            raise CertificateError(NO_SERVER.format(path=self.server))
-        certificate = read_certificate(self.server)
+        certificate = self._read_server(NO_SERVER)
         names = _alternative_names(certificate)
         return names[0] if names else _common_name(certificate)
 
@@ -447,9 +445,17 @@ class CertsDir:
         Raises :class:`CertificateError` if there's none, or it can't be read or isn't a
         certificate in PEM.
         """
+        return _alternative_names(self._read_server(NO_SERVER_TO_KEEP))
+
+    def _read_server(self, missing: str) -> x509.Certificate:
+        """The server certificate in ``certs``.
+
+        Raises :class:`CertificateError` with ``missing``, given the certificate's ``path``, if
+        there's none, or if it can't be read or isn't a certificate in PEM.
+        """
         if not self.server.exists():
-            raise CertificateError(NO_SERVER_TO_KEEP.format(path=self.server))
-        return _alternative_names(read_certificate(self.server))
+            raise CertificateError(missing.format(path=self.server))
+        return read_certificate(self.server)
 
     def issuer(self, key: Path | None = None) -> tuple[x509.Certificate, PrivateKey]:
         """The CA in ``certs`` and its key, read from ``key`` (default: ``ca-key.pem`` in

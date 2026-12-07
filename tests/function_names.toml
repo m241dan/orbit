@@ -1844,7 +1844,6 @@ nouns = [
     "served_refusal",
     "served_workspace",
     "server",
-    "server_name",
     "server_names",
     "serves",
     "session_corner",
