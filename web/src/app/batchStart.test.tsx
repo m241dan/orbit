@@ -98,6 +98,10 @@ function findButton(name: string): HTMLButtonElement {
   return within(findDialog()).getByRole("button", { name }) as HTMLButtonElement;
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 test("enter on Start a batch from a file… opens the dialog, asking for the files", () => {
   opened();
 
@@ -106,6 +110,17 @@ test("enter on Start a batch from a file… opens the dialog, asking for the fil
   );
   expect(findButton("Start").disabled).toBe(true);
   expect(document.activeElement).toBe(findDialog());
+});
+
+test("opening the dialog opens its file chooser, once", () => {
+  const click = vi.spyOn(HTMLInputElement.prototype, "click");
+
+  opened();
+
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(click.mock.contexts[0]).toBe(
+    within(findDialog()).getByLabelText("Batch file and repository list"),
+  );
 });
 
 test("a click on the row opens it too", () => {
@@ -212,6 +227,18 @@ test("files dropped on the dialog are chosen", async () => {
   fireEvent.dragOver(findDialog());
 
   expect(findSaid()).toBe("Batch bug-sweep: 1 repository, 1 stage.");
+});
+
+test("dragging over and dropping on the dialog keep the browser from opening the files", async () => {
+  opened();
+
+  const draggedOver = fireEvent.dragOver(findDialog());
+  const dropped = await act(async () =>
+    fireEvent.drop(findDialog(), { dataTransfer: { files: makeFiles({ "repos.txt": "" }) } }),
+  );
+
+  expect(draggedOver).toBe(false);
+  expect(dropped).toBe(false);
 });
 
 test("a file that can't be read says why", async () => {
