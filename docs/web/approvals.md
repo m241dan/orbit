@@ -43,6 +43,9 @@ queue the app's state keeps as `held`, in `web/src/state/app.ts`). Every tab of 
 session asks; `ApprovalDecided` or `ToolCallDecided`, whether another frontend decided, the request
 expired or the agent's call was withdrawn, closes it here too, or drops it from those waiting,
 without a note, as the TUI does. Only the session viewed's requests and decisions count.
+Once the app views no session, as when the `Catalog` stops listing the workspace it was on,
+every request held goes, since nothing more about them will come, and the workspace picker
+opens without one asked about over it.
 
 On joining a session, its Snapshot's `approvals` and `tool_calls` are asked about, consultations
 first; a Snapshot that no longer holds the one shown closes it, and one that still does keeps it

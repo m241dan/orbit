@@ -253,3 +253,34 @@ test("another session's requests and decisions are left alone", () => {
   receive(socket, { type: "approval_decided", consultation: 1, decision: "deny" }, "s2");
   expect(findModal(TOOL_CALL_TITLE)).not.toBeNull();
 });
+
+test.each([
+  ["a consultation", APPROVAL_TITLE, CONSULTATION],
+  ["a call", TOOL_CALL_TITLE, holdCall(1)],
+])(
+  "%s held is dropped once its workspace is gone, and the picker's keys work",
+  (_, title, held) => {
+    const socket = viewing();
+    receive(socket, held);
+    const workspaces = [
+      {
+        id: "w2",
+        label: "yours",
+        sessions: [{ id: "s2", name: "later", active: true }],
+        agents: WORKSPACE_ROLES,
+      },
+    ];
+
+    receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
+
+    expect(findModal(title)).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Workspaces" })).not.toBeNull();
+    press("Enter");
+    press("Enter");
+    const attaches = socket()
+      .commands()
+      .map((envelope) => envelope.payload)
+      .filter((payload) => payload.type === "attach");
+    expect(attaches.at(-1)).toEqual({ type: "attach", workspace: "w2", session: "s2" });
+  },
+);

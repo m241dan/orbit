@@ -1486,8 +1486,10 @@ export function listSessions(
 
 /**
  * `state` once the `Catalog` lists `workspaces`: on none once the one it's on isn't listed,
- * the session picker closed once its workspace isn't, and with the workspace picker open while
- * it's on none and awaits nothing, the workspace picker's highlight kept within its rows.
+ * holding nothing for approval once it views no session, as nothing more about the one it left
+ * will come, the session picker closed once its workspace isn't, and with the workspace picker
+ * open while it's on none and awaits nothing, the workspace picker's highlight kept within its
+ * rows.
  */
 function serveWorkspaces(state: AppState, workspaces: readonly Workspace[]): AppState {
   const place = servePlace(state.place, workspaces);
@@ -1495,7 +1497,8 @@ function serveWorkspaces(state: AppState, workspaces: readonly Workspace[]): App
   const idle = !isAwaiting(place) && sessions.kind === "closed";
   const lost = place.workspace === null && idle && state.picker.kind === "closed";
   const picker = lost ? OPENED : state.picker;
-  return { ...state, workspaces, place, picker, sessions };
+  const held = place.session === null ? NOTHING_HELD : state.held;
+  return { ...state, workspaces, place, picker, sessions, held };
 }
 
 /**
