@@ -15,6 +15,7 @@ from orbit.agent import (
     StoreError,
     TokenError,
     TokenFile,
+    TokenOutcome,
     forget_workspace,
     resolve_config_dir,
     resolve_state_dir,
@@ -105,8 +106,12 @@ def ensure(config_dir: ConfigDirOption = None) -> None:
     """Make the token in your config directory unless there's one, leaving one there as it is,
     so the file exists before anything mounts it."""
     token_file = TokenFile(resolve_config_dir(config_dir, os.environ))
-    existed = token_file.path.exists()
     with _exit_on(TokenError):
-        token_file.token()
-    verb = "Kept" if existed else "Made"
-    typer.echo(f"{verb} the token in {token_file.path}, the token frontends show orbit serve.")
+        outcome = token_file.ensure()
+    typer.echo(_word_ensured(outcome, token_file.path))
+
+
+def _word_ensured(outcome: TokenOutcome, path: Path) -> str:
+    """What's said once the token at ``path`` is ``outcome``: made or kept, never the token."""
+    verb = "Made" if outcome is TokenOutcome.MADE else "Kept"
+    return f"{verb} the token in {path}, the token frontends show orbit serve."

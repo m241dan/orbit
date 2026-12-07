@@ -3,6 +3,7 @@ made on first use and readable by its owner alone."""
 
 import secrets
 import stat
+from enum import Enum
 from pathlib import Path
 
 from orbit.agent.external.whole_files import create_private, write_private
@@ -14,6 +15,13 @@ TOKEN_BYTES = 32
 
 class TokenError(Exception):
     """The token file can't be used; the message names it and says why."""
+
+
+class TokenOutcome(Enum):
+    """What making sure of the token did: made a new one, or kept the one the file held."""
+
+    MADE = "made"
+    KEPT = "kept"
 
 
 class TokenFile:
@@ -28,6 +36,17 @@ class TokenFile:
         Raises :class:`TokenError` if the directory can be written by others, the file can be
         read by others, is empty, or can't be read or written.
         """
+        return self._settle()[1]
+
+    def ensure(self) -> TokenOutcome:
+        """Make the token as :meth:`token` does, returning whether this call made it or kept
+        the one the file held, another writer's included; raises :class:`TokenError` where
+        :meth:`token` does."""
+        return self._settle()[0]
+
+    def _settle(self) -> tuple[TokenOutcome, str]:
+        """Whether the token was made or kept, and the token, made first if there's no file;
+        raises :class:`TokenError` as :meth:`token` says."""
         self._check_directory()
         try:
             mode = self.path.stat().st_mode
@@ -39,7 +58,7 @@ class TokenFile:
             raise TokenError(
                 f"The token file {self.path} can be read by others; run chmod 600 {self.path}."
             )
-        return self._read()
+        return TokenOutcome.KEPT, self._read()
 
     def _check_directory(self) -> None:
         """Raises :class:`TokenError` if others could replace the file, by writing its directory,
@@ -83,13 +102,13 @@ class TokenFile:
             raise TokenError(f"Can't write the token file {self.path}: {exc}") from None
         return token
 
-    def _created(self) -> str:
+    def _created(self) -> tuple[TokenOutcome, str]:
         """A new token, written to the file unless another was written first, or else the one
-        the file holds; raises :class:`TokenError` if neither can be."""
+        the file holds, with which it was; raises :class:`TokenError` if neither can be."""
         try:
             create_private(self.path, secrets.token_urlsafe(TOKEN_BYTES) + "\n")
         except FileExistsError:
-            pass
+            return TokenOutcome.KEPT, self._read()
         except OSError as exc:
             raise TokenError(f"Can't write the token file {self.path}: {exc}") from None
-        return self._read()
+        return TokenOutcome.MADE, self._read()

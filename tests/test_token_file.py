@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.external.token_file import TokenError, TokenFile
+from orbit.agent.external.token_file import TokenError, TokenFile, TokenOutcome
 
 
 def mode(path: Path) -> int:
@@ -176,3 +176,31 @@ def test_the_first_token_written_wins(tmp_path: Path, monkeypatch: pytest.Monkey
     assert TokenFile(tmp_path).token() == "theirs"
     assert path.read_text() == "theirs\n"
     assert [p.name for p in tmp_path.iterdir()] == ["token"]
+
+
+def test_ensuring_makes_an_owner_only_token_when_there_is_none(tmp_path: Path) -> None:
+    assert TokenFile(tmp_path).ensure() is TokenOutcome.MADE
+    assert mode(tmp_path / "token") == 0o600
+
+
+def test_ensuring_keeps_a_token_already_there_unchanged(tmp_path: Path) -> None:
+    path = tmp_path / "token"
+    path.write_text("ours\n")
+    path.chmod(0o600)
+    assert TokenFile(tmp_path).ensure() is TokenOutcome.KEPT
+    assert path.read_text() == "ours\n"
+
+
+def test_ensuring_keeps_a_token_another_writer_made_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "token"
+
+    def raced(target: Path, text: str) -> None:
+        path.write_text("theirs\n")
+        path.chmod(0o600)
+        raise FileExistsError(target)
+
+    monkeypatch.setattr("orbit.agent.external.token_file.create_private", raced)
+    assert TokenFile(tmp_path).ensure() is TokenOutcome.KEPT
+    assert path.read_text() == "theirs\n"
