@@ -67,9 +67,11 @@ import {
 import { followUsage, type UsageReports } from "../view/limits";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
 import {
+  type ActivationOffer,
   findViewing,
   isReadOnly,
   keptHighlight,
+  offerActivation,
   type PickerRow,
   pausedWords,
   pickerRows,
@@ -243,6 +245,13 @@ import {
   type TabView,
   toggleThinking,
 } from "./tabs";
+import {
+  answerTakeover,
+  followOffer,
+  NO_TAKEOVER,
+  refuseTakeover,
+  type Takeover,
+} from "./takeover";
 import {
   decideSave,
   noteEditor,
@@ -454,6 +463,10 @@ export interface AppState {
   readonly spending: Spending;
   /** The confirmation asked before a key's action, while it shows. */
   readonly confirm: Confirm | null;
+  /** The offer to make the session viewed read-only the active one, while it shows. */
+  readonly activation: ActivationOffer | null;
+  /** The offer of the repository of the workspace the app is on, freed by the orbit owning it. */
+  readonly takeover: Takeover;
   /**
    * The consultations and agents' calls of the session viewed held for the user's approval, the
    * one asked first.
@@ -676,6 +689,14 @@ export type AppEvent =
   | { readonly kind: "settingsClosed" }
   /** A command the user sent was refused, as `message` says, which the conversation shows. */
   | { readonly kind: "refusalShown"; readonly message: string }
+  /** The user asked to make the session viewed read-only the active one. */
+  | { readonly kind: "activationAsked" }
+  /** The user answered the offer to make the session viewed the active one. */
+  | { readonly kind: "activationClosed" }
+  /** The user answered the offer of the repository, sending the answer. */
+  | { readonly kind: "takeoverAnswered" }
+  /** The answer to the offer of the repository was refused. */
+  | { readonly kind: "takeoverRefused" }
   /** The user closed the storage halt's modal, the session still halted. */
   | { readonly kind: "haltClosed" }
   /** The control plane accepted trying the writes again, lifting the storage halt. */
@@ -753,6 +774,8 @@ export const INITIAL_STATE: AppState = {
   causedSpent: {},
   spending: "closed",
   confirm: null,
+  activation: null,
+  takeover: NO_TAKEOVER,
   held: NOTHING_HELD,
   halt: NOT_HALTED,
   editor: null,
@@ -867,6 +890,12 @@ const RECEIVERS: Receivers = {
       : state,
   snapshot: (state, snapshot, envelope, at) =>
     viewing(state, snapshot, envelope.workspace ?? null, at),
+  ownership_offered: (state, _offered, envelope) =>
+    isOnWorkspace(state, envelope) ? { ...state, takeover: "asking" } : state,
+  ownership_taken: (state, _taken, envelope) =>
+    isOnWorkspace(state, envelope) ? claimWorkspace(state) : state,
+  ownership_declined: (state, _declined, envelope) =>
+    isOnWorkspace(state, envelope) ? { ...state, takeover: NO_TAKEOVER } : state,
   history_page: (state, page, _envelope, at) => showPage(state, page, at),
   reports_listed: (state, { reports }) => ({
     ...state,
@@ -1006,15 +1035,17 @@ export function isPicking(state: AppState): boolean {
 /**
  * What covers the whole page, the keys under it giving way: `link` off the live page or while a
  * modal asks about the link, else the storage halt's modal, the modal asking about a request
- * held for approval, the
- * confirmation, the "why it ended" modal, the task editor, the
- * breakdown of usage by role, a settings picker, or the workspace's reports.
+ * held for approval, the offer of the repository, the confirmation, the offer to make the
+ * session viewed the active one, the "why it ended" modal, the task editor, the breakdown of
+ * usage by role, a settings picker, or the workspace's reports.
  */
 export type Cover =
   | "link"
   | "halt"
   | "approval"
+  | "takeover"
   | "confirm"
+  | "activation"
   | "why"
   | "editor"
   | "spending"
@@ -1026,7 +1057,9 @@ const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["link", (state) => state.page !== "live" || findLinkNotice(state.link, state.asking) !== null],
   ["halt", (state) => findHaltModal(state.halt) !== null],
   ["approval", (state) => state.held.length > 0],
+  ["takeover", (state) => state.takeover === "asking"],
   ["confirm", (state) => state.confirm !== null],
+  ["activation", (state) => state.activation !== null],
   ["why", (state) => state.why !== null],
   ["editor", (state) => state.editor !== null],
   ["spending", (state) => state.spending === "open"],
@@ -1722,6 +1755,75 @@ function keepWithin(index: number, rows: number): number {
 }
 
 /**
+ * `workspaces` once `snapshot` comes for the workspace `workspace`: its repository read-only as
+ * `snapshot` says, if it says, and the session it shows the active one while it's live.
+ */
+function applySnapshot(
+  workspaces: readonly Workspace[],
+  workspace: string | null,
+  snapshot: Snapshot,
+): readonly Workspace[] {
+  return workspaces.map((entry) =>
+    entry.id === workspace ? showWorkspace(entry, snapshot) : entry,
+  );
+}
+
+/** `entry`, the workspace `snapshot` comes for, as `applySnapshot` says. */
+function showWorkspace(entry: Workspace, snapshot: Snapshot): Workspace {
+  const sessions =
+    snapshot.active === true ? activateIn(entry.sessions, snapshot.session.id) : entry.sessions;
+  return { ...entry, readOnly: snapshot.read_only ?? entry.readOnly, sessions };
+}
+
+/** `sessions` with the session `session` the active one, and none of the others. */
+function activateIn(sessions: readonly SessionSummary[], session: string): SessionSummary[] {
+  return sessions.map((summary) => ({ ...summary, active: summary.id === session }));
+}
+
+/**
+ * The offer to make the session viewed the active one, kept once `snapshot` comes while it's for
+ * the session `snapshot` shows read-only; moot otherwise, as the TUI's closes.
+ */
+function keepActivation(
+  activation: ActivationOffer | null,
+  snapshot: Snapshot,
+): ActivationOffer | null {
+  const kept = activation?.session === snapshot.session.id && snapshot.active !== true;
+  return kept ? activation : null;
+}
+
+/**
+ * The offer to make the session viewed in `state` the active one, saying what the active session
+ * is doing; none while the session viewed isn't read-only or no session is active.
+ */
+function findActivation(state: AppState): ActivationOffer | null {
+  const { workspace, session } = state.place;
+  const sessions = listSessions(state.workspaces, workspace ?? "");
+  const active = activeSession(sessions);
+  if (session === null || active === null || !isReadOnly(sessions, session)) {
+    return null;
+  }
+  const viewed = viewedName(state.place, state.workspaces);
+  return offerActivation(session, viewed, active.name, runningWords(sessions));
+}
+
+/** Whether `envelope` is an event of the workspace the app is on in `state`. */
+function isOnWorkspace(state: AppState, envelope: EventEnvelope): boolean {
+  return state.place.workspace !== null && envelope.workspace === state.place.workspace;
+}
+
+/**
+ * `state` once this orbit owns the repository of the workspace the app is on: no longer
+ * read-only, the offer settled.
+ */
+function claimWorkspace(state: AppState): AppState {
+  const workspaces = state.workspaces.map((entry) =>
+    entry.id === state.place.workspace ? { ...entry, readOnly: false } : entry,
+  );
+  return { ...state, workspaces, takeover: NO_TAKEOVER };
+}
+
+/**
  * `state` once `snapshot` comes `at`, for `workspace` if its envelope names one: viewing its
  * session, its conversation showing the snapshot's transcript, its tabs laid out for that
  * workspace and nothing unread, with the pickers closed once the snapshot answers the `Attach`
@@ -1734,7 +1836,8 @@ function viewing(
   at: number,
 ): AppState {
   const place = viewPlace(state.place, snapshot, workspace);
-  const layout = computeLayout({ ...state, place });
+  const workspaces = applySnapshot(state.workspaces, place.workspace, snapshot);
+  const layout = computeLayout({ ...state, place, workspaces });
   const conversation = buildConversation(snapshot, at, state.conversation, layout);
   const tabs = { ...state.tabs, unread: [] };
   const shown = {
@@ -1764,6 +1867,9 @@ function viewing(
       snapshot.planner_depth_default,
     ),
     settingsPicker: SETTINGS_CLOSED,
+    workspaces,
+    activation: keepActivation(state.activation, snapshot),
+    takeover: followOffer(snapshot.ownership_offered === true),
   };
   if (!isAwaiting(state.place)) {
     return { ...state, ...shown };
@@ -2249,6 +2355,10 @@ const HANDLERS: Handlers = {
   earlierRefused: (state, { why }) => ({ ...state, paging: refusePaging(state.paging, why) }),
   confirmOpened: (state, { confirm }) => ({ ...state, confirm }),
   confirmClosed: (state) => ({ ...state, confirm: null }),
+  activationAsked: (state) => ({ ...state, activation: findActivation(state) }),
+  activationClosed: (state) => ({ ...state, activation: null }),
+  takeoverAnswered: (state) => ({ ...state, takeover: answerTakeover(state.takeover) }),
+  takeoverRefused: (state) => ({ ...state, takeover: refuseTakeover(state.takeover) }),
   heldDecided: (state, { key }) => ({ ...state, held: dropHeld(state.held, key) }),
   spendingOpened: (state) => ({ ...state, spending: "open" }),
   spendingClosed: (state) => ({ ...state, spending: "closed" }),

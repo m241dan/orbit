@@ -1,9 +1,11 @@
 /**
  * The prompt, as the TUI's `ChatPrompt` and `Frontend.submit` work: typing in it, jumping to it
- * and away, and sending its text to the conversational role it talks to.
+ * and away, and sending its text to the conversational role it talks to; while the session viewed
+ * is read-only, offering to make it the active one, as the TUI's `Frontend.activate` does.
  */
 
-import { type AppEvent, type AppState, promptSubmission } from "../state/app";
+import { type AppEvent, type AppState, isViewedReadOnly, promptSubmission } from "../state/app";
+import { ACTIVATE_CHOICE, JUST_LOOK_CHOICE } from "../view/sessions";
 import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
@@ -55,11 +57,16 @@ export class PromptControl {
   }
 
   /**
-   * Do what sending the prompt in `state` does, as `promptSubmission` decides: nothing, a warning
-   * by the prompt, or its message sent to the role it talks to. The text stays until the prompt
-   * is accepted, and a refusal shows by the prompt.
+   * Do what sending the prompt in `state` does: while the session viewed is read-only, offer to
+   * make it the active one; else as `promptSubmission` decides, nothing, a warning by the prompt,
+   * or its message sent to the role it talks to. The text stays until the prompt is accepted,
+   * and a refusal shows by the prompt.
    */
   submit(state: AppState): void {
+    if (isViewedReadOnly(state)) {
+      this.#deps.dispatch({ kind: "activationAsked" });
+      return;
+    }
     const submission = promptSubmission(state);
     if (submission.kind === "none") {
       return;
@@ -82,16 +89,47 @@ export class PromptControl {
   }
 
   /**
+   * Close the offer to make the session viewed the active one, open in `state`, picking `choice`:
+   * making it the active one, if it offers that, sends `ActivateSession`, the conversation saying
+   * why if it's refused.
+   */
+  choose(state: AppState, choice: string): void {
+    const dispatch = this.#deps.dispatch;
+    dispatch({ kind: "activationClosed" });
+    const offered = state.activation?.choices.includes(choice) === true;
+    if (choice !== ACTIVATE_CHOICE || !offered) {
+      return;
+    }
+    this.#deps.desk.send(
+      { type: "activate_session", session: state.activation.session },
+      { why: (message) => dispatch({ kind: "refusalShown", message }) },
+    );
+  }
+
+  /**
+   * The keys of the offer to make the session viewed the active one, open in `state`: `enter`
+   * makes it the active one, if it's offered, and `esc` just looks.
+   */
+  offerKeys(state: AppState): Binding[] {
+    return [
+      { key: "enter", run: () => this.choose(state, ACTIVATE_CHOICE), description: "Pick" },
+      { key: "esc", run: () => this.choose(state, JUST_LOOK_CHOICE), description: "Just look" },
+    ];
+  }
+
+  /**
    * The keys the prompt binds in `state`: `i` jumps to it, and while it's selected, even while
-   * typing, `enter` sends, `shift+enter` types no newline, and `esc` stops typing.
+   * typing, `enter` sends, or offers to make the session viewed the active one while it's
+   * read-only, `shift+enter` types no newline, and `esc` stops typing.
    */
   keys(state: AppState): Binding[] {
     const insert = { key: "i", run: () => this.insert(), description: "Type" };
     if (state.selected !== "prompt") {
       return [insert];
     }
+    const description = isViewedReadOnly(state) ? "Make active" : "Send";
     return [
-      { key: "enter", run: () => this.submit(state), whileTyping: true, description: "Send" },
+      { key: "enter", run: () => this.submit(state), whileTyping: true, description },
       { key: "shift+enter", run: () => undefined, whileTyping: true },
       { key: "esc", run: () => this.#focus?.blur(), whileTyping: true, description: "Stop typing" },
       insert,

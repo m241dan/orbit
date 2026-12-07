@@ -777,6 +777,33 @@ test("picking another session while the active one runs views it read-only", () 
   );
 });
 
+test("once a pick viewing a session read-only is accepted, it offers to make it active", () => {
+  const { sockets } = picking(sessionsCatalog(2, { state: "running" }));
+  press({ key: "ArrowDown" });
+  press({ key: "Enter" });
+  makeSnapshot(sockets, "s2", "old", "w1");
+  const attach = readLast(sockets, "attach");
+
+  happen(() =>
+    sockets.last.receive(event(6, { type: "command_accepted", command_id: attach?.command_id })),
+  );
+
+  expect(screen.getByRole("alertdialog").textContent).toContain("Not the active session");
+});
+
+test("once resuming the active session is accepted, nothing is offered", () => {
+  const { sockets } = picking(sessionsCatalog(2));
+  press({ key: "Enter" });
+  makeSnapshot(sockets, "s1", "main", "w1");
+  const attach = readLast(sockets, "attach");
+
+  happen(() =>
+    sockets.last.receive(event(6, { type: "command_accepted", command_id: attach?.command_id })),
+  );
+
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
 test("a refused ActivateSession opens the picker again with the refusal under the list", () => {
   const { sockets } = picking();
   press({ key: "j", code: "KeyJ" });

@@ -959,3 +959,25 @@ test("the dialog starting a batch changes nothing while the picker is closed", (
 
   expect(reduce(closed, { kind: "batchStartOpened" })).toEqual(closed);
 });
+
+test("asking to make the session viewed active while on no workspace offers nothing", () => {
+  expect(after({ kind: "activationAsked" }).activation).toBeNull();
+});
+
+test("OwnershipTaken on w2 clears read-only there, leaving w1 as it was", () => {
+  const readOnly = (state: AppState) => state.workspaces.map((entry) => entry.readOnly);
+  const served = received({
+    type: "catalog",
+    agents: [],
+    lanes: [],
+    triggers: [],
+    workspaces: ["w1", "w2"].map((id) => ({ id, label: id, read_only: true, sessions: [] })),
+  });
+  const taken = {
+    kind: "received",
+    envelope: { seq: 4, workspace: "w2", session: "s2", payload: { type: "ownership_taken" } },
+    at: 0,
+  } as AppEvent;
+
+  expect(readOnly(after(served, ...ON_W2.slice(1), taken))).toEqual([true, false]);
+});

@@ -38,7 +38,7 @@ const CONTROLLERS: KeyControllers = {
   sessions: marker("sessions"),
   browsing: marker("browsing"),
   detail: marker("detail"),
-  prompt: marker("prompt"),
+  prompt: { ...marker("prompt"), offerKeys: () => [{ key: "offer", run: () => {} }] },
   tasks: marker("tasks"),
   agents: marker("agents"),
   editor: marker("editor"),
@@ -48,6 +48,7 @@ const CONTROLLERS: KeyControllers = {
   triggers: marker("triggers"),
   approvals: marker("approvals"),
   halt: marker("halt"),
+  takeover: marker("takeover"),
   reports: { ...marker("reports"), openKeys: () => [{ key: "shelf", run: () => {} }] },
 };
 
@@ -182,4 +183,26 @@ test("while the storage halt's modal shows, only its keys are bound, over a held
 test("once the storage halt's modal is closed, its keys give way", () => {
   const halt = { kind: "halted", explanation: "Disk full.", modal: "closed" } as const;
   expect(keysIn({ ...VIEWING, halt })).toEqual(keysIn(VIEWING));
+});
+
+test("while the offer of the repository shows, only its keys are bound, over a confirm", () => {
+  const confirm = {
+    title: "Reset?",
+    message: "",
+    yes: "reset",
+    command: { type: "release_hold" as const },
+  };
+  expect(keysIn({ ...VIEWING, confirm, takeover: "asking" })).toEqual([["takeover"]]);
+});
+
+test("while a held request is asked about, the offer of the repository's keys give way", () => {
+  const held = [
+    { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
+  ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
+  expect(keysIn({ ...VIEWING, held, takeover: "asking" })).toEqual([["approvals"]]);
+});
+
+test("while the offer to make the session viewed active shows, only its keys are bound", () => {
+  const activation = { session: "s1", title: "", message: "", choices: ["Just look"] };
+  expect(keysIn({ ...VIEWING, activation })).toEqual([["offer"]]);
 });

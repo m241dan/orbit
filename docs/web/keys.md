@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, the storage halt's enter and esc, the approval modal's a/h/d, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, the storage halt's enter and esc, the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -20,6 +20,7 @@ covers:
   - web/src/control/settings-keys.ts
   - web/src/control/approval-keys.ts
   - web/src/control/halt-keys.ts
+  - web/src/control/takeover-keys.ts
   - web/src/control/report-keys.ts
   - web/src/control/batch.ts
   - web/src/control/batchStart.ts
@@ -114,7 +115,11 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `ctrl+s` | task editor, even while typing | Save the task |
 | `esc` | task editor, even while typing | Close it without saving |
 | `i` | viewing a session, no picker open, not while typing | Select the [prompt](prompt.md) and start typing in it |
-| `enter` | prompt selected, even while typing | Send the prompt to the role it talks to |
+| `enter` | prompt selected, even while typing | Send the prompt to the role it talks to; while the session viewed is read-only, ask whether to make it the active session (see [Read-only views and orbits in the web app](read-only.md)) |
+| `enter` | the offer to make the session viewed the active one | Make it the active session, if offered, sending `ActivateSession` |
+| `esc` | the offer to make the session viewed the active one | Just look, sending nothing |
+| `y` | the [takeover modal](read-only.md#taking-over-the-repository) | Take the repository over, sending `TakeOwnership(take=true)` |
+| `n`, `esc` | the takeover modal | Stay read-only, sending `TakeOwnership(take=false)` |
 | `shift+enter` | prompt selected, even while typing | Nothing: newlines can't be typed, only pasted |
 | `esc` | prompt selected, even while typing | Stop typing |
 | `h` `j` `k` `l` | viewing a session, no picker open, not while typing | Move between windows (see [Moving between windows](#moving-between-windows)) |
@@ -161,7 +166,10 @@ button's own click) pick the same row.
 The modals about the link take `enter` and `esc` themselves (see
 [Connecting the web app](connection.md)), and while one shows, no other key is bound. While the [storage halt](storage-halt.md)'s modal shows, only its own keys
 are bound, over the approval modal or any other. While the [approval modal](approvals.md) shows, only its own keys are bound, over a
-confirm or any other modal, and `esc` doesn't answer it. While the modal saying why a task ended
+confirm or any other modal, and `esc` doesn't answer it. While the
+[takeover modal](read-only.md#taking-over-the-repository) shows, only its own keys are bound, over
+a confirm or any modal after it, and so while the offer to make the session viewed the active one
+shows. While the modal saying why a task ended
 shows, only its own keys are, and so while a confirm
 shows (see [The confirms](running.md#the-confirms)), while the usage breakdown by role shows,
 while a settings picker is open, and while the reports are open.

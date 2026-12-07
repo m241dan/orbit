@@ -2,6 +2,8 @@
 
 import type { Activity, SessionSummary } from "../protocol";
 import {
+  ACTIVATE_CHOICE,
+  ACTIVATION_TITLE,
   activityWords,
   canOpen,
   clockTime,
@@ -12,10 +14,13 @@ import {
   findViewing,
   gigabytes,
   isReadOnly,
+  isViewedOnly,
+  JUST_LOOK_CHOICE,
   keptHighlight,
   labelNameBox,
   localTime,
   NEW_SESSION_ROW,
+  offerActivation,
   type PickerRow,
   pausedWords,
   pickedCommands,
@@ -226,7 +231,7 @@ test("viewing the active session alone doesn't keep a pick from activating", () 
 
 test("picking the active session, or any while it runs, only views it", () => {
   const running = [{ ...MAIN, state: "running" as const }, OLD];
-  const attach = { type: "attach", workspace: "w1", session: "s2" };
+  const attach = { type: "attach", workspace: "w1", session: "s2" } as const;
 
   expect(pickedCommands(OLD, running, null, "w1")).toEqual([attach]);
   expect(pickedCommands(MAIN, SESSIONS, null, "w1")).toEqual([
@@ -387,4 +392,34 @@ test("each kind of work is named, tasks unnumbered, and none is work", () => {
     "the review of a task and the startup check",
   );
   expect(activityWords([])).toBe("work");
+});
+
+test("the offer to activate an idle workspace's session says it's a view, offering to switch", () => {
+  expect(offerActivation("s1", "old", "new", null)).toEqual({
+    session: "s1",
+    title: ACTIVATION_TITLE,
+    message: "old is a read-only view; new is the active session, which runs work.",
+    choices: [ACTIVATE_CHOICE, JUST_LOOK_CHOICE],
+  });
+});
+
+test("the offer to activate while the active session runs says so, offering only to look", () => {
+  const offer = offerActivation("s1", "old", "new", "running a task");
+
+  expect(offer.message).toBe("new is running a task; you can switch once it's idle.");
+  expect(offer.choices).toEqual([JUST_LOOK_CHOICE]);
+});
+
+test("an Attach alone to a session that isn't active views it only", () => {
+  const sessions: SessionSummary[] = [
+    { id: "s1", name: "new", active: true },
+    { id: "s2", name: "old" },
+  ] as SessionSummary[];
+  const attach = { type: "attach", workspace: "w1", session: "s2" } as const;
+
+  expect(isViewedOnly([attach], sessions)).toBe(true);
+  expect(isViewedOnly([{ ...attach, session: "s1" }], sessions)).toBe(false);
+  expect(isViewedOnly([attach, { type: "activate_session", session: "s2" }], sessions)).toBe(false);
+  expect(isViewedOnly([{ type: "new_session", name: null }], sessions)).toBe(false);
+  expect(isViewedOnly([], sessions)).toBe(false);
 });

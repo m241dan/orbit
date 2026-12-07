@@ -30,6 +30,7 @@ import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
 import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
 import { SpendingControl } from "../control/spending-keys";
+import { TakeoverControl } from "../control/takeover-keys";
 import { TaskEditing } from "../control/task-editor";
 import { TaskListControl } from "../control/task-keys";
 import { TriggerControl } from "../control/trigger-keys";
@@ -105,7 +106,7 @@ import {
   STOP_NOW_YES,
 } from "../view/batches";
 import { type ChosenFile, readChosen } from "../view/batchStart";
-import { noticeConfirm } from "../view/confirm";
+import { noticeConfirm, TAKE_OVER_NOTICE, TAKE_OVER_YES } from "../view/confirm";
 import { detailBody, detailTitle } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
@@ -124,6 +125,7 @@ import {
   DELETE_YES,
   findDeleteRefusal,
   findRenameRefusal,
+  JUST_LOOK_CHOICE,
   labelNameBox,
   NEW_SESSION_LABEL,
   type PickerRow,
@@ -171,6 +173,7 @@ export function App({
   const [triggers] = useState(() => new TriggerControl({ desk, dispatch }));
   const [approvals] = useState(() => new ApprovalControl({ desk, dispatch }));
   const [halt] = useState(() => new HaltControl({ desk, dispatch }));
+  const [takeover] = useState(() => new TakeoverControl({ desk, dispatch }));
   const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
@@ -191,6 +194,7 @@ export function App({
     triggers,
     approvals,
     halt,
+    takeover,
     reports,
   };
   const layers = listKeyLayers(state, dispatch, controllers);
@@ -288,6 +292,8 @@ function Live({
           onChoose={(choice) => controllers.run.answer(state, choice === state.confirm?.yes)}
         />
       )}
+      <Activation state={state} prompt={controllers.prompt} />
+      <Takeover state={state} takeover={controllers.takeover} />
       <Held state={state} approvals={controllers.approvals} />
       <Halt state={state} halt={controllers.halt} />
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
@@ -473,6 +479,53 @@ function Held({
       question={askHeld(request)}
       choices={listHeldChoices(request)}
       onDecide={(decision) => approvals.decide(request, decision)}
+    />
+  );
+}
+
+/**
+ * The offer to make the session viewed the active one in `state`, while it shows, answered
+ * through the `prompt`; `esc` just looks.
+ */
+function Activation({
+  state,
+  prompt,
+}: {
+  readonly state: AppState;
+  readonly prompt: PromptControl;
+}) {
+  const offer = state.activation;
+  if (offer === null) {
+    return null;
+  }
+  return (
+    <Modal
+      key={offer.session}
+      notice={offer}
+      escaping={JUST_LOOK_CHOICE}
+      onChoose={(choice) => prompt.choose(state, choice)}
+    />
+  );
+}
+
+/**
+ * The offer of the repository in `state`, while it asks, answered through `takeover`: staying
+ * read-only first, so `esc` and a stray `enter` keep it so.
+ */
+function Takeover({
+  state,
+  takeover,
+}: {
+  readonly state: AppState;
+  readonly takeover: TakeoverControl;
+}) {
+  if (state.takeover !== "asking") {
+    return null;
+  }
+  return (
+    <Modal
+      notice={TAKE_OVER_NOTICE}
+      onChoose={(choice) => takeover.answer(choice === TAKE_OVER_YES)}
     />
   );
 }
@@ -1115,6 +1168,7 @@ interface Controllers {
   readonly triggers: TriggerControl;
   readonly approvals: ApprovalControl;
   readonly halt: HaltControl;
+  readonly takeover: TakeoverControl;
   readonly reports: ReportsControl;
 }
 

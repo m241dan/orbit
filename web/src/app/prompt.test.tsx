@@ -436,14 +436,15 @@ test("enter confirming an IME conversion sends nothing, and a plain enter then s
   expect(messages(socket)).toEqual([["planner", "こんにちは"]]);
 });
 
-test("while viewing a session read-only, enter sends nothing", () => {
+test("while viewing a session read-only with no session active, enter sends nothing", () => {
   const socket = viewing();
   receive(socket, catalog({ active: false }), null);
   type("hello");
 
   send();
 
-  expect(box().placeholder).toBe("This session is read-only");
+  expect(box().placeholder).toBe("This session is read-only: enter to make it the active session");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(messages(socket)).toEqual([]);
 });
 

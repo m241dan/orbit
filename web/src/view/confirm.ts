@@ -111,9 +111,9 @@ export interface ConfirmNotice {
   readonly choices: readonly string[];
 }
 
-/** The keys a confirmation shows: `y reset · n/esc cancel`. */
-export function confirmHint(yes: string): string {
-  return `y ${yes} · n/esc ${CONFIRM_NO}`;
+/** The keys a confirmation shows, `no` cancelling unless it says otherwise: `y reset · n/esc cancel`. */
+export function confirmHint(yes: string, no: string = CONFIRM_NO): string {
+  return `y ${yes} · n/esc ${no}`;
 }
 
 /**
@@ -127,3 +127,27 @@ export function noticeConfirm(confirm: Confirm): ConfirmNotice {
     choices: [CONFIRM_NO, confirm.yes],
   };
 }
+
+/** The title of the offer of a freed repository. */
+export const TAKE_OVER_TITLE = "The repository is free";
+
+/** What the offer of a freed repository says. */
+export const TAKE_OVER_MESSAGE =
+  "The orbit that owned this repository has gone. Take over to run the work queued here and" +
+  " what you run from now on; stay read-only to leave it for another orbit.";
+
+/** What `y` does in the offer of a freed repository. */
+export const TAKE_OVER_YES = "take over";
+
+/** What `n` and `esc` do in the offer of a freed repository. */
+export const TAKE_OVER_NO = "stay read-only";
+
+/**
+ * The modal offering a freed repository, as `orbit.tui.takeover` asks it: staying read-only
+ * first, so `esc` and a stray `enter` keep it so.
+ */
+export const TAKE_OVER_NOTICE: ConfirmNotice = {
+  title: TAKE_OVER_TITLE,
+  message: `${TAKE_OVER_MESSAGE} (${confirmHint(TAKE_OVER_YES, TAKE_OVER_NO)})`,
+  choices: [TAKE_OVER_NO, TAKE_OVER_YES],
+};

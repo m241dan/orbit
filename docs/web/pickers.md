@@ -152,7 +152,9 @@ session closes the picker and sends what the TUI sends for it:
 - Another session sends `Attach(workspace, session)` and then, while the workspace's active
   session is idle and no other frontend views it, `ActivateSession(session)`, switching what
   runs to it. While the active session runs work or another frontend views it, only the
-  `Attach` goes, a read-only view (see [Read-only views](../protocol/read-only-views.md)).
+  `Attach` goes, a read-only view (see [Read-only views](../protocol/read-only-views.md)); once
+  it's accepted, a modal offers to make it the active session (see
+  [Read-only views and orbits in the web app](read-only.md)).
 
 The `Snapshot` answering an `Attach` puts the app on that workspace and session, closing the
 pickers, and replaces the list of workspaces with the conversation window's frame, titled
@@ -208,10 +210,6 @@ refusal, the app's own or the control plane's, shows under the list, or in place
 box's hint while the box shows, until the next rename or delete; nothing goes to the
 conversation. The list follows the `Catalog` that follows either, as it follows every `Catalog`,
 and so does the conversation window's title when the session viewed is renamed.
-
-### Left out for now
-
-The TUI's offer to make a session viewed read-only the active one isn't made yet.
 
 ## Differences from the TUI
 

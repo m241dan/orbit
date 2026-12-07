@@ -22,6 +22,7 @@ import {
   canOpen,
   findDeleteRefusal,
   findRenameRefusal,
+  isViewedOnly,
   pickedCommands,
   type SessionRow,
   startingCommands,
@@ -56,9 +57,14 @@ type PickCommand = Attach | ActivateSession | NewSession;
 /** A change to a saved session, made while the picker stays open. */
 type SessionChange = RenameSession | DeleteSession;
 
-/** Where a pick's commands go: the picker's workspace, and the session it views there. */
+/**
+ * Where a pick's commands go: the picker's workspace, and the session it views there; and
+ * whether, once its `Attach` is accepted, the app `offers` to make the session it views the
+ * active one.
+ */
 interface PickSpot extends Spot {
   readonly workspace: string;
+  readonly offers: boolean;
 }
 
 /**
@@ -281,20 +287,28 @@ export class SessionPicking {
     const why = (message: string) =>
       dispatch({ kind: "pickRefused", workspace, startup, why: message });
     dispatch({ kind: "sessionsClosed" });
-    const spot: PickSpot = { workspace, session: attached };
+    const offers = isViewedOnly(commands, shown.sessions);
+    const spot: PickSpot = { workspace, session: attached, offers };
     commands.every((command) => this.#sendOne(command, spot, why));
   }
 
   /**
    * Whether `command` was sent at `spot`, `why` taking why it's refused; an `Attach` awaits its
-   * view, and a `NewSession` the view of the session it starts.
+   * view, offering to make the session it views the active one once it's accepted if `spot`
+   * says so, and a `NewSession` the view of the session it starts.
    */
   #sendOne(command: PickCommand, spot: PickSpot, why: (message: string) => void): boolean {
     const { desk, dispatch } = this.#deps;
     switch (command.type) {
-      case "attach":
+      case "attach": {
         dispatch({ kind: "attachSent", attach: command });
-        return desk.send(command, { why, supersedes: true, spot });
+        const accepted = () => {
+          if (spot.offers) {
+            dispatch({ kind: "activationAsked" });
+          }
+        };
+        return desk.send(command, { why, supersedes: true, spot, accepted });
+      }
       case "new_session":
         dispatch({ kind: "startSent", workspace: spot.workspace });
         return desk.send(command, { why, spot });

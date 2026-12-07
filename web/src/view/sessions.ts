@@ -442,6 +442,19 @@ function isFree(sessions: readonly SessionSummary[], attached: string | null): b
 }
 
 /**
+ * Whether picking sends `commands` to view a session of `sessions` without activating it: an
+ * `Attach` alone, to one that isn't the active session, as `orbit.tui.view.sessions.viewed_only`
+ * says.
+ */
+export function isViewedOnly(
+  commands: readonly (Attach | ActivateSession | NewSession)[],
+  sessions: readonly SessionSummary[],
+): boolean {
+  const [only, ...rest] = commands;
+  return only?.type === "attach" && rest.length === 0 && isReadOnly(sessions, only.session);
+}
+
+/**
  * What starting a new session called `name` (the date and time if none) sends from `viewing`:
  * `NewSession`, after attaching to the workspace's active session if the app hasn't joined it.
  */
@@ -494,6 +507,46 @@ export function viewingMark(name: string, active: string | null, running: string
     return `viewing ${name}; ${active} is idle (ctrl+p to switch)`;
   }
   return `viewing ${name}; ${active} is ${running} (ctrl+p to switch when it's idle)`;
+}
+
+/** The title of the offer to make the session viewed the active one. */
+export const ACTIVATION_TITLE = "Not the active session";
+/** The offer's choice making the session viewed the active one. */
+export const ACTIVATE_CHOICE = "Make this the active session";
+/** The offer's choice keeping the view, which escape picks. */
+export const JUST_LOOK_CHOICE = "Just look";
+
+/** The offer to make the session `session`, viewed read-only, the active one, as its modal shows. */
+export interface ActivationOffer extends ConfirmNotice {
+  readonly session: string;
+}
+
+/**
+ * What the offer to make the session `viewed` the active one says, while the session `open` is,
+ * doing what `running` says, or idle while that's none, as
+ * `orbit.tui.view.sessions.activation_message` says.
+ */
+export function wordActivation(viewed: string, open: string, running: string | null): string {
+  if (running !== null) {
+    return `${open} is ${running}; you can switch once it's idle.`;
+  }
+  return `${viewed} is a read-only view; ${open} is the active session, which runs work.`;
+}
+
+/**
+ * The offer to make the session `session`, named `viewed`, the active one, while the session
+ * `open` is, doing what `running` says: making it the active one, unless that runs, then just
+ * looking, as `orbit.tui.view.sessions.activation_choices` offers.
+ */
+export function offerActivation(
+  session: string,
+  viewed: string,
+  open: string,
+  running: string | null,
+): ActivationOffer {
+  const choices = running === null ? [ACTIVATE_CHOICE, JUST_LOOK_CHOICE] : [JUST_LOOK_CHOICE];
+  const message = wordActivation(viewed, open, running);
+  return { session, title: ACTIVATION_TITLE, message, choices };
 }
 
 /** What the active session among `sessions` is doing, in words; none while it's idle or none is. */

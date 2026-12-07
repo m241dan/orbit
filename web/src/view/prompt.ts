@@ -14,8 +14,9 @@ export const PLANNER_LABEL = "Planner";
 /** The prompt's mark while another orbit owns the repository. */
 export const READ_ONLY_MARK = "read-only";
 
-/** What the empty prompt says while the session viewed is read-only. */
-export const READ_ONLY_PLACEHOLDER = "This session is read-only";
+/** What the empty prompt says while the session viewed is read-only, and how to make it active. */
+export const READ_ONLY_PLACEHOLDER =
+  "This session is read-only: enter to make it the active session";
 
 /** The most lines the prompt grows to before it scrolls. */
 export const PROMPT_MAX_ROWS = 8;

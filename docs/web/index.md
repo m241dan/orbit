@@ -43,6 +43,9 @@
 - [Reports in the web app](reports.md): the workspace's saved reports, opened by `ctrl+k` or the
   toolbar's Reports button, newest first, shown as markdown with `enter`, copied with `y`, deleted
   with `x` after a confirm, and `esc` stepping back.
+- [Read-only views and orbits in the web app](read-only.md): `enter` on the prompt of a session
+  viewed read-only asking to make it the active session, sending `ActivateSession`, and the
+  takeover modal asking whether to take a freed repository, sending `TakeOwnership`.
 - [Storage halts in the web app](storage-halt.md): the modal and the red line by the prompt while
   a failed write to the store halts the session, `enter` or Try again sending `ResumeStorage`,
   `j`/`k` scrolling the explanation, `esc` closing the modal, and the halt lifting.

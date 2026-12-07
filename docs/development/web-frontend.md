@@ -174,7 +174,8 @@ triggers and session transcripts `served` names. It answers as the protocol says
 
 - `Hello` with `Welcome`, then the `Catalog`;
 - `Attach`, `ActivateSession` and `NewSession` with the session's `Snapshot`, its transcript the
-  one served, then `CommandAccepted`;
+  one served and `active` as the workspace lists it, then `CommandAccepted`, `ActivateSession`
+  first making the session the workspace's active one and listing it so in a `Catalog`;
 - `SendMessage` with `MessageSent`, then `CommandAccepted`;
 - `Watch` with `AgentsChanged` and `UsageTotals` as it starts watching the control-plane stream,
   then `CommandAccepted`, and `History` with an empty last `HistoryPage`, then `CommandAccepted`.
@@ -195,7 +196,10 @@ triggers and session transcripts `served` names. It answers as the protocol says
   leaves the clone to the journey, which reports it with `reportClone` and `serveClone`), and
   `RemoveWorkspace` by listing the workspaces left, each then `CommandAccepted`;
 - `StartBatch`, `StopBatch` and `ResumeBatch` with the batch's `BatchChanged`, and `DeleteBatch`
-  with `BatchDeleted`, then `CommandAccepted`; `finishBatch` sends `BatchFinished`.
+  with `BatchDeleted`, then `CommandAccepted`; `finishBatch` sends `BatchFinished`;
+- `TakeOwnership` with `OwnershipTaken`, the workspace viewed no longer `read_only`, listed so in
+  a `Catalog`, or with `OwnershipDeclined`, then `CommandAccepted`; `offerOwnership` sends
+  `OwnershipOffered`.
 
 It records every command the page sent (`commands`, `sent(type)`, and `next(type)` to wait for
 one) and the URL of each connection (`urls`), and lets a journey `push` any event, `hold` a type
@@ -234,6 +238,8 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `approvals`: allow a held call, and see another frontend's decision close a consultation;
 - `reports`: list, show, copy and delete reports;
 - `storage`: retry a storage halt, be refused, close it and see it lift;
+- `read-only`: view a session read-only, make it the active one from the prompt, then take over
+  the freed repository;
 - `adding`: browse into a directory and add it, and add a URL whose clone becomes its workspace;
 - `removing`: remove a workspace keeping its sessions, and see a purge refused;
 - `batches`: open a batch, stop and resume it, open a repository's session and see its toast;

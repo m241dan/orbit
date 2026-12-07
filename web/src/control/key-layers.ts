@@ -18,7 +18,7 @@ export interface KeyControllers {
   readonly sessions: { keys(shown: SessionsShown): readonly Binding[] };
   readonly browsing: StateKeys;
   readonly detail: StateKeys;
-  readonly prompt: StateKeys;
+  readonly prompt: StateKeys & { offerKeys(state: AppState): readonly Binding[] };
   readonly tasks: StateKeys;
   readonly agents: StateKeys;
   readonly editor: StateKeys;
@@ -28,17 +28,19 @@ export interface KeyControllers {
   readonly triggers: StateKeys;
   readonly approvals: StateKeys;
   readonly halt: { keys(): readonly Binding[] };
+  readonly takeover: { keys(): readonly Binding[] };
   readonly reports: StateKeys & { openKeys(state: AppState): readonly Binding[] };
 }
 
 /**
  * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
  * about the link; only the storage halt's modal's while it shows, the modal's asking about a
- * request held for approval while it shows, the
- * confirmation's while it shows, the "why it ended" modal's while it
- * shows, the task editor's while it's open, the breakdown of usage by role's while it shows, a
- * settings picker's while one is open, or the reports' while they're open; else the open session picker's, through `controllers`,
- * and the app's; else the open workspace picker's and the app's; else the page's.
+ * request held for approval while it shows, the offer of the repository's while it shows, the
+ * confirmation's while it shows, the offer to make the session viewed the active one's while it
+ * shows, the "why it ended" modal's while it shows, the task editor's while it's open, the
+ * breakdown of usage by role's while it shows, a settings picker's while one is open, or the
+ * reports' while they're open; else the open session picker's, through `controllers`, and the
+ * app's; else the open workspace picker's and the app's; else the page's.
  */
 export function listKeyLayers(
   state: AppState,
@@ -97,7 +99,9 @@ const COVER_LAYERS: Readonly<
   link: () => [],
   halt: (_state, controllers) => [controllers.halt.keys()],
   approval: (state, controllers) => [controllers.approvals.keys(state)],
+  takeover: (_state, controllers) => [controllers.takeover.keys()],
   confirm: (state, controllers) => [controllers.run.confirmKeys(state)],
+  activation: (state, controllers) => [controllers.prompt.offerKeys(state)],
   why: (state, controllers) => [controllers.tasks.keys(state)],
   editor: (state, controllers) => [controllers.editor.keys(state)],
   spending: (_state, controllers) => [controllers.spending.openKeys()],

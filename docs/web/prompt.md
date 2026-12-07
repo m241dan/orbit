@@ -23,7 +23,9 @@ It talks to the conversational role whose [tab](tabs.md) is shown, and to the pl
 tab (`findSeat` in `web/src/view/prompt.ts`). Its placeholder names the role by its label
 (`Press i to talk to Planner, esc to stop typing`), and its title by name, `Prompt · <role>`,
 marked `busy` while that role's lane is busy, from the Snapshot's busy lanes and `BusyChanged`, and
-`read-only` while another orbit owns the workspace's repository: `Prompt · planner · busy`.
+`read-only` while another orbit owns the workspace's repository, until this orbit takes it over
+(see [Read-only views and orbits in the web app](read-only.md#taking-over-the-repository)):
+`Prompt · planner · busy`.
 
 ## Typing
 
@@ -35,7 +37,9 @@ with them.
 ## Sending
 
 `enter` sends `SendMessage(agent=<role>, text)` through the desk, the text trimmed; an empty or
-blank text sends nothing. Whether it sends nothing, warns or sends is decided by `buildSubmission`
+blank text sends nothing. While the session viewed is read-only, `enter` asks whether to make it
+the active session instead, sending nothing it holds, and its footer entry says `Make active` (see
+[Read-only views and orbits in the web app](read-only.md)). Whether it sends nothing, warns or sends is decided by `buildSubmission`
 in `web/src/view/prompt.ts`, and `PromptControl` in `web/src/control/prompt-keys.ts` carries it
 out.
 
@@ -56,7 +60,7 @@ picker (see [The web app's settings](settings.md)).
 
 ## Where it differs from the TUI
 
-- While the session viewed is read-only, the placeholder says `This session is read-only` and
-  `enter` does nothing; asking to activate the session comes with read-only views later.
+- While the session viewed is read-only, the placeholder says `This session is read-only: enter
+  to make it the active session`, where the TUI's names the role.
 - The prompt doesn't mark its role busy from the moment it sends, only once the control plane says
   so.

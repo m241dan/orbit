@@ -10,7 +10,9 @@
  * it until a journey lifts the halt, lists the directories it's told of, and adds workspaces by
  * their path at once, or by a URL, leaving the journey to report the clone's progress and serve
  * it; it keeps batches, starting, stopping, resuming and deleting them as the commands say, and
- * finishes one when a journey says.
+ * finishes one when a journey says. It activates the session an `ActivateSession` names, listing
+ * it as the active one, and offers a read-only workspace's repository when a journey says,
+ * taking it over or letting it go as `TakeOwnership` answers.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
@@ -129,6 +131,7 @@ export class ControlPlane {
     stop_batch: (envelope) => this.#changeBatch(commandOf(envelope, "stop_batch"), "stopped"),
     resume_batch: (envelope) => this.#changeBatch(commandOf(envelope, "resume_batch"), "running"),
     delete_batch: (envelope) => this.#deletedBatch(commandOf(envelope, "delete_batch")),
+    take_ownership: (envelope) => this.#owned(commandOf(envelope, "take_ownership")),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
@@ -226,6 +229,11 @@ export class ControlPlane {
       throw new Error("The page views no served session.");
     }
     this.#snapshot(this.#viewed, summary);
+  }
+
+  /** Offer the repository of the workspace viewed, which another orbit owned, freed now. */
+  offerOwnership(): void {
+    this.push({ type: "ownership_offered" });
   }
 
   /**
@@ -465,6 +473,7 @@ export class ControlPlane {
       tasks: [],
       transcript,
       storage_halt: this.#storageHalt,
+      active: summary.active === true,
       ...this.#served.snapshots?.[summary.id],
     });
     if (this.#served.usage !== undefined) {
@@ -477,9 +486,40 @@ export class ControlPlane {
     this.#view(envelope, envelope.payload.workspace, envelope.payload.session);
   }
 
-  /** Show the session an `ActivateSession` names, on its envelope's workspace. */
+  /**
+   * Make the session an `ActivateSession` names the active one of its envelope's workspace,
+   * listing it so, then show it, live; refuse it if there's no such session.
+   */
   #activated(envelope: CommandOf<"activate_session">): void {
-    this.#view(envelope, whereOf(envelope).workspace, envelope.payload.session);
+    const { workspace } = whereOf(envelope);
+    const id = envelope.payload.session;
+    if (this.#session(workspace, id) !== undefined) {
+      this.#workspaces = this.#workspaces.map((each) =>
+        each.id === workspace
+          ? { ...each, sessions: each.sessions.map((one) => ({ ...one, active: one.id === id })) }
+          : each,
+      );
+      this.#list();
+    }
+    this.#view(envelope, workspace, id);
+  }
+
+  /**
+   * Answer the offer of the repository as a `TakeOwnership` does: taking it, the workspace viewed
+   * no longer read-only, listed so, or letting it go; then accept it.
+   */
+  #owned(envelope: CommandOf<"take_ownership">): void {
+    if (envelope.payload.take) {
+      const { workspace } = this.#viewed;
+      this.#workspaces = this.#workspaces.map((each) =>
+        each.id === workspace ? { ...each, read_only: false } : each,
+      );
+      this.push({ type: "ownership_taken" });
+      this.#list();
+    } else {
+      this.push({ type: "ownership_declined" });
+    }
+    this.#accepted(envelope);
   }
 
   /** Show a new, empty session, named as the `NewSession` says. */
