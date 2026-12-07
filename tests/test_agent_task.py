@@ -1,15 +1,19 @@
+from collections.abc import Callable
+
 import pytest
 
 from orbit.agent.domain.agent_task import (
     NO_STEPS,
     NO_SUGGESTIONS,
     AgentTask,
+    ExitOutcome,
     Limits,
+    Phase,
     unknown_step,
     visible_steps,
 )
 from orbit.agent.domain.verification import VerificationStep
-from orbit.protocol import TaskSpec
+from orbit.protocol import AgentExitReason, TaskSpec
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))
 
@@ -127,7 +131,7 @@ def test_failing_after_the_last_attempt_falls_back() -> None:
 
 def test_exiting_while_working_counts_as_claiming_done() -> None:
     agent_task = working()
-    assert agent_task.exited("finished")
+    assert agent_task.exited("finished") == "verify"
     assert agent_task.phase == "verifying"
     assert not agent_task.alive
     assert agent_task.summaries == []
@@ -135,27 +139,27 @@ def test_exiting_while_working_counts_as_claiming_done() -> None:
 
 def test_crashing_while_working_ends_the_task_without_verifying_it() -> None:
     agent_task = working()
-    assert not agent_task.exited("crashed")
+    assert agent_task.exited("crashed") == "crashed"
     assert agent_task.phase == "crashed"
     assert not agent_task.alive
 
 
 def test_being_killed_while_working_still_counts_as_claiming_done() -> None:
     agent_task = working()
-    assert agent_task.exited("killed")
+    assert agent_task.exited("killed") == "verify"
     assert agent_task.phase == "verifying"
 
 
 def test_crashing_after_verification_passed_leaves_the_task_done() -> None:
     agent_task = verifying()
     agent_task.passed()
-    assert not agent_task.exited("crashed")
+    assert agent_task.exited("crashed") == "settled"
     assert agent_task.phase == "done"
 
 
 def test_crashing_before_getting_the_task_leaves_it_assigned() -> None:
     agent_task = AgentTask(TaskSpec(prompt="x"), Limits())
-    assert not agent_task.exited("crashed")
+    assert agent_task.exited("crashed") == "unfetched"
     assert agent_task.phase == "assigned"
 
 
@@ -167,7 +171,7 @@ def test_a_crashed_task_refuses_further_calls() -> None:
 
 def test_exiting_before_getting_the_task_needs_no_verification() -> None:
     agent_task = AgentTask(TaskSpec(prompt="x"), Limits())
-    assert not agent_task.exited("finished")
+    assert agent_task.exited("finished") == "unfetched"
     assert agent_task.phase == "assigned"
 
 
@@ -176,7 +180,68 @@ def test_exiting_while_verifying_or_after_needs_no_new_verification(finish: str)
     agent_task = verifying()
     if finish == "passed":
         agent_task.passed()
-    assert not agent_task.exited("finished")
+    assert agent_task.exited("finished") == "settled"
+
+
+PHASE_STEPS: dict[Phase, Callable[[AgentTask], object]] = {
+    "assigned": lambda agent_task: None,
+    "working": lambda agent_task: agent_task.get_task(),
+    "verifying": lambda agent_task: (agent_task.get_task(), agent_task.claim_done("added it")),
+    "done": lambda agent_task: (
+        agent_task.get_task(),
+        agent_task.claim_done("added it"),
+        agent_task.passed(),
+    ),
+    "fallback": lambda agent_task: (
+        agent_task.get_task(),
+        agent_task.claim_done("added it"),
+        agent_task.fail_killed(STEP),
+    ),
+    "gave_up": lambda agent_task: (agent_task.get_task(), agent_task.give_up("can't")),
+    "crashed": lambda agent_task: (agent_task.get_task(), agent_task.exited("crashed")),
+}
+
+
+def in_phase(phase: Phase) -> AgentTask:
+    """An agent's work brought to ``phase`` through the calls that reach it."""
+    agent_task = AgentTask(TaskSpec(prompt="Add a flag."), Limits())
+    PHASE_STEPS[phase](agent_task)
+    assert agent_task.phase == phase
+    return agent_task
+
+
+@pytest.mark.parametrize(
+    ("phase", "reason", "outcome"),
+    [
+        ("assigned", "finished", "unfetched"),
+        ("assigned", "killed", "unfetched"),
+        ("assigned", "crashed", "unfetched"),
+        ("working", "finished", "verify"),
+        ("working", "killed", "verify"),
+        ("working", "crashed", "crashed"),
+        ("verifying", "finished", "settled"),
+        ("verifying", "killed", "settled"),
+        ("verifying", "crashed", "settled"),
+        ("done", "finished", "settled"),
+        ("done", "killed", "settled"),
+        ("done", "crashed", "settled"),
+        ("fallback", "finished", "settled"),
+        ("fallback", "killed", "settled"),
+        ("fallback", "crashed", "settled"),
+        ("gave_up", "finished", "settled"),
+        ("gave_up", "killed", "settled"),
+        ("gave_up", "crashed", "settled"),
+        ("crashed", "finished", "settled"),
+        ("crashed", "killed", "settled"),
+        ("crashed", "crashed", "settled"),
+    ],
+)
+def test_exiting_names_what_becomes_of_the_work_in_each_phase(
+    phase: Phase, reason: AgentExitReason, outcome: ExitOutcome
+) -> None:
+    agent_task = in_phase(phase)
+    assert agent_task.exited(reason) == outcome
+    assert not agent_task.alive
 
 
 def test_a_failure_after_the_agent_exited_falls_back_even_with_attempts_left() -> None:

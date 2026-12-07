@@ -28,6 +28,15 @@ ran, which fails the task. ``gave_up``: the agent said it can't. ``crashed``: it
 in an error while it worked, which fails the task, as a crash isn't a claim of done.
 """
 
+ExitOutcome = Literal["verify", "crashed", "unfetched", "settled"]
+"""What becomes of an agent's work once its process ends.
+
+``verify``: it was working and didn't crash, so its work is verified as if claimed done.
+``crashed``: it crashed while working, so the task ends in error unverified. ``unfetched``: it
+never asked for its task, which fails it. ``settled``: its work was already past working, so
+nothing more is done.
+"""
+
 FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up", "crashed"})
 
 STOP = "End your turn now."
@@ -153,14 +162,16 @@ class AgentTask:
         self.phase = "fallback"
         return f"{describe_kill(step)}; the task is marked failed and your work is kept. {STOP}"
 
-    def exited(self, reason: AgentExitReason) -> bool:
-        """The agent's process ended, as ``reason`` says; returns whether its work should now be
-        verified: it was working and didn't crash, as a crash ends the task in error."""
+    def exited(self, reason: AgentExitReason) -> ExitOutcome:
+        """What becomes of the work now the agent's process ended, as ``reason`` says: verify it
+        if the agent was working and didn't crash, as a crash ends the task in error."""
         self.alive = False
+        if self.phase == "assigned":
+            return "unfetched"
         if self.phase != "working":
-            return False
+            return "settled"
         self.phase = "crashed" if reason == "crashed" else "verifying"
-        return self.phase == "verifying"
+        return "crashed" if reason == "crashed" else "verify"
 
     def give_up(self, reason: str) -> str:
         if self.phase != "working":

@@ -10,7 +10,7 @@ disconnects while waiting for the result.
 import asyncio
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, assert_never
 
 from orbit.agent.application.desk import AgentDesk, dispatch, report_progress
 from orbit.agent.application.outcomes import Outcome, ended
@@ -319,13 +319,18 @@ class AgentRun:
         """Act on the agent's process ending as ``reason`` says: verify its work if it was
         working and didn't crash; a crash ends the task in error with the error kept, and an
         agent that never fetched its task fails it."""
-        if self._work.exited(reason):
-            await self._verify_exit(before)
-        elif self._work.phase != "crashed":
-            message = f"{self.agent.id} exited without calling get_task."
-            await self._publish(
-                ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=message)
-            )
+        match self._work.exited(reason):
+            case "verify":
+                await self._verify_exit(before)
+            case "unfetched":
+                message = f"{self.agent.id} exited without calling get_task."
+                await self._publish(
+                    ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=message)
+                )
+            case "crashed" | "settled":
+                pass
+            case unexpected:
+                assert_never(unexpected)
 
     async def _verify_exit(self, before: object) -> None:
         """Verify the work of an agent that exited without claiming done, unless it stopped
