@@ -1013,3 +1013,13 @@ button:focus {
   margin: 0 0 0.25rem;
   color: var(--warning);
 }
+
+/* The modal asking about a request held for approval: each choice's key, as the TUI lists it. */
+.approval:focus {
+  outline: none;
+}
+
+.approval kbd {
+  color: var(--accent);
+  font: inherit;
+}

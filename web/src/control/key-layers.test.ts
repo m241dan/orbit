@@ -45,6 +45,7 @@ const CONTROLLERS: KeyControllers = {
   spending: { ...marker("spending"), openKeys: () => [{ key: "breakdown", run: () => {} }] },
   settings: { ...marker("settings"), openKeys: () => [{ key: "picker", run: () => {} }] },
   triggers: marker("triggers"),
+  approvals: marker("approvals"),
 };
 
 /** The keys each layer live in `state` binds, in order. */
@@ -145,4 +146,17 @@ test("while a confirmation shows, only its keys are bound", () => {
     command: { type: "release_hold" as const },
   };
   expect(keysIn({ ...VIEWING, confirm })).toEqual([["confirm"]]);
+});
+
+test("while a request held for approval is asked about, only its keys are bound, over a confirm", () => {
+  const confirm = {
+    title: "Reset?",
+    message: "",
+    yes: "reset",
+    command: { type: "release_hold" as const },
+  };
+  const held = [
+    { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
+  ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
+  expect(keysIn({ ...VIEWING, confirm, held })).toEqual([["approvals"]]);
 });

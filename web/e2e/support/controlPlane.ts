@@ -3,7 +3,8 @@
  * page's `/config.json` and answers its WebSocket as the protocol says, recording every command
  * the page sends, so a journey can push events, refuse commands and drop the connection. It
  * accepts the commands that change the task list, leaving the journey to push the tasks,
- * confirms a change of settings or depth with the event the backend sends, and renames and
+ * confirms a change of settings or depth with the event the backend sends, settles a decision on a
+ * consultation or a call held for approval with the event the backend sends, and renames and
  * deletes saved sessions, listing them again in a `Catalog`.
  */
 
@@ -98,6 +99,8 @@ export class ControlPlane {
     set_planner_depth: (envelope) => this.#deepened(commandOf(envelope, "set_planner_depth")),
     rename_session: (envelope) => this.#renamed(commandOf(envelope, "rename_session")),
     delete_session: (envelope) => this.#deleted(commandOf(envelope, "delete_session")),
+    decide_approval: (envelope) => this.#approved(commandOf(envelope, "decide_approval")),
+    decide_tool_call: (envelope) => this.#decidedCall(commandOf(envelope, "decide_tool_call")),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
@@ -388,6 +391,21 @@ export class ControlPlane {
       },
       whereOf(envelope),
     );
+    this.#accepted(envelope);
+  }
+
+  /** Settle the consultation a `DecideApproval` decides with its `ApprovalDecided`, then accept it. */
+  #approved(envelope: CommandOf<"decide_approval">): void {
+    const { consultation, decision } = envelope.payload;
+    this.push({ type: "approval_decided", consultation, decision }, whereOf(envelope));
+    this.#accepted(envelope);
+  }
+
+  /** Settle the call a `DecideToolCall` decides with its `ToolCallDecided`, then accept it. */
+  #decidedCall(envelope: CommandOf<"decide_tool_call">): void {
+    const { call, decision } = envelope.payload;
+    const settled = decision === "allow" ? "allowed" : "declined";
+    this.push({ type: "tool_call_decided", call, decision: settled }, whereOf(envelope));
     this.#accepted(envelope);
   }
 

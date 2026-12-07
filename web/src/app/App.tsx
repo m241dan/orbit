@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { isWatching } from "../control/app-keys";
+import { ApprovalControl } from "../control/approval-keys";
 import { isTyping, type Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
@@ -34,6 +35,7 @@ import {
   findCorner,
   findDetailCall,
   findFollowedTask,
+  findHeld,
   findLostSince,
   findPaused,
   findPromptSeat,
@@ -56,6 +58,7 @@ import { chooseEvent, computeLostDelay, findLinkNotice, type Notice } from "../s
 import { viewedName } from "../state/place";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { isFiring, listManualTriggers } from "../state/triggers";
+import { ApprovalModal } from "../ui/ApprovalModal";
 import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
@@ -75,6 +78,7 @@ import { TriggerMenu } from "../ui/TriggerMenu";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
+import { askHeld, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
 import { noticeConfirm } from "../view/confirm";
 import { detailBody, detailTitle } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
@@ -130,6 +134,7 @@ export function App({
   const [spending] = useState(() => new SpendingControl({ dispatch }));
   const [settings] = useState(() => new SettingsControl({ desk, dispatch }));
   const [triggers] = useState(() => new TriggerControl({ desk, dispatch }));
+  const [approvals] = useState(() => new ApprovalControl({ desk, dispatch }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
   useWatch(isWatching(state), workspaces);
@@ -146,6 +151,7 @@ export function App({
     spending,
     settings,
     triggers,
+    approvals,
   };
   const layers = listKeyLayers(state, dispatch, controllers);
   useKeys(layers);
@@ -247,8 +253,32 @@ function Live({
           onChoose={(choice) => controllers.run.answer(state, choice === state.confirm?.yes)}
         />
       )}
+      <Held state={state} approvals={controllers.approvals} />
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
+  );
+}
+
+/** The modal asking about the request held first in `state`, if any, decided through `approvals`. */
+function Held({
+  state,
+  approvals,
+}: {
+  readonly state: AppState;
+  readonly approvals: ApprovalControl;
+}) {
+  const request = findHeld(state);
+  if (request === null) {
+    return null;
+  }
+  return (
+    <ApprovalModal
+      key={tellHeld(request)}
+      title={nameHeld(request)}
+      question={askHeld(request)}
+      choices={listHeldChoices(request)}
+      onDecide={(decision) => approvals.decide(request, decision)}
+    />
   );
 }
 
@@ -721,6 +751,7 @@ interface Controllers {
   readonly spending: SpendingControl;
   readonly settings: SettingsControl;
   readonly triggers: TriggerControl;
+  readonly approvals: ApprovalControl;
 }
 
 /**

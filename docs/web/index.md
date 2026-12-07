@@ -33,6 +33,9 @@
 - [The web app's settings](settings.md): the settings line under the prompt, and the model, tool
   access, effort and depth pickers `ctrl+o`, `ctrl+l`, `ctrl+y`, `ctrl+e` or a click on the line
   open, sending `UpdateSettings` or `SetPlannerDepth`.
+- [Approvals in the web app](approvals.md): the modal asking about consultations past their
+  asker's hourly limit and agents' tool calls held for approval, its `a`/`h`/`d` keys and buttons,
+  the queue, and closing on another frontend's decision, an expiry or a withdrawal.
 - [The web app's keys](keys.md): the keys bound so far, moving between windows with
   `h`/`j`/`k`/`l`, the footer listing the keys in force, and the `alt` keys in place of those
   browsers keep.

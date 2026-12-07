@@ -20,6 +20,15 @@ import type {
   WorkspaceEntry,
 } from "../protocol";
 import {
+  dropHeld,
+  followHeld,
+  type HeldQueue,
+  type HeldRequest,
+  NOTHING_HELD,
+  queueHeld,
+  tellDecided,
+} from "../view/approvals";
+import {
   activate,
   type Browsing,
   chooseMarked,
@@ -303,6 +312,11 @@ export interface AppState {
   readonly spending: Spending;
   /** The confirmation asked before a key's action, while it shows. */
   readonly confirm: Confirm | null;
+  /**
+   * The consultations and agents' calls of the session viewed held for the user's approval, the
+   * one asked first.
+   */
+  readonly held: HeldQueue;
   /** The task editor, while it's open. */
   readonly editor: TaskEditor | null;
   /** How many task editors have been opened, so each opening is told apart. */
@@ -440,6 +454,8 @@ export type AppEvent =
   | { readonly kind: "confirmOpened"; readonly confirm: Confirm }
   /** The user answered the confirmation, or cancelled it. */
   | { readonly kind: "confirmClosed" }
+  /** The user decided on the held request `key` tells apart, as `tellHeld` gives it. */
+  | { readonly kind: "heldDecided"; readonly key: string }
   /** The user asked for the breakdown of usage by role. */
   | { readonly kind: "spendingOpened" }
   /** The user closed the breakdown of usage by role. */
@@ -507,6 +523,7 @@ export const INITIAL_STATE: AppState = {
   causedSpent: {},
   spending: "closed",
   confirm: null,
+  held: NOTHING_HELD,
   editor: null,
   openings: 0,
   roleSettings: {},
@@ -584,10 +601,38 @@ const RECEIVERS: Receivers = {
     isOurs(state, envelope)
       ? { ...state, depth: readDepth(changed.depth, changed.in_effect, changed.default) }
       : state,
+  approval_requested: (state, request, envelope) => holdRequest(state, request, envelope),
+  tool_call_held: (state, request, envelope) => holdRequest(state, request, envelope),
+  approval_decided: (state, decided, envelope) =>
+    isOurs(state, envelope)
+      ? { ...state, held: dropHeld(state.held, tellDecided(decided)) }
+      : state,
+  tool_call_decided: (state, decided, envelope) =>
+    isOurs(state, envelope)
+      ? { ...state, held: dropHeld(state.held, tellDecided(decided)) }
+      : state,
   snapshot: (state, snapshot, envelope, at) =>
     viewing(state, snapshot, envelope.workspace ?? null, at),
   history_page: (state, page, _envelope, at) => showPage(state, page, at),
 };
+
+/** `state` asking about `request` too, if `envelope` is of the session it views. */
+function holdRequest(state: AppState, request: HeldRequest, envelope: EventEnvelope): AppState {
+  return isOurs(state, envelope) ? { ...state, held: queueHeld(state.held, request) } : state;
+}
+
+/** The request held that `state` asks about now, the first of its queue; none while none is. */
+export function findHeld(state: AppState): HeldRequest | null {
+  return state.held[0] ?? null;
+}
+
+/**
+ * `held` asking about the consultations and agents' calls `snapshot` holds alone, consultations
+ * first, as `followHeld` follows them.
+ */
+function readHeld(held: HeldQueue, snapshot: Snapshot): HeldQueue {
+  return followHeld(held, [...(snapshot.approvals ?? []), ...(snapshot.tool_calls ?? [])]);
+}
 
 /** The work waiting to merge and the holds on merges `snapshot` gives. */
 function readHolds(snapshot: Snapshot): Pick<AppState, "waitingToMerge" | "mergeHolds"> {
@@ -674,14 +719,16 @@ export function isPicking(state: AppState): boolean {
 
 /**
  * What covers the whole page, the keys under it giving way: `link` off the live page or while a
- * modal asks about the link, else the confirmation, the "why it ended" modal, the task editor, the
+ * modal asks about the link, else the modal asking about a request held for approval, the
+ * confirmation, the "why it ended" modal, the task editor, the
  * breakdown of usage by role, or a settings picker.
  */
-export type Cover = "link" | "confirm" | "why" | "editor" | "spending" | "settings";
+export type Cover = "link" | "approval" | "confirm" | "why" | "editor" | "spending" | "settings";
 
 /** Each cover and whether it covers the page in a state, the first that does winning. */
 const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["link", (state) => state.page !== "live" || findLinkNotice(state.link, state.asking) !== null],
+  ["approval", (state) => state.held.length > 0],
   ["confirm", (state) => state.confirm !== null],
   ["why", (state) => state.why !== null],
   ["editor", (state) => state.editor !== null],
@@ -1232,6 +1279,7 @@ function viewing(
     taskList: NO_TASK_LIST,
     why: null,
     ...readHolds(snapshot),
+    held: readHeld(state.held, snapshot),
     review: snapshot.review ?? null,
     ...readSpent(snapshot),
     editor: null,
@@ -1669,6 +1717,7 @@ const HANDLERS: Handlers = {
   earlierRefused: (state, { why }) => ({ ...state, paging: refusePaging(state.paging, why) }),
   confirmOpened: (state, { confirm }) => ({ ...state, confirm }),
   confirmClosed: (state) => ({ ...state, confirm: null }),
+  heldDecided: (state, { key }) => ({ ...state, held: dropHeld(state.held, key) }),
   spendingOpened: (state) => ({ ...state, spending: "open" }),
   spendingClosed: (state) => ({ ...state, spending: "closed" }),
   settingsOpened: (state, { picker }) => ({

@@ -25,11 +25,13 @@ export interface KeyControllers {
   readonly spending: StateKeys & { openKeys(): readonly Binding[] };
   readonly settings: StateKeys & { openKeys(state: AppState): readonly Binding[] };
   readonly triggers: StateKeys;
+  readonly approvals: StateKeys;
 }
 
 /**
  * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
- * about the link; only the confirmation's while it shows, the "why it ended" modal's while it
+ * about the link; only the modal's asking about a request held for approval while it shows, the
+ * confirmation's while it shows, the "why it ended" modal's while it
  * shows, the task editor's while it's open, the breakdown of usage by role's while it shows, or
  * a settings picker's while one is open; else the open session picker's, through `controllers`,
  * and the app's; else the open workspace picker's and the app's; else the page's.
@@ -88,6 +90,7 @@ const COVER_LAYERS: Readonly<
   Record<Cover, (state: AppState, controllers: KeyControllers) => Layers>
 > = {
   link: () => [],
+  approval: (state, controllers) => [controllers.approvals.keys(state)],
   confirm: (state, controllers) => [controllers.run.confirmKeys(state)],
   why: (state, controllers) => [controllers.tasks.keys(state)],
   editor: (state, controllers) => [controllers.editor.keys(state)],
