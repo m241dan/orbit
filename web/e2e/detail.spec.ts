@@ -76,3 +76,45 @@ test("up marks a tool call, and J and K scroll its detail pane from the conversa
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0);
   await expect(call).toHaveAttribute("aria-current", "true");
 });
+
+test("a Bash call's pane shows its output in colour, and covers a short conversation", {
+  tag: ["@key:enter", "@key:esc"],
+}, async ({ page }) => {
+  await viewSession(
+    page,
+    { type: "turn_started", turn_id: "t1" },
+    {
+      type: "tool_call_started",
+      turn_id: "t1",
+      call_id: "k1",
+      name: "Bash",
+      arguments: { command: "make test" },
+    },
+    {
+      type: "tool_call_finished",
+      turn_id: "t1",
+      call_id: "k1",
+      output: "\u001b[31mfailed\u001b[0m 1\n\u001b[1;32mpassed\u001b[0m 9",
+    },
+  );
+  const call = entriesOf(page).filter({ hasText: "Bash make test" });
+  const original = page.viewportSize();
+
+  await call.click();
+  const pane = page.getByRole("region", { name: /^Detail · Bash make test/ });
+  await expect(pane).toContainText("failed 1");
+  await expect(pane).not.toContainText("[31m");
+  await expect(pane.getByText("failed")).toHaveCSS("color", "rgb(247, 118, 142)");
+  await expect(pane.getByText("passed")).toHaveCSS("font-weight", "700");
+
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await expect(call).toBeHidden();
+  await expect(pane).toHaveClass(/covering/);
+
+  await page.setViewportSize(original ?? { width: 1280, height: 720 });
+  await expect(call).toBeVisible();
+  await expect(pane).not.toHaveClass(/covering/);
+
+  await page.keyboard.press("Escape");
+  await expect(pane).toBeHidden();
+});

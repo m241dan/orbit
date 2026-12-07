@@ -1,5 +1,6 @@
 /** The detail pane shows each call in the form that suits its tool, and says what y copies. */
 
+import { ANSI_COLOURS, PLAIN_INK } from "./ansi";
 import {
   capOutput,
   copiedNote,
@@ -8,6 +9,9 @@ import {
   detailCopy,
   detailTitle,
   diffText,
+  drawAnsi,
+  drawJson,
+  fitDetail,
   prettyJson,
   type Row,
   readOutput,
@@ -68,7 +72,65 @@ test("Read shows the path, then the numbered lines and what follows", () => {
   const read = call("Read", { file_path: "a.py" }, "     9→x = 1\n    10→y = 2\n\nmore");
 
   expect(texts(detailBody(read))).toEqual(["a.py", "—", " 9 x = 1", "10 y = 2", "", "more"]);
-  expect(tones(detailBody(read))[2]).toEqual(["dim", "plain"]);
+  expect(tones(detailBody(read))[2]?.[0]).toBe("dim");
+});
+
+/** Each row's highlight.js classes, of all its spans, without repeats. */
+function collectClasses(rows: readonly Row[]): string[][] {
+  return rows.map((row) =>
+    row.kind === "rule" ? [] : [...new Set(row.spans.flatMap((each) => each.classes ?? []))],
+  );
+}
+
+test("Read highlights a Python file's lines, keeping their numbers dim", () => {
+  const read = call("Read", { file_path: "src/x.py" }, "     1→def go():\n     2→    return 1");
+  const rows = detailBody(read);
+
+  expect(texts(rows).slice(2)).toEqual(["1 def go():", "2     return 1"]);
+  expect(collectClasses(rows)[2]).toContain("hljs-keyword");
+  expect(collectClasses(rows)[3]).toEqual(["hljs-keyword", "hljs-number"]);
+  expect(tones(rows)[2]?.[0]).toBe("dim");
+  expect(collectClasses(rows)[2]).not.toContain(undefined);
+});
+
+test("Read of a file of a type highlight.js doesn't know stays plain", () => {
+  const read = call("Read", { file_path: "notes.unknownext" }, "     1→def go():\n     2→x");
+  const rows = detailBody(read);
+
+  expect(texts(rows).slice(2)).toEqual(["1 def go():", "2 x"]);
+  expect(collectClasses(rows)).toEqual([[], [], [], []]);
+  expect(tones(rows)[2]).toEqual(["dim", "plain"]);
+});
+
+test.each([["Makefile"], [".bashrc"], ["dir.py/README"]])(
+  "Read of %s, without an extension, stays plain",
+  (path) => {
+    const rows = detailBody(call("Read", { file_path: path }, "     1→def go():"));
+
+    expect(collectClasses(rows)).toEqual([[], [], []]);
+  },
+);
+
+test("Read keeps an empty highlighted line", () => {
+  const rows = detailBody(call("Read", { file_path: "a.py" }, "     1→x\n     2→\n     3→y"));
+
+  expect(texts(rows).slice(2)).toEqual(["1 x", "2 ", "3 y"]);
+});
+
+test("Read highlights a string across lines, in each of them", () => {
+  const rows = detailBody(call("Read", { file_path: "a.py" }, '     1→s = """a\n     2→b"""'));
+
+  expect(collectClasses(rows)[3]).toEqual(["hljs-string"]);
+});
+
+test("Read cuts its output before highlighting it, each end on its own", () => {
+  const output = Array.from({ length: 300 }, (_, index) => `${index + 1}\tx = ${index}`).join("\n");
+  const rows = detailBody(call("Read", { file_path: "a.py" }, output));
+
+  expect(rows).toHaveLength(2 + 100 + 1 + 100);
+  expect(texts(rows)[102]).toBe("… 100 lines omitted · y copies all …");
+  expect(texts(rows).at(-1)).toBe("300 x = 299");
+  expect(collectClasses(rows).at(-1)).toContain("hljs-number");
 });
 
 test("Read names the offset and limit dimly", () => {
@@ -86,10 +148,27 @@ test("Read numbers lines past a form feed", () => {
   expect(texts(readOutput("1\ta\fb\n2\tc"))).toEqual(["1 a\fb", "2 c"]);
 });
 
-test("Bash shows the whole command, then its output without its colour escapes", () => {
-  const bash = call("Bash", { command: "ls\n-la" }, "\u001b[31mred\u001b[0m");
+test("Bash shows the whole command, then its output in its colours, without its escapes", () => {
+  const bash = call("Bash", { command: "ls\n-la" }, "\u001b[31mred\u001b[0m plain\n\nok\n");
+  const rows = detailBody(bash);
 
-  expect(texts(detailBody(bash))).toEqual(["$ ls\n-la", "—", "red"]);
+  expect(texts(rows)).toEqual(["$ ls\n-la", "—", "red plain", "", "ok"]);
+  const [red, plain] = rows[2]?.kind === "line" ? rows[2].spans : [];
+  expect(red?.ink?.foreground).toBe(ANSI_COLOURS[1]);
+  expect(plain?.ink).toEqual(PLAIN_INK);
+});
+
+test("Bash's coloured runs carry on across lines", () => {
+  const rows = drawAnsi("\u001b[32ma\nb\u001b[0m");
+
+  expect(rows.map((row) => (row.kind === "line" ? row.spans[0]?.ink?.foreground : null))).toEqual([
+    ANSI_COLOURS[2],
+    ANSI_COLOURS[2],
+  ]);
+});
+
+test("Bash with empty output shows nothing under the rule", () => {
+  expect(texts(detailBody(call("Bash", { command: "true" }, "")))).toEqual(["$ true", "—"]);
 });
 
 test("Grep shows the pattern and the path, then the matches", () => {
@@ -120,6 +199,29 @@ test("other tools show their arguments as JSON, and JSON output indented", () =>
     "  ]",
     "}",
   ]);
+});
+
+test("other tools' JSON arguments and JSON output are highlighted, other output plain", () => {
+  const json = detailBody(call("WebFetch", { url: "u", n: 1 }, '{"a":1}'));
+  const plain = detailBody(call("WebFetch", { url: "u" }, "not json"));
+
+  expect(texts(json).slice(-3)).toEqual(["{", '  "a": 1', "}"]);
+  expect(collectClasses(json)[1]).toEqual(expect.arrayContaining(["hljs-attr", "hljs-string"]));
+  expect(collectClasses(json).at(-2)).toEqual(expect.arrayContaining(["hljs-attr", "hljs-number"]));
+  expect(texts(plain).at(-1)).toBe("not json");
+  expect(collectClasses(plain).at(-1)).toEqual([]);
+});
+
+test("a request's arguments are highlighted JSON", () => {
+  const request = call("complete_task", { summary: "Done" }, "Verified.", { kind: "request" });
+
+  expect(collectClasses(detailBody(request))[1]).toEqual(
+    expect.arrayContaining(["hljs-attr", "hljs-string"]),
+  );
+});
+
+test("JSON rows of empty text are none", () => {
+  expect(drawJson("")).toEqual([]);
 });
 
 test.each([["text"], ["3"], ["null"], ['"a"']])("pretty JSON leaves %s alone", (text) => {
@@ -284,6 +386,16 @@ test("y copies the arguments of a finished call with no output", () => {
   expect(detailCopy(call("Bash", { command: "ls" }))).toBe('{\n  "command": "ls"\n}');
 });
 
+test("y copies a command's output without its escapes", () => {
+  const bash = call("Bash", { command: "ls" }, "\u001b[1;31mred\u001b[0m\nok");
+
+  expect(detailCopy(bash)).toBe("red\nok");
+});
+
+test("y copies another tool's output escapes and all", () => {
+  expect(detailCopy(call("Tool", {}, "\u001b[31mred"))).toBe("\u001b[31mred");
+});
+
 test("y copies an edit's whole diff rather than its output", () => {
   const edit = call("Edit", { file_path: "a.py", old_string: "a", new_string: "b" }, "Updated.");
 
@@ -320,4 +432,13 @@ test.each([
   ["refused", "Couldn't copy: refused"],
 ])("a copy refused with %j notes %s", (error, note) => {
   expect(copyFailedNote(error)).toBe(note);
+});
+
+test.each([
+  [200, 20, "covering"],
+  [390, 20, "covering"],
+  [400, 20, "below"],
+  [600, 20, "below"],
+] as const)("an area %ipx high in lines %ipx high fits the pane %s", (height, lineHeight, fit) => {
+  expect(fitDetail(height, lineHeight)).toBe(fit);
 });

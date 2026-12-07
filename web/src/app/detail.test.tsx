@@ -392,3 +392,113 @@ test("a click on a call opens the pane, a click on the pane selects it, and its 
   fireEvent.click(within(shownPane()).getByRole("button", { name: "Close the detail pane" }));
   expect(pane()).toBeNull();
 });
+
+test("y on a Bash call copies its output without its colour escapes", async () => {
+  const { clipboard } = viewing([
+    calling("Bash", { command: "ls" }),
+    output("\u001b[31mred\u001b[0m\nok"),
+  ]);
+  openOnLatest();
+
+  press("y");
+  await settleClipboard();
+
+  expect(clipboard.written).toEqual(["red\nok"]);
+});
+
+test("a Bash call's pane draws its output in its colours", () => {
+  viewing([calling("Bash", { command: "ls" }), output("\u001b[1;31mred\u001b[0m ok")]);
+  openOnLatest();
+
+  const red = within(shownPane()).getByText("red");
+  expect(red.style.color).not.toBe("");
+  expect(red.style.fontWeight).toBe("bold");
+  expect(within(shownPane()).getByText("ok").getAttribute("style")).toBeNull();
+  expect(paneLines().at(-1)).toBe("red ok");
+});
+
+test("a Read call's pane highlights its lines by the file's type", () => {
+  viewing([calling("Read", { file_path: "src/x.py" }), output("     1→def go():")]);
+  openOnLatest();
+
+  expect(within(shownPane()).getByText("def").className).toBe("tone-plain hljs-keyword");
+});
+
+/** A ResizeObserver the test reports sizes to, each one made kept in `observers`. */
+class FakeResizeObserver {
+  static readonly observers: FakeResizeObserver[] = [];
+  readonly targets: Element[] = [];
+
+  constructor(readonly report: ResizeObserverCallback) {
+    FakeResizeObserver.observers.push(this);
+  }
+
+  observe(target: Element): void {
+    this.targets.push(target);
+  }
+
+  disconnect(): void {
+    this.targets.length = 0;
+  }
+}
+
+/** Have the conversation's area, its lines 20px high, measured `height` pixels high. */
+function measureArea(height: number): void {
+  const area = document.querySelector(".conversation-area") as HTMLElement;
+  area.style.lineHeight = "20px";
+  const observer = FakeResizeObserver.observers.find((each) => each.targets.includes(area));
+  if (observer === undefined) {
+    throw new Error("Nothing watches the conversation's area.");
+  }
+  const entry = { target: area, contentRect: { height } } as unknown as ResizeObserverEntry;
+  act(() => observer.report([entry], observer as unknown as ResizeObserver));
+}
+
+/** The conversation's timeline. */
+function findTimeline(): HTMLElement {
+  return document.querySelector(".entries") as HTMLElement;
+}
+
+test("an area 10 lines high has the open pane cover the conversation, and 30 lines not", () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  try {
+    viewing([calling("Bash", { command: "ls" }), output("a")]);
+    openOnLatest();
+
+    measureArea(200);
+    expect(findTimeline().hidden).toBe(true);
+    expect(shownPane().className).toBe("detail covering");
+    measureArea(600);
+    expect(findTimeline().hidden).toBe(false);
+    expect(shownPane().className).toBe("detail");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("under a covering pane j and k still move between entries, and closing it shows them", () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  try {
+    viewing([
+      calling("Bash", { command: "ls" }, "k1"),
+      output("a", "k1"),
+      calling("Bash", { command: "pwd" }, "k2"),
+      output("b", "k2"),
+    ]);
+    openOnLatest();
+    measureArea(200);
+
+    press("k");
+    expect(paneLines()[0]).toBe("$ ls");
+    press("Escape");
+
+    expect(pane()).toBeNull();
+    expect(findTimeline().hidden).toBe(false);
+    expect(screen.getByText("agent-3: → Bash ls ✓").closest("[data-entry]")).toHaveProperty(
+      "ariaCurrent",
+      "true",
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

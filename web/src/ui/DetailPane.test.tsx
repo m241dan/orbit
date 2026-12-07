@@ -2,16 +2,21 @@
 
 import { render } from "@testing-library/react";
 import type { PaneScroller } from "../control/scroller";
+import type { Row } from "../view/detail";
 import { DetailPane } from "./DetailPane";
 
-/** The pane rendered with no rows, and every scroller it hands back, in order. */
-function rendered(): { pane: ReturnType<typeof render>; scrollers: (PaneScroller | null)[] } {
+/** The pane rendered with `rows`, and every scroller it hands back, in order. */
+function rendered(rows: readonly Row[] = []): {
+  pane: ReturnType<typeof render>;
+  scrollers: (PaneScroller | null)[];
+} {
   const scrollers: (PaneScroller | null)[] = [];
   const pane = render(
     <DetailPane
       title="Detail"
       note={null}
-      rows={[]}
+      rows={rows}
+      fit="below"
       shows={null}
       selected={false}
       active={false}
@@ -58,4 +63,21 @@ test("the pane lets its scroller go when it's removed", () => {
   pane.unmount();
 
   expect(scrollers.at(-1)).toBeNull();
+});
+
+test("a piece in a terminal's ink is drawn in its colours and attributes", () => {
+  const ink = {
+    foreground: "#010203",
+    background: "#040506",
+    attributes: ["bold", "dim", "italic", "underline"] as const,
+  };
+  const { pane } = rendered([{ kind: "line", spans: [{ text: "x", tone: "plain", ink }] }]);
+
+  const piece = pane.getByText("x");
+  expect(piece.style.color).toBe("rgb(1, 2, 3)");
+  expect(piece.style.backgroundColor).toBe("rgb(4, 5, 6)");
+  expect(piece.style.fontWeight).toBe("bold");
+  expect(piece.style.opacity).toBe("0.6");
+  expect(piece.style.fontStyle).toBe("italic");
+  expect(piece.style.textDecoration).toBe("underline");
 });

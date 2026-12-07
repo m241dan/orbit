@@ -1,13 +1,16 @@
 ---
 type: concept
 title: The web app's detail pane
-description: The pane under the web app's conversation that shows a tool call's or request's full content and an edit's diff coloured by line, scrolling it, moving between it and the conversation, and copying its call through the browser's clipboard.
+description: The pane under the web app's conversation that shows a tool call's or request's full content, highlighted, in a command's colours, or as a diff coloured by line, covering a short conversation, scrolling it, moving between it and the conversation, and copying its call through the browser's clipboard.
 covers:
   - web/src/view/detail.ts
+  - web/src/view/ansi.ts
+  - web/src/view/highlight.ts
   - web/src/view/diffNumbers.ts
   - web/src/control/detail-keys.ts
   - web/src/link/clipboard.ts
   - web/src/ui/DetailPane.tsx
+  - web/src/ui/ConversationArea.tsx
 ---
 
 # The web app's detail pane
@@ -15,7 +18,7 @@ covers:
 The web app's conversation (see [The web app's conversation](conversation.md)) opens a detail pane
 as the TUI's does (see [The detail pane](../tui/detail-pane.md)): `enter` on a marked tool call or
 request to orbit, with the conversation active, or a click on one, opens it below the conversation,
-taking 40% of the page's height for the two of them. It's titled with the entry's line and a hint
+taking 40% of the height the two of them share. It's titled with the entry's line and a hint
 (`Detail · Read src/x.py · y copy`), with a `×` button that closes it, and shows a header in the
 form that suits the call's tool, a rule, then the output or orbit's reply.
 
@@ -25,8 +28,14 @@ What it shows is ported from the TUI's `detail` and `detail_views` to `web/src/v
 rows of text whose pieces each have a tone, which `web/src/ui/DetailPane.tsx` draws:
 
 - Read: the file's path, bold, with `offset` and `limit` dim if given, then its lines after their
-  line numbers in a dim column.
-- Bash: `$ ` and the whole command, then the output, its terminal colour escapes left out.
+  line numbers in a dim column, highlighted for the file's type: the language its extension names
+  among those highlight.js's common set knows, through lowlight (`web/src/view/highlight.ts`). A
+  file of a type it doesn't know, or without an extension, stays plain.
+- Bash: `$ ` and the whole command, then the output in its own colours: its SGR escapes are read
+  into runs (`parseAnsi` in `web/src/view/ansi.ts`), each drawn in its foreground and background,
+  of the 16 colours, the 256 or truecolour, and bold, dim, italic or underlined, until a reset.
+  Every other escape, such as a cursor move, a title or a link, is left out, and a malformed or
+  cut-off one is dropped.
 - Grep and Glob: the pattern (and `in` the path, if given), then the matches.
 - Edit, MultiEdit and Write: the file's path, a rule, then the change as a diff, built as the TUI's
   `diffs` builds it (`fileDiff` in `web/src/view/diffs.ts`): removed lines `-` in red, added lines
@@ -36,13 +45,30 @@ rows of text whose pieces each have a tone, which `web/src/ui/DetailPane.tsx` dr
   (`web/src/view/diffNumbers.ts`), right-aligned in a dim column: a Write's from 1, an edit's where
   its new text fits, in just one place, in the snippet of the file its result shows; removed lines,
   edits it can't place and failed calls have none. Then the output, dim, or red if the call failed.
-- Every other tool: the arguments as JSON, then the output, indented if it's a JSON object or array.
-- A request to orbit: the arguments as JSON, then `orbit: ` and the reply, red if it's an error.
+- Every other tool: the arguments as highlighted JSON, then the output, indented and highlighted if
+  it's a JSON object or array, else plain.
+- A request to orbit: the arguments as highlighted JSON, then `orbit: ` and the reply, red if it's
+  an error.
 
 A call whose arguments don't fit its tool's view shows them as JSON instead, and a call without
 arguments begins with the rule. A call still running shows a dim `waiting for output…` until its
 result arrives, and the pane follows it as it updates. Output, or an edit's diff, of more than 200
-lines shows its first 100, a dim `… N lines omitted · y copies all …`, and its last 100.
+lines shows its first 100, a dim `… N lines omitted · y copies all …`, and its last 100, cut before
+it's highlighted or coloured, each end on its own, as the TUI's is.
+
+Highlighted code is plain data: lowlight's tree is flattened into pieces of text, each with the
+highlight.js classes of the tokens it's in, which `DetailPane` draws as spans styled by the
+theme's `hljs-*` rules, and a command's runs as spans with their colours inline, never as HTML.
+
+## Covering a short conversation
+
+When the area the conversation and the pane share is less than 20 lines high, its height over its
+line height, the open pane covers all of it: the conversation keeps its title and tabs, its entries
+and working row are hidden, and the pane takes the rest, until it closes or the area grows again
+(`fitDetail` in `web/src/view/detail.ts`). `web/src/ui/ConversationArea.tsx` measures the area with
+a `ResizeObserver`; before it's measured, or in a browser without one, the pane sits below. `j`/`k`
+still move between entries underneath, and once the entries show again the timeline scrolls to the
+mark, or follows the latest output, afresh.
 
 ## Moving in it
 
@@ -74,7 +100,7 @@ the element's own height at a time, or 16px when that height isn't known.
 ## Copying
 
 `y`, from the conversation or the pane while the pane is open, copies the whole of its call, as the
-TUI's does: all of the output or orbit's reply, lines omitted from the pane included, or the
+TUI's does: all of the output or orbit's reply, a command's without its escapes, lines omitted from the pane included, or the
 arguments as JSON while the call still runs or when it has no output; for an Edit, MultiEdit or
 Write, the whole diff instead, unless it has no lines. On an entry without details it does nothing.
 
@@ -89,7 +115,4 @@ clipboard on this page`.
 
 ## Where it differs from the TUI
 
-- Read's lines, JSON and a command's output aren't highlighted or coloured yet; Read keeps its line
-  numbers in a dim column, and a command's colour escapes are left out.
-- The pane doesn't yet cover the whole conversation when the page is short; it keeps its 40%.
 - `j` from the pane selects the [prompt](prompt.md), and `l` the [task list](task-list.md).

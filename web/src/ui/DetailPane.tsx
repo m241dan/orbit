@@ -1,6 +1,7 @@
-import { memo, useCallback, useId, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, memo, useCallback, useId, useLayoutEffect, useRef } from "react";
 import type { PaneScroller } from "../control/scroller";
-import type { Row } from "../view/detail";
+import type { Attribute, Ink } from "../view/ansi";
+import type { PaneFit, Row, Span } from "../view/detail";
 import { bindScroller } from "./scrolling";
 
 /** The label of the pane's close button. */
@@ -8,8 +9,9 @@ export const CLOSE_LABEL = "Close the detail pane";
 
 /**
  * The conversation's detail pane, titled `title`, saying `note` beside it if there is one, and
- * showing `rows`: rules, and lines of text in pieces, each drawn in its tone. It's outlined while
- * it's `selected`, more so while it's `active`, and starts at the top for each call it `shows`,
+ * showing `rows`: rules, and lines of text in pieces, each drawn in its tone, its highlight.js
+ * classes and its terminal ink. It sits below the conversation, or covering it, as `fit` says;
+ * it's outlined while it's `selected`, more so while it's `active`, and starts at the top for each call it `shows`,
  * by id, keeping its place as the same call updates. What scrolls it goes to `onPane`, and
  * `null` once it's gone, a click on it to `onSelect`, and its close button to `onClose`. It's
  * drawn again only when one of these changes.
@@ -18,6 +20,7 @@ export const DetailPane = memo(function DetailPane({
   title,
   note,
   rows,
+  fit,
   shows,
   selected,
   active,
@@ -28,6 +31,7 @@ export const DetailPane = memo(function DetailPane({
   readonly title: string;
   readonly note: string | null;
   readonly rows: readonly Row[];
+  readonly fit: PaneFit;
   readonly shows: string | null;
   readonly selected: boolean;
   readonly active: boolean;
@@ -49,9 +53,10 @@ export const DetailPane = memo(function DetailPane({
     (body.current as HTMLDivElement).scrollTop = 0;
   }, [shows]);
   const outline = active ? " active" : selected ? " selected" : "";
+  const covering = fit === "covering" ? " covering" : "";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the pane's keys are bound on the page.
-    <section className={`detail${outline}`} aria-labelledby={titleId} onClick={onSelect}>
+    <section className={`detail${outline}${covering}`} aria-labelledby={titleId} onClick={onSelect}>
       <header className="detail-head">
         <h2 id={titleId}>{title}</h2>
         {note === null ? null : (
@@ -81,7 +86,7 @@ export const DetailPane = memo(function DetailPane({
             <div key={index} className="detail-line">
               {row.spans.map((span, place) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: spans have no identity but their place.
-                <span key={place} className={`tone-${span.tone}`}>
+                <span key={place} className={listSpanClasses(span)} style={drawInk(span.ink)}>
                   {span.text}
                 </span>
               ))}
@@ -92,3 +97,30 @@ export const DetailPane = memo(function DetailPane({
     </section>
   );
 });
+
+/** The classes `span` is drawn with: its tone's, and its highlight.js classes. */
+function listSpanClasses(span: Span): string {
+  return [`tone-${span.tone}`, ...(span.classes ?? [])].join(" ");
+}
+
+/** How text with each terminal attribute is drawn. */
+const ATTRIBUTE_STYLES: Readonly<Record<Attribute, CSSProperties>> = {
+  bold: { fontWeight: "bold" },
+  dim: { opacity: 0.6 },
+  italic: { fontStyle: "italic" },
+  underline: { textDecoration: "underline" },
+};
+
+/** How text in a terminal's `ink` is drawn; nothing for text without one. */
+function drawInk(ink: Ink | undefined): CSSProperties | undefined {
+  if (ink === undefined) {
+    return undefined;
+  }
+  const { foreground, background, attributes } = ink;
+  return Object.assign(
+    {},
+    foreground === null ? {} : { color: foreground },
+    background === null ? {} : { backgroundColor: background },
+    ...attributes.map((attribute) => ATTRIBUTE_STYLES[attribute]),
+  );
+}

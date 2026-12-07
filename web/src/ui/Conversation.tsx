@@ -11,6 +11,9 @@ import { EntryView } from "./EntryView";
 import { TabStrip } from "./TabStrip";
 import { WorkingRow } from "./WorkingRow";
 
+/** Whether the timeline shows, or the detail pane covers it. */
+export type TimelineShown = "shown" | "covered";
+
 /** Where a tab's timeline was left: following the latest output, or scrolled up to `top`. */
 type Place = { readonly following: true } | { readonly following: false; readonly top: number };
 
@@ -36,7 +39,8 @@ export interface ConversationActions {
 /**
  * The conversation window, titled with the session's `name`, the name of the tab shown unless
  * it's All, whether thinking is hidden, and `read-only` after it while it's viewed `readOnly`,
- * outlined while it's `selected`; above its timeline the strip of its `tabs`, if any, the one
+ * outlined while it's `selected`, its `timeline` and working row hidden while the detail pane
+ * covers them; above its timeline the strip of its `tabs`, if any, the one
  * keyed `active` shown, and the paging's `note`, if any. The timeline shows the `entries` the tab
  * shown does, leaving out thinking while `thinking` is hidden, each marked and collapsed as
  * `browsing` says, and follows the latest output unless the user has scrolled up from the bottom
@@ -51,6 +55,7 @@ export const Conversation = memo(ConversationWindow);
 function ConversationWindow({
   name,
   readOnly = false,
+  timeline = "shown",
   selected = false,
   entries,
   tabs = [],
@@ -66,6 +71,7 @@ function ConversationWindow({
 }: {
   readonly name: string;
   readonly readOnly?: boolean;
+  readonly timeline?: TimelineShown;
   readonly selected?: boolean;
   readonly entries: readonly Entry[];
   readonly tabs?: readonly Tab[];
@@ -83,10 +89,11 @@ function ConversationWindow({
   const key = tab.key;
   const { onTab, onSelect, ...told } = { ...NO_ACTIONS, ...actions };
   const label = key === null ? null : tab.name;
+  const covered = timeline === "covered";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
     <section
-      className={selected ? "conversation selected" : "conversation"}
+      className={listWindowClasses(selected, covered)}
       aria-labelledby={titleId}
       onClick={onSelect}
     >
@@ -103,11 +110,19 @@ function ConversationWindow({
         thinking={thinking}
         browsing={browsing}
         workingLines={workingLineCount(working)}
+        hidden={covered}
         actions={told}
       />
-      <WorkingRow working={working} roles={roles} clock={clock} />
+      {covered ? null : <WorkingRow working={working} roles={roles} clock={clock} />}
       {corner === "" ? null : <p className="corner">{corner}</p>}
     </section>
+  );
+}
+
+/** The window's classes: outlined while it's `selected`, shrunk while its timeline's `covered`. */
+function listWindowClasses(selected: boolean, covered: boolean): string {
+  return ["conversation", ...(selected ? ["selected"] : []), ...(covered ? ["covered"] : [])].join(
+    " ",
   );
 }
 
@@ -123,8 +138,8 @@ const NO_ACTIONS: Required<ConversationActions> = {
 /**
  * The timeline of the tab keyed `tabKey`: the `entries` it shows, leaving out thinking while
  * `thinking` is hidden, each marked and collapsed as `browsing` says, scrolled as
- * `useScrolling` says, given how many lines the working row below has, `workingLines`; an entry
- * clicked marks it, and its marker clicked collapses or expands it, as `actions` hear.
+ * `useScrolling` says, given how many lines the working row below has, `workingLines`, and kept
+ * while it's `hidden`, under the detail pane; an entry clicked marks it, and its marker clicked collapses or expands it, as `actions` hear.
  */
 function Timeline({
   entries,
@@ -132,6 +147,7 @@ function Timeline({
   thinking,
   browsing,
   workingLines,
+  hidden,
   actions,
 }: {
   readonly entries: readonly Entry[];
@@ -139,6 +155,7 @@ function Timeline({
   readonly thinking: Thinking;
   readonly browsing: Browsing;
   readonly workingLines: number;
+  readonly hidden: boolean;
   readonly actions: Required<Pick<ConversationActions, "onMark" | "onToggle" | "onTop">>;
 }) {
   const list = useRef<HTMLOListElement>(null);
@@ -152,6 +169,7 @@ function Timeline({
     mark,
     visibleEntries,
     workingLines,
+    hidden,
     onTop: actions.onTop,
   });
   const headings = useMemo(() => speakerLabels(visibleEntries), [visibleEntries]);
@@ -163,7 +181,7 @@ function Timeline({
   };
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: entries are marked by key with j/k.
-    <ol className="entries" ref={list} onScroll={scrolled} onClick={clicked}>
+    <ol className="entries" ref={list} hidden={hidden} onScroll={scrolled} onClick={clicked}>
       {visibleEntries.map((entry, index) => (
         <EntryView
           key={entry.id}
@@ -184,6 +202,7 @@ interface Scrolled {
   readonly mark: number | null;
   readonly visibleEntries: readonly Entry[];
   readonly workingLines: number;
+  readonly hidden: boolean;
   readonly onTop: () => void;
 }
 
@@ -210,37 +229,37 @@ interface Anchor {
  * holding still while it holds one; else to the latest output while following, or where the
  * tab was left, following again once a mark is let go. Entries dropped from the top, as the
  * conversation's cap drops the oldest, move what it shows up by as much as they took, so it
- * scrolls up by that much to keep it in place. What's returned takes the user's scrolling,
+ * scrolls up by that much to keep it in place. While it's hidden it scrolls nothing, and once it
+ * shows again it scrolls to its mark, or follows, afresh. What's returned takes the user's scrolling,
  * noting each tab's place and calling `onTop` on reaching the top.
  */
 function useScrolling(
   list: RefObject<HTMLOListElement | null>,
   scrolled: Scrolled,
 ): (event: { readonly currentTarget: HTMLOListElement }) => void {
-  const { key, mark, visibleEntries, workingLines, onTop } = scrolled;
+  const { key, mark, visibleEntries, workingLines, hidden, onTop } = scrolled;
   const places = useRef(new Map<string | null, Place>());
   const held = useRef<Held | null>(null);
   const anchor = useRef<Anchor | null>(null);
   // The offset the timeline last scrolled itself to, so that scrolling isn't taken as the user's.
   const ours = useRef<number | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, another tab shown or its mark moving may scroll it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, another tab shown, its mark moving or the list shown again may scroll it.
   useLayoutEffect(() => {
+    if (hidden) {
+      held.current = null;
+      anchor.current = null;
+      return;
+    }
     // A layout effect runs once the list it scrolls is rendered, so its ref is set.
     const shown = list.current as HTMLOListElement;
     const before = held.current;
     held.current = { key, mark };
-    const moved = isMoved(before, key, mark);
-    const shift = measureDropped(shown, anchor.current, key);
-    if (shift < 0) {
-      ours.current = makeUpFor(shown, places.current, key, shift);
-    }
-    if (mark === null) {
-      ours.current = follow(shown, findPlace(places.current, key, before));
-    } else if (moved) {
-      ours.current = reveal(shown, mark);
+    const offset = scrollTimeline(shown, places.current, anchor.current, before, scrolled);
+    if (offset !== null) {
+      ours.current = offset;
     }
     anchor.current = measureHeldAnchor(shown, places.current, scrolled);
-  }, [visibleEntries, workingLines, key, mark]);
+  }, [visibleEntries, workingLines, key, mark, hidden]);
   return (event) => {
     const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
     const theirs = scrollTop !== ours.current;
@@ -251,6 +270,28 @@ function useScrolling(
       onTop();
     }
   };
+}
+
+/**
+ * Scroll `list` as `scrolled` says, having held `before` and shown what `anchor` says: up by as
+ * much as entries dropped above it took, then to the latest output or where the tab was left
+ * among `places` while it has no mark, or to its mark once that moved. The offset it scrolled to,
+ * or `null` when it didn't scroll.
+ */
+function scrollTimeline(
+  list: HTMLOListElement,
+  places: Map<string | null, Place>,
+  anchor: Anchor | null,
+  before: Held | null,
+  scrolled: Scrolled,
+): number | null {
+  const { key, mark } = scrolled;
+  const shift = measureDropped(list, anchor, key);
+  const madeUp = shift < 0 ? makeUpFor(list, places, key, shift) : null;
+  if (mark === null) {
+    return follow(list, findPlace(places, key, before));
+  }
+  return isMoved(before, key, mark) ? reveal(list, mark) : madeUp;
 }
 
 /** Whether the tab shown, keyed `key`, or its mark, `mark`, moved since the timeline held `before`. */

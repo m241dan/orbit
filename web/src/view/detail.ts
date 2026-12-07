@@ -5,8 +5,10 @@
  * tool, a rule, then its output, capped.
  */
 
+import { type Ink, parseAnsi, stripEscapes } from "./ansi";
 import { diffNumbers, NUMBERED_LINE, numberedDiff } from "./diffNumbers";
 import { type Arguments, type FileDiff, fileDiff } from "./diffs";
+import { findLanguage, highlightLines, JSON_LANGUAGE, type Segment } from "./highlight";
 import type { ToolCall } from "./toolCalls";
 import { textLines } from "./transcript";
 import { countNoun } from "./workspaces";
@@ -21,13 +23,32 @@ export const NO_DETAILS = "No details for this entry";
 export const WAITING = "waiting for output…";
 export const EMPTY_DIFF = "no lines changed";
 
+/** The fewest lines the conversation's area may hold before the open pane covers all of it. */
+export const DETAIL_COVER_BELOW = 20;
+
+/**
+ * Where the open pane sits in the conversation's area: below the entries, or covering them while
+ * the area is too short for both.
+ */
+export type PaneFit = "below" | "covering";
+
+/** Where the open pane sits in an area `height` high, holding lines `lineHeight` high. */
+export function fitDetail(height: number, lineHeight: number): PaneFit {
+  return height / lineHeight < DETAIL_COVER_BELOW ? "covering" : "below";
+}
+
 /** How a piece of the detail pane's text is drawn. */
 export type Tone = "plain" | "header" | "dim" | "error" | "removed" | "added";
 
-/** A piece of a row's `text`, drawn in its `tone`. */
+/**
+ * A piece of a row's `text`, drawn in its `tone`; in highlighted code, with the highlight.js
+ * `classes` of the tokens it's in, and in a command's output, in the terminal's `ink`.
+ */
 export interface Span {
   readonly text: string;
   readonly tone: Tone;
+  readonly classes?: readonly string[];
+  readonly ink?: Ink;
 }
 
 /** A row of the detail pane: a rule, or a line of text in pieces. */
@@ -46,6 +67,21 @@ function line(...spans: Span[]): Row {
 /** `text` drawn in `tone`. */
 function span(text: string, tone: Tone = "plain"): Span {
   return { text, tone };
+}
+
+/** `segment` of highlighted code, drawn plain in its classes. */
+function drawSegment(segment: Segment): Span {
+  return { text: segment.text, tone: "plain", classes: segment.classes };
+}
+
+/** The pieces of a line of highlighted `segments`, or an empty piece when there are none. */
+function drawSegments(segments: readonly Segment[]): Span[] {
+  return segments.length === 0 ? [span("")] : segments.map(drawSegment);
+}
+
+/** A line of highlighted `segments`. */
+function drawCodeLine(segments: readonly Segment[]): Row {
+  return line(...drawSegments(segments));
 }
 
 /** The detail pane's title: `call`'s summary and a hint that `y` copies it, if there's a call. */
@@ -73,10 +109,16 @@ function diffCopy(call: ToolCall): string | null {
   return diff === null || diff.lines.length === 0 ? null : diff.lines.join("\n");
 }
 
-/** `call`'s whole output, or its arguments as JSON while it runs or when it has none. */
+/**
+ * `call`'s whole output, a command's without its terminal escapes, or its arguments as JSON while
+ * it runs or when it has none.
+ */
 function outputCopy(call: ToolCall): string {
   const waiting = call.status === "running" || call.status === "no_result";
-  return waiting || call.output === "" ? dumpJson(call.args) : call.output;
+  if (waiting || call.output === "") {
+    return dumpJson(call.args);
+  }
+  return call.kind === "tool" && call.name === "Bash" ? stripEscapes(call.output) : call.output;
 }
 
 /** The note that `text` was copied, counting its lines. */
@@ -138,27 +180,36 @@ function readHeader(path: string, args: Arguments): Row[] {
 
 function readView(call: ToolCall): Row[] | null {
   const path = textAt(call.args, "file_path");
-  return path === null ? null : shown(readHeader(path, call.args), call, readOutput);
+  if (path === null) {
+    return null;
+  }
+  const language = findLanguage(path);
+  return shown(readHeader(path, call.args), call, (text) => readOutput(text, language));
 }
 
 /**
- * Read's `output`: its numbered lines, each after its number in a dim column, then any lines
- * after them as plain text.
+ * Read's `output`: its numbered lines, each after its number in a dim column, highlighted as
+ * `language` if it's known, then any lines after them as plain text.
  */
-export function readOutput(output: string): Row[] {
+export function readOutput(output: string, language: string | null = null): Row[] {
   const lines = textLines(output);
   const end = lines.findIndex((each) => !NUMBERED_LINE.test(each));
   const count = end === -1 ? lines.length : end;
   const matches = lines.slice(0, count).map((each) => NUMBERED_LINE.exec(each) as RegExpExecArray);
   const width = Math.max(0, ...matches.map((match) => String(match[1]).length));
-  const numbered = matches.map((match) =>
-    line(span(`${String(match[1]).padStart(width)} `, "dim"), span(String(match[2]))),
+  const code = matches.map((match) => String(match[2]));
+  const highlighted =
+    language === null
+      ? code.map((text) => [{ text, classes: [] }])
+      : highlightLines(code.join("\n"), language);
+  const numbered = matches.map((match, place) =>
+    line(
+      span(`${String(match[1]).padStart(width)} `, "dim"),
+      ...drawSegments(highlighted[place] as Segment[]),
+    ),
   );
   return [...numbered, ...lines.slice(count).map((each) => line(span(each)))];
 }
-
-/** A terminal's colour and cursor escapes, which the pane leaves out of a command's output. */
-const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, "g");
 
 function bashView(call: ToolCall): Row[] | null {
   const command = textAt(call.args, "command");
@@ -166,7 +217,33 @@ function bashView(call: ToolCall): Row[] | null {
     return null;
   }
   const header = [line(span(`$ ${command}`, "header"))];
-  return shown(header, call, (text) => inTone("plain")(text.replace(ANSI_ESCAPE, "")));
+  return shown(header, call, drawAnsi);
+}
+
+/** A command's `output`, each line in pieces drawn in its terminal's colours. */
+export function drawAnsi(output: string): Row[] {
+  const lines = textLines(output);
+  if (lines.length === 0) {
+    return [];
+  }
+  const runs = parseAnsi(lines.join("\n"));
+  const pieces = runs.flatMap((run) =>
+    run.text.split("\n").map((text, place) => ({ text, ink: run.ink, breaks: place > 0 })),
+  );
+  return pieces
+    .reduce<Span[][]>(
+      (rows, piece) => {
+        if (piece.breaks) {
+          rows.push([]);
+        }
+        if (piece.text !== "") {
+          (rows.at(-1) as Span[]).push({ text: piece.text, tone: "plain", ink: piece.ink });
+        }
+        return rows;
+      },
+      [[]],
+    )
+    .map((spans) => (spans.length === 0 ? line(span("")) : line(...spans)));
 }
 
 function searchView(call: ToolCall): Row[] | null {
@@ -230,15 +307,28 @@ export function prettyJson(text: string): string | null {
   }
 }
 
-/** `call`'s arguments as JSON; `null` when it has none, so its body begins with the rule. */
-function argumentRows(call: ToolCall): Row[] | null {
-  return Object.keys(call.args).length === 0 ? null : inTone("plain")(dumpJson(call.args));
+/** `json`'s lines, highlighted. */
+export function drawJson(json: string): Row[] {
+  return highlightLines(json, JSON_LANGUAGE).map(drawCodeLine);
 }
 
-/** `call`'s arguments as JSON, if it has any, then its output, indented if it's JSON. */
+/**
+ * `call`'s arguments as highlighted JSON; `null` when it has none, so its body begins with the
+ * rule.
+ */
+function argumentRows(call: ToolCall): Row[] | null {
+  return Object.keys(call.args).length === 0 ? null : drawJson(dumpJson(call.args));
+}
+
+/**
+ * `call`'s arguments as highlighted JSON, if it has any, then its output, indented and
+ * highlighted if it's a JSON object or array.
+ */
 function genericView(call: ToolCall): Row[] {
-  const output = prettyJson(call.output) ?? call.output;
-  return shown(argumentRows(call), { ...call, output }, inTone("plain"));
+  const json = prettyJson(call.output);
+  return json === null
+    ? shown(argumentRows(call), call, inTone("plain"))
+    : shown(argumentRows(call), { ...call, output: json }, drawJson);
 }
 
 /** A request's arguments as JSON, if it has any, then orbit's reply, red if it's an error. */

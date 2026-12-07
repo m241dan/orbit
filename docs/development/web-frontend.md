@@ -20,7 +20,8 @@ lives in `web/`, with its own `package.json` and `package-lock.json`. It is Type
 mode (`noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` too), React 19 bundled by Vite,
 tested by Vitest with Testing Library under jsdom, and linted and formatted by Biome (2-space
 indent, lines of at most 100, cognitive complexity at most 6). Messages render as markdown with
-react-markdown, remark-gfm and rehype-highlight, and batch files are read as TOML with smol-toml.
+react-markdown, remark-gfm and rehype-highlight, the detail pane highlights code with lowlight,
+and batch files are read as TOML with smol-toml.
 Every dependency is pinned exactly.
 It connects to the control plane, lists the served workspaces, attaches to one picked in the
 workspace picker, and shows the session's conversation (see

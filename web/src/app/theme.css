@@ -455,6 +455,23 @@ button:focus {
   color: var(--foreground);
 }
 
+/* The area the conversation and its detail pane share, measured to see if the pane covers all of it. */
+.conversation-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* While the area is short, the open pane covers the conversation's entries and working row. */
+.conversation.covered {
+  flex: 0 0 auto;
+}
+
+.detail.covering {
+  flex: 1 1 auto;
+}
+
 /* The detail pane, below the conversation, taking 40% of its height as the TUI's does. */
 .detail {
   flex: 0 0 40%;

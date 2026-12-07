@@ -74,7 +74,8 @@ import { type AgentsActions, AgentsPane } from "../ui/AgentsPane";
 import { ApprovalModal } from "../ui/ApprovalModal";
 import { BatchStartDialog } from "../ui/BatchStartDialog";
 import { BatchView } from "../ui/BatchView";
-import { Conversation } from "../ui/Conversation";
+import { Conversation, type TimelineShown } from "../ui/Conversation";
+import { ConversationArea } from "../ui/ConversationArea";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
@@ -107,7 +108,7 @@ import {
 } from "../view/batches";
 import { type ChosenFile, readChosen } from "../view/batchStart";
 import { noticeConfirm, TAKE_OVER_NOTICE, TAKE_OVER_YES } from "../view/confirm";
-import { detailBody, detailTitle } from "../view/detail";
+import { detailBody, detailTitle, type PaneFit } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
 import { listMergeHoldLines, reviewLine } from "../view/panels";
@@ -796,8 +797,8 @@ function listedRow(row: PickerRow): SessionRow {
 /**
  * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, then the conversation of the session it views,
- * as `ConversationBox` shows it, with its detail pane below it while it's open and the prompt under
- * them, and the sidebar on their right while it shows, each working through `controllers`.
+ * as `ConversationBox` shows it, with its detail pane below it while it's open, or covering it
+ * while their area is short, and the prompt under them, and the sidebar on their right while it shows, each working through `controllers`.
  */
 function Window({
   state,
@@ -822,14 +823,21 @@ function Window({
   return (
     <div className="desk">
       <div className="main">
-        <ConversationBox
-          state={state}
-          readOnly={readOnly}
-          clock={clock}
-          browsing={browsing}
-          dispatch={dispatch}
-        />
-        <Detail state={state} detail={detail} />
+        <ConversationArea open={state.detail.kind === "open"}>
+          {(fit) => (
+            <>
+              <ConversationBox
+                state={state}
+                readOnly={readOnly}
+                timeline={fit === "covering" ? "covered" : "shown"}
+                clock={clock}
+                browsing={browsing}
+                dispatch={dispatch}
+              />
+              <Detail state={state} fit={fit} detail={detail} />
+            </>
+          )}
+        </ConversationArea>
         <PromptBox state={state} prompt={prompt} settings={settings} readOnly={readOnly} />
       </div>
       {state.sidebar === "shown" ? (
@@ -1014,8 +1022,8 @@ function TaskListBox({
 }
 
 /**
- * The conversation of the session viewed in `state`, while it's viewed `readOnly`, its working
- * row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by `browsing`.
+ * The conversation of the session viewed in `state`, while it's viewed `readOnly`, its entries
+ * and working row hidden while the detail pane covers its `timeline`, its working row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by `browsing`.
  * Its tabs, working row and callbacks keep their identity while the parts of `state` they come
  * from do, so the conversation, which renders again only when its props change, isn't laid out
  * again for each character typed in the prompt.
@@ -1023,12 +1031,14 @@ function TaskListBox({
 function ConversationBox({
   state,
   readOnly,
+  timeline,
   clock,
   browsing,
   dispatch,
 }: {
   readonly state: AppState;
   readonly readOnly: boolean;
+  readonly timeline: TimelineShown;
   readonly clock: Clock;
   readonly browsing: ConversationBrowsing;
   readonly dispatch: Dispatch;
@@ -1051,6 +1061,7 @@ function ConversationBox({
       key={conversation.generation}
       name={viewedName(place, workspaces)}
       readOnly={readOnly}
+      timeline={timeline}
       selected={state.selected === "conversation"}
       entries={conversation.entries}
       tabs={strip}
@@ -1108,12 +1119,17 @@ function PromptBox({
   );
 }
 
-/** The conversation's detail pane in `state`, while it's open, shown by `detail`. */
+/**
+ * The conversation's detail pane in `state`, while it's open, sitting as `fit` says, shown by
+ * `detail`.
+ */
 function Detail({
   state,
+  fit,
   detail,
 }: {
   readonly state: AppState;
+  readonly fit: PaneFit;
   readonly detail: DetailPaneControl;
 }) {
   const pane = state.detail;
@@ -1124,6 +1140,7 @@ function Detail({
     <OpenDetail
       call={findDetailCall(state)}
       note={pane.note}
+      fit={fit}
       selected={state.selected === "detail"}
       active={state.selected === "detail" && pane.focus === "active"}
       detail={detail}
@@ -1132,19 +1149,21 @@ function Detail({
 }
 
 /**
- * The open detail pane on `call`, saying `note`, outlined while `selected` and more so while
- * `active`, shown by `detail`; its title and rows are built again only when the call changes,
+ * The open detail pane on `call`, saying `note`, sitting as `fit` says, outlined while `selected`
+ * and more so while `active`, shown by `detail`; its title and rows are built again only when the call changes,
  * so events elsewhere don't rebuild a large diff.
  */
 function OpenDetail({
   call,
   note,
+  fit,
   selected,
   active,
   detail,
 }: {
   readonly call: ToolCall | null;
   readonly note: string | null;
+  readonly fit: PaneFit;
   readonly selected: boolean;
   readonly active: boolean;
   readonly detail: DetailPaneControl;
@@ -1156,6 +1175,7 @@ function OpenDetail({
       title={title}
       note={note}
       rows={rows}
+      fit={fit}
       shows={call?.callId ?? null}
       selected={selected}
       active={active}
