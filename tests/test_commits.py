@@ -1,6 +1,6 @@
 import pytest
 
-from orbit.agent.domain.commits import commit_message, has_commit_of
+from orbit.agent.domain.commits import commit_message, has_commit_of, has_commit_of_any
 from orbit.agent.domain.verification import VerificationStep, fix_prompt
 from orbit.protocol import TaskSpec
 
@@ -87,3 +87,23 @@ def test_a_tasks_commit_is_found_after_git_cleaned_its_whitespace() -> None:
     task = TaskSpec(prompt="Add C.  \n\n\n\nWith a test.\t")
     cleaned = "Add C\n\nOrbit task:\n\nAdd C.\n\nWith a test."
     assert has_commit_of([cleaned], task)
+
+
+FIX = TaskSpec(prompt=fix_prompt(VerificationStep("Lint", ("ruff", "check")), "E501 too long\n"))
+
+
+@pytest.mark.parametrize(
+    ("messages", "found"),
+    [
+        ((), False),
+        (("Add B\n\nOrbit task:\n\nAdd B.",), False),
+        (("Add B\n\nOrbit task:\n\nAdd B.", OWN_MESSAGE), True),
+        ((commit_message(FIX, ["Wrap the line"], fix=True),), True),
+        ((commit_message(FIX, ["Wrap the line"]),), False),
+    ],
+    ids=["no commits", "only others", "the root's", "a fix's, by its lead", "a fix's, whole"],
+)
+def test_a_commit_of_any_task_in_a_chain_is_found_by_its_own_body(
+    messages: tuple[str, ...], found: bool
+) -> None:
+    assert has_commit_of_any(messages, ((FIX, True), (OWN, False))) == found

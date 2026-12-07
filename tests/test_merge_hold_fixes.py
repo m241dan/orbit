@@ -1,7 +1,8 @@
 """Fixes while merges are held, in a session: the commits of other tasks, waiting to merge or
 left in the tree unmerged as a released landing conflicted, aren't the work a fix fixes, so a fix
 whose work was put aside gives up though they're in the tree; one whose work is still there, as
-changes or as its task's own commit after its recheck failed on a rebase, runs."""
+changes or as the commit of a task in its chain of fixes after its recheck failed on a rebase,
+runs."""
 
 from typing import Literal
 
@@ -177,3 +178,81 @@ async def test_a_fix_runs_when_its_tasks_commit_failed_its_recheck_above_unmerge
     await session.close()
     assert len(tree.commits) == 4  # Its own, above A's, B's and C's, all subjected "done".
     assert fix.status == "completed"
+
+
+def unheld_session(tree: LandingTree, *scripts: Script, results: list[bool]) -> WorkspaceHost:
+    """A session over ``tree`` with no hold, its agents playing ``scripts`` and its task checks
+    coming out as ``results``."""
+    steps = SetSteps()
+    steps.task_results = results
+    session, _, _ = session_for(
+        *scripts,
+        verification=checking((LINT,), steps),
+        tree=tree,
+        triggers=NO_REVIEW,
+        limits=Limits(max_attempts=1),
+    )
+    return session
+
+
+async def run_until_ended(session: WorkspaceHost, task_id: str, *prompts: str) -> None:
+    """Run ``prompts`` until task ``task_id`` has ended."""
+    await start(session, *prompts)
+    await eventually(lambda: has_ended(session, task_id))
+
+
+async def test_a_second_fix_runs_when_the_first_left_its_roots_commit_as_the_work() -> None:
+    tree = LandingTree(Merge("rebased"))
+    tree.holding = False  # Commits only: the task's work is committed as it lands.
+    session = unheld_session(
+        tree, claims_done, keeps_claiming, claims_done, results=[True, False, False, False]
+    )
+    await run_until_ended(session, "3", "Add C.")
+    board = board_of(session)
+    await session.close()
+    assert (board.get("2").fixes, board.get("3").fixes) == ("1", "2")
+    assert len(tree.commits) == 2  # Task 1's, whose recheck failed, then its own.
+    assert board.get("3").status == "completed"
+
+
+async def test_a_fix_of_a_fix_runs_when_the_fixed_fixs_commit_failed_its_recheck() -> None:
+    tree = LandingTree(Merge("rebased"))
+
+    async def commits(call: Call) -> TurnEndReason:
+        reason = await claims_done(call)
+        tree.holding = False  # Its work is committed as it lands, leaving the tree clean.
+        return reason
+
+    session = unheld_session(
+        tree, keeps_claiming, commits, claims_done, results=[False, False, True, False]
+    )
+    await run_until_ended(session, "3", "Add C.")
+    board = board_of(session)
+    await session.close()
+    assert len(tree.commits) == 2  # The first fix's, then its own.
+    assert board.get("3").fixes == "2"
+    assert board.get("3").status == "completed"
+
+
+async def test_a_second_fix_gives_up_when_only_commits_outside_its_chain_are_left() -> None:
+    tree = LandingTree(CONFLICT)
+
+    async def puts_aside(call: Call) -> TurnEndReason:
+        reason = await keeps_claiming(call)
+        tree.holding = False  # As if a task between it and its fix put its work aside.
+        return reason
+
+    session = unheld_session(
+        tree,
+        claims_done,
+        keeps_claiming,
+        puts_aside,
+        claims_done,
+        results=[True, False, False, False, False],
+    )
+    await run_until_ended(session, "4", "Add A.", "Add C.")
+    fix = board_of(session).get("4")
+    await session.close()
+    assert len(tree.commits) == 1  # Task 1's, left unmerged.
+    assert fix.fixes == "3"
+    assert (fix.status, fix.reason) == ("gave_up", f"Gave up: {WORK_GONE}")

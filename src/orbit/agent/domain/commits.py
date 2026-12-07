@@ -37,8 +37,16 @@ def has_commit_of(messages: Sequence[str], task: TaskSpec, fix: bool = False) ->
     agent's summary, which isn't kept, and other tasks' commits can share it, so a message is
     found by its body, which quotes the task, whatever its subject; git's cleanup of trailing
     spaces and runs of blank lines is undone on both sides first."""
-    body = _clean(_body(task, fix))
-    return any(_is_body_of(_clean(message).partition("\n\n")[2], body) for message in messages)
+    return has_commit_of_any(messages, ((task, fix),))
+
+
+def has_commit_of_any(messages: Sequence[str], tasks: Sequence[tuple[TaskSpec, bool]]) -> bool:
+    """Whether one of ``messages``, whole commit messages, is the message the work of one of
+    ``tasks``, each paired with whether it's a fix, was committed with, as
+    :func:`has_commit_of` finds it."""
+    bodies = [_clean(_body(task, fix)) for task, fix in tasks]
+    texts = [_clean(message).partition("\n\n")[2] for message in messages]
+    return any(_is_body_of(text, body) for text in texts for body in bodies)
 
 
 def _is_body_of(text: str, body: str) -> bool:

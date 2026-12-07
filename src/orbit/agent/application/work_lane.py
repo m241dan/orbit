@@ -51,7 +51,7 @@ from orbit.agent.domain.checks import (
     word_unchecked,
     word_unreadable,
 )
-from orbit.agent.domain.commits import commit_message, has_commit_of
+from orbit.agent.domain.commits import commit_message, has_commit_of_any
 from orbit.agent.domain.endings import (
     STOPPED_BY_YOU,
     WORK_GONE,
@@ -910,15 +910,19 @@ class WorkLane:
     async def _holds_fixed_work(self, task_id: str) -> bool:
         """Whether the coder's tree, if there is one, still holds the work task ``task_id``
         fixes, if it's a fix: work put aside since is in a stash, and its checks would pass on
-        the base without it. The work is the tree's changes, or the fixed task's own commit
-        beyond the base, as :func:`has_commit_of` finds it, as when its work failed its recheck
-        after a rebase; other tasks' commits, waiting to merge or left unmerged, aren't."""
+        the base without it. The work is the tree's changes, or a commit beyond the base of a
+        task in its chain of fixes, the one it fixes and those that one fixes, as
+        :func:`has_commit_of_any` finds it, as when that work failed its recheck after a rebase
+        and a fix before it changed nothing; other tasks' commits, waiting to merge or left
+        unmerged, aren't."""
         tree = self._desk.agents.tree
         fixes = self._board.get(task_id).fixes
         if tree is None or fixes is None:
             return True
-        # A fix of a task taken off the board fixes what that task fixed, so its task is there.
-        return await tree.has_changes() or await _has_commit(tree, self._board.get(fixes))
+        # A fix of a task taken off the board fixes what that task fixed, so its task is there;
+        # the walk up the chain stops at any task that isn't.
+        chain = [self._board.get(fixed) for fixed in self._board.list_fixed(self._board.get(fixes))]
+        return await tree.has_changes() or await _has_commit(tree, chain)
 
     async def _queue_fix(
         self, verifier: Verifier, task_id: str, failure: Failure, before: object
@@ -967,12 +971,13 @@ def _fail_rebased(failure: Failure | Killed) -> Outcome:
     return Outcome("unverified", ending.carries, reason=ending.reason, detail=ending.detail)
 
 
-async def _has_commit(tree: CoderTree, state: TaskState) -> bool:
-    """Whether ``tree`` has a commit beyond its base that is the work of the task that is
-    ``state``, as :func:`has_commit_of` finds it."""
+async def _has_commit(tree: CoderTree, states: Sequence[TaskState]) -> bool:
+    """Whether ``tree`` has a commit beyond its base that is the work of one of the tasks that
+    are ``states``, each committed as a fix if it is one, as :func:`has_commit_of_any` finds
+    it."""
     commits = await tree.list_commits(await tree.base_commit(), await tree.head())
     messages = await tree.messages([commit.id for commit in commits])
-    return has_commit_of(messages, state.task, fix=state.fixes is not None)
+    return has_commit_of_any(messages, [(state.task, state.fixes is not None) for state in states])
 
 
 def _message(state: TaskState, outcome: Outcome) -> str:

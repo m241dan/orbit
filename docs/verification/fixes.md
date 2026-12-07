@@ -42,8 +42,10 @@ next task. Once a fix passes, the task it fixed turns ✅, along with any earlie
 ## A fix carries on from the work it fixes
 
 A fix carries on in the tree the task it fixes left. The fix's work is what that task left
-there: changes not committed, or that task's own commit beyond the base branch, as when its work
-failed its recheck after a rebase. Commits of other tasks aren't its work, whether they wait to
+there: changes not committed, or a commit beyond the base branch of a task in its chain of fixes,
+the task it fixes or one that task fixes in turn, as when that work failed its recheck after a
+rebase and a fix before this one changed nothing. The walk up the chain stops at a task no longer
+on the board. Commits of other tasks aren't its work, whether they wait to
 merge while [merges are held](merge-holds.md) or stayed on `orbit/coder` unmerged, as a landing
 that conflicted leaves them. A commit is the task's own when its message is the one that task's
 work is committed with, apart from the subject: the body quotes the task, which the board keeps,
