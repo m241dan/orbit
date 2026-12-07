@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- The README's way to use orbit in a browser works on the container stack: `orbit web` runs on your own machine, joining the stack's `orbit serve` through step 5's tunnel with `--connect wss://localhost:7433/`, the copied CA and token, and the web app built in a checkout and passed with `--assets`, rather than on the server, where it found no `orbit serve` on the host and the orbit container publishes no 8433; it says the `orbit-web` container isn't built yet.
 - [Web frontend](plans/00060-feature-web-frontend.md) checked against what's built, and left in progress: the `orbit-web` image and compose service, nginx's proxying and the certificate's `orbit` name (decisions 25 to 27, Done items 1 and 3's container) aren't built, and the detail pane's highlighting and short-page cover and the explorer's `tab` completion still differ from the TUI; [the web app](web/index.md)'s index lists every concept, and the README says how to use orbit in a browser with `orbit web` over an SSH tunnel.
 
 - [The web app's code](development/web-frontend.md#tagging-a-journey-with-its-keys): every key of [the web app's keys](web/keys.md) has a browser journey tagged with it, and `UNJOURNEYED_KEYS` is empty: `ctrl+x`, `ctrl+f` and `n` in `running`, `ctrl+c` and `h` in `windows`, `d` in `approvals`, `shift+tab` in `tabs`, `up`, `J` and `K` in `detail`, `L` in `tasks`, `shift+enter` in `prompt`, `S` in `batches` and `.` in `adding`, those a browser might act on checked to be taken from it or, for `ctrl+c`, left to it.

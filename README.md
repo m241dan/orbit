@@ -178,10 +178,20 @@ imported them:
 podman-compose exec orbit orbit chat --remote local -C ~/orbit-projects/project
 ```
 
-Or use orbit in a browser: `orbit web` on the server serves the web app on `127.0.0.1:8433` and
-joins the `orbit serve` running there, or the one `--connect` or `--remote` names. It has no
-login, so keep it on loopback and reach it through `ssh -L 8433:127.0.0.1:8433 server`, then open
-http://localhost:8433/ (see [Running orbit web](docs/serving/orbit-web.md)).
+Or use orbit in a browser, from your own machine through the same tunnel. Build the web app once
+in a checkout of orbit, then run `orbit web` from it, joining the stack's `orbit serve` with the CA
+and token you copied:
+
+```sh
+npm --prefix web ci && npm --prefix web run build      # puts it in src/orbit/web/assets
+orbit web --connect wss://localhost:7433/ --ca ~/.config/orbit/server-ca.pem \
+    --token-file ~/.config/orbit/server-token --assets src/orbit/web/assets
+```
+
+and open http://localhost:8433/. It has no login, so keep it on loopback, as it listens by
+default. The stack has no `orbit-web` container yet, so don't run `orbit web` on the server: it
+finds no `orbit serve` on the host, and inside the orbit container nothing publishes its port
+(see [Running orbit web](docs/serving/orbit-web.md)).
 
 ### 6. Watch it
 
