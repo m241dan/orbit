@@ -11,6 +11,7 @@ test("connecting shows the workspace picker, and keys pick a workspace and its s
   await expect(rowsOf(workspaces)).toHaveText([
     /^orbit · \/src\/orbit/,
     /^notes/,
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 

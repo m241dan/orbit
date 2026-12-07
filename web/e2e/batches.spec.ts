@@ -44,6 +44,7 @@ test("a batch opens from the picker, stops, resumes, opens a repository's sessio
     /^orbit/,
     /^notes/,
     "Batch bug-sweep · running · 0/2 done · 1 running",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 

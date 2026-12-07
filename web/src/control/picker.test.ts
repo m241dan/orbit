@@ -80,7 +80,7 @@ test("picking a listed workspace opens its session picker", () => {
 test("picking a row past the list does nothing", () => {
   const { picking, events, sent } = pickerOver();
 
-  picking.pick(OPEN, 3);
+  picking.pick(OPEN, 4);
 
   expect(events).toEqual([]);
   expect(sent).toEqual([]);

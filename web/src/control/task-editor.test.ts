@@ -55,7 +55,7 @@ test("saving sends the task, closing the editor once accepted and noting a refus
   ]);
   const awaited = sent[0]?.[1];
   awaited?.why?.("No such skill.");
-  awaited?.accepted?.();
+  awaited?.accepted?.({ type: "command_accepted", command_id: "c1" });
   expect(events).toEqual([
     { kind: "editorSent", opening: 4 },
     { kind: "editorNoted", opening: 4, note: "No such skill." },

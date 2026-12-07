@@ -203,9 +203,9 @@ test("the first catalog opens the picker, the first row highlighted", () => {
 });
 
 test("the picker's highlight moves within its rows, the last adding a path or URL", () => {
-  const down = after(catalog("w1", "w2"), ...Array(3).fill({ kind: "pickerMoved", by: 1 }));
+  const down = after(catalog("w1", "w2"), ...Array(4).fill({ kind: "pickerMoved", by: 1 }));
 
-  expect(down.picker).toMatchObject({ highlighted: 2 });
+  expect(down.picker).toMatchObject({ highlighted: 3 });
   expect(reduce(down, { kind: "pickerMoved", by: -5 }).picker).toMatchObject({ highlighted: 0 });
 });
 
@@ -214,14 +214,14 @@ test("highlighting a row of the picker puts the highlight on it, within its rows
 
   expect(two.picker).toMatchObject({ highlighted: 1 });
   expect(reduce(two, { kind: "pickerHighlighted", index: 5 }).picker).toMatchObject({
-    highlighted: 2,
+    highlighted: 3,
   });
 });
 
-test("a catalog with fewer workspaces keeps the highlight on a row", () => {
+test("a catalog with fewer workspaces keeps the highlight where it was, on a row", () => {
   const state = after(catalog("w1", "w2"), { kind: "pickerMoved", by: 1 }, catalog("w1"));
 
-  expect(state.picker).toMatchObject({ highlighted: 0 });
+  expect(state.picker).toMatchObject({ highlighted: 1 });
 });
 
 test("the snapshot answering the Attach sent closes the picker, on its workspace", () => {
@@ -926,4 +926,10 @@ test("moving the batch view does nothing while the picker is closed, or its batc
   const picking = { ...INITIAL_STATE, picker: PICKER_OPENED };
   expect(reduce(picking, { kind: "batchMoved", by: 1 }).picker).toEqual(PICKER_OPENED);
   expect(reduce(gone, { kind: "batchHighlighted", index: 2 }).picker).toEqual(gone.picker);
+});
+
+test("the dialog starting a batch changes nothing while the picker is closed", () => {
+  const closed = { ...INITIAL_STATE, picker: { kind: "closed" as const } };
+
+  expect(reduce(closed, { kind: "batchStartOpened" })).toEqual(closed);
 });

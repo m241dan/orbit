@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Batches in the web app
-description: The batches in the web app's workspace picker and the workspaces they hide, the batch view of one batch's repositories, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
+description: The batches in the web app's workspace picker and the workspaces they hide, starting one from a batch file and its repository list chosen in the browser, the batch view of one batch's repositories, which stops, resumes and deletes it and opens a repository's batch session, and the toast every tab shows as a batch finishes.
 covers:
   - web/src/view/batches.ts
   - web/src/state/batches.ts
@@ -9,6 +9,10 @@ covers:
   - web/src/control/batch.ts
   - web/src/ui/BatchView.tsx
   - web/src/ui/Toasts.tsx
+  - web/src/view/batchFile.ts
+  - web/src/view/batchStart.ts
+  - web/src/control/batchStart.ts
+  - web/src/ui/BatchStartDialog.tsx
 ---
 
 # Batches in the web app
@@ -18,12 +22,14 @@ batches](../batches/running-batches.md)) as the TUI's [batch view](../batches/ba
 does, in its words. It keeps them from `Catalog.batches` and follows `BatchChanged` and
 `BatchDeleted` (see [Batches](../protocol/batches.md)): a batch changed replaces the one of its
 name in place, a new one goes last, and a batch deleted goes, the others keeping their order.
-Starting a batch from a file isn't offered yet.
+It starts a batch from a batch file and its repository list chosen in the browser (see [Starting
+a batch from files](#starting-a-batch-from-files)).
 
 ## In the workspace picker
 
 The [workspace picker](pickers.md#the-workspace-picker) lists a row per batch, after the
-workspaces and the clones under way and before `Add a path or URL…`:
+workspaces and the clones under way and before `Start a batch from a file…` and `Add a path or
+URL…`:
 
 ```
 Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck
@@ -37,6 +43,36 @@ Deleting the batch brings them back.
 
 `enter` or a click on a batch's row opens its batch view over the picker. `x` on it does nothing,
 and it has no `Remove` button.
+
+## Starting a batch from files
+
+`enter` or a click on `Start a batch from a file…` opens a dialog titled `Start a batch` over the
+picker, and with it the browser's file chooser (an `<input type="file" multiple>`, labelled
+`Batch file and repository list`), taking the [batch file](../batches/batch-files.md) and, as it
+names one, its repository list, chosen together; files dropped on the dialog are chosen too. The
+app reads them in the browser, as `parse_batch_file` reads them: the batch file is the first
+chosen whose name ends in `.toml`, else the first, and its list the file named as the last part
+of its `repos`, such as `repos.txt` for `lists/repos.txt`. While that one isn't among them, the
+dialog asks for it by name, `The batch file names its repository list repos.txt; choose it too.`,
+and holds the batch file, so the list chosen next joins it; a file chosen again takes the place of
+the one of its name.
+
+The dialog says what the files give, a line each: a file that isn't TOML or breaks a batch file's
+rules shows its problems as `orbit batch check` words them, such as `error: Stage Map has no done;
+say when its goal is met.`; a batch that checks out shows `Batch bug-sweep: 2 repositories, 1
+stage.` The browser's files say nothing of where they are on the server's host, so an entry that's
+a relative path or starts with `~` is refused here, `error: ../app: give an absolute path on the
+server's host or a URL`, where the TUI and `orbit batch start` would make it absolute from the
+list's directory. Absolute paths and URLs go as they are; the hub is left to the server, which
+refuses one that isn't absolute.
+
+`enter` or `Start`, enabled once the batch checks out, sends `StartBatch(spec)`, a control-plane
+command. The server's refusal, such as `invalid` for a path that isn't a repository, shows in the
+dialog, which stays open. Accepted, the dialog closes and the batch's row comes with
+`BatchChanged`; for a name a batch has already, the line under the picker's list says what the
+update did, from `batch_update`, as `orbit batch start` words it: `Updated batch bug-sweep: 1
+added, 0 dropped, 2 kept though removed (already started).` `esc` or `Back` goes back to the
+picker; the hint reads `enter start · esc back`.
 
 ## The batch view
 
@@ -93,3 +129,14 @@ hold. `BatchControl` (`web/src/control/batch.ts`), owned by the workspace picker
 opens a repository's batch session, sends the batch's commands and binds the view's keys, which
 the picker hands over while the view is open; `web/src/ui/BatchView.tsx` and
 `web/src/ui/Toasts.tsx` lay them out.
+
+Reading a batch file is ported from `orbit.protocol.batches` into `web/src/view/batchFile.ts`
+(`parseReposPath`, `parseRepositoryEntries`, `classifyEntry`, `parseBatchFile` and
+`findSpecProblems`, with the messages pydantic gives `BatchSpec` and `StageSpec`), which mirrors
+those functions and parses TOML with `smol-toml`. `web/src/view/batchStart.ts` decides which file
+chosen is which (`readChosen`, `keepChosen`), refuses the entries the browser can't anchor
+(`findUnanchored`) and words the dialog. The open workspace picker keeps the dialog's `starting`
+(`web/src/state/batches.ts`: the files chosen and the server's refusal); `BatchStarting`
+(`web/src/control/batchStart.ts`), owned by the workspace picker's controller, reads the files,
+sends `StartBatch` and binds `enter` and `esc`, and `web/src/ui/BatchStartDialog.tsx` lays it
+out.

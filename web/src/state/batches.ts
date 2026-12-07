@@ -1,10 +1,12 @@
 /**
  * The batch view as the user moves through it, as `orbit.tui.view.batches.BatchList` follows it:
- * the batch it shows, its highlight, the note under its list, and the confirmation it asks.
+ * the batch it shows, its highlight, the note under its list, and the confirmation it asks; and
+ * the dialog starting a batch from files chosen in the browser.
  */
 
 import type { BatchSummary } from "../protocol";
 import { findBatch } from "../view/batches";
+import { type ChosenFile, keepChosen } from "../view/batchStart";
 import { keptHighlight } from "../view/sessions";
 
 /** What the batch view asks over its list: nothing, whether to stop the batch now, or to delete it. */
@@ -78,4 +80,37 @@ export function followBatchView(
   const shown = (findBatch(before, view.name)?.repos ?? []).map((progress) => progress.repo);
   const highlighted = keptHighlight(shown, view.highlighted, keys);
   return highlightBatchView(view, highlighted, keys.length);
+}
+
+/**
+ * The dialog starting a batch from files: closed, or open holding the files `chosen` so far and
+ * the `note` saying why the server refused the batch, if it did.
+ */
+export type BatchStart =
+  | { readonly kind: "closed" }
+  | {
+      readonly kind: "open";
+      readonly chosen: readonly ChosenFile[];
+      readonly note: string | null;
+    };
+
+/** The dialog starting a batch closed. */
+export const START_CLOSED: BatchStart = { kind: "closed" };
+
+/** The dialog starting a batch as it opens, holding no files. */
+export const START_OPENED: BatchStart = { kind: "open", chosen: [], note: null };
+
+/**
+ * `start` once the files `chosen` are chosen, if it's open: holding them in place of those of
+ * their names, the note cleared.
+ */
+export function chooseFiles(start: BatchStart, chosen: readonly ChosenFile[]): BatchStart {
+  return start.kind === "closed"
+    ? start
+    : { ...start, chosen: keepChosen(start.chosen, chosen), note: null };
+}
+
+/** `start` saying `note`, or nothing for `null`, if it's open. */
+export function noteStart(start: BatchStart, note: string | null): BatchStart {
+  return start.kind === "closed" ? start : { ...start, note };
 }

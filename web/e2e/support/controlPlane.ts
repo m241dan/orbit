@@ -9,8 +9,8 @@
  * workspace's reports, halts the session viewed because storage failed, refusing to resume
  * it until a journey lifts the halt, lists the directories it's told of, and adds workspaces by
  * their path at once, or by a URL, leaving the journey to report the clone's progress and serve
- * it; it keeps batches, stopping, resuming and deleting them as the commands say, and finishes one
- * when a journey says.
+ * it; it keeps batches, starting, stopping, resuming and deleting them as the commands say, and
+ * finishes one when a journey says.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
@@ -124,6 +124,7 @@ export class ControlPlane {
     list_directory: (envelope) => this.#listedDirectory(commandOf(envelope, "list_directory")),
     add_workspace: (envelope) => this.#added(commandOf(envelope, "add_workspace")),
     remove_workspace: (envelope) => this.#removed(commandOf(envelope, "remove_workspace")),
+    start_batch: (envelope) => this.#startedBatch(commandOf(envelope, "start_batch")),
     stop_batch: (envelope) => this.#changeBatch(commandOf(envelope, "stop_batch"), "stopped"),
     resume_batch: (envelope) => this.#changeBatch(commandOf(envelope, "resume_batch"), "running"),
     delete_batch: (envelope) => this.#deletedBatch(commandOf(envelope, "delete_batch")),
@@ -363,6 +364,26 @@ export class ControlPlane {
     state: BatchSummary["state"],
   ): void {
     this.#putBatch(envelope.payload.name, state);
+    this.#accepted(envelope);
+  }
+
+  /**
+   * Keep the batch a `StartBatch` describes, running, each repository queued at its first stage,
+   * in place of any of its name, sending `BatchChanged` with it, then accept it.
+   */
+  #startedBatch(envelope: CommandOf<"start_batch">): void {
+    const spec = envelope.payload.spec;
+    const repos = (spec.repos ?? []).map((repo) => ({
+      repo,
+      workspace_id: null,
+      stage: 0,
+      state: "queued" as const,
+      reason: "",
+      phase: 0,
+    }));
+    const batch: BatchSummary = { name: spec.name, spec, state: "running", repos };
+    this.#batches = [...this.#batches.filter((each) => each.name !== spec.name), batch];
+    this.push({ type: "batch_changed", batch }, NOWHERE);
     this.#accepted(envelope);
   }
 

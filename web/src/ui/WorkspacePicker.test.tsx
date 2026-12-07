@@ -53,6 +53,7 @@ test("each workspace is a row, the highlighted one marked", () => {
   expect(rows.map((row) => row?.textContent)).toEqual([
     "one · /src/one",
     "two · read-only",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
   expect(rows[1]?.getAttribute("aria-current")).toBe("true");

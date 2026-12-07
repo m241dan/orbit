@@ -4,11 +4,15 @@ import type { BatchSummary } from "../protocol";
 import {
   askBatchView,
   BATCH_CLOSED,
+  chooseFiles,
   followBatchView,
   highlightBatchView,
   moveBatchView,
   noteBatchView,
+  noteStart,
   openBatchView,
+  START_CLOSED,
+  START_OPENED,
 } from "./batches";
 
 /** The batch `name` over the repositories `repos`. */
@@ -60,4 +64,19 @@ test("following the batches keeps the highlight on its repository, and closes on
     highlighted: 1,
   });
   expect(followBatchView(view, before, [batch("b")])).toBe(BATCH_CLOSED);
+});
+
+test("the dialog starting a batch stays closed whatever's chosen or said", () => {
+  expect(chooseFiles(START_CLOSED, [{ name: "a.toml", text: "" }])).toBe(START_CLOSED);
+  expect(noteStart(START_CLOSED, "no")).toBe(START_CLOSED);
+});
+
+test("choosing files clears what the dialog said", () => {
+  const said = noteStart(START_OPENED, "no");
+
+  expect(chooseFiles(said, [{ name: "a.toml", text: "x" }])).toEqual({
+    kind: "open",
+    chosen: [{ name: "a.toml", text: "x" }],
+    note: null,
+  });
 });

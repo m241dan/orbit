@@ -1097,3 +1097,20 @@ button:focus {
 .toast.warning {
   border-color: var(--warning);
 }
+
+/* The dialog starting a batch: its file chooser, and what the files chosen give, a line each. */
+.batch-start .chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.batch-start .chooser input {
+  font: inherit;
+  color: var(--foreground);
+}
+
+.batch-start .chosen,
+.batch-start .note {
+  white-space: pre-line;
+}

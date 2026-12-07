@@ -28,6 +28,7 @@ test("x removes a workspace keeping its sessions, and a purge refused for unpush
   await expect(rowsOf(workspaces)).toHaveText([
     /^orbit/,
     "y · /var/orbit/clones/y",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 
@@ -48,5 +49,10 @@ test("x removes a workspace keeping its sessions, and a purge refused for unpush
   plane.refuse(purge.command_id, UNPUSHED);
 
   await expect(workspaces.getByRole("alert")).toHaveText(UNPUSHED);
-  await expect(rowsOf(workspaces)).toHaveText([/^orbit/, /^y/, "Add a path or URL…"]);
+  await expect(rowsOf(workspaces)).toHaveText([
+    /^orbit/,
+    /^y/,
+    "Start a batch from a file…",
+    "Add a path or URL…",
+  ]);
 });

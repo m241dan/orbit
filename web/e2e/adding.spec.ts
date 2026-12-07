@@ -39,6 +39,7 @@ test("the explorer browses into a directory and adds it, and a URL's clone row t
   await expect(rowsOf(workspaces).last()).toHaveText("Add a path or URL…");
   await page.keyboard.press("j");
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await page.keyboard.press("Enter");
   const explorer = page.getByRole("dialog", { name: "Explorer" });
   await expect(explorer.getByRole("heading", { name: "/srv" })).toBeVisible();
@@ -68,6 +69,7 @@ test("the explorer browses into a directory and adds it, and a URL's clone row t
     /^orbit/,
     /^notes/,
     "app · /srv/projects/app",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 
@@ -96,6 +98,7 @@ test("the explorer browses into a directory and adds it, and a URL's clone row t
     /^notes/,
     "app · /srv/projects/app",
     "y · /var/orbit/clones/y",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 });

@@ -152,13 +152,18 @@ const CLONE: WorkspaceCloning = {
   percent: 42,
 };
 
-test("the picker lists the workspaces, then the clones, then adding a path or URL", () => {
+test("the picker lists the workspaces, then the clones, then starting a batch, then adding a path or URL", () => {
   expect(listWorkspaceRows(["w1"], [CLONE])).toEqual([
     { kind: "workspace", workspace: "w1" },
     { kind: "cloning", cloning: CLONE },
+    { kind: "start" },
     { kind: "add" },
   ]);
-  expect(listRowKeys(["w1"], [CLONE])).toEqual(["w1", "cloning https://github.com/o/proj.git"]);
+  expect(listRowKeys(["w1"], [CLONE])).toEqual([
+    "w1",
+    "cloning https://github.com/o/proj.git",
+    "start batch",
+  ]);
 });
 
 test("the batches come after the clones and before adding a path or URL, keyed by name", () => {
@@ -168,9 +173,10 @@ test("the batches come after the clones and before adding a path or URL, keyed b
     { kind: "workspace", workspace: "w1" },
     { kind: "cloning", cloning: CLONE },
     { kind: "batch", batch: sweep },
+    { kind: "start" },
     { kind: "add" },
   ]);
-  expect(listRowKeys(["w1"], [], [sweep])).toEqual(["w1", "batch sweep"]);
+  expect(listRowKeys(["w1"], [], [sweep])).toEqual(["w1", "batch sweep", "start batch"]);
 });
 
 test("a clone's row says its name and how far it's got, or its phase, or its URL without a name", () => {

@@ -96,7 +96,11 @@ test("x on app, then enter on Keep its sessions, sends RemoveWorkspace of app", 
     { type: "remove_workspace", workspace: "w9", purge: false },
   ]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(listRowLabels()).toEqual(["mine · /src/mine", "Add a path or URL…"]);
+  expect(listRowLabels()).toEqual([
+    "mine · /src/mine",
+    "Start a batch from a file…",
+    "Add a path or URL…",
+  ]);
 });
 
 test("enter on Delete its sessions too sends RemoveWorkspace with purge", () => {
@@ -175,7 +179,11 @@ test("removing the workspace the app is on leaves the picker open, where esc doe
   expect(listRemovals(socket)).toEqual([
     { type: "remove_workspace", workspace: "w1", purge: false },
   ]);
-  expect(listRowLabels()).toEqual(["app · /srv/projects/app", "Add a path or URL…"]);
+  expect(listRowLabels()).toEqual([
+    "app · /srv/projects/app",
+    "Start a batch from a file…",
+    "Add a path or URL…",
+  ]);
   expect(screen.getByText("j/k move · enter open · x remove")).toBeTruthy();
 });
 

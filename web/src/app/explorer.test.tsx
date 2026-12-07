@@ -126,6 +126,7 @@ function findHighlighted(): string | null {
 function opened(): { socket: Socket; clock: FakeClock } {
   const served = serveApp();
   press("j");
+  press("j");
   press("Enter");
   return served;
 }
@@ -154,7 +155,11 @@ function submitTyped(text: string): void {
 test("the workspace picker lists Add a path or URL… last", () => {
   serveApp();
 
-  expect(listRows("Workspaces")).toEqual(["mine · /src/mine", "Add a path or URL…"]);
+  expect(listRows("Workspaces")).toEqual([
+    "mine · /src/mine",
+    "Start a batch from a file…",
+    "Add a path or URL…",
+  ]);
 });
 
 test("Add a path or URL… opens the explorer, which lists where the server starts", () => {
@@ -267,7 +272,11 @@ test("adding /srv/projects/app sends AddWorkspace by its path, then opens its se
   ]);
   acceptLast(socket);
   expect(findExplorer()).toBeNull();
-  expect(listRows("Workspaces")).toEqual(["mine · /src/mine", "Add a path or URL…"]);
+  expect(listRows("Workspaces")).toEqual([
+    "mine · /src/mine",
+    "Start a batch from a file…",
+    "Add a path or URL…",
+  ]);
   receive(socket, catalog(MINE, APP));
 
   expect(screen.queryByRole("dialog", { name: "Workspaces" })).toBeNull();
@@ -331,6 +340,7 @@ test("typing a URL sends AddWorkspace by its URL, back in the picker, its clone'
   expect(listRows("Workspaces")).toEqual([
     "mine · /src/mine",
     "Cloning y… 42%",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 });
@@ -420,6 +430,7 @@ test("the clone's row is replaced by the workspace once it's served and listed",
   expect(listRows("Workspaces")).toEqual([
     "mine · /src/mine",
     "y · /var/clones/y",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 });
@@ -434,7 +445,11 @@ test("a git_failed error removes the clone's row and shows git's message", () =>
     url: "https://github.com/x/y",
   });
 
-  expect(listRows("Workspaces")).toEqual(["mine · /src/mine", "Add a path or URL…"]);
+  expect(listRows("Workspaces")).toEqual([
+    "mine · /src/mine",
+    "Start a batch from a file…",
+    "Add a path or URL…",
+  ]);
   expect(
     within(screen.getByRole("dialog", { name: "Workspaces" })).getByRole("alert").textContent,
   ).toBe("Couldn't clone https://github.com/x/y: ERROR: Repository not found.");
@@ -457,7 +472,11 @@ test("another frontend's clone failing removes its row and says nothing", () => 
     url: "git@h:o/z.git",
   });
 
-  expect(listRows("Workspaces")).toEqual(["mine · /src/mine", "Add a path or URL…"]);
+  expect(listRows("Workspaces")).toEqual([
+    "mine · /src/mine",
+    "Start a batch from a file…",
+    "Add a path or URL…",
+  ]);
   expect(
     within(screen.getByRole("dialog", { name: "Workspaces" })).queryByRole("alert"),
   ).toBeNull();
@@ -470,11 +489,16 @@ test("reconnecting clears the clones' rows", () => {
   act(() => clock.runNext());
   greet(socket);
 
-  expect(listRows("Workspaces")).toEqual(["mine · /src/mine", "Add a path or URL…"]);
+  expect(listRows("Workspaces")).toEqual([
+    "mine · /src/mine",
+    "Start a batch from a file…",
+    "Add a path or URL…",
+  ]);
 });
 
 test("the highlight stays on Add a path or URL… as a clone's row comes", () => {
   const { socket } = serveApp();
+  press("j");
   press("j");
 
   receive(socket, {

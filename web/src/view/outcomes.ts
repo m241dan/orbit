@@ -4,6 +4,8 @@
  * as `orbit.tui.view.outcomes` does.
  */
 
+import type { CommandAccepted } from "../protocol";
+
 /** What a command refused because the link is down says, as the TUI says it. */
 export const NOT_CONNECTED = "Not connected";
 
@@ -11,13 +13,13 @@ export const NOT_CONNECTED = "Not connected";
 export const INVALID = "invalid";
 
 /**
- * What to do once a command is `accepted`, and once it's `refused` or isn't sent, after which
+ * What to do once a command is `accepted`, told its `CommandAccepted`, and once it's `refused` or isn't sent, after which
  * `why`, if given, takes the message saying why, in place of it being shown elsewhere, and
  * `code` the refusal's code; when it `supersedes`, it's awaited in place of any earlier command
  * of its kind that does too.
  */
 export interface Awaited {
-  readonly accepted?: () => void;
+  readonly accepted?: (accepted: CommandAccepted) => void;
   readonly refused?: () => void;
   readonly why?: (message: string) => void;
   readonly code?: (code: string) => void;

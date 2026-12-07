@@ -36,7 +36,7 @@ test("enter sends ResumeStorage, superseding any earlier try, lifting the halt o
   const [[command, sending] = []] = sent;
   expect(command).toEqual({ type: "resume_storage" });
   expect(sending?.supersedes).toBe(true);
-  sending?.accepted?.();
+  sending?.accepted?.({ type: "command_accepted", command_id: "c1" });
   expect(events).toEqual([{ kind: "haltLifted" }]);
 });
 

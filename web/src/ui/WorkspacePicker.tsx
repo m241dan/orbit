@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
 import type { Workspace } from "../state/app";
 import { wordBatch } from "../view/batches";
+import { START_BATCH_LABEL } from "../view/batchStart";
 import {
   ADD_PATH_LABEL,
   cloneLabel,
@@ -39,6 +40,8 @@ function describeRow(row: WorkspaceRow<Workspace>, agents: readonly AgentRef[]):
       };
     case "batch":
       return { key: `batch ${row.batch.name}`, label: wordBatch(row.batch), removable: false };
+    case "start":
+      return { key: "start", label: START_BATCH_LABEL, removable: false };
     case "add":
       return { key: "add", label: ADD_PATH_LABEL, removable: false };
   }
@@ -46,7 +49,8 @@ function describeRow(row: WorkspaceRow<Workspace>, agents: readonly AgentRef[]):
 
 /**
  * The workspace picker, a modal listing `workspaces`, each with the `agents` running in it, then
- * the clones `cloning` under way, then the `batches`, then `Add a path or URL…`, the row `highlighted`, `note` under
+ * the clones `cloning` under way, then the `batches`, then `Start a batch from a file…`, then
+ * `Add a path or URL…`, the row `highlighted`, `note` under
  * the list, and the hint saying whether `esc` closes it, as it does once the app is
  * `onWorkspace`. A click on a row picks it, calling `onPick` with its index, a click on a
  * workspace's remove button calls `onRemove` with its index, and focus moving to a row calls

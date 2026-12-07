@@ -200,20 +200,24 @@ function cutName(name: string): string {
 }
 
 /**
- * A row of the workspace picker: a workspace served, a clone under way, a batch, or adding a path
- * or URL.
+ * A row of the workspace picker: a workspace served, a clone under way, a batch, starting a batch
+ * from a file, or adding a path or URL.
  */
 export type WorkspaceRow<Entry> =
   | { readonly kind: "workspace"; readonly workspace: Entry }
   | { readonly kind: "cloning"; readonly cloning: WorkspaceCloning }
   | { readonly kind: "batch"; readonly batch: BatchSummary }
+  | { readonly kind: "start" }
   | { readonly kind: "add" };
+
+/** The key of the row starting a batch from a file, which keeps the highlight on it. */
+export const START_ROW_KEY = "start batch";
 
 /**
  * The rows the picker lists, as `orbit.tui.view.workspaces.workspace_rows` orders them: the
- * `workspaces` served, then the clones `cloning`, then the `batches`, then adding a path or URL.
- * The web app runs in no repository, so `Add <path>` is never offered, and starts no batch from a
- * file yet.
+ * `workspaces` served, then the clones `cloning`, then the `batches`, then starting a batch from a
+ * file, then adding a path or URL. The web app runs in no repository, so `Add <path>` is never
+ * offered.
  */
 export function listWorkspaceRows<Entry>(
   workspaces: readonly Entry[],
@@ -224,13 +228,15 @@ export function listWorkspaceRows<Entry>(
     ...workspaces.map((workspace) => ({ kind: "workspace" as const, workspace })),
     ...cloning.map((clone) => ({ kind: "cloning" as const, cloning: clone })),
     ...batches.map((batch) => ({ kind: "batch" as const, batch })),
+    { kind: "start" },
     { kind: "add" },
   ];
 }
 
 /**
- * The keys of the rows listing the workspaces `ids`, the clones `cloning` and the `batches`,
- * which keep the highlight on its row as they change; `Add a path or URL…`, last, has none.
+ * The keys of the rows listing the workspaces `ids`, the clones `cloning`, the `batches` and
+ * starting a batch from a file, which keep the highlight on its row as they change; `Add a path
+ * or URL…`, last, has none.
  */
 export function listRowKeys(
   ids: readonly string[],
@@ -241,6 +247,7 @@ export function listRowKeys(
     ...ids,
     ...cloning.map((clone) => `cloning ${clone.url}`),
     ...batches.map((batch) => `batch ${batch.name}`),
+    START_ROW_KEY,
   ];
 }
 

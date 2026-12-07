@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, the storage halt's enter and esc, the approval modal's a/h/d, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, and the batch view, included), the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, the storage halt's enter and esc, the approval modal's a/h/d, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -21,6 +21,7 @@ covers:
   - web/src/control/halt-keys.ts
   - web/src/control/report-keys.ts
   - web/src/control/batch.ts
+  - web/src/control/batchStart.ts
   - web/src/view/windows.ts
   - web/src/view/footer.ts
   - web/src/ui/KeyFooter.tsx
@@ -114,7 +115,7 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `h` `j` `k` `l` | viewing a session, no picker open, not while typing | Move between windows (see [Moving between windows](#moving-between-windows)) |
 | `j`, `down` | workspace or session picker | Move the highlight down |
 | `k`, `up` | workspace or session picker | Move the highlight up |
-| `enter` | workspace picker | Open the highlighted workspace's session picker; on a batch's row, open its [batch view](batches.md#the-batch-view); on `Add a path or URL…`, open the [explorer](pickers.md#adding-workspaces); on a clone's row, nothing |
+| `enter` | workspace picker | Open the highlighted workspace's session picker; on a batch's row, open its [batch view](batches.md#the-batch-view); on `Start a batch from a file…`, open the dialog [starting a batch](batches.md#starting-a-batch-from-files); on `Add a path or URL…`, open the [explorer](pickers.md#adding-workspaces); on a clone's row, nothing |
 | `x` | workspace picker | Stop serving the highlighted workspace, keeping its sessions or deleting them too, as you choose (see [Removing workspaces](pickers.md#removing-workspaces)); on any other row, a batch's included, nothing |
 | `esc` | workspace picker | Close it, once the app is on a workspace |
 | `enter` | workspace picker's remove question | Pick the focused choice, `Keep its sessions` at first |
@@ -127,6 +128,8 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `x` | batch view | Delete the batch, after you confirm |
 | `esc` | batch view | Go back to the workspace picker |
 | `y` / `n`, `esc` | batch view's question | Stop the batch now or delete it / answer no, sending nothing |
+| `enter` | dialog starting a batch, even with its file chooser focused | Start the batch the files chosen give, once it checks out |
+| `esc` | dialog starting a batch, even with its file chooser focused | Go back to the workspace picker |
 | `j`, `down` / `k`, `up` | explorer | Move the highlight down or up |
 | `enter` | explorer | List the highlighted directory, or open the session picker of a workspace served there |
 | `l` | explorer | List the highlighted directory |

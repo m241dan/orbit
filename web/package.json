@@ -32,6 +32,7 @@
     "react-markdown": "10.1.0",
     "rehype-highlight": "7.0.2",
     "remark-gfm": "4.0.1",
+    "smol-toml": "1.9.1",
     "typescript": "7.0.2",
     "vite": "8.4.1",
     "vitest": "5.1.2"

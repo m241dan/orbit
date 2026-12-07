@@ -13,6 +13,7 @@ import {
 import { isWatching } from "../control/app-keys";
 import { ApprovalControl } from "../control/approval-keys";
 import { type BatchControl, findShownBatch } from "../control/batch";
+import type { BatchStarting } from "../control/batchStart";
 import { isTyping, type Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
@@ -67,6 +68,7 @@ import { viewedName } from "../state/place";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { isFiring, listManualTriggers } from "../state/triggers";
 import { ApprovalModal } from "../ui/ApprovalModal";
+import { BatchStartDialog } from "../ui/BatchStartDialog";
 import { BatchView } from "../ui/BatchView";
 import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
@@ -99,6 +101,7 @@ import {
   DELETE_BATCH_YES,
   STOP_NOW_YES,
 } from "../view/batches";
+import { readChosen } from "../view/batchStart";
 import { noticeConfirm } from "../view/confirm";
 import { detailBody, detailTitle } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
@@ -331,7 +334,36 @@ function Workspaces({
         />
       ) : null}
       <Batch state={state} batch={workspaces.batch} />
+      <BatchStart state={state} starting={workspaces.starting} />
     </>
+  );
+}
+
+/**
+ * The dialog starting a batch from files over the workspace picker in `state`, if it's open,
+ * choosing, starting and going back through `starting`.
+ */
+function BatchStart({
+  state,
+  starting,
+}: {
+  readonly state: AppState;
+  readonly starting: BatchStarting;
+}) {
+  const picker = state.picker;
+  if (picker.kind === "closed" || picker.starting.kind === "closed") {
+    return null;
+  }
+  return (
+    <BatchStartDialog
+      chosen={readChosen(picker.starting.chosen)}
+      note={picker.starting.note}
+      actions={{
+        onChoose: (files) => void starting.choose(files),
+        onStart: () => starting.start(state),
+        onBack: starting.back,
+      }}
+    />
   );
 }
 

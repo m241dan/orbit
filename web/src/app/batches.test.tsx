@@ -151,6 +151,7 @@ test("a running batch's row counts its repositories, as the TUI words it", () =>
   expect(listRows("Workspaces")).toEqual([
     "mine · /src/mine",
     "Batch bug-sweep · running · 37/100 done · 4 running · 2 stuck",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 });
@@ -161,6 +162,7 @@ test("a batch hides its repositories' and its hub's workspaces until it's delete
   expect(listRows("Workspaces")).toEqual([
     "mine · /src/mine",
     "Batch bug-sweep · running · 0/3 done · 1 running · 1 stuck",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 
@@ -171,6 +173,7 @@ test("a batch hides its repositories' and its hub's workspaces until it's delete
     expect.stringMatching(/^one · \/src\/one/),
     "two · /src/two",
     "hub · /src/hub",
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
 });
@@ -289,7 +292,7 @@ test("x then y deletes the batch, and BatchDeleted closes the view, bringing its
 
   expect(listSent(socket, "delete_batch")).toEqual([{ type: "delete_batch", name: "bug-sweep" }]);
   expect(screen.queryByRole("dialog", { name: "Batch" })).toBeNull();
-  expect(listRows("Workspaces")).toHaveLength(5);
+  expect(listRows("Workspaces")).toHaveLength(6);
 });
 
 test("a refusal shows under the list until the next change is sent", () => {

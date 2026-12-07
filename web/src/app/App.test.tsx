@@ -334,6 +334,7 @@ test("the picker lists the workspaces with their active sessions, agents, waits 
   expect(rows()).toEqual([
     "mine · /src/mine · today, running",
     `theirs · /src/theirs · ${LONG_NAME}, idle · read-only`,
+    "Start a batch from a file…",
     "Add a path or URL…",
   ]);
   const agent = (role: string) => ({

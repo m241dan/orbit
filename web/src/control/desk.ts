@@ -116,7 +116,7 @@ export class CommandDesk {
     const [outcomes, awaited] = settleOutcome(this.#outcomes, outcome.command_id);
     this.#outcomes = outcomes;
     if (outcome.type === "command_accepted") {
-      awaited?.accepted?.();
+      awaited?.accepted?.(outcome);
       return;
     }
     if (!took(awaited, outcome)) {

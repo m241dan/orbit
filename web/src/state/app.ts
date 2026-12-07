@@ -37,6 +37,7 @@ import {
   putBatch,
   wordBatchFinish,
 } from "../view/batches";
+import type { ChosenFile } from "../view/batchStart";
 import {
   activate,
   type Browsing,
@@ -133,12 +134,17 @@ import {
   askBatchView,
   BATCH_CLOSED,
   type BatchAsking,
+  type BatchStart,
   type BatchView,
+  chooseFiles,
   followBatchView,
   highlightBatchView,
   moveBatchView,
   noteBatchView,
+  noteStart,
   openBatchView,
+  START_CLOSED,
+  START_OPENED,
 } from "./batches";
 import {
   applyToConversation,
@@ -286,7 +292,8 @@ export const NOT_REMOVING: Removing = { kind: "nothing" };
 /**
  * The workspace picker: closed, or open with the row `highlighted`, the `note` under its list,
  * such as why picking was refused, the `explorer` over it, what it awaits of an add, its
- * `adding`, what it asks of a removal, its `removing`, and the `batch` view over it.
+ * `adding`, what it asks of a removal, its `removing`, the `batch` view over it, and the dialog
+ * `starting` a batch from files over it.
  */
 export type Picker =
   | { readonly kind: "closed" }
@@ -298,6 +305,7 @@ export type Picker =
       readonly adding: Adding;
       readonly removing: Removing;
       readonly batch: BatchView;
+      readonly starting: BatchStart;
     };
 
 /** The workspace picker while it's open. */
@@ -313,6 +321,7 @@ export const PICKER_OPENED: OpenPicker = {
   adding: NOT_ADDING,
   removing: NOT_REMOVING,
   batch: BATCH_CLOSED,
+  starting: START_CLOSED,
 };
 const OPENED: Picker = PICKER_OPENED;
 
@@ -522,6 +531,14 @@ export type AppEvent =
   | { readonly kind: "batchAsked"; readonly asking: BatchAsking }
   /** The user went back from the batch view to the workspace picker. */
   | { readonly kind: "batchClosed" }
+  /** The user opened the dialog starting a batch from files over the workspace picker. */
+  | { readonly kind: "batchStartOpened" }
+  /** The user chose the files `chosen` in the dialog starting a batch, read in the browser. */
+  | { readonly kind: "batchFilesChosen"; readonly chosen: readonly ChosenFile[] }
+  /** The dialog starting a batch says `note`, or nothing for `null`. */
+  | { readonly kind: "batchStartNoted"; readonly note: string | null }
+  /** The dialog starting a batch closed, the user going back or the batch accepted. */
+  | { readonly kind: "batchStartClosed" }
   /** The user opened a repository's batch session from the batch view, sending `attach`. */
   | { readonly kind: "batchAttached"; readonly attach: Attach }
   /** The toast `id` went, clicked or its time up. */
@@ -1548,6 +1565,14 @@ function changeBatchView(state: AppState, change: (view: BatchView) => BatchView
     : { ...state, picker: { ...picker, batch: change(picker.batch) } };
 }
 
+/** `state` with the dialog starting a batch changed by `change`, if the workspace picker is open. */
+function changeBatchStart(state: AppState, change: (start: BatchStart) => BatchStart): AppState {
+  const picker = state.picker;
+  return picker.kind === "closed"
+    ? state
+    : { ...state, picker: { ...picker, starting: change(picker.starting) } };
+}
+
 /** How many repositories the batch view open in `state` lists; none while it's closed. */
 function countBatchRows(state: AppState): number {
   const picker = state.picker;
@@ -2067,6 +2092,11 @@ const HANDLERS: Handlers = {
   batchAsked: (state, { asking }) => changeBatchView(state, (view) => askBatchView(view, asking)),
   batchClosed: (state) => changeBatchView(state, () => BATCH_CLOSED),
   batchAttached: (state, { attach }) => attachBatchSession(state, attach),
+  batchStartOpened: (state) => changeBatchStart(state, () => START_OPENED),
+  batchFilesChosen: (state, { chosen }) =>
+    changeBatchStart(state, (start) => chooseFiles(start, chosen)),
+  batchStartNoted: (state, { note }) => changeBatchStart(state, (start) => noteStart(start, note)),
+  batchStartClosed: (state) => changeBatchStart(state, () => START_CLOSED),
   toastDismissed: (state, { id }) => ({ ...state, toasts: dismissToast(state.toasts, id) }),
   explorerOpened: openExplorer,
   explorerAsked: (state, { path }) =>
