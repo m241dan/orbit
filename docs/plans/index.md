@@ -1,5 +1,6 @@
 # Plans
 
+- [Fix work gone requirements](00062-bugfix-fix-work-gone.md): a fix gives up when the work it fixes was put aside, even while other tasks' commits wait on orbit/coder.
 - [Task ids requirements](00061-bugfix-task-ids.md): the task list and the conversation number tasks by their ids, as the planner and orbit's messages do.
 - [Web frontend requirements](00060-feature-web-frontend.md): a browser frontend with everything the TUI does, served by orbit web, a relay to orbit serve, in its own container.
 - [Batches requirements](00059-feature-batches.md): one staged goal run across many repositories, each with its own auto planner, plus content-based change detection, per-step paths, a check cap, a memory gate and OOM protection.
