@@ -8,6 +8,7 @@ import {
   type AppEvent,
   type AppState,
   INITIAL_STATE,
+  listPickerRows,
   PICKER_OPENED,
   type Workspace,
 } from "../state/app";
@@ -178,6 +179,27 @@ test("removing Add a path or URL… or a row past the list asks nothing", () => 
 
   picking.remove(OPEN, 2);
   picking.remove(OPEN, 5);
+
+  expect(events).toEqual([]);
+});
+
+test("removing a clone's row asks nothing", () => {
+  const { picking, events } = pickerOver();
+  const cloning: AppState = {
+    ...OPEN,
+    cloning: [
+      {
+        type: "workspace_cloning",
+        url: "https://h/y.git",
+        name: "y",
+        phase: "Receiving objects",
+        percent: 42,
+      },
+    ],
+  };
+  expect(listPickerRows(cloning)[2]?.kind).toBe("cloning");
+
+  picking.remove(cloning, 2);
 
   expect(events).toEqual([]);
 });
