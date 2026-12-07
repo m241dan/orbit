@@ -16,7 +16,8 @@ function bindFocus(box: HTMLTextAreaElement): PromptFocus {
 
 /**
  * The prompt box at the bottom, under the line saying what the active session is doing while the
- * session's viewed read-only, `viewing`, and the line saying the run is `paused`, while it is, titled
+ * session's viewed read-only, `viewing`, the line saying the run is `paused`, while it is, and the
+ * line in red saying the session is `halted` because storage failed, while it is, titled
  * `title`, holding `text`, saying `placeholder` while it's
  * empty and `note` by it if there is one, outlined while it's `selected`, with the `settings`
  * line under it once there is one. It wraps its text and grows a line at a time up to eight, then
@@ -28,6 +29,7 @@ function bindFocus(box: HTMLTextAreaElement): PromptFocus {
 export function Prompt({
   viewing = null,
   paused = null,
+  halted = null,
   title,
   placeholder,
   text,
@@ -41,6 +43,7 @@ export function Prompt({
 }: {
   readonly viewing?: string | null;
   readonly paused?: string | null;
+  readonly halted?: string | null;
   readonly title: string;
   readonly placeholder: string;
   readonly text: string;
@@ -61,6 +64,7 @@ export function Prompt({
     <section className={`prompt${selected ? " selected" : ""}`}>
       {viewing === null ? null : <p className="viewing-line">{viewing}</p>}
       {paused === null ? null : <p className="paused-line">{paused}</p>}
+      {halted === null ? null : <p className="halt-line">{halted}</p>}
       <label htmlFor={boxId}>{title}</label>
       <textarea
         id={boxId}

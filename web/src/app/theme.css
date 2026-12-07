@@ -1035,3 +1035,17 @@ button:focus {
   color: var(--accent);
   font: inherit;
 }
+
+/* The storage halt: its modal outlined in red, as the TUI's is, and the line by the prompt. */
+.halt {
+  border-color: var(--error);
+}
+
+.halt:focus {
+  outline: none;
+}
+
+.halt-line {
+  margin: 0 0 0.25rem;
+  color: var(--error);
+}

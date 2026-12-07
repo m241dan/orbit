@@ -5,8 +5,9 @@
  * accepts the commands that change the task list, leaving the journey to push the tasks,
  * confirms a change of settings or depth with the event the backend sends, settles a decision on a
  * consultation or a call held for approval with the event the backend sends, renames and
- * deletes saved sessions, listing them again in a `Catalog`, and lists, shows and deletes the
- * workspace's reports.
+ * deletes saved sessions, listing them again in a `Catalog`, lists, shows and deletes the
+ * workspace's reports, and halts the session viewed because storage failed, refusing to resume
+ * it until a journey lifts the halt.
  */
 
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
@@ -108,6 +109,7 @@ export class ControlPlane {
     list_reports: (envelope) => this.#listedReports(envelope),
     show_report: (envelope) => this.#shownReport(commandOf(envelope, "show_report")),
     delete_report: (envelope) => this.#deletedReport(commandOf(envelope, "delete_report")),
+    resume_storage: (envelope) => this.#resumed(envelope),
   };
   #socket: WebSocketRoute | null = null;
   #seq = 0;
@@ -118,6 +120,8 @@ export class ControlPlane {
   #workspaces: readonly WorkspaceEntry[];
   /** The reports served now, newest first, as deletes leave them. */
   #reports: readonly ReportShown[];
+  /** Why the session viewed is halted because storage failed; none while it isn't. */
+  #storageHalt: string | null = null;
 
   private constructor(served: Served) {
     this.#served = served;
@@ -180,6 +184,26 @@ export class ControlPlane {
     this.#seq += 1;
     const envelope: EventEnvelope = { seq: this.#seq, ...where, payload };
     this.#current().send(JSON.stringify(envelope));
+  }
+
+  /**
+   * Halt the session viewed because storage failed, for `explanation`, sending the halting
+   * `ErrorOccurred`; each `ResumeStorage` is refused with `retried` until `liftStorage`.
+   */
+  haltStorage(explanation: string, retried: string): void {
+    this.#storageHalt = retried;
+    this.push({ type: "error_occurred", code: "storage_failed", message: explanation });
+  }
+
+  /** Lift the halt, sending the session viewed's Snapshot again, its `storage_halt` null. */
+  liftStorage(): void {
+    this.#storageHalt = null;
+    const { workspace, session } = this.#viewed;
+    const summary = this.#session(workspace, session ?? "");
+    if (summary === undefined) {
+      throw new Error("The page views no served session.");
+    }
+    this.#snapshot(this.#viewed, summary);
   }
 
   /** Close the page's WebSocket with `code` and `reason`, as the relay would. */
@@ -320,6 +344,7 @@ export class ControlPlane {
       steps: [],
       tasks: [],
       transcript,
+      storage_halt: this.#storageHalt,
       ...this.#served.snapshots?.[summary.id],
     });
     if (this.#served.usage !== undefined) {
@@ -446,6 +471,15 @@ export class ControlPlane {
   #deletedReport(envelope: CommandOf<"delete_report">): void {
     this.#reports = this.#reports.filter((each) => each.id !== envelope.payload.id);
     this.#accepted(envelope);
+  }
+
+  /** Refuse a `ResumeStorage` while storage is halted, as the writes still fail; else accept it. */
+  #resumed(envelope: CommandEnvelope): void {
+    if (this.#storageHalt === null) {
+      this.#accepted(envelope);
+      return;
+    }
+    this.refuse(envelope.command_id, this.#storageHalt, "storage_failed");
   }
 
   /** Answer a `History` with an empty last page, then accept it. */

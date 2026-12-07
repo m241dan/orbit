@@ -83,6 +83,7 @@ import {
   describeSpending,
   type RoleSpent,
 } from "../view/spend";
+import { haltStatus, STORAGE_FAILED } from "../view/storage";
 import {
   conversationLanes,
   filterTabEntries,
@@ -120,6 +121,14 @@ import {
   NO_CONVERSATION,
   showRefusal,
 } from "./conversation";
+import {
+  closeHaltModal,
+  findHaltModal,
+  haltStorage,
+  NOT_HALTED,
+  readHalt,
+  type StorageHalt,
+} from "./halt";
 import { findLinkNotice } from "./link";
 import {
   isAwaiting,
@@ -331,6 +340,8 @@ export interface AppState {
    * one asked first.
    */
   readonly held: HeldQueue;
+  /** Whether the session viewed is halted because storage failed, and the halt's modal open. */
+  readonly halt: StorageHalt;
   /** The task editor, while it's open. */
   readonly editor: TaskEditor | null;
   /** How many task editors have been opened, so each opening is told apart. */
@@ -486,6 +497,10 @@ export type AppEvent =
   | { readonly kind: "settingsClosed" }
   /** A command the user sent was refused, as `message` says, which the conversation shows. */
   | { readonly kind: "refusalShown"; readonly message: string }
+  /** The user closed the storage halt's modal, the session still halted. */
+  | { readonly kind: "haltClosed" }
+  /** The control plane accepted trying the writes again, lifting the storage halt. */
+  | { readonly kind: "haltLifted" }
   /** The user asked for the workspace's reports. */
   | { readonly kind: "reportsOpened" }
   /** The user moved the reports' highlight by `by` rows. */
@@ -556,6 +571,7 @@ export const INITIAL_STATE: AppState = {
   spending: "closed",
   confirm: null,
   held: NOTHING_HELD,
+  halt: NOT_HALTED,
   editor: null,
   openings: 0,
   roleSettings: {},
@@ -718,16 +734,43 @@ function followSpent(
 
 /**
  * `state` once the control plane sent `envelope`, received `at`, the session picker's highlight
- * kept on its session as its rows change; an event the app doesn't act on goes to the
- * conversation.
+ * kept on its session as its rows change, and halted if `envelope` says storage failed; an event
+ * the app doesn't act on goes to the conversation.
  */
 function receive(state: AppState, envelope: EventEnvelope, at: number): AppState {
   const take = RECEIVERS[envelope.payload.type] as
     | ((state: AppState, payload: Payload, envelope: EventEnvelope, at: number) => AppState)
     | undefined;
-  return take === undefined
-    ? followEvent(state, envelope, at)
-    : relistSessions(state, take(state, envelope.payload, envelope, at));
+  const received =
+    take === undefined
+      ? followEvent(state, envelope, at)
+      : relistSessions(state, take(state, envelope.payload, envelope, at));
+  return followHalt(received, envelope);
+}
+
+/**
+ * `state` halted, its halt's modal open on the explanation, if `envelope` says storage failed: a
+ * halting error of the session viewed, or a command refused for the halt, as
+ * `orbit.tui.view.router` follows them; the very same otherwise.
+ */
+function followHalt(state: AppState, envelope: EventEnvelope): AppState {
+  const payload = envelope.payload;
+  const halting =
+    payload.type === "command_refused" ||
+    (payload.type === "error_occurred" && isOurs(state, envelope));
+  return halting && payload.code === STORAGE_FAILED
+    ? { ...state, halt: haltStorage(payload.message) }
+    : state;
+}
+
+/** The status line by the prompt while the session viewed in `state` is halted; else none. */
+export function findHaltStatus(state: AppState): string | null {
+  return state.halt.kind === "halted" ? haltStatus(state.halt.explanation) : null;
+}
+
+/** The explanation the storage halt's modal shows in `state`, while it's open; else none. */
+export function findHaltExplanation(state: AppState): string | null {
+  return findHaltModal(state.halt);
 }
 
 /** What the conversation's pinned tabs follow in `state`: the triggers, and its workspace's roles. */
@@ -757,12 +800,14 @@ export function isPicking(state: AppState): boolean {
 
 /**
  * What covers the whole page, the keys under it giving way: `link` off the live page or while a
- * modal asks about the link, else the modal asking about a request held for approval, the
+ * modal asks about the link, else the storage halt's modal, the modal asking about a request
+ * held for approval, the
  * confirmation, the "why it ended" modal, the task editor, the
  * breakdown of usage by role, a settings picker, or the workspace's reports.
  */
 export type Cover =
   | "link"
+  | "halt"
   | "approval"
   | "confirm"
   | "why"
@@ -774,6 +819,7 @@ export type Cover =
 /** Each cover and whether it covers the page in a state, the first that does winning. */
 const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["link", (state) => state.page !== "live" || findLinkNotice(state.link, state.asking) !== null],
+  ["halt", (state) => findHaltModal(state.halt) !== null],
   ["approval", (state) => state.held.length > 0],
   ["confirm", (state) => state.confirm !== null],
   ["why", (state) => state.why !== null],
@@ -1327,6 +1373,7 @@ function viewing(
     why: null,
     ...readHolds(snapshot),
     held: readHeld(state.held, snapshot),
+    halt: readHalt(snapshot.storage_halt),
     review: snapshot.review ?? null,
     ...readSpent(snapshot),
     editor: null,
@@ -1784,6 +1831,8 @@ const HANDLERS: Handlers = {
     ...state,
     conversation: showRefusal(state.conversation, message),
   }),
+  haltClosed: (state) => ({ ...state, halt: closeHaltModal(state.halt) }),
+  haltLifted: (state) => ({ ...state, halt: NOT_HALTED }),
   reportsOpened: (state) => ({ ...state, reports: openReports(state.reports) }),
   reportsMoved: (state, { by }) => ({ ...state, reports: moveReports(state.reports, by) }),
   reportsHighlighted: (state, { index }) => ({

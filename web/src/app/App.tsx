@@ -16,6 +16,7 @@ import { isTyping, type Layers } from "../control/bindings";
 import { ConversationBrowsing } from "../control/conversation-keys";
 import { CommandDesk } from "../control/desk";
 import { DetailPaneControl } from "../control/detail-keys";
+import { HaltControl } from "../control/halt-keys";
 import { listKeyLayers } from "../control/key-layers";
 import { noteRefused, WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
@@ -36,6 +37,8 @@ import {
   findCorner,
   findDetailCall,
   findFollowedTask,
+  findHaltExplanation,
+  findHaltStatus,
   findHeld,
   findLostSince,
   findPaused,
@@ -64,6 +67,7 @@ import { Conversation } from "../ui/Conversation";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { Frame } from "../ui/Frame";
+import { HaltModal } from "../ui/HaltModal";
 import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
 import { MergeHoldsPanel, ReviewPanel, UsagePanel, VerificationPanel } from "../ui/Panels";
@@ -144,6 +148,7 @@ export function App({
   const [settings] = useState(() => new SettingsControl({ desk, dispatch }));
   const [triggers] = useState(() => new TriggerControl({ desk, dispatch }));
   const [approvals] = useState(() => new ApprovalControl({ desk, dispatch }));
+  const [halt] = useState(() => new HaltControl({ desk, dispatch }));
   const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
   useLink(startLink, state.generation, { link, desk, dispatch, clock });
   useLostTimer(findLostSince(state), clock, dispatch);
@@ -162,6 +167,7 @@ export function App({
     settings,
     triggers,
     approvals,
+    halt,
     reports,
   };
   const layers = listKeyLayers(state, dispatch, controllers);
@@ -266,6 +272,7 @@ function Live({
         />
       )}
       <Held state={state} approvals={controllers.approvals} />
+      <Halt state={state} halt={controllers.halt} />
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
     </Frame>
   );
@@ -290,6 +297,25 @@ function Held({
       question={askHeld(request)}
       choices={listHeldChoices(request)}
       onDecide={(decision) => approvals.decide(request, decision)}
+    />
+  );
+}
+
+/**
+ * The storage halt's modal in `state`, while it's open, trying again, scrolled and closed by
+ * `halt`.
+ */
+function Halt({ state, halt }: { readonly state: AppState; readonly halt: HaltControl }) {
+  const explanation = findHaltExplanation(state);
+  if (explanation === null) {
+    return null;
+  }
+  return (
+    <HaltModal
+      explanation={explanation}
+      onPane={halt.attach}
+      onRetry={halt.retry}
+      onClose={halt.close}
     />
   );
 }
@@ -710,7 +736,7 @@ function ConversationBox({
  * The prompt in `state`, talking to the shown tab's conversational role, or the planner, typed in
  * and sent through `prompt`, with that role's settings line under it, whose parts open their
  * pickers through `settings`; its placeholder says so while the session's viewed `readOnly`, and
- * the line above it what the active session is doing.
+ * the lines above it what the active session is doing and whether storage halted the session.
  */
 function PromptBox({
   state,
@@ -728,6 +754,7 @@ function PromptBox({
     <Prompt
       viewing={findViewingMark(state)}
       paused={findPaused(state)}
+      halted={findHaltStatus(state)}
       title={promptTitle(seat.name, isSeatBusy(state, seat), isWorkspaceReadOnly(state))}
       placeholder={promptPlaceholder(seat.label, readOnly)}
       text={state.prompt.text}
@@ -814,6 +841,7 @@ interface Controllers {
   readonly settings: SettingsControl;
   readonly triggers: TriggerControl;
   readonly approvals: ApprovalControl;
+  readonly halt: HaltControl;
   readonly reports: ReportsControl;
 }
 

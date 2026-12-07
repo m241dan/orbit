@@ -46,6 +46,7 @@ const CONTROLLERS: KeyControllers = {
   settings: { ...marker("settings"), openKeys: () => [{ key: "picker", run: () => {} }] },
   triggers: marker("triggers"),
   approvals: marker("approvals"),
+  halt: marker("halt"),
   reports: { ...marker("reports"), openKeys: () => [{ key: "shelf", run: () => {} }] },
 };
 
@@ -166,4 +167,17 @@ test("while a request held for approval is asked about, only its keys are bound,
 test("while the reports are open, only their keys are bound", () => {
   const reports = { kind: "open", reports: [], highlighted: null, box: { kind: "list" } } as const;
   expect(keysIn({ ...VIEWING, reports })).toEqual([["shelf"]]);
+});
+
+test("while the storage halt's modal shows, only its keys are bound, over a held request", () => {
+  const held = [
+    { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
+  ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
+  const halt = { kind: "halted", explanation: "Disk full.", modal: "open" } as const;
+  expect(keysIn({ ...VIEWING, held, halt })).toEqual([["halt"]]);
+});
+
+test("once the storage halt's modal is closed, its keys give way", () => {
+  const halt = { kind: "halted", explanation: "Disk full.", modal: "closed" } as const;
+  expect(keysIn({ ...VIEWING, halt })).toEqual(keysIn(VIEWING));
 });

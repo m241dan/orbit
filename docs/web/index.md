@@ -39,6 +39,9 @@
 - [Reports in the web app](reports.md): the workspace's saved reports, opened by `ctrl+k` or the
   toolbar's Reports button, newest first, shown as markdown with `enter`, copied with `y`, deleted
   with `x` after a confirm, and `esc` stepping back.
+- [Storage halts in the web app](storage-halt.md): the modal and the red line by the prompt while
+  a failed write to the store halts the session, `enter` or Try again sending `ResumeStorage`,
+  `j`/`k` scrolling the explanation, `esc` closing the modal, and the halt lifting.
 - [The web app's keys](keys.md): the keys bound so far, moving between windows with
   `h`/`j`/`k`/`l`, the footer listing the keys in force, and the `alt` keys in place of those
   browsers keep.

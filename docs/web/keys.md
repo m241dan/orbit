@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds so far, the approval modal's a/h/d, ctrl+k and the reports' keys, its pickers' (renaming and deleting sessions included), the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
+description: The keys the web app binds so far, the storage halt's enter and esc, the approval modal's a/h/d, ctrl+k and the reports' keys, its pickers' (renaming and deleting sessions included), the settings pickers', the conversation's, its detail pane's, the task list's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -18,6 +18,7 @@ covers:
   - web/src/control/spending-keys.ts
   - web/src/control/settings-keys.ts
   - web/src/control/approval-keys.ts
+  - web/src/control/halt-keys.ts
   - web/src/control/report-keys.ts
   - web/src/view/windows.ts
   - web/src/view/footer.ts
@@ -62,6 +63,9 @@ for themselves: `ctrl+t` is `alt+t`, `ctrl+w` is `alt+w`, and `ctrl+n` is `alt+n
 | `j`, `down` / `k`, `up` | a settings picker | Move the highlight down or up |
 | `enter` | a settings picker | Pick the highlighted option |
 | `esc` | a settings picker | Close it, picking nothing |
+| `enter` | the [storage halt](storage-halt.md)'s modal | Try again, sending `ResumeStorage` |
+| `j`, `down` / `k`, `up` | the storage halt's modal | Scroll the explanation |
+| `esc` | the storage halt's modal | Close it, leaving the status line by the prompt |
 | `a` | the [approval modal](approvals.md) | Allow the consultation or the agent's call it asks about |
 | `h` | the approval modal, on a consultation | Allow it, and every other consultation its asker holds, for the rest of the hour |
 | `d` | the approval modal | Deny it |
@@ -125,7 +129,8 @@ focus follows the highlight as `j`/`k` or the arrows move it, so `enter` and `sp
 button's own click) pick the same row.
 
 The modals about the link take `enter` and `esc` themselves (see
-[Connecting the web app](connection.md)), and while one shows, no other key is bound. While the [approval modal](approvals.md) shows, only its own keys are bound, over a
+[Connecting the web app](connection.md)), and while one shows, no other key is bound. While the [storage halt](storage-halt.md)'s modal shows, only its own keys
+are bound, over the approval modal or any other. While the [approval modal](approvals.md) shows, only its own keys are bound, over a
 confirm or any other modal, and `esc` doesn't answer it. While the modal saying why a task ended
 shows, only its own keys are, and so while a confirm
 shows (see [The confirms](running.md#the-confirms)), while the usage breakdown by role shows,
@@ -175,8 +180,8 @@ the browser. A key an input method is composing with, such as the `enter` that c
 Japanese, Chinese or Korean conversion, runs no binding and is left to the input method.
 
 Which keys are live, and in what order, is `listKeyLayers` in `web/src/control/key-layers.ts`: none
-off the live page or while a modal asks about the link; while the approval modal shows, only its
-keys; with the session picker open, only its keys, then the app's; while a confirm shows, only its
+off the live page or while a modal asks about the link; while the storage halt's modal shows, only
+its keys; while the approval modal shows, only its keys; with the session picker open, only its keys, then the app's; while a confirm shows, only its
 keys; while the modal saying why a task ended shows, only its keys, while the
 task editor is open, only its keys, while the usage breakdown shows, only its keys, while a settings picker is open, only its keys, and while the reports are open, only theirs; with the workspace picker open, only its keys, then the app's;
 otherwise, viewing a session, the detail pane's, the conversation's, the task list's and the

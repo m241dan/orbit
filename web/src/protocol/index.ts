@@ -46,6 +46,7 @@ export type {
   ReportSummary,
   ReportsListed,
   ResetConversation,
+  ResumeStorage,
   ReviewStatus,
   RunningAgent,
   RunTasks,
