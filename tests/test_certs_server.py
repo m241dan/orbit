@@ -174,3 +174,71 @@ def test_a_name_that_isnt_a_hostname_is_refused_setting_nothing_aside(
     assert result.stderr.startswith('Can\'t make a certificate for "two words"')
     assert _contents(certs.server, certs.server_key) == before
     assert not list(certs.path.glob("old-*"))
+
+
+def test_keep_reissues_for_the_names_held_and_those_given_signed_by_the_same_ca(
+    config_dir: Path,
+) -> None:
+    assert _certs(config_dir, "init", "box", "127.0.0.1").exit_code == 0
+    certs = CertsDir(config_dir)
+    ca = _contents(certs.ca, certs.ca_key)
+    result = _certs(config_dir, "server", "--keep", "orbit")
+
+    assert result.exit_code == 0, result.output
+    assert _alternative_names(certs.server) == [
+        x509.DNSName("box"),
+        x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+        x509.DNSName("localhost"),
+        x509.DNSName("orbit"),
+    ]
+    _certificate(certs.server).verify_directly_issued_by(_certificate(certs.ca))
+    assert _contents(certs.ca, certs.ca_key) == ca
+    [old] = certs.path.glob("old-*")
+    assert result.stdout.startswith(
+        f"Moved the old files to {old}.\n"
+        "Wrote a server certificate for box, 127.0.0.1, localhost and orbit:\n"
+    )
+
+
+def test_keep_leaves_a_certificate_holding_every_name_given_alone_saying_so(
+    certs: CertsDir, config_dir: Path
+) -> None:
+    assert _certs(config_dir, "server", "--keep", "orbit").exit_code == 0
+    before = _contents(*certs.path.rglob("*.pem"))
+    result = _certs(config_dir, "server", "--keep", "orbit", "box")
+
+    assert result.exit_code == 0, result.output
+    assert _contents(*certs.path.rglob("*.pem")) == before
+    assert len(list(certs.path.glob("old-*"))) == 1
+    assert result.stdout == (f"{certs.server} already holds orbit and box; it's left as it is.\n")
+
+
+def test_keep_without_names_adds_the_machines_hostname(certs: CertsDir, config_dir: Path) -> None:
+    result = _certs(config_dir, "server", "--keep")
+
+    assert result.exit_code == 0, result.output
+    assert x509.DNSName(socket.gethostname()) in _alternative_names(certs.server)
+    assert x509.DNSName("box") in _alternative_names(certs.server)
+
+
+def test_keep_without_a_server_certificate_is_refused_naming_it(
+    certs: CertsDir, config_dir: Path
+) -> None:
+    certs.server.unlink()
+    result = _certs(config_dir, "server", "--keep", "orbit")
+
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"There's no server certificate at {certs.server} to keep")
+    assert not certs.server.exists()
+
+
+def test_keep_with_an_unreadable_server_certificate_is_refused_leaving_it(
+    certs: CertsDir, config_dir: Path
+) -> None:
+    certs.server.write_text("cert")
+    result = _certs(config_dir, "server", "--keep", "orbit")
+
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"Can't read {certs.server}: it isn't a certificate in PEM.")
+    assert certs.server.read_text() == "cert"
+    assert not list(certs.path.glob("old-*"))

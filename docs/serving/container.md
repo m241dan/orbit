@@ -200,9 +200,11 @@ Run again, it keeps every file it finds, so your edits stay, and makes only what
 saying so when an older `config.toml` lacks `[telemetry]` or `[remotes.local]`; with
 certificates already there, names given reissue the server's certificate with `orbit certs
 server`, for them, the hostname and `orbit`, keeping the CA, so clients need nothing new. With no
-names given and a server certificate from before `orbit-web`, without `orbit` among its names,
-it says so and reissues it with every name it holds plus `orbit`, the CA kept too. It reads those
-names in the image, with orbit's Python, so the host needs no openssl.
+names given, it runs `orbit certs server --keep orbit` in the image, which reissues a server
+certificate from before `orbit-web`, without `orbit` among its names, with every name it holds
+plus `orbit`, the CA kept too, and leaves one that names `orbit` as it is; orbit reads the
+certificate, so the host needs no openssl. If orbit can't read it, setup.sh shows orbit's error,
+says `orbit-web` can't join orbit until the certificate names `orbit`, and carries on.
 
 Agents reach Claude in one of three ways. Log in once, with your Claude subscription, into the
 `claude-login` volume, which keeps it across restarts and rebuilds:

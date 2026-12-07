@@ -31,6 +31,7 @@ from orbit.agent import (
     issue_server,
     key_pem,
     make_ca,
+    merge_names,
     read_certificate,
     read_server,
     resolve_config_dir,
@@ -56,6 +57,7 @@ URL_NOT_WSS = (
     "--url {url} isn't a wss:// URL; the bundle's client certificate works over TLS alone, so"
     " give one such as wss://orbit.example.com:9000."
 )
+KEPT = "{path} already holds {names}; it's left as it is."
 NO_CERTIFICATES = (
     "There are no certificates in {directory}; make a CA and a server certificate with orbit"
     " certs init."
@@ -98,6 +100,14 @@ ForceOption = Annotated[
 CertificateDaysOption = Annotated[
     int,
     typer.Option("--days", min=1, max=CA_DAYS, help="How many days the certificate is valid for."),
+]
+KeepOption = Annotated[
+    bool,
+    typer.Option(
+        "--keep",
+        help="Keep the names the server certificate holds, adding NAMES; when it holds them all"
+        " already, leave it as it is.",
+    ),
 ]
 CaKeyOption = Annotated[
     Path | None,
@@ -170,24 +180,32 @@ def init(
 
 
 def server(
+    # #lizard forgives(parameter_count): Typer takes each of the command's options as a parameter.
     names: NamesArgument = None,
+    keep: KeepOption = False,
     key_type: KeyTypeOption = "ed25519",
     days: CertificateDaysOption = CERTIFICATE_DAYS,
     ca_key: CaKeyOption = None,
     config_dir: ConfigDirOption = None,
 ) -> None:
     """Renew the server certificate: set the one in certs in your config directory aside and
-    write a new one the CA signs, which orbit serve uses once restarted."""
+    write a new one the CA signs, which orbit serve uses once restarted; with --keep, for the
+    names it holds and NAMES."""
     certs = CertsDir(resolve_config_dir(config_dir, os.environ))
-    names = names or [socket.gethostname()]
+    given = names or [socket.gethostname()]
+    with _exit_on(CertificateError):
+        chosen = merge_names(certs.read_server_names(), given) if keep else tuple(given)
+    if chosen is None:
+        typer.echo(KEPT.format(path=certs.server, names=join_in_words(given)))
+        return
     with _exit_on(CertificateError):
         ca, signer = certs.issuer(ca_key)
-        certificate, key = issue_server(ca, signer, names, key_type, days)
+        certificate, key = issue_server(ca, signer, chosen, key_type, days)
         old = _set_aside(certs, (certs.server, certs.server_key))
         certs.write_key(certs.server_key, key)
         certs.write(certs.server, certificate)
     _say_moved(old)
-    typer.echo(_server_note(certs, server_names(names)))
+    typer.echo(_server_note(certs, server_names(chosen)))
 
 
 def client(

@@ -851,14 +851,10 @@ printf '%s %s\\n' "${0##*/}" "$*" >> "$COMPOSE_LOG"
 case "$*" in
     *"$COMPOSE_FAIL"*) [ -n "$COMPOSE_FAIL" ] && exit 1 ;;
 esac
-case "$*" in
-    *_test_decode_cert*)
-        for name in $COMPOSE_HELD; do printf 'noise\\r\\nname=%s\\r\\n' "$name"; done ;;
-esac
 exit 0
 """
-READ_NAMES = "_test_decode_cert"
 CERTS_SERVER = "podman-compose run --rm --no-deps --entrypoint orbit orbit certs server"
+KEEP_ORBIT = f"{CERTS_SERVER} --keep orbit"
 
 FAKE_PODMAN = """#!/bin/sh
 case "$*" in
@@ -925,11 +921,9 @@ def sandbox(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def run_setup(
-    sandbox: Path, *names: str, failing: str = "", held: tuple[str, ...] = ()
-) -> SetupRun:
+def run_setup(sandbox: Path, *names: str, failing: str = "") -> SetupRun:
     """Run ``setup.sh`` in ``sandbox`` with ``names``, podman-compose failing the commands that
-    hold ``failing``, when given, and reading ``held`` as the server certificate's names."""
+    hold ``failing``, when given."""
     log = sandbox / "compose.log"
     log.unlink(missing_ok=True)
     environment = {
@@ -937,7 +931,6 @@ def run_setup(
         "PATH": str(sandbox / "bin"),
         "COMPOSE_LOG": str(log),
         "COMPOSE_FAIL": failing,
-        "COMPOSE_HELD": " ".join(held),
         "PODMAN_ROOTLESS": (sandbox / "rootless").read_text(),
         "GIT_CONFIG_NOSYSTEM": "1",
     }
@@ -1088,10 +1081,10 @@ def test_a_second_setup_keeps_every_file_and_certificate(sandbox: Path) -> None:
     (first.deploy / "orbit-config" / "config.toml").write_text("# mine\n")
     (first.deploy / "orbit-config" / "certs").mkdir()
     (first.deploy / "orbit-config" / "certs" / "server.pem").write_text("cert")
-    second = run_setup(sandbox, held=("host", "orbit", "127.0.0.1"))
+    second = run_setup(sandbox)
     assert {name: (second.deploy / name).read_text() for name in kept} == kept
     assert (second.deploy / "orbit-config" / "config.toml").read_text() == "# mine\n"
-    assert not [call for call in second.compose if "orbit certs" in call]
+    assert [call for call in second.compose if "orbit certs" in call] == [KEEP_ORBIT]
 
 
 def test_setup_reissues_the_server_certificate_for_new_names(sandbox: Path) -> None:
@@ -1099,30 +1092,32 @@ def test_setup_reissues_the_server_certificate_for_new_names(sandbox: Path) -> N
     (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
     run = run_setup(sandbox, "orbit.example.lan")
     assert f"{CERTS_SERVER} {socket.gethostname()} orbit orbit.example.lan" in run.compose
-    assert not [call for call in run.compose if READ_NAMES in call]
+    assert KEEP_ORBIT not in run.compose
 
 
-def test_setup_reissues_a_server_certificate_without_orbit_keeping_its_names(
+def test_setup_has_orbit_keep_the_server_certificates_names_adding_orbit(
     sandbox: Path,
 ) -> None:
     (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
     (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
-    run = run_setup(sandbox, held=("host", "orbit.lan", "localhost", "127.0.0.1"))
+    run = run_setup(sandbox)
     assert run.status == 0, run.output
-    [read] = [call for call in run.compose if READ_NAMES in call]
-    assert "--entrypoint /opt/orbit/.venv/bin/python orbit -I -c " in read
-    assert read.endswith(" /home/orbit/.config/orbit/certs/server.pem")
-    assert f"{CERTS_SERVER} host orbit.lan localhost 127.0.0.1 orbit" in run.compose
-    assert "doesn't name orbit" in run.output
+    assert [call for call in run.compose if CERTS_SERVER in call] == [KEEP_ORBIT]
 
 
-def test_setup_leaves_a_server_certificate_whose_names_it_cant_read(sandbox: Path) -> None:
+def test_setup_reads_no_certificate_itself() -> None:
+    script = SETUP.read_text()
+    assert "python" not in script
+    assert "_test_decode_cert" not in script
+
+
+def test_setup_carries_on_saying_so_when_orbit_cant_keep_the_names(sandbox: Path) -> None:
     (sandbox / "deploy" / "orbit-config" / "certs").mkdir(parents=True)
     (sandbox / "deploy" / "orbit-config" / "certs" / "server.pem").write_text("cert")
-    run = run_setup(sandbox, failing=READ_NAMES)
+    run = run_setup(sandbox, failing="certs server --keep")
     assert run.status == 0, run.output
-    assert not [call for call in run.compose if CERTS_SERVER in call]
-    assert "Couldn't read the names" in run.output
+    assert "orbit-web can't join orbit unless" in run.output
+    assert run.compose[-1].endswith("auth status")
 
 
 def test_setup_stops_without_a_git_identity(sandbox: Path) -> None:

@@ -6,6 +6,7 @@ covers:
   - src/orbit/cli/certs.py
   - src/orbit/agent/external/certificates.py
   - src/orbit/agent/domain/certificate_list.py
+  - src/orbit/agent/domain/certificate_names.py
 ---
 
 # Certificates
@@ -65,6 +66,17 @@ the CA signs, holding the names, `localhost` and `127.0.0.1`; `--key-type` and `
 for `init`. `orbit serve` uses them once restarted. The CA stays, so clients need nothing new.
 Without `ca.pem` it stops with status 2, pointing to `orbit certs init`, and without the CA's key
 it stops with status 2, naming `--ca-key` (see [Keeping the CA's key offline](ca-key-offline.md)).
+
+With `--keep`, it keeps the names the server certificate holds, in order, and adds those given
+that it lacks (the machine's hostname, given none):
+
+```sh
+orbit certs server --keep orbit
+```
+
+When the certificate holds every name given already, it writes nothing and says so, so it can be
+run again and again, as `deploy/setup.sh` does to have the certificate name `orbit`. Without a
+`server.pem`, or with one it can't read, it stops with status 2, saying which.
 
 ## Listing them
 

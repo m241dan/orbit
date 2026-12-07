@@ -42,6 +42,7 @@ from orbit.agent.domain.batch_file import (
     list_named_paths,
 )
 from orbit.agent.domain.certificate_list import certificate_lines
+from orbit.agent.domain.certificate_names import merge_names
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.client_bundle import (
     REMOTE_FILE,
@@ -352,6 +353,7 @@ __all__ = [
     "list_tracked_files",
     "local_tls",
     "make_ca",
+    "merge_names",
     "not_on_path",
     "open_workspace",
     "open_workspace_store",

@@ -162,9 +162,9 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
     healthcheck on `/healthz`; nginx publishes it on `127.0.0.1:${ORBIT_WEB_PORT:-8433}`,
     proxying the WebSocket with the `Host` kept, and stays the only service publishing ports.
 27. `deploy/setup.sh` issues the server certificate with the name `orbit` too, and reissues an
-    existing one lacking it with `orbit certs server`, keeping the CA, so the relay verifies the
-    server by name inside the compose network (over turning hostname checks off: there's no way
-    to, by design).
+    existing one lacking it with `orbit certs server --keep orbit`, keeping its names and the CA,
+    so the relay verifies the server by name inside the compose network (over turning hostname
+    checks off: there's no way to, by design).
 
 ## Out of scope
 

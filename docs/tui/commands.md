@@ -52,6 +52,7 @@ uv run orbit config show --skills              # which agents get each skill, an
 uv run orbit token rotate                      # replace the token frontends show orbit serve
 uv run orbit certs init orbit.example.lan      # make a CA and a server certificate for TLS
 uv run orbit certs server orbit.example.lan    # renew the server certificate
+uv run orbit certs server --keep orbit         # add a name to it, keeping those it holds
 uv run orbit certs client laptop               # issue a client certificate for mutual TLS
 uv run orbit certs client desktop --bundle desktop.tar  # the same, bundled to copy to the desktop
 uv run orbit certs list                        # each certificate's expiry and fingerprint

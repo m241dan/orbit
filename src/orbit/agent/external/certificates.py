@@ -64,6 +64,10 @@ NO_SERVER = (
     "There's no server certificate at {path} to name the server in the bundle's URL; pass --url"
     " with the URL clients connect to, or make one with orbit certs server."
 )
+NO_SERVER_TO_KEEP = (
+    "There's no server certificate at {path} to keep the names of; make one with orbit certs"
+    " server and the names it should hold, without --keep."
+)
 CANT_WRITE_BUNDLE = "Can't write {path}: {reason}. Check that you can write to {directory}."
 NOT_A_CLIENT_NAME = (
     'Can\'t name a client "{name}": its files are named for it, so give up to 64 letters,'
@@ -444,6 +448,16 @@ class CertsDir:
         certificate = read_certificate(self.server)
         names = _alternative_names(certificate)
         return names[0] if names else _common_name(certificate)
+
+    def read_server_names(self) -> tuple[str, ...]:
+        """The hostnames and addresses the server certificate in ``certs`` holds, in order.
+
+        Raises :class:`CertificateError` if there's none, or it can't be read or isn't a
+        certificate in PEM.
+        """
+        if not self.server.exists():
+            raise CertificateError(NO_SERVER_TO_KEEP.format(path=self.server))
+        return _alternative_names(read_certificate(self.server))
 
     def issuer(self, key: Path | None = None) -> tuple[x509.Certificate, PrivateKey]:
         """The CA in ``certs`` and its key, read from ``key`` (default: ``ca-key.pem`` in
