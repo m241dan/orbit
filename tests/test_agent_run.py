@@ -251,12 +251,13 @@ async def test_an_errored_run_ends_with_its_first_error_not_a_later_one() -> Non
     )
 
 
-async def test_a_crashing_agent_is_reported_and_its_work_still_verified() -> None:
+async def test_a_crashing_agent_is_reported_and_fails_its_task_unverified() -> None:
     async def crashes(call: Call) -> TurnEndReason:
         await call("get_task")
         raise RuntimeError("claude exited with status 1")
 
-    session, _, _ = session_for(crashes, verification=verified(Steps(True)))
+    steps = Steps()
+    session, _, _ = session_for(crashes, verification=verified(steps))
     events = await asyncio.wait_for(run(session), 5)
 
     error = ErrorOccurred(
@@ -264,6 +265,57 @@ async def test_a_crashing_agent_is_reported_and_its_work_still_verified() -> Non
     )
     assert error in events
     assert AgentExited(agent_id="agent-1", reason="crashed") in events
+    assert steps.runs == []
+    [task] = board(events)
+    assert (task.status, task.reason) == ("error", "Error: claude exited with status 1")
+
+
+async def test_an_agent_whose_turn_errors_after_changes_fails_with_its_error_unverified() -> None:
+    async def errors(call: Call) -> TurnEndReason:
+        await call("get_task")
+        return "error"
+
+    steps = Steps()
+    workspace = FakeWorkspace("before", "edited")
+    session, _, launcher = session_for(errors, verification=verified(steps, workspace))
+    launcher.turn_errors.append("API Error: 400 bad request")
+    events = await asyncio.wait_for(run(session), 5)
+
+    assert steps.runs == []
+    [task] = board(events)
+    assert (task.status, task.reason, task.reason_detail) == (
+        "error",
+        "Error: API Error: 400 bad request",
+        "API Error: 400 bad request",
+    )
+
+
+async def test_an_agent_crashing_after_its_work_passed_leaves_the_task_completed() -> None:
+    async def passes_then_crashes(call: Call) -> TurnEndReason:
+        await passes(call)
+        return "error"
+
+    session, _, launcher = session_for(passes_then_crashes, verification=verified(Steps(True)))
+    launcher.turn_errors.append("API Error: 500")
+    events = await asyncio.wait_for(run(session), 5)
+
+    assert AgentExited(agent_id="agent-1", reason="crashed") in events
+    assert [t.status for t in board(events)] == ["completed"]
+
+
+async def test_an_agent_that_exits_without_claiming_done_or_changes_skips_verification() -> None:
+    async def just_reads(call: Call) -> TurnEndReason:
+        await call("get_task")
+        return "completed"
+
+    steps = Steps()
+    session, _, _ = session_for(
+        just_reads, verification=verified(steps, FakeWorkspace("tree", "tree"))
+    )
+    events = await asyncio.wait_for(run(session), 5)
+
+    assert steps.runs == []
+    assert VerificationSkipped(task_id="1", reason="no_changes") in events
     assert [t.status for t in board(events)] == ["completed"]
 
 
@@ -440,7 +492,8 @@ async def test_an_agent_whose_turn_errors_counts_as_crashed() -> None:
     session, host, _ = session_for(errors)
     events = await asyncio.wait_for(run(session), 5)
     assert AgentExited(agent_id="agent-1", reason="crashed") in events
-    assert [t.status for t in board(events)] == ["completed"]
+    [task] = board(events)
+    assert (task.status, task.reason) == ("error", "Error: The agent's process ended in an error")
     assert await revoked(host)
 
 

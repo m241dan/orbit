@@ -127,15 +127,47 @@ def test_failing_after_the_last_attempt_falls_back() -> None:
 
 def test_exiting_while_working_counts_as_claiming_done() -> None:
     agent_task = working()
-    assert agent_task.exited()
+    assert agent_task.exited("finished")
     assert agent_task.phase == "verifying"
     assert not agent_task.alive
     assert agent_task.summaries == []
 
 
+def test_crashing_while_working_ends_the_task_without_verifying_it() -> None:
+    agent_task = working()
+    assert not agent_task.exited("crashed")
+    assert agent_task.phase == "crashed"
+    assert not agent_task.alive
+
+
+def test_being_killed_while_working_still_counts_as_claiming_done() -> None:
+    agent_task = working()
+    assert agent_task.exited("killed")
+    assert agent_task.phase == "verifying"
+
+
+def test_crashing_after_verification_passed_leaves_the_task_done() -> None:
+    agent_task = verifying()
+    agent_task.passed()
+    assert not agent_task.exited("crashed")
+    assert agent_task.phase == "done"
+
+
+def test_crashing_before_getting_the_task_leaves_it_assigned() -> None:
+    agent_task = AgentTask(TaskSpec(prompt="x"), Limits())
+    assert not agent_task.exited("crashed")
+    assert agent_task.phase == "assigned"
+
+
+def test_a_crashed_task_refuses_further_calls() -> None:
+    agent_task = working()
+    agent_task.exited("crashed")
+    assert agent_task.request_check() == "This task is finished. End your turn now."
+
+
 def test_exiting_before_getting_the_task_needs_no_verification() -> None:
     agent_task = AgentTask(TaskSpec(prompt="x"), Limits())
-    assert not agent_task.exited()
+    assert not agent_task.exited("finished")
     assert agent_task.phase == "assigned"
 
 
@@ -144,12 +176,12 @@ def test_exiting_while_verifying_or_after_needs_no_new_verification(finish: str)
     agent_task = verifying()
     if finish == "passed":
         agent_task.passed()
-    assert not agent_task.exited()
+    assert not agent_task.exited("finished")
 
 
 def test_a_failure_after_the_agent_exited_falls_back_even_with_attempts_left() -> None:
     agent_task = verifying(Limits(max_attempts=5))
-    agent_task.exited()
+    agent_task.exited("finished")
     agent_task.failed(STEP, "1 failed")
     assert agent_task.phase == "fallback"
     assert agent_task.attempt == 0
@@ -157,7 +189,7 @@ def test_a_failure_after_the_agent_exited_falls_back_even_with_attempts_left() -
 
 def test_a_pass_after_the_agent_exited_still_finishes() -> None:
     agent_task = verifying()
-    agent_task.exited()
+    agent_task.exited("finished")
     agent_task.passed()
     assert agent_task.phase == "done"
 

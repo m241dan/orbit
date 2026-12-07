@@ -26,7 +26,9 @@ task after it, and starts again by itself:
 The conversation says when (`Claude's usage limit is reached, so the run stopped. It starts again
 by itself at Wed 21 Oct 18:01 UTC; ctrl+r starts it now and ctrl+s cancels that.`) and again as it
 starts. The task that hit the limit runs again first, afresh, as any rerun does: what its agent
-changed is put aside like any rerun's, and a fix carries on from the coder's tree, as fixes do.
+changed is put aside like any rerun's, and a fix carries on from the coder's tree, as fixes do. This
+holds whether or not the agent had changed anything: an agent stopped by the limit after fetching
+its task isn't taken to have finished, so its work is never verified or merged by that stop.
 
 While the run waits, `ctrl+r` starts it at once; `ctrl+s` cancels the wait (`The run won't start
 again by itself.`), and switching sessions or quitting drops it. A review's work doesn't start it

@@ -67,8 +67,8 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
-Wake = Literal["exited", "gave_up"]
-"""Why the run loop wakes up, other than a claim that the task is done."""
+Wake = Literal["gave_up"]
+"""Why the run loop wakes up, other than a claim that the task is done or the agent's exit."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +77,13 @@ class _Claim:
 
     answer: asyncio.Future[Reply]
     request: Span
+
+
+@dataclass(frozen=True)
+class _Exit:
+    """The agent's process ended, as ``reason`` says."""
+
+    reason: AgentExitReason
 
 
 def _answer(claim: asyncio.Future[Reply] | None, reply: Reply) -> None:
@@ -133,7 +140,7 @@ class AgentRun:
         # Its trigger's tab, if any, and if that trigger queues its role.
         self._tab = trigger_tab(desk.agents.triggers, state.origin, state.task.role)
         self._stream_task: asyncio.Task[None] | None = None  # The agent's process, once launched.
-        self._inbox: asyncio.Queue[_Claim | Wake] = asyncio.Queue()
+        self._inbox: asyncio.Queue[_Claim | _Exit | Wake] = asyncio.Queue()
         self._checking = asyncio.Lock()  # One verification step at a time.
         self._checks: set[asyncio.Task[StepOutcome]] = set()  # The agent's, in flight.
         self._failure: Failure | None = None
@@ -249,7 +256,7 @@ class AgentRun:
             )
         finally:
             await self._publish(AgentExited(agent_id=self.agent.id, reason=reason))
-            self._inbox.put_nowait("exited")
+            self._inbox.put_nowait(_Exit(reason))
 
     async def _follow(self) -> AgentExitReason:
         """Launch the agent's process and publish what it does, traced, each event under its
@@ -290,8 +297,8 @@ class AgentRun:
         """Handle claims until the work is finished or the agent has gone."""
         while self._work.phase not in FINISHED:
             item = await self._inbox.get()
-            if item == "exited":
-                await self._exited(before)
+            if isinstance(item, _Exit):
+                await self._exited(before, item.reason)
                 return
             if isinstance(item, _Claim):
                 await self._verify(before, item.answer, item.request)
@@ -308,13 +315,22 @@ class AgentRun:
             if isinstance(item, _Claim):
                 _cancel(item.answer)
 
-    async def _exited(self, before: object) -> None:
-        if not self._work.exited():
+    async def _exited(self, before: object, reason: AgentExitReason) -> None:
+        """Act on the agent's process ending as ``reason`` says: verify its work if it was
+        working and didn't crash; a crash ends the task in error with the error kept, and an
+        agent that never fetched its task fails it."""
+        if self._work.exited(reason):
+            await self._verify_exit(before)
+        elif self._work.phase != "crashed":
             message = f"{self.agent.id} exited without calling get_task."
             await self._publish(
                 ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=message)
             )
-        elif await self._unchanged_since_failure():
+
+    async def _verify_exit(self, before: object) -> None:
+        """Verify the work of an agent that exited without claiming done, unless it stopped
+        after a failed verification without changing anything, which falls back."""
+        if await self._unchanged_since_failure():
             assert self._verifier is not None and self._failure is not None
             await self._verifier.skip_unchanged(self._task_id)
             self._work.failed(*self._failure)  # The agent is gone, so this falls back.

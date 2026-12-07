@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     FakeHost,
     FakeStore,
     FakeTree,
+    FakeWorkspace,
     Script,
     ScriptedLauncher,
     Source,
@@ -540,3 +541,81 @@ async def test_a_fix_at_the_limit_runs_before_an_earlier_task_in_error_on_starti
 
     assert [launch.agent.task_id for launch in launcher.launches] == [a.id, b.id, fix.id, fix.id]
     assert tree.prepared == [False, False, True, True]
+
+
+async def reads_then_errs(call: Call) -> TurnEndReason:
+    """Fetches its task, then ends its turn in error, as the CLI does when it fails mid-task."""
+    await call("get_task")
+    return "error"
+
+
+async def test_an_agent_at_the_limit_after_reading_its_task_doesnt_complete_it() -> None:
+    waits, steps = Waits(), Steps()
+    session, _, launcher = session_for(
+        reads_then_errs,
+        claims_done,
+        claims_done,
+        pause=waits.pause,
+        verification=verified(steps, FakeWorkspace(*["tree"] * 5)),
+    )
+    launcher.turn_errors.append(LIMIT)
+    first = await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
+    assert statuses(first) == ["error", "pending"]
+    assert board(first)[0].reason_detail == LIMIT
+    assert notes(first)[-1] == paused_note(START + timedelta(minutes=15), "Claude")
+
+    await resumed(session, waits)
+    await session.close()
+
+    assert [launch.agent.task_id for launch in launcher.launches] == ["1", "1", "2"]
+
+
+async def test_an_agent_at_the_limit_after_changing_files_is_rerun_afresh_unverified() -> None:
+    waits, steps, tree = Waits(), Steps(True), FakeTree()
+    workspace = FakeWorkspace("before", "edited", "again", "done")
+    session, _, launcher = session_for(
+        reads_then_errs,
+        claims_done,
+        pause=waits.pause,
+        verification=verified(steps, workspace),
+        tree=tree,
+    )
+    launcher.turn_errors.append(LIMIT)
+    first = await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5)
+    assert statuses(first) == ["error"]
+    assert steps.runs == []
+
+    second = await resumed(session, waits)
+    await session.close()
+
+    assert statuses(second) == ["completed"]
+    assert [launch.agent.task_id for launch in launcher.launches] == ["1", "1"]
+    assert tree.prepared == [False, False]
+
+
+async def test_an_agent_failing_otherwise_after_reading_its_task_fails_it_and_the_run_goes_on() -> (
+    None
+):
+    session, _, launcher = session_for(
+        reads_then_errs, claims_done, verification=verified(Steps(), FakeWorkspace(*["tree"] * 3))
+    )
+    launcher.turn_errors.append("API Error: 400 bad request")
+    events = await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
+    await session.close()
+
+    a, b = board(events)
+    assert (a.status, a.reason) == ("error", "Error: API Error: 400 bad request")
+    assert b.status == "completed"
+    assert [launch.agent.task_id for launch in launcher.launches] == ["1", "2"]
+
+
+async def test_an_outage_after_reading_its_task_stops_the_run_for_the_outage() -> None:
+    overloaded = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
+    session, _, launcher = session_for(reads_then_errs, claims_done, pause=Waits().pause)
+    launcher.turn_errors.append(overloaded)
+    events = await asyncio.wait_for(run(session, TaskSpec(prompt="a"), TaskSpec(prompt="b")), 5)
+    await session.close()
+
+    assert statuses(events) == ["error", "pending"]
+    assert notes(events)[-1].startswith("Claude's API isn't answering")
+    assert [launch.agent.task_id for launch in launcher.launches] == ["1"]

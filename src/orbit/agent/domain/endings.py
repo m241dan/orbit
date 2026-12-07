@@ -59,6 +59,7 @@ STATUSES: dict[Phase, TaskStatus] = {
     "done": "completed",
     "fallback": "unverified",
     "gave_up": "gave_up",
+    "crashed": "error",
 }
 """What a task ends as when its agent's run leaves its work in each phase."""
 
@@ -66,6 +67,7 @@ PHASE_ERRORS: dict[Phase, str] = {
     "assigned": "The agent exited before fetching its task",
     "working": "The agent stopped before finishing its task",
     "verifying": "The agent stopped while orbit checked its work",
+    "crashed": "The agent's process ended in an error",
 }
 """What went wrong when an agent's run ends in a phase that's an error, without a message."""
 

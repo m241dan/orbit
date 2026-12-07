@@ -2,7 +2,8 @@
 
 The agent asks for its task, works, and claims it's done. Orbit verifies the claim; a failure
 goes back to the same agent to fix, up to a limit, after which the task falls back to a fresh
-agent. An agent that exits without claiming done is taken to have finished.
+agent. An agent that exits without claiming done is taken to have finished, unless its process
+ended in an error, which fails the task.
 """
 
 from collections.abc import Sequence
@@ -15,18 +16,19 @@ from orbit.agent.domain.verification import (
     fix_prompt,
     step_list,
 )
-from orbit.protocol import TaskSpec
+from orbit.protocol import AgentExitReason, TaskSpec
 
-Phase = Literal["assigned", "working", "verifying", "done", "fallback", "gave_up"]
+Phase = Literal["assigned", "working", "verifying", "done", "fallback", "gave_up", "crashed"]
 """Where the agent's work stands.
 
 ``assigned``: started, hasn't asked for the task yet. ``working``: has it. ``verifying``: claimed
 it's done, and the checks are running. ``done``: the checks passed. ``fallback``: they failed with
 no fixes left to ask of this agent, so another one takes over, or a step was killed every time it
-ran, which fails the task. ``gave_up``: the agent said it can't.
+ran, which fails the task. ``gave_up``: the agent said it can't. ``crashed``: its process ended
+in an error while it worked, which fails the task, as a crash isn't a claim of done.
 """
 
-FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up"})
+FINISHED: frozenset[Phase] = frozenset({"done", "fallback", "gave_up", "crashed"})
 
 STOP = "End your turn now."
 REFUSALS: dict[Phase, str] = {
@@ -35,6 +37,7 @@ REFUSALS: dict[Phase, str] = {
     "done": "This task is finished. " + STOP,
     "fallback": "This task is finished. " + STOP,
     "gave_up": "This task is finished. " + STOP,
+    "crashed": "This task is finished. " + STOP,
 }
 NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
@@ -150,13 +153,14 @@ class AgentTask:
         self.phase = "fallback"
         return f"{describe_kill(step)}; the task is marked failed and your work is kept. {STOP}"
 
-    def exited(self) -> bool:
-        """The agent's process ended; returns whether its work should now be verified."""
+    def exited(self, reason: AgentExitReason) -> bool:
+        """The agent's process ended, as ``reason`` says; returns whether its work should now be
+        verified: it was working and didn't crash, as a crash ends the task in error."""
         self.alive = False
         if self.phase != "working":
             return False
-        self.phase = "verifying"
-        return True
+        self.phase = "crashed" if reason == "crashed" else "verifying"
+        return self.phase == "verifying"
 
     def give_up(self, reason: str) -> str:
         if self.phase != "working":

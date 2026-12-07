@@ -35,10 +35,17 @@ name with a comma in it still reads as one name.
 
 ## Edge cases
 
-- An agent that ends its turn without calling `complete_task` is taken to have finished, and its
-  work is verified. If it stops after being asked for a fix without changing anything, it isn't
-  verified again; the task falls back straight away (see
+- An agent that ends its turn normally without calling `complete_task` is taken to have finished,
+  and its work is verified. If it stops after being asked for a fix without changing anything, it
+  isn't verified again; the task falls back straight away (see
   [Fixing failed checks](../verification/fixes.md)).
+- An agent whose process ends in an error, its turn ending in error or its CLI failing, fails its
+  task with that error (❌, the error under it) rather than being taken to have finished; its work
+  isn't verified, and what it changed stays in the coder's tree, put aside as the next task starts.
+  The run goes on to the next task. An error that says the agent hit its runtime's
+  [usage limit](usage-limits.md), or that its [API isn't answering](api-outages.md), stops the run
+  instead, and the task runs again first when it starts again. A crash after its work passed
+  verification leaves the task completed.
 - A task's agent that exits without ever calling `get_task`, or can't reach orbit's MCP server,
   fails the task with an error. (The planner runs no task, so it has no `get_task`.)
 - Calls out of order (claiming done before fetching the task, or twice while verification runs) get

@@ -51,6 +51,13 @@ def test_a_run_that_errs_without_a_message_says_what_its_phase_means() -> None:
     )
 
 
+def test_a_crash_without_a_message_says_the_process_ended_in_an_error() -> None:
+    assert run_ending("error", "crashed", "", None) == (
+        "Error: The agent's process ended in an error",
+        "The agent's process ended in an error",
+    )
+
+
 def test_a_run_that_errs_gives_its_message() -> None:
     assert run_ending("error", "working", "", "agent-1 ran out of time (5 minutes).") == (
         "Error: agent-1 ran out of time (5 minutes).",
@@ -77,6 +84,7 @@ def test_each_phase_ends_its_task_as_its_status() -> None:
         "done": "completed",
         "fallback": "unverified",
         "gave_up": "gave_up",
+        "crashed": "error",
     }
 
 
