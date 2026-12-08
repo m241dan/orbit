@@ -85,7 +85,7 @@ import {
   type Notice,
 } from "../state/link";
 import { viewedName } from "../state/place";
-import type { RunAction } from "../state/running";
+import { listMoreActions, type RunAction } from "../state/running";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { isFiring, listManualTriggers } from "../state/triggers";
 import { type AgentsActions, AgentsPane } from "../ui/AgentsPane";
@@ -514,8 +514,10 @@ function TopBarBox({
     running: findViewedRunning(state),
     held: wordHoldPill(state.mergeHolds),
   };
+  const offered = run.offers(state);
   const actions = {
-    offered: run.offers(state),
+    offered,
+    more: listMoreActions(state.mergeHolds, offered),
     onAct: (action: RunAction) => run.act(state, action),
     panelShown: isPanelShown(state),
     onTogglePanel: () => dispatch({ kind: "sidebarToggled" }),

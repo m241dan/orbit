@@ -1,5 +1,6 @@
 /** When each run action applies, as the TUI's `ctrl+r`, `ctrl+s`, `ctrl+x`, `alt+n` and `ctrl+f`. */
 
+import type { MergeHold } from "../protocol";
 import { type AppState, isPageOpen } from "./app";
 
 /** The lane the task run works in, which `ctrl+s` stops. */
@@ -12,6 +13,15 @@ const RUN_ACTIONS: readonly RunAction[] = ["run", "stopRun", "stopTurn", "reset"
 
 const NO_ACTIONS: ReadonlySet<RunAction> = new Set();
 
+/** The actions the top bar's `⋯` menu may hold, in order; Release hold only while merges are held. */
+export const MORE_ACTIONS: readonly RunAction[] = ["stopTurn", "reset", "release"];
+
+/** What the `⋯` menu lists: its `actions`, in order, and whether its button is `enabled`. */
+export interface MoreActions {
+  readonly actions: readonly RunAction[];
+  readonly enabled: boolean;
+}
+
 /**
  * The actions whose keys bind in `state`: none unless the page takes actions; `release` only
  * while merges are held.
@@ -20,7 +30,7 @@ export function findBoundActions(state: AppState): ReadonlySet<RunAction> {
   if (!isPageOpen(state)) {
     return NO_ACTIONS;
   }
-  return new Set(RUN_ACTIONS.filter((action) => action !== "release" || isHeld(state)));
+  return new Set(RUN_ACTIONS.filter((action) => action !== "release" || isHeld(state.mergeHolds)));
 }
 
 /**
@@ -32,9 +42,21 @@ export function findOfferedActions(state: AppState): ReadonlySet<RunAction> {
   return new Set(bound.filter((action) => action !== "run" || !isWorking(state)));
 }
 
-/** Whether merges are held in the session `state` views. */
-function isHeld(state: AppState): boolean {
-  return state.mergeHolds.length > 0;
+/**
+ * What the `⋯` menu lists while merges are held as `holds` says and `offered` acts: Stop turn,
+ * Reset and, only while merges are held, Release hold, the button enabled while any is offered.
+ */
+export function listMoreActions(
+  holds: readonly MergeHold[],
+  offered: ReadonlySet<RunAction>,
+): MoreActions {
+  const actions = MORE_ACTIONS.filter((action) => action !== "release" || isHeld(holds));
+  return { actions, enabled: actions.some((action) => offered.has(action)) };
+}
+
+/** Whether merges are held, as `holds` says. */
+function isHeld(holds: readonly MergeHold[]): boolean {
+  return holds.length > 0;
 }
 
 /** Whether the task run works in `state`, its lane busy. */

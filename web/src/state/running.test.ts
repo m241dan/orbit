@@ -1,11 +1,12 @@
 /** What the app's state holds for running and stopping: merge holds, confirmations, refusals. */
 
+import type { MergeHold } from "../protocol";
 import { confirmReset } from "../view/confirm";
 import { type AppEvent, type AppState, INITIAL_STATE, PICKER_OPENED, reduce } from "./app";
-import { findBoundActions, findOfferedActions, type RunAction } from "./running";
+import { findBoundActions, findOfferedActions, listMoreActions, type RunAction } from "./running";
 import { openTaskEditor } from "./taskEditor";
 
-const HOLD = { set: "stress", commit: "abc", reason: "Stress failed" };
+const HOLD: MergeHold = { set: "stress", commit: "abc", reason: "Stress failed" };
 
 /** The event of `payload` coming, of s1 on w1. */
 function received(payload: object, session: string | null = "s1"): AppEvent {
@@ -111,3 +112,20 @@ test.each<[string, AppState, RunAction[], RunAction[]]>([
   expect([...findBoundActions(state)]).toEqual(bound);
   expect([...findOfferedActions(state)]).toEqual(offered);
 });
+
+test.each<[string, MergeHold[], RunAction[], RunAction[], boolean]>([
+  ["no holds, nothing offered", [], [], ["stopTurn", "reset"], false],
+  ["no holds, reset offered", [], ["reset"], ["stopTurn", "reset"], true],
+  ["no holds, only release offered", [], ["release"], ["stopTurn", "reset"], false],
+  ["holds, nothing offered", [HOLD], [], ["stopTurn", "reset", "release"], false],
+  ["holds, only run offered", [HOLD], ["run"], ["stopTurn", "reset", "release"], false],
+  ["holds, only release offered", [HOLD], ["release"], ["stopTurn", "reset", "release"], true],
+])(
+  "with %s, the ⋯ menu lists and enables as the TUI's keys",
+  (_, holds, offered, actions, enabled) => {
+    expect(listMoreActions(holds, new Set(offered))).toEqual({
+      actions,
+      enabled,
+    });
+  },
+);

@@ -65,9 +65,6 @@ export const ACTION_KEYS: readonly ActionKey[] = (
   ["run", "release", "stopRun", "stopTurn", "reset"] as const
 ).map((action) => KEY_OF[action]);
 
-/** The actions the top bar's `⋯` menu holds, in order; Release hold only while merges are held. */
-export const MORE_ACTIONS: readonly RunAction[] = ["stopTurn", "reset", "release"];
-
 /** The key of `action`, as `ACTION_KEYS` lists it. */
 export function findActionKey(action: RunAction): ActionKey {
   return KEY_OF[action];

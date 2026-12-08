@@ -9,13 +9,13 @@ import {
   toWorkspace,
 } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { findOfferedActions } from "../state/running";
+import { findOfferedActions, MORE_ACTIONS } from "../state/running";
 import { NO_TAB_VIEW } from "../state/tabs";
 import { openTaskEditor } from "../state/taskEditor";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { confirmRelease, confirmReset } from "../view/confirm";
 import type { Command, Sending } from "./desk";
-import { ACTION_KEYS, findActionKey, MORE_ACTIONS, RunControl } from "./run-keys";
+import { ACTION_KEYS, findActionKey, RunControl } from "./run-keys";
 
 /** A command the controller sent, and what awaits its outcome. */
 type Sent = [Command, Sending | undefined];

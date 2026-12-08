@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { findActionKey, MORE_ACTIONS } from "../control/run-keys";
-import type { RunAction } from "../state/running";
+import { findActionKey } from "../control/run-keys";
+import type { MoreActions, RunAction } from "../state/running";
 import { Dropdown, type DropdownItem } from "./Dropdown";
 import { Kbd, wordKeyedTitle } from "./Kbd";
 import { Icon } from "./NavLists";
@@ -10,6 +10,9 @@ export const ACTIONS_LABEL = "Actions";
 
 /** The label of the `⋯` button and of the menu it opens. */
 export const MORE_LABEL = "More actions";
+
+/** The tooltip of the `⋯` button, naming what its menu may hold. */
+export const MORE_TITLE = "More: stop turn, reset, release hold";
 
 /** The label of the button hiding the right panel, or showing it again, as `ctrl+b` does. */
 export const TOGGLE_PANEL_LABEL = "Toggle panel";
@@ -31,11 +34,12 @@ export interface TopBarStatus {
 }
 
 /**
- * What the top bar's buttons do: the run actions `offered`, taken through `onAct`, and the right
- * panel, `shown` or not, toggled through `onTogglePanel`.
+ * What the top bar's buttons do: the run actions `offered`, taken through `onAct`, those the `⋯`
+ * menu lists in `more`, and the right panel, `shown` or not, toggled through `onTogglePanel`.
  */
 export interface TopBarActions {
   readonly offered: ReadonlySet<RunAction>;
+  readonly more: MoreActions;
   readonly onAct: (action: RunAction) => void;
   readonly panelShown: boolean;
   readonly onTogglePanel: () => void;
@@ -83,7 +87,7 @@ export function TopBar({
           <Kbd name={stopRun.key} />
         </button>
         {triggers}
-        <MoreMenu held={status.held !== null} actions={actions} />
+        <MoreMenu actions={actions} />
         <button
           type="button"
           className="btn btn-ghost"
@@ -101,34 +105,32 @@ export function TopBar({
 }
 
 /**
- * The `⋯` menu of Stop turn, Reset and, while merges are `held`, Release hold, each enabled while
- * `actions` offers it, the button while any is.
+ * The `⋯` menu of the actions `actions.more` lists, each enabled while `actions` offers it, the
+ * button as `actions.more` says.
  */
-function MoreMenu({ held, actions }: { readonly held: boolean; readonly actions: TopBarActions }) {
-  const items = MORE_ACTIONS.filter((action) => held || action !== "release").map(
-    (action): DropdownItem => {
-      const { label, key, description } = findActionKey(action);
-      return {
-        id: action,
-        label,
-        title: description,
-        key,
-        disabled: !actions.offered.has(action),
-        act: () => actions.onAct(action),
-      };
-    },
-  );
+function MoreMenu({ actions }: { readonly actions: TopBarActions }) {
+  const items = actions.more.actions.map((action): DropdownItem => {
+    const { label, key, description } = findActionKey(action);
+    return {
+      id: action,
+      label,
+      title: description,
+      key,
+      disabled: !actions.offered.has(action),
+      act: () => actions.onAct(action),
+    };
+  });
   return (
     <Dropdown
       name={MORE_LABEL}
       button={{
         content: "⋯",
         className: "btn btn-icon btn-ghost",
-        title: "More: stop turn, reset, release hold",
+        title: MORE_TITLE,
         label: MORE_LABEL,
       }}
       items={items}
-      enabled={items.some((item) => !item.disabled)}
+      enabled={actions.more.enabled}
     />
   );
 }
