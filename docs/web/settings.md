@@ -40,7 +40,11 @@ Each picker is a menu, a dialog named `Model`, `Tool access`, `Effort` or `Depth
 its chip, or at the end of the chips when no chip shows its setting (effort, while it has none),
 opened on the option in force, which takes focus as it opens, even
 when opened while typing in the prompt. `j`/`k` or the arrows move the highlight, `enter` or a
-click picks, and `esc` closes it picking nothing. While one is open, only its keys are bound.
+click picks, and `esc` closes it picking nothing. A click outside the menu, such as in the
+prompt's text box, or focus moving out of it closes it too, picking nothing, and so does showing
+another tab, by the strip, `tab`, `alt+t` or a click on the recipient chip, since a picker picks for the
+role it opened on (`showTabs` in `web/src/state/app.ts`). While one is open, only its keys are
+bound.
 
 | Key | Picker | Offers | Sends |
 |---|---|---|---|

@@ -851,6 +851,7 @@ function findOpenMenu(state: AppState, settings: SettingsControl): OpenMenu | nu
         highlighted={shown.highlighted}
         onPick={(index) => settings.pick(state, index)}
         onHighlight={settings.highlight}
+        onClose={settings.close}
       />
     ),
   };

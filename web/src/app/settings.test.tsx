@@ -347,3 +347,57 @@ test("a refused UpdateSettings shows in the conversation", () => {
 
   expect(screen.getByText("No.")).toBeTruthy();
 });
+
+test("clicking the recipient chip closes the open picker, picking nothing for the planner", () => {
+  const socket = viewing();
+  ctrl("o");
+
+  fireEvent.click(document.querySelector(".chip.recipient") as HTMLElement);
+  press("Enter");
+
+  expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull();
+  expect(sent(socket, "update_settings")).toEqual([]);
+});
+
+test("showing another tab closes the open picker, picking nothing for the planner", () => {
+  const socket = viewing();
+  ctrl("o");
+
+  showTab("architect");
+  press("Enter");
+
+  expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull();
+  expect(sent(socket, "update_settings")).toEqual([]);
+});
+
+test("a click outside the open picker, in the text box, closes it", () => {
+  viewing();
+  ctrl("o");
+
+  fireEvent.pointerDown(screen.getByRole("textbox"));
+
+  expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull();
+});
+
+test("a click inside the open picker leaves it open", () => {
+  viewing();
+  ctrl("o");
+
+  fireEvent.pointerDown(within(picker("Model")).getByRole("heading"));
+
+  expect(picker("Model")).toBeTruthy();
+});
+
+test("focus leaving the open picker closes it, and moving within it doesn't", () => {
+  viewing();
+  ctrl("o");
+  const [first, second] = within(picker("Model")).getAllByRole("button");
+
+  fireEvent.blur(first as HTMLElement, { relatedTarget: second });
+  expect(picker("Model")).toBeTruthy();
+  fireEvent.blur(second as HTMLElement, { relatedTarget: null });
+  expect(picker("Model")).toBeTruthy();
+
+  fireEvent.blur(second as HTMLElement, { relatedTarget: screen.getByRole("textbox") });
+  expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull();
+});

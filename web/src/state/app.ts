@@ -1571,10 +1571,11 @@ function keepEndedGroupsShown(state: AppState, before: Conversation): AppState {
 
 /**
  * `state` with `tabs` showing, the conversation left, each tab holding its mark, and the detail
- * pane closed.
+ * pane and any settings picker closed, since a picker picks for the role it opened on.
  */
 function showTabs(state: AppState, tabs: TabView): AppState {
-  return { ...closeDetail(state), tabs, browsing: leave(state.browsing) };
+  const browsing = leave(state.browsing);
+  return { ...closeDetail(state), tabs, browsing, settingsPicker: SETTINGS_CLOSED };
 }
 
 /** `state` with agents' thinking hidden or shown again, each mark on the nearest entry shown. */

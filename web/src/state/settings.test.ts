@@ -1,6 +1,8 @@
 /** The settings pickers' state: opening, moving and what a pick sends. */
 
+import { WORKSPACE_ROLES } from "../testing/tabs";
 import { NO_DEPTH } from "../view/settings";
+import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "./app";
 import {
   decideSettingsPick,
   findMenu,
@@ -75,4 +77,35 @@ test("the depth picker sends the depth picked, none for the default", () => {
     type: "set_planner_depth",
     depth: null,
   });
+});
+
+/** The event of `payload`, of s1 on w1, or of none for `null`. */
+function received(payload: object, session: string | null = "s1"): AppEvent {
+  const envelope = { seq: 1, workspace: session && "w1", session, payload };
+  return { kind: "received", envelope, at: 0 } as AppEvent;
+}
+
+/** The app viewing s1 on w1, with the planner's settings reported and the Model picker open. */
+function openModelPicker(): AppState {
+  const workspaces = [
+    { id: "w1", label: "mine", sessions: [{ id: "s1" }], agents: WORKSPACE_ROLES },
+  ];
+  const settings = { model_choices: ["opus"], model_ids: {}, settings: { model: "opus" } };
+  return [
+    received({ type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null),
+    { kind: "attachSent", attach: { type: "attach", workspace: "w1", session: "s1" } },
+    received({ type: "snapshot", session: { id: "s1", name: "today" }, ...settings }),
+    { kind: "settingsOpened", picker: "model" },
+  ].reduce<AppState>((state, event) => reduce(state, event as AppEvent), INITIAL_STATE);
+}
+
+test.each<AppEvent>([
+  { kind: "tabShown", key: "architect" },
+  { kind: "tabCycled", by: 1 },
+  { kind: "conversationsCycled" },
+])("$kind closes the settings picker, which picks for the role it opened on", (event) => {
+  const picking = openModelPicker();
+
+  expect(picking.settingsPicker.kind).toBe("open");
+  expect(reduce(picking, event).settingsPicker).toEqual(SETTINGS_CLOSED);
 });
