@@ -31,6 +31,7 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.resetModules();
 });
@@ -94,6 +95,23 @@ test("a /config.json that can't be read is shown", async () => {
     ),
   );
   expect(StandInWebSocket.urls).toEqual([]);
+});
+
+test("the page waiting for /config.json shows the stored theme", async () => {
+  document.body.innerHTML = '<div id="root"></div>';
+  delete document.documentElement.dataset.theme;
+  localStorage.setItem("orbit.theme", "dark");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  );
+
+  await act(async () => {
+    await import("./main");
+  });
+
+  expect(document.querySelector("#root p")?.textContent).toBe("Connecting…");
+  expect(document.documentElement.dataset.theme).toBe("dark");
 });
 
 test("mounting the entry without #root fails saying so", async () => {

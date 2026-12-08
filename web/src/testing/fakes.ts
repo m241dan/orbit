@@ -169,11 +169,15 @@ export class FakeMedia implements Media {
     }
   }
 
+  matches(query: string): boolean {
+    return this.matching.get(query) ?? false;
+  }
+
   watch(query: string, heard: (matches: boolean) => void): () => void {
     const watchers = this.watchers.get(query) ?? new Set();
     this.watchers.set(query, watchers);
     watchers.add(heard);
-    heard(this.matching.get(query) ?? false);
+    heard(this.matches(query));
     return () => watchers.delete(heard);
   }
 

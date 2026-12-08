@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's shell](web/shell.md): the page shows the dark theme from its first frame for a dark system or a stored `dark` choice, where it flashed light on each load and reconnect: `main.tsx` sets `data-theme` from `findStartingTheme` (`web/src/app/theme.ts`) before rendering `Connecting…`, and `useTheme` seeds the system's theme from the `Media` port's new synchronous `matches` (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 2 and 35).
+
 - [The web app's shell](web/shell.md): the narrow-window rule is the reducer's idempotent `windowNarrowed` event, which hides a shown sidebar as `ctrl+b` does and leaves a hidden one alone, where `useNarrowPanel` sent `sidebarToggled` behind a hand-synced ref; and it applies again on reconnect, as a reload does, where a narrow window's Reconnect left the sidebar shown as a drawer with no scrim (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 37).
 
 - [The web app's shell](web/shell.md): the nav lists the workspace switcher, `New session` and searching, the open workspace's sessions, the workspaces and the batches under the brand (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 7, 8 and 38). Each row does what the same row of a picker does, through new methods of `SessionPicking` and `WorkspacePicking` (see [the pickers](web/pickers.md#in-the-nav) and [Batches](web/batches.md#in-the-nav)); a session pick the nav sends that's refused says why under its Sessions heading. `web/e2e/sidebar.spec.ts` picks a session and a workspace from the nav by clicks.

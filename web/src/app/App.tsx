@@ -1427,7 +1427,7 @@ function useLostTimer(since: number | null, clock: Clock, dispatch: Dispatch): v
  */
 function useTheme(preferences: Preferences, media: Media): readonly [ThemeChoice, () => void] {
   const [choice, setChoice] = useState(() => readThemeChoice(preferences.read(THEME_KEY)));
-  const [systemDark, setSystemDark] = useState(false);
+  const [systemDark, setSystemDark] = useState(() => media.matches(SYSTEM_DARK_QUERY));
   const following = choice === "system";
   useEffect(
     () => (following ? media.watch(SYSTEM_DARK_QUERY, setSystemDark) : undefined),

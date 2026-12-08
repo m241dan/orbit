@@ -130,6 +130,24 @@ test("with the system's theme chosen, the page follows the system's changing", (
   expect(readShownTheme()).toBe("light");
 });
 
+test("with no choice stored on a dark system, the first theme shown is dark, never light", () => {
+  delete document.documentElement.dataset.theme;
+  const observer = new MutationObserver(() => {});
+  observer.observe(document.documentElement, {
+    attributeFilter: ["data-theme"],
+    attributeOldValue: true,
+  });
+
+  openApp(new FakePreferences(), new FakeMedia({ [DARK]: true }));
+  const records = observer.takeRecords();
+  observer.disconnect();
+  // Each record keeps the value before its write, so the next record's says what it wrote.
+  const shown = [...records.slice(1).map((record) => record.oldValue), readShownTheme()];
+
+  expect(shown[0]).toBe("dark");
+  expect(shown).not.toContain("light");
+});
+
 test("a light choice ignores the system's theme", () => {
   const media = new FakeMedia({ [DARK]: true });
   openApp(new FakePreferences({ "orbit.theme": "light" }), media);

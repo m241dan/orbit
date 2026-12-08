@@ -14,6 +14,7 @@ covers:
   - web/src/app/nav.ts
   - web/src/view/nav.ts
   - web/src/view/theme.ts
+  - web/src/app/theme.ts
   - web/src/link/preferences.ts
   - web/src/link/media.ts
   - web/src/state/link.ts
@@ -90,7 +91,10 @@ The page has a light and a dark theme, drawn from one set of semantic variables 
 storage under `orbit.theme` (`readThemeChoice` in `web/src/view/theme.ts`, anything but `light`
 or `dark` reading as `system`), keeps each new choice there, and shows the theme `pickTheme`
 picks, following the system's `prefers-color-scheme`, as it changes, while the choice is
-`system`. Storage the browser refuses, as a private window may, reads as empty and drops the
+`system`. The first frame already shows that theme: `web/src/main.tsx` sets `data-theme` from
+`findStartingTheme` (`web/src/app/theme.ts`) before it renders the `Connecting…` page, and the app
+reads the system's theme at once, through the `Media` port's `matches`, before it watches it, so a
+dark system or a stored `dark` never flashes light. Storage the browser refuses, as a private window may, reads as empty and drops the
 write, so the choice holds for the visit. The fonts are those `orbit.css` names, Inter and
 JetBrains Mono where installed, else the system's; the app bundles no font files.
 
@@ -120,7 +124,7 @@ is restyled. `App` imports them in that order.
 `data-nav`), the menu button and the scrim beside the open drawer; `LonePage` the page alone.
 The theme is kept through the `Preferences` port (`web/src/link/preferences.ts`, with
 `browserPreferences` over `localStorage`), and the system's theme and the window's width are
-watched through the `Media` port (`web/src/link/media.ts`, with `browserMedia` over
+read and watched through the `Media` port (`web/src/link/media.ts`, with `browserMedia` over
 `matchMedia`, which matches nothing where the page has none); `App` takes both as optional props,
 as it does the clipboard, and tests pass the fakes in `web/src/testing/fakes.ts`.
 `web/e2e/layout.spec.ts` measures the columns at 1440×900 in both themes and the drawers at

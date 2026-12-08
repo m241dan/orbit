@@ -43,3 +43,17 @@ test("a page without matchMedia matches nothing and hears nothing", () => {
 
   expect(heard).toEqual([]);
 });
+
+test("a query read now matches as matchMedia's list does", () => {
+  vi.stubGlobal("matchMedia", makeMatchMedia(true).matchMedia);
+  expect(browserMedia.matches("(prefers-color-scheme: dark)")).toBe(true);
+
+  vi.stubGlobal("matchMedia", makeMatchMedia(false).matchMedia);
+  expect(browserMedia.matches("(prefers-color-scheme: dark)")).toBe(false);
+});
+
+test("a query read now on a page without matchMedia doesn't match", () => {
+  vi.stubGlobal("matchMedia", undefined);
+
+  expect(browserMedia.matches("(prefers-color-scheme: dark)")).toBe(false);
+});
