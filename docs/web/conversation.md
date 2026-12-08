@@ -123,8 +123,9 @@ still running when its turn ends, or its agent exits, shows `no result`. The wor
 `readCallResult` in `web/src/view/toolCalls.ts`; the TUI's glyph line, `toolResultSummary`, is
 the same result with its marks.
 
-An agent's request to orbit is a `.request` line in its group: the agent's avatar, `agent-3 asked
-orbit`, the tool as `.orbit-tool` (`complete_task`), then `waiting…` behind a running
+An agent's request to orbit is a `.request` line in its group, worded by `readRequestLine` in
+`timeline.ts`: the agent's avatar, `agent-3 asked orbit`, its asker named as headings name its
+speaker, so the planner's requests read `Planner asked orbit`, the tool as `.orbit-tool` (`complete_task`), then `waiting…` behind a running
 `StatusIcon` while the agent waits, and then the first line of orbit's reply, clipped to 60
 characters, in the error colour if it failed; one still waiting when its agent exits shows
 `no reply` (`readRequestReply`). A reply to no request shown gets an entry of its own

@@ -1,12 +1,11 @@
 import { memo } from "react";
 import type { Entry } from "../state/conversation";
 import type { Collapse } from "../view/browsing";
-import { findHeadingRole } from "../view/timeline";
+import { findHeadingRole, readRequestLine } from "../view/timeline";
 import {
   type CallResult,
   describeCallArgument,
   readCallResult,
-  readRequestReply,
   type ToolCall,
 } from "../view/toolCalls";
 import type { ToolGroup } from "../view/toolGroups";
@@ -113,11 +112,12 @@ const CallRow = memo(function CallRow({ entry, call, marked, role }: RowProps) {
 });
 
 /**
- * A request to orbit as its line: its agent's avatar, `<agent> asked orbit`, the tool, then
- * `waiting…` behind a running icon, or orbit's reply's first line.
+ * A request to orbit as its line, as `readRequestLine` words it: its agent's avatar, who asked
+ * orbit, the tool, then `waiting…` behind a running icon, or orbit's reply's first line.
  */
 function RequestRow({ entry, call, marked, role }: RowProps) {
-  const reply = readRequestReply(call);
+  const line = readRequestLine(entry, call);
+  const reply = line.reply;
   return (
     <div
       role="option"
@@ -127,7 +127,7 @@ function RequestRow({ entry, call, marked, role }: RowProps) {
       tabIndex={-1}
     >
       <Avatar role={role} />
-      {entry.speaker ?? entry.agent} asked orbit <span className="orbit-tool">{call.name}</span>{" "}
+      {line.words} <span className="orbit-tool">{line.tool}</span>{" "}
       {reply.tone === "running" ? <StatusIcon status="running" /> : null}
       <span className={reply.tone === "err" ? "reply err" : "reply"}>{reply.words}</span>
     </div>

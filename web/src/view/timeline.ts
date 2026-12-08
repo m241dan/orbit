@@ -8,6 +8,7 @@
 import type { TaskState } from "../protocol";
 import type { ShownStatus } from "./status";
 import { findRole, findStatus } from "./tasks";
+import { type RequestReply, readRequestReply, type ToolCall } from "./toolCalls";
 import {
   type EntryAction,
   type EntryKind,
@@ -89,6 +90,31 @@ export function nameHeadings(entries: readonly Voiced[]): (string | null)[] {
     const voice = voices[index] ?? null;
     return entry.kind !== "assistant" || voice === voices[index - 1] ? null : voice;
   });
+}
+
+/**
+ * A request to orbit as its line words it: who `asker` is, its `words`, `<asker> asked orbit`,
+ * the `tool` it asks, and how orbit's `reply` stands.
+ */
+export interface RequestLine {
+  readonly asker: string;
+  readonly words: string;
+  readonly tool: string;
+  readonly reply: RequestReply;
+}
+
+/**
+ * The line of `entry`'s request `call` to orbit, its asker named as headings name its speaker:
+ * its speaker, else the planner, as `Planner`.
+ */
+export function readRequestLine(entry: Voiced, call: ToolCall): RequestLine {
+  const asker = findVoice(entry) ?? PLANNER_NAME;
+  return {
+    asker,
+    words: `${asker} asked orbit`,
+    tool: call.name,
+    reply: readRequestReply(call),
+  };
 }
 
 /**

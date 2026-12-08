@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's conversation](web/conversation.md#tool-calls-and-requests-to-orbit): a request to orbit's line takes its asker, words, tool and reply from the new `readRequestLine` in `web/src/view/timeline.ts`, which names the asker as headings name the speaker (`findVoice`), so the planner's requests read `Planner asked orbit` where they showed its agent id, or nothing with no agent; `RequestRow` in `web/src/ui/ToolGroupView.tsx` only lays the line out (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - [The web app's conversation](web/conversation.md#how-entries-look): a notice's status icon, tone and words, a rule's tokens and a task header's title are fields of the entry, its `parts` (`EntryParts` in `web/src/view/transcript.ts`), given by the functions making entries in `transcript.ts`, `progress.ts` and `rules.ts` beside its text, where `web/src/view/timeline.ts` matched the emoji the text led with (`GLYPHS`), split rules on ` · ` and stripped `Task N: ` off headers; entry makers return `Shown` as `{ text, kind, parts }`. Nothing shows differently, and copying an entry still gives its text (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - [The web app's task list](web/task-list.md): the role a task takes when it names none, `coder`, is written once, as `DEFAULT_ROLE` beside the now exported `findRole` in `web/src/view/tasks.ts`; the task card (`web/src/view/timeline.ts`), the tab a task's entries go under (`taskTabKey` in `web/src/view/tabs.ts`) and the task editor (`web/src/view/taskEditor.ts`, which re-exports it) use it where each wrote its own; nothing shows or routes differently (plan [Web redesign](plans/00064-feature-web-redesign.md)).

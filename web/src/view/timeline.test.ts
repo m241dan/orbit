@@ -8,10 +8,12 @@ import {
   findLook,
   nameHeadings,
   readNotice,
+  readRequestLine,
   readRule,
   readTaskCard,
   type Voiced,
 } from "./timeline";
+import type { ToolCall } from "./toolCalls";
 import type { EntryParts } from "./transcript";
 
 test.each([
@@ -171,4 +173,33 @@ test("a header's task is found among the tasks, and nothing for other entries", 
   expect(findHeadedTask({ task: "8" }, [STATE])).toBe(STATE);
   expect(findHeadedTask({ task: "9" }, [STATE])).toBeNull();
   expect(findHeadedTask({ task: null }, [STATE])).toBeNull();
+});
+
+/** A request to orbit's `get_task`, still waiting for orbit's reply. */
+const ASKING: ToolCall = {
+  callId: "q1",
+  name: "get_task",
+  summary: "get_task",
+  args: {},
+  status: "running",
+  output: "",
+  kind: "request",
+};
+
+test.each([
+  ["agent-3", "agent-3", "agent-3 asked orbit"],
+  [null, "agent-1", "Planner asked orbit"],
+  [null, null, "Planner asked orbit"],
+])("a request by speaker %s, of agent %s, is worded %j", (speaker, agent, words) => {
+  expect(readRequestLine({ kind: "request", speaker, agent }, ASKING).words).toBe(words);
+});
+
+test("a request's line names its asker, its tool and how orbit's reply stands", () => {
+  const entry = { kind: "request", speaker: "agent-3", agent: "agent-3" } as const;
+  expect(readRequestLine(entry, { ...ASKING, status: "failed", output: "No\nmore" })).toEqual({
+    asker: "agent-3",
+    words: "agent-3 asked orbit",
+    tool: "get_task",
+    reply: { tone: "err", words: "No" },
+  });
 });

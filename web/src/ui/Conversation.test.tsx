@@ -831,11 +831,11 @@ test("a group left collapsed shows no lines, and the call marked in an expanded 
   ]);
 });
 
-test("the planner's request to orbit names its agent, as no speaker does", () => {
+test("the planner's request to orbit names the planner, as its heading does", () => {
   const request = callEntry(4, "get_task", "no_result", { agent: "a-1", speaker: null }, "request");
   const browsing = { ...NO_BROWSING, collapses: new Map([[4, "expanded" as const]]) };
 
   render(<Conversation name="today" entries={[request]} browsing={browsing} />);
 
-  expect(screen.getByRole("option").textContent).toBe("a-1 asked orbit get_task no reply");
+  expect(screen.getByRole("option").textContent).toBe("Planner asked orbit get_task no reply");
 });
