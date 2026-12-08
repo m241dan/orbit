@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's code
-description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests and full-stack test, its benchmarks, and building it for orbit web.
+description: The web app's toolchain in web/, where its code types live, its generated protocol types, its scripts and checks, its Playwright browser tests, full-stack test and screen captures, its benchmarks, and building it for orbit web.
 covers:
   - web/**/*.ts
   - web/**/*.tsx
@@ -10,6 +10,7 @@ covers:
   - web/package.json
   - web/playwright.config.ts
   - web/playwright.stack.config.ts
+  - web/playwright.screens.config.ts
   - tools/setup-worktree.sh
 ---
 
@@ -353,6 +354,21 @@ It needs uv and orbit's Python environment (`uv sync`), as well as Chromium's sy
 Orbit runs it as the step `Web full-stack test (Playwright)` in the named set `stack`: the `stack` trigger runs it every 10 landings, and you can fire it by hand
 (`Full-stack test`). Its failure doesn't hold merges; the `stack-report` trigger asks the
 `tests-reviewer` to report what in the stack broke as findings.
+
+## Screen captures
+
+`npm --prefix web run screens` renders the redesigned screens beside the mockups in
+`design/web-redesign/`, for comparing by eye. `web/playwright.screens.config.ts` builds and serves
+the app as the browser journeys do and runs `web/e2e-screens/screens.spec.ts` in headless Chromium
+at 1440×900, on one worker with no retries. Each test serves, through
+[the scripted control plane](#the-scripted-control-plane), the mockups' moment
+(`e2e-screens/support/scene.ts`: the workspace `auth-service`, its session `auth rework` mid-run,
+and the batch `bug-sweep` at 37/100), sets the theme by the stored `orbit.theme` choice, opens its
+screen by the keys a user presses, and saves it to `design/web-redesign/screenshots/actual/` under
+its target's name: `01-session-light.png`, `02-session-dark.png`, `03-inspector-dark.png`,
+`04-task-editor-light.png`, `05-shortcuts-dark.png` and `06-batch-light.png`. A capture fails only
+when its scene can't be reached, never on looks; pieces the client doesn't draw yet are simply
+absent. It is no task check, and Vitest leaves `e2e-screens/` out.
 
 ## Benchmarks
 

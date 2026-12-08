@@ -201,6 +201,11 @@ workflow in 2D and 3D. Every command, refusal and key the web client has today k
 46. The layout is pinned by a Playwright journey, `web/e2e/layout.spec.ts`, measuring the columns
     at 1440×900 and the drawers below 1100px and 760px, in both themes; no pixel-diff screenshots
     (over screenshot tests: fonts differ from machine to machine).
+47. A screen capture, `npm --prefix web run screens`, renders the client at 1440×900 against the
+    scripted control plane with the mockups' sample data, saving each screen to
+    `design/web-redesign/screenshots/actual/` under its target's name, so the planner compares
+    each pair by eye after each phase and plans fixes for the differences (over pixel diffs: fonts
+    and invented data differ, so they'd fail on noise).
 
 ## How it will be built
 
@@ -230,6 +235,7 @@ workflow in 2D and 3D. Every command, refusal and key the web client has today k
     pickers, and the toasts.
 12. Restyle the pickers as quick switchers, and the batch view and reports as centre pages.
 13. Add the `?` shortcut sheet, remove the footer, and delete `theme.css`.
+14. Capture the redesigned screens beside the mockups for review (`npm --prefix web run screens`).
 
 ### Phase 2: the Work, Reviews and Checks tabs (no protocol change)
 
@@ -249,7 +255,8 @@ their SVG renderers, filters and shared selection, and the Flow concept.
 ### Phase 5: Flow in 3D
 
 Three.js, lazy-loaded, drawing the same three view models, with the WebGL and reduced-motion
-fallbacks.
+fallbacks. Last, every screen and Flow tab is captured and compared with its target, and
+differences become fix tasks before the record is set done.
 
 ## Out of scope
 

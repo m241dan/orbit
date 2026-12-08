@@ -24,9 +24,11 @@
     "scripts",
     "e2e",
     "e2e-stack",
+    "e2e-screens",
     "bench",
     "vite.config.ts",
     "playwright.config.ts",
-    "playwright.stack.config.ts"
+    "playwright.stack.config.ts",
+    "playwright.screens.config.ts"
   ]
 }
