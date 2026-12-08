@@ -113,11 +113,20 @@ function openCall(row: AgentRow, requestId: string, tool: string): AgentRow {
  */
 export function describeAgentWork(row: AgentRow): string {
   const doing = row.openCalls[0] === undefined ? "working" : `waiting on ${row.openCalls[0].tool}`;
-  return [row.role, taskWords(row.taskId), doing].join(" · ");
+  return [row.role, wordTask(row.taskId), doing].join(" · ");
+}
+
+/**
+ * How the agent `agentId` among `rows` names its task, as its row does; `null` when it isn't
+ * among them, as once it's exited.
+ */
+export function findAgentTask(rows: readonly AgentRow[], agentId: string | null): string | null {
+  const row = rows.find((each) => each.agentId === agentId);
+  return row === undefined ? null : wordTask(row.taskId);
 }
 
 /** How a row names the task `taskId`: the base commit, planning, or the task by its id. */
-function taskWords(taskId: string): string {
+function wordTask(taskId: string): string {
   if (taskId === STARTUP_TASK) {
     return "base commit";
   }

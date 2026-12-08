@@ -1,41 +1,45 @@
-/** The detail pane's scroller, which moves its body a line at a time. */
+/** The inspector's scroller, which moves its body a line at a time, and how it draws its text. */
 
 import { render } from "@testing-library/react";
 import type { PaneScroller } from "../control/scroller";
 import type { Row } from "../view/detail";
-import { DetailPane } from "./DetailPane";
+import { Inspector } from "./Inspector";
 
-/** The pane rendered with `rows`, and every scroller it hands back, in order. */
+/** The inspector rendered with `rows`, and every scroller it hands back, in order. */
 function rendered(rows: readonly Row[] = []): {
   pane: ReturnType<typeof render>;
   scrollers: (PaneScroller | null)[];
 } {
   const scrollers: (PaneScroller | null)[] = [];
+  const shown = {
+    label: "Detail",
+    head: { tool: null, title: "Detail" },
+    maker: "",
+    role: null,
+    diff: null,
+    rows,
+    note: null,
+  };
+  const actions = {
+    onPane: (scroller: PaneScroller | null) => scrollers.push(scroller),
+    onSelect: () => {},
+    onCopy: () => {},
+    onClose: () => {},
+  };
   const pane = render(
-    <DetailPane
-      title="Detail"
-      note={null}
-      rows={rows}
-      fit="below"
-      shows={null}
-      selected={false}
-      active={false}
-      onPane={(scroller) => scrollers.push(scroller)}
-      onSelect={() => {}}
-      onClose={() => {}}
-    />,
+    <Inspector shown={shown} shows={null} selected={false} active={false} actions={actions} />,
   );
   return { pane, scrollers };
 }
 
-/** The pane's body and the scroller it hands back. */
+/** The inspector's body and the scroller it hands back. */
 function shown(): { body: HTMLElement; scroller: PaneScroller } {
   const { pane, scrollers } = rendered();
   const scroller = scrollers.at(-1);
   if (scroller === undefined || scroller === null) {
-    throw new Error("The pane handed back no scroller.");
+    throw new Error("The inspector handed back no scroller.");
   }
-  return { body: pane.container.querySelector(".detail-body") as HTMLElement, scroller };
+  return { body: pane.container.querySelector(".inspector-body") as HTMLElement, scroller };
 }
 
 test("the scroller moves the body by its line height", () => {
@@ -57,12 +61,19 @@ test("the scroller moves the body 16px a line when its line height is unknown", 
   expect(body.scrollTop).toBe(16);
 });
 
-test("the pane lets its scroller go when it's removed", () => {
+test("the inspector lets its scroller go when it's removed", () => {
   const { pane, scrollers } = rendered();
 
   pane.unmount();
 
   expect(scrollers.at(-1)).toBeNull();
+});
+
+test("without a call the head has no tool tag", () => {
+  const { pane } = rendered();
+
+  expect(pane.container.querySelector(".role-tag")).toBeNull();
+  expect(pane.container.querySelector(".inspector-title")?.textContent).toBe("Detail");
 });
 
 test("a piece in a terminal's ink is drawn in its colours and attributes", () => {

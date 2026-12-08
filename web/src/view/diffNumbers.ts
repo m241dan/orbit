@@ -1,7 +1,7 @@
 /**
  * Best-effort line numbers for the diff of an edit, ported from `orbit.tui.view.diff_numbers`:
  * found in the snippet of the edited file that its result shows, never a number that may be
- * wrong.
+ * wrong. Unlike the TUI's, a removed line is numbered too, by its place in the old file.
  */
 
 import { EDIT_SEPARATOR } from "./diffs";
@@ -22,8 +22,9 @@ export function editedSnippet(output: string): [number, string][] {
 }
 
 /**
- * The new file's line number of each of `lines`, the diff a call to the tool `name` made, as its
- * `output` shows them; `null` for removed lines and those it can't be sure of.
+ * The line number of each of `lines`, the diff a call to the tool `name` made, as its `output`
+ * shows them: a removed line's in the old file, the others' in the new; `null` for the lines
+ * between edits and those it can't be sure of.
  */
 export function diffNumbers(
   name: string,
@@ -85,36 +86,22 @@ function fits(line: string, offset: number, fresh: readonly string[]): boolean {
   return line === part;
 }
 
-/** The numbers of `lines`, counting the unremoved ones from `start`; all `null` without it. */
+/**
+ * The numbers of `lines`, counting from `start`: the removed ones among the old file's lines, the
+ * rest among the new file's; all `null` without it.
+ */
 function numbered(lines: readonly string[], start: number | null): (number | null)[] {
   if (start === null) {
     return lines.map(() => null);
   }
-  // How many lines are unremoved up to each, counted as one running total.
-  const unremoved = lines.reduce<number[]>((counts, line) => {
-    counts.push((counts.at(-1) ?? 0) + (line.startsWith("-") ? 0 : 1));
-    return counts;
+  // How many lines each file has up to each line, counted as one running total: [old, new].
+  const counts = lines.reduce<[number, number][]>((totals, line) => {
+    const [old, fresh] = totals.at(-1) ?? [0, 0];
+    totals.push([old + (line.startsWith("+") ? 0 : 1), fresh + (line.startsWith("-") ? 0 : 1)]);
+    return totals;
   }, []);
-  return lines.map((line, index) =>
-    line.startsWith("-") ? null : start + (unremoved[index] as number) - 1,
-  );
-}
-
-/**
- * `lines` after a column of their `numbers`, right-aligned, and the column's width with its
- * space; `lines` as they are, width 0, when none has a number.
- */
-export function numberedDiff(
-  lines: readonly string[],
-  numbers: readonly (number | null)[],
-): [string[], number] {
-  const labels = numbers.map((number) => (number === null ? "" : String(number)));
-  const width = Math.max(0, ...labels.map((label) => label.length));
-  if (width === 0) {
-    return [[...lines], 0];
-  }
-  return [
-    lines.map((line, index) => `${(labels[index] as string).padStart(width)} ${line}`),
-    width + 1,
-  ];
+  return lines.map((line, index) => {
+    const [old, fresh] = counts[index] as [number, number];
+    return start + (line.startsWith("-") ? old : fresh) - 1;
+  });
 }

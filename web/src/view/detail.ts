@@ -6,8 +6,8 @@
  */
 
 import { type Ink, parseAnsi, stripEscapes } from "./ansi";
-import { diffNumbers, NUMBERED_LINE, numberedDiff } from "./diffNumbers";
-import { type Arguments, type FileDiff, fileDiff } from "./diffs";
+import { diffNumbers, NUMBERED_LINE } from "./diffNumbers";
+import { type Arguments, type Change, EDIT_SEPARATOR, fileDiff } from "./diffs";
 import {
   findLanguage,
   highlightCode,
@@ -23,28 +23,13 @@ import { countNoun } from "./workspaces";
 export const DETAIL_LINE_LIMIT = 200;
 
 export const DETAIL_TITLE = "Detail";
-export const COPY_HINT = "y copy";
 export const COPY_ALL_HINT = "y copies all";
 export const NO_DETAILS = "No details for this entry";
 export const WAITING = "waiting for output…";
 export const EMPTY_DIFF = "no lines changed";
 
-/** The fewest lines the conversation's area may hold before the open pane covers all of it. */
-export const DETAIL_COVER_BELOW = 20;
-
-/**
- * Where the open pane sits in the conversation's area: below the entries, or covering them while
- * the area is too short for both.
- */
-export type PaneFit = "below" | "covering";
-
-/** Where the open pane sits in an area `height` high, holding lines `lineHeight` high. */
-export function fitDetail(height: number, lineHeight: number): PaneFit {
-  return height / lineHeight < DETAIL_COVER_BELOW ? "covering" : "below";
-}
-
 /** How a piece of the detail pane's text is drawn. */
-export type Tone = "plain" | "header" | "dim" | "error" | "removed" | "added";
+export type Tone = "plain" | "header" | "dim" | "error";
 
 /**
  * A piece of a row's `text`, drawn in its `tone`; in highlighted code, with the highlight.js
@@ -90,9 +75,36 @@ function drawCodeLine(segments: readonly Segment[]): Row {
   return line(...drawSegments(segments));
 }
 
-/** The detail pane's title: `call`'s summary and a hint that `y` copies it, if there's a call. */
+/** The detail pane's title: `call`'s summary, if there's a call. */
 export function detailTitle(call: ToolCall | null): string {
-  return call === null ? DETAIL_TITLE : `${DETAIL_TITLE} · ${call.summary} · ${COPY_HINT}`;
+  return call === null ? DETAIL_TITLE : `${DETAIL_TITLE} · ${call.summary}`;
+}
+
+/** What heads the detail pane: the `tool` called, if there's a call, and the call's `title`. */
+export interface DetailHead {
+  readonly tool: string | null;
+  readonly title: string;
+}
+
+/**
+ * What heads the detail pane for `call`: its tool, and its summary without the tool's name, or
+ * nothing when the summary is the name alone; `Detail` when there's no call.
+ */
+export function readDetailHead(call: ToolCall | null): DetailHead {
+  if (call === null) {
+    return { tool: null, title: DETAIL_TITLE };
+  }
+  const { name, summary } = call;
+  const title = summary.startsWith(`${name} `) ? summary.slice(name.length + 1) : summary;
+  return { tool: name, title: title === name ? "" : title };
+}
+
+/**
+ * Who made the call the detail pane shows: its `agent`, and the `task` it works on, as words,
+ * each if known.
+ */
+export function wordDetailMaker(agent: string | null, task: string | null): string {
+  return [agent, task].filter((each) => each !== null).join(" · ");
 }
 
 /** `value` as JSON indented by two, as Python's `json.dumps(indent=2)` writes it. */
@@ -166,9 +178,12 @@ function inTone(tone: Tone): Render {
  * note while it runs.
  */
 function shown(header: Row[] | null, call: ToolCall, render: Render): Row[] {
-  const output =
-    call.status === "running" ? [line(span(WAITING, "dim"))] : capOutput(call.output, render);
-  return [...(header ?? []), RULE, ...output];
+  return [...(header ?? []), RULE, ...drawOutput(call, render)];
+}
+
+/** `call`'s output capped and drawn by `render`, or a dim note while it runs. */
+function drawOutput(call: ToolCall, render: Render): Row[] {
+  return call.status === "running" ? [line(span(WAITING, "dim"))] : capOutput(call.output, render);
 }
 
 /** The text at `key` in `args`, or `null` when it's missing or not text. */
@@ -261,44 +276,101 @@ function searchView(call: ToolCall): Row[] | null {
 }
 
 /**
- * The file's path, the diff `call` makes to it, its lines numbered where that's sure, or a dim
- * note when it has none, then its output, dim, or red if it failed.
+ * What the detail pane shows under an edit's diff: its output, dim, or red if it failed, or a dim
+ * note while it runs; `null` when its arguments make no diff.
  */
-function diffView(call: ToolCall): Row[] | null {
-  const diff = fileDiff(call.name, call.args);
-  if (diff === null) {
+function editView(call: ToolCall): Row[] | null {
+  if (fileDiff(call.name, call.args) === null) {
     return null;
   }
-  const header = [line(span(diff.path, "header")), RULE, ...diffRows(call, diff)];
-  return shown(header, call, inTone(call.status === "failed" ? "error" : "dim"));
+  return drawOutput(call, inTone(call.status === "failed" ? "error" : "dim"));
 }
 
-/** `diff`'s lines, numbered as `call`'s output shows them and capped, or a dim note without any. */
-function diffRows(call: ToolCall, diff: FileDiff): Row[] {
-  if (diff.lines.length === 0) {
-    return [line(span(EMPTY_DIFF, "dim"))];
+/** How a line of an edit's diff is drawn: kept, added, removed, or a line between the others. */
+export type DiffLineKind = "kept" | "added" | "removed" | "hunk";
+
+/**
+ * A line of an edit's diff, drawn as its `kind` says, with its `number` if it's sure, a removed
+ * line's in the old file and the others' in the new, and its `text` without its marker.
+ */
+export interface DiffLine {
+  readonly kind: DiffLineKind;
+  readonly number: number | null;
+  readonly text: string;
+}
+
+/**
+ * The diff an edit makes to the file at `path`: its `lines`, capped, and how many lines it adds
+ * and removes, its `change`.
+ */
+export interface DetailDiff {
+  readonly path: string;
+  readonly lines: readonly DiffLine[];
+  readonly change: Change;
+}
+
+/** How each diff line's marker says how it's drawn. */
+const DIFF_KINDS: Readonly<Record<string, DiffLineKind>> = { "-": "removed", "+": "added" };
+
+/**
+ * The diff `call` makes, if it's an edit whose arguments make one: its lines numbered as its
+ * output shows them, none if it failed, with a note when it has none, and with more than
+ * `limit` lines, just its first and last halves of that, a note between them counting the lines
+ * left out and saying `y` copies them all.
+ */
+export function readDetailDiff(
+  call: ToolCall | null,
+  limit = DETAIL_LINE_LIMIT,
+): DetailDiff | null {
+  const diff = call === null || call.kind === "request" ? null : fileDiff(call.name, call.args);
+  if (call === null || diff === null) {
+    return null;
   }
   const numbers =
     call.status === "failed"
       ? diff.lines.map(() => null)
       : diffNumbers(call.name, diff.lines, call.output);
-  const [numbered, gutter] = numberedDiff(diff.lines, numbers);
-  return capOutput(numbered.join("\n"), (text) => diffText(text, gutter));
+  const lines = diff.lines.map((each, place) => drawDiffLine(each, numbers[place] ?? null));
+  return { path: diff.path, lines: capDiff(lines, limit), change: countChange(diff.lines) };
 }
 
-/** How a diff's removed and added lines are drawn; the rest are dim. */
-const DIFF_TONES: Readonly<Record<string, Tone>> = { "-": "removed", "+": "added" };
+/** The diff line `text`, numbered `number`: between edits, or kept, added or removed. */
+function drawDiffLine(text: string, number: number | null): DiffLine {
+  if (text === EDIT_SEPARATOR) {
+    return { kind: "hunk", number, text };
+  }
+  return { kind: DIFF_KINDS[text.slice(0, 1)] ?? "kept", number, text: text.slice(1) };
+}
+
+/** A line between a diff's others, saying `text`. */
+function drawHunk(text: string): DiffLine {
+  return { kind: "hunk", number: null, text };
+}
 
 /**
- * The lines of `diff`, each after a dim column `gutter` wide: removed ones red, added ones green
- * and the rest dim.
+ * `lines`, or a note that no lines changed when there are none, or with more than `limit`, just
+ * its first and last halves of that and a note between them counting the lines left out.
  */
-export function diffText(diff: string, gutter = 0): Row[] {
-  return textLines(diff).map((each) => {
-    const body = each.slice(gutter);
-    const numbers = gutter === 0 ? [] : [span(each.slice(0, gutter), "dim")];
-    return line(...numbers, span(body, DIFF_TONES[body.slice(0, 1)] ?? "dim"));
-  });
+function capDiff(lines: readonly DiffLine[], limit: number): DiffLine[] {
+  if (lines.length === 0) {
+    return [drawHunk(EMPTY_DIFF)];
+  }
+  if (lines.length <= limit) {
+    return [...lines];
+  }
+  const kept = Math.floor(limit / 2);
+  const omitted = countNoun(lines.length - 2 * kept, "line");
+  return [
+    ...lines.slice(0, kept),
+    drawHunk(`… ${omitted} omitted · ${COPY_ALL_HINT} …`),
+    ...lines.slice(-kept),
+  ];
+}
+
+/** How many of a diff's `lines` are added and how many removed. */
+function countChange(lines: readonly string[]): Change {
+  const counted = (marker: string) => lines.filter((each) => each.startsWith(marker)).length;
+  return [counted("+"), counted("-")];
 }
 
 /** `text` indented, if it's a JSON object or array, else `null`. */
@@ -347,15 +419,15 @@ const TOOL_VIEWS: Readonly<Record<string, View>> = {
   Bash: bashView,
   Grep: searchView,
   Glob: searchView,
-  Edit: diffView,
-  MultiEdit: diffView,
-  Write: diffView,
+  Edit: editView,
+  MultiEdit: editView,
+  Write: editView,
 };
 
 /**
  * What the detail pane shows for `call`: a header in the form that suits its tool, a rule, then
- * its output or orbit's reply, or a dim note that it's still waiting; a dim note when there's no
- * call. A call whose arguments don't suit its tool's view shows them as JSON, or nothing when it
+ * its output or orbit's reply, or a dim note that it's still waiting; under an edit's diff, which
+ * `readDetailDiff` gives, just its output; a dim note when there's no call. A call whose arguments don't suit its tool's view shows them as JSON, or nothing when it
  * has none, so its body begins with the rule.
  */
 export function detailBody(call: ToolCall | null): Row[] {

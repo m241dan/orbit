@@ -48,8 +48,8 @@ import {
   type AppEvent,
   type AppState,
   canOpenReports,
+  type DetailPane,
   findCorner,
-  findDetailCall,
   findFollowedTask,
   findHaltExplanation,
   findHaltStatus,
@@ -71,11 +71,12 @@ import {
   listTaskRows,
   listUnbatched,
   listWorkspaceAgents,
+  markedEntry,
   reduce,
   type SessionsShown,
   type TaskRowsState,
 } from "../state/app";
-import { listTabWorking } from "../state/conversation";
+import { type Entry, listTabWorking } from "../state/conversation";
 import {
   chooseEvent,
   computeLostDelay,
@@ -92,13 +93,12 @@ import { type AgentsActions, AgentsPane } from "../ui/AgentsPane";
 import { ApprovalModal } from "../ui/ApprovalModal";
 import { BatchStartDialog } from "../ui/BatchStartDialog";
 import { BatchView } from "../ui/BatchView";
-import { Conversation, type TimelineShown } from "../ui/Conversation";
-import { ConversationArea } from "../ui/ConversationArea";
-import { DetailPane } from "../ui/DetailPane";
+import { Conversation } from "../ui/Conversation";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
 import { HaltModal } from "../ui/HaltModal";
+import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
 import type { NavListActions } from "../ui/NavLists";
@@ -119,7 +119,7 @@ import { TriggerMenu } from "../ui/TriggerMenu";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
-import { reviewLine } from "../view/agents";
+import { findAgentTask, reviewLine } from "../view/agents";
 import { askHeld, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
 import {
   type BatchAction,
@@ -130,7 +130,13 @@ import {
 } from "../view/batches";
 import { type ChosenFile, readChosen } from "../view/batchStart";
 import { noticeConfirm, TAKE_OVER_NOTICE, TAKE_OVER_YES } from "../view/confirm";
-import { detailBody, detailTitle, type PaneFit } from "../view/detail";
+import {
+  detailBody,
+  detailTitle,
+  readDetailDiff,
+  readDetailHead,
+  wordDetailMaker,
+} from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
 import { describeNavLists } from "../view/nav";
@@ -423,8 +429,8 @@ function Shell({
     onToggle: () => setOpen(!open),
     onClose: () => setOpen(false),
   };
-  const panel = isPanelShown(state) ? (
-    <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
+  const panel = isRightPanelShown(state) ? (
+    <RightPanel state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
   ) : null;
   const top = isWorkspaceShown(state) ? (
     <TopBarBox
@@ -462,6 +468,29 @@ function Shell({
   );
 }
 
+/**
+ * The right panel in `state`: the detail pane's inspector while it's open, even while `ctrl+b`
+ * hides the sidebar, else the sidebar, each working through `controllers`, `clock` timing what
+ * runs and `dispatch` told what the user does.
+ */
+function RightPanel({
+  state,
+  clock,
+  controllers,
+  dispatch,
+}: {
+  readonly state: AppState;
+  readonly clock: Clock;
+  readonly controllers: Controllers;
+  readonly dispatch: Dispatch;
+}) {
+  const pane = state.detail;
+  if (pane.kind === "open") {
+    return <InspectorBox state={state} pane={pane} detail={controllers.detail} />;
+  }
+  return <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />;
+}
+
 /** `actions`, each calling `close` first, so picking an item closes the nav's drawer. */
 function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListActions {
   const wrap =
@@ -482,6 +511,11 @@ function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListA
     onAdd: wrap(actions.onAdd),
     onBatch: wrap(actions.onBatch),
   };
+}
+
+/** Whether the right panel shows in `state`: while the detail pane is open, or the sidebar shows. */
+function isRightPanelShown(state: AppState): boolean {
+  return state.detail.kind === "open" || isPanelShown(state);
 }
 
 /** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */
@@ -1035,8 +1069,7 @@ function listedRow(row: PickerRow): SessionRow {
 /**
  * The window the centre shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, then the conversation of the session it views,
- * as `ConversationBox` shows it, with its detail pane below it while it's open, or covering it
- * while their area is short, and the prompt under them, each working through `controllers`.
+ * as `ConversationBox` shows it, and the prompt under it, each working through `controllers`.
  */
 function Window({
   state,
@@ -1056,25 +1089,17 @@ function Window({
   if (place.workspace === null) {
     return <WorkspaceList workspaces={workspaces} />;
   }
-  const { browsing, detail, prompt, settings } = controllers;
+  const { browsing, prompt, settings } = controllers;
   const readOnly = isViewedReadOnly(state);
   return (
     <>
-      <ConversationArea open={state.detail.kind === "open"}>
-        {(fit) => (
-          <>
-            <ConversationBox
-              state={state}
-              readOnly={readOnly}
-              timeline={fit === "covering" ? "covered" : "shown"}
-              clock={clock}
-              browsing={browsing}
-              dispatch={dispatch}
-            />
-            <Detail state={state} fit={fit} detail={detail} />
-          </>
-        )}
-      </ConversationArea>
+      <ConversationBox
+        state={state}
+        readOnly={readOnly}
+        clock={clock}
+        browsing={browsing}
+        dispatch={dispatch}
+      />
       <PromptBox state={state} prompt={prompt} settings={settings} />
     </>
   );
@@ -1223,8 +1248,8 @@ function TaskListBox({
 }
 
 /**
- * The conversation of the session viewed in `state`, while it's viewed `readOnly`, its entries
- * and working row hidden while the detail pane covers its `timeline`, its working row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by `browsing`.
+ * The conversation of the session viewed in `state`, while it's viewed `readOnly`, its working
+ * row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by `browsing`.
  * Its tabs, working row and callbacks keep their identity while the parts of `state` they come
  * from do, so the conversation, which renders again only when its props change, isn't laid out
  * again for each character typed in the prompt.
@@ -1232,14 +1257,12 @@ function TaskListBox({
 function ConversationBox({
   state,
   readOnly,
-  timeline,
   clock,
   browsing,
   dispatch,
 }: {
   readonly state: AppState;
   readonly readOnly: boolean;
-  readonly timeline: TimelineShown;
   readonly clock: Clock;
   readonly browsing: ConversationBrowsing;
   readonly dispatch: Dispatch;
@@ -1263,7 +1286,6 @@ function ConversationBox({
       key={conversation.generation}
       name={viewedName(place, workspaces)}
       readOnly={readOnly}
-      timeline={timeline}
       selected={state.selected === "conversation"}
       entries={conversation.entries}
       tasks={conversation.tasks}
@@ -1322,68 +1344,99 @@ function PromptBox({
 }
 
 /**
- * The conversation's detail pane in `state`, while it's open, sitting as `fit` says, shown by
- * `detail`.
+ * The detail pane's inspector in `state`, the `pane` open, on the marked entry's call, saying
+ * who made it, shown by `detail`, its Copy button copying as `y` does.
  */
-function Detail({
+function InspectorBox({
   state,
-  fit,
+  pane,
   detail,
 }: {
   readonly state: AppState;
-  readonly fit: PaneFit;
+  readonly pane: Extract<DetailPane, { kind: "open" }>;
   readonly detail: DetailPaneControl;
 }) {
-  const pane = state.detail;
-  if (pane.kind === "closed") {
-    return null;
-  }
+  const entry = markedEntry(state);
+  const latest = useRef(state);
+  latest.current = state;
+  const actions = useMemo<InspectorActions>(
+    () => ({
+      onPane: detail.attach,
+      onSelect: detail.select,
+      onCopy: () => detail.copy(latest.current),
+      onClose: detail.close,
+    }),
+    [detail],
+  );
+  const selected = state.selected === "detail";
   return (
-    <OpenDetail
-      call={findDetailCall(state)}
+    <OpenInspector
+      call={entry?.call ?? null}
+      maker={findMaker(state, entry)}
       note={pane.note}
-      fit={fit}
-      selected={state.selected === "detail"}
-      active={state.selected === "detail" && pane.focus === "active"}
-      detail={detail}
+      selected={selected}
+      active={selected && pane.focus === "active"}
+      actions={actions}
     />
   );
 }
 
+/** Who made a call: its `agent`, the `task` it works on, worded, and the agent's `role`, where known. */
+interface Maker {
+  readonly agent: string | null;
+  readonly task: string | null;
+  readonly role: string | null;
+}
+
 /**
- * The open detail pane on `call`, saying `note`, sitting as `fit` says, outlined while `selected`
- * and more so while `active`, shown by `detail`; its title and rows are built again only when the call changes,
- * so events elsewhere don't rebuild a large diff.
+ * Who made the call of `entry`, if any, in `state`: its agent, the task the agents pane says the
+ * agent works on, and the agent's role.
  */
-function OpenDetail({
+function findMaker(state: AppState, entry: Entry | null): Maker {
+  const agent = entry?.agent ?? null;
+  return {
+    agent,
+    task: findAgentTask(state.agentsPane.rows, agent),
+    role: agent === null ? null : (state.conversation.roles[agent] ?? null),
+  };
+}
+
+/**
+ * The open inspector on `call`, made by `maker`, saying `note`, outlined while `selected` and
+ * more so while `active`, what the user does told to `actions`; what it shows of the call is
+ * built again only when the call changes, so events elsewhere don't rebuild a large diff.
+ */
+function OpenInspector({
   call,
+  maker,
   note,
-  fit,
   selected,
   active,
-  detail,
+  actions,
 }: {
   readonly call: ToolCall | null;
+  readonly maker: Maker;
   readonly note: string | null;
-  readonly fit: PaneFit;
   readonly selected: boolean;
   readonly active: boolean;
-  readonly detail: DetailPaneControl;
+  readonly actions: InspectorActions;
 }) {
-  const title = useMemo(() => detailTitle(call), [call]);
+  const { agent, task, role } = maker;
+  const label = useMemo(() => detailTitle(call), [call]);
+  const head = useMemo(() => readDetailHead(call), [call]);
+  const diff = useMemo(() => readDetailDiff(call), [call]);
   const rows = useMemo(() => detailBody(call), [call]);
+  const shown = useMemo(
+    () => ({ label, head, maker: wordDetailMaker(agent, task), role, diff, rows, note }),
+    [label, head, agent, task, role, diff, rows, note],
+  );
   return (
-    <DetailPane
-      title={title}
-      note={note}
-      rows={rows}
-      fit={fit}
+    <Inspector
+      shown={shown}
       shows={call?.callId ?? null}
       selected={selected}
       active={active}
-      onPane={detail.attach}
-      onSelect={detail.select}
-      onClose={detail.close}
+      actions={actions}
     />
   );
 }

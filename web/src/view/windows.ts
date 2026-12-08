@@ -16,8 +16,9 @@ type Moves = Readonly<Partial<Record<Direction, WindowName>>>;
 
 /**
  * The window reached from each window by `h`/`j`/`k`/`l`; missing means an edge. The
- * conversation over the prompt, with its detail pane, while it's open, between them, and the
- * task list over the verification steps over the agents pane in the sidebar on their right.
+ * conversation over the prompt, with its detail pane, while it's open, between them, though it
+ * shows in the right panel, and the task list over the verification steps over the agents pane in
+ * the sidebar on their right.
  */
 const NEIGHBORS: Readonly<Record<WindowName, Moves>> = {
   conversation: { j: "prompt", l: "tasks" },

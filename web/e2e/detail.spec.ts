@@ -3,8 +3,8 @@
 import { expect, test } from "@playwright/test";
 import { callsOf, conversationOf, viewSession } from "./support/journey";
 
-// Tall enough that the pane sits below the conversation, its area holding 20 lines under the top
-// bar and the footer of keys; the journeys shrink the window where they want it covering.
+// Wide enough that the right panel is a column, which the pane fills in place of the task list;
+// the journeys narrow the window where they want it a drawer.
 test.use({ viewport: { width: 1280, height: 800 } });
 
 const LONG_OUTPUT = Array.from({ length: 200 }, (_, index) => `row ${index + 1}`).join("\n");
@@ -37,7 +37,9 @@ test("enter on a marked tool call opens the detail pane, y copies its output, es
   await expect(call).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   const pane = page.getByRole("region", { name: /^Detail · Read src\/x\.py/ });
+  const tasks = page.getByRole("region", { name: /^Task list/ });
   await expect(pane).toBeVisible();
+  await expect(tasks).toBeHidden();
   await expect(pane).toContainText("line 12");
 
   await page.keyboard.press("y");
@@ -46,6 +48,7 @@ test("enter on a marked tool call opens the detail pane, y copies its output, es
 
   await page.keyboard.press("Escape");
   await expect(pane).toBeHidden();
+  await expect(tasks).toBeVisible();
 });
 
 test("up marks a tool call, and J and K scroll its detail pane from the conversation", {
@@ -71,7 +74,7 @@ test("up marks a tool call, and J and K scroll its detail pane from the conversa
   await expect(call).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   const pane = page.getByRole("region", { name: /^Detail · Read src\/long\.py/ });
-  const body = pane.locator(".detail-body");
+  const body = pane.locator(".inspector-body");
   await expect(pane).toContainText("row 200");
   await expect(body).toHaveJSProperty("scrollTop", 0);
 
@@ -82,7 +85,7 @@ test("up marks a tool call, and J and K scroll its detail pane from the conversa
   await expect(call).toHaveAttribute("aria-selected", "true");
 });
 
-test("a Bash call's pane shows its output in colour, and covers a short conversation", {
+test("a Bash call's pane shows its output in colour, and is a drawer on a narrow window", {
   tag: ["@key:enter", "@key:esc"],
 }, async ({ page }) => {
   await viewSession(
@@ -115,13 +118,12 @@ test("a Bash call's pane shows its output in colour, and covers a short conversa
   await expect(pane.getByText("failed")).toHaveCSS("color", "rgb(247, 118, 142)");
   await expect(pane.getByText("passed")).toHaveCSS("font-weight", "700");
 
-  await page.setViewportSize({ width: 1280, height: 320 });
-  await expect(call).toBeHidden();
-  await expect(pane).toHaveClass(/covering/);
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(pane).toBeVisible();
+  await expect(pane).toHaveCSS("position", "fixed");
 
-  await page.setViewportSize(original ?? { width: 1280, height: 720 });
-  await expect(call).toBeVisible();
-  await expect(pane).not.toHaveClass(/covering/);
+  await page.setViewportSize(original ?? { width: 1280, height: 800 });
+  await expect(pane).not.toHaveCSS("position", "fixed");
 
   await page.keyboard.press("Escape");
   await expect(pane).toBeHidden();
@@ -148,19 +150,19 @@ test("from the detail pane left selected, j selects the prompt and l the task li
   await page.keyboard.press("Enter");
   const pane = page.getByRole("region", { name: /^Detail · Read src\/x\.py/ });
   const prompt = page.locator("section.prompt");
-  const tasks = page.getByRole("region", { name: /^Task list/ });
   await page.keyboard.press("Tab");
   await page.keyboard.press("Escape");
-  await expect(pane).toHaveClass("detail selected");
+  await expect(pane).toHaveClass(/\bselected\b/);
 
   await page.keyboard.press("j");
   await expect(prompt).toHaveClass(/selected/);
   await expect(pane).toBeVisible();
   await page.keyboard.press("k");
   await page.keyboard.press("j");
-  await expect(pane).toHaveClass("detail selected");
+  await expect(pane).toHaveClass(/\bselected\b/);
 
+  // The task list is under the pane, which fills its column: selecting it leaves the pane.
   await page.keyboard.press("l");
-  await expect(tasks).toHaveClass(/selected/);
+  await expect(pane).not.toHaveClass(/\bselected\b/);
   await expect(pane).toBeVisible();
 });

@@ -8,13 +8,14 @@ import {
   detailBody,
   detailCopy,
   detailTitle,
-  diffText,
   drawAnsi,
   drawJson,
-  fitDetail,
   prettyJson,
   type Row,
+  readDetailDiff,
+  readDetailHead,
   readOutput,
+  wordDetailMaker,
 } from "./detail";
 import { EDIT_SEPARATOR } from "./diffs";
 import type { ToolCall } from "./toolCalls";
@@ -55,8 +56,30 @@ function lines(count: number): string {
   return Array.from({ length: count }, (_, index) => `line ${index + 1}`).join("\n");
 }
 
-test("the title names the call's summary and says y copies it", () => {
-  expect(detailTitle(call("Read", {}))).toBe("Detail · Read summary · y copy");
+test("the title names the call's summary", () => {
+  expect(detailTitle(call("Read", {}))).toBe("Detail · Read summary");
+});
+
+test.each([
+  ["a summary after the tool", call("Read", {}), { tool: "Read", title: "summary" }],
+  ["the tool alone", call("Bash", {}, "", { summary: "Bash" }), { tool: "Bash", title: "" }],
+  [
+    "a summary without the tool",
+    call("mcp__orbit__note", {}, "", { summary: "note hi" }),
+    { tool: "mcp__orbit__note", title: "note hi" },
+  ],
+  ["no call", null, { tool: null, title: "Detail" }],
+])("the head of %s names the tool and the rest of the summary", (_, shown, head) => {
+  expect(readDetailHead(shown)).toEqual(head);
+});
+
+test.each([
+  ["agent-3", "task 8", "agent-3 · task 8"],
+  ["agent-3", null, "agent-3"],
+  [null, "planning", "planning"],
+  [null, null, ""],
+])("a call by %j on %j is made by %j", (agent, task, words) => {
+  expect(wordDetailMaker(agent, task)).toBe(words);
 });
 
 test("the title without a call is just Detail", () => {
@@ -289,79 +312,111 @@ test.each([
   expect(texts(detailBody(call(name, args))).at(-1)).toBe("—");
 });
 
-test("an edit shows the path, its diff, then its output dimly", () => {
+test("an edit shows just its output dimly under its diff", () => {
   const edit = call("Edit", { file_path: "a.py", old_string: "a", new_string: "b" }, "Updated.");
 
-  expect(texts(detailBody(edit))).toEqual(["a.py", "—", "-a", "+b", "—", "Updated."]);
-  expect(tones(detailBody(edit)).at(-1)).toEqual(["dim"]);
+  expect(texts(detailBody(edit))).toEqual(["Updated."]);
+  expect(tones(detailBody(edit))).toEqual([["dim"]]);
 });
 
-test("an edit's lines are red removed, green added and dim unchanged", () => {
-  const edit = call("Edit", { file_path: "a.py", old_string: "a\nb\nc", new_string: "a\nB\nc" });
-
-  expect(tones(detailBody(edit)).slice(2, 6)).toEqual([["dim"], ["removed"], ["added"], ["dim"]]);
-});
-
-test("a failed edit's output is red, and its lines have no numbers", () => {
+test("a failed edit's output is red", () => {
   const edit = call("Edit", { file_path: "a.py", old_string: "a", new_string: "x" }, "1→x", {
     status: "failed",
   });
 
-  expect(texts(detailBody(edit))).toEqual(["a.py", "—", "-a", "+x", "—", "1→x"]);
-  expect(tones(detailBody(edit)).at(-1)).toEqual(["error"]);
+  expect(tones(detailBody(edit))).toEqual([["error"]]);
 });
 
-test("a running edit shows its diff, then waits", () => {
+test("a running edit waits under its diff", () => {
   const edit = call("Write", { file_path: "a.py", content: "x" }, "", { status: "running" });
 
-  expect(texts(detailBody(edit))).toEqual(["a.py", "—", "1 +x", "—", "waiting for output…"]);
+  expect(texts(detailBody(edit))).toEqual(["waiting for output…"]);
 });
 
-test("a multi-edit separates its edits dimly", () => {
+test("an edit's diff has its path, its lines by kind without their markers, and its change", () => {
+  const edit = call("Edit", { file_path: "a.py", old_string: "a\nb\nc", new_string: "a\nB\nc\nd" });
+
+  expect(readDetailDiff(edit)).toEqual({
+    path: "a.py",
+    lines: [
+      { kind: "kept", number: null, text: "a" },
+      { kind: "removed", number: null, text: "b" },
+      { kind: "added", number: null, text: "B" },
+      { kind: "kept", number: null, text: "c" },
+      { kind: "added", number: null, text: "d" },
+    ],
+    change: [2, 1],
+  });
+});
+
+test("an edit found in its result numbers its removed lines old and its added lines new", () => {
+  const output = "The file a.py has been updated.\n     7→x = 2\n     8→y = 3";
+  const args = { file_path: "a.py", old_string: "x = 1\ny = 1", new_string: "x = 2\ny = 3" };
+
+  const numbers = readDetailDiff(call("Edit", args, output))?.lines.map((each) => each.number);
+
+  expect(numbers).toEqual([7, 8, 7, 8]);
+});
+
+test("a failed edit's lines have no numbers", () => {
+  const output = "     7→x = 2";
+  const args = { file_path: "a.py", old_string: "x = 1", new_string: "x = 2" };
+  const edit = call("Edit", args, output, { status: "failed" });
+
+  expect(readDetailDiff(edit)?.lines.map((each) => each.number)).toEqual([null, null]);
+});
+
+test("a multi-edit's diff has a line between its edits", () => {
   const edits = [
     { old_string: "a", new_string: "b" },
     { old_string: "c", new_string: "d" },
   ];
-  const rows = detailBody(call("MultiEdit", { file_path: "a.py", edits }));
+  const lines = readDetailDiff(call("MultiEdit", { file_path: "a.py", edits }))?.lines;
 
-  expect(texts(rows).slice(2, 7)).toEqual(["-a", "+b", EDIT_SEPARATOR, "-c", "+d"]);
-  expect(tones(rows)[4]).toEqual(["dim"]);
+  expect(lines?.map((each) => [each.kind, each.text])).toEqual([
+    ["removed", "a"],
+    ["added", "b"],
+    ["hunk", EDIT_SEPARATOR],
+    ["removed", "c"],
+    ["added", "d"],
+  ]);
 });
 
-test("a write shows all its content added, numbered from one", () => {
-  const rows = detailBody(call("Write", { file_path: "a.py", content: "x\ny\n" }, "Created."));
+test("a write's diff is all added, numbered from one", () => {
+  const diff = readDetailDiff(call("Write", { file_path: "a.py", content: "x\ny\n" }, "Created."));
 
-  expect(texts(rows)).toEqual(["a.py", "—", "1 +x", "2 +y", "—", "Created."]);
-  expect(tones(rows)[2]).toEqual(["dim", "added"]);
+  expect(diff?.lines).toEqual([
+    { kind: "added", number: 1, text: "x" },
+    { kind: "added", number: 2, text: "y" },
+  ]);
+  expect(diff?.change).toEqual([2, 0]);
 });
 
-test("an empty write notes dimly that no lines changed", () => {
-  const rows = detailBody(call("Write", { file_path: "a.py", content: "" }));
+test("an empty write's diff notes that no lines changed", () => {
+  const diff = readDetailDiff(call("Write", { file_path: "a.py", content: "" }));
 
-  expect(texts(rows).slice(0, 3)).toEqual(["a.py", "—", "no lines changed"]);
-  expect(tones(rows)[2]).toEqual(["dim"]);
+  expect(diff?.lines).toEqual([{ kind: "hunk", number: null, text: "no lines changed" }]);
 });
 
-test("an edit found in its result numbers its new lines dimly", () => {
-  const output = "The file a.py has been updated.\n     7→x = 2";
-  const edit = call(
-    "Edit",
-    { file_path: "a.py", old_string: "x = 1", new_string: "x = 2" },
-    output,
-  );
+test("a long diff keeps its two ends and counts the lines left out", () => {
+  const diff = readDetailDiff(call("Write", { file_path: "a.py", content: lines(250) }));
 
-  expect(texts(detailBody(edit)).slice(2, 4)).toEqual(["  -x = 1", "7 +x = 2"]);
+  expect(diff?.lines.length).toBe(201);
+  expect(diff?.lines[100]).toEqual({
+    kind: "hunk",
+    number: null,
+    text: "… 50 lines omitted · y copies all …",
+  });
+  expect(diff?.lines.at(-1)?.text).toBe("line 250");
 });
 
-test("a long diff is capped", () => {
-  const rows = detailBody(call("Write", { file_path: "a.py", content: lines(250) }, "", {}));
-
-  expect(texts(rows)).toContain("… 50 lines omitted · y copies all …");
-  expect(rows.length).toBe(2 + 201 + 1);
-});
-
-test("diff text keeps a line holding a form feed whole", () => {
-  expect(texts(diffText("+a\fb"))).toEqual(["+a\fb"]);
+test.each([
+  ["no call", null],
+  ["a call that isn't an edit", call("Bash", { command: "ls" })],
+  ["an edit without its strings", call("Edit", { file_path: "a.py" })],
+  ["a request", call("Edit", { file_path: "a.py", content: "x" }, "", { kind: "request" })],
+])("%s has no diff", (_, shown) => {
+  expect(readDetailDiff(shown)).toBeNull();
 });
 
 test("output of the limit is drawn whole", () => {
@@ -446,13 +501,4 @@ test.each([
   ["refused", "Couldn't copy: refused"],
 ])("a copy refused with %j notes %s", (error, note) => {
   expect(copyFailedNote(error)).toBe(note);
-});
-
-test.each([
-  [200, 20, "covering"],
-  [390, 20, "covering"],
-  [400, 20, "below"],
-  [600, 20, "below"],
-] as const)("an area %ipx high in lines %ipx high fits the pane %s", (height, lineHeight, fit) => {
-  expect(fitDetail(height, lineHeight)).toBe(fit);
 });

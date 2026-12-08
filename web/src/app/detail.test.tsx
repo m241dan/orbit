@@ -46,7 +46,7 @@ interface Viewed {
 
 /**
  * The app over fake sockets, copying to `clipboard`, shown the Snapshot of s1 on w1 whose
- * transcript holds `payloads`, with agent-3 running.
+ * transcript holds `payloads`, with agent-3 running on task 8.
  */
 function viewing(payloads: readonly object[], clipboard = fakeClipboard()): Viewed {
   const fakes = fakeDeps();
@@ -74,7 +74,7 @@ function viewing(payloads: readonly object[], clipboard = fakeClipboard()): View
   receive(socket, {
     type: "snapshot",
     session: { id: "s1", name: "today" },
-    agents: [{ agent_id: "agent-3", role: "coder" }],
+    agents: [{ agent_id: "agent-3", role: "coder", task_id: "8" }],
     busy: {},
     tasks: [],
     steps: [],
@@ -130,15 +130,25 @@ function shownPane(): HTMLElement {
   return shown;
 }
 
-/** The lines the open pane shows, rules as `—`. */
+/** The lines the open pane shows besides a diff, rules as `—`. */
 function paneLines(): string[] {
-  const body = shownPane().querySelector(".detail-body") as HTMLElement;
-  return [...body.children].map((row) => (row.tagName === "HR" ? "—" : (row.textContent ?? "")));
+  const rows = shownPane().querySelector(".inspector-rows") as HTMLElement;
+  return [...rows.children].map((row) => (row.tagName === "HR" ? "—" : (row.textContent ?? "")));
+}
+
+/** The lines of the diff the open pane shows: each line's number, marker and text, by `|`. */
+function diffLines(): string[] {
+  const lines = shownPane().querySelectorAll(".diff .ln, .diff .hunk");
+  return [...lines].map((line) =>
+    line.className === "hunk"
+      ? (line.textContent ?? "")
+      : [...line.children].map((part) => part.textContent ?? "").join("|"),
+  );
 }
 
 /** The open pane's scrolling body. */
 function paneBody(): HTMLElement {
-  return shownPane().querySelector(".detail-body") as HTMLElement;
+  return shownPane().querySelector(".inspector-body") as HTMLElement;
 }
 
 /** The text drawn in `tone` in the open pane. */
@@ -163,7 +173,7 @@ test("enter on a marked Read call opens the pane on it, which follows it as it f
 
   openOnLatest();
 
-  expect(within(shownPane()).getByRole("heading").textContent).toBe("Detail · Read a.py · y copy");
+  expect(shownPane().getAttribute("aria-label")).toBe("Detail · Read a.py");
   expect(paneLines()).toEqual(["a.py (offset 5)", "—", "waiting for output…"]);
   receive(socket, output("     5→x = 1\n     6→y = 2"));
   expect(paneLines()).toEqual(["a.py (offset 5)", "—", "5 x = 1", "6 y = 2"]);
@@ -177,17 +187,88 @@ test("enter on an entry that isn't a call opens no pane", () => {
   expect(pane()).toBeNull();
 });
 
-test("an Edit's pane shows the removed lines removed and the added lines added", () => {
+test("an Edit's pane, in the panel's column, numbers its removed lines old and its added lines new", () => {
+  const updated = "The file a.py has been updated.\n    10→a\n    11→B\n    12→c\n    13→d";
   viewing([
     calling("Edit", { file_path: "a.py", old_string: "a\nb\nc", new_string: "a\nB\nc\nd" }),
-    output("Updated."),
+    output(updated),
   ]);
 
   openOnLatest();
 
-  expect(inTone("removed")).toEqual(["-b"]);
-  expect(inTone("added")).toEqual(["+B", "+d"]);
-  expect(paneLines().slice(2, 7)).toEqual([" a", "-b", "+B", " c", "+d"]);
+  expect(shownPane().parentElement?.className).toBe("app");
+  expect(screen.queryByRole("region", { name: /^Task list/ })).toBeNull();
+  expect(within(shownPane()).getByText("Edit").className).toBe("role-tag");
+  expect(shownPane().querySelector(".inspector-title")?.textContent).toBe("a.py");
+  expect(shownPane().querySelector(".diff-head")?.textContent).toBe("a.py");
+  expect(diffLines()).toEqual(["10| |a", "11|−|b", "11|+|B", "12| |c", "13|+|d"]);
+  expect([...shownPane().querySelectorAll(".ln.d .n")].map((each) => each.textContent)).toEqual([
+    "11",
+  ]);
+  expect([...shownPane().querySelectorAll(".ln.a .n")].map((each) => each.textContent)).toEqual([
+    "11",
+    "13",
+  ]);
+  expect(shownPane().querySelector(".inspector-maker")?.textContent).toBe("agent-3 · task 8+2 −1");
+  expect(inTone("dim")[0]).toBe("The file a.py has been updated.");
+});
+
+test("closing the pane by its button shows the task list again", () => {
+  viewing([calling("Bash", { command: "ls" }), output("a")]);
+  openOnLatest();
+
+  fireEvent.click(within(shownPane()).getByRole("button", { name: "Close the detail pane" }));
+
+  expect(pane()).toBeNull();
+  expect(screen.getByRole("region", { name: /^Task list/ })).toBeTruthy();
+});
+
+test("with the panel hidden by ctrl+b, the pane shows while open and the panel's hidden after", () => {
+  viewing([calling("Bash", { command: "ls" }), output("a")]);
+  act(() => {
+    fireEvent.keyDown(document, { key: "b", ctrlKey: true });
+  });
+  expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+
+  openOnLatest();
+  expect(shownPane().parentElement?.getAttribute("data-panel")).toBe("open");
+  press("Escape");
+
+  expect(pane()).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+  expect(document.querySelector(".app")?.getAttribute("data-panel")).toBe("closed");
+});
+
+test("the Copy button writes the call's whole output to the clipboard, as y does", async () => {
+  const { clipboard } = viewing([calling("Bash", { command: "ls" }), output("a\nb")]);
+  openOnLatest();
+
+  fireEvent.click(within(shownPane()).getByRole("button", { name: "Copy" }));
+  await settleClipboard();
+
+  expect(clipboard.written).toEqual(["a\nb"]);
+  expect(within(shownPane()).getByRole("status").textContent).toBe("Copied 2 lines");
+  expect(within(shownPane()).getByRole("button", { name: "Close the detail pane" }).title).toBe(
+    "Close (esc)",
+  );
+});
+
+test("the pane names an agent that isn't running by its id alone, without an avatar", () => {
+  viewing([{ ...calling("Bash", { command: "ls" }), agent_id: "agent-4" }]);
+
+  openOnLatest();
+
+  expect(shownPane().querySelector(".inspector-maker")?.textContent).toBe("agent-4");
+  expect(shownPane().querySelector(".inspector-maker .avatar")).toBeNull();
+});
+
+test("the pane names who made the call and the task they work on", () => {
+  viewing([calling("Bash", { command: "ls" })]);
+
+  openOnLatest();
+
+  expect(shownPane().querySelector(".inspector-maker")?.textContent).toBe("agent-3 · task 8");
+  expect(shownPane().querySelector(".inspector-maker .avatar")).not.toBeNull();
 });
 
 test("an unrelated event keeps an Edit's pane as it was, while an update of its call redraws it", () => {
@@ -195,13 +276,13 @@ test("an unrelated event keeps an Edit's pane as it was, while an update of its 
     calling("Edit", { file_path: "a.py", old_string: "a\nb", new_string: "a\nB" }),
   ]);
   openOnLatest();
-  const line = paneBody().children[2];
+  const line = shownPane().querySelector(".diff .ln");
   vi.mocked(detailBody).mockClear();
 
   receive(socket, { type: "assistant_message", agent_id: "agent-4", turn_id: "u9", text: "hi" });
 
   expect(detailBody).not.toHaveBeenCalled();
-  expect(paneBody().children[2]).toBe(line);
+  expect(shownPane().querySelector(".diff .ln")).toBe(line);
   receive(socket, output("Updated."));
   expect(detailBody).toHaveBeenCalledTimes(1);
   expect(paneLines().at(-1)).toBe("Updated.");
@@ -216,7 +297,7 @@ test("a multi-edit's pane separates its edits", () => {
 
   openOnLatest();
 
-  expect(paneLines().slice(2, 6)).toEqual(["-a", "+b", "⋯", " c"]);
+  expect(diffLines()).toEqual(["|−|a", "|+|b", "⋯", "| |c"]);
 });
 
 test("a request's pane shows the request, then orbit's reply", () => {
@@ -308,13 +389,13 @@ test("tab selects the pane, where j and k scroll it and esc leaves it open", () 
   openOnLatest();
 
   press("Tab");
-  expect(shownPane().className).toBe("detail active");
+  expect(shownPane().className).toBe("panel inspector active");
   press("j");
   press("j");
   press("k");
   expect(paneBody().scrollTop).toBe(16);
   press("Escape");
-  expect(shownPane().className).toBe("detail selected");
+  expect(shownPane().className).toBe("panel inspector selected");
 });
 
 test("on the pane left, enter activates it again, and esc closes it", () => {
@@ -324,7 +405,7 @@ test("on the pane left, enter activates it again, and esc closes it", () => {
   press("Escape");
 
   press("Enter");
-  expect(shownPane().className).toBe("detail active");
+  expect(shownPane().className).toBe("panel inspector active");
   press("Escape");
   press("Escape");
   expect(pane()).toBeNull();
@@ -338,9 +419,9 @@ test("k from the pane goes back to the conversation, and j selects the pane agai
   press("Escape");
 
   press("k");
-  expect(shownPane().className).toBe("detail");
+  expect(shownPane().className).toBe("panel inspector");
   press("j");
-  expect(shownPane().className).toBe("detail selected");
+  expect(shownPane().className).toBe("panel inspector selected");
 });
 
 test("esc from the conversation closes the pane; again, leaves", () => {
@@ -392,7 +473,7 @@ test("a click on a call opens the pane, a click on the pane selects it, and its 
     "true",
   );
   fireEvent.click(paneBody());
-  expect(shownPane().className).toBe("detail selected");
+  expect(shownPane().className).toBe("panel inspector selected");
   fireEvent.click(within(shownPane()).getByRole("button", { name: "Close the detail pane" }));
   expect(pane()).toBeNull();
 });
@@ -426,84 +507,6 @@ test("a Read call's pane highlights its lines by the file's type", () => {
   openOnLatest();
 
   expect(within(shownPane()).getByText("def").className).toBe("tone-plain hljs-keyword");
-});
-
-/** A ResizeObserver the test reports sizes to, each one made kept in `observers`. */
-class FakeResizeObserver {
-  static readonly observers: FakeResizeObserver[] = [];
-  readonly targets: Element[] = [];
-
-  constructor(readonly report: ResizeObserverCallback) {
-    FakeResizeObserver.observers.push(this);
-  }
-
-  observe(target: Element): void {
-    this.targets.push(target);
-  }
-
-  disconnect(): void {
-    this.targets.length = 0;
-  }
-}
-
-/** Have the conversation's area, its lines 20px high, measured `height` pixels high. */
-function measureArea(height: number): void {
-  const area = document.querySelector(".conversation-area") as HTMLElement;
-  area.style.lineHeight = "20px";
-  const observer = FakeResizeObserver.observers.find((each) => each.targets.includes(area));
-  if (observer === undefined) {
-    throw new Error("Nothing watches the conversation's area.");
-  }
-  const entry = { target: area, contentRect: { height } } as unknown as ResizeObserverEntry;
-  act(() => observer.report([entry], observer as unknown as ResizeObserver));
-}
-
-/** The conversation's timeline. */
-function findTimeline(): HTMLElement {
-  return document.querySelector(".timeline") as HTMLElement;
-}
-
-test("an area 10 lines high has the open pane cover the conversation, and 30 lines not", () => {
-  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-  try {
-    viewing([calling("Bash", { command: "ls" }), output("a")]);
-    openOnLatest();
-
-    measureArea(200);
-    expect(findTimeline().hidden).toBe(true);
-    expect(shownPane().className).toBe("detail covering");
-    measureArea(600);
-    expect(findTimeline().hidden).toBe(false);
-    expect(shownPane().className).toBe("detail");
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
-test("under a covering pane j and k still move between entries, and closing it shows them", () => {
-  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-  try {
-    viewing([
-      calling("Bash", { command: "ls" }, "k1"),
-      output("a", "k1"),
-      calling("Bash", { command: "pwd" }, "k2"),
-      output("b", "k2"),
-    ]);
-    openOnLatest();
-    measureArea(200);
-
-    press("k");
-    expect(paneLines()[0]).toBe("$ ls");
-    press("Escape");
-
-    expect(pane()).toBeNull();
-    expect(findTimeline().hidden).toBe(false);
-    expect(screen.getByRole("option", { name: "Bash ls" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
-  } finally {
-    vi.unstubAllGlobals();
-  }
 });
 
 test("enter onto a latest call in a collapsed group expands it and marks the call", () => {

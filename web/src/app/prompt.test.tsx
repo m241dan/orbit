@@ -598,8 +598,12 @@ test("with the detail pane open, l from the pane selects the task list, as the T
 
   press("l");
 
-  expect(selected()).toEqual(["tasks"]);
+  // The pane fills the task list's column, so the task list is selected out of sight, and `h`
+  // from it, which the pane doesn't bind, goes back to the conversation.
+  expect(selected()).toEqual([]);
   expect(screen.queryByRole("region", { name: /^Detail/ })).not.toBeNull();
+  press("h");
+  expect(selected()).toEqual(["conversation"]);
 });
 
 test("the pane's keys go with the prompt selected", () => {

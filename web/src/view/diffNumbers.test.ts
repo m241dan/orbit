@@ -1,6 +1,6 @@
 /** An edit's diff is numbered by where its new lines are found in the edited file. */
 
-import { diffNumbers, editedSnippet, numberedDiff } from "./diffNumbers";
+import { diffNumbers, editedSnippet } from "./diffNumbers";
 import { EDIT_SEPARATOR, lineDiff } from "./diffs";
 
 const HEADER =
@@ -32,7 +32,16 @@ test("a snippet line holding a form feed stays one line", () => {
 test("an edit is numbered from where its new lines are found", () => {
   const lines = lineDiff("    x = 1\n    return x", "    x = 2\n    return x");
 
-  expect(diffNumbers("Edit", lines, TAB_RESULT)).toEqual([null, 154, 155]);
+  expect(diffNumbers("Edit", lines, TAB_RESULT)).toEqual([154, 154, 155]);
+});
+
+test("removed lines are numbered in the old file and the others in the new", () => {
+  const lines = lineDiff("a\nb\nc\nd", "a\nX\nd");
+
+  expect(lines).toEqual([" a", "-b", "-c", "+X", " d"]);
+  expect(diffNumbers("Edit", lines, `${HEADER}\n    10→a\n    11→X\n    12→d`)).toEqual([
+    10, 11, 12, 11, 12,
+  ]);
 });
 
 const RESULT = (lines: string) => `${HEADER}\n${lines}`;
@@ -65,7 +74,7 @@ test.each([
     "bar(a,\n        b",
     "foo(a,\n        b",
     RESULT("     4→def f(a, b):\n     5→    y = foo(a,\n     6→        b)\n     7→"),
-    [null, 5, 6],
+    [5, 5, 6],
   ],
   [
     "an edit also fitting mid-line elsewhere",
@@ -79,21 +88,21 @@ test.each([
     "q",
     "a\nb\nc",
     RESULT("     1→a\n     2→xbx\n     3→c\n     4→za\n     5→b\n     6→c"),
-    [null, 4, 5, 6],
+    [4, 4, 5, 6],
   ],
   [
     "a first line that must end its line",
     "q",
     "a\nb",
     RESULT("     1→xay\n     2→b\n     3→a\n     4→b"),
-    [null, 3, 4],
+    [3, 3, 4],
   ],
   [
     "a last line that must start its line",
     "q",
     "a\nb",
     RESULT("     1→a\n     2→xby\n     3→a\n     4→b"),
-    [null, 3, 4],
+    [3, 3, 4],
   ],
   [
     "one line also inside another line",
@@ -102,7 +111,7 @@ test.each([
     RESULT("     1→def f(x):\n     2→    f(x)\n     3→)"),
     [null, null],
   ],
-  ["one line inside a line", "1", "= 2", ARROW_RESULT, [null, 154]],
+  ["one line inside a line", "1", "= 2", ARROW_RESULT, [154, 154]],
   ["an empty new line fitting every line", "x", "\n", ARROW_RESULT, [null, null]],
   ["lines not numbered one after another", "x", "x\nz", RESULT("     1→x\n     5→z"), [null, null]],
   ["everything removed", "x", "", ARROW_RESULT, [null]],
@@ -114,20 +123,9 @@ test.each([
 test("a multi-edit numbers each edit it finds", () => {
   const lines = [...lineDiff("x", "def go():"), EDIT_SEPARATOR, ...lineDiff("y", "missing")];
 
-  expect(diffNumbers("MultiEdit", lines, ARROW_RESULT)).toEqual([null, 153, null, null, null]);
+  expect(diffNumbers("MultiEdit", lines, ARROW_RESULT)).toEqual([153, 153, null, null, null]);
 });
 
 test("a write is numbered from one", () => {
   expect(diffNumbers("Write", ["+a", "+b"], "Created.")).toEqual([1, 2]);
-});
-
-test("numbers are right-aligned in a column before the lines", () => {
-  expect(numberedDiff(["-a", "+b", EDIT_SEPARATOR, " c"], [null, 9, null, 10])).toEqual([
-    ["   -a", " 9 +b", "   ⋯", "10  c"],
-    3,
-  ]);
-});
-
-test("a diff without numbers has no column", () => {
-  expect(numberedDiff(["-a", "+b"], [null, null])).toEqual([["-a", "+b"], 0]);
 });

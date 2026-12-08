@@ -194,7 +194,9 @@ The app has a selected window, outlined in the accent colour, whose keys work: t
 which starts selected, its [detail pane](detail-pane.md) while it's open, the
 [prompt](prompt.md), and the [task list](task-list.md) over the
 [verification steps](panels.md#verification-steps) over the [agents pane](agents-pane.md) in the
-sidebar. A click selects a window.
+sidebar. The detail pane is an inspector filling the right panel's column while it's open, but
+the keys keep the TUI's order, where it sits between the conversation and the prompt. A click
+selects a window.
 `h`/`j`/`k`/`l` move between them as the TUI's do (`web/src/view/windows.ts`, ported from
 `orbit.tui.view.windows`), the conversation's column on the left and the sidebar on the right:
 `j` from the conversation selects the prompt, or the detail pane while it's open; from the pane

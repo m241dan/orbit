@@ -14,9 +14,9 @@
 - [The web app's conversation](conversation.md): the one timeline of the session viewed, how
   each entry looks, tool calls and requests to orbit, the working row and turn rules, thinking and
   final answers, your prompts, following the latest output, and where it differs from the TUI's.
-- [The web app's detail pane](detail-pane.md): the pane under the conversation showing a tool
-  call's or request's full content, an edit's diff coloured by line, scrolling it, moving between
-  it and the conversation, and copying its call through the browser's clipboard.
+- [The web app's detail pane](detail-pane.md): the inspector filling the right panel's column
+  that shows a tool call's or request's full content, an edit's numbered diff, scrolling it,
+  moving between it and the conversation, and copying its call through the browser's clipboard.
 - [The web app's conversation tabs](tabs.md): the strip above the conversation, which tab each
   entry goes under, the running and unread marks, and switching between tabs.
 - [The web app's prompt](prompt.md): the box at the bottom, whom it talks to, its title and

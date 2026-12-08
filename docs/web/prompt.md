@@ -11,7 +11,7 @@ covers:
 
 # The web app's prompt
 
-The prompt box sits at the bottom of the page, under the conversation and its detail pane, while
+The prompt box sits at the bottom of the page, under the conversation, while
 the app views a session, and works as the TUI's does (see [The prompt](../tui/prompt.md)). `i`
 selects it and focuses it to type, and `esc` stops typing; clicking it selects it too. It's a
 window of its own, outlined while it's selected (see

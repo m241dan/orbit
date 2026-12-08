@@ -4,6 +4,7 @@ import type { EventEnvelope, RunningAgent } from "../protocol";
 import {
   type AgentRow,
   describeAgentWork,
+  findAgentTask,
   PLAN_TASK,
   readAgents,
   reviewLine,
@@ -156,6 +157,17 @@ test.each([
   ["7", "checker · task 7 · working"],
 ])("an agent on task %s reads %s", (taskId, line) => {
   expect(describeAgentWork(row("startup-check", "checker", taskId))).toBe(line);
+});
+
+test.each([
+  ["agent-1", "task 1"],
+  ["agent-2", "planning"],
+  ["agent-9", null],
+  [null, null],
+])("agent %j's task is named %j", (agentId, words) => {
+  const rows = [row("agent-1", "coder", "1"), row("agent-2", "planner", PLAN_TASK)];
+
+  expect(findAgentTask(rows, agentId)).toBe(words);
 });
 
 test("a Snapshot that leaves its agents out gives no rows", () => {

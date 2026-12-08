@@ -20,9 +20,6 @@ import { TabStrip } from "./TabStrip";
 import { ToolGroupView } from "./ToolGroupView";
 import { WorkingRow } from "./WorkingRow";
 
-/** Whether the timeline shows, or the detail pane covers it. */
-export type TimelineShown = "shown" | "covered";
-
 /** Where a tab's timeline was left: following the latest output, or scrolled up to `top`. */
 type Place = { readonly following: true } | { readonly following: false; readonly top: number };
 
@@ -50,8 +47,7 @@ export interface ConversationActions {
 /**
  * The conversation window, titled with the session's `name`, the name of the tab shown unless
  * it's All, whether thinking is hidden, and `read-only` after it while it's viewed `readOnly`,
- * outlined while it's `selected`, its `timeline` and working row hidden while the detail pane
- * covers them; above its timeline the strip of its `tabs`, if any, the one
+ * outlined while it's `selected`; above its timeline the strip of its `tabs`, if any, the one
  * keyed `active` shown, and the paging's `note`, if any. The timeline shows the `entries` the tab
  * shown does, leaving out thinking while `thinking` is hidden, each marked and collapsed as
  * `browsing` says, a task's header showing where its task stands among `tasks`, and follows the latest output unless the user has scrolled up from the bottom
@@ -66,7 +62,6 @@ export const Conversation = memo(ConversationWindow);
 function ConversationWindow({
   name,
   readOnly = false,
-  timeline = "shown",
   selected = false,
   entries,
   tasks = [],
@@ -83,7 +78,6 @@ function ConversationWindow({
 }: {
   readonly name: string;
   readonly readOnly?: boolean;
-  readonly timeline?: TimelineShown;
   readonly selected?: boolean;
   readonly entries: readonly Entry[];
   readonly tasks?: readonly TaskState[];
@@ -102,11 +96,10 @@ function ConversationWindow({
   const key = tab.key;
   const { onTab, onSelect, ...told } = { ...NO_ACTIONS, ...actions };
   const label = key === null ? null : tab.name;
-  const covered = timeline === "covered";
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
     <section
-      className={listWindowClasses(selected, covered)}
+      className={selected ? "conversation selected" : "conversation"}
       aria-labelledby={titleId}
       onClick={onSelect}
     >
@@ -122,19 +115,11 @@ function ConversationWindow({
         tabKey={key}
         browsing={browsing}
         workingLines={workingLineCount(working)}
-        hidden={covered}
         actions={told}
       />
-      {covered ? null : <WorkingRow working={working} roles={roles} clock={clock} />}
+      <WorkingRow working={working} roles={roles} clock={clock} />
       {corner === "" ? null : <p className="corner">{corner}</p>}
     </section>
-  );
-}
-
-/** The window's classes: outlined while it's `selected`, shrunk while its timeline's `covered`. */
-function listWindowClasses(selected: boolean, covered: boolean): string {
-  return ["conversation", ...(selected ? ["selected"] : []), ...(covered ? ["covered"] : [])].join(
-    " ",
   );
 }
 
@@ -165,7 +150,7 @@ interface TimelineShows {
  * changes, a task's header showing where its task stands, each marked and collapsed as
  * `browsing` says, each run of calls by one agent gathered into a group, collapsed or expanded as
  * `browsing` says, scrolled as `useScrolling` says, given how many lines the working row below
- * has, `workingLines`, and kept while it's `hidden`, under the detail pane; an entry or call
+ * has, `workingLines`; an entry or call
  * clicked marks it, and its caret, or a group's head, clicked collapses or expands it, as
  * `actions` hear.
  */
@@ -174,14 +159,12 @@ function Timeline({
   tabKey,
   browsing,
   workingLines,
-  hidden,
   actions,
 }: {
   readonly shown: TimelineShows;
   readonly tabKey: string | null;
   readonly browsing: Browsing;
   readonly workingLines: number;
-  readonly hidden: boolean;
   readonly actions: Required<
     Pick<ConversationActions, "onMark" | "onToggle" | "onToggleGroup" | "onTop">
   >;
@@ -198,7 +181,6 @@ function Timeline({
     mark,
     visibleEntries,
     workingLines,
-    hidden,
     onTop: actions.onTop,
   });
   const headings = useMemo(() => nameHeadingsById(visibleEntries), [visibleEntries]);
@@ -211,7 +193,7 @@ function Timeline({
   };
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: entries are marked by key with j/k.
-    <ol className="timeline" ref={list} hidden={hidden} onScroll={scrolled} onClick={clicked}>
+    <ol className="timeline" ref={list} onScroll={scrolled} onClick={clicked}>
       {runs.map((run) => {
         if (run.kind === "group") {
           return (
@@ -256,7 +238,6 @@ interface Scrolled {
   readonly mark: number | null;
   readonly visibleEntries: readonly Entry[];
   readonly workingLines: number;
-  readonly hidden: boolean;
   readonly onTop: () => void;
 }
 
@@ -283,27 +264,21 @@ interface Anchor {
  * holding still while it holds one; else to the latest output while following, or where the
  * tab was left, following again once a mark is let go. Entries dropped from the top, as the
  * conversation's cap drops the oldest, move what it shows up by as much as they took, so it
- * scrolls up by that much to keep it in place. While it's hidden it scrolls nothing, and once it
- * shows again it scrolls to its mark, or follows, afresh. What's returned takes the user's scrolling,
+ * scrolls up by that much to keep it in place. What's returned takes the user's scrolling,
  * noting each tab's place and calling `onTop` on reaching the top.
  */
 function useScrolling(
   list: RefObject<HTMLOListElement | null>,
   scrolled: Scrolled,
 ): (event: { readonly currentTarget: HTMLOListElement }) => void {
-  const { key, mark, visibleEntries, workingLines, hidden, onTop } = scrolled;
+  const { key, mark, visibleEntries, workingLines, onTop } = scrolled;
   const places = useRef(new Map<string | null, Place>());
   const held = useRef<Held | null>(null);
   const anchor = useRef<Anchor | null>(null);
   // The offset the timeline last scrolled itself to, so that scrolling isn't taken as the user's.
   const ours = useRef<number | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, another tab shown, its mark moving or the list shown again may scroll it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, another tab shown or its mark moving may scroll it.
   useLayoutEffect(() => {
-    if (hidden) {
-      held.current = null;
-      anchor.current = null;
-      return;
-    }
     // A layout effect runs once the list it scrolls is rendered, so its ref is set.
     const shown = list.current as HTMLOListElement;
     const before = held.current;
@@ -313,7 +288,7 @@ function useScrolling(
       ours.current = offset;
     }
     anchor.current = measureHeldAnchor(shown, places.current, scrolled);
-  }, [visibleEntries, workingLines, key, mark, hidden]);
+  }, [visibleEntries, workingLines, key, mark]);
   return (event) => {
     const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
     const theirs = scrollTop !== ours.current;
