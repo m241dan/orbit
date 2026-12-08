@@ -243,7 +243,9 @@ list, Agents, Pickers, Batches, Reports and Dialogs (`listShortcutGroups` in
 `web/src/view/shortcuts.ts`, drawn by `web/src/ui/ShortcutSheet.tsx`). A test holds it to the
 table, failing on any key the table lists that the sheet lacks. Its filter box, focused as it
 opens, narrows the list to the keys whose name or description holds what's typed, whatever its
-case (`filterShortcutGroups`), and says so when none does. It opens wherever no modal is open,
+case (`filterShortcutGroups`), and says so when none does. Its text is app state: the
+`shortcuts` field of `web/src/state/app.ts` is closed, or open with its filter, which
+`ShortcutsControl.filter` sets through `shortcutsFiltered`, and each opening starts empty. It opens wherever no modal is open,
 over a picker too, but not while typing, so `?` typed in the prompt is just typed; while it shows,
 only its own key is bound: `esc`, or its Close button, closes it, and the rest of what you type
 goes to the filter box (`web/src/control/shortcut-keys.ts`). The composer's note says

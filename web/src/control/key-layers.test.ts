@@ -183,11 +183,13 @@ test("while the breakdown of usage by role shows, only its keys are bound", () =
 });
 
 test("while the shortcut sheet shows, only its keys are bound", () => {
-  expect(keysIn({ ...VIEWING, shortcuts: "open" })).toEqual([["shortcuts"]]);
+  expect(keysIn({ ...VIEWING, shortcuts: { kind: "open", filter: "" } })).toEqual([["shortcuts"]]);
 });
 
 test("while the shortcut sheet shows over a picker, only its keys are bound", () => {
-  expect(keysIn({ ...PICKING_SESSIONS, shortcuts: "open" })).toEqual([["shortcuts"]]);
+  expect(keysIn({ ...PICKING_SESSIONS, shortcuts: { kind: "open", filter: "" } })).toEqual([
+    ["shortcuts"],
+  ]);
 });
 
 test("while a settings picker is open, only its keys are bound", () => {

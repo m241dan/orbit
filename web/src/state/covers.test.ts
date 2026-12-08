@@ -24,7 +24,11 @@ test.each<[string, AppState, Cover]>([
     "editor",
   ],
   ["while the reports are open", { ...LIVE, reports: openReports(REPORTS_CLOSED) }, "reports"],
-  ["while the shortcut sheet shows", { ...LIVE, shortcuts: "open" }, "shortcuts"],
+  [
+    "while the shortcut sheet shows",
+    { ...LIVE, shortcuts: { kind: "open", filter: "" } },
+    "shortcuts",
+  ],
 ])("the page is covered %s", (_, state, cover) => {
   expect(findCover(state)).toBe(cover);
   expect(isCovered(state)).toBe(true);
@@ -57,7 +61,7 @@ test.each<[string, AppState, Cover]>([
   ],
   [
     "the storage halt's modal over the shortcut sheet",
-    { ...LIVE, halt: haltStorage("Disk full."), shortcuts: "open" },
+    { ...LIVE, halt: haltStorage("Disk full."), shortcuts: { kind: "open", filter: "" } },
     "halt",
   ],
 ])("%s wins", (_, state, cover) => {

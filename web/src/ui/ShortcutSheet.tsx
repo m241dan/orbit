@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import {
-  filterShortcutGroups,
   NO_SHORTCUTS,
   SHORTCUTS_FILTER_LABEL,
   SHORTCUTS_NOTE,
@@ -14,24 +13,26 @@ import { Kbd } from "./Kbd";
 export const CLOSE_SHORTCUTS_LABEL = "Close";
 
 /**
- * The sheet of keyboard shortcuts, listing `groups` in three columns, each key as a badge, and a
- * filter box, focused as it opens, narrowing them by key or description; its close button tells
- * `onClose`. Its keys are bound on the page.
+ * The sheet of keyboard shortcuts, listing `groups`, already narrowed by `filter`, in three
+ * columns, each key as a badge, and a filter box holding `filter`, focused as it opens, whose text
+ * goes to `onFilter`; its close button tells `onClose`. Its keys are bound on the page.
  */
 export function ShortcutSheet({
   groups,
+  filter,
+  onFilter,
   onClose,
 }: {
   readonly groups: readonly ShortcutGroup[];
+  readonly filter: string;
+  readonly onFilter: (text: string) => void;
   readonly onClose: () => void;
 }) {
   const titleId = useId();
-  const [filter, setFilter] = useState("");
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
     box.current?.focus();
   }, []);
-  const shown = filterShortcutGroups(groups, filter);
   return (
     <div className="overlay">
       <div className="dialog shortcuts" role="dialog" aria-modal="true" aria-labelledby={titleId}>
@@ -46,14 +47,14 @@ export function ShortcutSheet({
             aria-label={SHORTCUTS_FILTER_LABEL}
             placeholder={SHORTCUTS_FILTER_LABEL}
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            onChange={(event) => onFilter(event.target.value)}
           />
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {CLOSE_SHORTCUTS_LABEL}
           </button>
         </div>
         <div className="dialog-body shortcuts-body">
-          {shown.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : shown.map(drawGroup)}
+          {groups.length === 0 ? <p className="hint">{NO_SHORTCUTS}</p> : groups.map(drawGroup)}
         </div>
       </div>
     </div>

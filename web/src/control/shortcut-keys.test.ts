@@ -27,3 +27,11 @@ test("the sheet binds only esc", () => {
       .map((binding) => binding.key),
   ).toEqual(["esc"]);
 });
+
+test("filtering the sheet dispatches the text typed in its filter box", () => {
+  const { shortcuts, events } = control();
+
+  shortcuts.filter("esc");
+
+  expect(events).toEqual([{ kind: "shortcutsFiltered", filter: "esc" }]);
+});

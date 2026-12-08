@@ -1243,3 +1243,26 @@ test("leaving the session viewed for none drops the placement", () => {
 
   expect(state.heldPlace).toBeNull();
 });
+
+test("typing in the open shortcut sheet's filter box sets its filter", () => {
+  expect(
+    after({ kind: "shortcutsOpened" }, { kind: "shortcutsFiltered", filter: "esc" }).shortcuts,
+  ).toEqual({ kind: "open", filter: "esc" });
+});
+
+test("closing and reopening the shortcut sheet starts with an empty filter", () => {
+  expect(
+    after(
+      { kind: "shortcutsOpened" },
+      { kind: "shortcutsFiltered", filter: "esc" },
+      { kind: "shortcutsClosed" },
+      { kind: "shortcutsOpened" },
+    ).shortcuts,
+  ).toEqual({ kind: "open", filter: "" });
+});
+
+test("filtering the closed shortcut sheet leaves it closed", () => {
+  expect(after({ kind: "shortcutsFiltered", filter: "esc" }).shortcuts).toEqual({
+    kind: "closed",
+  });
+});

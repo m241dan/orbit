@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The shortcut sheet](web/keys.md#the-shortcut-sheet) keeps its filter text in app state, where `web/src/ui/ShortcutSheet.tsx` held it in React state and filtered there: `Shortcuts` (`web/src/state/app.ts`) is `{ kind: "closed" }` or `{ kind: "open"; filter }`, opening with an empty filter, `shortcutsFiltered` sets it, `ShortcutsControl.filter` dispatches it, and `App` hands the sheet its filtered groups, `filter` and `onFilter` (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 43).
+
 - [The web app's pickers](web/pickers.md) decide what each workspace picker row shows in view: `describeRow`, with its `RowLead` and `DescribedRow`, moves from `web/src/ui/WorkspacePicker.tsx` to `web/src/view/nav.ts`, sharing the nav's running rule (`isRunningIn`) and naming its icons (`RowIcon`), whose paths the widget keeps; unit tests pin it (plan [Web redesign](plans/00064-feature-web-redesign.md)).
 
 - [The web app's shell](web/shell.md) lists the batch view and the reports among the pages filling the centre column, the nav kept beside them, and describes `Frame`'s `page` prop; [the web app's keys](web/keys.md) say the batch view's keys come through the workspace picker while its page shows and the picker hides, where they said it opened over the picker (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 39).

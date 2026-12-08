@@ -407,8 +407,17 @@ const SESSIONS_CLOSED: SessionsPicker = { kind: "closed" };
 /** Whether the breakdown of usage by role shows. */
 export type Spending = "open" | "closed";
 
-/** Whether the sheet of keyboard shortcuts `?` opens shows. */
-export type Shortcuts = "open" | "closed";
+/** The sheet of keyboard shortcuts `?` opens: closed, or open with its filter box's text. */
+export type Shortcuts =
+  | { readonly kind: "closed" }
+  | { readonly kind: "open"; readonly filter: string };
+
+const SHORTCUTS_CLOSED: Shortcuts = { kind: "closed" };
+
+/** The sheet `shortcuts` with `filter` in its filter box, if it's open; a closed sheet stays closed. */
+function filterShortcuts(shortcuts: Shortcuts, filter: string): Shortcuts {
+  return shortcuts.kind === "open" ? { kind: "open", filter } : shortcuts;
+}
 
 /** What the app asks of the user while the link is down: nothing, or whether to keep trying. */
 export type Asking = "nothing" | "lost" | "stopped";
@@ -486,7 +495,7 @@ export interface AppState {
   readonly causedSpent: CausedSpent;
   /** Whether the breakdown of usage by role shows. */
   readonly spending: Spending;
-  /** Whether the sheet of keyboard shortcuts shows. */
+  /** The sheet of keyboard shortcuts: whether it shows, and its filter. */
   readonly shortcuts: Shortcuts;
   /** The confirmation asked before a key's action, while it shows. */
   readonly confirm: Confirm | null;
@@ -754,6 +763,8 @@ export type AppEvent =
   | { readonly kind: "shortcutsOpened" }
   /** The user closed the sheet of keyboard shortcuts. */
   | { readonly kind: "shortcutsClosed" }
+  /** The user typed `filter` in the shortcut sheet's filter box. */
+  | { readonly kind: "shortcutsFiltered"; readonly filter: string }
   /** The user asked for the settings picker `picker`, on the role the prompt talks to. */
   | { readonly kind: "settingsOpened"; readonly picker: PickerKind }
   /** The user moved the settings picker's highlight by `by` options. */
@@ -858,7 +869,7 @@ export const INITIAL_STATE: AppState = {
   roleSpent: {},
   causedSpent: {},
   spending: "closed",
-  shortcuts: "closed",
+  shortcuts: SHORTCUTS_CLOSED,
   confirm: null,
   activation: null,
   heldBack: null,
@@ -1226,7 +1237,7 @@ const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["spending", (state) => state.spending === "open"],
   ["settings", (state) => state.settingsPicker.kind === "open"],
   ["reports", (state) => state.reports.kind === "open"],
-  ["shortcuts", (state) => state.shortcuts === "open"],
+  ["shortcuts", (state) => state.shortcuts.kind === "open"],
 ];
 
 /** What covers the page in `state`, the first of `COVERS` that does; none while nothing does. */
@@ -2739,8 +2750,12 @@ const HANDLERS: Handlers = {
   heldPlaced: (state, { key, ratio }) => placeArrived(state, key, ratio),
   spendingOpened: (state) => ({ ...state, spending: "open" }),
   spendingClosed: (state) => ({ ...state, spending: "closed" }),
-  shortcutsOpened: (state) => ({ ...state, shortcuts: "open" }),
-  shortcutsClosed: (state) => ({ ...state, shortcuts: "closed" }),
+  shortcutsOpened: (state) => ({ ...state, shortcuts: { kind: "open", filter: "" } }),
+  shortcutsClosed: (state) => ({ ...state, shortcuts: SHORTCUTS_CLOSED }),
+  shortcutsFiltered: (state, { filter }) => ({
+    ...state,
+    shortcuts: filterShortcuts(state.shortcuts, filter),
+  }),
   settingsOpened: (state, { picker }) => ({
     ...state,
     settingsPicker: openSettings(state, picker, findPromptSeat(state).name),

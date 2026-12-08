@@ -164,7 +164,7 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
-import { listShortcutGroups } from "../view/shortcuts";
+import { filterShortcutGroups, listShortcutGroups } from "../view/shortcuts";
 import { findShownTab } from "../view/tabs";
 import {
   describeReason,
@@ -358,8 +358,13 @@ function Live({
       )}
       <Spending state={state} spending={controllers.spending} />
       <ReportAsking state={state} reports={controllers.reports} />
-      {state.shortcuts === "open" ? (
-        <ShortcutSheet groups={listShortcutGroups()} onClose={controllers.shortcuts.close} />
+      {state.shortcuts.kind === "open" ? (
+        <ShortcutSheet
+          groups={filterShortcutGroups(listShortcutGroups(), state.shortcuts.filter)}
+          filter={state.shortcuts.filter}
+          onFilter={controllers.shortcuts.filter}
+          onClose={controllers.shortcuts.close}
+        />
       ) : null}
       {state.confirm === null ? null : (
         <Modal
