@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's pickers](web/pickers.md) decide what each workspace picker row shows in view: `describeRow`, with its `RowLead` and `DescribedRow`, moves from `web/src/ui/WorkspacePicker.tsx` to `web/src/view/nav.ts`, sharing the nav's running rule (`isRunningIn`) and naming its icons (`RowIcon`), whose paths the widget keeps; unit tests pin it (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - [The web app's shell](web/shell.md) lists the batch view and the reports among the pages filling the centre column, the nav kept beside them, and describes `Frame`'s `page` prop; [the web app's keys](web/keys.md) say the batch view's keys come through the workspace picker while its page shows and the picker hides, where they said it opened over the picker (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 39).
 
 - [Reports in the web app](web/reports.md) show the report clicked while another shows, where `showReport` (`web/src/state/reports.ts`) dropped its `ReportShown`, leaving the old report on screen with the new row highlighted and the list's Delete acting on it; the new report takes the old one's place, its note cleared and its row highlighted, and one arriving while the delete's confirm asks is still left (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 39).

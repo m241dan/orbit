@@ -1,10 +1,11 @@
 /**
  * What the nav's lists show of the app's state: the workspace open, its sessions, the workspaces
  * and the batches, with a workspace's initials and the hue of its avatar, and a batch's count of
- * repositories done and the parts of its progress bar.
+ * repositories done and the parts of its progress bar; and what each row of the workspace picker
+ * shows.
  */
 
-import type { BatchSummary, RepoProgress } from "../protocol";
+import type { AgentRef, BatchSummary, RepoProgress } from "../protocol";
 import {
   type AppState,
   findListedSessions,
@@ -13,9 +14,17 @@ import {
   listUnbatched,
   type Workspace,
 } from "../state/app";
+import { wordBatch } from "./batches";
+import { START_BATCH_LABEL } from "./batchStart";
 import { pickRoleHue } from "./roles";
 import { canOpen, findDeleteRefusal, findRenameRefusal, type PickerRow } from "./sessions";
-import { rolesIn } from "./workspaces";
+import {
+  ADD_PATH_LABEL,
+  cloneLabel,
+  rolesIn,
+  type WorkspaceRow,
+  workspaceLabel,
+} from "./workspaces";
 
 /** What a part of a batch's progress bar shows: its repositories done, running, held or failed. */
 export type BatchTone = "ok" | "running" | "warn" | "error";
@@ -77,6 +86,27 @@ export interface NavLists {
   readonly workspaces: readonly NavWorkspace[];
   readonly batches: readonly NavBatch[];
   readonly covered: boolean;
+}
+
+/** The icon leading a workspace picker row that isn't a workspace or a clone: a batch's, starting one, or adding. */
+export type RowIcon = "batch" | "start" | "add";
+
+/** What leads a row of the workspace picker: a workspace's avatar, a clone's spinner, or an icon. */
+export type RowLead =
+  | { readonly kind: "avatar"; readonly initials: string; readonly hue: number }
+  | { readonly kind: "cloning" }
+  | { readonly kind: "icon"; readonly icon: RowIcon };
+
+/**
+ * What a row of the workspace picker shows: its key, what leads it and what it says, whether
+ * agents run in it, and whether it can be removed.
+ */
+export interface DescribedRow {
+  readonly key: string;
+  readonly lead: RowLead;
+  readonly label: string;
+  readonly running: boolean;
+  readonly removable: boolean;
 }
 
 /** The tone each repository state shows in, in the bar's order; queued ones show as the track. */
@@ -179,8 +209,58 @@ function describeWorkspace(workspace: Workspace, state: AppState): NavWorkspace 
     label: workspace.label,
     initials: findInitials(workspace.label),
     hue: findHue(workspace.label),
-    running: rolesIn(state.agents, workspace.id).length > 0,
+    running: isRunningIn(state.agents, workspace.id),
   };
+}
+
+/** Whether any of `agents` runs in the workspace `id`, as its running dot shows. */
+export function isRunningIn(agents: readonly AgentRef[], id: string): boolean {
+  return rolesIn(agents, id).length > 0;
+}
+
+/** What `row` of the workspace picker shows, a workspace's with the `agents` running in it. */
+export function describeRow(
+  row: WorkspaceRow<Workspace>,
+  agents: readonly AgentRef[],
+): DescribedRow {
+  const plain = { running: false, removable: false };
+  switch (row.kind) {
+    case "workspace":
+      return {
+        key: row.workspace.id,
+        lead: {
+          kind: "avatar",
+          initials: findInitials(row.workspace.label),
+          hue: findHue(row.workspace.label),
+        },
+        label: workspaceLabel(row.workspace, agents),
+        running: isRunningIn(agents, row.workspace.id),
+        removable: true,
+      };
+    case "cloning":
+      return {
+        key: `cloning ${row.cloning.url}`,
+        lead: { kind: "cloning" },
+        label: cloneLabel(row.cloning),
+        ...plain,
+      };
+    case "batch":
+      return {
+        key: `batch ${row.batch.name}`,
+        lead: { kind: "icon", icon: "batch" },
+        label: wordBatch(row.batch),
+        ...plain,
+      };
+    case "start":
+      return {
+        key: "start",
+        lead: { kind: "icon", icon: "start" },
+        label: START_BATCH_LABEL,
+        ...plain,
+      };
+    case "add":
+      return { key: "add", lead: { kind: "icon", icon: "add" }, label: ADD_PATH_LABEL, ...plain };
+  }
 }
 
 /** The `batch` as the nav lists it. */

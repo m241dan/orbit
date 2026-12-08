@@ -3,8 +3,19 @@
 import type { BatchSummary, RepoProgress, SessionSummary } from "../protocol";
 import { type AppState, INITIAL_STATE, SESSIONS_LIST, type Workspace } from "../state/app";
 import { NOWHERE } from "../state/place";
-import { countBatch, describeNavLists, findHue, findInitials, listBatchParts } from "./nav";
+import { wordBatch } from "./batches";
+import { START_BATCH_LABEL } from "./batchStart";
+import {
+  countBatch,
+  describeNavLists,
+  describeRow,
+  findHue,
+  findInitials,
+  isRunningIn,
+  listBatchParts,
+} from "./nav";
 import { ROLE_HUES } from "./roles";
+import { ADD_PATH_LABEL, type WorkspaceRow } from "./workspaces";
 
 const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
 const OLD: SessionSummary = { id: "s2", name: "old" };
@@ -202,3 +213,74 @@ test("a batch without repositories has an empty bar", () => {
   expect(listBatchParts(makeBatch([]))).toEqual([]);
   expect(countBatch(makeBatch([]))).toBe("0/0");
 });
+
+const CODER = { agent_id: "a1", role: "coder", session: "s9", task_id: "1", workspace: "w1" };
+
+test.each([
+  ["w1", true],
+  ["w2", false],
+])("with a coder running in w1, workspace %s is running: %s", (id, running) => {
+  expect(isRunningIn([CODER], id)).toBe(running);
+});
+
+test.each([
+  [[CODER], true],
+  [[], false],
+])("a workspace row with agents %j shows its running dot: %s", (agents, running) => {
+  const row = describeRow(
+    { kind: "workspace", workspace: makeWorkspace("w1", "mine", []) },
+    agents,
+  );
+
+  expect(row.running).toBe(running);
+});
+
+test("a workspace row is keyed by its id, led by its label's initials and hue, and removable", () => {
+  const row = describeRow(
+    { kind: "workspace", workspace: makeWorkspace("w1", "billing-worker", []) },
+    [],
+  );
+
+  expect(row).toEqual({
+    key: "w1",
+    lead: { kind: "avatar", initials: "BW", hue: findHue("billing-worker") },
+    label: "billing-worker · /src/billing-worker",
+    running: false,
+    removable: true,
+  });
+});
+
+test.each<[string, WorkspaceRow<Workspace>, string, object, string]>([
+  [
+    "a clone",
+    {
+      kind: "cloning",
+      cloning: { type: "workspace_cloning", url: "u", phase: "Receiving", name: "proj" },
+    },
+    "cloning u",
+    { kind: "cloning" },
+    "Cloning proj… Receiving",
+  ],
+  [
+    "a batch",
+    { kind: "batch", batch: makeBatch(["done"]) },
+    "batch sweep",
+    { kind: "icon", icon: "batch" },
+    wordBatch(makeBatch(["done"])),
+  ],
+  [
+    "starting a batch",
+    { kind: "start" },
+    "start",
+    { kind: "icon", icon: "start" },
+    START_BATCH_LABEL,
+  ],
+  ["adding a path", { kind: "add" }, "add", { kind: "icon", icon: "add" }, ADD_PATH_LABEL],
+])(
+  "%s's row has its own key and lead, and neither runs nor can be removed",
+  (_, from, key, lead, label) => {
+    const row = describeRow(from, [CODER]);
+
+    expect(row).toEqual({ key, lead, label, running: false, removable: false });
+  },
+);

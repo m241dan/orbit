@@ -17,6 +17,7 @@ covers:
   - web/src/control/app-keys.ts
   - web/src/control/sessions.ts
   - web/src/view/workspaces.ts
+  - web/src/view/nav.ts
   - web/src/view/sessions.ts
   - web/src/view/usage.ts
 ---
@@ -37,7 +38,10 @@ nav's row look (`.nav-item`), the highlighted row tinted. A workspace's row lead
 its initials and hue as the nav's (`findInitials`, `findHue` in `web/src/view/nav.ts`), the
 initials drawn from a `data-initial` attribute so they aren't the row's words, and ends with a
 running dot, named `Agents running`, while agents run in it; a clone's row leads with a running
-spinner, and a batch's, `Start a batch from a file…` and `Add a path or URL…` with an icon. A
+spinner, and a batch's, `Start a batch from a file…` and `Add a path or URL…` with an icon.
+What each workspace picker row shows, its key, lead, words, running dot and whether it can be
+removed (only a workspace's can), is `describeRow` in `web/src/view/nav.ts`, its running rule
+the nav's own (`isRunningIn`); the widget only lays it out. A
 session's row leads with the nav's chat icon, `New session` with a plus, and the workspace's
 active session shows its `active` note as the nav's `active` pill (`splitSessionLabel` in
 `web/src/view/sessions.ts`, the row's words the same). A row's buttons (`Remove`, `Rename`,

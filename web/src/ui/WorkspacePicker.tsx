@@ -1,95 +1,23 @@
 import { useId } from "react";
 import type { AgentRef, BatchSummary, WorkspaceCloning } from "../protocol";
 import type { Workspace } from "../state/app";
-import { wordBatch } from "../view/batches";
-import { START_BATCH_LABEL } from "../view/batchStart";
-import { findHue, findInitials } from "../view/nav";
+import { type DescribedRow, describeRow, type RowIcon, type RowLead } from "../view/nav";
 import {
-  ADD_PATH_LABEL,
-  cloneLabel,
   LIST_HINT,
   listWorkspaceRows,
   MUST_PICK_HINT,
   REMOVE_LABEL,
-  rolesIn,
   WORKSPACES_TITLE,
-  type WorkspaceRow,
-  workspaceLabel,
 } from "../view/workspaces";
 import { Icon, RUNNING_LABEL } from "./NavLists";
 import { useFocusFollowingHighlight } from "./rowFocus";
 
-/** What leads a row of the picker: a workspace's avatar, a clone's spinner, or an icon. */
-type RowLead =
-  | { readonly kind: "avatar"; readonly initials: string; readonly hue: number }
-  | { readonly kind: "cloning" }
-  | { readonly kind: "icon"; readonly path: string };
-
-/**
- * What a row of the picker shows: its key, what leads it and what it says, whether agents run in
- * it, and whether it can be removed.
- */
-interface DescribedRow {
-  readonly key: string;
-  readonly lead: RowLead;
-  readonly label: string;
-  readonly running: boolean;
-  readonly removable: boolean;
-}
-
-/** The icons of the rows that aren't workspaces or clones: a batch's, starting one, and adding. */
-const ICONS = {
+/** The paths of the icons leading the rows that aren't workspaces or clones. */
+const ICONS: Readonly<Record<RowIcon, string>> = {
   batch: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
   start: "M7 3h7l5 5v13H7zM14 3v5h5",
   add: "M12 5v14M5 12h14",
-} as const;
-
-/** What `row` of the picker shows, a workspace's with the `agents` running in it. */
-function describeRow(row: WorkspaceRow<Workspace>, agents: readonly AgentRef[]): DescribedRow {
-  const plain = { running: false, removable: false };
-  switch (row.kind) {
-    case "workspace":
-      return {
-        key: row.workspace.id,
-        lead: {
-          kind: "avatar",
-          initials: findInitials(row.workspace.label),
-          hue: findHue(row.workspace.label),
-        },
-        label: workspaceLabel(row.workspace, agents),
-        running: rolesIn(agents, row.workspace.id).length > 0,
-        removable: true,
-      };
-    case "cloning":
-      return {
-        key: `cloning ${row.cloning.url}`,
-        lead: { kind: "cloning" },
-        label: cloneLabel(row.cloning),
-        ...plain,
-      };
-    case "batch":
-      return {
-        key: `batch ${row.batch.name}`,
-        lead: { kind: "icon", path: ICONS.batch },
-        label: wordBatch(row.batch),
-        ...plain,
-      };
-    case "start":
-      return {
-        key: "start",
-        lead: { kind: "icon", path: ICONS.start },
-        label: START_BATCH_LABEL,
-        ...plain,
-      };
-    case "add":
-      return {
-        key: "add",
-        lead: { kind: "icon", path: ICONS.add },
-        label: ADD_PATH_LABEL,
-        ...plain,
-      };
-  }
-}
+};
 
 /** What leads a row, as `lead` says; its initials drawn from an attribute, so they aren't its words. */
 function Lead({ lead }: { readonly lead: RowLead }) {
@@ -105,7 +33,7 @@ function Lead({ lead }: { readonly lead: RowLead }) {
     case "cloning":
       return <span className="status running nav-status" aria-hidden="true" />;
     case "icon":
-      return <Icon path={lead.path} />;
+      return <Icon path={ICONS[lead.icon]} />;
   }
 }
 
