@@ -7,7 +7,7 @@ export function StatusLine({ link }: { readonly link: LinkState | null }) {
   return (
     <footer className="prompt-area">
       {text === null ? null : (
-        <p className="status" role="status">
+        <p className="status-text" role="status">
           {text}
         </p>
       )}

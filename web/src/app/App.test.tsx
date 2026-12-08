@@ -100,7 +100,12 @@ test("Keep trying closes the lost modal and the link keeps retrying", () => {
   happen(() => sockets.last.closeWith(1006));
   happen(() => clock.advance(120_000));
 
-  fireEvent.keyDown(screen.getByRole("button", { name: "Disconnect" }), { key: "Escape" });
+  fireEvent.keyDown(
+    within(screen.getByRole("alertdialog")).getByRole("button", { name: "Disconnect" }),
+    {
+      key: "Escape",
+    },
+  );
 
   expect(screen.queryByRole("alertdialog")).toBeNull();
   happen(() => sockets.last.closeWith(1006));
@@ -115,7 +120,9 @@ test("Disconnect shows the disconnected page, and Reconnect connects anew", () =
   happen(() => clock.advance(120_000));
   const retrying = sockets.last;
 
-  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", { name: "Disconnect" }),
+  );
 
   expect(retrying.closed).toBe(true);
   expect(screen.getByText("Disconnected from the control plane.")).toBeTruthy();
@@ -176,9 +183,11 @@ test.each([
 
     const dialog = screen.getByRole("alertdialog", { name: title });
     expect(dialog.textContent).toContain(text);
-    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "Reconnect",
-    ]);
+    expect(
+      within(dialog)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Reconnect"]);
     expect(clock.pendingDelays()).toEqual([]);
     fireEvent.keyDown(screen.getByRole("button", { name: "Reconnect" }), { key: "Enter" });
     expect(sockets.opened).toHaveLength(2);

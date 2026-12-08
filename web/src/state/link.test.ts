@@ -7,8 +7,10 @@ import {
   computeLostDelay,
   DISCONNECT,
   describeLink,
+  describeLinkPill,
   findLinkNotice,
   KEEP_TRYING,
+  type LinkPill,
   LOST_AFTER_MS,
   RECONNECT,
 } from "./link";
@@ -23,6 +25,36 @@ test.each<[LinkState | null, string | null]>([
   [null, null],
 ])("the link in %j shows the status %j", (link, status) => {
   expect(describeLink(link)).toBe(status);
+});
+
+test.each<[LinkState | null, LinkPill]>([
+  [null, { word: "connecting…", tone: "warn" }],
+  [
+    { kind: "connected", url: URL },
+    { word: "connected", tone: "ok" },
+  ],
+  [
+    { kind: "reconnecting", url: URL, since: 0 },
+    { word: "reconnecting…", tone: "warn" },
+  ],
+  [
+    { kind: "stopped", url: URL },
+    { word: "reconnecting…", tone: "warn" },
+  ],
+  [
+    { kind: "tokenRefused", url: URL, message: "no" },
+    { word: "disconnected", tone: "error" },
+  ],
+  [
+    { kind: "handshakeFailed", url: URL, message: "no" },
+    { word: "disconnected", tone: "error" },
+  ],
+  [
+    { kind: "ended", url: URL, reason: "x" },
+    { word: "disconnected", tone: "error" },
+  ],
+])("the link in %j shows the pill %j", (link, pill) => {
+  expect(describeLinkPill(link)).toEqual(pill);
 });
 
 test("the user is asked two minutes after the link went down, at once if that's past", () => {

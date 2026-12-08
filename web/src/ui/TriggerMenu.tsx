@@ -37,7 +37,7 @@ export function TriggerMenu({
     <div className="trigger-menu">
       <button
         type="button"
-        className="tool"
+        className="tool-button"
         aria-haspopup="menu"
         aria-expanded={shown}
         aria-controls={menu}

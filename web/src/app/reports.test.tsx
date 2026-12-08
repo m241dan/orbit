@@ -159,14 +159,14 @@ test("ctrl+k does nothing while typing in the prompt", () => {
   expect(findList()).toBeNull();
 });
 
-test("the toolbar's Reports button opens the reports too", () => {
+test("the nav's Reports button opens the reports too", () => {
   const socket = viewing();
   fireEvent.click(screen.getByRole("button", { name: "Reports" }));
   expect(findList()).not.toBeNull();
   expect(listReportCommands(socket)).toEqual([{ type: "list_reports" }]);
 });
 
-/** The toolbar's Reports button. */
+/** The nav's Reports button. */
 function findReportsButton(): HTMLButtonElement {
   return screen.getByRole("button", { name: "Reports" }) as HTMLButtonElement;
 }

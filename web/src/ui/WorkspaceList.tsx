@@ -3,7 +3,7 @@ import type { Workspace } from "../state/app";
 /** The workspaces the control plane serves, each with its path and whether it's read-only. */
 export function WorkspaceList({ workspaces }: { readonly workspaces: readonly Workspace[] }) {
   if (workspaces.length === 0) {
-    return <p className="status">No workspaces are served.</p>;
+    return <p className="status-text">No workspaces are served.</p>;
   }
   return (
     <ul className="workspaces" aria-label="Workspaces">

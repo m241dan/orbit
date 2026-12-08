@@ -9,7 +9,9 @@
       "!.e2e-dist",
       "!test-results",
       "!playwright-report",
-      "!src/protocol/generated.ts"
+      "!src/protocol/generated.ts",
+      "!src/app/orbit.css",
+      "!src/app/alt.css"
     ]
   },
   "formatter": {

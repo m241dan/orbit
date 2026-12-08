@@ -1,6 +1,8 @@
 /** Hand-written fakes of the link's ports, driven by hand in tests. */
 
 import type { Clock, Timer } from "../link/clock";
+import type { Media } from "../link/media";
+import type { Preferences } from "../link/preferences";
 import type { LinkDeps } from "../link/session";
 import type { Socket, SocketHandlers } from "../link/socket";
 import type { CommandEnvelope, EventEnvelope } from "../protocol";
@@ -135,4 +137,51 @@ export function event(
   workspace: string | null = null,
 ): object {
   return { seq, payload, workspace };
+}
+
+/** Preferences kept in a map the test reads and fills. */
+export class FakePreferences implements Preferences {
+  readonly kept = new Map<string, string>();
+
+  constructor(kept: Record<string, string> = {}) {
+    for (const [key, value] of Object.entries(kept)) {
+      this.kept.set(key, value);
+    }
+  }
+
+  read(key: string): string | null {
+    return this.kept.get(key) ?? null;
+  }
+
+  write(key: string, value: string): void {
+    this.kept.set(key, value);
+  }
+}
+
+/** Media queries that match as the test sets them, telling their watchers of each change. */
+export class FakeMedia implements Media {
+  readonly matching = new Map<string, boolean>();
+  readonly watchers = new Map<string, Set<(matches: boolean) => void>>();
+
+  constructor(matching: Record<string, boolean> = {}) {
+    for (const [query, matches] of Object.entries(matching)) {
+      this.matching.set(query, matches);
+    }
+  }
+
+  watch(query: string, heard: (matches: boolean) => void): () => void {
+    const watchers = this.watchers.get(query) ?? new Set();
+    this.watchers.set(query, watchers);
+    watchers.add(heard);
+    heard(this.matching.get(query) ?? false);
+    return () => watchers.delete(heard);
+  }
+
+  /** Have `query` match as `matches` says, telling each watcher. */
+  set(query: string, matches: boolean): void {
+    this.matching.set(query, matches);
+    for (const heard of this.watchers.get(query) ?? []) {
+      heard(matches);
+    }
+  }
 }

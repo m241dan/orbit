@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Reports in the web app
-description: The web app's list of the workspace's saved reports, opened by ctrl+k or the toolbar's Reports button, newest first; enter shows one as markdown, y copies it through the browser's clipboard, x deletes one after a confirm, and esc steps back.
+description: The web app's list of the workspace's saved reports, opened by ctrl+k or the nav's Reports button, newest first; enter shows one as markdown, y copies it through the browser's clipboard, x deletes one after a confirm, and esc steps back.
 covers:
   - web/src/view/reports.ts
   - web/src/state/reports.ts
@@ -16,7 +16,8 @@ The web app browses the findings agents keep as reports as the TUI does (see
 `orbit.tui.view.reports`).
 
 **ctrl+k**, while a session is viewed with no picker or modal over it and you're not typing, or
-the toolbar's **Reports** button, enabled only then (`canOpenReports` in
+the **Reports** button at the foot of the nav (see [The web app's shell](shell.md#the-nav)),
+enabled only then (`canOpenReports` in
 `web/src/state/app.ts`), opens the list and sends `ListReports` (see
 [Reports](../protocol/reports.md)). The page takes `ctrl+k`, so the browser's own search doesn't
 open. The list fills as `ReportsListed` comes, in the order it brings, newest first, each row the

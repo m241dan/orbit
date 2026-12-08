@@ -1,0 +1,111 @@
+/** The page's columns: their widths at 1440×900 in both themes, the drawers below 1100px and 760px, and the theme following the system's. */
+
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { viewSession } from "./support/journey";
+
+/** The box `locator` takes on the page, failing if it takes none. */
+async function boxOf(locator: Locator): Promise<{ x: number; width: number }> {
+  const box = await locator.boundingBox();
+  if (box === null) {
+    throw new Error("The element takes no box on the page.");
+  }
+  return box;
+}
+
+/** The nav, the centre and the sidebar of `page`. */
+function columnsOf(page: Page): { nav: Locator; main: Locator; sidebar: Locator } {
+  return {
+    nav: page.getByRole("navigation", { name: "Workspaces and sessions" }),
+    main: page.getByRole("main"),
+    sidebar: page.getByRole("complementary", { name: "Sidebar" }),
+  };
+}
+
+/** The theme `page` shows. */
+function themeOf(page: Page): Promise<string | null> {
+  return page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`at 1440×900 in the ${colorScheme} theme, the conversation sits between the nav and the sidebar`, {
+    tag: ["@key:enter"],
+  }, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme });
+    await viewSession(page);
+    const { nav, main, sidebar } = columnsOf(page);
+
+    expect(await themeOf(page)).toBe(colorScheme);
+    const navBox = await boxOf(nav);
+    const mainBox = await boxOf(main);
+    const sidebarBox = await boxOf(sidebar);
+    expect(navBox.x).toBeCloseTo(0, 0);
+    expect(navBox.width).toBeCloseTo(264, 0);
+    expect(sidebarBox.width).toBeCloseTo(360, 0);
+    expect(sidebarBox.x + sidebarBox.width).toBeCloseTo(1440, 0);
+    expect(mainBox.x).toBeCloseTo(navBox.x + navBox.width, 0);
+    expect(mainBox.x + mainBox.width).toBeCloseTo(sidebarBox.x, 0);
+  });
+}
+
+test("at 1000px wide the sidebar is hidden until ctrl+b, then overlays the conversation", {
+  tag: ["@key:enter", "@key:ctrl+b"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await viewSession(page);
+  const { nav, main, sidebar } = columnsOf(page);
+  await expect(sidebar).toBeHidden();
+  const mainBox = await boxOf(main);
+  expect(mainBox.x).toBeCloseTo((await boxOf(nav)).width, 0);
+  expect(mainBox.x + mainBox.width).toBeCloseTo(1000, 0);
+
+  await page.keyboard.press("Control+b");
+
+  await expect(sidebar).toBeVisible();
+  const sidebarBox = await boxOf(sidebar);
+  expect(sidebarBox.width).toBeCloseTo(360, 0);
+  expect(sidebarBox.x + sidebarBox.width).toBeCloseTo(1000, 0);
+  const overlaid = await boxOf(main);
+  expect(overlaid.x + overlaid.width).toBeCloseTo(1000, 0);
+  expect(sidebarBox.x).toBeLessThan(overlaid.x + overlaid.width);
+});
+
+test("at 700px wide the nav is hidden until its menu button opens it, and a click beside closes it", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 800 });
+  await viewSession(page);
+  const { nav, main } = columnsOf(page);
+  await expect(nav).toBeHidden();
+  expect((await boxOf(main)).width).toBeCloseTo(700, 0);
+
+  await page.getByRole("button", { name: "Menu" }).click();
+
+  await expect(nav).toBeVisible();
+  const navBox = await boxOf(nav);
+  expect(navBox.x).toBeCloseTo(0, 0);
+  expect(navBox.width).toBeCloseTo(264, 0);
+  await page.mouse.click(600, 400);
+  await expect(nav).toBeHidden();
+});
+
+test("the theme follows the system's until Theme picks one, kept across a reload", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await viewSession(page);
+  await expect.poll(() => themeOf(page)).toBe("dark");
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(() => themeOf(page)).toBe("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => themeOf(page)).toBe("dark");
+
+  const theme = columnsOf(page).nav.getByRole("button", { name: /^Theme/ });
+  await theme.click();
+  await expect(theme).toHaveText("ThemeLight");
+  expect(await themeOf(page)).toBe("light");
+
+  await page.reload();
+  await expect.poll(() => themeOf(page)).toBe("light");
+});

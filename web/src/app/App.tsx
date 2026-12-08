@@ -1,3 +1,6 @@
+import "./orbit.css";
+import "./alt.css";
+import "./shell.css";
 import "./theme.css";
 import {
   type ActionDispatch,
@@ -36,6 +39,8 @@ import { TaskListControl } from "../control/task-keys";
 import { TriggerControl } from "../control/trigger-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
+import { browserMedia, type Media } from "../link/media";
+import { browserPreferences, type Preferences } from "../link/preferences";
 import type { BatchSummary, ReportShown } from "../protocol";
 import {
   type AppEvent,
@@ -67,7 +72,14 @@ import {
   type TaskRowsState,
 } from "../state/app";
 import { listTabWorking } from "../state/conversation";
-import { chooseEvent, computeLostDelay, findLinkNotice, type Notice } from "../state/link";
+import {
+  chooseEvent,
+  computeLostDelay,
+  DISCONNECT,
+  describeLinkPill,
+  findLinkNotice,
+  type Notice,
+} from "../state/link";
 import { viewedName } from "../state/place";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { isFiring, listManualTriggers } from "../state/triggers";
@@ -80,10 +92,11 @@ import { ConversationArea } from "../ui/ConversationArea";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
-import { Frame } from "../ui/Frame";
+import { Frame, LonePage } from "../ui/Frame";
 import { HaltModal } from "../ui/HaltModal";
 import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
+import { NavSidebar } from "../ui/NavSidebar";
 import { UsagePanel, VerificationPanel } from "../ui/Panels";
 import { Prompt } from "../ui/Prompt";
 import { ReportsList, ReportView } from "../ui/ReportsModal";
@@ -117,7 +130,6 @@ import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   confirmDeleteReport,
   DELETE_REPORT_YES,
-  REPORTS_TITLE,
   reportMarkdown,
   reportTitle,
 } from "../view/reports";
@@ -137,30 +149,53 @@ import {
 import { OPEN_SPENDING_LABEL } from "../view/spend";
 import { findShownTab } from "../view/tabs";
 import { describeReason, subtitleTaskList, titleReason, titleTaskList } from "../view/tasks";
+import {
+  pickTheme,
+  readThemeChoice,
+  SYSTEM_DARK_QUERY,
+  stepThemeChoice,
+  THEME_KEY,
+  type ThemeChoice,
+} from "../view/theme";
 import type { ToolCall } from "../view/toolCalls";
+import type { Sidebar as SidebarShown } from "../view/windows";
 import { CANCEL_CHOICE, listRemoveChoices, REMOVE_MESSAGE, removeTitle } from "../view/workspaces";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 
+/** The windows below 1100px wide, where the right panel is a drawer, hidden as one loads. */
+const NARROW_QUERY = "(width < 1100px)";
+
+/** The windows below 760px wide, where the nav is a drawer too, opened by the menu button. */
+const NARROWEST_QUERY = "(width < 760px)";
+
 /**
  * The app, linked to the control plane by a link `startLink` starts, anew on each reconnect,
  * timing how long it's down by `clock`, its commands sent under ids `newId` makes, copying to
- * `clipboard`.
+ * `clipboard`, keeping the theme chosen in `preferences`, and following the system's theme and the
+ * window's width through `media`.
  */
 export function App({
   startLink,
   clock,
   newId,
   clipboard = browserClipboard,
+  preferences = browserPreferences,
+  media = browserMedia,
 }: {
   readonly startLink: () => Link;
   readonly clock: Clock;
   readonly newId: () => string;
   readonly clipboard?: Clipboard;
+  readonly preferences?: Preferences;
+  readonly media?: Media;
 }) {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
+  const [theme, stepTheme] = useTheme(preferences, media);
+  useNarrowPanel(media, state.sidebar, dispatch);
+  const narrow = useMatches(media, NARROWEST_QUERY);
   const link = useRef<Link | null>(null);
   const desk = useDesk(link, newId, state, dispatch);
   const [workspaces] = useState(() => new WorkspacePicking({ desk, dispatch }));
@@ -206,9 +241,9 @@ export function App({
   const typing = useTyping();
   if (state.page === "disconnected") {
     return (
-      <Frame>
+      <LonePage>
         <DisconnectedPage onReconnect={() => dispatch({ kind: "reconnected" })} />
-      </Frame>
+      </LonePage>
     );
   }
   const choose = (choice: string) => {
@@ -224,6 +259,8 @@ export function App({
       clock={clock}
       notice={notice}
       onChoose={choose}
+      theme={{ choice: theme, onStep: stepTheme }}
+      narrow={narrow}
       controllers={controllers}
       keys={listFooterKeys(layers, typing)}
       dispatch={dispatch}
@@ -237,13 +274,16 @@ export function App({
  * sessions through `controllers`; a row clicked or focused takes the highlight, so `enter` picks
  * the same row; the conversation's clocks read `clock`, its tabs tell `dispatch` which the user
  * shows, and it, its detail pane and the prompt work through `controllers`; the footer lists
- * `keys`.
+ * `keys`; the nav shows the `theme` chosen, and its Disconnect picks `Disconnect` through
+ * `onChoose`; it's a drawer while the window is `narrow`.
  */
 function Live({
   state,
   clock,
   notice,
   onChoose,
+  theme,
+  narrow,
   controllers,
   keys,
   dispatch,
@@ -252,6 +292,8 @@ function Live({
   readonly clock: Clock;
   readonly notice: Notice | null;
   readonly onChoose: (choice: string) => void;
+  readonly theme: ThemeStep;
+  readonly narrow: boolean;
   readonly controllers: Controllers;
   readonly keys: readonly FooterKey[];
   readonly dispatch: Dispatch;
@@ -263,10 +305,15 @@ function Live({
     [dispatch],
   );
   return (
-    <Frame>
-      <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
-      <StatusLine link={state.link} />
-      <KeyFooter keys={keys} />
+    <>
+      <Shell
+        state={state}
+        clock={clock}
+        controllers={controllers}
+        dispatch={dispatch}
+        keys={keys}
+        nav={{ theme, narrow, onDisconnect: () => onChoose(DISCONNECT) }}
+      />
       <Workspaces state={state} workspaces={workspaces} />
       <Explorer state={state} explorer={workspaces.explorer} />
       {shown === null ? null : <Sessions shown={shown} sessions={sessions} />}
@@ -302,7 +349,93 @@ function Live({
       <Halt state={state} halt={controllers.halt} />
       {notice === null ? null : <Modal key={notice.title} notice={notice} onChoose={onChoose} />}
       <Toasts shown={state.toasts.shown} clock={clock} onDismiss={dismissToast} />
+    </>
+  );
+}
+
+/** The theme chosen, and what steps it on to the next choice. */
+interface ThemeStep {
+  readonly choice: ThemeChoice;
+  readonly onStep: () => void;
+}
+
+/**
+ * What the nav needs beyond the state: the theme chosen and stepped, whether the window is narrow,
+ * making it a drawer, and disconnecting.
+ */
+interface NavWiring {
+  readonly theme: ThemeStep;
+  readonly narrow: boolean;
+  readonly onDisconnect: () => void;
+}
+
+/**
+ * The page's columns in `state`: the nav, wired by `nav`, its Reports opening through
+ * `controllers`, and a drawer on a narrow window until an item is picked; the window in the
+ * centre, with the status line and the footer listing `keys` under it; and the sidebar on the
+ * right while a session's workspace is open and `ctrl+b` leaves it shown, each working through
+ * `controllers`, `clock` timing what runs and `dispatch` told what the user does.
+ */
+function Shell({
+  state,
+  clock,
+  controllers,
+  dispatch,
+  keys,
+  nav,
+}: {
+  readonly state: AppState;
+  readonly clock: Clock;
+  readonly controllers: Controllers;
+  readonly dispatch: Dispatch;
+  readonly keys: readonly FooterKey[];
+  readonly nav: NavWiring;
+}) {
+  const [open, setOpen] = useState(false);
+  const picking = (act: () => void) => () => {
+    setOpen(false);
+    act();
+  };
+  const actions = {
+    onReports: picking(() => controllers.reports.open(state)),
+    onTheme: picking(nav.theme.onStep),
+    onDisconnect: picking(nav.onDisconnect),
+  };
+  const drawer = {
+    narrow: nav.narrow,
+    open,
+    onToggle: () => setOpen(!open),
+    onClose: () => setOpen(false),
+  };
+  const panel = isPanelShown(state) ? (
+    <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
+  ) : null;
+  return (
+    <Frame
+      nav={
+        <NavSidebar
+          pill={describeLinkPill(state.link)}
+          theme={nav.theme.choice}
+          reportsEnabled={canOpenReports(state)}
+          actions={actions}
+        />
+      }
+      panel={panel}
+      drawer={drawer}
+    >
+      <div className="desk">
+        <Window state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
+        <StatusLine link={state.link} />
+        <KeyFooter keys={keys} />
+      </div>
     </Frame>
+  );
+}
+
+/** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */
+function isPanelShown(state: AppState): boolean {
+  return (
+    state.serverVersion !== null && state.place.workspace !== null && state.sidebar === "shown"
   );
 }
 
@@ -798,10 +931,10 @@ function listedRow(row: PickerRow): SessionRow {
 }
 
 /**
- * The window the frame shows in `state`: `Connecting…` until the control plane welcomes the app,
+ * The window the centre shows in `state`: `Connecting…` until the control plane welcomes the app,
  * then the workspaces served until it's on one, then the conversation of the session it views,
  * as `ConversationBox` shows it, with its detail pane below it while it's open, or covering it
- * while their area is short, and the prompt under them, and the sidebar on their right while it shows, each working through `controllers`.
+ * while their area is short, and the prompt under them, each working through `controllers`.
  */
 function Window({
   state,
@@ -815,7 +948,7 @@ function Window({
   readonly dispatch: Dispatch;
 }) {
   if (state.serverVersion === null) {
-    return <p className="status">Connecting…</p>;
+    return <p className="status-text">Connecting…</p>;
   }
   const { place, workspaces } = state;
   if (place.workspace === null) {
@@ -824,36 +957,32 @@ function Window({
   const { browsing, detail, prompt, settings } = controllers;
   const readOnly = isViewedReadOnly(state);
   return (
-    <div className="desk">
-      <div className="main">
-        <ConversationArea open={state.detail.kind === "open"}>
-          {(fit) => (
-            <>
-              <ConversationBox
-                state={state}
-                readOnly={readOnly}
-                timeline={fit === "covering" ? "covered" : "shown"}
-                clock={clock}
-                browsing={browsing}
-                dispatch={dispatch}
-              />
-              <Detail state={state} fit={fit} detail={detail} />
-            </>
-          )}
-        </ConversationArea>
-        <PromptBox state={state} prompt={prompt} settings={settings} />
-      </div>
-      {state.sidebar === "shown" ? (
-        <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
-      ) : null}
-    </div>
+    <>
+      <ConversationArea open={state.detail.kind === "open"}>
+        {(fit) => (
+          <>
+            <ConversationBox
+              state={state}
+              readOnly={readOnly}
+              timeline={fit === "covering" ? "covered" : "shown"}
+              clock={clock}
+              browsing={browsing}
+              dispatch={dispatch}
+            />
+            <Detail state={state} fit={fit} detail={detail} />
+          </>
+        )}
+      </ConversationArea>
+      <PromptBox state={state} prompt={prompt} settings={settings} />
+    </>
   );
 }
 
 /**
- * The sidebar on the right, holding the toolbar running, stopping, firing triggers, opening the
- * reports and, where `u` does, the breakdown of usage by role through `controllers`, the task list of the session viewed in `state`, then its panels, a running step timed by `clock`,
- * a click on the verification steps told to `dispatch`.
+ * The sidebar, the right panel, holding the toolbar running, stopping, firing triggers and, where
+ * `u` does, opening the breakdown of usage by role through `controllers`, the task list of the
+ * session viewed in `state`, then its panels, a running step timed by `clock`, a click on the
+ * verification steps told to `dispatch`.
  */
 function Sidebar({
   state,
@@ -866,9 +995,9 @@ function Sidebar({
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
-  const { run, tasks, triggers, reports, spending } = controllers;
+  const { run, tasks, triggers, spending } = controllers;
   return (
-    <aside className="sidebar" aria-label="Sidebar">
+    <aside className="panel" aria-label="Sidebar">
       <Toolbar
         actions={TOOLBAR_KEYS}
         offered={run.offers(state)}
@@ -879,17 +1008,8 @@ function Sidebar({
           enabled={isFiring(state)}
           onFire={(trigger) => triggers.fire(state, trigger)}
         />
-        <button
-          type="button"
-          className="tool"
-          title="ctrl+k"
-          disabled={!canOpenReports(state)}
-          onClick={() => reports.open(state)}
-        >
-          {REPORTS_TITLE}
-        </button>
         {isConversationalShown(state) ? (
-          <button type="button" className="tool" title="u" onClick={spending.open}>
+          <button type="button" className="tool-button" title="u" onClick={spending.open}>
             {OPEN_SPENDING_LABEL}
           </button>
         ) : null}
@@ -1270,6 +1390,58 @@ function useLostTimer(since: number | null, clock: Clock, dispatch: Dispatch): v
     );
     return () => timer.cancel();
   }, [since, clock, dispatch]);
+}
+
+/**
+ * The theme chosen, read from `preferences` at start, and what steps it on, keeping the next
+ * choice there; the page's `data-theme` says the theme it shows, following the system's through
+ * `media` while the choice is `system`.
+ */
+function useTheme(preferences: Preferences, media: Media): readonly [ThemeChoice, () => void] {
+  const [choice, setChoice] = useState(() => readThemeChoice(preferences.read(THEME_KEY)));
+  const [systemDark, setSystemDark] = useState(false);
+  const following = choice === "system";
+  useEffect(
+    () => (following ? media.watch(SYSTEM_DARK_QUERY, setSystemDark) : undefined),
+    [following, media],
+  );
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = pickTheme(choice, systemDark);
+  }, [choice, systemDark]);
+  const step = () => {
+    const next = stepThemeChoice(choice);
+    preferences.write(THEME_KEY, next);
+    setChoice(next);
+  };
+  return [choice, step];
+}
+
+/**
+ * Hide the sidebar, telling `dispatch` what `ctrl+b` does, whenever `media` says the window is
+ * narrow, as it loads or is resized, while `sidebar` says it shows; `ctrl+b` shows it again, as a
+ * drawer over the conversation.
+ */
+function useNarrowPanel(media: Media, sidebar: SidebarShown, dispatch: Dispatch): void {
+  const shown = useRef(sidebar);
+  shown.current = sidebar;
+  useEffect(
+    () =>
+      media.watch(NARROW_QUERY, (narrow) => {
+        if (narrow && shown.current === "shown") {
+          // Held at once, so a second watch before the next render doesn't toggle it back.
+          shown.current = "hidden";
+          dispatch({ kind: "sidebarToggled" });
+        }
+      }),
+    [media, dispatch],
+  );
+}
+
+/** Whether `query` matches, as `media` says, now and as it changes. */
+function useMatches(media: Media, query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => media.watch(query, setMatches), [media, query]);
+  return matches;
 }
 
 /** Watch the control-plane stream through `workspaces` while `watching`, and stop after. */

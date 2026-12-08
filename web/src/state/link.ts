@@ -28,6 +28,33 @@ export function describeLink(link: LinkState | null): string | null {
   }
 }
 
+/** How a pill's word reads: well, a warning, or an error. */
+export type PillTone = "ok" | "warn" | "error";
+
+/** The connection pill in the nav: its `word`, and the `tone` it's drawn in. */
+export interface LinkPill {
+  readonly word: string;
+  readonly tone: PillTone;
+}
+
+/**
+ * The connection pill for the link in `link`: `connected`; `connecting…` before the link
+ * reports, and `reconnecting…` while it's retried; `disconnected` once it won't be.
+ */
+export function describeLinkPill(link: LinkState | null): LinkPill {
+  switch (link?.kind) {
+    case undefined:
+      return { word: "connecting…", tone: "warn" };
+    case "connected":
+      return { word: "connected", tone: "ok" };
+    case "reconnecting":
+    case "stopped":
+      return { word: "reconnecting…", tone: "warn" };
+    default:
+      return { word: "disconnected", tone: "error" };
+  }
+}
+
 /** The milliseconds from `now` until the user is asked whether to keep trying a link down `since`. */
 export function computeLostDelay(since: number, now: number): number {
   return Math.max(0, LOST_AFTER_MS - (now - since));

@@ -1,5 +1,9 @@
 # The web app
 
+- [The web app's shell](shell.md): the page in three columns, the nav with the brand, the
+  connection pill and Reports, Theme and Disconnect, the conversation and the sidebar; the light
+  and dark themes, following the system or the Theme button; and the drawers below 1100px and
+  760px.
 - [Connecting the web app](connection.md): opening the app, what it shows while it connects and
   reconnects, the modals of a lost, stopped or refused control plane, and Disconnect and
   Reconnect.
@@ -31,7 +35,7 @@
   what each is doing and has cost, kept current by the Snapshot and the agent events, reached with
   `h`/`j`/`k`/`l`, and cancelling an agent's work with `c` or its row's button.
 - [Running, stopping and resetting from the web app](running.md): `ctrl+r`, `ctrl+s`, `ctrl+x`,
-  `alt+n` and `ctrl+f`, the toolbar above the sidebar, the `y`/`n` confirms before resetting a
+  `alt+n` and `ctrl+f`, the toolbar at the top of the sidebar, the `y`/`n` confirms before resetting a
   role and releasing the merge hold, firing triggers with `ctrl+g`, `ctrl+d`, `ctrl+u`, `ctrl+a`
   or the toolbar's Triggers menu, and where a refusal shows.
 - [The web app's settings](settings.md): the settings line under the prompt, and the model, tool
@@ -41,7 +45,7 @@
   asker's hourly limit and agents' tool calls held for approval, its `a`/`h`/`d` keys and buttons,
   the queue, and closing on another frontend's decision, an expiry or a withdrawal.
 - [Reports in the web app](reports.md): the workspace's saved reports, opened by `ctrl+k` or the
-  toolbar's Reports button, newest first, shown as markdown with `enter`, copied with `y`, deleted
+  nav's Reports button, newest first, shown as markdown with `enter`, copied with `y`, deleted
   with `x` after a confirm, and `esc` stepping back.
 - [Read-only views and orbits in the web app](read-only.md): `enter` on the prompt of a session
   viewed read-only asking to make it the active session, sending `ActivateSession`, and the

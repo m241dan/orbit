@@ -22,7 +22,11 @@ tested by Vitest with Testing Library under jsdom, and linted and formatted by B
 indent, lines of at most 100, cognitive complexity at most 6). Messages render as markdown with
 react-markdown, remark-gfm and rehype-highlight, the detail pane highlights code with lowlight,
 and batch files are read as TOML with smol-toml.
-Every dependency is pinned exactly.
+Every dependency is pinned exactly. Its look comes from the redesign's stylesheets,
+`web/src/app/orbit.css` and `alt.css`, copied verbatim from `design/web-redesign/` and left out of
+Biome's checks, then `shell.css`, the columns' drawers and the nav's buttons, then `theme.css`,
+the rules of the components not yet restyled, on `orbit.css`'s variables, which goes once each is
+(see [The web app's shell](../web/shell.md#the-code)). No font files are bundled.
 It connects to the control plane, lists the served workspaces, attaches to one picked in the
 workspace picker, and shows the session's conversation (see
 [Connecting the web app](../web/connection.md), [The web app's pickers](../web/pickers.md)
@@ -60,7 +64,12 @@ The code types are those of the `application` skill (see [Code types](code-types
   what order, a picker open or no session viewed shutting layers out there alone, so each
   controller checks only its own condition (`listKeyLayers` in `src/control/key-layers.ts`); and where each event received goes,
   the desk first for a command's outcome, then the state (`receiveEnvelope` in
-  `src/control/received.ts`). What picking a link modal's choice does is the pure `chooseEvent`
+  `src/control/received.ts`). The browser's storage and media queries are ports too: the theme
+  chosen is kept through `Preferences` (`src/link/preferences.ts`, with `browserPreferences`
+  over `localStorage`, storage that throws reading as empty), and the system's theme and the
+  window's width are watched through `Media` (`src/link/media.ts`, with `browserMedia` over
+  `matchMedia`); `App` takes each as an optional prop, as it does the `Clipboard`, and the tests
+  pass `FakePreferences` and `FakeMedia`. What picking a link modal's choice does is the pure `chooseEvent`
   in `src/state/link.ts`. The page frame only wires them, running the bindings on the page's keys
   (`pressKey` in `src/app/keys.ts`) and carrying out each choice, and their scenario and table
   tests run against a fake link and dispatch without rendering React.
@@ -254,7 +263,10 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `removing`: remove a workspace keeping its sessions, and see a purge refused;
 - `batches`: open a batch, stop it, stop it now after answering no once, resume it, open a
   repository's session and see its toast;
-- `starting`: start a batch from a batch file and its list, and see a relative entry refused.
+- `starting`: start a batch from a batch file and its list, and see a relative entry refused;
+- `layout`: measure the nav, the conversation and the sidebar at 1440×900 in both themes, the
+  sidebar's drawer at 1000px and the nav's at 700px, and the theme following the system's until
+  the Theme button picks one.
 
 Each later task brings journeys for what it builds.
 

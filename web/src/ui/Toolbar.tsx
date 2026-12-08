@@ -27,7 +27,7 @@ export function Toolbar({
         <button
           key={action}
           type="button"
-          className="tool"
+          className="tool-button"
           title={key}
           disabled={!offered.has(action)}
           onClick={() => onAct(action)}

@@ -1,44 +1,9 @@
-:root {
-  color-scheme: dark;
-  --background: #0f1115;
-  --foreground: #d8dee9;
-  --muted: #8a93a6;
-  --accent: #7aa2f7;
-  --warning: #e0af68;
-  --error: #f7768e;
-  --added: #9ece6a;
-  --band: rgb(216 222 233 / 5%);
-  --code-background: #1a1b26;
-}
+/* theme.css: the rules of the components orbit.css doesn't restyle yet, on its variables.
+   Each goes as its component is restyled; where a class orbit.css also has is kept, the rule is
+   scoped so both work. */
 
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-}
-
-.frame {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: 0 1rem;
-  box-sizing: border-box;
-}
-
-.title {
-  color: var(--accent);
-  font-size: 1.25rem;
-}
-
-.status {
-  color: var(--muted);
+.status-text {
+  color: var(--fg-muted);
 }
 
 .prompt-area {
@@ -58,7 +23,7 @@ body {
 
 .path,
 .mark {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .backdrop {
@@ -67,14 +32,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgb(0 0 0 / 60%);
+  z-index: 40;
+  background: var(--bg-overlay);
 }
 
 .modal {
   max-width: 40rem;
   padding: 1rem 1.5rem;
   border: 1px solid var(--accent);
-  background: var(--background);
+  background: var(--bg-surface);
 }
 
 .modal h2 {
@@ -88,15 +54,16 @@ body {
   justify-content: flex-end;
 }
 
-button {
+/* The old components' buttons, but orbit.css's and the nav's, which style their own. */
+:where(button:not(.btn, .nav-item)) {
   font: inherit;
-  color: var(--foreground);
+  color: var(--fg);
   background: transparent;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   padding: 0.25rem 1rem;
 }
 
-button:focus {
+:where(button:not(.btn, .nav-item)):focus {
   border-color: var(--accent);
   outline: none;
 }
@@ -107,19 +74,20 @@ button:focus {
   margin: 0;
 }
 
-.row {
+.rows .row {
+  display: block;
   width: 100%;
   text-align: left;
   border-color: transparent;
 }
 
-.row.highlighted {
+.rows .row.highlighted {
   border-color: var(--accent);
   color: var(--accent);
 }
 
-.row.dim {
-  color: var(--muted);
+.rows .row.dim {
+  color: var(--fg-muted);
 }
 
 .rows li {
@@ -138,7 +106,7 @@ button:focus {
 }
 
 .row-action:disabled {
-  color: var(--muted);
+  color: var(--fg-muted);
   border-color: transparent;
 }
 
@@ -155,14 +123,14 @@ button:focus {
 .name-box input {
   flex: 1;
   font: inherit;
-  color: var(--foreground);
+  color: var(--fg);
   background: transparent;
   border: 1px solid var(--accent);
   padding: 0.25rem 0.5rem;
 }
 
 .hint {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .candidates {
@@ -174,7 +142,7 @@ button:focus {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   padding: 0 1rem;
 }
 
@@ -190,7 +158,7 @@ button:focus {
 /* What paging back says above the timeline: that a page loads, or why it was refused. */
 .paging {
   margin: 0 0 0.5rem;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 /* The conversation's entries: one timeline, coloured by kind as the TUI's dark theme does. */
@@ -204,12 +172,20 @@ button:focus {
   margin: 0;
 }
 
-.entry {
+.entries .entry {
+  display: block;
   position: relative;
   min-width: 0;
   margin-bottom: 1rem;
-  padding-left: 1rem;
+  padding: 0 0 0 1rem;
+  border-radius: 0;
   overflow-wrap: anywhere;
+}
+
+/* The marked entry shows by its gutter marker, not orbit.css's bar, until it's restyled. */
+.entries .entry[aria-current="true"] {
+  background: none;
+  box-shadow: none;
 }
 
 /* The marked entry's marker, in the left gutter. */
@@ -250,18 +226,18 @@ button:focus {
 }
 
 .entry-prompt {
-  background: var(--band);
+  background: var(--bg-hover);
 }
 
 .entry-tool,
 .entry-rule,
 .entry.thinking,
 .speaker {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .entry-verify {
-  color: var(--warning);
+  color: var(--warn);
 }
 
 .entry-agent,
@@ -272,19 +248,6 @@ button:focus {
 .entry-error,
 .entry-error_rule {
   color: var(--error);
-}
-
-.rule {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.rule::before,
-.rule::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid currentcolor;
 }
 
 .prompt {
@@ -337,24 +300,24 @@ button:focus {
 .markdown pre {
   overflow-wrap: normal;
   padding: 0.5rem;
-  background: var(--code-background);
+  background: var(--bg-code);
 }
 
 .markdown th,
 .markdown td {
   padding: 0 0.5rem;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
 }
 
-/* A highlight.js theme for code in messages, in the dark theme's colours. */
+/* A highlight.js theme for code in messages, in the theme's colours. */
 .hljs {
-  color: var(--foreground);
-  background: var(--code-background);
+  color: var(--fg);
+  background: var(--bg-code);
 }
 
 .hljs-comment,
 .hljs-quote {
-  color: #565f89;
+  color: var(--fg-faint);
   font-style: italic;
 }
 
@@ -362,19 +325,19 @@ button:focus {
 .hljs-selector-tag,
 .hljs-built_in,
 .hljs-doctag {
-  color: #bb9af7;
+  color: var(--role-6);
 }
 
 .hljs-string,
 .hljs-regexp,
 .hljs-addition {
-  color: #9ece6a;
+  color: var(--diff-add-fg);
 }
 
 .hljs-number,
 .hljs-literal,
 .hljs-symbol {
-  color: #ff9e64;
+  color: var(--warn);
 }
 
 .hljs-title,
@@ -389,7 +352,7 @@ button:focus {
 .hljs-attribute,
 .hljs-variable,
 .hljs-template-variable {
-  color: #7dcfff;
+  color: var(--role-5);
 }
 
 .hljs-meta,
@@ -411,18 +374,12 @@ button:focus {
   animation: spin 0.75s steps(6) infinite;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* The working row below the conversation: what runs right now, muted. */
-.working {
+.working-rows {
   list-style: none;
   padding: 0;
   margin: 0 0 0.5rem;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .working-line {
@@ -437,26 +394,26 @@ button:focus {
 }
 
 /* The conversation's tabs, above its timeline: the one shown underlined in the accent colour. */
-.tabs {
+.tab-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
   margin-bottom: 0.5rem;
 }
 
-.tab {
+.strip-tab {
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  color: var(--muted);
+  color: var(--fg-muted);
   font: inherit;
   padding: 0 0 0.125rem;
   cursor: pointer;
 }
 
-.tab[aria-selected="true"] {
+.strip-tab[aria-selected="true"] {
   border-bottom-color: var(--accent);
-  color: var(--foreground);
+  color: var(--fg);
 }
 
 /* The area the conversation and its detail pane share, measured to see if the pane covers all of it. */
@@ -482,7 +439,7 @@ button:focus {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   border-top: none;
   padding: 0 1rem;
 }
@@ -508,13 +465,13 @@ button:focus {
 }
 
 .detail-note {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .detail-close {
   background: none;
   border: none;
-  color: var(--muted);
+  color: var(--fg-muted);
   font: inherit;
   cursor: pointer;
 }
@@ -529,7 +486,7 @@ button:focus {
 
 .detail-rule {
   border: none;
-  border-top: 1px solid var(--muted);
+  border-top: 1px solid var(--border-strong);
   margin: 0.25rem 0;
 }
 
@@ -538,7 +495,7 @@ button:focus {
 }
 
 .tone-dim {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .tone-error,
@@ -547,14 +504,14 @@ button:focus {
 }
 
 .tone-added {
-  color: var(--added);
+  color: var(--ok);
 }
 
 /* The prompt at the bottom, outlined in the accent colour while it's selected. */
 .prompt {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   border-top: none;
   padding: 0.25rem 1rem 0.5rem;
 }
@@ -564,13 +521,13 @@ button:focus {
 }
 
 .prompt label {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 /* It wraps its text and grows with it up to eight lines, then scrolls. */
 .prompt textarea {
   font: inherit;
-  color: var(--foreground);
+  color: var(--fg);
   background: transparent;
   border: none;
   outline: none;
@@ -582,13 +539,13 @@ button:focus {
 
 .prompt-note {
   margin: 0.25rem 0 0;
-  color: var(--warning);
+  color: var(--warn);
 }
 
 /* The settings line under the prompt: each part a quiet button opening its picker. */
 .settings-line {
   margin: 0.25rem 0 0;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .settings-part {
@@ -614,36 +571,31 @@ button:focus {
   list-style: none;
   margin: 0;
   padding: 0 0 0.5rem;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .keys kbd {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--accent);
   font: inherit;
 }
 
-/* The conversation's column, then the sidebar on its right, as the TUI lays them out. */
+/* The centre's window, status line and footer, padded until they're restyled. */
 .desk {
   flex: 1;
   display: flex;
-  gap: 1rem;
-  min-height: 0;
-}
-
-.main {
-  flex: 1;
-  display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  padding: var(--space-3) var(--space-4) 0;
 }
 
-.sidebar {
-  flex: 0 0 32%;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
+/* The right panel's old contents, padded until they're restyled. */
+aside.panel {
+  padding: var(--space-3);
 }
 
 /* The task list, outlined in the accent colour while it's selected, and more heavily while active. */
@@ -652,7 +604,7 @@ button:focus {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   padding: 0 1rem;
 }
 
@@ -672,7 +624,7 @@ button:focus {
 .pane-subtitle {
   flex: none;
   margin: 0 0 0.25rem;
-  color: var(--muted);
+  color: var(--fg-muted);
   text-align: right;
 }
 
@@ -686,20 +638,29 @@ button:focus {
   margin: 0;
 }
 
-.task-row {
+.task-rows .task-row {
+  display: block;
   padding: 0.125rem 0.25rem;
   border-left: 2px solid transparent;
+  border-radius: 0;
+  color: inherit;
+  font-size: inherit;
   cursor: default;
 }
 
-/* A fix task is indented under the task it fixes. */
-.task-row.fix {
+/* A fix task is indented under the task it fixes, without orbit.css's connector. */
+.task-rows .task-row.fix {
+  margin-left: 0;
   padding-left: 2rem;
 }
 
-.task-row.highlighted {
+.task-rows .task-row.fix::before {
+  content: none;
+}
+
+.task-rows .task-row.highlighted {
   border-left-color: var(--accent);
-  background: var(--band);
+  background: var(--bg-hover);
 }
 
 .task-head {
@@ -708,7 +669,7 @@ button:focus {
 
 .task-tag,
 .task-details {
-  color: var(--muted);
+  color: var(--fg-muted);
   white-space: pre-wrap;
 }
 
@@ -764,7 +725,7 @@ button:focus {
   border: none;
   text-align: left;
   font-style: italic;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 /* The toolbar's Triggers menu, for the mouse: each trigger the user can fire, by its label. */
@@ -779,7 +740,7 @@ button:focus {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--accent);
-  background: var(--background);
+  background: var(--bg-surface);
   white-space: nowrap;
 }
 
@@ -789,11 +750,11 @@ button:focus {
 }
 
 .trigger-item:hover {
-  background: var(--band);
+  background: var(--bg-hover);
 }
 
 /* A task's row holds its menu at its right, for the mouse. */
-.task-row {
+.task-rows .task-row {
   position: relative;
 }
 
@@ -806,7 +767,7 @@ button:focus {
 .task-menu > button {
   border-color: transparent;
   padding: 0 0.5rem;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .task-menu > button:hover,
@@ -821,7 +782,7 @@ button:focus {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--accent);
-  background: var(--background);
+  background: var(--bg-surface);
 }
 
 .task-menu [role="menuitem"] {
@@ -830,16 +791,16 @@ button:focus {
 }
 
 .task-menu [role="menuitem"]:disabled {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .task-menu [role="menuitem"]:hover:not(:disabled) {
-  background: var(--band);
+  background: var(--bg-hover);
 }
 
-.task-row.new-task:has(.highlighted) {
+.task-rows .task-row.new-task:has(.highlighted) {
   border-left-color: var(--accent);
-  background: var(--band);
+  background: var(--bg-hover);
 }
 
 .task-note {
@@ -870,15 +831,15 @@ button:focus {
 .task-editor .field {
   display: flex;
   flex-direction: column;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .task-editor input:not([type]),
 .task-editor textarea {
   font: inherit;
-  color: var(--foreground);
+  color: var(--fg);
   background: transparent;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   padding: 0.25rem 0.5rem;
   resize: vertical;
 }
@@ -894,7 +855,7 @@ button:focus {
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
   margin: 0;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   padding: 0.25rem 0.5rem;
 }
 
@@ -903,12 +864,12 @@ button:focus {
 }
 
 .picker legend {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 /* The id a model alias resolves to, muted beside it. */
 .model-id {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .editor-note {
@@ -921,7 +882,7 @@ button:focus {
 }
 
 .task-editor [aria-disabled="true"] {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 /* The toolbar above the sidebar's task list: run, stop, reset and release, as the keys do. */
@@ -932,33 +893,35 @@ button:focus {
   margin-bottom: 0.5rem;
 }
 
-.tool {
+.tool-button {
   padding: 0.25rem 0.5rem;
 }
 
-.tool:disabled {
-  color: var(--muted);
+.tool-button:disabled {
+  color: var(--fg-muted);
   border-style: dashed;
 }
 
 /* The sidebar's panels under the task list, as the TUI's side panels: verification, review and merge holds. */
-.panel {
+section.panel {
   flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
   max-height: 40%;
   margin-top: 0.5rem;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   padding: 0 1rem;
+  background: transparent;
 }
 
 /* The verification steps, a window, outlined in the accent colour while selected. */
-.panel.verification.selected {
+section.panel.verification.selected {
   border-color: var(--accent);
 }
 
-.panel h2 {
+:where(section).panel h2,
+.agents h2 {
   font-size: 1rem;
   margin-bottom: 0.25rem;
 }
@@ -971,7 +934,7 @@ button:focus {
   min-height: 0;
   max-height: 30%;
   margin-top: 0.5rem;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border-strong);
   padding: 0 1rem;
 }
 
@@ -983,11 +946,6 @@ button:focus {
   border: 2px solid var(--accent);
 }
 
-.agents h2 {
-  font-size: 1rem;
-  margin-bottom: 0.25rem;
-}
-
 .agent-rows {
   min-height: 0;
   overflow-y: auto;
@@ -996,22 +954,24 @@ button:focus {
   margin: 0;
 }
 
-.agent-row {
+.agent-rows .agent-row {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
   padding: 0.125rem 0.25rem;
   border-left: 2px solid transparent;
+  border-radius: 0;
+  font-size: inherit;
   cursor: default;
 }
 
-.agent-row.empty {
-  color: var(--muted);
+.agent-rows .agent-row.empty {
+  color: var(--fg-muted);
 }
 
-.agent-row.highlighted {
+.agent-rows .agent-row.highlighted {
   border-left-color: var(--accent);
-  background: var(--band);
+  background: var(--bg-hover);
 }
 
 .agent-line {
@@ -1024,10 +984,11 @@ button:focus {
 }
 
 /* A long failing output scrolls within its panel. */
-.panel-body {
+section.panel .panel-body {
+  display: block;
   min-height: 0;
   overflow-y: auto;
-  padding-bottom: 0.5rem;
+  padding: 0 0 0.5rem;
 }
 
 .panel-heading {
@@ -1062,13 +1023,13 @@ button:focus {
 
 .usage-limit.stale .usage-header,
 .usage-status {
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .usage-bar {
   height: 0.5rem;
   margin: 0.125rem 0 0.25rem;
-  background: color-mix(in srgb, var(--muted) 30%, transparent);
+  background: color-mix(in srgb, var(--fg-muted) 30%, transparent);
 }
 
 .usage-bar > span {
@@ -1077,11 +1038,11 @@ button:focus {
 }
 
 .usage-bar.green > span {
-  background: var(--added);
+  background: var(--ok);
 }
 
 .usage-bar.yellow > span {
-  background: var(--warning);
+  background: var(--warn);
 }
 
 .usage-bar.red > span {
@@ -1089,25 +1050,25 @@ button:focus {
 }
 
 .usage-bar.stale > span {
-  background: var(--muted);
+  background: var(--fg-muted);
 }
 
 /* What the tab shown spent, in the conversation's lower right corner, as the TUI's border subtitle. */
 .corner {
   margin: 0;
   text-align: right;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 /* The line by the prompt saying the run is paused, and when it starts again. */
 .viewing-line {
   margin: 0 0 0.25rem;
-  color: var(--muted);
+  color: var(--fg-muted);
 }
 
 .paused-line {
   margin: 0 0 0.25rem;
-  color: var(--warning);
+  color: var(--warn);
 }
 
 /* The modal asking about a request held for approval: each choice's key, as the TUI lists it. */
@@ -1116,6 +1077,10 @@ button:focus {
 }
 
 .approval kbd {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--accent);
   font: inherit;
 }
@@ -1152,8 +1117,8 @@ button:focus {
 }
 
 .choices button:disabled {
-  color: var(--muted);
-  border-color: var(--band);
+  color: var(--fg-muted);
+  border-color: var(--bg-hover);
 }
 
 /* The toasts, in the page's corner over everything, each going on a click or with time. */
@@ -1168,18 +1133,22 @@ button:focus {
   max-width: min(32rem, 90vw);
 }
 
-.toast {
+.toasts .toast {
+  position: static;
+  display: block;
+  border-radius: 0;
+  box-shadow: none;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--accent);
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg-surface);
+  color: var(--fg);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.toast.warning {
-  border-color: var(--warning);
+.toasts .toast.warning {
+  border-color: var(--warn);
 }
 
 /* The dialog starting a batch: its file chooser, and what the files chosen give, a line each. */
@@ -1191,7 +1160,7 @@ button:focus {
 
 .batch-start .chooser input {
   font: inherit;
-  color: var(--foreground);
+  color: var(--fg);
 }
 
 .batch-start .chosen,

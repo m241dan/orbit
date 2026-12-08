@@ -34,7 +34,7 @@ export function WorkingRow({
   }
   const { lines, more } = workingRow(working, roles, clock.now());
   return (
-    <ul className="working" aria-label="Working">
+    <ul className="working-rows" aria-label="Working">
       {lines.map((line, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the lines are redrawn whole.
         <li key={index} className="working-line">

@@ -34,9 +34,10 @@ The footer lists the keys as the TUI's does, `ctrl+f Release merges` only while 
 
 The toolbar's buttons send the same commands, each enabled while its key would act: Run not while
 the run works, Release hold only while merges are held, and none while a picker, modal or the task
-editor covers the page. Each button's tooltip names its key. After the Triggers menu, a Reports button opens the workspace's
-[reports](reports.md), as `ctrl+k` does, and is enabled exactly when that key binds: while a
-session is viewed with no picker or modal over it (`canOpenReports` in `web/src/state/app.ts`,
+editor covers the page. Each button's tooltip names its key. The Reports button, which opens the
+workspace's [reports](reports.md) as `ctrl+k` does, is no longer the toolbar's but at the foot of
+the nav (see [The web app's shell](shell.md#the-nav)), enabled exactly when that key binds: while
+a session is viewed with no picker or modal over it (`canOpenReports` in `web/src/state/app.ts`,
 which `ReportsControl.open` checks too).
 
 When each action applies is decided once, in `web/src/state/running.ts`: `findBoundActions` gives

@@ -114,9 +114,11 @@ the control plane sends the new tasks (see [Tasks](../protocol/tasks.md)).
 
 ## Hiding the sidebar
 
-`ctrl+b` hides the sidebar, so the conversation takes the full width, and again shows it as it was
-(see [Hiding the sidebar](../tui/sidebar.md)); it doesn't work while typing, and the browser doesn't
-act on it. While it's hidden, `h`/`j`/`k`/`l` skip the task list, and hiding it while the list is
+`ctrl+b` hides the sidebar, the right panel of [the shell](shell.md), so the conversation takes
+its width, and again shows it as it was (see [Hiding the sidebar](../tui/sidebar.md)); it doesn't
+work while typing, and the browser doesn't act on it. Below 1100px wide the sidebar starts
+hidden, as resizing the window below 1100px hides it, and `ctrl+b` shows it as a drawer over the
+conversation (see [The drawers](shell.md#the-drawers)). While it's hidden, `h`/`j`/`k`/`l` skip the task list, and hiding it while the list is
 selected selects the conversation.
 
 ## Where it differs from the TUI

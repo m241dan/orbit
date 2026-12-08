@@ -15,7 +15,7 @@ covers:
 # Connecting the web app
 
 Open the address [`orbit web`](../serving/orbit-web.md) serves, such as
-`http://localhost:8433/`. The page shows `orbit` and `Connecting…`, reads `/config.json` for the
+`http://localhost:8433/`. The page shows `Orbit` and `Connecting…`, reads `/config.json` for the
 control plane's URL and orbit's version, and opens the relay's WebSocket at
 `ws://<page host>/ws` (`wss://` for a page served over HTTPS). Its first command is `Hello`, with
 `client` `orbit-web <version>` and the protocol version the app was built for. Command ids are random UUIDs made
@@ -30,7 +30,9 @@ on a connection, such as the `Welcome`, not when the relay's WebSocket opens, si
 accepts the browser's socket before it reaches the control plane. Commands sent once the socket
 is open, `Hello` first, wait at the relay until the control plane is reached. The status line by
 the prompt area says `Connected to <url>` while the link is up, `<url>` being the control
-plane's, not the relay's.
+plane's, not the relay's, and the nav's pill says `connected` (see
+[The web app's shell](shell.md#the-nav)): `connecting…` before then, `reconnecting…` while the
+link is retried, and `disconnected` once it won't be.
 
 ## Reconnecting
 
@@ -83,8 +85,9 @@ first: `Keep trying`, or `Reconnect`.
 
 ## Differences from the TUI
 
-Where the TUI offers `Quit`, the web app offers `Disconnect`: it closes the link and shows a page
-saying it's disconnected, with a `Reconnect` button that starts a new link, as a reload does.
+Where the TUI offers `Quit`, the web app offers `Disconnect`, on the lost modals and at the foot
+of the nav: it closes the link and shows a page saying it's disconnected, alone, without the
+nav or the sidebar, with a `Reconnect` button that starts a new link, as a reload does.
 `Reconnect` on a modal does the same. Each browser tab is a connection of its own, as each
 `orbit chat` is: closing a tab disconnects it and leaves the control plane running.
 
@@ -102,7 +105,8 @@ and the watchers, and carries out what those functions return. `backoff.ts`
 computes the waits, `ids.ts` makes command ids, `wire.ts` reads events and writes commands, `clock.ts` is the clock and timers
 port, and `closes.ts` mirrors `orbit.web.closes`' codes, held equal by `tests/test_web_closes.py`.
 The app's state is a pure reducer of events in `web/src/state/`, and its wording too, with what
-picking each modal choice does in `chooseEvent` (`web/src/state/link.ts`): `Keep trying` keeps
+picking each modal choice does in `chooseEvent` (`web/src/state/link.ts`), which the nav's
+Disconnect picks too, and the nav's pill in `describeLinkPill`: `Keep trying` keeps
 trying, `Disconnect` disconnects, closing the link, and any other choice reconnects. Each event
 received goes through `receiveEnvelope` (`web/src/control/received.ts`), which tells the
 `CommandDesk` the outcome a `CommandAccepted` or `CommandRefused` carries before the reducer sees

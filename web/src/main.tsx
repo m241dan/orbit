@@ -7,7 +7,7 @@ import { randomId } from "./link/ids";
 import type { LinkDeps } from "./link/session";
 import { openBrowserSocket } from "./link/socket";
 import { parseConfig, wsUrlFor } from "./state/config";
-import { Frame } from "./ui/Frame";
+import { LonePage } from "./ui/Frame";
 
 /** Read the relay's `/config.json`, then show the app on `root`, linked to its control plane. */
 async function boot(root: Root): Promise<void> {
@@ -28,9 +28,9 @@ async function boot(root: Root): Promise<void> {
     );
   } catch (error) {
     root.render(
-      <Frame>
-        <p className="status">Can't read /config.json: {(error as Error).message}</p>
-      </Frame>,
+      <LonePage>
+        <p className="status-text">Can't read /config.json: {(error as Error).message}</p>
+      </LonePage>,
     );
   }
 }
@@ -41,8 +41,8 @@ if (element === null) {
 }
 const root = createRoot(element);
 root.render(
-  <Frame>
-    <p className="status">Connecting…</p>
-  </Frame>,
+  <LonePage>
+    <p className="status-text">Connecting…</p>
+  </LonePage>,
 );
 void boot(root);

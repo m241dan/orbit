@@ -14,14 +14,14 @@ export function TabStrip({
   readonly onTab: (key: string | null) => void;
 }) {
   return (
-    <div className="tabs" role="tablist" aria-label="Tabs">
+    <div className="tab-strip" role="tablist" aria-label="Tabs">
       {tabs.map((tab) => (
         <button
           key={tab.key ?? ""}
           type="button"
           role="tab"
           aria-selected={tab.key === active}
-          className="tab"
+          className="strip-tab"
           onClick={() => onTab(tab.key)}
         >
           {tab.label}

@@ -51,7 +51,7 @@ test("mounting the entry renders the app on #root and links to the relay's /ws",
     await import("./main");
   });
 
-  expect(document.querySelector("#root h1")?.textContent).toBe("orbit");
+  expect(document.querySelector("#root h1")?.textContent).toBe("Orbit");
   await waitFor(() => expect(StandInWebSocket.urls).toContain(`ws://${window.location.host}/ws`));
   expect(fetch).toHaveBeenCalledWith("/config.json");
 });
@@ -72,7 +72,7 @@ test("the entry makes command ids without crypto.randomUUID, which plain HTTP la
     }
   });
 
-  expect(document.querySelector("#root h1")?.textContent).toBe("orbit");
+  expect(document.querySelector("#root h1")?.textContent).toBe("Orbit");
   await waitFor(() => expect(StandInWebSocket.sent).not.toEqual([]));
   const hello = JSON.parse(StandInWebSocket.sent[0] ?? "{}") as { command_id: string };
   expect(hello.command_id).toMatch(
