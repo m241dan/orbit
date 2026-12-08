@@ -11,6 +11,7 @@ import {
   type AppState,
   canOpenReports,
   findBanners,
+  findHeld,
   findHeldShow,
   findLostSince,
   findViewingMark,
@@ -1194,6 +1195,45 @@ test("a fresh snapshot of the same session still holding the request keeps its p
   const state = reduce(placed, receiveHolding("s1"));
 
   expect(findHeldShow(state)).toBe("card");
+});
+
+/** The `Snapshot` of the session `session` on w1, holding a consultation and the call 3. */
+function receiveConsulting(session: string): AppEvent {
+  const consultation = {
+    type: "approval_requested",
+    consultation: 1,
+    asker: "planner",
+    consultant: "reviewer",
+    title: "Ship it?",
+    asked: 0,
+  };
+  const payload = {
+    type: "snapshot",
+    session: { id: session, name: session },
+    approvals: [consultation],
+    tool_calls: [holdCall(3)],
+  };
+  return {
+    kind: "received",
+    envelope: { seq: 3, workspace: "w1", payload },
+    at: 0,
+  } as AppEvent;
+}
+
+test("another session's snapshot asks about its consultation first though its call matches", () => {
+  const asking = { ...HOLDING, held: [holdCall(3)] };
+
+  const state = reduce(asking, receiveConsulting("s2"));
+
+  expect(findHeld(state)).toMatchObject({ type: "approval_requested", consultation: 1 });
+});
+
+test("a fresh snapshot of the same session keeps asking about the call it asked first", () => {
+  const asking = { ...HOLDING, held: [holdCall(3)] };
+
+  const state = reduce(asking, receiveConsulting("s1"));
+
+  expect(findHeld(state)).toMatchObject({ type: "tool_call_held", call: 3 });
 });
 
 test("leaving the session viewed for none drops the placement", () => {

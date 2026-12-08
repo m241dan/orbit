@@ -55,7 +55,9 @@ alone or with the modal too. The outcome is kept in the app's state per request 
 closes nothing; the next one in the queue is placed anew as it takes the card. A placement
 belongs to the session viewed, as a request's number counts only within its session: viewing
 another session, or none, drops it, so that session's request is placed anew, while a fresh
-`Snapshot` of the same session keeps it, and a reconnect opens or closes nothing.
+`Snapshot` of the same session keeps it, and a reconnect opens or closes nothing. So too the
+request asked first: a fresh `Snapshot` of the same session keeps it first, while another
+session's queue starts afresh, consultations first, whatever the session left showed.
 
 The modal (`ApprovalModal`, styled with `orbit.css`'s dialog classes) asks the same, with a button
 for each choice, by its key and label, and its key decides it too; `esc` doesn't answer, as the

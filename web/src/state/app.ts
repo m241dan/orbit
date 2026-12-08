@@ -1045,15 +1045,17 @@ function readHeld(held: HeldQueue, snapshot: Snapshot): HeldQueue {
 
 /**
  * The requests held in `state` once `snapshot` comes, viewing `place`, and the placement of the one
- * asked about, kept only for the same session, as held requests are told apart only within one.
+ * asked about: the one asked first and its placement are kept only for the same session, as held
+ * requests are told apart only within one.
  */
 function keepHeld(
   state: AppState,
   snapshot: Snapshot,
   place: Place,
 ): Pick<AppState, "held" | "heldPlace"> {
-  const heldPlace = isSamePlace(place, state.place) ? state.heldPlace : null;
-  return { held: readHeld(state.held, snapshot), heldPlace };
+  return isSamePlace(place, state.place)
+    ? { held: readHeld(state.held, snapshot), heldPlace: state.heldPlace }
+    : { held: readHeld(NOTHING_HELD, snapshot), heldPlace: null };
 }
 
 /** The work waiting to merge and the holds on merges `snapshot` gives. */
