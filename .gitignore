@@ -81,6 +81,9 @@ src/orbit/web/assets/
 web/node_modules/
 web/coverage/
 
+# TypeScript's build caches, which record one machine's files
+*.tsbuildinfo
+
 # the web app's build for its browser tests, and their traces and screenshots
 web/.e2e-dist/
 web/test-results/
