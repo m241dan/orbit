@@ -1,6 +1,7 @@
 /** The page's columns in the app: the nav's pill, Reports, Theme and Disconnect, and the drawers. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ReactNode, StrictMode } from "react";
 import { FakeMedia, FakePreferences, type FakeSocket, fakeDeps } from "../testing/fakes";
 import { App } from "./App";
 import { startLink } from "./connect";
@@ -19,19 +20,28 @@ function receive(socket: Socket, payload: object, session: string | null = "s1")
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** The app over fake sockets, keeping its theme in `preferences` and asking `media`, unopened. */
-function openApp(preferences = new FakePreferences(), media = new FakeMedia()): Socket {
+/**
+ * The app over fake sockets, keeping its theme in `preferences` and asking `media`, unopened,
+ * rendered inside what `wrap` puts around it.
+ */
+function openApp(
+  preferences = new FakePreferences(),
+  media = new FakeMedia(),
+  wrap: (app: ReactNode) => ReactNode = (app) => app,
+): Socket {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
   render(
-    <App
-      startLink={start}
-      clock={fakes.clock}
-      newId={() => "c1"}
-      preferences={preferences}
-      media={media}
-    />,
+    wrap(
+      <App
+        startLink={start}
+        clock={fakes.clock}
+        newId={() => "c1"}
+        preferences={preferences}
+        media={media}
+      />,
+    ),
   );
   return () => fakes.sockets.last;
 }
@@ -39,22 +49,32 @@ function openApp(preferences = new FakePreferences(), media = new FakeMedia()): 
 /** The app as `openApp` opens it, welcomed and listing w1, whose active session is s1. */
 function openWelcomed(preferences?: FakePreferences, media?: FakeMedia): Socket {
   const socket = openApp(preferences, media);
+  greetApp(socket);
+  return socket;
+}
+
+/** Have `socket` open, welcome the app and list w1, whose active session is s1. */
+function greetApp(socket: Socket): void {
   act(() => socket().open());
   receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
   const workspaces = [
     { id: "w1", label: "mine", sessions: [{ id: "s1", name: "today", active: true }] },
   ];
   receive(socket, { type: "catalog", agents: [], lanes: [], triggers: [], workspaces }, null);
-  return socket;
 }
 
 /** The app as `welcomed` opens it, viewing s1 picked by keys. */
 function viewing(preferences?: FakePreferences, media?: FakeMedia): Socket {
   const socket = openWelcomed(preferences, media);
+  pickSession(socket);
+  return socket;
+}
+
+/** Have the app pick s1 by keys, and `socket` send its Snapshot. */
+function pickSession(socket: Socket): void {
   fireEvent.keyDown(document.body, { key: "Enter" });
   fireEvent.keyDown(document.body, { key: "Enter" });
   receive(socket, { type: "snapshot", session: { id: "s1", name: "today" } });
-  return socket;
 }
 
 /** The nav. */
@@ -208,6 +228,44 @@ test("resizing below 1100px hides the sidebar shown, and back above leaves it hi
 
   act(() => media.set(NARROW, true));
   act(() => media.set(NARROW, false));
+  expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+});
+
+test("reconnecting below 1100px hides the sidebar again, as a reload does", () => {
+  const socket = viewing(undefined, new FakeMedia({ [NARROW]: true }));
+  fireEvent.click(findNavButton("Disconnect"));
+  fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+  greetApp(socket);
+  pickSession(socket);
+
+  expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+});
+
+test("reconnecting above 1100px shows the sidebar", () => {
+  const socket = viewing();
+  fireEvent.keyDown(document.body, { key: "b", ctrlKey: true, code: "KeyB" });
+  fireEvent.click(findNavButton("Disconnect"));
+  fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+  greetApp(socket);
+  pickSession(socket);
+
+  expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeTruthy();
+});
+
+test("loading below 1100px in StrictMode hides the sidebar, and narrowing twice keeps it hidden", () => {
+  const media = new FakeMedia({ [NARROW]: true });
+  const socket = openApp(undefined, media, (app) => <StrictMode>{app}</StrictMode>);
+  greetApp(socket);
+  pickSession(socket);
+  expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+
+  act(() => {
+    media.set(NARROW, true);
+    media.set(NARROW, true);
+  });
+
   expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
 });
 

@@ -97,8 +97,12 @@ JetBrains Mono where installed, else the system's; the app bundles no font files
 ## The drawers
 
 Below 1100px wide the sidebar becomes a drawer over the conversation while it shows: loading or
-resizing the window below 1100px hides it, doing what `ctrl+b` does, and `ctrl+b` shows it, over
-the conversation's right side (decision 37). Below 760px the nav becomes a drawer too, hidden
+resizing the window below 1100px, or reconnecting while it's that narrow, hides it, as `ctrl+b`
+does, and `ctrl+b` shows it, over the conversation's right side (decision 37). Widening the window
+leaves it as it is. The rule is the reducer's `windowNarrowed` event, which hides a shown sidebar
+and leaves a hidden one alone, so hearing the width twice, as StrictMode's double effect does,
+changes nothing; `useNarrowPanel` in `App.tsx` sends it whenever the window is narrow, and
+watches the width afresh for each new link. Below 760px the nav becomes a drawer too, hidden
 until the menu button at the left of the centre's top opens it; picking an item in it, a click
 beside it, or the button again closes it.
 

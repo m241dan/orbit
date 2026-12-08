@@ -231,6 +231,19 @@ test("ctrl+b hides the sidebar, selecting the conversation in the task list's pl
   expect(after(hidden, "sidebarToggled").sidebar).toBe("shown");
 });
 
+test("a narrowed window hides the sidebar, selecting the conversation in the task list's place", () => {
+  const hidden = after(viewing(), SELECT_TASKS, "taskListEntered", "windowNarrowed");
+  expect(hidden).toMatchObject({ sidebar: "hidden", selected: "conversation" });
+  expect(hidden.taskList.focus).toBe("left");
+});
+
+test("a narrowed window leaves a hidden sidebar as it is", () => {
+  const hidden = after(viewing(), "sidebarToggled");
+  expect(after(hidden, "windowNarrowed")).toBe(hidden);
+  const once = after(viewing(), SELECT_TASKS, "windowNarrowed");
+  expect(after(once, "windowNarrowed")).toEqual(once);
+});
+
 test("a new Snapshot follows again, all lanes shown, nothing held or explained", () => {
   const held = after(viewing(), { kind: "taskClicked", id: "40" }, "laneCycled", "whyOpened");
   const again = after(held, received({ type: "snapshot", session: { id: "s1", name: "s1" } }));

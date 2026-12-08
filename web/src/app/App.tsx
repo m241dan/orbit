@@ -159,7 +159,6 @@ import {
   type ThemeChoice,
 } from "../view/theme";
 import type { ToolCall } from "../view/toolCalls";
-import type { Sidebar as SidebarShown } from "../view/windows";
 import { CANCEL_CHOICE, listRemoveChoices, REMOVE_MESSAGE, removeTitle } from "../view/workspaces";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
@@ -196,7 +195,7 @@ export function App({
 }) {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
   const [theme, stepTheme] = useTheme(preferences, media);
-  useNarrowPanel(media, state.sidebar, dispatch);
+  useNarrowPanel(media, state.generation, dispatch);
   const narrow = useMatches(media, NARROWEST_QUERY);
   const link = useRef<Link | null>(null);
   const desk = useDesk(link, newId, state, dispatch);
@@ -1446,23 +1445,20 @@ function useTheme(preferences: Preferences, media: Media): readonly [ThemeChoice
 }
 
 /**
- * Hide the sidebar, telling `dispatch` what `ctrl+b` does, whenever `media` says the window is
- * narrow, as it loads or is resized, while `sidebar` says it shows; `ctrl+b` shows it again, as a
- * drawer over the conversation.
+ * Tell `dispatch` the window narrowed whenever `media` says it's narrow, as it loads or is resized
+ * and again as each `generation` of link starts, so the sidebar hides as on a reload; `ctrl+b`
+ * shows it again, as a drawer over the conversation.
  */
-function useNarrowPanel(media: Media, sidebar: SidebarShown, dispatch: Dispatch): void {
-  const shown = useRef(sidebar);
-  shown.current = sidebar;
+function useNarrowPanel(media: Media, generation: number, dispatch: Dispatch): void {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each generation hears the match anew.
   useEffect(
     () =>
       media.watch(NARROW_QUERY, (narrow) => {
-        if (narrow && shown.current === "shown") {
-          // Held at once, so a second watch before the next render doesn't toggle it back.
-          shown.current = "hidden";
-          dispatch({ kind: "sidebarToggled" });
+        if (narrow) {
+          dispatch({ kind: "windowNarrowed" });
         }
       }),
-    [media, dispatch],
+    [media, generation, dispatch],
   );
 }
 

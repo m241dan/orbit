@@ -649,6 +649,8 @@ export type AppEvent =
   | { readonly kind: "laneMarked"; readonly lane: string; readonly busy: boolean }
   /** The user hid the sidebar, or showed it again. */
   | { readonly kind: "sidebarToggled" }
+  /** The window became narrow, or was narrow as a link started: the sidebar hides if it shows. */
+  | { readonly kind: "windowNarrowed" }
   /** The user pressed `enter` on the task list. */
   | { readonly kind: "taskListEntered" }
   /** The user pressed `esc` on the task list. */
@@ -2244,8 +2246,16 @@ function listTasks(
  * if it was, or shown again.
  */
 function toggleSidebar(state: AppState): AppState {
+  return state.sidebar === "hidden" ? { ...state, sidebar: "shown" } : hideSidebar(state);
+}
+
+/**
+ * `state` with the sidebar hidden, the task list left and the conversation selected in its place
+ * if it was; `state` itself if the sidebar is already hidden.
+ */
+function hideSidebar(state: AppState): AppState {
   if (state.sidebar === "hidden") {
-    return { ...state, sidebar: "shown" };
+    return state;
   }
   const selected = isSidebarWindow(state.selected) ? "conversation" : state.selected;
   return {
@@ -2470,6 +2480,7 @@ const HANDLERS: Handlers = {
     conversation: markBusy(state.conversation, lane, busy),
   }),
   sidebarToggled: toggleSidebar,
+  windowNarrowed: hideSidebar,
   taskListEntered: (state) => listTasks(state, enterTaskList),
   taskListEscaped: (state) => ({ ...state, taskList: escapeTaskList(state.taskList) }),
   taskMoved: (state, { by }) =>
