@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Web frontend requirements
-status: in-progress
+status: done
 date: 2026-12-05
 ---
 
@@ -133,15 +133,22 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
     refusing relative and `~` entries, as the browser's files carry no server path (over asking
     for paths on the server's host: the files usually live with the user).
 
+22. The web app differs from the TUI only where the browser forces it (the `alt` keys for
+    `ctrl+t`, `ctrl+w` and `ctrl+n`, Disconnect and Reconnect in place of Quit, the browser's
+    clipboard, batch files chosen in the browser, no path box in the workspace picker), by mouse
+    affordances that do exactly what a TUI key does where it works, and by refusing locally with
+    the backend's own words (over identical behaviour everywhere: a browser has a mouse and no
+    terminal). Each concept in `docs/web/` lists its differences, each with its reason.
+
 ## Checks
 
-22. `.orbit/config.toml`'s `[setup]` runs `sh tools/setup-worktree.sh` (`uv sync --frozen`, then
+23. `.orbit/config.toml`'s `[setup]` runs `sh tools/setup-worktree.sh` (`uv sync --frozen`, then
     `npm --prefix web ci`), watching `uv.lock` and `web/package-lock.json`; new task checks, each
     with `paths = ["web/**", "schema/**"]`: `Web lint (Biome)`, `Web types (tsc)`, `Web protocol
     types`, and `Web tests with 100% coverage` (Vitest, at most 4 workers); the Lizard step also
     covers `web/src` (Lizard 1.24 parses `.ts` and `.tsx`).
-23. A `[[skills]]` entry maps `web` to `application`.
-24. The browser tests, `Web browser tests (Playwright)` (`npm --prefix web run e2e`), are a task
+24. A `[[skills]]` entry maps `web` to `application`.
+25. The browser tests, `Web browser tests (Playwright)` (`npm --prefix web run e2e`), are a task
     check for changes under `web/` or `schema/`, now that Chromium's libraries are on the checking
     machine (over keeping them in a set run every 5 commits: a broken journey would land and be
     found later).
@@ -152,17 +159,17 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
 
 ## Container
 
-25. `deploy/Containerfile` gains a `web-assets` stage (the existing `node` stage builds the app)
+26. `deploy/Containerfile` gains a `web-assets` stage (the existing `node` stage builds the app)
     and a `web` stage on `debian:bookworm-slim` holding `/opt/orbit` from `orbit-bundle` and the
     assets in `/opt/orbit-web/assets`, as the build's `UID`/`GID`, its entrypoint `orbit web
     --listen 0.0.0.0:8433 --assets /opt/orbit-web/assets`, so the joining flags are its command;
     both stages come before the final stage, which stays the default target.
-26. `deploy/compose.yaml` gains `orbit-web` (target `web`) on the `control` network, joining
+27. `deploy/compose.yaml` gains `orbit-web` (target `web`) on the `control` network, joining
     `wss://orbit:7433/` with the CA and token from `deploy/orbit-config`, those two files alone
     mounted read-only (never the directory, which holds the CA's key), with a
     healthcheck on `/healthz`; nginx publishes it on `127.0.0.1:${ORBIT_WEB_PORT:-8433}`,
     proxying the WebSocket with the `Host` kept, and stays the only service publishing ports.
-27. `deploy/setup.sh` issues the server certificate with the name `orbit` too, and reissues an
+28. `deploy/setup.sh` issues the server certificate with the name `orbit` too, and reissues an
     existing one lacking it with `orbit certs server --keep orbit`, keeping its names and the CA,
     so the relay verifies the server by name inside the compose network (over turning hostname
     checks off: there's no way to, by design). It also makes the token, unless there is one,
@@ -181,34 +188,27 @@ the user reaching it through an SSH tunnel to its port on the server's loopback.
 
 ## How it will be built
 
-Phase 1, the foundation, end to end:
+Phase 1, the foundation, built the relay `orbit.web` (`serve_web`, the `Host` and `Origin`
+rules, asset lookup, `orbit.web.closes`), the `orbit web` command with `orbit chat`'s joining,
+the toolchain in `web/` with `generated.ts` and its check, and the link (`web/src/link/`):
+`Hello`, reconnecting and its modals. Its last item, the `orbit-web` image and compose service,
+nginx's 8433 and the certificate's `orbit` name (decisions 26 to 28), landed late, after phase 4,
+with `setup.sh` making the token first and only `ca.pem` and `token` mounted.
 
-1. This record.
-2. `orbit.web`'s relay: `WebConfig`, `UpstreamOpener`, `open_upstream_for`, `serve_web`, the
-   `Host` and `Origin` rules and asset lookup, and `orbit.web.closes`; import contracts and the
-   layers map.
-3. `orbit web`, the command, wiring the relay with `orbit chat`'s joining; the serving concept.
-4. The web app's toolchain in `web/`: Vite, React, Vitest, Biome, `generated.ts` and its check,
-   the setup script and checks, a placeholder page; the development concept.
-5. The web app's link (`web/src/link/`: `LinkSession`, `LinkState`, `closes.ts`): connecting
-   through the relay, `Hello`, reconnecting and its modals, and the served workspaces listed from
-   the `Catalog`; the `docs/web/` area.
-6. The `orbit-web` image and compose service, nginx and the certificate's name.
+Phase 2 built the workspace and session pickers and attaching, the conversation (entries,
+collapsing, the detail pane, tool calls, diffs), the tab strip and the prompt.
 
-Phase 2: the workspace and session pickers and attaching; the conversation (entries, collapsing,
-the detail pane, tool calls, diffs), the tab strip and the prompt.
+The browser tests followed: Playwright journeys against a scripted control plane, the `stack`
+set against a real `orbit web` and orbit, and Chromium's libraries in the image, after which the
+journeys became a task check (decision 25).
 
-Browser tests, after phase 2: Playwright's journeys through what phase 2 built, against a scripted
-control plane, in the `browser` set; then a full-stack set running journeys against a real
-`orbit web` and orbit, and Chromium's system libraries in the image orbit checks in, after which
-the `browser` set may become a task check.
+Phase 3 built the task list and task editor, the agents pane, the sidebar's panels, running,
+stopping and resetting, the settings pickers and triggers.
 
-Phase 3: the task list and task editor, the agents pane, the sidebar's panels (verification
-steps, review status, usage, merge holds), running, stopping and resetting, and the settings
-pickers (model, workspace level, effort, depth) and triggers.
+Phase 4 built approvals, reports, read-only views and taking over, the storage halt, the
+explorer and adding or removing workspaces, renaming and deleting sessions, and the batches.
 
-Phase 4: approvals of consultations and held tool calls, reports, read-only views and taking
-over, the storage halt, the directory explorer and adding or removing workspaces, renaming and
-deleting sessions, and the batches.
-
-Phase 5: a keyboard audit against `docs/tui/keys.md`, and this record's `status: done`.
+Phase 5 audited the keys against `docs/tui/keys.md`, with a parity test holding the web app's
+table to the TUI's, added the detail pane's highlighting and the explorer's `tab` completion,
+and ended with a parity pass: every difference from the TUI the `docs/web/` concepts listed was
+matched to the TUI or kept with its reason under decision 22.
