@@ -5,20 +5,17 @@ import type { CommandEnvelope, SessionSummary } from "../protocol";
 import {
   type AppEvent,
   type AppState,
+  findListedSessions,
   INITIAL_STATE,
   SESSIONS_LIST,
   type SessionsBox,
+  type SessionsShown,
   type Workspace,
 } from "../state/app";
 import { NOWHERE } from "../state/place";
 import type { Binding } from "./bindings";
 import { CommandDesk } from "./desk";
-import {
-  findListedSessions,
-  findShownSessions,
-  SessionPicking,
-  type SessionsShown,
-} from "./sessions";
+import { findShownSessions, SessionPicking } from "./sessions";
 
 const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
 const OLD: SessionSummary = { id: "s2", name: "old" };

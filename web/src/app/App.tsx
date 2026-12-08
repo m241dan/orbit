@@ -30,7 +30,7 @@ import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { ReportsControl } from "../control/report-keys";
 import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
-import { findShownSessions, SessionPicking, type SessionsShown } from "../control/sessions";
+import { findShownSessions, SessionPicking } from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
 import { SpendingControl } from "../control/spending-keys";
 import { TakeoverControl } from "../control/takeover-keys";
@@ -69,6 +69,7 @@ import {
   listUnbatched,
   listWorkspaceAgents,
   reduce,
+  type SessionsShown,
   type TaskRowsState,
 } from "../state/app";
 import { listTabWorking } from "../state/conversation";
@@ -127,6 +128,7 @@ import { noticeConfirm, TAKE_OVER_NOTICE, TAKE_OVER_YES } from "../view/confirm"
 import { detailBody, detailTitle, type PaneFit } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
+import { describeNavLists } from "../view/nav";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   confirmDeleteReport,
@@ -162,7 +164,7 @@ import type { ToolCall } from "../view/toolCalls";
 import { CANCEL_CHOICE, listRemoveChoices, REMOVE_MESSAGE, removeTitle } from "../view/workspaces";
 import type { Link } from "./connect";
 import { pressKey } from "./keys";
-import { bindNavLists, describeNavLists } from "./nav";
+import { bindNavLists } from "./nav";
 
 type Dispatch = ActionDispatch<[event: AppEvent]>;
 

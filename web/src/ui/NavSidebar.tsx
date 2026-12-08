@@ -1,8 +1,9 @@
 import { DISCONNECT, type LinkPill } from "../state/link";
+import type { NavLists } from "../view/nav";
 import { REPORTS_TITLE } from "../view/reports";
 import { labelThemeChoice, type ThemeChoice } from "../view/theme";
 import { Brand, NAV_ID } from "./Frame";
-import { Icon, type NavListActions, NavListing, type NavLists } from "./NavLists";
+import { Icon, type NavListActions, NavListing } from "./NavLists";
 
 /** The label of the nav. */
 export const NAV_LABEL = "Workspaces and sessions";

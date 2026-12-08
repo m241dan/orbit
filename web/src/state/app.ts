@@ -1625,6 +1625,32 @@ export function listSessionRows(state: AppState, picker: OpenSessionsPicker): Se
   return { sessions, viewing, rows: pickerRows(sessions, viewing, picker.startup) };
 }
 
+/** What the session picker shows: the picker open, its workspace's sessions, and its rows. */
+export interface SessionsShown extends SessionRows {
+  readonly picker: OpenSessionsPicker;
+}
+
+/**
+ * What the nav lists of `state`'s sessions: those of the workspace it's on, as the session
+ * picker opened there would list them, with the note under its Sessions heading; none before a
+ * workspace is open.
+ */
+export function findListedSessions(state: AppState): SessionsShown | null {
+  const { workspace, session } = state.place;
+  if (workspace === null) {
+    return null;
+  }
+  const picker: OpenSessionsPicker = {
+    kind: "open",
+    workspace,
+    startup: session === null,
+    highlighted: 0,
+    note: state.navNote,
+    box: SESSIONS_LIST,
+  };
+  return { picker, ...listSessionRows(state, picker) };
+}
+
 /** `workspaces`, their sessions as `changed` says. */
 function withStates(
   workspaces: readonly Workspace[],

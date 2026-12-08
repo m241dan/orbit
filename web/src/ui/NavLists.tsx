@@ -1,5 +1,12 @@
 import { type ReactNode, useId, useState } from "react";
-import type { BatchPart } from "../view/nav";
+import type {
+  NavBatch,
+  NavCurrent,
+  NavLists,
+  NavSession,
+  NavSessions,
+  NavWorkspace,
+} from "../view/nav";
 import { DELETE_LABEL, NEW_SESSION_LABEL, RENAME_LABEL, SESSIONS_TITLE } from "../view/sessions";
 import { ADD_PATH_LABEL, REMOVE_LABEL, WORKSPACES_TITLE } from "../view/workspaces";
 
@@ -15,59 +22,6 @@ export const BATCHES_TITLE = "Batches";
 export const NO_BATCHES = "No batches yet.";
 /** What the status dot of a workspace with agents running in it says. */
 export const RUNNING_LABEL = "Agents running";
-
-/** A session the nav lists: its name, whether it's active and viewed, and what it can do. */
-export interface NavSession {
-  readonly id: string;
-  readonly name: string;
-  readonly active: boolean;
-  readonly viewed: boolean;
-  readonly openable: boolean;
-  readonly renamable: boolean;
-  readonly deletable: boolean;
-}
-
-/** The sessions the nav lists, the note under their heading, and whether they can be searched. */
-export interface NavSessions {
-  readonly rows: readonly NavSession[];
-  readonly note: string | null;
-  readonly searchable: boolean;
-}
-
-/** A workspace the nav lists: its label, its avatar's initials and hue, and whether agents run. */
-export interface NavWorkspace {
-  readonly id: string;
-  readonly label: string;
-  readonly initials: string;
-  readonly hue: number;
-  readonly running: boolean;
-}
-
-/** A batch the nav lists: its name, its count of repositories done, and its progress bar's parts. */
-export interface NavBatch {
-  readonly name: string;
-  readonly count: string;
-  readonly parts: readonly BatchPart[];
-}
-
-/** The workspace open, with its avatar's initials, as the switcher shows it. */
-export interface NavCurrent {
-  readonly label: string;
-  readonly path: string | null;
-  readonly initials: string;
-}
-
-/**
- * What the nav lists: the workspace open, if one is, its sessions, none before it's open, the
- * workspaces and the batches; and whether something covers them, as a picker does.
- */
-export interface NavLists {
-  readonly current: NavCurrent | null;
-  readonly sessions: NavSessions | null;
-  readonly workspaces: readonly NavWorkspace[];
-  readonly batches: readonly NavBatch[];
-  readonly covered: boolean;
-}
 
 /** What the nav's lists do: each opens what the pickers' rows and keys open. */
 export interface NavListActions {

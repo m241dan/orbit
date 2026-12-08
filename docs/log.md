@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The web app's shell](web/shell.md#the-nav): the nav's presentation rules, `describeNavLists` and its `Nav*` view-model types, moved from the page frame (`web/src/app/nav.ts`) and the `NavLists` widget into `web/src/view/nav.ts`, with table tests there, and the session listing they use, `findListedSessions` and `SessionsShown`, from `web/src/control/sessions.ts` into `web/src/state/app.ts`; the nav shows and does the same (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - [The web app's pickers](web/pickers.md#in-the-nav): the note a refused nav pick leaves under the Sessions heading clears once an `Attach` or `NewSession` is sent, from the nav, a picker or a batch view, and once the app moves to another workspace (`leaveNavNote` in `web/src/state/app.ts`), where it stayed under the sessions of whatever the app viewed next (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 7, 8 and 38).
 
 - [The web app's shell](web/shell.md): the page shows the dark theme from its first frame for a dark system or a stored `dark` choice, where it flashed light on each load and reconnect: `main.tsx` sets `data-theme` from `findStartingTheme` (`web/src/app/theme.ts`) before rendering `Connecting…`, and `useTheme` seeds the system's theme from the `Media` port's new synchronous `matches` (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 2 and 35).

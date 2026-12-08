@@ -1,7 +1,143 @@
-/** The nav's avatars and batch rows: initials, hues, counts and progress bars. */
+/** What the nav lists of the app's state, and its avatars and batch rows: initials, hues, counts and progress bars. */
 
-import type { BatchSummary, RepoProgress } from "../protocol";
-import { countBatch, findHue, findInitials, HUES, listBatchParts } from "./nav";
+import type { BatchSummary, RepoProgress, SessionSummary } from "../protocol";
+import { type AppState, INITIAL_STATE, SESSIONS_LIST, type Workspace } from "../state/app";
+import { NOWHERE } from "../state/place";
+import { countBatch, describeNavLists, findHue, findInitials, HUES, listBatchParts } from "./nav";
+
+const MAIN: SessionSummary = { id: "s1", name: "main", active: true, state: "idle" };
+const OLD: SessionSummary = { id: "s2", name: "old" };
+const LOCKED: SessionSummary = { id: "s3", name: "theirs", locked: true };
+
+/** The workspace `id`, labelled `label`, holding `sessions`. */
+function makeWorkspace(id: string, label: string, sessions: readonly SessionSummary[]): Workspace {
+  return {
+    id,
+    label,
+    path: `/src/${label}`,
+    readOnly: false,
+    managed: false,
+    sessions,
+    agents: [],
+    mappedSkills: [],
+  };
+}
+
+/** The app on w1, `mine`, holding `MAIN`, `OLD` and `LOCKED`, beside w2, `web`, viewing `viewed`. */
+function makeState(viewed: string | null): AppState {
+  return {
+    ...INITIAL_STATE,
+    workspaces: [makeWorkspace("w1", "mine", [MAIN, OLD, LOCKED]), makeWorkspace("w2", "web", [])],
+    place: { ...NOWHERE, workspace: "w1", session: viewed },
+  };
+}
+
+test("the nav lists no workspace open and no sessions before a workspace is open", () => {
+  const lists = describeNavLists({ ...makeState(null), place: NOWHERE });
+
+  expect(lists.current).toBeNull();
+  expect(lists.sessions).toBeNull();
+});
+
+test("the nav's switcher shows the workspace open, with its initials", () => {
+  expect(describeNavLists(makeState("s1")).current).toEqual({
+    label: "mine",
+    path: "/src/mine",
+    initials: "MI",
+  });
+});
+
+test("the nav lists the open workspace's sessions viewed first as the picker lists them, without New session", () => {
+  const sessions = describeNavLists({ ...makeState("s2"), navNote: "No." }).sessions;
+
+  expect(sessions?.rows).toEqual([
+    {
+      id: "s2",
+      name: "old",
+      active: false,
+      viewed: true,
+      openable: true,
+      renamable: true,
+      deletable: true,
+    },
+    {
+      id: "s1",
+      name: "main",
+      active: true,
+      viewed: false,
+      openable: true,
+      renamable: true,
+      deletable: false,
+    },
+    {
+      id: "s3",
+      name: "theirs",
+      active: false,
+      viewed: false,
+      openable: false,
+      renamable: false,
+      deletable: false,
+    },
+  ]);
+  expect(sessions?.note).toBe("No.");
+});
+
+test.each([
+  [null, false],
+  ["s1", true],
+])("with session %s viewed, the nav's sessions are searchable: %s", (viewed, searchable) => {
+  expect(describeNavLists(makeState(viewed)).sessions?.searchable).toBe(searchable);
+});
+
+test.each([
+  ["w1", [true, false]],
+  ["w2", [false, true]],
+])("with an agent running in %s, the nav shows that workspace running", (workspace, running) => {
+  const agents = [{ agent_id: "a1", role: "coder", session: "s9", task_id: "1", workspace }];
+
+  const listed = describeNavLists({ ...makeState("s1"), agents }).workspaces;
+
+  expect(listed.map((entry) => entry.running)).toEqual(running);
+});
+
+test("the nav lists no workspace running while no agent runs", () => {
+  const listed = describeNavLists(makeState("s1")).workspaces;
+
+  expect(listed.map(({ id, running }) => ({ id, running }))).toEqual([
+    { id: "w1", running: false },
+    { id: "w2", running: false },
+  ]);
+});
+
+test.each<[string, (state: AppState) => AppState, boolean]>([
+  ["nothing", (state) => state, false],
+  [
+    "the session picker",
+    (state) => ({
+      ...state,
+      sessions: {
+        kind: "open",
+        workspace: "w1",
+        startup: false,
+        highlighted: 0,
+        note: null,
+        box: SESSIONS_LIST,
+      },
+    }),
+    true,
+  ],
+  ["the spending cover", (state) => ({ ...state, spending: "open" }), true],
+])("with %s over the page, the nav's lists are covered: %s", (_, over, covered) => {
+  expect(describeNavLists(over(makeState("s1"))).covered).toBe(covered);
+});
+
+test("the nav lists the batches with their counts and bars", () => {
+  const batch = makeBatch(["done", "queued"]);
+
+  expect(describeNavLists({ ...makeState("s1"), batches: [batch] }).batches).toEqual([
+    { name: "sweep", count: "1/2", parts: [{ tone: "ok", share: 50 }] },
+  ]);
+});
 
 /** A batch over repositories in `states`. */
 function makeBatch(states: readonly RepoProgress["state"][]): BatchSummary {

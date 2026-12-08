@@ -14,10 +14,9 @@ import type {
 import {
   type AppEvent,
   type AppState,
+  findListedSessions,
   listSessionRows,
-  type OpenSessionsPicker,
-  SESSIONS_LIST,
-  type SessionRows,
+  type SessionsShown,
 } from "../state/app";
 import {
   canOpen,
@@ -32,38 +31,12 @@ import type { Binding } from "./bindings";
 import type { CommandDesk, Spot } from "./desk";
 import { bindMoves } from "./moves";
 
-/** What the session picker shows: the picker open, its workspace's sessions, and its rows. */
-export interface SessionsShown extends SessionRows {
-  readonly picker: OpenSessionsPicker;
-}
-
 /** What the session picker of `state` shows; none while it's closed. */
 export function findShownSessions(state: AppState): SessionsShown | null {
   const picker = state.sessions;
   if (picker.kind === "closed") {
     return null;
   }
-  return { picker, ...listSessionRows(state, picker) };
-}
-
-/**
- * What the nav lists of `state`'s sessions: those of the workspace it's on, as the session
- * picker opened there would list them, with the note under its Sessions heading; none before a
- * workspace is open.
- */
-export function findListedSessions(state: AppState): SessionsShown | null {
-  const { workspace, session } = state.place;
-  if (workspace === null) {
-    return null;
-  }
-  const picker: OpenSessionsPicker = {
-    kind: "open",
-    workspace,
-    startup: session === null,
-    highlighted: 0,
-    note: state.navNote,
-    box: SESSIONS_LIST,
-  };
   return { picker, ...listSessionRows(state, picker) };
 }
 

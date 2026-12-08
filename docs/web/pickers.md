@@ -223,7 +223,7 @@ quick switchers over the same lists: a row of the nav does what the same row of 
 through the same controller. A session's row picks it as the session picker's row does, with the
 same commands (resume, view read-only, switch) and the same local refusals, at the session picker
 as `ctrl+p` would open it on the workspace open (`findListedSessions` in
-`web/src/control/sessions.ts`), but a refusal says why under the nav's Sessions heading
+`web/src/state/app.ts`), but a refusal says why under the nav's Sessions heading
 (`navRefused`), cleared by the next pick there, by any `Attach` or `NewSession` sent, from the
 nav, a picker or a batch view, and once the app moves to another workspace (`leaveNavNote` in
 `web/src/state/app.ts`). Its menu's Rename opens the session picker on its

@@ -63,9 +63,9 @@ does (see [the pickers](pickers.md#in-the-nav)):
   are none.
 
 The lists are inert while a picker or anything else covers the page, as a modal's background is.
-`describeNavLists` and `bindNavLists` in `web/src/app/nav.ts` derive them from the app's state and
-wire them to the pickers' controllers; `NavListing` in `web/src/ui/NavLists.tsx` lays them out,
-and `web/src/view/nav.ts` holds the initials, the hue and a batch's count and bar. At its foot:
+`describeNavLists` in `web/src/view/nav.ts` derives them from the app's state, with the
+initials, the hue and a batch's count and bar; `bindNavLists` in `web/src/app/nav.ts` wires them
+to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays them out. At its foot:
 
 - **Reports**, with its key, `ctrl+k`, opens the workspace's reports as `ctrl+k` does, disabled
   while they can't open (see [Reports in the web app](reports.md)).

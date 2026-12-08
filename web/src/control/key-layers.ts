@@ -7,10 +7,11 @@ import {
   findActiveWindow,
   findCover,
   isPicking,
+  type SessionsShown,
 } from "../state/app";
 import { bindAppKeys } from "./app-keys";
 import type { Binding, Layers } from "./bindings";
-import { findShownSessions, type SessionsShown } from "./sessions";
+import { findShownSessions } from "./sessions";
 import { bindTabKeys } from "./tab-keys";
 import { bindWindowKeys } from "./window-keys";
 

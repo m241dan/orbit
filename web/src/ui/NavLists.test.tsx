@@ -1,7 +1,8 @@
 /** The nav's lists laid out: what shows of the sessions before a session is viewed. */
 
 import { render, screen } from "@testing-library/react";
-import { type NavListActions, NavListing, type NavLists } from "./NavLists";
+import type { NavLists } from "../view/nav";
+import { type NavListActions, NavListing } from "./NavLists";
 
 const IGNORED = () => {};
 
