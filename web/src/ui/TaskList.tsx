@@ -31,14 +31,13 @@ export interface TaskListActions {
 
 /**
  * The task list, titled `title`, showing `rows`, then the `+ new task` row, and `note` under
- * them, if any, with `subtitle` at its foot, if any, where the TUI's has its border's subtitle; the row `highlighted` marked while it's `active`, outlined while it's `selected`,
+ * them, if any; the row `highlighted` marked while it's `active`, outlined while it's `selected`,
  * more so while it's `active`. It keeps in view the highlighted row while it's active, as the
  * highlight moves, else the row of the task it `follows`, if any, as the rows change, scrolling as
  * little as it takes. Each task's row has a menu, one open at a time. What the user does goes to `actions`.
  */
 export const TaskList = memo(function TaskList({
   title,
-  subtitle,
   rows,
   note,
   highlighted,
@@ -48,7 +47,6 @@ export const TaskList = memo(function TaskList({
   actions,
 }: {
   readonly title: string;
-  readonly subtitle: string;
   readonly rows: readonly TaskRow[];
   readonly note: string | null;
   readonly highlighted: string | null;
@@ -85,7 +83,11 @@ export const TaskList = memo(function TaskList({
         ))}
         <NewTaskRow highlighted={NEW_TASK_ROW === marked} />
       </ol>
-      <ListFoot note={note} subtitle={subtitle} />
+      {note === null ? null : (
+        <p className="task-note" role="status">
+          {note}
+        </p>
+      )}
     </section>
   );
 });
@@ -103,20 +105,6 @@ function tellClick(target: EventTarget, actions: TaskListActions): void {
   } else {
     actions.onRow(row);
   }
-}
-
-/** What's under the list's rows: `note`, if any, then `subtitle`, if any. */
-function ListFoot({ note, subtitle }: { readonly note: string | null; readonly subtitle: string }) {
-  return (
-    <>
-      {note === null ? null : (
-        <p className="task-note" role="status">
-          {note}
-        </p>
-      )}
-      {subtitle === "" ? null : <p className="pane-subtitle">{subtitle}</p>}
-    </>
-  );
 }
 
 /**

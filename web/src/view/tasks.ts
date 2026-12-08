@@ -377,6 +377,14 @@ export function titleTaskList(
  * or `blocking findings` for several. Commas rather than words, as the title has little room.
  */
 export function wordMergesHeld(holds: readonly MergeHold[]): string {
+  return `merges held: ${wordHoldReason(holds)}`;
+}
+
+/**
+ * Why `holds` hold merges, as the task list's title words it after `merges held: `:
+ * `stress failed`, several sets joined with commas, then `blocking finding` or `blocking findings`.
+ */
+export function wordHoldReason(holds: readonly MergeHold[]): string {
   const sets = holds.filter((hold) => !hasFinding(hold)).map((hold) => hold.set);
   const findings = holds.filter(hasFinding).length;
   const blocking = findings === 1 ? "blocking finding" : "blocking findings";
@@ -384,12 +392,20 @@ export function wordMergesHeld(holds: readonly MergeHold[]): string {
     ...(sets.length > 0 ? [`${sets.join(", ")} failed`] : []),
     ...(findings > 0 ? [blocking] : []),
   ];
-  return `merges held: ${parts.join(", ")}`;
+  return parts.join(", ");
 }
 
 /**
- * The task list's subtitle: what the session has spent, its `usage`
- * (`session: 1.2M tok · $0.84`); empty when it has spent nothing.
+ * The top bar's amber pill while `holds` hold merges, `Merges held: stress failed`; none while
+ * nothing holds them.
+ */
+export function wordHoldPill(holds: readonly MergeHold[]): string | null {
+  return holds.length === 0 ? null : `Merges held: ${wordHoldReason(holds)}`;
+}
+
+/**
+ * What the session has spent, its `usage` (`session: 1.2M tok · $0.84`), which the right panel's
+ * header shows; empty when it has spent nothing.
  */
 export function subtitleTaskList(usage: Usage): string {
   return isSpent(usage) ? `${SESSION_PREFIX}${usageLabel(usage)}` : "";

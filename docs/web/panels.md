@@ -1,13 +1,14 @@
 ---
 type: concept
 title: The web app's panels
-description: The panels in the web app's sidebar under the task list, the verification steps with their icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits once reported with the breakdown of spend by role, and the review status under the agents pane; the session's spend in the conversation's corner and the viewing and paused lines by the prompt; what each follows, and where they differ from the TUI.
+description: The panels in the web app's sidebar beside the task list, in the order of the panel header's Tasks or Run view, the verification steps with their icons, a running step's time, a set's or the startup check's title and a failed set's output, the usage limits once reported with the breakdown of spend by role in their head, and the review status under the agents pane; the session's spend in the conversation's corner and the viewing and paused lines by the prompt; what each follows, and where they differ from the TUI.
 covers:
   - web/src/view/panels.ts
   - web/src/view/limits.ts
   - web/src/view/spend.ts
   - web/src/control/spending-keys.ts
   - web/src/ui/Panels.tsx
+  - web/src/ui/PanelHead.tsx
   - web/src/ui/SpendingModal.tsx
   - web/src/state/conversation.ts
   - web/src/state/app.ts
@@ -17,7 +18,11 @@ covers:
 
 Under the [task list](task-list.md), the sidebar shows the panels of the session viewed, in the
 TUI's order: the verification steps, the usage limits, then the [agents pane](agents-pane.md),
-with the review status at its foot. The merge holds show in the task list's title, as the TUI's
+with the review status at its foot. That's the Tasks view; the panel header's switch also offers
+Run, which puts the verification steps first, above the task list, for long check runs
+(`listPanelCards` in `web/src/view/panels.ts`). The switch is the app's `panelView`, Tasks until
+the user picks Run, and kept across each `Snapshot` (see
+[The web app's shell](shell.md#the-top-bar-and-the-panel-header)). The merge holds show in the task list's title, as the TUI's
 do (see [Merge holds](#merge-holds)). Each follows the session's events and starts afresh from
 each `Snapshot`; `ctrl+b` hides them with the sidebar.
 The verification steps are a window, as the TUI's are, between the task list and the agents pane:
@@ -62,8 +67,8 @@ each minute, so they name the weekday once the day has changed. The rules are
 `web/src/view/limits.ts`, ported from `orbit.tui.view.panels`' `usage_lines`.
 
 `u` on a conversational role's tab opens the breakdown of usage by role (see
-[What tasks spend](../tasks/spending.md)), and so does the sidebar's toolbar's `Usage by role`
-button, which shows only there: a modal titled `Usage by role` listing, for each role with usage,
+[What tasks spend](../tasks/spending.md)), and so does the `Usage by role` button in the head of
+the usage panel, showing `u` as its badge, which shows only there, and so once usage is reported: a modal titled `Usage by role` listing, for each role with usage,
 what it spent itself and, a line each, what it caused each consultant to spend (`planner: $0.42
 itself`, `  caused experimenter: $1.10`), or `Nothing spent yet.`. `j`/`k` scroll it, and `esc` or
 its `Close` button closes it; while it shows, no other key is bound. It follows the session viewed's
@@ -128,5 +133,6 @@ hold by hand is [`ctrl+f`](running.md), whose confirmation names the sets and fi
 
 ## Where they differ from the TUI
 
-- The sidebar's toolbar has a `Usage by role` button, doing what `u` does, shown on a
+- The usage panel's head has a `Usage by role` button, doing what `u` does, shown on a
   conversational role's tab where `u` works: a mouse affordance beside the TUI's key.
+- The panel header's Tasks / Run switch reorders the panels, where the TUI's are fixed.

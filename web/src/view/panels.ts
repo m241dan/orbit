@@ -22,6 +22,31 @@ export const STEP_ICONS: Readonly<Record<Exclude<StepStatus, "running">, string>
 export const VERIFICATION_TITLE = "Verification steps";
 /** What the verification panel says while no steps are configured, as `orbit.wording` has it. */
 export const NO_STEPS_NOTE = "No verification steps — work with the planner to set them up.";
+/**
+ * What the right panel shows: `tasks`, the task list first, or `run`, the verification steps
+ * first, for long check runs.
+ */
+export type PanelView = "tasks" | "run";
+
+/** The panel header's switch between its views, each by its label, in order. */
+export const PANEL_VIEWS: readonly { readonly view: PanelView; readonly label: string }[] = [
+  { view: "tasks", label: "Tasks" },
+  { view: "run", label: "Run" },
+];
+
+/** A card of the right panel. */
+export type PanelCard = "tasks" | "steps" | "usage" | "agents";
+
+/**
+ * The right panel's cards in `view`, in order: the task list, the verification steps, the usage
+ * and the agents, the steps moved first in the Run view.
+ */
+export function listPanelCards(view: PanelView): readonly PanelCard[] {
+  return view === "run"
+    ? ["steps", "tasks", "usage", "agents"]
+    : ["tasks", "steps", "usage", "agents"];
+}
+
 /** How many of a failed set's output's last lines the panel shows, as `orbit.protocol` has it. */
 export const OUTPUT_TAIL_LINES = 10;
 

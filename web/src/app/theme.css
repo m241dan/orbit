@@ -728,31 +728,6 @@ aside.panel {
   color: var(--fg-muted);
 }
 
-/* The toolbar's Triggers menu, for the mouse: each trigger the user can fire, by its label. */
-.trigger-menu {
-  position: relative;
-}
-
-.trigger-menu [role="menu"] {
-  position: absolute;
-  left: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--accent);
-  background: var(--bg-surface);
-  white-space: nowrap;
-}
-
-.trigger-item {
-  border-color: transparent;
-  text-align: left;
-}
-
-.trigger-item:hover {
-  background: var(--bg-hover);
-}
-
 /* A task's row holds its menu at its right, for the mouse. */
 .task-rows .task-row {
   position: relative;
@@ -883,23 +858,6 @@ aside.panel {
 
 .task-editor [aria-disabled="true"] {
   color: var(--fg-muted);
-}
-
-/* The toolbar above the sidebar's task list: run, stop, reset and release, as the keys do. */
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.tool-button {
-  padding: 0.25rem 0.5rem;
-}
-
-.tool-button:disabled {
-  color: var(--fg-muted);
-  border-style: dashed;
 }
 
 /* The sidebar's panels under the task list, as the TUI's side panels: verification, review and merge holds. */

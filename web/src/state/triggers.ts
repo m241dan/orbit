@@ -1,6 +1,6 @@
 /**
  * When triggers fire by hand, as the TUI's `ctrl+g`, `ctrl+d`, `ctrl+u` and `ctrl+a` do in
- * `orbit.tui.view.triggers`, and which the toolbar's Triggers menu offers.
+ * `orbit.tui.view.triggers`, and which the top bar's Triggers menu offers.
  */
 
 import type { TriggerEntry } from "../protocol";
@@ -55,4 +55,9 @@ export function findTriggerKeys(state: AppState): BoundTrigger[] {
 /** The triggers the user can fire by hand in `state`, in the Catalog's order: its manual ones. */
 export function listManualTriggers(state: AppState): TriggerEntry[] {
   return state.triggers.filter((entry) => entry.manual);
+}
+
+/** The key firing the trigger named `trigger`, which its menu item shows; none for a trigger without one. */
+export function findTriggerKeyName(trigger: string): string | null {
+  return TRIGGER_KEYS.find((each) => each.trigger === trigger)?.key ?? null;
 }

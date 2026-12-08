@@ -1,4 +1,7 @@
-/** Running, stopping, resetting and releasing in the app: their keys, the toolbar, the confirms. */
+/**
+ * Running, stopping, resetting and releasing in the app: their keys, the top bar and the panel
+ * header, the confirms.
+ */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
@@ -20,9 +23,9 @@ const HOLD = { set: "stress", commit: "abc", reason: "Stress failed" };
 
 /**
  * The app over fake sockets, its commands sent as c1, c2 and on, viewing s1 on w1, whose Snapshot
- * says the lanes `busy` and the merges held, as `extra` says.
+ * says the lanes `busy` and the merges held, as `extra` says, and whose summary has `summary`.
  */
-function viewing(extra: object = {}): Socket {
+function viewing(extra: object = {}, summary: object = {}): Socket {
   const fakes = fakeDeps();
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
@@ -46,7 +49,7 @@ function viewing(extra: object = {}): Socket {
         {
           id: "w1",
           label: "mine",
-          sessions: [{ id: "s1", name: "today", active: true }],
+          sessions: [{ id: "s1", name: "today", active: true, ...summary }],
           agents: WORKSPACE_ROLES,
         },
       ],
@@ -82,10 +85,31 @@ function sent(socket: Socket): object[] {
     .filter((command) => !["hello", "watch", "attach"].includes(command.type));
 }
 
-/** The toolbar's button `name`. */
+/** The top bar's button `name`. */
 function button(name: string): HTMLButtonElement {
   const toolbar = screen.getByRole("toolbar", { name: "Actions" });
   return within(toolbar).getByRole("button", { name }) as HTMLButtonElement;
+}
+
+/** The labels of the items of the top bar's `⋯` menu, opening it. */
+function listMoreItems(): string[] {
+  fireEvent.click(button("More actions"));
+  return within(screen.getByRole("menu", { name: "More actions" }))
+    .getAllByRole("menuitem")
+    .map((item) => item.firstChild?.textContent ?? "");
+}
+
+/** The `⋯` menu's item `name`, opening the menu. */
+function findMoreItem(name: string): HTMLButtonElement {
+  fireEvent.click(button("More actions"));
+  const menu = screen.getByRole("menu", { name: "More actions" });
+  return within(menu).getByRole("menuitem", { name }) as HTMLButtonElement;
+}
+
+/** The panel header's Run button. */
+function runButton(): HTMLButtonElement {
+  const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+  return within(sidebar).getByRole("button", { name: "Run tasks" }) as HTMLButtonElement;
 }
 
 /** What the footer lists. */
@@ -180,16 +204,36 @@ test("a refused RunTasks shows its reason in the conversation", () => {
   expect(screen.getByRole("region", { name: /^Conversation/ }).textContent).toContain("No tasks");
 });
 
-test("the toolbar's buttons send the same commands, the key in each tooltip", () => {
+test("the top bar shows the session's name, its running words and why merges are held", () => {
+  viewing({ merge_holds: [HOLD] }, { state: "running", activity: [{ kind: "task_run" }] });
+  const top = screen.getByRole("banner");
+
+  expect(within(top).getByRole("heading", { level: 1 }).textContent).toBe("today");
+  expect(top.querySelector(".pill.running")?.textContent).toBe("running a task");
+  expect(top.querySelector(".pill.warn")?.textContent).toBe("Merges held: stress failed");
+  expect(listMoreItems()).toEqual(["Stop turn", "Reset", "Release hold"]);
+});
+
+test("without a hold the top bar shows no amber pill, and the ⋯ menu no Release hold", () => {
+  viewing();
+  const top = screen.getByRole("banner");
+
+  expect(top.querySelector(".pill.warn")).toBeNull();
+  expect(top.querySelector(".pill.running")).toBeNull();
+  expect(listMoreItems()).toEqual(["Stop turn", "Reset"]);
+});
+
+test("the top bar's and panel header's buttons send what their keys send", () => {
   const socket = viewing({ merge_holds: [HOLD] });
 
-  expect(button("Run").title).toBe("ctrl+r");
-  for (const name of ["Run", "Stop run", "Stop turn"]) {
-    fireEvent.click(button(name));
-  }
-  fireEvent.click(button("Reset"));
+  fireEvent.click(runButton());
+  fireEvent.click(button("Stop run"));
+  fireEvent.click(findMoreItem("Stop turn"));
+  expect(screen.queryByRole("menu", { name: "More actions" })).toBeNull();
+  fireEvent.click(findMoreItem("Reset"));
+  expect(screen.getByRole("alertdialog", { name: "Reset the planner?" })).toBeTruthy();
   press("y");
-  fireEvent.click(button("Release hold"));
+  fireEvent.click(findMoreItem("Release hold"));
   press("y");
 
   expect(sent(socket)).toEqual([
@@ -201,12 +245,57 @@ test("the toolbar's buttons send the same commands, the key in each tooltip", ()
   ]);
 });
 
-test("the toolbar's Run and Release hold are disabled when their keys wouldn't act", () => {
-  viewing({ busy: { work: true } });
+test("each button's title ends with its key, which it shows as a badge", () => {
+  viewing();
+  const stopTurn = findMoreItem("Stop turn");
+  const reset = within(screen.getByRole("menu", { name: "More actions" })).getByRole("menuitem", {
+    name: "Reset",
+  });
+  const shown = [runButton(), button("Stop run"), stopTurn, reset, button("Toggle panel")].map(
+    (each) => [each.title, each.querySelector("kbd")?.textContent],
+  );
 
-  expect(button("Run").disabled).toBe(true);
-  expect(button("Release hold").disabled).toBe(true);
+  expect(shown).toEqual([
+    ["Run tasks (ctrl+r)", "ctrl+r"],
+    ["Stop run (ctrl+s)", "ctrl+s"],
+    ["Stop turn (ctrl+x)", "ctrl+x"],
+    ["Reset conversation (alt+n)", "alt+n"],
+    ["Toggle panel (ctrl+b)", "ctrl+b"],
+  ]);
+});
+
+test("the panel header's Run is disabled while the run works, as ctrl+r does nothing then", () => {
+  const socket = viewing({ busy: { work: true } });
+
+  fireEvent.click(runButton());
+
+  expect(runButton().disabled).toBe(true);
   expect(button("Stop run").disabled).toBe(false);
+  expect(sent(socket)).toEqual([]);
+});
+
+test("under a confirm the buttons are disabled, and the ⋯ menu closes", () => {
+  viewing();
+  fireEvent.click(button("More actions"));
+
+  hold("n", "alt");
+
+  expect(screen.queryByRole("menu", { name: "More actions" })).toBeNull();
+  expect(button("More actions").disabled).toBe(true);
+  expect(button("Stop run").disabled).toBe(true);
+  expect(runButton().disabled).toBe(true);
+});
+
+test("the panel toggle hides the sidebar as ctrl+b does, and shows it again", () => {
+  viewing();
+
+  fireEvent.click(button("Toggle panel"));
+  expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
+  expect(button("Toggle panel").getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(button("Toggle panel"));
+
+  expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeTruthy();
+  expect(button("Toggle panel").getAttribute("aria-pressed")).toBe("true");
 });
 
 test("the footer lists the actions as the TUI's does", () => {

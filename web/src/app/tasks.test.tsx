@@ -135,9 +135,9 @@ function title(): string | null | undefined {
   return taskList()?.querySelector("h2")?.textContent;
 }
 
-/** The task list's subtitle, saying what the session has spent, if it shows one. */
-function subtitle(): string | null | undefined {
-  return taskList()?.querySelector(".pane-subtitle")?.textContent;
+/** What the panel header says the session has spent; empty while it has spent nothing. */
+function spend(): string | null | undefined {
+  return document.querySelector(".panel-head .panel-spend")?.textContent;
 }
 
 /** Have `socket` say task 12 is done and task 51 runs, at the bottom of the list. */
@@ -198,7 +198,7 @@ test("TaskChanged updates its task's row in place, the others kept", () => {
   expect(vi.mocked(Spinner).mock.calls.length).toBe(drawn);
 });
 
-test("the subtitle at the list's foot shows what the session saved it spent, and adds a turn's", () => {
+test("the panel header shows what the session saved it spent, and adds a turn's", () => {
   const socket = viewing(
     [
       task("7", "Add a flag", "completed", { usage: { input_tokens: 1_000, cost_usd: 0.5 } }),
@@ -206,8 +206,8 @@ test("the subtitle at the list's foot shows what the session saved it spent, and
     ],
     { input_tokens: 2_000, cost_usd: 1 },
   );
-  expect(subtitle()).toBe("session: 2k tok · $1.00");
-  expect(taskList()?.lastElementChild?.className).toBe("pane-subtitle");
+  expect(spend()).toBe("session: 2k tok · $1.00");
+  expect(taskList()?.textContent).not.toContain("session:");
 
   receive(socket, {
     type: "turn_finished",
@@ -217,23 +217,23 @@ test("the subtitle at the list's foot shows what the session saved it spent, and
     usage: { input_tokens: 500, cost_usd: 0.25 },
   });
 
-  expect(subtitle()).toBe("session: 2.5k tok · $1.25");
+  expect(spend()).toBe("session: 2.5k tok · $1.25");
 });
 
-test("removing a task that has spent leaves the subtitle as it was", () => {
+test("removing a task that has spent leaves the spend as it was", () => {
   const spent = task("7", "Add a flag", "completed", { usage: { cost_usd: 0.5 } });
   const socket = viewing([spent, task("12", "Fix the parser", "running")], { cost_usd: 1 });
 
   receive(socket, { type: "tasks_changed", tasks: [task("12", "Fix the parser", "running")] });
 
   expect(rows()).toHaveLength(1);
-  expect(subtitle()).toBe("session: 0 tok · $1.00");
+  expect(spend()).toBe("session: 0 tok · $1.00");
 });
 
-test("a session that has spent nothing shows no subtitle", () => {
+test("a session that has spent nothing shows no spend", () => {
   viewing();
 
-  expect(subtitle()).toBeUndefined();
+  expect(spend()).toBe("");
 });
 
 test("following brings the running task into view, with the row above it", () => {

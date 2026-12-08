@@ -1,7 +1,7 @@
 /**
  * Running, stopping and resetting, as the TUI's `ctrl+r`, `ctrl+s`, `ctrl+x`, `ctrl+n` and
- * `ctrl+f` do in `orbit.tui.view.frontend`: the keys bound, the toolbar's buttons, and the
- * confirmation asked before resetting a role or releasing the merge hold.
+ * `ctrl+f` do in `orbit.tui.view.frontend`: the keys bound, the buttons of the top bar and the
+ * panel header, and the confirmation asked before resetting a role or releasing the merge hold.
  */
 
 import type { CancelTurn, ReleaseHold, ResetConversation, RunTasks } from "../protocol";
@@ -12,7 +12,7 @@ import type { Binding } from "./bindings";
 import type { CommandDesk } from "./desk";
 
 /**
- * An action's key, named as the TUI names it, the toolbar's `label` for its button, the
+ * An action's key, named as the TUI names it, the `label` of its button or menu item, the
  * `description` the footer shows it by, and whether it works while typing in the prompt, as the
  * TUI's does where its prompt doesn't take the key itself.
  */
@@ -24,49 +24,54 @@ export interface ActionKey {
   readonly whileTyping: boolean;
 }
 
-/**
- * The actions' keys, in the order the TUI's footer lists them; `ctrl+x` cuts while typing, so it
- * stops nothing there.
- */
-export const ACTION_KEYS: readonly ActionKey[] = [
-  { action: "run", key: "ctrl+r", label: "Run", description: "Run tasks", whileTyping: true },
-  {
+/** Each action's key. */
+const KEY_OF: Readonly<Record<RunAction, ActionKey>> = {
+  run: { action: "run", key: "ctrl+r", label: "Run", description: "Run tasks", whileTyping: true },
+  release: {
     action: "release",
     key: "ctrl+f",
     label: "Release hold",
     description: "Release merges",
     whileTyping: true,
   },
-  {
+  stopRun: {
     action: "stopRun",
     key: "ctrl+s",
     label: "Stop run",
     description: "Stop run",
     whileTyping: true,
   },
-  {
+  stopTurn: {
     action: "stopTurn",
     key: "ctrl+x",
     label: "Stop turn",
     description: "Stop turn",
     whileTyping: false,
   },
-  {
+  reset: {
     action: "reset",
     key: "alt+n",
     label: "Reset",
     description: "Reset conversation",
     whileTyping: true,
   },
-];
+};
 
-/** The order the toolbar's buttons come in. */
-const TOOLBAR_ORDER: readonly RunAction[] = ["run", "stopRun", "stopTurn", "reset", "release"];
+/**
+ * The actions' keys, in the order the TUI's footer lists them; `ctrl+x` cuts while typing, so it
+ * stops nothing there.
+ */
+export const ACTION_KEYS: readonly ActionKey[] = (
+  ["run", "release", "stopRun", "stopTurn", "reset"] as const
+).map((action) => KEY_OF[action]);
 
-/** The actions' keys in the order the toolbar's buttons come in. */
-export const TOOLBAR_KEYS: readonly ActionKey[] = TOOLBAR_ORDER.flatMap((action) =>
-  ACTION_KEYS.filter((each) => each.action === action),
-);
+/** The actions the top bar's `⋯` menu holds, in order; Release hold only while merges are held. */
+export const MORE_ACTIONS: readonly RunAction[] = ["stopTurn", "reset", "release"];
+
+/** The key of `action`, as `ACTION_KEYS` lists it. */
+export function findActionKey(action: RunAction): ActionKey {
+  return KEY_OF[action];
+}
 
 /** What the actions reach: the desk to send through, and the app's state to tell. */
 export interface RunDeps {
@@ -111,7 +116,7 @@ export class RunControl {
     ];
   }
 
-  /** The actions the toolbar offers in `state`: those whose key would act. */
+  /** The actions the buttons and menu items offer in `state`: those whose key would act. */
   offers(state: AppState): ReadonlySet<RunAction> {
     return findOfferedActions(state);
   }

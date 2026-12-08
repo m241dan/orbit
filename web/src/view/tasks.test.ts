@@ -24,6 +24,7 @@ import {
   tagRole,
   titleReason,
   titleTaskList,
+  wordHoldPill,
   wordMergesHeld,
 } from "./tasks";
 
@@ -319,6 +320,14 @@ test("merges held joins the sets with commas, then counts blocking findings", ()
     "merges held: stress failed, blocking finding",
   );
   expect(wordMergesHeld([hold("a", "x"), hold("b", "y")])).toBe("merges held: blocking findings");
+});
+
+test("the top bar's hold pill words why merges are held, and shows nothing without a hold", () => {
+  expect(wordHoldPill([hold("stress")])).toBe("Merges held: stress failed");
+  expect(wordHoldPill([hold("stress"), hold("bugs-reviewer", "Fix it")])).toBe(
+    "Merges held: stress failed, blocking finding",
+  );
+  expect(wordHoldPill([])).toBeNull();
 });
 
 test("the subtitle is empty for a session that has spent nothing", () => {

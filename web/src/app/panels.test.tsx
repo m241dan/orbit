@@ -158,3 +158,45 @@ test("merge holds have no panel of their own; the task list's title names them",
     screen.getByRole("heading", { name: "Task list · merges held: stress failed" }),
   ).toBeTruthy();
 });
+
+/** The names of the sidebar's regions, in order. */
+function listRegions(): string[] {
+  const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+  return within(sidebar)
+    .getAllByRole("region")
+    .map(
+      (region) =>
+        region.getAttribute("aria-label") ?? region.querySelector("h2")?.textContent ?? "",
+    );
+}
+
+/** Pick the panel header's view `label`. */
+function pickView(label: string): void {
+  const head = document.querySelector(".panel-head") as HTMLElement;
+  fireEvent.click(within(head).getByRole("button", { name: label }));
+}
+
+test("the Tasks view lists the task list first, the Run view the verification steps", () => {
+  viewing();
+  expect(listRegions().slice(0, 2)).toEqual(["Task list", "Verification steps"]);
+
+  pickView("Run");
+
+  expect(listRegions().slice(0, 2)).toEqual(["Verification steps", "Task list"]);
+  expect(
+    within(document.querySelector(".panel-head") as HTMLElement)
+      .getByRole("button", { name: "Run" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  pickView("Tasks");
+  expect(listRegions()[0]).toBe("Task list");
+});
+
+test("the Run view survives a new Snapshot", () => {
+  const { socket } = viewing();
+  pickView("Run");
+
+  receive(socket, { type: "snapshot", session: { id: "s1", name: "today" } });
+
+  expect(listRegions().slice(0, 2)).toEqual(["Verification steps", "Task list"]);
+});

@@ -15,7 +15,7 @@ import { openTaskEditor } from "../state/taskEditor";
 import { WORKSPACE_ROLES } from "../testing/tabs";
 import { confirmRelease, confirmReset } from "../view/confirm";
 import type { Command, Sending } from "./desk";
-import { RunControl, TOOLBAR_KEYS } from "./run-keys";
+import { ACTION_KEYS, findActionKey, MORE_ACTIONS, RunControl } from "./run-keys";
 
 /** A command the controller sent, and what awaits its outcome. */
 type Sent = [Command, Sending | undefined];
@@ -202,14 +202,12 @@ test.each<[string, AppState]>([
   expect(run.offers(state).size).toBe(0);
 });
 
-test("the toolbar's buttons come as Run, Stop run, Stop turn, Reset, Release hold", () => {
-  expect(TOOLBAR_KEYS.map(({ label, key }) => `${label} ${key}`)).toEqual([
-    "Run ctrl+r",
-    "Stop run ctrl+s",
-    "Stop turn ctrl+x",
-    "Reset alt+n",
-    "Release hold ctrl+f",
-  ]);
+test("the ⋯ menu's items come as Stop turn, Reset, Release hold, each with its key", () => {
+  expect(
+    MORE_ACTIONS.map((action) => findActionKey(action)).map(({ label, key }) => `${label} ${key}`),
+  ).toEqual(["Stop turn ctrl+x", "Reset alt+n", "Release hold ctrl+f"]);
+  expect(findActionKey("run").key).toBe("ctrl+r");
+  expect(findActionKey("stopRun").key).toBe("ctrl+s");
 });
 
 test.each<[string, AppState]>([
@@ -221,11 +219,11 @@ test.each<[string, AppState]>([
   ],
   ["while a confirmation shows", { ...VIEWING, confirm: confirmReset("planner") }],
   ["before a session is viewed", INITIAL_STATE],
-])("the toolbar offers what the domain offers, and a key binds for each %s", (_, state) => {
+])("the buttons offer what the domain offers, and a key binds for each %s", (_, state) => {
   const { run } = control();
   const offered = findOfferedActions(state);
   const bound = new Set(
-    run.keys(state).map(({ key }) => TOOLBAR_KEYS.find((each) => each.key === key)?.action),
+    run.keys(state).map(({ key }) => ACTION_KEYS.find((each) => each.key === key)?.action),
   );
 
   expect(run.offers(state)).toEqual(offered);

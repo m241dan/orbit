@@ -43,10 +43,8 @@ test("the user reads the usage and the breakdown by role, then sees the run paus
   await expect(usage.locator(".usage-header")).toHaveText(["Session  42%", "Week  91%"]);
   await expect(usage.getByText("claude")).toHaveCount(0);
   await expect(page.locator(".corner")).toHaveText("session $1.52");
-  const list = page.getByRole("region", { name: /^Task list/ });
-  await expect(list.locator(":scope > :last-child")).toHaveText("session: 0 tok · $1.52");
-  const toolbar = page.getByRole("toolbar", { name: "Actions" });
-  const byRole = toolbar.getByRole("button", { name: "Usage by role" });
+  await expect(page.locator(".panel-head .panel-spend")).toHaveText("session: 0 tok · $1.52");
+  const byRole = usage.getByRole("button", { name: "Usage by role" });
   await expect(byRole).toHaveCount(0);
 
   await page.getByRole("tab", { name: "planner" }).click();

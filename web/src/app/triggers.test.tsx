@@ -1,4 +1,4 @@
-/** Firing triggers in the app: their keys, the footer and the toolbar's Triggers menu. */
+/** Firing triggers in the app: their keys, the footer and the top bar's Triggers menu. */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { TriggerEntry } from "../protocol";
@@ -86,18 +86,18 @@ function sent(socket: Socket): object[] {
     .filter((command) => !["hello", "watch", "attach"].includes(command.type));
 }
 
-/** The toolbar's Triggers button. */
+/** The top bar's Triggers button. */
 function triggersButton(): HTMLButtonElement {
   const toolbar = screen.getByRole("toolbar", { name: "Actions" });
   return within(toolbar).getByRole("button", { name: "Triggers" }) as HTMLButtonElement;
 }
 
-/** The labels of the Triggers menu's items, opening it. */
+/** The titles of the Triggers menu's items, opening it: each label, with its key where it has one. */
 function menuItems(): string[] {
   fireEvent.click(triggersButton());
   return within(screen.getByRole("menu", { name: "Triggers" }))
     .getAllByRole("menuitem")
-    .map((item) => item.textContent ?? "");
+    .map((item) => item.title);
 }
 
 /** What the footer lists. */
@@ -142,7 +142,24 @@ test("with knowledge-review left out of the Catalog, ctrl+d does nothing and not
 
   expect(sent(socket)).toEqual([]);
   expect(footer().filter((shown) => shown.startsWith("ctrl+d"))).toEqual([]);
-  expect(menuItems()).toEqual(["Super review", "Knowledge sweep", "Update overview"]);
+  expect(menuItems()).toEqual([
+    "Super review (ctrl+g)",
+    "Knowledge sweep (ctrl+u)",
+    "Update overview (ctrl+a)",
+  ]);
+});
+
+test("a menu item shows its trigger's key as a badge, a project's trigger none", () => {
+  viewing([...SHIPPED_TRIGGERS, BROWSER_TESTS]);
+  fireEvent.click(triggersButton());
+  const menu = screen.getByRole("menu", { name: "Triggers" });
+
+  expect(
+    within(menu).getByRole("menuitem", { name: "Super review" }).querySelector("kbd")?.textContent,
+  ).toBe("ctrl+g");
+  expect(
+    within(menu).getByRole("menuitem", { name: "Browser tests" }).querySelector("kbd"),
+  ).toBeNull();
 });
 
 test("a project trigger labelled Browser tests shows in the menu and fires", () => {
@@ -180,7 +197,7 @@ test("the Triggers menu closes under a confirm, its button disabled, and stays c
   expect(screen.queryByRole("menu", { name: "Triggers" })).toBeNull();
 });
 
-test("the toolbar leaves the Triggers button out while the Catalog lists no manual trigger", () => {
+test("the top bar leaves the Triggers button out while the Catalog lists no manual trigger", () => {
   viewing(SHIPPED_TRIGGERS.filter((entry) => !entry.manual));
 
   const toolbar = screen.getByRole("toolbar", { name: "Actions" });

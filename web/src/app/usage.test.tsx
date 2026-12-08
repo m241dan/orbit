@@ -59,10 +59,9 @@ function listUsageLines(): string[] {
   );
 }
 
-/** The toolbar's button opening the breakdown by role, if it shows. */
+/** The usage panel's button opening the breakdown by role, if it shows. */
 function findSpendingButton(): HTMLElement | null {
-  const toolbar = screen.getByRole("toolbar", { name: "Actions" });
-  return within(toolbar).queryByRole("button", { name: OPEN_SPENDING_LABEL });
+  return within(usagePanel()).queryByRole("button", { name: OPEN_SPENDING_LABEL });
 }
 
 /** Show the tab labelled `label`. */
@@ -178,10 +177,13 @@ test("u on the All tab does nothing", () => {
   expect(screen.queryByRole("dialog", { name: SPENDING_TITLE })).toBeNull();
 });
 
-test("the toolbar's button shows only where u works, opens the breakdown, and Close closes it", () => {
-  viewing();
+test("the usage panel's button shows only where u works, opens the breakdown, and Close closes it", () => {
+  const { socket } = viewing();
+  receive(socket, { type: "usage_changed", limits: [{ label: "Week", percent: 5 }] }, null);
   expect(findSpendingButton()).toBeNull();
   showTab("planner");
+  expect(findSpendingButton()?.title).toBe("Usage by role (u)");
+  expect(findSpendingButton()?.querySelector("kbd")?.textContent).toBe("u");
 
   fireEvent.click(findSpendingButton() as HTMLElement);
 

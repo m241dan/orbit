@@ -243,8 +243,8 @@ never on fixed sleeps; a journey about timers installs Playwright's clock and mo
 - `agents`: reach the agents pane and cancel an agent's work;
 - `panels`: follow the verification steps, scroll a long failing output, show a merge hold in
   the task list's title until it lifts, and the review line under the agents pane;
-- `usage`: read the usage, the session's total at the task list's foot, and the breakdown by role
-  by `u` and the toolbar's button, and see the run pause;
+- `usage`: read the usage, the session's total in the panel header, and the breakdown by role
+  by `u` and the usage panel's button, and see the run pause;
 - `running`: run, stop the run and the turn, reset the planner after cancelling once, and
   release a merge hold, without the browser acting on the keys;
 - `triggers`: fire triggers by key and from the Triggers menu;

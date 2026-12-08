@@ -67,6 +67,7 @@ import {
   refusePaging,
   reopenPaging,
 } from "../view/history";
+import type { PanelView } from "../view/panels";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
 import {
   type ActivationOffer,
@@ -451,6 +452,8 @@ export interface AppState {
   readonly prompt: PromptState;
   /** Whether the sidebar, holding the task list, shows. */
   readonly sidebar: Sidebar;
+  /** Which view the sidebar shows, Tasks or Run, kept across Snapshots. */
+  readonly panelView: PanelView;
   /** How the user holds and moves through the task list of the session viewed. */
   readonly taskList: TaskList;
   /** The agents running in the session viewed, and how the user moves through their pane. */
@@ -649,6 +652,8 @@ export type AppEvent =
   | { readonly kind: "laneMarked"; readonly lane: string; readonly busy: boolean }
   /** The user hid the sidebar, or showed it again. */
   | { readonly kind: "sidebarToggled" }
+  /** The user switched the sidebar's header to the Tasks or the Run view. */
+  | { readonly kind: "panelViewShown"; readonly view: PanelView }
   /** The window became narrow, or was narrow as a link started: the sidebar hides if it shows. */
   | { readonly kind: "windowNarrowed" }
   /** The user pressed `enter` on the task list. */
@@ -812,6 +817,7 @@ export const INITIAL_STATE: AppState = {
   detail: DETAIL_CLOSED,
   prompt: NO_PROMPT,
   sidebar: "shown",
+  panelView: "tasks",
   taskList: NO_TASK_LIST,
   agentsPane: NO_AGENTS_PANE,
   why: null,
@@ -1240,6 +1246,15 @@ export function findViewingMark(state: AppState): string | null {
   }
   const active = activeSession(sessions)?.name ?? null;
   return viewingMark(viewedName(state.place, state.workspaces), active, runningWords(sessions));
+}
+
+/**
+ * What the session viewed in `state` is doing while it runs, in words, as the top bar's pill
+ * says it; none while it's idle or isn't the active session.
+ */
+export function findViewedRunning(state: AppState): string | null {
+  const viewed = listPlaceSessions(state).filter((each) => each.id === state.place.session);
+  return runningWords(viewed);
 }
 
 /** The entries the conversation's tab shown in `state` shows, as thinking shows or not. */
@@ -2507,6 +2522,7 @@ const HANDLERS: Handlers = {
     conversation: markBusy(state.conversation, lane, busy),
   }),
   sidebarToggled: toggleSidebar,
+  panelViewShown: (state, { view }) => ({ ...state, panelView: view }),
   windowNarrowed: hideSidebar,
   taskListEntered: (state) => listTasks(state, enterTaskList),
   taskListEscaped: (state) => ({ ...state, taskList: escapeTaskList(state.taskList) }),

@@ -2323,7 +2323,6 @@ web_nouns = [
     "stateNotes",
     "stateWords",
     "stoppedNotice",
-    "subtitle",
     "subtitleTaskList",
     "tabKey",
     "tabbedRoles",

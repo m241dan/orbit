@@ -288,3 +288,43 @@ h2.nav-section {
 .part-error {
   background: var(--error);
 }
+
+/* The top bar's actions, and the menus its Triggers and ⋯ buttons open under them. */
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dropdown {
+  position: relative;
+}
+
+.dropdown .menu-pop {
+  top: calc(100% + 4px);
+  right: 0;
+}
+
+/* The right panel's header, across the panel's padding, and the spend beside its switch. */
+aside.panel > .panel-head {
+  flex: none;
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-3);
+}
+
+.panel-spend {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--fg-faint);
+  white-space: nowrap;
+}
+
+/* A card's title, with its actions, such as the Usage card's Usage by role, beside it. */
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.panel-title h2 {
+  flex: 1;
+}

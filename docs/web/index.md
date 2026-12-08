@@ -1,7 +1,8 @@
 # The web app
 
 - [The web app's shell](shell.md): the page in three columns, the nav with the brand, the
-  connection pill and Reports, Theme and Disconnect, the conversation and the sidebar; the light
+  connection pill and Reports, Theme and Disconnect, the conversation under its top bar and the
+  sidebar under its header of the Tasks / Run switch, the spend and Run; the light
   and dark themes, following the system or the Theme button; and the drawers below 1100px and
   760px.
 - [Connecting the web app](connection.md): opening the app, what it shows while it connects and
@@ -28,16 +29,16 @@
 - [The web app's task editor](task-editor.md): the modal adding and editing a task, its seven
   fields, the defaults a new task and a picked role bring, its keys, and saving it with `AddTask`
   or `EditTask`, refused here as the backend would refuse it or by the control plane.
-- [The web app's panels](panels.md): the sidebar's panels under the task list, the verification
+- [The web app's panels](panels.md): the sidebar's panels beside the task list, in the Tasks or Run view's order, the verification
   steps with a set's or the startup check's title and a failed set's output, the review status, and
   the merge holds with the work waiting to merge.
 - [The web app's agents pane](agents-pane.md): the sidebar's pane listing the agents running,
   what each is doing and has cost, kept current by the Snapshot and the agent events, reached with
   `h`/`j`/`k`/`l`, and cancelling an agent's work with `c` or its row's button.
 - [Running, stopping and resetting from the web app](running.md): `ctrl+r`, `ctrl+s`, `ctrl+x`,
-  `alt+n` and `ctrl+f`, the toolbar at the top of the sidebar, the `y`/`n` confirms before resetting a
+  `alt+n` and `ctrl+f`, their buttons in the top bar, its `⋯` menu and the panel header, the `y`/`n` confirms before resetting a
   role and releasing the merge hold, firing triggers with `ctrl+g`, `ctrl+d`, `ctrl+u`, `ctrl+a`
-  or the toolbar's Triggers menu, and where a refusal shows.
+  or the top bar's Triggers menu, and where a refusal shows.
 - [The web app's settings](settings.md): the settings line under the prompt, and the model, tool
   access, effort and depth pickers `ctrl+o`, `ctrl+l`, `ctrl+y`, `ctrl+e` or a click on the line
   open, sending `UpdateSettings` or `SetPlannerDepth`.

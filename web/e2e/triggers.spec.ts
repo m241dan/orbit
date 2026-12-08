@@ -1,4 +1,4 @@
-/** Firing triggers by key and from the toolbar's Triggers menu, the browser left from acting on the keys itself. */
+/** Firing triggers by key and from the top bar's Triggers menu, the browser left from acting on the keys itself. */
 
 import { expect, type Page, test } from "@playwright/test";
 import type { TriggerEntry } from "../src/protocol";

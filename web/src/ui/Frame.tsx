@@ -18,17 +18,20 @@ export interface NavDrawer {
 }
 
 /**
- * The page's three columns: `nav` on the left, `children` in the centre, under the menu button
- * opening the nav as a drawer while `drawer` says the window is narrow, and `panel` on the right,
- * while there is one; a click beside the open drawer closes it.
+ * The page's three columns: `nav` on the left, `children` in the centre, under `top`, the top bar,
+ * while there is one, which holds the menu button opening the nav as a drawer while `drawer` says
+ * the window is narrow, else under that button alone, and `panel` on the right, while there is
+ * one; a click beside the open drawer closes it.
  */
 export function Frame({
   nav,
+  top,
   panel,
   drawer,
   children,
 }: {
   readonly nav: ReactNode;
+  readonly top: ReactNode | null;
   readonly panel: ReactNode | null;
   readonly drawer: NavDrawer;
   readonly children: ReactNode;
@@ -42,7 +45,7 @@ export function Frame({
       {nav}
       <Scrim drawer={drawer} />
       <main className="main">
-        {drawer.narrow ? <MenuButton drawer={drawer} /> : null}
+        {top ?? (drawer.narrow ? <CentreTop drawer={drawer} /> : null)}
         {children}
       </main>
       {panel}
@@ -67,23 +70,30 @@ function Scrim({ drawer }: { readonly drawer: NavDrawer }) {
   );
 }
 
-/** The menu button at the centre's top, toggling the nav's `drawer`. */
-function MenuButton({ drawer }: { readonly drawer: NavDrawer }) {
+/** The menu button alone at the centre's top, while there's no top bar to hold it. */
+function CentreTop({ drawer }: { readonly drawer: NavDrawer }) {
   return (
     <div className="centre-top">
-      <button
-        type="button"
-        className="btn btn-ghost btn-icon"
-        aria-label={MENU_LABEL}
-        aria-controls={NAV_ID}
-        aria-expanded={drawer.open}
-        onClick={drawer.onToggle}
-      >
-        <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-      </button>
+      <MenuButton drawer={drawer} />
     </div>
+  );
+}
+
+/** The menu button, toggling the nav's `drawer`. */
+export function MenuButton({ drawer }: { readonly drawer: NavDrawer }) {
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost btn-icon"
+      aria-label={MENU_LABEL}
+      aria-controls={NAV_ID}
+      aria-expanded={drawer.open}
+      onClick={drawer.onToggle}
+    >
+      <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
+    </button>
   );
 }
 

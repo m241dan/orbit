@@ -1,6 +1,6 @@
 /** What the app's state holds for the sidebar's panels: the verification steps and the review. */
 
-import { type AppEvent, type AppState, INITIAL_STATE, reduce } from "./app";
+import { type AppEvent, type AppState, findViewedRunning, INITIAL_STATE, reduce } from "./app";
 
 const REVIEW = { type: "review_status", paused: false, open_batches: 2 };
 
@@ -80,4 +80,42 @@ test("another session's ReviewStatus leaves the review as it is", () => {
   expect(
     after(viewing({ review: REVIEW }), received({ ...REVIEW, paused: true }, "s2")).review,
   ).toEqual(REVIEW);
+});
+
+test("the sidebar shows the Tasks view until the user picks Run, which a new Snapshot keeps", () => {
+  const run = after(viewing(), { kind: "panelViewShown", view: "run" });
+  const snapshot = received({ type: "snapshot", session: { id: "s1", name: "s1" }, steps: [] });
+
+  expect(viewing().panelView).toBe("tasks");
+  expect(after(run, snapshot).panelView).toBe("run");
+  expect(after(run, { kind: "panelViewShown", view: "tasks" }).panelView).toBe("tasks");
+});
+
+/** The catalog listing w1 with `sessions`. */
+function catalog(sessions: object[]): AppEvent {
+  const workspaces = [{ id: "w1", label: "mine", sessions, agents: [] }];
+  const envelope = {
+    seq: 1,
+    workspace: null,
+    session: null,
+    payload: { type: "catalog", agents: [], lanes: [], triggers: [], workspaces },
+  };
+  return { kind: "received", envelope, at: 0 } as AppEvent;
+}
+
+const RUNNING = { state: "running", activity: [{ kind: "task_run" }] };
+
+test("the viewed session's running words show while it runs, and not another's", () => {
+  const running = after(viewing(), catalog([{ id: "s1", name: "s1", active: true, ...RUNNING }]));
+  const other = after(
+    viewing(),
+    catalog([
+      { id: "s1", name: "s1" },
+      { id: "s2", name: "s2", active: true, ...RUNNING },
+    ]),
+  );
+
+  expect(findViewedRunning(running)).toBe("running a task");
+  expect(findViewedRunning(other)).toBeNull();
+  expect(findViewedRunning(viewing())).toBeNull();
 });

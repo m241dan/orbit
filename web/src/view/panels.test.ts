@@ -3,10 +3,12 @@
 import type { StepState } from "../protocol";
 import {
   followVerification,
+  listPanelCards,
   listStepLines,
   NO_VERIFICATION,
   OUTPUT_TAIL_LINES,
   outputTail,
+  PANEL_VIEWS,
   type StepStatus,
   type Verification,
 } from "./panels";
@@ -92,4 +94,13 @@ test("a failed set's output shows its last lines", () => {
     Array.from({ length: OUTPUT_TAIL_LINES }, (_, index) => `line ${index + 3}`),
   );
   expect(outputTail("")).toEqual([]);
+});
+
+test("the Tasks view lists the task list first, the Run view the verification steps", () => {
+  expect(listPanelCards("tasks")).toEqual(["tasks", "steps", "usage", "agents"]);
+  expect(listPanelCards("run")).toEqual(["steps", "tasks", "usage", "agents"]);
+});
+
+test("the panel header switches between Tasks and Run, in that order", () => {
+  expect(PANEL_VIEWS.map(({ label }) => label)).toEqual(["Tasks", "Run"]);
 });

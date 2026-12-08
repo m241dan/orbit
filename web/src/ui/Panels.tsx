@@ -10,6 +10,8 @@ import {
   VERIFICATION_TITLE,
   type Verification,
 } from "../view/panels";
+import { OPEN_SPENDING_LABEL } from "../view/spend";
+import { Kbd, wordKeyedTitle } from "./Kbd";
 import { Spinner } from "./Spinner";
 
 /** How often a running step's clock moves on. */
@@ -72,14 +74,17 @@ function useTicking(clock: Clock, running: boolean, periodMs: number): void {
  * The usage panel: the limits of `report`, the latest usage reported, each limit's header over a
  * bar coloured by how much is used and dimmed while stale, then the line on its status; nothing
  * before any usage is reported, as the TUI's panel stays hidden till then. Reset times read by
- * `clock`, each minute while it shows.
+ * `clock`, each minute while it shows. Its head holds `Usage by role`, telling `onSpending`, while
+ * there's one, as where `u` opens the breakdown.
  */
 export function UsagePanel({
   report,
   clock,
+  onSpending,
 }: {
   readonly report: UsageChanged | null;
   readonly clock: Clock;
+  readonly onSpending: (() => void) | null;
 }) {
   useTicking(clock, report !== null, USAGE_TICK_MS);
   if (report === null) {
@@ -87,12 +92,30 @@ export function UsagePanel({
   }
   const { rows, status } = readUsage(report, clock.now());
   return (
-    <Panel title={USAGE_TITLE} className="usage">
+    <Panel title={USAGE_TITLE} className="usage" head={<SpendingButton onSpending={onSpending} />}>
       {rows.map((row) => (
         <Limit key={row.header} row={row} />
       ))}
       {status === "" ? null : <p className="panel-note usage-status">{status}</p>}
     </Panel>
+  );
+}
+
+/** The button opening the breakdown of usage by role, as `u` does, telling `onSpending`; none without it. */
+function SpendingButton({ onSpending }: { readonly onSpending: (() => void) | null }) {
+  if (onSpending === null) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      className="btn btn-sm"
+      title={wordKeyedTitle(OPEN_SPENDING_LABEL, "u")}
+      onClick={onSpending}
+    >
+      {OPEN_SPENDING_LABEL}
+      <Kbd name="u" />
+    </button>
   );
 }
 
@@ -128,25 +151,30 @@ function StepLines({ lines }: { readonly lines: readonly StepLine[] }) {
 }
 
 /**
- * A panel of the sidebar titled `title`, of the class `className` too, holding `children`, a click
- * on it told to `onClick`, if any.
+ * A panel of the sidebar titled `title`, with `head` beside the title, if any, of the class
+ * `className` too, holding `children`, a click on it told to `onClick`, if any.
  */
 function Panel({
   title,
   className,
   children,
+  head,
   onClick,
 }: {
   readonly title: string;
   readonly className: string;
   readonly children: ReactNode;
+  readonly head?: ReactNode;
   readonly onClick?: () => void;
 }) {
   const id = useId();
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the window's keys are bound on the page.
     <section className={`panel ${className}`} aria-labelledby={id} onClick={onClick}>
-      <h2 id={id}>{title}</h2>
+      <div className="panel-title">
+        <h2 id={id}>{title}</h2>
+        {head}
+      </div>
       <div className="panel-body">{children}</div>
     </section>
   );

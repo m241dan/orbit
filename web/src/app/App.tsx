@@ -4,6 +4,8 @@ import "./shell.css";
 import "./theme.css";
 import {
   type ActionDispatch,
+  Fragment,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -29,7 +31,7 @@ import { WorkspacePicking } from "../control/picker";
 import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { ReportsControl } from "../control/report-keys";
-import { RunControl, TOOLBAR_KEYS } from "../control/run-keys";
+import { RunControl } from "../control/run-keys";
 import { findShownSessions, SessionPicking } from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
 import { SpendingControl } from "../control/spending-keys";
@@ -58,6 +60,7 @@ import {
   findSettingsLine,
   findSettingsMenu,
   findSpending,
+  findViewedRunning,
   findViewingMark,
   INITIAL_STATE,
   isConversationalShown,
@@ -82,6 +85,7 @@ import {
   type Notice,
 } from "../state/link";
 import { viewedName } from "../state/place";
+import type { RunAction } from "../state/running";
 import type { TaskEditor as TaskEditorState } from "../state/taskEditor";
 import { isFiring, listManualTriggers } from "../state/triggers";
 import { type AgentsActions, AgentsPane } from "../ui/AgentsPane";
@@ -93,12 +97,13 @@ import { ConversationArea } from "../ui/ConversationArea";
 import { DetailPane } from "../ui/DetailPane";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
-import { Frame, LonePage } from "../ui/Frame";
+import { Frame, LonePage, MenuButton } from "../ui/Frame";
 import { HaltModal } from "../ui/HaltModal";
 import { KeyFooter } from "../ui/KeyFooter";
 import { Modal } from "../ui/Modal";
 import type { NavListActions } from "../ui/NavLists";
 import { NavSidebar } from "../ui/NavSidebar";
+import { PanelHead } from "../ui/PanelHead";
 import { UsagePanel, VerificationPanel } from "../ui/Panels";
 import { Prompt } from "../ui/Prompt";
 import { ReportsList, ReportView } from "../ui/ReportsModal";
@@ -109,7 +114,7 @@ import { StatusLine } from "../ui/StatusLine";
 import { TaskEditor } from "../ui/TaskEditor";
 import { TaskList, type TaskListActions } from "../ui/TaskList";
 import { Toasts } from "../ui/Toasts";
-import { Toolbar } from "../ui/Toolbar";
+import { TopBar } from "../ui/TopBar";
 import { TriggerMenu } from "../ui/TriggerMenu";
 import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
@@ -129,6 +134,7 @@ import { detailBody, detailTitle, type PaneFit } from "../view/detail";
 import { type FooterKey, listFooterKeys } from "../view/footer";
 import { pagingNote } from "../view/history";
 import { describeNavLists } from "../view/nav";
+import { listPanelCards, type PanelCard } from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import {
   confirmDeleteReport,
@@ -149,9 +155,14 @@ import {
   sessionLabel,
   sessionsHint,
 } from "../view/sessions";
-import { OPEN_SPENDING_LABEL } from "../view/spend";
 import { findShownTab } from "../view/tabs";
-import { describeReason, subtitleTaskList, titleReason, titleTaskList } from "../view/tasks";
+import {
+  describeReason,
+  subtitleTaskList,
+  titleReason,
+  titleTaskList,
+  wordHoldPill,
+} from "../view/tasks";
 import {
   pickTheme,
   readThemeChoice,
@@ -413,8 +424,17 @@ function Shell({
   const panel = isPanelShown(state) ? (
     <Sidebar state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
   ) : null;
+  const top = isWorkspaceShown(state) ? (
+    <TopBarBox
+      state={state}
+      lead={nav.narrow ? <MenuButton drawer={drawer} /> : null}
+      controllers={controllers}
+      dispatch={dispatch}
+    />
+  ) : null;
   return (
     <Frame
+      top={top}
       nav={
         <NavSidebar
           pill={describeLinkPill(state.link)}
@@ -464,8 +484,55 @@ function wrapClosingDrawer(actions: NavListActions, close: () => void): NavListA
 
 /** Whether the sidebar shows in `state`: on a workspace, welcomed, while `ctrl+b` leaves it. */
 function isPanelShown(state: AppState): boolean {
+  return isWorkspaceShown(state) && state.sidebar === "shown";
+}
+
+/** Whether the centre shows a session of a workspace in `state`: on one, welcomed. */
+function isWorkspaceShown(state: AppState): boolean {
+  return state.serverVersion !== null && state.place.workspace !== null;
+}
+
+/**
+ * The top bar of the session viewed in `state`, after `lead`: its name, whether it runs and why
+ * merges are held, then Stop run, the Triggers menu, the `⋯` menu and the panel toggle, working
+ * through `controllers`, the toggle told to `dispatch` as `ctrl+b` is.
+ */
+function TopBarBox({
+  state,
+  lead,
+  controllers,
+  dispatch,
+}: {
+  readonly state: AppState;
+  readonly lead: ReactNode;
+  readonly controllers: Pick<Controllers, "run" | "triggers">;
+  readonly dispatch: Dispatch;
+}) {
+  const { run, triggers } = controllers;
+  const status = {
+    name: viewedName(state.place, state.workspaces),
+    running: findViewedRunning(state),
+    held: wordHoldPill(state.mergeHolds),
+  };
+  const actions = {
+    offered: run.offers(state),
+    onAct: (action: RunAction) => run.act(state, action),
+    panelShown: isPanelShown(state),
+    onTogglePanel: () => dispatch({ kind: "sidebarToggled" }),
+  };
   return (
-    state.serverVersion !== null && state.place.workspace !== null && state.sidebar === "shown"
+    <TopBar
+      lead={lead}
+      status={status}
+      actions={actions}
+      triggers={
+        <TriggerMenu
+          triggers={listManualTriggers(state)}
+          enabled={isFiring(state)}
+          onFire={(trigger) => triggers.fire(state, trigger)}
+        />
+      }
+    />
   );
 }
 
@@ -1009,10 +1076,11 @@ function Window({
 }
 
 /**
- * The sidebar, the right panel, holding the toolbar running, stopping, firing triggers and, where
- * `u` does, opening the breakdown of usage by role through `controllers`, the task list of the
- * session viewed in `state`, then its panels, a running step timed by `clock`, a click on the
- * verification steps told to `dispatch`.
+ * The sidebar, the right panel: its header, switching between the Tasks and Run views as told to
+ * `dispatch`, saying what the session viewed in `state` has spent and running its tasks through
+ * `controllers`, then its cards in the view's order: the task list, the verification steps, a
+ * running one timed by `clock`, selected by a click told to `dispatch`, the usage limits once
+ * reported, whose head opens the breakdown by role where `u` does, and the agents.
  */
 function Sidebar({
   state,
@@ -1025,63 +1093,43 @@ function Sidebar({
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
-  const { run, tasks, triggers, spending } = controllers;
-  return (
-    <aside className="panel" aria-label="Sidebar">
-      <Toolbar
-        actions={TOOLBAR_KEYS}
-        offered={run.offers(state)}
-        onAct={(action) => run.act(state, action)}
-      >
-        <TriggerMenu
-          triggers={listManualTriggers(state)}
-          enabled={isFiring(state)}
-          onFire={(trigger) => triggers.fire(state, trigger)}
-        />
-        {isConversationalShown(state) ? (
-          <button type="button" className="tool-button" title="u" onClick={spending.open}>
-            {OPEN_SPENDING_LABEL}
-          </button>
-        ) : null}
-      </Toolbar>
-      <TaskListBox state={state} tasks={tasks} />
-      <PanelsBox state={state} clock={clock} controllers={controllers} dispatch={dispatch} />
-    </aside>
-  );
-}
-
-/**
- * The panels of the session viewed in `state`, in the TUI's order: its verification steps, a
- * running one timed by `clock`, outlined while selected and selected by a click told to
- * `dispatch`, the usage limits once reported, and the agents running, moved through and cancelled
- * through `controllers`, subtitled with whether its review is paused.
- */
-function PanelsBox({
-  state,
-  clock,
-  controllers,
-  dispatch,
-}: {
-  readonly state: AppState;
-  readonly clock: Clock;
-  readonly controllers: Pick<Controllers, "agents">;
-  readonly dispatch: Dispatch;
-}) {
+  const { run, tasks, agents, spending } = controllers;
   const selectSteps = useCallback(
     () => dispatch({ kind: "windowSelected", window: "steps" }),
     [dispatch],
   );
-  return (
-    <>
+  const cards: Readonly<Record<PanelCard, ReactNode>> = {
+    tasks: <TaskListBox state={state} tasks={tasks} />,
+    steps: (
       <VerificationPanel
         verification={state.conversation.verification}
         clock={clock}
         selected={state.selected === "steps"}
         onSelect={selectSteps}
       />
-      <UsagePanel report={state.usage} clock={clock} />
-      <AgentsBox state={state} agents={controllers.agents} />
-    </>
+    ),
+    usage: (
+      <UsagePanel
+        report={state.usage}
+        clock={clock}
+        onSpending={isConversationalShown(state) ? spending.open : null}
+      />
+    ),
+    agents: <AgentsBox state={state} agents={agents} />,
+  };
+  return (
+    <aside className="panel" aria-label="Sidebar">
+      <PanelHead
+        view={state.panelView}
+        onView={(view) => dispatch({ kind: "panelViewShown", view })}
+        spent={subtitleTaskList(state.conversation.spent)}
+        runOffered={run.offers(state).has("run")}
+        onRun={() => run.act(state, "run")}
+      />
+      {listPanelCards(state.panelView).map((card) => (
+        <Fragment key={card}>{cards[card]}</Fragment>
+      ))}
+    </aside>
   );
 }
 
@@ -1116,8 +1164,7 @@ function AgentsBox({
 
 /**
  * The task list of the session viewed in `state`, moved through by `tasks`, titled as it's held
- * and narrowed, subtitled with what the session has spent, following the active task while it
- * isn't held. Its rows are built again only when the parts of `state` they come from change,
+ * and narrowed, following the active task while it isn't held. Its rows are built again only when the parts of `state` they come from change,
  * the conversation's tasks but not its transcript.
  */
 function TaskListBox({
@@ -1128,7 +1175,7 @@ function TaskListBox({
   readonly tasks: TaskListControl;
 }) {
   const { workspaces, place, triggers, taskList, waitingToMerge } = state;
-  const { tasks: listed, spent } = state.conversation;
+  const { tasks: listed } = state.conversation;
   const rowsState = useMemo<TaskRowsState>(
     () => ({
       workspaces,
@@ -1142,7 +1189,6 @@ function TaskListBox({
   );
   const rows = useMemo(() => listTaskRows(rowsState), [rowsState]);
   const follows = useMemo(() => findFollowedTask(rowsState), [rowsState]);
-  const subtitle = useMemo(() => subtitleTaskList(spent), [spent]);
   const latest = useRef(state);
   latest.current = state;
   const actions = useMemo<TaskListActions>(
@@ -1160,7 +1206,6 @@ function TaskListBox({
   return (
     <TaskList
       title={titleTaskList(taskList.following, taskList.lane, state.mergeHolds)}
-      subtitle={subtitle}
       rows={rows}
       note={taskList.note}
       highlighted={taskList.highlighted}

@@ -5,7 +5,7 @@ import { SHIPPED_TRIGGERS } from "../testing/tabs";
 import { confirmReset } from "../view/confirm";
 import { type AppState, INITIAL_STATE, reduce } from "./app";
 import { NOWHERE } from "./place";
-import { findTriggerKeys, isFiring, listManualTriggers } from "./triggers";
+import { findTriggerKeyName, findTriggerKeys, isFiring, listManualTriggers } from "./triggers";
 
 const BROWSER_TESTS: TriggerEntry = {
   name: "browser-tests",
@@ -64,4 +64,10 @@ test("the menu offers the Catalog's manual triggers, in its order", () => {
     "Update overview",
     "Browser tests",
   ]);
+});
+
+test("a menu item's key is its trigger's, and a project's trigger has none", () => {
+  expect(findTriggerKeyName("super-review")).toBe("ctrl+g");
+  expect(findTriggerKeyName("overview")).toBe("ctrl+a");
+  expect(findTriggerKeyName("browser-tests")).toBeNull();
 });

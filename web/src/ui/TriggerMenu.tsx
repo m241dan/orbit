@@ -1,13 +1,14 @@
-import { useId, useState } from "react";
 import type { TriggerEntry } from "../protocol";
+import { findTriggerKeyName } from "../state/triggers";
+import { Dropdown } from "./Dropdown";
 
-/** The label of the toolbar's Triggers button and of the menu it opens. */
+/** The label of the top bar's Triggers button and of the menu it opens. */
 export const TRIGGERS_LABEL = "Triggers";
 
 /**
- * The toolbar's Triggers button, left out while there are no `triggers`, opening a menu of them
- * by their labels while `enabled`, and closing it once it stops; choosing one closes the menu and
- * tells `onFire` its name.
+ * The top bar's Triggers button, left out while there are no `triggers`, opening a menu of them
+ * by their labels, each with its key where it has one, while `enabled`, and closing it once it
+ * stops; choosing one closes the menu and tells `onFire` its name.
  */
 export function TriggerMenu({
   triggers,
@@ -18,49 +19,23 @@ export function TriggerMenu({
   readonly enabled: boolean;
   readonly onFire: (trigger: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const menu = useId();
-  const offered = enabled && triggers.length > 0;
-  if (open && !offered) {
-    // Closed for good, so it doesn't open again once what covered the page goes.
-    setOpen(false);
-  }
-  const shown = open && offered;
-  const choose = (trigger: string) => {
-    setOpen(false);
-    onFire(trigger);
-  };
   if (triggers.length === 0) {
     return null;
   }
+  const items = triggers.map(({ name, label }) => ({
+    id: name,
+    label,
+    title: label,
+    key: findTriggerKeyName(name),
+    disabled: false,
+    act: () => onFire(name),
+  }));
   return (
-    <div className="trigger-menu">
-      <button
-        type="button"
-        className="tool-button"
-        aria-haspopup="menu"
-        aria-expanded={shown}
-        aria-controls={menu}
-        disabled={!offered}
-        onClick={() => setOpen(!open)}
-      >
-        {TRIGGERS_LABEL}
-      </button>
-      {shown ? (
-        <div id={menu} role="menu" aria-label={TRIGGERS_LABEL}>
-          {triggers.map(({ name, label }) => (
-            <button
-              key={name}
-              type="button"
-              className="trigger-item"
-              role="menuitem"
-              onClick={() => choose(name)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <Dropdown
+      name={TRIGGERS_LABEL}
+      button={{ content: TRIGGERS_LABEL, className: "btn", title: TRIGGERS_LABEL }}
+      items={items}
+      enabled={enabled}
+    />
   );
 }

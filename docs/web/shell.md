@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's shell
-description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre and the sidebar on the right; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
+description: The web app's page in three columns, the nav on the left with the brand, the connection pill, the workspace switcher, the sessions, workspaces and batches, and Reports, Theme and Disconnect at its foot, the conversation in the centre under the top bar of the session's name, its running and merge-hold pills and its actions, and the sidebar on the right under its header of the Tasks / Run switch, the spend and Run; the light and dark themes following the system or the Theme button, kept in localStorage; and the drawers below 1100px and 760px wide.
 covers:
   - web/src/app/orbit.css
   - web/src/app/alt.css
@@ -9,6 +9,9 @@ covers:
   - web/src/app/theme.css
   - web/src/app/App.tsx
   - web/src/ui/Frame.tsx
+  - web/src/ui/TopBar.tsx
+  - web/src/ui/PanelHead.tsx
+  - web/src/ui/Kbd.tsx
   - web/src/ui/NavSidebar.tsx
   - web/src/ui/NavLists.tsx
   - web/src/app/nav.ts
@@ -79,9 +82,27 @@ to the pickers' controllers, and `NavListing` in `web/src/ui/NavLists.tsx` lays 
 The centre (`<main>`) holds what the window shows: `Connecting…` until the control plane
 welcomes the app, then the workspaces served until one is open, then the session's conversation
 and the prompt, with the status line and the footer of keys under them. The sidebar
-(`<aside aria-label="Sidebar">`) holds the toolbar, the [task list](task-list.md), the
+(`<aside aria-label="Sidebar">`) holds its header, the [task list](task-list.md), the
 [panels](panels.md) and the [agents pane](agents-pane.md), and shows only while a session's
 workspace is open; while it doesn't, the columns' `data-panel` is `closed`.
+
+## The top bar and the panel header
+
+While a workspace is open, the centre starts with a 56px top bar (`header.topbar`,
+`web/src/ui/TopBar.tsx`), above the conversation's tabs: on a narrow window the nav's menu button
+at its left, then the session's name as the page's `h1`, a running pill while the session viewed
+runs, saying what it does as `runningWords` words it (`running a task`, `findViewedRunning` in
+`web/src/state/app.ts`), and an amber `Merges held: stress failed` pill while merges are held
+(`wordHoldPill` in `web/src/view/tasks.ts`). At its right, in a toolbar labelled `Actions`: Stop
+run, the Triggers menu, a `⋯` menu of Stop turn, Reset and, while merges are held, Release hold,
+and the panel toggle, which hides the sidebar or shows it again as `ctrl+b` does (see
+[Running, stopping and resetting](running.md)).
+
+The sidebar opens with its header (`.panel-head`, `web/src/ui/PanelHead.tsx`): a segmented switch
+between the Tasks and Run views (see [The web app's panels](panels.md)), what the session has
+spent (see [The task list](task-list.md#what-the-session-has-spent)), and the accent Run button.
+Every button and menu item there shows its key as a `Kbd` badge (`web/src/ui/Kbd.tsx`), named as
+[the keys](keys.md) name it, and ends its tooltip with it, `Toggle panel (ctrl+b)`.
 
 ## Themes
 

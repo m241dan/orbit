@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's task list
-description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, the + new task row, the session's spend at its foot, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
+description: The sidebar's task list in the web app, its rows by task id with fix tasks indented, the details line, the + new task row, the session's spend in the panel header, the merge holds in its title, following the running task, holding and letting go, accepting, removing and editing tasks by key, a click on the active list or a row's menu, narrowing to a lane, the "why it ended" modal, and hiding the sidebar with ctrl+b, and where it differs from the TUI.
 covers:
   - web/src/view/tasks.ts
   - web/src/state/taskList.ts
@@ -43,8 +43,9 @@ The list ends with a dim, italic `+ new task` row, as the TUI's does, which no t
 
 ## What the session has spent
 
-At the list's foot, on the right, where the TUI's border subtitle is, a dim subtitle says what
-the open session has spent, everything its
+In the right panel's header, between its Tasks / Run switch and its Run button, a dim line says
+what the open session has spent (see
+[The web app's shell](shell.md#the-top-bar-and-the-panel-header)), everything its
 agents have spent, the planner's turns and tasks since removed included, as the TUI's does. The
 total starts from the usage the session saved, which its `Snapshot`'s session carries, and adds
 each `TurnFinished` of the session that comes live with a usage (`spent` in
@@ -54,7 +55,7 @@ another session starts afresh from what that one saved. It's worded (`subtitleTa
 `web/src/view/tasks.ts`) as the TUI's border subtitle is (see
 [Spending](../tasks/spending.md#on-the-task-list)): `session: 1.2M tok · $0.84`, `session: 0.62
 credits` for credits alone with no tokens, or `session: 1.5k tok · $0.30 · 0.62 credits` for both.
-A session that has spent nothing shows no subtitle. It's the same whatever lane the list is
+A session that has spent nothing shows nothing there. It's the same whatever lane the list is
 narrowed to.
 
 While sets or blocking findings hold merges, the list's title names them first, as the TUI's does

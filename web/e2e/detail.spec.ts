@@ -3,6 +3,10 @@
 import { expect, test } from "@playwright/test";
 import { entriesOf, viewSession } from "./support/journey";
 
+// Tall enough that the pane sits below the conversation, its area holding 20 lines under the top
+// bar and the footer of keys; the journeys shrink the window where they want it covering.
+test.use({ viewport: { width: 1280, height: 800 } });
+
 const LONG_OUTPUT = Array.from({ length: 200 }, (_, index) => `row ${index + 1}`).join("\n");
 
 const OUTPUT = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n");
