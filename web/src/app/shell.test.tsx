@@ -333,3 +333,26 @@ test("picking an item in the open drawer closes it", () => {
   expect(findColumns().dataset.nav).toBe("closed");
   expect(preferences.read("orbit.theme")).toBe("light");
 });
+
+test("picking from the nav's lists in the open drawer closes it and opens the picker", () => {
+  viewing(undefined, new FakeMedia({ [NARROWEST]: true }));
+  fireEvent.click(findMenuButton());
+
+  fireEvent.click(within(findNav()).getByTitle("Switch workspace (alt+w)"));
+
+  expect(findColumns().dataset.nav).toBe("closed");
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).toBeTruthy();
+});
+
+test("picking from a row's menu in the open drawer closes it and carries out the item", () => {
+  viewing(undefined, new FakeMedia({ [NARROWEST]: true }));
+  fireEvent.click(findMenuButton());
+
+  fireEvent.click(findNavButton("Actions for today"));
+  fireEvent.click(within(findNav()).getByRole("menuitem", { name: "Rename" }));
+
+  expect(findColumns().dataset.nav).toBe("closed");
+  expect((screen.getByRole("textbox", { name: "Session name" }) as HTMLInputElement).value).toBe(
+    "today",
+  );
+});
