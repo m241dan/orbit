@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orbit · auth rework</title>
+<link rel="stylesheet" href="orbit.css">
+<link rel="stylesheet" href="alt.css">
+<script>document.documentElement.dataset.theme = location.hash.includes("dark") ? "dark" : "light";</script>
+<style>
+  .ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+</style>
+<style>
+.stage { flex:1; min-height:0; position:relative; overflow:hidden; }
+.svgfill { position:absolute; inset:0; width:100%; height:100%; }
+.lbl { font: 600 11px var(--font-sans); fill: var(--fg-faint); letter-spacing:.06em; text-transform: uppercase; }
+.t { font: 500 12px var(--font-sans); fill: var(--fg); }
+.ts { font: 400 10.5px var(--font-sans); fill: var(--fg-muted); }
+.tm { font: 500 10.5px var(--font-mono); fill: var(--fg-muted); }
+.side { width: 320px; flex:none; border-left:1px solid var(--border); background: var(--bg-app); display:flex; flex-direction:column; min-height:0; }
+.side .panel-body { overflow:auto; }
+.kv { display:flex; justify-content:space-between; font-size:12px; padding:3px 0; color: var(--fg-muted); }
+.kv b { color: var(--fg); font-weight:550; }
+.vis { display:flex; gap:8px; align-items:flex-start; font-size:12.5px; padding:5px 0; border-top:1px solid var(--border); }
+.vis:first-child { border-top:0; }
+.badge-lock { font-size:10.5px; padding:1px 6px; border-radius:4px; background: var(--error-soft); color: var(--error); white-space:nowrap; }
+.badge-see { font-size:10.5px; padding:1px 6px; border-radius:4px; background: var(--ok-soft); color: var(--ok); white-space:nowrap; }
+.badge-ro { font-size:10.5px; padding:1px 6px; border-radius:4px; background: var(--warn-soft); color: var(--warn); white-space:nowrap; }
+@keyframes dash { to { stroke-dashoffset: -18; } }
+</style><style>
+.tabsv { display:flex; gap:2px; border-bottom:1px solid var(--border); padding:0 20px; background:var(--bg-surface); }
+.tabsv button { border:0; background:none; padding:10px 14px; font-size:13px; color:var(--fg-muted); border-bottom:2px solid transparent; display:flex; gap:6px; align-items:center; cursor:pointer; }
+.tabsv button[aria-selected="true"] { color:var(--fg); border-bottom-color:var(--accent); font-weight:600; }
+.tabsv .k { font:10px var(--font-mono); color:var(--fg-faint); border:1px solid var(--border); border-radius:4px; padding:0 4px; }
+.toolrow { display:flex; align-items:center; gap:8px; padding:8px 20px; border-bottom:1px solid var(--border); background:var(--bg-surface); font-size:12px; color:var(--fg-muted); }
+.fchip { height:26px; padding:0 10px; border-radius:999px; border:1px solid var(--border); background:var(--bg-surface); font-size:12px; color:var(--fg-muted); display:inline-flex; align-items:center; gap:5px; }
+.fchip[aria-pressed="true"] { background:var(--fg); color:var(--bg-surface); border-color:var(--fg); }
+.tip { position:absolute; background:var(--bg-raised); border:1px solid var(--border-strong); border-radius:10px; box-shadow:var(--shadow-lg); padding:10px 12px; font-size:12px; min-width:200px; z-index:5; }
+.tip b { font-size:13px; }
+.vm { width:100%; border-collapse:collapse; font-size:11.5px; }
+.vm th { font-weight:600; color:var(--fg-faint); font-size:10px; text-align:center; padding:4px 2px; }
+.vm th:first-child { text-align:left; }
+.vm td { padding:5px 2px; text-align:center; border-top:1px solid var(--border); }
+.vm td:first-child { text-align:left; color:var(--fg); }
+.y { color:var(--ok); font-weight:700; } .n { color:var(--fg-faint); } .ro { color:var(--warn); font-weight:600; } .h { color:var(--error); font-weight:600; }
+</style><style>
+.stage3 { position:relative; flex:1; min-width:0; overflow:hidden;
+  background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--accent) 7%, var(--bg-app)), var(--bg-app) 70%); }
+[data-theme="dark"] .stage3 { background: radial-gradient(ellipse at 50% 30%, #25233a, #141312 72%); }
+.stage3 canvas { position:absolute; inset:0; display:block; }
+.l3 { position:absolute; transform:translate(-50%,-100%); white-space:nowrap; pointer-events:none; font:500 11px/1.35 var(--font-sans);
+  color:var(--fg); background:color-mix(in srgb, var(--bg-raised) 86%, transparent); border:1px solid var(--border); border-radius:6px; padding:1px 6px; }
+.l3 .m { font-family:var(--font-mono); color:var(--fg-muted); }
+.l3.plain { background:none; border:0; color:var(--fg-muted); font-size:10.5px; letter-spacing:.02em; }
+.l3.cap { background:none; border:0; font:650 10px var(--font-sans); text-transform:uppercase; letter-spacing:.08em; color:var(--fg-faint); }
+.l3.big { font:650 13px var(--font-sans); padding:3px 9px; border-radius:8px; }
+.l3.err { border-color:var(--error); color:var(--error); }
+.l3.warn { border-color:var(--warn); color:var(--warn); }
+.l3.pv { border-color:var(--role-6); color:var(--role-6); }
+.l3.sel { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.card3 { position:absolute; background:color-mix(in srgb, var(--bg-raised) 90%, transparent); backdrop-filter:blur(10px);
+  border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow-md); padding:12px 14px; font-size:12px; color:var(--fg-muted); z-index:3; }
+.card3 b { color:var(--fg); font-size:13px; }
+.card3 .row { display:flex; gap:8px; align-items:center; padding:3px 0; }
+.card3 .sw { width:18px; height:4px; border-radius:2px; flex:none; }
+.card3 .dt { width:9px; height:9px; border-radius:50%; flex:none; }
+.scrub { position:absolute; left:20px; right:20px; bottom:16px; height:44px; display:flex; align-items:center; gap:12px; padding:0 14px; z-index:3;
+  background:color-mix(in srgb, var(--bg-raised) 90%, transparent); backdrop-filter:blur(10px); border:1px solid var(--border); border-radius:12px; font:11px var(--font-mono); color:var(--fg-muted); }
+.scrub .bar { flex:1; height:4px; border-radius:2px; background:var(--border); position:relative; }
+.scrub .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:2px; background:var(--accent); }
+.scrub .bar u { position:absolute; top:-5px; width:14px; height:14px; border-radius:50%; background:var(--bg-surface); border:3px solid var(--accent); text-decoration:none; transform:translateX(-50%); }
+.scrub .bar s { position:absolute; top:-3px; width:2px; height:10px; background:var(--warn); text-decoration:none; }
+.scrub .pb { width:26px; height:26px; border-radius:50%; border:0; background:var(--fg); color:var(--bg-surface); display:grid; place-items:center; font-size:11px; }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.seg span { padding:3px 10px; font-size:12px; }
+.seg span[aria-pressed="true"] { background:var(--fg); color:var(--bg-surface); font-weight:600; }
+.keys3 { position:absolute; left:20px; top:14px; z-index:3; display:flex; gap:6px; font-size:11px; color:var(--fg-faint); }
+.keys3 kbd { font:10px var(--font-mono); border:1px solid var(--border); border-radius:4px; padding:0 4px; background:var(--bg-surface); color:var(--fg-muted); }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h4l6-6M11 12l6 6"/></symbol>
+</svg>
+
+<div class="app" style="grid-template-columns:56px minmax(0,1fr) 0"><nav class="nav" style="padding:12px 8px;align-items:center;gap:6px" aria-label="Workspaces and sessions">
+ <span class="nav-brand" style="padding:4px 0 10px"><span class="logo"></span></span>
+ <div class="ws-icon" style="width:34px;height:34px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:13px" title="auth-service">AS</div>
+ <button class="btn btn-icon btn-ghost" title="Sessions (ctrl+p)"><svg class="ico"><use href="#i-chat"/></svg></button>
+ <button class="btn btn-icon btn-ghost" title="Batches"><svg class="ico"><use href="#i-layers"/></svg></button>
+ <button class="btn btn-icon btn-ghost" title="New session"><svg class="ico"><use href="#i-plus"/></svg></button>
+ <span style="flex:1"></span>
+ <button class="btn btn-icon btn-ghost" title="Reports (ctrl+k)"><svg class="ico"><use href="#i-doc"/></svg></button>
+ <button class="btn btn-icon btn-ghost" title="Theme"><svg class="ico"><use href="#i-moon"/></svg></button>
+ <span class="pill ok" style="padding:0 6px" title="connected"><span class="dot"></span></span>
+</nav><main class="main" style="grid-column:2 / span 2"><header class="topbar"><h1>auth rework</h1><div class="views"><button aria-pressed="false"><svg class="ico"><use href="#i-chat"/></svg>Conversation</button><button aria-pressed="false"><svg class="ico"><use href="#i-board"/></svg>Board</button><button aria-pressed="true"><svg class="ico"><use href="#i-flow"/></svg>Flow</button></div><span class="spacer"></span><span class="pill warn">Merges held · F1</span><span class="pill running"><span class="dot"></span>7 agents</span><button class="btn btn-icon"><svg class="ico"><use href="#i-stop"/></svg></button><button class="btn btn-accent"><svg class="ico"><use href="#i-play"/></svg>Run</button></header><div class="tabsv" role="tablist"><button role="tab" aria-selected="false">Orbital<span class="k">1</span></button><button role="tab" aria-selected="false">Metro<span class="k">2</span></button><button role="tab" aria-selected="false">Trust zones<span class="k">3</span></button><button role="tab" aria-selected="true">Trace<span class="k">4</span></button><span style="flex:1"></span><span style="align-self:center;font-size:11.5px;color:var(--fg-faint)">selection follows you between tabs</span></div><div class="toolrow"><span class="fchip" aria-pressed="true">All</span><span class="fchip" aria-pressed="false">Work</span><span class="fchip" aria-pressed="false">Review</span><span class="fchip" aria-pressed="false">Needs attention</span><span style="flex:1"></span><span>height: tokens · length: time</span><span class="seg"><span aria-pressed="false">2D</span><span aria-pressed="true">3D</span></span></div><div style="display:flex;flex:1;min-height:0"><div class="stage3" id="st"><div class="keys3"><span><kbd>drag</kbd> orbit</span><span><kbd>scroll</kbd> zoom</span><span><kbd>dbl-click</kbd> fly to</span><span><kbd>space</kbd> replay</span><span><kbd>V</kbd> 2D/3D</span></div><div class="card3" style="right:20px;top:14px;width:250px"><b>Where the tokens went</b>
+<div style="margin-top:6px">Height is tokens, length is wall time.</div>
+<div class="row" style="margin-top:6px"><span class="sw" style="background:var(--role-2);width:62px"></span>code 61%</div>
+<div class="row"><span class="sw" style="background:var(--role-4);width:20px"></span>lens reviews 15%</div>
+<div class="row"><span class="sw" style="background:var(--role-5);width:12px"></span>scenarios 9%</div>
+<div class="row"><span class="sw" style="background:var(--role-6);width:7px"></span>provers 5%</div>
+<div class="row"><span class="sw" style="background:var(--error);width:11px"></span>spent on failed work 8%</div>
+<div style="margin-top:8px;line-height:1.55">The white outline and the indigo wire are the critical path. Lens reviews split into six slivers, one per lens.</div></div><div class="scrub"><button class="pb">▶</button><span>09:58</span><div class="bar"><i style="width:88%"></i><s style="left:85%"></s><u style="left:88%"></u></div><span style="color:var(--fg)">10:52 · live</span><span class="fchip" style="height:22px">1×</span></div></div></div></main><script src="three-bundle.js"></script><script>
+const $css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const col = c => new THREE.Color(c.startsWith('--') ? $css(c) : c);
+const V = (a) => new THREE.Vector3(...a);
+let _glowTex;
+function glowTex() {
+  if (_glowTex) return _glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const r = g.createRadialGradient(64,64,0,64,64,64); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(.25,'rgba(255,255,255,.55)'); r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0,0,128,128); _glowTex = new THREE.CanvasTexture(c); return _glowTex;
+}
+function makeStage(host, o) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  r.setPixelRatio(devicePixelRatio); r.setSize(W, H); host.prepend(r.domElement);
+  const s = new THREE.Scene();
+  if (o.fog) s.fog = new THREE.Fog(dark ? 0x141312 : 0xf6f5f2, o.fog[0], o.fog[1]);
+  const cam = new THREE.PerspectiveCamera(o.fov || 35, W / H, .1, 500); cam.position.set(...o.cam);
+  const ctl = new THREE.OrbitControls(cam, r.domElement); ctl.target.set(...o.target);
+  ctl.enableDamping = true; ctl.autoRotate = !location.hash.includes('still'); ctl.autoRotateSpeed = .35; ctl.update();
+  s.add(new THREE.HemisphereLight(0xffffff, dark ? 0x30304a : 0xc8c4bc, dark ? 1.5 : 2.3));
+  const d = new THREE.DirectionalLight(0xffffff, dark ? 1.3 : 1.5); d.position.set(6, 14, 9); s.add(d);
+  const labels = [], pulses = [], spins = [];
+  const api = { s, cam, r, ctl, dark, pulses, spins,
+    label(t, p, cls = '') { const e = document.createElement('div'); e.className = 'l3 ' + cls; e.innerHTML = t; host.appendChild(e); labels.push([e, V(p)]); return e; },
+    mat(c, { op = 1, em = 0, rough = .5, side } = {}) {
+      const k = col(c); return new THREE.MeshStandardMaterial({ color: k, emissive: k, emissiveIntensity: em, roughness: rough, metalness: .05,
+        transparent: op < 1, opacity: op, depthWrite: op >= .6, side: side || THREE.FrontSide }); },
+    mesh(g, m, p) { const x = new THREE.Mesh(g, m); if (p) x.position.set(...p); s.add(x); return x; },
+    line(pts, c, op = 1, dash) {
+      const g = new THREE.BufferGeometry().setFromPoints(pts.map(V));
+      const m = dash ? new THREE.LineDashedMaterial({ color: col(c), transparent: true, opacity: op, dashSize: dash, gapSize: dash * .8 })
+                     : new THREE.LineBasicMaterial({ color: col(c), transparent: op < 1, opacity: op });
+      const l = new THREE.Line(g, m); if (dash) l.computeLineDistances(); s.add(l); return l; },
+    tube(pts, c, rad = .05, op = 1, em = .35, tension = .25) {
+      const cv = new THREE.CatmullRomCurve3(pts.map(V), false, 'catmullrom', tension);
+      return api.mesh(new THREE.TubeGeometry(cv, Math.max(24, pts.length * 24), rad, 10), api.mat(c, { op, em })); },
+    arc(a, b, ctrl, c, rad = .045, op = .95, head = true) {
+      const cv = new THREE.QuadraticBezierCurve3(V(a), V(ctrl), V(b));
+      api.mesh(new THREE.TubeGeometry(cv, 64, rad, 8), api.mat(c, { op, em: .5 }));
+      if (head) { const cone = api.mesh(new THREE.ConeGeometry(rad * 3.2, rad * 9, 12), api.mat(c, { em: .5 }));
+        const p = cv.getPoint(.97), t = cv.getTangent(.97); cone.position.copy(p); cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), t.normalize()); }
+      return cv; },
+    glow(p, c, size = 1, op = .9) {
+      const m = new THREE.SpriteMaterial({ map: glowTex(), color: col(c), transparent: true, opacity: dark ? op : op * .55, depthWrite: false,
+        blending: dark ? THREE.AdditiveBlending : THREE.NormalBlending });
+      const sp = new THREE.Sprite(m); sp.position.set(...p); sp.scale.set(size, size, 1); s.add(sp); return sp; },
+    edges(mesh, c, op = .7) { const l = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: col(c), transparent: true, opacity: op }));
+      l.position.copy(mesh.position); l.rotation.copy(mesh.rotation); s.add(l); return l; },
+  };
+  const v = new THREE.Vector3(); const clock = new THREE.Clock();
+  function frame() {
+    const t = clock.getElapsedTime(); ctl.update();
+    for (const [m, base, amp] of pulses) { const k = base * (1 + amp * Math.sin(t * 3)); m.scale.set(k, k, k); }
+    for (const f of spins) f(t);
+    r.render(s, cam);
+    for (const [e, p] of labels) { v.copy(p).project(cam);
+      e.style.display = v.z > 1 ? 'none' : ''; e.style.left = ((v.x * .5 + .5) * W).toFixed(1) + 'px'; e.style.top = ((-v.y * .5 + .5) * H).toFixed(1) + 'px'; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return api;
+}
+const ST = { run: '--running', done: '--ok', fail: '--error', wait: '--fg-faint', draft: '--fg-faint', held: '--warn' };
+const LENS = { o: '--ok', f: '--warn', b: '--error', r: '--running', w: '--border-strong' };
+
+const D = {"lanes": [["Plan", "--role-1"], ["Code A", "--role-2"], ["Code B", "--role-2"], ["Code C", "--role-2"], ["Verify", "--role-3"], ["Scenarios", "--role-5"], ["Lenses", "--role-4"], ["Prove", "--role-6"], ["Merge", "--role-1"]], "spans": [[0, 0, 4, 30, "done", "plan", 1], [1, 4, 14, 90, "done", "#3", 0], [1, 20, 54, 170, "run", "#6", 0], [2, 5, 18, 110, "done", "#4", 0], [2, 14, 30, 150, "done", "#7", 1], [2, 48, 54, 40, "run", "#14", 1], [3, 8, 22, 80, "done", "#5", 0], [3, 30, 44, 120, "fail", "#8", 0], [3, 44, 54, 60, "run", "#16", 0], [4, 14, 15.5, 6, "done", "", 0], [4, 18, 19.5, 6, "done", "", 0], [4, 22, 23.5, 6, "done", "", 0], [4, 30, 32, 8, "done", "#7", 1], [4, 44, 46, 8, "fail", "#8", 0], [5, 6, 26, 70, "done", "writer", 0], [5, 32, 36, 20, "done", "s1\u2013s5 #7", 0], [5, 46, 49, 20, "fail", "s3 #8", 0], [7, 38, 46, 50, "done", "P1 \u00b7 F1", 1], [8, 19, 20, 4, "done", "", 0], [8, 23, 24, 4, "done", "", 0], [8, 46, 48, 4, "held", "held", 1]], "lens": [[15.5, 20, "oooooo", 0], [19.5, 26, "ooofoo", 0], [23.5, 28, "oooooo", 0], [32, 38, "ofoobo", 1], [46, 54, "orrwww", 0]], "now": 54};
+
+const S = makeStage(document.getElementById('st'), { cam: [-3, 19, 27], target: [.6, 0, 1.6], fov: 40 });
+const X = t => -14 + t * .52, LZ = i => -6 + i * 1.5, HK = k => .1 + k / 95;
+S.mesh(new THREE.PlaneGeometry(31, 14.5), S.mat(S.dark ? '#1b1a20' : '#ffffff', { op: S.dark ? .6 : .8, side: THREE.DoubleSide }), [X(27), -.01, LZ(4)]).rotation.x = -Math.PI / 2;
+D.lanes.forEach(([n, c], i) => { S.line([[X(0), 0, LZ(i) + .75], [X(D.now + 3), 0, LZ(i) + .75]], '--border', .8);
+  S.label(n, [X(0) - 1.4, 0, LZ(i) + .25], 'cap'); });
+for (let t = 0; t <= D.now; t += 10) { S.line([[X(t), 0, LZ(0) - .75], [X(t), 0, LZ(8) + .75]], '--border-strong', .5);
+  const x = 9 * 60 + 58 + t; S.label(`${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`, [X(t), 0, LZ(8) + 1.5], 'plain'); }
+const tops = [];
+for (const [li, t0, t1, k, st, n, crit] of D.spans) {
+  const c = st === 'fail' ? '--error' : st === 'held' ? '--warn' : D.lanes[li][1]; const h = HK(k), w = (t1 - t0) * .52 - .06;
+  const b = S.mesh(new THREE.BoxGeometry(w, h, .9), S.mat(c, { em: st === 'run' ? .55 : .25, op: st === 'run' ? .92 : 1 }), [X((t0 + t1) / 2), h / 2, LZ(li)]);
+  if (crit) S.edges(b, S.dark ? '#ffffff' : '#1f1d1a', .55);
+  if (st === 'run') { const cap = S.mesh(new THREE.BoxGeometry(.08, h + .2, 1.0), S.mat(c, { em: 1 }), [X(t1), h / 2, LZ(li)]); S.glow([X(t1), h, LZ(li)], c, 1.6); S.pulses.push([cap, 1, .08]); }
+  if (n && (h > .6 || st !== 'done' || crit)) S.label(n, [X((t0 + t1) / 2), h + .25, LZ(li)], st === 'fail' ? 'err' : st === 'held' ? 'warn' : n.startsWith('P1') ? 'pv' : '');
+  if (crit) tops.push([X(t0) + .05, h, X(t1) - .05, LZ(li)]);
+}
+// lens reviews: six slivers per review, each its own height
+for (const [t0, t1, L, crit] of D.lens) { [...L].forEach((ch, i) => { const h = .25 + ((i * 37) % 5) * .14;
+  S.mesh(new THREE.BoxGeometry((t1 - t0) * .52 - .06, h, .13), S.mat(LENS[ch] === '--border-strong' ? '--role-4' : LENS[ch], { em: ch === 'r' ? .8 : .3, op: ch === 'w' ? .3 : 1 }), [X((t0 + t1) / 2), h / 2, LZ(6) - .39 + i * .156]); });
+  if (crit) tops.push([X(t0) + .05, .95, X(t1) - .05, LZ(6)]); }
+tops.sort((a, b) => a[0] - b[0]);
+// critical path: a glowing wire across the roofs
+const pts = []; for (const [x0, h, x1, z] of tops) { pts.push([x0, h + .12, z], [x1, h + .12, z]); }
+for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1];
+  if (i % 2 === 0) S.tube([a, b], '--accent', .05, 1, .9, 0); else S.arc(a, b, [(a[0] + b[0]) / 2, Math.max(a[1], b[1]) + 1.2, (a[2] + b[2]) / 2], '--accent', .035, .9, false); }
+S.label('critical path · 48 min', [pts[0][0] + 2.5, pts[0][1] + 1.2, pts[0][2]], 'sel');
+// gates: merges held by F1, and now
+const held = S.mesh(new THREE.PlaneGeometry(14.5, 3.2), S.mat('--warn', { op: .12, em: .4, side: THREE.DoubleSide }), [X(46), 1.6, LZ(4)]); held.rotation.y = Math.PI / 2;
+S.edges(held, '--warn', .6); S.label('merges held · F1', [X(46), 3.4, LZ(0)], 'warn');
+const now = S.mesh(new THREE.PlaneGeometry(14.5, 3.6), S.mat('--accent', { op: .08, em: .4, side: THREE.DoubleSide }), [X(D.now), 1.8, LZ(4)]); now.rotation.y = Math.PI / 2;
+S.edges(now, '--accent', .6); S.label('now', [X(D.now), 3.8, LZ(0)], 'plain');
+</script></div></body></html>

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orbit · auth rework</title>
+<link rel="stylesheet" href="orbit.css">
+<link rel="stylesheet" href="alt.css">
+<script>document.documentElement.dataset.theme = location.hash.includes("dark") ? "dark" : "light";</script>
+<style>
+  .ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h4l6-6M11 12l6 6"/></symbol>
+</svg>
+
+<div class="app"><nav class="nav" aria-label="Workspaces and sessions">
+    <div class="nav-brand"><span class="logo"></span>Orbit <span class="pill ok" style="margin-left:auto"><span class="dot"></span>connected</span></div>
+    <div class="workspace-switch" title="Switch workspace (alt+w)">
+      <div class="ws-icon">AS</div>
+      <div style="flex:1;min-width:0"><div class="ws-name">auth-service</div><div class="ws-sub">orbit.lan · 3 repos</div></div>
+      <svg class="ico"><use href="#i-chev"/></svg>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:10px">
+      <button class="btn" style="flex:1;justify-content:center"><svg class="ico"><use href="#i-plus"/></svg>New session</button>
+      <button class="btn btn-icon" title="Search sessions (ctrl+p)"><svg class="ico"><use href="#i-search"/></svg></button>
+    </div>
+
+    <div class="nav-section"><span>Sessions</span><kbd>ctrl P</kbd></div>
+    <a class="nav-item" aria-current="page"><svg class="ico"><use href="#i-chat"/></svg><span class="label">auth rework</span><span class="pill running" style="height:18px"><span class="dot"></span>active</span></a>
+    <a class="nav-item"><svg class="ico" style="color:var(--fg-faint)"><use href="#i-chat"/></svg><span class="label">session tokens v2</span><span class="meta">2d</span></a>
+    <a class="nav-item"><svg class="ico" style="color:var(--fg-faint)"><use href="#i-chat"/></svg><span class="label">flaky CI investigation</span><span class="meta">5d</span></a>
+    <a class="nav-item"><svg class="ico" style="color:var(--fg-faint)"><use href="#i-chat"/></svg><span class="label">dependency bumps</span><span class="meta">Nov 28</span></a>
+
+    <div class="nav-section"><span>Workspaces</span><kbd>alt W</kbd></div>
+    <a class="nav-item"><span class="avatar" style="background:var(--role-2);width:18px;height:18px;font-size:9px;border-radius:5px">BW</span><span class="label">billing-worker</span><span class="status running" style="width:12px;height:12px"></span></a>
+    <a class="nav-item"><span class="avatar" style="background:var(--role-3);width:18px;height:18px;font-size:9px;border-radius:5px">WA</span><span class="label">web-app</span></a>
+    <a class="nav-item" style="color:var(--fg-muted)"><svg class="ico"><use href="#i-plus"/></svg><span class="label">Add a path or URL…</span></a>
+
+    <div class="nav-section"><span>Batches</span></div>
+    <a class="nav-item"><svg class="ico"><use href="#i-layers"/></svg><span class="label">bug-sweep</span><span class="meta">37/100</span></a>
+    <div style="padding:0 8px 0 32px"><div class="progress" style="height:4px"><span style="width:37%;background:var(--ok)"></span><span style="width:4%;background:var(--running)"></span><span style="width:2%;background:var(--warn)"></span></div></div>
+
+    <div class="nav-foot">
+      <a class="nav-item"><svg class="ico"><use href="#i-doc"/></svg><span class="label">Reports</span><kbd>ctrl K</kbd></a>
+      <a class="nav-item"><svg class="ico"><use href="#i-moon"/></svg><span class="label">Theme</span><span class="meta">System</span></a>
+      <a class="nav-item"><svg class="ico"><use href="#i-plug"/></svg><span class="label">Disconnect</span></a>
+    </div>
+  </nav><main class="main">
+    <header class="topbar">
+      <h1>auth rework</h1>
+      <div class="views"><button aria-pressed="true"><svg class="ico"><use href="#i-chat"/></svg>Conversation</button><button aria-pressed="false"><svg class="ico"><use href="#i-board"/></svg>Board</button><button aria-pressed="false"><svg class="ico"><use href="#i-flow"/></svg>Flow</button></div>
+      <span class="pill running"><span class="dot"></span>2 agents</span>
+      <span class="pill warn" title="stress failed">Merges held</span>
+      <span class="spacer"></span>
+      <button class="btn btn-icon" title="Stop run (ctrl+s)"><svg class="ico"><use href="#i-stop"/></svg></button>
+      <button class="btn btn-icon" title="Triggers"><svg class="ico"><use href="#i-bolt"/></svg></button>
+      <button class="btn btn-accent" title="Run tasks (ctrl+r)"><svg class="ico"><use href="#i-play"/></svg>Run</button>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Conversation filter">
+      <button class="tab" role="tab" aria-selected="true">All</button>
+      <button class="tab" role="tab"><span class="avatar" style="background:var(--role-1);width:16px;height:16px;font-size:9px">P</span>Planner</button>
+      <button class="tab" role="tab">Experimenter</button>
+      <button class="tab" role="tab"><span class="live"></span>Coder<span class="unread"></span></button>
+      <button class="tab" role="tab">Reviewer</button>
+      <span class="tab-sep"></span>
+      <button class="tab" role="tab"><span class="live"></span>review</button>
+      <button class="tab" role="tab">super-review</button>
+      <button class="tab" role="tab">knowledge-review</button>
+      <button class="tab" role="tab">overview</button>
+      <span class="tab-sep"></span>
+      <button class="tab temporary" role="tab">checker</button>
+    </div>
+
+    <div class="timeline">
+      <div class="user-msg"><div><div class="to">to Planner · 10:42</div><div class="bubble">Add rate limiting to the login endpoint. Five attempts a minute per IP, and return a Retry-After header.</div></div></div>
+
+      <div class="entry">
+        <span class="avatar" style="background:var(--role-1)">P</span>
+        <div class="entry-body">
+          <div class="entry-name">Planner <span class="time">10:42</span></div>
+          <p>I read <code>auth/routes.py</code> and the existing middleware. I'd split this into three tasks, each landing on its own:</p>
+          <ul>
+            <li>Add a token bucket in <code>auth/limits.py</code>, keyed by client IP</li>
+            <li><b>Wire</b> it into the login route, answering 429 with <code>Retry-After</code></li>
+            <li>Tests for burst and refill, with a fake clock</li>
+          </ul>
+          <p>I've added them as drafts. Accept them in the task list, or tell me what to change.</p>
+        </div>
+      </div>
+      <div class="tools">
+        <div class="tools-head"><svg class="ico caret"><use href="#i-chev"/></svg>4 tool calls <span style="margin-left:auto;font-size:12px">Read ×3 · Grep</span></div>
+      </div>
+
+      <div class="rule"><span>done · 1m12s</span><span class="mono">↑ 1.2M ↓ 8k</span></div>
+
+      <div class="user-msg"><div><div class="to">to Planner · 10:48</div><div class="bubble">Looks good, run them.</div></div></div>
+
+      <div class="task-card">
+        <span class="status running"></span>
+        <span class="id">#8</span><span class="title">Wire the limiter into login</span>
+        <span class="role-tag">coder</span><span class="pill running">verifying</span>
+      </div>
+
+      <div class="entry">
+        <span class="avatar" style="background:var(--role-2)">C</span>
+        <div class="entry-body">
+          <div class="entry-name">agent-3 <span class="role-tag">coder</span><span class="time">10:51</span></div>
+          <p>The route now calls <code>limiter.take(ip)</code> before checking credentials, and answers 429 with <code>Retry-After</code> rounded up to whole seconds.</p>
+        </div>
+      </div>
+      <div class="tools">
+        <div class="tools-head"><svg class="ico caret" style="transform:rotate(180deg)"><use href="#i-chev"/></svg>5 tool calls</div>
+        <div class="tool"><span class="name">Read</span><span class="arg">src/auth/routes.py</span><span class="result ok">88 lines</span></div>
+        <div class="tool" aria-selected="true"><span class="name">Edit</span><span class="arg">src/auth/routes.py</span><span class="result"><span class="add">+14</span> <span class="del">−2</span></span></div>
+        <div class="tool"><span class="name">Write</span><span class="arg">src/auth/limits.py</span><span class="result"><span class="add">+41</span></span></div>
+        <div class="tool"><span class="name">Bash</span><span class="arg">uv run pytest tests/auth -q</span><span class="result err">exit 1</span></div>
+        <div class="tool"><span class="name">Bash</span><span class="arg">uv run pytest tests/auth -q</span><span class="result ok"></span></div>
+      </div>
+      <div class="request"><span class="avatar" style="background:var(--role-2);width:18px;height:18px;font-size:9px">C</span>agent-3 asked orbit <span class="orbit-tool">complete_task</span><span class="status running" style="width:12px;height:12px"></span><span>waiting for checks</span></div>
+
+      <div class="decision" style="display:none">
+        <h3><svg class="ico" style="color:var(--warn)"><use href="#i-shield"/></svg>Tool call waiting for approval</h3>
+        <p>The coder wants to call <code>github__create_issue</code> with:</p>
+        <pre>{ "title": "Flaky test: test_refill_after_burst", "labels": ["ci"] }</pre>
+        <div class="actions">
+          <button class="btn btn-primary">Allow <kbd>A</kbd></button>
+          <button class="btn">Deny <kbd>D</kbd></button>
+          <span style="margin-left:auto;font-size:12px;color:var(--fg-faint);align-self:center">agent-3 · 10:53</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="working" aria-label="Working">
+      <div class="working-row"><span class="status running" style="width:12px;height:12px"></span><span class="who">agent-3</span>Bash uv run pytest tests/ -q<span class="t">0:12 · 3:40</span></div>
+      <div class="working-row"><span class="status running" style="width:12px;height:12px"></span><span class="who">agent-4</span>reviewer · Read src/auth/limits.py<span class="t">0:02 · 0:48</span></div>
+    </div>
+    <div class="composer-wrap">
+      <div class="composer">
+        <textarea rows="1" placeholder="Message the planner…  (i to focus, enter to send)"></textarea>
+        <div class="composer-row">
+          <button class="chip"><span class="avatar" style="background:var(--role-1);width:16px;height:16px;font-size:9px">P</span><b>Planner</b><svg class="ico" style="width:12px"><use href="#i-chev"/></svg></button>
+          <button class="chip" title="Model (ctrl+o)">model <b>fable</b></button>
+          <button class="chip" title="Effort (ctrl+y)">effort <b>high</b></button>
+          <button class="chip" title="Depth (ctrl+e)">depth <b>behaviour</b></button>
+          <button class="chip" title="New tasks' tools (ctrl+l)">new tasks <b>read + web</b></button>
+          <span class="spacer"></span>
+          <button class="send" title="Send (enter)"><svg class="ico"><use href="#i-up"/></svg></button>
+        </div>
+      </div>
+      <div class="composer-note"><span>Planner is idle</span><span>Press <kbd>?</kbd> for shortcuts</span></div>
+    </div>
+  </main>
+<aside class="panel" aria-label="Tasks and run">
+  <div class="panel-head">
+    <div class="segmented"><button aria-pressed="true">Work <span style="color:var(--fg-faint)">7</span></button><button>Reviews <span class="pill warn" style="height:16px;padding:0 5px;font-size:10px">3</span></button><button>Checks</button></div>
+    <span style="margin-left:auto;font-size:12px;color:var(--fg-faint)">$0.84</span>
+  </div>
+  <div class="panel-body">
+    <section class="card">
+      <div class="pipeline">
+        <div class="pipe-stage"><div class="n">1</div><div class="l">Draft</div></div>
+        <div class="pipe-stage"><div class="n">1</div><div class="l">Queued</div></div>
+        <div class="pipe-stage active"><div class="n">1</div><div class="l">Coding</div></div>
+        <div class="pipe-stage active"><div class="n">1</div><div class="l">Verifying</div></div>
+        <div class="pipe-stage"><div class="n">1</div><div class="l">Held</div></div>
+        <div class="pipe-stage"><div class="n">2</div><div class="l">Landed</div></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head">Work <span class="sub">reviews fold into the task they review</span></div>
+      <div class="card-body">
+        <div class="task-row"><span class="status done"></span><div class="t-title"><span class="tid">7</span>Add a token bucket</div><span></span>
+          <div class="t-meta"><span class="role-tag">coder</span>landed 8e41c2a · $0.22</div>
+          <div class="review-strip"><span class="lenses"><span class="lens ok" title="fit">F</span><span class="lens find" title="bugs">B</span><span class="lens ok" title="tests">T</span><span class="lens ok" title="logic">L</span><span class="lens block" title="security">S</span><span class="lens ok" title="performance">P</span><span class="lens-arrow">→</span><span class="lens ok" title="merge pass">M</span></span><span class="find-count">3 findings</span><span>→ fixes #14, #15</span></div></div>
+        <div class="task-row fix"><span class="status running"></span><div class="t-title"><span class="tid">14</span>Guard the bucket against clock skew</div><span></span>
+          <div class="t-meta"><span class="role-tag">coder</span>from review of #7 · <span class="sev-block">blocking</span></div></div>
+        <div class="task-row fix"><span class="status pending"></span><div class="t-title"><span class="tid">15</span>Test refill at the boundary</div><span></span>
+          <div class="t-meta"><span class="role-tag">coder</span>from review of #7 · queued next</div></div>
+        <div class="task-row" aria-current="true"><span class="status running"></span><div class="t-title"><span class="tid">8</span>Wire the limiter into login</div><span></span>
+          <div class="t-meta"><span class="role-tag">coder</span>verifying · unit tests 0:12</div></div>
+        <div class="task-row"><span class="status done"></span><div class="t-title"><span class="tid">6</span>Extract client_ip helper</div><span></span>
+          <div class="t-meta"><span class="role-tag">coder</span>landed 3c19f0e · $0.09</div>
+          <div class="review-strip"><span class="lenses"><span class="lens ok" title="fit">F</span><span class="lens run" title="bugs">B</span><span class="lens run" title="tests">T</span><span class="lens wait" title="logic">L</span><span class="lens wait" title="security">S</span><span class="lens wait" title="performance">P</span></span><span>reviewing · 2 of 6 running</span></div></div>
+        <div class="task-row"><span class="status failed"></span><div class="t-title"><span class="tid">9</span>Tests for burst and refill</div><span></span>
+          <div class="t-meta"><span class="role-tag">coder</span>sonnet · shell</div><div class="t-reason">Unit tests failed · why?</div></div>
+        <div class="task-row"><span class="status draft"></span><div class="t-title"><span class="tid">11</span>Document the limit in the API guide</div><button class="btn btn-sm" style="height:22px">Accept</button>
+          <div class="t-meta"><span class="role-tag">coder</span>draft</div></div>
+        <div class="new-task"><svg class="ico"><use href="#i-plus"/></svg>New task</div>
+      </div>
+    </section>
+  </div>
+</aside></div><script>const tl=document.querySelector(".main .timeline"); if(tl) tl.scrollTop=tl.scrollHeight;</script></body></html>
