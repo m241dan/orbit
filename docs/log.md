@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- [The task editor](web/task-editor.md) pins, in `web/src/app/editor.test.tsx`, that a task whose model the runtime doesn't offer opens with that model picked, its face shown and listed last, and saves it untouched, and that the Skills field is described by its help line, `TASK_SKILLS_HELP` (plan [Web redesign](plans/00064-feature-web-redesign.md)).
+
 - [Approvals in the web app](web/approvals.md) pin, in `web/src/ui/Conversation.test.tsx`, that the timeline scrolls to a held request's card as it arrives while following and holds still once scrolled up, that the card ends the timeline with `+N more` while others wait, and that the All tab counts the request and those waiting; the decision 42 fallback relies on that scroll (plan [Web redesign](plans/00064-feature-web-redesign.md), decisions 12 and 42).
 
 - [Approvals in the web app](web/approvals.md) drop a held request's placement (`heldPlace` in `web/src/state/app.ts`) when another session, or none, is viewed (`isSamePlace` in `web/src/state/place.ts`), where `tool_call 1` placed in one session was taken for another session's `tool_call 1`, so its modal couldn't open over a card out of view, or opened over one in view; a fresh `Snapshot` of the same session keeps it (plan [Web redesign](plans/00064-feature-web-redesign.md), decision 42).

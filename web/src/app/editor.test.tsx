@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CommandEnvelope, TaskState } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
+import { TASK_SKILLS_HELP } from "../view/taskEditor";
 import type { TaskStatus } from "../view/tasks";
 import { App } from "./App";
 import { startLink } from "./connect";
@@ -393,6 +394,27 @@ test("editing task 12 starts from it and sends EditTask for 12", () => {
       },
     },
   ]);
+});
+
+test("editing a task whose model isn't offered shows it picked, listed last, and keeps it", () => {
+  const socket = viewing([
+    task("14", "Port it", "draft", { task: { prompt: "Port it", settings: { model: "gone" } } }),
+  ]);
+  highlight("14");
+  press("Enter");
+  expect(readPickedModel()).toEqual(["gone", "gone"]);
+  expect([...findModelSelect().options].at(-1)?.textContent).toBe("gone");
+  press("s", true);
+  const [edited] = listSent(socket, "edit_task");
+  expect(edited?.payload).toMatchObject({ task: { settings: { model: "gone" } } });
+});
+
+test("the Skills field is described by its help line", () => {
+  viewing();
+  highlight("+");
+  press("Enter");
+  const described = field("Skills").getAttribute("aria-describedby") ?? "";
+  expect(document.getElementById(described)?.textContent).toBe(TASK_SKILLS_HELP);
 });
 
 test("a running task's edit is refused with edits.py's message, sending nothing", () => {
