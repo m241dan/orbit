@@ -24,20 +24,22 @@ export function ApprovalModal({
     dialog.current?.focus();
   }, []);
   return (
-    <div className="backdrop">
+    <div className="overlay">
       <div
-        className="modal approval"
+        className="dialog"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
         ref={dialog}
       >
-        <h2 id={titleId}>{title}</h2>
-        <p>{question}</p>
-        <div className="choices">
+        <div className="dialog-head">
+          <h2 id={titleId}>{title}</h2>
+          <p>{question}</p>
+        </div>
+        <div className="dialog-foot">
           {choices.map(({ key, decision, label }) => (
-            <button key={key} type="button" onClick={() => onDecide(decision)}>
+            <button key={key} type="button" className="btn" onClick={() => onDecide(decision)}>
               <kbd>{key}</kbd> {label}
             </button>
           ))}

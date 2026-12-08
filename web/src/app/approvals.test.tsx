@@ -1,6 +1,7 @@
 /** Consultations and agents' calls held for approval in the app: asked about, decided and closed. */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type MeasureInView, measureInBrowser } from "../link/inView";
 import type { CommandEnvelope } from "../protocol";
 import { type FakeSocket, fakeDeps } from "../testing/fakes";
 import { WORKSPACE_ROLES } from "../testing/tabs";
@@ -18,8 +19,11 @@ function receive(socket: Socket, payload: object, session: string | null = "s1")
   act(() => socket().receive({ seq, session, workspace: session && "w1", payload }));
 }
 
-/** The app over fake sockets, viewing s1 on w1, its Snapshot with `extra`. */
-function viewing(extra: object = {}): Socket {
+/**
+ * The app over fake sockets, viewing s1 on w1, its Snapshot with `extra`, measuring a card's share
+ * in view through `inView`, the browser's by default.
+ */
+function viewing(extra: object = {}, inView: MeasureInView = measureInBrowser): Socket {
   const fakes = fakeDeps();
   let made = 0;
   const newId = () => {
@@ -28,7 +32,7 @@ function viewing(extra: object = {}): Socket {
   };
   const start = () =>
     startLink({ url: "wss://cp/", version: "1.2" }, "ws://localhost/ws", fakes.deps, () => "h1");
-  render(<App startLink={start} clock={fakes.clock} newId={newId} />);
+  render(<App startLink={start} clock={fakes.clock} newId={newId} inView={inView} />);
   const socket = () => fakes.sockets.last;
   act(() => socket().open());
   receive(socket, { type: "welcome", command_id: "h1", server_version: "1.2" }, null);
@@ -365,3 +369,143 @@ test.each([
     expect(listDecisions(socket)).toEqual([{ ...decided, decision: "allow" }]);
   },
 );
+
+/** A measure hearing every card `ratio` in view as it arrives. */
+function seeInViewAt(ratio: number): MeasureInView {
+  return (_element, heard) => {
+    heard(ratio);
+    return () => {};
+  };
+}
+
+/** The card titled `title` at the end of the timeline, if it shows. */
+function findCard(title: string): HTMLElement | null {
+  return screen.queryByRole("region", { name: title });
+}
+
+/** The card titled `title`, which shows. */
+function getCard(title: string): HTMLElement {
+  return screen.getByRole("region", { name: title });
+}
+
+test("a call held with the timeline at the bottom shows a card alone, whose Allow allows it", () => {
+  const socket = viewing({}, seeInViewAt(1));
+  receive(socket, holdCall(1));
+
+  const card = getCard(TOOL_CALL_TITLE);
+  expect(findModal(TOOL_CALL_TITLE)).toBeNull();
+  expect(card.textContent).toContain("The coder wants to call github__create_issue with:");
+  expect(card.querySelector("pre")?.textContent).toBe('{"title": "Flaky test"}');
+  expect(
+    within(card)
+      .getAllByRole("button")
+      .map((button) => button.title),
+  ).toEqual(["Allow (a)", "Deny (d)"]);
+  fireEvent.click(within(card).getByRole("button", { name: "Allow" }));
+
+  expect(listDecisions(socket)).toEqual([{ type: "decide_tool_call", call: 1, decision: "allow" }]);
+  expect(findCard(TOOL_CALL_TITLE)).toBeNull();
+});
+
+test("d denies the call a card shows alone", () => {
+  const socket = viewing({}, seeInViewAt(1));
+  receive(socket, holdCall(1));
+
+  press("d");
+
+  expect(listDecisions(socket)).toEqual([{ type: "decide_tool_call", call: 1, decision: "deny" }]);
+  expect(findCard(TOOL_CALL_TITLE)).toBeNull();
+});
+
+test("a call held with the card under half in view opens the modal too, and deciding removes both", () => {
+  const socket = viewing({}, seeInViewAt(0.4));
+  receive(socket, holdCall(1));
+  expect(findCard(TOOL_CALL_TITLE)).not.toBeNull();
+  expect(findModal(TOOL_CALL_TITLE)).not.toBeNull();
+
+  press("a");
+
+  expect(listDecisions(socket)).toEqual([{ type: "decide_tool_call", call: 1, decision: "allow" }]);
+  expect(findCard(TOOL_CALL_TITLE)).toBeNull();
+  expect(findModal(TOOL_CALL_TITLE)).toBeNull();
+});
+
+test("two held show one card with +1 more and a count of 2 on All, then the second in turn", () => {
+  const socket = viewing({}, seeInViewAt(1));
+  receive(socket, holdCall(1));
+  receive(socket, CONSULTATION);
+  expect(getCard(TOOL_CALL_TITLE).textContent).toContain("+1 more");
+  expect(findCard(APPROVAL_TITLE)).toBeNull();
+  const all = screen.getByRole("tab", { name: /^All/ });
+  expect(all.querySelector(".count")?.textContent).toBe("2");
+
+  press("a");
+
+  const card = getCard(APPROVAL_TITLE);
+  expect(card.textContent).not.toContain("more");
+  expect(card.querySelector("pre")).toBeNull();
+  expect(all.querySelector(".count")?.textContent).toBe("1");
+  expect(findModal(APPROVAL_TITLE)).toBeNull();
+});
+
+test("while a call's card shows alone, h still moves between windows", () => {
+  const socket = viewing({}, seeInViewAt(1));
+  for (const key of ["i", "Escape", "l"]) {
+    fireEvent.keyDown(document.activeElement ?? document.body, { key });
+  }
+  expect(document.querySelector(".composer.selected")).toBeNull();
+  receive(socket, holdCall(1));
+
+  press("h");
+
+  expect(document.querySelector(".composer.selected")).not.toBeNull();
+  expect(listDecisions(socket)).toEqual([]);
+});
+
+test("while a consultation's card shows alone, h allows it for the rest of the hour", () => {
+  const socket = viewing({}, seeInViewAt(1));
+  receive(socket, CONSULTATION);
+  expect(findModal(APPROVAL_TITLE)).toBeNull();
+  expect(
+    within(getCard(APPROVAL_TITLE))
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Allow a", "Allow for the rest of the hour h", "Deny d"]);
+
+  press("h");
+
+  expect(listDecisions(socket)).toEqual([
+    { type: "decide_approval", consultation: 1, decision: "allow_hour" },
+  ]);
+});
+
+test("a card shown alone isn't decided by keys typed in the prompt", () => {
+  const socket = viewing({}, seeInViewAt(1));
+  receive(socket, holdCall(1));
+  press("i");
+  const box = screen.getByRole("textbox", { name: /^Prompt/ });
+
+  fireEvent.keyDown(box, { key: "a" });
+
+  expect(listDecisions(socket)).toEqual([]);
+  expect(findCard(TOOL_CALL_TITLE)).not.toBeNull();
+});
+
+test("another frontend's ToolCallDecided removes the card", () => {
+  const socket = viewing({}, seeInViewAt(1));
+  receive(socket, holdCall(1));
+
+  receive(socket, { type: "tool_call_decided", call: 1, decision: "allowed" });
+
+  expect(findCard(TOOL_CALL_TITLE)).toBeNull();
+});
+
+test("a call held while a picker hides the conversation opens the modal over its card", () => {
+  const socket = viewing({}, seeInViewAt(1));
+  fireEvent.keyDown(document.body, { key: "∑", code: "KeyW", altKey: true });
+  expect(screen.getByRole("dialog", { name: "Workspaces" })).not.toBeNull();
+
+  receive(socket, holdCall(1));
+
+  expect(findModal(TOOL_CALL_TITLE)).not.toBeNull();
+});

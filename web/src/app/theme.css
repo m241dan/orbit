@@ -761,20 +761,6 @@ aside.panel > .card + .card {
   color: var(--fg-muted);
 }
 
-/* The modal asking about a request held for approval: each choice's key, as the TUI lists it. */
-.approval:focus {
-  outline: none;
-}
-
-.approval kbd {
-  height: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-}
-
 /* The storage halt: its modal outlined in red, as the TUI's is. */
 .halt {
   border-color: var(--error);

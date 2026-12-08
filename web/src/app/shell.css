@@ -1,6 +1,6 @@
 /* shell.css: what the page's columns need beyond orbit.css, which is kept verbatim: the root's
-   height, the nav's buttons and brand, the page shown alone, and the drawers below 1100px and
-   760px wide. */
+   height, the nav's buttons and brand, the page shown alone, the drawers below 1100px and
+   760px wide, and the dialogs' and decision cards' few extras. */
 
 #root {
   height: 100%;
@@ -443,6 +443,32 @@ aside.panel > .panel-head {
 
 .settings-menu .hint {
   margin: 4px var(--space-2) 0;
+  font-size: var(--text-xs);
+  color: var(--fg-faint);
+}
+
+/* A dialog takes the focus as it opens, so its keys work, without a ring around it. */
+.dialog:focus {
+  outline: none;
+}
+
+/* The count of the requests held for approval on the All tab, the card at the timeline's end. */
+.tab .count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--warn);
+  color: var(--bg-surface);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.decision .more {
+  margin-left: auto;
+  align-self: center;
   font-size: var(--text-xs);
   color: var(--fg-faint);
 }

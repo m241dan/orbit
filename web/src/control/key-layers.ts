@@ -6,6 +6,7 @@ import {
   type Cover,
   findActiveWindow,
   findCover,
+  findHeld,
   isPicking,
   type SessionsShown,
 } from "../state/app";
@@ -43,7 +44,8 @@ export interface KeyControllers {
 /**
  * The keys bound in `state`, told to `dispatch`: none off the live page or while a modal asks
  * about the link; only the storage halt's modal's while it shows, the modal's asking about a
- * request held for approval while it shows, the offer of the repository's while it shows, the
+ * request held for approval while it shows (its card's keys, while the card shows alone, come
+ * first among the page's), the offer of the repository's while it shows, the
  * confirmation's while it shows, the offer to make the session viewed the active one's while it
  * shows, the "why it ended" modal's while it shows, the task editor's while it's open, the
  * breakdown of usage by role's while it shows, a settings picker's while one is open, or the
@@ -71,7 +73,8 @@ export function listKeyLayers(
 }
 
 /**
- * The page's keys in `state`, no picker open, told to `dispatch`: viewing a session, the detail
+ * The page's keys in `state`, no picker open, told to `dispatch`: while a request is held for
+ * approval, the keys of its card, over those sharing them; viewing a session, the detail
  * pane's, the conversation's, the task list's, the agents pane's and the prompt's; on a workspace, the tabs',
  * those the window active leaves; viewing a session with no window active, the breakdown's and
  * moving between windows; then running and stopping and firing triggers; and viewing a session,
@@ -85,6 +88,7 @@ function listPageLayers(
   const viewing = state.place.session !== null;
   const active = findActiveWindow(state);
   return [
+    ...(findHeld(state) === null ? [] : [controllers.approvals.keys(state)]),
     ...(viewing
       ? [
           controllers.detail.keys(state),

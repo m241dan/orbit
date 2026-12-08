@@ -1087,3 +1087,61 @@ test("entering an empty conversation marks nothing, and expands no group", () =>
   expect(findMark(state.browsing, null)).toBeNull();
   expect(state.browsing.collapses.size).toBe(0);
 });
+
+/** The call `call` held, for the user's approval. */
+function holdCall(call: number) {
+  return {
+    type: "tool_call_held" as const,
+    call,
+    agent_id: "a1",
+    role: "coder",
+    server: "github",
+    tool: "github__create_issue",
+    arguments: {},
+  };
+}
+
+/** Viewing s1 on w1, welcomed, with `held` asked about. */
+const HOLDING: AppState = {
+  ...INITIAL_STATE,
+  link: CONNECTED,
+  serverVersion: "1.0",
+  place: { ...NOWHERE, workspace: "w1", session: "s1" },
+  held: [holdCall(1), holdCall(2)],
+};
+
+test("the request asked about is placed once, as it arrives, and only it", () => {
+  const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 1 });
+  const again = reduce(placed, { kind: "heldPlaced", key: "tool_call 1", ratio: 0 });
+  const other = reduce(placed, { kind: "heldPlaced", key: "tool_call 2", ratio: 0 });
+
+  expect(placed.heldPlace).toEqual({ key: "tool_call 1", show: "card" });
+  expect(again).toBe(placed);
+  expect(other).toBe(placed);
+  expect(isPageOpen(placed)).toBe(true);
+});
+
+test("a request placed under half in view covers the page with its modal", () => {
+  const placed = reduce(HOLDING, { kind: "heldPlaced", key: "tool_call 1", ratio: 0.4 });
+
+  expect(placed.heldPlace).toEqual({ key: "tool_call 1", show: "card and modal" });
+  expect(isPageOpen(placed)).toBe(false);
+});
+
+test("a request held arriving while a picker hides the conversation is placed with its modal", () => {
+  const picking = { ...HOLDING, held: [], picker: PICKER_OPENED };
+
+  const envelope = { seq: 1, session: "s1", workspace: "w1", payload: holdCall(3) };
+  const state = reduce(picking, { kind: "received", envelope: envelope as EventEnvelope, at: 0 });
+
+  expect(state.heldPlace).toEqual({ key: "tool_call 3", show: "card and modal" });
+});
+
+test("nothing held places nothing", () => {
+  const state = reduce(
+    { ...HOLDING, held: [] },
+    { kind: "heldPlaced", key: "tool_call 1", ratio: 1 },
+  );
+
+  expect(state.heldPlace).toBeNull();
+});

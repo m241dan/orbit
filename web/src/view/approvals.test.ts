@@ -4,17 +4,20 @@ import type { ApprovalRequested, ToolCallHeld } from "../protocol";
 import {
   APPROVAL_TITLE,
   askHeld,
+  askHeldCard,
   buildDecision,
   dropHeld,
   followHeld,
   listHeldChoices,
   NOTHING_HELD,
   nameHeld,
+  placeHeld,
   queueHeld,
   showArguments,
   TOOL_CALL_TITLE,
   tellDecided,
   tellHeld,
+  wordMoreHeld,
 } from "./approvals";
 
 function request(consultation: number, asked = 6): ApprovalRequested {
@@ -136,4 +139,30 @@ test("following those held drops the one asked once it isn't", () => {
 
 test("an argument with no JSON of its own shows as null", () => {
   expect(showArguments({ missing: undefined })).toBe('{"missing": null}');
+});
+
+test.each([
+  [1, "shown", "card"],
+  [0.5, "shown", "card"],
+  [0.4, "shown", "card and modal"],
+  [0, "shown", "card and modal"],
+  [1, "hidden", "card and modal"],
+] as const)("a card %s in view with the conversation %s shows as %s", (ratio, view, show) => {
+  expect(placeHeld(ratio, view)).toBe(show);
+});
+
+test("a held call's card asks who wants to call what, its arguments apart", () => {
+  expect(askHeldCard(call(1))).toEqual({
+    question: "The coder wants to call github__create_issue with:",
+    input: '{"title": "Flaky test"}',
+  });
+});
+
+test("a consultation's card asks as the modal does, with no input", () => {
+  expect(askHeldCard(request(1))).toEqual({ question: askHeld(request(1)), input: null });
+});
+
+test("the card counts those waiting after the one it asks about, and says nothing of none", () => {
+  expect(wordMoreHeld(0)).toBe("");
+  expect(wordMoreHeld(2)).toBe("+2 more");
 });

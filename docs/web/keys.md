@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's keys
-description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
+description: The keys the web app binds, matching the TUI's but where browsers force a difference, the storage halt's enter and esc, a held request's card's and the approval modal's a/h/d, the takeover modal's y/n/esc and the offer to make a session active's enter/esc, ctrl+k and the reports' keys, its pickers' (removing workspaces, renaming and deleting sessions, the explorer adding workspaces, the batch view and the dialog starting a batch, included), the settings pickers', the conversation's, its detail pane's, the task list's, the why modal's, the agents pane's, the task editor's and the prompt's included, u for the usage breakdown by role, running, stopping and resetting, firing triggers, hiding the sidebar, moving between windows with h/j/k/l, the verification steps among them, the keys a window active leaves, the footer listing the keys in force, how a key pressed is named and bound, and the alt keys standing in for those browsers keep, and the parity test holding the table to the TUI's.
 covers:
   - web/src/app/keys.ts
   - web/src/control/bindings.ts
@@ -77,9 +77,9 @@ standing in for theirs.
 | `enter` | the [storage halt](storage-halt.md)'s modal | Try again, sending `ResumeStorage` |
 | `j`, `down` / `k`, `up` | the storage halt's modal | Scroll the explanation |
 | `esc` | the storage halt's modal | Close it, leaving the banner over the composer |
-| `a` | the [approval modal](approvals.md) | Allow the consultation or the agent's call it asks about |
-| `h` | the approval modal, on a consultation | Allow it, and every other consultation its asker holds, for the rest of the hour |
-| `d` | the approval modal | Deny it |
+| `a` | a held request's card or the [approval modal](approvals.md); the card's not while typing | Allow the consultation or the agent's call it asks about |
+| `h` | a held request's card or the approval modal, on a consultation; the card's not while typing | Allow it, and every other consultation its asker holds, for the rest of the hour |
+| `d` | a held request's card or the approval modal; the card's not while typing | Deny it |
 | `y` | a confirm | Go ahead |
 | `n`, `esc` | a confirm | Cancel |
 | `tab` / `shift+tab` | conversation, no picker open, no window active, not while typing | Show the next [tab](tabs.md), or the one before, wrapping round |
@@ -175,7 +175,11 @@ button's own click) pick the same row.
 The modals about the link take `enter` and `esc` themselves (see
 [Connecting the web app](connection.md)), and while one shows, no other key is bound. While the [storage halt](storage-halt.md)'s modal shows, only its own keys
 are bound, over the approval modal or any other. While the [approval modal](approvals.md) shows, only its own keys are bound, over a
-confirm or any other modal, and `esc` doesn't answer it. While the
+confirm or any other modal, and `esc` doesn't answer it. While a held request's card shows
+without the modal, its `a`, `h` (on a consultation) and `d` come first among the page's keys,
+over the windows', lists' and conversation's that share them, wherever the focus is but not
+while typing; every other key keeps working, so on a held call, which offers no `h`, `h` still
+moves between windows. While the
 [takeover modal](read-only.md#taking-over-the-repository) shows, only its own keys are bound, over
 a confirm or any modal after it, and so while the offer to make the session viewed the active one
 shows. While the modal saying why a task ended

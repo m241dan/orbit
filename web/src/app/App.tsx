@@ -41,6 +41,7 @@ import { TaskListControl } from "../control/task-keys";
 import { TriggerControl } from "../control/trigger-keys";
 import { browserClipboard, type Clipboard } from "../link/clipboard";
 import type { Clock } from "../link/clock";
+import { type MeasureInView, measureInBrowser } from "../link/inView";
 import { browserMedia, type Media } from "../link/media";
 import { browserPreferences, type Preferences } from "../link/preferences";
 import type { BatchSummary, ReportShown } from "../protocol";
@@ -54,6 +55,7 @@ import {
   findFollowedTask,
   findHaltExplanation,
   findHeld,
+  findHeldShow,
   findLostSince,
   findPromptSeat,
   findSettingsLine,
@@ -93,6 +95,7 @@ import { Banners } from "../ui/Banners";
 import { BatchStartDialog } from "../ui/BatchStartDialog";
 import { BatchView } from "../ui/BatchView";
 import { Conversation } from "../ui/Conversation";
+import type { Decision } from "../ui/DecisionCard";
 import { DisconnectedPage } from "../ui/DisconnectedPage";
 import { ExplorerModal } from "../ui/Explorer";
 import { Frame, LonePage, MenuButton } from "../ui/Frame";
@@ -118,7 +121,7 @@ import { WhyModal } from "../ui/WhyModal";
 import { WorkspaceList } from "../ui/WorkspaceList";
 import { WorkspacePicker } from "../ui/WorkspacePicker";
 import { findAgentTask, reviewLine } from "../view/agents";
-import { askHeld, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
+import { askHeld, type HeldQueue, listHeldChoices, nameHeld, tellHeld } from "../view/approvals";
 import {
   type BatchAction,
   confirmDeleteBatch,
@@ -194,8 +197,9 @@ const NARROWEST_QUERY = "(width < 760px)";
 /**
  * The app, linked to the control plane by a link `startLink` starts, anew on each reconnect,
  * timing how long it's down by `clock`, its commands sent under ids `newId` makes, copying to
- * `clipboard`, keeping the theme chosen in `preferences`, and following the system's theme and the
- * window's width through `media`.
+ * `clipboard`, keeping the theme chosen in `preferences`, following the system's theme and the
+ * window's width through `media`, and measuring how much of a held request's card is in view
+ * through `inView`.
  */
 export function App({
   startLink,
@@ -204,6 +208,7 @@ export function App({
   clipboard = browserClipboard,
   preferences = browserPreferences,
   media = browserMedia,
+  inView = measureInBrowser,
 }: {
   readonly startLink: () => Link;
   readonly clock: Clock;
@@ -211,6 +216,7 @@ export function App({
   readonly clipboard?: Clipboard;
   readonly preferences?: Preferences;
   readonly media?: Media;
+  readonly inView?: MeasureInView;
 }) {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
   const [theme, stepTheme] = useTheme(preferences, media);
@@ -230,7 +236,7 @@ export function App({
   const [spending] = useState(() => new SpendingControl({ dispatch }));
   const [settings] = useState(() => new SettingsControl({ desk, dispatch }));
   const [triggers] = useState(() => new TriggerControl({ desk, dispatch }));
-  const [approvals] = useState(() => new ApprovalControl({ desk, dispatch }));
+  const [approvals] = useState(() => new ApprovalControl({ desk, dispatch, inView }));
   const [halt] = useState(() => new HaltControl({ desk, dispatch }));
   const [takeover] = useState(() => new TakeoverControl({ desk, dispatch }));
   const [reports] = useState(() => new ReportsControl({ desk, dispatch, clipboard }));
@@ -728,7 +734,10 @@ function BatchConfirm({
   return <Modal notice={notice} onChoose={(choice) => onAnswer(choice === yes)} />;
 }
 
-/** The modal asking about the request held first in `state`, if any, decided through `approvals`. */
+/**
+ * The modal asking about the request held first in `state`, while it shows over its card, decided
+ * through `approvals`.
+ */
 function Held({
   state,
   approvals,
@@ -737,7 +746,7 @@ function Held({
   readonly approvals: ApprovalControl;
 }) {
   const request = findHeld(state);
-  if (request === null) {
+  if (request === null || findHeldShow(state) !== "card and modal") {
     return null;
   }
   return (
@@ -1102,7 +1111,7 @@ function Window({
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
-  const { browsing, prompt, halt } = controllers;
+  const { browsing, approvals, prompt, halt } = controllers;
   const banners = <BannerBox state={state} halt={halt} prompt={prompt} />;
   if (state.serverVersion === null) {
     return (
@@ -1129,6 +1138,7 @@ function Window({
         readOnly={readOnly}
         clock={clock}
         browsing={browsing}
+        approvals={approvals}
         dispatch={dispatch}
       />
       <PromptBox state={state} banners={banners} controllers={controllers} dispatch={dispatch} />
@@ -1280,7 +1290,8 @@ function TaskListBox({
 
 /**
  * The conversation of the session viewed in `state`, while it's viewed `readOnly`, its working
- * row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by `browsing`.
+ * row timed by `clock`, the tab the user clicks told to `dispatch`, moved through by `browsing`,
+ * its card asking about the request held first decided and measured through `approvals`.
  * Its tabs, working row and callbacks keep their identity while the parts of `state` they come
  * from do, so the conversation, which renders again only when its props change, isn't laid out
  * again for each character typed in the prompt.
@@ -1290,12 +1301,14 @@ function ConversationBox({
   readOnly,
   clock,
   browsing,
+  approvals,
   dispatch,
 }: {
   readonly state: AppState;
   readonly readOnly: boolean;
   readonly clock: Clock;
   readonly browsing: ConversationBrowsing;
+  readonly approvals: ApprovalControl;
   readonly dispatch: Dispatch;
 }) {
   const { workspaces, place, triggers, conversation, tabs } = state;
@@ -1312,6 +1325,7 @@ function ConversationBox({
     [dispatch],
   );
   const askEarlier = useCallback(() => browsing.earlier(latest.current, "scroll"), [browsing]);
+  const decision = useDecision(state.held, approvals);
   return (
     <Conversation
       key={conversation.generation}
@@ -1335,8 +1349,27 @@ function ConversationBox({
       roles={conversation.roles}
       clock={clock}
       corner={findCorner(state)}
+      decision={decision}
     />
   );
+}
+
+/**
+ * The card asking about the first of the requests `held`, if any, counting those waiting after
+ * it, decided and measured through `approvals`; the very same while `held` is.
+ */
+function useDecision(held: HeldQueue, approvals: ApprovalControl): Decision | null {
+  return useMemo(() => {
+    const [request] = held;
+    return request === undefined
+      ? null
+      : {
+          request,
+          waiting: held.length - 1,
+          onDecide: approvals.decide,
+          onPlace: approvals.place,
+        };
+  }, [held, approvals]);
 }
 
 /**

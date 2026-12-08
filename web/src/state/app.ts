@@ -28,9 +28,12 @@ import {
   followHeld,
   type HeldQueue,
   type HeldRequest,
+  type HeldShow,
   NOTHING_HELD,
+  placeHeld,
   queueHeld,
   tellDecided,
+  tellHeld,
 } from "../view/approvals";
 import { type Banner, listBanners } from "../view/banners";
 import {
@@ -495,6 +498,8 @@ export interface AppState {
    * one asked first.
    */
   readonly held: HeldQueue;
+  /** How the request asked about shows, once placed as it arrived; none before. */
+  readonly heldPlace: HeldPlace | null;
   /** Whether the session viewed is halted because storage failed, and the halt's modal open. */
   readonly halt: StorageHalt;
   /** The task editor, while it's open. */
@@ -727,6 +732,11 @@ export type AppEvent =
   | { readonly kind: "confirmClosed" }
   /** The user decided on the held request `key` tells apart, as `tellHeld` gives it. */
   | { readonly kind: "heldDecided"; readonly key: string }
+  /**
+   * The card asking about the held request `key` tells apart was measured as it arrived, `ratio`
+   * of it in view, from 0 to 1.
+   */
+  | { readonly kind: "heldPlaced"; readonly key: string; readonly ratio: number }
   /** The user asked for the breakdown of usage by role. */
   | { readonly kind: "spendingOpened" }
   /** The user closed the breakdown of usage by role. */
@@ -840,6 +850,7 @@ export const INITIAL_STATE: AppState = {
   heldBack: null,
   takeover: NO_TAKEOVER,
   held: NOTHING_HELD,
+  heldPlace: null,
   halt: NOT_HALTED,
   editor: null,
   openings: 0,
@@ -981,6 +992,45 @@ export function findHeld(state: AppState): HeldRequest | null {
   return state.held[0] ?? null;
 }
 
+/** How the held request `key` tells apart shows, as it was placed when it arrived. */
+export interface HeldPlace {
+  readonly key: string;
+  readonly show: HeldShow;
+}
+
+/** How the request `state` asks about shows, once placed; none while none is held or placed. */
+export function findHeldShow(state: AppState): HeldShow | null {
+  const request = findHeld(state);
+  const place = state.heldPlace;
+  return request !== null && place?.key === tellHeld(request) ? place.show : null;
+}
+
+/**
+ * `state` with the request it asks about, `key` tells apart, placed as its card was measured,
+ * `ratio` of it in view, while the conversation shows or not, as `placeHeld` says; the very same
+ * once it's placed, as it's placed only as it arrives, or if it isn't the one asked about.
+ */
+function placeArrived(state: AppState, key: string, ratio: number): AppState {
+  const request = findHeld(state);
+  if (request === null || tellHeld(request) !== key || findHeldShow(state) !== null) {
+    return state;
+  }
+  const view = isConversationOpen(state) ? "shown" : "hidden";
+  return { ...state, heldPlace: { key, show: placeHeld(ratio, view) } };
+}
+
+/**
+ * `state` with the request it asks about placed with the modal as well if the conversation
+ * doesn't show, so no card can be measured; the very same if it's placed or the conversation shows.
+ */
+function placeUnseen(state: AppState): AppState {
+  const request = findHeld(state);
+  if (request === null || findHeldShow(state) !== null || isConversationOpen(state)) {
+    return state;
+  }
+  return placeArrived(state, tellHeld(request), 0);
+}
+
 /**
  * `held` asking about the consultations and agents' calls `snapshot` holds alone, consultations
  * first, as `followHeld` follows them.
@@ -1115,9 +1165,9 @@ export function isPicking(state: AppState): boolean {
 /**
  * What covers the whole page, the keys under it giving way: `link` off the live page or while a
  * modal asks about the link, else the storage halt's modal, the modal asking about a request
- * held for approval, the offer of the repository, the confirmation, the offer to make the
- * session viewed the active one, the "why it ended" modal, the task editor, the breakdown of
- * usage by role, a settings picker, or the workspace's reports.
+ * held for approval while it shows (see `findHeldShow`), the offer of the repository, the
+ * confirmation, the offer to make the session viewed the active one, the "why it ended" modal,
+ * the task editor, the breakdown of usage by role, a settings picker, or the workspace's reports.
  */
 export type Cover =
   | "link"
@@ -1136,7 +1186,7 @@ export type Cover =
 const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
   ["link", (state) => state.page !== "live" || findLinkNotice(state.link, state.asking) !== null],
   ["halt", (state) => findHaltModal(state.halt) !== null],
-  ["approval", (state) => state.held.length > 0],
+  ["approval", (state) => findHeldShow(state) === "card and modal"],
   ["takeover", (state) => state.takeover === "asking"],
   ["confirm", (state) => state.confirm !== null],
   ["activation", (state) => state.activation !== null],
@@ -1150,6 +1200,17 @@ const COVERS: readonly (readonly [Cover, (state: AppState) => boolean])[] = [
 /** What covers the page in `state`, the first of `COVERS` that does; none while nothing does. */
 export function findCover(state: AppState): Cover | null {
   return COVERS.find(([, covers]) => covers(state))?.[0] ?? null;
+}
+
+/**
+ * Whether the centre shows the conversation of the session viewed in `state`, a held request's
+ * card at the end of its timeline: welcomed, with no picker open and nothing but the modal asking
+ * about a held request over it.
+ */
+export function isConversationOpen(state: AppState): boolean {
+  const viewing = state.serverVersion !== null && state.place.session !== null;
+  const covered = COVERS.some(([cover, covers]) => cover !== "approval" && covers(state));
+  return viewing && !isPicking(state) && !covered;
 }
 
 /** Whether anything covers the page in `state`. */
@@ -2637,6 +2698,7 @@ const HANDLERS: Handlers = {
   takeoverAnswered: (state) => ({ ...state, takeover: answerTakeover(state.takeover) }),
   takeoverRefused: (state) => ({ ...state, takeover: refuseTakeover(state.takeover) }),
   heldDecided: (state, { key }) => ({ ...state, held: dropHeld(state.held, key) }),
+  heldPlaced: (state, { key, ratio }) => placeArrived(state, key, ratio),
   spendingOpened: (state) => ({ ...state, spending: "open" }),
   spendingClosed: (state) => ({ ...state, spending: "closed" }),
   settingsOpened: (state, { picker }) => ({
@@ -2679,10 +2741,13 @@ const HANDLERS: Handlers = {
   navCleared: (state) => ({ ...state, navNote: null }),
 };
 
-/** The app's state once `event` happened to it in `state`. */
+/**
+ * The app's state once `event` happened to it in `state`, a held request arriving while the
+ * conversation doesn't show placed with the modal at once.
+ */
 export function reduce(state: AppState, event: AppEvent): AppState {
   const handle = HANDLERS[event.kind] as (state: AppState, event: AppEvent) => AppState;
-  return leaveNavNote(state, handle(state, event));
+  return placeUnseen(leaveNavNote(state, handle(state, event)));
 }
 
 /**

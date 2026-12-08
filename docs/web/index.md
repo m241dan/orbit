@@ -42,9 +42,10 @@
 - [The web app's settings](settings.md): the settings chips in the composer, and the model, tool
   access, effort and depth pickers `ctrl+o`, `ctrl+l`, `ctrl+y`, `ctrl+e` or a click on a chip
   open as menus, sending `UpdateSettings` or `SetPlannerDepth`.
-- [Approvals in the web app](approvals.md): the modal asking about consultations past their
-  asker's hourly limit and agents' tool calls held for approval, its `a`/`h`/`d` keys and buttons,
-  the queue, and closing on another frontend's decision, an expiry or a withdrawal.
+- [Approvals in the web app](approvals.md): the decision card at the end of the timeline asking
+  about consultations past their asker's hourly limit and agents' tool calls held for approval,
+  the modal as its fallback when the card is out of view, their `a`/`h`/`d` keys and buttons, the
+  queue, and closing on another frontend's decision, an expiry or a withdrawal.
 - [Reports in the web app](reports.md): the workspace's saved reports, opened by `ctrl+k` or the
   nav's Reports button, newest first, shown as markdown with `enter`, copied with `y`, deleted
   with `x` after a confirm, and `esc` stepping back.

@@ -120,6 +120,49 @@ export function listHeldChoices(request: HeldRequest): readonly HeldChoice[] {
   return isCall(request) ? TOOL_CALL_CHOICES : APPROVAL_CHOICES;
 }
 
+/** What a held request's card asks: its `question`, and a call's arguments, `input`, apart. */
+export interface CardQuestion {
+  readonly question: string;
+  readonly input: string | null;
+}
+
+/**
+ * What the card asking about `request` asks: a consultation as the modal does, with no input; a
+ * call by who wants to call what, its arguments apart, long ones cut short, to show in a block.
+ */
+export function askHeldCard(request: HeldRequest): CardQuestion {
+  if (!isCall(request)) {
+    return { question: askApproval(request), input: null };
+  }
+  return {
+    question: `The ${request.role} wants to call ${request.tool} with:`,
+    input: showArguments(request.arguments),
+  };
+}
+
+/** What the card says of the `waiting` held after the one it asks about: `+2 more`, or nothing. */
+export function wordMoreHeld(waiting: number): string {
+  return waiting === 0 ? "" : `+${waiting} more`;
+}
+
+/** How a held request shows: as a card at the end of the timeline, or the modal over it as well. */
+export type HeldShow = "card" | "card and modal";
+
+/** Whether the centre shows the conversation, the held request's card at the end of its timeline. */
+export type ConversationView = "shown" | "hidden";
+
+/** The least share of the card in view, as a request arrives, that shows it as a card alone. */
+export const CARD_IN_VIEW = 0.5;
+
+/**
+ * How the request arriving shows, given the share of its card in view, `ratio`, from 0 to 1, and
+ * whether the conversation is `shown`: as a card alone while the conversation shows at least half
+ * of it, else with the modal as well, so a request can't go unseen.
+ */
+export function placeHeld(ratio: number, conversation: ConversationView): HeldShow {
+  return conversation === "shown" && ratio >= CARD_IN_VIEW ? "card" : "card and modal";
+}
+
 /** What tells `request` apart from the others held: its kind and its number. */
 export function tellHeld(request: HeldRequest): string {
   return isCall(request) ? `tool_call ${request.call}` : `consultation ${request.consultation}`;

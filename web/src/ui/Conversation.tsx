@@ -15,6 +15,7 @@ import { findHeadedTask, findHeadingRole, nameHeadings } from "../view/timeline"
 import { groupToolCalls } from "../view/toolGroups";
 import { type Working, workingLineCount } from "../view/working";
 import { conversationTitle } from "../view/workspaces";
+import { type Decision, DecisionCard } from "./DecisionCard";
 import { EntryView } from "./EntryView";
 import { TabStrip } from "./TabStrip";
 import { ToolGroupView } from "./ToolGroupView";
@@ -53,7 +54,9 @@ export interface ConversationActions {
  * `browsing` says, a task's header showing where its task stands among `tasks`, and follows the latest output unless the user has scrolled up from the bottom
  * or the tab holds a mark, each tab keeping its own place; below it the `working` row, naming
  * agents by their `roles`, as the timeline's headings do, and timed by `clock`, and the `corner` saying what the tab shown spent,
- * if it says anything. What the user does goes to `actions`. It renders
+ * if it says anything. The request held for approval that a `decision` asks about, if any,
+ * shows as a card at the end of every tab's timeline, the All tab counting those held. What the
+ * user does goes to `actions`. It renders
  * again only when its props change, so typing in the prompt doesn't lay out its timeline again.
  */
 export const Conversation = memo(ConversationWindow);
@@ -74,6 +77,7 @@ function ConversationWindow({
   roles = {},
   clock = browserClock,
   corner = "",
+  decision = null,
   ...actions
 }: {
   readonly name: string;
@@ -90,6 +94,7 @@ function ConversationWindow({
   readonly roles?: Readonly<Record<string, string>>;
   readonly clock?: Clock;
   readonly corner?: string;
+  readonly decision?: Decision | null;
 } & ConversationActions) {
   const titleId = useId();
   const tab = findShownTab(tabs, active);
@@ -104,7 +109,9 @@ function ConversationWindow({
       onClick={onSelect}
     >
       <h2 id={titleId}>{conversationTitle(name, readOnly, label, thinking)}</h2>
-      {tabs.length === 0 ? null : <TabStrip tabs={tabs} active={key} onTab={onTab} />}
+      {tabs.length === 0 ? null : (
+        <TabStrip tabs={tabs} active={key} held={countHeld(decision)} onTab={onTab} />
+      )}
       {note === null ? null : (
         <p className="paging" role="status">
           {note}
@@ -113,6 +120,7 @@ function ConversationWindow({
       <Timeline
         shown={{ entries, tasks, roles, thinking }}
         tabKey={key}
+        decision={decision}
         browsing={browsing}
         workingLines={workingLineCount(working)}
         actions={told}
@@ -121,6 +129,11 @@ function ConversationWindow({
       {corner === "" ? null : <p className="corner">{corner}</p>}
     </section>
   );
+}
+
+/** How many requests are held for approval while `decision` asks about the first; none without. */
+function countHeld(decision: Decision | null): number {
+  return decision === null ? 0 : decision.waiting + 1;
 }
 
 /** What the window's callbacks do when nothing listens: nothing. */
@@ -149,20 +162,22 @@ interface TimelineShows {
  * `shown`, leaving out thinking while it's hidden, each headed by who speaks it when that
  * changes, a task's header showing where its task stands, each marked and collapsed as
  * `browsing` says, each run of calls by one agent gathered into a group, collapsed or expanded as
- * `browsing` says, scrolled as `useScrolling` says, given how many lines the working row below
- * has, `workingLines`; an entry or call
+ * `browsing` says, then the card the `decision` shows, if any, scrolled as `useScrolling` says,
+ * given how many lines the working row below has, `workingLines`; an entry or call
  * clicked marks it, and its caret, or a group's head, clicked collapses or expands it, as
  * `actions` hear.
  */
 function Timeline({
   shown,
   tabKey,
+  decision,
   browsing,
   workingLines,
   actions,
 }: {
   readonly shown: TimelineShows;
   readonly tabKey: string | null;
+  readonly decision: Decision | null;
   readonly browsing: Browsing;
   readonly workingLines: number;
   readonly actions: Required<
@@ -181,6 +196,7 @@ function Timeline({
     mark,
     visibleEntries,
     workingLines,
+    held: decision?.request ?? null,
     onTop: actions.onTop,
   });
   const headings = useMemo(() => nameHeadingsById(visibleEntries), [visibleEntries]);
@@ -222,6 +238,7 @@ function Timeline({
           />
         );
       })}
+      {decision === null ? null : <DecisionCard decision={decision} />}
     </ol>
   );
 }
@@ -232,12 +249,16 @@ function nameHeadingsById(entries: readonly Entry[]): ReadonlyMap<number, string
   return new Map(entries.map((entry, index) => [entry.id, headings[index] ?? null]));
 }
 
-/** What the timeline's scrolling follows: the tab shown, its mark, and what it shows. */
+/**
+ * What the timeline's scrolling follows: the tab shown, its mark, and what it shows, the request
+ * held whose card ends it included.
+ */
 interface Scrolled {
   readonly key: string | null;
   readonly mark: number | null;
   readonly visibleEntries: readonly Entry[];
   readonly workingLines: number;
+  readonly held: object | null;
   readonly onTop: () => void;
 }
 
@@ -271,13 +292,13 @@ function useScrolling(
   list: RefObject<HTMLOListElement | null>,
   scrolled: Scrolled,
 ): (event: { readonly currentTarget: HTMLOListElement }) => void {
-  const { key, mark, visibleEntries, workingLines, onTop } = scrolled;
+  const { key, mark, visibleEntries, workingLines, held: card, onTop } = scrolled;
   const places = useRef(new Map<string | null, Place>());
   const held = useRef<Held | null>(null);
   const anchor = useRef<Anchor | null>(null);
   // The offset the timeline last scrolled itself to, so that scrolling isn't taken as the user's.
   const ours = useRef<number | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, another tab shown or its mark moving may scroll it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new entries, a taller or shorter working row below, a held request's card, another tab shown or its mark moving may scroll it.
   useLayoutEffect(() => {
     // A layout effect runs once the list it scrolls is rendered, so its ref is set.
     const shown = list.current as HTMLOListElement;
@@ -288,7 +309,7 @@ function useScrolling(
       ours.current = offset;
     }
     anchor.current = measureHeldAnchor(shown, places.current, scrolled);
-  }, [visibleEntries, workingLines, key, mark]);
+  }, [visibleEntries, workingLines, card, key, mark]);
   return (event) => {
     const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
     const theirs = scrollTop !== ours.current;

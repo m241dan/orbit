@@ -61,6 +61,9 @@ const APP = ["alt+w", "ctrl+p", "ctrl+b"];
 
 const TABS = ["tab", "shift+tab", "alt+t", "t"];
 
+/** The held call's placing, the modal showing over its card. */
+const MODAL_PLACED = { key: "tool_call 1", show: "card and modal" } as const;
+
 test("with no picker open, the detail pane's keys come first and the app's last", () => {
   expect(keysIn(VIEWING)).toEqual([
     ["detail"],
@@ -213,7 +216,25 @@ test("while a request held for approval is asked about, only its keys are bound,
   const held = [
     { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
   ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
-  expect(keysIn({ ...VIEWING, confirm, held })).toEqual([["approvals"]]);
+  const heldPlace = MODAL_PLACED;
+  expect(keysIn({ ...VIEWING, confirm, held, heldPlace })).toEqual([["approvals"]]);
+});
+
+test("while a held request's card shows alone, its keys come first and the page's still work", () => {
+  const held = [
+    {
+      type: "tool_call_held" as const,
+      call: 1,
+      agent_id: "a1",
+      role: "coder",
+      server: "github",
+      tool: "github__create_issue",
+      arguments: {},
+    },
+  ];
+  const heldPlace = { key: "tool_call 1", show: "card" } as const;
+
+  expect(keysIn({ ...VIEWING, held, heldPlace })).toEqual([["approvals"], ...keysIn(VIEWING)]);
 });
 
 test("while the reports are open, only their keys are bound", () => {
@@ -225,8 +246,9 @@ test("while the storage halt's modal shows, only its keys are bound, over a held
   const held = [
     { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
   ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
+  const heldPlace = MODAL_PLACED;
   const halt = { kind: "halted", explanation: "Disk full.", modal: "open" } as const;
-  expect(keysIn({ ...VIEWING, held, halt })).toEqual([["halt"]]);
+  expect(keysIn({ ...VIEWING, held, heldPlace, halt })).toEqual([["halt"]]);
 });
 
 test("once the storage halt's modal is closed, its keys give way", () => {
@@ -248,7 +270,8 @@ test("while a held request is asked about, the offer of the repository's keys gi
   const held = [
     { type: "tool_call_held" as const, call: 1, agent_id: "a1", role: "coder", server: "github" },
   ].map((each) => ({ ...each, tool: "github__create_issue", arguments: {} }));
-  expect(keysIn({ ...VIEWING, held, takeover: "asking" })).toEqual([["approvals"]]);
+  const heldPlace = MODAL_PLACED;
+  expect(keysIn({ ...VIEWING, held, heldPlace, takeover: "asking" })).toEqual([["approvals"]]);
 });
 
 test("while the offer to make the session viewed active shows, only its keys are bound", () => {

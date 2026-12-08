@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's conversation tabs
-description: The strip of tabs above the web app's conversation, as pills, which tab each agent's, trigger's and task's entries go under, their running and unread dots and the separators between their groups, and switching between them with clicks, tab, shift+tab and alt+t.
+description: The strip of tabs above the web app's conversation, as pills, which tab each agent's, trigger's and task's entries go under, their running and unread dots, the All tab's count of requests held for approval, and the separators between their groups, and switching between them with clicks, tab, shift+tab and alt+t.
 covers:
   - web/src/view/tabs.ts
   - web/src/state/tabs.ts
@@ -61,6 +61,10 @@ A tab shows a pulsing dot (`.live`) before its name while one of its agents runs
 entry a live event added or changed under it while another tab was shown, but your prompts and
 agents starting and exiting. Showing the tab clears it, and a new Snapshot clears them all. A tab with a dot says so in words in
 its tooltip (`coder: at work, unread output`, `describeTab`).
+
+While requests wait for your approval, the All tab carries an amber badge (`.count`) counting them;
+the [decision card](approvals.md#the-decision-card) at the end of every tab's timeline speaks for
+them, so the badge is hidden from assistive technology.
 
 ## Switching
 
