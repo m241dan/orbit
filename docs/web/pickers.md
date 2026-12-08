@@ -224,7 +224,9 @@ through the same controller. A session's row picks it as the session picker's ro
 same commands (resume, view read-only, switch) and the same local refusals, at the session picker
 as `ctrl+p` would open it on the workspace open (`findListedSessions` in
 `web/src/control/sessions.ts`), but a refusal says why under the nav's Sessions heading
-(`navRefused`), cleared by the next pick there. Its menu's Rename opens the session picker on its
+(`navRefused`), cleared by the next pick there, by any `Attach` or `NewSession` sent, from the
+nav, a picker or a batch view, and once the app moves to another workspace (`leaveNavNote` in
+`web/src/state/app.ts`). Its menu's Rename opens the session picker on its
 name box, renaming that session, and Delete opens the session picker asking the same confirmation;
 `New session` opens the session picker on its name box, naming a new session. A workspace's row
 opens the workspace picker and picks its row, which opens its session picker; its Remove opens the

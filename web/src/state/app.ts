@@ -2047,10 +2047,10 @@ function askPicker(state: AppState, removing: Removing): AppState {
   return state.picker.kind === "open" ? { ...state, picker: { ...state.picker, removing } } : state;
 }
 
-/** `state` once `attach` is sent: awaiting its answer, with the picker's note cleared. */
+/** `state` once `attach` is sent: awaiting its answer, the picker's and the nav's notes cleared. */
 function attachSent(state: AppState, attach: Attach): AppState {
   const picker = state.picker.kind === "open" ? { ...state.picker, note: null } : state.picker;
-  return { ...state, place: placeAttaching(state.place, attach), picker };
+  return { ...state, place: placeAttaching(state.place, attach), picker, navNote: null };
 }
 
 /**
@@ -2457,6 +2457,7 @@ const HANDLERS: Handlers = {
   startSent: (state, { workspace }) => ({
     ...state,
     place: placeStarting(state.place, workspace),
+    navNote: null,
   }),
   sessionsOpened: (state, { workspace }) => openSessions(state, workspace),
   sessionsMoved: (state, { by }) => moveSessions(state, by),
@@ -2571,7 +2572,16 @@ const HANDLERS: Handlers = {
 /** The app's state once `event` happened to it in `state`. */
 export function reduce(state: AppState, event: AppEvent): AppState {
   const handle = HANDLERS[event.kind] as (state: AppState, event: AppEvent) => AppState;
-  return handle(state, event);
+  return leaveNavNote(state, handle(state, event));
+}
+
+/**
+ * `next`, without the nav's note once it's on another workspace than `state`, since the note
+ * speaks of a pick among the sessions of the workspace it was on.
+ */
+function leaveNavNote(state: AppState, next: AppState): AppState {
+  const moved = next.place.workspace !== state.place.workspace;
+  return moved && next.navNote !== null ? { ...next, navNote: null } : next;
 }
 
 /** When the link in `state` went down, while it's down and the app is live; else `null`. */

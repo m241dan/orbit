@@ -1037,3 +1037,29 @@ test("a pick in the nav refused says why under its heading, until a new pick cle
   expect(refused.sessions.kind).toBe("closed");
   expect(reduce(refused, { kind: "navCleared" }).navNote).toBeNull();
 });
+
+test("a pick in the nav refused, then an Attach sent at another session, clears its note", () => {
+  const refused = after(...ON_W2, { kind: "navRefused", why: "No such session" });
+  const attach = { type: "attach", workspace: "w2", session: "s3" } as const;
+
+  expect(refused.navNote).toBe("No such session");
+  expect(reduce(refused, { kind: "attachSent", attach }).navNote).toBeNull();
+  expect(reduce(refused, { kind: "batchAttached", attach }).navNote).toBeNull();
+  expect(reduce(refused, { kind: "startSent", workspace: "w2" }).navNote).toBeNull();
+});
+
+test("a pick in the nav refused, then the app moving to another workspace, clears its note", () => {
+  const refused = after(...ON_W2, { kind: "navRefused", why: "No such session" });
+
+  expect(reduce(refused, snapshot("s1", "w1")).navNote).toBeNull();
+  expect(reduce(refused, catalog("w1")).navNote).toBeNull();
+});
+
+test("a pick in the nav refused keeps its note through events that leave the place be", () => {
+  const refused = after(...ON_W2, { kind: "navRefused", why: "No such session" });
+
+  expect(after(...ON_W2, { kind: "navRefused", why: "busy" }, catalog("w1", "w2")).navNote).toBe(
+    "busy",
+  );
+  expect(reduce(refused, snapshot("s2", "w2")).navNote).toBe("No such session");
+});
